@@ -17,8 +17,13 @@ end
 local english = english_strings()
 
 local decorator, stored = nil, {}
+local gateway_callback, gateway_types
+local requests, logs = {}, {}
+local current_time, refresh_count = 100000, 0
 astral = {
-	log = function() end,
+	log = function(message)
+		logs[#logs + 1] = message
+	end,
 	i18n = {
 		t = function(key)
 			return english[key] or key
@@ -35,6 +40,23 @@ astral = {
 	ui = {
 		decorate = function(_, fn)
 			decorator = fn
+		end,
+		refresh = function()
+			refresh_count = refresh_count + 1
+		end,
+	},
+	Event = {
+		Gateway = "gateway",
+	},
+	events = {
+		on = function(_, callback, types)
+			gateway_callback = callback
+			gateway_types = types
+		end,
+	},
+	time = {
+		now_ms = function()
+			return current_time
 		end,
 	},
 	discord = {
@@ -80,6 +102,9 @@ astral = {
 		end,
 		message = function()
 			return { author = { bot = false } }
+		end,
+		request = function(options, callback)
+			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
 }
@@ -127,4 +152,29 @@ expect("mod unaffected", decorator(node("mod")), {
 	{ text = "Mod", color = 0xFF4E7FFF, shape = "op" },
 	{ text = "Holo", color = 0xFFA9C9FF, shape = "pill", stops = 3 },
 })
+assert(gateway_callback ~= nil)
+assert(#gateway_types == 1 and gateway_types[1] == "READY")
+assert(#requests == 1)
+assert(requests[1].options.method == "GET")
+assert(requests[1].options.path == "/users/@me")
+requests[1].callback({ ok = true, status = 200 })
+assert(refresh_count == 1)
+
+gateway_callback({ type = "MESSAGE_CREATE", data = {} })
+assert(#requests == 1)
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 1)
+current_time = current_time + 1000
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 1)
+current_time = current_time + 300000
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 2)
+requests[2].callback({ ok = false, status = 503 })
+assert(refresh_count == 1)
+assert(logs[#logs]:find("503", 1, true) ~= nil)
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 3)
+requests[3].callback({ ok = true, status = 200 })
+assert(refresh_count == 2)
 print("more-user-tags ok")

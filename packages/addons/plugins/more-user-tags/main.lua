@@ -68,6 +68,34 @@ local role_name = astral.settings.section(t("ROLE_NAME"))
 role_name:switch("showRoleName", t("SHOW_ROLE_NAME"), false, t("SHOW_ROLE_NAME_SUBTITLE"))
 role_name:switch("roleNameOnBots", t("ROLE_NAME_ON_BOTS"), false, t("ROLE_NAME_ON_BOTS_SUBTITLE"))
 
+local PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1000
+local last_profile_refresh
+
+local function refresh_profile()
+	local now = astral.time.now_ms()
+	if last_profile_refresh and now - last_profile_refresh < PROFILE_REFRESH_INTERVAL_MS then
+		return
+	end
+	last_profile_refresh = now
+	astral.discord.request({ method = "GET", path = "/users/@me" }, function(response)
+		if not response.ok then
+			last_profile_refresh = nil
+			astral.log("Failed to refresh the current Discord profile: HTTP " .. tostring(response.status))
+			return
+		end
+		astral.ui.refresh()
+	end)
+end
+
+refresh_profile()
+
+astral.events.on(astral.Event.Gateway, function(event)
+	if event.type == "READY" then
+		refresh_profile()
+	end
+	return nil
+end, { "READY" })
+
 local ROLE_COLOR_FIELDS = { "primary_color", "secondary_color", "tertiary_color" }
 
 local function role_stops(role)
