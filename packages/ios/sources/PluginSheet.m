@@ -2,6 +2,7 @@
 
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <ImageIO/ImageIO.h>
 
 #import "PhoenixImage.h"
 
@@ -12,6 +13,35 @@ static const NSUInteger kMaximumInput = 4000;
 
 static NSMutableDictionary<NSNumber *, id> *gSheets;
 static NSCache<NSString *, UIImage *> *gImages;
+
+static UIImage *PreviewImage(NSData *data)
+{
+    if (data.length > 10 * 1024 * 1024) return [UIImage imageWithData:data];
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!source) return [UIImage imageWithData:data];
+    size_t count = CGImageSourceGetCount(source);
+    if (count < 2 || count > 100) {
+        CFRelease(source);
+        return [UIImage imageWithData:data];
+    }
+
+    NSMutableArray<UIImage *> *frames = [NSMutableArray arrayWithCapacity:count];
+    NSTimeInterval duration = 0;
+    for (size_t index = 0; index < count; index++) {
+        CGImageRef frame = CGImageSourceCreateImageAtIndex(source, index, NULL);
+        if (!frame) continue;
+        [frames addObject:[UIImage imageWithCGImage:frame]];
+        CGImageRelease(frame);
+        NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, index, NULL));
+        NSDictionary *gif = properties[(__bridge NSString *)kCGImagePropertyGIFDictionary];
+        NSNumber *delay =
+            gif[(__bridge NSString *)kCGImagePropertyGIFUnclampedDelayTime] ?: gif[(__bridge NSString *)kCGImagePropertyGIFDelayTime];
+        duration += MAX(delay.doubleValue, 0.02);
+    }
+    CFRelease(source);
+    if (frames.count < 2) return [UIImage imageWithData:data];
+    return [UIImage animatedImageWithImages:frames duration:duration] ?: frames.firstObject;
+}
 
 @interface AstralSheetVideoView : UIView
 @property (nonatomic) AVPlayer *player;
@@ -445,7 +475,11 @@ static NSArray<NSDictionary *> *ItemList(id value)
                     weight:[item[@"bold"] boolValue] ? UIFontWeightSemibold : UIFontWeightRegular
                      color:PrimaryText()];
         [self.itemLabels addObject:(UILabel *)view];
-    } else if ([type isEqualToString:@"code"])
+    } else if ([type isEqualToString:@"message"])
+        view = [self message:item];
+    else if ([type isEqualToString:@"attachment"])
+        view = [self attachment:item];
+    else if ([type isEqualToString:@"code"])
         view = [self code:item];
     else if ([type isEqualToString:@"image"])
         view = [self image:item];
@@ -486,6 +520,68 @@ static NSArray<NSDictionary *> *ItemList(id value)
     return label;
 }
 
+- (UIView *)message:(NSDictionary *)item
+{
+    NSDictionary *author = [item[@"author"] isKindOfClass:NSDictionary.class] ? item[@"author"] : @{};
+    NSMutableArray<NSDictionary *> *authorItems = [NSMutableArray array];
+    NSMutableDictionary *name = [@{
+        @"type" : @"text",
+        @"text" : TextValue(author, @"name"),
+        @"bold" : @YES,
+    } mutableCopy];
+    if (author[@"color"]) name[@"color"] = author[@"color"];
+    [authorItems addObject:name];
+    NSString *badge = TextValue(author, @"guild_badge_url");
+    NSString *tag = TextValue(author, @"guild_tag");
+    if (badge.length && tag.length) [authorItems addObject:@{@"type" : @"image", @"url" : badge, @"size" : @16, @"alt" : tag}];
+    if (tag.length) [authorItems addObject:@{@"type" : @"text", @"text" : tag, @"size" : @12, @"color" : @"muted"}];
+
+    NSMutableArray<NSDictionary *> *bodyItems = [NSMutableArray arrayWithObject:@{
+        @"type" : @"row",
+        @"spacing" : @4,
+        @"align" : @"center",
+        @"items" : authorItems,
+    }];
+    NSString *content = TextValue(item, @"content");
+    if (content.length || [item[@"runs"] isKindOfClass:NSArray.class]) {
+        NSMutableDictionary *text = [@{@"type" : @"text", @"text" : content} mutableCopy];
+        if (item[@"runs"]) text[@"runs"] = item[@"runs"];
+        [bodyItems addObject:text];
+    }
+    [bodyItems addObjectsFromArray:ItemList(item[@"attachments"])];
+    NSDictionary *body = @{@"type" : @"column", @"spacing" : @6, @"items" : bodyItems};
+
+    NSMutableArray<NSDictionary *> *rowItems = [NSMutableArray array];
+    NSString *avatarURL = TextValue(author, @"avatar_url");
+    if (avatarURL.length) {
+        NSMutableDictionary *avatar = [@{@"type" : @"image", @"url" : avatarURL, @"round" : @YES, @"size" : @40} mutableCopy];
+        NSString *decoration = TextValue(author, @"decoration_url");
+        if (decoration.length) avatar[@"decoration_url"] = decoration;
+        [rowItems addObject:avatar];
+    }
+    [rowItems addObject:body];
+    return [self group:@{@"type" : @"row", @"spacing" : @12, @"align" : @"top", @"items" : rowItems} horizontal:YES];
+}
+
+- (UIView *)attachment:(NSDictionary *)item
+{
+    NSString *filename = TextValue(item, @"filename");
+    if (!filename.length) filename = TextValue(item, @"url");
+    UIView *icon = [self icon:@{@"name" : @"file", @"size" : @18, @"color" : @"muted"}];
+    UILabel *label = [self label:@{@"text" : filename, @"size" : @14, @"bold" : @YES}
+                            size:14
+                          weight:UIFontWeightSemibold
+                           color:PrimaryText()];
+    UIStackView *row = [UIStackView new];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 10;
+    [row addArrangedSubview:icon];
+    [row addArrangedSubview:label];
+    [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    return [self card:row item:@{@"padding" : @10, @"radius" : @8}];
+}
+
 - (void)loadImage:(NSString *)address completion:(void (^)(UIImage *))completion
 {
     UIImage *cached = [gImages objectForKey:address];
@@ -497,7 +593,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
     if (!url) return;
     [[NSURLSession.sharedSession dataTaskWithURL:url
                                completionHandler:^(NSData *data, __unused NSURLResponse *response, __unused NSError *error) {
-                                   UIImage *image = data ? [UIImage imageWithData:data] : nil;
+                                   UIImage *image = data ? PreviewImage(data) : nil;
                                    if (!image) return;
                                    [gImages setObject:image forKey:address];
                                    dispatch_async(dispatch_get_main_queue(), ^{
@@ -670,6 +766,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
             @"trash" : @"trash.fill",
             @"info" : @"info.circle.fill",
             @"link" : @"link",
+            @"file" : @"doc.fill",
         };
     });
     CGFloat size = NumberValue(item, @"size", 16);

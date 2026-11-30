@@ -2,12 +2,14 @@ local build, press, gateway, watch, opened, selector
 local timers = {}
 local folder = arg[1]:match("(.*/)") or "./"
 package.path = folder .. "?.lua;" .. package.path
-local text = "hello **world** :wave: https://cdn.discordapp.com/files/photo.png "
-	.. "https://cdn.discordapp.com/files/loop.gif https://cdn.discordapp.com/files/clip.mp4"
+local text = "hello **world** :wave: https://cdn.discordapp.com/attachments/1/2/photo.png "
+	.. "https://cdn.discordapp.com/attachments/1/3/loop.gif?size=96 "
+	.. "https://cdn.discordapp.com/attachments/1/4/clip.mp4?ex=1 "
+	.. "https://cdn.discordapp.com/attachments/1/5/document.pdf"
 local preview_text = text
 astral = {
 	log = function() end,
-	SheetItemType = { Text = "text", Image = "image", Video = "video", Column = "column", Row = "row" },
+	SheetItemType = { Text = "text", Image = "image", Video = "video", Attachment = "attachment", Message = "message" },
 	SheetAlign = { Top = "top", Center = "center" },
 	SheetColor = { Muted = "muted" },
 	i18n = {
@@ -89,37 +91,35 @@ gateway({ type = "READY", data = { user = { id = "1" } } })
 press({ channel_id = "31" })
 assert(opened and opened.title == "MESSAGE_PREVIEW")
 local row = opened.items[1]
+assert(row.type == astral.SheetItemType.Message)
+assert(row.author.name == "Server name" and row.author.color == 0xDDAAFF)
+assert(row.author.avatar_url == "https://cdn.discordapp.com/embed/avatars/0.png")
 assert(
-	row.items[1].round
-		and row.items[1].decoration_url
-			== "https://cdn.discordapp.com/avatar-decoration-presets/frame.png?size=96&passthrough=true"
+	row.author.decoration_url
+		== "https://cdn.discordapp.com/avatar-decoration-presets/frame.png?size=96&passthrough=true"
 )
-local body = row.items[2]
-local author = body.items[1]
-assert(author.type == astral.SheetItemType.Row and author.align == astral.SheetAlign.Center)
-assert(author.items[1].text == "Server name" and author.items[1].color == 0xDDAAFF)
-assert(author.items[2].url == "https://cdn.discordapp.com/guild-tag-badges/32/badge.png?size=32")
-assert(author.items[3].text == "ADA")
-local content = body.items[2]
-assert(content.text == text)
+assert(row.author.guild_badge_url == "https://cdn.discordapp.com/guild-tag-badges/32/badge.png?size=32")
+assert(row.author.guild_tag == "ADA")
+assert(row.content == text)
 local bold, emoji = false, false
-for _, run in ipairs(content.runs or {}) do
+for _, run in ipairs(row.runs or {}) do
 	bold = bold or run.style == "bold"
 	emoji = emoji or (run.style == "image" and run.image == "https://cdn.discordapp.com/emojis/42.gif?size=96")
 end
 assert(bold and emoji)
 assert(
-	body.items[3].type == astral.SheetItemType.Image
-		and body.items[3].url == "https://cdn.discordapp.com/files/photo.png"
+	row.attachments[1].type == astral.SheetItemType.Image
+		and row.attachments[1].url == "https://cdn.discordapp.com/attachments/1/2/photo.png"
 )
 assert(
-	body.items[4].type == astral.SheetItemType.Image
-		and body.items[4].url == "https://cdn.discordapp.com/files/loop.gif"
+	row.attachments[2].type == astral.SheetItemType.Image
+		and row.attachments[2].url == "https://cdn.discordapp.com/attachments/1/3/loop.gif?size=96"
 )
 assert(
-	body.items[5].type == astral.SheetItemType.Video
-		and body.items[5].url == "https://cdn.discordapp.com/files/clip.mp4"
+	row.attachments[3].type == astral.SheetItemType.Video
+		and row.attachments[3].url == "https://cdn.discordapp.com/attachments/1/4/clip.mp4?ex=1"
 )
+assert(row.attachments[4].type == astral.SheetItemType.Attachment and row.attachments[4].filename == "document.pdf")
 text = "  "
 opened = nil
 press({})

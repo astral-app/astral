@@ -5,9 +5,12 @@ import android.app.Dialog
 import android.net.Uri
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
+import android.graphics.drawable.Animatable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
@@ -39,6 +42,7 @@ import android.widget.VideoView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
 object PluginSheet {
@@ -48,6 +52,7 @@ object PluginSheet {
     private const val MAXIMUM_INPUT = 4000
     private val sheets = ConcurrentHashMap<Long, Rendered>()
     private val images = LruCache<String, android.graphics.Bitmap>(64)
+    private val animatedImages = LruCache<String, Drawable.ConstantState>(16)
 
     private class Palette(dark: Boolean) {
         val background = if (dark) 0xFF232428.toInt() else 0xFFF2F3F5.toInt()
@@ -264,6 +269,8 @@ object PluginSheet {
                 if (item.has("runs")) it.text = richText(activity, item, it)
                 rendered.itemLabels.add(it)
             }
+            "message" -> message(rendered, item)
+            "attachment" -> attachment(activity, item, palette)
             "code" -> code(activity, item, palette)
             "image" -> image(activity, item)
             "video" -> video(activity, item)
@@ -296,6 +303,74 @@ object PluginSheet {
         }
         if (item.has("opacity")) wrapped.alpha = item.optDouble("opacity", 1.0).toFloat()
         return wrapped
+    }
+
+    private fun message(rendered: Rendered, item: JSONObject): View {
+        val author = item.optJSONObject("author") ?: JSONObject()
+        val authorItems = JSONArray()
+        authorItems.put(JSONObject().put("type", "text").put("text", author.optString("name")).put("bold", true).apply {
+            if (author.has("color")) put("color", author.opt("color"))
+        })
+        val tag = author.optString("guild_tag")
+        val badge = author.optString("guild_badge_url")
+        if (tag.isNotEmpty() && badge.isNotEmpty()) {
+            authorItems.put(JSONObject().put("type", "image").put("url", badge).put("size", 16).put("alt", tag))
+        }
+        if (tag.isNotEmpty()) {
+            authorItems.put(JSONObject().put("type", "text").put("text", tag).put("size", 12).put("color", "muted"))
+        }
+
+        val bodyItems = JSONArray().put(
+            JSONObject()
+                .put("type", "row")
+                .put("spacing", 4)
+                .put("align", "center")
+                .put("items", authorItems),
+        )
+        val content = item.optString("content")
+        if (content.isNotEmpty() || item.has("runs")) {
+            bodyItems.put(JSONObject().put("type", "text").put("text", content).apply {
+                if (item.has("runs")) put("runs", item.optJSONArray("runs"))
+            })
+        }
+        items(item.optJSONArray("attachments")).forEach(bodyItems::put)
+        val body = JSONObject().put("type", "column").put("spacing", 6).put("items", bodyItems)
+
+        val rowItems = JSONArray()
+        val avatarUrl = author.optString("avatar_url")
+        if (avatarUrl.isNotEmpty()) {
+            rowItems.put(JSONObject().put("type", "image").put("url", avatarUrl).put("round", true).put("size", 40).apply {
+                val decoration = author.optString("decoration_url")
+                if (decoration.isNotEmpty()) put("decoration_url", decoration)
+            })
+        }
+        rowItems.put(body)
+        return group(
+            rendered,
+            JSONObject().put("type", "row").put("spacing", 12).put("align", "top").put("items", rowItems),
+            horizontal = true,
+        )
+    }
+
+    private fun attachment(activity: Activity, item: JSONObject, palette: Palette): View {
+        val filename = item.optString("filename").ifEmpty { item.optString("url") }
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(palette.surface, dp(activity, CORNER_DP).toFloat())
+            setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
+            addView(icon(activity, JSONObject().put("name", "file").put("size", 18).put("color", "muted"), palette))
+            addView(TextView(activity).apply {
+                text = filename
+                setTextColor(palette.primary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(activity, 10)
+            })
+        }
     }
 
     private fun label(activity: Activity, item: JSONObject, size: Float, bold: Boolean, fallback: Int) = TextView(activity).apply {
@@ -351,7 +426,11 @@ object PluginSheet {
             val radius = if (item.optBoolean("round")) minOf(width, height) / 2f else dp(activity, item.optInt("radius", 0)).toFloat()
             background = rounded(Color.TRANSPARENT, radius)
         }
-        loadImage(address) { bitmap -> view.post { view.setImageBitmap(bitmap) } }
+        if (address.substringBefore('?').endsWith(".gif", ignoreCase = true)) {
+            loadAnimatedImage(address, view, width, height)
+        } else {
+            loadImage(address) { bitmap -> view.post { view.setImageBitmap(bitmap) } }
+        }
         if (decorationAddress.isEmpty()) return view
         val container = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(width, height)
@@ -379,6 +458,35 @@ object PluginSheet {
             val bitmap = runCatching { URL(address).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return@Thread
             images.put(address, bitmap)
             loaded(bitmap)
+        }.start()
+    }
+
+    private fun loadAnimatedImage(address: String, view: ImageView, maxWidth: Int, maxHeight: Int) {
+        animatedImages.get(address)?.newDrawable(view.resources)?.mutate()?.let { drawable ->
+            view.setImageDrawable(drawable)
+            (drawable as? Animatable)?.start()
+            return
+        }
+        Thread {
+            val bytes = runCatching { URL(address).openStream().use { it.readBytes() } }.getOrNull() ?: return@Thread
+            val drawable = runCatching {
+                ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                    val scale = minOf(
+                        maxWidth.toFloat() / info.size.width,
+                        maxHeight.toFloat() / info.size.height,
+                        1f,
+                    )
+                    decoder.setTargetSize(
+                        (info.size.width * scale).toInt().coerceAtLeast(1),
+                        (info.size.height * scale).toInt().coerceAtLeast(1),
+                    )
+                }
+            }.getOrNull() ?: return@Thread
+            drawable.constantState?.let { animatedImages.put(address, it) }
+            view.post {
+                view.setImageDrawable(drawable)
+                (drawable as? Animatable)?.start()
+            }
         }.start()
     }
 
@@ -456,7 +564,7 @@ object PluginSheet {
 
     private val iconGlyphs = mapOf(
         "thumbs_up" to "👍", "thumbs_down" to "👎", "star" to "★", "chevron_right" to "›",
-        "flag" to "⚑", "deny" to "⊘", "trash" to "🗑", "info" to "ⓘ", "link" to "🔗",
+        "flag" to "⚑", "deny" to "⊘", "trash" to "🗑", "info" to "ⓘ", "link" to "🔗", "file" to "📎",
     )
 
     private fun icon(activity: Activity, item: JSONObject, palette: Palette): View {

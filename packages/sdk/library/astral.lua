@@ -121,8 +121,10 @@ local SheetItemType = {
 	Heading = "heading",
 	Text = "text",
 	Code = "code",
+	Message = "message",
 	Image = "image",
 	Video = "video",
+	Attachment = "attachment",
 	Row = "row",
 	Column = "column",
 	Buttons = "buttons",
@@ -702,6 +704,10 @@ function astral.ui.confirm(spec, callback) end
 ---@field url? string https image for `image`
 ---@field decoration_url? string https image overlaid on `image`
 ---@field runs? { start: integer, length: integer, style: string, image?: string }[] styled byte ranges in `text`; `image` style uses an https image
+---@field author? { name: string, color?: astral.ColorLike, avatar_url?: string, decoration_url?: string, guild_tag?: string, guild_badge_url?: string } author displayed by a `message`
+---@field content? string message body for `message`
+---@field attachments? astral.SheetItem[] media and files displayed below a `message`
+---@field filename? string file name displayed by an `attachment`
 ---@field items? astral.SheetItem[] children of `row` and `column`
 ---@field buttons? { label: string, action: string, style: astral.ButtonStyle? }[]
 ---@field direction? astral.Direction how `buttons` are laid out
