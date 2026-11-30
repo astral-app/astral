@@ -127,15 +127,14 @@ local function preview_items(text, channel)
 		guild_tag[#guild_tag + 1] =
 			{ type = astral.SheetItemType.Text, text = primary_guild.tag, size = 12, color = astral.SheetColor.Muted }
 	end
-	local body = {
-		type = astral.SheetItemType.Column,
-		spacing = 2,
-		items = { header },
-	}
+	local author =
+		{ type = astral.SheetItemType.Row, spacing = 4, align = astral.SheetAlign.Center, items = { header } }
 	if #guild_tag > 0 then
-		body.items[#body.items + 1] =
-			{ type = astral.SheetItemType.Row, spacing = 4, align = astral.SheetAlign.Center, items = guild_tag }
+		for _, item in ipairs(guild_tag) do
+			author.items[#author.items + 1] = item
+		end
 	end
+	local body = { type = astral.SheetItemType.Column, spacing = 6, items = { author } }
 	local runs = markdown.runs(text)
 	for _, run in ipairs(emoji.runs(text, { guild_id = astral.discord.channel_guild(channel or "") })) do
 		runs[#runs + 1] = run

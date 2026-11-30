@@ -95,10 +95,12 @@ assert(
 			== "https://cdn.discordapp.com/avatar-decoration-presets/frame.png?size=96&passthrough=true"
 )
 local body = row.items[2]
-assert(body.items[1].text == "Server name" and body.items[1].color == 0xDDAAFF)
-assert(body.items[2].items[1].url == "https://cdn.discordapp.com/guild-tag-badges/32/badge.png?size=32")
-assert(body.items[2].items[2].text == "ADA")
-local content = body.items[3]
+local author = body.items[1]
+assert(author.type == astral.SheetItemType.Row and author.align == astral.SheetAlign.Center)
+assert(author.items[1].text == "Server name" and author.items[1].color == 0xDDAAFF)
+assert(author.items[2].url == "https://cdn.discordapp.com/guild-tag-badges/32/badge.png?size=32")
+assert(author.items[3].text == "ADA")
+local content = body.items[2]
 assert(content.text == text)
 local bold, emoji = false, false
 for _, run in ipairs(content.runs or {}) do
@@ -107,16 +109,16 @@ for _, run in ipairs(content.runs or {}) do
 end
 assert(bold and emoji)
 assert(
+	body.items[3].type == astral.SheetItemType.Image
+		and body.items[3].url == "https://cdn.discordapp.com/files/photo.png"
+)
+assert(
 	body.items[4].type == astral.SheetItemType.Image
-		and body.items[4].url == "https://cdn.discordapp.com/files/photo.png"
+		and body.items[4].url == "https://cdn.discordapp.com/files/loop.gif"
 )
 assert(
-	body.items[5].type == astral.SheetItemType.Image
-		and body.items[5].url == "https://cdn.discordapp.com/files/loop.gif"
-)
-assert(
-	body.items[6].type == astral.SheetItemType.Video
-		and body.items[6].url == "https://cdn.discordapp.com/files/clip.mp4"
+	body.items[5].type == astral.SheetItemType.Video
+		and body.items[5].url == "https://cdn.discordapp.com/files/clip.mp4"
 )
 text = "  "
 opened = nil

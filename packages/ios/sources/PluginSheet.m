@@ -465,6 +465,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
         view = [self spacer:NumberValue(item, @"size", 8)];
     if (!view) return nil;
     if (item[@"background"]) view = [self card:view item:item];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
     if (![type isEqualToString:@"buttons"] && ![type isEqualToString:@"input"]) [self attachAction:item toView:view];
     if (item[@"opacity"]) view.alpha = NumberValue(item, @"opacity", 1);
     return view;
@@ -600,6 +601,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
     NSString *address = TextValue(item, @"url");
     NSString *decorationAddress = TextValue(item, @"decoration_url");
     UIImageView *view = [UIImageView new];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
     view.contentMode =
         [TextValue(item, @"fit") isEqualToString:@"cover"] ? UIViewContentModeScaleAspectFill : UIViewContentModeScaleAspectFit;
     view.clipsToBounds = YES;
@@ -614,6 +616,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
         return view;
     }
     UIView *container = [UIView new];
+    container.translatesAutoresizingMaskIntoConstraints = NO;
     [container.widthAnchor constraintEqualToConstant:width].active = YES;
     [container.heightAnchor constraintEqualToConstant:height].active = YES;
     [container addSubview:view];
@@ -625,6 +628,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
         [view.heightAnchor constraintEqualToConstant:avatarHeight],
     ]];
     UIImageView *decoration = [UIImageView new];
+    decoration.translatesAutoresizingMaskIntoConstraints = NO;
     decoration.contentMode = UIViewContentModeScaleAspectFit;
     [container addSubview:decoration];
     [NSLayoutConstraint activateConstraints:@[
@@ -643,6 +647,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
 - (UIView *)video:(NSDictionary *)item
 {
     AstralSheetVideoView *view = [[AstralSheetVideoView alloc] initWithAddress:TextValue(item, @"url")];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
     [view.widthAnchor constraintEqualToConstant:NumberValue(item, @"width", 240)].active = YES;
     [view.heightAnchor constraintEqualToConstant:NumberValue(item, @"height", 160)].active = YES;
     view.layer.cornerRadius = NumberValue(item, @"radius", 8);
