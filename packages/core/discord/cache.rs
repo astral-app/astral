@@ -24,6 +24,7 @@ const TIMESTAMP_PREFIX: usize = 19;
 #[derive(Default)]
 struct State {
     data_directory: String,
+    current_user_id: Option<String>,
     database: Option<Database>,
     cache: HashMap<String, (Instant, Value)>,
     misses: HashMap<String, u8>,
@@ -153,7 +154,10 @@ fn newest_store(directory: &str) -> Option<PathBuf> {
 impl State {
     fn database(&mut self) -> Option<&Database> {
         if self.database.is_none() {
-            let path = newest_store(&self.data_directory)?;
+            let path = match self.current_user_id.as_deref() {
+                Some(user_id) => PathBuf::from(&self.data_directory).join("store").join(user_id).join("cache.sqlite"),
+                None => newest_store(&self.data_directory)?,
+            };
             let uri = format!("file:{}?mode=ro", path.display());
             let database = Database::open(&uri, sqlite::OPEN_READONLY | sqlite::OPEN_URI | sqlite::OPEN_NOMUTEX)?;
             database.busy_timeout(50);
@@ -230,15 +234,29 @@ impl State {
         parsed(self.column(sql, &[argument.as_bytes()]), object)
     }
 
+    fn invalidate(&mut self) {
+        self.database = None;
+        self.cache.clear();
+        self.misses.clear();
+        self.emoji_names.clear();
+        self.emoji_indexed_at = None;
+    }
+
     fn set_data_directory(&mut self, directory: &str) {
         if self.data_directory == directory {
             return;
         }
         self.data_directory = directory.to_owned();
-        self.database = None;
-        self.cache.clear();
-        self.emoji_names.clear();
-        self.emoji_indexed_at = None;
+        self.current_user_id = None;
+        self.invalidate();
+    }
+
+    fn set_current_user(&mut self, user_id: &str) {
+        if self.current_user_id.as_deref() == Some(user_id) {
+            return;
+        }
+        self.current_user_id = Some(user_id.to_owned());
+        self.invalidate();
     }
 
     fn guild(&mut self, guild_id: &str) -> Option<Value> {
@@ -569,6 +587,9 @@ impl State {
     }
 
     fn current_user(&self) -> Option<String> {
+        if let Some(user_id) = &self.current_user_id {
+            return Some(user_id.clone());
+        }
         let path = newest_store(&self.data_directory)?;
         let account = path.parent()?.file_name()?.to_string_lossy().into_owned();
         snowflake(&account).then_some(account)
@@ -786,6 +807,12 @@ fn emoji_in_reactions(record: &Value, emoji_id: &str) -> Option<Value> {
 
 pub fn set_data_directory(directory: &str) {
     with(|state| state.set_data_directory(directory));
+}
+
+pub fn set_current_user(user_id: &str) {
+    if snowflake(user_id) {
+        with(|state| state.set_current_user(user_id));
+    }
 }
 
 pub fn guild(guild_id: &str) -> Option<Value> {
