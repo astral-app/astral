@@ -20,6 +20,7 @@ local decorator, stored = nil, {}
 local gateway_callback, gateway_types
 local requests, logs = {}, {}
 local current_time, refresh_count = 100000, 0
+local timers = {}
 astral = {
 	log = function(message)
 		logs[#logs + 1] = message
@@ -57,6 +58,14 @@ astral = {
 	time = {
 		now_ms = function()
 			return current_time
+		end,
+		after = function(delay, callback)
+			local timer = { delay = delay, callback = callback, cancelled = false }
+			timers[#timers + 1] = timer
+			return timer
+		end,
+		cancel = function(timer)
+			timer.cancelled = true
 		end,
 	},
 	discord = {
@@ -157,24 +166,49 @@ assert(#gateway_types == 1 and gateway_types[1] == "READY")
 assert(#requests == 1)
 assert(requests[1].options.method == "GET")
 assert(requests[1].options.path == "/users/@me")
-requests[1].callback({ ok = true, status = 200 })
+
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 1)
+requests[1].callback({ ok = false, status = 0 })
+assert(#timers == 1 and timers[1].delay == 1000)
+timers[1].callback()
+assert(#requests == 2)
+requests[2].callback({ ok = false, status = 0 })
+assert(#timers == 2 and timers[2].delay == 3000)
+gateway_callback({ type = "READY", data = {} })
+assert(timers[2].cancelled and #requests == 3)
+requests[3].callback({ ok = true, status = 200 })
 assert(refresh_count == 1)
 
 gateway_callback({ type = "MESSAGE_CREATE", data = {} })
-assert(#requests == 1)
-gateway_callback({ type = "READY", data = {} })
-assert(#requests == 1)
+assert(#requests == 3)
 current_time = current_time + 1000
 gateway_callback({ type = "READY", data = {} })
-assert(#requests == 1)
+assert(#requests == 3)
 current_time = current_time + 300000
 gateway_callback({ type = "READY", data = {} })
-assert(#requests == 2)
-requests[2].callback({ ok = false, status = 503 })
-assert(refresh_count == 1)
+assert(#requests == 4)
+requests[4].callback({ ok = false, status = 503 })
+assert(refresh_count == 1 and #timers == 2)
 assert(logs[#logs]:find("503", 1, true) ~= nil)
 gateway_callback({ type = "READY", data = {} })
-assert(#requests == 3)
-requests[3].callback({ ok = true, status = 200 })
+assert(#requests == 5)
+requests[5].callback({ ok = false, status = 0 })
+assert(#timers == 3 and timers[3].delay == 1000)
+timers[3].callback()
+assert(#requests == 6)
+requests[6].callback({ ok = false, status = 0 })
+assert(#timers == 4 and timers[4].delay == 3000)
+timers[4].callback()
+assert(#requests == 7)
+requests[7].callback({ ok = false, status = 0 })
+assert(#timers == 5 and timers[5].delay == 10000)
+timers[5].callback()
+assert(#requests == 8)
+requests[8].callback({ ok = false, status = 0 })
+assert(#timers == 5)
+gateway_callback({ type = "READY", data = {} })
+assert(#requests == 9)
+requests[9].callback({ ok = true, status = 200 })
 assert(refresh_count == 2)
 print("more-user-tags ok")
