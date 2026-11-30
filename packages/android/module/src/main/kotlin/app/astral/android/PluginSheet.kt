@@ -2,12 +2,24 @@ package app.astral.android
 
 import android.app.Activity
 import android.app.Dialog
+import android.net.Uri
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.InputFilter
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -16,12 +28,14 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.VideoView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
@@ -246,9 +260,13 @@ object PluginSheet {
         val palette = palette(activity)
         val view: View = when (item.optString("type")) {
             "heading" -> label(activity, item, 13f, true, palette.muted).also { rendered.itemLabels.add(it) }
-            "text" -> label(activity, item, 15f, item.optBoolean("bold"), palette.primary).also { rendered.itemLabels.add(it) }
+            "text" -> label(activity, item, 15f, item.optBoolean("bold"), palette.primary).also {
+                if (item.has("runs")) it.text = richText(activity, item, it)
+                rendered.itemLabels.add(it)
+            }
             "code" -> code(activity, item, palette)
             "image" -> image(activity, item)
+            "video" -> video(activity, item)
             "icon" -> icon(activity, item, palette)
             "row", "column" -> group(rendered, item, item.optString("type") == "row")
             "buttons" -> buttons(rendered, item, palette)
@@ -324,6 +342,8 @@ object PluginSheet {
         val size = item.optInt("size", 40)
         val width = dp(activity, item.optInt("width", size))
         val height = dp(activity, item.optInt("height", size))
+        val address = item.optString("url")
+        val decorationAddress = item.optString("decoration_url")
         val view = ImageView(activity).apply {
             scaleType = if (item.optString("fit") == "cover") ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(width, height)
@@ -331,18 +351,107 @@ object PluginSheet {
             val radius = if (item.optBoolean("round")) minOf(width, height) / 2f else dp(activity, item.optInt("radius", 0)).toFloat()
             background = rounded(Color.TRANSPARENT, radius)
         }
-        val address = item.optString("url")
-        images.get(address)?.let {
-            view.setImageBitmap(it)
-            return view
+        loadImage(address) { bitmap -> view.post { view.setImageBitmap(bitmap) } }
+        if (decorationAddress.isEmpty()) return view
+        val container = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(width, height)
         }
-        if (!address.startsWith("https://")) return view
+        val avatarWidth = (width * 0.78f).toInt()
+        val avatarHeight = (height * 0.78f).toInt()
+        view.layoutParams = FrameLayout.LayoutParams(avatarWidth, avatarHeight, Gravity.CENTER)
+        val decoration = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(width, height)
+        }
+        container.addView(view)
+        container.addView(decoration)
+        loadImage(decorationAddress) { bitmap -> decoration.post { decoration.setImageBitmap(bitmap) } }
+        return container
+    }
+
+    private fun loadImage(address: String, loaded: (android.graphics.Bitmap) -> Unit) {
+        if (!address.startsWith("https://")) return
+        images.get(address)?.let {
+            loaded(it)
+            return
+        }
         Thread {
             val bitmap = runCatching { URL(address).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: return@Thread
             images.put(address, bitmap)
-            view.post { view.setImageBitmap(bitmap) }
+            loaded(bitmap)
         }.start()
-        return view
+    }
+
+    private fun richText(activity: Activity, item: JSONObject, target: TextView): CharSequence {
+        val text = item.optString("text")
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val result = SpannableString(text)
+        val runs = item.optJSONArray("runs") ?: return result
+        for (index in 0 until runs.length()) {
+            val run = runs.optJSONObject(index) ?: continue
+            val startByte = run.optInt("start", 0) - 1
+            val endByte = startByte + run.optInt("length", 0)
+            if (startByte < 0 || endByte > bytes.size || endByte <= startByte) continue
+            val start = String(bytes, 0, startByte, Charsets.UTF_8).length
+            val length = String(bytes, startByte, endByte - startByte, Charsets.UTF_8).length
+            if (length == 0 || start + length > result.length) continue
+            val style = run.optString("style")
+            when (style) {
+                "marker" -> result.setSpan(ForegroundColorSpan(Color.TRANSPARENT), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "bold" -> result.setSpan(StyleSpan(Typeface.BOLD), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "italic" -> result.setSpan(StyleSpan(Typeface.ITALIC), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "underline" -> result.setSpan(UnderlineSpan(), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "strike" -> result.setSpan(StrikethroughSpan(), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "code" -> {
+                    result.setSpan(TypefaceSpan("monospace"), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    result.setSpan(BackgroundColorSpan(0x33222222), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "spoiler" -> {
+                    result.setSpan(ForegroundColorSpan(Color.TRANSPARENT), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    result.setSpan(BackgroundColorSpan(0xFF4E5058.toInt()), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "heading1", "heading2", "heading3" -> {
+                    result.setSpan(StyleSpan(Typeface.BOLD), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    result.setSpan(RelativeSizeSpan(if (style == "heading1") 1.3f else if (style == "heading2") 1.15f else 1.05f), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "quote" -> result.setSpan(ForegroundColorSpan(0xFFB5BAC1.toInt()), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "subtext" -> {
+                    result.setSpan(ForegroundColorSpan(0xFFB5BAC1.toInt()), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    result.setSpan(RelativeSizeSpan(0.85f), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                "image" -> {
+                    val address = run.optString("image")
+                    val bitmap = images.get(address)
+                    if (bitmap != null) {
+                        val drawable = BitmapDrawable(activity.resources, bitmap).apply {
+                            val size = dp(activity, 18)
+                            setBounds(0, 0, size, size)
+                        }
+                        result.setSpan(ImageSpan(drawable, ImageSpan.ALIGN_BASELINE), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    } else {
+                        loadImage(address) { target.post { target.text = richText(activity, item, target) } }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun video(activity: Activity, item: JSONObject): View {
+        val width = dp(activity, item.optInt("width", 240))
+        val height = dp(activity, item.optInt("height", 160))
+        return VideoView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(width, height)
+            val address = item.optString("url")
+            if (address.startsWith("https://")) {
+                setVideoURI(Uri.parse(address))
+                setOnPreparedListener {
+                    it.isLooping = true
+                    it.setVolume(0f, 0f)
+                    start()
+                }
+            }
+        }
     }
 
     private val iconGlyphs = mapOf(

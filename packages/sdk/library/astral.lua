@@ -30,6 +30,8 @@
 ---@field global_name? string
 ---@field bot? boolean
 ---@field avatar? string
+---@field avatar_decoration_data? { asset: string }
+---@field primary_guild? { identity_guild_id: astral.Snowflake, identity_enabled: boolean, tag: string, badge: string }
 
 ---@class astral.MessageReference
 ---@field channel_id astral.Snowflake
@@ -120,6 +122,7 @@ local SheetItemType = {
 	Text = "text",
 	Code = "code",
 	Image = "image",
+	Video = "video",
 	Row = "row",
 	Column = "column",
 	Buttons = "buttons",
@@ -697,6 +700,8 @@ function astral.ui.confirm(spec, callback) end
 ---@field type astral.SheetItemType
 ---@field text? string
 ---@field url? string https image for `image`
+---@field decoration_url? string https image overlaid on `image`
+---@field runs? { start: integer, length: integer, style: string, image?: string }[] styled byte ranges in `text`; `image` style uses an https image
 ---@field items? astral.SheetItem[] children of `row` and `column`
 ---@field buttons? { label: string, action: string, style: astral.ButtonStyle? }[]
 ---@field direction? astral.Direction how `buttons` are laid out
@@ -704,6 +709,8 @@ function astral.ui.confirm(spec, callback) end
 ---@field color? astral.SheetColor|astral.Argb|string text or icon colour
 ---@field name? string Discord icon name for `icon`
 ---@field size? number font, icon, image or spacer size
+---@field width? number fixed width for `image` or `video`
+---@field fit? "cover" | "contain" image or video scaling mode
 ---@field bold? boolean
 ---@field round? boolean a circular `image`
 ---@field spacing? number gap between the children of `row` and `column`
@@ -711,7 +718,7 @@ function astral.ui.confirm(spec, callback) end
 ---@field action? string sent to the handler when the item is tapped or the input is submitted; an `input` without it has no send button
 ---@field change_action? string sent with the input's text on every edit
 ---@field key? string an `input` keeps its typed text and focus across `update` while its key stays the same
----@field height? number fixed height of a scrolling `code` block, or its minimum with `fill`
+---@field height? number fixed height for `image` or `video`, or height of a scrolling `code` block (minimum with `fill`)
 ---@field fill? boolean a `code` block grows into the sheet's free space and scrolls inside it
 ---@class astral.Sheet
 ---@field title string

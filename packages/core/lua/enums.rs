@@ -129,6 +129,7 @@ lua_enums! {
         Text = "text",
         Code = "code",
         Image = "image",
+        Video = "video",
         Row = "row",
         Column = "column",
         Buttons = "buttons",

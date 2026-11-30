@@ -390,6 +390,11 @@ impl State {
         let mut found = Map::new();
         found.insert("id".into(), json!(user_id));
         copy_strings(&record, &mut found, &["avatar", "username", "global_name"]);
+        for field in ["avatar_decoration_data", "primary_guild"] {
+            if let Some(value) = record.get(field).filter(|value| value.is_object()) {
+                found.insert(field.into(), value.clone());
+            }
+        }
         self.remember(cache_key, Some(Value::Object(found)))
     }
 

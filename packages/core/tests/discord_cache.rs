@@ -63,7 +63,13 @@ fn build_store() {
         &database,
         "users",
         &padded(USER),
-        &json!({"username": "tester", "global_name": "Test", "email": "x"}),
+        &json!({
+            "username": "tester",
+            "global_name": "Test",
+            "email": "x",
+            "avatar_decoration_data": {"asset": "decoration"},
+            "primary_guild": {"identity_enabled": true, "tag": "ADA", "badge": "badge", "identity_guild_id": GUILD}
+        }),
     );
     insert(&database, "channels", &format!("{}:{}", padded(GUILD), padded(CHANNEL)), &json!({}));
     insert(&database, "relationships", &padded(USER), &json!({"type": 1, "nickname": "Pal"}));
@@ -96,7 +102,13 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(discord::message_channel(MESSAGE).as_deref(), Some(CHANNEL));
     assert_eq!(
         discord::user(USER).unwrap(),
-        json!({"id": USER, "username": "tester", "global_name": "Test"})
+        json!({
+            "id": USER,
+            "username": "tester",
+            "global_name": "Test",
+            "avatar_decoration_data": {"asset": "decoration"},
+            "primary_guild": {"identity_enabled": true, "tag": "ADA", "badge": "badge", "identity_guild_id": GUILD}
+        })
     );
     assert_eq!(discord::friend_nickname(USER).as_deref(), Some("Pal"));
     assert_eq!(discord::relationship_type(USER), Some(1));
