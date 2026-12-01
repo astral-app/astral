@@ -493,8 +493,9 @@ object PluginSheet {
     private fun richText(activity: Activity, item: JSONObject, target: TextView): CharSequence {
         val text = item.optString("text")
         val bytes = text.toByteArray(Charsets.UTF_8)
-        val result = SpannableString(text)
+        val result = android.text.SpannableStringBuilder(text)
         val runs = item.optJSONArray("runs") ?: return result
+        val markers = mutableListOf<Pair<Int, Int>>()
         for (index in 0 until runs.length()) {
             val run = runs.optJSONObject(index) ?: continue
             val startByte = run.optInt("start", 0) - 1
@@ -505,7 +506,7 @@ object PluginSheet {
             if (length == 0 || start + length > result.length) continue
             val style = run.optString("style")
             when (style) {
-                "marker" -> result.setSpan(ForegroundColorSpan(Color.TRANSPARENT), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                "marker" -> markers.add(start to start + length)
                 "bold" -> result.setSpan(StyleSpan(Typeface.BOLD), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 "italic" -> result.setSpan(StyleSpan(Typeface.ITALIC), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 "underline" -> result.setSpan(UnderlineSpan(), start, start + length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -542,6 +543,7 @@ object PluginSheet {
                 }
             }
         }
+        for ((start, end) in markers.sortedByDescending { it.first }) result.delete(start, end)
         return result
     }
 

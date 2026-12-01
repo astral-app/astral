@@ -1,6 +1,7 @@
 #import "PluginSheet.h"
 
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 
@@ -88,6 +89,8 @@ static UIImage *PreviewImage(NSData *data)
 }
 
 @end
+
+static char kBaseFontKey;
 
 static NSRange UTF8Range(NSString *text, NSInteger start, NSInteger length)
 {
@@ -509,6 +512,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
 {
     UILabel *label = [UILabel new];
     label.font = [item[@"mono"] boolValue] ? [UIFont monospacedSystemFontOfSize:size weight:weight] : DiscordFont(size, weight);
+    objc_setAssociatedObject(label, &kBaseFontKey, label.font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     label.textColor = ColorValue(item[@"color"], fallback);
     label.attributedText = [self richText:item label:label];
     label.numberOfLines = (NSInteger)NumberValue(item, @"lines", 0);
@@ -606,19 +610,22 @@ static NSArray<NSDictionary *> *ItemList(id value)
 {
     NSString *text = TextValue(item, @"text");
     UIColor *color = ColorValue(item[@"color"], label.textColor ?: PrimaryText());
+    UIFont *base = objc_getAssociatedObject(label, &kBaseFontKey) ?: label.font;
+    objc_setAssociatedObject(label, &kBaseFontKey, base, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSMutableAttributedString *result =
         [[NSMutableAttributedString alloc] initWithString:text
-                                               attributes:@{NSFontAttributeName : label.font, NSForegroundColorAttributeName : color}];
+                                               attributes:@{NSFontAttributeName : base, NSForegroundColorAttributeName : color}];
     NSArray<NSDictionary *> *runs = [item[@"runs"] isKindOfClass:NSArray.class] ? item[@"runs"] : @[];
     runs = [runs sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *first, NSDictionary *second) {
         return [second[@"start"] compare:first[@"start"]];
     }];
     __weak UILabel *weakLabel = label;
+    NSMutableArray<NSDictionary *> *replacements = [NSMutableArray array];
     for (NSDictionary *run in runs) {
         NSRange range = UTF8Range(text, NumberValue(run, @"start", 0), NumberValue(run, @"length", 0));
         if (range.location == NSNotFound || NSMaxRange(range) > result.length) continue;
         NSString *style = TextValue(run, @"style");
-        UIFont *font = label.font;
+        UIFont *font = base;
         UIFontDescriptorSymbolicTraits traits = font.fontDescriptor.symbolicTraits;
         if ([style isEqualToString:@"bold"] || [style hasPrefix:@"heading"]) traits |= UIFontDescriptorTraitBold;
         if ([style isEqualToString:@"italic"]) traits |= UIFontDescriptorTraitItalic;
@@ -628,7 +635,7 @@ static NSArray<NSDictionary *> *ItemList(id value)
                            value:[UIFont fontWithDescriptor:[font.fontDescriptor fontDescriptorWithSymbolicTraits:traits]
                                                        size:font.pointSize]
                            range:range];
-        if ([style isEqualToString:@"marker"] || [style isEqualToString:@"spoiler"])
+        if ([style isEqualToString:@"spoiler"])
             [result addAttribute:NSForegroundColorAttributeName value:UIColor.clearColor range:range];
         else if ([style isEqualToString:@"quote"] || [style isEqualToString:@"subtext"])
             [result addAttribute:NSForegroundColorAttributeName value:MutedText() range:range];
@@ -647,20 +654,27 @@ static NSArray<NSDictionary *> *ItemList(id value)
             CGFloat factor = [style isEqualToString:@"heading1"] ? 1.3 : [style isEqualToString:@"heading2"] ? 1.15 : 1.05;
             [result addAttribute:NSFontAttributeName value:DiscordFont(font.pointSize * factor, UIFontWeightBold) range:range];
         }
-        if ([style isEqualToString:@"image"]) {
-            NSString *address = TextValue(run, @"image");
-            UIImage *image = [gImages objectForKey:address];
-            NSTextAttachment *attachment = [NSTextAttachment new];
-            attachment.image = image;
-            attachment.bounds = CGRectMake(0, -3, 18, 18);
-            [result replaceCharactersInRange:range withAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
-            if (!image) {
-                [self loadImage:address
-                     completion:^(__unused UIImage *loaded) {
-                         UILabel *target = weakLabel;
-                         if (target) target.attributedText = [self richText:item label:target];
-                     }];
-            }
+        if ([style isEqualToString:@"marker"] || [style isEqualToString:@"image"]) [replacements addObject:run];
+    }
+    for (NSDictionary *run in replacements) {
+        NSRange range = UTF8Range(text, NumberValue(run, @"start", 0), NumberValue(run, @"length", 0));
+        if (range.location == NSNotFound || NSMaxRange(range) > result.length) continue;
+        if ([TextValue(run, @"style") isEqualToString:@"marker"]) {
+            [result deleteCharactersInRange:range];
+            continue;
+        }
+        NSString *address = TextValue(run, @"image");
+        UIImage *image = [gImages objectForKey:address];
+        NSTextAttachment *attachment = [NSTextAttachment new];
+        attachment.image = image;
+        attachment.bounds = CGRectMake(0, -3, 18, 18);
+        [result replaceCharactersInRange:range withAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
+        if (!image) {
+            [self loadImage:address
+                 completion:^(__unused UIImage *loaded) {
+                     UILabel *target = weakLabel;
+                     if (target) target.attributedText = [self richText:item label:target];
+                 }];
         }
     }
     return result;
