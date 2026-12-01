@@ -386,6 +386,20 @@ impl State {
         )
     }
 
+    fn channel_name(&mut self, channel_id: &str) -> Option<String> {
+        if !snowflake(channel_id) {
+            return None;
+        }
+        let cache_key = format!("channel-name:{channel_id}");
+        if let Some(hit) = self.text_hit(&cache_key) {
+            return hit;
+        }
+        let name = self
+            .record("SELECT v FROM channels WHERE k LIKE '%:' || ?", &key(channel_id), true)
+            .and_then(|record| string_field(&record, "name"));
+        self.remember_text(cache_key, name)
+    }
+
     fn message_channel(&mut self, message_id: &str) -> Option<String> {
         self.owner_of(
             format!("message:{message_id}"),
@@ -825,6 +839,10 @@ pub fn member(guild_id: &str, user_id: &str) -> Option<Value> {
 
 pub fn member_named(guild_id: &str, name: &str) -> Option<String> {
     with(|state| state.member_named(guild_id, name))
+}
+
+pub fn channel_name(channel_id: &str) -> Option<String> {
+    with(|state| state.channel_name(channel_id))
 }
 
 pub fn channel_guild(channel_id: &str) -> Option<String> {

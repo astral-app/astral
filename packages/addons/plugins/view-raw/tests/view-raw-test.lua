@@ -88,6 +88,7 @@ assert(request == "/channels/9" and opened.title == "Raw Channel Data")
 assert(#opened.items[2].buttons == 2)
 local guild_action = menu_actions["View Raw"]
 assert(not guild_action.options.when({}) and guild_action.options.when({ guild_id = "9" }))
+assert(not guild_action.options.when({ guild_id = "9", channel_id = "8" }))
 guild_action.fn({ guild_id = "9" })
 assert(request == "/guilds/9" and opened.title == "Raw Guild Data")
 assert(profile.build({}) == nil)
