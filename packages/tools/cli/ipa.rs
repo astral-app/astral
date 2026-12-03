@@ -359,6 +359,7 @@ pub fn build_open_in_astral(work: &Path, host: &HostApp) -> Result<PathBuf, Stri
         &repo::text(&appex.join(EXTENSION_EXECUTABLE)),
         &repo::text(&source.join("SafariWebExtensionHandler.m")),
     ]));
+    arguments.extend(clang.platform_sources);
     repo::run(work, &clang.program, &arguments)
         .map_err(|error| format!("building OpenInAstral.appex failed: {error}"))?;
     copy_extension_resources(&source.join("Resources"), &appex)?;

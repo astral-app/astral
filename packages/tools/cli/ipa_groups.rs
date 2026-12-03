@@ -39,6 +39,7 @@ pub fn build_group_remap(work: &Path) -> Result<PathBuf, String> {
         &repo::text(&output),
         &repo::text(&source),
     ]));
+    arguments.extend(clang.platform_sources);
     repo::run(work, &clang.program, &arguments)
         .map_err(|error| format!("building AstralGroups.dylib failed: {error}"))?;
     Ok(output)
