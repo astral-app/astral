@@ -40,6 +40,9 @@ jobs:
   check:
     name: Lint and test (${{ matrix.part }})
     runs-on: ubuntu-latest
+    env:
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4
     strategy:
       fail-fast: false
       matrix:
@@ -91,10 +94,15 @@ jobs:
             curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar -xz -C "$tools/bin" actionlint
           fi
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq lua-check clang libclang-rt-dev libsqlite3-dev libssl-dev
+          sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev
 
       - name: Install Rust lint tools
         run: rustup component add clippy rustfmt
+
+      - if: matrix.part == 'rust'
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-hakari
 
       - run: astral lint --only "$PART"
         env:
