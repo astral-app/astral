@@ -75,7 +75,7 @@ pub fn clang(minimum_ios: &str) -> Result<Clang, String> {
     Ok(Clang {
         program,
         arguments: strings(&[
-            &format!("--ld-path={}", repo::text(&bin.join("ld"))),
+            "-fuse-ld=lld",
             "-target",
             &format!("arm64-apple-ios{minimum_ios}"),
             "-isysroot",

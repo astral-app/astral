@@ -46,7 +46,7 @@ ifeq ($(shell uname -s),Linux)
 IOS_SDK := $(lastword $(sort $(wildcard $(THEOS)/sdks/iPhoneOS*.sdk)))
 IOS_SUBFRAMEWORKS := -iframework $(IOS_SDK)/System/Library/SubFrameworks
 astral_CFLAGS += $(IOS_SUBFRAMEWORKS)
-astral_LDFLAGS += --ld-path=$(IOS_TOOLCHAIN)/ld
+astral_LDFLAGS += -fuse-ld=lld
 MODULESFLAGS :=
 astral_CCFLAGS += -std=gnu++20
 IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar-21) $(shell command -v llvm-ar))

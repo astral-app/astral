@@ -164,10 +164,40 @@ const IOS_SDK_REPOSITORY: &str = "https://github.com/xybp888/iOS-SDKs";
 const IOS_SDK_COMMIT: &str = "4a48e5409f8ea6ac422c44d91b86fa0f8ae010ff";
 const IOS_SDK: &str = "iPhoneOS27.1.sdk";
 
+const STUB_ARCHITECTURE_REVISION: &str = "arm64-stubs";
+const UNREADABLE_STUB_ARCHITECTURE: &str = "arm64e.x1-ios";
+const LINKED_STUB_ARCHITECTURE: &str = "arm64-ios";
+
+fn declare_arm64_stubs(directory: &Path) -> Result<(), String> {
+    let entries = std::fs::read_dir(directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        if kind.is_dir() {
+            declare_arm64_stubs(&path)?;
+            continue;
+        }
+        if !kind.is_file() || path.extension().is_none_or(|extension| extension != "tbd") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if text.contains(UNREADABLE_STUB_ARCHITECTURE) {
+            std::fs::write(
+                &path,
+                text.replace(UNREADABLE_STUB_ARCHITECTURE, LINKED_STUB_ARCHITECTURE),
+            )
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
 fn install_ios_sdk(theos: &Path) -> Result<(), String> {
     let sdks = theos.join("sdks");
     let revision = sdks.join(".revision");
-    let pinned = format!("{IOS_SDK_COMMIT} {IOS_SDK}");
+    let pinned = format!("{IOS_SDK_COMMIT} {IOS_SDK} {STUB_ARCHITECTURE_REVISION}");
     if std::fs::read_to_string(&revision).is_ok_and(|text| text.trim() == pinned) {
         return Ok(());
     }
@@ -201,6 +231,7 @@ fn install_ios_sdk(theos: &Path) -> Result<(), String> {
         std::fs::remove_dir_all(&sdk).map_err(|error| error.to_string())?;
     }
     std::fs::rename(clone.join(IOS_SDK), sdks.join(IOS_SDK)).map_err(|error| error.to_string())?;
+    declare_arm64_stubs(&sdks.join(IOS_SDK))?;
     std::fs::write(revision, format!("{pinned}\n")).map_err(|error| error.to_string())
 }
 
