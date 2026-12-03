@@ -112,6 +112,36 @@ jobs:
         env:
           PART: ${{ matrix.part }}
 
+  blaze:
+    name: Check with blaze
+    runs-on: ubuntu-24.04-arm
+    env:
+      BLAZE_VERSION: 0.20261202.0
+      BLAZE_INSTALLER_SHA256: 3b5dd2321894adec000a90e740f6790888eb8aa3b358817b4e57a3e6b5fb636f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install blaze
+        run: |
+          set -euo pipefail
+          curl -fsSL -o install.sh "https://raw.githubusercontent.com/indexable-inc/blaze/v${BLAZE_VERSION}/site/install.sh"
+          echo "${BLAZE_INSTALLER_SHA256}  install.sh" | sha256sum -c -
+          BLAZE_NO_COMPLETIONS=1 BLAZE_NO_MAN=1 sh install.sh
+          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check every crate
+        run: |
+          set +e
+          blaze check .
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+            exit "$status"
+          fi
+
   android-core:
     name: Build the native library for Android
     needs: [changes, check]
