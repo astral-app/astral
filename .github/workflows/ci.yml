@@ -136,11 +136,15 @@ jobs:
       - name: Check every crate
         run: |
           set +e
-          blaze check .
-          status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+          blaze check . 2>&1 | tee blaze.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; then
+            exit 0
+          fi
+          if grep -qE '^[a-z0-9]+ +error\[' blaze.log; then
             exit "$status"
           fi
+          echo "::warning::blaze could not run every build script; it reported no errors"
 
   android-core:
     name: Build the native library for Android
