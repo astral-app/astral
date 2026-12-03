@@ -36,7 +36,7 @@ $(THEOS_OBJ_DIR)/$(TWEAK_NAME).dylib: $(RUST_LIBRARY)
 ifeq ($(shell uname -s),Linux)
 IOS_SDK := $(lastword $(sort $(wildcard $(THEOS)/sdks/iPhoneOS*.sdk)))
 IOS_TOOLCHAIN := $(THEOS)/toolchain/linux/iphone/bin
-IOS_LIBCXX := -nostdinc++ -isystem $(IOS_SDK)/usr/include/c++/v1
+IOS_LIBCXX := -nostdinc++ -isystem $(IOS_SDK)/usr/include/c++/v1 -D__GCC_CONSTRUCTIVE_SIZE=64 -D__GCC_DESTRUCTIVE_SIZE=256
 astral_CCFLAGS += $(IOS_LIBCXX)
 IOS_SUBFRAMEWORKS := -iframework $(IOS_SDK)/System/Library/SubFrameworks
 astral_CFLAGS += $(IOS_SUBFRAMEWORKS)
