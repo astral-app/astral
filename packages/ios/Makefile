@@ -24,19 +24,20 @@ TARGET_CC := $(IOS_CLANG)
 IOS_CLANGXX := $(subst clang,clang++,$(IOS_CLANG))
 TARGET_CXX := $(IOS_CLANGXX)
 TARGET_LD := $(IOS_CLANGXX)
+ASTRAL_PLATFORM_FILES := linux/availability.c
 endif
 
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME := astral
-astral_FILES := $(wildcard sources/*.mm sources/*.m sources/*.c sources/*.S sources/*.cpp) $(PLUTO_SOURCES)
+astral_FILES := $(wildcard sources/*.mm sources/*.m sources/*.c sources/*.S sources/*.cpp) $(PLUTO_SOURCES) $(ASTRAL_PLATFORM_FILES)
 ASTRAL_COMMIT ?= $(shell git -C $(ROOT) rev-parse --short=9 HEAD 2>/dev/null || echo unknown)
 astral_CFLAGS := -fobjc-arc -flto=thin -Isources -I$(CORE)/wire -I$(GENERATED) -I$(PLUTO) -DLUA_USE_LONGJMP -DASTRAL_VERSION=\"$(ASTRAL_VERSION)\" -DASTRAL_COMMIT=\"$(ASTRAL_COMMIT)\" -DASTRAL_SIGNING_KEY=\"$(SIGNING_KEY)\"
 astral_CCFLAGS := -std=c++20 -fno-cxx-modules
 $(foreach source,$(PLUTO_SOURCES),$(eval $(source)_CFLAGS := -w))
 astral_CFLAGS += -DASTRAL_PACKAGE_VERSION=\"$(PACKAGE_VERSION)\"
 astral_LDFLAGS := -flto=thin $(RUST_LIBRARY)
-astral_FRAMEWORKS := Foundation UIKit Photos UserNotifications AVFoundation AVKit Security MetricKit UniformTypeIdentifiers ImageIO AuthenticationServices SafariServices WebKit Network QuartzCore QuickLook
+astral_FRAMEWORKS := Foundation UIKit CoreGraphics CoreText CoreMedia PhotosUI Photos UserNotifications AVFoundation AVKit Security MetricKit UniformTypeIdentifiers ImageIO AuthenticationServices SafariServices WebKit Network QuartzCore QuickLook
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
