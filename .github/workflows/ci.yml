@@ -153,10 +153,13 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:f30d054e356542dc140db0b80cb40ca27848af3048eb3424d0bf1fb7ecc2c25f
+      image: ghcr.io/astral-app/astral-ci@sha256:aa4b3493f2ff6f7999926e2347b11c5865f2dff58d3ee1c64494e588e6c3d26f
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -186,10 +189,13 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:f30d054e356542dc140db0b80cb40ca27848af3048eb3424d0bf1fb7ecc2c25f
+      image: ghcr.io/astral-app/astral-ci@sha256:aa4b3493f2ff6f7999926e2347b11c5865f2dff58d3ee1c64494e588e6c3d26f
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -219,10 +225,13 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:f30d054e356542dc140db0b80cb40ca27848af3048eb3424d0bf1fb7ecc2c25f
+      image: ghcr.io/astral-app/astral-ci@sha256:aa4b3493f2ff6f7999926e2347b11c5865f2dff58d3ee1c64494e588e6c3d26f
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -254,10 +263,13 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:f30d054e356542dc140db0b80cb40ca27848af3048eb3424d0bf1fb7ecc2c25f
+      image: ghcr.io/astral-app/astral-ci@sha256:aa4b3493f2ff6f7999926e2347b11c5865f2dff58d3ee1c64494e588e6c3d26f
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

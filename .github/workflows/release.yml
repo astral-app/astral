@@ -71,10 +71,13 @@ jobs:
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:f30d054e356542dc140db0b80cb40ca27848af3048eb3424d0bf1fb7ecc2c25f
+      image: ghcr.io/astral-app/astral-ci@sha256:aa4b3493f2ff6f7999926e2347b11c5865f2dff58d3ee1c64494e588e6c3d26f
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
       id-token: write
