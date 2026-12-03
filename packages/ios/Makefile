@@ -48,6 +48,7 @@ IOS_SUBFRAMEWORKS := -iframework $(IOS_SDK)/System/Library/SubFrameworks
 astral_CFLAGS += $(IOS_SUBFRAMEWORKS)
 astral_LDFLAGS += --ld-path=$(IOS_TOOLCHAIN)/ld
 MODULESFLAGS :=
+astral_CCFLAGS += -std=gnu++20
 IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar-21) $(shell command -v llvm-ar))
 IOS_CFLAGS := -target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS)
 RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_CLANG)" CXX_aarch64_apple_ios="$(IOS_CLANGXX)" AR_aarch64_apple_ios="$(IOS_AR)" CFLAGS_aarch64_apple_ios="$(IOS_CFLAGS)" CXXFLAGS_aarch64_apple_ios="$(IOS_CFLAGS)"
