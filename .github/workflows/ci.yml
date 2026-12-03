@@ -153,7 +153,7 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:b179f1ef5a5e48c661d0aaf0baf731c427952ef93c1f3dd961ea8870bcfbadbc
+      image: ghcr.io/astral-app/astral-ci@sha256:d3f43206188b04da62e97c7df02a664ed92ba3446633c2d5f02a89fa860cd0f4
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -186,7 +186,7 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:b179f1ef5a5e48c661d0aaf0baf731c427952ef93c1f3dd961ea8870bcfbadbc
+      image: ghcr.io/astral-app/astral-ci@sha256:d3f43206188b04da62e97c7df02a664ed92ba3446633c2d5f02a89fa860cd0f4
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -219,7 +219,7 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:b179f1ef5a5e48c661d0aaf0baf731c427952ef93c1f3dd961ea8870bcfbadbc
+      image: ghcr.io/astral-app/astral-ci@sha256:d3f43206188b04da62e97c7df02a664ed92ba3446633c2d5f02a89fa860cd0f4
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -254,7 +254,7 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:b179f1ef5a5e48c661d0aaf0baf731c427952ef93c1f3dd961ea8870bcfbadbc
+      image: ghcr.io/astral-app/astral-ci@sha256:d3f43206188b04da62e97c7df02a664ed92ba3446633c2d5f02a89fa860cd0f4
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
