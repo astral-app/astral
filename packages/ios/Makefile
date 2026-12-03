@@ -36,7 +36,8 @@ $(THEOS_OBJ_DIR)/$(TWEAK_NAME).dylib: $(RUST_LIBRARY)
 ifeq ($(shell uname -s),Linux)
 IOS_SDK := $(lastword $(sort $(wildcard $(THEOS)/sdks/iPhoneOS*.sdk)))
 IOS_TOOLCHAIN := $(THEOS)/toolchain/linux/iphone/bin
-RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang" CXX_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang++" AR_aarch64_apple_ios="$(IOS_TOOLCHAIN)/ar" CFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK)"
+IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar) $(lastword $(sort $(wildcard /usr/bin/llvm-ar-*))))
+RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang" CXX_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang++" AR_aarch64_apple_ios="$(IOS_AR)" CFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK)"
 endif
 
 before-all::
