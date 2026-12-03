@@ -256,8 +256,7 @@ jobs:
       - name: Install the Rust iOS target
         run: rustup target add aarch64-apple-ios
 
-      - name: Install packaging tools
-        run: sudo apt-get install -y --no-install-recommends fakeroot
+      - uses: ./.github/actions/ios-linux-tools
 
       - name: Prepare Theos
         run: |
@@ -304,6 +303,8 @@ jobs:
           path: ${{ github.workspace }}/theos
           key: theos-${{ runner.os }}-${{ github.run_id }}
           restore-keys: theos-${{ runner.os }}-
+
+      - uses: ./.github/actions/ios-linux-tools
 
       - name: Prepare Theos
         run: |

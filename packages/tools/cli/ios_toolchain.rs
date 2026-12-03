@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use crate::flags::environment;
 use crate::repo::{self, strings};
 
+const UPSTREAM_CLANG: &str = "/usr/bin/clang-21";
+
 pub struct Clang {
     pub program: String,
     pub arguments: Vec<String>,
@@ -61,9 +63,19 @@ pub fn clang(minimum_ios: &str) -> Result<Clang, String> {
         });
     }
     let sdk = sdk()?;
+    let bin = toolchain_bin()?;
+    let program = Some(environment("IOS_CLANG"))
+        .filter(|clang| !clang.is_empty())
+        .or_else(|| {
+            Path::new(UPSTREAM_CLANG)
+                .exists()
+                .then(|| UPSTREAM_CLANG.to_owned())
+        })
+        .unwrap_or_else(|| repo::text(&bin.join("clang")));
     Ok(Clang {
-        program: repo::text(&toolchain_bin()?.join("clang")),
+        program,
         arguments: strings(&[
+            &format!("--ld-path={}", repo::text(&bin.join("ld"))),
             "-target",
             &format!("arm64-apple-ios{minimum_ios}"),
             "-isysroot",

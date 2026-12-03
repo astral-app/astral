@@ -17,6 +17,15 @@ NATIVE := $(abspath native)
 ASTRAL_RUST_PROFILE ?= device
 RUST_LIBRARY := $(ROOT)/target/$(RUST_TARGET)/$(ASTRAL_RUST_PROFILE)/libastral_ios.a
 
+ifeq ($(shell uname -s),Linux)
+IOS_CLANG ?= $(firstword $(wildcard /usr/bin/clang-21) $(shell command -v clang))
+IOS_TOOLCHAIN := $(THEOS)/toolchain/linux/iphone/bin
+TARGET_CC := $(IOS_CLANG)
+IOS_CLANGXX := $(subst clang,clang++,$(IOS_CLANG))
+TARGET_CXX := $(IOS_CLANGXX)
+TARGET_LD := $(IOS_CLANGXX)
+endif
+
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME := astral
@@ -35,14 +44,13 @@ $(THEOS_OBJ_DIR)/$(TWEAK_NAME).dylib: $(RUST_LIBRARY)
 
 ifeq ($(shell uname -s),Linux)
 IOS_SDK := $(lastword $(sort $(wildcard $(THEOS)/sdks/iPhoneOS*.sdk)))
-IOS_TOOLCHAIN := $(THEOS)/toolchain/linux/iphone/bin
-IOS_LIBCXX := -nostdinc++ -isystem $(IOS_SDK)/usr/include/c++/v1 -D__GCC_CONSTRUCTIVE_SIZE=64 -D__GCC_DESTRUCTIVE_SIZE=256
-astral_CCFLAGS += $(IOS_LIBCXX)
 IOS_SUBFRAMEWORKS := -iframework $(IOS_SDK)/System/Library/SubFrameworks
 astral_CFLAGS += $(IOS_SUBFRAMEWORKS)
+astral_LDFLAGS += --ld-path=$(IOS_TOOLCHAIN)/ld
 MODULESFLAGS :=
-IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar) $(lastword $(sort $(wildcard /usr/bin/llvm-ar-*))))
-RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang" CXX_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang++" AR_aarch64_apple_ios="$(IOS_AR)" CFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS)" CXXFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS) $(IOS_LIBCXX)"
+IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar-21) $(shell command -v llvm-ar))
+IOS_CFLAGS := -target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS)
+RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_CLANG)" CXX_aarch64_apple_ios="$(IOS_CLANGXX)" AR_aarch64_apple_ios="$(IOS_AR)" CFLAGS_aarch64_apple_ios="$(IOS_CFLAGS)" CXXFLAGS_aarch64_apple_ios="$(IOS_CFLAGS)"
 endif
 
 before-all::
