@@ -116,8 +116,8 @@ jobs:
     name: Check with blaze
     runs-on: ubuntu-24.04-arm
     env:
-      BLAZE_VERSION: 0.20261202.0
-      BLAZE_INSTALLER_SHA256: 3b5dd2321894adec000a90e740f6790888eb8aa3b358817b4e57a3e6b5fb636f
+      BLAZE_VERSION: 0.20261127.1
+      BLAZE_INSTALLER_SHA256: f280eb83594919a0cf4619db0872186eb49bdcea152ab80a37e795b413032b40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -287,8 +287,8 @@ jobs:
 
       - name: Check extension JavaScript and locale data
         run: |
-          find 'packages/ios/extensions/OpenInAstral/OpenInAstral Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
-          python3 -m json.tool 'packages/ios/extensions/OpenInAstral/OpenInAstral Extension/Resources/_locales/en/messages.json' > /dev/null
+          find 'packages/ios/extensions/OpenInAstral/Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
+          python3 -m json.tool 'packages/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' > /dev/null
 
       - name: Build the astral CLI
         run: |

@@ -254,13 +254,7 @@ const EXTENSION_EXECUTABLE: &str = "OpenInAstral";
 const EXTENSION_EXPLICIT_FOLDER: &str = "_locales";
 
 fn extension_source() -> PathBuf {
-    repo::path(&[
-        "packages",
-        "ios",
-        "extensions",
-        "OpenInAstral",
-        "OpenInAstral Extension",
-    ])
+    repo::path(&["packages", "ios", "extensions", "OpenInAstral", "Extension"])
 }
 
 fn extension_info(host: &HostApp) -> Result<plist::Dictionary, String> {

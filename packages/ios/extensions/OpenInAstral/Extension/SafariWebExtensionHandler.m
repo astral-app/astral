@@ -12,7 +12,9 @@
     static NSSet<NSString *> *stages;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        stages = [NSSet setWithArray:@[ @"handoff-captured", @"reader-loaded", @"reader-failed", @"token-unavailable", @"handoff-created", @"handoff-failed" ]];
+        stages = [NSSet setWithArray:@[
+            @"handoff-captured", @"reader-loaded", @"reader-failed", @"token-unavailable", @"handoff-created", @"handoff-failed"
+        ]];
     });
     NSExtensionItem *request = context.inputItems.firstObject;
     NSUUID *profile = nil;
