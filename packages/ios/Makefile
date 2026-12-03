@@ -33,9 +33,15 @@ include $(THEOS_MAKE_PATH)/tweak.mk
 
 $(THEOS_OBJ_DIR)/$(TWEAK_NAME).dylib: $(RUST_LIBRARY)
 
+ifeq ($(shell uname -s),Linux)
+IOS_SDK := $(lastword $(sort $(wildcard $(THEOS)/sdks/iPhoneOS*.sdk)))
+IOS_TOOLCHAIN := $(THEOS)/toolchain/linux/iphone/bin
+RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang" CXX_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang++" AR_aarch64_apple_ios="$(IOS_TOOLCHAIN)/ar" CFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK)"
+endif
+
 before-all::
 	cd $(ROOT) && mbx run --quiet -p astral-tools -- headers
-	IPHONEOS_DEPLOYMENT_TARGET=18.0 mbx build --profile $(ASTRAL_RUST_PROFILE) --quiet --target $(RUST_TARGET) -p astral-ios --manifest-path "$(ROOT)/Cargo.toml"
+	$(RUST_IOS_ENV) IPHONEOS_DEPLOYMENT_TARGET=18.0 mbx build --profile $(ASTRAL_RUST_PROFILE) --quiet --target $(RUST_TARGET) -p astral-ios --manifest-path "$(ROOT)/Cargo.toml"
 
 before-package::
 	cd $(ROOT) && mbx run --quiet -p astral-tools -- stage "$(THEOS_STAGING_DIR)/usr/lib/astral"
