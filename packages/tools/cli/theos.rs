@@ -160,35 +160,48 @@ fn update_theos(theos: &Path, head: &str) -> Result<(), String> {
     )
 }
 
-fn update_sdks(theos: &Path, head: &str) -> Result<(), String> {
-    let revision = theos.join("sdks/.revision");
-    if std::fs::read_to_string(&revision).is_ok_and(|text| text.trim() == head) {
+const IOS_SDK_REPOSITORY: &str = "https://github.com/xybp888/iOS-SDKs";
+const IOS_SDK_COMMIT: &str = "4a48e5409f8ea6ac422c44d91b86fa0f8ae010ff";
+const IOS_SDK: &str = "iPhoneOS27.1.sdk";
+
+fn install_ios_sdk(theos: &Path) -> Result<(), String> {
+    let sdks = theos.join("sdks");
+    let revision = sdks.join(".revision");
+    let pinned = format!("{IOS_SDK_COMMIT} {IOS_SDK}");
+    if std::fs::read_to_string(&revision).is_ok_and(|text| text.trim() == pinned) {
         return Ok(());
     }
     let work = repo::scratch()?;
-    let clone = work.0.join("sdks");
-    repo::run(
-        &work.0,
-        "git",
-        &strings(&[
-            "clone",
+    let clone = work.0.join("ios-sdks");
+    std::fs::create_dir_all(&clone).map_err(|error| error.to_string())?;
+    for step in [
+        vec!["init", "--quiet"],
+        vec!["remote", "add", "origin", IOS_SDK_REPOSITORY],
+        vec![
+            "sparse-checkout",
+            "set",
+            "--no-cone",
+            &format!("/{IOS_SDK}/"),
+        ],
+        vec![
+            "fetch",
+            "--quiet",
             "--depth",
             "1",
-            "https://github.com/theos/sdks",
-            &repo::text(&clone),
-        ]),
-    )?;
-    for sdk in files::glob(&theos.join("sdks/*.sdk")) {
+            "--filter=blob:none",
+            "origin",
+            IOS_SDK_COMMIT,
+        ],
+        vec!["checkout", "--quiet", "FETCH_HEAD"],
+    ] {
+        repo::run(&clone, "git", &strings(&step))?;
+    }
+    std::fs::create_dir_all(&sdks).map_err(|error| error.to_string())?;
+    for sdk in files::glob(&sdks.join("*.sdk")) {
         std::fs::remove_dir_all(&sdk).map_err(|error| error.to_string())?;
     }
-    for sdk in files::glob(&clone.join("*.sdk")) {
-        std::fs::rename(
-            &sdk,
-            theos.join("sdks").join(sdk.file_name().unwrap_or_default()),
-        )
-        .map_err(|error| error.to_string())?;
-    }
-    std::fs::write(revision, format!("{head}\n")).map_err(|error| error.to_string())
+    std::fs::rename(clone.join(IOS_SDK), sdks.join(IOS_SDK)).map_err(|error| error.to_string())?;
+    std::fs::write(revision, format!("{pinned}\n")).map_err(|error| error.to_string())
 }
 
 fn install_cbindgen(theos: &Path) -> Result<(), String> {
@@ -238,7 +251,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Err("set --theos or THEOS to the Theos checkout".into());
     }
     let theos_head = remote_head("https://github.com/theos/theos")?;
-    let sdks_head = remote_head("https://github.com/theos/sdks")?;
     if cfg!(target_os = "macos") {
         repo::run(
             &repo::path(&[]),
@@ -251,6 +263,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         install_linux_toolchain(Path::new(&theos))?;
         install_linux_ldid(Path::new(&theos))?;
     }
-    update_sdks(Path::new(&theos), &sdks_head)?;
+    install_ios_sdk(Path::new(&theos))?;
     install_cbindgen(Path::new(&theos))
 }
