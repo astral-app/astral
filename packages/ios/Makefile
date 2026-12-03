@@ -40,6 +40,7 @@ IOS_LIBCXX := -nostdinc++ -isystem $(IOS_SDK)/usr/include/c++/v1
 astral_CCFLAGS += $(IOS_LIBCXX)
 IOS_SUBFRAMEWORKS := -iframework $(IOS_SDK)/System/Library/SubFrameworks
 astral_CFLAGS += $(IOS_SUBFRAMEWORKS)
+MODULESFLAGS :=
 IOS_AR := $(firstword $(wildcard $(IOS_TOOLCHAIN)/llvm-ar) $(shell command -v llvm-ar) $(lastword $(sort $(wildcard /usr/bin/llvm-ar-*))))
 RUST_IOS_ENV := SDKROOT="$(IOS_SDK)" CC_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang" CXX_aarch64_apple_ios="$(IOS_TOOLCHAIN)/clang++" AR_aarch64_apple_ios="$(IOS_AR)" CFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS)" CXXFLAGS_aarch64_apple_ios="-target arm64-apple-ios18.0 -isysroot $(IOS_SDK) $(IOS_SUBFRAMEWORKS) $(IOS_LIBCXX)"
 endif
