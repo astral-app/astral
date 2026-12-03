@@ -9,7 +9,7 @@ runs:
       env:
         LLVM_KEY_FINGERPRINT: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
         LLVM_VERSION: "21"
-      run: |
+      run: |-
         set -euo pipefail
         curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key -o "$RUNNER_TEMP/llvm.asc"
         gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | grep -q "^fpr:::::::::${LLVM_KEY_FINGERPRINT}:$"
