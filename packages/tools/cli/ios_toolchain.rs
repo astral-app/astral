@@ -60,13 +60,16 @@ pub fn clang(minimum_ios: &str) -> Result<Clang, String> {
             ]),
         });
     }
+    let sdk = sdk()?;
     Ok(Clang {
         program: repo::text(&toolchain_bin()?.join("clang")),
         arguments: strings(&[
             "-target",
             &format!("arm64-apple-ios{minimum_ios}"),
             "-isysroot",
-            &repo::text(&sdk()?),
+            &repo::text(&sdk),
+            "-iframework",
+            &repo::text(&sdk.join("System/Library/SubFrameworks")),
         ]),
     })
 }
