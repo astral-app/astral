@@ -53,6 +53,7 @@ static const CGFloat kEdgeSwipeStart = 24;
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static AstralHostCall gHostOriginal;
 static void *gHostContext;
+static std::atomic<void *> gLiveHostContext{nullptr};
 static dispatch_queue_t gQueue;
 static BOOL gInstalled;
 static dispatch_queue_t gNavigatorQueue;
@@ -269,6 +270,7 @@ static void WaitForPlugins(void)
 static bool InterceptHostCall(void *context, const uint8_t *frame, size_t length, void *result)
 {
     WaitForPlugins();
+    gLiveHostContext.store(context);
     if (length >= 16 && frame[0] == 1 && astral_host_call_claimed(frame, length)) return true;
     if (length >= 16 && frame[0] == 1 && !gRewriteDisabled.load()) {
         AstralWireBuffer call;
@@ -323,6 +325,29 @@ static NSString *ResolveProperties(const struct mach_header *image)
     return nil;
 }
 
+static int InvokeHostCall(const uint8_t *frame, size_t length)
+{
+    if (!gQueue || !Live() || !gLiveHostContext.load() || !frame || !length) return 0;
+    NSData *call = [NSData dataWithBytes:frame length:length];
+    dispatch_async(gQueue, ^{
+        void *context = gLiveHostContext.load();
+        if (!context || !Live()) return;
+        alignas(16) uint8_t reply[256] = {0};
+        gHostOriginal(context, (const uint8_t *)call.bytes, call.length, reply);
+    });
+    return 1;
+}
+
+static void ResolveHostNames(const struct mach_header *image)
+{
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    AstralImageView view = {(const uint8_t *)image, 0, 0, 0};
+    size_t count = astral_host_names_resolve_image(&view);
+    RecordTiming(@"hostNames", @(count));
+    if (count) astral_host_calls_set_invoker(InvokeHostCall);
+    Log([NSString stringWithFormat:@"phoenix: %zu host names resolved in %.1f ms", count, (CFAbsoluteTimeGetCurrent() - started) * 1000]);
+}
+
 static void InstallHostCall(const struct mach_header *image, uint64_t hostCall)
 {
     uintptr_t base = (uintptr_t)image;
@@ -353,6 +378,7 @@ static void InstallHostCall(const struct mach_header *image, uint64_t hostCall)
                 pthread_mutex_unlock(&gLock);
                 SetRoute(@"host-call");
                 Log([NSString stringWithFormat:@"phoenix: host call route installed (%zu record(s), attempt %d)", swapped, attempt + 1]);
+                ResolveHostNames(image);
                 return;
             }
             usleep(attempt < 250 ? 2000 : 100000);
