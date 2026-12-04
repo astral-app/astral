@@ -101,25 +101,35 @@ pub fn named_fields(fields: Vec<(String, HostValue)>) -> Result<HostValue, Strin
         .map(HostValue::Fields)
 }
 
-pub fn frame(method: &str, fields: Vec<(String, HostValue)>) -> Result<Vec<u8>, String> {
+fn method_frame(method: &str, arguments: &HostValue, body: &[u8]) -> Result<Vec<u8>, String> {
     if !host_names::loaded() {
         return Err("Phoenix's host names are not resolved yet".into());
     }
     let (module, _) = method
         .split_once('.')
         .ok_or_else(|| format!("{method} is not Module.method"))?;
-    let arguments = named_fields(fields)?;
-    Ok(encode_call(number_of(module)?, number_of(method)?, &arguments, &[]))
+    Ok(encode_call(number_of(module)?, number_of(method)?, arguments, body))
 }
 
-pub fn call(method: &str, fields: Vec<(String, HostValue)>) -> Result<(), String> {
-    let frame = frame(method, fields)?;
-    super::host_log::record(&frame, "astral");
+pub fn frame(method: &str, fields: Vec<(String, HostValue)>) -> Result<Vec<u8>, String> {
+    method_frame(method, &named_fields(fields)?, &[])
+}
+
+fn send(method: &str, frame: &[u8]) -> Result<(), String> {
+    super::host_log::record(frame, "astral");
     let invoke = invoker().ok_or_else(|| "Phoenix's host bridge is not up yet".to_owned())?;
     if unsafe { invoke(frame.as_ptr(), frame.len()) } == 0 {
         return Err(format!("Phoenix did not take the {method} call"));
     }
     Ok(())
+}
+
+pub fn call(method: &str, fields: Vec<(String, HostValue)>) -> Result<(), String> {
+    send(method, &frame(method, fields)?)
+}
+
+pub fn call_value(method: &str, arguments: &HostValue, body: &[u8]) -> Result<(), String> {
+    send(method, &method_frame(method, arguments, body)?)
 }
 
 pub fn from_json(value: &serde_json::Value) -> Result<HostValue, String> {
@@ -143,13 +153,6 @@ pub fn from_json(value: &serde_json::Value) -> Result<HostValue, String> {
     })
 }
 
-pub fn call_json(method: &str, fields: &serde_json::Value) -> Result<(), String> {
-    let serde_json::Value::Object(map) = fields else {
-        return Err("host call arguments are an object of field names".into());
-    };
-    let named = map
-        .iter()
-        .map(|(name, value)| Ok((name.clone(), from_json(value)?)))
-        .collect::<Result<Vec<_>, String>>()?;
-    call(method, named)
+pub fn call_json(method: &str, arguments: &serde_json::Value, body: &[u8]) -> Result<(), String> {
+    call_value(method, &from_json(arguments)?, body)
 }

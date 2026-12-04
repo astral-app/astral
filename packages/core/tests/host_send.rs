@@ -35,7 +35,7 @@ fn resolves_names_and_drops_conflicts() {
     let frame = host_send::frame("Clipboard.setString", vec![("text".into(), HostValue::Text("x".into()))]).unwrap();
     assert_eq!(&frame[..6], &[1, 0, 12, 0, 70, 0]);
     assert!(host_send::frame("Clipboard.nothing", Vec::new()).unwrap_err().contains("Clipboard.nothing"));
-    assert!(host_send::call_json("Clipboard.setString", &serde_json::json!({"text": "x"})).unwrap_err().contains("bridge"));
+    assert!(host_send::call_json("Clipboard.setString", &serde_json::Value::Null, b"x").unwrap_err().contains("bridge"));
 }
 
 #[test]
@@ -57,4 +57,6 @@ fn reads_host_names_from_a_phoenix_binary() {
         println!("{wanted} {:?}", find(wanted));
     }
     assert_eq!(find("Media.save"), Some(154));
+    let vtable = astral_core::diagnostics::locate::host_vtable(&view).expect("host vtable");
+    println!("host vtable {vtable:#x}");
 }

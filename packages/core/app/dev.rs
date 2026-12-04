@@ -312,8 +312,9 @@ fn host_call(parsed: &Value) -> Value {
             .collect();
         return response(OK, json!({ "names": names }));
     };
-    let fields = parsed.get("fields").cloned().unwrap_or_else(|| json!({}));
-    match crate::wire::host_send::call_json(method, &fields) {
+    let arguments = parsed.get("arguments").cloned().unwrap_or(Value::Null);
+    let body = parsed.get("body").and_then(Value::as_str).unwrap_or_default();
+    match crate::wire::host_send::call_json(method, &arguments, body.as_bytes()) {
         Ok(()) => response(OK, json!({ "sent": method })),
         Err(error) => response(BAD_REQUEST, json!({ "error": error })),
     }

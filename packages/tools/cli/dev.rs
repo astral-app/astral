@@ -33,7 +33,7 @@ const USAGE: &str = "usage: astral dev <command>
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   host <start|stop|clear|list|follow>  record the host calls Discord and astral send, decoded with field names
   host names [filter]    Phoenix host module, method and field numbers resolved on the device
-  host call <M.method> [json]  send a Phoenix host call with fields by name, such as Clipboard.setString with a text field
+  host call <M.method> [json] [body]  send a Phoenix host call; an object names its fields, other JSON is the argument; body is text
   theme list             the installed themes and the active one
   theme use <id>         switch to a theme; on-screen views recolour at once
   theme import <file>    convert an Unbound theme (JSON) into an astral theme and select it
@@ -434,13 +434,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             dev.json("POST", "/host-call", &json!({"names": rest.first().map_or("", String::as_str)}))?
         ),
         ("host", [call, method, rest @ ..]) if call == "call" => {
-            let fields: Value = match rest.first() {
-                Some(text) => serde_json::from_str(text).map_err(|error| format!("Failed to read the host call fields: {error}"))?,
-                None => json!({}),
+            let arguments: Value = match rest.first() {
+                Some(text) => serde_json::from_str(text).map_err(|error| format!("Failed to read the host call arguments: {error}"))?,
+                None => Value::Null,
             };
             println!(
                 "{}",
-                dev.json("POST", "/host-call", &json!({"method": method, "fields": fields}))?
+                dev.json("POST", "/host-call", &json!({"method": method, "arguments": arguments, "body": rest.get(1)}))?
             );
         }
         ("fonts", [use_, id]) if use_ == "use" => {
