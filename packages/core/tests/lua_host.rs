@@ -11,7 +11,9 @@ use astral_core::wire::abi::{
     AstralNodePatch, AstralPatchTarget, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SIZE_SCALE,
 };
 use astral_core::wire::decorate::{AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle, AstralTag};
-use astral_core::wire::insert::{AstralInsertNode, INSERT_CAPACITY, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT};
+use astral_core::wire::insert::{
+    AstralInsertNode, INSERT_CAPACITY, INSERT_FOLLOW_TEXT, INSERT_IMAGE, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
+};
 use astral_core::wire::message_menu::AstralMenuEntry;
 use serde_json::{Value, json};
 use support::{developer_settings, eval, on, recorded, recorder, start_host, stop_host, write};
@@ -483,7 +485,7 @@ fn plugin_api_compatibility(work: &Path) {
         &root,
         "supported",
         &supported,
-        "assert(astral.api == '0.1.43' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
+        "assert(astral.api == '0.1.44' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
     );
     plugin(&root, "future", &future, "return true");
     plugin(&root, "legacy", &manifest("astral.api-legacy", &[]), "return true");
@@ -524,7 +526,7 @@ fn plugin_api_compatibility(work: &Path) {
     };
     assert_eq!(find("astral.api-supported")["running"], true);
     assert_eq!(find("astral.api-supported")["minApiVersion"], "0.1.0");
-    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.43");
+    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.44");
     assert_eq!(find("astral.api-legacy")["running"], true);
     assert_eq!(find("astral.api-future")["running"], false);
     assert!(
@@ -664,7 +666,7 @@ fn node_insert(work: &Path) {
         &root,
         "inserter",
         &manifest("astral.node-insert-test", &["ui.insert"]),
-        "astral.ui.insert('message.content:', function(node)\n  return { type = 'view', row = true, absolute = true, background = '#202020', action = 'open', position = 'start',\n    children = { { type = 'text', text = 'Hi ' .. node.key, color = 0xFFFFFFFF, bold = true, action = 'child' },\n      { type = 'slider', value = 0.25, steps = 4, fill = true, action = 'volume' },\n      { type = 'native', kind = 'ring', width = 24, props = { thickness = 3, on = { 'press' } } } } }\nend, function(node, action, value) astral.state.pressed = action .. ':' .. node.message_id .. (value and (':' .. value) or '') end)\n",
+        "astral.ui.insert('message.content:', function(node)\n  return { type = 'view', row = true, absolute = true, background = '#202020', action = 'open', position = 'start',\n    children = { { type = 'text', text = 'Hi ' .. node.key, color = 0xFFFFFFFF, bold = true, action = 'child' },\n      { type = 'slider', value = 0.25, steps = 4, fill = true, action = 'volume' },\n      { type = 'native', kind = 'ring', width = 24, props = { thickness = 3, on = { 'press' } } },\n      { type = 'text', text = 'themed', color = 'text' }, { type = 'image', icon = 'res://ic_mana_star', color = 'text' } } }\nend, function(node, action, value) astral.state.pressed = action .. ':' .. node.message_id .. (value and (':' .. value) or '') end)\n",
     );
     start_host(&root, developer_settings(&root), None);
     let target = patch_target(
@@ -677,7 +679,10 @@ fn node_insert(work: &Path) {
     let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
     let mut at_start = 0;
     let count = unsafe { nodes::astral_lua_insert_nodes(&raw const target, inserted.as_mut_ptr(), INSERT_CAPACITY, &raw mut at_start) };
-    assert_eq!((count, at_start), (4, 1));
+    assert_eq!((count, at_start), (6, 1));
+    assert!(inserted[4].kind == INSERT_TEXT && inserted[4].fields == INSERT_FOLLOW_TEXT && inserted[4].color == 0);
+    assert!(inserted[5].kind == INSERT_IMAGE && inserted[5].fields == INSERT_FOLLOW_TEXT && inserted[5].color == 0);
+    assert_eq!(inserted[1].fields & INSERT_FOLLOW_TEXT, 0);
     assert!(inserted[3].kind == INSERT_NATIVE && inserted[3].parent == 0);
     assert_eq!(c_text(&inserted[3].native_kind), "ring");
     assert_eq!(c_text(&inserted[3].native_props), r#"{"on":["press"],"thickness":3}"#);
