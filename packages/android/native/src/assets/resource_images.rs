@@ -17,6 +17,7 @@ const ICON_POINTS: f32 = 24.0;
 const UI_MODE_NIGHT_MASK: i32 = 0x30;
 const UI_MODE_NIGHT_NO: i32 = 0x10;
 const PLUGIN_ICON_PREFIX: &str = "astral_plugin_";
+const DRAWABLE_LOADERS: &[&str] = &["getDrawable", "getDrawableForDensity"];
 
 #[derive(Clone)]
 struct Image {
@@ -333,18 +334,11 @@ pub fn install(env: &mut JNIEnv, source_directory: &str, package: &str) -> Resul
     let _ = PACKAGE.set(package.to_owned());
     let resources = env.find_class("android/content/res/Resources")?;
     let string = env.find_class("java/lang/String")?;
-    let lookup = java::declared_method(
-        env,
-        &resources,
-        "getIdentifier",
-        &[&string, &string, &string],
-    )?;
-    java::hook(env, &lookup, look_up)?;
     let integer = java::framework_class(env, "java/lang/Integer")?;
     let int_type = env
         .get_static_field(&integer, "TYPE", "Ljava/lang/Class;")?
         .l()?;
-    for (_, method) in java::declared_methods_named(env, &resources, &["getDrawable"])? {
+    for (_, method) in java::declared_methods_named(env, &resources, DRAWABLE_LOADERS)? {
         let parameters = JObjectArray::from(
             env.call_method(&method, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
                 .l()?,
@@ -354,5 +348,11 @@ pub fn install(env: &mut JNIEnv, source_directory: &str, package: &str) -> Resul
             java::hook(env, &method, load)?;
         }
     }
-    Ok(())
+    let lookup = java::declared_method(
+        env,
+        &resources,
+        "getIdentifier",
+        &[&string, &string, &string],
+    )?;
+    java::hook(env, &lookup, look_up)
 }
