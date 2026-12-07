@@ -2,6 +2,7 @@ use core::ffi::{c_char, c_int, c_void};
 use std::cell::Cell;
 use std::ffi::CString;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -22,6 +23,10 @@ const ROW_PREFIX: &str = "astral.row.";
 const SWITCH_PREFIX: &str = "astral.switch.";
 const SLIDER_PREFIX: &str = "astral.slider.";
 const SEARCH_PREFIX: &str = "astral.search.";
+const SWITCH_ROW_KIND: i64 = 1;
+const SWITCH_DEBOUNCE: Duration = Duration::from_millis(400);
+
+static LAST_SWITCH: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 pub type Deliver = unsafe extern "C" fn(bytes: *const u8, length: usize);
 pub type Work = unsafe extern "C" fn(context: *mut c_void);
@@ -358,6 +363,38 @@ pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
     navigator.with_wire = with_wire;
 }
 
+fn is_switch_row(route: &str, key: &str) -> bool {
+    let model = settings_pages::model(route);
+    model
+        .get("sections")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|section| section.get("rows").and_then(Value::as_array))
+        .flatten()
+        .any(|row| row.get("key").and_then(Value::as_str) == Some(key) && row.get("kind").and_then(Value::as_i64) == Some(SWITCH_ROW_KIND))
+}
+
+fn toggled_recently(key: &str) -> bool {
+    let mut last = LAST_SWITCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let now = Instant::now();
+    let recent = last
+        .as_ref()
+        .is_some_and(|(previous, at)| previous == key && now.duration_since(*at) < SWITCH_DEBOUNCE);
+    if !recent {
+        *last = Some((key.to_owned(), now));
+    }
+    recent
+}
+
+fn toggle_switch(navigator: &mut Navigator, key: &str) {
+    if toggled_recently(key) {
+        return;
+    }
+    crate::wire::pages::animate_switch(key.as_bytes());
+    navigator.act(&format!("switch.{key}"));
+}
+
 pub fn is_overview_row(identifier: &str) -> bool {
     identifier == OVERVIEW_ROW || starts(identifier, OVERVIEW_ROW_PREFIX)
 }
@@ -379,10 +416,13 @@ pub fn tap(identifier: &str) {
         } else if identifier == BACK {
             navigator.pop();
         } else if let Some(rest) = identifier.strip_prefix(SWITCH_PREFIX) {
-            crate::wire::pages::animate_switch(rest.as_bytes());
-            navigator.act(&format!("switch.{rest}"));
+            toggle_switch(navigator, rest);
         } else if let Some(rest) = identifier.strip_prefix(ROW_PREFIX) {
-            navigator.act(rest);
+            if navigator.routes.last().is_some_and(|route| is_switch_row(route, rest)) {
+                toggle_switch(navigator, rest);
+            } else {
+                navigator.act(rest);
+            }
         }
     });
 }
