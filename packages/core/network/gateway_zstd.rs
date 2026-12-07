@@ -3,7 +3,7 @@ use std::io;
 use zstd::stream::raw::{Decoder, Encoder, InBuffer, Operation, OutBuffer};
 
 const CHUNK: usize = 64 * 1024;
-const LEVEL: i32 = 1;
+const LEVEL: i32 = -5;
 
 pub struct GatewayTranscoder {
     decoder: Decoder<'static>,
@@ -13,9 +13,13 @@ pub struct GatewayTranscoder {
 
 impl GatewayTranscoder {
     pub fn new() -> io::Result<Self> {
+        Self::with_level(LEVEL)
+    }
+
+    pub fn with_level(level: i32) -> io::Result<Self> {
         Ok(Self {
             decoder: Decoder::new()?,
-            encoder: Encoder::new(LEVEL)?,
+            encoder: Encoder::new(level)?,
             chunk: vec![0; CHUNK],
         })
     }

@@ -64,6 +64,11 @@ name = "rewrite"
 path = "benches/rewrite.rs"
 harness = false
 
+[[bench]]
+name = "gateway"
+path = "benches/gateway.rs"
+harness = false
+
 [dev-dependencies]
 divan = "0.1"
 
