@@ -32,6 +32,7 @@ runs:
         touch site/.nojekyll
         cp packages/release/icon.png site/icon.png
         cp packages/release/index.html site/index.html
+        cp -R docs/assets/screenshots site/screenshots
         mkdir -p site/discord
         cp packages/release/discord.html site/discord/index.html
         cp packages/release/icon.png site/repo/CydiaIcon.png

@@ -18,7 +18,12 @@ Lua plugins, themes, icon packs and emoji packs, drawn by Discord's own componen
 
 </div>
 
-<!-- TODO: add a hero screenshot or demo GIF of astral running here. -->
+<p align="center">
+	<img src="./docs/assets/screenshots/settings.webp" width="23%" alt="astral's settings category in Discord, with Liquid Glass icons" />
+	<img src="./docs/assets/screenshots/plugins.webp" width="23%" alt="The plugins page with search, sort and filter" />
+	<img src="./docs/assets/screenshots/marketplace.webp" width="23%" alt="The marketplace with addon kinds and install buttons" />
+	<img src="./docs/assets/screenshots/design.webp" width="23%" alt="The design page with the Liquid Glass icon pack applied" />
+</p>
 
 ## Contents
 
