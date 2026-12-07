@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use super::tag::{Op, Tag};
+
 const MAX_OPS: usize = 6000;
 const MAX_DEPTH: usize = 6;
 const MAX_ITEMS: u32 = 4096;
@@ -138,27 +140,27 @@ impl Summary<'_> {
             self.reader.failed = true;
             return;
         }
-        match tag {
-            0 => self.line.push_str("null"),
-            1 => self.line.push_str("false"),
-            2 => self.line.push_str("true"),
-            3 => {
+        match Tag::parse(tag) {
+            Some(Tag::Null) => self.line.push_str("null"),
+            Some(Tag::False) => self.line.push_str("false"),
+            Some(Tag::True) => self.line.push_str("true"),
+            Some(Tag::Int) => {
                 let value = self.reader.i32();
                 let _ = write!(self.line, "{value}");
             }
-            4 => {
+            Some(Tag::Long) => {
                 let value = self.reader.u64() as i64;
                 let _ = write!(self.line, "{value}");
             }
-            5 => {
+            Some(Tag::Double) => {
                 let value = f64::from_bits(self.reader.u64());
                 self.line.push_str(&general(value, 6));
             }
-            6 => {
+            Some(Tag::String) => {
                 let length = self.reader.u32();
                 self.text(length, self.keep_strings);
             }
-            7 => {
+            Some(Tag::Array) => {
                 let Some(count) = self.reader.count() else { return };
                 self.line.push('[');
                 for index in 0..count {
@@ -172,7 +174,7 @@ impl Summary<'_> {
                 }
                 self.line.push(']');
             }
-            8 => {
+            Some(Tag::Map) => {
                 let Some(count) = self.reader.count() else { return };
                 self.line.push_str("{\"m\":[");
                 for index in 0..count {
@@ -189,11 +191,11 @@ impl Summary<'_> {
                 }
                 self.line.push_str("]}");
             }
-            9 => {
+            Some(Tag::Quad) => {
                 let quad: Vec<String> = (0..4).map(|_| general(f64::from(f32::from_bits(self.reader.u32())), 4)).collect();
                 let _ = write!(self.line, "[{}]", quad.join(","));
             }
-            10 => {
+            Some(Tag::Object) => {
                 let Some(count) = self.reader.count() else { return };
                 self.line.push_str("{\"k\":[");
                 for index in 0..count {
@@ -212,14 +214,14 @@ impl Summary<'_> {
                 }
                 self.line.push_str("]}");
             }
-            11 => {
+            Some(Tag::Words) => {
                 let Some(count) = self.reader.count() else { return };
                 if self.reader.take(count as usize * 4).is_none() {
                     return;
                 }
                 let _ = write!(self.line, "{{\"words\":{count}}}");
             }
-            12 => {
+            Some(Tag::WordRef) => {
                 let cached = self.reader.u32();
                 let edits = self.reader.u16();
                 if self.reader.take(usize::from(edits) * 6).is_none() {
@@ -269,8 +271,8 @@ impl Summary<'_> {
     }
 
     fn op(&mut self, op: u8) {
-        match op {
-            1 => {
+        match Op::parse(op) {
+            Some(Op::Create) => {
                 let view = self.reader.i32();
                 let length = self.reader.u16();
                 let _ = write!(self.line, ",{view},");
@@ -278,39 +280,39 @@ impl Summary<'_> {
                 self.line.push(',');
                 self.properties();
             }
-            2 => {
+            Some(Op::Update) => {
                 let view = self.reader.i32();
                 let _ = write!(self.line, ",{view},");
                 self.properties();
             }
-            3 => {
+            Some(Op::SetChildren) => {
                 let parent = self.reader.i32();
                 let _ = write!(self.line, ",{parent},");
                 self.ids();
             }
-            4 | 9 => {
+            Some(Op::Remove | Op::SharedValues) => {
                 self.line.push(',');
                 self.ids();
             }
-            5 => {
+            Some(Op::SetRoot) => {
                 let view = self.reader.i32();
                 let _ = write!(self.line, ",{view}");
             }
-            6 => {
+            Some(Op::SetFocus) => {
                 if self.reader.u8() != 0 {
                     let view = self.reader.i32();
                     let _ = write!(self.line, ",{view}");
                 }
             }
-            7 => {
+            Some(Op::Command) => {
                 let view = self.reader.i32();
                 let tag = self.reader.u8();
                 let _ = write!(self.line, ",{view},[{tag},");
                 self.value(tag, 0);
                 self.line.push(']');
             }
-            8 => {}
-            10 => {
+            Some(Op::Commit) => {}
+            Some(Op::EditChildren) => {
                 let parent = self.reader.i32();
                 let _ = write!(self.line, ",{parent},[");
                 let Some(edits) = self.reader.count() else { return };

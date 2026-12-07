@@ -9,6 +9,8 @@ use astral_core::wire::properties::{NAMES, astral_wire_resolve_properties, curre
 
 use crate::compat::Probe;
 
+const EXPECTED_OPS_ARRIVED: u64 = 0x0033_3ce8;
+const EXPECTED_HOST_CALL: u64 = 0x7cf00;
 const MAX_NAMES: usize = 2048;
 const NAME_STORAGE: usize = 65536;
 const OPS_DROPPED: &CStr = c"ops batch dropped";
@@ -111,14 +113,14 @@ fn check(condition: bool, failure: &str) -> Result<(), String> {
 pub fn test_locator(image: &[u8]) -> Result<(), String> {
     let ops_arrived = function_referencing(image, OPS_DROPPED);
     println!("opsArrived at {ops_arrived:#x}");
-    check(ops_arrived == 0x0033_3ce8, "opsArrived moved")?;
+    check(ops_arrived == EXPECTED_OPS_ARRIVED, "opsArrived moved")?;
     check(
         function_referencing(image, c"no such diagnostic anywhere") == 0,
         "found a missing diagnostic",
     )?;
     let host_call = host_call(image, ops_arrived);
     println!("host call at {host_call:#x}");
-    check(host_call == 0x7cf00, "host call moved")?;
+    check(host_call == EXPECTED_HOST_CALL, "host call moved")?;
     check(
         unsafe { astral_locate_unique_caller(&view(image), 0) } == 0,
         "found a caller of offset 0",
