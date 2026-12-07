@@ -1,6 +1,10 @@
 use workspace_hack as _;
 
 #[cfg(target_os = "ios")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+#[cfg(target_os = "ios")]
 mod assets;
 #[cfg(all(target_os = "ios", linux_host))]
 mod availability;
