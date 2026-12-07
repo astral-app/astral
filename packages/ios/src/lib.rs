@@ -1,9 +1,9 @@
 use workspace_hack as _;
 
-#[cfg(all(target_os = "ios", linux_host))]
-mod availability;
 #[cfg(target_os = "ios")]
 mod assets;
+#[cfg(all(target_os = "ios", linux_host))]
+mod availability;
 #[cfg(target_os = "ios")]
 mod host;
 #[cfg(target_os = "ios")]

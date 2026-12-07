@@ -14,7 +14,12 @@ const fn packed_version(major: u32, minor: u32, subminor: u32) -> u32 {
 }
 
 #[unsafe(export_name = "__isPlatformVersionAtLeast")]
-extern "C" fn is_platform_version_at_least(platform: u32, major: u32, minor: u32, subminor: u32) -> i32 {
+extern "C" fn is_platform_version_at_least(
+    platform: u32,
+    major: u32,
+    minor: u32,
+    subminor: u32,
+) -> i32 {
     let versions = [BuildVersion {
         platform,
         version: packed_version(major, minor, subminor),

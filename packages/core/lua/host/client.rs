@@ -4,9 +4,9 @@ use super::api::{Outcome, push_flag, require_internal};
 use crate::app::host::{self, Reply, Request};
 use crate::app::inspector;
 use crate::diagnostics::disk_full;
-use crate::support::image_cache;
 use crate::lua::api::{self as lua, LuaState};
 use crate::lua::json::push_json;
+use crate::support::image_cache;
 
 fn snake_case(key: &str) -> String {
     let mut out = String::with_capacity(key.len() + 4);

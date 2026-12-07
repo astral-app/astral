@@ -392,11 +392,7 @@ pub const LAYOUT_VALUES: [&str; 9] = [
     "auto-update",
     "update-notifications",
 ];
-pub const LAYOUT_ROWS: [&str; 3] = [
-    "sync",
-    "addon-updates",
-    "check-refresh",
-];
+pub const LAYOUT_ROWS: [&str; 3] = ["sync", "addon-updates", "check-refresh"];
 pub const LAYOUT_SECTIONS: [&str; 1] = ["reports"];
 
 struct PageSource {
