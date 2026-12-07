@@ -134,7 +134,7 @@ fn start_compile(
         .args(["-c", "-Os", "-g", "-fPIC"])
         .args(shared);
     if pluto {
-        command.args(["-std=c++17", "-w"]);
+        command.args(["-std=c++17", "-w", "-flto=thin"]);
     }
     command
         .arg(source)
@@ -197,6 +197,11 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
     println!(
         "cargo:rustc-cdylib-link-arg=-Wl,-force_load,{}",
         text(archive)
+    );
+    let lto_object = archive.with_file_name("pluto-lto.o");
+    println!(
+        "cargo:rustc-cdylib-link-arg=-Wl,-object_path_lto,{}",
+        text(&lto_object)
     );
     println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/astral.dylib");
     for framework in FRAMEWORKS {
