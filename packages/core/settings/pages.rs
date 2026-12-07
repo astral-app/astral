@@ -14,7 +14,6 @@ use crate::support::translations::{tr, tr_with};
 
 const PLUGIN_ROUTE: &str = "plugin:";
 const PLUGIN_SETTINGS_ROUTE: &str = "plugin-settings:";
-const DESIGN_PLUGIN: &str = "astral.design";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -55,6 +54,49 @@ const OPTIONS_SHEET: u64 = crate::app::star_prompt::SHEET - 1;
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 const OPTION_ROW_FILL: u32 = 0x1AFF_FFFF;
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
+static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
+struct DesignKind {
+    tab: &'static str,
+    title: &'static str,
+    list: &'static str,
+    pack: &'static str,
+    market: &'static str,
+    icon: &'static str,
+}
+const DESIGN_KINDS: [DesignKind; 4] = [
+    DesignKind {
+        tab: "themes",
+        title: "ASTRAL_MARKET_THEMES",
+        list: "themes",
+        pack: "theme",
+        market: "theme",
+        icon: "res://ic_mana_paint_palette",
+    },
+    DesignKind {
+        tab: "icons",
+        title: "ASTRAL_MARKET_ICON_PACKS",
+        list: "icon_packs",
+        pack: "icon_pack",
+        market: "icon-pack",
+        icon: "res://ic_mana_image",
+    },
+    DesignKind {
+        tab: "emoji",
+        title: "ASTRAL_MARKET_EMOJI_PACKS",
+        list: "emoji_packs",
+        pack: "emoji_pack",
+        market: "emoji-pack",
+        icon: "res://ic_mana_reaction",
+    },
+    DesignKind {
+        tab: "fonts",
+        title: "ASTRAL_MARKET_FONT_PACKS",
+        list: "font_packs",
+        pack: "font_pack",
+        market: "font-pack",
+        icon: "res://ic_mana_letters",
+    },
+];
 const MARKET_KINDS: [(&str, &str); 5] = [
     ("plugin", "ASTRAL_MARKET_PLUGINS"),
     ("theme", "ASTRAL_MARKET_THEMES"),
@@ -1237,10 +1279,120 @@ fn plugin_choice_action(target: &str, key: &str, changed: &Changed) -> Option<St
     Some("..".into())
 }
 
+fn design_kind() -> &'static DesignKind {
+    let current = DESIGN_KIND.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    DESIGN_KINDS.iter().find(|kind| kind.tab == current).unwrap_or(&DESIGN_KINDS[0])
+}
+
+fn pack_meta(pack: &Value) -> String {
+    let version = string(pack, "version");
+    let count = number(pack, "count") as u64;
+    let parts: Vec<String> = [
+        Some(version)
+            .filter(|version| !version.is_empty())
+            .map(|version| format!("v{version}")),
+        Some(count)
+            .filter(|count| *count > 0)
+            .map(|count| tr_with("ASTRAL_ICON_COUNT", &[("count", count.to_string())])),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    parts.join(" · ")
+}
+
+fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Value {
+    let identifier = string(pack, "id");
+    let applied = identifier == active;
+    let name = string(pack, "name");
+    json!({
+        "key": format!("pack.{}.{identifier}", kind.pack),
+        "title": if name.is_empty() { identifier.clone() } else { name },
+        "authors": author_names(pack),
+        "avatars": author_avatars(pack),
+        "description": string(pack, "description"),
+        "version": pack_meta(pack),
+        "icon": kind.icon,
+        "action": tr(if applied { "ASTRAL_APPLIED" } else { "ASTRAL_APPLY" }),
+        "actionPrimary": !applied,
+    })
+}
+
+fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
+    match kind.tab {
+        "themes" => vec![section(
+            "",
+            vec![row(
+                "import-unbound-theme",
+                tr("ASTRAL_IMPORT_UNBOUND_THEME"),
+                "res://ic_mana_download",
+                ROW_ACTION,
+            )],
+        )],
+        "emoji" => vec![section(
+            "",
+            vec![with(
+                row("emoji-animated", tr("ASTRAL_ANIMATED_EMOJI"), "res://ic_mana_gif", ROW_SWITCH),
+                json!({
+                    "on": flag(state, "emoji_animated"),
+                    "subtitle": tr("ASTRAL_USE_A_PACKS_ANIMATED_EMOJI_WHERE"),
+                }),
+            )],
+        )],
+        _ => Vec::new(),
+    }
+}
+
 fn design_page() -> Value {
-    let mut design = plugin_settings_page(DESIGN_PLUGIN);
-    design["title"] = json!(tr("ASTRAL_DESIGN"));
-    design
+    let state = pack_state();
+    let current = design_kind();
+    let search = query("design");
+    let active = state.get("active").map(|active| string(active, current.pack)).unwrap_or_default();
+    let chips: Vec<Value> = DESIGN_KINDS
+        .iter()
+        .map(|kind| json!({"key": format!("design.{}", kind.tab), "title": tr(kind.title), "selected": kind.tab == current.tab}))
+        .collect();
+    let cards: Vec<Value> = array(&state, current.list)
+        .iter()
+        .filter(|pack| matches_query(pack, &search))
+        .map(|pack| pack_card(pack, current, &active))
+        .collect();
+    let mut result = page(tr("ASTRAL_DESIGN"), design_sections(current, &state));
+    let mut toolbar = search_toolbar(
+        "design",
+        "ASTRAL_SEARCH_DESIGN",
+        &json!([{"key": "browse", "icon": "res://ic_mana_download"}]),
+    );
+    toolbar["chips"] = Value::Array(chips);
+    result["toolbar"] = toolbar;
+    result["cards"] = Value::Array(cards);
+    result
+}
+
+fn design_action(key: &str, changed: Changed) -> Option<String> {
+    if let Some(tab) = key.strip_prefix("design.") {
+        *DESIGN_KIND.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = tab.to_owned();
+        return None;
+    }
+    if let Some((kind, identifier)) = key.strip_prefix("pack.").and_then(|rest| rest.split_once('.')) {
+        select_pack(kind, identifier);
+        return None;
+    }
+    match key {
+        "browse" => {
+            *MARKET_KIND.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = design_kind().market.to_owned();
+            Some("marketplace".into())
+        }
+        "switch.emoji-animated" => {
+            set_emoji_animated(!flag(&pack_state(), "emoji_animated"));
+            None
+        }
+        "import-unbound-theme" => {
+            host_with("importUnboundTheme", &json!([]), changed);
+            None
+        }
+        _ => None,
+    }
 }
 
 fn plugin_settings_page(identifier: &str) -> Value {
@@ -2029,7 +2181,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return plugin_action(identifier, key, &changed);
     }
     if route == "design" {
-        return plugin_action(DESIGN_PLUGIN, key, &changed);
+        return design_action(key, changed);
     }
     if key == "browse" {
         return Some("marketplace".into());
