@@ -3,7 +3,7 @@ use std::ffi::CStr;
 
 use astral_core::diagnostics::locate::{
     AstralImageView, astral_locate_function_referencing, astral_locate_host_call,
-    astral_locate_unique_caller, astral_read_property_names,
+    astral_locate_unique_caller, astral_read_property_names, hook_points, host_vtable,
 };
 use astral_core::wire::properties::{NAMES, astral_wire_resolve_properties, current};
 
@@ -70,8 +70,8 @@ fn resolve(names: &[String]) -> (usize, Option<String>) {
 }
 
 pub fn probe(image: &[u8]) -> Probe {
-    let ops_arrived = function_referencing(image, OPS_DROPPED);
-    let host_call = host_call(image, ops_arrived);
+    let (ops_arrived, host_call) = hook_points(&view(image));
+    let host_vtable = host_vtable(&view(image)).unwrap_or(0);
     let names = property_names(image);
     let (resolved, missing) = resolve(&names);
     let table = current();
@@ -92,6 +92,7 @@ pub fn probe(image: &[u8]) -> Probe {
     Probe {
         ops_arrived,
         host_call,
+        host_vtable,
         property_count: i64::try_from(names.len()).unwrap_or(i64::MAX),
         resolved: i64::try_from(resolved).unwrap_or(i64::MAX),
         missing,

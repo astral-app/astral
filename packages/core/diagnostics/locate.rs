@@ -775,6 +775,20 @@ pub fn unique_pattern_site(view: &AstralImageView, pattern: &InstructionPattern)
     }
 }
 
+pub const OPS_ARRIVED_NEEDLE: &CStr = c"ops batch dropped";
+
+pub fn hook_points(view: &AstralImageView) -> (u64, u64) {
+    let ops_arrived = match unsafe { astral_locate_function_referencing(view, OPS_ARRIVED_NEEDLE.as_ptr()) } {
+        0 => unique_pattern_site(view, &OPS_ARRIVED_PROLOGUE),
+        found => found,
+    };
+    let host_call = match unsafe { astral_locate_host_call(view, ops_arrived) } {
+        0 => unique_pattern_site(view, &HOST_CALL_WRAPPER),
+        found => found,
+    };
+    (ops_arrived, host_call)
+}
+
 pub fn function_words(view: &AstralImageView, offset: u64, count: usize) -> Vec<u32> {
     let Some(image) = parse(view) else { return Vec::new() };
     let Some(words) = image.text_words() else { return Vec::new() };
@@ -788,13 +802,71 @@ pub fn function_words(view: &AstralImageView, offset: u64, count: usize) -> Vec<
     words.iter().skip(first).take(count).map(|word| u32::from_le_bytes(*word)).collect()
 }
 
-fn host_vtable_of(image: &Image) -> Option<u64> {
+const VTABLE_TRAMPOLINE: [u32; 3] = [0xf940_0804, 0xf940_0000, 0xd61f_0080];
+const MAX_CALLBACKS_SIZE: u64 = 0x100;
+const POINTER_ALIGN: u64 = 8;
+
+fn host_vtable_by_pattern(image: &Image) -> Option<u64> {
     let words = image.text_words()?;
     let [site] = pattern_sites(image, &HOST_CALLBACKS_BOX)[..] else {
         return None;
     };
     let index = usize::try_from((site - image.text.addr) / 4).ok()?;
     decode_address_reference(words, index, u32::from_le_bytes(words[index]), image.text.addr).map(|vtable| vtable - image.text_base)
+}
+
+fn code_offset(image: &Image, pointer: u64) -> u64 {
+    if image.file.is_some() {
+        pointer & 0xF_FFFF_FFFF
+    } else {
+        pointer.wrapping_sub(image.slide as u64).wrapping_sub(image.text_base)
+    }
+}
+
+fn is_trampoline(image: &Image, offset: u64) -> bool {
+    image.bytes(image.text_base.wrapping_add(offset), 12).is_some_and(|bytes| {
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(VTABLE_TRAMPOLINE)
+            .all(|(word, expected)| u32::from_le_bytes(*word) == expected)
+    })
+}
+
+fn is_host_vtable(image: &Image, words: &[[u8; 8]]) -> bool {
+    let [_, size, align, call, forward, ..] = words else {
+        return false;
+    };
+    let size = u64::from_le_bytes(*size);
+    if u64::from_le_bytes(*align) != POINTER_ALIGN || size == 0 || size > MAX_CALLBACKS_SIZE || size % POINTER_ALIGN != 0 {
+        return false;
+    }
+    let forward = code_offset(image, u64::from_le_bytes(*forward));
+    code_offset(image, u64::from_le_bytes(*call)) == forward + 12 && is_trampoline(image, forward)
+}
+
+fn host_vtable_by_shape(image: &Image) -> Option<u64> {
+    let mut found = Vec::new();
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
+        let words = bytes.as_chunks::<8>().0;
+        for index in 0..words.len() {
+            if is_host_vtable(image, &words[index..words.len().min(index + 6)]) {
+                found.push(section.addr + index as u64 * 8 - image.text_base);
+            }
+        }
+    }
+    match found[..] {
+        [vtable] => Some(vtable),
+        _ => None,
+    }
+}
+
+fn host_vtable_of(image: &Image) -> Option<u64> {
+    host_vtable_by_pattern(image).or_else(|| host_vtable_by_shape(image))
 }
 
 pub fn host_vtable(view: &AstralImageView) -> Option<u64> {

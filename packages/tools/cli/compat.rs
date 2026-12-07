@@ -16,6 +16,8 @@ const LOAD_UUID: u32 = 0x1b;
 pub struct Probe {
     pub ops_arrived: u64,
     pub host_call: u64,
+    #[serde(default)]
+    pub host_vtable: u64,
     pub property_count: i64,
     pub resolved: i64,
     pub missing: Option<String>,
@@ -57,10 +59,6 @@ pub fn pattern_matches(phoenix: &[u8]) -> BTreeMap<String, usize> {
             )
         })
         .collect()
-}
-
-fn patterns_unique(patterns: &BTreeMap<String, usize>) -> bool {
-    !patterns.is_empty() && patterns.values().all(|count| *count == 1)
 }
 
 fn pattern_text(count: usize) -> String {
@@ -158,6 +156,11 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
             baseline.probe.host_call != 0,
             result.probe.host_call != 0,
         ),
+        (
+            "Host callbacks vtable",
+            baseline.probe.host_vtable != 0,
+            result.probe.host_vtable != 0,
+        ),
     ] {
         if before != now {
             changes.push(format!(
@@ -201,13 +204,14 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         .as_ref()
         .map_or_else(|| "none".to_owned(), |missing| format!("`{missing}`"));
     let mut report = format!(
-        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | `0x{:x}` |\n| Host-call entry | `0x{:x}` |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
+        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | `0x{:x}` |\n| Host-call entry | `0x{:x}` |\n| Host callbacks vtable | `0x{:x}` |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
         result.version,
         result.build,
         result.channel,
         result.phoenix_uuid,
         result.probe.ops_arrived,
         result.probe.host_call,
+        result.probe.host_vtable,
         result.probe.property_count,
         result.probe.resolved,
         access_gate_text(result.access_gate),
@@ -304,8 +308,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.patterns = pattern_matches(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
-        && result.probe.missing.is_none()
-        && patterns_unique(&result.patterns);
+        && result.probe.host_vtable != 0
+        && result.probe.missing.is_none();
     let report = report(&result, read_baseline(&flags.get("baseline")).as_ref());
     write_results(
         &result,
