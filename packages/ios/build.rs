@@ -174,7 +174,7 @@ fn compile_native(output: &Path) -> PathBuf {
     let archive = output.join("libastral_native.a");
     let _ = fs::remove_file(&archive);
     let status = Command::new(archiver())
-        .arg("rcs")
+        .arg("rcS")
         .arg(&archive)
         .args(&objects)
         .status()
