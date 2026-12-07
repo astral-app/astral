@@ -16,7 +16,7 @@ local function dimmed(color, percent)
 	return 0xFF000000 | channel(16) << 16 | channel(8) << 8 | channel(0)
 end
 
-astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, function()
+local function themed()
 	local background = astral.ui.app_background()
 	if not background then
 		return nil
@@ -26,8 +26,23 @@ astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, fun
 	for index, color in ipairs(background.colors) do
 		colors[index] = dimmed(color, percent)
 	end
-	return { background = 0, gradient = { angle = background.angle, colors = colors }, see_through = true }
+	return { angle = background.angle, colors = colors }
+end
+
+astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, function()
+	local gradient = themed()
+	if not gradient then
+		return nil
+	end
+	return { background = 0, gradient = gradient, see_through = true }
 end)
+
+if astral.ui.style_sheets then
+	astral.ui.style_sheets(function()
+		local gradient = themed()
+		return gradient and { gradient = gradient }
+	end)
+end
 
 astral.settings.on_change("dim", function()
 	astral.ui.refresh()

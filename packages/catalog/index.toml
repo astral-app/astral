@@ -449,7 +449,7 @@ authors = [
 [[plugins]]
 id = "astral.settings-theme"
 name = "Settings Theme"
-version = "0.0.3"
+version = "0.0.4"
 description = "Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain."
 icon = "PaintPaletteIcon"
 base = "plugins/astral.settings-theme/"

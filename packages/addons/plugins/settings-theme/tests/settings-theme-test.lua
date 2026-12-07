@@ -1,4 +1,4 @@
-local declared, patcher, selector = nil, nil, nil
+local declared, patcher, selector, sheet_styler = nil, nil, nil, nil
 local refreshes = 0
 local background = { angle = 90, colors = { 0xFF204060, 0xFF000000 } }
 
@@ -22,6 +22,9 @@ astral = {
 			selector, patcher = id, fn
 		end,
 		app_background = || -> background,
+		style_sheets = function(fn)
+			sheet_styler = fn
+		end,
 		refresh = function()
 			refreshes += 1
 		end,
@@ -46,12 +49,17 @@ local patch = patcher({ id = "settings-phone" })
 assert(patch.background == 0 and patch.see_through == true)
 assert(patch.gradient.angle == 90 and patch.gradient.colors[1] == 0xFF204060)
 
+assert(sheet_styler().gradient.colors[1] == 0xFF204060 and sheet_styler().gradient.angle == 90)
+
 astral.on_setting("dim", 50)
 assert(refreshes == 1)
 patch = patcher({ id = "settings-phone" })
 assert(patch.gradient.colors[1] == 0xFF102030 and patch.gradient.colors[2] == 0xFF000000)
 
+assert(sheet_styler().gradient.colors[1] == 0xFF102030)
+
 background = nil
 assert(patcher({ id = "settings-phone" }) == nil)
+assert(sheet_styler() == nil)
 
 print("settings-theme ok")
