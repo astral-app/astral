@@ -21,6 +21,7 @@ pub mod create;
 pub mod deb_reader;
 pub mod deb_writer;
 pub mod dev;
+pub mod dev_tui;
 pub mod device;
 pub mod discord_types;
 pub mod docs_site;

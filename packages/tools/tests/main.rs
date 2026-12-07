@@ -11,6 +11,7 @@ mod changes;
 mod check;
 mod create_templates;
 mod deb_writer;
+mod dev_tui;
 mod discord_types;
 mod docs_site;
 mod editor;

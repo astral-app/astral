@@ -20,6 +20,7 @@ const PAIRING_CODE_LENGTH: usize = 8;
 
 const USAGE: &str = "usage: astral dev <command>
   pair <code>            save the pairing code shown under Developer mode (the vphone needs none)
+  tui                    a live view: plugins (toggle with space), device status, the log and a Lua prompt
   status                 the device's astral version and plugins
   push <plugin folder>   install a plugin and hot reload it
   enable|disable <id>    turn an installed plugin on or off
@@ -44,6 +45,49 @@ const USAGE: &str = "usage: astral dev <command>
   backup import <file>   restore a settings backup on the device
   debug <dir> [--diagnostics]  save the debug card (and the diagnostics zip) the device would post with /debug
 Needs Developer mode on. DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
+
+#[derive(Clone)]
+pub struct DevClient {
+    base: String,
+    pairing: String,
+}
+
+impl DevClient {
+    pub fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+    ) -> Result<String, String> {
+        let agent = ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(20))
+            .build();
+        let mut request = agent.request(method, &format!("{}{path}", self.base));
+        if !self.pairing.is_empty() {
+            request = request.set("X-Astral-Pairing", &self.pairing);
+        }
+        let result = match body {
+            Some(body) => request
+                .set("Content-Type", "application/json")
+                .send_bytes(&body),
+            None => request.call(),
+        };
+        let response = match result {
+            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut text = String::new();
+        response
+            .into_reader()
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        Ok(text)
+    }
+
+    pub fn json(&self, method: &str, path: &str, body: &Value) -> Result<String, String> {
+        self.request(method, path, Some(body.to_string().into_bytes()))
+    }
+}
 
 pub struct Dev {
     base: String,
@@ -205,39 +249,24 @@ impl Dev {
         }
     }
 
+    pub fn client(&self) -> DevClient {
+        DevClient {
+            base: self.base.clone(),
+            pairing: self.pairing.clone(),
+        }
+    }
+
     pub fn request(
         &self,
         method: &str,
         path: &str,
         body: Option<Vec<u8>>,
     ) -> Result<String, String> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(20))
-            .build();
-        let mut request = agent.request(method, &format!("{}{path}", self.base));
-        if !self.pairing.is_empty() {
-            request = request.set("X-Astral-Pairing", &self.pairing);
-        }
-        let result = match body {
-            Some(body) => request
-                .set("Content-Type", "application/json")
-                .send_bytes(&body),
-            None => request.call(),
-        };
-        let response = match result {
-            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-            Err(error) => return Err(error.to_string()),
-        };
-        let mut text = String::new();
-        response
-            .into_reader()
-            .read_to_string(&mut text)
-            .map_err(|error| error.to_string())?;
-        Ok(text)
+        self.client().request(method, path, body)
     }
 
     fn json(&self, method: &str, path: &str, body: &Value) -> Result<String, String> {
-        self.request(method, path, Some(body.to_string().into_bytes()))
+        self.client().json(method, path, body)
     }
 
     pub fn push(&self, folder: &Path) -> Result<(), String> {
@@ -369,6 +398,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     dev.forward()?;
     let read = |path: &str| std::fs::read(path).map_err(|error| format!("{path}: {error}"));
     match (command, rest) {
+        ("tui", _) => crate::dev_tui::run(&dev.client())?,
         ("status", _) => print_indented(&dev.request("GET", "/status", None)?),
         ("push", [folder, ..]) => dev.push(Path::new(folder))?,
         ("watch", [folder, ..]) => dev.watch(Path::new(folder))?,
