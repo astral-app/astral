@@ -3,7 +3,7 @@ use super::tag::{Op, Tag};
 use core::ffi::{CStr, c_char, c_int};
 use std::sync::Mutex;
 
-use super::format::{Span, batch_of, property_cursor, spans_of, type_is};
+use super::format::{Span, batch_of, child, property_cursor, spans_of, type_is};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 use super::tween::wire_tween_fade;
@@ -316,6 +316,24 @@ pub unsafe extern "C" fn wire_apply_message_text(out: *mut Out, message: u64) {
     });
 }
 
+fn release_nodes(texts: &mut HashMap<u64, TrackedText>, nodes: &[i32], keep: u64) {
+    for (message, text) in texts.iter_mut() {
+        if *message != keep && text.node != 0 && nodes.contains(&text.node) {
+            text.node = 0;
+            text.applied = 0;
+        }
+    }
+}
+
+fn removed_nodes(bytes: *const u8, spans: &[Span]) -> Vec<i32> {
+    let mut removed = super::children::removed_descendants();
+    for span in spans.iter().filter(|span| span.op == Op::Remove) {
+        let data = batch_of(bytes, span);
+        removed.extend((0..span.child_count).map(|position| child(data, span, position)));
+    }
+    removed
+}
+
 fn tracked_message(texts: &HashMap<u64, TrackedText>, node: i32) -> Option<u64> {
     texts.iter().find(|(_, text)| text.node == node).map(|(message, _)| *message)
 }
@@ -337,7 +355,9 @@ pub unsafe extern "C" fn wire_message_texts(
     let mut update = Out::default();
     let mut any = false;
     let mut claimed: Vec<u64> = Vec::new();
+    let removed = removed_nodes(bytes, spans);
     with_texts(|texts| {
+        release_nodes(texts, &removed, 0);
         for span in spans {
             let data = batch_of(bytes, span);
             let message = if span.op == Op::Create && type_is(data, span, b"text") {
@@ -346,6 +366,7 @@ pub unsafe extern "C" fn wire_message_texts(
                     continue;
                 }
                 claimed.push(message);
+                release_nodes(texts, &[span.id], message);
                 let text = text_for(texts, message);
                 text.node = span.id;
                 text.applied = 0;

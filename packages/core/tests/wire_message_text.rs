@@ -1,0 +1,95 @@
+use core::ffi::{c_char, c_int};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
+use astral_core::wire::message_text::{astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts};
+use astral_core::wire::out::{AstralWireBuffer, Out};
+use astral_core::wire::properties::current;
+use astral_core::wire::rewrite::astral_wire_buffer_free;
+
+const OVERRIDDEN: u64 = 100_000_000_000_000_021;
+const REUSED_BY: u64 = 100_000_000_000_000_022;
+const TEXT_NODE: i32 = 11;
+
+static REVISION: AtomicU32 = AtomicU32::new(0);
+
+unsafe extern "C" fn provide(message: u64, text: *mut c_char, capacity: usize, _: *mut c_char, _: usize) -> c_int {
+    if message != OVERRIDDEN {
+        return 0;
+    }
+    let value = format!("OVERRIDE {}\0", REVISION.load(Ordering::SeqCst));
+    let bytes = value.as_bytes();
+    if bytes.len() > capacity {
+        return 0;
+    }
+    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr().cast(), text, bytes.len()) };
+    1
+}
+
+fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
+    let properties = current();
+    let mut out = Out::batch();
+    out.put8(1);
+    out.put(&view.to_le_bytes());
+    out.put16(4);
+    out.put(b"view");
+    out.put16(1);
+    out.prop_string(properties.accessibility_id, format!("message.content:{message}").as_bytes());
+    out.put8(1);
+    out.put(&TEXT_NODE.to_le_bytes());
+    out.put16(4);
+    out.put(b"text");
+    out.put16(1);
+    out.put16(properties.spans);
+    out.put8(7);
+    out.put32(1);
+    out.put8(8);
+    out.put32(1);
+    out.prop_string(properties.text, text);
+    out.put8(3);
+    out.put(&view.to_le_bytes());
+    out.put32(1);
+    out.put(&TEXT_NODE.to_le_bytes());
+    let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+    out.discard();
+    bytes
+}
+
+fn track(bytes: &[u8]) {
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+    let mut out = Out::default();
+    let mut changed = 0;
+    unsafe { wire_message_texts(bytes.as_ptr(), spans.as_ptr(), count, &mut out, &mut changed, bytes.len()) };
+    out.discard();
+}
+
+fn refreshed() -> Vec<u8> {
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+    if unsafe { astral_wire_refresh_message_texts(&mut buffer) } == 0 {
+        return Vec::new();
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
+    unsafe { astral_wire_buffer_free(&mut buffer) };
+    bytes
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
+}
+
+#[test]
+fn a_reused_text_node_keeps_its_new_message() {
+    astral_wire_set_message_text_provider(Some(provide));
+    track(&message_batch(10, OVERRIDDEN, b"first"));
+    REVISION.store(1, Ordering::SeqCst);
+    assert!(contains(&refreshed(), b"OVERRIDE 1"));
+    track(&message_batch(12, REUSED_BY, b"second"));
+    REVISION.store(2, Ordering::SeqCst);
+    assert!(!contains(&refreshed(), b"OVERRIDE"));
+    astral_wire_set_message_text_provider(None);
+}
