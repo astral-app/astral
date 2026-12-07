@@ -53,7 +53,7 @@ runs:
           esac
         fi
         if [ -n "$IPA" ]; then
-          astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml --ipa "$IPA" --url "$IPA_URL" --date "$(date -u +%Y-%m-%d)" --description "$DESCRIPTION"
+          astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml --ipa "$IPA" --url "$IPA_URL" --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --description "$DESCRIPTION"
         else
           astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml
         fi
