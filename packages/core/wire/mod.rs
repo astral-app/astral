@@ -33,6 +33,7 @@ pub mod out;
 pub mod pages;
 pub mod patch;
 pub mod playback;
+pub mod preview;
 pub mod profile_tabs;
 pub mod properties;
 pub mod rewrite;

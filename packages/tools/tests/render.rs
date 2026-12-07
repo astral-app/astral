@@ -55,3 +55,101 @@ fn unknown_kinds_are_refused() {
     };
     assert!(png("dialog", &json!({}), 390.0, 1.0, &fonts, true).is_err());
 }
+
+const GOLDENS: [&str; 4] = ["sheet", "toast", "insert", "decoration"];
+const CHANNEL_TOLERANCE: u8 = 24;
+const DIFFERING_PIXELS: usize = 40;
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+fn pinned_fonts() -> Fonts {
+    Fonts::load(
+        &fixture("fonts/OpenSans-Regular.ttf").to_string_lossy(),
+        &fixture("fonts/SpaceMono-Regular.ttf").to_string_lossy(),
+    )
+    .expect("pinned fonts")
+}
+
+fn differing(left: &Pixmap, right: &Pixmap) -> usize {
+    left.pixels()
+        .iter()
+        .zip(right.pixels())
+        .filter(|(one, other)| {
+            [
+                one.red().abs_diff(other.red()),
+                one.green().abs_diff(other.green()),
+                one.blue().abs_diff(other.blue()),
+                one.alpha().abs_diff(other.alpha()),
+            ]
+            .into_iter()
+            .any(|difference| difference > CHANNEL_TOLERANCE)
+        })
+        .count()
+}
+
+#[test]
+fn renders_match_their_goldens() {
+    let fonts = pinned_fonts();
+    let update = std::env::var_os("ASTRAL_UPDATE_GOLDENS").is_some();
+    for kind in GOLDENS {
+        let spec: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(fixture(&format!("render/{kind}.json"))).expect("spec"),
+        )
+        .expect("spec json");
+        let bytes = png(kind, &spec, 390.0, 2.0, &fonts, true).expect("render");
+        let golden = fixture(&format!("render/{kind}.png"));
+        if update {
+            std::fs::write(&golden, &bytes).expect("write golden");
+            continue;
+        }
+        let expected = Pixmap::decode_png(&std::fs::read(&golden).expect("golden")).expect("png");
+        let actual = Pixmap::decode_png(&bytes).expect("png");
+        assert_eq!(
+            (actual.width(), actual.height()),
+            (expected.width(), expected.height()),
+            "{kind} changed size; rerun with ASTRAL_UPDATE_GOLDENS=1 if intended"
+        );
+        let changed = differing(&actual, &expected);
+        assert!(
+            changed <= DIFFERING_PIXELS,
+            "{kind} differs from its golden in {changed} pixels; rerun with ASTRAL_UPDATE_GOLDENS=1 if intended"
+        );
+    }
+}
+
+#[test]
+fn inserts_draw_their_background() {
+    let spec = json!({ "type": "view", "background": 0xFF00_FF00u32, "width": 100, "height": 40 });
+    let image = Pixmap::decode_png(
+        &png("insert", &spec, 390.0, 1.0, &pinned_fonts(), true).expect("render"),
+    )
+    .expect("png");
+    let green = image
+        .pixels()
+        .iter()
+        .filter(|pixel| pixel.green() == 0xFF && pixel.red() == 0 && pixel.blue() == 0)
+        .count();
+    assert!(green >= 100 * 40 - 50);
+}
+
+#[test]
+fn decorations_draw_pill_gradients() {
+    let spec = json!({ "author": "", "tags": [{ "text": "OP", "shape": "op", "colors": [0xFFFF_0000u32, 0xFF00_00FFu32] }] });
+    let image = Pixmap::decode_png(
+        &png("decoration", &spec, 390.0, 1.0, &pinned_fonts(), true).expect("render"),
+    )
+    .expect("png");
+    let reddish = image
+        .pixels()
+        .iter()
+        .any(|pixel| pixel.red() > 200 && pixel.blue() < 60);
+    let bluish = image
+        .pixels()
+        .iter()
+        .any(|pixel| pixel.blue() > 200 && pixel.red() < 60);
+    assert!(reddish && bluish);
+}

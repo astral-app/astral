@@ -2,20 +2,23 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
+use astral_core::app::phoenix_nodes;
 use astral_core::app::phoenix_nodes::{Node, Prop, SpanRun};
 use astral_core::app::{phoenix_sheets, toasts};
+use astral_core::wire::preview;
 use astral_core::wire::properties;
 use resvg::tiny_skia::{
-    Color, FillRule, IntSize, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke,
-    Transform,
+    Color, FillRule, GradientStop, IntSize, LinearGradient, Mask, Paint, PathBuilder, Pixmap,
+    PixmapPaint, Point, Rect, SpreadMode, Stroke, Transform,
 };
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
 use crate::flags::Flags;
 
-const USAGE: &str = "usage: astral render <sheet|toast> <spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
+const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
 const SHEET_BACKGROUND: u32 = 0xFF2B_2D31;
 const TOAST_BACKGROUND: u32 = 0xFF31_3338;
+const CHAT_BACKGROUND: u32 = 0xFF31_3338;
 const PLACEHOLDER: u32 = 0x33FF_FFFF;
 const DEFAULT_TEXT: u32 = 0xFFF2_F3F5;
 const DEFAULT_SIZE: f32 = 15.0;
@@ -116,6 +119,7 @@ struct Style {
     width: Option<Length>,
     height: Option<Length>,
     background: Option<u32>,
+    gradient: Vec<u32>,
     radius: f32,
     border_color: Option<u32>,
     border_width: f32,
@@ -210,6 +214,7 @@ fn style_of(node: &Node) -> Style {
         width: length(node, "width"),
         height: length(node, "height"),
         background: color(node, "background").or_else(|| color(node, "bg")),
+        gradient: gradient_colors(node),
         radius: number(node, "radius").unwrap_or_default(),
         border_color: color(node, "borderColor"),
         border_width: number(node, "borderWidth").unwrap_or_default(),
@@ -217,6 +222,13 @@ fn style_of(node: &Node) -> Style {
         font_size: number(node, "fontSize").unwrap_or(DEFAULT_SIZE),
         max_lines: number(node, "maxLines").map_or(0, |lines| lines as usize),
         tint: color(node, "tint"),
+    }
+}
+
+fn gradient_colors(node: &Node) -> Vec<u32> {
+    match prop(node, "backgroundGradient") {
+        Some(Prop::Gradient(_, colors)) if colors.len() >= 2 => colors.clone(),
+        _ => Vec::new(),
     }
 }
 
@@ -615,6 +627,33 @@ impl OutlineBuilder for Outline<'_> {
     }
 }
 
+fn gradient_paint(frame: &Frame, colors: &[u32], opacity: f32) -> Option<Paint<'static>> {
+    let last = colors.len().checked_sub(1).filter(|last| *last > 0)?;
+    let stops = colors
+        .iter()
+        .enumerate()
+        .map(|(index, argb)| {
+            let [alpha, red, green, blue] = argb.to_be_bytes();
+            GradientStop::new(
+                index as f32 / last as f32,
+                Color::from_rgba8(red, green, blue, (f32::from(alpha) * opacity).round() as u8),
+            )
+        })
+        .collect();
+    let shader = LinearGradient::new(
+        Point::from_xy(frame.left, frame.top),
+        Point::from_xy(frame.left + frame.width, frame.top),
+        stops,
+        SpreadMode::Pad,
+        Transform::identity(),
+    )?;
+    Some(Paint {
+        shader,
+        anti_alias: true,
+        ..Paint::default()
+    })
+}
+
 fn paint(argb: u32, opacity: f32) -> Paint<'static> {
     let [alpha, red, green, blue] = argb.to_be_bytes();
     let mut paint = Paint::default();
@@ -700,14 +739,13 @@ struct Painter<'a> {
 
 impl Painter<'_> {
     fn fill(&mut self, frame: &Frame, radius: f32, argb: u32, opacity: f32) {
+        self.fill_with(frame, radius, &paint(argb, opacity));
+    }
+
+    fn fill_with(&mut self, frame: &Frame, radius: f32, paint: &Paint<'_>) {
         if let Some(path) = rounded(frame, radius) {
-            self.pixmap.fill_path(
-                &path,
-                &paint(argb, opacity),
-                FillRule::Winding,
-                self.transform,
-                None,
-            );
+            self.pixmap
+                .fill_path(&path, paint, FillRule::Winding, self.transform, None);
         }
     }
 
@@ -877,7 +915,9 @@ impl Painter<'_> {
 
     fn draw(&mut self, element: &Element, frame: &Frame, parent_opacity: f32) {
         let opacity = parent_opacity * element.style.opacity;
-        if let Some(background) = element.style.background {
+        if let Some(gradient) = gradient_paint(frame, &element.style.gradient, opacity) {
+            self.fill_with(frame, element.style.radius, &gradient);
+        } else if let Some(background) = element.style.background {
             self.fill(frame, element.style.radius, background, opacity);
         }
         self.border(frame, &element.style, opacity);
@@ -899,6 +939,10 @@ fn read_spec(source: &str) -> Result<serde_json::Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("Failed to parse {source}: {error}"))
 }
 
+fn decoded(bytes: &[u8]) -> Result<Node, String> {
+    phoenix_nodes::decode(bytes).ok_or_else(|| "the preview produced no nodes".to_owned())
+}
+
 pub fn png(
     kind: &str,
     spec: &serde_json::Value,
@@ -910,6 +954,8 @@ pub fn png(
     let (node, background) = match kind {
         "sheet" => (phoenix_sheets::preview(spec), SHEET_BACKGROUND),
         "toast" => (toasts::preview(spec), TOAST_BACKGROUND),
+        "insert" => (decoded(&preview::insert(spec))?, CHAT_BACKGROUND),
+        "decoration" => (decoded(&preview::decoration(spec))?, CHAT_BACKGROUND),
         other => return Err(format!("unknown kind {other}\n{USAGE}")),
     };
     let root = element(&node);

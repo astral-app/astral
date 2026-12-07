@@ -59,6 +59,13 @@ impl Out {
         true
     }
 
+    pub fn to_vec(&self) -> Vec<u8> {
+        if self.bytes.is_null() || self.failed != 0 {
+            return Vec::new();
+        }
+        unsafe { core::slice::from_raw_parts(self.bytes, self.length) }.to_vec()
+    }
+
     pub fn discard(self) {
         unsafe { free(self.bytes.cast()) };
     }

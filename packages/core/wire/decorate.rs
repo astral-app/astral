@@ -79,10 +79,10 @@ const REPLY_RADIUS: f64 = 9.0;
 const QUOTE_PADDING: [f32; 4] = [8.0, 4.0, 8.0, 4.0];
 const QUOTE_COLOR: i64 = 0x2600_0000;
 
-const TAG_ORIGINAL_POSTER: c_int = 1;
-const TAG_ICON: c_int = 2;
-const TAG_TEXT: c_int = 3;
-const TAG_BARS: c_int = 4;
+pub(crate) const TAG_ORIGINAL_POSTER: c_int = 1;
+pub(crate) const TAG_ICON: c_int = 2;
+pub(crate) const TAG_TEXT: c_int = 3;
+pub(crate) const TAG_BARS: c_int = 4;
 
 const ICON_CACHE_SIZE: usize = 8;
 const MAX_ICON_FILE_BYTES: usize = 64 * 1024;
@@ -3361,7 +3361,7 @@ fn build_bars_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) -> i32 {
     root
 }
 
-fn build_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) -> i32 {
+pub(crate) fn build_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) -> i32 {
     if tag.shape == TAG_ICON {
         return build_icon_tag(out, tag, nodes);
     }

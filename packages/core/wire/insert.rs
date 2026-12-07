@@ -76,27 +76,27 @@ pub const INSERT_FOLLOW_TEXT: u32 = 1 << 21;
 const FOLLOW_SEARCH_NODES: usize = 256;
 const FOLLOW_ANCESTORS: usize = 3;
 
-const COLOR: u32 = 1 << 0;
-const BACKGROUND: u32 = 1 << 1;
-const RADIUS: u32 = 1 << 2;
-const PADDING: u32 = 1 << 3;
-const MARGIN: u32 = 1 << 4;
-const FONT_SIZE: u32 = 1 << 5;
-const WIDTH: u32 = 1 << 6;
-const HEIGHT: u32 = 1 << 7;
-const ROW: u32 = 1 << 8;
-const TINT: u32 = 1 << 9;
-const BOLD: u32 = 1 << 10;
-const JUSTIFY: u32 = 1 << 11;
-const FILL: u32 = 1 << 12;
-const MUTED: u32 = 1 << 13;
-const FILL_HEIGHT: u32 = 1 << 14;
-const ALIGN: u32 = 1 << 15;
-const COVER: u32 = 1 << 16;
-const FIXED: u32 = 1 << 17;
-const PULSE: u32 = 1 << 18;
-const ANIMATED: u32 = 1 << 19;
-const ABSOLUTE: u32 = 1 << 20;
+pub(crate) const COLOR: u32 = 1 << 0;
+pub(crate) const BACKGROUND: u32 = 1 << 1;
+pub(crate) const RADIUS: u32 = 1 << 2;
+pub(crate) const PADDING: u32 = 1 << 3;
+pub(crate) const MARGIN: u32 = 1 << 4;
+pub(crate) const FONT_SIZE: u32 = 1 << 5;
+pub(crate) const WIDTH: u32 = 1 << 6;
+pub(crate) const HEIGHT: u32 = 1 << 7;
+pub(crate) const ROW: u32 = 1 << 8;
+pub(crate) const TINT: u32 = 1 << 9;
+pub(crate) const BOLD: u32 = 1 << 10;
+pub(crate) const JUSTIFY: u32 = 1 << 11;
+pub(crate) const FILL: u32 = 1 << 12;
+pub(crate) const MUTED: u32 = 1 << 13;
+pub(crate) const FILL_HEIGHT: u32 = 1 << 14;
+pub(crate) const ALIGN: u32 = 1 << 15;
+pub(crate) const COVER: u32 = 1 << 16;
+pub(crate) const FIXED: u32 = 1 << 17;
+pub(crate) const PULSE: u32 = 1 << 18;
+pub(crate) const ANIMATED: u32 = 1 << 19;
+pub(crate) const ABSOLUTE: u32 = 1 << 20;
 
 const IMAGE_SELECTOR: &[u8] = b"image:";
 const PICKER_IMAGE_SELECTOR: &[u8] = b"picker-image:";
@@ -542,7 +542,7 @@ fn put_long(out: &mut Out, property: u16, value: u32) {
     out.put(&i64::from(value).to_le_bytes());
 }
 
-fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
+pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
     let properties = properties::current();
     let kind: &[u8] = match node.kind {
         INSERT_TEXT => b"text",
