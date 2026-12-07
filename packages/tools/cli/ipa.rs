@@ -5,44 +5,13 @@ use crate::files;
 use crate::flags::Flags;
 use crate::ipa_archive::{self as archive, Action, Ipa};
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
+use crate::ipa_inject;
 use crate::macho;
-use crate::repo::{self, strings};
+use crate::repo;
 use crate::stage;
 
-const CYAN_REPOSITORY: &str = "https://github.com/asdfzxcvbn/pyzule-rw";
-const CYAN_COMMIT: &str = "740d3716dcd98c20c000f12cdb88f1f0b2a533a4";
-const PILLOW_VERSION: &str = "11.3.0";
 pub const URL_SCHEME: &str = "astral";
 const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>]";
-
-fn cyan_binary() -> Result<PathBuf, String> {
-    let cache = repo::path(&[".tools-cache", &format!("cyan-{CYAN_COMMIT}")]);
-    let venv = cache.join("venv");
-    let binary = venv.join("bin/cyan");
-    if binary.exists() {
-        return Ok(binary);
-    }
-    std::fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
-    repo::run(
-        &cache,
-        "python3",
-        &strings(&["-m", "venv", &repo::text(&venv)]),
-    )?;
-    repo::run(
-        &cache,
-        &repo::text(&venv.join("bin/python3")),
-        &strings(&[
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            "--quiet",
-            &format!("{CYAN_REPOSITORY}/archive/{CYAN_COMMIT}.zip"),
-            &format!("Pillow=={PILLOW_VERSION}"),
-        ]),
-    )?;
-    Ok(binary)
-}
 
 pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
     let mut ipa = Ipa::open(ipa_path)?;
@@ -396,27 +365,15 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
     }
     let work = repo::scratch()?;
     let source_entries = archive::entries(ipa)?;
-    let cyan = cyan_binary()?;
     let bundle = work.0.join("astral.bundle");
     stage::stage_resources(&bundle)?;
     let built = work.0.join("astral.ipa");
-    let prepared = work.0.join("discord.ipa");
-    files::copy(ipa, &prepared)?;
-    open_phoenix_access(&prepared)?;
-    repo::run(
-        &work.0,
-        &repo::text(&cyan),
-        &strings(&[
-            "-duwsgq",
-            "-i",
-            &repo::text(&prepared),
-            "-o",
-            &repo::text(&built),
-            "-f",
-            &repo::text(deb),
-            &repo::text(&bundle),
-        ]),
-    )?;
+    files::copy(ipa, &built)?;
+    open_phoenix_access(&built)?;
+    let package =
+        std::fs::read(deb).map_err(|error| format!("Failed to read {}: {error}", deb.display()))?;
+    ipa_inject::inject(&built, &package, &bundle, ipa_inject::sign_with_ldid)
+        .map_err(|error| format!("injecting astral failed: {error}"))?;
     add_url_scheme(&built, URL_SCHEME)
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;
     add_alternate_icons(&built)

@@ -15,6 +15,7 @@ mod docs_site;
 mod editor;
 mod feed;
 mod ipa;
+mod ipa_inject;
 mod jni_bindings;
 mod lua_casing;
 mod lua_enums;
