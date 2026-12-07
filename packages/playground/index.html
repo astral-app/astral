@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>astral playground</title>
+		<link rel="stylesheet" href="playground.css" />
+		<script type="module" src="playground.js"></script>
+	</head>
+	<body>
+		<header>
+			<h1>astral playground</h1>
+			<select id="example" aria-label="Example"></select>
+			<button id="run" type="button" disabled>Loading…</button>
+			<button id="share" type="button">Copy link</button>
+		</header>
+		<main>
+			<textarea id="source" spellcheck="false" aria-label="Plugin source"></textarea>
+			<section id="output" aria-live="polite">
+				<p class="hint">Runs main.lua against a mocked astral API in Pluto compiled to WebAssembly. Press Run or Cmd+Enter.</p>
+			</section>
+		</main>
+	</body>
+</html>

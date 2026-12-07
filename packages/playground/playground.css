@@ -1,0 +1,134 @@
+:root {
+	color-scheme: dark;
+	--background: #1e1f22;
+	--surface: #2b2d31;
+	--raised: #313338;
+	--text: #f2f3f5;
+	--muted: #b5bac1;
+	--accent: #5865f2;
+	--danger: #ed4245;
+	font-family: "gg sans", "Noto Sans", system-ui, sans-serif;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	height: 100vh;
+	display: flex;
+	flex-direction: column;
+	background: var(--background);
+	color: var(--text);
+}
+
+header {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 10px 16px;
+	background: var(--surface);
+}
+
+h1 {
+	flex: 1;
+	margin: 0;
+	font-size: 16px;
+}
+
+button,
+select {
+	border: 0;
+	border-radius: 6px;
+	padding: 7px 14px;
+	font: inherit;
+	color: var(--text);
+	background: var(--raised);
+	cursor: pointer;
+}
+
+#run {
+	background: var(--accent);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+main {
+	flex: 1;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	min-height: 0;
+}
+
+textarea {
+	resize: none;
+	border: 0;
+	padding: 16px;
+	font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+	tab-size: 4;
+	color: var(--text);
+	background: var(--background);
+	outline: none;
+}
+
+#output {
+	overflow: auto;
+	padding: 16px;
+	background: var(--surface);
+}
+
+h2 {
+	margin: 18px 0 8px;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--muted);
+}
+
+.card {
+	border-radius: 8px;
+	padding: 10px 12px;
+	margin-bottom: 6px;
+	background: var(--raised);
+}
+
+.row {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.subtitle,
+.hint {
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.value {
+	color: var(--muted);
+	font-family: ui-monospace, Menlo, monospace;
+}
+
+.error {
+	white-space: pre-wrap;
+	color: var(--danger);
+	font-family: ui-monospace, Menlo, monospace;
+}
+
+pre {
+	margin: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+	font: 12px/1.45 ui-monospace, Menlo, monospace;
+}
+
+@media (max-width: 800px) {
+	main {
+		grid-template-columns: 1fr;
+		grid-template-rows: 1fr 1fr;
+	}
+}

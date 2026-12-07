@@ -54,6 +54,7 @@ pub mod objc_boxing;
 pub mod palette;
 pub mod pgo;
 pub mod phoenix;
+pub mod playground;
 pub mod plugin_tests;
 pub mod pluto;
 pub mod readme;

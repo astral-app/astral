@@ -21,6 +21,8 @@ ASTRAL_UNAVAILABLE(scheduler)
 ASTRAL_UNAVAILABLE(ffi)
 ASTRAL_UNAVAILABLE(canvas)
 ASTRAL_UNAVAILABLE(wasm)
+#ifndef __EMSCRIPTEN__
 ASTRAL_UNAVAILABLE(socket)
+#endif
 
 const Pluto::ConstexprLibrary Pluto::constexpr_io{"io", kUnavailable};
