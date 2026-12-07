@@ -13,6 +13,7 @@ local strings = {
 	DISMISS_MESSAGE = "Dismiss message",
 	DELETED_ATTACHMENT_PREFIX = "(deleted) ",
 }
+local timers = {}
 astral = {
 	log = function() end,
 	i18n = {
@@ -21,7 +22,9 @@ astral = {
 	time = {
 		now_ms = || -> 1000,
 		iso = || -> "now",
-		after = function() end,
+		after = function(_, fn)
+			timers[#timers + 1] = fn
+		end,
 	},
 	settings = {
 		get = function(key, fallback)
@@ -189,4 +192,13 @@ local channels = sheets[#sheets]
 assert(channels.spec.title == "Guild One" and channels.spec.items[1].items[1].text == "#general")
 channels.handler("toggle:1")
 assert(values.ignoreChannels == "301")
+timers[#timers]()
+local before = #timers
+for index = 1, 100 do
+	gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "3", content = "burst " .. index } })
+end
+assert(#timers - before == 1)
+timers[#timers]()
+gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "3", content = "after" } })
+assert(#timers - before == 2)
 print("message-logger ok")

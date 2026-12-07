@@ -11,6 +11,18 @@ local HIGHLIGHT = "#26F23F43"
 local HIGHLIGHT_BAR = "#F23F43"
 local BAR_WIDTH = 2
 local REDRAW_DELAY_MS = 300
+local redraw_pending = false
+
+local function redraw_later()
+	if redraw_pending then
+		return
+	end
+	redraw_pending = true
+	astral.time.after(REDRAW_DELAY_MS, function()
+		redraw_pending = false
+		astral.ui.refresh()
+	end)
+end
 
 local logging = astral.settings.section(t("LOGGING"))
 logging:switch("logDeletes", t("LOG_DELETES"), true, t("LOG_DELETES_SUBTITLE"))
@@ -248,7 +260,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 			on_update(data)
 			save()
 			astral.ui.refresh()
-			astral.time.after(REDRAW_DELAY_MS, astral.ui.refresh)
+			redraw_later()
 		end
 		return nil
 	end
