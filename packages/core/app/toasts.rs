@@ -18,7 +18,8 @@ const TRACK_COLOR: u32 = 0x33FF_FFFF;
 const PRIMARY_COLOR: u32 = 0xFF58_65F2;
 const SECONDARY_COLOR: u32 = 0x33FF_FFFF;
 const ICON_SIZE: f64 = 22.0;
-const ENTER_OFFSET: f64 = -24.0;
+const ENTER_OFFSET: f64 = -56.0;
+const DETACH_GRACE_MS: f64 = 48.0;
 
 static ROOT: AtomicI32 = AtomicI32::new(0);
 static TOASTS: Mutex<BTreeMap<u64, Shown>> = Mutex::new(BTreeMap::new());
@@ -177,10 +178,13 @@ fn banner(properties: &AstralWireProperties, entering: bool) -> Node {
         .with(open, Prop::Flag(true))
         .with(dismissible, Prop::Flag(true))
         .with(properties.width, Prop::Text(b"fill".to_vec()));
-    if entering {
-        node.with(properties.opacity, Prop::Number(0.0))
-    } else {
-        node
+    if !entering {
+        return node;
+    }
+    let hidden = node.with(properties.opacity, Prop::Number(0.0));
+    match properties::property_named("translateY") {
+        Some(translate_y) => hidden.with(translate_y, Prop::Number(ENTER_OFFSET)),
+        None => hidden,
     }
 }
 
@@ -268,10 +272,11 @@ pub fn show(toast: u64, spec: &Value) -> bool {
     if let Ok(mut specs) = SPECS.lock() {
         specs.insert(toast, spec.clone());
     }
-    deliver(out);
     if entering {
         crate::wire::tween::wire_tween_toast(banner, ENTER_OFFSET, true);
     }
+    deliver(out);
+    super::host::wake_tweens();
     schedule_close(toast, generation, spec);
     true
 }
@@ -285,8 +290,9 @@ pub fn close(toast: u64) {
         specs.remove(&toast);
     }
     crate::wire::tween::wire_tween_toast(shown.banner, ENTER_OFFSET, false);
+    super::host::wake_tweens();
     crate::support::executor::after(
-        std::time::Duration::from_millis(crate::wire::tween::TOAST_TWEEN_MS as u64),
+        std::time::Duration::from_millis((crate::wire::tween::TOAST_TWEEN_MS + DETACH_GRACE_MS) as u64),
         move || {
             crate::wire::tween::wire_tween_forget(shown.banner);
             let mut out = Out::batch();

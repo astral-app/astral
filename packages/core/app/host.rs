@@ -217,6 +217,7 @@ pub trait Bridge: Send + Sync {
     fn deliver(&self, bytes: &[u8]);
     fn request(&self, request: Request) -> Reply;
     fn log(&self, line: &str);
+    fn wake_tweens(&self) {}
 }
 
 static BRIDGE: RwLock<Option<Arc<dyn Bridge>>> = RwLock::new(None);
@@ -244,6 +245,12 @@ pub fn deliver(bytes: &[u8]) {
     unsafe { crate::wire::identifiers::astral_wire_note_identifiers(bytes.as_ptr(), bytes.len()) };
     if let Some(bridge) = current() {
         bridge.deliver(bytes);
+    }
+}
+
+pub fn wake_tweens() {
+    if let Some(bridge) = current() {
+        bridge.wake_tweens();
     }
 }
 

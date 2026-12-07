@@ -1494,6 +1494,10 @@ impl Bridge for IosBridge {
     fn log(&self, line: &str) {
         log_line(line);
     }
+
+    fn wake_tweens(&self) {
+        crate::phoenix::settings::wake_tweens();
+    }
 }
 
 pub fn attach() {

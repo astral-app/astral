@@ -226,6 +226,13 @@ fn tween_frame(env: &mut JNIEnv) -> Result<()> {
     applied
 }
 
+pub fn wake_tweens(env: &mut JNIEnv) -> Result<()> {
+    post(env, |env| {
+        schedule_tween(env);
+        Ok(())
+    })
+}
+
 fn schedule_tween(env: &mut JNIEnv) {
     if TWEENING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)

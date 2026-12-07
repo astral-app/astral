@@ -10,6 +10,8 @@ const PULSE_FLOOR: f64 = 0.3;
 const MIN_PULSE_MS: f64 = 200.0;
 const MAX_PULSE_MS: f64 = 10_000.0;
 const SWEEP_MS: f64 = 3200.0;
+const TOAST_MS: f64 = 320.0;
+const OVERSHOOT: f64 = 1.4;
 
 #[derive(Clone, Copy)]
 struct Slide {
@@ -53,6 +55,15 @@ fn eased(progress: f64) -> f64 {
     1.0 - remaining * remaining * remaining
 }
 
+fn overshot(progress: f64) -> f64 {
+    let remaining = progress - 1.0;
+    1.0 + (OVERSHOOT + 1.0) * remaining * remaining * remaining + OVERSHOOT * remaining * remaining
+}
+
+fn toast_amount(progress: f64, entering: bool) -> f64 {
+    if entering { overshot(progress) } else { 1.0 - eased(progress) }
+}
+
 fn pulse_opacity(elapsed: f64, period: f64, delay: f64) -> f64 {
     let phase = ((elapsed - delay) / period).rem_euclid(1.0);
     let wave = 0.5 - 0.5 * (phase * core::f64::consts::TAU).cos();
@@ -75,19 +86,19 @@ fn put_toast_frame(out: &mut Out, node: i32, offset: f64, shown: f64) {
     match properties::property_named("translateY") {
         Some(translate_y) => {
             out.update(node, 2);
-            out.prop_number(properties.opacity, shown);
+            out.prop_number(properties.opacity, shown.clamp(0.0, 1.0));
             out.prop_number(translate_y, offset * (1.0 - shown));
         }
         None => {
             out.update(node, 1);
-            out.prop_number(properties.opacity, shown);
+            out.prop_number(properties.opacity, shown.clamp(0.0, 1.0));
         }
     }
 }
 
 fn put_frame(out: &mut Out, tween: &Tween, amount: f64) {
-    if let Some((offset, entering)) = tween.toast {
-        put_toast_frame(out, tween.node, offset, if entering { amount } else { 1.0 - amount });
+    if let Some((offset, _)) = tween.toast {
+        put_toast_frame(out, tween.node, offset, amount);
         return;
     }
     let properties = properties::current();
@@ -194,7 +205,7 @@ pub fn wire_tween_sweep(node: i32, distance: f64, band: f64) {
     });
 }
 
-pub const TOAST_TWEEN_MS: f64 = TWEEN_MS;
+pub const TOAST_TWEEN_MS: f64 = TOAST_MS;
 
 pub fn wire_tween_toast(node: i32, offset: f64, entering: bool) {
     forget(node);
@@ -256,6 +267,11 @@ pub unsafe extern "C" fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, 
             put_frame(&mut out, tween, pulse_opacity(now - started, period, delay));
             return true;
         }
+        if let Some((_, entering)) = tween.toast {
+            let progress = ((now - started) / TOAST_MS).min(1.0);
+            put_frame(&mut out, tween, toast_amount(progress, entering));
+            return progress < 1.0;
+        }
         let progress = ((now - started) / TWEEN_MS).min(1.0);
         put_frame(&mut out, tween, eased(progress));
         progress < 1.0
@@ -286,6 +302,15 @@ mod tests {
         wire_tween_sweep(903, 60.0, 18.0);
         wire_tween_forget(903);
         assert!(!TWEENS.lock().unwrap().iter().any(|tween| tween.node == 903));
+    }
+
+    #[test]
+    fn toasts_overshoot_on_entry_and_settle_at_both_ends() {
+        assert!(toast_amount(0.0, true).abs() < 1e-9);
+        assert!((toast_amount(1.0, true) - 1.0).abs() < 1e-9);
+        assert!((0..=20).any(|step| toast_amount(f64::from(step) / 20.0, true) > 1.0));
+        assert!((toast_amount(0.0, false) - 1.0).abs() < 1e-9);
+        assert!(toast_amount(1.0, false).abs() < 1e-9);
     }
 
     #[test]

@@ -97,6 +97,10 @@ impl Bridge for JniBridge {
         log(line);
     }
 
+    fn wake_tweens(&self) {
+        self.run(crate::phoenix::guest_host::wake_tweens);
+    }
+
     fn request(&self, request: Request) -> Reply {
         match request {
             Request::ShowAlert { title, message } => self.run(|env| {

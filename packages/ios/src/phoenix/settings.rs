@@ -447,6 +447,10 @@ fn schedule_tween() {
     });
 }
 
+pub fn wake_tweens() {
+    schedule_tween();
+}
+
 fn schedule_retry() {
     schedule_tween();
     let Some(queue) = queue() else {
@@ -821,6 +825,7 @@ pub extern "C" fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
                 send_bytes(&batch);
             }
         });
+        schedule_tween();
         notify_route_changed();
     });
 }
