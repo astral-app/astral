@@ -31,7 +31,7 @@ end)
 		title = "Word count",
 		items = {
 			{ type = "heading", text = $"{words} words" },
-			{ type = "buttons", buttons = { { title = "Close", action = "close" } } },
+			{ type = "buttons", buttons = { { label = "Close", action = "close", style = "primary" } } },
 		},
 	}, function() end)
 end)
@@ -109,6 +109,120 @@ function renderSettings(sections) {
 	}
 }
 
+function details(value) {
+	const node = element("details");
+	node.append(element("summary", "subtitle", "JSON"), pretty(value));
+	return node;
+}
+
+function sheetItem(item) {
+	if (!item || typeof item !== "object") return element("div", "value", String(item));
+	switch (item.type) {
+		case "heading":
+			return element("div", "sheet-heading", item.text ?? "");
+		case "text":
+			return element("div", null, item.text ?? "");
+		case "code":
+			return element("pre", "sheet-code", item.text ?? "");
+		case "pill":
+			return pill(item.label ?? item.text ?? "", item.color);
+		case "divider":
+			return element("hr");
+		case "spacer": {
+			const spacer = element("div");
+			spacer.style.height = `${item.size ?? 8}px`;
+			return spacer;
+		}
+		case "image": {
+			const image = element("img", "sheet-image");
+			image.src = item.url ?? "";
+			image.alt = "";
+			return image;
+		}
+		case "input": {
+			const input = element("input", "sheet-input");
+			input.placeholder = item.placeholder ?? "";
+			input.value = item.value ?? "";
+			return input;
+		}
+		case "buttons": {
+			const row = element("div", item.direction === "column" ? "sheet-column" : "sheet-row");
+			for (const button of item.buttons ?? []) {
+				row.append(element("button", `sheet-button ${button.style ?? ""}`, button.label ?? button.title ?? ""));
+			}
+			return row;
+		}
+		case "row":
+		case "column": {
+			const group = element("div", item.type === "row" ? "sheet-row" : "sheet-column");
+			for (const child of item.items ?? []) group.append(sheetItem(child));
+			return group;
+		}
+		default:
+			return element("div", "subtitle", `${item.type ?? "item"} item`);
+	}
+}
+
+function renderSheets(sheets) {
+	if (!Array.isArray(sheets) || sheets.length === 0) return;
+	heading("Sheets");
+	for (const sheet of sheets) {
+		const body = element("div", "sheet");
+		if (sheet.title) body.append(element("div", "sheet-title", sheet.title));
+		for (const key of ["header", "items", "footer"]) {
+			for (const item of Array.isArray(sheet[key]) ? sheet[key] : []) body.append(sheetItem(item));
+		}
+		card(body, details(sheet));
+	}
+}
+
+function toastOf(entry) {
+	if (Array.isArray(entry)) return { title: entry[0], ...(typeof entry[1] === "object" ? entry[1] : {}) };
+	return typeof entry === "object" && entry !== null ? entry : { title: String(entry) };
+}
+
+function renderToasts(toasts) {
+	if (!Array.isArray(toasts) || toasts.length === 0) return;
+	heading("Toasts");
+	for (const entry of toasts) {
+		const toast = toastOf(entry);
+		const body = element("div", "toast");
+		body.append(element("div", "sheet-heading", toast.title ?? ""));
+		if (toast.content) body.append(element("div", "subtitle", toast.content));
+		const buttons = element("div", "sheet-row");
+		for (const button of Array.isArray(toast.buttons) ? toast.buttons : []) {
+			buttons.append(element("button", "sheet-button", button.content ?? ""));
+		}
+		if (buttons.childElementCount > 0) body.append(buttons);
+		card(body);
+	}
+}
+
+function pill(text, color) {
+	const node = element("span", "pill", text);
+	if (typeof color === "string" && color.startsWith("#")) node.style.background = color;
+	return node;
+}
+
+function renderDecorations(decorations) {
+	if (!Array.isArray(decorations) || decorations.length === 0) return;
+	heading("Decorations");
+	for (const decoration of decorations) {
+		const line = element("div", "row");
+		const name = element("div", "message-author", "Wumpus ");
+		const result = decoration.result;
+		if (result && typeof result === "object" && typeof result.text === "string") {
+			const badge = pill(result.text, result.color);
+			if (result.trailing) name.append(element("span", "subtitle", "Today at 12:00 "), badge);
+			else name.append(badge, element("span", "subtitle", " Today at 12:00"));
+		} else {
+			name.append(element("span", "subtitle", result == null ? "no decoration for the sample message" : JSON.stringify(result)));
+		}
+		line.append(name, element("div", "value", String(decoration.target ?? "")));
+		card(line, details(decoration));
+	}
+}
+
 function renderList(title, items) {
 	if (!Array.isArray(items) || items.length === 0) return;
 	heading(title);
@@ -126,9 +240,9 @@ function render(report) {
 		card(pretty(report.warnings));
 	}
 	renderSettings(Array.isArray(report.settings) ? report.settings : []);
-	renderList("Toasts", report.toasts);
-	renderList("Sheets", report.sheets);
-	renderList("Decorations", report.decorations);
+	renderToasts(report.toasts);
+	renderSheets(report.sheets);
+	renderDecorations(report.decorations);
 	renderList("Inserted nodes", report.inserts);
 	renderList("Message actions", report.actions);
 	renderList("Events", report.events);

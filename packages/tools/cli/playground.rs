@@ -29,7 +29,7 @@ pub fn compiler_arguments(sources: &str) -> Vec<String> {
     arguments
 }
 
-fn build() -> Result<(), String> {
+pub fn build() -> Result<(), String> {
     if !repo::has_command(COMPILER) {
         return Err(format!(
             "{COMPILER} is missing; install Emscripten (brew install emscripten)"

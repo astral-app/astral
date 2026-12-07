@@ -201,6 +201,7 @@ local function proxy(path)
 			return proxy(path .. "()")
 		end,
 		__tostring = || -> path,
+		__concat = |left, right| -> tostring(left) .. tostring(right),
 	})
 end
 
@@ -427,6 +428,15 @@ astral = loose({
 }, "astral")
 
 print = log
+local raw_concat = table.concat
+table.concat = function(list, separator, first, last)
+	local parts = {}
+	for index = first or 1, last or #list do
+		local item = list[index]
+		parts[#parts + 1] = (type(item) == "string" or type(item) == "number") and item or tostring(item)
+	end
+	return raw_concat(parts, separator)
+end
 require = function(name)
 	report.calls[#report.calls + 1] = { call = "require", args = { name } }
 	return proxy("require(" .. tostring(name) .. ")")

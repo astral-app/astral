@@ -222,7 +222,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Playground
 
-[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a mocked `astral` API. It lists the settings page the plugin declares, the toasts, sheets, decorations and inserted nodes it makes (decorations and message actions run once with a sample message), its timers, event subscriptions and log, and every other API call it makes. `require` and unknown APIs return stand-ins, so behaviour that depends on Discord's data needs a device. Copy link puts the code in the URL to share it. After a Pluto update, `astral playground build` rebuilds `packages/playground/pluto.wasm` (needs Emscripten).
+[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a mocked `astral` API. It draws the settings page the plugin declares and the toasts, sheets and decoration pills it makes, lists the nodes it inserts (decorations and message actions run once with a sample message), its timers, event subscriptions and log, and every other API call it makes. `require` and unknown APIs return stand-ins, so behaviour that depends on Discord's data needs a device. Copy link puts the code in the URL to share it. `astral pluto update` rebuilds `packages/playground/pluto.wasm` along with the new Pluto, and `astral playground build` does it on its own; both need Emscripten.
 
 ## Autocomplete
 

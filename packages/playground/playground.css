@@ -126,6 +126,112 @@ pre {
 	font: 12px/1.45 ui-monospace, Menlo, monospace;
 }
 
+details {
+	margin-top: 8px;
+}
+
+summary {
+	cursor: pointer;
+}
+
+hr {
+	border: 0;
+	border-top: 1px solid #3f4147;
+	margin: 6px 0;
+}
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-width: 390px;
+	padding: 14px;
+	border-radius: 16px;
+	background: var(--background);
+}
+
+.sheet-title {
+	font-weight: 700;
+	font-size: 18px;
+	text-align: center;
+}
+
+.sheet-heading {
+	font-weight: 700;
+}
+
+.sheet-code {
+	padding: 8px;
+	border-radius: 6px;
+	background: var(--surface);
+}
+
+.sheet-image {
+	max-width: 100%;
+	max-height: 160px;
+	border-radius: 8px;
+	object-fit: contain;
+}
+
+.sheet-input {
+	border: 0;
+	border-radius: 8px;
+	padding: 10px;
+	font: inherit;
+	color: var(--text);
+	background: var(--surface);
+}
+
+.sheet-row,
+.sheet-column {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.sheet-column {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+.sheet-button {
+	flex: 1;
+	border-radius: 999px;
+	background: var(--raised);
+}
+
+.sheet-button.primary {
+	background: var(--accent);
+}
+
+.sheet-button.danger {
+	background: var(--danger);
+}
+
+.toast {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-width: 360px;
+	padding: 10px 14px;
+	border-radius: 14px;
+	background: var(--background);
+}
+
+.pill {
+	display: inline-block;
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-size: 11px;
+	font-weight: 700;
+	vertical-align: middle;
+	background: var(--accent);
+}
+
+.message-author {
+	font-weight: 600;
+}
+
 @media (max-width: 800px) {
 	main {
 		grid-template-columns: 1fr;
