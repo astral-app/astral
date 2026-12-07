@@ -1147,6 +1147,8 @@ fn route_expression_tap(view: &AnyObject) {
 
 fn route_view(view: &AnyObject) {
     crate::phoenix::message_menu::AstralTrackOverflowAction(view);
+    let identifier = identifier_of(view);
+    let overview_row = astral_core::settings::navigator::is_overview_row(&identifier);
     let mut routed_guest_tap = false;
     let mut candidate = Some(view.retain());
     let mut depth = 0;
@@ -1159,10 +1161,12 @@ fn route_view(view: &AnyObject) {
             if associated(&recognizer, &ROUTED_KEY).is_some() {
                 continue;
             }
-            let nothing: *const AnyObject = core::ptr::null();
-            let no_action: Option<Sel> = None;
-            let _: () =
-                unsafe { msg_send![&*recognizer, removeTarget: nothing, action: no_action] };
+            if !overview_row {
+                let nothing: *const AnyObject = core::ptr::null();
+                let no_action: Option<Sel> = None;
+                let _: () =
+                    unsafe { msg_send![&*recognizer, removeTarget: nothing, action: no_action] };
+            }
             let _: () =
                 unsafe { msg_send![&*recognizer, addTarget: target(), action: sel!(tapped:)] };
             associate(
@@ -1175,7 +1179,6 @@ fn route_view(view: &AnyObject) {
         candidate = superview(&current);
         depth += 1;
     }
-    let identifier = identifier_of(view);
     let pressable = !matches!(app::pressable::pressable(&identifier), Pressable::Ignored);
     if routed_guest_tap || !pressable || associated(view, &FALLBACK_TAP_KEY).is_some() {
         return;
