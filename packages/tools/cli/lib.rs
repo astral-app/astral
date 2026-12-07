@@ -18,6 +18,7 @@ pub mod changes;
 pub mod check;
 pub mod compat;
 pub mod create;
+pub mod dap;
 pub mod deb_reader;
 pub mod deb_writer;
 pub mod dev;

@@ -12,6 +12,7 @@ pub const USAGE: &str = "usage: astral-dev <command>
   sdk                              install the LuaLS library and Pluto plugin for your editor
   settings types <plugin folder> [--stdout]
                                    LuaLS types for astral.settings.get from the plugin's settings.toml
+  dap                              a Debug Adapter Protocol server on stdio for the VS Code debugger
   editor settings | folder <file> | save <file> | push|test|lint <file>
                                    what the VS Code extension runs: LuaLS settings as JSON, and plugin actions by file
   keygen [<repo dir>]              write repo-signing.pem and repo-signing.pub
@@ -134,6 +135,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "test" => test(rest),
         "lint" => lint(rest),
         "sdk" => create::sdk(&["install".to_owned()]),
+        "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),
         "settings" => crate::settings_schema::run(rest),
         "keygen" | "sign" | "link" => {

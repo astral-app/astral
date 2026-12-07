@@ -10,6 +10,7 @@ mod axml;
 mod changes;
 mod check;
 mod create_templates;
+mod dap;
 mod deb_writer;
 mod dev_tui;
 mod discord_types;

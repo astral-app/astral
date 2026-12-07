@@ -1,4 +1,5 @@
 pub mod api;
+pub mod debugger;
 pub mod enums;
 pub mod host;
 pub mod json;

@@ -34,3 +34,13 @@ function isDeviceError(value: unknown): value is DeviceError {
 	const candidate = value as Record<string, unknown>
 	return typeof candidate.file === 'string' && typeof candidate.line === 'number' && typeof candidate.message === 'string'
 }
+
+export function adapterCommand(configured: string, root: string | undefined): { program: string; args: string[] } {
+	const [program = 'astral-dev', ...prefix] = commandLine(configured, root)
+	return { program, args: [...prefix, 'dap'] }
+}
+
+export function adapterEnvironment(environment: Record<string, string | undefined>, device: string): Record<string, string> {
+	const defined = Object.entries(environment).filter((entry): entry is [string, string] => entry[1] !== undefined)
+	return Object.fromEntries(device ? [...defined, ['DEVICE', device]] : defined)
+}

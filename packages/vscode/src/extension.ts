@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import * as vscode from 'vscode'
-import { DEVICE_COMMANDS, commandLine, deviceErrors, mergedList } from './command-line'
+import { DEVICE_COMMANDS, adapterCommand, adapterEnvironment, commandLine, deviceErrors, mergedList } from './command-line'
 
 const PUSH_DELAY_MS = 300
 const ERROR_CHECK_DELAY_MS = 1500
@@ -122,6 +122,12 @@ async function setUpLanguageServer(announce: boolean) {
 	if (announce) vscode.window.showInformationMessage('astral completion is set up for this workspace.')
 }
 
+function createDebugAdapter(session: vscode.DebugSession): vscode.DebugAdapterDescriptor {
+	const root = session.workspaceFolder?.uri.fsPath ?? workspaceRoot()
+	const { program, args } = adapterCommand(settings().get<string>('cli', ''), root)
+	return new vscode.DebugAdapterExecutable(program, args, { cwd: root, env: adapterEnvironment(process.env, settings().get<string>('device', '')) })
+}
+
 export function activate(context: vscode.ExtensionContext) {
 	output = vscode.window.createOutputChannel('astral')
 	status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left)
@@ -136,6 +142,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
 		vscode.commands.registerCommand('astral.setupLanguageServer', () => setUpLanguageServer(true)),
+		vscode.debug.registerDebugAdapterDescriptorFactory('astral', { createDebugAdapterDescriptor: createDebugAdapter }),
 		vscode.workspace.onDidSaveTextDocument(scheduleSave),
 	)
 	if (!vscode.workspace.getConfiguration('Lua').get('runtime.plugin')) setUpLanguageServer(false)

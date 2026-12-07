@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { commandLine, deviceErrors, insideAstralRepository, mergedList } from '../src/command-line'
+import { adapterCommand, adapterEnvironment, commandLine, deviceErrors, insideAstralRepository, mergedList } from '../src/command-line'
 
 const repository = join(import.meta.dir, '..', '..', '..')
 
@@ -32,5 +32,19 @@ describe('deviceErrors', () => {
 		const stdout = 'mbx noise\n[{"file":"/p/main.lua","line":3,"message":"boom"},{"file":1}]\n'
 		expect(deviceErrors(stdout)).toEqual([{ file: '/p/main.lua', line: 3, message: 'boom' }])
 		expect(deviceErrors('')).toEqual([])
+	})
+})
+
+describe('adapterCommand', () => {
+	test('runs the dap command through the same command line', () => {
+		expect(adapterCommand('astral-dev', '/')).toEqual({ program: 'astral-dev', args: ['dap'] })
+		expect(adapterCommand('', repository).args.at(-1)).toBe('dap')
+	})
+})
+
+describe('adapterEnvironment', () => {
+	test('drops unset variables and adds DEVICE when configured', () => {
+		expect(adapterEnvironment({ HOME: '/home', EMPTY: undefined }, '')).toEqual({ HOME: '/home' })
+		expect(adapterEnvironment({ HOME: '/home' }, 'android')).toEqual({ HOME: '/home', DEVICE: 'android' })
 	})
 })

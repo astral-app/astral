@@ -34,7 +34,15 @@ unsafe extern "C" fn allocate(user: *mut c_void, pointer: *mut c_void, old: usiz
     grown
 }
 
-unsafe extern "C" fn spend_budget(state: *mut LuaState, _: *mut LuaDebug) {
+unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
+    if !debug.is_null() && unsafe { *debug.cast::<c_int>() } == lua::HOOKLINE {
+        unsafe { crate::lua::debugger::on_line(state, debug) };
+        return;
+    }
+    unsafe { spend_budget(state) };
+}
+
+unsafe fn spend_budget(state: *mut LuaState) {
     let mut user: *mut c_void = core::ptr::null_mut();
     unsafe { lua::lua_getallocf(state, &mut user) };
     let sandbox = user.cast::<Sandbox>();
@@ -126,7 +134,8 @@ impl Sandbox {
         }
         self.remaining = self.budget_slices;
         let status = unsafe {
-            lua::lua_sethook(self.state, Some(spend_budget), lua::MASKCOUNT, self.slice_instructions);
+            let mask = lua::MASKCOUNT | if crate::lua::debugger::active() { lua::MASKLINE } else { 0 };
+            lua::lua_sethook(self.state, Some(sandbox_hook), mask, self.slice_instructions);
             let status = lua::pcall(self.state, arguments, results);
             lua::lua_sethook(self.state, None, 0, 0);
             status

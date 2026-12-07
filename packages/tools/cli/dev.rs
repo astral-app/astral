@@ -270,6 +270,11 @@ impl Dev {
     }
 
     pub fn push(&self, folder: &Path) -> Result<(), String> {
+        println!("{}", self.upload(folder)?);
+        Ok(())
+    }
+
+    pub fn upload(&self, folder: &Path) -> Result<String, String> {
         let manifest = signing::read_manifest(folder)?;
         let manifest_text = repo::read(&folder.join("manifest.toml"))?;
         let main = repo::read(&folder.join(&manifest.main))?;
@@ -307,8 +312,11 @@ impl Dev {
                 assets.insert(repo::text(relative), STANDARD.encode(data));
             }
         });
-        println!("{}", self.json("PUT", "/plugin", &json!({"manifest": manifest_text, "main": main, "modules": modules, "assets": assets}))?);
-        Ok(())
+        self.json(
+            "PUT",
+            "/plugin",
+            &json!({"manifest": manifest_text, "main": main, "modules": modules, "assets": assets}),
+        )
     }
 
     fn watch(&self, folder: &Path) -> Result<(), String> {

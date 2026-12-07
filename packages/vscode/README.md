@@ -6,6 +6,7 @@
 - After a push, errors the plugin hits on the device show inline at their source lines.
 - astral: Run selection on the device (Cmd+Alt+Enter) evaluates the selection, or the current line, inside the running plugin.
 - Commands: astral: Push plugin to the device, Run plugin tests, Lint plugin, Set up completion.
+- Debugging on the device: add an `astral` launch configuration with `plugin` set to the plugin folder, set breakpoints and press F5. The plugin is pushed, pauses at breakpoints, and shows its stack, locals, upvalues and tables; the debug console evaluates expressions in the paused frame and steps over, into and out. Discord's interface waits while a plugin is paused, and resumes on its own after five idle minutes.
 
 The extension is a thin shell over `astral-dev editor`; install `astral-dev` first:
 

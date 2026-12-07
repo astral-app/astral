@@ -16,7 +16,11 @@ pub const TBOOLEAN: c_int = 1;
 pub const TNUMBER: c_int = 3;
 pub const TSTRING: c_int = 4;
 pub const TTABLE: c_int = 5;
+pub const MASKLINE: c_int = 1 << 2;
 pub const MASKCOUNT: c_int = 1 << 3;
+pub const HOOKLINE: c_int = 2;
+pub const HOOKCOUNT: c_int = 3;
+pub const RIDX_GLOBALS: Integer = 2;
 pub const REGISTRYINDEX: c_int = -(c_int::MAX / 2 + 1000);
 
 unsafe extern "C" {
@@ -24,6 +28,11 @@ unsafe extern "C" {
     pub fn lua_close(state: *mut LuaState);
     pub fn lua_getallocf(state: *mut LuaState, user: *mut *mut c_void) -> Alloc;
     pub fn lua_sethook(state: *mut LuaState, hook: Option<Hook>, mask: c_int, count: c_int);
+    pub fn lua_getstack(state: *mut LuaState, level: c_int, record: *mut LuaDebug) -> c_int;
+    pub fn lua_getinfo(state: *mut LuaState, what: *const c_char, record: *mut LuaDebug) -> c_int;
+    pub fn lua_getlocal(state: *mut LuaState, record: *const LuaDebug, number: c_int) -> *const c_char;
+    pub fn lua_getupvalue(state: *mut LuaState, function: c_int, number: c_int) -> *const c_char;
+    pub fn lua_setupvalue(state: *mut LuaState, function: c_int, number: c_int) -> *const c_char;
     pub fn lua_settop(state: *mut LuaState, index: c_int);
     pub fn lua_absindex(state: *mut LuaState, index: c_int) -> c_int;
     pub fn lua_type(state: *mut LuaState, index: c_int) -> c_int;

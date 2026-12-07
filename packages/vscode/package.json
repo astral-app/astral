@@ -1,7 +1,7 @@
 {
 	"name": "astral",
 	"displayName": "astral",
-	"description": "Pluto syntax, astral API completion and push-on-save for astral plugins",
+	"description": "Pluto syntax, astral API completion, push-on-save and on-device debugging for astral plugins",
 	"version": "0.2.0",
 	"publisher": "astral-app",
 	"license": "AGPL-3.0-only",
@@ -18,7 +18,8 @@
 	],
 	"main": "./dist/extension.js",
 	"activationEvents": [
-		"workspaceContains:**/manifest.toml"
+		"workspaceContains:**/manifest.toml",
+		"onDebugResolve:astral"
 	],
 	"extensionDependencies": [
 		"sumneko.lua"
@@ -81,6 +82,71 @@
 				"key": "ctrl+alt+enter",
 				"mac": "cmd+alt+enter",
 				"when": "editorLangId == lua"
+			}
+		],
+		"breakpoints": [
+			{
+				"language": "lua"
+			}
+		],
+		"debuggers": [
+			{
+				"type": "astral",
+				"label": "astral",
+				"languages": [
+					"lua"
+				],
+				"configurationAttributes": {
+					"launch": {
+						"required": [
+							"plugin"
+						],
+						"properties": {
+							"plugin": {
+								"type": "string",
+								"description": "The plugin folder, the one holding manifest.toml.",
+								"default": "${workspaceFolder}"
+							},
+							"push": {
+								"type": "boolean",
+								"description": "Push the plugin to the device before attaching.",
+								"default": true
+							}
+						}
+					},
+					"attach": {
+						"required": [
+							"plugin"
+						],
+						"properties": {
+							"plugin": {
+								"type": "string",
+								"description": "The plugin folder, the one holding manifest.toml.",
+								"default": "${workspaceFolder}"
+							}
+						}
+					}
+				},
+				"initialConfigurations": [
+					{
+						"type": "astral",
+						"request": "launch",
+						"name": "Debug plugin on the device",
+						"plugin": "${workspaceFolder}"
+					}
+				],
+				"configurationSnippets": [
+					{
+						"label": "astral: Debug plugin on the device",
+						"description": "Push the plugin, then stop at its breakpoints",
+						"body": {
+							"type": "astral",
+							"request": "launch",
+							"name": "Debug plugin on the device",
+							"plugin": "^\"\\${workspaceFolder}\""
+						}
+					}
+				]
 			}
 		]
 	},

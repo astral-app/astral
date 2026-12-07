@@ -35,6 +35,7 @@ mod inspector;
 mod json_bounds;
 mod links;
 mod lua_bridge;
+mod lua_debugger;
 mod lua_host;
 mod lua_regex;
 mod marketplace;
