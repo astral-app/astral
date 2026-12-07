@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::network::{self, Probe};
 use crate::lua::host::http::{HttpRequest, HttpResponse};
+use crate::network::gateway_url;
 use crate::network::host_requests::{host_of, path_of};
 
 pub const BLOCK: u32 = 1;
@@ -55,7 +56,10 @@ pub fn plan_flags(method: &str, url: &str, json_body: bool) -> u32 {
         (plan.intercept, INTERCEPT),
         (plan.transform_message, TRANSFORM_MESSAGE),
         (plan.rewrite_image, REWRITE_IMAGE),
-        (is_gateway(&host) && network::wants_uncompressed_gateway(), PLAIN_GATEWAY),
+        (
+            is_gateway(&host) && network::wants_uncompressed_gateway() && !gateway_url::is_zstd_stream(url),
+            PLAIN_GATEWAY,
+        ),
     ]
     .into_iter()
     .filter(|(on, _)| *on)

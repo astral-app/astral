@@ -1,6 +1,11 @@
 use crate::app::links::percent_decoded;
 
 const COMPRESSION_PARAMETER: &str = "compress";
+const ZSTD_STREAM: &str = "compress=zstd-stream";
+
+pub fn is_zstd_stream(address: &str) -> bool {
+    address.contains(ZSTD_STREAM)
+}
 
 pub fn is_compression_parameter(name: &str) -> bool {
     percent_decoded(name).eq_ignore_ascii_case(COMPRESSION_PARAMETER)
