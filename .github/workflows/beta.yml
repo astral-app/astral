@@ -1,6 +1,8 @@
 name: Beta
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:
@@ -14,8 +16,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  due:
+    name: Check the hourly slot
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.slot.outputs.due }}
+    steps:
+      - name: Skip pushes within an hour of the last beta
+        id: slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          set -euo pipefail
+          last="$(gh api "repos/${GITHUB_REPOSITORY}/commits?sha=main&per_page=100" --jq '[.[] | select(.commit.message | startswith("chore(release): astral"))][0].commit.committer.date // empty')"
+          age=$(( $(date +%s) - $(date -d "${last:-1970-01-01T00:00:00Z}" +%s) ))
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$age" -lt 3600 ]; then
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "The last beta went out $(( age / 60 )) minutes ago; the next push after the hour cuts one." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+
   beta:
     name: Cut a beta from main
+    needs: due
+    if: needs.due.outputs.due == 'true'
     runs-on: avrea-ubuntu-latest-2-vcpu
     environment: release
     steps:
