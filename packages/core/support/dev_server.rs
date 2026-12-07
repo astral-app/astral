@@ -348,6 +348,7 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
     match (request.method.as_str(), request.route.as_str()) {
         ("GET", "/status") => status(),
         ("GET", "/logs") => logs(request),
+        ("GET", "/trace") => response(200, crate::support::trace::chrome_trace()),
         ("PUT", "/plugin") => put_plugin(request),
         ("POST", "/eval") => eval(request),
         ("POST", "/plugin/enabled") => set_plugin_enabled(request),

@@ -68,6 +68,7 @@ mod svg_png;
 mod sync;
 mod toasts;
 mod tooltip_placement;
+mod trace;
 mod translations;
 mod version_order;
 mod web_scripts;

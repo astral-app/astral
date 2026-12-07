@@ -32,6 +32,7 @@ const USAGE: &str = "usage: astral dev <command>
   fonts use <id>         switch font pack (discord for Discord's own)
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
+  trace startup [file]   save core's startup spans as a Perfetto trace (startup-trace.json) and list the slowest
   host <start|stop|clear|list|follow>  record the host calls Discord and astral send, decoded with field names
   host names [filter]    Phoenix host module, method and field numbers resolved on the device
   host call <M.method> [json] [body]  send a Phoenix host call; an object names its fields, other JSON is the argument; body is text
@@ -463,6 +464,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", dev.json("POST", "/font-pack", &json!({"id": id}))?)
         }
         ("tree", _) => tree(&dev, rest)?,
+        ("trace", [startup, file @ ..]) if startup == "startup" => {
+            trace_startup(&dev, file.first().map_or(STARTUP_TRACE, String::as_str))?
+        }
         ("gateway", [file]) => println!("{}", dev.request("POST", "/gateway", Some(read(file)?))?),
         ("restart", _) => println!("{}", dev.json("POST", "/reload", &json!({}))?),
         ("theme", [list]) if list == "list" => println!("{}", dev.request("GET", "/themes", None)?),
@@ -611,6 +615,33 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
 fn host_page(dev: &Dev, body: &Value) -> Result<Value, String> {
     let reply = dev.json("POST", "/host-call", body)?;
     serde_json::from_str(&reply).map_err(|error| error.to_string())
+}
+
+const STARTUP_TRACE: &str = "startup-trace.json";
+const SLOWEST_SPANS: usize = 12;
+
+fn trace_startup(dev: &Dev, file: &str) -> Result<(), String> {
+    let reply = dev.request("GET", "/trace", None)?;
+    let trace: Value = serde_json::from_str(&reply)
+        .map_err(|error| format!("Failed to read the startup trace: {error}"))?;
+    std::fs::write(file, &reply)
+        .map_err(|error| format!("Failed to write the startup trace {file}: {error}"))?;
+    let mut spans: Vec<(&str, f64)> = trace["traceEvents"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|event| event["ph"] == "X")
+        .filter_map(|event| Some((event["name"].as_str()?, event["dur"].as_f64()? / 1000.0)))
+        .collect();
+    spans.sort_by(|left, right| right.1.total_cmp(&left.1));
+    println!(
+        "wrote {} spans to {file}; open it at https://ui.perfetto.dev",
+        spans.len()
+    );
+    for (name, milliseconds) in spans.iter().take(SLOWEST_SPANS) {
+        println!("{milliseconds:>9.2} ms  {name}");
+    }
+    Ok(())
 }
 
 fn tree_line(node: &Value) -> String {

@@ -13,4 +13,5 @@ pub mod platform_codec;
 pub mod secret_mask;
 pub mod sqlite_api;
 pub mod toml_json;
+pub mod trace;
 pub mod translations;

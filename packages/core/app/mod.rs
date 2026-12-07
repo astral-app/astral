@@ -44,6 +44,7 @@ use self::state::{App, BLOCKED_REQUESTS, PackKind, Platform, REFRESH_DECORATIONS
 use crate::lua::enums::Event;
 use crate::lua::host::http::{HttpDecision, HttpRequest, HttpResponse};
 use crate::lua::host::{self as lua_host, Config};
+use crate::support::trace;
 use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
@@ -76,6 +77,7 @@ fn now_seconds() -> i64 {
 }
 
 fn resolve_properties(names: &[String]) -> usize {
+    let _span = trace::span("resolve properties");
     guest_event::remember(names);
     if names.is_empty() {
         return 0;
@@ -196,6 +198,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     if let Some(current) = app() {
         return current;
     }
+    let _span = trace::span("prepare");
     install_category();
     let state = launch.state_directory.clone();
     let environment = launch_environment(&launch);
@@ -252,6 +255,7 @@ pub fn started() -> bool {
 pub fn start() -> usize {
     let Some(current) = app() else { return 0 };
     if !STARTED.swap(true, Ordering::AcqRel) {
+        let _span = trace::span("start");
         let safe_mode = current.flag("astral", "safe-mode", false);
         let safe_start = recovery::safe_starting();
         lua_host::set_platform(Some(platform::platform_call));
@@ -266,8 +270,11 @@ pub fn start() -> usize {
                 internal_plugins: true,
             },
         );
-        install_decorators();
-        pages::configure(current);
+        {
+            let _span = trace::span("configure pages");
+            install_decorators();
+            pages::configure(current);
+        }
         dev::start(current);
         if current.recovering() && !safe_mode {
             recovery::prompt_recovery();
@@ -280,6 +287,7 @@ pub fn start() -> usize {
 }
 
 pub fn initialize(launch: Launch) -> usize {
+    trace::begin();
     let resolved = resolve_properties(&launch.property_names);
     let current = prepare(launch);
     let plugins = start();
@@ -288,6 +296,7 @@ pub fn initialize(launch: Launch) -> usize {
 }
 
 pub fn initialize_in_background(launch: Launch) -> usize {
+    trace::begin();
     let resolved = resolve_properties(&launch.property_names);
     let version = prepare(launch).version.clone();
     install_decorators();

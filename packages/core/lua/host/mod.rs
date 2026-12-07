@@ -21,6 +21,7 @@ pub mod web_scripts;
 
 use crate::lua::enums::Event;
 use crate::plugins::capability::Capability;
+use crate::support::trace;
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -833,6 +834,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         );
         return false;
     }
+    let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let sandbox = astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.reset_health();
@@ -842,8 +844,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         stop_plugin(plugin);
         return false;
     }
-    crate::lua::host::install::install_api(plugin);
-    crate::lua::host::install::install_require(plugin);
+    {
+        let _span = trace::span("install api");
+        crate::lua::host::install::install_api(plugin);
+        crate::lua::host::install::install_require(plugin);
+    }
     if !run_prelude(plugin) || !apply_settings_schema(plugin) {
         fail_and_stop(plugin);
         return false;
@@ -852,6 +857,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let compiled = plugin_ref.signed && !plugin_ref.package.main_bytecode.is_empty();
     let identifier = plugin_ref.identifier().as_bytes().to_vec();
     let Some(sandbox) = plugin_ref.sandbox else { return false };
+    let load_span = trace::span("load main");
     let loaded = unsafe {
         if compiled {
             (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
@@ -859,6 +865,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
             (*sandbox.as_ptr()).load(&plugin_ref.package.source, &identifier, b"t\0")
         }
     };
+    drop(load_span);
     if let Some(error) = loaded {
         let message = String::from_utf8_lossy(&error).into_owned();
         if compiled && message.contains(STALE_BYTECODE) {
@@ -870,10 +877,12 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         fail_and_stop(plugin);
         return false;
     }
+    let main_span = trace::span("run main");
     if !call(plugin, 0, 0, "start") {
         fail_and_stop(plugin);
         return false;
     }
+    drop(main_span);
     trace_running();
     true
 }
@@ -889,6 +898,7 @@ fn reinstall_stale(plugin: *mut Plugin, message: &str) {
 }
 
 fn run_prelude(plugin: *mut Plugin) -> bool {
+    let _span = trace::span("prelude");
     let Some(sandbox) = (unsafe { (*plugin).sandbox }) else {
         return false;
     };
@@ -917,6 +927,7 @@ fn apply_settings_schema(plugin: *mut Plugin) -> bool {
 }
 
 fn load(directory: &str) -> Option<Box<Plugin>> {
+    let _span = trace::span_with("read", directory.rsplit('/').next().unwrap_or(directory));
     let limits = Limits {
         source: SOURCE_LIMIT,
         modules: MODULES_LIMIT,
@@ -973,6 +984,7 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
 }
 
 pub fn scan() {
+    let _span = trace::span("scan plugins");
     let directories = host().directories.clone();
     let mut added = Vec::new();
     if host().config.internal_plugins {
@@ -1016,6 +1028,7 @@ pub fn start(directories: Vec<String>, settings: *const AstralSettingsHandle, st
     }
     crate::lua::host::api::set_storage_path(&host.config.storage_path);
     scan();
+    let _span = trace::span("refresh decorations");
     refresh_decorations();
 }
 
