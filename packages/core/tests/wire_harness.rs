@@ -22,8 +22,8 @@ use astral_core::wire::labels::astral_wire_set_relabeler;
 use astral_core::wire::message_menu::{astral_wire_message_for_node, astral_wire_message_for_row};
 use astral_core::wire::out::{AstralWireBuffer, Out, wire_put8};
 use astral_core::wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolbarSpec, astral_page_depth,
-    astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolButtonSpec, AstralToolbarSpec,
+    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
 };
 use astral_core::wire::patch::{
     astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh, astral_wire_set_node_patcher, astral_wire_set_patch_prefixes,
@@ -361,11 +361,24 @@ fn card_page_test() {
             selected: 0,
         },
     ];
+    let buttons = [
+        AstralToolButtonSpec {
+            key: c"browse".as_ptr(),
+            icon: c"res://ic_mana_download".as_ptr(),
+        },
+        AstralToolButtonSpec {
+            key: c"options".as_ptr(),
+            icon: c"res://ic_mana_filters_horizontal".as_ptr(),
+        },
+    ];
     let toolbar = AstralToolbarSpec {
         chips: chips.as_ptr(),
         chip_count: 2,
-        button_key: c"browse".as_ptr(),
-        button_icon: c"res://ic_mana_download".as_ptr(),
+        buttons: buttons.as_ptr(),
+        button_count: 2,
+        search_key: c"plugins".as_ptr(),
+        search_placeholder: c"Search plugins".as_ptr(),
+        search_value: c"".as_ptr(),
     };
     let cards = [
         AstralCardSpec {
@@ -399,6 +412,8 @@ fn card_page_test() {
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[9,6,\"astral.row.filter.all\"]"), "{line}");
     assert!(line.contains("[9,6,\"astral.row.browse\"]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.row.options\"]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.search.plugins\"]"), "{line}");
     assert!(line.contains("[9,6,\"astral.row.settings.plugin.dev.astral.tags\"]"), "{line}");
     assert!(line.contains("[9,6,\"astral.switch.plugin.dev.astral.tags\"]"), "{line}");
     assert!(line.contains("[322,5,0.5]"), "{line}");

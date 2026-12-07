@@ -69,6 +69,13 @@ fn switch_look(on: bool) -> (f64, u32) {
 const SLIDER_ACTIVE: u32 = 0xFF58_65F2;
 const SLIDER_INACTIVE: u32 = 0xFF4E_5058;
 const CHIP_GAP: f64 = 8.0;
+const MAX_TOOL_BUTTONS: usize = 3;
+const TOOL_BUTTON_SIZE: f64 = 40.0;
+const SEARCH_HEIGHT: f64 = 40.0;
+const SEARCH_ICON_SIZE: f64 = 18.0;
+const SEARCH_TEXT_SIZE: f64 = 16.0;
+const MUTED_TEXT: u32 = 0xFF94_9BA4;
+const SEARCH_PREFIX: &[u8] = b"astral.search.";
 const TRANSLUCENT_FILL: u32 = 0x1FFF_FFFF;
 const DESTRUCTIVE_FILL: u32 = 0xFFDA_373C;
 const SUBTLE_BORDER: u32 = 0x1F97_979F;
@@ -148,11 +155,20 @@ pub struct AstralChipSpec {
 }
 
 #[repr(C)]
+pub struct AstralToolButtonSpec {
+    pub key: *const c_char,
+    pub icon: *const c_char,
+}
+
+#[repr(C)]
 pub struct AstralToolbarSpec {
     pub chips: *const AstralChipSpec,
     pub chip_count: usize,
-    pub button_key: *const c_char,
-    pub button_icon: *const c_char,
+    pub buttons: *const AstralToolButtonSpec,
+    pub button_count: usize,
+    pub search_key: *const c_char,
+    pub search_placeholder: *const c_char,
+    pub search_value: *const c_char,
 }
 
 #[repr(C)]
@@ -236,9 +252,28 @@ struct Chip {
 }
 
 #[derive(Debug)]
+struct Search {
+    key: Vec<u8>,
+    placeholder: Vec<u8>,
+    value: Vec<u8>,
+}
+
+#[derive(Debug)]
 struct Toolbar {
     chips: Vec<Chip>,
-    button: Option<(Vec<u8>, Vec<u8>)>,
+    buttons: Vec<(Vec<u8>, Vec<u8>)>,
+    search: Option<Search>,
+}
+
+impl Toolbar {
+    fn controls_signature(&self) -> String {
+        let search = self.search.as_ref().map(|search| (&search.key, &search.placeholder));
+        format!("controls {search:?} {:?}", self.buttons)
+    }
+
+    fn has_controls(&self) -> bool {
+        self.search.is_some() || !self.buttons.is_empty()
+    }
 }
 
 #[derive(Debug)]
@@ -296,7 +331,16 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
                 selected: chip.selected != 0,
             })
             .collect(),
-        button: text(toolbar.button_key).map(|key| (key, text_or_empty(toolbar.button_icon))),
+        buttons: list(toolbar.buttons, toolbar.button_count)
+            .iter()
+            .take(MAX_TOOL_BUTTONS)
+            .map(|button| (text_or_empty(button.key), text_or_empty(button.icon)))
+            .collect(),
+        search: text(toolbar.search_key).map(|key| Search {
+            key,
+            placeholder: text_or_empty(toolbar.search_placeholder),
+            value: text_or_empty(toolbar.search_value),
+        }),
     });
     PageSpec {
         title: text_or_empty(spec.title),
@@ -1011,6 +1055,16 @@ impl Builder<'_> {
         self.out.put8(if value { 2 } else { 1 });
     }
 
+    fn event_list(&mut self, property: u16, events: &[&[u8]]) {
+        self.out.put16(property);
+        self.out.put_tag(Tag::Array);
+        self.out.put32(events.len() as u32);
+        for event in events {
+            self.out.put_tag(Tag::String);
+            self.out.put_string(event);
+        }
+    }
+
     fn events(&mut self, property: u16, event: &[u8]) {
         self.out.put16(property);
         self.out.put_tag(Tag::Array);
@@ -1339,7 +1393,7 @@ impl Builder<'_> {
         self.out.prop_string(properties.align, b"center");
         self.out.prop_string(properties.direction, b"row");
         self.long(properties.background, if chip.selected { SWITCH_ON } else { TRANSLUCENT_FILL });
-        self.out.prop_quad(properties.padding, [14.0, 7.0, 14.0, 7.0]);
+        self.out.prop_quad(properties.padding, [12.0, 7.0, 12.0, 7.0]);
         self.out.prop_number(properties.radius, 16.0);
         self.events(properties.on, b"press");
         self.out.prop_string(properties.role, b"button");
@@ -1349,26 +1403,71 @@ impl Builder<'_> {
         node
     }
 
-    fn toolbar(&mut self, toolbar: &Toolbar) -> i32 {
+    fn search_field(&mut self, search: &Search) -> i32 {
         let properties = self.properties;
-        let chips: Vec<i32> = toolbar.chips.iter().take(8).map(|chip| self.chip(chip)).collect();
-        let flow = self.node(b"flow", 4);
-        self.out.prop_string(properties.direction, b"row");
+        let color = self.template_color(Role::RowTitle, properties.color, 0xFFFB_FBFB);
+        let glyph = self.icon(b"res://ic_mana_magnifying_glass", SEARCH_ICON_SIZE);
+        let input = self.node(b"input", 8);
+        self.out
+            .prop_string(properties.accessibility_id, &[SEARCH_PREFIX, &search.key].concat());
+        self.out.prop_string(properties.value, &search.value);
+        self.out.prop_string(properties.placeholder, &search.placeholder);
+        self.long(properties.placeholder_color, MUTED_TEXT);
+        self.long(properties.color, color);
+        self.out.prop_number(properties.font_size, SEARCH_TEXT_SIZE);
         self.out.prop_number(properties.flex, 1.0);
-        self.out.prop_number(properties.gap, CHIP_GAP);
-        self.out.prop_number(properties.shrink, 1.0);
-        self.children(flow, &chips);
-        let mut children = vec![flow];
-        if let Some((key, icon)) = &toolbar.button {
-            children.push(self.round_button(key, icon, 36.0));
+        self.event_list(properties.on, &[b"changeText", b"submit"]);
+        let field = self.node(b"view", 8);
+        self.out.prop_string(properties.direction, b"row");
+        self.out.prop_string(properties.align, b"center");
+        self.out.prop_number(properties.gap, 8.0);
+        self.long(properties.background, TRANSLUCENT_FILL);
+        self.out.prop_number(properties.radius, SEARCH_HEIGHT / 2.0);
+        self.out.prop_number(properties.height, SEARCH_HEIGHT);
+        self.out.prop_quad(properties.padding, [14.0, 0.0, 14.0, 0.0]);
+        self.out.prop_number(properties.flex, 1.0);
+        self.children(field, &[glyph, input]);
+        field
+    }
+
+    fn controls(&mut self, toolbar: &Toolbar) -> i32 {
+        let properties = self.properties;
+        let mut children = Vec::new();
+        match &toolbar.search {
+            Some(search) => children.push(self.search_field(search)),
+            None => {
+                let spacer = self.node(b"view", 1);
+                self.out.prop_number(properties.flex, 1.0);
+                children.push(spacer);
+            }
+        }
+        for (key, icon) in &toolbar.buttons {
+            children.push(self.round_button(key, icon, TOOL_BUTTON_SIZE));
         }
         let row = self.node(b"view", 5);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_string(properties.align, b"center");
         self.out.prop_number(properties.gap, 8.0);
         self.out.prop_string(properties.width, b"fill");
-        self.out.prop_quad(properties.margin, [0.0, 0.0, 0.0, 4.0]);
+        self.out.prop_quad(properties.margin, [0.0, 4.0, 0.0, 4.0]);
         self.children(row, &children);
+        row
+    }
+
+    fn chip_row(&mut self, chips: &[Chip]) -> i32 {
+        let properties = self.properties;
+        let chips: Vec<i32> = chips.iter().take(8).map(|chip| self.chip(chip)).collect();
+        let flow = self.node(b"flow", 4);
+        self.out.prop_string(properties.direction, b"row");
+        self.out.prop_number(properties.flex, 1.0);
+        self.out.prop_number(properties.gap, CHIP_GAP);
+        self.out.prop_number(properties.shrink, 1.0);
+        self.children(flow, &chips);
+        let row = self.node(b"view", 3);
+        self.out.prop_string(properties.direction, b"row");
+        self.out.prop_string(properties.width, b"fill");
+        self.out.prop_quad(properties.margin, [0.0, 0.0, 0.0, 4.0]);
+        self.children(row, &[flow]);
         row
     }
 
@@ -1508,9 +1607,6 @@ impl Builder<'_> {
     fn card_list(&mut self, page: &PageSpec) -> i32 {
         let properties = self.properties;
         let mut children = Vec::new();
-        if let Some(toolbar) = &page.toolbar {
-            children.push(self.reuse_or_build(format!("{toolbar:?}"), |builder| builder.toolbar(toolbar)));
-        }
         let mut group: &[u8] = &[];
         for card in page.cards.iter().take(65 - children.len()) {
             if !card.group.is_empty() && card.group != group {
@@ -1553,7 +1649,15 @@ impl Builder<'_> {
 
     fn sections(&mut self, page: &PageSpec) -> Vec<i32> {
         let mut sections = Vec::new();
-        if page.toolbar.is_some() || !page.cards.is_empty() {
+        if let Some(toolbar) = &page.toolbar {
+            if toolbar.has_controls() {
+                sections.push(self.reuse_or_build(toolbar.controls_signature(), |builder| builder.controls(toolbar)));
+            }
+            if !toolbar.chips.is_empty() {
+                sections.push(self.reuse_or_build(format!("chips {:?}", toolbar.chips), |builder| builder.chip_row(&toolbar.chips)));
+            }
+        }
+        if !page.cards.is_empty() {
             sections.push(self.card_list(page));
         }
         for section in &page.sections {

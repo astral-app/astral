@@ -47,6 +47,13 @@ static PLATFORM: RwLock<Platform> = RwLock::new(Platform {
     version: String::new(),
 });
 static FILTER: Mutex<String> = Mutex::new(String::new());
+static PLUGIN_SORT: Mutex<String> = Mutex::new(String::new());
+static MARKET_SORT: Mutex<String> = Mutex::new(String::new());
+static MARKET_FILTER: Mutex<String> = Mutex::new(String::new());
+static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+const OPTIONS_SHEET: u64 = crate::app::star_prompt::SHEET - 1;
+const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
+const OPTION_ROW_FILL: u32 = 0x1AFF_FFFF;
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 const MARKET_KINDS: [(&str, &str); 5] = [
     ("plugin", "ASTRAL_MARKET_PLUGINS"),
@@ -445,9 +452,170 @@ fn plugin_enabled(plugin: &Value) -> bool {
     flag(plugin, "enabled") && !flag(plugin, "failed")
 }
 
+fn option_lock(setting: &str) -> Option<&'static Mutex<String>> {
+    match setting {
+        "plugins.filter" => Some(&FILTER),
+        "plugins.sort" => Some(&PLUGIN_SORT),
+        "market.sort" => Some(&MARKET_SORT),
+        "market.filter" => Some(&MARKET_FILTER),
+        _ => None,
+    }
+}
+
+fn selected_option(setting: &str, fallback: &str) -> String {
+    let current = option_lock(setting)
+        .map(|lock| lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone())
+        .unwrap_or_default();
+    if current.is_empty() { fallback.into() } else { current }
+}
+
+fn choose_option(action: &str) -> bool {
+    let Some((setting, value)) = action.rsplit_once('.') else {
+        return false;
+    };
+    let Some(lock) = option_lock(setting) else { return false };
+    *lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value.to_owned();
+    true
+}
+
 fn filter() -> String {
-    let current = FILTER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
-    if current.is_empty() { "all".into() } else { current }
+    selected_option("plugins.filter", "all")
+}
+
+pub fn search(key: &str, text: &str) -> bool {
+    let mut queries = QUERIES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match queries.iter_mut().find(|(current, _)| current == key) {
+        Some((_, query)) if query == text => false,
+        Some((_, query)) => {
+            text.clone_into(query);
+            true
+        }
+        None => {
+            queries.push((key.to_owned(), text.to_owned()));
+            true
+        }
+    }
+}
+
+fn query(key: &str) -> String {
+    QUERIES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .find(|(current, _)| current == key)
+        .map(|(_, query)| query.clone())
+        .unwrap_or_default()
+}
+
+fn matches_query(entry: &Value, query: &str) -> bool {
+    let needle = query.trim().to_lowercase();
+    needle.is_empty()
+        || [
+            string(entry, "name"),
+            string(entry, "description"),
+            author_names(entry),
+            string(entry, "id"),
+        ]
+        .iter()
+        .any(|field| field.to_lowercase().contains(&needle))
+}
+
+fn search_toolbar(key: &str, placeholder: &'static str, buttons: &Value) -> Value {
+    json!({
+        "search": {"key": key, "placeholder": tr(placeholder), "value": query(key)},
+        "buttons": buttons,
+    })
+}
+
+struct OptionGroup<'a> {
+    title: &'static str,
+    setting: &'a str,
+    fallback: &'a str,
+    options: Vec<(&'a str, String)>,
+}
+
+fn option_row(action: &str, label: &str, selected: bool) -> Value {
+    let mut items = vec![json!({"type": "text", "text": label, "grow": true, "bold": selected})];
+    if selected {
+        items.push(json!({"type": "icon", "name": "checkmark_small_bold", "color": "primary"}));
+    }
+    json!({"type": "row", "background": OPTION_ROW_FILL, "padding": 14, "action": action, "items": items})
+}
+
+fn options_spec(groups: &[OptionGroup]) -> Value {
+    let mut items = Vec::new();
+    for group in groups {
+        let current = selected_option(group.setting, group.fallback);
+        items.push(json!({"type": "heading", "text": tr(group.title)}));
+        for (value, label) in &group.options {
+            items.push(option_row(&format!("{}.{value}", group.setting), label, current == *value));
+        }
+    }
+    json!({"title": tr("ASTRAL_SORT_AND_FILTER"), "compact": true, "items": items})
+}
+
+fn open_options(build: fn() -> Value) {
+    let events: crate::app::phoenix_sheets::EventHandler = Arc::new(move |action: &str, _: &str, ended: bool| {
+        if ended || !choose_option(action) {
+            return;
+        }
+        crate::app::phoenix_sheets::update(OPTIONS_SHEET, &build());
+        crate::settings::navigator::refresh();
+    });
+    crate::app::phoenix_sheets::open(OPTIONS_SHEET, &build(), events);
+}
+
+fn plugin_options() -> Value {
+    let plugins = plugins();
+    let enabled = plugins.iter().filter(|plugin| plugin_enabled(plugin)).count();
+    let count = |amount: usize| [("count", amount.to_string())];
+    options_spec(&[
+        OptionGroup {
+            title: "ASTRAL_SORT_BY",
+            setting: "plugins.sort",
+            fallback: "name",
+            options: vec![
+                ("name", tr("ASTRAL_SORT_NAME").into()),
+                ("enabled", tr("ASTRAL_SORT_ENABLED_FIRST").into()),
+                ("author", tr("ASTRAL_SORT_AUTHOR").into()),
+            ],
+        },
+        OptionGroup {
+            title: "ASTRAL_FILTER_BY",
+            setting: "plugins.filter",
+            fallback: "all",
+            options: vec![
+                ("all", tr_with("ASTRAL_FILTER_ALL", &count(plugins.len()))),
+                ("enabled", tr_with("ASTRAL_FILTER_ENABLED", &count(enabled))),
+                ("disabled", tr_with("ASTRAL_FILTER_DISABLED", &count(plugins.len() - enabled))),
+            ],
+        },
+    ])
+}
+
+fn market_options() -> Value {
+    options_spec(&[
+        OptionGroup {
+            title: "ASTRAL_SORT_BY",
+            setting: "market.sort",
+            fallback: "popular",
+            options: vec![
+                ("popular", tr("ASTRAL_SORT_POPULAR").into()),
+                ("name", tr("ASTRAL_SORT_NAME").into()),
+                ("newest", tr("ASTRAL_SORT_NEWEST").into()),
+            ],
+        },
+        OptionGroup {
+            title: "ASTRAL_FILTER_BY",
+            setting: "market.filter",
+            fallback: "all",
+            options: vec![
+                ("all", tr("ASTRAL_MARKET_FILTER_ALL").into()),
+                ("installed", tr("ASTRAL_MARKET_FILTER_INSTALLED").into()),
+                ("available", tr("ASTRAL_MARKET_FILTER_AVAILABLE").into()),
+            ],
+        },
+    ])
 }
 
 fn matches_filter(plugin: &Value, current: &str) -> bool {
@@ -564,22 +732,34 @@ fn conflict_detail(plugin: &Value) -> Option<String> {
     ))
 }
 
+fn sort_plugins(plugins: &mut [&Value]) {
+    match selected_option("plugins.sort", "name").as_str() {
+        "enabled" => plugins.sort_by_key(|plugin| !plugin_enabled(plugin)),
+        "author" => plugins.sort_by_cached_key(|plugin| author_names(plugin).to_lowercase()),
+        _ => {}
+    }
+}
+
 fn plugins_page() -> Value {
     let plugins = plugins();
     let current = filter();
-    let enabled = plugins.iter().filter(|plugin| plugin_enabled(plugin)).count();
-    let (internal, installed): (Vec<&Value>, Vec<&Value>) = plugins
+    let search = query("plugins");
+    let (mut internal, mut installed): (Vec<&Value>, Vec<&Value>) = plugins
         .iter()
-        .filter(|plugin| matches_filter(plugin, &current))
+        .filter(|plugin| matches_filter(plugin, &current) && matches_query(plugin, &search))
         .partition(|plugin| flag(plugin, "internal"));
+    sort_plugins(&mut installed);
+    sort_plugins(&mut internal);
     let cards: Vec<Value> = installed.into_iter().chain(internal).map(plugin_card).collect();
-    let chips = json!([
-        {"key": "filter.all", "title": tr_with("ASTRAL_FILTER_ALL", &[("count", plugins.len().to_string())]), "selected": current == "all"},
-        {"key": "filter.enabled", "title": tr_with("ASTRAL_FILTER_ENABLED", &[("count", enabled.to_string())]), "selected": current == "enabled"},
-        {"key": "filter.disabled", "title": tr_with("ASTRAL_FILTER_DISABLED", &[("count", (plugins.len() - enabled).to_string())]), "selected": current == "disabled"},
-    ]);
     let mut result = page(tr("ASTRAL_PLUGINS"), Vec::new());
-    result["toolbar"] = json!({"chips": chips, "buttonKey": "browse", "buttonIcon": "res://ic_mana_download"});
+    result["toolbar"] = search_toolbar(
+        "plugins",
+        "ASTRAL_SEARCH_PLUGINS",
+        &json!([
+            {"key": "browse", "icon": "res://ic_mana_download"},
+            {"key": "options", "icon": OPTIONS_ICON},
+        ]),
+    );
     if cards.is_empty() {
         let empty = if plugins.is_empty() {
             tr("ASTRAL_NO_PLUGINS_INSTALLED")
@@ -1230,11 +1410,48 @@ fn package_card(package: &Value, kind: &str) -> Value {
         "authors": author_names(package),
         "avatars": author_avatars(package),
         "description": string(package, "description"),
-        "version": format!("v{}", string(package, "version")),
+        "version": package_meta(package, &identifier),
         "icon": icon,
         "action": action,
         "actionPrimary": status.is_none() && (installed.is_none() || newer),
     })
+}
+
+fn package_meta(package: &Value, identifier: &str) -> String {
+    let version = format!("v{}", string(package, "version"));
+    match crate::plugins::install_counts::installs(identifier) {
+        0 => version,
+        installs => format!(
+            "{version} · {}",
+            tr_with(
+                "ASTRAL_INSTALL_COUNT",
+                &[("count", crate::plugins::install_counts::short(installs))]
+            )
+        ),
+    }
+}
+
+fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
+    let search = query("marketplace");
+    let shown = selected_option("market.filter", "all");
+    let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
+        .into_iter()
+        .filter(|package| matches_query(package, &search))
+        .filter(|package| match shown.as_str() {
+            "installed" => installed_version(&string(package, "id"), kind).is_some(),
+            "available" => installed_version(&string(package, "id"), kind).is_none(),
+            _ => true,
+        })
+        .collect();
+    match selected_option("market.sort", "popular").as_str() {
+        "newest" => list.reverse(),
+        "name" => list = by_name(list),
+        _ => {
+            list = by_name(list);
+            list.sort_by_key(|package| std::cmp::Reverse(crate::plugins::install_counts::installs(&string(package, "id"))));
+        }
+    }
+    list
 }
 
 fn market_kind() -> String {
@@ -1245,18 +1462,17 @@ fn market_kind() -> String {
 fn marketplace_page() -> Value {
     let packages = catalog();
     let current = market_kind();
-    let counts = |kind: &str| array(&packages, &format!("{kind}s")).len().to_string();
     let chips: Vec<Value> = MARKET_KINDS
         .iter()
         .map(|(kind, title)| {
             json!({
                 "key": format!("market.{kind}"),
-                "title": tr_with(title, &[("count", counts(kind))]),
+                "title": tr(title),
                 "selected": current == *kind,
             })
         })
         .collect();
-    let cards: Vec<Value> = by_name(array(&packages, &format!("{current}s")))
+    let cards: Vec<Value> = market_packages(&packages, &current)
         .iter()
         .map(|package| package_card(package, &current))
         .collect();
@@ -1276,7 +1492,13 @@ fn marketplace_page() -> Value {
             section(tr("ASTRAL_REPOSITORIES"), repository_rows()),
         ],
     );
-    result["toolbar"] = json!({"chips": chips});
+    let mut toolbar = search_toolbar(
+        "marketplace",
+        "ASTRAL_SEARCH_MARKETPLACE",
+        &json!([{"key": "options", "icon": OPTIONS_ICON}]),
+    );
+    toolbar["chips"] = Value::Array(chips);
+    result["toolbar"] = toolbar;
     result["cards"] = Value::Array(cards);
     result
 }
@@ -1480,7 +1702,10 @@ fn install_from_key(key: &str, changed: &Changed) {
         return;
     };
     let installed = installed_version(identifier, kind);
+    let fresh = installed.is_none();
     if installed.is_none_or(|installed| version_is_newer(&string(&package, "version"), &installed)) {
+        let mut package = package;
+        package["fresh"] = json!(fresh);
         host_with("installPackage", &json!([package, kind]), changed.clone());
     }
 }
@@ -1836,11 +2061,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(identifier) = key.strip_prefix("more.plugin.") {
         return Some(format!("{PLUGIN_ROUTE}{identifier}"));
     }
-    if let Some(current) = key.strip_prefix("filter.") {
-        *FILTER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = current.to_owned();
-        return None;
-    }
     match key {
+        "options" => {
+            open_options(if route == "marketplace" { market_options } else { plugin_options });
+            return None;
+        }
         "import-unbound-theme" => {
             host_with("importUnboundTheme", &json!([]), changed);
             return None;

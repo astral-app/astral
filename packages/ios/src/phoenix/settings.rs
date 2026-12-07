@@ -61,6 +61,7 @@ const MACH_HEADER_64_SIZE: usize = 32;
 const TOAST_PREFIX: &str = "astral.toast.";
 const OVERLAY_PREFIX: &str = "astral.overlay.";
 const SHEET_INPUT_PREFIX: &str = "astral.input.";
+const SEARCH_INPUT_PREFIX: &str = "astral.search.";
 const EXPRESSION_PREFIXES: [&str; 3] =
     ["expression.sticker:", "expression.gif:", "message.sticker:"];
 const SHOULD_RECEIVE_ENCODING: &CStr = c"B32@0:8@16@24";
@@ -1265,7 +1266,8 @@ fn sheet_input_identifier(view: &AnyObject) -> Option<String> {
     for _ in 0..SHEET_INPUT_DEPTH {
         let current = candidate?;
         let identifier = identifier_of(&current);
-        if identifier.starts_with(SHEET_INPUT_PREFIX) {
+        if identifier.starts_with(SHEET_INPUT_PREFIX) || identifier.starts_with(SEARCH_INPUT_PREFIX)
+        {
             return Some(identifier);
         }
         candidate = superview(&current);

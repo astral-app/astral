@@ -10,8 +10,8 @@ use crate::support::bridge::text;
 use crate::wire::identifiers::astral_wire_note_identifiers;
 use crate::wire::out::AstralWireBuffer;
 use crate::wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolbarSpec, astral_page_depth,
-    astral_page_pop, astral_page_push, astral_page_refresh,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolButtonSpec, AstralToolbarSpec,
+    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
 };
 use crate::wire::rewrite::{astral_wire_buffer_free, astral_wire_theme_page, astral_wire_unsupported_version};
 
@@ -21,6 +21,7 @@ const BACK: &str = "astral.back";
 const ROW_PREFIX: &str = "astral.row.";
 const SWITCH_PREFIX: &str = "astral.switch.";
 const SLIDER_PREFIX: &str = "astral.slider.";
+const SEARCH_PREFIX: &str = "astral.search.";
 
 pub type Deliver = unsafe extern "C" fn(bytes: *const u8, length: usize);
 pub type Work = unsafe extern "C" fn(context: *mut c_void);
@@ -168,11 +169,25 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             }
         })
         .collect();
-    let toolbar = toolbar_model.map(|toolbar| AstralToolbarSpec {
+    let buttons: Vec<AstralToolButtonSpec> = objects(toolbar_model.and_then(|toolbar| toolbar.get("buttons")))
+        .into_iter()
+        .map(|button| AstralToolButtonSpec {
+            key: keep(optional_text(button, "key")),
+            icon: keep(optional_text(button, "icon")),
+        })
+        .filter(|button| !button.key.is_null())
+        .collect();
+    let search = toolbar_model
+        .and_then(|toolbar| toolbar.get("search"))
+        .filter(|search| search.is_object());
+    let toolbar = toolbar_model.map(|_| AstralToolbarSpec {
         chips: chips.as_ptr(),
         chip_count: chips.len(),
-        button_key: keep(optional_text(toolbar, "buttonKey")),
-        button_icon: keep(optional_text(toolbar, "buttonIcon")),
+        buttons: buttons.as_ptr(),
+        button_count: buttons.len(),
+        search_key: keep(search.and_then(|search| optional_text(search, "key"))),
+        search_placeholder: keep(search.and_then(|search| optional_text(search, "placeholder"))),
+        search_value: keep(search.and_then(|search| any_text(search, "value"))),
     });
     let cards: Vec<AstralCardSpec> = objects(model.get("cards"))
         .into_iter()
@@ -343,9 +358,12 @@ pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
     navigator.with_wire = with_wire;
 }
 
+pub fn is_overview_row(identifier: &str) -> bool {
+    identifier == OVERVIEW_ROW || starts(identifier, OVERVIEW_ROW_PREFIX)
+}
+
 pub fn handles(identifier: &str) -> bool {
-    identifier == OVERVIEW_ROW
-        || starts(identifier, OVERVIEW_ROW_PREFIX)
+    is_overview_row(identifier)
         || identifier == BACK
         || starts(identifier, ROW_PREFIX)
         || starts(identifier, SWITCH_PREFIX)
@@ -354,7 +372,7 @@ pub fn handles(identifier: &str) -> bool {
 
 pub fn tap(identifier: &str) {
     enter((), |navigator| {
-        if identifier == OVERVIEW_ROW || starts(identifier, OVERVIEW_ROW_PREFIX) {
+        if is_overview_row(identifier) {
             if navigator.routes.is_empty() {
                 navigator.push(identifier.strip_prefix(OVERVIEW_ROW_PREFIX).unwrap_or_default());
             }
@@ -416,6 +434,18 @@ pub fn back() -> bool {
         navigator.pop();
         true
     })
+}
+
+pub fn search(identifier: &str, text: &str) -> bool {
+    let Some(key) = identifier.strip_prefix(SEARCH_PREFIX) else {
+        return false;
+    };
+    enter((), |navigator| {
+        if settings_pages::search(key, text) {
+            navigator.refresh_top();
+        }
+    });
+    true
 }
 
 pub fn refresh() {

@@ -563,6 +563,7 @@ fn refresh(notify: Notify) {
         return;
     }
     notify.changed();
+    super::install_counts::refresh(crate::settings::navigator::refresh);
     crate::support::executor::spawn(move || {
         let url = config.catalog_url();
         let downloaded = config.download_catalog(&url);
@@ -710,6 +711,7 @@ pub fn merge_repository(official: &mut Value, extra: &Value, repository: &Reposi
 fn install(package: Value, kind: c_int, notify: Notify) {
     let Some(config) = config() else { return };
     let identifier = package.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    let fresh = package.get("fresh").and_then(Value::as_bool) == Some(true);
     if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_FONT_PACK).contains(&kind) {
         return;
     }
@@ -743,6 +745,9 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         match result {
             Ok(installed) => {
                 crate::lua::host::emit_event("addons.change");
+                if fresh {
+                    super::install_counts::count(&identifier);
+                }
                 if let Some(callback) = config.installed {
                     unsafe {
                         callback(

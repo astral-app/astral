@@ -1025,7 +1025,9 @@ pub fn overlay_view_gone(identifier: &str) {
 }
 
 pub fn sheet_input_changed(identifier: &str, text: &str) {
-    phoenix_sheets::input_changed(identifier, text);
+    if !phoenix_sheets::input_changed(identifier, text) {
+        crate::settings::navigator::search(identifier, text);
+    }
 }
 
 pub fn confirm(request: u64, spec: &str) -> bool {

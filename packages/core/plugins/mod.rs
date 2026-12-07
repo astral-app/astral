@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod capability;
 pub mod files;
+pub mod install_counts;
 pub mod internal;
 pub mod marketplace;
 pub mod package;

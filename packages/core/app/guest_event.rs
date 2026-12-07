@@ -139,6 +139,7 @@ pub fn handle(event: &[u8]) -> i32 {
         }
         Event::Dismiss(node) if super::overlays::dismissed(node) => HANDLED,
         Event::ChangeText(node, payload) if super::phoenix_sheets::input_event(node, Some(payload)) => HANDLED,
+        Event::ChangeText(node, payload) if settings_search(node, payload) => HANDLED,
         Event::Submit(node) if super::phoenix_sheets::input_event(node, None) => HANDLED,
         Event::ChangeText(node, _) | Event::Submit(node) if super::overlays::owns(node) => HANDLED,
         Event::ChangeText(..) | Event::Submit(_) => PASS,
@@ -150,6 +151,14 @@ pub fn handle(event: &[u8]) -> i32 {
             }
         }
     }
+}
+
+fn settings_search(node: i32, payload: &[u8]) -> bool {
+    let Some(identifier) = crate::wire::identifiers::identifier(node) else {
+        return false;
+    };
+    let text = crate::wire::events::event_text(payload).unwrap_or_default();
+    crate::settings::navigator::search(&String::from_utf8_lossy(&identifier), &text)
 }
 
 #[cfg(test)]
