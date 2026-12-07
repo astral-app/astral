@@ -10,6 +10,7 @@ pub enum Prop {
     Quad([f32; 4]),
     Events(&'static [&'static str]),
     Spans(Vec<SpanRun>),
+    Gradient(f64, Vec<u32>),
 }
 
 #[derive(Default)]
@@ -107,6 +108,7 @@ fn put_prop(out: &mut Out, property: u16, value: &Prop) {
         Prop::Long(color) => out.prop_long(property, i64::from(*color)),
         Prop::Flag(flag) => out.prop_bool(property, *flag),
         Prop::Quad(quad) => out.prop_quad(property, *quad),
+        Prop::Gradient(angle, colors) => out.prop_gradient(property, *angle, colors),
         Prop::Spans(runs) => {
             out.put16(property);
             out.put_tag(Tag::Array);

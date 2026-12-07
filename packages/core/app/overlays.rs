@@ -56,26 +56,34 @@ pub fn overlay_host() -> Option<i32> {
         .filter(|host| *host > 0)
 }
 
+fn styled(node: Node) -> Node {
+    let properties = crate::wire::properties::current();
+    let style = crate::lua::host::sheet_style::style().unwrap_or_default();
+    let node = node.with(properties.background, Prop::Long(style.background.unwrap_or(SHEET_BACKGROUND)));
+    match style.gradient {
+        Some((angle, colors)) => node.with(properties.background_gradient, Prop::Gradient(angle, colors)),
+        None => node,
+    }
+}
+
 fn sheet(id: u64, options: &SheetOptions) -> Node {
     let properties = crate::wire::properties::current();
-    Node::new(b"sheet")
-        .with(
-            properties.accessibility_id,
-            Prop::Text(format!("{IDENTIFIER_PREFIX}{id}").into_bytes()),
-        )
-        .with(properties.background, Prop::Long(SHEET_BACKGROUND))
-        .with_named("radiusTopLeft", Prop::Number(CORNER_RADIUS))
-        .with_named("radiusTopRight", Prop::Number(CORNER_RADIUS))
-        .with_named("expanded", Prop::Flag(options.expanded))
-        .with_named("readerLock", Prop::Text(READER_LOCK.to_vec()))
-        .with_named("handleOverlay", Prop::Flag(options.grabber))
-        .with_named("sheetClip", Prop::Flag(true))
-        .with_named("handleColor", Prop::Long(HANDLE_COLOR))
-        .with_named("mana", Prop::Flag(true))
-        .with_named("scrollable", Prop::Flag(true))
-        .with_named("dismissLabel", Prop::Text(b"Dismiss".to_vec()))
-        .with_named("scrimColor", Prop::Long(SCRIM_COLOR))
-        .with_named("on", Prop::Events(if options.dismissable { SHEET_EVENTS } else { &["opened"] }))
+    styled(Node::new(b"sheet").with(
+        properties.accessibility_id,
+        Prop::Text(format!("{IDENTIFIER_PREFIX}{id}").into_bytes()),
+    ))
+    .with_named("radiusTopLeft", Prop::Number(CORNER_RADIUS))
+    .with_named("radiusTopRight", Prop::Number(CORNER_RADIUS))
+    .with_named("expanded", Prop::Flag(options.expanded))
+    .with_named("readerLock", Prop::Text(READER_LOCK.to_vec()))
+    .with_named("handleOverlay", Prop::Flag(options.grabber))
+    .with_named("sheetClip", Prop::Flag(true))
+    .with_named("handleColor", Prop::Long(HANDLE_COLOR))
+    .with_named("mana", Prop::Flag(true))
+    .with_named("scrollable", Prop::Flag(true))
+    .with_named("dismissLabel", Prop::Text(b"Dismiss".to_vec()))
+    .with_named("scrimColor", Prop::Long(SCRIM_COLOR))
+    .with_named("on", Prop::Events(if options.dismissable { SHEET_EVENTS } else { &["opened"] }))
 }
 
 fn filled(kind: &'static [u8]) -> Node {

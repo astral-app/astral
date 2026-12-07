@@ -1805,6 +1805,14 @@ pub unsafe fn style_text(state: *mut LuaState) -> Outcome {
     unsafe { register_function(state, None, usize::MAX, "", |plugin| &mut plugin.text_stylers) }
 }
 
+pub unsafe fn style_sheets(state: *mut LuaState) -> Outcome {
+    unsafe {
+        register_function(state, None, 1, "astral.ui.style_sheets: at most one styler per plugin", |plugin| {
+            &mut plugin.sheet_stylers
+        })
+    }
+}
+
 fn picked_slot(uri: &str) -> Option<String> {
     let slot = uri.strip_prefix("picked://")?;
     let valid = (2..=12).contains(&slot.len()) && slot.starts_with('p') && slot[1..].bytes().all(|byte| byte.is_ascii_digit());

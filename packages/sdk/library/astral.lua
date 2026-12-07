@@ -1155,6 +1155,12 @@ function astral.ui.relabel(target, relabeler) end
 ---Styles runs of Discord's text: message author names, member-list headers, poll voters, typing names, mentions and whole message text. `node.kind` says which; return a style, a colour, or nil.
 ---@param styler fun(node: astral.Node): astral.TextRunStyle|astral.Color|integer|string|nil
 function astral.ui.style_text(styler) end
+---@class astral.SheetStyle
+---@field background? integer the sheet's background colour
+---@field gradient? { angle: number, colors: integer[] } a gradient drawn over the background
+---Styles every sheet astral presents (What's New, Sort & Filter, plugin sheets); called as each sheet opens. One styler per plugin (API 0.1.49).
+---@param styler fun(): astral.SheetStyle|nil
+function astral.ui.style_sheets(styler) end
 ---@class astral.PatchSelector
 ---@field id? string accessibilityId prefix, such as "message.content:"
 ---@field label? string patches only: matches nodes without an accessibilityId whose accessibility label is exactly this text

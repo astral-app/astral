@@ -12,6 +12,7 @@ pub mod nodes;
 pub mod outgoing;
 pub mod phoenix;
 pub mod regex;
+pub mod sheet_style;
 pub mod spans;
 pub mod text_style;
 pub mod timers;
@@ -283,6 +284,7 @@ pub struct Plugin {
     pub decorators: Vec<Decorator>,
     pub relabelers: Vec<(crate::lua::enums::Target, c_int)>,
     pub text_stylers: Vec<c_int>,
+    pub sheet_stylers: Vec<c_int>,
     pub outgoing_message_transforms: Vec<c_int>,
     pub media_save_handlers: Vec<c_int>,
     pub composer_decorators: Vec<c_int>,
@@ -728,6 +730,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     nodes::forget_tags();
     plugin_ref.relabelers.clear();
     plugin_ref.text_stylers.clear();
+    plugin_ref.sheet_stylers.clear();
     plugin_ref.composer_decorators.clear();
     plugin_ref.message_background_decorators.clear();
     plugin_ref.node_patches.clear();
