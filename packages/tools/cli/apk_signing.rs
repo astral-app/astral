@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use ring::rand::{SecureRandom, SystemRandom};
-use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair, RsaKeyPair};
 use sha2::{Digest, Sha256};
 
 use crate::flags::environment;
@@ -33,8 +33,13 @@ const EC_PUBLIC_KEY_OID: &[u8] = &[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x0
 const PRIME256V1_OID: &[u8] = &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 const COMMON_NAME_OID: &[u8] = &[0x06, 0x03, 0x55, 0x04, 0x03];
 
+enum Pair {
+    Ecdsa(EcdsaKeyPair),
+    Rsa(RsaKeyPair),
+}
+
 pub struct DebugKey {
-    pair: EcdsaKeyPair,
+    pair: Pair,
     certificate: Vec<u8>,
     public_key_info: Vec<u8>,
 }
@@ -153,7 +158,7 @@ pub fn debug_key_in(directory: &Path) -> Result<DebugKey, String> {
     })?;
     let public_key_info = public_key_info(pair.public_key().as_ref());
     Ok(DebugKey {
-        pair,
+        pair: Pair::Ecdsa(pair),
         certificate,
         public_key_info,
     })
@@ -182,22 +187,16 @@ fn end_of_directory(apk: &[u8]) -> Option<usize> {
 }
 
 fn signer(key: &DebugKey, digest: &[u8]) -> Result<Vec<u8>, String> {
-    let digest_entry = [&ECDSA_WITH_SHA256.to_le_bytes()[..], &prefixed(digest)].concat();
+    let algorithm = key.algorithm();
+    let digest_entry = [&algorithm.to_le_bytes()[..], &prefixed(digest)].concat();
     let signed_data = [
         prefixed(&prefixed(&digest_entry)),
         prefixed(&prefixed(&key.certificate)),
         prefixed(&[]),
     ]
     .concat();
-    let signature = key
-        .pair
-        .sign(&SystemRandom::new(), &signed_data)
-        .map_err(|_| "Failed to sign the APK".to_owned())?;
-    let signature_entry = [
-        &ECDSA_WITH_SHA256.to_le_bytes()[..],
-        &prefixed(signature.as_ref()),
-    ]
-    .concat();
+    let signature = key.sign(&signed_data)?;
+    let signature_entry = [&algorithm.to_le_bytes()[..], &prefixed(&signature)].concat();
     Ok([
         prefixed(&signed_data),
         prefixed(&prefixed(&signature_entry)),
@@ -483,4 +482,83 @@ pub fn verify(apk: &[u8]) -> Result<Vec<String>, String> {
         .iter()
         .map(|signer| verify_signer(signer, scheme, &layout))
         .collect()
+}
+
+impl DebugKey {
+    pub fn from_rsa(pkcs8: &[u8], certificate: Vec<u8>) -> Result<DebugKey, String> {
+        let pair = RsaKeyPair::from_pkcs8(pkcs8)
+            .map_err(|error| format!("Failed to read the RSA signing key: {error}"))?;
+        let public_key_info = certificate_public_key_info(&certificate)
+            .ok_or("the signing certificate has no public key")?
+            .to_vec();
+        Ok(DebugKey {
+            pair: Pair::Rsa(pair),
+            certificate,
+            public_key_info,
+        })
+    }
+
+    pub fn certificate(&self) -> &[u8] {
+        &self.certificate
+    }
+
+    const fn algorithm(&self) -> u32 {
+        match self.pair {
+            Pair::Ecdsa(_) => ECDSA_WITH_SHA256,
+            Pair::Rsa(_) => RSA_PKCS1_SHA256,
+        }
+    }
+
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        let random = SystemRandom::new();
+        match &self.pair {
+            Pair::Ecdsa(pair) => pair
+                .sign(&random, data)
+                .map(|signature| signature.as_ref().to_vec())
+                .map_err(|_| "Failed to sign the APK".to_owned()),
+            Pair::Rsa(pair) => {
+                let mut signature = vec![0u8; pair.public().modulus_len()];
+                pair.sign(
+                    &ring::signature::RSA_PKCS1_SHA256,
+                    &random,
+                    data,
+                    &mut signature,
+                )
+                .map_err(|_| "Failed to sign the APK".to_owned())?;
+                Ok(signature)
+            }
+        }
+    }
+}
+
+fn certificate_public_key_info(certificate: &[u8]) -> Option<&[u8]> {
+    let (_, body, _) = der_element(certificate)?;
+    let (_, to_be_signed, _) = der_element(body)?;
+    let mut rest = to_be_signed;
+    if rest.first() == Some(&EXPLICIT_VERSION) {
+        rest = der_element(rest)?.2;
+    }
+    for _ in 0..5 {
+        rest = der_element(rest)?.2;
+    }
+    let (_, _, after) = der_element(rest)?;
+    rest.get(..rest.len() - after.len())
+}
+
+pub fn signer_certificate(apk: &[u8]) -> Result<Vec<u8>, String> {
+    let layout = layout(apk)?;
+    let (_, value) = scheme_value(layout.block)?;
+    let signer = Reader::new(value)
+        .items()?
+        .into_iter()
+        .next()
+        .ok_or("the APK signature has no signers")?;
+    let mut reader = Reader::new(signer);
+    let mut data = Reader::new(reader.prefixed()?);
+    data.items()?;
+    data.items()?
+        .into_iter()
+        .next()
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| "the APK signer has no certificate".to_owned())
 }

@@ -227,37 +227,22 @@ fn build(arguments: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let jar = std::fs::canonicalize(flags.get("patcher")).map_err(|error| error.to_string())?;
-    let work = repo::scratch()?;
-    let patched = work.0.join("patched");
-    let mut patch = strings(&["-jar", &repo::text(&jar)]);
-    patch.extend(inputs.iter().map(|input| repo::text(input)));
-    patch.extend(strings(&[
-        "-m",
-        &repo::text(&module),
-        "-l",
-        "2",
-        "-o",
-        &repo::text(&patched),
-    ]));
-    let java = java_home(&flags.get("java-home"))?;
-    repo::run(&work.0, &repo::text(&java.join("bin/java")), &patch)?;
-    let outputs = files::glob(&patched.join("*.apk"));
-    if outputs.len() != inputs.len() {
-        return Err(format!(
-            "patcher produced {} APKs for {} inputs",
-            outputs.len(),
-            inputs.len()
-        ));
-    }
+    let runtime = crate::apk_patcher::runtime(&jar)?;
     let mut opened = false;
-    for file in outputs {
-        opened |= open_phoenix_access(&file, &jar, &work.0)?;
-        register_link_scheme(&file, &jar, &work.0)?;
-        strip_split_copies(&file, &jar, &work.0)?;
-        let target = output
-            .join("sideload")
-            .join(file.file_name().unwrap_or_default());
-        files::copy(&file, &target)?;
+    for input in &inputs {
+        let name = input
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let target = output.join("sideload").join(&name);
+        files::copy(input, &target)?;
+        if !is_config_split(&name) {
+            crate::apk_patcher::embed_loader(&target, &module, MODULE_PACKAGE, &runtime)?;
+        }
+        opened |= open_phoenix_access(&target)?;
+        register_link_scheme(&target)?;
+        crate::apk_patcher::seal(&target, &runtime)?;
         println!("{}", target.display());
     }
     if !opened {
@@ -479,15 +464,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 }
 
-const LSPATCH_KEYSTORE: &str = "assets/keystore";
-const LSPATCH_ALIAS: &str = "key0";
-const LSPATCH_PASSWORD: &str = "123456";
+const MODULE_PACKAGE: &str = "app.astral.android";
 
-fn open_phoenix_access(
-    apk: &std::path::Path,
-    patcher: &std::path::Path,
-    work: &std::path::Path,
-) -> Result<bool, String> {
+fn open_phoenix_access(apk: &std::path::Path) -> Result<bool, String> {
     let mut archive = crate::ipa_archive::Ipa::open(apk)?;
     let Some(entry) = crate::phoenix::android_access_gate_entry(&mut archive)? else {
         return Ok(false);
@@ -506,7 +485,6 @@ fn open_phoenix_access(
         },
         Vec::new(),
     )?;
-    resign(apk, patcher, work)?;
     println!("opened Phoenix's access gate in {}", apk.display());
     Ok(true)
 }
@@ -515,11 +493,7 @@ const MANIFEST: &str = "AndroidManifest.xml";
 const LINK_ACTIVITY: &str = "com.discord.main.MainActivity";
 const LINK_SCHEME: &str = "astral";
 
-fn register_link_scheme(
-    apk: &std::path::Path,
-    patcher: &std::path::Path,
-    work: &std::path::Path,
-) -> Result<(), String> {
+fn register_link_scheme(apk: &std::path::Path) -> Result<(), String> {
     let name = apk
         .file_name()
         .and_then(|name| name.to_str())
@@ -545,96 +519,12 @@ fn register_link_scheme(
         },
         Vec::new(),
     )?;
-    resign(apk, patcher, work)?;
     println!("registered {LINK_SCHEME}:// links in {}", apk.display());
     Ok(())
 }
 
-const SPLIT_REDUNDANT: [&str; 2] = ["assets/lspatch/origin.apk", "assets/lspatch/modules/"];
 const CONFIG_SPLIT_PREFIX: &str = "config.";
-
-pub fn redundant_in_split(name: &str) -> bool {
-    SPLIT_REDUNDANT
-        .iter()
-        .any(|prefix| name == *prefix || (prefix.ends_with('/') && name.starts_with(prefix)))
-}
 
 pub fn is_config_split(file_name: &str) -> bool {
     file_name.starts_with(CONFIG_SPLIT_PREFIX)
-}
-
-fn strip_split_copies(
-    apk: &std::path::Path,
-    patcher: &std::path::Path,
-    work: &std::path::Path,
-) -> Result<(), String> {
-    let file_name = apk
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let names = crate::ipa_archive::Ipa::open(apk)?.names();
-    if !is_config_split(&file_name) || !names.iter().any(|name| redundant_in_split(name)) {
-        return Ok(());
-    }
-    crate::ipa_archive::rewrite(
-        apk,
-        "split-copies",
-        |name| {
-            if redundant_in_split(name) {
-                crate::ipa_archive::Action::Drop
-            } else {
-                crate::ipa_archive::Action::Keep
-            }
-        },
-        Vec::new(),
-    )?;
-    resign(apk, patcher, work)?;
-    println!("removed LSPatch's duplicate copies from {}", apk.display());
-    Ok(())
-}
-
-fn resign(
-    apk: &std::path::Path,
-    patcher: &std::path::Path,
-    work: &std::path::Path,
-) -> Result<(), String> {
-    let keystore = work.join("lspatch.keystore");
-    std::fs::write(
-        &keystore,
-        crate::ipa_archive::Ipa::open(patcher)?.read(LSPATCH_KEYSTORE)?,
-    )
-    .map_err(|error| error.to_string())?;
-    let aligned = work.join("resign-aligned.apk");
-    repo::run(
-        work,
-        &build_tool("zipalign")?,
-        &strings(&[
-            "-f",
-            "-P",
-            "16",
-            "4",
-            &repo::text(apk),
-            &repo::text(&aligned),
-        ]),
-    )?;
-    let password = format!("pass:{LSPATCH_PASSWORD}");
-    repo::run(
-        work,
-        &build_tool("apksigner")?,
-        &strings(&[
-            "sign",
-            "--ks",
-            &repo::text(&keystore),
-            "--ks-pass",
-            &password,
-            "--ks-key-alias",
-            LSPATCH_ALIAS,
-            "--key-pass",
-            &password,
-            "--out",
-            &repo::text(apk),
-            &repo::text(&aligned),
-        ]),
-    )?;
-    Ok(())
 }

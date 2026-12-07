@@ -326,3 +326,164 @@ pub fn add_scheme_filter(
     put_u32(&mut patched, 4, total);
     Ok(Some(patched))
 }
+
+const INT_TYPE: u8 = 0x10;
+
+struct Parsed<'a> {
+    pool_chunk: &'a [u8],
+    pool: Pool,
+    elements: Vec<Element>,
+    body_start: usize,
+}
+
+fn parse(manifest: &[u8]) -> Result<Parsed<'_>, String> {
+    if u16_at(manifest, 0)? != XML || u16_at(manifest, 8)? != STRING_POOL {
+        return Err("not a binary Android manifest".into());
+    }
+    let pool_size = u32_at(manifest, 12)? as usize;
+    let pool_chunk = manifest
+        .get(8..8 + pool_size)
+        .ok_or("string pool runs past the manifest")?;
+    let pool = read_pool(pool_chunk)?;
+    let elements = elements(manifest, 8 + pool_size, &pool)?;
+    Ok(Parsed {
+        pool_chunk,
+        pool,
+        elements,
+        body_start: 8 + pool_size,
+    })
+}
+
+fn assemble(manifest: &[u8], pool_chunk: &[u8], body: &[u8]) -> Vec<u8> {
+    let mut assembled = manifest[..8].to_vec();
+    assembled.extend_from_slice(pool_chunk);
+    assembled.extend_from_slice(body);
+    let total = assembled.len() as u32;
+    put_u32(&mut assembled, 4, total);
+    assembled
+}
+
+fn attribute_offset(element: &Element, attribute: &str) -> Option<usize> {
+    element
+        .attributes
+        .iter()
+        .find(|(name, _, _)| name == attribute)
+        .map(|(_, _, offset)| *offset)
+}
+
+fn start_element<'a>(elements: &'a [Element], name: &str) -> Option<(usize, &'a Element)> {
+    elements
+        .iter()
+        .enumerate()
+        .find(|(_, element)| element.kind == START_ELEMENT && element.name == name)
+}
+
+fn set_string_value(attribute: &mut [u8], index: u32) {
+    put_u32(attribute, 8, index);
+    attribute[15] = STRING_TYPE;
+    put_u32(attribute, 16, index);
+}
+
+pub fn raise_min_sdk(manifest: &[u8], minimum: u32) -> Result<Vec<u8>, String> {
+    let parsed = parse(manifest)?;
+    let (_, sdk) =
+        start_element(&parsed.elements, "uses-sdk").ok_or("the manifest has no uses-sdk")?;
+    let offset = attribute_offset(sdk, "minSdkVersion").ok_or("uses-sdk has no minSdkVersion")?;
+    if manifest[offset + 15] != INT_TYPE {
+        return Err("minSdkVersion is not an integer".into());
+    }
+    let mut patched = manifest.to_vec();
+    if u32_at(manifest, offset + 16)? < minimum {
+        put_u32(&mut patched, offset + 16, minimum);
+    }
+    Ok(patched)
+}
+
+pub fn replace_attribute(
+    manifest: &[u8],
+    element: &str,
+    attribute: &str,
+    value: &str,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    let parsed = parse(manifest)?;
+    let (_, found) = start_element(&parsed.elements, element)
+        .ok_or_else(|| format!("the manifest has no {element}"))?;
+    let offset = attribute_offset(found, attribute)
+        .ok_or_else(|| format!("{element} has no {attribute}"))?;
+    let previous = found
+        .attributes
+        .iter()
+        .find(|(name, _, _)| name == attribute)
+        .and_then(|(_, previous, _)| previous.clone());
+    let index = parsed.pool.strings.len() as u32;
+    let pool_chunk = append_string(parsed.pool_chunk, value)?;
+    let mut body = manifest[parsed.body_start..].to_vec();
+    let relative = offset - parsed.body_start;
+    set_string_value(&mut body[relative..relative + ATTRIBUTE_SIZE], index);
+    Ok((assemble(manifest, &pool_chunk, &body), previous))
+}
+
+fn named_meta_data(elements: &[Element]) -> Option<(usize, &Element)> {
+    elements.iter().enumerate().find(|(_, element)| {
+        element.kind == START_ELEMENT
+            && element.name == "meta-data"
+            && element.attributes.len() == 2
+            && attribute_offset(element, "name").is_some()
+            && attribute_offset(element, "value").is_some()
+    })
+}
+
+pub fn add_meta_data(manifest: &[u8], name: &str, value: &str) -> Result<Vec<u8>, String> {
+    let parsed = parse(manifest)?;
+    let (application, _) =
+        start_element(&parsed.elements, "application").ok_or("the manifest has no application")?;
+    let application_end =
+        subtree_end(&parsed.elements, application).ok_or("unclosed application")?;
+    let (template_index, template) =
+        named_meta_data(&parsed.elements).ok_or("the manifest has no meta-data to copy")?;
+    let template_end = &parsed.elements
+        [subtree_end(&parsed.elements, template_index).ok_or("unclosed meta-data")?];
+    let name_index = parsed.pool.strings.len() as u32;
+    let pool_chunk = append_string(&append_string(parsed.pool_chunk, name)?, value)?;
+    let mut element = manifest[template.start..template.end].to_vec();
+    for (attribute, index) in [("name", name_index), ("value", name_index + 1)] {
+        let offset = attribute_offset(template, attribute).ok_or("meta-data lost an attribute")?
+            - template.start;
+        set_string_value(&mut element[offset..offset + ATTRIBUTE_SIZE], index);
+    }
+    element.extend_from_slice(&manifest[template_end.start..template_end.end]);
+    let insert_at = parsed.elements[application_end].start - parsed.body_start;
+    let mut body = manifest[parsed.body_start..].to_vec();
+    body.splice(insert_at..insert_at, element);
+    Ok(assemble(manifest, &pool_chunk, &body))
+}
+
+pub fn attribute_values(
+    manifest: &[u8],
+    element: &str,
+    attribute: &str,
+) -> Result<Vec<String>, String> {
+    Ok(parse(manifest)?
+        .elements
+        .iter()
+        .filter(|found| found.kind == START_ELEMENT && found.name == element)
+        .filter_map(|found| value(found, attribute).map(str::to_owned))
+        .collect())
+}
+
+pub fn integer_attribute(
+    manifest: &[u8],
+    element: &str,
+    attribute: &str,
+) -> Result<Option<u32>, String> {
+    let parsed = parse(manifest)?;
+    let Some((_, found)) = start_element(&parsed.elements, element) else {
+        return Ok(None);
+    };
+    match attribute_offset(found, attribute) {
+        Some(offset) if manifest[offset + 15] == INT_TYPE => {
+            u32_at(manifest, offset + 16).map(Some)
+        }
+        _ => Ok(None),
+    }
+}

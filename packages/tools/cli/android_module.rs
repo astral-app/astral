@@ -396,22 +396,10 @@ impl Package {
     }
 }
 
-fn sign(unsigned: &Path, signed: &Path, work: &Path) -> Result<(), String> {
-    let aligned = work.join("aligned.apk");
-    repo::run(
-        work,
-        &crate::android::build_tool("zipalign")?,
-        &strings(&[
-            "-f",
-            "-P",
-            "16",
-            "4",
-            &repo::text(unsigned),
-            &repo::text(&aligned),
-        ]),
+fn sign(unsigned: &Path, signed: &Path) -> Result<(), String> {
+    let bytes = crate::zip_align::align(
+        &std::fs::read(unsigned).map_err(|error| format!("{}: {error}", unsigned.display()))?,
     )?;
-    let bytes =
-        std::fs::read(&aligned).map_err(|error| format!("{}: {error}", aligned.display()))?;
     let key = crate::apk_signing::debug_key()?;
     std::fs::write(signed, crate::apk_signing::sign_v2(&bytes, &key)?)
         .map_err(|error| format!("{}: {error}", signed.display()))
@@ -445,6 +433,6 @@ pub fn build(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, St
     package.finish()?;
     std::fs::create_dir_all(output).map_err(|error| error.to_string())?;
     let signed = output.join("astral-module.apk");
-    sign(&unsigned, &signed, &work)?;
+    sign(&unsigned, &signed)?;
     Ok(signed)
 }
