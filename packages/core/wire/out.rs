@@ -1,6 +1,7 @@
 use super::tag::{Op, Tag};
 use core::ffi::CStr;
 use core::ffi::{c_char, c_int, c_void};
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 unsafe extern "C" {
     fn realloc(pointer: *mut c_void, size: usize) -> *mut c_void;
@@ -8,6 +9,9 @@ unsafe extern "C" {
 }
 
 const INITIAL_CAPACITY: usize = 4096;
+const MAX_CAPACITY_HINT: usize = 4 << 20;
+
+static BATCH_CAPACITY: AtomicUsize = AtomicUsize::new(INITIAL_CAPACITY);
 
 #[repr(C)]
 pub struct Out {
@@ -39,6 +43,7 @@ impl Default for Out {
 impl Out {
     pub fn batch() -> Self {
         let mut out = Out::default();
+        out.reserve(BATCH_CAPACITY.load(Ordering::Relaxed));
         out.put8(WIRE_VERSION);
         out
     }
@@ -48,6 +53,7 @@ impl Out {
             unsafe { free(self.bytes.cast()) };
             return false;
         }
+        BATCH_CAPACITY.store(self.length.clamp(INITIAL_CAPACITY, MAX_CAPACITY_HINT), Ordering::Relaxed);
         buffer.bytes = self.bytes;
         buffer.length = self.length;
         true
