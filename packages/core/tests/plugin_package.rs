@@ -46,6 +46,13 @@ fn loads_a_plugin_package() {
     assert_eq!(package.fallback_strings.get("ONLY").map(String::as_str), Some("english"));
     let names: Vec<&String> = package.modules.keys().collect();
     assert_eq!(names, vec!["lib.deep.inner", "lib.util"]);
+    fs::write(root.join("lib/deep/inner.lua"), "return 33").unwrap();
+    assert!(package.modules["lib.deep.inner"].code().is_none());
+    fs::write(root.join("lib/util.luac"), [9u8]).unwrap();
+    let (source, bytecode) = package.modules["lib.util"].code().expect("util");
+    assert_eq!((source, bytecode), (&b"return 2"[..], &[9u8][..]));
+    fs::remove_file(root.join("lib/util.lua")).unwrap();
+    assert!(package.modules["lib.util"].code().is_some());
     let _ = fs::remove_dir_all(root);
 }
 

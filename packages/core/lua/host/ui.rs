@@ -2332,7 +2332,7 @@ pub unsafe fn require(state: *mut LuaState) -> Outcome {
         Some((identifier, module)) => (shared_owner(identifier, module)?, module),
         None => (&*plugin, name.as_str()),
     };
-    let Some((source, bytecode)) = owner.package.modules.get(module) else {
+    let Some((source, bytecode)) = owner.package.modules.get(module).and_then(|found| found.code()) else {
         return Err(format!("module '{module}' not found in {}", owner.identifier()));
     };
     let chunk = std::ffi::CString::new(format!("={}/{module}", owner.identifier())).unwrap_or_default();

@@ -433,7 +433,7 @@ pub fn stripped_source(chunk: &str) -> Option<Vec<u8>> {
     let plugin = unsafe { &*find(identifier)? };
     match module {
         None => Some(plugin.package.source.clone()),
-        Some(module) => plugin.package.modules.get(module).map(|(source, _)| source.clone()),
+        Some(module) => plugin.package.modules.get(module)?.code().map(|(source, _)| source.to_vec()),
     }
 }
 

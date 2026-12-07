@@ -2,6 +2,7 @@ use core::ffi::{c_char, c_int};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
@@ -58,6 +59,28 @@ impl Default for Limits {
     }
 }
 
+pub struct Module {
+    path: PathBuf,
+    size: u64,
+    limit: usize,
+    code: OnceLock<Option<(Vec<u8>, Vec<u8>)>>,
+}
+
+impl Module {
+    pub fn code(&self) -> Option<(&[u8], &[u8])> {
+        self.code
+            .get_or_init(|| self.read())
+            .as_ref()
+            .map(|(source, bytecode)| (source.as_slice(), bytecode.as_slice()))
+    }
+
+    fn read(&self) -> Option<(Vec<u8>, Vec<u8>)> {
+        let source = fs::read(&self.path).ok().filter(|source| source.len() as u64 == self.size)?;
+        let bytecode = read_limited(&self.path.with_extension("luac"), self.limit).unwrap_or_default();
+        Some((source, bytecode))
+    }
+}
+
 #[derive(Default)]
 pub struct Package {
     pub identifier: String,
@@ -73,7 +96,7 @@ pub struct Package {
     pub main_bytecode: Vec<u8>,
     pub authors: Vec<(String, String)>,
     pub permissions: Vec<String>,
-    pub modules: BTreeMap<String, (Vec<u8>, Vec<u8>)>,
+    pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
     pub settings_schema: Option<Value>,
     pub strings: BTreeMap<String, String>,
@@ -303,13 +326,20 @@ fn load_modules(package: &mut Package, limit: usize) -> bool {
             continue;
         }
         let path = root.join(&relative);
-        let Some(source) = read_limited(&path, limit) else { return false };
-        total += source.len();
-        if total > limit {
+        let Ok(size) = fs::metadata(&path).map(|metadata| metadata.len()) else {
+            return false;
+        };
+        total += size;
+        if total > limit as u64 {
             return false;
         }
-        let bytecode = read_limited(&path.with_extension("luac"), limit).unwrap_or_default();
-        package.modules.insert(module_name(&relative), (source, bytecode));
+        let module = Module {
+            path,
+            size,
+            limit,
+            code: OnceLock::new(),
+        };
+        package.modules.insert(module_name(&relative), module);
     }
     true
 }
@@ -435,10 +465,11 @@ pub unsafe extern "C" fn astral_plugin_package_load(
         package.source.clone(),
         package.main_bytecode.clone(),
     ];
-    for (name, (source, bytecode)) in &package.modules {
+    for (name, module) in &package.modules {
+        let (source, bytecode) = module.code().unwrap_or_default();
         frames.push(name.clone().into_bytes());
-        frames.push(source.clone());
-        frames.push(bytecode.clone());
+        frames.push(source.to_vec());
+        frames.push(bytecode.to_vec());
     }
     AstralRustString::frames(&frames)
 }
