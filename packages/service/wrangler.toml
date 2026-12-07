@@ -12,7 +12,7 @@ routes = [
 command = "worker-build --release"
 
 [triggers]
-crons = ["*/15 * * * *", "0 * * * *"]
+crons = ["*/15 * * * *"]
 
 [[kv_namespaces]]
 binding = "LINKS"
