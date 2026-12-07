@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use regex::Regex;
 
+use crate::adb;
 use crate::android;
 use crate::flags::{Flags, environment};
 use crate::repo::{self, strings};
@@ -26,7 +27,7 @@ const VECTOR: &str = "sh /data/adb/modules/zygisk_vector/cli";
 const MODULE: &str = "app.astral.android";
 const PHOENIX_PREFERENCE: &str = "/data/data/com.discord/shared_prefs/discord_fat_client.xml";
 
-fn sdk() -> PathBuf {
+pub fn sdk() -> PathBuf {
     let configured = environment("ANDROID_HOME");
     if configured.is_empty() {
         PathBuf::from(environment("HOME")).join("Library/Android/sdk")
@@ -35,54 +36,24 @@ fn sdk() -> PathBuf {
     }
 }
 
-fn adb_binary() -> String {
-    let candidate = sdk().join("platform-tools/adb");
-    if candidate.exists() {
-        repo::text(&candidate)
-    } else {
-        "adb".into()
-    }
-}
-
-fn adb_arguments(arguments: &[&str]) -> Vec<String> {
-    let serial = environment("ANDROID_SERIAL");
-    let mut all = Vec::new();
-    if !serial.is_empty() {
-        all.extend(strings(&["-s", &serial]));
-    }
-    all.extend(strings(arguments));
-    all
-}
-
-fn shell(arguments: &[&str]) -> Result<(), String> {
-    repo::run(&repo::path(&[]), &adb_binary(), &adb_arguments(arguments))
-}
-
-fn output(arguments: &[&str]) -> Result<String, String> {
-    repo::output(&repo::path(&[]), &adb_binary(), &adb_arguments(arguments))
+fn shell(command: &str) -> Result<String, String> {
+    adb::open("")?.shell(command)
 }
 
 fn root(command: &str) -> Result<String, String> {
-    output(&["shell", "su", "0", "sh", "-c", command])
+    adb::open("")?.root_shell(command)
 }
 
 fn booted() -> bool {
-    output(&["shell", "getprop", "sys.boot_completed"]).is_ok_and(|value| value.trim() == "1")
+    adb::open("").is_ok_and(|device| device.property("sys.boot_completed") == "1")
 }
 
 fn prepare_screen() -> Result<(), String> {
     for command in [
-        &["shell", "svc", "power", "stayon", "true"][..],
-        &[
-            "shell",
-            "settings",
-            "put",
-            "system",
-            "screen_off_timeout",
-            "2147483647",
-        ],
-        &["shell", "input", "keyevent", "KEYCODE_WAKEUP"],
-        &["shell", "wm", "dismiss-keyguard"],
+        "svc power stayon true",
+        "settings put system screen_off_timeout 2147483647",
+        "input keyevent KEYCODE_WAKEUP",
+        "wm dismiss-keyguard",
     ] {
         shell(command)?;
     }
@@ -141,7 +112,7 @@ fn boot(arguments: &[String]) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_secs(3));
     }
-    let _ = shell(&["root"]);
+    let _ = adb::open("").and_then(|device| device.restart_as_root());
     std::thread::sleep(Duration::from_secs(2));
     prepare_screen()?;
     println!("{name} booted; log in {}", log.display());
@@ -149,7 +120,7 @@ fn boot(arguments: &[String]) -> Result<(), String> {
 }
 
 fn top_activity() -> String {
-    output(&["shell", "dumpsys", "activity", "activities"])
+    shell("dumpsys activity activities")
         .unwrap_or_default()
         .lines()
         .find(|line| line.contains("topResumedActivity"))
@@ -158,17 +129,11 @@ fn top_activity() -> String {
 }
 
 fn launch() -> Result<(), String> {
-    let _ = shell(&["shell", "am", "force-stop", DISCORD]);
+    let _ = shell(&format!("am force-stop {DISCORD}"));
     std::thread::sleep(Duration::from_secs(1));
-    shell(&[
-        "shell",
-        "monkey",
-        "-p",
-        DISCORD,
-        "-c",
-        "android.intent.category.LAUNCHER",
-        "1",
-    ])?;
+    shell(&format!(
+        "monkey -p {DISCORD} -c android.intent.category.LAUNCHER 1"
+    ))?;
     let deadline = Instant::now() + Duration::from_secs(40);
     while Instant::now() < deadline {
         std::thread::sleep(Duration::from_secs(2));
@@ -188,7 +153,7 @@ fn status() -> Result<(), String> {
     if !booted() {
         return Err("the emulator is not running; run astral avd boot".into());
     }
-    if let Some(line) = output(&["shell", "dumpsys", "package", DISCORD])
+    if let Some(line) = shell(&format!("dumpsys package {DISCORD}"))
         .unwrap_or_default()
         .lines()
         .find(|line| line.contains("versionName="))
@@ -237,8 +202,8 @@ fn unescape(value: &str) -> String {
 }
 
 fn nodes() -> Result<Vec<Node>, String> {
-    output(&["shell", "uiautomator", "dump", "/sdcard/astral-ui.xml"])?;
-    let dump = output(&["shell", "cat", "/sdcard/astral-ui.xml"])?;
+    shell("uiautomator dump /sdcard/astral-ui.xml")?;
+    let dump = shell("cat /sdcard/astral-ui.xml")?;
     let tag = Regex::new(r"<node\b[^>]*>").expect("pattern");
     let attribute = |node: &str, name: &str| {
         Regex::new(&format!(r#"\b{}="([^"]*)""#, regex::escape(name)))
@@ -277,13 +242,11 @@ fn tap_node(node: &Node) -> Result<(), String> {
     if right <= left || bottom <= top {
         return Err(format!("the view has no usable bounds: {}", node.bounds));
     }
-    shell(&[
-        "shell",
-        "input",
-        "tap",
-        &((left + right) / 2).to_string(),
-        &((top + bottom) / 2).to_string(),
-    ])?;
+    shell(&format!(
+        "input tap {} {}",
+        (left + right) / 2,
+        (top + bottom) / 2
+    ))?;
     std::thread::sleep(Duration::from_secs(2));
     Ok(())
 }
@@ -315,7 +278,7 @@ fn settings(row: &str) -> Result<(), String> {
             tap_node(&you)?;
             continue;
         }
-        let _ = shell(&["shell", "input", "keyevent", "KEYCODE_BACK"]);
+        let _ = shell("input keyevent KEYCODE_BACK");
         std::thread::sleep(Duration::from_secs(2));
     }
     if row.is_empty() {
@@ -340,7 +303,10 @@ fn logs(arguments: &[String]) -> Result<(), String> {
     )?;
     print!(
         "{}",
-        output(&["logcat", "-d", "-T", start.trim(), "-s", "astral:*"])?
+        shell(&format!(
+            "logcat -d -T {} -s 'astral:*'",
+            adb::quote(start.trim())
+        ))?
     );
     Ok(())
 }
@@ -350,27 +316,22 @@ fn open(link: &str) -> Result<(), String> {
         || link.to_owned(),
         |rest| format!("https://discord.com/{rest}"),
     );
-    shell(&[
-        "shell",
-        "am",
-        "start",
-        "-a",
-        "android.intent.action.VIEW",
-        "-d",
-        &link,
-        DISCORD,
-    ])?;
+    shell(&format!(
+        "am start -a android.intent.action.VIEW -d {} {DISCORD}",
+        adb::quote(&link)
+    ))?;
     std::thread::sleep(Duration::from_secs(3));
     Ok(())
 }
 
-fn install_module(module: &str) -> Result<(), String> {
-    if shell(&["install", "-r", module]).is_ok() {
+fn install_module(module: &Path) -> Result<(), String> {
+    let device = adb::open("")?;
+    if device.install(module).is_ok() {
         return Ok(());
     }
     eprintln!("Reinstalling {MODULE}: the installed copy has another signing key.");
-    shell(&["uninstall", MODULE])?;
-    shell(&["install", module])
+    device.uninstall(MODULE)?;
+    device.install(module)
 }
 
 fn deploy(arguments: &[String]) -> Result<(), String> {
@@ -379,26 +340,22 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         .iter()
         .any(|argument| argument.starts_with("--abi"))
     {
-        let abi = repo::output(
-            &repo::path(&[]),
-            "adb",
-            &strings(&["shell", "getprop", "ro.product.cpu.abi"]),
-        )
-        .map(|abi| abi.trim().to_owned())
-        .unwrap_or_default();
+        let abi = adb::open("")
+            .map(|device| device.property("ro.product.cpu.abi"))
+            .unwrap_or_default();
         if !abi.is_empty() {
             build.extend([String::from("--abi"), abi]);
         }
     }
     build.extend(arguments.iter().cloned());
     android::run(&build)?;
-    let module = repo::text(&repo::path(&[
+    let module = repo::path(&[
         "packages",
         "android",
         "build",
         "astral",
         "astral-module.apk",
-    ]));
+    ]);
     install_module(&module)?;
     for command in [
         format!("{VECTOR} modules enable {MODULE}"),
@@ -413,7 +370,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let rest = arguments.get(1..).unwrap_or_default();
     match (arguments.first().map(String::as_str), rest) {
         (Some("boot"), _) => boot(rest),
-        (Some("stop"), _) => shell(&["emu", "kill"]),
+        (Some("stop"), _) => adb::open("")?.kill_emulator(),
         (Some("status"), _) => status(),
         (Some("discord"), _) => {
             let inputs = android::apk_inputs(
@@ -425,22 +382,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             if inputs.is_empty() {
                 return Err("pass --apk for the base APK and each split".into());
             }
-            let mut install = vec![
-                "install-multiple".to_owned(),
-                "-r".to_owned(),
-                "-d".to_owned(),
-            ];
-            install.extend(inputs.iter().map(|input| repo::text(input)));
-            shell(&install.iter().map(String::as_str).collect::<Vec<_>>())
+            adb::open("")?.install_multiple(&inputs, "-r -d")
         }
         (Some("deploy"), _) => deploy(rest),
         (Some("launch"), _) => launch(),
         (Some("screenshot"), [file]) => {
-            let data = repo::output_bytes(
-                &repo::path(&[]),
-                &adb_binary(),
-                &adb_arguments(&["exec-out", "screencap", "-p"]),
-            )?;
+            let data = adb::open("")?.shell_bytes("screencap -p")?;
             std::fs::write(file, data).map_err(|error| error.to_string())
         }
         (Some("open"), _) => open(&crate::vphone::discord_link(rest)?),

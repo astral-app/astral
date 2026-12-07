@@ -38,6 +38,7 @@ sha1 = "0.10"
 sha2 = "0.10"
 toml = "0.8"
 ttf-parser = "0.25"
+adb_client = { version = "4.0.1", default-features = false }
 tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

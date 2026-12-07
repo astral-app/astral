@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use crate::adb;
 use crate::files;
 use crate::flags::{Flags, environment};
 use crate::repo::{self, strings};
@@ -265,12 +266,6 @@ fn build(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn adb(serial: &str, arguments: &[&str]) -> Result<(), String> {
-    let mut all = strings(&["-s", serial]);
-    all.extend(strings(arguments));
-    repo::run(&repo::path(&[]), "adb", &all)
-}
-
 fn deploy(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("android deploy")
         .string("device", "")
@@ -284,31 +279,20 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     if mode == "module" && inputs.len() != 1 {
         return Err("module deployment takes exactly one astral module APK".into());
     }
-    let mut install = vec!["install-multiple".to_owned(), "-r".to_owned()];
-    install.extend(inputs.iter().map(|input| repo::text(input)));
-    let install: Vec<&str> = install.iter().map(String::as_str).collect();
-    adb(&serial, &install)?;
+    let device = adb::open(&serial)?;
+    device.install_multiple(&inputs, "-r")?;
     if mode == "module" {
         for command in [
             "sh /data/adb/modules/zygisk_vector/cli modules enable app.astral.android",
             "sh /data/adb/modules/zygisk_vector/cli scope set app.astral.android com.discord/0",
         ] {
-            adb(&serial, &["shell", "su", "-c", command])?;
+            device.root_shell(command)?;
         }
     }
-    adb(&serial, &["shell", "am", "force-stop", "com.discord"])?;
-    adb(
-        &serial,
-        &[
-            "shell",
-            "monkey",
-            "-p",
-            "com.discord",
-            "-c",
-            "android.intent.category.LAUNCHER",
-            "1",
-        ],
-    )
+    device.shell("am force-stop com.discord")?;
+    device
+        .shell("monkey -p com.discord -c android.intent.category.LAUNCHER 1")
+        .map(|_| ())
 }
 
 fn tracker_get(url: &str) -> Result<ureq::Response, String> {

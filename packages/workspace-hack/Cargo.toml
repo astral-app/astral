@@ -13,10 +13,11 @@ curve25519-dalek = { version = "4", default-features = false, features = ["alloc
 ed25519 = { version = "2", default-features = false, features = ["pem", "std"] }
 ed25519-dalek = { version = "2", features = ["pem"] }
 flate2 = { version = "1", features = ["zlib-rs"] }
-getrandom = { version = "0.2", default-features = false, features = ["std"] }
+getrandom-6f8ce4dd05d13bba = { package = "getrandom", version = "0.2", default-features = false, features = ["std"] }
 http = { version = "1" }
 httparse = { version = "1" }
 log = { version = "0.4", default-features = false, features = ["std"] }
+num-traits = { version = "0.2", features = ["i128"] }
 percent-encoding = { version = "2" }
 plist = { version = "1" }
 regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
@@ -29,6 +30,7 @@ simd-adler32 = { version = "0.3" }
 smallvec = { version = "1", default-features = false, features = ["const_generics"] }
 thiserror = { version = "2" }
 ttf-parser = { version = "0.25", features = ["gvar-alloc", "no-std-float"] }
+typenum = { version = "1", default-features = false, features = ["const-generics"] }
 usvg = { version = "0.45", default-features = false, features = ["text"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 zeroize = { version = "1", features = ["derive"] }
@@ -42,6 +44,7 @@ syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-trai
 
 [target.x86_64-unknown-linux-gnu.dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
+getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2" }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
@@ -49,6 +52,7 @@ libc = { version = "0.2" }
 
 [target.aarch64-apple-darwin.dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
+getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 
 [target.aarch64-apple-darwin.build-dependencies]

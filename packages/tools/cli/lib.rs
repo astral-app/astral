@@ -1,5 +1,6 @@
 use workspace_hack as _;
 
+pub mod adb;
 pub mod android;
 pub mod android_compat;
 pub mod android_module;

@@ -8,6 +8,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::adb;
 use crate::files;
 use crate::flags::environment;
 use crate::repo;
@@ -102,38 +103,20 @@ fn android_serial(device: &str) -> Option<String> {
     device.strip_prefix("android:").map(str::to_owned)
 }
 
-fn adb(serial: &str, arguments: &[&str]) -> Command {
-    let mut command = Command::new("adb");
-    if !serial.is_empty() {
-        command.args(["-s", serial]);
-    }
-    command.args(arguments);
-    command
-}
-
 fn android_pairing(serial: &str) -> String {
-    for arguments in [
-        &[
-            "shell",
-            "su",
-            "0",
-            "cat",
-            "/data/data/com.discord/files/astral/dev-pairing-code",
-        ][..],
-        &[
-            "shell",
-            "cat",
-            "/data/data/com.discord/files/astral/dev-pairing-code",
-        ],
-    ] {
-        if let Ok(output) = adb(serial, arguments).output() {
-            let code = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            if code.len() == PAIRING_CODE_LENGTH {
-                return code;
-            }
-        }
-    }
-    String::new()
+    let Ok(device) = adb::open(serial) else {
+        return String::new();
+    };
+    let path = "/data/data/com.discord/files/astral/dev-pairing-code";
+    [
+        device.root_shell(&format!("cat {path}")),
+        device.shell(&format!("cat {path}")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|code| code.trim().to_owned())
+    .find(|code| code.len() == PAIRING_CODE_LENGTH)
+    .unwrap_or_default()
 }
 
 impl Default for Dev {
@@ -184,19 +167,7 @@ impl Dev {
             if self.pairing.is_empty() {
                 self.pairing = android_pairing(&serial);
             }
-            if !adb(
-                &serial,
-                &[
-                    "forward",
-                    &format!("tcp:{}", self.port),
-                    &format!("tcp:{}", self.port),
-                ],
-            )
-            .status()
-            .is_ok_and(|status| status.success())
-            {
-                return Err("adb forward failed".into());
-            }
+            adb::open(&serial)?.forward(&self.port)?;
             return if self.reachable() {
                 Ok(())
             } else {
