@@ -143,6 +143,12 @@ pub fn refresh_own_snapshots(data: &mut Value) -> bool {
     refresh_value(data, identity, 0)
 }
 
+pub fn appears_in(message: &[u8]) -> bool {
+    current()
+        .as_ref()
+        .is_some_and(|identity| crate::support::bytes::contains(message, identity.id.as_bytes()))
+}
+
 pub fn known() -> bool {
     current().is_some()
 }

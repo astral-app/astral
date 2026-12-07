@@ -1685,7 +1685,12 @@ fn gateway_and_http_intercepts(work: &Path) {
         true
     );
     assert!(process(r#"{"op":0,"t":"PRESENCE_UPDATE","d":{}}"#).is_none());
-    assert_eq!(eval("astral.intercept", "return #seen"), "2");
+    assert!(process(r#"{"op":11,"t":null,"d":null}"#).is_none());
+    assert_eq!(
+        process(r#"{"op":0,"d":{"user_id":"7","t":"PRESENCE_UPDATE"},"t":"TYPING_START"}"#).expect("tagged")["d"]["tagged"],
+        true
+    );
+    assert_eq!(eval("astral.intercept", "return #seen"), "3");
     assert!(http::wants_http("GET", "discord.com", "/api/v9/gifs/search"));
     assert!(!http::wants_http("GET", "example.com", "/api/v9/gifs/search"));
     assert!(http::wants_http("GET", "discord.com", "/api/v9/users/@me"));

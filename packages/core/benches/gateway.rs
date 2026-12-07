@@ -60,3 +60,15 @@ fn member_chunks(bencher: divan::Bencher, level: i32) {
     let frames = stream(&(0..4).map(member_chunk).collect::<Vec<_>>());
     bencher.bench(|| transcode_all(level, divan::black_box(&frames)));
 }
+
+#[divan::bench]
+fn unwanted_member_chunk(bencher: divan::Bencher) {
+    let frame = member_chunk(0);
+    bencher.bench(|| astral_core::lua::host::events::process_gateway_message(divan::black_box(frame.as_bytes())));
+}
+
+#[divan::bench]
+fn parsed_member_chunk(bencher: divan::Bencher) {
+    let frame = member_chunk(0);
+    bencher.bench(|| serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes())).map(|value| value.is_object()));
+}

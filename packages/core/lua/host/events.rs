@@ -478,6 +478,9 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         note_oversized_ready(message);
         return None;
     }
+    if !wants_gateway_frame(message) {
+        return None;
+    }
     let mut envelope: Value = serde_json::from_slice(message).ok().filter(Value::is_object)?;
     let verdict = run_gateway_subscribers(&mut envelope);
     if verdict == Verdict::Drop {
@@ -490,6 +493,42 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return Some(known);
     }
     (verdict == Verdict::Changed || refreshed || overridden).then(|| envelope.to_string())
+}
+
+const BUILT_IN_EVENTS: [&str; 5] = [
+    "READY",
+    "USER_UPDATE",
+    "USER_SETTINGS_PROTO_UPDATE",
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+];
+
+#[derive(serde::Deserialize)]
+struct EventKind<'a> {
+    #[serde(rename = "t", borrow, default)]
+    kind: Option<std::borrow::Cow<'a, str>>,
+}
+
+fn wants_gateway_frame(message: &[u8]) -> bool {
+    let Ok(EventKind { kind }) = serde_json::from_slice::<EventKind>(message) else {
+        return true;
+    };
+    let Some(kind) = kind else {
+        return false;
+    };
+    BUILT_IN_EVENTS.contains(&kind.as_ref()) || identity::appears_in(message) || has_gateway_subscriber(&kind)
+}
+
+fn has_gateway_subscriber(kind: &str) -> bool {
+    let _held = host::lock();
+    host::plugins().into_iter().any(|plugin| {
+        let plugin = unsafe { &*plugin };
+        plugin.running()
+            && plugin
+                .event_callbacks
+                .values()
+                .any(|callback| callback.event == Event::Gateway && (callback.types.is_empty() || callback.types.contains(kind)))
+    })
 }
 
 fn note_connected_accounts(envelope: &Value) {
