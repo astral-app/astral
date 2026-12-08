@@ -88,8 +88,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Err(usage.into());
     }
     let default = repo::text(&repo::path(&[
-        "packages",
-        "addons",
+        "docs",
         "themes",
         "palettes",
         "discord-semantic.toml",

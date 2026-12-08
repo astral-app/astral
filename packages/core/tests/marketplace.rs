@@ -73,6 +73,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
     let state = root.join("state");
     std::fs::create_dir_all(&state).unwrap();
     copy_tree(&repository().join("packages/catalog"), &catalog);
+    copy_tree(&repository().join("packages/addons/themes"), &catalog.join("themes"));
     copy_tree(
         &repository().join("packages/addons/plugins/fix-gif-download"),
         &catalog.join("plugins/astral.fix-gif-download"),

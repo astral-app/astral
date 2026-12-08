@@ -167,7 +167,7 @@ fn parses_semantic_colors() {
 
 #[test]
 fn bundled_semantic_palette_uses_nested_toml_tables() {
-    let source = include_str!("../../addons/themes/palettes/discord-semantic.toml");
+    let source = include_str!("../../../docs/themes/palettes/discord-semantic.toml");
     let parsed: toml::Value = toml::from_str(source).expect("bundled semantic palette");
     assert!(source.contains("[colors.ACTIVITY_TIMEBAR_PROGRESS_BACKGROUND]\n"));
     assert!(!source.contains(" = {"));

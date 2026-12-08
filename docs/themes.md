@@ -1,0 +1,34 @@
+# Themes
+
+Themes live in [`packages/addons/themes`](../packages/addons/themes/), one TOML file per theme, next to the icon, emoji and font packs. The marketplace lists each one in [`packages/catalog/index.toml`](../packages/catalog/index.toml) under `[[themes]]` with `base = "themes/<id>.toml"`; the site publishes the files under `catalog/themes/`.
+
+## Format
+
+A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stops included), can replace the stops of Discord's own background gradients, which Nitro app themes draw with, using `[background] gradient = ["#RRGGBB", ...]`, can draw a picture behind the messages of every chat with `[background] image = "https://..."` and `opacity` (0 to 1; Unbound themes' `background.url` and `opacity` import into these), and can scale corner radii (`[radius] scale`) and font sizes and line heights (`[font] scale`). The rewriter applies all of it in place in each batch before Discord's host decodes it, so Discord draws its own views with the theme; astral's own cards are built separately and keep their sizes.
+
+"Import Unbound theme" on the Design page (or `astral dev theme import`) converts an Unbound theme's `raw` and `semanticColors` overrides into colour mappings. Raw names resolve through Discord's raw palette and semantic tokens through Discord's semantic table (see below), using each token's dark-theme raw colour and opacity, which is what Phoenix sends. Overrides apply wherever Phoenix draws with those values; Nitro app themes paint their own gradient backgrounds, which stay.
+
+## Discord's palettes
+
+Phoenix sends colours as ARGB values, so a theme maps the values Discord draws with. Two tables, copied from Discord's source, say what those values are:
+
+- [`palettes/discord-raw.toml`](themes/palettes/discord-raw.toml): every raw colour by name, such as `NEUTRAL_86 = "#1a1a1e"`.
+- [`palettes/discord-semantic.toml`](themes/palettes/discord-semantic.toml): every semantic token with its raw colour and opacity in the `ash`, `dark`, `light` and `onyx` themes. Regenerate it with `astral palette semantic --source <generated-definitions.tsx> --origin <description>`.
+
+astral ships both with the app for the Unbound importer. To recolour a token, look up its raw colour for the theme you target and use that ARGB value as the key. Common tokens:
+
+| Token | Dark | Light |
+| --- | --- | --- |
+| `BACKGROUND_BASE_LOWEST` | `FF121214` (NEUTRAL_92) | `FFF3F3F4` (NEUTRAL_4) |
+| `BACKGROUND_BASE_LOWER` | `FF1A1A1E` (NEUTRAL_86) | `FFFBFBFB` (NEUTRAL_2) |
+| `BACKGROUND_BASE_LOW` | `FF202024` (NEUTRAL_82) | `FFFBFBFB` (NEUTRAL_2) |
+| `BACKGROUND_SURFACE_HIGH` | `FF242429` (NEUTRAL_79) | `FFFFFFFF` (NEUTRAL_1) |
+| `TEXT_STRONG` | `FFFBFBFB` (NEUTRAL_2) | `FF28282D` (NEUTRAL_76) |
+| `TEXT_DEFAULT` | `FFEFEFF1` (NEUTRAL_5) | `FF2E2E34` (NEUTRAL_72) |
+| `TEXT_MUTED` | `FF96979E` (NEUTRAL_29) | `FF6C6D76` (NEUTRAL_41) |
+| `TEXT_LINK` | `FF4D96EE` (BLUE_NEW_37) | `FF006DD4` (BLUE_NEW_53) |
+| `INTERACTIVE_TEXT_DEFAULT` | `FFABACB2` (NEUTRAL_23) | `FF595A63` (NEUTRAL_47) |
+| `CONTROL_BRAND_FOREGROUND` | `FF949CF7` (BRAND_360) | `FF5865F2` (BRAND_500) |
+| `STATUS_POSITIVE` | `FF23A55A` (GREEN_360) | `FF24934E` (GREEN_400) |
+| `BORDER_SUBTLE` | `1F97979F` (OPACITY_12) | `4797979F` (OPACITY_28) |
+| `MENTION_BACKGROUND` | `3D5865F2` (OPACITY_BLURPLE_24) | `3D5865F2` (OPACITY_BLURPLE_24) |

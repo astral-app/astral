@@ -29,7 +29,7 @@ pub fn stage_catalog(target: &Path) -> Result<(), String> {
     }
     files::copy_glob(&repo::path(&["packages", "catalog", "index.toml*"]), target)?;
     files::copy_glob(
-        &repo::path(&["packages", "catalog", "themes", "*.toml"]),
+        &repo::path(&["packages", "addons", "themes", "*.toml"]),
         &target.join("themes"),
     )?;
     Ok(())
@@ -41,7 +41,7 @@ pub fn stage_resources(target: &Path) -> Result<(), String> {
     }
     let copies = vec![
         (
-            repo::path(&["packages", "addons", "themes", "palettes", "*.toml"]),
+            repo::path(&["docs", "themes", "palettes", "*.toml"]),
             target.join("palettes"),
         ),
         (
@@ -49,7 +49,7 @@ pub fn stage_resources(target: &Path) -> Result<(), String> {
             target.join("catalog"),
         ),
         (
-            repo::path(&["packages", "catalog", "themes", "*.toml"]),
+            repo::path(&["packages", "addons", "themes", "*.toml"]),
             target.join("catalog/themes"),
         ),
         (

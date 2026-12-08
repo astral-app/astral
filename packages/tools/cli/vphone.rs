@@ -653,6 +653,7 @@ fn watch(client: &Client) -> Result<(), String> {
         repo::path(&["packages", "ios", "sources"]),
         repo::path(&["packages", "core"]),
         repo::path(&["packages", "addons", "themes"]),
+        repo::path(&["docs", "themes", "palettes"]),
         repo::path(&["packages", "addons", "plugins"]),
     ];
     let mut last = newest_change(&roots);
