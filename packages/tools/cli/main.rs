@@ -4,7 +4,7 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create, dev,
     device, docs_site, doctor, feed, fuzz, i18n, ios_package, ios_sdk, ipa, jni_bindings, lint,
     lsp, mcp, palette, pgo, playground, pluto, readme, release, release_notes, render, sideload,
-    signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, worker,
+    signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -165,6 +165,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "vphone",
         "vphone <boot|status|install|launch|shell|push|pull|deploy> ...",
         vphone::run,
+    ),
+    (
+        "watch",
+        "watch (push edited plugins, deploy native edits; DEVICE=android for the emulator)",
+        watch::run,
     ),
     (
         "wire-dump",

@@ -84,6 +84,7 @@ pub mod vphone_client;
 pub mod vphone_deploy;
 pub mod vphone_session;
 pub mod vphone_ssh;
+pub mod watch;
 pub mod wire_probe;
 pub mod worker;
 pub mod workflows;

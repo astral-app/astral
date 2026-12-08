@@ -21,6 +21,8 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 
 ## Plugins on either device
 
+`cargo astral watch` pushes each edited plugin and redeploys after core or native edits (`DEVICE=android` targets the emulator).
+
 `cargo astral dev push packages/addons/plugins/<folder>`, `cargo astral dev eval <id> '<lua>'`, `cargo astral dev status`, `cargo astral dev logs -f`. Set `DEVICE=android` to reach the emulator.
 
 ## Rules

@@ -48,5 +48,6 @@ mod signing;
 mod site_meta;
 mod tools;
 mod version_bump;
+mod watch;
 mod worker;
 mod workflows;

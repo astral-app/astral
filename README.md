@@ -89,7 +89,7 @@ mbx astral test
 mbx astral build-deb
 ```
 
-`cargo astral` builds the `astral` CLI; run it with no arguments to list every command.
+`cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, and core or native edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
 `cargo astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run and sheet or toast renders. The repository's `.mcp.json` registers it.
 
