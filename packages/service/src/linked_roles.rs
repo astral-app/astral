@@ -18,7 +18,7 @@ const MAX_PULL_REQUEST_PAGES: usize = 4;
 const BOOLEAN_EQUAL: u8 = 7;
 const INTEGER_AT_LEAST: u8 = 2;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 struct DiscordTokens {
     access_token: String,
     refresh_token: String,
@@ -580,11 +580,14 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
     let Some(link) = store.get(key).json::<Link>().await? else {
         return Ok(());
     };
-    let discord = fresh_discord_tokens(env, link.discord).await?;
+    let discord = fresh_discord_tokens(env, link.discord.clone()).await?;
     let helped = crate::support_scan::helped_threads(store, &link.discord_id).await;
     let found = standing(&link.github_token, &link.github_login, helped).await?;
     push_role_connection(env, &discord, &link.github_login, found).await?;
     crate::badges::remember(store, &link.discord_id, found).await?;
+    if discord == link.discord {
+        return Ok(());
+    }
     let refreshed = Link { discord, ..link };
     store
         .put(key, serde_json::to_string(&refreshed)?)?
@@ -597,7 +600,7 @@ async fn refresh_batch(env: &Env) -> Result<()> {
     let store = env.kv("LINKS")?;
     let cursor = store.get("refresh-cursor").text().await?;
     let mut listing = store.list().prefix("link:".into()).limit(REFRESH_BATCH);
-    if let Some(cursor) = cursor {
+    if let Some(cursor) = cursor.clone() {
         listing = listing.cursor(cursor);
     }
     let listed = listing.execute().await?;
@@ -609,9 +612,10 @@ async fn refresh_batch(env: &Env) -> Result<()> {
             ));
         }
     }
-    match listed.cursor.filter(|_| !listed.list_complete) {
-        Some(next) => store.put("refresh-cursor", next)?.execute().await?,
-        None => store.delete("refresh-cursor").await?,
+    match (listed.cursor.filter(|_| !listed.list_complete), cursor) {
+        (Some(next), _) => store.put("refresh-cursor", next)?.execute().await?,
+        (None, Some(_)) => store.delete("refresh-cursor").await?,
+        (None, None) => {}
     }
     Ok(())
 }

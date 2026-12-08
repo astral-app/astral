@@ -16,6 +16,7 @@ use worker::{
 #[event(scheduled)]
 async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     support_scan::scan(&env).await;
+    installs::forget_old_sightings(&env).await;
     linked_roles::refresh(&env).await;
 }
 

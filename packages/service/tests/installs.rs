@@ -1,4 +1,4 @@
-use astral_service::installs::{Counts, counted, is_addon_id, seen_key};
+use astral_service::installs::{is_addon_id, seen_key};
 
 #[test]
 fn addon_ids_are_lowercase_dotted_names() {
@@ -7,12 +7,6 @@ fn addon_ids_are_lowercase_dotted_names() {
     assert!(!is_addon_id("Astral.Logger"));
     assert!(!is_addon_id("../etc"));
     assert!(!is_addon_id(&"a".repeat(65)));
-}
-
-#[test]
-fn counting_adds_one_per_install() {
-    let counts = counted(counted(Counts::new(), "astral.a"), "astral.a");
-    assert_eq!(counts.get("astral.a"), Some(&2));
 }
 
 #[test]

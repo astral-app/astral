@@ -1,17 +1,31 @@
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use worker::{KvStore, Request, Response, Result, RouteContext, Router};
+use worker::{D1Database, Date, Env, Request, Response, Result, RouteContext, Router};
 
-const COUNTS_KEY: &str = "installs";
-const SEEN_PREFIX: &str = "installs-seen:";
-const SEEN_SECONDS: u64 = 86_400;
+const DATABASE: &str = "INSTALLS";
+const SEEN_SECONDS: f64 = 86_400.0;
 const COUNTS_CACHE_SECONDS: u64 = 300;
 const MAX_ID_LENGTH: usize = 64;
-const MAX_ADDONS: usize = 4096;
+const MAX_ADDONS: f64 = 4096.0;
+const REMEMBER_SEEN: &str = "INSERT INTO install_seen (key, seen_at) VALUES (?1, ?2) \
+     ON CONFLICT (key) DO UPDATE SET seen_at = excluded.seen_at WHERE install_seen.seen_at < ?3";
+const COUNT_INSTALL: &str = "INSERT INTO install_counts (id, installs) SELECT ?1, 1 \
+     WHERE EXISTS (SELECT 1 FROM install_counts WHERE id = ?1) OR (SELECT COUNT(*) FROM install_counts) < ?2 \
+     ON CONFLICT (id) DO UPDATE SET installs = installs + 1";
+const READ_COUNT: &str = "SELECT installs FROM install_counts WHERE id = ?1";
+const READ_COUNTS: &str = "SELECT id, installs FROM install_counts";
+const FORGET_SEEN: &str = "DELETE FROM install_seen WHERE seen_at < ?1";
 
 pub type Counts = BTreeMap<String, u64>;
+
+#[derive(Deserialize)]
+struct CountRow {
+    id: String,
+    installs: u64,
+}
 
 pub fn is_addon_id(id: &str) -> bool {
     !id.is_empty()
@@ -21,46 +35,68 @@ pub fn is_addon_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-' | b'_'))
 }
 
-pub fn counted(mut counts: Counts, id: &str) -> Counts {
-    if counts.contains_key(id) || counts.len() < MAX_ADDONS {
-        *counts.entry(id.to_owned()).or_default() += 1;
-    }
-    counts
-}
-
 pub fn seen_key(id: &str, address: &str) -> String {
     let digest = Sha256::digest(format!("{id}\n{address}").as_bytes());
-    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("{SEEN_PREFIX}{hex}")
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-async fn read_counts(store: &KvStore) -> Result<Counts> {
-    Ok(store.get(COUNTS_KEY).json::<Counts>().await?.unwrap_or_default())
+fn now_seconds() -> f64 {
+    (Date::now().as_millis() / 1000) as f64
+}
+
+async fn first_sighting(database: &D1Database, key: &str) -> Result<bool> {
+    let now = now_seconds();
+    let remembered = database
+        .prepare(REMEMBER_SEEN)
+        .bind(&[key.into(), now.into(), (now - SEEN_SECONDS).into()])?
+        .run()
+        .await?;
+    Ok(remembered.meta()?.and_then(|meta| meta.changes).unwrap_or(0) > 0)
 }
 
 async fn count_install(request: Request, context: RouteContext<()>) -> Result<Response> {
     let Some(id) = context.param("id").filter(|id| is_addon_id(id)).cloned() else {
         return Response::error("Not an addon id", 400);
     };
-    let store = context.kv("LINKS")?;
+    let database = context.d1(DATABASE)?;
     let address = request.headers().get("cf-connecting-ip")?.unwrap_or_default();
-    let seen = seen_key(&id, &address);
-    let mut counts = read_counts(&store).await?;
-    if store.get(&seen).text().await?.is_none() {
-        counts = counted(counts, &id);
-        store.put(COUNTS_KEY, serde_json::to_string(&counts)?)?.execute().await?;
-        store.put(&seen, "1")?.expiration_ttl(SEEN_SECONDS).execute().await?;
+    if first_sighting(&database, &seen_key(&id, &address)).await? {
+        database
+            .prepare(COUNT_INSTALL)
+            .bind(&[id.as_str().into(), MAX_ADDONS.into()])?
+            .run()
+            .await?;
     }
-    Response::from_json(&json!({ "installs": counts.get(&id).copied().unwrap_or(0) }))
+    let installs = database
+        .prepare(READ_COUNT)
+        .bind(&[id.as_str().into()])?
+        .first::<u64>(Some("installs"))
+        .await?
+        .unwrap_or(0);
+    Response::from_json(&json!({ "installs": installs }))
 }
 
 async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<Response> {
-    let counts = read_counts(&context.kv("LINKS")?).await?;
+    let rows = context.d1(DATABASE)?.prepare(READ_COUNTS).all().await?.results::<CountRow>()?;
+    let counts: Counts = rows.into_iter().map(|row| (row.id, row.installs)).collect();
     let mut response = Response::from_json(&counts)?;
     response
         .headers_mut()
         .set("cache-control", &format!("public, max-age={COUNTS_CACHE_SECONDS}"))?;
     Ok(response)
+}
+
+pub async fn forget_old_sightings(env: &Env) {
+    let forgotten = async {
+        env.d1(DATABASE)?
+            .prepare(FORGET_SEEN)
+            .bind(&[(now_seconds() - SEEN_SECONDS).into()])?
+            .run()
+            .await
+    };
+    if let Err(error) = forgotten.await {
+        crate::linked_roles::console_error(&format!("Failed to forget install sightings: {error}"));
+    }
 }
 
 pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {

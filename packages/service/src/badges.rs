@@ -74,11 +74,13 @@ fn earned_key(discord_id: &str) -> String {
 }
 
 pub async fn remember(store: &KvStore, discord_id: &str, standing: Standing) -> Result<()> {
+    let key = earned_key(discord_id);
+    let earned = Earned::from(standing);
+    if store.get(&key).json::<Earned>().await? == Some(earned) {
+        return Ok(());
+    }
     store
-        .put(
-            &earned_key(discord_id),
-            serde_json::to_string(&Earned::from(standing))?,
-        )?
+        .put(&key, serde_json::to_string(&earned)?)?
         .execute()
         .await?;
     Ok(())

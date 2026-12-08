@@ -17,3 +17,8 @@ crons = ["*/15 * * * *"]
 [[kv_namespaces]]
 binding = "LINKS"
 id = "5f420737dce249e282e3ad62c29fe7e0"
+
+[[d1_databases]]
+binding = "INSTALLS"
+database_name = "astral-installs"
+database_id = "fcc8e596-1941-47e7-81c3-46b5d913a646"

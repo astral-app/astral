@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use worker::{Context, Env, Request, Response, Result, RouteContext, Router, event, kv::KvStore};
+use worker::{Context, Env, Request, Response, Result, RouteContext, Router, event};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_TITLE: usize = 200;
 const MAX_DETAIL: usize = 16 * 1024;
 const MAX_FIELD: usize = 256;
 const MAX_VERSIONS: usize = 20;
-const HOURLY_LIMIT: u32 = 30;
+const RATE_LIMITER: &str = "REPORT_LIMIT";
 const PENDING_BATCH: u64 = 50;
 const KINDS: [&str; 3] = ["plugin", "crash", "hang"];
 const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -113,28 +113,12 @@ fn error(message: &str, status: u16) -> Result<Response> {
     Ok(Response::from_json(&json!({ "error": message }))?.with_status(status))
 }
 
-async fn within_limit(store: &KvStore, request: &Request) -> Result<bool> {
+async fn within_limit(context: &RouteContext<()>, request: &Request) -> Result<bool> {
     let address = request
         .headers()
         .get("cf-connecting-ip")?
         .unwrap_or_default();
-    let hour = worker::Date::now().as_millis() / 3_600_000;
-    let key = format!("rate:{address}:{hour}");
-    let used: u32 = store
-        .get(&key)
-        .text()
-        .await?
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(0);
-    if used >= HOURLY_LIMIT {
-        return Ok(false);
-    }
-    store
-        .put(&key, (used + 1).to_string())?
-        .expiration_ttl(3600)
-        .execute()
-        .await?;
-    Ok(true)
+    Ok(context.rate_limiter(RATE_LIMITER)?.limit(address).await?.success)
 }
 
 fn authorized(request: &Request, context: &RouteContext<()>) -> Result<bool> {
@@ -144,8 +128,7 @@ fn authorized(request: &Request, context: &RouteContext<()>) -> Result<bool> {
 }
 
 async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Response> {
-    let store = context.kv("REPORTS")?;
-    if !within_limit(&store, &request).await? {
+    if !within_limit(&context, &request).await? {
         return error("too many reports", 429);
     }
     let body = request.bytes().await?;
@@ -159,6 +142,7 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
     else {
         return error("invalid report", 400);
     };
+    let store = context.kv("REPORTS")?;
     let fingerprint = clipped(report.get("fingerprint"), 32);
     let version = clipped(report["environment"].get("astral"), 64);
     let existing: Option<Stored> = store.get(&report_key(&fingerprint)).json().await?;
@@ -173,10 +157,11 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
     if new_version && stored.versions.len() < MAX_VERSIONS {
         stored.versions.push(version);
     }
-    if stored.issue.is_none() || new_version {
-        stored.report = report;
-        store.put(&pending_key(&fingerprint), "")?.execute().await?;
+    if stored.issue.is_some() && !new_version {
+        return Response::from_json(&json!({ "fingerprint": fingerprint, "issue": stored.issue }));
     }
+    stored.report = report;
+    store.put(&pending_key(&fingerprint), "")?.execute().await?;
     store
         .put(&report_key(&fingerprint), serde_json::to_string(&stored)?)?
         .execute()
