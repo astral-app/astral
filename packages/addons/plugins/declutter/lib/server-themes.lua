@@ -111,9 +111,9 @@ astral.events.on(astral.Event.Gateway, fn(event)
 end, { "READY", "USER_SETTINGS_PROTO_UPDATE" })
 
 astral.settings.on_change("serverThemes", refresh)
-rawset(astral, "on_stop", fn()
+astral.on_stop = fn()
 	if original then
 		dispatch(original)
 	end
-end)
+end
 astral.time.after(0, refresh)

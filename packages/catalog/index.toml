@@ -198,7 +198,7 @@ authors = [
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.1.2"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
