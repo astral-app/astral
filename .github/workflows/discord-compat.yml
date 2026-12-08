@@ -144,8 +144,20 @@ jobs:
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
+      - name: Look up the Discord APK version
+        id: discord-android
+        run: echo "code=$(astral android version --channel "$CHANNEL" || true)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.discord-android.outputs.code != ''
+        with:
+          path: discord-apks
+          key: discord-apks-${{ steps.discord-android.outputs.code }}
+
       - name: Scan
         id: scan
+        env:
+          ASTRAL_APK_CACHE: discord-apks
         run: |
           set +e
           astral android-compat --channel "$CHANNEL" --results android-compat.toml --report report.md

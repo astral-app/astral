@@ -20,7 +20,7 @@ const KEY_PASSWORD: &str = "123456";
 const SUPPORTED_LOADER_SHA256: &str =
     "16f544f449bb75e3147886314a5c3f66b0ef7da53e1e07715efbcbd77bbb70ac";
 const LOADER_CONFIG: &str = r#"{"API_CODE":102,"VERSION_CODE":487,"VERSION_NAME":"1.2","CORE_VERSION_CODE":7306,"CORE_VERSION_NAME":"canary-3106","CORE_VERSION_HASH":"e00c5c5038bbcc14e0b382ab893301d6993e6989"}"#;
-const ABIS: [&str; 4] = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+pub const SIDELOAD_ABI: &str = "arm64-v8a";
 const FILE_MODE: u32 = 0o644;
 
 pub struct Runtime {
@@ -40,13 +40,8 @@ pub fn runtime(jar: &Path) -> Result<Runtime, String> {
             jar.display()
         ));
     }
-    let libraries = ABIS
-        .iter()
-        .map(|abi| {
-            let name = format!("{ASSETS}so/{abi}/liblspatch.so");
-            archive.read(&name).map(|data| (name, data))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let library = format!("{ASSETS}so/{SIDELOAD_ABI}/liblspatch.so");
+    let libraries = vec![(library.clone(), archive.read(&library)?)];
     let entry = java_keystore::private_key(&archive.read(KEYSTORE)?, KEY_ALIAS, KEY_PASSWORD)?;
     let certificate = entry
         .certificates

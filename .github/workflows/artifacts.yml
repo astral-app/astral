@@ -192,6 +192,7 @@ jobs:
     timeout-minutes: 60
     env:
       CHANNEL: ${{ inputs.android_channel || 'alpha' }}
+      ASTRAL_APK_CACHE: discord-apks
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -217,13 +218,11 @@ jobs:
         run: echo "code=$(astral android version --channel "$CHANNEL")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: discord-android-cache
         with:
-          path: discord
-          key: discord-android-${{ steps.discord-android.outputs.code }}
+          path: discord-apks
+          key: discord-apks-${{ steps.discord-android.outputs.code }}
 
       - name: Download the Discord APKs
-        if: steps.discord-android-cache.outputs.cache-hit != 'true'
         run: astral android download --channel "$CHANNEL" --output discord
 
       - name: Fetch the nightly PGO profile

@@ -4,8 +4,17 @@ use std::process::Command;
 
 const VENDOR: &str = "../../../vendor";
 
+fn target_variable(name: &str) -> Option<String> {
+    let target = env::var("TARGET").ok()?;
+    env::var(format!("{name}_{}", target.replace('-', "_"))).ok()
+}
+
+fn tool_variable(name: &str) -> Option<String> {
+    target_variable(name).or_else(|| env::var(name).ok())
+}
+
 fn tool(name: &str, fallback: &str) -> String {
-    env::var(name).unwrap_or_else(|_| fallback.to_owned())
+    tool_variable(name).unwrap_or_else(|| fallback.to_owned())
 }
 
 fn start_compile(
@@ -71,13 +80,19 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rerun-if-env-changed=CXX");
     println!("cargo:rerun-if-env-changed=AR");
+    if let Ok(target) = env::var("TARGET") {
+        let suffix = target.replace('-', "_");
+        for name in ["CC", "CXX", "AR"] {
+            println!("cargo:rerun-if-env-changed={name}_{suffix}");
+        }
+    }
     println!("cargo:rerun-if-env-changed=ASTRAL_VERSION");
     println!("cargo:rerun-if-env-changed=ASTRAL_COMMIT");
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let compiler = tool("CC", "cc");
     let archiver = tool("AR", "ar");
-    let cxx = env::var("CXX").unwrap_or_else(|_| {
-        env::var("CC").map_or_else(|_| "c++".to_owned(), |compiler| format!("{compiler}++"))
+    let cxx = tool_variable("CXX").unwrap_or_else(|| {
+        tool_variable("CC").map_or_else(|| "c++".to_owned(), |compiler| format!("{compiler}++"))
     });
     let objects = compile_pluto(&cxx, &output);
     let archive = output.join("libastral_vendor.a");

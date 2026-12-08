@@ -69,6 +69,10 @@ pub fn commit() -> String {
     .unwrap_or_else(|| "unknown".to_owned())
 }
 
+fn target_variable(name: &str, triple: &str) -> String {
+    format!("{name}_{}", triple.replace('-', "_"))
+}
+
 fn linker_variable(triple: &str) -> String {
     format!(
         "CARGO_TARGET_{}_LINKER",
@@ -76,45 +80,68 @@ fn linker_variable(triple: &str) -> String {
     )
 }
 
-pub fn build_native(toolchain: &Path, triple: &str, directory: &Path) -> Result<PathBuf, String> {
+fn compiler_environment(toolchain: &Path, triple: &str) -> Vec<(String, String)> {
     let compiler = repo::text(&toolchain.join(format!("{triple}{API_LEVEL}-clang")));
     let cxx = repo::text(&toolchain.join(format!("{triple}{API_LEVEL}-clang++")));
     let archiver = repo::text(&toolchain.join("llvm-ar"));
+    vec![
+        (target_variable("CC", triple), compiler.clone()),
+        (target_variable("CXX", triple), cxx),
+        (target_variable("AR", triple), archiver),
+        (linker_variable(triple), compiler),
+    ]
+}
+
+pub fn build_natives(
+    toolchain: &Path,
+    targets: &[(&str, &str)],
+    output: &Path,
+) -> Result<Vec<(String, PathBuf)>, String> {
     let version = repo::read(&repo::path(&["version.txt"]))?.trim().to_owned();
-    let commit = commit();
-    let linker = linker_variable(triple);
-    let mut environment = vec![
-        ("CC", compiler.as_str()),
-        ("CXX", cxx.as_str()),
-        ("AR", archiver.as_str()),
-        (linker.as_str(), compiler.as_str()),
-        ("ASTRAL_VERSION", version.as_str()),
-        ("ASTRAL_COMMIT", commit.as_str()),
-    ];
-    let profile_flags = crate::pgo::release_rustflags();
-    if let Some(flags) = profile_flags.as_deref() {
-        environment.push(("RUSTFLAGS", flags));
+    let mut environment: Vec<(String, String)> = targets
+        .iter()
+        .flat_map(|(_, triple)| compiler_environment(toolchain, triple))
+        .collect();
+    environment.push(("ASTRAL_VERSION".into(), version));
+    environment.push(("ASTRAL_COMMIT".into(), commit()));
+    if let Some(flags) = crate::pgo::release_rustflags() {
+        environment.push(("RUSTFLAGS".into(), flags));
     }
-    repo::run_with_env(
-        &repo::path(&[]),
-        &environment,
-        "cargo",
-        &strings(&[
-            "build",
-            "--profile",
-            &repo::rust_profile(),
-            "--quiet",
-            "--target",
-            triple,
-            "-p",
-            "astral-android",
-        ]),
-    )?;
-    let built = repo::path(&["target", triple, &repo::rust_profile(), NATIVE_LIBRARY]);
-    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    let library = directory.join(NATIVE_LIBRARY);
-    files::copy(&built, &library)?;
-    Ok(library)
+    let profile = repo::rust_profile();
+    let mut arguments = strings(&[
+        "build",
+        "--profile",
+        &profile,
+        "--quiet",
+        "-p",
+        "astral-android",
+    ]);
+    for (_, triple) in targets {
+        arguments.extend(strings(&["--target", triple]));
+    }
+    let borrowed: Vec<(&str, &str)> = environment
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
+    targets
+        .iter()
+        .map(|(abi, triple)| {
+            let built = repo::path(&["target", triple, &profile, NATIVE_LIBRARY]);
+            let directory = output.join(abi);
+            std::fs::create_dir_all(&directory).map_err(|error| format!("{abi}: {error}"))?;
+            let library = directory.join(NATIVE_LIBRARY);
+            files::copy(&built, &library).map_err(|error| format!("{abi}: {error}"))?;
+            Ok(((*abi).to_owned(), library))
+        })
+        .collect()
+}
+
+fn wanted_abis(only: &str) -> Vec<(&'static str, &'static str)> {
+    ABIS.iter()
+        .filter(|(abi, _)| only.is_empty() || only.split(',').any(|wanted| wanted == *abi))
+        .copied()
+        .collect()
 }
 
 pub fn core(arguments: &[String]) -> Result<(), String> {
@@ -127,17 +154,8 @@ pub fn core(arguments: &[String]) -> Result<(), String> {
         )
         .parse(arguments)?;
     let toolchain = ndk_toolchain(&flags.get("ndk"))?;
-    let only = flags.get("abi");
-    for (abi, triple) in ABIS
-        .iter()
-        .filter(|(abi, _)| only.is_empty() || only.split(',').any(|wanted| wanted == *abi))
-    {
-        let library = build_native(
-            &toolchain,
-            triple,
-            &PathBuf::from(flags.get("output")).join(abi),
-        )
-        .map_err(|error| format!("{abi}: {error}"))?;
+    let targets = wanted_abis(&flags.get("abi"));
+    for (_, library) in build_natives(&toolchain, &targets, Path::new(&flags.get("output")))? {
         println!("{}", library.display());
     }
     Ok(())
@@ -179,11 +197,10 @@ pub fn apk_inputs(paths: &[String]) -> Result<Vec<PathBuf>, String> {
 }
 
 fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>, String> {
-    let wanted = ABIS
-        .iter()
-        .filter(|(abi, _)| only.is_empty() || only.split(',').any(|choice| choice == *abi));
+    let wanted = wanted_abis(only);
     if !prebuilt.is_empty() {
         return wanted
+            .iter()
             .map(|(abi, _)| {
                 let library = PathBuf::from(prebuilt).join(abi).join(NATIVE_LIBRARY);
                 if library.is_file() {
@@ -196,13 +213,7 @@ fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>
     }
     let toolchain = ndk_toolchain("")?;
     let directory = repo::path(&["packages", "android", "build", "native"]);
-    wanted
-        .map(|(abi, triple)| {
-            build_native(&toolchain, triple, &directory.join(abi))
-                .map(|library| ((*abi).to_owned(), library))
-                .map_err(|error| format!("{abi}: {error}"))
-        })
-        .collect()
+    build_natives(&toolchain, &wanted, &directory)
 }
 
 fn build(arguments: &[String]) -> Result<(), String> {
@@ -220,13 +231,14 @@ fn build(arguments: &[String]) -> Result<(), String> {
     let natives = native_libraries(&flags.get("native"), &flags.get("abi"))?;
     std::fs::create_dir_all(flags.get("output")).map_err(|error| error.to_string())?;
     let output = std::fs::canonicalize(flags.get("output")).map_err(|error| error.to_string())?;
-    let module = crate::android_module::build(&natives, &output)?;
+    let release_module = crate::android_module::build(&natives, &output)?;
     if inputs.is_empty() {
-        println!("{}", output.join("astral-module.apk").display());
+        println!("{}", release_module.display());
         return Ok(());
     }
     let jar = std::fs::canonicalize(flags.get("patcher")).map_err(|error| error.to_string())?;
     let runtime = crate::apk_patcher::runtime(&jar)?;
+    let module = sideload_module(&natives, &output)?;
     let mut opened = false;
     for input in &inputs {
         let name = input
@@ -244,10 +256,26 @@ fn build(arguments: &[String]) -> Result<(), String> {
         crate::apk_patcher::seal(&target, &runtime)?;
         println!("{}", target.display());
     }
+    let _ = std::fs::remove_dir_all(output.join("sideload-module"));
     if !opened {
         return Err("no split carried the Phoenix host; the access gate was not opened".into());
     }
     Ok(())
+}
+
+fn sideload_module(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, String> {
+    let arm64: Vec<(String, PathBuf)> = natives
+        .iter()
+        .filter(|(abi, _)| abi == crate::apk_patcher::SIDELOAD_ABI)
+        .cloned()
+        .collect();
+    if arm64.is_empty() {
+        return Err(format!(
+            "the patched APKs need the {} library",
+            crate::apk_patcher::SIDELOAD_ABI
+        ));
+    }
+    crate::android_module::build(&arm64, &output.join("sideload-module"))
 }
 
 fn deploy(arguments: &[String]) -> Result<(), String> {
@@ -391,18 +419,44 @@ fn verify_apk(apk: &Path) -> Result<(), String> {
     }
 }
 
+pub fn apk_cache(code: i64) -> PathBuf {
+    let explicit = environment("ASTRAL_APK_CACHE");
+    let root = if explicit.is_empty() {
+        crate::android_module::tools_cache().with_file_name("discord-apks")
+    } else {
+        PathBuf::from(explicit)
+    };
+    root.join(code.to_string())
+}
+
+fn cached_split(code: i64, split: &str, directory: &Path) -> Result<PathBuf, String> {
+    let cached = apk_cache(code).join(format!("{split}.apk"));
+    let destination = directory.join(format!("{split}.apk"));
+    if cached.is_file() && verify_apk(&cached).is_ok() {
+        files::copy(&cached, &destination)?;
+        return Ok(destination);
+    }
+    let downloaded = download_split(code, split, directory)?;
+    verify_apk(&downloaded)?;
+    if let Some(parent) = cached.parent()
+        && std::fs::create_dir_all(parent).is_ok()
+        && let Err(error) = files::copy(&downloaded, &cached)
+    {
+        eprintln!("Failed to cache Discord {code} {split}: {error}");
+    }
+    Ok(downloaded)
+}
+
 pub fn download_apks(
     channel: &str,
     splits: &[&str],
     directory: &Path,
 ) -> Result<(i64, Vec<PathBuf>), String> {
     let code = version_code(channel)?;
-    let mut apks = Vec::new();
-    for split in splits {
-        let apk = download_split(code, split, directory)?;
-        verify_apk(&apk)?;
-        apks.push(apk);
-    }
+    let apks = splits
+        .iter()
+        .map(|split| cached_split(code, split, directory))
+        .collect::<Result<Vec<_>, String>>()?;
     Ok((code, apks))
 }
 
