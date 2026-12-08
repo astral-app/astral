@@ -299,6 +299,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ],
         );
         group(state, plugin, "base64", &[("encode", base64_encode), ("decode", base64_decode)]);
+        group(state, plugin, "device", &[("silent_mode", api::astral_lua_device_silent_mode)]);
         group(
             state,
             plugin,

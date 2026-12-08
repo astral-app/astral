@@ -194,6 +194,26 @@ fn frame(edges: &Edges, density: f32) -> Value {
     })
 }
 
+const UI_MODE_NIGHT_MASK: i32 = 0x30;
+const UI_MODE_NIGHT_YES: i32 = 0x20;
+
+pub fn configuration_traits(env: &mut JNIEnv, configuration: &JObject) -> Result<(&'static str, f32)> {
+    let ui_mode = env.get_field(configuration, "uiMode", "I")?.i()?;
+    let font_scale = env.get_field(configuration, "fontScale", "F")?.f()?;
+    let appearance = if ui_mode & UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES { "dark" } else { "light" };
+    Ok((appearance, font_scale))
+}
+
+fn activity_traits(env: &mut JNIEnv, activity: &JObject) -> Result<(&'static str, f32)> {
+    let resources = env
+        .call_method(activity, "getResources", "()Landroid/content/res/Resources;", &[])?
+        .l()?;
+    let configuration = env
+        .call_method(&resources, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?
+        .l()?;
+    configuration_traits(env, &configuration)
+}
+
 fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
     let decor = decor_view(env, activity)?;
     let density = density(env, activity)?;
@@ -223,6 +243,7 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
     };
     let width = env.call_method(&decor, "getWidth", "()I", &[])?.i()?;
     let height = env.call_method(&decor, "getHeight", "()I", &[])?.i()?;
+    let (appearance, font_scale) = activity_traits(env, activity)?;
     let screen = json!({
         "width": width as f32 / density,
         "height": height as f32 / density,
@@ -235,6 +256,8 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
         "regions": regions.iter().map(|region| frame(region, density)).collect::<Vec<_>>(),
         "orientation": orientation(env, activity)?,
         "orientation_locked": orientation_locked(env, activity)?,
+        "appearance": appearance,
+        "font_scale": font_scale,
     });
     Ok(screen.to_string())
 }

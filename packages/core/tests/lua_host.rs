@@ -485,7 +485,7 @@ fn plugin_api_compatibility(work: &Path) {
         &root,
         "supported",
         &supported,
-        "assert(astral.api == '0.1.52' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
+        "assert(astral.api == '0.1.53' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
     );
     plugin(&root, "future", &future, "return true");
     plugin(&root, "legacy", &manifest("astral.api-legacy", &[]), "return true");
@@ -526,7 +526,7 @@ fn plugin_api_compatibility(work: &Path) {
     };
     assert_eq!(find("astral.api-supported")["running"], true);
     assert_eq!(find("astral.api-supported")["minApiVersion"], "0.1.0");
-    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.52");
+    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.53");
     assert_eq!(find("astral.api-legacy")["running"], true);
     assert_eq!(find("astral.api-future")["running"], false);
     assert!(
@@ -1331,7 +1331,7 @@ fn file_picker_and_dialogs(work: &Path) {
     );
     let host_events = eval(
         "astral.native-ui-test",
-        "local seen = {}; for _, name in ipairs({'app.memory_warning', 'app.screenshot', 'network.online', 'network.offline', 'screen.change'}) do astral.events.on(name, function(event) seen[#seen + 1] = event; astral.storage.set('host_events', table.concat(seen, ',')) end) end; return 'ok'",
+        "local seen = {}; for _, name in ipairs({'app.memory_warning', 'app.screenshot', 'network.online', 'network.offline', 'screen.change', 'app.inactive', 'appearance.change', 'font_scale.change'}) do astral.events.on(name, function(event) seen[#seen + 1] = event; astral.storage.set('host_events', table.concat(seen, ',')) end) end; return 'ok'",
     );
     assert_eq!(host_events, "ok");
     for name in [
@@ -1340,12 +1340,15 @@ fn file_picker_and_dialogs(work: &Path) {
         "network.online",
         "network.offline",
         "screen.change",
+        "app.inactive",
+        "appearance.change",
+        "font_scale.change",
     ] {
         lua_host::emit_event(name);
     }
     assert_eq!(
         eval("astral.native-ui-test", "return astral.storage.get('host_events')"),
-        "app.memory_warning,app.screenshot,network.online,network.offline,screen.change"
+        "app.memory_warning,app.screenshot,network.online,network.offline,screen.change,app.inactive,appearance.change,font_scale.change"
     );
     eval("astral.native-ui-test", "astral.storage.remove('event')");
     lua_host::emit_event("app.foreground");

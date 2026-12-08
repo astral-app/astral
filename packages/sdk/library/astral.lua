@@ -114,6 +114,9 @@ local Shape = {
 local Event = {
 	AppForeground = "app.foreground",
 	AppBackground = "app.background",
+	AppInactive = "app.inactive",
+	AppearanceChange = "appearance.change",
+	FontScaleChange = "font_scale.change",
 	AppMemoryWarning = "app.memory_warning",
 	AppScreenshot = "app.screenshot",
 	ScreenChange = "screen.change",
@@ -1322,6 +1325,8 @@ function astral.ui.app_background() end
 ---@field orientation? "portrait" | "landscape" the interface orientation, API 0.1.46
 ---@field orientation_locked? boolean true while the system rotation lock (or the app) holds the orientation, API 0.1.46
 ---@field fold? astral.Fold the hinge of a foldable, nil on other devices; iOS 27.1+, API 0.1.46
+---@field appearance? "dark" | "light" the system appearance, API 0.1.53
+---@field font_scale? number the system text size as a multiple of the default, API 0.1.53
 ---The window's size, its safe-area insets and the regions the system draws over it, such as a camera cutout or a foldable's status area, in points. API 0.1.43.
 ---@return astral.Screen?
 function astral.ui.screen() end
@@ -1845,3 +1850,8 @@ astral.code = {}
 ---@param theme? string VS Code theme JSON
 ---@return astral.HighlightResult
 function astral.code.highlight(code, language, theme) end
+
+astral.device = {}
+---Whether the phone is set to silent: the ring/silent switch or Silent Mode on iOS, vibrate or do-not-disturb ringer modes on Android. Plugins that play sounds check it first. Needs `audio`, API 0.1.53.
+---@return boolean
+function astral.device.silent_mode() end

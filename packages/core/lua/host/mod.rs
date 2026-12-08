@@ -1573,6 +1573,9 @@ pub fn emit_event(name: &str) {
     let Some(
         event @ (Event::AppForeground
         | Event::AppBackground
+        | Event::AppInactive
+        | Event::AppearanceChange
+        | Event::FontScaleChange
         | Event::AppMemoryWarning
         | Event::AppScreenshot
         | Event::ScreenChange

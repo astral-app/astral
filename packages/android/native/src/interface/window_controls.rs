@@ -6,6 +6,7 @@ use crate::{launch::activities, runtime::java};
 
 const FLAG_KEEP_SCREEN_ON: i32 = 128;
 const FLAG_SECURE: i32 = 8192;
+const RINGER_MODE_NORMAL: i32 = 2;
 const ANTI_ALIAS_FLAG: i32 = 1;
 const PERMILLE: f32 = 1000.0;
 
@@ -36,6 +37,21 @@ pub fn keep_awake(env: &mut JNIEnv, on: bool) -> Result<bool> {
 
 pub fn privacy_screen(env: &mut JNIEnv, on: bool) -> Result<bool> {
     set_window_flag(env, FLAG_SECURE, on)
+}
+
+pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
+    let Some(activity) = activities::main(env)? else {
+        return Ok(false);
+    };
+    let service = env.new_string("audio")?;
+    let manager = env
+        .call_method(&activity, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&service)])?
+        .l()?;
+    if manager.is_null() {
+        return Ok(false);
+    }
+    let mode = env.call_method(&manager, "getRingerMode", "()I", &[])?.i()?;
+    Ok(mode != RINGER_MODE_NORMAL)
 }
 
 fn scaled_density(env: &mut JNIEnv) -> Result<f32> {

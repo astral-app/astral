@@ -18,6 +18,8 @@ const UNKNOWN: i8 = -1;
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static ONLINE: AtomicI8 = AtomicI8::new(UNKNOWN);
 static SCREEN_GENERATION: AtomicU64 = AtomicU64::new(0);
+static DARK: AtomicI8 = AtomicI8::new(UNKNOWN);
+static FONT_SCALE_PERMILLE: AtomicU64 = AtomicU64::new(0);
 static WATCHED: OnceLock<GlobalRef> = OnceLock::new();
 
 fn watched<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
@@ -44,7 +46,18 @@ fn first_time(env: &mut JNIEnv, object: &JObject) -> Result<bool> {
     Ok(previous.is_null())
 }
 
+fn seed_configuration(env: &mut JNIEnv, context: &JObject) -> Result<()> {
+    let resources = env
+        .call_method(context, "getResources", "()Landroid/content/res/Resources;", &[])?
+        .l()?;
+    let configuration = env
+        .call_method(&resources, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?
+        .l()?;
+    configuration_changed(env, &configuration)
+}
+
 fn watch_memory(env: &mut JNIEnv, context: &JObject) -> Result<()> {
+    seed_configuration(env, context)?;
     let interface = env.find_class("android/content/ComponentCallbacks2")?;
     let callbacks = java::proxy(
         env,
@@ -52,6 +65,10 @@ fn watch_memory(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         Arc::new(|env, invocation| {
             match invocation.method.as_str() {
                 "onLowMemory" => app::emit_event("app.memory_warning"),
+                "onConfigurationChanged" => {
+                    let configuration = java::element(env, &invocation.arguments, 0)?;
+                    configuration_changed(env, &configuration)?;
+                }
                 "onTrimMemory" => {
                     let level = java::element(env, &invocation.arguments, 0)?;
                     let level = env.call_method(&level, "intValue", "()I", &[])?.i()?;
@@ -70,6 +87,23 @@ fn watch_memory(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         "(Landroid/content/ComponentCallbacks;)V",
         &[JValue::Object(&callbacks)],
     )?;
+    Ok(())
+}
+
+fn changed<T: PartialEq + Copy>(previous: T, current: T, unknown: T) -> bool {
+    previous != unknown && previous != current
+}
+
+fn configuration_changed(env: &mut JNIEnv, configuration: &JObject) -> Result<()> {
+    let (appearance, font_scale) = screen_geometry::configuration_traits(env, configuration)?;
+    let dark = i8::from(appearance == "dark");
+    if changed(DARK.swap(dark, Ordering::Relaxed), dark, UNKNOWN) {
+        app::emit_event("appearance.change");
+    }
+    let permille = (f64::from(font_scale) * 1000.0).round() as u64;
+    if changed(FONT_SCALE_PERMILLE.swap(permille, Ordering::Relaxed), permille, 0) {
+        app::emit_event("font_scale.change");
+    }
     Ok(())
 }
 

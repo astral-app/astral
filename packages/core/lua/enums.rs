@@ -115,6 +115,9 @@ lua_enums! {
     Event {
         AppForeground = "app.foreground",
         AppBackground = "app.background",
+        AppInactive = "app.inactive",
+        AppearanceChange = "appearance.change",
+        FontScaleChange = "font_scale.change",
         AppMemoryWarning = "app.memory_warning",
         AppScreenshot = "app.screenshot",
         ScreenChange = "screen.change",

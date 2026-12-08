@@ -129,6 +129,7 @@ pub enum Request<'a> {
     PrivacyScreen {
         on: bool,
     },
+    SilentMode,
     FpsOverlay {
         on: bool,
     },

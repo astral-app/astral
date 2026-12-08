@@ -55,6 +55,9 @@ const DATE_PICKER_HEIGHT: CGFloat = 216.0;
 const STATUS_SUCCESS: i32 = 0;
 
 unsafe extern "C" {
+    fn notify_register_check(name: *const core::ffi::c_char, token: *mut i32) -> u32;
+    fn notify_get_state(token: i32, state: *mut u64) -> u32;
+    fn notify_cancel(token: i32) -> u32;
     static AVAudioSessionCategoryPlayback: &'static NSString;
     static AVAudioSessionInterruptionNotification: &'static NSString;
     static AVAudioSessionMediaServicesWereResetNotification: &'static NSString;
@@ -1266,6 +1269,17 @@ fn announce(text: &str) -> Reply {
     Reply::Flag(true)
 }
 
+fn silent_mode() -> bool {
+    let mut token = 0;
+    if unsafe { notify_register_check(c"com.apple.springboard.ringerstate".as_ptr(), &mut token) } != 0 {
+        return false;
+    }
+    let mut state = 1;
+    let read = unsafe { notify_get_state(token, &mut state) };
+    unsafe { notify_cancel(token) };
+    read == 0 && state == 0
+}
+
 fn keep_awake(on: bool) -> Reply {
     main_async(move || {
         let _: () = unsafe { msg_send![&*application(), setIdleTimerDisabled: on] };
@@ -1290,6 +1304,7 @@ fn screen() -> Reply {
         let regions = crate::phoenix::dynamic_cutout::screen_regions(&window);
         crate::host::screen_posture::watch_hinge(&window);
         let (orientation, orientation_locked) = crate::host::screen_posture::orientation(&window);
+        let traits = crate::host::trait_events::traits_json(&window);
         Some(
             json!({
                 "width": bounds.size.width,
@@ -1304,6 +1319,8 @@ fn screen() -> Reply {
                 "orientation": orientation,
                 "orientation_locked": orientation_locked,
                 "fold": crate::host::screen_posture::fold(),
+                "appearance": traits["appearance"],
+                "font_scale": traits["font_scale"],
             })
             .to_string(),
         )
@@ -1426,6 +1443,7 @@ fn answer(request: &Request) -> Reply {
             .as_bool(),
         ),
         Request::KeepAwake { on } => keep_awake(on),
+        Request::SilentMode => Reply::Flag(silent_mode()),
         Request::PrivacyScreen { on } => {
             crate::host::privacy_screen::set(on);
             Reply::Flag(true)

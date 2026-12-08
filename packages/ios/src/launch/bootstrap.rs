@@ -35,6 +35,7 @@ unsafe extern "C" {
     static UIApplicationUserDidTakeScreenshotNotification: &'static NSString;
     static UIApplicationDidBecomeActiveNotification: &'static NSString;
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
+    static UIApplicationWillResignActiveNotification: &'static NSString;
     fn NSLog(format: &NSString, ...);
     fn nw_path_monitor_create() -> *mut c_void;
     fn nw_path_monitor_set_queue(monitor: *mut c_void, queue: &DispatchQueue);
@@ -314,6 +315,7 @@ fn check_readiness() {
             status("settings-hook-refused");
         }
         emit(Event::AppForeground);
+        crate::host::trait_events::watch();
         return;
     }
     if readiness.report {
@@ -407,6 +409,11 @@ fn observe_lifecycle() {
         &center,
         unsafe { UIApplicationDidEnterBackgroundNotification },
         backgrounded,
+    );
+    observe(
+        &center,
+        unsafe { UIApplicationWillResignActiveNotification },
+        || emit_host_event(Event::AppInactive),
     );
 }
 

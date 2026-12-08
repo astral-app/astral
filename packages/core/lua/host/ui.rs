@@ -1562,6 +1562,9 @@ const fn event_permission(event: Event) -> Capability {
     match event {
         Event::AppForeground
         | Event::AppBackground
+        | Event::AppInactive
+        | Event::AppearanceChange
+        | Event::FontScaleChange
         | Event::AppMemoryWarning
         | Event::AppScreenshot
         | Event::ScreenChange

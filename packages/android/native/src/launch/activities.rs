@@ -78,6 +78,7 @@ fn on_pause(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let cutout = cutout_overlay::paused(env, activity);
     java::log_failure(env, "follow a paused activity for the cutout", cutout);
     if is_main {
+        app::emit_event("app.inactive");
         app::emit_event("app.background");
     }
     Ok(())
