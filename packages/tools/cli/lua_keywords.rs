@@ -216,6 +216,9 @@ fn is_table_key(mask: &[u8], word: &Word) -> bool {
 
 pub fn fix(source: &str) -> String {
     let mask = code_mask(source);
+    if words(&mask, LONG_KEYWORD).is_empty() {
+        return source.to_owned();
+    }
     let bytes = mask.as_bytes();
     let mut replacements: Vec<(usize, usize, &str)> = words(&mask, KEYWORD)
         .into_iter()

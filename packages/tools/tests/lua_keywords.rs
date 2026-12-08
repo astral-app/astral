@@ -25,3 +25,12 @@ fn fix_leaves_interpolated_text_alone_but_rewrites_its_code() {
         "local text = $\"function {(fn() return 1 end)()}\"\n"
     );
 }
+
+#[test]
+fn fix_leaves_converted_files_alone() {
+    let source =
+        "local fn run(func)\n\treturn fn() return func() end\nend\nastral.on_stop = fn() end\n";
+    assert_eq!(astral_tools::lua_keywords::fix(source), source);
+    let once = astral_tools::lua_keywords::fix("local function a(fn) return fn end\n");
+    assert_eq!(astral_tools::lua_keywords::fix(&once), once);
+}
