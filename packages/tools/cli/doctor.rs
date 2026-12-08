@@ -386,12 +386,6 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "install vphone-cli for astral vphone",
         ),
         diagnosis(
-            "ideviceinstaller",
-            false,
-            check_tool("ideviceinstaller", &["--help"]),
-            "run: brew install ideviceinstaller",
-        ),
-        diagnosis(
             "vphone api",
             false,
             Box::new(check_vphone_api),

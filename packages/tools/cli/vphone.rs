@@ -228,65 +228,6 @@ fn ready_ipa(source: &Path, work: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-fn udid(name: &str) -> Result<String, String> {
-    let text = repo::read(
-        &vphone_home()
-            .join("machines")
-            .join(name)
-            .join("udid-prediction.txt"),
-    )?;
-    text.lines()
-        .find_map(|line| line.trim().strip_prefix("UDID=").map(str::to_owned))
-        .ok_or_else(|| format!("no UDID for {name}"))
-}
-
-fn installed_team(client: &Client) -> String {
-    client
-        .app_info(DISCORD_BUNDLE_ID)
-        .ok()
-        .and_then(|info| {
-            info.get("entitlements")
-                .and_then(|entitlements| entitlements.get("com.apple.developer.team-identifier"))
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_default()
-}
-
-fn adhoc_sign(ipa: &Path, team: &str, bundle: &str, work: &Path) -> Result<PathBuf, String> {
-    let extracted = work.join("adhoc");
-    files::unzip(ipa, &extracted)?;
-    let apps = files::glob(&extracted.join("Payload/*.app"));
-    let [app] = apps.as_slice() else {
-        return Err("the IPA has no single Payload/*.app".into());
-    };
-    let mut entitlements = plist::Dictionary::new();
-    entitlements.insert(
-        "application-identifier".into(),
-        format!("{team}.{bundle}").into(),
-    );
-    entitlements.insert("com.apple.developer.team-identifier".into(), team.into());
-    entitlements.insert("get-task-allow".into(), true.into());
-    entitlements.insert(
-        "keychain-access-groups".into(),
-        plist::Value::Array(vec![format!("{team}.{bundle}").into()]),
-    );
-    entitlements.insert(
-        "com.apple.security.application-groups".into(),
-        plist::Value::Array(vec![format!("group.{bundle}").into()]),
-    );
-    let path = work.join("adhoc.entitlements");
-    plist::to_file_xml(&path, &entitlements).map_err(|error| error.to_string())?;
-    files::sign_bundle(app, "-", &path)?;
-    let signed = work.join("adhoc.ipa");
-    repo::run(
-        &extracted,
-        "zip",
-        &strings(&["-qr", "-0", &repo::text(&signed), "Payload"]),
-    )?;
-    Ok(signed)
-}
-
 pub fn install_discord(client: &Client, arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("vphone discord")
         .string("ipa", "")
@@ -300,21 +241,10 @@ pub fn install_discord(client: &Client, arguments: &[String]) -> Result<(), Stri
     }
     let work = repo::scratch()?;
     let ready = ready_ipa(Path::new(&ipa), &work.0)?;
-    let team = installed_team(client);
-    if team.is_empty() {
-        client.install(&ready)?;
-    } else {
-        if let Ok(saved) = vphone_session::save(client) {
-            println!("saved the login ({saved} files)");
-        }
-        let udid = udid(&flags.get("name"))?;
-        let signed = adhoc_sign(&ready, &team, DISCORD_BUNDLE_ID, &work.0)?;
-        repo::run(
-            &work.0,
-            "ideviceinstaller",
-            &strings(&["-u", &udid, "install", &repo::text(&signed)]),
-        )?;
+    if let Ok(saved) = vphone_session::save(client) {
+        println!("saved the login ({saved} files)");
     }
+    client.install(&ready)?;
     if let Ok(restored) = vphone_session::restore(client, &flags.get("name")) {
         println!("restored the login ({restored} files)");
     }
