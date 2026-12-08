@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Panel from "../ui/Panel.svelte";
+	import Segmented from "../ui/Segmented.svelte";
 	import { list } from "./sim/report.ts";
 	import type { ConsoleTab, Session } from "./session.svelte.ts";
 
@@ -39,11 +41,15 @@
 	}
 </script>
 
-<section class="console">
+<Panel class="console">
 	<nav class="console-tabs" aria-label="Console">
-		{#each TABS as { tab, label } (tab)}
-			<button type="button" class:active={session.consoleTab === tab} class:has-errors={tab === "problems" && hasErrors} data-count={counts[tab] ? String(counts[tab]) : ""} onclick={() => select(tab)}>{label}</button>
-		{/each}
+		<Segmented
+			label="Console"
+			size="small"
+			items={TABS.map(({ tab, label }) => ({ value: tab, label, count: counts[tab], alert: tab === "problems" && hasErrors }))}
+			value={session.consoleTab}
+			select={(tab) => select(tab)}
+		/>
 		<button class="panel-toggle" type="button" aria-label="Toggle panel" aria-expanded={!hidden} title={hidden ? "Show panel (⌘J)" : "Hide panel (⌘J)"} onclick={toggle}>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
 		</button>
@@ -94,4 +100,4 @@
 			<pre class="console-pre">{reportText}</pre>
 		{/if}
 	</div>
-</section>
+</Panel>

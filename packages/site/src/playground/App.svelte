@@ -9,12 +9,14 @@
 	import FontPackBuilder from "./studio/FontPackBuilder.svelte";
 	import IconPackBuilder from "./studio/IconPackBuilder.svelte";
 	import ThemeBuilder from "./studio/ThemeBuilder.svelte";
+	import Panel from "../ui/Panel.svelte";
+	import Segmented from "../ui/Segmented.svelte";
 
 	const SCREENS = [
-		{ route: "chat", label: "Chat" },
-		{ route: "members", label: "Members" },
-		{ route: "profile", label: "Profile" },
-		{ route: "settings", label: "Settings" },
+		{ value: "chat", label: "Chat" },
+		{ value: "members", label: "Members" },
+		{ value: "profile", label: "Profile" },
+		{ value: "settings", label: "Settings" },
 	];
 
 	const session = new Session();
@@ -103,12 +105,10 @@
 	style:--device-column={layout.editorWidth ? "minmax(300px, 1fr)" : undefined}
 >
 	<div class="workspace-top" bind:this={top}>
-		<section class="editor">
-			<nav class="pane-tabs" aria-label="View">
-				{#each VIEWS[studio.mode] as { view, label } (view)}
-					<button type="button" class:active={studio.currentView === view} onclick={() => studio.setView(view)}>{label}</button>
-				{/each}
-			</nav>
+		<Panel class="editor">
+			<div class="pane-tabs">
+				<Segmented label="View" size="small" items={VIEWS[studio.mode].map(({ view, label }) => ({ value: view, label }))} value={studio.currentView} select={(view) => studio.setView(view)} />
+			</div>
 			{#if studio.currentView === "code"}
 				<div class="pane">
 					<CodeEditor
@@ -136,7 +136,7 @@
 					{/if}
 				</div>
 			{/if}
-		</section>
+		</Panel>
 		<div
 			class="splitter splitter-vertical"
 			role="separator"
@@ -147,14 +147,13 @@
 			{@attach editorDrag}
 		></div>
 		<section class="device">
-			<nav class="screen-tabs" aria-label="Screen">
-				{#each SCREENS as { route, label } (route)}
-					<button type="button" class:active={session.route.split("/")[0] === route} onclick={() => session.navigate(route)}>{label}</button>
-				{/each}
-				{#if studio.mode === "icon-pack"}
-					<button type="button" class:active={session.route === "icons"} onclick={() => session.navigate("icons")}>Icons</button>
-				{/if}
-			</nav>
+			<Segmented
+				label="Screen"
+				size="small"
+				items={studio.mode === "icon-pack" ? [...SCREENS, { value: "icons", label: "Icons" }] : SCREENS}
+				value={session.route.split("/")[0]}
+				select={(route) => session.navigate(route)}
+			/>
 			<Phone {session} {studio} />
 			<p class="hint">{HINTS[studio.mode]}</p>
 		</section>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { glass } from "@surdeddd/liquidglass/svelte";
+	import { BAR, CONTROL } from "../ui/glass.ts";
 	const SHOTS = [
 		{ file: "settings", alt: "astral's settings category in Discord" },
 		{ file: "plugins", alt: "The plugins page" },
@@ -17,7 +19,7 @@
 	];
 </script>
 
-<main>
+<main {@attach glass({ ...BAR, shape: "rounded", radius: 32 })}>
 	<img class="icon" src="/icon.png" alt="" />
 	<h1>astral</h1>
 	<p>A native client mod for Discord on iOS and Android, with Lua plugins.</p>
@@ -26,29 +28,36 @@
 	</div>
 	<ul>
 		{#each LINKS as { href, label, detail } (href)}
-			<li><a {href}>{label}{#if detail}&nbsp;<code>{detail}</code>{/if}</a></li>
+			<li><a {href} {@attach glass(CONTROL)}>{label}{#if detail}&nbsp;<code>{detail}</code>{/if}</a></li>
 		{/each}
 	</ul>
 </main>
 
 <style>
 	:global(:root) {
-		color-scheme: light dark;
-		--accent: #8b7cf6;
+		color-scheme: dark;
 	}
 	:global(body) {
 		margin: 0;
 		min-height: 100vh;
 		display: grid;
 		place-items: center;
-		font: 16px/1.5 system-ui, sans-serif;
-		background: Canvas;
-		color: CanvasText;
+		font: 16px/1.5 "gg sans", system-ui, -apple-system, sans-serif;
+		color: rgba(255, 255, 255, 0.94);
+		background:
+			radial-gradient(60vw 50vh at 8% 0%, rgba(124, 108, 242, 0.5), transparent 70%),
+			radial-gradient(50vw 50vh at 100% 30%, rgba(56, 189, 248, 0.3), transparent 70%),
+			radial-gradient(70vw 60vh at 50% 110%, rgba(236, 72, 153, 0.3), transparent 70%),
+			#0a0a0d;
+		background-attachment: fixed;
 	}
 	main {
 		max-width: 44rem;
-		padding: 2rem;
+		margin: 2rem 1rem;
+		padding: 2.5rem 2rem;
 		text-align: center;
+		border-radius: 32px;
+		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 30px 80px rgba(0, 0, 0, 0.4);
 	}
 	.icon {
 		width: 96px;
@@ -64,36 +73,36 @@
 	.shots img {
 		width: 24%;
 		height: auto;
+		border-radius: 14px;
 	}
 	h1 {
 		margin: 1rem 0 0.25rem;
-		font-size: 2rem;
+		font-size: 2.25rem;
+		letter-spacing: -0.02em;
 	}
 	p {
 		margin: 0 0 1.5rem;
-		opacity: 0.8;
+		color: rgba(235, 235, 245, 0.65);
 	}
 	ul {
 		list-style: none;
 		padding: 0;
 		margin: 0;
 		display: grid;
-		gap: 0.5rem;
+		gap: 0.6rem;
 	}
 	a {
 		display: block;
-		padding: 0.75rem 1rem;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
+		padding: 0.8rem 1.1rem;
+		border-radius: 999px;
+		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 		color: inherit;
+		font-weight: 500;
 		text-decoration: none;
-	}
-	a:hover {
-		border-color: var(--accent);
 	}
 	code {
 		font-size: 0.85em;
-		opacity: 0.7;
+		color: rgba(235, 235, 245, 0.55);
 	}
 	@media (max-width: 30rem) {
 		.shots {
