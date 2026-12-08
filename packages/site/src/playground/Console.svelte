@@ -1,0 +1,97 @@
+<script lang="ts">
+	import { list } from "./sim/report.ts";
+	import type { ConsoleTab, Session } from "./session.svelte.ts";
+
+	let { session, reveal, toggle, hidden }: { session: Session; reveal: (line: number) => void; toggle: () => void; hidden: boolean } = $props();
+
+	const TABS: { tab: ConsoleTab; label: string }[] = [
+		{ tab: "log", label: "Log" },
+		{ tab: "problems", label: "Problems" },
+		{ tab: "events", label: "Events" },
+		{ tab: "timers", label: "Timers" },
+		{ tab: "calls", label: "Calls" },
+		{ tab: "report", label: "Report" },
+	];
+
+	const report = $derived(session.report);
+	const counts = $derived<Partial<Record<ConsoleTab, number>>>({
+		log: list(report?.logs).length,
+		problems: session.problems.filter((problem) => problem.severity !== "info").length,
+		events: list(report?.events).length,
+		timers: list(report?.timers).length,
+		calls: list(report?.calls).length,
+	});
+	const hasErrors = $derived(session.problems.some((problem) => problem.severity === "error"));
+	const logText = $derived.by(() => {
+		const lines = [...list(report?.logs)];
+		if (report?.clipboard !== undefined && report?.clipboard !== null) lines.push(`clipboard: ${report.clipboard}`);
+		return lines.length > 0 ? lines.join("\n") : "print() and astral.log() output shows here.";
+	});
+	const reportText = $derived.by(() => {
+		if (!report) return "";
+		const { world: _world, ...rest } = report;
+		return JSON.stringify(rest, null, 2);
+	});
+
+	function select(tab: ConsoleTab) {
+		session.consoleTab = tab;
+		if (hidden) toggle();
+	}
+</script>
+
+<section class="console">
+	<nav class="console-tabs" aria-label="Console">
+		{#each TABS as { tab, label } (tab)}
+			<button type="button" class:active={session.consoleTab === tab} class:has-errors={tab === "problems" && hasErrors} data-count={counts[tab] ? String(counts[tab]) : ""} onclick={() => select(tab)}>{label}</button>
+		{/each}
+		<button class="panel-toggle" type="button" aria-label="Toggle panel" aria-expanded={!hidden} title={hidden ? "Show panel (⌘J)" : "Hide panel (⌘J)"} onclick={toggle}>
+			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+		</button>
+	</nav>
+	{#if report?.error}<div class="error-banner">{report.error}</div>{/if}
+	<div class="console-body">
+		{#if session.consoleTab === "log"}
+			<pre class="console-pre">{logText}</pre>
+			{#each session.warnings as warning, index (index)}<pre class="console-pre">{warning}</pre>{/each}
+		{:else if session.consoleTab === "problems"}
+			{#each session.problems as problem, index (index)}
+				<button class="problem-row problem-{problem.severity}" type="button" onclick={() => reveal(problem.line)}>
+					<span class="problem-icon"></span><span class="problem-line">main.lua:{problem.line}</span><span class="problem-message">{problem.message}</span>
+				</button>
+			{:else}
+				<div class="console-empty">No problems. Press ⌘S to format.</div>
+			{/each}
+		{:else if session.consoleTab === "events"}
+			{#each list(report?.events) as entry (entry.index)}
+				<div class="console-row">
+					<code>{entry.event}</code>
+					{#if entry.active}
+						<button class="console-fire" type="button" onclick={() => session.push({ kind: "event", index: entry.index })}>Emit</button>
+					{:else}
+						<span class="console-muted">off</span>
+					{/if}
+				</div>
+			{:else}
+				<div class="console-empty">Nothing yet.</div>
+			{/each}
+		{:else if session.consoleTab === "timers"}
+			{#each list(report?.timers) as entry (entry.index)}
+				<div class="console-row">
+					<code>{entry.repeating ? "every" : "after"} {entry.ms} ms</code>
+					<span class="console-muted">{entry.cancelled ? "cancelled" : `fired ${entry.fired}×`}</span>
+					{#if entry.cancelled}<span></span>{:else}<button class="console-fire" type="button" onclick={() => session.push({ kind: "timer", index: entry.index })}>Fire now</button>{/if}
+				</div>
+			{:else}
+				<div class="console-empty">Nothing yet.</div>
+			{/each}
+		{:else if session.consoleTab === "calls"}
+			{#each list(report?.calls) as entry, index (index)}
+				<div class="console-row"><code>{entry.call}</code><span class="console-muted">{JSON.stringify(entry.args ?? [])}</span></div>
+			{:else}
+				<div class="console-empty">Nothing yet.</div>
+			{/each}
+		{:else}
+			<pre class="console-pre">{reportText}</pre>
+		{/if}
+	</div>
+</section>

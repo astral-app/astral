@@ -1,0 +1,23 @@
+{
+	"name": "astral-site",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build",
+		"typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tsconfig/svelte": "^5.0.9",
+		"@types/bun": "^1.4.5",
+		"svelte": "^5",
+		"svelte-check": "^4.7.9",
+		"typescript": "^6",
+		"vite": "^8.4.2"
+	},
+	"dependencies": {
+		"@surdeddd/liquidglass": "^0.12.0",
+		"bits-ui": "^2.24.0"
+	}
+}

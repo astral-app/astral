@@ -1,0 +1,172 @@
+import { PREVIEW_TOKENS, cssColor, mix, parseArgb, tokenNamed, type Argb, type Palette } from "./colors.ts";
+import { parseToml, stringifyToml, type TomlTable } from "./engine/tools.ts";
+
+export const SURFACES = ["backgrounds", "text", "accents"] as const;
+export type SurfaceName = (typeof SURFACES)[number];
+
+export type ColorMapping = { from: string; to: string };
+export type Surface = { color: string; saturation: number };
+export type Tint = { color: string; saturation: number; neutral: number };
+
+export type Theme = {
+	name: string;
+	version: string;
+	description: string;
+	colors: ColorMapping[];
+	gradient: string[];
+	image: string;
+	opacity: number;
+	tint: Tint;
+	surfaces: Record<SurfaceName, Surface>;
+	radius: number;
+	font: number;
+};
+
+type ThemeToml = {
+	name?: string;
+	version?: string;
+	description?: string;
+	colors?: Record<string, unknown>;
+	background?: { gradient?: unknown[]; image?: string; opacity?: number };
+	tint?: Partial<Tint> & Partial<Record<SurfaceName, Partial<Surface>>>;
+	radius?: { scale?: number };
+	font?: { scale?: number };
+};
+
+export function slug(name: string | undefined, fallback: string): string {
+	return (
+		String(name ?? "")
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-|-$/g, "") || fallback
+	);
+}
+
+export function emptyTheme(): Theme {
+	return {
+		name: "My Theme",
+		version: "0.0.1",
+		description: "Made in the astral playground.",
+		colors: [],
+		gradient: [],
+		image: "",
+		opacity: 1,
+		tint: { color: "", saturation: 0.4, neutral: 0.3 },
+		surfaces: { backgrounds: { color: "", saturation: 0 }, text: { color: "", saturation: 0 }, accents: { color: "", saturation: 0 } },
+		radius: 1,
+		font: 1,
+	};
+}
+
+export function hasThemeContent(theme: Theme): boolean {
+	return theme.colors.length > 0 || theme.gradient.length > 0 || Boolean(theme.image) || Boolean(theme.tint.color) || theme.radius !== 1 || theme.font !== 1;
+}
+
+function surfaceTables(theme: Theme): TomlTable {
+	const tables: TomlTable = {};
+	for (const name of SURFACES) {
+		const surface = theme.surfaces[name];
+		if (surface.color) tables[name] = { color: surface.color, saturation: surface.saturation };
+	}
+	return tables;
+}
+
+export function themeTable(theme: Theme): TomlTable & { id: string } {
+	const table: TomlTable & { id: string } = { id: slug(theme.name, "my-theme"), name: theme.name, version: theme.version, description: theme.description };
+	const colors = Object.fromEntries(theme.colors.filter((entry) => parseArgb(entry.from) && parseArgb(entry.to)).map((entry) => [entry.from.toUpperCase(), entry.to.toUpperCase()]));
+	if (Object.keys(colors).length > 0) table.colors = colors;
+	const background: TomlTable = {};
+	if (theme.gradient.length > 0) background.gradient = theme.gradient;
+	if (theme.image) {
+		background.image = theme.image;
+		background.opacity = theme.opacity;
+	}
+	if (Object.keys(background).length > 0) table.background = background;
+	if (theme.tint.color) table.tint = { ...theme.tint, ...surfaceTables(theme) };
+	if (theme.radius !== 1) table.radius = { scale: theme.radius };
+	if (theme.font !== 1) table.font = { scale: theme.font };
+	return table;
+}
+
+export function themeToml(theme: Theme): string {
+	return stringifyToml(themeTable(theme));
+}
+
+export function themeFromToml(text: string): Theme {
+	const table = parseToml<ThemeToml>(text);
+	const theme = emptyTheme();
+	theme.name = table.name ?? theme.name;
+	theme.version = table.version ?? theme.version;
+	theme.description = table.description ?? theme.description;
+	theme.colors = Object.entries(table.colors ?? {}).map(([from, to]) => ({ from, to: String(to) }));
+	theme.gradient = (table.background?.gradient ?? []).map(String);
+	theme.image = table.background?.image ?? "";
+	theme.opacity = table.background?.opacity ?? 1;
+	const tint = table.tint ?? {};
+	theme.tint = { color: tint.color ?? "", saturation: tint.saturation ?? 0.4, neutral: tint.neutral ?? 0.3 };
+	for (const name of SURFACES) theme.surfaces[name] = { color: tint[name]?.color ?? "", saturation: tint[name]?.saturation ?? 0 };
+	theme.radius = table.radius?.scale ?? 1;
+	theme.font = table.font?.scale ?? 1;
+	return theme;
+}
+
+const SURFACE_OF: Record<string, SurfaceName> = {
+	"--bg": "backgrounds",
+	"--surface": "backgrounds",
+	"--composer": "backgrounds",
+	"--card": "backgrounds",
+	"--divider": "backgrounds",
+	"--text": "text",
+	"--muted": "text",
+	"--blurple": "accents",
+	"--green": "accents",
+	"--red": "accents",
+};
+
+function tinted(color: Argb, theme: Theme, variable: string): Argb {
+	const surfaceName = SURFACE_OF[variable];
+	const surface = surfaceName ? theme.surfaces[surfaceName] : undefined;
+	const own = surface?.color ? parseArgb(surface.color) : undefined;
+	if (surface && own) return mix(color, { ...own, a: color.a }, surface.saturation);
+	const base = theme.tint.color ? parseArgb(theme.tint.color) : undefined;
+	if (!base || surfaceName === "accents") return color;
+	return mix(color, { ...base, a: color.a }, theme.tint.saturation * theme.tint.neutral);
+}
+
+function previewColor(theme: Theme, palette: Palette, variable: string, token: string): Argb | undefined {
+	const original = tokenNamed(palette, token);
+	const mapped = theme.colors.find((entry) => entry.from.toUpperCase() === original);
+	const explicit = mapped ? parseArgb(mapped.to) : undefined;
+	if (explicit) return explicit;
+	const color = parseArgb(original);
+	return color ? tinted(color, theme, variable) : undefined;
+}
+
+function backgroundLayers(theme: Theme, base: string): string[] {
+	const layers: string[] = [];
+	if (theme.image) {
+		const veil = `color-mix(in srgb, ${base} ${Math.round((1 - theme.opacity) * 100)}%, transparent)`;
+		layers.push(`linear-gradient(${veil}, ${veil})`, `center / cover no-repeat url(${JSON.stringify(theme.image)})`);
+	}
+	const stops = theme.gradient.map((stop) => parseArgb(stop)).filter((stop): stop is Argb => Boolean(stop));
+	if (stops.length > 1) layers.push(`linear-gradient(180deg, ${stops.map(cssColor).join(", ")})`);
+	else if (stops.length === 1) layers.push(`linear-gradient(${cssColor(stops[0])}, ${cssColor(stops[0])})`);
+	return layers;
+}
+
+export function themeStyle(theme: Theme, palette: Palette): Record<string, string> {
+	if (!hasThemeContent(theme)) return {};
+	const style: Record<string, string> = {};
+	let base = "var(--bg)";
+	for (const [variable, token] of Object.entries(PREVIEW_TOKENS)) {
+		const color = previewColor(theme, palette, variable, token);
+		if (!color) continue;
+		style[variable] = cssColor(color);
+		if (variable === "--bg") base = style[variable];
+	}
+	const layers = backgroundLayers(theme, base);
+	if (layers.length > 0) style.background = layers.join(", ");
+	style["--font-scale"] = String(theme.font);
+	style["--radius-scale"] = String(theme.radius);
+	return style;
+}

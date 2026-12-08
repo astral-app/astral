@@ -1,0 +1,290 @@
+import { completions, stripDocs } from "./editor/sdk.ts";
+import { engine, setWarningSink } from "./engine/engine.ts";
+import { format, lint, type ApiEntry, type Problem } from "./engine/tools.ts";
+import { examples } from "./examples.ts";
+import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.ts";
+import { list, type Context, type Interaction, type Report, type ToastEntry } from "./sim/report.ts";
+
+const LIVE_DELAY_MS = 350;
+const MAX_REPEATS = 20;
+const VISIBLE_TOASTS = 3;
+const TOAST_MS = 5000;
+const DEFAULT_API = "0.1.51";
+
+export type ConsoleTab = "log" | "problems" | "events" | "timers" | "calls" | "report";
+export type RunReason = "run" | "edit" | "interaction";
+
+export type ShownToast = { key: string; entry: ToastEntry; generation: number; timeout?: ReturnType<typeof setTimeout> };
+
+function longString(text: string): string {
+	let level = 0;
+	while (text.includes(`]${"=".repeat(level)}]`)) level += 1;
+	const equals = "=".repeat(level);
+	return `[${equals}[\n${text}]${equals}]`;
+}
+
+function mainWarnings(lines: string[]): string[] {
+	const blocks: string[][] = [];
+	for (const line of lines) {
+		if (line.startsWith("Pluto warning:")) blocks.push([line]);
+		else if (blocks.length > 0) blocks[blocks.length - 1].push(line);
+	}
+	return blocks.filter((block) => block[0].includes("main.lua")).map((block) => block.join("\n"));
+}
+
+function signatures(entries: ToastEntry[]): string {
+	return JSON.stringify(entries.map((entry) => [entry.title, entry.content, entry.tone]));
+}
+
+export function fetchText(path: string): Promise<string> {
+	return fetch(path, { cache: "no-cache" })
+		.then((response) => (response.ok ? response.text() : ""))
+		.catch(() => "");
+}
+
+function encodeShare(text: string): string {
+	return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+
+function decodeShare(text: string): string {
+	return new TextDecoder().decode(Uint8Array.from(atob(text), (character) => character.charCodeAt(0)));
+}
+
+export class Session {
+	source = $state("");
+	report = $state<Report | null>(null);
+	warnings = $state<string[]>([]);
+	problems = $state<Problem[]>([]);
+	route = $state("chat");
+	menu = $state<string | null>(null);
+	sheet = $state<number | null>(null);
+	alert = $state<number | null>(null);
+	toasts = $state<ShownToast[]>([]);
+	profileTab = $state("Activity");
+	consoleTab = $state<ConsoleTab>("log");
+	live = $state(true);
+	ready = $state(false);
+	entries = $state<Map<string, ApiEntry>>(new Map());
+	sdkText = $state("");
+
+	settings: Record<string, unknown> = {};
+	private baseSettings: Record<string, unknown> = {};
+	private interactions: Interaction[] = [];
+	private generation = 0;
+	private shownToasts = new Set<string>();
+	private startSignatures = "";
+	private timers = new Map<string, ReturnType<typeof setTimeout>>();
+	private mock = "";
+	private sdk = "";
+	private permissions = new Map<string, string>();
+	private pendingRun?: ReturnType<typeof setTimeout>;
+	private pendingLint?: ReturnType<typeof setTimeout>;
+
+	readonly context: Context;
+
+	constructor() {
+		const session = this;
+		this.context = {
+			push: (interaction) => this.push(interaction),
+			navigate: (route) => this.navigate(route),
+			openMenu: (id) => (this.menu = id),
+			closeMenu: () => (this.menu = null),
+			selectProfileTab: (name) => (this.profileTab = name),
+			get profileTab() {
+				return session.profileTab;
+			},
+		};
+		const shared = location.hash.startsWith("#code=") ? location.hash.slice(6) : null;
+		this.source = shared ? decodeShare(decodeURIComponent(shared)) : examples[Object.keys(examples)[0]];
+	}
+
+	async load() {
+		setWarningSink(() => {});
+		const [mock, sdk, permissions] = await Promise.all([fetchText("mock.lua"), fetchText("astral.lua"), fetchText("permissions.toml")]);
+		this.mock = mock;
+		this.sdkText = sdk;
+		this.sdk = stripDocs(sdk);
+		this.permissions = permissionsMap(permissions);
+		this.entries = completions(sdk);
+		this.ready = true;
+		this.execute("run");
+	}
+
+	navigate(route: string) {
+		this.route = route;
+	}
+
+	private harness(): string {
+		const state = JSON.stringify({ clock: Date.now(), settings: this.baseSettings, interactions: this.interactions });
+		return `PLAYGROUND_SDK, PLAYGROUND_STATE = ${longString(this.sdk)}, ${longString(state)}\n${this.mock}`;
+	}
+
+	resetGeneration() {
+		this.generation += 1;
+		this.baseSettings = { ...this.settings };
+		this.interactions = [];
+		for (const timeout of this.timers.values()) clearTimeout(timeout);
+		this.timers.clear();
+		this.menu = null;
+		this.sheet = null;
+		this.alert = null;
+		for (const shown of [...this.toasts]) this.closeToast(shown, false);
+	}
+
+	push(interaction: Interaction) {
+		if (interaction.kind === "setting" && typeof interaction.key === "string") this.settings[interaction.key] = interaction.value;
+		this.interactions.push(interaction);
+		this.execute("interaction");
+	}
+
+	private scheduleTimers(report: Report) {
+		const generation = this.generation;
+		for (const timer of list(report.timers)) {
+			const done = timer.cancelled || (!timer.repeating && timer.fired > 0) || timer.fired >= MAX_REPEATS;
+			const key = `${timer.index}:${timer.fired}`;
+			if (done || this.timers.has(key)) continue;
+			const timeout = setTimeout(() => {
+				if (generation === this.generation) this.push({ kind: "timer", index: timer.index });
+			}, Math.max(16, timer.ms));
+			this.timers.set(key, timeout);
+		}
+	}
+
+	private pickOverlays(report: Report, reason: RunReason) {
+		const step = this.interactions.length;
+		const fresh = (entry: { closed?: boolean; step: number }) => !entry.closed && entry.step === step && (step > 0 || reason !== "edit");
+		const sheets = list(report.sheets);
+		const newestSheet = sheets.filter(fresh).at(-1);
+		if (newestSheet) this.sheet = newestSheet.id;
+		if (this.sheet !== null && sheets.find((entry) => entry.id === this.sheet)?.closed !== false) this.sheet = null;
+		const alerts = list(report.alerts);
+		const newestAlert = alerts.filter(fresh).at(-1);
+		if (newestAlert) this.alert = newestAlert.id;
+		if (this.alert !== null && alerts.find((entry) => entry.id === this.alert)?.closed !== false) this.alert = null;
+		const toasts = list(report.toasts);
+		const opening = toasts.filter((entry) => entry.step === 0);
+		const startChanged = signatures(opening) !== this.startSignatures;
+		this.startSignatures = signatures(opening);
+		for (const entry of toasts) {
+			const key = `${this.generation}:${entry.id}`;
+			if (this.shownToasts.has(key) || entry.closed) continue;
+			this.shownToasts.add(key);
+			if (entry.step === 0 && reason === "edit" && !startChanged) continue;
+			this.showToast(entry, key);
+		}
+		for (const shown of this.toasts) {
+			const current = toasts.find((entry) => entry.id === shown.entry.id);
+			if (current && shown.generation === this.generation) this.refreshToast(shown, current);
+		}
+	}
+
+	closeToast(shown: ShownToast, notify: boolean) {
+		clearTimeout(shown.timeout);
+		this.toasts = this.toasts.filter((candidate) => candidate.key !== shown.key);
+		if (notify && shown.generation === this.generation && shown.entry.on_close) this.push({ kind: "toast_closed", toast: shown.entry.id });
+	}
+
+	pressToast(shown: ShownToast, button: number) {
+		this.push({ kind: "toast_button", toast: shown.entry.id, button });
+	}
+
+	private armToast(shown: ShownToast) {
+		clearTimeout(shown.timeout);
+		const duration = shown.entry.duration ?? TOAST_MS;
+		if (duration > 0 && typeof shown.entry.progress !== "number") shown.timeout = setTimeout(() => this.closeToast(shown, true), duration);
+	}
+
+	private showToast(entry: ToastEntry, key: string) {
+		const shown: ShownToast = { key, entry, generation: this.generation };
+		this.toasts = [shown, ...this.toasts];
+		this.armToast(shown);
+		while (this.toasts.length > VISIBLE_TOASTS) this.closeToast(this.toasts[this.toasts.length - 1], false);
+	}
+
+	private refreshToast(shown: ShownToast, entry: ToastEntry) {
+		if (entry.closed) return this.closeToast(shown, false);
+		if (JSON.stringify(entry) === JSON.stringify(shown.entry)) return;
+		shown.entry = entry;
+		this.toasts = [...this.toasts];
+		this.armToast(shown);
+	}
+
+	relint() {
+		this.problems = lint(this.source, { entries: this.entries, warnings: this.warnings, error: this.report?.error });
+	}
+
+	execute(reason: RunReason) {
+		if (!this.ready) return;
+		const lines: string[] = [];
+		setWarningSink((line) => lines.push(line));
+		let report: Report;
+		try {
+			report = JSON.parse(engine.run(this.harness(), this.source)) as Report;
+		} catch (failure) {
+			report = { ...(this.report ?? {}), error: `The playground failed: ${(failure as Error).message}` };
+		}
+		this.warnings = mainWarnings(lines);
+		this.report = report;
+		this.relint();
+		if (report.world) {
+			this.pickOverlays(report, reason);
+			this.scheduleTimers(report);
+		}
+	}
+
+	edited(source: string) {
+		this.source = source;
+		clearTimeout(this.pendingLint);
+		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
+		if (!this.live) return;
+		clearTimeout(this.pendingRun);
+		this.pendingRun = setTimeout(() => {
+			this.resetGeneration();
+			this.execute("edit");
+		}, LIVE_DELAY_MS);
+	}
+
+	replaceSource(source: string) {
+		this.source = source;
+		this.resetGeneration();
+		this.execute("edit");
+	}
+
+	run() {
+		this.resetGeneration();
+		this.execute("run");
+	}
+
+	formatted(): string {
+		return format(this.source);
+	}
+
+	loadExample(name: string) {
+		this.source = examples[name] ?? this.source;
+		this.settings = {};
+		this.run();
+	}
+
+	reset() {
+		this.settings = {};
+		this.run();
+	}
+
+	async share(): Promise<string> {
+		const link = `${location.origin}${location.pathname}#code=${encodeURIComponent(encodeShare(this.source))}`;
+		history.replaceState(null, "", link);
+		await navigator.clipboard?.writeText(link).catch(() => {});
+		return link;
+	}
+
+	exportPlugin(name: string) {
+		const built = manifest({ name, api: this.report?.api ?? DEFAULT_API, permissions: permissionsFor(this.source, this.permissions) });
+		download(
+			zip([
+				{ name: `${built.id}/manifest.toml`, text: built.text },
+				{ name: `${built.id}/main.lua`, text: this.source },
+			]),
+			`${built.id}.zip`,
+		);
+	}
+}

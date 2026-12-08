@@ -18,6 +18,16 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+    - name: Build the pages
+      shell: bash
+      working-directory: packages/site
+      run: |
+        bun install --frozen-lockfile
+        bun run typecheck
+        bun run build
+
     - name: Assemble
       shell: bash
       env:
@@ -32,10 +42,8 @@ runs:
         touch site/.nojekyll
         cp packages/release/icon.png site/icon.png
         cp packages/assets/logo.svg site/favicon.svg
-        cp packages/release/index.html site/index.html
+        cp -R packages/site/dist/. site/
         cp -R docs/assets/screenshots site/screenshots
-        mkdir -p site/discord
-        cp packages/release/discord.html site/discord/index.html
         cp packages/release/icon.png site/repo/CydiaIcon.png
         curl --fail --silent --show-error --location -H "Cache-Control: no-cache" "$SITE_URL/app-repo.json?t=$(date +%s)" -o site/app-repo.json || rm -f site/app-repo.json
         latest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName,isDraft \
@@ -65,8 +73,7 @@ runs:
         astral apt-repo site/repo
         astral stage --catalog site/catalog
         astral docs-site site/docs
-        mkdir -p site/playground
-        cp packages/playground/{index.html,playground.css,phone.css,playground.js,layout.js,examples-menu.js,nodes.js,overlays.js,screens.js,examples.js,editor.js,export.js,format.js,lint.js,mock.lua,studio.js,graph.js,toml.js,colors.js,theme.js,theme-builder.js,plugin-nodes.js,icon-names.js,icon-pack-builder.js,font-pack-builder.js,engine.js,pluto.js,pluto.wasm} site/playground/
+        cp packages/playground/mock.lua site/playground/
         mkdir -p site/playground/palettes site/playground/themes
         cp docs/themes/palettes/*.toml site/playground/palettes/
         cp packages/addons/themes/*.toml site/playground/themes/
