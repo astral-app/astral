@@ -146,8 +146,10 @@ assert(#sheets == 0)
 picker.callback(CHRISTMAS_EVE_18_UTC + 42000)
 assert(#sheets == 1)
 local rows = sheets[1].spec.items
-assert(rows[2].action == "insert:R" and rows[2].items[1].items[2].text == "NAME_RELATIVE · <t:1798135200:R>")
-assert(rows[8].items[1].items[1].text == "Thursday, 24 December 2026 19:00")
+assert(sheets[1].spec.subtitle == "STYLES_TITLE")
+assert(rows[1].action == "insert:R" and rows[1].items[1].items[2].text == "NAME_RELATIVE · <t:1798135200:R>")
+assert(rows[7].items[1].items[1].text == "Thursday, 24 December 2026 19:00")
+assert(rows[1].items[2].action == "copy:R" and rows[1].items[2].background != nil)
 
 sheet_handler("copy:F")
 assert(copied[1] == "<t:1798135200:F>" and toasts[1].content == "COPIED")

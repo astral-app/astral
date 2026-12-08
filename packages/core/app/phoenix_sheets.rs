@@ -227,8 +227,11 @@ impl Renderer<'_> {
             return node;
         }
         let padding = item["padding"].as_f64().unwrap_or(CARD_PADDING) as f32;
-        let mut card = Node::new(b"view")
-            .with(self.properties.width, Prop::Text(b"fill".to_vec()))
+        let mut card = Node::new(b"view");
+        if text_field(item, "type") != "icon" {
+            card = card.with(self.properties.width, Prop::Text(b"fill".to_vec()));
+        }
+        let mut card = card
             .with(self.properties.radius, Prop::Number(item["radius"].as_f64().unwrap_or(CARD_RADIUS)))
             .with(self.properties.padding, Prop::Quad([padding; 4]));
         if background {

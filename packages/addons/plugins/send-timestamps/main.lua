@@ -2,6 +2,7 @@ local t = astral.i18n.t
 local timestamps = require("lib.timestamps")
 
 local ROW_BACKGROUND = 0x1FFFFFFF
+local COPY_BUTTON_BACKGROUND = 0x26FFFFFF
 local STYLE_NAMES = {
 	R = "NAME_RELATIVE",
 	t = "NAME_SHORT_TIME",
@@ -56,8 +57,11 @@ local fn style_row(moment, style, now, offset)
 			{
 				type = astral.SheetItemType.Icon,
 				name = "copy",
-				size = 20,
+				size = 18,
 				color = astral.SheetColor.Muted,
+				background = COPY_BUTTON_BACKGROUND,
+				radius = 16,
+				padding = 7,
 				action = "copy:" .. style,
 			},
 		},
@@ -66,9 +70,7 @@ end
 
 local fn styles_items(moment)
 	local now, offset = clock()
-	local items = {
-		{ type = astral.SheetItemType.Text, text = t("STYLES_TITLE"), color = astral.SheetColor.Muted },
-	}
+	local items = {}
 	for _, style in ipairs(timestamps.STYLES) do
 		items[#items + 1] = style_row(moment, style, now, offset)
 	end
@@ -104,7 +106,7 @@ end
 local fn open_styles(moment)
 	close_styles()
 	styles_sheet = astral.ui.sheet(
-		{ title = t("PICKER_BUTTON"), items = styles_items(moment), expanded = true },
+		{ title = t("PICKER_BUTTON"), subtitle = t("STYLES_TITLE"), items = styles_items(moment), expanded = true },
 		fn(action)
 			on_style_action(moment, action)
 		end
