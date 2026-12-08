@@ -111,9 +111,9 @@ local function open_requests()
 	})
 end
 
-local recording = astral.settings.switch("record", t("RECORD"), false, { subtitle = t("RECORD_SUBTITLE") })
+local recording = astral.settings.switch("record", t("RECORD"), false, { subtitle = t("RECORD_SUBTITLE"), icon = "res://ic_mana_bug" })
 astral.client.set_network_recording(recording)
 astral.settings.on_change("record", function(value)
 	astral.client.set_network_recording(value == true)
 end)
-astral.settings.button("requests", t("REQUESTS"), open_requests, { subtitle = t("REQUESTS_SUBTITLE") })
+astral.settings.button("requests", t("REQUESTS"), open_requests, { subtitle = t("REQUESTS_SUBTITLE"), icon = "res://ic_mana_globe_earth" })

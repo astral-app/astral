@@ -14,6 +14,7 @@ use crate::support::translations::{tr, tr_with};
 
 const PLUGIN_ROUTE: &str = "plugin:";
 const PLUGIN_SETTINGS_ROUTE: &str = "plugin-settings:";
+const BUILT_IN_ROW: &str = "built-in:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -442,7 +443,7 @@ pub const LAYOUT_VALUES: [&str; 9] = [
     "update-notifications",
 ];
 pub const LAYOUT_ROWS: [&str; 3] = ["sync", "addon-updates", "check-refresh"];
-pub const LAYOUT_SECTIONS: [&str; 1] = ["reports"];
+pub const LAYOUT_SECTIONS: [&str; 2] = ["built-in", "reports"];
 
 struct PageSource {
     context: Context,
@@ -478,7 +479,11 @@ impl layout::Source for PageSource {
     }
 
     fn section(&self, name: &str) -> Option<Value> {
-        (name == "reports").then(reports_section)
+        match name {
+            "reports" => Some(reports_section()),
+            "built-in" => built_in_section(),
+            _ => None,
+        }
     }
 
     fn setting(&self, key: &str) -> bool {
@@ -732,9 +737,55 @@ fn author_avatars(plugin: &Value) -> Vec<Value> {
 }
 
 fn has_plugin_settings(plugin: &Value) -> bool {
-    ["switches", "textSettings", "settingsButtons", "settingsNotices"]
+    !flag(plugin, "internal")
+        && ["switches", "textSettings", "settingsButtons", "settingsNotices"]
+            .iter()
+            .any(|kind| !array(plugin, kind).is_empty())
+}
+
+fn setting_entries(plugin: &Value) -> Vec<(Value, bool)> {
+    let mut entries: Vec<(Value, bool)> = Vec::new();
+    entries.extend(array(plugin, "switches").into_iter().map(|entry| (entry, false)));
+    entries.extend(array(plugin, "textSettings").into_iter().map(|entry| (entry, true)));
+    entries.extend(array(plugin, "settingsButtons").into_iter().map(|entry| (entry, false)));
+    entries.extend(array(plugin, "settingsNotices").into_iter().map(|entry| (entry, false)));
+    entries.sort_by(|left, right| {
+        number(&left.0, "order")
+            .partial_cmp(&number(&right.0, "order"))
+            .unwrap_or(core::cmp::Ordering::Equal)
+    });
+    entries
+}
+
+fn built_in_rows(plugin: &Value) -> Vec<Value> {
+    let identifier = string(plugin, "id");
+    setting_entries(plugin)
         .iter()
-        .any(|kind| !array(plugin, kind).is_empty())
+        .map(|(entry, text_setting)| {
+            let mut result = if !text_setting && !array(entry, "options").is_empty() {
+                searchable_choice_row(entry)
+            } else {
+                setting_row(entry, *text_setting)
+            };
+            result["key"] = json!(format!("{BUILT_IN_ROW}{identifier}/{}", string(&result, "key")));
+            result
+        })
+        .collect()
+}
+
+fn built_in_section() -> Option<Value> {
+    let rows: Vec<Value> = plugins()
+        .iter()
+        .filter(|plugin| flag(plugin, "internal") && plugin_enabled(plugin))
+        .flat_map(built_in_rows)
+        .collect();
+    (!rows.is_empty()).then(|| section(tr("ASTRAL_BUILT_IN_FEATURES"), rows))
+}
+
+fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
+    let (prefix, rest) = key.split_once(BUILT_IN_ROW)?;
+    let (identifier, inner) = rest.split_once('/')?;
+    Some(plugin_action(identifier, &format!("{prefix}{inner}"), changed))
 }
 
 fn plugin_card(plugin: &Value) -> Value {
@@ -906,19 +957,21 @@ fn plugin_page(identifier: &str) -> Value {
         ));
         status.push(row("retry", tr("ASTRAL_TRY_AGAIN"), "res://ic_mana_refresh", ROW_LINK));
     }
-    let mut manage = vec![reset_row()];
+    let mut sections = vec![
+        section(tr("ASTRAL_ABOUT"), about),
+        section(tr("ASTRAL_PERMISSIONS"), permissions),
+        section(tr("ASTRAL_STATUS"), status),
+    ];
     if !flag(&plugin, "internal") {
-        manage.push(row("uninstall", tr("ASTRAL_UNINSTALL"), "res://ic_mana_trash", ROW_LINK));
+        sections.push(section(
+            tr("ASTRAL_MANAGE"),
+            vec![
+                reset_row(),
+                row("uninstall", tr("ASTRAL_UNINSTALL"), "res://ic_mana_trash", ROW_LINK),
+            ],
+        ));
     }
-    page(
-        &string(&plugin, "name"),
-        vec![
-            section(tr("ASTRAL_ABOUT"), about),
-            section(tr("ASTRAL_PERMISSIONS"), permissions),
-            section(tr("ASTRAL_STATUS"), status),
-            section(tr("ASTRAL_MANAGE"), manage),
-        ],
-    )
+    page(&string(&plugin, "name"), sections)
 }
 
 fn reset_row() -> Value {
@@ -1396,19 +1449,10 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
 }
 
 fn plugin_settings_page(identifier: &str) -> Value {
-    let Some(plugin) = plugin_with_id(identifier) else {
+    let Some(plugin) = plugin_with_id(identifier).filter(|plugin| !flag(plugin, "internal")) else {
         return plugin_page(identifier);
     };
-    let mut entries: Vec<(Value, bool)> = Vec::new();
-    entries.extend(array(&plugin, "switches").into_iter().map(|entry| (entry, false)));
-    entries.extend(array(&plugin, "textSettings").into_iter().map(|entry| (entry, true)));
-    entries.extend(array(&plugin, "settingsButtons").into_iter().map(|entry| (entry, false)));
-    entries.extend(array(&plugin, "settingsNotices").into_iter().map(|entry| (entry, false)));
-    entries.sort_by(|left, right| {
-        number(&left.0, "order")
-            .partial_cmp(&number(&right.0, "order"))
-            .unwrap_or(core::cmp::Ordering::Equal)
-    });
+    let entries = setting_entries(&plugin);
     let mut order: Vec<String> = Vec::new();
     let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
     let mut titles: HashMap<String, String> = HashMap::new();
@@ -1454,7 +1498,7 @@ fn plugin_settings_page(identifier: &str) -> Value {
     page(&string(&plugin, "name"), sections)
 }
 
-pub fn pack_state() -> Value {
+fn pack_state() -> Value {
     json!({
         "themes": host_list("themes"),
         "icon_packs": host_list("iconPacks"),
@@ -1470,7 +1514,11 @@ pub fn pack_state() -> Value {
     })
 }
 
-pub fn select_pack(kind: &str, id: &str) -> bool {
+fn set_emoji_animated(animated: bool) {
+    host("setEmojiAnimated", &json!([animated]));
+}
+
+fn select_pack(kind: &str, id: &str) -> bool {
     let method = match kind {
         "theme" => "applyTheme",
         "icon_pack" => "selectIconPack",
@@ -1480,14 +1528,6 @@ pub fn select_pack(kind: &str, id: &str) -> bool {
     };
     host(method, &json!([id]));
     true
-}
-
-pub fn set_emoji_animated(animated: bool) {
-    host("setEmojiAnimated", &json!([animated]));
-}
-
-pub fn import_unbound_theme() {
-    host("importUnboundTheme", &json!([]));
 }
 
 fn installed_version(identifier: &str, kind: &str) -> Option<String> {
@@ -2182,6 +2222,9 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
     if route == "design" {
         return design_action(key, changed);
+    }
+    if let Some(destination) = built_in_action(key, &changed) {
+        return destination;
     }
     if key == "browse" {
         return Some("marketplace".into());

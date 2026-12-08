@@ -16,7 +16,7 @@ local function icon_title(name)
 end
 
 local function declare_unsupported()
-	astral.settings.button("unsupported", t("UNSUPPORTED"), function() end, { subtitle = t("UNSUPPORTED_SUBTITLE") })
+	astral.settings.notice("unsupported", t("APP_ICON"), { subtitle = t("UNSUPPORTED_SUBTITLE") })
 end
 
 local function declare_icons(state)
@@ -24,7 +24,7 @@ local function declare_icons(state)
 	for state.icons as name do
 		table.insert(options, astral.settings.option(name, icon_title(name)))
 	end
-	astral.settings.choice("icon", t("APP_ICON"), options, DISCORD, { subtitle = t("APP_ICON_SUBTITLE") })
+	astral.settings.choice("icon", t("APP_ICON"), options, DISCORD, { subtitle = t("APP_ICON_SUBTITLE"), icon = "res://ic_mana_mobile_phone" })
 	astral.settings.set("icon", state.current == "" and DISCORD or state.current)
 	astral.settings.on_change("icon", function(value)
 		local name = tostring(value)
