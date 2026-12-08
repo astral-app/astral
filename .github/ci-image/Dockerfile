@@ -11,12 +11,15 @@ ARG LSPATCH_JAR=lspatch-v1.2-487-release.jar
 ARG LSPATCH_SHA256=d238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165
 ARG NODE_VERSION=22.23.5
 ARG NODE_SHA256=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
+ARG MBX_VERSION=1.31.0
+ARG MBX_SHA256=f692bf576fdcf0d9e98e0f2b2bd6fb6236c452556646b9b782feeb244f388f4d
 
 FROM ubuntu:24.04 AS base
 
 ARG NODE_VERSION
 ARG NODE_SHA256
-
+ARG MBX_VERSION
+ARG MBX_SHA256
 
 ENV DEBIAN_FRONTEND=noninteractive \
     RUSTUP_HOME=/opt/rustup \
@@ -41,6 +44,12 @@ RUN curl --fail --silent --show-error --location \
     && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz
+
+RUN curl --fail --silent --show-error --location \
+        "https://github.com/jdx/mr-boxington/releases/download/v${MBX_VERSION}/mbx-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/mbx.tar.gz \
+    && echo "${MBX_SHA256}  /tmp/mbx.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/mbx.tar.gz -C /usr/local/bin mbx \
+    && rm /tmp/mbx.tar.gz
 
 FROM base AS ios
 
@@ -110,11 +119,12 @@ FROM base AS lint
 
 ARG STYLUA_VERSION=2.6.0
 ARG TAPLO_VERSION=0.10.0
-ARG LUALS_VERSION=3.19.2
 ARG YAMLFMT_VERSION=0.21.0
 ARG ACTIONLINT_VERSION=1.7.12
 ARG ZIZMOR_VERSION=1.33.1
 ARG HAKARI_VERSION=0.9.39
+ARG NEXTEST_VERSION=0.9.152
+ARG MACHETE_VERSION=0.10.1
 
 ENV PATH=/opt/lint/bin:${PATH}
 
@@ -122,16 +132,16 @@ RUN apt-get update -qq \
     && apt-get install -y --no-install-recommends clang libclang-rt-dev libsqlite3-dev libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /opt/lint/bin /opt/lint/luals \
+RUN mkdir -p /opt/lint/bin \
     && curl --fail --silent --show-error --location "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C /opt/lint/bin zizmor \
     && curl --fail --silent --show-error --location "https://github.com/JohnnyMorganz/StyLua/releases/download/v${STYLUA_VERSION}/stylua-linux-x86_64.zip" -o /tmp/stylua.zip \
     && unzip -q /tmp/stylua.zip -d /opt/lint/bin && rm /tmp/stylua.zip \
     && curl --fail --silent --show-error --location "https://github.com/tamasfe/taplo/releases/download/${TAPLO_VERSION}/taplo-linux-x86_64.gz" | gunzip > /opt/lint/bin/taplo \
-    && curl --fail --silent --show-error --location "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz" | tar -xz -C /opt/lint/luals \
-    && ln -s /opt/lint/luals/bin/lua-language-server /opt/lint/bin/lua-language-server \
     && curl --fail --silent --show-error --location "https://github.com/google/yamlfmt/releases/download/v${YAMLFMT_VERSION}/yamlfmt_${YAMLFMT_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /opt/lint/bin yamlfmt \
     && curl --fail --silent --show-error --location "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar -xz -C /opt/lint/bin actionlint \
     && chmod +x /opt/lint/bin/* \
     && cargo install --locked --root /opt/cargo cargo-hakari --version "${HAKARI_VERSION}" \
+    && cargo install --locked --root /opt/cargo cargo-nextest --version "${NEXTEST_VERSION}" \
+    && cargo install --locked --root /opt/cargo cargo-machete --version "${MACHETE_VERSION}" \
     && rm -rf /opt/cargo/registry \
     && chmod -R a+rwX /opt/lint /opt/cargo /opt/rustup
