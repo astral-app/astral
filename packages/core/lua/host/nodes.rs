@@ -23,8 +23,8 @@ use crate::wire::decorate::{
     MEDIA_CORNERS_CONCENTRIC, MEDIA_CORNERS_FLUSH, MEDIA_CORNERS_REROUND, MEDIA_CORNERS_UNCHANGED,
 };
 use crate::wire::insert::{
-    AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_TEXT, INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER,
-    INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW,
+    AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT, INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE,
+    INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW,
 };
 use crate::wire::message_menu::AstralMenuEntry;
 
@@ -269,6 +269,8 @@ unsafe fn read_insert_style(state: *mut LuaState, node: &mut AstralInsertNode) {
         if let Some(radius) = patch_number(state, "radius", 0.0, 64.0) {
             node.radius = radius;
             node.fields |= INSERT_RADIUS;
+        } else if field_text(state, "radius").as_deref() == Some("surface") {
+            node.fields |= INSERT_FOLLOW_SURFACE_RADIUS;
         }
         if let Some(padding) = patch_quad(state, "padding") {
             node.padding = padding;

@@ -1219,7 +1219,7 @@ function astral.ui.patch(selector, patcher) end
 ---@field group? string nodes with the same group are wrapped in one view; API 0.1.50
 ---@field group_style? astral.InsertNode the style of the view wrapping a group; API 0.1.50
 ---@field group_frame? astral.InsertNode a view wrapping the group's view once more; API 0.1.51
----@field radius? number
+---@field radius? number|"surface" "surface" takes the corner radius of the node whose background "surface" follows; API 0.1.51
 ---@field padding? number|number[]
 ---@field margin? number|number[]
 ---@field size? number font size

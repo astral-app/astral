@@ -436,6 +436,14 @@ pub(crate) fn tracked_color(id: i32, property: u16) -> Option<u32> {
     .flatten()
 }
 
+pub(crate) fn tracked_number(id: i32, property: u16) -> Option<f64> {
+    with_tracked(|tracked| match tracked.get(&(id, property)) {
+        Some(TrackedValue::Number(number)) => Some(*number),
+        _ => None,
+    })
+    .flatten()
+}
+
 pub(crate) fn shown_color(color: u32) -> u32 {
     theme(|theme| themed_color(theme, color)).flatten().unwrap_or(color)
 }

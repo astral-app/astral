@@ -74,7 +74,8 @@ const DEFAULT_SLIDER_STEPS: i32 = 100;
 pub const INSERT_CAPACITY: usize = 32;
 pub const INSERT_FOLLOW_TEXT: u32 = 1 << 21;
 pub const INSERT_FOLLOW_SURFACE: u32 = 1 << 22;
-const FOLLOWED: u32 = INSERT_FOLLOW_TEXT | INSERT_FOLLOW_SURFACE;
+pub const INSERT_FOLLOW_SURFACE_RADIUS: u32 = 1 << 23;
+const FOLLOWED: u32 = INSERT_FOLLOW_TEXT | INSERT_FOLLOW_SURFACE | INSERT_FOLLOW_SURFACE_RADIUS;
 const FOLLOW_SEARCH_NODES: usize = 256;
 const FOLLOW_ANCESTORS: usize = 3;
 
@@ -856,15 +857,28 @@ fn put_target_children(out: &mut Out, id: i32, target: &Target) {
     put_children(out, id, &children);
 }
 
+#[derive(Clone, Copy, Default)]
+struct Surface {
+    color: Option<u32>,
+    radius: Option<f64>,
+}
+
 fn discord_text_color(target: i32) -> Option<u32> {
-    discord_color(target, properties::current().color, true)
+    discord_color(target, properties::current().color, true).map(|(_, color)| color)
 }
 
-fn discord_surface_color(target: i32) -> Option<u32> {
-    discord_color(target, properties::current().background, false)
+fn discord_surface(target: i32) -> Surface {
+    let properties = properties::current();
+    let Some((node, color)) = discord_color(target, properties.background, false) else {
+        return Surface::default();
+    };
+    Surface {
+        color: Some(color),
+        radius: super::theme::tracked_number(node, properties.radius),
+    }
 }
 
-fn discord_color(target: i32, color: u16, text_only: bool) -> Option<u32> {
+fn discord_color(target: i32, color: u16, text_only: bool) -> Option<(i32, u32)> {
     let mut root = Some(target);
     for _ in 0..FOLLOW_ANCESTORS {
         let top = root?;
@@ -877,7 +891,7 @@ fn discord_color(target: i32, color: u16, text_only: bool) -> Option<u32> {
             if (!text_only || node_record(node).is_some_and(|record| record.kind == "text"))
                 && let Some(found) = super::theme::tracked_color(node, color).filter(|found| found >> 24 != 0)
             {
-                return Some(super::theme::shown_color(found));
+                return Some((node, super::theme::shown_color(found)));
             }
             pending.extend(discord_children(node));
         }
@@ -886,7 +900,7 @@ fn discord_color(target: i32, color: u16, text_only: bool) -> Option<u32> {
     None
 }
 
-fn followed(nodes: &[AstralInsertNode], text: Option<u32>, surface: Option<u32>) -> Vec<AstralInsertNode> {
+fn followed(nodes: &[AstralInsertNode], text: Option<u32>, surface: Surface) -> Vec<AstralInsertNode> {
     nodes
         .iter()
         .map(|node| {
@@ -898,10 +912,16 @@ fn followed(nodes: &[AstralInsertNode], text: Option<u32>, surface: Option<u32>)
                 node.fields |= if node.kind == INSERT_IMAGE { TINT } else { COLOR };
             }
             if node.fields & INSERT_FOLLOW_SURFACE != 0
-                && let Some(color) = surface
+                && let Some(color) = surface.color
             {
                 node.background = color;
                 node.fields |= BACKGROUND;
+            }
+            if node.fields & INSERT_FOLLOW_SURFACE_RADIUS != 0
+                && let Some(radius) = surface.radius
+            {
+                node.radius = radius;
+                node.fields |= RADIUS;
             }
             node.fields &= !FOLLOWED;
             node
@@ -1082,10 +1102,10 @@ fn evaluate(out: &mut Out, prefixes: &[Vec<u8>], id: i32, target: &mut Target, k
         let built = if built.iter().any(|node| node.fields & FOLLOWED != 0) {
             let wants = |flag: u32| built.iter().any(|node| node.fields & flag != 0);
             let text = if wants(INSERT_FOLLOW_TEXT) { discord_text_color(id) } else { None };
-            let surface = if wants(INSERT_FOLLOW_SURFACE) {
-                discord_surface_color(id)
+            let surface = if wants(INSERT_FOLLOW_SURFACE | INSERT_FOLLOW_SURFACE_RADIUS) {
+                discord_surface(id)
             } else {
-                None
+                Surface::default()
             };
             followed_nodes = followed(built, text, surface);
             &followed_nodes[..]
@@ -1792,12 +1812,20 @@ mod follow_text_tests {
         let mut dock = AstralInsertNode::empty();
         dock.kind = INSERT_VIEW;
         dock.fields = INSERT_FOLLOW_SURFACE;
-        let resolved = followed(&[text, icon, fixed, dock], Some(0xFF11_2C01), Some(0xFF20_2024));
+        dock.fields |= INSERT_FOLLOW_SURFACE_RADIUS;
+        let surface = Surface {
+            color: Some(0xFF20_2024),
+            radius: Some(20.0),
+        };
+        let resolved = followed(&[text, icon, fixed, dock], Some(0xFF11_2C01), surface);
         assert_eq!((resolved[0].fields, resolved[0].color), (COLOR | BOLD, 0xFF11_2C01));
         assert_eq!((resolved[1].fields, resolved[1].color), (TINT, 0xFF11_2C01));
         assert_eq!((resolved[2].fields, resolved[2].color), (COLOR, 0xFFFF_FFFF));
-        assert_eq!((resolved[3].fields, resolved[3].background), (BACKGROUND, 0xFF20_2024));
-        let unresolved = followed(&[text, icon], None, None);
+        assert_eq!(
+            (resolved[3].fields, resolved[3].background, resolved[3].radius),
+            (BACKGROUND | RADIUS, 0xFF20_2024, 20.0)
+        );
+        let unresolved = followed(&[text, icon], None, Surface::default());
         assert_eq!((unresolved[0].fields, unresolved[1].fields), (BOLD, 0));
         assert_eq!(property_count(&text), property_count(&unresolved[0]));
     }

@@ -1151,7 +1151,7 @@ local fn insert_spec(spec)
 	end
 	local converted = {}
 	for field, value in spec do
-		if (field == "color" and value == "text") or (field == "background" and value == "surface") then
+		if (field == "color" and value == "text") or ((field == "background" or field == "radius") and value == "surface") then
 			converted[field] = value
 		elseif field == "color" or field == "background" then
 			converted[field] = astral.Color.from(value).value
@@ -1202,7 +1202,7 @@ local COMPOSER_PILL_STYLE = {
 	row = true,
 	align = astral.Align.Center,
 	background = "surface",
-	radius = 16,
+	radius = "surface",
 	padding = { 8, 2, 8, 2 },
 }
 
