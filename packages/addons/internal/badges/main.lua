@@ -79,33 +79,42 @@ astral.net.intercept({
 	end,
 })
 
+local function with_collection(extra, body)
+	local collection = astral.json.decode(body)
+	if type(collection) != "table" or type(collection.badges) != "table" then
+		return nil
+	end
+	for index, badge in ipairs(extra) do
+		collection.badges[#collection.badges + 1] = {
+			badge_id = CATALOG_ID_BASE + index,
+			name = badge.description,
+			description = t("CATALOG_DESCRIPTION"),
+			rarity = 1,
+			owned = true,
+			hidden = false,
+			has_updates = false,
+			is_earnable = false,
+			simple_icon_url = badge.image,
+			simple_icon_raster_url = badge.image,
+		}
+	end
+	return { body = astral.json.encode(collection) }
+end
+
+local function collection_owner(path)
+	local user = path:match("/users/([^/]+)/badges")
+	return user == "@me" and astral.discord.me() or user
+end
+
 astral.net.intercept({
 	method = "GET",
-	path = "^/api/v%d+/users/@me/badges$",
-	request = |request| -> hold_for(astral.discord.me(), request),
-	response = function(_, response)
-		local extra = badges_by_user[astral.discord.me() or ""]
+	path = "^/api/v%d+/users/[^/]+/badges$",
+	request = |request| -> hold_for(collection_owner(request.path), request),
+	response = function(request, response)
+		local extra = badges_by_user[collection_owner(request.path) or ""]
 		if response.status != 200 or not extra or #extra == 0 then
 			return nil
 		end
-		local catalog = astral.json.decode(response.body)
-		if type(catalog) != "table" or type(catalog.badges) != "table" then
-			return nil
-		end
-		for index, badge in ipairs(extra) do
-			catalog.badges[#catalog.badges + 1] = {
-				badge_id = CATALOG_ID_BASE + index,
-				name = badge.description,
-				description = t("CATALOG_DESCRIPTION"),
-				rarity = 1,
-				owned = true,
-				hidden = false,
-				has_updates = false,
-				is_earnable = false,
-				simple_icon_url = badge.image,
-				simple_icon_raster_url = badge.image,
-			}
-		end
-		return { body = astral.json.encode(catalog) }
+		return with_collection(extra, response.body)
 	end,
 })

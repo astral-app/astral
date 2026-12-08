@@ -63,3 +63,11 @@ assert(profile.response(request, { status = 404, body = "{}" }) == nil)
 local catalog = intercepts[2].response({ path = "/api/v9/users/@me/badges" }, { status = 200, body = "catalog" })
 assert(#catalog.body.badges == 2 and catalog.body.badges[2].owned and catalog.body.badges[2].badge_id > 22)
 assert(catalog.body.badges[2].description == "CATALOG_DESCRIPTION")
+
+local other = { id = "9", path = "/api/v9/users/77/badges" }
+assert(intercepts[2].request(other) == "hold", "another user's collection waits for their astral badges")
+assert(requested == "https://api.astral.llc/v1/users/77/badges")
+network({ json = { badges = { { id = "contributor", description = "astral Contributor", icon = "https://api.astral.llc/v1/badges/contributor.png" } } } })
+assert(released == "9")
+local others = intercepts[2].response(other, { status = 200, body = "catalog" })
+assert(#others.body.badges == 2 and others.body.badges[2].name == "astral Contributor", "another user's collection lists their astral badges")
