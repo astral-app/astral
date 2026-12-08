@@ -1,3 +1,4 @@
+pub mod blueprint;
 pub mod format;
 pub mod keywords;
 pub mod lint;

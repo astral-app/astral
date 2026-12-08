@@ -511,3 +511,28 @@ pub fn print_expression(expression: &Expression) -> String {
     printer.expression(expression);
     printer.output
 }
+
+pub fn print_parameters(function: &Function) -> String {
+    let mut printer = Printer {
+        output: String::new(),
+        indent: 0,
+        source: None,
+    };
+    for (index, parameter) in function.parameters.iter().enumerate() {
+        if index > 0 {
+            printer.push(", ");
+        }
+        printer.parameter(parameter);
+    }
+    if function.vararg {
+        if !function.parameters.is_empty() {
+            printer.push(", ");
+        }
+        printer.push("...");
+    }
+    printer.output
+}
+
+pub fn print_bindings(bindings: &[Binding]) -> String {
+    bindings.iter().map(binding).collect::<Vec<_>>().join(", ")
+}
