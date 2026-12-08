@@ -1,0 +1,337 @@
+pub mod account;
+pub mod api;
+pub mod device;
+pub mod local;
+pub mod merge;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use api::ApiError;
+use device::KindSummary;
+use merge::{Document, Strategy, plan, reconcile_base};
+
+pub const BUCKET: &str = "astral::sync";
+pub const CONFIRM: u64 = crate::app::recovery::PROMPT - 4;
+const SYNC_DELAY: Duration = Duration::from_secs(5);
+const FOREGROUND_INTERVAL_MS: u64 = 60_000;
+
+static RUNNING: Mutex<()> = Mutex::new(());
+static RERUN: AtomicBool = AtomicBool::new(false);
+static APPLYING: AtomicBool = AtomicBool::new(false);
+static SYNCING: AtomicBool = AtomicBool::new(false);
+static SCHEDULED: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    TwoWay,
+    Download,
+    Upload,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::TwoWay, Mode::Download, Mode::Upload];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::TwoWay => "two-way",
+            Mode::Download => "download",
+            Mode::Upload => "upload",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+
+    fn strategy(self) -> Strategy {
+        match self {
+            Mode::TwoWay => Strategy::Merge,
+            Mode::Download => Strategy::Pull,
+            Mode::Upload => Strategy::Push,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Remote {
+    revision: u64,
+    updated_at: Option<String>,
+    #[serde(default)]
+    document: Document,
+}
+
+pub fn is_enabled() -> bool {
+    account::current().is_some() && local::flag(BUCKET, "enabled") && !needs_first_sync_choice()
+}
+
+pub fn wants_sync() -> bool {
+    local::flag(BUCKET, "enabled")
+}
+
+pub fn mode() -> Mode {
+    Mode::parse(&local::text(BUCKET, "mode")).unwrap_or(Mode::TwoWay)
+}
+
+pub fn needs_first_sync_choice() -> bool {
+    local::flag(BUCKET, "pendingChoice")
+}
+
+pub fn is_syncing() -> bool {
+    SYNCING.load(Ordering::Acquire)
+}
+
+pub fn last_error() -> String {
+    local::text(BUCKET, "lastError")
+}
+
+pub fn last_synced_ms() -> u64 {
+    local::number(BUCKET, "lastSyncedAt")
+}
+
+pub fn cloud_updated_at() -> String {
+    local::text(BUCKET, "cloudUpdatedAt")
+}
+
+pub fn summary() -> BTreeMap<String, KindSummary> {
+    serde_json::from_str(&local::text(BUCKET, "summary")).unwrap_or_default()
+}
+
+pub fn record_error(message: &str) {
+    local::put(BUCKET, "lastError", Some(json!(message)));
+}
+
+fn clear_error() {
+    local::put(BUCKET, "lastError", None);
+}
+
+fn reset_base() {
+    for key in ["base", "revision", "summary", "cloudUpdatedAt"] {
+        local::put(BUCKET, key, None);
+    }
+}
+
+fn read_base(remote_revision: u64) -> Document {
+    let revision = local::number(BUCKET, "revision");
+    let base: Option<Document> = serde_json::from_str(&local::text(BUCKET, "base")).ok();
+    match base {
+        Some(base) if remote_revision != 0 && remote_revision >= revision => base,
+        _ => Document::empty(),
+    }
+}
+
+fn fetch() -> Result<Remote, ApiError> {
+    let body = api::authenticated("GET", "/v1/sync", None)?;
+    serde_json::from_value(body).map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
+}
+
+fn save(remote: &Remote, document: &Document) -> Result<Remote, ApiError> {
+    let body = api::authenticated("PUT", "/v1/sync", Some(&json!({"revision": remote.revision, "document": document})))?;
+    serde_json::from_value(body).map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
+}
+
+fn attempt(strategy: Strategy) -> Result<(), ApiError> {
+    let remote = fetch()?;
+    let base = read_base(remote.revision);
+    let planned = plan(strategy, &base, &device::collect(), &remote.document);
+    APPLYING.store(true, Ordering::Release);
+    let failed = device::apply(&planned.actions);
+    APPLYING.store(false, Ordering::Release);
+    let saved = if strategy == Strategy::Pull || planned.document == remote.document {
+        remote
+    } else {
+        save(&remote, &planned.document)?
+    };
+    let agreed = reconcile_base(&saved.document, &base, &failed);
+    local::put(BUCKET, "base", serde_json::to_string(&agreed).ok().map(Value::String));
+    local::put(BUCKET, "revision", Some(json!(saved.revision)));
+    local::put(BUCKET, "summary", serde_json::to_string(&device::summarize(&saved.document)).ok().map(Value::String));
+    local::put(BUCKET, "cloudUpdatedAt", saved.updated_at.map(Value::String));
+    Ok(())
+}
+
+fn run(strategy: Strategy) -> bool {
+    if account::current().is_none() {
+        return false;
+    }
+    let outcome = attempt(strategy).or_else(|error| if error.is_conflict() { attempt(strategy) } else { Err(error) });
+    match outcome {
+        Ok(()) => {
+            local::put(BUCKET, "lastSyncedAt", Some(json!(crate::support::bridge::epoch_ms())));
+            clear_error();
+            true
+        }
+        Err(error) => {
+            crate::app::host::log(&format!("Failed to sync with the astral cloud: {}", error.message));
+            if account::current().is_some() {
+                record_error(&error.message);
+            }
+            false
+        }
+    }
+}
+
+pub fn now(strategy: Option<Strategy>) -> bool {
+    let Ok(_held) = RUNNING.try_lock() else {
+        RERUN.store(true, Ordering::Release);
+        return false;
+    };
+    SYNCING.store(true, Ordering::Release);
+    crate::app::refresh_settings();
+    let mut next = strategy.unwrap_or_else(|| mode().strategy());
+    let mut ok;
+    loop {
+        RERUN.store(false, Ordering::Release);
+        ok = run(next);
+        next = mode().strategy();
+        if !RERUN.load(Ordering::Acquire) {
+            break;
+        }
+    }
+    SYNCING.store(false, Ordering::Release);
+    crate::app::refresh_settings();
+    ok
+}
+
+pub fn now_in_background(strategy: Option<Strategy>) {
+    crate::support::executor::spawn(move || now(strategy));
+}
+
+fn begin() -> bool {
+    match fetch() {
+        Ok(remote) => {
+            let revision = local::number(BUCKET, "revision");
+            let agreed = revision > 0 && remote.revision >= revision;
+            local::put(BUCKET, "enabled", Some(json!(true)));
+            clear_error();
+            local::put(BUCKET, "pendingChoice", Some(json!(remote.revision > 0 && !agreed)));
+            if remote.revision == 0 {
+                return now(Some(Strategy::Push));
+            }
+            if agreed {
+                return now(None);
+            }
+            crate::app::refresh_settings();
+            true
+        }
+        Err(error) => {
+            crate::app::host::log(&format!("Failed to read the astral cloud setup: {}", error.message));
+            record_error(&error.message);
+            crate::app::refresh_settings();
+            false
+        }
+    }
+}
+
+pub fn connect() -> bool {
+    reset_base();
+    begin()
+}
+
+pub fn disconnect() {
+    for key in ["pendingChoice", "enabled", "lastSyncedAt", "lastError"] {
+        local::put(BUCKET, key, None);
+    }
+    reset_base();
+}
+
+pub fn set_enabled(enabled: bool) {
+    if enabled {
+        crate::support::executor::spawn(begin);
+        return;
+    }
+    local::put(BUCKET, "pendingChoice", None);
+    local::put(BUCKET, "enabled", Some(json!(false)));
+}
+
+pub fn set_mode(mode: Mode) {
+    local::put(BUCKET, "mode", Some(json!(mode.name())));
+    if is_enabled() {
+        now_in_background(None);
+    }
+}
+
+pub fn resolve_first_sync(strategy: Strategy) {
+    local::put(BUCKET, "pendingChoice", None);
+    now_in_background(Some(strategy));
+}
+
+pub fn delete_data() {
+    crate::support::executor::spawn(|| {
+        match api::authenticated("DELETE", "/v1/sync", None) {
+            Ok(_) => {
+                local::put(BUCKET, "enabled", Some(json!(false)));
+                local::put(BUCKET, "lastSyncedAt", None);
+                clear_error();
+                reset_base();
+            }
+            Err(error) => {
+                crate::app::host::log(&format!("Failed to delete the astral cloud data: {}", error.message));
+                record_error(&error.message);
+            }
+        }
+        crate::app::refresh_settings();
+    });
+}
+
+pub fn local_changed() {
+    if APPLYING.load(Ordering::Acquire) || !is_enabled() || mode() == Mode::Download {
+        return;
+    }
+    let ticket = SCHEDULED.fetch_add(1, Ordering::AcqRel) + 1;
+    crate::support::executor::after(SYNC_DELAY, move || {
+        if SCHEDULED.load(Ordering::Acquire) == ticket && is_enabled() && mode() != Mode::Download {
+            now(None);
+        }
+    });
+}
+
+pub fn settings_changed(changes: &[Value]) {
+    let relevant = changes.iter().any(|change| {
+        let store = change.get("store").and_then(Value::as_str).unwrap_or_default();
+        let key = change.get("key").and_then(Value::as_str).unwrap_or_default();
+        !device::is_local_key(store, key)
+    });
+    if relevant {
+        crate::support::executor::spawn(local_changed);
+    }
+}
+
+pub fn foreground() {
+    let since = (crate::support::bridge::epoch_ms() as u64).saturating_sub(last_synced_ms());
+    if is_enabled() && since >= FOREGROUND_INTERVAL_MS {
+        now_in_background(None);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pending {
+    Upload,
+    Download,
+    FirstPush,
+    Delete,
+}
+
+static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+
+pub fn ask(pending: Pending, spec: &Value) {
+    *PENDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pending);
+    crate::app::confirm(CONFIRM, &spec.to_string());
+}
+
+pub fn answered(accepted: bool) {
+    let pending = PENDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    let Some(pending) = pending.filter(|_| accepted) else { return };
+    match pending {
+        Pending::Upload => now_in_background(Some(Strategy::Push)),
+        Pending::Download => now_in_background(Some(Strategy::Pull)),
+        Pending::FirstPush => resolve_first_sync(Strategy::Push),
+        Pending::Delete => delete_data(),
+    }
+}

@@ -1311,13 +1311,8 @@ fn screen() -> Reply {
     Reply::Text(screen.flatten())
 }
 
-fn text_reply(text: *mut NSString) -> Reply {
-    Reply::Text(optional_text(text))
-}
-
 fn answer(request: &Request) -> Reply {
     use crate::host::network_filter as network;
-    use crate::host::sync_folder as sync;
     match *request {
         Request::ShowAlert { title, message } => show_alert(title, message),
         Request::ShowTooltip { text } => {
@@ -1393,19 +1388,6 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(network::AstralSendGatewayFrame(&ns(message)).as_bool())
         }
         Request::RefreshEmoji => refresh_emoji(),
-        Request::SyncFolderName => text_reply(sync::AstralSyncFolderName()),
-        Request::SyncChooseFolder => {
-            sync::AstralChooseSyncFolder();
-            Reply::Done
-        }
-        Request::SyncForgetFolder => {
-            sync::AstralForgetSyncFolder();
-            Reply::Done
-        }
-        Request::SyncRead => text_reply(sync::AstralReadSyncFile()),
-        Request::SyncWrite { contents } => {
-            Reply::Flag(sync::AstralWriteSyncFile(&ns(contents)).as_bool())
-        }
         Request::AppIcons => app_icon_state(),
         Request::SetAppIcon { name } => set_app_icon(name),
         Request::OpenReport { text, url } => open_report(text, url),

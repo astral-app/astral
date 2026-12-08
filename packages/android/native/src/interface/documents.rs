@@ -8,20 +8,14 @@ use jni::objects::{JClass, JObject, JValue};
 use crate::host::content::{self, Query};
 use crate::runtime::bridge::log;
 use crate::{
-    host::intents, host::sync_folder, host::system_actions, launch::activities, runtime::java,
+    host::intents, host::system_actions, launch::activities, runtime::java,
     runtime::reflection,
 };
 
 const EXPORT_BACKUP_REQUEST: i32 = 0xA571;
 const IMPORT_BACKUP_REQUEST: i32 = 0xA572;
-const SYNC_FOLDER_REQUEST: i32 = 0xA573;
 const PICK_FILE_REQUEST: i32 = 0xA574;
-const OWN_REQUESTS: [i32; 4] = [
-    EXPORT_BACKUP_REQUEST,
-    IMPORT_BACKUP_REQUEST,
-    SYNC_FOLDER_REQUEST,
-    PICK_FILE_REQUEST,
-];
+const OWN_REQUESTS: [i32; 3] = [EXPORT_BACKUP_REQUEST, IMPORT_BACKUP_REQUEST, PICK_FILE_REQUEST];
 const RESULT_OK: i32 = -1;
 const MAXIMUM_BACKUP_BYTES: usize = 1 << 20;
 const BACKUP_NAME: &str = "astral-backup.toml";
@@ -97,18 +91,8 @@ fn import_intent<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     Ok(intent)
 }
 
-fn folder_intent<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
-    let intent = intents::new(env, intents::ACTION_OPEN_DOCUMENT_TREE)?;
-    intents::grant_persistable_tree_access(env, &intent)?;
-    Ok(intent)
-}
-
 pub fn import_backup(env: &mut JNIEnv) -> Result<()> {
     open_document_picker(env, IMPORT_BACKUP_REQUEST, import_intent)
-}
-
-pub fn choose_sync_folder(env: &mut JNIEnv) -> Result<()> {
-    open_document_picker(env, SYNC_FOLDER_REQUEST, folder_intent)
 }
 
 pub fn export_backup(env: &mut JNIEnv) -> Result<()> {
@@ -363,11 +347,6 @@ fn follow_result(
         None
     };
     match request {
-        SYNC_FOLDER_REQUEST => {
-            if let Some(tree) = uri {
-                sync_folder::chosen(env, activity, &tree)?;
-            }
-        }
         PICK_FILE_REQUEST => {
             let Some(id) = pending_file_pick().take() else {
                 return Ok(());

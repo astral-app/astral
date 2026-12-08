@@ -9,11 +9,9 @@ pub const ACTION_SEND: &str = "android.intent.action.SEND";
 pub const ACTION_EDIT: &str = "android.intent.action.EDIT";
 pub const ACTION_OPEN_DOCUMENT: &str = "android.intent.action.OPEN_DOCUMENT";
 pub const ACTION_CREATE_DOCUMENT: &str = "android.intent.action.CREATE_DOCUMENT";
-pub const ACTION_OPEN_DOCUMENT_TREE: &str = "android.intent.action.OPEN_DOCUMENT_TREE";
 pub const EXTRA_TITLE: &str = "android.intent.extra.TITLE";
 pub const EXTRA_MIME_TYPES: &str = "android.intent.extra.MIME_TYPES";
 const CATEGORY_OPENABLE: &str = "android.intent.category.OPENABLE";
-const GRANT_PERSISTABLE_URI: i32 = 0x40;
 const GRANT_READ_URI: i32 = 0x1;
 const GRANT_WRITE_URI: i32 = 0x2;
 
@@ -110,14 +108,6 @@ pub fn add_flags(env: &mut JNIEnv, intent: &JObject, flags: i32) -> Result<()> {
 
 pub fn grant_uri_access(env: &mut JNIEnv, intent: &JObject) -> Result<()> {
     add_flags(env, intent, GRANT_READ_URI | GRANT_WRITE_URI)
-}
-
-pub fn grant_persistable_tree_access(env: &mut JNIEnv, intent: &JObject) -> Result<()> {
-    add_flags(
-        env,
-        intent,
-        GRANT_PERSISTABLE_URI | GRANT_READ_URI | GRANT_WRITE_URI,
-    )
 }
 
 pub fn openable_document<'local>(

@@ -285,24 +285,9 @@ impl Bridge for JniBridge {
                 }
                 None => Reply::Flag(false),
             },
-            Request::SyncFolderName => {
-                Reply::Text(self.with_env(crate::host::sync_folder::name).flatten())
-            }
-            Request::SyncChooseFolder => self.done(crate::interface::documents::choose_sync_folder),
-            Request::SyncForgetFolder => {
-                self.with_env(crate::host::sync_folder::forget);
-                Reply::Done
-            }
-            Request::SyncRead => {
-                Reply::Text(self.with_env(crate::host::sync_folder::read).flatten())
-            }
             Request::Screen => Reply::Text(
                 self.with_env(crate::interface::screen_geometry::screen)
                     .flatten(),
-            ),
-            Request::SyncWrite { contents } => Reply::Flag(
-                self.with_env(|env| crate::host::sync_folder::write(env, contents))
-                    .unwrap_or(false),
             ),
             Request::EditMedia { request, url } => match self.vm_handle() {
                 Some(vm) => {

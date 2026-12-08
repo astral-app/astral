@@ -2,6 +2,7 @@ mod support;
 
 mod backup;
 mod changelog;
+mod cloud;
 mod cold_decorations;
 mod crash_capture;
 mod cutout;
@@ -66,7 +67,6 @@ mod star_prompt;
 mod sticker_identifiers;
 #[cfg(feature = "graphics")]
 mod svg_png;
-mod sync;
 mod toasts;
 mod tooltip_placement;
 mod trace;

@@ -1585,6 +1585,9 @@ pub fn emit_event(name: &str) {
     else {
         return;
     };
+    if event == Event::AddonsChange {
+        crate::support::executor::spawn(crate::app::cloud::local_changed);
+    }
     let _held = lock();
     for plugin in plugins() {
         if !unsafe { (*plugin).running() } {

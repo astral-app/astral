@@ -88,7 +88,7 @@ fn only_the_core_store_and_synced_addon_stores_are_kept() {
     let mut document = with_plugins(vec![install("astral.a", "https://astral.llc/a")]);
     document.settings.insert(
         "astral".into(),
-        bucket(json!({ "language": "de", "recovery": true, "developer": true })),
+        bucket(json!({ "language": "de", "safe-mode": true, "developer-mode": true })),
     );
     document
         .settings

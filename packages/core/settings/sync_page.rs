@@ -1,0 +1,279 @@
+use serde_json::{Value, json};
+
+use super::pages::{ROW_ACTION, ROW_CHOICE, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time, mana_asset, page, row, section, with};
+use crate::app::cloud::{self, Mode, Pending, account, device::KindSummary, merge::Strategy};
+use crate::support::translations::{tr, tr_with};
+
+pub const ROUTE: &str = "sync";
+const LISTED_IDS: usize = 3;
+const KIND_ROWS: [(&str, &str, &str); 5] = [
+    ("plugins", "ASTRAL_PLUGINS", "PuzzlePieceIcon"),
+    ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
+    ("icon-packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
+    ("emoji-packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
+    ("font-packs", "ASTRAL_FONTS", "LettersIcon"),
+];
+const MODES: [(Mode, &str, &str, &str); 3] = [
+    (Mode::TwoWay, "ASTRAL_CLOUD_SYNC_MODE_TWO_WAY", "ASTRAL_CLOUD_SYNC_MODE_TWO_WAY_DESC", "ArrowsUpDownIcon"),
+    (Mode::Download, "ASTRAL_CLOUD_SYNC_MODE_DOWNLOAD", "ASTRAL_CLOUD_SYNC_MODE_DOWNLOAD_DESC", "DownloadIcon"),
+    (Mode::Upload, "ASTRAL_CLOUD_SYNC_MODE_UPLOAD", "ASTRAL_CLOUD_SYNC_MODE_UPLOAD_DESC", "UploadIcon"),
+];
+const FIRST_SYNC_CHOICES: [(&str, &str, &str, &str); 3] = [
+    ("pull", "ASTRAL_CLOUD_SYNC_CHOICE_PULL", "ASTRAL_CLOUD_SYNC_CHOICE_PULL_DESC", "CloudDownloadIcon"),
+    ("merge", "ASTRAL_CLOUD_SYNC_CHOICE_MERGE", "ASTRAL_CLOUD_SYNC_CHOICE_MERGE_DESC", "ArrowsUpDownIcon"),
+    ("push", "ASTRAL_CLOUD_SYNC_CHOICE_PUSH", "ASTRAL_CLOUD_SYNC_CHOICE_PUSH_DESC", "UploadIcon"),
+];
+
+struct Status {
+    signed_in: bool,
+    enabled: bool,
+    choosing: bool,
+    syncing: bool,
+    last_error: String,
+    last_synced: String,
+    missing: usize,
+}
+
+fn status() -> Status {
+    let signed_in = account::current().is_some();
+    let last_synced = cloud::last_synced_ms();
+    Status {
+        signed_in,
+        enabled: cloud::wants_sync(),
+        choosing: signed_in && cloud::needs_first_sync_choice(),
+        syncing: cloud::is_syncing(),
+        last_error: cloud::last_error(),
+        last_synced: if last_synced == 0 { String::new() } else { local_time((last_synced / 1000) as i64) },
+        missing: cloud::summary().values().map(|kind| kind.missing.len()).sum(),
+    }
+}
+
+fn synced_text(status: &Status) -> String {
+    if status.last_synced.is_empty() {
+        tr("ASTRAL_CLOUD_SYNC_NEVER_SYNCED").to_owned()
+    } else {
+        tr_with("ASTRAL_CLOUD_SYNC_LAST_SYNCED", &[("date", status.last_synced.clone())])
+    }
+}
+
+fn hero(status: &Status) -> (String, String, &'static str) {
+    let (title, subtitle, icon): (String, String, &str) = if !status.signed_in {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_SIGNED_OUT").into(), tr("ASTRAL_CLOUD_SYNC_SIGN_IN_DESC").into(), "CloudIcon")
+    } else if status.syncing {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_SYNCING").into(), synced_text(status), "RetryIcon")
+    } else if status.choosing {
+        (tr("ASTRAL_CLOUD_SYNC_CHOICE").into(), tr("ASTRAL_CLOUD_SYNC_CHOICE_DESC").into(), "CloudDownloadIcon")
+    } else if !status.enabled {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_OFF").into(), tr("ASTRAL_CLOUD_SYNC_SIGN_IN_DESC").into(), "CloudIcon")
+    } else if !status.last_error.is_empty() {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_FAILED").into(), status.last_error.clone(), "WarningIcon")
+    } else if status.missing > 0 {
+        (tr_with("ASTRAL_CLOUD_SYNC_STATUS_MISSING", &[("count", status.missing.to_string())]), synced_text(status), "WarningIcon")
+    } else if !status.last_synced.is_empty() {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_SYNCED").into(), synced_text(status), "CircleCheckIcon")
+    } else {
+        (tr("ASTRAL_CLOUD_SYNC_STATUS_ON").into(), synced_text(status), "CloudIcon")
+    };
+    (title, subtitle, icon)
+}
+
+fn hero_rows(status: &Status) -> Vec<Value> {
+    let (title, subtitle, icon) = hero(status);
+    let mut rows = vec![with(row("cloud-status", &title, &mana_asset(icon), ROW_INFO), json!({"subtitle": subtitle}))];
+    if !status.signed_in {
+        rows.push(row("cloud-sign-in", tr("ASTRAL_CLOUD_SIGN_IN"), &mana_asset("DiscordIcon"), ROW_ACTION));
+    } else if !status.choosing && !status.syncing {
+        rows.push(if status.enabled {
+            row("cloud-now", tr("ASTRAL_CLOUD_SYNC_NOW"), &mana_asset("RetryIcon"), ROW_ACTION)
+        } else {
+            row("cloud-turn-on", tr("ASTRAL_CLOUD_SYNC_TURN_ON"), &mana_asset("CloudIcon"), ROW_ACTION)
+        });
+    }
+    rows
+}
+
+fn list_ids(ids: &[String]) -> String {
+    let listed = ids.iter().take(LISTED_IDS).cloned().collect::<Vec<_>>().join(", ");
+    match ids.len().saturating_sub(LISTED_IDS) {
+        0 => listed,
+        rest => format!("{listed} +{rest}"),
+    }
+}
+
+pub fn describe_kind(summary: &KindSummary) -> String {
+    let mut parts = Vec::new();
+    if !summary.missing.is_empty() {
+        parts.push(tr_with("ASTRAL_CLOUD_SYNC_MISSING", &[("names", list_ids(&summary.missing))]));
+    }
+    if !summary.unsynced.is_empty() {
+        parts.push(tr_with("ASTRAL_CLOUD_SYNC_UNSYNCED", &[("names", list_ids(&summary.unsynced))]));
+    }
+    if parts.is_empty() { tr("ASTRAL_CLOUD_SYNC_IN_SYNC").to_owned() } else { parts.join("\n") }
+}
+
+fn cloud_rows() -> Vec<Value> {
+    let summary = cloud::summary();
+    if summary.is_empty() {
+        return Vec::new();
+    }
+    let mut rows: Vec<Value> = KIND_ROWS
+        .iter()
+        .filter_map(|(kind, label, icon)| {
+            let kind_summary = summary.get(*kind)?;
+            Some(with(
+                row(&format!("cloud-kind.{kind}"), tr(label), &mana_asset(icon), ROW_INFO),
+                json!({"detail": kind_summary.cloud.to_string(), "subtitle": describe_kind(kind_summary)}),
+            ))
+        })
+        .collect();
+    let saved = cloud::cloud_updated_at();
+    if !saved.is_empty() {
+        rows.push(with(
+            row("cloud-saved", tr("ASTRAL_CLOUD_SYNC_CLOUD_SAVED"), &mana_asset("ClockIcon"), ROW_INFO),
+            json!({"detail": saved.replace('T', " ").chars().take(16).collect::<String>()}),
+        ));
+    }
+    rows
+}
+
+fn mode_rows() -> Vec<Value> {
+    let current = cloud::mode();
+    MODES
+        .iter()
+        .map(|(mode, label, description, icon)| {
+            with(
+                row(&format!("cloud-mode.{}", mode.name()), tr(label), &mana_asset(icon), if *mode == current { ROW_SELECTED } else { ROW_CHOICE }),
+                json!({"subtitle": tr(description)}),
+            )
+        })
+        .collect()
+}
+
+fn account_rows() -> Vec<Value> {
+    let Some(signed_in) = account::current() else { return Vec::new() };
+    let icon = if signed_in.image.starts_with("https://") { signed_in.image.clone() } else { mana_asset("UserIcon") };
+    vec![
+        with(row("cloud-account", &signed_in.name, &icon, ROW_INFO), json!({"subtitle": tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")})),
+        row("cloud-sign-out", tr("ASTRAL_CLOUD_SIGN_OUT"), &mana_asset("DoorExitIcon"), ROW_ACTION),
+        row("cloud-delete", tr("ASTRAL_CLOUD_SYNC_DELETE"), "res://ic_mana_trash", ROW_ACTION),
+    ]
+}
+
+fn choice_rows(busy: bool) -> Vec<Value> {
+    if busy {
+        return Vec::new();
+    }
+    FIRST_SYNC_CHOICES
+        .iter()
+        .map(|(value, label, description, icon)| {
+            with(row(&format!("cloud-choice.{value}"), tr(label), &mana_asset(icon), ROW_LINK), json!({"subtitle": tr(description)}))
+        })
+        .collect()
+}
+
+pub fn model() -> Value {
+    let status = status();
+    let title = tr("ASTRAL_CLOUD_SYNC");
+    if !status.signed_in {
+        return page(title, vec![section("", hero_rows(&status))]);
+    }
+    if status.choosing {
+        return page(title, vec![section("", hero_rows(&status)), section("", choice_rows(status.syncing)), section(tr("ASTRAL_CLOUD_ACCOUNT"), account_rows())]);
+    }
+    let automatic = with(
+        row("cloud-enabled", tr("ASTRAL_CLOUD_SYNC_ENABLED"), &mana_asset("CloudIcon"), ROW_SWITCH),
+        json!({"on": status.enabled}),
+    );
+    let manual = if status.enabled && !status.syncing {
+        vec![
+            row("cloud-upload", tr("ASTRAL_CLOUD_SYNC_UPLOAD"), &mana_asset("UploadIcon"), ROW_LINK),
+            row("cloud-download", tr("ASTRAL_CLOUD_SYNC_DOWNLOAD"), &mana_asset("CloudDownloadIcon"), ROW_LINK),
+        ]
+    } else {
+        Vec::new()
+    };
+    page(
+        title,
+        vec![
+            section("", hero_rows(&status)),
+            section("", vec![automatic]),
+            section(tr("ASTRAL_CLOUD_SYNC_IN_CLOUD"), cloud_rows()),
+            section(tr("ASTRAL_CLOUD_SYNC_MODE"), mode_rows()),
+            section(tr("ASTRAL_CLOUD_SYNC_MANUAL"), manual),
+            section(tr("ASTRAL_CLOUD_ACCOUNT"), account_rows()),
+        ],
+    )
+}
+
+pub fn general_row() -> Value {
+    let detail = if account::current().is_none() {
+        tr("ASTRAL_CLOUD_SYNC_SIGNED_OUT")
+    } else if cloud::wants_sync() {
+        tr("ASTRAL_CLOUD_SYNC_ON")
+    } else {
+        tr("ASTRAL_CLOUD_SYNC_OFF")
+    };
+    with(
+        row(ROUTE, tr("ASTRAL_CLOUD_SYNC"), &mana_asset("CloudIcon"), ROW_LINK),
+        json!({"detail": detail, "subtitle": tr("ASTRAL_CLOUD_SYNC_SUBTITLE")}),
+    )
+}
+
+fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructive: bool) {
+    let spec = json!({
+        "title": title,
+        "message": message,
+        "image": "",
+        "confirm": action,
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": destructive,
+    });
+    cloud::ask(pending, &spec);
+}
+
+pub fn action(key: &str) -> Option<String> {
+    match key {
+        "cloud-sign-in" => account::sign_in(),
+        "cloud-sign-out" => account::sign_out(),
+        "cloud-now" => cloud::now_in_background(None),
+        "cloud-turn-on" => cloud::set_enabled(true),
+        "switch.cloud-enabled" => cloud::set_enabled(!cloud::wants_sync()),
+        "cloud-upload" => confirm(
+            Pending::Upload,
+            tr("ASTRAL_CLOUD_SYNC_UPLOAD"),
+            tr("ASTRAL_CLOUD_SYNC_CHOICE_PUSH_CONFIRM"),
+            tr("ASTRAL_CLOUD_SYNC_REPLACE"),
+            true,
+        ),
+        "cloud-download" => confirm(
+            Pending::Download,
+            tr("ASTRAL_CLOUD_SYNC_DOWNLOAD"),
+            tr("ASTRAL_CLOUD_SYNC_CHOICE_PULL_CONFIRM"),
+            tr("ASTRAL_CLOUD_SYNC_REPLACE"),
+            true,
+        ),
+        "cloud-delete" => confirm(
+            Pending::Delete,
+            tr("ASTRAL_CLOUD_SYNC_DELETE"),
+            tr("ASTRAL_CLOUD_SYNC_DELETE_CONFIRM"),
+            tr("ASTRAL_CLOUD_SYNC_DELETE_ACTION"),
+            true,
+        ),
+        "cloud-choice.pull" => cloud::resolve_first_sync(Strategy::Pull),
+        "cloud-choice.merge" => cloud::resolve_first_sync(Strategy::Merge),
+        "cloud-choice.push" => confirm(
+            Pending::FirstPush,
+            tr("ASTRAL_CLOUD_SYNC_CHOICE_PUSH"),
+            tr("ASTRAL_CLOUD_SYNC_CHOICE_PUSH_CONFIRM"),
+            tr("ASTRAL_CLOUD_SYNC_REPLACE"),
+            true,
+        ),
+        _ => {
+            if let Some(mode) = key.strip_prefix("cloud-mode.").and_then(Mode::parse) {
+                cloud::set_mode(mode);
+            }
+        }
+    }
+    crate::app::refresh_settings();
+    None
+}

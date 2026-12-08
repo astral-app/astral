@@ -1,6 +1,6 @@
 use core::ffi::{c_char, c_int};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
@@ -10,6 +10,12 @@ use crate::support::files::{list_directory, read_text, remove, write_atomically}
 use crate::support::log::{ERROR, INFO, WARNING, log};
 
 const CATEGORY: &str = "settings";
+
+static CHANGE_LISTENER: OnceLock<fn(&[Value])> = OnceLock::new();
+
+pub fn on_change(listener: fn(&[Value])) {
+    let _ = CHANGE_LISTENER.set(listener);
+}
 const CORRUPT_BACKUPS_KEPT: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -347,6 +353,11 @@ impl Store {
         self.stamp = self.stamp_on_disk();
         self.dirty = false;
         self.replaced = false;
+        if let Some(listener) = CHANGE_LISTENER.get()
+            && !self.journal.is_empty()
+        {
+            listener(&self.journal);
+        }
         self.journal.clear();
         true
     }

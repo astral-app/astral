@@ -49,8 +49,6 @@ enum Method {
     SelectFontPack,
     ActiveEmojiPack,
     EmojiAnimated,
-    SyncFolder,
-    ToggleSync,
     Catalog,
     CatalogState,
     CatalogError,
@@ -108,8 +106,6 @@ impl Method {
             "selectFontPack" => Method::SelectFontPack,
             "activeEmojiPack" => Method::ActiveEmojiPack,
             "emojiAnimated" => Method::EmojiAnimated,
-            "syncFolder" => Method::SyncFolder,
-            "toggleSync" => Method::ToggleSync,
             "catalog" => Method::Catalog,
             "catalogState" => Method::CatalogState,
             "catalogError" => Method::CatalogError,
@@ -283,15 +279,6 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::ActiveFontPack => json!(current.active_pack(PackKind::Fonts)),
         Method::ActiveEmojiPack => json!(current.active_pack(PackKind::Emoji)),
         Method::EmojiAnimated => json!(current.emoji_animated()),
-        Method::SyncFolder => json!(super::sync::folder().unwrap_or_default()),
-        Method::ToggleSync => {
-            if super::sync::folder().is_some() {
-                super::sync::forget();
-            } else {
-                super::sync::choose();
-            }
-            Value::Null
-        }
         Method::Catalog => crate::plugins::marketplace::current_catalog(),
         Method::CatalogState => marketplace_text(crate::plugins::marketplace::astral_marketplace_state),
         Method::CatalogError => marketplace_text(crate::plugins::marketplace::astral_marketplace_error),

@@ -1,4 +1,5 @@
 pub mod changelog;
+pub mod cloud;
 pub mod debug;
 pub mod debug_alt;
 mod dev;
@@ -27,7 +28,6 @@ mod reports;
 pub mod sheet_text;
 pub mod star_prompt;
 pub mod state;
-pub mod sync;
 mod theme;
 mod theme_import;
 pub mod toasts;
@@ -277,6 +277,8 @@ pub fn start() -> usize {
             pages::configure(current);
         }
         dev::start(current);
+        crate::settings::store::on_change(cloud::settings_changed);
+        cloud::foreground();
         if current.recovering() && !safe_mode {
             recovery::prompt_recovery();
         } else if safe_start && !safe_mode {
@@ -329,16 +331,13 @@ pub fn mark_visible() {
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
     if STARTED.load(Ordering::Acquire) {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
-        crate::support::executor::spawn(sync::pull);
+        cloud::foreground();
     }
 }
 
 pub fn mark_hidden() {
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
     guard_file(crate::diagnostics::exit_record::astral_exit_record_mark_ended);
-    if STARTED.load(Ordering::Acquire) {
-        crate::support::executor::spawn(sync::push);
-    }
 }
 
 pub fn mark_ready() {
@@ -572,6 +571,9 @@ pub fn complete_request(completed: CompletedRequest) {
     if let Some(error) = completed.error {
         response["error"] = json!(error);
     }
+    if completed.request == cloud::account::AUTHORIZE {
+        return cloud::account::authorized(&response);
+    }
     lua_host::complete_network_request(completed.request, &response);
 }
 
@@ -587,6 +589,10 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         recovery::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
+    } else if request == cloud::account::PROMPT {
+        cloud::account::answered(accepted);
+    } else if request == cloud::CONFIRM {
+        cloud::answered(accepted);
     } else if request != 0 {
         lua_host::complete_confirm(request, accepted);
     }

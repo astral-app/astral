@@ -16,7 +16,27 @@ pub const KINDS: [&str; 5] = [
 ];
 pub const CORE_BUCKET: &str = "astral";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
-pub const LOCAL_KEYS: [&str; 4] = ["recovery", "developer", "debugger", "sync"];
+pub const LOCAL_KEYS: [&str; 19] = [
+    "safe-mode",
+    "developer-mode",
+    "staff-devtools",
+    "fps-overlay",
+    "dev-pairing-code",
+    "catalog",
+    "catalog-refreshed-at",
+    "update-notice",
+    "restored",
+    "reset",
+    "enabledPlugin",
+    "changelog-seen",
+    "star-prompt-shown",
+    "icon",
+    "theme",
+    "icon-pack",
+    "emoji-pack",
+    "font-pack",
+    "crash-reports",
+];
 pub const URL_MAX_LENGTH: usize = 2048;
 pub const MAX_INSTALLS: usize = 500;
 pub const SETTINGS_MAX_DEPTH: usize = 8;

@@ -20,13 +20,13 @@ const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
-const ROW_LINK: i64 = 0;
-const ROW_SWITCH: i64 = 1;
-const ROW_INFO: i64 = 2;
-const ROW_SELECTED: i64 = 4;
-const ROW_CHOICE: i64 = 5;
+pub(super) const ROW_LINK: i64 = 0;
+pub(super) const ROW_SWITCH: i64 = 1;
+pub(super) const ROW_INFO: i64 = 2;
+pub(super) const ROW_SELECTED: i64 = 4;
+pub(super) const ROW_CHOICE: i64 = 5;
 const ROW_NUMBER: i64 = 6;
-const ROW_ACTION: i64 = 7;
+pub(super) const ROW_ACTION: i64 = 7;
 
 pub type HostCall = unsafe extern "C" fn(
     method: *const c_char,
@@ -145,7 +145,7 @@ fn call_host(method: &str, arguments: &Value, callback: AstralCallback) -> Value
     serde_json::from_slice(&text).unwrap_or(Value::Null)
 }
 
-fn host(method: &str, arguments: &Value) -> Value {
+pub(crate) fn host(method: &str, arguments: &Value) -> Value {
     call_host(method, arguments, AstralCallback::none())
 }
 
@@ -161,11 +161,11 @@ fn capable(name: &str) -> bool {
     host("capabilities", &json!([]))[name].as_bool().unwrap_or(false)
 }
 
-fn host_text(method: &str) -> String {
+pub(crate) fn host_text(method: &str) -> String {
     host(method, &json!([])).as_str().unwrap_or_default().to_owned()
 }
 
-fn host_list(method: &str) -> Vec<Value> {
+pub(crate) fn host_list(method: &str) -> Vec<Value> {
     match host(method, &json!([])) {
         Value::Array(list) => list,
         _ => Vec::new(),
@@ -256,22 +256,22 @@ fn array(object: &Value, key: &str) -> Vec<Value> {
     object.get(key).and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
-fn row(key: &str, title: &str, icon: &str, kind: i64) -> Value {
+pub(super) fn row(key: &str, title: &str, icon: &str, kind: i64) -> Value {
     json!({"key": key, "title": title, "icon": icon, "kind": kind})
 }
 
-fn with(mut base: Value, extra: Value) -> Value {
+pub(super) fn with(mut base: Value, extra: Value) -> Value {
     if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), extra) {
         base.extend(extra);
     }
     base
 }
 
-fn section(title: &str, rows: Vec<Value>) -> Value {
+pub(super) fn section(title: &str, rows: Vec<Value>) -> Value {
     json!({"title": title, "rows": objects(Value::Array(rows))})
 }
 
-fn page(title: &str, sections: Vec<Value>) -> Value {
+pub(super) fn page(title: &str, sections: Vec<Value>) -> Value {
     let filled: Vec<Value> = sections.into_iter().filter(|section| !array(section, "rows").is_empty()).collect();
     json!({"title": title, "sections": objects(Value::Array(filled))})
 }
@@ -280,7 +280,7 @@ fn plugin_with_id(identifier: &str) -> Option<Value> {
     plugins().into_iter().find(|plugin| string(plugin, "id") == identifier)
 }
 
-fn local_time(seconds: i64) -> String {
+pub(super) fn local_time(seconds: i64) -> String {
     let time = seconds as libc::time_t;
     let mut parts: libc::tm = unsafe { core::mem::zeroed() };
     let mut buffer = [0u8; 64];
@@ -405,16 +405,6 @@ fn context() -> Context {
     }
 }
 
-fn sync_row() -> Value {
-    let folder = host_text("syncFolder");
-    with(
-        row("sync", tr("ASTRAL_SYNC"), "res://ic_mana_refresh", ROW_LINK),
-        json!({
-            "detail": if folder.is_empty() { tr("ASTRAL_SYNC_OFF").to_owned() } else { folder },
-            "subtitle": tr("ASTRAL_SYNC_SUBTITLE"),
-        }),
-    )
-}
 
 fn developer_subtitle() -> String {
     if setting("developer-mode") {
@@ -472,7 +462,7 @@ impl layout::Source for PageSource {
 
     fn rows(&self, name: &str) -> Vec<Value> {
         match name {
-            "sync" => vec![sync_row()],
+            "sync" => vec![super::sync_page::general_row()],
             "addon-updates" => addon_update_rows(),
             "check-refresh" => vec![check_row("refresh", tr("ASTRAL_CHECK_FOR_UPDATES"))],
             _ => Vec::new(),
@@ -1556,7 +1546,7 @@ fn set_emoji_animated(animated: bool) {
     host("setEmojiAnimated", &json!([animated]));
 }
 
-fn select_pack(kind: &str, id: &str) -> bool {
+pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
     let method = match kind {
         "theme" => "applyTheme",
         "icon_pack" => "selectIconPack",
@@ -1917,7 +1907,7 @@ fn addon_update_rows() -> Vec<Value> {
     addons
 }
 
-fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
+pub(crate) fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
     array(&catalog(), &format!("{kind}s"))
         .into_iter()
         .find(|package| string(package, "id") == identifier)
@@ -2007,7 +1997,20 @@ pub fn linked_installed(kind: &str, identifier: &str) -> bool {
     installed_version(identifier, kind).is_some()
 }
 
-fn set_enabled(identifier: &str, enabled: bool) {
+pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
+    let directory = std::path::PathBuf::from(string(plugin, "directory"));
+    let _ = std::fs::remove_dir_all(&directory);
+    if let Some(root) = directory.parent() {
+        crate::plugins::rollback::forget(root, identifier);
+    }
+    crate::support::image_cache::forget_owner(identifier);
+    host("removeStorage", &json!([identifier]));
+    host("remove", &json!([identifier]));
+    host("rescan", &json!([]));
+    crate::lua::host::emit_event("addons.change");
+}
+
+pub(crate) fn set_enabled(identifier: &str, enabled: bool) {
     host("setEnabled", &json!([identifier, enabled]));
 }
 
@@ -2082,16 +2085,7 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
     } else if key == "uninstall" && !flag(&plugin, "internal") {
-        let directory = std::path::PathBuf::from(string(&plugin, "directory"));
-        let _ = std::fs::remove_dir_all(&directory);
-        if let Some(root) = directory.parent() {
-            crate::plugins::rollback::forget(root, identifier);
-        }
-        crate::support::image_cache::forget_owner(identifier);
-        host("removeStorage", &json!([identifier]));
-        host("remove", &json!([identifier]));
-        host("rescan", &json!([]));
-        crate::lua::host::emit_event("addons.change");
+        uninstall_plugin(identifier, &plugin);
         changed();
         return Some("..".into());
     }
@@ -2235,6 +2229,7 @@ pub fn model(route: &str) -> Value {
         "design" => design_page(),
         "marketplace" => marketplace_page(),
         "updates" => declared_page("updates", context),
+        super::sync_page::ROUTE => super::sync_page::model(),
         "crashes" => crashes_page(),
         _ => page("astral", Vec::new()),
     }
@@ -2260,6 +2255,9 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
     if route == "design" {
         return design_action(key, changed);
+    }
+    if route == super::sync_page::ROUTE {
+        return super::sync_page::action(key);
     }
     if let Some(destination) = built_in_action(key, &changed) {
         return destination;
@@ -2308,7 +2306,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         }
         "export-backup" => return simple("exportBackup", &json!([])),
         "whats-new" => return simple("openChangelog", &json!([])),
-        "sync" => return simple("toggleSync", &json!([])),
+        "sync" => return Some(super::sync_page::ROUTE.into()),
         "import-backup" => {
             host_with("importBackup", &json!([]), changed);
             return None;

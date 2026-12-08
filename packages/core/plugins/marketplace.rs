@@ -101,6 +101,14 @@ fn with_catalog<T>(work: impl FnOnce(&mut Catalog) -> T) -> T {
     work(guard.as_mut().expect("catalog state initialised"))
 }
 
+pub fn package_url(package: &Value) -> Option<String> {
+    let base = package.get("base").and_then(Value::as_str)?;
+    if base.starts_with("https://") {
+        return Some(base.to_owned());
+    }
+    resolve_against(PUBLISHED_CATALOG, base)
+}
+
 pub fn current_catalog() -> Value {
     with_catalog(|catalog| catalog.entries.clone())
 }
