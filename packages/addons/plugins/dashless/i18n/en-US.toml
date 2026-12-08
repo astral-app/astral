@@ -1,0 +1,2 @@
+ENABLED = "Replace dashes with spaces"
+ENABLED_SUBTITLE = "Shows channel names like general-chat as general chat."

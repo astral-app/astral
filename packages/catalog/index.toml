@@ -1026,3 +1026,30 @@ authors = [
 	{ name = "archer_uwu", id = "160068695383736320" },
 	{ name = "adrian", id = "224617799434108928" },
 ]
+
+[[plugins]]
+id = "astral.valid-user"
+name = "ValidUser"
+version = "0.0.3"
+min_api_version = "0.1.49"
+description = "Resolves unknown user mentions in messages and adds /resolveuser."
+icon = "UserCircleIcon"
+base = "plugins/astral.valid-user/"
+authors = [
+	{ name = "Vendicated", id = "343383572805058560" },
+	{ name = "Dolfies", id = "852892297661906993" },
+	{ name = "Mime | N0_.q3", id = "957164619061932045" },
+]
+
+[[plugins]]
+id = "astral.dashless"
+name = "Dashless"
+version = "0.0.4"
+min_api_version = "0.1.49"
+description = "Displays dashes in server channel names as spaces in the channel list."
+icon = "TextIcon"
+base = "plugins/astral.dashless/"
+authors = [
+	{ name = "Awesomegamergame", id = "504401951623086081" },
+	{ name = "Mime | N0_.q3", id = "957164619061932045" },
+]

@@ -1,0 +1,15 @@
+id = "astral.dashless"
+name = "Dashless"
+description = "Displays dashes in server channel names as spaces in the channel list."
+version = "0.0.4"
+min_api_version = "0.1.49"
+icon = "TextIcon"
+main = "main.lua"
+
+[[authors]]
+name = "Awesomegamergame"
+id = "504401951623086081"
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
