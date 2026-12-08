@@ -23,6 +23,6 @@ Load the `astral-plugins` skill for the mechanics. A port is done when it does w
 
 - Add the plugin to `packages/catalog/index.toml` and `docs/plugin-parity.md`.
 - Screenshot every screen the port changes on a device for sign-off.
-- Before the device, preview a sheet, toast, insert or decoration headlessly: save its spec table as JSON and run `cargo astral render sheet spec.json --output preview.png` (or `toast`, `insert` with the `astral.ui.insert` node list, `decoration` with `{ author, tags }`); attach the PNG to the PR. It draws core's own Phoenix node tree, so layout and colours match; images load from https PNGs unless `--offline`. Golden PNGs in `packages/tools/tests/fixtures/render` guard the renderer; refresh them with `ASTRAL_UPDATE_GOLDENS=1`.
+- Before the device, preview a sheet, toast, insert or decoration headlessly: save its spec table as TOML and run `cargo astral render sheet spec.toml --output preview.png` (or `toast`, `insert` with the `astral.ui.insert` node list as `[[nodes]]`, `decoration` with `author` and `tags`; JSON specs work too); attach the PNG to the PR. It draws core's own Phoenix node tree, so layout and colours match; images load from https PNGs unless `--offline`. Golden PNGs in `packages/tools/tests/fixtures/render` guard the renderer; refresh them with `ASTRAL_UPDATE_GOLDENS=1`.
 
 Test: every item on the original's feature list is either working on the device or named as dropped, with the reason.

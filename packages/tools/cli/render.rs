@@ -15,7 +15,7 @@ use ttf_parser::{Face, OutlineBuilder, Tag};
 
 use crate::flags::Flags;
 
-const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
+const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
 const SHEET_BACKGROUND: u32 = 0xFF2B_2D31;
 const TOAST_BACKGROUND: u32 = 0xFF31_3338;
 const CHAT_BACKGROUND: u32 = 0xFF31_3338;
@@ -929,14 +929,29 @@ impl Painter<'_> {
     }
 }
 
-fn read_spec(source: &str) -> Result<serde_json::Value, String> {
+fn toml_spec(text: &str) -> Result<serde_json::Value, String> {
+    let table: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+    serde_json::to_value(table).map_err(|error| error.to_string())
+}
+
+pub fn parse_spec(kind: &str, text: &str) -> Result<serde_json::Value, String> {
+    let spec = serde_json::from_str(text).or_else(|_| toml_spec(text))?;
+    match spec {
+        serde_json::Value::Object(mut table) if kind == "insert" && table.contains_key("nodes") => {
+            Ok(table.remove("nodes").unwrap_or_default())
+        }
+        spec => Ok(spec),
+    }
+}
+
+fn read_spec(kind: &str, source: &str) -> Result<serde_json::Value, String> {
     let text = if source == "-" {
         std::io::read_to_string(std::io::stdin()).map_err(|error| error.to_string())?
     } else {
         std::fs::read_to_string(source)
             .map_err(|error| format!("Failed to read {source}: {error}"))?
     };
-    serde_json::from_str(&text).map_err(|error| format!("Failed to parse {source}: {error}"))
+    parse_spec(kind, &text).map_err(|error| format!("Failed to parse {source}: {error}"))
 }
 
 fn decoded(bytes: &[u8]) -> Result<Node, String> {
@@ -1003,7 +1018,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let [kind, source] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
-    let spec = read_spec(source)?;
+    let spec = read_spec(kind, source)?;
     let width: f32 = flags
         .get("width")
         .parse()

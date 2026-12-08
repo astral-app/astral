@@ -1,4 +1,4 @@
-use astral_tools::render::{Fonts, png};
+use astral_tools::render::{Fonts, parse_spec, png};
 use resvg::tiny_skia::Pixmap;
 use serde_json::json;
 
@@ -96,10 +96,11 @@ fn renders_match_their_goldens() {
     let fonts = pinned_fonts();
     let update = std::env::var_os("ASTRAL_UPDATE_GOLDENS").is_some();
     for kind in GOLDENS {
-        let spec: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(fixture(&format!("render/{kind}.json"))).expect("spec"),
+        let spec = parse_spec(
+            kind,
+            &std::fs::read_to_string(fixture(&format!("render/{kind}.toml"))).expect("spec"),
         )
-        .expect("spec json");
+        .expect("spec toml");
         let bytes = png(kind, &spec, 390.0, 2.0, &fonts, true).expect("render");
         let golden = fixture(&format!("render/{kind}.png"));
         if update {

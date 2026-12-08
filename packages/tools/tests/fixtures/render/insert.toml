@@ -1,0 +1,10 @@
+[[nodes]]
+type = "view"
+row = true
+background = 4282664004
+radius = 8
+padding = 8
+children = [
+	{ type = "text", text = "Translated from Japanese", color = 4290822336, size = 13 },
+	{ type = "text", text = "Show original", color = 4283200242, bold = true, size = 13, action = "original" },
+]

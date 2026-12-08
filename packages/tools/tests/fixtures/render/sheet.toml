@@ -1,0 +1,13 @@
+title = "Pronouns"
+compact = true
+
+[[items]]
+type = "text"
+text = "Shown next to names in chat."
+
+[[items]]
+type = "divider"
+
+[[footer]]
+type = "buttons"
+buttons = [{ label = "Save" }, { label = "Remove", style = "danger" }]

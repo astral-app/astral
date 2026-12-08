@@ -14,7 +14,9 @@ const PROFILE_FIELDS: [&str; 8] = [
     "global_name",
 ];
 const MAX_DEPTH: usize = 8;
-const STORE_FILE: &str = "identity.json";
+const STORE_FILE: &str = "identity.toml";
+const CLEARED: &str = "cleared";
+const ID: &str = "id";
 
 struct Identity {
     id: String,
@@ -44,12 +46,75 @@ fn identity_of(user: &Value) -> Option<Identity> {
     })
 }
 
+fn to_toml(value: &Value) -> Option<toml::Value> {
+    match value {
+        Value::Null => None,
+        Value::Bool(flag) => Some(toml::Value::Boolean(*flag)),
+        Value::Number(number) => number
+            .as_i64()
+            .map(toml::Value::Integer)
+            .or_else(|| number.as_f64().map(toml::Value::Float)),
+        Value::String(text) => Some(toml::Value::String(text.clone())),
+        Value::Array(items) => Some(toml::Value::Array(items.iter().filter_map(to_toml).collect())),
+        Value::Object(fields) => Some(toml::Value::Table(
+            fields
+                .iter()
+                .filter_map(|(key, value)| Some((key.clone(), to_toml(value)?)))
+                .collect(),
+        )),
+    }
+}
+
+fn to_json(value: toml::Value) -> Value {
+    match value {
+        toml::Value::String(text) => Value::String(text),
+        toml::Value::Integer(number) => Value::from(number),
+        toml::Value::Float(number) => Value::from(number),
+        toml::Value::Boolean(flag) => Value::Bool(flag),
+        toml::Value::Datetime(moment) => Value::String(moment.to_string()),
+        toml::Value::Array(items) => Value::Array(items.into_iter().map(to_json).collect()),
+        toml::Value::Table(table) => Value::Object(table.into_iter().map(|(key, value)| (key, to_json(value))).collect()),
+    }
+}
+
+pub fn encode(id: &str, tags: &Map<String, Value>) -> String {
+    let mut table = toml::Table::new();
+    table.insert(ID.to_owned(), toml::Value::String(id.to_owned()));
+    let cleared: Vec<toml::Value> = tags
+        .iter()
+        .filter(|(_, value)| value.is_null())
+        .map(|(key, _)| toml::Value::String(key.clone()))
+        .collect();
+    if !cleared.is_empty() {
+        table.insert(CLEARED.to_owned(), toml::Value::Array(cleared));
+    }
+    for (key, value) in tags {
+        if let Some(converted) = to_toml(value) {
+            table.insert(key.clone(), converted);
+        }
+    }
+    toml::to_string(&table).unwrap_or_default()
+}
+
+pub fn decode(text: &str) -> Option<Value> {
+    let mut table: toml::Table = toml::from_str(text).ok()?;
+    let cleared = table.remove(CLEARED);
+    let mut user: Map<String, Value> = table.into_iter().map(|(key, value)| (key, to_json(value))).collect();
+    for field in cleared
+        .iter()
+        .filter_map(toml::Value::as_array)
+        .flatten()
+        .filter_map(toml::Value::as_str)
+    {
+        user.insert(field.to_owned(), Value::Null);
+    }
+    Some(Value::Object(user))
+}
+
 fn persist(identity: &Identity) {
     let Some(path) = STORE.get() else { return };
-    let mut user = identity.tags.clone();
-    user.insert("id".to_owned(), Value::from(identity.id.clone()));
-    let staged = path.with_extension("json.tmp");
-    let written = std::fs::write(&staged, Value::Object(user).to_string()).and_then(|()| std::fs::rename(&staged, path));
+    let staged = path.with_extension("toml.tmp");
+    let written = std::fs::write(&staged, encode(&identity.id, &identity.tags)).and_then(|()| std::fs::rename(&staged, path));
     if let Err(error) = written {
         crate::app::host::log(&format!("Failed to store the current user identity {}: {error}", identity.id));
     }
@@ -57,9 +122,9 @@ fn persist(identity: &Identity) {
 
 pub fn configure(state_directory: &Path) {
     let path = state_directory.join(STORE_FILE);
-    let stored = std::fs::read(&path)
+    let stored = std::fs::read_to_string(&path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|text| decode(&text))
         .and_then(|user| identity_of(&user));
     let _ = STORE.set(path);
     let mut guard = current();

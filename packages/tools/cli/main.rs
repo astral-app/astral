@@ -133,7 +133,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("readme", "readme [--check]", readme::run),
     (
         "render",
-        "render <sheet|toast|insert|decoration> <spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]",
+        "render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]",
         render::run,
     ),
     ("replay", "replay <plugin>... <capture>", fuzz::replay),

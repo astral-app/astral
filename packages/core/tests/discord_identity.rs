@@ -40,10 +40,21 @@ fn own_author_snapshots_take_the_current_tag() {
     std::fs::create_dir_all(&directory).expect("state directory");
     identity::configure(&directory);
     identity::update_current_user(&json!({"id": ME, "primary_guild": tag("KR"), "flags": 1}));
-    let store = directory.join("identity.json");
-    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(&store).expect("store")).expect("json");
+    let store = directory.join("identity.toml");
+    let stored = identity::decode(&std::fs::read_to_string(&store).expect("store")).expect("toml");
     assert_eq!(stored["id"], ME);
     assert_eq!(stored["primary_guild"]["tag"], "KR");
     assert!(stored.get("flags").is_none());
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn the_store_keeps_cleared_fields_as_null() {
+    let tags = json!({"primary_guild": null, "avatar_decoration_data": {"asset": "a", "expires_at": null}, "username": "me"});
+    let text = identity::encode(ME, tags.as_object().expect("tags"));
+    let user = identity::decode(&text).expect("decoded");
+    assert_eq!(user["id"], ME);
+    assert!(user["primary_guild"].is_null());
+    assert_eq!(user["avatar_decoration_data"]["asset"], "a");
+    assert_eq!(user["username"], "me");
 }
