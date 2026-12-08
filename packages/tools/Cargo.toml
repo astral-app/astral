@@ -43,7 +43,7 @@ tungstenite = { version = "0.24", default-features = false, features = ["handsha
 ureq = { version = "2", default-features = false, features = ["tls"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
-ratatui = "0.29"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 
 [lints.rust]
 nonstandard_style = "deny"
