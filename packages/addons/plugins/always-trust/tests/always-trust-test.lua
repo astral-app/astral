@@ -4,11 +4,11 @@ local values = {}
 local now = 0
 local scheduled = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = { t = |key| -> key },
 	settings = {
-		switch = function() end,
-		get = function(key, fallback)
+		switch = fn() end,
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -17,15 +17,15 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		after = function(_, fn)
-			scheduled[#scheduled + 1] = fn
+		after = fn(_, func)
+			scheduled[#scheduled + 1] = func
 		end,
 	},
 	ui = {
-		patch = function(selector, fn)
-			patches[selector.id] = fn
+		patch = fn(selector, func)
+			patches[selector.id] = func
 		end,
-		press = function(identifier, options)
+		press = fn(identifier, options)
 			presses[#presses + 1] = { identifier = identifier, after = options and options.after }
 			return true
 		end,
@@ -33,9 +33,9 @@ astral = {
 }
 dofile(arg[1])
 
-local function run_scheduled()
-	for _, fn in ipairs(scheduled) do
-		fn()
+local fn run_scheduled()
+	for _, func in ipairs(scheduled) do
+		func()
 	end
 	scheduled = {}
 end

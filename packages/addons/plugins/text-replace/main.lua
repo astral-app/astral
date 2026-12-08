@@ -9,16 +9,16 @@ local KINDS = { "stringRules", "regexRules" }
 
 local created = 0
 
-local function new_id()
+local fn new_id()
 	created += 1
 	return $"{tostring(astral.time.now_ms())}-{created}"
 end
 
-local function text_field(value)
+local fn text_field(value)
 	return type(value) == "string" and value:sub(1, MAXIMUM_FIELD_LENGTH) or ""
 end
 
-local function normalize_rules(value)
+local fn normalize_rules(value)
 	local rules = {}
 	if type(value) != "table" then
 		return rules
@@ -39,7 +39,7 @@ local function normalize_rules(value)
 	return rules
 end
 
-local function load_ruleset()
+local fn load_ruleset()
 	local stored = astral.storage.get("ruleset", {})
 	stored = type(stored) == "table" and stored or {}
 	return { stringRules = normalize_rules(stored.stringRules), regexRules = normalize_rules(stored.regexRules) }
@@ -47,15 +47,15 @@ end
 
 local ruleset = load_ruleset()
 
-local function save_ruleset()
+local fn save_ruleset()
 	astral.storage.set("ruleset", ruleset)
 end
 
-local function with_newlines(value)
+local fn with_newlines(value)
 	return (value:gsub("\\n", "\n"))
 end
 
-local function replace_literal(value, find, replacement)
+local fn replace_literal(value, find, replacement)
 	local output = {}
 	local offset = 1
 	while offset <= #value do
@@ -74,7 +74,7 @@ end
 local SUPPORTED_FLAGS = "gimsu"
 local compiled = {}
 
-local function regex_flags(flags)
+local fn regex_flags(flags)
 	local kept, seen = {}, {}
 	for flag in flags:gmatch(".") do
 		if SUPPORTED_FLAGS:find(flag, 1, true) and not seen[flag] then
@@ -85,7 +85,7 @@ local function regex_flags(flags)
 	return #kept > 0 and table.concat(kept) or "g"
 end
 
-local function regex_of(find)
+local fn regex_of(find)
 	if compiled[find] == nil then
 		local body, flags = find:match("^/(.+)/(%a*)$")
 		local ok, pattern = pcall(regex.new, $"/{body or find}/{regex_flags(flags or "")}")
@@ -94,19 +94,19 @@ local function regex_of(find)
 	return compiled[find] or nil
 end
 
-local function regex_replacement(replacement)
+local fn regex_replacement(replacement)
 	return (replacement:gsub("%$&", "$0"))
 end
 
-local function applies(rule, content)
+local fn applies(rule, content)
 	return rule.find != "" and (rule.onlyIfIncludes == "" or content:find(rule.onlyIfIncludes, 1, true) != nil)
 end
 
-local function trim(value)
+local fn trim(value)
 	return (value:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function apply_rules(content)
+local fn apply_rules(content)
 	if content == "" then
 		return content
 	end
@@ -135,7 +135,7 @@ local function apply_rules(content)
 	return trim(content)
 end
 
-astral.messages.transform(function(content, context)
+astral.messages.transform(fn(content, context)
 	if type(context) == "table" and context.channel_id == RULES_CHANNEL_ID then
 		return nil
 	end
@@ -146,7 +146,7 @@ astral.messages.transform(function(content, context)
 	return nil
 end)
 
-local function kind_messages(kind)
+local fn kind_messages(kind)
 	if kind == "stringRules" then
 		return {
 			title = t("TEXT_RULES_TITLE"),
@@ -171,7 +171,7 @@ local function kind_messages(kind)
 	}
 end
 
-local function field(label, key, value, placeholder, description)
+local fn field(label, key, value, placeholder, description)
 	local items = {
 		{ type = astral.SheetItemType.Text, text = label, bold = true, size = 13, color = astral.SheetColor.Muted },
 		{
@@ -189,7 +189,7 @@ local function field(label, key, value, placeholder, description)
 	return { type = astral.SheetItemType.Column, spacing = 6, items = items }
 end
 
-local function find_index(kind, id)
+local fn find_index(kind, id)
 	for index, rule in ipairs(ruleset[kind]) do
 		if rule.id == id then
 			return index
@@ -198,11 +198,11 @@ local function find_index(kind, id)
 	return nil
 end
 
-local function open_rule_editor(kind, rule, is_new, on_close)
+local fn open_rule_editor(kind, rule, is_new, on_close)
 	local draft = { find = rule.find, replace = rule.replace, onlyIfIncludes = rule.onlyIfIncludes }
 	local messages = kind_messages(kind)
 	local editor
-	local function render()
+	local fn render()
 		local buttons = { { label = t("SAVE_RULE"), action = "save", style = astral.ButtonStyle.Primary } }
 		if not is_new then
 			buttons[#buttons + 1] = { label = t("DELETE_RULE"), action = "delete", style = astral.ButtonStyle.Danger }
@@ -225,7 +225,7 @@ local function open_rule_editor(kind, rule, is_new, on_close)
 			},
 		}
 	end
-	editor = astral.ui.sheet(render(), function(action, value)
+	editor = astral.ui.sheet(render(), fn(action, value)
 		if action == "closed" then
 			on_close()
 			return
@@ -255,7 +255,7 @@ local function open_rule_editor(kind, rule, is_new, on_close)
 	end)
 end
 
-local function rule_row(rule, tag)
+local fn rule_row(rule, tag)
 	local condition = rule.onlyIfIncludes != "" and t("ONLY_WHEN_INCLUDES", { text = rule.onlyIfIncludes })
 		or t("APPLIES_TO_EVERY_MESSAGE")
 	return {
@@ -289,10 +289,10 @@ local function rule_row(rule, tag)
 	}
 end
 
-local function open_rule_list(kind)
+local fn open_rule_list(kind)
 	local messages = kind_messages(kind)
 	local list
-	local function render()
+	local fn render()
 		local items = {}
 		local rules = ruleset[kind]
 		if #rules == 0 then
@@ -320,12 +320,12 @@ local function open_rule_list(kind)
 			items = items,
 		}
 	end
-	local function reopen()
+	local fn reopen()
 		if list then
 			list:update(render())
 		end
 	end
-	list = astral.ui.sheet(render(), function(action)
+	list = astral.ui.sheet(render(), fn(action)
 		if action == "closed" then
 			list = nil
 			return
@@ -340,10 +340,10 @@ local function open_rule_list(kind)
 	end)
 end
 
-local function open_tester()
+local fn open_tester()
 	local example = ""
 	local tester
-	local function render()
+	local fn render()
 		local result = apply_rules(example)
 		return {
 			title = t("TEST_RULES"),
@@ -360,7 +360,7 @@ local function open_tester()
 			},
 		}
 	end
-	tester = astral.ui.sheet(render(), function(action, value)
+	tester = astral.ui.sheet(render(), fn(action, value)
 		if action == "change:example" then
 			example = text_field(value)
 			tester:update(render())
@@ -368,7 +368,7 @@ local function open_tester()
 	end)
 end
 
-local function exported_rules(rules)
+local fn exported_rules(rules)
 	local list = astral.json.array()
 	for _, rule in ipairs(rules) do
 		if rule.find != "" then
@@ -378,7 +378,7 @@ local function exported_rules(rules)
 	return list
 end
 
-local function serialize_ruleset()
+local fn serialize_ruleset()
 	return astral.json.encode({
 		version = RULESET_VERSION,
 		stringRules = exported_rules(ruleset.stringRules),
@@ -386,7 +386,7 @@ local function serialize_ruleset()
 	})
 end
 
-local function parse_ruleset(value)
+local fn parse_ruleset(value)
 	local ok, parsed = pcall(astral.json.decode, value)
 	if not ok or parsed == nil then
 		return nil, t("INVALID_JSON")
@@ -401,7 +401,7 @@ local function parse_ruleset(value)
 	then
 		return nil, t("UNSUPPORTED_RULESET")
 	end
-	local function filled(rules)
+	local fn filled(rules)
 		local kept = {}
 		for _, rule in ipairs(normalize_rules(rules)) do
 			if rule.find != "" then
@@ -413,7 +413,7 @@ local function parse_ruleset(value)
 	return { stringRules = filled(parsed.stringRules), regexRules = filled(parsed.regexRules) }
 end
 
-local function import_clipboard()
+local fn import_clipboard()
 	local value = astral.ui.paste()
 	if type(value) != "string" or not value:match("%S") then
 		astral.ui.toast(t("CLIPBOARD_HAS_NO_RULESET"))
@@ -429,7 +429,7 @@ local function import_clipboard()
 	astral.ui.toast(t("RULESET_IMPORTED"))
 end
 
-local function export_ruleset()
+local fn export_ruleset()
 	if astral.ui.copy(serialize_ruleset()) then
 		astral.ui.toast(t("RULESET_COPIED"))
 	else
@@ -440,7 +440,7 @@ end
 local rules_section = astral.settings.section(t("RULES"))
 for _, kind in ipairs(KINDS) do
 	local messages = kind_messages(kind)
-	rules_section:button(kind, messages.title, function()
+	rules_section:button(kind, messages.title, fn()
 		open_rule_list(kind)
 	end, { subtitle = messages.description })
 end

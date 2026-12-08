@@ -35,7 +35,7 @@ astral.ui.composer_in_pill = nil
 
 if astral.media then
 	astral.media.picked_url = nil
-	function astral.media.picked(uri)
+	fn astral.media.picked(uri)
 		local media = native.picked(uri)
 		if media and media.type == astral.PickedMediaType.Video then
 			media.url = native.picked_url(uri)
@@ -44,43 +44,43 @@ if astral.media then
 	end
 end
 
-function astral.enum(name, members)
+fn astral.enum(name, members)
 	local frozen = {}
 	for key, value in members do
 		frozen[key] = value
 	end
 	return setmetatable({}, {
 		__name = name,
-		__index = function(_, key)
+		__index = fn(_, key)
 			local value = frozen[key]
 			if value == nil then
 				error($"{name} has no member '{tostring(key)}'", 2)
 			end
 			return value
 		end,
-		__newindex = function()
+		__newindex = fn()
 			error($"{name} is read-only", 2)
 		end,
-		__pairs = function()
+		__pairs = fn()
 			return next, frozen, nil
 		end,
 		__tostring = || -> $"enum {name}",
 	})
 end
 
-function astral.class(name, parent)
+fn astral.class(name, parent)
 	local class = {}
 	class.__index = class
 	class.__name = name
 	class.super = parent
-	class.__tostring = function(instance)
+	class.__tostring = fn(instance)
 		if instance.describe then
 			return $"{name}({instance:describe()})"
 		end
 		return name
 	end
 
-	function class.new(...)
+	fn class.new(...)
 		local instance = setmetatable({}, class)
 		if instance.init then
 			instance:init(...)
@@ -88,7 +88,7 @@ function astral.class(name, parent)
 		return instance
 	end
 
-	function class.is(value)
+	fn class.is(value)
 		local meta = getmetatable(value)
 		while meta do
 			if meta == class then
@@ -101,7 +101,7 @@ function astral.class(name, parent)
 
 	return setmetatable(class, {
 		__index = parent,
-		__call = function(_, ...)
+		__call = fn(_, ...)
 			return class.new(...)
 		end,
 	})
@@ -114,7 +114,7 @@ end
 astral.Permission = astral.enum("Permission", native.permission)
 astral.discord.permission = nil
 
-local function combine(...)
+local fn combine(...)
 	local bits = 0
 	for index = 1, select("#", ...) do
 		bits = bits | (select(index, ...) or 0)
@@ -124,10 +124,10 @@ end
 
 astral.permissions = {
 	combine = combine,
-	any = function(granted, ...)
+	any = fn(granted, ...)
 		return granted != nil and granted & combine(...) != 0
 	end,
-	all = function(granted, ...)
+	all = fn(granted, ...)
 		local wanted = combine(...)
 		return granted != nil and granted & wanted == wanted
 	end,
@@ -135,23 +135,23 @@ astral.permissions = {
 
 local Color = astral.class("Color")
 
-local function channel(value)
+local fn channel(value)
 	return math.max(0, math.min(255, math.floor(value + 0.5)))
 end
 
-function Color:init(argb)
+fn Color:init(argb)
 	self.value = math.tointeger(argb) or 0
 end
 
-function Color.argb(value)
+fn Color.argb(value)
 	return Color.new(value)
 end
 
-function Color.rgb(red, green, blue, alpha)
+fn Color.rgb(red, green, blue, alpha)
 	return Color.new((channel(alpha or 255) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue))
 end
 
-function Color.hex(text)
+fn Color.hex(text)
 	local digits = tostring(text):gsub("^#", "")
 	if #digits == 3 then
 		digits = digits:gsub(".", "%0%0")
@@ -166,7 +166,7 @@ function Color.hex(text)
 	return Color.new(value)
 end
 
-function Color.from(value)
+fn Color.from(value)
 	if Color.is(value) then
 		return value
 	end
@@ -176,24 +176,24 @@ function Color.from(value)
 	return Color.new(value)
 end
 
-function Color:channels()
+fn Color:channels()
 	local value = self.value
 	return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF, (value >> 24) & 0xFF
 end
 
-function Color:opaque()
+fn Color:opaque()
 	return Color.new(0xFF000000 | (self.value & 0xFFFFFF))
 end
 
-function Color:with_alpha(alpha)
+fn Color:with_alpha(alpha)
 	return Color.new((channel(alpha) << 24) | (self.value & 0xFFFFFF))
 end
 
-function Color:is_transparent()
+fn Color:is_transparent()
 	return self.value & 0xFFFFFF == 0
 end
 
-function Color:luminance()
+fn Color:luminance()
 	local total = 0
 	local red, green, blue = self:channels()
 	for index, value in ipairs({ red, green, blue }) do
@@ -204,7 +204,7 @@ function Color:luminance()
 	return total
 end
 
-function Color:describe()
+fn Color:describe()
 	return string.format("#%08X", self.value & 0xFFFFFFFF)
 end
 
@@ -215,7 +215,7 @@ Color.White = Color.new(0xFFFFFFFF)
 Color.Blurple = Color.new(0xFF5865F2)
 Color.Muted = Color.new(0xFF949BA4)
 
-function Color.contrasting(backgrounds)
+fn Color.contrasting(backgrounds)
 	local white, black = math.huge, math.huge
 	for _, background in ipairs(backgrounds) do
 		local luminance = Color.from(background):luminance()
@@ -229,7 +229,7 @@ astral.Color = Color
 
 local Pill = astral.class("Pill")
 
-function Pill:init(text, options)
+fn Pill:init(text, options)
 	options = options or {}
 	self.text = text != nil and tostring(text) or ""
 	self.icon = options.icon
@@ -245,12 +245,12 @@ function Pill:init(text, options)
 	self.after_time = options.trailing == true
 end
 
-function Pill:color(color)
+fn Pill:color(color)
 	self.stops = { Color.from(color) }
 	return self
 end
 
-function Pill:gradient(colors)
+fn Pill:gradient(colors)
 	self.stops = {}
 	for _, stop in ipairs(colors) do
 		self.stops[#self.stops + 1] = Color.from(stop)
@@ -258,41 +258,41 @@ function Pill:gradient(colors)
 	return self
 end
 
-function Pill:text_colored(color)
+fn Pill:text_colored(color)
 	self.text_color = Color.from(color)
 	return self
 end
 
-function Pill:shaped(shape)
+fn Pill:shaped(shape)
 	self.shape = shape
 	return self
 end
 
-function Pill:sheen(enabled)
+fn Pill:sheen(enabled)
 	self.shines = enabled != false
 	return self
 end
 
-function Pill:joins_badge(enabled)
+fn Pill:joins_badge(enabled)
 	self.joins = enabled != false
 	return self
 end
 
-function Pill:trailing(enabled)
+fn Pill:trailing(enabled)
 	self.after_time = enabled != false
 	return self
 end
 
-function Pill:on_press(action)
+fn Pill:on_press(action)
 	self.action = action
 	return self
 end
 
-function Pill:describe()
+fn Pill:describe()
 	return self.text
 end
 
-function Pill:build()
+fn Pill:build()
 	if self.icon then
 		return {
 			icon = self.icon,
@@ -343,7 +343,7 @@ BASE64_VALUES[("_"):byte()] = 63
 
 astral.base64 = astral.base64
 	or {
-		encode = function(text)
+		encode = fn(text)
 			local out = {}
 			for index = 1, #text, 3 do
 				local a, b, c = text:byte(index, index + 2)
@@ -355,7 +355,7 @@ astral.base64 = astral.base64
 			end
 			return table.concat(out)
 		end,
-		decode = function(text)
+		decode = fn(text)
 			if type(text) != "string" then
 				return nil
 			end
@@ -381,7 +381,7 @@ astral.base64 = astral.base64
 local DISCORD_EPOCH = 1420070400000
 local SNOWFLAKE_TIME_SHIFT = 22
 
-local function snowflake_integer(id)
+local fn snowflake_integer(id)
 	local value = math.tointeger(tonumber(id))
 	if not value or value < 0 then
 		return nil
@@ -389,20 +389,20 @@ local function snowflake_integer(id)
 	return value
 end
 
-local function resume_task(task, ...)
+local fn resume_task(task, ...)
 	local ok, failure = coroutine.resume(task, ...)
 	if not ok then
 		error(failure, 0)
 	end
 end
 
-function astral.async(fn, ...)
-	local task = coroutine.create(fn)
+fn astral.async(func, ...)
+	local task = coroutine.create(func)
 	resume_task(task, ...)
 	return task
 end
 
-function astral.await(start, ...)
+fn astral.await(start, ...)
 	local task, main = coroutine.running()
 	if main then
 		error("astral.await: call it inside astral.async", 2)
@@ -410,7 +410,7 @@ function astral.await(start, ...)
 	local finished, waiting, results = false, false, nil
 	local arguments = table.pack(...)
 	arguments.n += 1
-	arguments[arguments.n] = function(...received)
+	arguments[arguments.n] = fn(...received)
 		if finished then
 			return
 		end
@@ -428,7 +428,7 @@ function astral.await(start, ...)
 	return table.unpack(results, 1, results.n)
 end
 
-function astral.ui.haptic_pattern(steps)
+fn astral.ui.haptic_pattern(steps)
 	local delay = 0
 	for _, step in ipairs(steps) do
 		if type(step) == "number" then
@@ -437,24 +437,24 @@ function astral.ui.haptic_pattern(steps)
 			astral.ui.haptic(step)
 		else
 			local strength = step
-			astral.time.after(delay, function()
+			astral.time.after(delay, fn()
 				astral.ui.haptic(strength)
 			end)
 		end
 	end
 end
 
-function astral.sleep(milliseconds)
+fn astral.sleep(milliseconds)
 	astral.await(astral.time.after, milliseconds)
 end
 
 astral.snowflake = {
 	EPOCH = DISCORD_EPOCH,
-	timestamp = function(id)
+	timestamp = fn(id)
 		local value = snowflake_integer(id)
 		return value and (value >> SNOWFLAKE_TIME_SHIFT) + DISCORD_EPOCH or nil
 	end,
-	from_time = function(milliseconds)
+	from_time = fn(milliseconds)
 		local value = math.tointeger(milliseconds)
 		if not value or value < DISCORD_EPOCH then
 			return nil
@@ -462,7 +462,7 @@ astral.snowflake = {
 		return tostring((value - DISCORD_EPOCH) << SNOWFLAKE_TIME_SHIFT)
 	end,
 	is_valid = |id| -> type(id) == "string" and id:match("^%d+$") != nil and snowflake_integer(id) != nil,
-	compare = function(left, right)
+	compare = fn(left, right)
 		local a, b = snowflake_integer(left), snowflake_integer(right)
 		if not a or not b then
 			return nil
@@ -472,14 +472,14 @@ astral.snowflake = {
 }
 
 astral.list = {
-	map = function(items, transform)
+	map = fn(items, transform)
 		local result = {}
 		for index, item in ipairs(items) do
 			result[index] = transform(item, index)
 		end
 		return result
 	end,
-	filter = function(items, keep)
+	filter = fn(items, keep)
 		local result = {}
 		for index, item in ipairs(items) do
 			if keep(item, index) then
@@ -488,7 +488,7 @@ astral.list = {
 		end
 		return result
 	end,
-	find = function(items, matches)
+	find = fn(items, matches)
 		for index, item in ipairs(items) do
 			if matches(item, index) then
 				return item, index
@@ -496,7 +496,7 @@ astral.list = {
 		end
 		return nil
 	end,
-	contains = function(items, wanted)
+	contains = fn(items, wanted)
 		for _, item in ipairs(items) do
 			if item == wanted then
 				return true
@@ -504,7 +504,7 @@ astral.list = {
 		end
 		return false
 	end,
-	push_unique = function(items, item)
+	push_unique = fn(items, item)
 		for _, existing in ipairs(items) do
 			if existing == item then
 				return items
@@ -520,7 +520,7 @@ local listeners = {}
 
 astral.settings.values = values
 
-function astral.settings.get(key, fallback)
+fn astral.settings.get(key, fallback)
 	local value = native.get(key)
 	if value == nil then
 		value = values[key]
@@ -531,27 +531,27 @@ function astral.settings.get(key, fallback)
 	return value
 end
 
-function astral.settings.switch(key, title, default, options)
+fn astral.settings.switch(key, title, default, options)
 	values[key] = native.switch(key, title, default, options)
 	return values[key]
 end
 
-function astral.settings.choice(key, title, choices, default, options)
+fn astral.settings.choice(key, title, choices, default, options)
 	values[key] = native.choice(key, title, choices, default, options)
 	return values[key]
 end
 
-function astral.settings.number(key, title, options)
+fn astral.settings.number(key, title, options)
 	values[key] = native.number(key, title, options)
 	return values[key]
 end
 
-function astral.settings.text(key, title, default, options)
+fn astral.settings.text(key, title, default, options)
 	values[key] = native.text(key, title, default, options)
 	return values[key]
 end
 
-function astral.settings.color(key, title, default, options)
+fn astral.settings.color(key, title, default, options)
 	local merged = { color = true }
 	for name, value in options or {} do
 		merged[name] = value
@@ -560,29 +560,29 @@ function astral.settings.color(key, title, default, options)
 	return values[key]
 end
 
-function astral.settings.button(key, title, callback, options)
+fn astral.settings.button(key, title, callback, options)
 	native.button(key, title, callback, options)
 end
 
-function astral.settings.set(key, value)
+fn astral.settings.set(key, value)
 	native.set(key, value)
 	if values[key] != nil and values[key] != value then
 		astral.on_setting(key, value)
 	end
 end
 
-function astral.settings.on_change(key, listener)
+fn astral.settings.on_change(key, listener)
 	listeners[key] = listeners[key] or {}
 	table.insert(listeners[key], listener)
 end
 
 local Section = astral.class("Section")
 
-function Section:init(title)
+fn Section:init(title)
 	self.title = title
 end
 
-function Section:options(extra)
+fn Section:options(extra)
 	local merged = { section = self.title }
 	if type(extra) == "table" then
 		for name, value in extra do
@@ -594,53 +594,53 @@ function Section:options(extra)
 	return merged
 end
 
-function Section:switch(key, title, default, options)
+fn Section:switch(key, title, default, options)
 	return astral.settings.switch(key, title, default, self:options(options))
 end
 
-function Section:button(key, title, callback, options)
+fn Section:button(key, title, callback, options)
 	return astral.settings.button(key, title, callback, self:options(options))
 end
 
-function Section:notice(key, title, options)
+fn Section:notice(key, title, options)
 	return astral.settings.notice(key, title, self:options(options))
 end
 
-function Section:choice(key, title, choices, default, options)
+fn Section:choice(key, title, choices, default, options)
 	return astral.settings.choice(key, title, choices, default, self:options(options))
 end
 
-function Section:color(key, title, default, options)
+fn Section:color(key, title, default, options)
 	return astral.settings.color(key, title, default, self:options(options))
 end
 
-function Section:number(key, title, options)
+fn Section:number(key, title, options)
 	return astral.settings.number(key, title, self:options(options))
 end
 
-function Section:text(key, title, default, options)
+fn Section:text(key, title, default, options)
 	return astral.settings.text(key, title, default, self:options(options))
 end
 
-function Section:describe()
+fn Section:describe()
 	return tostring(self.title)
 end
 
-function astral.settings.section(title)
+fn astral.settings.section(title)
 	return Section.new(title)
 end
 
-function astral.settings.option(value, title, subtitle)
+fn astral.settings.option(value, title, subtitle)
 	return { value = value, title = title, subtitle = subtitle }
 end
 
 local SCHEMA_OPTIONS = { "min", "max", "step", "max_length", "icon", "searchable", "tone" }
 
-local function schema_text(key)
+local fn schema_text(key)
 	return key and astral.i18n.t(key) or nil
 end
 
-local function schema_options(entry)
+local fn schema_options(entry)
 	local options = { subtitle = schema_text(entry.subtitle), section = schema_text(entry.section) }
 	for _, name in ipairs(SCHEMA_OPTIONS) do
 		options[name] = entry[name]
@@ -648,7 +648,7 @@ local function schema_options(entry)
 	return options
 end
 
-local function schema_choices(entry)
+local fn schema_choices(entry)
 	local choices = {}
 	for index, choice in ipairs(entry.choices or {}) do
 		choices[index] = astral.settings.option(choice.value, schema_text(choice.title), schema_text(choice.subtitle))
@@ -659,7 +659,7 @@ end
 local SCHEMA_ROWS = {
 	switch = |entry, title, options| -> astral.settings.switch(entry.key, title, entry.default == true, options),
 	choice = |entry, title, options| -> astral.settings.choice(entry.key, title, schema_choices(entry), entry.default, options),
-	number = function(entry, title, options)
+	number = fn(entry, title, options)
 		options.default = entry.default
 		return astral.settings.number(entry.key, title, options)
 	end,
@@ -668,7 +668,7 @@ local SCHEMA_ROWS = {
 	notice = |entry, title, options| -> astral.settings.notice(entry.key, title, options),
 }
 
-function astral.settings.apply_schema(entries)
+fn astral.settings.apply_schema(entries)
 	for _, entry in ipairs(entries) do
 		local row = SCHEMA_ROWS[entry.type]
 		if row then
@@ -679,7 +679,7 @@ end
 
 astral.state = {}
 
-function astral.on_setting(key, value)
+fn astral.on_setting(key, value)
 	values[key] = value
 	for _, listener in ipairs(listeners[key] or {}) do
 		listener(value, key)
@@ -689,7 +689,7 @@ end
 local Node = {}
 Node.__index = Node
 
-local function cached(node, name, load)
+local fn cached(node, name, load)
 	local cache = rawget(node, "_cache")
 	if cache[name] == nil then
 		cache[name] = load() or false
@@ -697,41 +697,41 @@ local function cached(node, name, load)
 	return cache[name] or nil
 end
 
-function Node:message()
+fn Node:message()
 	return cached(self, "message", || -> self.channel_id and self.message_id and astral.discord.message(self.channel_id, self.message_id))
 end
 
-function Node:guild()
+fn Node:guild()
 	return cached(self, "guild", || -> self.guild_id and astral.discord.guild(self.guild_id))
 end
 
-function Node:member()
+fn Node:member()
 	return cached(self, "member", || -> self.guild_id and self.user_id and astral.discord.member(self.guild_id, self.user_id))
 end
 
-function Node:user()
+fn Node:user()
 	return cached(self, "user", || -> self.user_id and astral.discord.user(self.user_id))
 end
 
-function Node:permissions()
-	return cached(self, "permissions", function()
+fn Node:permissions()
+	return cached(self, "permissions", fn()
 		return self.guild_id
 			and self.user_id
 			and astral.discord.permissions(self.guild_id, self.user_id, self.channel_id)
 	end)
 end
 
-function Node:is_bot()
+fn Node:is_bot()
 	local message = self:message()
 	return message != nil and message.author != nil and message.author.bot == true
 end
 
-local function wrap_node(node)
+local fn wrap_node(node)
 	rawset(node, "_cache", {})
 	return setmetatable(node, Node)
 end
 
-local function build_pills(result)
+local fn build_pills(result)
 	if result == nil then
 		return nil
 	end
@@ -749,14 +749,14 @@ local function build_pills(result)
 	return #built > 0 and built or nil
 end
 
-function astral.ui.decorate(target, decorator, on_press)
-	return native.decorate(target, |node| -> build_pills(decorator(wrap_node(node))), on_press and function(node, action)
+fn astral.ui.decorate(target, decorator, on_press)
+	return native.decorate(target, |node| -> build_pills(decorator(wrap_node(node))), on_press and fn(node, action)
 		on_press(wrap_node(node), action)
 	end)
 end
 
-function astral.ui.message_background(decorator)
-	return native.message_background(function(node)
+fn astral.ui.message_background(decorator)
+	return native.message_background(fn(node)
 		local style = decorator(wrap_node(node))
 		if type(style) != "table" or style.color == nil then
 			return nil
@@ -784,7 +784,7 @@ function astral.ui.message_background(decorator)
 	end)
 end
 
-function astral.ui.message_action(label, callback, options)
+fn astral.ui.message_action(label, callback, options)
 	local wrapped = options
 	if options and options.when then
 		wrapped = {
@@ -792,7 +792,7 @@ function astral.ui.message_action(label, callback, options)
 			danger = options.danger,
 			keep_menu = options.keep_menu,
 			place = options.place,
-			when = function(node)
+			when = fn(node)
 				local shown = options.when(wrap_node(node))
 				return type(shown) == "string" and shown or shown == true
 			end,
@@ -801,7 +801,7 @@ function astral.ui.message_action(label, callback, options)
 	return native.message_action(label, |node| -> callback(wrap_node(node)), wrapped)
 end
 
-function astral.ui.menu_action(label, callback, options)
+fn astral.ui.menu_action(label, callback, options)
 	local wrapped = options
 	if options and options.when then
 		wrapped = {
@@ -814,22 +814,22 @@ function astral.ui.menu_action(label, callback, options)
 	return native.menu_action(label, |menu| -> callback(wrap_node(menu)), wrapped)
 end
 
-function astral.ui.composer(formatter)
+fn astral.ui.composer(formatter)
 	return native.composer(formatter)
 end
 
-function astral.ui.sheet(spec, handler)
-	local id = native.sheet(spec, function(action, value)
+fn astral.ui.sheet(spec, handler)
+	local id = native.sheet(spec, fn(action, value)
 		if handler then
 			handler(action, value)
 		end
 	end)
 	return {
 		id = id,
-		update = function(_, next_spec)
+		update = fn(_, next_spec)
 			native.sheet_update(id, next_spec)
 		end,
-		close = function()
+		close = fn()
 			native.sheet_close(id)
 		end,
 	}
@@ -838,7 +838,7 @@ end
 astral.ui.sheet_update = nil
 astral.ui.sheet_close = nil
 
-local function element(kind, fields, children)
+local fn element(kind, fields, children)
 	local item = { type = kind }
 	for key, value in fields or {} do
 		item[key] = value
@@ -849,16 +849,16 @@ local function element(kind, fields, children)
 	return item
 end
 
-local function text_element(kind)
-	return function(text, fields)
+local fn text_element(kind)
+	return fn(text, fields)
 		local item = element(kind, fields)
 		item.text = text
 		return item
 	end
 end
 
-local function container(kind)
-	return function(fields, children)
+local fn container(kind)
+	return fn(fields, children)
 		if children == nil and fields[1] != nil then
 			return element(kind, nil, fields)
 		end
@@ -872,36 +872,36 @@ astral.ui.build = {
 	code = text_element("code"),
 	row = container("row"),
 	column = container("column"),
-	image = function(url, fields)
+	image = fn(url, fields)
 		local item = element("image", fields)
 		item.url = url
 		return item
 	end,
-	icon = function(name, fields)
+	icon = fn(name, fields)
 		local item = element("icon", fields)
 		item.name = name
 		return item
 	end,
-	button = function(label, action, fields)
+	button = fn(label, action, fields)
 		local entry = { label = label, action = action }
 		for key, value in fields or {} do
 			entry[key] = value
 		end
 		return { type = "buttons", buttons = { entry } }
 	end,
-	buttons = function(entries, fields)
+	buttons = fn(entries, fields)
 		local item = element("buttons", fields)
 		item.buttons = entries
 		return item
 	end,
-	input = function(action, fields)
+	input = fn(action, fields)
 		local item = element("input", fields)
 		item.action = action
 		return item
 	end,
 	divider = || -> { type = "divider" },
 	spacer = |size| -> { type = "spacer", size = size },
-	web = function(source, fields)
+	web = fn(source, fields)
 		local item = element("web", fields)
 		if type(source) == "string" and source:sub(1, 8) == "https://" then
 			item.url = source
@@ -912,7 +912,7 @@ astral.ui.build = {
 	end,
 }
 
-local function flattened(items)
+local fn flattened(items)
 	local result = {}
 	for _, item in ipairs(items or {}) do
 		if type(item) == "table" and item.type == nil and item[1] != nil then
@@ -933,18 +933,18 @@ local reading = nil
 local Signal = {}
 Signal.__index = Signal
 
-function astral.signal(initial)
+fn astral.signal(initial)
 	return setmetatable({ value = initial, watchers = {} }, Signal)
 end
 
-function Signal:get()
+fn Signal:get()
 	if reading then
 		reading[self] = true
 	end
 	return self.value
 end
 
-function Signal:set(value)
+fn Signal:set(value)
 	if type(value) != "table" and rawequal(self.value, value) then
 		return
 	end
@@ -958,18 +958,18 @@ function Signal:set(value)
 	end
 end
 
-function Signal:update(change)
+fn Signal:update(change)
 	self:set(change(self.value))
 end
 
-function Signal:subscribe(watcher)
+fn Signal:subscribe(watcher)
 	self.watchers[watcher] = true
-	return function()
+	return fn()
 		self.watchers[watcher] = nil
 	end
 end
 
-local function tracked(work)
+local fn tracked(work)
 	local previous = reading
 	reading = {}
 	local ok, result = pcall(work)
@@ -981,22 +981,22 @@ local function tracked(work)
 	return result, read
 end
 
-function astral.ui.mount(render, state, actions)
+fn astral.ui.mount(render, state, actions)
 	local view = { state = state or {} }
 	local sheet
 	local watched = {}
 	local closed = false
-	local function unwatch()
+	local fn unwatch()
 		for signal, watcher in pairs(watched) do
 			signal.watchers[watcher] = nil
 		end
 		watched = {}
 	end
-	local function spec()
+	local fn spec()
 		local described, read = tracked(|| -> render(view.state, view))
 		unwatch()
 		for signal in pairs(read) do
-			local watcher = function()
+			local watcher = fn()
 				view.update()
 			end
 			signal.watchers[watcher] = true
@@ -1007,7 +1007,7 @@ function astral.ui.mount(render, state, actions)
 		described.footer = described.footer and flattened(described.footer)
 		return described
 	end
-	function view.update(changes)
+	fn view.update(changes)
 		for key, value in changes or {} do
 			view.state[key] = value
 		end
@@ -1015,12 +1015,12 @@ function astral.ui.mount(render, state, actions)
 			sheet:update(spec())
 		end
 	end
-	function view.close()
+	fn view.close()
 		if sheet then
 			sheet:close()
 		end
 	end
-	sheet = astral.ui.sheet(spec(), function(action, value)
+	sheet = astral.ui.sheet(spec(), fn(action, value)
 		if action == "closed" then
 			closed = true
 			unwatch()
@@ -1040,23 +1040,23 @@ function astral.ui.mount(render, state, actions)
 	return view
 end
 
-function astral.ui.toast(title, message)
+fn astral.ui.toast(title, message)
 	return native.toast(title, message)
 end
 
-function astral.ui.web_auth(url, callback_url, callback)
+fn astral.ui.web_auth(url, callback_url, callback)
 	return native.web_auth(url, callback_url, callback)
 end
 
-function astral.ui.cancel_web_auth(request)
+fn astral.ui.cancel_web_auth(request)
 	return native.cancel_web_auth(request)
 end
 
-local function oauth_encode(text)
+local fn oauth_encode(text)
 	return (tostring(text):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function authorize_query(client_id, scopes, options)
+local fn authorize_query(client_id, scopes, options)
 	local query = { $"client_id={client_id}", "response_type=code", "scope=" .. oauth_encode(table.concat(scopes, " ")) }
 	for _, key in ipairs({ "redirect_uri", "state", "prompt" }) do
 		if type(options[key]) == "string" then
@@ -1066,7 +1066,7 @@ local function authorize_query(client_id, scopes, options)
 	return table.concat(query, "&")
 end
 
-function astral.discord.authorize(client_id, scopes, callback, options)
+fn astral.discord.authorize(client_id, scopes, callback, options)
 	options = options or {}
 	assert(type(client_id) == "string" and client_id:match("^%d+$"), "astral.discord.authorize: client_id must be a snowflake")
 	assert(type(scopes) == "table" and #scopes > 0, "astral.discord.authorize: scopes must list at least one scope")
@@ -1075,7 +1075,7 @@ function astral.discord.authorize(client_id, scopes, callback, options)
 		method = "POST",
 		path = "/oauth2/authorize?" .. authorize_query(client_id, scopes, options),
 		body = { authorize = true, permissions = "0", integration_type = 0 },
-	}, function(response)
+	}, fn(response)
 		local ok, decoded = pcall(astral.json.decode, response.body or "")
 		local location = ok and type(decoded) == "table" and decoded.location or nil
 		local code = type(location) == "string" and location:match("[?&]code=([^&#]+)") or nil
@@ -1087,8 +1087,8 @@ function astral.discord.authorize(client_id, scopes, callback, options)
 	end)
 end
 
-function astral.ui.style_text(styler)
-	return native.style_text(function(node)
+fn astral.ui.style_text(styler)
+	return native.style_text(fn(node)
 		local style = styler(wrap_node(node))
 		if style == nil then
 			return nil
@@ -1107,7 +1107,7 @@ function astral.ui.style_text(styler)
 	end)
 end
 
-function astral.ui.patch(selector, patcher)
+fn astral.ui.patch(selector, patcher)
 	local id, kind = selector, nil
 	if type(selector) == "table" then
 		id, kind = selector.id, selector.path or selector.type
@@ -1122,7 +1122,7 @@ function astral.ui.patch(selector, patcher)
 			id = "within:" .. tostring(selector.within) .. "\29" .. tostring(id or "")
 		end
 	end
-	return native.patch(id, kind, function(node)
+	return native.patch(id, kind, fn(node)
 		local result = patcher(node)
 		if type(result) != "table" then
 			return result
@@ -1145,7 +1145,7 @@ function astral.ui.patch(selector, patcher)
 	end)
 end
 
-local function insert_spec(spec)
+local fn insert_spec(spec)
 	if type(spec) != "table" then
 		return spec
 	end
@@ -1180,12 +1180,12 @@ local function insert_spec(spec)
 	return converted
 end
 
-function astral.ui.insert(selector, build, on_press)
+fn astral.ui.insert(selector, build, on_press)
 	local id, kind = selector, nil
 	if type(selector) == "table" then
 		id, kind = selector.id, selector.path or selector.type
 	end
-	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and function(node, action, value)
+	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and fn(node, action, value)
 		on_press(wrap_node(node), action, value)
 	end)
 end
@@ -1202,7 +1202,7 @@ local COMPOSER_PILL_STYLE = {
 	margin = { 16, -52, 0, 0 },
 }
 
-local function composer_button_node(key, options, size)
+local fn composer_button_node(key, options, size)
 	return {
 		type = astral.InsertNodeType.View,
 		row = true,
@@ -1225,23 +1225,23 @@ local function composer_button_node(key, options, size)
 	}
 end
 
-function astral.ui.composer_button(key, options, on_press)
+fn astral.ui.composer_button(key, options, on_press)
 	native.register_composer_button(key, options.label or key, options.icon or "")
-	local function shown(node)
+	local fn shown(node)
 		return not options.visible or options.visible(node)
 	end
-	local function pressed(node, action)
+	local fn pressed(node, action)
 		if action == key then
 			on_press(node)
 		end
 	end
-	astral.ui.insert({ id = "composer.expressions", path = "^" }, function(node)
+	astral.ui.insert({ id = "composer.expressions", path = "^" }, fn(node)
 		if native.composer_in_pill(key) or not shown(node) then
 			return nil
 		end
 		return composer_button_node(key, options, 32)
 	end, pressed)
-	astral.ui.insert({ id = "composer-floating" }, function(node)
+	astral.ui.insert({ id = "composer-floating" }, fn(node)
 		if not native.composer_in_pill(key) or not shown(node) then
 			return nil
 		end
@@ -1253,7 +1253,7 @@ function astral.ui.composer_button(key, options, on_press)
 	end, pressed)
 end
 
-function astral.ui.relabel(target, relabeler)
+fn astral.ui.relabel(target, relabeler)
 	return native.relabel(target, |node| -> relabeler(wrap_node(node)))
 end
 
@@ -1263,7 +1263,7 @@ local native_toasts = toast_show != nil
 
 local TOAST_FIELDS = { "title", "content", "icon", "duration", "tinted_icon" }
 
-local function toast_spec(options)
+local fn toast_spec(options)
 	local spec = {}
 	for _, key in ipairs(TOAST_FIELDS) do
 		spec[key] = options[key]
@@ -1282,9 +1282,9 @@ end
 
 local Toast = astral.class("Toast")
 
-function Toast:init(options)
+fn Toast:init(options)
 	self.options = options
-	self.id = toast_show(toast_spec(options), function(action, value)
+	self.id = toast_show(toast_spec(options), fn(action, value)
 		if action == "closed" then
 			self.closed = true
 			if type(self.options.on_close) == "function" then
@@ -1299,7 +1299,7 @@ function Toast:init(options)
 	end)
 end
 
-function Toast:update(changes)
+fn Toast:update(changes)
 	if self.closed then
 		return
 	end
@@ -1309,19 +1309,19 @@ function Toast:update(changes)
 	toast_update(self.id, toast_spec(self.options))
 end
 
-function Toast:close()
+fn Toast:close()
 	if not self.closed then
 		toast_close(self.id)
 	end
 end
 
-function Toast:describe()
+fn Toast:describe()
 	return tostring(self.options.title or self.id)
 end
 
 astral.toasts = {}
 
-function astral.toasts.show(options)
+fn astral.toasts.show(options)
 	if type(options) != "table" then
 		error("astral.toasts.show: give a table of toast options", 2)
 	end
@@ -1339,7 +1339,7 @@ local TOAST_ICONS = {
 }
 
 for kind, icon in TOAST_ICONS do
-	astral.toasts[kind] = function(title, options)
+	astral.toasts[kind] = fn(title, options)
 		local shown = {}
 		for key, value in options or {} do
 			shown[key] = value
@@ -1351,7 +1351,7 @@ for kind, icon in TOAST_ICONS do
 end
 
 if native_toasts then
-	function astral.ui.toast(title, content)
+	fn astral.ui.toast(title, content)
 		return astral.toasts.show({ title = title, content = content })
 	end
 end

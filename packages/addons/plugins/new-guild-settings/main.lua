@@ -23,7 +23,7 @@ section:switch("showAllChannels", t("SHOW_ALL_CHANNELS"), true, t("SHOW_ALL_CHAN
 local ready = false
 local known = {}
 
-local function defaults()
+local fn defaults()
 	local body = {
 		muted = settings.mute != false,
 		suppress_everyone = settings.everyone != false,
@@ -38,11 +38,11 @@ local function defaults()
 	return body
 end
 
-local function patch(guild_id, body, done)
+local fn patch(guild_id, body, done)
 	astral.discord.request({ method = "PATCH", path = $"/users/@me/guilds/{guild_id}/settings", body = body }, done)
 end
 
-local function hidden_channels_flags(response)
+local fn hidden_channels_flags(response)
 	local ok, saved = pcall(astral.json.decode, response.body or "")
 	local flags = ok and type(saved) == "table" and tonumber(saved.flags) or nil
 	if not flags or flags & OPT_IN_CHANNELS_ON == 0 then
@@ -51,7 +51,7 @@ local function hidden_channels_flags(response)
 	return (flags & ~OPT_IN_CHANNELS_ON) | OPT_IN_CHANNELS_OFF
 end
 
-local function show_all_channels(guild_id, response, done)
+local fn show_all_channels(guild_id, response, done)
 	local flags = settings.showAllChannels != false and hidden_channels_flags(response)
 	if not flags then
 		done(response)
@@ -60,9 +60,9 @@ local function show_all_channels(guild_id, response, done)
 	patch(guild_id, { flags = flags }, done)
 end
 
-local function apply(guild_id, announce)
-	patch(guild_id, defaults(), function(applied)
-		local function finish(response)
+local fn apply(guild_id, announce)
+	patch(guild_id, defaults(), fn(applied)
+		local fn finish(response)
 			if not response.ok then
 				astral.log($"Failed to apply settings to guild {guild_id}:", response.status, response.error)
 			end
@@ -78,7 +78,7 @@ local function apply(guild_id, announce)
 	end)
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		ready = true
@@ -97,7 +97,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "READY", "GUILD_CREATE", "GUILD_DELETE" })
 
-astral.ui.menu_action(t("APPLY"), function(menu)
+astral.ui.menu_action(t("APPLY"), fn(menu)
 	apply(menu.guild_id, true)
 end, {
 	icon = "res://ic_mana_bell",

@@ -38,11 +38,11 @@ local from_pronoundb, from_discord = {}, {}
 local pending, in_flight = {}, false
 local profile_queue, profile_busy = {}, false
 
-local function capitalize(text)
+local fn capitalize(text)
 	return (text:gsub("(%a)(%a*)", |first, rest| -> first:upper() .. rest))
 end
 
-local function format_sets(sets)
+local fn format_sets(sets)
 	local english = type(sets) == "table" and sets.en
 	if type(english) != "table" or #english == 0 then
 		return false
@@ -59,7 +59,7 @@ local function format_sets(sets)
 	return { text = key and t(key) or tostring(code), sentence = SENTENCES[code] == true }
 end
 
-local function flush()
+local fn flush()
 	if in_flight then
 		return
 	end
@@ -77,7 +77,7 @@ local function flush()
 		pending[id] = nil
 	end
 	in_flight = true
-	astral.net.request({ url = LOOKUP .. table.concat(ids, ",") }, function(response)
+	astral.net.request({ url = LOOKUP .. table.concat(ids, ",") }, fn(response)
 		in_flight = false
 		local body = response and response.json or {}
 		for _, id in ipairs(ids) do
@@ -88,24 +88,24 @@ local function flush()
 	end)
 end
 
-local function pump_profiles()
+local fn pump_profiles()
 	if profile_busy or #profile_queue == 0 then
 		return
 	end
 	local id = table.remove(profile_queue, 1)
 	profile_busy = true
-	local function done(pronouns)
+	local fn done(pronouns)
 		from_discord[id] = type(pronouns) == "string" and pronouns != "" and pronouns or false
 		if from_discord[id] then
 			astral.ui.refresh()
 		end
-		astral.time.after(PROFILE_SPACING_MS, function()
+		astral.time.after(PROFILE_SPACING_MS, fn()
 			profile_busy = false
 			pump_profiles()
 		end)
 	end
-	local ok = pcall(function()
-		astral.discord.request({ path = $"/users/{id}/profile" }, function(response)
+	local ok = pcall(fn()
+		astral.discord.request({ path = $"/users/{id}/profile" }, fn(response)
 			local ok, body = pcall(astral.json.decode, response and response.ok and response.body or "")
 			local profile = ok and type(body) == "table" and type(body.user_profile) == "table" and body.user_profile
 				or {}
@@ -117,7 +117,7 @@ local function pump_profiles()
 	end
 end
 
-local function lookup(id)
+local fn lookup(id)
 	if from_pronoundb[id] == nil then
 		from_pronoundb[id] = false
 		pending[id] = true
@@ -135,11 +135,11 @@ local function lookup(id)
 	return preferred or fallback or nil
 end
 
-local function is_self(id)
+local fn is_self(id)
 	return astral.discord.me() == id
 end
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local id = node.user_id
 	if not id or (not astral.settings.get("showSelf", true) and is_self(id)) then
 		return nil

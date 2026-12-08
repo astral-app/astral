@@ -46,13 +46,13 @@ local SCOPES = {
 	{ "markup.deleted", "deletion" },
 }
 
-local function hex(color)
+local fn hex(color)
 	return string.format("#%06x", color & 0xFFFFFF)
 end
 
 local themes = {}
 
-local function theme(light, background)
+local fn theme(light, background)
 	local key = $"{light and "light" or "dark"}:{background}"
 	if themes[key] then
 		return themes[key]
@@ -75,7 +75,7 @@ local function theme(light, background)
 	return themes[key]
 end
 
-local function preferred(preference, language, found)
+local fn preferred(preference, language, found)
 	if preference == "always" then
 		return true
 	end

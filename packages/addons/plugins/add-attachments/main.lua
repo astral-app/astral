@@ -5,11 +5,11 @@ local EXTENSIONS = { "png", "jpg", "jpeg", "gif", "webp", "heic", "mp4", "mov", 
 local ICON = "res://ic_mana_attachment"
 local t = astral.i18n.t
 
-local function has_flag(flags, flag)
+local fn has_flag(flags, flag)
 	return math.floor((tonumber(flags) or 0) / flag) % 2 == 1
 end
 
-local function editable(node)
+local fn editable(node)
 	local message = node:message()
 	local me = astral.discord.me()
 	return type(message) == "table"
@@ -20,13 +20,13 @@ local function editable(node)
 		and not has_flag(message.flags, VOICE_MESSAGE)
 end
 
-local function fail(step, id, detail)
+local fn fail(step, id, detail)
 	astral.log($"Failed to {step} for message {id}:", detail)
 	astral.ui.toast(t("FAILED"))
 end
 
-local function attach(channel, id, uploaded, name)
-	astral.discord.request({ method = "GET", path = $"/channels/{channel}/messages/{id}" }, function(response)
+local fn attach(channel, id, uploaded, name)
+	astral.discord.request({ method = "GET", path = $"/channels/{channel}/messages/{id}" }, fn(response)
 		local message = response.ok and astral.json.decode(response.body or "")
 		if type(message) != "table" then
 			return fail("read the message", id, response.status)
@@ -43,7 +43,7 @@ local function attach(channel, id, uploaded, name)
 			method = "PATCH",
 			path = $"/channels/{channel}/messages/{id}",
 			body = { attachments = attachments },
-		}, function(edited)
+		}, fn(edited)
 			if not edited.ok then
 				return fail("attach the upload", id, edited.status)
 			end
@@ -52,13 +52,13 @@ local function attach(channel, id, uploaded, name)
 	end)
 end
 
-local function upload(channel, id, file)
+local fn upload(channel, id, file)
 	astral.ui.toast(t("UPLOADING"))
 	astral.discord.request({
 		method = "POST",
 		path = $"/channels/{channel}/attachments",
 		body = { files = { { id = "0", filename = file.name, file_size = #file.data, is_clip = false } } },
-	}, function(response)
+	}, fn(response)
 		local slots = response.ok and astral.json.decode(response.body or "")
 		local slot = type(slots) == "table" and type(slots.attachments) == "table" and slots.attachments[1]
 		if type(slot) != "table" or type(slot.upload_url) != "string" then
@@ -70,7 +70,7 @@ local function upload(channel, id, file)
 			headers = { ["content-type"] = "application/octet-stream" },
 			body_base64 = astral.base64.encode(file.data),
 			timeout_ms = 30000,
-		}, function(put)
+		}, fn(put)
 			if not put or not put.ok then
 				return fail("upload the file", id, put and put.status)
 			end
@@ -79,9 +79,9 @@ local function upload(channel, id, file)
 	end)
 end
 
-astral.ui.message_action(t("ADD"), function(node)
+astral.ui.message_action(t("ADD"), fn(node)
 	local channel, id = node.channel_id, node.message_id
-	astral.files.pick(EXTENSIONS, function(file, reason)
+	astral.files.pick(EXTENSIONS, fn(file, reason)
 		if not file then
 			if reason and reason != "cancelled" then
 				astral.ui.toast(t("UNAVAILABLE"))

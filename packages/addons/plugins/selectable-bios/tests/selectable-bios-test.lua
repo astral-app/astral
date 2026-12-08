@@ -1,9 +1,9 @@
 local patches = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	ui = {
-		patch = function(selector, fn)
-			patches[selector.id] = fn
+		patch = fn(selector, func)
+			patches[selector.id] = func
 		end,
 	},
 }

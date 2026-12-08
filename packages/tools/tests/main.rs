@@ -23,6 +23,7 @@ mod jni_bindings;
 mod lua_casing;
 mod lua_enums;
 mod lua_icons;
+mod lua_keywords;
 mod lua_permissions;
 mod mcp;
 mod objc_boxing;

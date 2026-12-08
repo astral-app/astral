@@ -1,6 +1,6 @@
 local SPAMMER = 1048576
 
-local function without_spammer(flags)
+local fn without_spammer(flags)
 	local value = tonumber(flags)
 	if not value or math.floor(value / SPAMMER) % 2 == 0 then
 		return flags, false
@@ -8,7 +8,7 @@ local function without_spammer(flags)
 	return value - SPAMMER, true
 end
 
-local function clear_user(user)
+local fn clear_user(user)
 	if type(user) != "table" then
 		return false
 	end
@@ -23,7 +23,7 @@ local function clear_user(user)
 	return changed
 end
 
-local function clear_message(message)
+local fn clear_message(message)
 	if type(message) != "table" then
 		return false
 	end
@@ -37,7 +37,7 @@ local function clear_message(message)
 	return changed
 end
 
-local function clear_users(users)
+local fn clear_users(users)
 	local changed = false
 	for _, user in ipairs(type(users) == "table" and users or {}) do
 		changed = clear_user(user) or changed
@@ -45,7 +45,7 @@ local function clear_users(users)
 	return changed
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if type(data) != "table" then
 		return nil
@@ -59,7 +59,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "MESSAGE_CREATE", "MESSAGE_UPDATE", "READY", "READY_SUPPLEMENTAL" })
 
-local function clear_history(_request, response)
+local fn clear_history(_request, response)
 	local messages = response.status == 200 and astral.json.decode(response.body)
 	if type(messages) != "table" then
 		return nil

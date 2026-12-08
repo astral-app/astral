@@ -15,38 +15,38 @@ local strings = {
 }
 local timers = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> strings[key] or key,
 	},
 	time = {
 		now_ms = || -> 1000,
 		iso = || -> "now",
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
+		section = fn()
 			local section = {}
 			for _, name in ipairs({ "switch", "text", "color", "button" }) do
-				section[name] = function() end
+				section[name] = fn() end
 			end
 			return section
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			values[key] = value
 		end,
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
@@ -54,53 +54,53 @@ astral = {
 		array = || -> {},
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
 		message = |_, id| -> cache[id],
 		channel_guild = || -> "g",
-		raw_message = function(_, id)
+		raw_message = fn(_, id)
 			local message = cache[id]
 			return message and { id = message.id, content = message.content, flags = 4 } or nil
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched[#dispatched + 1] = { kind = kind, data = data }
 			return true
 		end,
 	},
 	ui = {
-		text_transform = function(fn)
-			transform = fn
+		text_transform = fn(func)
+			transform = func
 		end,
-		refresh = function() end,
-		patch = function(_, fn)
-			row_patch = fn
+		refresh = fn() end,
+		patch = fn(_, func)
+			row_patch = func
 		end,
-		insert = function(_, fn)
-			row_insert = fn
+		insert = fn(_, func)
+			row_insert = func
 		end,
-		sheet = function(spec, handler)
+		sheet = fn(spec, handler)
 			local handle = { spec = spec, handler = handler }
-			function handle.update(_, next_spec)
+			fn handle.update(_, next_spec)
 				handle.spec = next_spec
 			end
-			function handle.close() end
+			fn handle.close() end
 			sheets[#sheets + 1] = handle
 			return handle
 		end,
-		message_action = function(label, fn, options)
-			actions[#actions + 1] = { label = label, fn = fn, when = options.when }
+		message_action = fn(label, func, options)
+			actions[#actions + 1] = { label = label, fn = func, when = options.when }
 		end,
 	},
 }
 astral.discord.guilds = || -> { { id = "201", name = "Guild One" } }
 astral.discord.guild = |id| -> id == "201" and { name = "Guild One" } or nil
 astral.discord.user = |id| -> id == "101" and { global_name = "Friend" } or nil
-astral.discord.stored_scan = function(name, prefix)
+astral.discord.stored_scan = fn(name, prefix)
 	if name == "relationships" then
 		return { { key = "101", value = { id = "101", type = 1 } }, { key = "102", value = { id = "102", type = 2 } } }
 	end
@@ -109,7 +109,7 @@ astral.discord.stored_scan = function(name, prefix)
 	end
 	return {}
 end
-astral.discord.stored = function() return nil end
+astral.discord.stored = fn() return nil end
 astral.SheetItemType = { Row = "row", Text = "text" }
 astral.SheetColor = { Muted = "muted" }
 astral.InsertNodeType = { View = "view" }

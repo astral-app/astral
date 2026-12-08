@@ -23,11 +23,11 @@ for _, toggle in ipairs(TOGGLES) do
 	astral.settings.switch(toggle.key, t(toggle.title), true, { subtitle = t($"{toggle.title}_SUBTITLE") })
 end
 
-local function enabled(key)
+local fn enabled(key)
 	return astral.settings.values[key] != false
 end
 
-local function with_query(url, key, value)
+local fn with_query(url, key, value)
 	local base, query = url:match("^([^?]*)%??(.*)$")
 	local pattern = $"([?&]?){key}=[^&]*"
 	if query:find($"^{key}=") or query:find($"&{key}=") then
@@ -37,13 +37,13 @@ local function with_query(url, key, value)
 	return base .. "?" .. (query == "" and "" or $"{query}&") .. key .. "=" .. value
 end
 
-local function with_animated(url)
+local fn with_animated(url)
 	return with_query(url, "animated", "true")
 end
 
 local animated_emoji = {}
 
-local function emoji_is_animated(url)
+local fn emoji_is_animated(url)
 	local id = url:match("/emojis/(%d+)")
 	if not id then
 		return false
@@ -58,17 +58,17 @@ local function emoji_is_animated(url)
 	return animated_emoji[id]
 end
 
-local function animated_hash(url)
+local fn animated_hash(url)
 	return url:match("/(a_%x+)%.%a+") != nil
 end
 
-local function banner_owner_is_server(url)
+local fn banner_owner_is_server(url)
 	local id = url:match("/banners/(%d+)/")
 	return id != nil and astral.discord.guild(id) != nil
 end
 
-local function rewrite_hashed(key)
-	return function(url)
+local fn rewrite_hashed(key)
+	return fn(url)
 		if not enabled(key) or not animated_hash(url) then
 			return nil
 		end
@@ -76,20 +76,20 @@ local function rewrite_hashed(key)
 	end
 end
 
-local function rewrite_banner(url)
+local fn rewrite_banner(url)
 	local key = banner_owner_is_server(url) and "servers" or "avatars"
 	return rewrite_hashed(key)(url)
 end
 
-local function rewrite_emoji(url)
+local fn rewrite_emoji(url)
 	if not enabled("emojis") or not emoji_is_animated(url) then
 		return nil
 	end
 	return with_animated(url)
 end
 
-local function rewrite_passthrough(key)
-	return function(url)
+local fn rewrite_passthrough(key)
+	return fn(url)
 		if not enabled(key) then
 			return nil
 		end
@@ -97,21 +97,21 @@ local function rewrite_passthrough(key)
 	end
 end
 
-local function rewrite_animated_sticker(url)
+local fn rewrite_animated_sticker(url)
 	if not url:find("passthrough=false", 1, true) then
 		return nil
 	end
 	return rewrite_passthrough("stickers")(url)
 end
 
-local function rewrite_decoration(url)
+local fn rewrite_decoration(url)
 	if not url:match("/avatar%-decoration%-presets/a_") then
 		return nil
 	end
 	return rewrite_passthrough("decorations")(url)
 end
 
-local function rewrite_collectible(url)
+local fn rewrite_collectible(url)
 	if not enabled("nameplates") then
 		return nil
 	end
@@ -119,7 +119,7 @@ local function rewrite_collectible(url)
 	return base and ($"{base}/animated?animated=true") or nil
 end
 
-local function rewrite_profile_effect(url)
+local fn rewrite_profile_effect(url)
 	if not enabled("profileEffects") then
 		return nil
 	end
@@ -139,8 +139,8 @@ local REWRITES = {
 	["assets/profile_effects/"] = rewrite_profile_effect,
 }
 
-local function rewrite_any(host)
-	return function(url)
+local fn rewrite_any(host)
+	return fn(url)
 		if url:sub(1, #COLLECTIBLES) == COLLECTIBLES then
 			return rewrite_collectible(url)
 		end
@@ -163,7 +163,7 @@ local OVERRIDES = {
 	{ key = "gifs", path = GIF_AUTO_PLAY, value = true },
 }
 
-local function sync_overrides()
+local fn sync_overrides()
 	for _, entry in ipairs(OVERRIDES) do
 		if enabled(entry.key) then
 			astral.discord.override_setting(entry.path, entry.value)
@@ -175,7 +175,7 @@ end
 
 sync_overrides()
 for _, toggle in ipairs(TOGGLES) do
-	astral.settings.on_change(toggle.key, function()
+	astral.settings.on_change(toggle.key, fn()
 		sync_overrides()
 		astral.ui.refresh()
 	end)

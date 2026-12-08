@@ -16,7 +16,7 @@ astral.settings.number("maxParts", t("MAX_PARTS"), { min = 2, max = 20, step = 1
 
 local premium = tonumber(astral.storage.get("premium_type")) or 0
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local user = type(event.data) == "table" and (event.type == "READY" and event.data.user or event.data) or nil
 	if type(user) == "table" and user.premium_type != nil and (event.type == "READY" or user.id == astral.discord.me()) then
 		premium = tonumber(user.premium_type) or 0
@@ -25,12 +25,12 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "READY", "USER_UPDATE" })
 
-local function limit()
+local fn limit()
 	return premium == NITRO and NITRO_LIMIT or STANDARD_LIMIT
 end
 
-local function codepoints(text)
-	local ok, list = pcall(function()
+local fn codepoints(text)
+	local ok, list = pcall(fn()
 		local points = {}
 		for _, code in utf8.codes(text) do
 			points[#points + 1] = code
@@ -40,7 +40,7 @@ local function codepoints(text)
 	return ok and list or nil
 end
 
-local function units(code)
+local fn units(code)
 	return code > 0xFFFF and 2 or 1
 end
 
@@ -51,7 +51,7 @@ local SEPARATORS = {
 local FENCE_ROOM = 4
 local NEWLINE, SPACE, TAB, RETURN = 10, 32, 9, 13
 
-local function ends_with(points, index, separator)
+local fn ends_with(points, index, separator)
 	local start = index - #separator + 1
 	for offset, code in ipairs(separator) do
 		if points[start + offset - 1] != code then
@@ -61,7 +61,7 @@ local function ends_with(points, index, separator)
 	return true
 end
 
-local function boundary_after(points, first, last, mode)
+local fn boundary_after(points, first, last, mode)
 	local separators = SEPARATORS[mode]
 	if not separators then
 		return last
@@ -77,7 +77,7 @@ local function boundary_after(points, first, last, mode)
 	return last
 end
 
-local function open_fence(text)
+local fn open_fence(text)
 	local language
 	for found in text:gmatch("```(%S*)") do
 		if language == nil then
@@ -89,11 +89,11 @@ local function open_fence(text)
 	return language
 end
 
-local function is_space(code)
+local fn is_space(code)
 	return code == SPACE or code == TAB or code == RETURN or code == NEWLINE
 end
 
-local function after_blank_line(points, first)
+local fn after_blank_line(points, first)
 	local index, line_end = first, nil
 	while index <= #points and is_space(points[index]) do
 		if points[index] == NEWLINE then
@@ -104,7 +104,7 @@ local function after_blank_line(points, first)
 	return line_end and line_end + 1 or first
 end
 
-local function units_between(points, first, last)
+local fn units_between(points, first, last)
 	local total = 0
 	for index = first, last do
 		total += units(points[index])
@@ -112,7 +112,7 @@ local function units_between(points, first, last)
 	return total
 end
 
-local function split(text, size, mode)
+local fn split(text, size, mode)
 	local points = codepoints(text)
 	if not points then
 		return nil
@@ -148,7 +148,7 @@ local function split(text, size, mode)
 	return chunks
 end
 
-local function length(text)
+local fn length(text)
 	local points = codepoints(text)
 	if not points then
 		return #text
@@ -160,7 +160,7 @@ local function length(text)
 	return total
 end
 
-local function send_delay(channel)
+local fn send_delay(channel)
 	local delay = (tonumber(settings.delay) or 1) * 1000
 	local guild = astral.discord.channel_guild(channel)
 	if not guild then
@@ -176,16 +176,16 @@ local function send_delay(channel)
 	return math.max(delay, slowmode * 1000 + SLOWMODE_BUFFER_MS)
 end
 
-local function send_rest(channel, chunks, index, delay)
+local fn send_rest(channel, chunks, index, delay)
 	if index > #chunks then
 		return
 	end
-	astral.time.after(delay, function()
+	astral.time.after(delay, fn()
 		astral.discord.request({
 			method = "POST",
 			path = $"/channels/{channel}/messages",
 			body = { content = chunks[index] },
-		}, function(response)
+		}, fn(response)
 			if not response.ok then
 				astral.log($"Failed to send part {index} of {#chunks} to channel {channel}:", response.status, response.error)
 				astral.ui.toast(t("PARTIAL"))
@@ -196,7 +196,7 @@ local function send_rest(channel, chunks, index, delay)
 	end)
 end
 
-local function intercept(request)
+local fn intercept(request)
 	local channel = request.path:match("/channels/(%d+)/messages$")
 	local body = astral.json.decode(request.body or "")
 	if not channel or type(body) != "table" or type(body.content) != "string" or length(body.content) <= limit() then

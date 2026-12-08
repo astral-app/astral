@@ -12,12 +12,12 @@ section:choice("method", t("METHOD"), {
 astral.settings.number("length", t("LENGTH"), { min = 1, max = 32, step = 1, default = 7, section = t("METHOD") })
 section:text("name", t("FILE_NAME"), DEFAULT_NAME, { subtitle = t("FILE_NAME_SUBTITLE"), max_length = 64 })
 
-local function extension(filename)
+local fn extension(filename)
 	local tarball = filename:match("(%.tar%.%w+)$")
 	return tarball or filename:match("(%.[^.]*)$") or ""
 end
 
-local function random_name(length)
+local fn random_name(length)
 	local characters = {}
 	for index = 1, length do
 		local at = math.random(#RANDOM_CHARACTERS)
@@ -26,7 +26,7 @@ local function random_name(length)
 	return table.concat(characters)
 end
 
-local function anonymise(filename)
+local fn anonymise(filename)
 	local method = astral.settings.get("method", "random")
 	local suffix = extension(filename)
 	if method == "consistent" then
@@ -49,7 +49,7 @@ local ICON_COLOR = 0xFFB5BAC1
 local CHECK_ON = 0xFF5865F2
 local CHECK_BORDER = 0xFF4E5058
 
-local function anonymised(index)
+local fn anonymised(index)
 	local choice = index and choices[index]
 	if choice == nil then
 		return astral.settings.get("anonymise", true) == true
@@ -57,7 +57,7 @@ local function anonymised(index)
 	return choice
 end
 
-astral.ui.patch({ id = "draft-sheet-remove-" }, function(node)
+astral.ui.patch({ id = "draft-sheet-remove-" }, fn(node)
 	if open_draft != node.key then
 		open_draft = node.key
 		astral.time.after(0, astral.ui.refresh)
@@ -65,7 +65,7 @@ astral.ui.patch({ id = "draft-sheet-remove-" }, function(node)
 	return nil
 end)
 
-astral.ui.insert({ id = "draft-sheet-spoiler", path = "^" }, function()
+astral.ui.insert({ id = "draft-sheet-spoiler", path = "^" }, fn()
 	if not open_draft then
 		return nil
 	end
@@ -118,14 +118,14 @@ astral.ui.insert({ id = "draft-sheet-spoiler", path = "^" }, function()
 			},
 		},
 	}
-end, function()
+end, fn()
 	if open_draft then
 		choices[open_draft] = not anonymised(open_draft)
 		astral.ui.refresh()
 	end
 end)
 
-local function rename_all(list)
+local fn rename_all(list)
 	local changed = false
 	for position, file in ipairs(type(list) == "table" and list or {}) do
 		if type(file) == "table" and type(file.filename) == "string" and anonymised(tostring(position)) then
@@ -138,8 +138,8 @@ local function rename_all(list)
 	return changed
 end
 
-local function rewrite(field)
-	return function(request)
+local fn rewrite(field)
+	return fn(request)
 		if not tostring(request.headers["content-type"] or ""):find("application/json", 1, true) then
 			return nil
 		end
@@ -157,7 +157,7 @@ local rename_attachments = rewrite("attachments")
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	request = function(request)
+	request = fn(request)
 		local result = rename_attachments(request)
 		choices = {}
 		open_draft = nil

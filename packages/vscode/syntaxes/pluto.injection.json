@@ -43,7 +43,8 @@
 					"name": "storage.type.pluto",
 					"match": "\\b(class|extends|enum|export|new)\\b"
 				},
-				{ "name": "keyword.operator.word.pluto", "match": "\\binstanceof\\b" }
+				{ "name": "keyword.operator.word.pluto", "match": "\\binstanceof\\b" },
+				{ "name": "keyword.control.lua", "match": "(?<![.:])\\bfn\\b(?!\\s*=[^=])" }
 			]
 		},
 		"operators": {

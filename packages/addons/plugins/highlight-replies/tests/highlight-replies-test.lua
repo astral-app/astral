@@ -8,7 +8,7 @@ astral = {
 		},
 	},
 	ui = {
-		style_text = function(value)
+		style_text = fn(value)
 			callback = value
 		end,
 	},

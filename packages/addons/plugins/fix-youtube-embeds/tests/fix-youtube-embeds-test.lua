@@ -3,7 +3,7 @@ package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
 local injected = {}
 astral = {
 	web = {
-		inject = function(options)
+		inject = fn(options)
 			injected[#injected + 1] = options
 		end,
 	},

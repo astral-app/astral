@@ -39,17 +39,17 @@ local started_at = astral.time.now_ms()
 local resolved = {}
 local current = nil
 
-local function value(key)
+local fn value(key)
 	local text = astral.settings.values[key]
 	return type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
 end
 
-local function app_id()
+local fn app_id()
 	local id = value("appId")
 	return id != "" and id or "0"
 end
 
-local function start_of_day(now)
+local fn start_of_day(now)
 	local hours, minutes = astral.time.iso(now, { local_time = true }):match(" (%d%d):(%d%d)$")
 	if not hours then
 		return now
@@ -57,7 +57,7 @@ local function start_of_day(now)
 	return now - now % MINUTE_MS - (tonumber(hours) * 60 + tonumber(minutes)) * MINUTE_MS
 end
 
-local function timestamps(mode)
+local fn timestamps(mode)
 	if mode == "now" then
 		return { start = started_at }
 	end
@@ -67,7 +67,7 @@ local function timestamps(mode)
 	return nil
 end
 
-local function buttons()
+local fn buttons()
 	local labels, urls = {}, {}
 	for _, pair in ipairs({ { "buttonOneText", "buttonOneUrl" }, { "buttonTwoText", "buttonTwoUrl" } }) do
 		local label, url = value(pair[1]), value(pair[2])
@@ -79,7 +79,7 @@ local function buttons()
 	return labels, urls
 end
 
-local function assets()
+local fn assets()
 	local found = {}
 	local large, small = resolved[value("largeImage")], resolved[value("smallImage")]
 	if large then
@@ -93,7 +93,7 @@ local function assets()
 	return next(found) and found or nil
 end
 
-local function build_activity()
+local fn build_activity()
 	local name = value("appName")
 	if name == "" then
 		return nil
@@ -118,11 +118,11 @@ local function build_activity()
 	return activity
 end
 
-local function is_mine(activity)
+local fn is_mine(activity)
 	return type(activity) == "table" and activity.application_id == (current and current.application_id) and activity.name == (current and current.name)
 end
 
-local function with_activity(presence)
+local fn with_activity(presence)
 	if type(presence) != "table" then
 		return nil
 	end
@@ -140,21 +140,21 @@ local function with_activity(presence)
 	return presence
 end
 
-local function publish()
+local fn publish()
 	astral.gateway.resend_presence()
 end
 
-local function decode(body)
+local fn decode(body)
 	local ok, decoded = pcall(astral.json.decode, body or "")
 	return ok and decoded or nil
 end
 
-local function resolve_external(image)
+local fn resolve_external(image)
 	astral.discord.request({
 		method = "POST",
 		path = $"/applications/{app_id()}/external-assets",
 		body = { urls = { image } },
-	}, function(response)
+	}, fn(response)
 		local list = response.ok and decode(response.body)
 		local path = type(list) == "table" and list[1] and list[1].external_asset_path
 		if type(path) == "string" then
@@ -164,8 +164,8 @@ local function resolve_external(image)
 	end)
 end
 
-local function resolve_key(image)
-	astral.discord.request({ path = $"/oauth2/applications/{app_id()}/assets" }, function(response)
+local fn resolve_key(image)
+	astral.discord.request({ path = $"/oauth2/applications/{app_id()}/assets" }, fn(response)
 		local list = response.ok and decode(response.body)
 		for _, asset in ipairs(type(list) == "table" and list or {}) do
 			if asset.name == image then
@@ -177,7 +177,7 @@ local function resolve_key(image)
 	end)
 end
 
-local function resolve(image)
+local fn resolve(image)
 	if image == "" or resolved[image] then
 		return
 	end
@@ -188,13 +188,13 @@ local function resolve(image)
 	end
 end
 
-local function refresh()
+local fn refresh()
 	resolve(value("largeImage"))
 	resolve(value("smallImage"))
 	publish()
 end
 
-astral.events.on(astral.Event.GatewaySend, function(frame)
+astral.events.on(astral.Event.GatewaySend, fn(frame)
 	return with_activity(frame.data)
 end, { "3" })
 
@@ -218,7 +218,7 @@ for _, key in ipairs({
 	astral.settings.on_change(key, refresh)
 end
 
-astral.on_stop = function()
+astral.on_stop = fn()
 	current = nil
 	astral.gateway.resend_presence()
 end

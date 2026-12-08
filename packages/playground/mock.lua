@@ -13,14 +13,14 @@ local report = {
 	calls = {},
 }
 
-local function json_string(text)
-	return '"' .. text:gsub('[%c"\\]', function(character)
+local fn json_string(text)
+	return '"' .. text:gsub('[%c"\\]', fn(character)
 		local named = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
 		return named[character] or string.format("\\u%04x", character:byte())
 	end) .. '"'
 end
 
-local function is_array(value)
+local fn is_array(value)
 	local count = 0
 	for _ in pairs(value) do
 		count += 1
@@ -28,7 +28,7 @@ local function is_array(value)
 	return count == #value
 end
 
-local function encode(value, seen)
+local fn encode(value, seen)
 	seen = seen or {}
 	local kind = type(value)
 	if kind == "nil" then
@@ -69,15 +69,15 @@ local function encode(value, seen)
 	return json_string("<" .. kind .. ">")
 end
 
-local function decode(text)
+local fn decode(text)
 	local position = 1
 	local parse_value
 
-	local function skip()
+	local fn skip()
 		position = text:find("[^%s]", position) or #text + 1
 	end
 
-	local function parse_string()
+	local fn parse_string()
 		local result = {}
 		position += 1
 		while true do
@@ -104,7 +104,7 @@ local function decode(text)
 		end
 	end
 
-	function parse_value()
+	fn parse_value()
 		skip()
 		local character = text:sub(position, position)
 		if character == "{" then
@@ -162,7 +162,7 @@ local function decode(text)
 	return ok and result or nil
 end
 
-local function describe(value)
+local fn describe(value)
 	local kind = type(value)
 	if kind == "function" then
 		return "<function>"
@@ -180,7 +180,7 @@ local function describe(value)
 	return value
 end
 
-local function describe_all(...)
+local fn describe_all(...)
 	local described = {}
 	for index = 1, select("#", ...) do
 		described[index] = describe((select(index, ...)))
@@ -188,15 +188,15 @@ local function describe_all(...)
 	return described
 end
 
-local function proxy(path)
+local fn proxy(path)
 	return setmetatable({ __label = path }, {
-		__index = function(_, key)
+		__index = fn(_, key)
 			if type(key) == "number" then
 				return nil
 			end
 			return proxy(path .. "." .. tostring(key))
 		end,
-		__call = function(_, ...)
+		__call = fn(_, ...)
 			report.calls[#report.calls + 1] = { call = path, args = describe_all(...) }
 			return proxy(path .. "()")
 		end,
@@ -205,14 +205,14 @@ local function proxy(path)
 	})
 end
 
-local function record(list)
-	return function(...)
+local fn record(list)
+	return fn(...)
 		local described = describe_all(...)
 		list[#list + 1] = select("#", ...) == 1 and described[1] or described
 	end
 end
 
-local function log(...)
+local fn log(...)
 	local parts = {}
 	for index = 1, select("#", ...) do
 		parts[index] = tostring((select(index, ...)))
@@ -224,7 +224,7 @@ local stored = {}
 local values = {}
 local listeners = {}
 
-local function add_row(section, row)
+local fn add_row(section, row)
 	if values[row.key] == nil then
 		values[row.key] = row.default
 	end
@@ -233,7 +233,7 @@ local function add_row(section, row)
 	return values[row.key]
 end
 
-local function section_named(title)
+local fn section_named(title)
 	for _, section in ipairs(report.settings) do
 		if section.title == title then
 			return section
@@ -244,38 +244,38 @@ local function section_named(title)
 	return section
 end
 
-local function options_section(options)
+local fn options_section(options)
 	return section_named(options and options.section or "")
 end
 
-local function rows_for(section)
+local fn rows_for(section)
 	return {
 		switch = |_, key, title, default, subtitle| -> add_row(section, { kind = "switch", key = key, title = title, default = default == true, subtitle = subtitle }),
-		choice = function(_, key, title, options, default, subtitle)
+		choice = fn(_, key, title, options, default, subtitle)
 			return add_row(section, { kind = "choice", key = key, title = title, options = describe(options), default = default, subtitle = subtitle })
 		end,
-		number = function(_, key, title, options)
+		number = fn(_, key, title, options)
 			options = options or {}
 			return add_row(section, { kind = "number", key = key, title = title, default = options.default or options.min or 0, min = options.min, max = options.max, subtitle = options.subtitle })
 		end,
-		text = function(_, key, title, default, options)
+		text = fn(_, key, title, default, options)
 			return add_row(section, { kind = "text", key = key, title = title, default = default or "", subtitle = options and options.subtitle })
 		end,
-		color = function(_, key, title, default, options)
+		color = fn(_, key, title, default, options)
 			return add_row(section, { kind = "color", key = key, title = title, default = default or "", subtitle = options and options.subtitle })
 		end,
-		button = function(_, key, title, _, options)
+		button = fn(_, key, title, _, options)
 			section.rows[#section.rows + 1] = { kind = "button", key = key, title = title, subtitle = options and options.subtitle }
 		end,
-		notice = function(_, key, title, options)
+		notice = fn(_, key, title, options)
 			section.rows[#section.rows + 1] = { kind = "notice", key = key, title = title, subtitle = options and options.subtitle }
 		end,
 	}
 end
 
-local function loose(fields, label)
+local fn loose(fields, label)
 	return setmetatable(fields, {
-		__index = function(_, key)
+		__index = fn(_, key)
 			return proxy(label .. "." .. tostring(key))
 		end,
 	})
@@ -286,20 +286,20 @@ local settings = loose({
 	option = |value, title, subtitle| -> { value = value, title = title, subtitle = subtitle },
 	section = |title| -> rows_for(section_named(title)),
 	get = |key| -> values[key],
-	set = function(key, value)
+	set = fn(key, value)
 		values[key] = value
 		for _, listener in ipairs(listeners[key] or {}) do
 			listener(value)
 		end
 	end,
-	on_change = function(key, fn)
+	on_change = fn(key, func)
 		listeners[key] = listeners[key] or {}
-		table.insert(listeners[key], fn)
+		table.insert(listeners[key], func)
 	end,
 }, "astral.settings")
 
 for _, kind in ipairs({ "switch", "choice", "number", "text", "color", "button", "notice" }) do
-	settings[kind] = function(key, title, ...)
+	settings[kind] = fn(key, title, ...)
 		local count = select("#", ...)
 		local options = count > 0 and select(count, ...) or nil
 		local section = type(options) == "table" and options_section(options) or section_named("")
@@ -307,12 +307,12 @@ for _, kind in ipairs({ "switch", "choice", "number", "text", "color", "button",
 	end
 end
 
-local function pill(text)
+local fn pill(text)
 	local spec = { text = text }
 	local builder
 	builder = setmetatable({ __label = "Pill" }, {
-		__index = function(_, method)
-			return function(_builder, value)
+		__index = fn(_, method)
+			return fn(_builder, value)
 				spec[method] = value == nil and true or describe(value)
 				return builder
 			end
@@ -322,15 +322,15 @@ local function pill(text)
 	return builder
 end
 
-local function spec_of(value)
+local fn spec_of(value)
 	return type(value) == "table" and rawget(value, "__spec") or describe(value)
 end
 
 local timers = {}
 
-local function schedule(repeating)
-	return function(ms, fn)
-		local timer = { ms = ms, repeating = repeating, fn = fn }
+local fn schedule(repeating)
+	return fn(ms, func)
+		local timer = { ms = ms, repeating = repeating, fn = func }
 		timers[#timers + 1] = timer
 		report.timers[#report.timers + 1] = { ms = ms, repeating = repeating }
 		return timer
@@ -361,7 +361,7 @@ astral = loose({
 	settings = settings,
 	storage = loose({
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	}, "astral.storage"),
@@ -369,7 +369,7 @@ astral = loose({
 		now_ms = || -> 1767225600000,
 		after = schedule(false),
 		every = schedule(true),
-		cancel = function(timer)
+		cancel = fn(timer)
 			if type(timer) == "table" then
 				timer.cancelled = true
 			end
@@ -377,11 +377,11 @@ astral = loose({
 		iso = || -> "2026-01-01T00:00:00Z",
 	}, "astral.time"),
 	events = loose({
-		on = function(event, fn, types)
+		on = fn(event, func, types)
 			report.events[#report.events + 1] = { event = tostring(event), types = describe(types) }
-			return { event = event, fn = fn }
+			return { event = event, fn = func }
 		end,
-		off = function() end,
+		off = fn() end,
 	}, "astral.events"),
 	discord = loose({
 		me = || -> sample_message.author.id,
@@ -397,15 +397,15 @@ astral = loose({
 	}, "astral.toasts"),
 	ui = loose({
 		toast = |title, content| -> record(report.toasts)({ title = title, content = content }),
-		sheet = function(spec, _on_action)
+		sheet = fn(spec, _on_action)
 			record(report.sheets)(spec)
-			return loose({ update = function() end, close = function() end }, "sheet")
+			return loose({ update = fn() end, close = fn() end }, "sheet")
 		end,
-		decorate = function(target, fn, options)
-			local ok, result = pcall(fn, sample_node)
+		decorate = fn(target, func, options)
+			local ok, result = pcall(func, sample_node)
 			report.decorations[#report.decorations + 1] = { target = describe(target), result = ok and spec_of(result) or ("error: " .. tostring(result)), options = describe(options) }
 		end,
-		insert = function(target, spec)
+		insert = fn(target, spec)
 			local built = spec
 			if type(spec) == "table" and type(spec.build) == "function" then
 				local ok, result = pcall(spec.build, sample_node)
@@ -413,14 +413,14 @@ astral = loose({
 			end
 			report.inserts[#report.inserts + 1] = { target = describe(target), node = describe(built) }
 		end,
-		message_action = function(title, on_press, options)
+		message_action = fn(title, on_press, options)
 			report.actions[#report.actions + 1] = { title = describe(title), options = describe(options) }
 			local ok, failure = pcall(on_press, sample_node)
 			if not ok then
 				report.error = tostring(failure)
 			end
 		end,
-		refresh = function() end,
+		refresh = fn() end,
 	}, "astral.ui"),
 	Pill = pill,
 	Event = setmetatable({}, { __index = |_, key| -> key }),
@@ -429,7 +429,7 @@ astral = loose({
 
 print = log
 local raw_concat = table.concat
-table.concat = function(list, separator, first, last)
+table.concat = fn(list, separator, first, last)
 	local parts = {}
 	for index = first or 1, last or #list do
 		local item = list[index]
@@ -437,12 +437,12 @@ table.concat = function(list, separator, first, last)
 	end
 	return raw_concat(parts, separator)
 end
-require = function(name)
+require = fn(name)
 	report.calls[#report.calls + 1] = { call = "require", args = { name } }
 	return proxy("require(" .. tostring(name) .. ")")
 end
 
-local function run_timers()
+local fn run_timers()
 	for round = 1, 8 do
 		local due = timers
 		timers = {}

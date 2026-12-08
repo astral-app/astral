@@ -5,7 +5,7 @@ local PICKED = "picked://"
 local playback = astral.settings.section(t("PLAYBACK"))
 playback:switch("sound", t("SOUND"), false, t("SOUND_SUBTITLE"))
 
-astral.ui.insert($"picker-image:{PICKED}", function(node)
+astral.ui.insert($"picker-image:{PICKED}", fn(node)
 	local uri = PICKED .. node.key
 	local media = astral.media.picked(uri)
 	if not media or media.type != astral.PickedMediaType.Video then
@@ -43,6 +43,6 @@ astral.ui.insert($"picker-image:{PICKED}", function(node)
 	}
 end)
 
-astral.settings.on_change("sound", function()
+astral.settings.on_change("sound", fn()
 	astral.ui.refresh()
 end)

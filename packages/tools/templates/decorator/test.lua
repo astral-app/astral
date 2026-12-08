@@ -1,24 +1,24 @@
 local decorator
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			return english[key] or key
 		end,
 	},
 	settings = {
-		switch = function(_, _, default)
+		switch = fn(_, _, default)
 			return default
 		end,
-		choice = function(_, _, _, default)
+		choice = fn(_, _, _, default)
 			return default
 		end,
 	},
 	ui = {
-		decorate = function(_, fn)
-			decorator = fn
+		decorate = fn(_, func)
+			decorator = func
 		end,
-		relabel = function() end,
+		relabel = fn() end,
 	},
 	discord = { permission = {} },
 }

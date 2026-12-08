@@ -5,7 +5,7 @@ local t = astral.i18n.t
 local general = astral.settings.section(t("GENERAL"))
 general:switch("showPill", t("SHOW_PILL"), true, t("SHOW_PILL_SUBTITLE"))
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	if not settings.showPill or not node.user_id then
 		return nil
 	end

@@ -2,18 +2,18 @@ local typing = nil
 local users = { u1 = { id = "u1", avatar = "abc" } }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
-	settings = { switch = function() end, choice = function() end, number = function() end },
+	settings = { switch = fn() end, choice = fn() end, number = fn() end },
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		style_text = function(fn)
-			typing = function(node)
+		decorate = fn() end,
+		relabel = fn() end,
+		style_text = fn(func)
+			typing = fn(node)
 				node.kind = "typing"
-				return fn(node)
+				return func(node)
 			end
 		end,
 	},

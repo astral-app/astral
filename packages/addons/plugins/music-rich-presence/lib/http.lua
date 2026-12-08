@@ -1,10 +1,10 @@
 local TIMEOUT_MS = 15000
 
-local function encode(text)
+local fn encode(text)
 	return (tostring(text):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function query(params)
+local fn query(params)
 	local parts = {}
 	for _, pair in ipairs(params) do
 		parts[#parts + 1] = $"{pair[1]}={encode(pair[2])}"
@@ -12,8 +12,8 @@ local function query(params)
 	return table.concat(parts, "&")
 end
 
-local function json(url, headers, callback)
-	astral.net.request({ url = url, headers = headers, timeout_ms = TIMEOUT_MS }, function(response)
+local fn json(url, headers, callback)
+	astral.net.request({ url = url, headers = headers, timeout_ms = TIMEOUT_MS }, fn(response)
 		if not response or response.status != 200 or type(response.body) != "string" then
 			callback(nil, response and response.status)
 			return
@@ -23,10 +23,10 @@ local function json(url, headers, callback)
 	end)
 end
 
-local function ttl_cache(ttl_ms)
+local fn ttl_cache(ttl_ms)
 	local entries = {}
 	local cache = {}
-	function cache.has(key)
+	fn cache.has(key)
 		local entry = entries[key]
 		if entry and entry.expires > astral.time.now_ms() then
 			return true
@@ -34,13 +34,13 @@ local function ttl_cache(ttl_ms)
 		entries[key] = nil
 		return false
 	end
-	function cache.get(key)
+	fn cache.get(key)
 		return cache.has(key) and entries[key].value or nil
 	end
-	function cache.set(key, value)
+	fn cache.set(key, value)
 		entries[key] = { value = value, expires = astral.time.now_ms() + ttl_ms }
 	end
-	function cache.clear()
+	fn cache.clear()
 		entries = {}
 	end
 	return cache

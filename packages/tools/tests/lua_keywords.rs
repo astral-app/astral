@@ -1,0 +1,27 @@
+use astral_tools::lua_keywords::{fix, long_keywords};
+
+#[test]
+fn flags_the_long_keyword_outside_strings_and_comments() {
+    let source = "local fn a() end\nlocal b = function() end\nlocal kind = \"function\"\nlocal text = $\"{type(x) == 'function'}\"\nlocal long = [[function]]\nt.function = 1\n";
+    let lines: Vec<usize> = long_keywords(source)
+        .into_iter()
+        .map(|word| word.line)
+        .collect();
+    assert_eq!(lines, vec![2]);
+}
+
+#[test]
+fn fix_rewrites_keywords_and_renames_fn_identifiers() {
+    let source = "local function run(fn)\n\treturn { fn = fn, call = function() return fn() end }, t.fn, a .. fn\nend\nlocal kind = type(run) == \"function\"\n";
+    let expected = "local fn run(func)\n\treturn { fn = func, call = fn() return func() end }, t.fn, a .. func\nend\nlocal kind = type(run) == \"function\"\n";
+    assert_eq!(fix(source), expected);
+}
+
+#[test]
+fn fix_leaves_interpolated_text_alone_but_rewrites_its_code() {
+    let source = "local text = $\"function {(function() return 1 end)()}\"\n";
+    assert_eq!(
+        fix(source),
+        "local text = $\"function {(fn() return 1 end)()}\"\n"
+    );
+}

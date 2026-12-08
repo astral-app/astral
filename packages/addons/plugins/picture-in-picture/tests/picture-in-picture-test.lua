@@ -11,25 +11,25 @@ astral = {
 		PictureInPictureStop = "picture_in_picture.stop",
 	},
 	ui = {
-		insert = function(selector, builder, on_press)
+		insert = fn(selector, builder, on_press)
 			assert(selector.id == "viewer-more" and selector.path == "^")
 			build, press = builder, on_press
 		end,
-		patch = function(selector, patcher)
+		patch = fn(selector, patcher)
 			patches[selector.id .. (selector.path or "")] = patcher
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 		picture_in_picture = || -> entered,
 	},
 	events = {
-		on = function(event, callback)
+		on = fn(event, callback)
 			events[event] = callback
 		end,
 	},
 	toasts = {
-		error = function(title)
+		error = fn(title)
 			toasted = title
 		end,
 	},
@@ -61,14 +61,14 @@ astral = {
 		t = |key| -> key,
 	},
 	ui = {
-		insert = function(_, builder)
+		insert = fn(_, builder)
 			legacy_build = builder
 		end,
-		patch = function() end,
+		patch = fn() end,
 		picture_in_picture = || -> true,
 	},
 	events = {
-		on = function()
+		on = fn()
 			legacy_subscriptions += 1
 		end,
 	},

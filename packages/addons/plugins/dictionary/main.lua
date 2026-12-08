@@ -7,19 +7,19 @@ local SheetItemType, SheetColor = astral.SheetItemType, astral.SheetColor
 
 local ROW_BACKGROUND = 0x1FFFFFFF
 
-local function reader_language()
+local fn reader_language()
 	return (tostring(astral.i18n.locale or ""):match("^(%a+)") or "en"):lower()
 end
 
-local function toast(text)
+local fn toast(text)
 	astral.ui.toast(t("DICTIONARY"), text)
 end
 
-local function note(text)
+local fn note(text)
 	return { type = SheetItemType.Text, text = text, color = SheetColor.Muted }
 end
 
-local function action_row(label, action, icon, fields)
+local fn action_row(label, action, icon, fields)
 	local row = {
 		type = SheetItemType.Row,
 		background = ROW_BACKGROUND,
@@ -38,7 +38,7 @@ local function action_row(label, action, icon, fields)
 	return row
 end
 
-local function word_row(label, action, subtitle, long_action)
+local fn word_row(label, action, subtitle, long_action)
 	return {
 		type = SheetItemType.Column,
 		background = ROW_BACKGROUND,
@@ -54,7 +54,7 @@ local function word_row(label, action, subtitle, long_action)
 	}
 end
 
-local function meaning_items(entry)
+local fn meaning_items(entry)
 	local items = {}
 	for _, meaning in ipairs(entry.meanings) do
 		items[#items + 1] = { type = SheetItemType.Text, text = meaning.part_of_speech, color = SheetColor.Muted, bold = true, size = 13 }
@@ -70,7 +70,7 @@ local function meaning_items(entry)
 	return items
 end
 
-local function definition_sheet(word, state)
+local fn definition_sheet(word, state)
 	local entry = state.entry
 	local items = {}
 	if state.loading then
@@ -92,8 +92,8 @@ local function definition_sheet(word, state)
 	return { title = entry and entry.word or word, items = items }
 end
 
-local function play(entry)
-	pronunciation.find_recording(entry.word, reader_language(), function(recording)
+local fn play(entry)
+	pronunciation.find_recording(entry.word, reader_language(), fn(recording)
 		local url = recording or entry.audio
 		if not url or not astral.audio.stream(url, { title = entry.word }) then
 			toast(t("NO_RECORDING"))
@@ -101,10 +101,10 @@ local function play(entry)
 	end)
 end
 
-local function open_definition(word)
+local fn open_definition(word)
 	local state = { loading = true }
 	local sheet
-	sheet = astral.ui.sheet(definition_sheet(word, state), function(action)
+	sheet = astral.ui.sheet(definition_sheet(word, state), fn(action)
 		local entry = state.entry
 		if action == "play" and entry then
 			play(entry)
@@ -116,19 +116,19 @@ local function open_definition(word)
 			sheet:update(definition_sheet(word, state))
 		end
 	end)
-	lookup.look_up(word, reader_language(), function(entry)
+	lookup.look_up(word, reader_language(), fn(entry)
 		state.loading, state.entry = false, entry
 		sheet:update(definition_sheet(word, state))
 	end)
 end
 
-local function open_words(list)
+local fn open_words(list)
 	local items = {}
 	for index, word in ipairs(list) do
 		items[#items + 1] = word_row(word, $"word:{index}")
 	end
 	local sheet
-	sheet = astral.ui.sheet({ title = #list > 0 and t("PICK_WORD") or t("NO_WORDS"), items = items }, function(action)
+	sheet = astral.ui.sheet({ title = #list > 0 and t("PICK_WORD") or t("NO_WORDS"), items = items }, fn(action)
 		local index = tonumber(action:match("^word:(%d+)$"))
 		if index and list[index] then
 			sheet:close()
@@ -137,7 +137,7 @@ local function open_words(list)
 	end)
 end
 
-local function vocabulary_sheet()
+local fn vocabulary_sheet()
 	local saved = vocabulary.words()
 	local items = { note(#saved > 0 and t("VOCABULARY_HINT") or t("VOCABULARY_EMPTY")) }
 	for index, entry in ipairs(saved) do
@@ -146,10 +146,10 @@ local function vocabulary_sheet()
 	return { title = t("VOCABULARY"), items = items }, saved
 end
 
-local function open_vocabulary()
+local fn open_vocabulary()
 	local spec, saved = vocabulary_sheet()
 	local sheet
-	sheet = astral.ui.sheet(spec, function(action)
+	sheet = astral.ui.sheet(spec, fn(action)
 		local verb, index = action:match("^(%a+):(%d+)$")
 		local entry = index and saved[tonumber(index)]
 		if not entry then
@@ -167,12 +167,12 @@ local function open_vocabulary()
 	end)
 end
 
-local function message_text(node)
+local fn message_text(node)
 	local message = node:message()
 	return message and type(message.content) == "string" and message.content or ""
 end
 
-astral.ui.message_action(t("DEFINE_WORDS"), function(node)
+astral.ui.message_action(t("DEFINE_WORDS"), fn(node)
 	open_words(words.words_in(message_text(node)))
 end, { icon = "res://ic_mana_book_check", when = |node| -> message_text(node):find("%S") != nil })
 
@@ -180,7 +180,7 @@ astral.commands.register({
 	name = "define",
 	description = t("DEFINE_DESC"),
 	options = { { name = "word", description = t("WORD_DESC"), type = astral.OptionType.String, required = true } },
-	execute = function(args)
+	execute = fn(args)
 		local word = tostring(args.word or ""):match("^%s*(.-)%s*$")
 		if word != "" then
 			open_definition(word)
@@ -192,7 +192,7 @@ astral.commands.register({
 astral.commands.register({
 	name = "vocabulary",
 	description = t("VOCABULARY_DESC"),
-	execute = function()
+	execute = fn()
 		open_vocabulary()
 		return nil
 	end,

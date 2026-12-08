@@ -4,24 +4,24 @@ astral = {
 	i18n = { t = |key| -> key },
 	client = {
 		app_icons = || -> { supported = true, current = "AstralMidnightIcon", icons = { "AstralIcon", "AstralMidnightIcon" } },
-		set_app_icon = function(name)
+		set_app_icon = fn(name)
 			chosen = name
 			return true
 		end,
 	},
 	settings = {
 		option = |value, title| -> { value = value, title = title },
-		choice = function(key, _, options, default)
+		choice = fn(key, _, options, default)
 			declared = { key = key, options = options, default = default }
 			return default
 		end,
-		set = function(_, value)
+		set = fn(_, value)
 			stored = value
 		end,
-		on_change = function(_, fn)
-			listener = fn
+		on_change = fn(_, func)
+			listener = func
 		end,
-		button = function() end,
+		button = fn() end,
 	},
 }
 

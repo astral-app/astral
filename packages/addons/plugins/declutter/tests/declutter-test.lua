@@ -5,30 +5,30 @@ astral = {
 	i18n = {
 		t = |key| -> key,
 	},
-	log = function() end,
+	log = fn() end,
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
-			return { switch = function() end }
+		section = fn()
+			return { switch = fn() end }
 		end,
 	},
 	ui = {
-		patch = function(selector, fn)
-			patches[selector.id or ($"label:{selector.label}")] = fn
+		patch = fn(selector, func)
+			patches[selector.id or ($"label:{selector.label}")] = func
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
 		end,
 	},

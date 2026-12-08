@@ -10,7 +10,7 @@ section:switch("space", t("SPACE"), false, t("SPACE_SUBTITLE"))
 local me
 local latest = {}
 
-local function remember(message)
+local fn remember(message)
 	if type(message) != "table" or not message.id or not message.channel_id then
 		return
 	end
@@ -22,21 +22,21 @@ local function remember(message)
 	}
 end
 
-local function update(message)
+local fn update(message)
 	local last = type(message) == "table" and latest[message.channel_id]
 	if last and last.id == message.id and type(message.content) == "string" then
 		last.content = message.content
 	end
 end
 
-local function forget(data)
+local fn forget(data)
 	local last = type(data) == "table" and latest[data.channel_id]
 	if last and last.id == data.id then
 		latest[data.channel_id] = nil
 	end
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		me = type(data) == "table" and type(data.user) == "table" and data.user.id or me
@@ -50,7 +50,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "READY", "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE" })
 
-local function plain(body)
+local fn plain(body)
 	return type(body) == "table"
 		and type(body.content) == "string"
 		and body.content != ""
@@ -60,7 +60,7 @@ local function plain(body)
 		and #(body.attachments or {}) == 0
 end
 
-local function mergeable(last, now)
+local fn mergeable(last, now)
 	me = me or astral.discord.me()
 	if not last or not me or last.author != me then
 		return false
@@ -72,11 +72,11 @@ local function mergeable(last, now)
 	return now - astral.snowflake.timestamp(last.id) <= window
 end
 
-local function merged(last, content)
+local fn merged(last, content)
 	return last.content .. (settings.space and " " or "\n") .. content
 end
 
-local function burst(request)
+local fn burst(request)
 	local channel = request.path:match("/channels/(%d+)/messages$")
 	local body = astral.json.decode(request.body or "")
 	local last = channel and latest[channel]
@@ -92,7 +92,7 @@ local function burst(request)
 		method = "PATCH",
 		path = $"/channels/{channel}/messages/{last.id}",
 		body = { content = content },
-	}, function(response)
+	}, fn(response)
 		local edited = response.ok and astral.json.decode(response.body or "")
 		if type(edited) != "table" then
 			astral.log($"Failed to merge into message {last.id}:", response.status, response.error)

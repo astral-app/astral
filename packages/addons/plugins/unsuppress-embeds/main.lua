@@ -1,6 +1,6 @@
 local SUPPRESS_EMBEDS = 1 << 2
 
-local function t(key, variables)
+local fn t(key, variables)
 	local text = astral.i18n.t(key)
 	for name, value in variables or {} do
 		text = text:gsub($"\{{name}}", || -> value)
@@ -8,11 +8,11 @@ local function t(key, variables)
 	return text
 end
 
-local function suppressed(message)
+local fn suppressed(message)
 	return (message.flags or 0) & SUPPRESS_EMBEDS != 0
 end
 
-local function may_change_flags(node, message)
+local fn may_change_flags(node, message)
 	local me = astral.discord.me()
 	local private = node.guild_id == nil
 	if me and message.author and message.author.id == me then
@@ -29,7 +29,7 @@ local function may_change_flags(node, message)
 	return astral.permissions.any(granted, astral.Permission.MANAGE_MESSAGES, astral.Permission.ADMINISTRATOR)
 end
 
-local function failure_reason(response)
+local fn failure_reason(response)
 	local ok, body = pcall(astral.json.decode, response.body or "")
 	if ok and type(body) == "table" and type(body.message) == "string" then
 		return body.message
@@ -39,7 +39,7 @@ end
 
 local label = t("UNSUPPRESS_EMBEDS")
 
-local function restore(node)
+local fn restore(node)
 	local message = node:message()
 	if not message or not suppressed(message) or not may_change_flags(node, message) then
 		return
@@ -48,7 +48,7 @@ local function restore(node)
 		method = "PATCH",
 		path = $"/channels/{node.channel_id}/messages/{node.message_id}",
 		body = { flags = message.flags & ~SUPPRESS_EMBEDS },
-	}, function(response)
+	}, fn(response)
 		if not response.ok then
 			astral.ui.toast(label, t("CHANGE_FAILED", { action = label, reason = failure_reason(response) }))
 		end
@@ -58,7 +58,7 @@ end
 astral.ui.message_action(label, restore, {
 	icon = "res://ic_mana_eye",
 	place = "before_delete",
-	when = function(node)
+	when = fn(node)
 		local message = node:message()
 		return message != nil and suppressed(message) and may_change_flags(node, message)
 	end,

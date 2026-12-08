@@ -1,17 +1,17 @@
 local patcher
 local values = { scale = 115 }
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {
 		get = |key, fallback| -> values[key] or fallback,
-		section = function()
-			return { number = function() end }
+		section = fn()
+			return { number = fn() end }
 		end,
 	},
 	ui = {
-		patch = function(selector, fn)
+		patch = fn(selector, func)
 			assert(selector.id == "message.content:")
-			patcher = fn
+			patcher = func
 		end,
 	},
 	discord = { permission = {} },

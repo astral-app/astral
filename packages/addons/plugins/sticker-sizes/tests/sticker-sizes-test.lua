@@ -1,6 +1,6 @@
 local values, patcher, changes, refreshes, sources = {}, nil, {}, 0, {}
 local section = {}
-function section.choice(_, key, _, choices, default)
+fn section.choice(_, key, _, choices, default)
 	assert(#choices == 4 and choices[1].value == "50")
 	values[key] = default
 end
@@ -13,16 +13,16 @@ astral = {
 		values = values,
 		section = || -> section,
 		option = |value, title| -> { value = value, title = title },
-		on_change = function(key, fn)
-			changes[key] = fn
+		on_change = fn(key, func)
+			changes[key] = func
 		end,
 	},
 	ui = {
-		patch = function(selector, fn)
+		patch = fn(selector, func)
 			sources[#sources + 1] = selector.source
-			patcher = fn
+			patcher = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},

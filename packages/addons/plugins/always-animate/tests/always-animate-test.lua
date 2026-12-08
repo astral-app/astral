@@ -3,40 +3,40 @@ local values = {}
 local changes = {}
 local overrides = {}
 local refreshed = 0
-local function key(path)
+local fn key(path)
 	return table.concat(path, ".")
 end
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |text| -> text,
 	},
 	settings = {
 		values = values,
-		switch = function(name, _, default)
+		switch = fn(name, _, default)
 			values[name] = default
 		end,
-		on_change = function(name, fn)
-			changes[name] = fn
+		on_change = fn(name, func)
+			changes[name] = func
 		end,
 	},
 	ui = {
-		image_rewrite = function(prefix, fn)
-			rewrites[prefix] = fn
+		image_rewrite = fn(prefix, func)
+			rewrites[prefix] = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshed += 1
 		end,
 	},
 	discord = {
-		override_setting = function(path, value)
+		override_setting = fn(path, value)
 			overrides[key(path)] = value
 		end,
-		clear_setting = function(path)
+		clear_setting = fn(path)
 			overrides[key(path)] = nil
 		end,
 		guild = |id| -> id == "9" and { id = id } or nil,
-		emoji = function(id)
+		emoji = fn(id)
 			if id == "5" then
 				return { id = id, name = "wave", animated = true }
 			end

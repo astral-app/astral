@@ -49,7 +49,7 @@ local LABELS = {
 	yaml = "YAML",
 }
 
-local function label_of(id)
+local fn label_of(id)
 	return (id:gsub("-", " "):gsub("(%a)([%w]*)", |first, rest| -> first:upper() .. rest))
 end
 
@@ -83,14 +83,14 @@ card:number("bgOpacity", t("BACKGROUND_OPACITY"), { min = 0, max = 100, step = 5
 local loaded = {}
 local loading = {}
 
-local function theme_url(source)
+local fn theme_url(source)
 	if source:sub(1, 8) == "https://" then
 		return source
 	end
 	return THEME_URL:format(source)
 end
 
-local function load_theme(source)
+local fn load_theme(source)
 	if loaded[source] then
 		return loaded[source]
 	end
@@ -101,7 +101,7 @@ local function load_theme(source)
 	end
 	if not loading[source] then
 		loading[source] = true
-		astral.net.request({ url = theme_url(source), timeout_ms = 15000 }, function(response)
+		astral.net.request({ url = theme_url(source), timeout_ms = 15000 }, fn(response)
 			loading[source] = nil
 			if
 				response
@@ -118,7 +118,7 @@ local function load_theme(source)
 	return nil
 end
 
-local function active_theme()
+local fn active_theme()
 	local value = astral.settings.values.customTheme
 	local custom = (type(value) == "string" and value or ""):match("^%s*(.-)%s*$")
 	if custom:match("^https://.+%.json") then
@@ -127,7 +127,7 @@ local function active_theme()
 	return astral.settings.values.theme or "dark-plus"
 end
 
-local function fences(content)
+local fn fences(content)
 	local languages = {}
 	for language in content:gmatch("```([^\n`]*)\n") do
 		languages[#languages + 1] = language:match("^%s*(%S*)"):lower()
@@ -139,18 +139,18 @@ local RETRY_MS = 500
 local RETRIES = 6
 local retries = {}
 
-local function retry_later(message_id)
+local fn retry_later(message_id)
 	local count = retries[message_id] or 0
 	if count >= RETRIES then
 		return
 	end
 	retries[message_id] = count + 1
-	astral.time.after(RETRY_MS, function()
+	astral.time.after(RETRY_MS, fn()
 		astral.ui.refresh()
 	end)
 end
 
-local function language_of(block)
+local fn language_of(block)
 	local message = block.channel_id and astral.discord.raw_message(block.channel_id, block.message_id)
 	if type(message) != "table" or type(message.content) != "string" then
 		retry_later(block.message_id)
@@ -160,12 +160,12 @@ local function language_of(block)
 	return fences(message.content)[block.index + 1] or ""
 end
 
-local function with_alpha(color, opacity)
+local fn with_alpha(color, opacity)
 	local alpha = math.floor(((color >> 24) & 0xFF) * opacity / 100 + 0.5)
 	return (color & 0xFFFFFF) | (alpha << 24)
 end
 
-local function icon_for(language)
+local fn icon_for(language)
 	local name = devicons.languages[ALIASES[language] or language]
 	local image = name and devicons.images[name]
 	return image and ($"data:image/png;base64,{image}") or ""
@@ -179,7 +179,7 @@ local ICON_SIZE = 16
 local SIDE = 12
 local CORNER = 6
 
-local function runs_of(line, foreground)
+local fn runs_of(line, foreground)
 	local runs = {}
 	for _, run in ipairs(line) do
 		local text, color, flags = run[1], run[2], run[3] or 0
@@ -199,7 +199,7 @@ local function runs_of(line, foreground)
 	return runs
 end
 
-local function code_text(runs, foreground, grow)
+local fn code_text(runs, foreground, grow)
 	return {
 		type = astral.InsertNodeType.Text,
 		runs = runs,
@@ -212,7 +212,7 @@ local function code_text(runs, foreground, grow)
 	}
 end
 
-local function scrolled(rows)
+local fn scrolled(rows)
 	return {
 		type = astral.InsertNodeType.Hscroll,
 		fill = true,
@@ -220,7 +220,7 @@ local function scrolled(rows)
 	}
 end
 
-local function body(lines, background, foreground, numbers)
+local fn body(lines, background, foreground, numbers)
 	local wrap = (astral.settings.values.lineOverflow or "wrap") == "wrap"
 	local width = math.max(#tostring(#lines), 2)
 	local rows = {}
@@ -242,7 +242,7 @@ local function body(lines, background, foreground, numbers)
 	}
 end
 
-local function header(label, icon, tint, background, foreground)
+local fn header(label, icon, tint, background, foreground)
 	local children = {}
 	if icon != "" then
 		children[1] = {
@@ -291,7 +291,7 @@ local function header(label, icon, tint, background, foreground)
 end
 
 ---@param block astral.CodeBlock
-local function render(block)
+local fn render(block)
 	local source = active_theme()
 	local language = language_of(block)
 	local theme = load_theme(source)
@@ -323,7 +323,7 @@ end
 
 ---@param block astral.CodeBlock
 ---@param action string
-local function on_press(block, action)
+local fn on_press(block, action)
 	if action != "copy" then
 		return
 	end
@@ -337,7 +337,7 @@ end
 astral.ui.insert("code:", render, on_press)
 
 for _, key in ipairs({ "theme", "customTheme", "bgOpacity", "useDevIcon", "lineOverflow", "tryHljs" }) do
-	astral.settings.on_change(key, function()
+	astral.settings.on_change(key, fn()
 		astral.ui.refresh()
 	end)
 end

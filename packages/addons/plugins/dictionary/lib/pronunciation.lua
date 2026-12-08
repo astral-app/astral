@@ -3,12 +3,12 @@ local http = require("lib.requests")
 local MAX_TRIES = 3
 local AUDIO_EXTENSIONS = { ogg = true, oga = true, wav = true, mp3 = true, flac = true }
 
-local function audio_file(title)
+local fn audio_file(title)
 	local extension = title:match("%.(%w+)$")
 	return title:sub(1, 5) == "File:" and extension and AUDIO_EXTENSIONS[extension:lower()]
 end
 
-local function recording_titles(media, language)
+local fn recording_titles(media, language)
 	local preferred, others = {}, {}
 	local prefix = $"file:{language:lower()}"
 	for _, item in ipairs(type(media) == "table" and type(media.items) == "table" and media.items or {}) do
@@ -24,7 +24,7 @@ local function recording_titles(media, language)
 	return preferred
 end
 
-local function mp3_of(answer)
+local fn mp3_of(answer)
 	local pages = type(answer) == "table" and type(answer.query) == "table" and answer.query.pages or {}
 	for _, page in pairs(type(pages) == "table" and pages or {}) do
 		for _info_index, info in ipairs(type(page) == "table" and type(page.videoinfo) == "table" and page.videoinfo or {}) do
@@ -38,16 +38,16 @@ local function mp3_of(answer)
 	return nil
 end
 
-local function find_recording(word, language, callback)
-	http.json($"https://en.wiktionary.org/api/rest_v1/page/media-list/{http.encode(word)}", function(media)
+local fn find_recording(word, language, callback)
+	http.json($"https://en.wiktionary.org/api/rest_v1/page/media-list/{http.encode(word)}", fn(media)
 		local titles = recording_titles(media, language)
-		local function attempt(index)
+		local fn attempt(index)
 			local title = index <= MAX_TRIES and titles[index]
 			if not title then
 				callback(nil)
 				return
 			end
-			http.json($"https://commons.wikimedia.org/w/api.php?action=query&titles={http.encode(title)}&prop=videoinfo&viprop=derivatives&format=json&origin=*", function(answer)
+			http.json($"https://commons.wikimedia.org/w/api.php?action=query&titles={http.encode(title)}&prop=videoinfo&viprop=derivatives&format=json&origin=*", fn(answer)
 				local mp3 = mp3_of(answer)
 				if mp3 then
 					callback(mp3)

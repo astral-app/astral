@@ -5,12 +5,12 @@ local SHOWN_REQUESTS = 100
 local API_MARKER = "/api/"
 local DETAIL_HEIGHT = 160
 
-local function request_path(url)
+local fn request_path(url)
 	local start = url:find(API_MARKER, 1, true)
 	return start and url:sub(start + #API_MARKER - 1) or url
 end
 
-local function request_summary(entry)
+local fn request_summary(entry)
 	local details = { entry.status and tostring(entry.status) or t("PENDING") }
 	if entry.duration_ms then
 		table.insert(details, $"{entry.duration_ms} ms")
@@ -21,14 +21,14 @@ local function request_summary(entry)
 	return table.concat(details, " · ")
 end
 
-local function pretty(value)
+local fn pretty(value)
 	if value == nil then
 		return ""
 	end
 	return type(value) == "string" and value or astral.json.encode(value)
 end
 
-local function newest(entries)
+local fn newest(entries)
 	local shown = {}
 	for index = #entries, math.max(1, #entries - SHOWN_REQUESTS + 1), -1 do
 		table.insert(shown, entries[index])
@@ -36,14 +36,14 @@ local function newest(entries)
 	return shown
 end
 
-local function request_row(entry)
+local fn request_row(entry)
 	return b.column({ action = $"open:{entry.id}" }, {
 		b.text($"{entry.method} {request_path(entry.url)}", { bold = true, lines = 2 }),
 		b.text(request_summary(entry), { color = astral.SheetColor.Muted, size = 12 }),
 	})
 end
 
-local function detail_block(title, value)
+local fn detail_block(title, value)
 	local text = pretty(value)
 	if text == "" then
 		return false
@@ -51,7 +51,7 @@ local function detail_block(title, value)
 	return b.column({}, { b.heading(title), b.code(text, { height = DETAIL_HEIGHT }) })
 end
 
-local function list_items(entries)
+local fn list_items(entries)
 	if #entries == 0 then
 		return { b.text(t("EMPTY")) }
 	end
@@ -62,7 +62,7 @@ local function list_items(entries)
 	return items
 end
 
-local function detail_items(entry)
+local fn detail_items(entry)
 	return {
 		b.text($"{entry.method} {entry.url}", { bold = true }),
 		b.text(request_summary(entry)),
@@ -73,7 +73,7 @@ local function detail_items(entry)
 	}
 end
 
-local function selected_entry(state)
+local fn selected_entry(state)
 	for state.entries as entry do
 		if tostring(entry.id) == state.selected then
 			return entry
@@ -81,7 +81,7 @@ local function selected_entry(state)
 	end
 end
 
-local function render(state)
+local fn render(state)
 	local entry = state.selected and selected_entry(state)
 	if entry then
 		return { title = request_path(entry.url), expanded = true, items = detail_items(entry), footer = { b.button(t("BACK"), "back") } }
@@ -99,12 +99,12 @@ local function render(state)
 	}
 end
 
-local function open_requests()
+local fn open_requests()
 	astral.ui.mount(render, { entries = astral.client.network_requests() }, {
 		open = |_, _, id| -> { selected = id },
 		back = || -> { selected = false },
 		refresh = || -> { entries = astral.client.network_requests() },
-		clear = function()
+		clear = fn()
 			astral.client.clear_network()
 			return { entries = {}, selected = false }
 		end,
@@ -113,7 +113,7 @@ end
 
 local recording = astral.settings.switch("record", t("RECORD"), false, { subtitle = t("RECORD_SUBTITLE"), icon = "res://ic_mana_bug" })
 astral.client.set_network_recording(recording)
-astral.settings.on_change("record", function(value)
+astral.settings.on_change("record", fn(value)
 	astral.client.set_network_recording(value == true)
 end)
 astral.settings.button("requests", t("REQUESTS"), open_requests, { subtitle = t("REQUESTS_SUBTITLE"), icon = "res://ic_mana_globe_earth" })

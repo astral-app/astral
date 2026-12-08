@@ -25,7 +25,7 @@ astral.settings.switch("voiceUsers", t("VOICE_USERS"), true, { subtitle = t("VOI
 astral.settings.switch("reactionUsers", t("REACTION_USERS"), true, { subtitle = t("REACTION_USERS_SUBTITLE") })
 astral.settings.switch("avatarNames", t("AVATAR_NAMES"), true, { subtitle = t("AVATAR_NAMES_SUBTITLE") })
 
-local function role_color(guild, role_ids)
+local fn role_color(guild, role_ids)
 	if not guild or not guild.roles then
 		return nil
 	end
@@ -40,7 +40,7 @@ local function role_color(guild, role_ids)
 	return best
 end
 
-local function member_color(guild_id, guild, user_id)
+local fn member_color(guild_id, guild, user_id)
 	if not guild_id or not user_id then
 		return nil
 	end
@@ -48,7 +48,7 @@ local function member_color(guild_id, guild, user_id)
 	return member and role_color(guild, member.roles)
 end
 
-local function mentioned_user(message, name)
+local fn mentioned_user(message, name)
 	for _, user in ipairs(message.mentions or {}) do
 		for _position, field in ipairs({ "nick", "global_name", "username" }) do
 			if user[field] == name then
@@ -59,7 +59,7 @@ local function mentioned_user(message, name)
 	return nil
 end
 
-local function mentioned_role(guild, message, name)
+local fn mentioned_role(guild, message, name)
 	for _, id in ipairs(message.mention_roles or {}) do
 		local role = guild and guild.roles and guild.roles[id]
 		if role and role.name == name then
@@ -69,7 +69,7 @@ local function mentioned_role(guild, message, name)
 	return nil
 end
 
-local function mention_color(node)
+local fn mention_color(node)
 	local message = node:message()
 	local guild = node:guild()
 	if not message or not guild then
@@ -85,7 +85,7 @@ local function mention_color(node)
 	return color > 0 and color or nil
 end
 
-local function style_mention(node)
+local fn style_mention(node)
 	if not astral.settings.values.chatMentions then
 		return nil
 	end
@@ -93,7 +93,7 @@ local function style_mention(node)
 	return color and { color = color } or nil
 end
 
-local function style_message(node)
+local fn style_message(node)
 	if not astral.settings.values.colorChatMessages then
 		return nil
 	end
@@ -109,7 +109,7 @@ end
 
 local COUNT_SEPARATOR = " \u{2014} "
 
-local function header_role(guild, text)
+local fn header_role(guild, text)
 	local name = text:match($"^(.-){COUNT_SEPARATOR}%d+$")
 	if not name or not guild or not guild.roles then
 		return nil
@@ -124,7 +124,7 @@ end
 
 local VOICE_PLACES = { "^navigation%.channel:", "^tile%-" }
 
-local function avatar_setting(node)
+local fn avatar_setting(node)
 	local within = node.within or ""
 	for VOICE_PLACES as place do
 		if within:find(place) then
@@ -137,7 +137,7 @@ local function avatar_setting(node)
 	return "avatarNames"
 end
 
-local function style_name(node)
+local fn style_name(node)
 	if node.kind == astral.TextKind.Header then
 		if not astral.settings.values.memberList then
 			return nil
@@ -153,7 +153,7 @@ local function style_name(node)
 	return member_color(node.guild_id, node:guild(), node.user_id)
 end
 
-astral.ui.style_text(function(node)
+astral.ui.style_text(fn(node)
 	if node.kind == astral.TextKind.Mention then
 		return style_mention(node)
 	end

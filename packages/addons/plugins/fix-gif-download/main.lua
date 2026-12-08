@@ -5,7 +5,7 @@ local PROXY_HOSTS = { "^images%-ext%-%d+%.discordapp%.net$", "^media%.discordapp
 
 local resolved = {}
 
-local function split(url)
+local fn split(url)
 	local scheme, host, path, query = url:match("^(https?)://([^/?#]+)([^?#]*)%??([^#]*)")
 	if not scheme then
 		return nil
@@ -13,7 +13,7 @@ local function split(url)
 	return { host = host:lower(), path = path, query = query }
 end
 
-local function query_value(parts, name)
+local fn query_value(parts, name)
 	for pair in (parts.query or ""):gmatch("[^&]+") do
 		local key, value = pair:match("^([^=]+)=?(.*)$")
 		if key == name then
@@ -23,7 +23,7 @@ local function query_value(parts, name)
 	return nil
 end
 
-local function with_query_value(url, name, value)
+local fn with_query_value(url, name, value)
 	local base, query = url:match("^([^?#]*)%??([^#]*)")
 	local parts, found = {}, false
 	for pair in query:gmatch("[^&]+") do
@@ -40,11 +40,11 @@ local function with_query_value(url, name, value)
 	return base .. "?" .. table.concat(parts, "&")
 end
 
-local function unescape(text)
+local fn unescape(text)
 	return (text:gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16))))
 end
 
-local function is_proxy(parts)
+local fn is_proxy(parts)
 	if not parts or not parts.path:lower():find("/external/", 1, true) then
 		return false
 	end
@@ -56,7 +56,7 @@ local function is_proxy(parts)
 	return false
 end
 
-local function proxy_target(url)
+local fn proxy_target(url)
 	local parts = split(url)
 	if not parts or not is_proxy(parts) then
 		return nil
@@ -71,12 +71,12 @@ local function proxy_target(url)
 	return prefix:sub(1, 1) == "?" and target .. prefix or target
 end
 
-local function is_provider(text)
+local fn is_provider(text)
 	local lower = text:lower()
 	return lower:find("klipy", 1, true) or lower:find("tenor", 1, true) or lower:find("giphy", 1, true)
 end
 
-local function is_provider_video(url)
+local fn is_provider_video(url)
 	local parts = split(url)
 	if not parts then
 		return false
@@ -94,12 +94,12 @@ local function is_provider_video(url)
 		)
 end
 
-local function canonical_giphy(url, parts)
+local fn canonical_giphy(url, parts)
 	local id = parts.path:match("/media/([^/]+)") or parts.path:match("/gifs/[^/]-([%w]+)$")
 	return id and ($"https://media.giphy.com/media/{id}/giphy.gif") or url
 end
 
-local function direct_gif(url)
+local fn direct_gif(url)
 	local parts = split(url)
 	if not parts then
 		return nil
@@ -135,7 +135,7 @@ local function direct_gif(url)
 	return nil
 end
 
-local function as_gif(url)
+local fn as_gif(url)
 	local target = proxy_target(url)
 	if target then
 		return as_gif(target)
@@ -162,12 +162,12 @@ local function as_gif(url)
 	return query_value(parts, "format") and with_query_value(gif, "format", "gif") or gif
 end
 
-local function media_folder(url)
+local fn media_folder(url)
 	local parts = split(proxy_target(url) or url)
 	return parts and parts.path:match("/ii/(.+)/[^/]+$") or nil
 end
 
-local function page_slug(url)
+local fn page_slug(url)
 	local parts = split(url)
 	if not parts or not parts.host:match("klipy%.com$") then
 		return nil
@@ -176,7 +176,7 @@ local function page_slug(url)
 	return slug and unescape(slug) or nil
 end
 
-local function find_gif(value, depth)
+local fn find_gif(value, depth)
 	if depth > 7 then
 		return nil
 	end
@@ -202,7 +202,7 @@ local function find_gif(value, depth)
 	return nil
 end
 
-local function pick_klipy_gif(results, slug, folder)
+local fn pick_klipy_gif(results, slug, folder)
 	for _, result in ipairs(results) do
 		local url = find_gif(result, 0)
 		if url and folder and media_folder(url) == folder then
@@ -224,7 +224,7 @@ local function pick_klipy_gif(results, slug, folder)
 	return nil
 end
 
-local function message_slug(save)
+local fn message_slug(save)
 	if not save.channel_id or not save.message_id then
 		return nil
 	end
@@ -242,7 +242,7 @@ local function message_slug(save)
 		or nil
 end
 
-local function decoded(response)
+local fn decoded(response)
 	if not response or not response.ok then
 		return nil
 	end
@@ -250,21 +250,21 @@ local function decoded(response)
 	return type(payload) == "table" and type(payload.data) == "table" and payload.data or nil
 end
 
-local function encoded(text)
+local fn encoded(text)
 	return (text:gsub("[^%w%-_.~]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function search_klipy(slug, folder, reply)
+local fn search_klipy(slug, folder, reply)
 	local query = encoded(slug:gsub("[-_]+", " "))
-	astral.net.request({ url = KLIPY_SEARCH:format(KLIPY_API_KEY, query), timeout_ms = 10000 }, function(response)
+	astral.net.request({ url = KLIPY_SEARCH:format(KLIPY_API_KEY, query), timeout_ms = 10000 }, fn(response)
 		local data = decoded(response)
 		local results = data and type(data.data) == "table" and data.data
 		reply(results and pick_klipy_gif(results, slug, folder) or nil)
 	end)
 end
 
-local function lookup_klipy(slug, folder, reply)
-	astral.net.request({ url = KLIPY_ITEM:format(KLIPY_API_KEY, encoded(slug)), timeout_ms = 10000 }, function(response)
+local fn lookup_klipy(slug, folder, reply)
+	astral.net.request({ url = KLIPY_ITEM:format(KLIPY_API_KEY, encoded(slug)), timeout_ms = 10000 }, fn(response)
 		local item = decoded(response)
 		local gif = item and pick_klipy_gif({ item }, slug, folder)
 		if gif then
@@ -274,7 +274,7 @@ local function lookup_klipy(slug, folder, reply)
 	end)
 end
 
-local function resolve_klipy(save, reply)
+local fn resolve_klipy(save, reply)
 	local folder = media_folder(save.url)
 	local slug = message_slug(save)
 	local key = folder or slug
@@ -287,7 +287,7 @@ local function resolve_klipy(save, reply)
 	if not slug then
 		return reply(nil)
 	end
-	lookup_klipy(slug, folder, function(gif)
+	lookup_klipy(slug, folder, fn(gif)
 		if gif then
 			resolved[key] = gif
 		end
@@ -295,12 +295,12 @@ local function resolve_klipy(save, reply)
 	end)
 end
 
-local function is_klipy(url)
+local fn is_klipy(url)
 	local parts = split(proxy_target(url) or url)
 	return parts and parts.host:find("klipy", 1, true) != nil
 end
 
-astral.media.on_save(function(save, reply)
+astral.media.on_save(fn(save, reply)
 	local gif = as_gif(save.url)
 	if gif then
 		return reply(gif)

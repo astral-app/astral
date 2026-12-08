@@ -87,6 +87,24 @@ pub fn rules() -> Vec<Rule> {
             run: |files, _| lint::check_pluto(files),
         },
         Rule {
+            name: "lua keywords",
+            affects: |path| {
+                lua(path)
+                    && under(
+                        path,
+                        &[
+                            "packages/addons/plugins/",
+                            "packages/addons/internal/",
+                            "packages/core/lua/",
+                            "packages/core/tests/",
+                            "packages/tools/templates/",
+                            "packages/playground/",
+                        ],
+                    )
+            },
+            run: |files, _| crate::lua_keywords::check(files),
+        },
+        Rule {
             name: "lua casing",
             affects: |path| {
                 lua(path)
@@ -202,6 +220,7 @@ fn file_scoped(name: &str) -> bool {
             | "stylua"
             | "pluto"
             | "lua casing"
+            | "lua keywords"
             | "lua enums"
             | "rust magic numbers"
             | "taplo"

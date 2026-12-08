@@ -1,15 +1,15 @@
 local gateway
 local intercepts = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	Event = { Gateway = "gateway" },
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
 		end,
 	},

@@ -13,15 +13,15 @@ astral = {
 	},
 	settings = {
 		values = values,
-		section = function()
-			return { switch = function() end }
+		section = fn()
+			return { switch = fn() end }
 		end,
-		on_change = function(key, fn)
-			changes[key] = fn
+		on_change = fn(key, func)
+			changes[key] = func
 		end,
 	},
 	media = {
-		picked = function(uri)
+		picked = fn(uri)
 			local item = media[uri]
 			if item then
 				item.url = urls[uri]
@@ -30,11 +30,11 @@ astral = {
 		end,
 	},
 	ui = {
-		insert = function(selector, fn)
+		insert = fn(selector, func)
 			assert(selector == "picker-image:picked://")
-			build = fn
+			build = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshed += 1
 		end,
 	},

@@ -1,6 +1,6 @@
 local M = {}
 
-function M.personal_theme(text)
+fn M.personal_theme(text)
 	local updated, guilds_changed = astral.protobuf.set_bool_path(text, { 3, 1, 2, 13 })
 	if not updated then
 		return nil
@@ -16,7 +16,7 @@ function M.personal_theme(text)
 	return (guilds_changed or appearance_changed) and with_appearance or nil
 end
 
-function M.apply(text, options)
+fn M.apply(text, options)
 	if not options.themes then
 		return nil
 	end

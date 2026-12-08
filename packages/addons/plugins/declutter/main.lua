@@ -46,7 +46,7 @@ for _, decoration in ipairs(DECORATIONS) do
 	decorations:switch(decoration.key, t(decoration.label), false, t($"{decoration.label}_SUBTITLE"))
 end
 
-local function enabled(key, fallback)
+local fn enabled(key, fallback)
 	local value = astral.settings.get(key, fallback)
 	if value == nil then
 		return fallback
@@ -54,8 +54,8 @@ local function enabled(key, fallback)
 	return value
 end
 
-local function hide_when_enabled(button)
-	return function()
+local fn hide_when_enabled(button)
+	return fn()
 		if enabled(button.key, button.default) then
 			return { hidden = true }
 		end
@@ -72,7 +72,7 @@ for _, button in ipairs(BUTTONS) do
 	end
 end
 
-local function stripped_fields(for_profile)
+local fn stripped_fields(for_profile)
 	local fields = {}
 	for _, decoration in ipairs(DECORATIONS) do
 		if enabled(decoration.key, false) then
@@ -84,7 +84,7 @@ local function stripped_fields(for_profile)
 	return fields
 end
 
-local function strip_user(user, fields)
+local fn strip_user(user, fields)
 	if type(user) != "table" then
 		return false
 	end
@@ -98,7 +98,7 @@ local function strip_user(user, fields)
 	return changed
 end
 
-local function strip_message(message, fields)
+local fn strip_message(message, fields)
 	if type(message) != "table" then
 		return false
 	end
@@ -114,7 +114,7 @@ local function strip_message(message, fields)
 	return changed
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local fields = stripped_fields(false)
 	if #fields == 0 then
 		return nil
@@ -125,7 +125,7 @@ end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(_, response)
+	response = fn(_, response)
 		local fields = stripped_fields(false)
 		if #fields == 0 or response.status != 200 then
 			return nil
@@ -145,7 +145,7 @@ astral.net.intercept({
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
-	response = function(_, response)
+	response = fn(_, response)
 		local fields = stripped_fields(false)
 		local profile_fields = stripped_fields(true)
 		if (#fields == 0 and #profile_fields == 0) or response.status != 200 then

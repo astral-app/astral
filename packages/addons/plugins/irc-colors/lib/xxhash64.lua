@@ -4,19 +4,19 @@ local PRIME_3 = 1609587929392839161
 local PRIME_4 = -8796714831421723037
 local PRIME_5 = 2870177450012600261
 
-local function rotate(value, bits)
+local fn rotate(value, bits)
 	return (value << bits) | (value >> (64 - bits))
 end
 
-local function round(accumulator, input)
+local fn round(accumulator, input)
 	return rotate(accumulator + input * PRIME_2, 31) * PRIME_1
 end
 
-local function merge(accumulator, value)
+local fn merge(accumulator, value)
 	return (accumulator ~ round(0, value)) * PRIME_1 + PRIME_4
 end
 
-local function stripes(text, seed)
+local fn stripes(text, seed)
 	local length = #text
 	if length < 32 then
 		return seed + PRIME_5, 1
@@ -36,7 +36,7 @@ local function stripes(text, seed)
 	return hash, offset
 end
 
-local function hash(text, seed)
+local fn hash(text, seed)
 	local length = #text
 	local value, offset = stripes(text, seed or 0)
 	value += length
@@ -62,7 +62,7 @@ local function hash(text, seed)
 	return value ~ (value >> 32)
 end
 
-local function unsigned_modulo(value, divisor)
+local fn unsigned_modulo(value, divisor)
 	return ((value >> 1) % (divisor // 2) * 2 + (value & 1)) % divisor
 end
 

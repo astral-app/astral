@@ -3,10 +3,10 @@ local gateway, refreshes, changes = nil, 0, {}
 local toasts, shares, streams, playback, requests = {}, {}, {}, nil, {}
 
 local section = {}
-function section.choice(_, key, _, _, default)
+fn section.choice(_, key, _, _, default)
 	values[key] = default
 end
-function section.switch(_, key, _, default)
+fn section.switch(_, key, _, default)
 	values[key] = default
 end
 
@@ -18,42 +18,42 @@ astral = {
 		values = values,
 		section = || -> section,
 		option = |value, title| -> { value = value, title = title },
-		set = function(key, value)
+		set = fn(key, value)
 			values[key] = value
 		end,
-		on_change = function(key, fn)
-			changes[key] = fn
+		on_change = fn(key, func)
+			changes[key] = func
 		end,
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	media = {
-		set_audio_rate = function(rate)
+		set_audio_rate = fn(rate)
 			rates[#rates + 1] = rate
 			return true
 		end,
 	},
 	ui = {
-		insert = function(selector, build, press)
+		insert = fn(selector, build, press)
 			inserts[selector.id] = { build = build, press = press }
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
-		toast = function(text)
+		toast = fn(text)
 			toasts[#toasts + 1] = text
 		end,
-		share_file = function(url, name, callback)
+		share_file = fn(url, name, callback)
 			shares[#shares + 1] = { url = url, name = name }
 			callback(false)
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = options.path
 			callback({
 				ok = true,
@@ -69,7 +69,7 @@ astral = {
 		} or nil,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercepts[spec.method] = spec
 		end,
 	},
@@ -78,22 +78,22 @@ astral = {
 		encode = |value| -> value,
 	},
 	events = {
-		on = function(event, fn)
+		on = fn(event, func)
 			if event == "audio.playback" then
-				playback = fn
+				playback = func
 			else
-				gateway = fn
+				gateway = func
 			end
 		end,
 	},
 	audio = {
-		stream = function(url, options)
+		stream = fn(url, options)
 			streams[#streams + 1] = { url = url, id = options.id }
 			return true
 		end,
 	},
 	list = {
-		find = function(list, test)
+		find = fn(list, test)
 			for _, item in ipairs(list) do
 				if test(item) then
 					return item
@@ -150,7 +150,7 @@ local live = gateway({ type = "MESSAGE_CREATE", data = { flags = 0, attachments 
 assert(live and live.flags == 8192)
 assert(gateway({ type = "MESSAGE_CREATE", data = { flags = 0, attachments = {} } }) == nil)
 
-local function voice_message(id, attachment)
+local fn voice_message(id, attachment)
 	return {
 		id = id,
 		channel_id = "5",

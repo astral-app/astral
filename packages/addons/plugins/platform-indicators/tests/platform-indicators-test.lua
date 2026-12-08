@@ -3,7 +3,7 @@ local inserts = {}
 local values, refreshes = {}, 0
 astral = {
 	i18n = {
-		t = function(key, vars)
+		t = fn(key, vars)
 			if key == "ONLINE_ON" then
 				return $"Online on {vars.platforms}"
 			end
@@ -12,36 +12,36 @@ astral = {
 	},
 	settings = {
 		values = values,
-		section = function()
+		section = fn()
 			return {
-				switch = function(_, key, _, default)
+				switch = fn(_, key, _, default)
 					values[key] = default
 				end,
 			}
 		end,
-		on_change = function() end,
+		on_change = fn() end,
 	},
 	time = {
-		after = function(_, fn)
-			fn()
+		after = fn(_, func)
+			func()
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	ui = {
-		decorate = function(_, fn)
-			decorator = fn
+		decorate = fn(_, func)
+			decorator = func
 		end,
-		relabel = function(_, fn)
-			relabel = fn
+		relabel = fn(_, func)
+			relabel = func
 		end,
-		insert = function(selector, fn)
-			inserts[#inserts + 1] = { selector = selector, build = fn }
+		insert = fn(selector, func)
+			inserts[#inserts + 1] = { selector = selector, build = func }
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},
@@ -51,12 +51,12 @@ astral = {
 	InsertNodeType = { Image = "image", View = "view" },
 	Align = { Center = "center" },
 }
-astral.Pill = function(text, options)
+astral.Pill = fn(text, options)
 	return {
 		text = text,
 		icon = options and options.icon,
 		tint = options and options.tint,
-		shaped = function(self, shape)
+		shaped = fn(self, shape)
 			self.shape = shape
 			return self
 		end,

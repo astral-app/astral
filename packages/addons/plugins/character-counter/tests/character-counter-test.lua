@@ -8,37 +8,37 @@ astral = {
 	},
 	settings = {
 		values = values,
-		section = function()
+		section = fn()
 			return {
-				switch = function(_, key, _, default)
+				switch = fn(_, key, _, default)
 					values[key] = default
 				end,
 			}
 		end,
-		on_change = function(_, fn)
-			change = fn
+		on_change = fn(_, func)
+			change = func
 		end,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	ui = {
-		composer = function(fn)
-			composer = fn
+		composer = fn(func)
+			composer = func
 		end,
-		insert = function(_, fn)
-			build = fn
+		insert = fn(_, func)
+			build = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 		composer_text = || -> composer_text,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	Event = { Gateway = "gateway" },
@@ -49,11 +49,11 @@ astral = {
 }
 dofile(arg[1])
 
-local function flush()
+local fn flush()
 	local pending = timers
 	timers = {}
-	for _, fn in ipairs(pending) do
-		fn()
+	for _, func in ipairs(pending) do
+		func()
 	end
 end
 

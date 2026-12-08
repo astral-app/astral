@@ -17,14 +17,14 @@ local strings = {
 	CONTENT_COPIED = "Raw content copied to clipboard.",
 }
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {},
 	i18n = {
 		t = |key| -> strings[key] or key,
 	},
 	discord = {
 		raw_message = |channel, message| -> channel == "9" and message == "1" and { id = "1", content = "**hi**" } or nil,
-		request = function(options, callback)
+		request = fn(options, callback)
 			request = options.path
 			callback({ ok = true, body = '{"id":"9"}' })
 		end,
@@ -34,27 +34,27 @@ astral = {
 		encode = |value, options| -> (options and options.indent == 2) and ($"\{\"id\":\"{value.id}\"}") or "?",
 	},
 	ui = {
-		message_action = function(title, fn, options)
-			actions[title] = { fn = fn, options = options }
+		message_action = fn(title, func, options)
+			actions[title] = { fn = func, options = options }
 		end,
-		menu_action = function(_, fn, options)
-			menu_actions[_] = { fn = fn, options = options }
+		menu_action = fn(_, func, options)
+			menu_actions[_] = { fn = func, options = options }
 		end,
-		insert = function(_, build, press)
+		insert = fn(_, build, press)
 			profile = { build = build, press = press }
 		end,
-		sheet = function(spec, fn)
-			opened, handler = spec, fn
+		sheet = fn(spec, func)
+			opened, handler = spec, func
 			return {
-				close = function()
+				close = fn()
 					closed = true
 				end,
 			}
 		end,
-		copy = function(text)
+		copy = fn(text)
 			copied = text
 		end,
-		toast = function() end,
+		toast = fn() end,
 	},
 }
 dofile(arg[1])

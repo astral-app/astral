@@ -10,12 +10,12 @@ local MINOR_IMPACTS = { none = true, minor = true }
 
 astral.settings.switch("minor", t("MINOR"), false, { subtitle = t("MINOR_SUBTITLE") })
 
-local function announced()
+local fn announced()
 	local stored = astral.storage.get(ANNOUNCED_KEY)
 	return type(stored) == "table" and stored or {}
 end
 
-local function remember(ids, incidents)
+local fn remember(ids, incidents)
 	local kept = {}
 	for _, incident in ipairs(incidents) do
 		kept[#kept + 1] = incident.id
@@ -29,7 +29,7 @@ local function remember(ids, incidents)
 	astral.storage.set(ANNOUNCED_KEY, kept)
 end
 
-local function valid(incident)
+local fn valid(incident)
 	if type(incident) != "table" then
 		return false
 	end
@@ -41,7 +41,7 @@ local function valid(incident)
 	return true
 end
 
-local function contains(ids, wanted)
+local fn contains(ids, wanted)
 	for _, id in ipairs(ids) do
 		if id == wanted then
 			return true
@@ -50,7 +50,7 @@ local function contains(ids, wanted)
 	return false
 end
 
-local function new_incidents(payload, ids)
+local fn new_incidents(payload, ids)
 	local minor = astral.settings.values.minor == true
 	local found = {}
 	for _, incident in ipairs(type(payload) == "table" and payload.incidents or {}) do
@@ -61,7 +61,7 @@ local function new_incidents(payload, ids)
 	return found
 end
 
-local function announce(incident)
+local fn announce(incident)
 	astral.toasts.show({
 		title = t("OUTAGE_TITLE"),
 		content = t("OUTAGE_BODY", { name = incident.name, status = incident.status }),
@@ -71,7 +71,7 @@ local function announce(incident)
 			{
 				content = t("OUTAGE_DETAILS"),
 				variant = "secondary",
-				on_press = function()
+				on_press = fn()
 					astral.ui.open(incident.shortlink)
 				end,
 			},
@@ -79,8 +79,8 @@ local function announce(incident)
 	})
 end
 
-local function check()
-	astral.net.request({ url = SUMMARY_URL }, function(response)
+local fn check()
+	astral.net.request({ url = SUMMARY_URL }, fn(response)
 		if response.status != 200 or type(response.json) != "table" then
 			astral.log($"Failed to check discordstatus.com: HTTP {tostring(response.status)}")
 			return

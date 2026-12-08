@@ -56,7 +56,7 @@ section:switch("service", t("USE_SERVICE"), true, t("USE_SERVICE_SUBTITLE"))
 section:switch("color", t("COLOR_AVATAR"), true)
 section:switch("server_avatar", t("SERVER_AVATAR"), false, t("SERVER_AVATAR_SUBTITLE"))
 
-local function setting(key, fallback)
+local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
 	if value == nil then
 		return fallback
@@ -66,7 +66,7 @@ end
 
 -- Text ------------------------------------------------------------------------
 
-local function display_name(user, guild_id)
+local fn display_name(user, guild_id)
 	if type(user) != "table" then
 		return nil
 	end
@@ -80,7 +80,7 @@ end
 
 -- Names for the people a message mentions, from Discord's copy of it (the phone's cached copy
 -- doesn't list them). Server nicknames still win.
-local function mention_names(message, guild_id)
+local fn mention_names(message, guild_id)
 	local names = {}
 	for _, user in ipairs(type(message.mentions) == "table" and message.mentions or {}) do
 		if type(user) == "table" and user.id then
@@ -95,7 +95,7 @@ local SPOILER = "▒▒▒"
 local LATEST_TIMESTAMP = 253402300799
 
 -- A `<t:seconds>` tag as a date, or nil to keep the tag as written when it can't be one.
-local function timestamp_text(seconds)
+local fn timestamp_text(seconds)
 	local value = math.tointeger(tonumber(seconds))
 	if not value or value > LATEST_TIMESTAMP then
 		return nil
@@ -104,7 +104,7 @@ local function timestamp_text(seconds)
 end
 
 -- Turns Discord's markup into plain text a picture can show.
-local function plain_text(content, names)
+local fn plain_text(content, names)
 	local text = tostring(content or "")
 	text = text:gsub("<@!?([%w]+)>", |id| -> "@" .. (names[id] or "user"))
 	text = text:gsub("<@&%d+>", "@role")
@@ -122,7 +122,7 @@ local function plain_text(content, names)
 	return (text:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function utf8_chars(word)
+local fn utf8_chars(word)
 	local chars = {}
 	for _, code in utf8.codes(word) do
 		chars[#chars + 1] = utf8.char(code)
@@ -133,24 +133,24 @@ end
 -- astral.image.measure arrived in API 0.1.32; older clients get a slightly generous estimate.
 local ESTIMATE = { regular = 0.56, semibold = 0.59, bold = 0.62 }
 
-local function measure(text, size, weight)
+local fn measure(text, size, weight)
 	if astral.image.measure then
 		return astral.image.measure(text, size, weight)
 	end
 	return (utf8.len(text) or #text) * size * (ESTIMATE[weight] or ESTIMATE.semibold)
 end
 
-local function fits(text, size, width)
+local fn fits(text, size, width)
 	return measure(text, size, astral.FontWeight.Semibold) <= width
 end
 
 -- Breaks text into lines no wider than `width`, splitting words only when one is wider than a line.
 -- Stops measuring as soon as the card is full, so long messages stay cheap.
-local function wrap(text, size, width, max_lines)
+local fn wrap(text, size, width, max_lines)
 	max_lines = max_lines or MAX_LINES
 	local lines = {}
 	local truncated = false
-	local function push(line)
+	local fn push(line)
 		if #lines >= max_lines then
 			truncated = truncated or line != ""
 			return false
@@ -206,7 +206,7 @@ local function wrap(text, size, width, max_lines)
 	return lines
 end
 
-local function text_size(text)
+local fn text_size(text)
 	local length = utf8.len(text) or #text
 	if length < 80 then
 		return 34
@@ -218,11 +218,11 @@ end
 
 -- Drawing ---------------------------------------------------------------------
 
-local function channel_of(color, shift)
+local fn channel_of(color, shift)
 	return (color >> shift) & 0xFF
 end
 
-local function blend(from, to, amount)
+local fn blend(from, to, amount)
 	local result = 0
 	for _, shift in ipairs({ 24, 16, 8, 0 }) do
 		local a, b = channel_of(from, shift), channel_of(to, shift)
@@ -231,7 +231,7 @@ local function blend(from, to, amount)
 	return result
 end
 
-local function avatar_color(id)
+local fn avatar_color(id)
 	local sum = 0
 	for index = 1, #tostring(id) do
 		sum = (sum * 31 + tostring(id):byte(index)) % 1000003
@@ -239,12 +239,12 @@ local function avatar_color(id)
 	return AVATAR_COLORS[sum % #AVATAR_COLORS + 1]
 end
 
-local function initial(name)
+local fn initial(name)
 	local first = utf8_chars(name)[1] or "?"
 	return first:upper()
 end
 
-local function portrait_text_size(text)
+local fn portrait_text_size(text)
 	local length = utf8.len(text) or #text
 	if length < 40 then
 		return 40
@@ -258,7 +258,7 @@ end
 
 -- Text centred in the box from `x` that is `width` wide. The renderer centres with its own measure,
 -- which is exact even where astral.image.measure is missing.
-local function centred_text(x, y, width, text, size, weight, color)
+local fn centred_text(x, y, width, text, size, weight, color)
 	return {
 		type = astral.ImageItemType.Text,
 		x = x,
@@ -272,7 +272,7 @@ local function centred_text(x, y, width, text, size, weight, color)
 	}
 end
 
-local function portrait_spec(quote, style)
+local fn portrait_spec(quote, style)
 	local width, height = PORTRAIT_WIDTH, PORTRAIT_HEIGHT
 	local items = {}
 
@@ -333,7 +333,7 @@ local function portrait_spec(quote, style)
 	return { width = width, height = height, scale = 2, background = style.from, items = items }
 end
 
-local function card_spec(quote, style_key)
+local fn card_spec(quote, style_key)
 	local style = STYLES[style_key] or STYLES[DEFAULT_STYLE]
 	if style.layout == "portrait" then
 		return portrait_spec(quote, style)
@@ -441,7 +441,7 @@ local function card_spec(quote, style_key)
 end
 
 -- The image that gets sent: 2x, or 1x when 2x is too big to upload.
-local function render(quote, style_key)
+local fn render(quote, style_key)
 	local spec = card_spec(quote, style_key)
 	local png = astral.image.render(spec)
 	if png and #png > MAX_UPLOAD then
@@ -460,7 +460,7 @@ local PREVIEW_FACTORS = { 0.5, 0.35 }
 local SCALED_FIELDS = { "x", "y", "w", "h", "r", "radius", "size", "width", "border_width" }
 
 -- The same card drawn `factor` times as big.
-local function shrunk(spec, factor)
+local fn shrunk(spec, factor)
 	local copy = { width = spec.width * factor, height = spec.height * factor, scale = 1, background = spec.background, items = {} }
 	for index, item in ipairs(spec.items) do
 		local scaled = {}
@@ -486,7 +486,7 @@ end
 
 -- astral's PNGs compress poorly (a full Classic card is ~220 KB even at 1x), so the preview is a
 -- smaller drawing of the same card.
-local function render_preview(quote, style_key)
+local fn render_preview(quote, style_key)
 	local spec = card_spec(quote, style_key)
 	local png
 	for _, factor in ipairs(PREVIEW_FACTORS) do
@@ -502,7 +502,7 @@ end
 
 -- The account's profile picture, or with the setting on the per-server one first (those can be
 -- blank, even fully transparent), and Discord's default when there is none.
-local function avatar_url(author, guild_id)
+local fn avatar_url(author, guild_id)
 	local member = setting("server_avatar", false) and guild_id and author.id and astral.discord.member(guild_id, author.id)
 	if type(member) == "table" and type(member.avatar) == "string" and member.avatar != "" then
 		return $"{CDN}/guilds/{guild_id}/users/{author.id}/avatars/{member.avatar}.png?size=512"
@@ -514,7 +514,7 @@ local function avatar_url(author, guild_id)
 	return $"{CDN}/embed/avatars/{(number >> 22) % 6}.png"
 end
 
-local function quote_from(message, channel_id, guild_id)
+local fn quote_from(message, channel_id, guild_id)
 	if type(message) != "table" or type(message.author) != "table" then
 		return nil
 	end
@@ -543,7 +543,7 @@ end
 -- A user mention in the text, which needs Discord's copy of the message for the name.
 local MENTION = "<@!?[%w]+>"
 
-local function load_message(channel_id, message_id, done)
+local fn load_message(channel_id, message_id, done)
 	local cached = astral.discord.raw_message(channel_id, message_id)
 	if type(cached) != "table" or type(cached.content) != "string" then
 		cached = nil
@@ -554,7 +554,7 @@ local function load_message(channel_id, message_id, done)
 	-- for the messages around it and keep it only if it's really the one.
 	astral.discord.request(
 		{ method = "GET", path = $"/channels/{channel_id}/messages?around={message_id}&limit=1" },
-		function(response)
+		fn(response)
 			local list = response.ok and astral.json.decode(response.body or "")
 			local message = type(list) == "table" and list[1]
 			-- Without Discord's copy, the cached one still makes a card, with stand-in names.
@@ -565,12 +565,12 @@ end
 
 -- Sending ----------------------------------------------------------------------
 
-local function fail(step, detail)
+local fn fail(step, detail)
 	astral.log($"Quote card failed to {step}:", detail)
 	astral.ui.toast(t("QUOTE_CARD"), t("FAILED"))
 end
 
-local function post(quote, slot)
+local fn post(quote, slot)
 	local body = {
 		content = "",
 		attachments = { { id = "0", filename = FILE_NAME, uploaded_filename = slot.upload_filename } },
@@ -581,7 +581,7 @@ local function post(quote, slot)
 	end
 	astral.discord.request(
 		{ method = "POST", path = $"/channels/{quote.channel_id}/messages", body = body },
-		function(response)
+		fn(response)
 			if not response.ok then
 				return fail("post the message", response.status)
 			end
@@ -590,13 +590,13 @@ local function post(quote, slot)
 	)
 end
 
-local function send(quote, png)
+local fn send(quote, png)
 	astral.ui.toast(t("QUOTE_CARD"), t("SENDING"))
 	astral.discord.request({
 		method = "POST",
 		path = $"/channels/{quote.channel_id}/attachments",
 		body = { files = { { id = "0", filename = FILE_NAME, file_size = #png, is_clip = false } } },
-	}, function(response)
+	}, fn(response)
 		local slots = response.ok and astral.json.decode(response.body or "")
 		local slot = type(slots) == "table" and type(slots.attachments) == "table" and slots.attachments[1]
 		if type(slot) != "table" or type(slot.upload_url) != "string" then
@@ -608,7 +608,7 @@ local function send(quote, png)
 			headers = { ["content-type"] = "application/octet-stream" },
 			body_base64 = astral.base64.encode(png),
 			timeout_ms = 30000,
-		}, function(put)
+		}, fn(put)
 			if not put or not put.ok then
 				return fail("upload the image", put and put.status)
 			end
@@ -620,7 +620,7 @@ end
 -- The Voids API ----------------------------------------------------------------
 
 -- Asks Voids for the classic card. `done(url)` gets the hosted image's https link, or nil.
-local function fetch_voids(quote, done)
+local fn fetch_voids(quote, done)
 	local body = astral.json.encode({
 		text = quote.text,
 		avatar = quote.avatar,
@@ -635,7 +635,7 @@ local function fetch_voids(quote, done)
 		headers = { ["content-type"] = "application/json" },
 		body = body,
 		timeout_ms = VOIDS_TIMEOUT_MS,
-	}, function(response)
+	}, fn(response)
 		local reply = response and response.ok and (response.json or astral.json.decode(response.body or ""))
 		local url = type(reply) == "table" and reply.url
 		if type(url) != "string" or not url:find("^https://") then
@@ -647,8 +647,8 @@ local function fetch_voids(quote, done)
 end
 
 -- Downloads the hosted card for sending. `done(png)` gets the bytes, or nil.
-local function download(url, done)
-	astral.net.request({ url = url, timeout_ms = VOIDS_TIMEOUT_MS }, function(response)
+local fn download(url, done)
+	astral.net.request({ url = url, timeout_ms = VOIDS_TIMEOUT_MS }, fn(response)
 		local png = response and response.ok and response.body_base64 and astral.base64.decode(response.body_base64)
 		if not png or png:sub(2, 4) != "PNG" or #png > MAX_UPLOAD then
 			astral.log("Couldn't download the quote image:", response and response.status, response and response.error)
@@ -662,7 +662,7 @@ end
 
 -- Discord's native sheets, which astral uses whenever it can, don't draw web items, so a preview is
 -- an image item with the PNG embedded. Nothing when it's too big for astral's 256 KiB sheet limit.
-local function embedded(png)
+local fn embedded(png)
 	local url = "data:image/png;base64," .. astral.base64.encode(png)
 	return #url <= PREVIEW_LIMIT and url or nil
 end
@@ -671,13 +671,13 @@ end
 -- is an error that stops the plugin. So a handler closes the sheet on the next tick instead.
 -- Discord's long-press menu under it (`keep_menu`) is left for the user to close: closing it from
 -- here (astral's dismiss call) only hides it, and Discord then treats it as open until it pops back up.
-local function close_later(sheet)
-	astral.time.after(0, function()
+local fn close_later(sheet)
+	astral.time.after(0, fn()
 		pcall(sheet.close)
 	end)
 end
 
-local function open_preview(quote)
+local fn open_preview(quote)
 	local initial_style = setting("style", DEFAULT_STYLE)
 	local use_service = setting("service", true)
 	local cache = {}
@@ -687,7 +687,7 @@ local function open_preview(quote)
 
 	-- What to show and send for a style: { url, width, height, hosted }, "loading", or nil. `url`
 	-- is the preview (nil when too big to show), and `hosted` marks a Voids image to send as is.
-	local function drawn(style_key)
+	local fn drawn(style_key)
 		if style_key == "classic" and use_service and remote != false then
 			return remote or "loading"
 		end
@@ -698,12 +698,12 @@ local function open_preview(quote)
 		return cache[style_key] or nil
 	end
 
-	local function ask_voids()
+	local fn ask_voids()
 		if remote != nil or not use_service then
 			return
 		end
 		remote = "loading"
-		fetch_voids(quote, function(url)
+		fetch_voids(quote, fn(url)
 			remote = url and { url = url, width = VOIDS_WIDTH, height = VOIDS_HEIGHT, hosted = true } or false
 			if view then
 				-- The sheet may have been closed meanwhile.
@@ -712,7 +712,7 @@ local function open_preview(quote)
 		end)
 	end
 
-	local function preview_item(card)
+	local fn preview_item(card)
 		if card == "loading" then
 			return astral.ui.build.text(t("LOADING"))
 		elseif not card then
@@ -738,7 +738,7 @@ local function open_preview(quote)
 		end
 	end
 
-	local opened, result = pcall(astral.ui.mount, function(state)
+	local opened, result = pcall(astral.ui.mount, fn(state)
 		local card = drawn(state.style)
 		local style_buttons = {}
 		for _, key in ipairs(STYLE_ORDER) do
@@ -765,7 +765,7 @@ local function open_preview(quote)
 			},
 		}
 	end, { style = initial_style }, {
-		style = function(_, _, key)
+		style = fn(_, _, key)
 			if STYLES[key] then
 				if key == "classic" then
 					ask_voids()
@@ -774,11 +774,11 @@ local function open_preview(quote)
 			end
 			return nil
 		end,
-		cancel = function(_, _, _, sheet)
+		cancel = fn(_, _, _, sheet)
 			close_later(sheet)
 			return nil
 		end,
-		send = function(state, _, _, sheet)
+		send = fn(state, _, _, sheet)
 			local card = drawn(state.style)
 			if type(card) != "table" then
 				return nil
@@ -786,7 +786,7 @@ local function open_preview(quote)
 			close_later(sheet)
 			if card.hosted then
 				-- Voids already made the final image.
-				download(card.url, function(png)
+				download(card.url, fn(png)
 					if png then
 						send(quote, png)
 					else
@@ -813,14 +813,14 @@ local function open_preview(quote)
 	end
 end
 
-local function has_text(node)
+local fn has_text(node)
 	local message = node:message()
 	return type(message) == "table" and type(message.content) == "string" and message.content:find("%S") != nil
 end
 
-astral.ui.message_action(t("MAKE_QUOTE"), function(node)
+astral.ui.message_action(t("MAKE_QUOTE"), fn(node)
 	local channel_id, message_id, guild_id = node.channel_id, node.message_id, node.guild_id
-	load_message(channel_id, message_id, function(message)
+	load_message(channel_id, message_id, fn(message)
 		if type(message) != "table" or type(message.author) != "table" then
 			astral.ui.toast(t("QUOTE_CARD"), t("LOAD_FAILED"))
 			return

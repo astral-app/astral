@@ -12,7 +12,7 @@ local pages = {
 	["https://commons.wikimedia.org/w/api.php?action=query&titles=File%3AEn-us-apple.ogg&prop=videoinfo&viprop=derivatives&format=json&origin=*"] = '{"query":{"pages":{"1":{"videoinfo":[{"derivatives":[{"type":"audio/ogg","src":"https://upload.wikimedia.org/a.ogg"},{"type":"audio/mpeg","src":"https://upload.wikimedia.org/a.mp3"}]}]}}}}',
 }
 astral = {
-	i18n = { locale = "de-AT", t = function(key, values)
+	i18n = { locale = "de-AT", t = fn(key, values)
 		return values and (key .. ":" .. tostring(values.example or values.source)) or key
 	end },
 	SheetItemType = { Text = "text", Row = "row", Column = "column", Icon = "icon", Spacer = "spacer" },
@@ -21,38 +21,38 @@ astral = {
 	json = require("pluto:json"),
 	time = { now_ms = || -> 1000 + #toasts },
 	storage = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			return stored[key] or fallback
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	net = {
-		request = function(spec, fn)
+		request = fn(spec, func)
 			local body = pages[spec.url]
-			fn(body and { status = 200, body = body } or { status = 404 })
+			func(body and { status = 200, body = body } or { status = 404 })
 		end,
 	},
 	audio = {
-		stream = function(url, options)
+		stream = fn(url, options)
 			streamed[#streamed + 1] = { url = url, title = options.title }
 			return true
 		end,
 	},
 	ui = {
-		toast = function(_, text)
+		toast = fn(_, text)
 			toasts[#toasts + 1] = text
 		end,
-		message_action = function(label, callback, options)
+		message_action = fn(label, callback, options)
 			action = { label = label, callback = callback, options = options }
 		end,
-		sheet = function(spec, handler)
+		sheet = fn(spec, handler)
 			local sheet = { spec = spec, handler = handler }
-			function sheet:update(next)
+			fn sheet:update(next)
 				self.spec = next
 			end
-			function sheet:close()
+			fn sheet:close()
 				self.closed = true
 			end
 			sheets[#sheets + 1] = sheet
@@ -60,7 +60,7 @@ astral = {
 		end,
 	},
 	commands = {
-		register = function(command)
+		register = fn(command)
 			commands[command.name] = command
 		end,
 	},
@@ -77,7 +77,7 @@ local definitions = require("lib.definitions")
 assert(definitions.strip_markup("<i>x</i>&nbsp;&amp;  y") == "x & y")
 assert(definitions.read_free_dictionary("x", {}) == nil)
 
-local function texts(spec)
+local fn texts(spec)
 	local list = {}
 	for _, item in ipairs(spec.items) do
 		if item.type == astral.SheetItemType.Text then

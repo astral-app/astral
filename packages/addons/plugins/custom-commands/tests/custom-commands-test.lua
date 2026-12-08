@@ -3,7 +3,7 @@ local stored = {}
 local button
 local sheets = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	OptionType = { String = "string", Boolean = "boolean" },
 	ButtonStyle = { Primary = "primary", Danger = "danger" },
 	SheetItemType = {
@@ -16,42 +16,42 @@ astral = {
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	commands = {
-		register = function(command)
+		register = fn(command)
 			commands[command.name] = command
 		end,
-		unregister = function(name)
+		unregister = fn(name)
 			commands[name] = nil
 		end,
 	},
 	settings = {
-		button = function(_, _, fn)
-			button = fn
+		button = fn(_, _, func)
+			button = func
 		end,
 	},
 	ui = {
-		sheet = function(spec, fn)
-			local sheet = { spec = spec, fn = fn }
-			function sheet:update(next)
+		sheet = fn(spec, func)
+			local sheet = { spec = spec, fn = func }
+			fn sheet:update(next)
 				self.spec = next
 			end
-			function sheet:close()
+			fn sheet:close()
 				self.closed = true
 			end
 			sheets[#sheets + 1] = sheet
 			return sheet
 		end,
-		toast = function() end,
-		confirm = function(_, done)
+		toast = fn() end,
+		confirm = fn(_, done)
 			done(true)
 		end,
 	},
 	files = {
-		pick = function(_, done)
+		pick = fn(_, done)
 			done({ name = "cat.PNG", data = "\137PNG" })
 		end,
 	},

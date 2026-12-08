@@ -1,4 +1,4 @@
-local function english_strings()
+local fn english_strings()
 	local strings = {}
 	local folder = arg[1]:match("(.*/)") or "./"
 	local file = io.open($"{folder}i18n/en-US.toml")
@@ -22,14 +22,14 @@ local requests, logs = {}, {}
 local current_time, refresh_count = 100000, 0
 local timers = {}
 astral = {
-	log = function(message)
+	log = fn(message)
 		logs[#logs + 1] = message
 	end,
 	i18n = {
 		t = |key| -> english[key] or key,
 	},
 	settings = {
-		switch = function(key, _, default)
+		switch = fn(key, _, default)
 			if stored[key] == nil then
 				return default
 			end
@@ -37,10 +37,10 @@ astral = {
 		end,
 	},
 	ui = {
-		decorate = function(_, fn)
-			decorator = fn
+		decorate = fn(_, func)
+			decorator = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refresh_count += 1
 		end,
 	},
@@ -48,19 +48,19 @@ astral = {
 		Gateway = "gateway",
 	},
 	events = {
-		on = function(_, callback, types)
+		on = fn(_, callback, types)
 			gateway_callback = callback
 			gateway_types = types
 		end,
 	},
 	time = {
 		now_ms = || -> current_time,
-		after = function(delay, callback)
+		after = fn(delay, callback)
 			local timer = { delay = delay, callback = callback, cancelled = false }
 			timers[#timers + 1] = timer
 			return timer
 		end,
-		cancel = function(timer)
+		cancel = fn(timer)
 			timer.cancelled = true
 		end,
 	},
@@ -79,7 +79,7 @@ astral = {
 			MANAGE_WEBHOOKS = 1 << 29,
 			MODERATE_MEMBERS = 1 << 40,
 		},
-		guild = function()
+		guild = fn()
 			return {
 				id = "g",
 				owner_id = "owner",
@@ -93,31 +93,31 @@ astral = {
 				},
 			}
 		end,
-		member = function(_, user)
+		member = fn(_, user)
 			if user == "owner" then
 				return { roles = { "r1" } }
 			end
 			return { roles = { "r2" } }
 		end,
-		permissions = function(_, user)
+		permissions = fn(_, user)
 			if user == "mod" or user == "owner" then
 				return 8192
 			end
 			return 0
 		end,
 		message = || -> { author = { bot = false } },
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
 }
 dofile(arg[2])
 dofile(arg[1])
-local function node(user)
+local fn node(user)
 	return { user_id = user, guild_id = "g", channel_id = "c", message_id = "m" }
 end
 
-local function expect(label, pills, wanted)
+local fn expect(label, pills, wanted)
 	pills = pills or {}
 	assert(#pills == #wanted, label .. ": expected " .. #wanted .. " pills, got " .. #pills)
 	for index, want in ipairs(wanted) do

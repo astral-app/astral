@@ -6,7 +6,7 @@ local original = string.char(106, 4, 8, 2, 112, 2)
 local transformed = string.char(106, 4, 8, 2, 112, 1)
 astral = {
 	protobuf = {
-		set_bool_path = function(value, path)
+		set_bool_path = fn(value, path)
 			if path[1] == 3 then
 				return value, false, true
 			end
@@ -17,19 +17,19 @@ astral = {
 		t = |key| -> key,
 	},
 	settings = {
-		get = function(key)
+		get = fn(key)
 			if key == "serverThemes" then
 				return setting
 			end
 			return stored[key]
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
-		section = function()
-			return { switch = function() end }
+		section = fn()
+			return { switch = fn() end }
 		end,
-		on_change = function(_, callback)
+		on_change = fn(_, callback)
 			change = callback
 		end,
 	},
@@ -41,23 +41,23 @@ astral = {
 		decode = |value| -> value,
 	},
 	events = {
-		on = function(_, callback)
+		on = fn(_, callback)
 			receive = callback
 		end,
 	},
 	time = {
-		after = function(_, callback)
+		after = fn(_, callback)
 			timers[#timers + 1] = callback
 		end,
 	},
 	gateway = {
-		dispatch = function(_, data)
+		dispatch = fn(_, data)
 			dispatched = data
 			return true
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			assert(options.path == "/users/@me/settings-proto/1" and options.method == nil)
 			requested = callback
 		end,

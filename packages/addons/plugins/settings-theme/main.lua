@@ -8,15 +8,15 @@ astral.settings.number("dim", t("DIM"), {
 	subtitle = t("DIM_SUBTITLE"),
 })
 
-local function dimmed(color, percent)
+local fn dimmed(color, percent)
 	local keep = 1 - percent / 100
-	local function channel(shift)
+	local fn channel(shift)
 		return math.floor(((color >> shift) & 0xFF) * keep + 0.5)
 	end
 	return 0xFF000000 | channel(16) << 16 | channel(8) << 8 | channel(0)
 end
 
-local function themed()
+local fn themed()
 	local background = astral.ui.app_background()
 	if not background then
 		return nil
@@ -29,7 +29,7 @@ local function themed()
 	return { angle = background.angle, colors = colors }
 end
 
-astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, function()
+astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, fn()
 	local gradient = themed()
 	if not gradient then
 		return nil
@@ -38,12 +38,12 @@ astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, fun
 end)
 
 if astral.ui.style_sheets then
-	astral.ui.style_sheets(function()
+	astral.ui.style_sheets(fn()
 		local gradient = themed()
 		return gradient and { gradient = gradient }
 	end)
 end
 
-astral.settings.on_change("dim", function()
+astral.settings.on_change("dim", fn()
 	astral.ui.refresh()
 end)

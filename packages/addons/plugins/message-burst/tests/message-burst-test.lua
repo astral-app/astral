@@ -4,34 +4,34 @@ local requests = {}
 local responses = {}
 local now = 0
 local values = { window = 3 }
-local section = { switch = function() end }
+local section = { switch = fn() end }
 astral = {
-	log = function() end,
+	log = fn() end,
 	HOLD = "hold",
 	Event = { Gateway = "gateway" },
 	i18n = { t = |key| -> key },
-	settings = { values = values, section = || -> section, number = function() end },
+	settings = { values = values, section = || -> section, number = fn() end },
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
 		me = || -> "1",
-		request = function(request, done)
+		request = fn(request, done)
 			requests[#requests + 1] = request
 			done({ ok = true, status = 200, body = { id = "10", content = request.body.content } })
 		end,
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = definition
 		end,
-		respond = function(id, response)
+		respond = fn(id, response)
 			responses[#responses + 1] = { id = id, response = response }
 		end,
-		release = function() end,
+		release = fn() end,
 	},
 	json = { decode = |value| -> value, encode = |value| -> value },
 	snowflake = { timestamp = |id| -> tonumber(id) * 1000 },
@@ -39,7 +39,7 @@ astral = {
 }
 dofile(arg[1])
 
-local function send(content, extra)
+local fn send(content, extra)
 	local body = { content = content, nonce = "n" }
 	for key, value in pairs(extra or {}) do
 		body[key] = value

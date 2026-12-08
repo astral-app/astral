@@ -18,32 +18,32 @@ local guilds = {
 local members = { ["g:u1"] = { roles = { "r1", "r2", "r3" } }, ["g:u2"] = { roles = { "r1" } } }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
 	settings = {
 		switch = |_, _, default| -> default,
-		choice = function() end,
+		choice = fn() end,
 		number = |_, _, options| -> options.default,
 	},
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		style_text = function(fn)
-			local function as(kind)
-				return function(node)
+		decorate = fn() end,
+		relabel = fn() end,
+		style_text = fn(func)
+			local fn as(kind)
+				return fn(node)
 					node.kind = node.kind or kind
-					return fn(node)
+					return func(node)
 				end
 			end
 			mention = as("mention")
-			colorize = function(node)
+			colorize = fn(node)
 				local style = as("message")(node)
 				return style and style.color
 			end
-			names = function(node)
-				local style = fn(node)
+			names = fn(node)
+				local style = func(node)
 				return style and style.color
 			end
 		end,
@@ -59,7 +59,7 @@ astral = {
 dofile(arg[2])
 dofile(arg[1])
 
-local function node(text)
+local fn node(text)
 	return { text = text, message_id = "m1", channel_id = "c", guild_id = "g", index = 1 }
 end
 

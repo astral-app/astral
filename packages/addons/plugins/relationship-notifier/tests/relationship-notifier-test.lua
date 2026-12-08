@@ -25,7 +25,7 @@ local STRINGS = {
 	UNKNOWN_USER = "Someone",
 }
 
-local function deep_copy(value)
+local fn deep_copy(value)
 	if type(value) != "table" then
 		return value
 	end
@@ -37,38 +37,38 @@ local function deep_copy(value)
 end
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	Event = { Gateway = "gateway", AppBackground = "app.background", AppForeground = "app.foreground" },
 	SheetItemType = { Heading = "heading", Text = "text", Buttons = "buttons" },
 	ButtonStyle = { Primary = "primary", Danger = "danger" },
 	i18n = {
-		t = function(key, params)
+		t = fn(key, params)
 			local text = STRINGS[key] or key
 			return (text:gsub("{(%w+)}", |slot| -> params and tostring(params[slot]) or ""))
 		end,
 	},
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
-			return { switch = function() end }
+		section = fn()
+			return { switch = fn() end }
 		end,
-		button = function(_, _, fn)
-			button = fn
+		button = fn(_, _, func)
+			button = func
 		end,
 	},
 	storage = {
 		get = |key| -> deep_copy(stored[key]),
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = deep_copy(value)
 		end,
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			if decode_error then
 				error("instruction budget exceeded")
 			end
@@ -77,25 +77,25 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 			return #timers
 		end,
-		cancel = function(id)
+		cancel = fn(id)
 			timers[id] = false
 		end,
 		iso = || -> "2026-12-04 12:00",
 	},
 	events = {
-		on = function(event, fn, types)
-			handlers[event] = fn
+		on = fn(event, func, types)
+			handlers[event] = func
 			if event == "gateway" then
 				gateway_types = types
 			end
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercepts[#intercepts + 1] = spec
 		end,
 	},
@@ -105,7 +105,7 @@ astral = {
 		user = |id| -> ({ u5 = { username = "cached5" }, u1 = { username = "alice", avatar = "hash1" } })[id],
 		guild = |id| -> ({ g9 = { name = "Cached Guild" } })[id],
 		relationship = || -> nil,
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = options
 			assert(options.method == "GET" and options.path == "/users/@me/relationships", options.path)
 			if not api_ready then
@@ -116,22 +116,22 @@ astral = {
 		end,
 	},
 	toasts = {
-		show = function(options)
+		show = fn(options)
 			toasts[#toasts + 1] = options
 		end,
 	},
 	ui = {
-		open = function(url)
+		open = fn(url)
 			opened = url
 		end,
-		notify = function(title, body)
+		notify = fn(title, body)
 			notifications[#notifications + 1] = { title = title, body = body }
 			return true
 		end,
-		sheet = function(spec, fn)
-			sheet_spec, sheet_handler, sheet_closed = spec, fn, false
+		sheet = fn(spec, func)
+			sheet_spec, sheet_handler, sheet_closed = spec, func, false
 			return {
-				close = function()
+				close = fn()
 					sheet_closed = true
 				end,
 			}
@@ -140,33 +140,33 @@ astral = {
 }
 
 -- Starts the plugin as a fresh Discord launch would, keeping storage.
-local function launch()
+local fn launch()
 	handlers, gateway_types, intercepts, timers = {}, nil, {}, {}
 	dofile(arg[1])
 end
 
-local function gateway(type_, data)
+local fn gateway(type_, data)
 	return handlers.gateway({ type = type_, data = data })
 end
 
-local function flush()
+local fn flush()
 	local pending = timers
 	timers = {}
-	for _, fn in ipairs(pending) do
-		if fn then
-			fn()
+	for _, func in ipairs(pending) do
+		if func then
+			func()
 		end
 	end
 end
 
 -- Runs timers until things settle: retries, the post-connect delay, then the save.
-local function settle()
+local fn settle()
 	for _ = 1, 6 do
 		flush()
 	end
 end
 
-local function request(method, path)
+local fn request(method, path)
 	for _, spec in ipairs(intercepts) do
 		if spec.method == method and path:match(spec.path) then
 			assert(spec.request({ method = method, path = path }) == nil)
@@ -174,11 +174,11 @@ local function request(method, path)
 	end
 end
 
-local function last_toast()
+local fn last_toast()
 	return toasts[#toasts] and toasts[#toasts].content
 end
 
-local function new_toasts(since)
+local fn new_toasts(since)
 	local found = {}
 	for index = since + 1, #toasts do
 		found[toasts[index].content] = true
@@ -186,7 +186,7 @@ local function new_toasts(since)
 	return found
 end
 
-local function set_relationships(list)
+local fn set_relationships(list)
 	decoded.relationships = list
 end
 
@@ -249,7 +249,7 @@ assert(last_toast() == "Alice removed you as a friend")
 local removal = toasts[#toasts]
 assert(removal.icon == "https://cdn.discordapp.com/avatars/u1/hash1.png?size=64" and removal.tinted_icon == false)
 local closed = false
-removal.buttons[1].on_press({ close = function() closed = true end })
+removal.buttons[1].on_press({ close = fn() closed = true end })
 assert(closed and opened == "discord://-/users/u1")
 
 -- Unfriending someone yourself stays quiet.
@@ -391,7 +391,7 @@ assert(stored["snapshot:me"].friends.u12.name == "ivy")
 relationships_ok = true
 
 -- Most of a category missing at once is treated as partial data.
-local function guilds(n)
+local fn guilds(n)
 	local list = {}
 	for index = 1, n do
 		list[index] = { id = $"big{index}", name = $"Big {index}" }

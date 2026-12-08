@@ -2,7 +2,7 @@ local decorator, pressed, tooltip
 local now = 1795600000000
 local members = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {
 		switch = |_, _, default| -> default,
 	},
@@ -13,10 +13,10 @@ astral = {
 		now_ms = || -> now,
 	},
 	ui = {
-		decorate = function(_, fn, press)
-			decorator, pressed = fn, press
+		decorate = fn(_, func, press)
+			decorator, pressed = func, press
 		end,
-		tooltip = function(text)
+		tooltip = fn(text)
 			tooltip = text
 		end,
 	},
@@ -31,7 +31,7 @@ dofile(arg[2])
 dofile(arg[1])
 
 local old_guild = "709061970078335027"
-local function iso(ms)
+local fn iso(ms)
 	return os.date("!%Y-%m-%dT%H:%M:%S", ms // 1000) .. ".000000+00:00"
 end
 

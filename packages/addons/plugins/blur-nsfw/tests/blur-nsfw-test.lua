@@ -2,12 +2,12 @@ local gateway
 local intercepts = {}
 local values = {}
 local section = {}
-section.switch = function() end
+section.switch = fn() end
 astral = {
-	log = function() end,
+	log = fn() end,
 	Event = { Gateway = "gateway" },
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -16,12 +16,12 @@ astral = {
 		section = || -> section,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
 		end,
 	},

@@ -1,6 +1,6 @@
 local handler, handler_types
 local resends, requests, changes = 0, {}, {}
-local section = { text = function() end, choice = function() end }
+local section = { text = fn() end, choice = fn() end }
 
 astral = {
 	Event = { GatewaySend = "gateway.send" },
@@ -9,7 +9,7 @@ astral = {
 		values = {},
 		section = || -> section,
 		option = |value, title| -> { value = value, title = title },
-		on_change = function(key, callback)
+		on_change = fn(key, callback)
 			changes[key] = callback
 		end,
 	},
@@ -18,7 +18,7 @@ astral = {
 		iso = || -> "2023-11-14 23:13",
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			if text == "external" then
 				return { { url = "https://example.com/a.png", external_asset_path = "external/abc" } }
 			end
@@ -26,19 +26,19 @@ astral = {
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = options
 			callback({ ok = true, status = 200, body = options.method == "POST" and "external" or "assets" })
 		end,
 	},
 	gateway = {
-		resend_presence = function()
+		resend_presence = fn()
 			resends += 1
 			return true
 		end,
 	},
 	events = {
-		on = function(event, callback, types)
+		on = fn(event, callback, types)
 			assert(event == "gateway.send")
 			handler, handler_types = callback, types
 		end,

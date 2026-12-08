@@ -25,7 +25,7 @@ local MENTIONED = {
 	{ id = "u1", username = "alice", global_name = "Alice" },
 }
 -- What Discord's API returns for a message in the test cache: the same message, plus its mentions.
-function around_copy(key)
+fn around_copy(key)
 	local message = raw[key]
 	if not message then
 		return {}
@@ -35,12 +35,12 @@ end
 local timers = {}
 local dismissed = 0
 -- Runs timers, and the timers those schedule, until none are left.
-local function flush_timers()
+local fn flush_timers()
 	for _round = 1, 10 do
 		local pending = timers
 		timers = {}
-		for _, fn in ipairs(pending) do
-			fn()
+		for _, func in ipairs(pending) do
+			func()
 		end
 	end
 end
@@ -48,7 +48,7 @@ local request_responses = {}
 local put_ok = true
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	ImageItemType = { Rect = "rect", Circle = "circle", Text = "text" },
 	FontWeight = { Regular = "regular", Semibold = "semibold", Bold = "bold" },
 	ButtonStyle = { Primary = "primary", Secondary = "secondary", Danger = "danger" },
@@ -56,21 +56,21 @@ astral = {
 	SheetItemType = { Image = "image", Text = "text", Heading = "heading", Buttons = "buttons" },
 	i18n = { t = |key| -> key },
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
 		option = |value, title| -> { value = value, title = title },
-		section = function()
-			return { switch = function() end, choice = function() end }
+		section = fn()
+			return { switch = fn() end, choice = fn() end }
 		end,
 	},
 	time = {
 		iso = || -> "2026-12-04 18:30",
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 			return #timers
 		end,
 	},
@@ -88,7 +88,7 @@ astral = {
 	},
 	-- A marker naming the input size, padded to real base64 length (4 bytes per 3).
 	base64 = {
-		encode = function(text)
+		encode = fn(text)
 			local marker = "b64:" .. #text .. ";"
 			return marker .. string.rep("A", math.max(0, (#text + 2) // 3 * 4 - #marker))
 		end,
@@ -97,7 +97,7 @@ astral = {
 	image = {
 		-- Half the font size per byte: easy to reason about in wrapping tests.
 		measure = |text, size| -> #text * size * 0.5,
-		render = function(spec)
+		render = fn(spec)
 			renders[#renders + 1] = spec
 			return string.rep("x", spec.scale == 2 and render_size or preview_size)
 		end,
@@ -105,17 +105,17 @@ astral = {
 	discord = {
 		raw_message = |channel, id| -> raw[channel .. ":" .. id],
 		-- Permissions Quote Card doesn't ask for: using these again fails the tests.
-		channel_guild = function()
+		channel_guild = fn()
 			error("Quote Card doesn't have discord.guilds")
 		end,
-		guild = function()
+		guild = fn()
 			error("Quote Card doesn't have discord.guilds")
 		end,
-		user = function()
+		user = fn()
 			error("Quote Card doesn't have discord.users")
 		end,
 		member = |guild, user| -> guild == "g1" and ({ u1 = { nick = "Nick" }, u2 = { avatar = "serverhash" } })[user] or nil,
-		request = function(options, callback)
+		request = fn(options, callback)
 			local channel, id = options.path:match("^/channels/(%w+)/messages%?around=(%w+)&limit=1$")
 			if channel and #request_responses == 0 and not fetch_fails then
 				-- Discord's copy of a cached message, which also names the people it mentions.
@@ -134,7 +134,7 @@ astral = {
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			if options.url == VOIDS then
 				voids_calls[#voids_calls + 1] = options
 				local reply = || -> callback(voids_ok and { ok = true, status = 201, json = { success = true, url = HOSTED } } or { ok = false, status = 502 })
@@ -155,18 +155,18 @@ astral = {
 		end,
 	},
 	ui = {
-		message_action = function(_, fn, options)
-			action, action_options = fn, options
+		message_action = fn(_, func, options)
+			action, action_options = func, options
 		end,
-		mount = function(render, state, actions)
+		mount = fn(render, state, actions)
 			if mount_error then
 				error(mount_error)
 			end
 			local view = { closed = false }
-			view.close = function()
+			view.close = fn()
 				view.closed = true
 			end
-			view.update = function(changes)
+			view.update = fn(changes)
 				if view.closed then
 					error("astral.ui.sheet_update: that sheet is not open")
 				end
@@ -178,16 +178,16 @@ astral = {
 			mounted = { render = render, state = state, actions = actions, view = view }
 			return view
 		end,
-		dismiss = function()
+		dismiss = fn()
 			dismissed += 1
 		end,
-		toast = function(_, content)
+		toast = fn(_, content)
 			toasts[#toasts + 1] = content
 		end,
 		build = {
 			-- Discord's native sheets, which astral uses whenever it can, don't draw web items, so a
 			-- preview in one would simply be missing. The plugin must never build one.
-			web = function()
+			web = fn()
 				error("web items vanish from Discord's native sheets")
 			end,
 			image = |url, fields| -> {
@@ -208,7 +208,7 @@ dofile(arg[1])
 -- The card-layout tests below use the Dark style with server and date shown.
 values.style, values.date = "dark", true
 
-local function node(channel, id, content)
+local fn node(channel, id, content)
 	return {
 		channel_id = channel,
 		-- astral passes the server of the long-pressed message along, no permission needed.
@@ -220,7 +220,7 @@ end
 
 -- Previews are the card drawn at half size; this scales one back so layout checks read full-size numbers.
 local SCALED = { "x", "y", "w", "h", "r", "radius", "size", "width", "border_width" }
-local function full(spec)
+local fn full(spec)
 	if spec.width != 320 and spec.width != 480 then
 		return spec
 	end
@@ -249,7 +249,7 @@ local function full(spec)
 end
 
 -- The first sheet item of a type; item lists may hold `false` for skipped items.
-local function find_item(spec, kind)
+local fn find_item(spec, kind)
 	for index = 1, #spec.items do
 		if spec.items[index] and spec.items[index].type == kind then
 			return spec.items[index]
@@ -258,7 +258,7 @@ local function find_item(spec, kind)
 	return nil
 end
 
-local function texts(spec)
+local fn texts(spec)
 	local found = {}
 	for _, item in ipairs(spec.items) do
 		if item.type == astral.ImageItemType.Text then
@@ -268,13 +268,13 @@ local function texts(spec)
 	return found
 end
 
-local function sheet()
+local fn sheet()
 	return mounted.render(mounted.state, mounted.view)
 end
 
 -- Like astral's own mount: run the handler, then redraw, which fails on a closed sheet. Timers the
 -- handler scheduled run afterwards.
-local function press(name, argument)
+local fn press(name, argument)
 	local changes = mounted.actions[name](mounted.state, "", argument, mounted.view)
 	mounted.view.update(changes)
 	flush_timers()

@@ -8,7 +8,7 @@ local text = "hello **world** :wave: https://cdn.discordapp.com/attachments/1/2/
 	.. "https://cdn.discordapp.com/attachments/1/5/document.pdf"
 local preview_text = text
 astral = {
-	log = function() end,
+	log = fn() end,
 	SheetItemType = { Text = "text", Image = "image", Video = "video", Attachment = "attachment", Message = "message" },
 	SheetAlign = { Top = "top", Center = "center" },
 	SheetColor = { Muted = "muted" },
@@ -16,14 +16,14 @@ astral = {
 		t = |key| -> key,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
 		me = || -> nil,
 		channel_guild = |channel| -> channel == "31" and "32" or nil,
-		guild = function(id)
+		guild = fn(id)
 			assert(id == "32")
 			return {
 				roles = {
@@ -33,11 +33,11 @@ astral = {
 				},
 			}
 		end,
-		member = function(guild, id)
+		member = fn(guild, id)
 			assert(guild == "32" and id == "1")
 			return { nick = "Server name", roles = { "33", "35", "34" } }
 		end,
-		user = function(id)
+		user = fn(id)
 			return {
 				id = id,
 				username = "me",
@@ -45,27 +45,27 @@ astral = {
 				primary_guild = { identity_enabled = true, tag = "ADA", badge = "badge", identity_guild_id = "32" },
 			}
 		end,
-		emoji_named = function(name, guild)
+		emoji_named = fn(name, guild)
 			assert(name == "wave" and guild == "32")
 			return { id = "42", animated = true }
 		end,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	ui = {
-		composer = function(fn)
-			watch = fn
+		composer = fn(func)
+			watch = func
 		end,
-		refresh = function() end,
+		refresh = fn() end,
 		composer_text = || -> text,
-		sheet = function(spec)
+		sheet = fn(spec)
 			opened = spec
-			return { close = function() end }
+			return { close = fn() end }
 		end,
-		composer_button = function(key, options, on_press)
+		composer_button = fn(key, options, on_press)
 			selector = key
 			build = || -> options.visible() and { action = key, label = options.label, icon = options.icon } or nil
 			press = on_press

@@ -10,14 +10,14 @@ astral = {
 		storage = || -> storage,
 	},
 	toasts = {
-		warning = function(title, options)
+		warning = fn(title, options)
 			toasts[#toasts + 1] = { title = title, content = options.content, duration = options.duration }
 		end,
 	},
 	events = {
-		on = function(event, fn)
+		on = fn(event, func)
 			assert(event == "app.foreground")
-			foreground = fn
+			foreground = func
 		end,
 	},
 }

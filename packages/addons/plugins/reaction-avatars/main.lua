@@ -13,7 +13,7 @@ local queue, queued = {}, {}
 local active, paused = 0, false
 local retry_scheduled = false
 
-local function avatar_url(user)
+local fn avatar_url(user)
 	if type(user.avatar) == "string" and user.avatar != "" then
 		return string.format("%s/avatars/%s/%s.webp?size=48", CDN, user.id, user.avatar)
 	end
@@ -21,11 +21,11 @@ local function avatar_url(user)
 	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
 end
 
-local function encoded(text)
+local fn encoded(text)
 	return (text:gsub("[^%w]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function public_users(body)
+local fn public_users(body)
 	local ok, parsed = pcall(astral.json.decode, body or "")
 	if not ok or type(parsed) != "table" then
 		return nil
@@ -43,7 +43,7 @@ local function public_users(body)
 	return #users > 0 and users or nil
 end
 
-local function remember(key, entry)
+local fn remember(key, entry)
 	if not entries[key] then
 		entry_count += 1
 		if entry_count > MAX_ENTRIES then
@@ -53,7 +53,7 @@ local function remember(key, entry)
 	entries[key] = entry
 end
 
-local function rate_limit_wait(body)
+local fn rate_limit_wait(body)
 	local ok, parsed = pcall(astral.json.decode, body or "")
 	local seconds = ok and type(parsed) == "table" and tonumber(parsed.retry_after) or 0
 	return math.min(math.max(math.floor(seconds * 1000), 0), MAX_RATE_LIMIT_WAIT_MS)
@@ -61,12 +61,12 @@ end
 
 local pump
 
-local function refresh_after_retry_delay()
+local fn refresh_after_retry_delay()
 	retry_scheduled = false
 	astral.ui.refresh()
 end
 
-local function schedule_retry_refresh()
+local fn schedule_retry_refresh()
 	if retry_scheduled then
 		return
 	end
@@ -74,7 +74,7 @@ local function schedule_retry_refresh()
 	astral.time.after(RETRY_AFTER_MS, refresh_after_retry_delay)
 end
 
-local function finish(job, response)
+local fn finish(job, response)
 	queued[job.key] = nil
 	local users = response.ok and public_users(response.body) or nil
 	local previous = entries[job.key]
@@ -93,7 +93,7 @@ local function finish(job, response)
 	local wait = response.status == TOO_MANY_REQUESTS and rate_limit_wait(response.body) or 0
 	if wait > 0 and not paused then
 		paused = true
-		astral.time.after(wait, function()
+		astral.time.after(wait, fn()
 			paused = false
 			pump()
 		end)
@@ -102,10 +102,10 @@ local function finish(job, response)
 	pump()
 end
 
-local function start(job)
+local fn start(job)
 	active += 1
-	local ok = pcall(function()
-		astral.discord.request({ path = job.path }, function(response)
+	local ok = pcall(fn()
+		astral.discord.request({ path = job.path }, fn(response)
 			finish(job, response)
 		end)
 	end)
@@ -114,13 +114,13 @@ local function start(job)
 	end
 end
 
-pump = function()
+pump = fn()
 	while not paused and active < PARALLEL and #queue > 0 do
 		start(table.remove(queue))
 	end
 end
 
-local function lookup(node)
+local fn lookup(node)
 	if not node.channel_id or not node.message_id or not node.emoji or (node.count or 0) == 0 then
 		return nil
 	end
@@ -155,7 +155,7 @@ local FACE_STEP = 4.5
 local BADGE_FONT_SIZE = 7.2
 local TRAILING_INSET = -2
 
-local function glyph(codepoints)
+local fn glyph(codepoints)
 	local characters = {}
 	for part in codepoints:gmatch("[^-]+") do
 		local code = tonumber(part, 16)
@@ -167,7 +167,7 @@ local function glyph(codepoints)
 	return table.concat(characters)
 end
 
-local function parse_pill(key)
+local fn parse_pill(key)
 	local message_id, kind, category, value = key:match("^(%d+):(%a+):(%a+):(.+)$")
 	if not message_id then
 		return nil
@@ -181,7 +181,7 @@ local function parse_pill(key)
 	return (pill.name or pill.id) and pill or nil
 end
 
-local function find_reaction(message, pill)
+local fn find_reaction(message, pill)
 	for _, reaction in ipairs(message and message.reactions or {}) do
 		if (pill.id and reaction.emoji_id == pill.id) or (not pill.id and reaction.emoji_name == pill.name) then
 			return reaction
@@ -190,7 +190,7 @@ local function find_reaction(message, pill)
 	return nil
 end
 
-local function face(url, first)
+local fn face(url, first)
 	return {
 		type = astral.InsertNodeType.Image,
 		icon = url,
@@ -203,7 +203,7 @@ local function face(url, first)
 	}
 end
 
-local function badge(overflow)
+local fn badge(overflow)
 	return {
 		type = astral.InsertNodeType.View,
 		background = 0xFF000000,
@@ -226,7 +226,7 @@ local function badge(overflow)
 	}
 end
 
-astral.ui.insert("message.reaction:", function(node)
+astral.ui.insert("message.reaction:", fn(node)
 	local pill = parse_pill(node.key or "")
 	if not pill then
 		return nil
@@ -261,6 +261,6 @@ astral.ui.insert("message.reaction:", function(node)
 	}
 end)
 
-astral.events.on(astral.Event.Gateway, function()
+astral.events.on(astral.Event.Gateway, fn()
 	astral.ui.refresh()
 end, { "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE" })

@@ -1,16 +1,16 @@
 local decorator, pressed
 local tooltip
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {},
 	i18n = {
 		t = |key| -> key,
 	},
 	ui = {
-		decorate = function(_, fn, on_press)
-			decorator, pressed = fn, on_press
+		decorate = fn(_, func, on_press)
+			decorator, pressed = func, on_press
 		end,
-		tooltip = function(text)
+		tooltip = fn(text)
 			tooltip = text
 		end,
 	},

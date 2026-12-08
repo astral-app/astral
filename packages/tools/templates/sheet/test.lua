@@ -2,17 +2,17 @@ local open
 local shown
 local handler
 astral = {
-	log = function() end,
+	log = fn() end,
 	discord = { permission = {} },
 	ButtonStyle = { Primary = "primary" },
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			return english[key] or key
 		end,
 	},
 	settings = {
-		button = function(_, _, fn)
-			open = fn
+		button = fn(_, _, func)
+			open = func
 		end,
 	},
 	ui = {
@@ -20,14 +20,14 @@ astral = {
 			text = |text| -> { text = text },
 			buttons = |entries| -> { buttons = entries },
 		},
-		sheet = function(spec, fn)
-			shown, handler = spec, fn
+		sheet = fn(spec, func)
+			shown, handler = spec, func
 			return 1
 		end,
-		sheet_update = function(_, spec)
+		sheet_update = fn(_, spec)
 			shown = spec
 		end,
-		sheet_close = function() end,
+		sheet_close = fn() end,
 	},
 }
 dofile(arg[2])

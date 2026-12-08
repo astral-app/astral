@@ -17,12 +17,12 @@ local settings = astral.settings
 local styles_sheet
 local open_picker
 
-local function clock()
+local fn clock()
 	local now = astral.time.now_ms()
 	return now, timestamps.offset_ms(now)
 end
 
-local function style_row(moment, style, now, offset)
+local fn style_row(moment, style, now, offset)
 	local markup = timestamps.markup(moment, style)
 	local name = t(STYLE_NAMES[style])
 	return {
@@ -64,7 +64,7 @@ local function style_row(moment, style, now, offset)
 	}
 end
 
-local function styles_items(moment)
+local fn styles_items(moment)
 	local now, offset = clock()
 	local items = {
 		{ type = astral.SheetItemType.Text, text = t("STYLES_TITLE"), color = astral.SheetColor.Muted },
@@ -78,14 +78,14 @@ local function styles_items(moment)
 	return items
 end
 
-local function close_styles()
+local fn close_styles()
 	if styles_sheet then
 		styles_sheet:close()
 		styles_sheet = nil
 	end
 end
 
-local function on_style_action(moment, action)
+local fn on_style_action(moment, action)
 	local kind, style = action:match("^(%a+):(%a)$")
 	if action == "closed" then
 		styles_sheet = nil
@@ -101,25 +101,25 @@ local function on_style_action(moment, action)
 	end
 end
 
-local function open_styles(moment)
+local fn open_styles(moment)
 	close_styles()
 	styles_sheet = astral.ui.sheet(
 		{ title = t("PICKER_BUTTON"), items = styles_items(moment), expanded = true },
-		function(action)
+		fn(action)
 			on_style_action(moment, action)
 		end
 	)
 end
 
-open_picker = function(start)
-	astral.ui.pick_date({ title = t("PICKER_TITLE"), mode = "datetime", initial = start }, function(picked)
+open_picker = fn(start)
+	astral.ui.pick_date({ title = t("PICKER_TITLE"), mode = "datetime", initial = start }, fn(picked)
 		if picked then
 			open_styles(picked - picked % 60000)
 		end
 	end)
 end
 
-astral.messages.transform(function(content)
+astral.messages.transform(fn(content)
 	if not settings.get("replace", true) or not content:find("`", 1, true) then
 		return nil
 	end
@@ -135,7 +135,7 @@ astral.commands.register({
 		{ name = "time", description = t("TIME_DESC"), type = astral.OptionType.String, required = true },
 		{ name = "style", description = t("STYLE_DESC"), type = astral.OptionType.String },
 	},
-	execute = function(args)
+	execute = fn(args)
 		local now, offset = clock()
 		local moment = timestamps.parse(tostring(args.time or ""), now, offset)
 		if not moment then
@@ -149,16 +149,16 @@ astral.commands.register({
 	end,
 })
 
-settings.on_change("pickerButton", function()
+settings.on_change("pickerButton", fn()
 	astral.ui.refresh()
 end)
 
 astral.ui.composer_button("pick", {
 	label = t("PICKER_BUTTON"),
 	icon = "res://ic_mana_clock",
-	visible = function()
+	visible = fn()
 		return settings.get("pickerButton", true)
 	end,
-}, function()
+}, fn()
 	open_picker(astral.time.now_ms())
 end)

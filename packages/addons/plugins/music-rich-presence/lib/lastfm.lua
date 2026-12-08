@@ -2,15 +2,15 @@ local http = require("lib.http")
 
 local SHARED_API_KEY = "790c37d90400163a5a5fe00d6ca32ef0"
 
-local function site(path)
+local fn site(path)
 	return $"https://www.last.fm{path}"
 end
 
-local function text_of(field)
+local fn text_of(field)
 	return type(field) == "table" and type(field["#text"]) == "string" and field["#text"] or ""
 end
 
-local function large_image(images)
+local fn large_image(images)
 	for _, image in ipairs(type(images) == "table" and images or {}) do
 		if image.size == "large" and text_of(image) != "" then
 			return text_of(image)
@@ -19,7 +19,7 @@ local function large_image(images)
 	return nil
 end
 
-local function recent_tracks_url(preferences)
+local fn recent_tracks_url(preferences)
 	return "https://ws.audioscrobbler.com/2.0/?"
 		.. http.query({
 			{ "method", "user.getrecenttracks" },
@@ -30,7 +30,7 @@ local function recent_tracks_url(preferences)
 		})
 end
 
-local function parse_recent_tracks(response)
+local fn parse_recent_tracks(response)
 	if type(response) != "table" or response.error then
 		return nil
 	end
@@ -60,12 +60,12 @@ return {
 	id = "lastfm",
 	parse_recent_tracks = parse_recent_tracks,
 	recent_tracks_url = recent_tracks_url,
-	fetch = function(preferences, callback)
-		http.json(recent_tracks_url(preferences), nil, function(response)
+	fetch = fn(preferences, callback)
+		http.json(recent_tracks_url(preferences), nil, fn(response)
 			callback(parse_recent_tracks(response))
 		end)
 	end,
-	user_url = function(_, username)
+	user_url = fn(_, username)
 		return site($"/user/{http.encode(username)}")
 	end,
 }

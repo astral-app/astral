@@ -2,28 +2,28 @@ local preferences = require("lib.preferences")
 local original, restoring, requesting
 local injected = {}
 
-local function forget_injection(encoded)
+local fn forget_injection(encoded)
 	local remaining = (injected[encoded] or 1) - 1
 	injected[encoded] = remaining > 0 and remaining or nil
 end
 
 local APPLIED = "serverThemesApplied"
 
-local function wanted()
+local fn wanted()
 	return {
 		themes = astral.settings.get("serverThemes", false) == true,
 	}
 end
 
-local function enabled()
+local fn enabled()
 	return wanted().themes
 end
 
-local function applied()
+local fn applied()
 	return astral.settings.get(APPLIED, false) == true
 end
 
-local function transform(encoded)
+local fn transform(encoded)
 	if restoring or type(encoded) != "string" then
 		return nil
 	end
@@ -39,7 +39,7 @@ local function transform(encoded)
 	return changed and astral.base64.encode(changed) or nil
 end
 
-local function dispatch(encoded)
+local fn dispatch(encoded)
 	restoring = true
 	injected[encoded] = (injected[encoded] or 0) + 1
 	local sent = astral.gateway.dispatch("USER_SETTINGS_PROTO_UPDATE", {
@@ -52,7 +52,7 @@ local function dispatch(encoded)
 	restoring = false
 end
 
-local function refresh()
+local fn refresh()
 	if original then
 		dispatch(enabled() and (transform(original) or original) or original)
 		if not enabled() then
@@ -60,7 +60,7 @@ local function refresh()
 		end
 	elseif (enabled() or applied()) and not requesting then
 		requesting = true
-		astral.discord.request({ path = "/users/@me/settings-proto/1" }, function(response)
+		astral.discord.request({ path = "/users/@me/settings-proto/1" }, fn(response)
 			requesting = false
 			if response.status != 200 then
 				return
@@ -81,7 +81,7 @@ astral.settings
 	.section(astral.i18n.t("SECTION_DECORATIONS"))
 	:switch("serverThemes", astral.i18n.t("SERVER_THEMES"), false, astral.i18n.t("SERVER_THEMES_SUBTITLE"))
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if event.type == "READY" then
 		local changed = transform(event.data.user_settings_proto)
 		if changed then
@@ -111,7 +111,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 end, { "READY", "USER_SETTINGS_PROTO_UPDATE" })
 
 astral.settings.on_change("serverThemes", refresh)
-rawset(astral, "on_stop", function()
+rawset(astral, "on_stop", fn()
 	if original then
 		dispatch(original)
 	end

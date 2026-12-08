@@ -18,7 +18,7 @@ local messages = {}
 local order = {}
 local flipped = {}
 
-local function video_id(url)
+local fn video_id(url)
 	if type(url) != "string" then
 		return nil
 	end
@@ -42,18 +42,18 @@ local function video_id(url)
 	return id and #id == 11 and id or nil
 end
 
-local function embed_video(embed)
+local fn embed_video(embed)
 	if type(embed) != "table" or type(embed.provider) != "table" or embed.provider.name != "YouTube" then
 		return nil
 	end
 	return video_id(type(embed.video) == "table" and embed.video.url or nil) or video_id(embed.url)
 end
 
-local function clean_title(title)
+local fn clean_title(title)
 	return ($" {title}"):gsub("(%s)>(%S)", "%1%2"):sub(2)
 end
 
-local function parse(id, response)
+local fn parse(id, response)
 	if type(response) != "table" then
 		return false
 	end
@@ -79,7 +79,7 @@ local function parse(id, response)
 	return (found.title or found.thumbnail) and found or false
 end
 
-local function wanted(message_id)
+local fn wanted(message_id)
 	local on = astral.settings.get("by_default", true) == true
 	if flipped[message_id] then
 		on = not on
@@ -87,7 +87,7 @@ local function wanted(message_id)
 	return on
 end
 
-local function apply(embed, found)
+local fn apply(embed, found)
 	local replace = astral.settings.get("replace", "all")
 	local changed = false
 	if found.title and replace != "thumbnails" and embed.title != found.title then
@@ -107,7 +107,7 @@ local function apply(embed, found)
 	return changed
 end
 
-local function copy(value)
+local fn copy(value)
 	if type(value) != "table" then
 		return value
 	end
@@ -118,7 +118,7 @@ local function copy(value)
 	return result
 end
 
-local function remember(message)
+local fn remember(message)
 	if not messages[message.id] then
 		order[#order + 1] = message.id
 		if #order > REMEMBERED then
@@ -128,7 +128,7 @@ local function remember(message)
 	messages[message.id] = { channel_id = message.channel_id, embeds = copy(message.embeds) }
 end
 
-local function rebrand(message, missing)
+local fn rebrand(message, missing)
 	if type(message) != "table" or type(message.embeds) != "table" or not message.id then
 		return false
 	end
@@ -157,7 +157,7 @@ end
 
 local REDRAWN = "astral_dearrow"
 
-local function redraw(message_id)
+local fn redraw(message_id)
 	local stored = messages[message_id]
 	if not stored then
 		return
@@ -175,13 +175,13 @@ local function redraw(message_id)
 	astral.gateway.dispatch("MESSAGE_UPDATE", message)
 end
 
-local function fetch(id, done)
+local fn fetch(id, done)
 	if pending[id] then
 		pending[id][#pending[id] + 1] = done
 		return
 	end
 	pending[id] = { done }
-	astral.net.request({ url = BRANDING_URL .. id, timeout_ms = 10000 }, function(response)
+	astral.net.request({ url = BRANDING_URL .. id, timeout_ms = 10000 }, fn(response)
 		branding[id] = response and response.status == 200 and parse(id, response.json) or false
 		local waiting = pending[id]
 		pending[id] = nil
@@ -191,9 +191,9 @@ local function fetch(id, done)
 	end)
 end
 
-local function redraw_videos(missing)
+local fn redraw_videos(missing)
 	for id in pairs(missing) do
-		fetch(id, function()
+		fetch(id, fn()
 			if not branding[id] then
 				return
 			end
@@ -209,7 +209,7 @@ local function redraw_videos(missing)
 	end
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if type(event.data) == "table" and event.data[REDRAWN] then
 		event.data[REDRAWN] = nil
 		return event.data
@@ -227,7 +227,7 @@ local held = {}
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(_, response)
+	response = fn(_, response)
 		if response.status != 200 then
 			return nil
 		end
@@ -248,11 +248,11 @@ astral.net.intercept({
 	end,
 })
 
-local function has_video(node)
+local fn has_video(node)
 	return astral.settings.get("show_toggle", true) == true and messages[node.message_id] != nil
 end
 
-astral.ui.message_action(t("SHOW_ORIGINAL_EMBED"), function(node)
+astral.ui.message_action(t("SHOW_ORIGINAL_EMBED"), fn(node)
 	flipped[node.message_id] = not flipped[node.message_id]
 	redraw(node.message_id)
 end, {
@@ -260,7 +260,7 @@ end, {
 	when = |node| -> has_video(node) and wanted(node.message_id),
 })
 
-astral.ui.message_action(t("DEARROW_EMBED"), function(node)
+astral.ui.message_action(t("DEARROW_EMBED"), fn(node)
 	flipped[node.message_id] = not flipped[node.message_id]
 	redraw(node.message_id)
 end, {

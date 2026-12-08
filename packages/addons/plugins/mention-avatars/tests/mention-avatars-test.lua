@@ -19,22 +19,22 @@ local guilds = {
 }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
 	settings = {
 		switch = |_, _, default| -> default,
-		choice = function() end,
-		number = function() end,
+		choice = fn() end,
+		number = fn() end,
 	},
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		style_text = function(fn)
-			mention = function(node)
+		decorate = fn() end,
+		relabel = fn() end,
+		style_text = fn(func)
+			mention = fn(node)
 				node.kind = "mention"
-				return fn(node)
+				return func(node)
 			end
 		end,
 	},
@@ -48,7 +48,7 @@ astral = {
 dofile(arg[2])
 dofile(arg[1])
 
-local function call(text)
+local fn call(text)
 	return mention({ text = text, message_id = "m1", channel_id = "c", guild_id = "g", index = 1 })
 end
 

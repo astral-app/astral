@@ -1,7 +1,7 @@
 local NBSP = "\u{A0}"
 local APPROX = "≈"
 
-local function scale(factor)
+local fn scale(factor)
 	return |value| -> value * factor
 end
 
@@ -63,16 +63,16 @@ local FEET_THEN_INCHES = { "^(%d+) ?feet ?(%d+%.?%d*) ?", "^(%d+) ?foot ?(%d+%.?
 local INCH_WORDS = { "inches", "inch", "in" }
 local PROTECTED = { "```.-```", "`[^`\n]*`", "https?://%S+", "<[^>\n]+>" }
 
-local function is_word_byte(byte)
+local fn is_word_byte(byte)
 	return byte != nil and (byte >= 128 or string.char(byte):match("[%w_]") != nil)
 end
 
-local function ends_word(text, position)
+local fn ends_word(text, position)
 	local byte = text:byte(position)
 	return not (is_word_byte(byte) or byte == 47)
 end
 
-local function round(value)
+local fn round(value)
 	local magnitude = math.abs(value)
 	local decimals = magnitude >= 100 and 0 or magnitude >= 10 and 1 or 2
 	local fixed = string.format($"%.{decimals}f", value)
@@ -82,7 +82,7 @@ local function round(value)
 	return fixed == "-0" and "0" or fixed
 end
 
-local function metric_text(quantity, base)
+local fn metric_text(quantity, base)
 	local size = math.abs(base)
 	if quantity == "length" then
 		if size < 0.01 then
@@ -103,7 +103,7 @@ local function metric_text(quantity, base)
 	return round(base) .. NBSP .. "°C"
 end
 
-local function feet_and_inches(inches)
+local fn feet_and_inches(inches)
 	local feet = math.floor(inches / 12)
 	local rest = math.floor(inches - feet * 12 + 0.5)
 	if rest == 12 then
@@ -112,7 +112,7 @@ local function feet_and_inches(inches)
 	return $"{feet}'{rest}\""
 end
 
-local function imperial_text(quantity, base)
+local fn imperial_text(quantity, base)
 	local size = math.abs(base)
 	if quantity == "length" then
 		local inches = base / 0.0254
@@ -136,18 +136,18 @@ local function imperial_text(quantity, base)
 	return round(base * 9 / 5 + 32) .. NBSP .. "°F"
 end
 
-local function wanted(system, target)
+local fn wanted(system, target)
 	return target == "both" or system != target
 end
 
-local function parse_number(raw)
+local fn parse_number(raw)
 	if raw:match(",%d%d%d$") then
 		return tonumber((raw:gsub(",", "")))
 	end
 	return tonumber((raw:gsub(",", ".")))
 end
 
-local function unit_at(text, position)
+local fn unit_at(text, position)
 	local lower = text:sub(position, position + 24):lower()
 	for _, spelling in ipairs(SPELLINGS) do
 		if lower:sub(1, #spelling.text) == spelling.text and ends_word(text, position + #spelling.text) then
@@ -157,7 +157,7 @@ local function unit_at(text, position)
 	return nil
 end
 
-local function conversion(key, raw, value, spaced, target)
+local fn conversion(key, raw, value, spaced, target)
 	local unit = UNITS[key]
 	if not wanted(unit.system, target) then
 		return nil
@@ -172,7 +172,7 @@ local function conversion(key, raw, value, spaced, target)
 	return unit.system == "imperial" and metric_text(unit.quantity, base) or imperial_text(unit.quantity, base)
 end
 
-local function inch_word_end(text, lower, position)
+local fn inch_word_end(text, lower, position)
 	for _, word in ipairs(INCH_WORDS) do
 		if lower:sub(position, position + #word - 1) == word and ends_word(text, position + #word) then
 			return position + #word
@@ -181,7 +181,7 @@ local function inch_word_end(text, lower, position)
 	return nil
 end
 
-local function spelled_feet_and_inches(text, position)
+local fn spelled_feet_and_inches(text, position)
 	local lower = text:lower()
 	for _, pattern in ipairs(FEET_THEN_INCHES) do
 		local feet, inches, after = lower:match(pattern .. "()", position)
@@ -193,7 +193,7 @@ local function spelled_feet_and_inches(text, position)
 	return nil
 end
 
-local function marked_feet_and_inches(text, position)
+local fn marked_feet_and_inches(text, position)
 	local feet, inches, finish = text:match("^(%d+)' ?(%d+%.?%d*)''()", position)
 	if feet then
 		return feet, inches, finish
@@ -201,7 +201,7 @@ local function marked_feet_and_inches(text, position)
 	return text:match("^(%d+)' ?(%d+%.?%d*)\"()", position)
 end
 
-local function compound_at(text, position, target)
+local fn compound_at(text, position, target)
 	local feet, inches, finish = marked_feet_and_inches(text, position)
 	if not feet then
 		feet, inches, finish = spelled_feet_and_inches(text, position)
@@ -212,7 +212,7 @@ local function compound_at(text, position, target)
 	return finish, metric_text("length", (tonumber(feet) * 12 + tonumber(inches)) * 0.0254)
 end
 
-local function measurement_at(text, position, target)
+local fn measurement_at(text, position, target)
 	local finish, converted = compound_at(text, position, target)
 	if finish then
 		return finish, converted
@@ -232,7 +232,7 @@ local function measurement_at(text, position, target)
 	return converted and unit_start + #raw, converted
 end
 
-local function starts_number(text, position)
+local fn starts_number(text, position)
 	local byte = text:byte(position)
 	local previous = text:byte(position - 1)
 	local digit = byte and byte >= 48 and byte <= 57
@@ -240,7 +240,7 @@ local function starts_number(text, position)
 	return (digit or minus) and not (is_word_byte(previous) or previous == 46)
 end
 
-local function convert_plain(text, target)
+local fn convert_plain(text, target)
 	local out, position, changed = {}, 1, false
 	while position <= #text do
 		local finish, converted
@@ -262,7 +262,7 @@ local function convert_plain(text, target)
 	return changed and table.concat(out) or text
 end
 
-local function protected_ranges(text)
+local fn protected_ranges(text)
 	local ranges = {}
 	for _, pattern in ipairs(PROTECTED) do
 		local start = 1
@@ -279,9 +279,9 @@ local function protected_ranges(text)
 	return ranges
 end
 
-local function convert_text(text, target)
+local fn convert_text(text, target)
 	local out, position, changed = {}, 1, false
-	local function plain(until_position)
+	local fn plain(until_position)
 		if until_position < position then
 			return
 		end
@@ -303,12 +303,12 @@ end
 
 local IMPERIAL_REGIONS = { US = true, LR = true, MM = true }
 
-local function system_for_locale(locale)
+local fn system_for_locale(locale)
 	local region = tostring(locale or ""):match("[-_](%a%a)")
 	return region and IMPERIAL_REGIONS[region:upper()] and "imperial" or "metric"
 end
 
-local function target_system(setting, locale)
+local fn target_system(setting, locale)
 	return setting == "auto" and system_for_locale(locale) or setting
 end
 

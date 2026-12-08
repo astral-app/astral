@@ -4,12 +4,12 @@ local UNITS = { "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB" }
 local SCRIM = 0x801E1F22
 local INSET = 3
 
-local function format_number(value)
+local fn format_number(value)
 	local text = string.format("%.2f", value):gsub("%.?0+$", "")
 	return text
 end
 
-local function format_bytes(bytes)
+local fn format_bytes(bytes)
 	if bytes <= 0 then
 		return "0 " .. t("BYTES")
 	end
@@ -20,7 +20,7 @@ local function format_bytes(bytes)
 	return $"{format_number(bytes / 1024 ^ index)} {UNITS[index]}"
 end
 
-astral.ui.insert({ id = "media-tile-", type = astral.PatchNodeType.Stack }, function(node)
+astral.ui.insert({ id = "media-tile-", type = astral.PatchNodeType.Stack }, fn(node)
 	if not node.key:match("^%d+$") then
 		return nil
 	end

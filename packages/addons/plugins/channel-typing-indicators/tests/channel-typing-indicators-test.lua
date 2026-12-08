@@ -3,32 +3,32 @@ local now = 1000
 local values = {}
 local tooltip, opened
 astral = {
-	log = function() end,
+	log = fn() end,
 	InsertNodeType = { View = "view", Text = "text", Image = "image" },
 	i18n = {
 		t = |key| -> ({ TYPING_TWO = "{a} and {b} are typing..." })[key] or key,
 	},
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
 		option = |value, title| -> { value = value, title = title },
-		section = function()
-			return { switch = function() end, choice = function() end }
+		section = fn()
+			return { switch = fn() end, choice = fn() end }
 		end,
-		on_change = function() end,
+		on_change = fn() end,
 	},
 	time = {
 		now_ms = || -> now,
 		after = || -> 1,
-		cancel = function() end,
+		cancel = fn() end,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
@@ -40,21 +40,21 @@ astral = {
 		channel_guild = |channel| -> channel == "c1" and "g" or nil,
 	},
 	ui = {
-		insert = function(_, fn, on_press)
-			insert, press = fn, on_press
+		insert = fn(_, func, on_press)
+			insert, press = func, on_press
 		end,
-		refresh = function() end,
-		tooltip = function(text)
+		refresh = fn() end,
+		tooltip = fn(text)
 			tooltip = text
 		end,
-		open = function(url)
+		open = fn(url)
 			opened = url
 		end,
 	},
 }
 dofile(arg[1])
 
-local function texts(node, found)
+local fn texts(node, found)
 	found = found or {}
 	for _, child in ipairs(node.children or {}) do
 		if child.type == astral.InsertNodeType.Text then
@@ -65,7 +65,7 @@ local function texts(node, found)
 	return found
 end
 
-local function joined(node)
+local fn joined(node)
 	return table.concat(texts(node))
 end
 

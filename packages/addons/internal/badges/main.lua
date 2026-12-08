@@ -8,7 +8,7 @@ local badges_by_user = {}
 local icons = {}
 local waiting = {}
 
-local function badges_from(body)
+local fn badges_from(body)
 	local badges = {}
 	local list = type(body) == "table" and body.badges
 	for _, entry in ipairs(type(list) == "table" and list or {}) do
@@ -25,13 +25,13 @@ local function badges_from(body)
 	return badges
 end
 
-local function load(user, request_id)
+local fn load(user, request_id)
 	if waiting[user] then
 		waiting[user][#waiting[user] + 1] = request_id
 		return
 	end
 	waiting[user] = { request_id }
-	astral.net.request({ url = $"{API}{user}/badges" }, function(response)
+	astral.net.request({ url = $"{API}{user}/badges" }, fn(response)
 		badges_by_user[user] = badges_from(response and response.json)
 		for _, id in ipairs(waiting[user]) do
 			astral.net.release(id)
@@ -40,7 +40,7 @@ local function load(user, request_id)
 	end)
 end
 
-local function hold_for(user, request)
+local fn hold_for(user, request)
 	if not user or badges_by_user[user] then
 		return nil
 	end
@@ -48,7 +48,7 @@ local function hold_for(user, request)
 	return astral.net.HOLD
 end
 
-astral.ui.image_rewrite(ICON_PREFIX, function(url)
+astral.ui.image_rewrite(ICON_PREFIX, fn(url)
 	local id = url:match("^" .. ICON_PREFIX:gsub("%p", "%%%0") .. "([%w%-]+)")
 	return id and icons[id] or nil
 end)
@@ -57,7 +57,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
 	request = |request| -> hold_for(request.path:match("/users/(%d+)/profile"), request),
-	response = function(request, response)
+	response = fn(request, response)
 		local user = request.path:match("/users/(%d+)/profile")
 		local extra = user and badges_by_user[user]
 		if response.status != 200 or not extra or #extra == 0 then
@@ -79,7 +79,7 @@ astral.net.intercept({
 	end,
 })
 
-local function with_collection(extra, body)
+local fn with_collection(extra, body)
 	local collection = astral.json.decode(body)
 	if type(collection) != "table" or type(collection.badges) != "table" then
 		return nil
@@ -101,7 +101,7 @@ local function with_collection(extra, body)
 	return { body = astral.json.encode(collection) }
 end
 
-local function collection_owner(path)
+local fn collection_owner(path)
 	local user = path:match("/users/([^/]+)/badges")
 	return user == "@me" and astral.discord.me() or user
 end
@@ -110,7 +110,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/[^/]+/badges$",
 	request = |request| -> hold_for(collection_owner(request.path), request),
-	response = function(request, response)
+	response = fn(request, response)
 		local extra = badges_by_user[collection_owner(request.path) or ""]
 		if response.status != 200 or not extra or #extra == 0 then
 			return nil

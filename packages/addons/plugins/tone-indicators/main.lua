@@ -61,7 +61,7 @@ settings:text("custom", t("CUSTOM_TAGS"), "", {
 	max_length = 4000,
 })
 
-local function custom_tones()
+local fn custom_tones()
 	local tones = {}
 	for line in tostring(astral.settings.get("custom", "") or ""):gmatch("[^\n]+") do
 		local tag, meaning = line:match("^%s*/?(%a+)%s*=%s*(.-)%s*$")
@@ -72,17 +72,17 @@ local function custom_tones()
 	return tones
 end
 
-local function meaning_of(tag, custom)
+local fn meaning_of(tag, custom)
 	local key = tag:lower()
 	return custom[key] or TONES[key]
 end
 
-local function pill(tag, meaning, base)
+local fn pill(tag, meaning, base)
 	local text = astral.settings.get("explain", true) and ($"{tag} {meaning:lower()}") or tag
 	return { text = text, bg = PILL, bg_radius = 4, color = base.color, weight = 600, link = base.link }
 end
 
-local function split_span(span, custom, out)
+local fn split_span(span, custom, out)
 	local text = span.text
 	if type(text) != "string" or span._raw or not text:find("/", 1, true) then
 		out[#out + 1] = span
@@ -117,7 +117,7 @@ local function split_span(span, custom, out)
 	return true
 end
 
-astral.ui.text_transform(function(spans)
+astral.ui.text_transform(fn(spans)
 	local custom = custom_tones()
 	local out, changed = {}, false
 	for _, span in ipairs(spans) do

@@ -5,31 +5,31 @@ local timers, refreshes = {}, 0
 astral = {
 	settings = {
 		values = values,
-		section = function()
+		section = fn()
 			return {
-				text = function(_, key, _, fallback)
+				text = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
-				switch = function(_, key, _, fallback)
+				switch = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
 			}
 		end,
 	},
 	events = {
-		on = function(event, callback, types)
+		on = fn(event, callback, types)
 			callbacks[event] = callback
 			callbacks[$"{event}.types"] = types
 			return 1
 		end,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			callbacks.intercept = spec
 		end,
 	},
@@ -39,17 +39,17 @@ astral = {
 		array = || -> {},
 	},
 	ui = {
-		patch = function(selector, patcher)
+		patch = fn(selector, patcher)
 			assert(selector == "message-row")
 			callbacks.patch = patcher
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},
 	discord = {
 		relationship = |id| -> id == "345678901234567890" and "blocked" or nil,
-		message = function(_, message_id)
+		message = fn(_, message_id)
 			if message_id == "m1" then
 				return { author = { id = "234567890123456789" }, content = "loaded spoiler" }
 			end
@@ -125,7 +125,7 @@ assert(intercept.request({ id = 4, url = base }).url == $"{base}?limit=100")
 assert(intercept.request({ id = 5, url = $"{base}?around=9&limit=50" }) == nil)
 assert(intercept.request({ id = 6, url = $"{base}?limit=100" }) == nil)
 
-local function page(count)
+local fn page(count)
 	local messages = {}
 	for index = 1, count do
 		messages[index] = { id = tostring(index), author = { id = "111111111111111111" }, content = "kept" }

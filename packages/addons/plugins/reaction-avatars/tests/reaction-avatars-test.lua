@@ -14,13 +14,13 @@ local messages = {
 }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
-	settings = { switch = function() end, choice = function() end, number = function() end },
+	settings = { switch = fn() end, choice = fn() end, number = fn() end },
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			local list = {}
 			for id, avatar in text:gmatch('{"id":"(%d+)","avatar":"?([%w]*)"?}') do
 				list[#list + 1] = { id = id, avatar = avatar != "null" and avatar != "" and avatar or nil }
@@ -34,30 +34,30 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		after = function(delay, callback)
+		after = fn(delay, callback)
 			timers[#timers + 1] = { delay = delay, callback = callback }
 		end,
 	},
 	events = {
-		on = function(_, callback, types)
+		on = fn(_, callback, types)
 			gateway = { callback = callback, types = types }
 		end,
 	},
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		refresh = function()
+		decorate = fn() end,
+		relabel = fn() end,
+		refresh = fn()
 			refreshes += 1
 		end,
-		insert = function(selector, _, fn)
+		insert = fn(selector, _, func)
 			assert(selector == "message.reaction:")
-			build = fn
+			build = func
 		end,
 	},
 	discord = {
 		permission = {},
 		message = |_, id| -> messages[id],
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},

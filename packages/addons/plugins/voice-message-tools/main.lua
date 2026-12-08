@@ -28,7 +28,7 @@ settings:switch("autoplay", t("AUTOPLAY"), false, t("AUTOPLAY_SUBTITLE"))
 local applied
 local voices = {}
 
-local function next_speed(current)
+local fn next_speed(current)
 	for index, speed in ipairs(SPEEDS) do
 		if speed == current then
 			return SPEEDS[index % #SPEEDS + 1]
@@ -37,12 +37,12 @@ local function next_speed(current)
 	return SPEEDS[1]
 end
 
-local function chat_speeds()
+local fn chat_speeds()
 	local stored = astral.storage.get(CHAT_SPEEDS)
 	return type(stored) == "table" and stored or {}
 end
 
-local function speed_for(channel_id)
+local fn speed_for(channel_id)
 	local fallback = astral.settings.values.speed or "1.0"
 	if not astral.settings.values.perChat or not channel_id then
 		return fallback
@@ -50,7 +50,7 @@ local function speed_for(channel_id)
 	return chat_speeds()[channel_id] or fallback
 end
 
-local function apply(channel_id)
+local fn apply(channel_id)
 	local speed = speed_for(channel_id)
 	if speed != applied then
 		applied = speed
@@ -59,7 +59,7 @@ local function apply(channel_id)
 	return speed
 end
 
-local function step(channel_id)
+local fn step(channel_id)
 	local next = next_speed(speed_for(channel_id))
 	if astral.settings.values.perChat and channel_id then
 		local speeds = chat_speeds()
@@ -72,13 +72,13 @@ local function step(channel_id)
 	astral.ui.refresh()
 end
 
-local function label(speed)
+local fn label(speed)
 	return (speed:gsub("%.0$", "")) .. "×"
 end
 
 local speed_supported = astral.media.set_audio_rate(1) != false
 
-local function pill(action, text, label_text)
+local fn pill(action, text, label_text)
 	return {
 		type = astral.InsertNodeType.View,
 		row = true,
@@ -98,7 +98,7 @@ local function pill(action, text, label_text)
 	}
 end
 
-local function voice_file(node)
+local fn voice_file(node)
 	local message = node.channel_id and node.message_id and astral.discord.raw_message(node.channel_id, node.message_id)
 	local attachment = type(message) == "table" and type(message.attachments) == "table" and message.attachments[1]
 	if type(attachment) != "table" or type(attachment.url) != "string" then
@@ -107,7 +107,7 @@ local function voice_file(node)
 	return { url = attachment.url, name = type(attachment.filename) == "string" and attachment.filename or "voice-message.ogg" }
 end
 
-local function download(node)
+local fn download(node)
 	local file = voice_file(node)
 	if not file then
 		astral.ui.toast(t("DOWNLOAD_FAILED"))
@@ -115,14 +115,14 @@ local function download(node)
 	end
 	local url, name = file.url, file.name
 	astral.ui.toast(t("DOWNLOADING", { name = name }))
-	astral.ui.share_file(url, name, function(saved)
+	astral.ui.share_file(url, name, fn(saved)
 		if not saved then
 			astral.ui.toast(t("DOWNLOAD_FAILED"))
 		end
 	end)
 end
 
-local function pills(node)
+local fn pills(node)
 	local items = {}
 	if speed_supported then
 		local speed = apply(node.channel_id)
@@ -135,7 +135,7 @@ local function pills(node)
 end
 
 for _, control in ipairs({ "Play", "Pause" }) do
-	astral.ui.insert({ id = control, path = "^" }, pills, function(node, action)
+	astral.ui.insert({ id = control, path = "^" }, pills, fn(node, action)
 		if action == "speed" then
 			step(node.channel_id)
 		elseif action == "download" then
@@ -144,17 +144,17 @@ for _, control in ipairs({ "Play", "Pause" }) do
 	end)
 end
 
-local function audio_name(name)
+local fn audio_name(name)
 	local extension = type(name) == "string" and name:match("%.([%w]+)$")
 	return extension != nil and AUDIO_EXTENSIONS[extension:lower()] == true
 end
 
-local function is_audio(attachment)
+local fn is_audio(attachment)
 	local kind = attachment.content_type
 	return (type(kind) == "string" and kind:sub(1, 6) == "audio/") or audio_name(attachment.filename)
 end
 
-local function as_voice(message)
+local fn as_voice(message)
 	if type(message) != "table" or ((message.flags or 0) & IS_VOICE_MESSAGE) != 0 then
 		return false
 	end
@@ -170,11 +170,11 @@ local function as_voice(message)
 	return true
 end
 
-local function snowflake(id)
+local fn snowflake(id)
 	return math.tointeger(tonumber(id or "")) or 0
 end
 
-local function remember_voice(message)
+local fn remember_voice(message)
 	if type(message) != "table" or ((message.flags or 0) & IS_VOICE_MESSAGE) == 0 then
 		return
 	end
@@ -197,7 +197,7 @@ local function remember_voice(message)
 	end
 end
 
-local function voice_after(channel, attachment)
+local fn voice_after(channel, attachment)
 	local known = voices[channel] or {}
 	local finished = astral.list.find(known, |voice| -> voice.attachment == attachment)
 	local bound = finished and finished.message or snowflake(attachment)
@@ -211,7 +211,7 @@ local function voice_after(channel, attachment)
 	return following
 end
 
-local function sendable_as_voice(message)
+local fn sendable_as_voice(message)
 	local attachments = type(message) == "table" and message.attachments
 	if type(attachments) != "table" or #attachments == 0 or message.flags then
 		return false
@@ -230,7 +230,7 @@ end
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	request = function(request)
+	request = fn(request)
 		if not astral.settings.values.sendAudio then
 			return nil
 		end
@@ -250,7 +250,7 @@ astral.net.intercept({
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(_, response)
+	response = fn(_, response)
 		if response.status != 200 then
 			return nil
 		end
@@ -273,13 +273,13 @@ astral.net.intercept({
 	end,
 })
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local changed = astral.settings.values.showAudio and as_voice(event.data)
 	remember_voice(event.data)
 	return changed and event.data or nil
 end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
 
-astral.events.on(astral.Event.AudioPlayback, function(playback)
+astral.events.on(astral.Event.AudioPlayback, fn(playback)
 	if playback.state != "finish" or not astral.settings.values.autoplay then
 		return
 	end
@@ -287,7 +287,7 @@ astral.events.on(astral.Event.AudioPlayback, function(playback)
 	if not channel then
 		return
 	end
-	local function play(following)
+	local fn play(following)
 		astral.audio.stream(following.url, { id = following.attachment, title = playback.title })
 	end
 	local following = voice_after(channel, playback.id)
@@ -295,7 +295,7 @@ astral.events.on(astral.Event.AudioPlayback, function(playback)
 		return play(following)
 	end
 	local path = $"/channels/{channel}/messages?after={playback.id}&limit={NEXT_LOOKAHEAD}"
-	astral.discord.request({ path = path }, function(response)
+	astral.discord.request({ path = path }, fn(response)
 		local ok, messages = pcall(astral.json.decode, response.ok and response.body or "")
 		if not ok or type(messages) != "table" then
 			return
@@ -310,7 +310,7 @@ astral.events.on(astral.Event.AudioPlayback, function(playback)
 	end)
 end)
 
-astral.settings.on_change("speed", function()
+astral.settings.on_change("speed", fn()
 	applied = nil
 	astral.ui.refresh()
 end)

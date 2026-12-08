@@ -17,18 +17,18 @@ for _, selector in ipairs(CHROME) do
 end
 
 if astral.Event and astral.Event.PictureInPictureStart and astral.Event.PictureInPictureStop then
-	astral.events.on(astral.Event.PictureInPictureStart, function()
+	astral.events.on(astral.Event.PictureInPictureStart, fn()
 		picture_in_picture = true
 		astral.ui.refresh()
 	end)
 
-	astral.events.on(astral.Event.PictureInPictureStop, function()
+	astral.events.on(astral.Event.PictureInPictureStop, fn()
 		picture_in_picture = false
 		astral.ui.refresh()
 	end)
 end
 
-astral.ui.insert({ id = "viewer-more", path = "^" }, function()
+astral.ui.insert({ id = "viewer-more", path = "^" }, fn()
 	return {
 		type = astral.InsertNodeType.View,
 		row = true,
@@ -49,7 +49,7 @@ astral.ui.insert({ id = "viewer-more", path = "^" }, function()
 			},
 		},
 	}
-end, function()
+end, fn()
 	if not astral.ui.picture_in_picture() then
 		astral.toasts.error(t("START_FAILED"))
 	end

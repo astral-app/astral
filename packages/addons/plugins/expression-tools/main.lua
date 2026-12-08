@@ -1,4 +1,4 @@
-local function t(key, values)
+local fn t(key, values)
 	local text = astral.i18n.t(key)
 	for name, value in values or {} do
 		text = text:gsub($"\{{name}}", || -> value)
@@ -22,7 +22,7 @@ local DISMISS_DELAY_MS = 450
 
 local current
 
-local function emoji_from_url(key)
+local fn emoji_from_url(key)
 	local id = key:match("^(%d+)%.")
 	if not id or not key:find("size=160", 1, true) then
 		return nil
@@ -30,7 +30,7 @@ local function emoji_from_url(key)
 	return { id = id }
 end
 
-local function describe(emoji)
+local fn describe(emoji)
 	local found = astral.discord.emoji(emoji.id)
 	if not found then
 		return nil
@@ -38,11 +38,11 @@ local function describe(emoji)
 	return { id = emoji.id, name = found.name, animated = found.animated == true }
 end
 
-local function markup(emoji)
+local fn markup(emoji)
 	return string.format("<%s:%s:%s>", emoji.animated and "a" or "", emoji.name, emoji.id)
 end
 
-local function divider()
+local fn divider()
 	return {
 		type = astral.InsertNodeType.View,
 		background = ROW_BACKGROUND,
@@ -52,7 +52,7 @@ local function divider()
 	}
 end
 
-local function menu_row(label, icon, action)
+local fn menu_row(label, icon, action)
 	return {
 		type = astral.InsertNodeType.View,
 		background = ROW_BACKGROUND,
@@ -74,12 +74,12 @@ local function menu_row(label, icon, action)
 	}
 end
 
-local function can_manage(guild, me)
+local fn can_manage(guild, me)
 	local granted = astral.discord.permissions(guild.id, me)
 	return granted != nil and (granted & (ADMINISTRATOR | MANAGE_EXPRESSIONS)) != 0
 end
 
-local function managed_guilds()
+local fn managed_guilds()
 	local me = astral.discord.me()
 	local list = {}
 	for _, guild in ipairs(me and astral.discord.guilds() or {}) do
@@ -91,15 +91,15 @@ local function managed_guilds()
 	return list
 end
 
-local function emoji_extension(emoji)
+local fn emoji_extension(emoji)
 	return emoji.animated and "gif" or "png"
 end
 
-local function emoji_url(emoji)
+local fn emoji_url(emoji)
 	return string.format("%s%s.%s?size=128&quality=lossless", EMOJI_CDN, emoji.id, emoji_extension(emoji))
 end
 
-local function emoji_expression(emoji)
+local fn emoji_expression(emoji)
 	return {
 		name = emoji.name,
 		url = emoji_url(emoji),
@@ -110,20 +110,20 @@ local function emoji_expression(emoji)
 	}
 end
 
-local function file_stem(name)
+local fn file_stem(name)
 	local stem = name:gsub("[^%w_-]+", "_"):gsub("^_+", ""):gsub("_+$", "")
 	return stem != "" and stem or "sticker"
 end
 
-local function sticker_extension(sticker)
+local fn sticker_extension(sticker)
 	return sticker.format_type == GIF and "gif" or "png"
 end
 
-local function sticker_url(sticker)
+local fn sticker_url(sticker)
 	return STICKER_CDN .. sticker.id .. "." .. sticker_extension(sticker) .. "?size=320"
 end
 
-local function sticker_expression(sticker)
+local fn sticker_expression(sticker)
 	return {
 		name = sticker.name,
 		url = sticker_url(sticker),
@@ -134,13 +134,13 @@ local function sticker_expression(sticker)
 	}
 end
 
-local function copy_url(url)
+local fn copy_url(url)
 	local copied = astral.ui.copy(url)
 	astral.ui.toast(t("EXPRESSION_TOOLS"), copied == false and t("COULD_NOT_COPY") or t("URL_COPIED"))
 end
 
-local function upload(expression, guild)
-	astral.net.request({ url = expression.url, timeout_ms = 15000 }, function(response)
+local fn upload(expression, guild)
+	astral.net.request({ url = expression.url, timeout_ms = 15000 }, fn(response)
 		local bytes = response
 			and response.status == 200
 			and response.body_base64
@@ -154,17 +154,17 @@ local function upload(expression, guild)
 			return
 		end
 		astral.ui.dismiss()
-		astral.time.after(DISMISS_DELAY_MS, function()
+		astral.time.after(DISMISS_DELAY_MS, fn()
 			astral.ui.open($"discord://-/guilds/{guild.id}/settings/{expression.settings}")
 		end)
 		astral.ui.toast(t("EXPRESSION_TOOLS"), t("CLONING", { name = expression.name, guild = guild.name }))
-		astral.time.after(UPLOAD_DELAY_MS, function()
+		astral.time.after(UPLOAD_DELAY_MS, fn()
 			astral.ui.press(expression.upload)
 		end)
 	end)
 end
 
-local function matching(guilds, query)
+local fn matching(guilds, query)
 	local wanted = query:lower()
 	local found = {}
 	for _, guild in ipairs(guilds) do
@@ -175,7 +175,7 @@ local function matching(guilds, query)
 	return found
 end
 
-local function clone_items(guilds, query, by_action)
+local fn clone_items(guilds, query, by_action)
 	local items = {
 		{ type = astral.SheetItemType.Input, key = "search", value = query, placeholder = t("SEARCH_SERVERS"), submit_label = t("SEARCH"), action = "search" },
 		{ type = astral.SheetItemType.Heading, text = t("YOUR_SERVERS") },
@@ -198,14 +198,14 @@ local function clone_items(guilds, query, by_action)
 	return items
 end
 
-local function clone_sheet(expression)
+local fn clone_sheet(expression)
 	local guilds = managed_guilds()
 	local by_action = {}
-	local function spec(query)
+	local fn spec(query)
 		return { title = t("CLONE_TO_SERVER"), items = clone_items(guilds, query, by_action), expanded = true }
 	end
 	local sheet
-	sheet = astral.ui.sheet(spec(""), function(action, value)
+	sheet = astral.ui.sheet(spec(""), fn(action, value)
 		if action == "search" then
 			sheet:update(spec(type(value) == "string" and value or ""))
 			return
@@ -218,7 +218,7 @@ local function clone_sheet(expression)
 	end)
 end
 
-astral.ui.insert($"image:{EMOJI_CDN}", function(node)
+astral.ui.insert($"image:{EMOJI_CDN}", fn(node)
 	local emoji = emoji_from_url(node.key)
 	if emoji then
 		current = emoji
@@ -228,7 +228,7 @@ end)
 
 astral.ui.patch("Copy Emoji Image Link", || -> current and { radius = 0 } or nil)
 
-astral.ui.insert(MENU, function()
+astral.ui.insert(MENU, fn()
 	if not current then
 		return nil
 	end
@@ -240,7 +240,7 @@ astral.ui.insert(MENU, function()
 		divider(),
 		menu_row(t("CLONE"), "res://ic_mana_circle_plus", "clone"),
 	}
-end, function(_, action)
+end, fn(_, action)
 	local emoji = current and describe(current)
 	if not emoji then
 		astral.ui.toast(t("EXPRESSION_TOOLS"), t("UNKNOWN_EMOJI"))
@@ -268,7 +268,7 @@ local favorites
 local loading = false
 local stickers = {}
 
-local function read_varint(bytes, at)
+local fn read_varint(bytes, at)
 	local value, shift = 0, 0
 	repeat
 		local byte = bytes:byte(at)
@@ -282,7 +282,7 @@ local function read_varint(bytes, at)
 	return value, at
 end
 
-local function write_varint(value)
+local fn write_varint(value)
 	local out = {}
 	repeat
 		local byte = value & 0x7F
@@ -292,7 +292,7 @@ local function write_varint(value)
 	return table.concat(out)
 end
 
-local function skip_value(bytes, at, wire)
+local fn skip_value(bytes, at, wire)
 	if wire == 0 then
 		local _, next_at = read_varint(bytes, at)
 		return next_at
@@ -307,7 +307,7 @@ local function skip_value(bytes, at, wire)
 	return nil
 end
 
-local function each_field(bytes, visit)
+local fn each_field(bytes, visit)
 	local at = 1
 	while at <= #bytes do
 		local key, value_at = read_varint(bytes, at)
@@ -324,14 +324,14 @@ local function each_field(bytes, visit)
 	return true
 end
 
-local function payload_of(bytes, value_at)
+local fn payload_of(bytes, value_at)
 	local length, start = read_varint(bytes, value_at)
 	return bytes:sub(start, start + length - 1)
 end
 
-local function decode_sticker_ids(payload)
+local fn decode_sticker_ids(payload)
 	local ids = {}
-	each_field(payload, function(number, wire, _, value_at, finish)
+	each_field(payload, fn(number, wire, _, value_at, finish)
 		if number != STICKER_IDS then
 			return
 		end
@@ -345,9 +345,9 @@ local function decode_sticker_ids(payload)
 	return ids
 end
 
-local function favorite_ids(settings)
+local fn favorite_ids(settings)
 	local ids = {}
-	each_field(settings, function(number, wire, _, value_at)
+	each_field(settings, fn(number, wire, _, value_at)
 		if number == FAVORITE_STICKERS and wire == LENGTH_DELIMITED then
 			for _position, id in ipairs(decode_sticker_ids(payload_of(settings, value_at))) do
 				ids[#ids + 1] = id
@@ -357,13 +357,13 @@ local function favorite_ids(settings)
 	return ids
 end
 
-local function length_delimited(number, payload)
+local fn length_delimited(number, payload)
 	return write_varint((number << 3) | LENGTH_DELIMITED) .. write_varint(#payload) .. payload
 end
 
-local function with_favorites(settings, ids)
+local fn with_favorites(settings, ids)
 	local kept = {}
-	local complete = each_field(settings, function(number, _, start, _, finish)
+	local complete = each_field(settings, fn(number, _, start, _, finish)
 		if number != FAVORITE_STICKERS then
 			kept[#kept + 1] = settings:sub(start, finish - 1)
 		end
@@ -382,20 +382,20 @@ local function with_favorites(settings, ids)
 	return table.concat(kept)
 end
 
-local function load_settings(done)
-	astral.discord.request({ method = "GET", path = FRECENCY }, function(response)
+local fn load_settings(done)
+	astral.discord.request({ method = "GET", path = FRECENCY }, fn(response)
 		local ok, body = pcall(astral.json.decode, response.body or "")
 		local settings = response.ok and ok and type(body) == "table" and astral.base64.decode(body.settings or "")
 		done(settings or nil)
 	end)
 end
 
-local function refresh_favorites()
+local fn refresh_favorites()
 	if loading then
 		return
 	end
 	loading = true
-	load_settings(function(settings)
+	load_settings(fn(settings)
 		loading = false
 		if settings then
 			favorites = favorite_ids(settings)
@@ -404,7 +404,7 @@ local function refresh_favorites()
 	end)
 end
 
-local function contains(ids, sticker)
+local fn contains(ids, sticker)
 	for _, id in ipairs(ids) do
 		if id == sticker then
 			return true
@@ -413,14 +413,14 @@ local function contains(ids, sticker)
 	return false
 end
 
-local function is_favorite(sticker)
+local fn is_favorite(sticker)
 	return contains(favorites or {}, sticker)
 end
 
-local function sticker_info(sticker)
+local fn sticker_info(sticker)
 	if stickers[sticker] == nil then
 		stickers[sticker] = false
-		astral.discord.request({ method = "GET", path = $"/stickers/{sticker}" }, function(response)
+		astral.discord.request({ method = "GET", path = $"/stickers/{sticker}" }, fn(response)
 			local ok, body = pcall(astral.json.decode, response.body or "")
 			if response.ok and ok and type(body) == "table" and type(body.name) == "string" then
 				stickers[sticker] = { id = sticker, name = body.name, format_type = tonumber(body.format_type) }
@@ -431,19 +431,19 @@ local function sticker_info(sticker)
 	return stickers[sticker] or nil
 end
 
-local function sticker_name(sticker)
+local fn sticker_name(sticker)
 	local info = sticker_info(sticker)
 	return info and info.name or sticker
 end
 
-local function pressed_sticker()
+local fn pressed_sticker()
 	local pressed = astral.ui.last_press()
 	return pressed and pressed:match("^message%.sticker:(%d+)$") or nil
 end
 
-local function toggle_favorite(sticker)
+local fn toggle_favorite(sticker)
 	local name = sticker_name(sticker)
-	load_settings(function(settings)
+	load_settings(fn(settings)
 		local ids = settings and favorite_ids(settings)
 		if not ids then
 			astral.ui.toast(t("EXPRESSION_TOOLS"), t("FAVORITES_UNAVAILABLE"))
@@ -462,7 +462,7 @@ local function toggle_favorite(sticker)
 			return
 		end
 		local body = { settings = astral.base64.encode(rewritten) }
-		astral.discord.request({ method = "PATCH", path = FRECENCY, body = body }, function(response)
+		astral.discord.request({ method = "PATCH", path = FRECENCY, body = body }, fn(response)
 			if not response.ok then
 				astral.log($"Failed to update favorite sticker {sticker}: HTTP {tostring(response.status)}")
 				astral.ui.toast(t("EXPRESSION_TOOLS"), t("FAVORITES_UNAVAILABLE"))
@@ -476,7 +476,7 @@ local function toggle_favorite(sticker)
 	end)
 end
 
-local function sticker_button(label, action, position)
+local fn sticker_button(label, action, position)
 	return {
 		type = astral.InsertNodeType.View,
 		row = true,
@@ -495,7 +495,7 @@ local function sticker_button(label, action, position)
 	}
 end
 
-local function sticker_tools(sticker, position)
+local fn sticker_tools(sticker, position)
 	local info = sticker_info(sticker)
 	if not info or info.format_type == LOTTIE then
 		return {}
@@ -506,7 +506,7 @@ local function sticker_tools(sticker, position)
 	}
 end
 
-local function press_sticker_tool(_, action)
+local fn press_sticker_tool(_, action)
 	local sticker = pressed_sticker()
 	local info = sticker and sticker_info(sticker)
 	if action == "favorite" and sticker then
@@ -518,7 +518,7 @@ local function press_sticker_tool(_, action)
 	end
 end
 
-astral.ui.insert(STICKER_ANCHOR, function()
+astral.ui.insert(STICKER_ANCHOR, fn()
 	local sticker = pressed_sticker()
 	if not sticker then
 		return nil
@@ -536,7 +536,7 @@ astral.ui.insert(STICKER_ANCHOR, function()
 	return buttons
 end, press_sticker_tool)
 
-astral.ui.insert(DISCORD_FAVORITE_ANCHOR, function()
+astral.ui.insert(DISCORD_FAVORITE_ANCHOR, fn()
 	local sticker = pressed_sticker()
 	if not sticker then
 		return nil

@@ -1,9 +1,9 @@
 local values, stored, toasts, opened = {}, {}, {}, nil
 local timers, intervals, foreground, requests = {}, {}, nil, {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
-		t = function(key, vars)
+		t = fn(key, vars)
 			if key == "OUTAGE_BODY" then
 				return $"{vars.name} ({vars.status})"
 			end
@@ -12,49 +12,49 @@ astral = {
 	},
 	settings = {
 		values = values,
-		switch = function(key, _, default)
+		switch = fn(key, _, default)
 			values[key] = default
 		end,
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	toasts = {
-		show = function(options)
+		show = fn(options)
 			toasts[#toasts + 1] = options
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
 	ui = {
-		open = function(url)
+		open = fn(url)
 			opened = url
 		end,
 	},
 	time = {
-		after = function(ms, fn)
-			timers[#timers + 1] = { ms = ms, fn = fn }
+		after = fn(ms, func)
+			timers[#timers + 1] = { ms = ms, fn = func }
 		end,
-		every = function(ms, fn)
-			intervals[#intervals + 1] = { ms = ms, fn = fn }
+		every = fn(ms, func)
+			intervals[#intervals + 1] = { ms = ms, fn = func }
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			foreground = fn
+		on = fn(_, func)
+			foreground = func
 		end,
 	},
 	Event = { AppForeground = "app.foreground" },
 }
 dofile(arg[1])
 
-local function incident(id, impact)
+local fn incident(id, impact)
 	return {
 		id = id,
 		name = $"API {id}",

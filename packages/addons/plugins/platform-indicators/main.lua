@@ -34,7 +34,7 @@ astral.settings
 
 local presences, tracked = {}, 0
 
-local function remember(user_id, client_status)
+local fn remember(user_id, client_status)
 	if type(user_id) != "string" or type(client_status) != "table" then
 		return
 	end
@@ -54,7 +54,7 @@ local function remember(user_id, client_status)
 	presences[user_id] = statuses
 end
 
-local function remember_entry(entry)
+local fn remember_entry(entry)
 	if type(entry) != "table" then
 		return
 	end
@@ -62,7 +62,7 @@ local function remember_entry(entry)
 	remember(user_id, entry.client_status)
 end
 
-local function remember_merged(merged)
+local fn remember_merged(merged)
 	if type(merged) != "table" then
 		return
 	end
@@ -76,7 +76,7 @@ local function remember_merged(merged)
 	end
 end
 
-local function remember_sessions(user_id, sessions)
+local fn remember_sessions(user_id, sessions)
 	local client_status = {}
 	for _, session in ipairs(type(sessions) == "table" and sessions or {}) do
 		local info = type(session) == "table" and session.client_info
@@ -88,7 +88,7 @@ local function remember_sessions(user_id, sessions)
 	remember(user_id, client_status)
 end
 
-local function show_mobile(entry)
+local fn show_mobile(entry)
 	local client_status = type(entry) == "table" and entry.client_status
 	if type(client_status) != "table" then
 		return false
@@ -101,7 +101,7 @@ local function show_mobile(entry)
 	return true
 end
 
-local function show_mobile_merged(merged)
+local fn show_mobile_merged(merged)
 	local changed = false
 	if type(merged) != "table" then
 		return false
@@ -117,7 +117,7 @@ local function show_mobile_merged(merged)
 	return changed
 end
 
-local function color_mobile(event, data)
+local fn color_mobile(event, data)
 	if astral.settings.values.colorMobileIndicator != true then
 		return false
 	end
@@ -131,7 +131,7 @@ end
 
 local me
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = type(event.data) == "table" and event.data or {}
 	if event.type == "READY" then
 		me = type(data.user) == "table" and data.user.id or me
@@ -148,11 +148,11 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return color_mobile(event, data) and data or nil
 end, { "READY", "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "SESSIONS_REPLACE" })
 
-local function icon_path(platform)
+local fn icon_path(platform)
 	return $"assets/{platform}.png"
 end
 
-local function platform_names(entries)
+local fn platform_names(entries)
 	local names = {}
 	for _, entry in ipairs(entries) do
 		names[#names + 1] = t(LABELS[entry.platform])
@@ -160,7 +160,7 @@ local function platform_names(entries)
 	return table.concat(names, t("LIST_SEPARATOR"))
 end
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	if astral.settings.values.messages == false or not node.user_id then
 		return nil
 	end
@@ -171,7 +171,7 @@ astral.ui.decorate(astral.Target.MessageAuthor, function(node)
 	return Pill("• " .. platform_names(entries)):shaped(astral.Shape.Text)
 end)
 
-local function member_icons(node)
+local fn member_icons(node)
 	if astral.settings.values.memberList == false then
 		return nil
 	end
@@ -191,7 +191,7 @@ end
 
 local profile_user
 
-astral.ui.relabel(astral.Target.ProfileName, function(node)
+astral.ui.relabel(astral.Target.ProfileName, fn(node)
 	if node.user_id and node.user_id != profile_user then
 		profile_user = node.user_id
 		astral.time.after(0, astral.ui.refresh)
@@ -199,7 +199,7 @@ astral.ui.relabel(astral.Target.ProfileName, function(node)
 	return nil
 end)
 
-astral.ui.insert(PROFILE_NAME, function()
+astral.ui.insert(PROFILE_NAME, fn()
 	if astral.settings.values.profiles == false or not profile_user then
 		return nil
 	end
@@ -222,7 +222,7 @@ for _, row in ipairs(MEMBER_ROWS) do
 end
 
 for _, key in ipairs({ "memberList", "profiles", "messages" }) do
-	astral.settings.on_change(key, function()
+	astral.settings.on_change(key, fn()
 		astral.ui.refresh()
 	end)
 end

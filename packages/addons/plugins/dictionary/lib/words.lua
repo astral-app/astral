@@ -2,7 +2,7 @@ local MAX_WORDS = 40
 local NOISE = { "```.-```", "`[^`]*`", "<[@#&!a:]*[%w_:]*%d+>", "https?://%S+", ":[%w_~]+:" }
 local WORD = "[%a\128-\255][%a\128-\255'%-]*"
 
-local function words_in(content)
+local fn words_in(content)
 	local text = type(content) == "string" and content or ""
 	for _, pattern in ipairs(NOISE) do
 		text = text:gsub(pattern, " ")

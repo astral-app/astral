@@ -10,7 +10,7 @@ astral = {
 	Permission = { ADMINISTRATOR = 8, MANAGE_CHANNELS = 16, MANAGE_MESSAGES = 8192 },
 	i18n = { t = |key, values| -> values and $"{key}:{values.seconds}" or key },
 	permissions = {
-		any = function(value, ...)
+		any = fn(value, ...)
 			for _, bit in ipairs({ ... }) do
 				if value & bit != 0 then
 					return true
@@ -27,17 +27,17 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		after = function(delay, fn)
-			timers[#timers + 1] = { at = now + delay, fn = fn }
+		after = fn(delay, func)
+			timers[#timers + 1] = { at = now + delay, fn = func }
 		end,
 	},
 	toasts = {
-		show = function(options)
+		show = fn(options)
 			local toast = { options = options, content = options.content }
-			toast.update = function(self, changes)
+			toast.update = fn(self, changes)
 				self.content = changes.content
 			end
-			toast.close = function(self)
+			toast.close = fn(self)
 				self.closed = true
 			end
 			toasts[#toasts + 1] = toast
@@ -46,13 +46,13 @@ astral = {
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = definition
 		end,
-		release = function(id)
+		release = fn(id)
 			released[#released + 1] = id
 		end,
-		respond = function(id, response)
+		respond = fn(id, response)
 			responded[#responded + 1] = { id = id, response = response }
 		end,
 	},
@@ -60,7 +60,7 @@ astral = {
 }
 dofile(arg[1])
 
-local function advance(to)
+local fn advance(to)
 	now = to
 	local due = timers
 	timers = {}
@@ -73,11 +73,11 @@ local function advance(to)
 	end
 end
 
-local function send(id, channel)
+local fn send(id, channel)
 	return intercept.request({ id = id, path = $"/api/v9/channels/{channel or "5"}/messages" })
 end
 
-local function answer(id, status, body)
+local fn answer(id, status, body)
 	intercept.response({ id = id, path = "/api/v9/channels/5/messages" }, { status = status, body = body })
 end
 

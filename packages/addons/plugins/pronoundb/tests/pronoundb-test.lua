@@ -1,14 +1,14 @@
 local decorator, request_callback, requested, profile_callback
 local values = {}
-local function pill(text)
+local fn pill(text)
 	local built = { text = text }
 	return setmetatable(built, {
 		__index = {
-			shaped = function(self, shape)
+			shaped = fn(self, shape)
 				self.shape = shape
 				return self
 			end,
-			color = function(self, color)
+			color = fn(self, color)
 				self.color_value = color
 				return self
 			end,
@@ -16,7 +16,7 @@ local function pill(text)
 	})
 end
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> ({ PRONOUN_HE = "He/Him", PRONOUN_THEY = "They/Them" })[key] or key,
 	},
@@ -24,27 +24,27 @@ astral = {
 	Shape = { Text = "text", Pill = "pill" },
 	Target = { MessageAuthor = "message.author" },
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
 		option = |value| -> value,
-		section = function()
-			local noop = function() end
+		section = fn()
+			local noop = fn() end
 			return { choice = noop, color = noop, switch = noop }
 		end,
 	},
 	time = {
-		after = function(_, fn)
-			fn()
+		after = fn(_, func)
+			func()
 		end,
 	},
 	net = {
-		request = function(options, fn)
+		request = fn(options, func)
 			requested = options.url
-			request_callback = fn
+			request_callback = func
 		end,
 	},
 	json = {
@@ -52,15 +52,15 @@ astral = {
 	},
 	discord = {
 		me = || -> "me",
-		request = function(_, fn)
-			profile_callback = fn
+		request = fn(_, func)
+			profile_callback = func
 		end,
 	},
 	ui = {
-		decorate = function(_, fn)
-			decorator = fn
+		decorate = fn(_, func)
+			decorator = func
 		end,
-		refresh = function() end,
+		refresh = fn() end,
 	},
 }
 dofile(arg[1])

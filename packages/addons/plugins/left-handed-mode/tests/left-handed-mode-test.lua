@@ -1,7 +1,7 @@
 local patches = {}
 astral = {
 	ui = {
-		patch = function(selector, patcher)
+		patch = fn(selector, patcher)
 			patches[#patches + 1] = { selector = selector, patcher = patcher }
 		end,
 	},

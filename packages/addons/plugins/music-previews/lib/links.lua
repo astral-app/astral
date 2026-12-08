@@ -3,7 +3,7 @@ local APPLE_HOSTS = { ["music.apple.com"] = true, ["itunes.apple.com"] = true, [
 local APPLE_KINDS = { album = true, song = true }
 local DEEZER_KINDS = { track = true, album = true, playlist = true }
 
-local function spotify(href)
+local fn spotify(href)
 	local path = href:match("^https?://open%.spotify%.com/(.*)")
 	if not path then
 		return nil
@@ -16,7 +16,7 @@ local function spotify(href)
 	return { service = "spotify", kind = kind:lower(), id = id }
 end
 
-local function apple(href)
+local fn apple(href)
 	local host, country, kind, rest = href:match("^https?://([%w%.]+)/(%a%a)/(%a+)/([^?#]*)")
 	if not host or not APPLE_HOSTS[host:lower()] or not APPLE_KINDS[kind:lower()] then
 		return nil
@@ -29,7 +29,7 @@ local function apple(href)
 	return id and { service = "apple", kind = kind:lower(), id = id, country = country:lower() } or nil
 end
 
-local function deezer(href)
+local fn deezer(href)
 	local path = href:match("^https?://w?w?w?%.?deezer%.com/(.*)")
 	if not path then
 		return nil
@@ -39,21 +39,21 @@ local function deezer(href)
 	return kind and DEEZER_KINDS[kind:lower()] and { service = "deezer", kind = kind:lower(), id = id } or nil
 end
 
-local function tidal(href)
+local fn tidal(href)
 	local id = href:match("^https?://listen%.tidal%.com/browse/track/(%d+)") or href:match("^https?://listen%.tidal%.com/track/(%d+)") or href:match("^https?://tidal%.com/browse/track/(%d+)") or href:match("^https?://tidal%.com/track/(%d+)")
 	return id and { service = "tidal", kind = "track", id = id } or nil
 end
 
-local function parse(href)
+local fn parse(href)
 	if type(href) != "string" then
 		return nil
 	end
 	return spotify(href) or apple(href) or deezer(href) or tidal(href)
 end
 
-local function in_message(message)
+local fn in_message(message)
 	local found, seen = {}, {}
-	local function add(href)
+	local fn add(href)
 		local link = parse(href)
 		if link and not seen[href] then
 			seen[href] = true

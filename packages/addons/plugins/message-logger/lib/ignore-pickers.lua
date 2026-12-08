@@ -7,7 +7,7 @@ local FRIEND = 1
 local MAX_ROWS = 200
 local LISTED_CHANNEL_TYPES = { [0] = true, [2] = true, [4] = true, [5] = true, [13] = true, [15] = true, [16] = true }
 
-local function listed(key)
+local fn listed(key)
 	local ids, order = {}, {}
 	for id in tostring(astral.settings.get(key, "") or ""):gmatch("%d+") do
 		if not ids[id] then
@@ -18,7 +18,7 @@ local function listed(key)
 	return ids, order
 end
 
-local function toggle(key, id)
+local fn toggle(key, id)
 	local ids, order = listed(key)
 	local kept = {}
 	for _, entry in ipairs(order) do
@@ -32,7 +32,7 @@ local function toggle(key, id)
 	astral.settings.set(key, table.concat(kept, ","))
 end
 
-local function check_row(entry, checked)
+local fn check_row(entry, checked)
 	return {
 		type = astral.SheetItemType.Row,
 		background = ROW_BACKGROUND,
@@ -51,11 +51,11 @@ local function check_row(entry, checked)
 	}
 end
 
-local function note(text)
+local fn note(text)
 	return { type = astral.SheetItemType.Text, text = text, color = astral.SheetColor.Muted, size = 13 }
 end
 
-local function user_name(id)
+local fn user_name(id)
 	local user = astral.discord.user(id)
 	if type(user) != "table" then
 		return id
@@ -63,18 +63,18 @@ local function user_name(id)
 	return user.global_name or user.username or id
 end
 
-local function guild_name(id)
+local fn guild_name(id)
 	local guild = astral.discord.guild(id)
 	return type(guild) == "table" and guild.name or id
 end
 
-local function channel_name(id)
+local fn channel_name(id)
 	local guild_id = astral.discord.channel_guild(id)
 	local record = guild_id and astral.discord.stored("channels", $"{guild_id}:{id}")
 	return type(record) == "table" and record.name and $"#{record.name}" or id
 end
 
-local function friends()
+local fn friends()
 	local entries = {}
 	for _, row in ipairs(astral.discord.stored_scan("relationships", nil, MAX_ROWS) or {}) do
 		local value = type(row) == "table" and row.value or nil
@@ -86,7 +86,7 @@ local function friends()
 	return entries
 end
 
-local function guild_channels(guild_id)
+local fn guild_channels(guild_id)
 	local entries = {}
 	for _, row in ipairs(astral.discord.stored_scan("channels", guild_id, MAX_ROWS) or {}) do
 		local value = type(row) == "table" and row.value or nil
@@ -98,7 +98,7 @@ local function guild_channels(guild_id)
 	return entries
 end
 
-local function merged(key, candidates, name_of)
+local fn merged(key, candidates, name_of)
 	local ids, order = listed(key)
 	local seen, entries = {}, {}
 	for _, id in ipairs(name_of and order or {}) do
@@ -114,7 +114,7 @@ local function merged(key, candidates, name_of)
 	return entries, ids
 end
 
-local function picker_sheet(title, entries, ids, extra)
+local fn picker_sheet(title, entries, ids, extra)
 	local items = extra and { note(extra) } or {}
 	for index, entry in ipairs(entries) do
 		entry.action = $"toggle:{index}"
@@ -126,10 +126,10 @@ local function picker_sheet(title, entries, ids, extra)
 	return { title = title, expanded = true, items = items }
 end
 
-local function open_list(title, key, load, name_of, extra)
+local fn open_list(title, key, load, name_of, extra)
 	local entries, ids = merged(key, load(), name_of)
 	local sheet
-	sheet = astral.ui.sheet(picker_sheet(title, entries, ids, extra), function(action)
+	sheet = astral.ui.sheet(picker_sheet(title, entries, ids, extra), fn(action)
 		local index = tonumber(action:match("^toggle:(%d+)$"))
 		local entry = index and entries[index]
 		if entry then
@@ -140,15 +140,15 @@ local function open_list(title, key, load, name_of, extra)
 	end)
 end
 
-local function open_users()
+local fn open_users()
 	open_list(t("IGNORE_USERS"), "ignoreUsers", friends, user_name, t("IGNORE_USERS_SUBTITLE"))
 end
 
-local function open_guilds()
+local fn open_guilds()
 	open_list(t("IGNORE_GUILDS"), "ignoreGuilds", astral.discord.guilds, guild_name, t("IGNORE_GUILDS_SUBTITLE"))
 end
 
-local function open_channels()
+local fn open_channels()
 	local _, order = listed("ignoreChannels")
 	local guilds = astral.discord.guilds()
 	local items = { note(t("IGNORE_CHANNELS_SUBTITLE")) }
@@ -169,7 +169,7 @@ local function open_channels()
 		}
 	end
 	local sheet
-	sheet = astral.ui.sheet({ title = t("IGNORE_CHANNELS"), expanded = true, items = items }, function(action)
+	sheet = astral.ui.sheet({ title = t("IGNORE_CHANNELS"), expanded = true, items = items }, fn(action)
 		local listed_index = tonumber(action:match("^listed:(%d+)$"))
 		local guild_index = tonumber(action:match("^guild:(%d+)$"))
 		if listed_index and order[listed_index] then
@@ -184,7 +184,7 @@ local function open_channels()
 	end)
 end
 
-local function count_detail(key)
+local fn count_detail(key)
 	local _, order = listed(key)
 	return #order > 0 and tostring(#order) or nil
 end

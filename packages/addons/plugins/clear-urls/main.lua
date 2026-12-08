@@ -122,7 +122,7 @@ local rules = {
 	"share_id@reddit.com",
 }
 
-local function wildcard(pattern, value)
+local fn wildcard(pattern, value)
 	local pattern_index = 1
 	local value_index = 1
 	while true do
@@ -156,11 +156,11 @@ local function wildcard(pattern, value)
 	end
 end
 
-local function decode_key(value)
+local fn decode_key(value)
 	return value:gsub("%+", " "):gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16)))
 end
 
-local function rule_matches(rule, key, host)
+local fn rule_matches(rule, key, host)
 	local separator = rule:find("@", 1, true)
 	local parameter = separator and rule:sub(1, separator - 1) or rule
 	if not wildcard(parameter, key) then
@@ -188,7 +188,7 @@ local function rule_matches(rule, key, host)
 	return wildcard(pattern, normalized_host)
 end
 
-local function clean_url(value)
+local fn clean_url(value)
 	local scheme, authority, rest = value:match("^(https?://)([^/%?#]+)(.*)$")
 	if not authority then
 		return value
@@ -232,7 +232,7 @@ local function clean_url(value)
 	return scheme .. authority .. (path or "") .. (query_text != "" and $"?{query_text}" or "") .. fragment
 end
 
-local function clean_urls(content)
+local fn clean_urls(content)
 	local output = {}
 	local position = 1
 	while true do
@@ -253,7 +253,7 @@ local function clean_urls(content)
 	return table.concat(output)
 end
 
-astral.messages.transform(function(content)
+astral.messages.transform(fn(content)
 	local cleaned = clean_urls(content)
 	if cleaned != content then
 		return cleaned

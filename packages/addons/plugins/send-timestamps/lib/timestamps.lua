@@ -33,7 +33,7 @@ local RELATIVE_UNITS = {
 	{ "second", 1 },
 }
 
-local function days_from_civil(year, month, day)
+local fn days_from_civil(year, month, day)
 	local shifted = month <= 2 and year - 1 or year
 	local era = (shifted >= 0 and shifted or shifted - 399) // 400
 	local year_of_era = shifted - era * 400
@@ -42,7 +42,7 @@ local function days_from_civil(year, month, day)
 	return era * 146097 + day_of_era - 719468
 end
 
-local function civil_from_days(days)
+local fn civil_from_days(days)
 	local shifted = days + 719468
 	local era = (shifted >= 0 and shifted or shifted - 146096) // 146097
 	local day_of_era = shifted - era * 146097
@@ -55,7 +55,7 @@ local function civil_from_days(days)
 	return year, month, day
 end
 
-local function iso_minutes(text)
+local fn iso_minutes(text)
 	local year, month, day, hours, minutes = text:match("^(%d+)%-(%d+)%-(%d+) (%d+):(%d+)")
 	if not year then
 		return nil
@@ -64,7 +64,7 @@ local function iso_minutes(text)
 	return days * 24 * 60 + tonumber(hours) * 60 + tonumber(minutes)
 end
 
-function M.offset_ms(now)
+fn M.offset_ms(now)
 	local universal = iso_minutes(astral.time.iso(now))
 	local local_time = iso_minutes(astral.time.iso(now, { local_time = true }))
 	if not universal or not local_time then
@@ -73,12 +73,12 @@ function M.offset_ms(now)
 	return (local_time - universal) * MINUTE_MS
 end
 
-local function local_moment(year, month, day, hours, minutes, seconds, offset)
+local fn local_moment(year, month, day, hours, minutes, seconds, offset)
 	local days = days_from_civil(year, month, day)
 	return days * DAY_MS + ((hours * 60 + minutes) * 60 + seconds) * 1000 - offset
 end
 
-function M.clock_time(text, now, offset)
+fn M.clock_time(text, now, offset)
 	local hours, minutes, half = text:match("^%s*(%d%d?):(%d%d) ?([AaPp][Mm])%s*$")
 	if not hours then
 		hours, minutes = text:match("^%s*(%d%d?):(%d%d)%s*$")
@@ -105,7 +105,7 @@ function M.clock_time(text, now, offset)
 	return moment
 end
 
-local function date_time(text, offset)
+local fn date_time(text, offset)
 	local year, month, day, rest = text:match("^%s*(%d%d%d%d)%-(%d%d?)%-(%d%d?)(.*)$")
 	if not year then
 		return nil
@@ -125,28 +125,28 @@ local function date_time(text, offset)
 	return local_moment(year, month, day, hours, minutes, tonumber(seconds) or 0, offset)
 end
 
-function M.parse(text, now, offset)
+fn M.parse(text, now, offset)
 	return M.clock_time(text, now, offset) or date_time(text, offset)
 end
 
-function M.is_style(style)
+fn M.is_style(style)
 	return VALID_STYLE[style] == true
 end
 
-function M.markup(moment, style)
+fn M.markup(moment, style)
 	return string.format("<t:%d:%s>", moment // 1000, style)
 end
 
-function M.replace_times(content, now, offset)
+fn M.replace_times(content, now, offset)
 	return (
-		content:gsub("`([^`\n]+)`", function(inner)
+		content:gsub("`([^`\n]+)`", fn(inner)
 			local moment = M.clock_time(inner, now, offset)
 			return moment and M.markup(moment, "t") or nil
 		end)
 	)
 end
 
-function M.relative(seconds)
+fn M.relative(seconds)
 	local unit, size = "second", 1
 	for _, candidate in ipairs(RELATIVE_UNITS) do
 		if math.abs(seconds) >= candidate[2] then
@@ -159,7 +159,7 @@ function M.relative(seconds)
 	return seconds < 0 and $"{units} ago" or $"in {units}"
 end
 
-local function parts(moment, offset)
+local fn parts(moment, offset)
 	local local_ms = moment + offset
 	local days = local_ms // DAY_MS
 	local within = local_ms % DAY_MS // 1000
@@ -175,7 +175,7 @@ local function parts(moment, offset)
 	}
 end
 
-local function clock(at, twelve_hour, with_seconds)
+local fn clock(at, twelve_hour, with_seconds)
 	local seconds = with_seconds and string.format(":%02d", at.seconds) or ""
 	if not twelve_hour then
 		return string.format("%02d:%02d%s", at.hours, at.minutes, seconds)
@@ -184,7 +184,7 @@ local function clock(at, twelve_hour, with_seconds)
 	return string.format("%d:%02d%s %s", hours, at.minutes, seconds, at.hours < 12 and "AM" or "PM")
 end
 
-function M.preview(moment, style, now, offset, locale)
+fn M.preview(moment, style, now, offset, locale)
 	if style == "R" then
 		return M.relative((moment - now) / 1000)
 	end

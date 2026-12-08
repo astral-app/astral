@@ -6,7 +6,7 @@ local MINUTES_PER_HOUR, MINUTES_PER_DAY = 60, 1440
 local SECONDS_PER_DAY = 86400
 local TICK_MS = 30000
 
-local function days_from_civil(year, month, day)
+local fn days_from_civil(year, month, day)
 	year = month <= 2 and year - 1 or year
 	local era = (year >= 0 and year or year - 399) // 400
 	local year_of_era = year - era * 400
@@ -15,7 +15,7 @@ local function days_from_civil(year, month, day)
 	return era * 146097 + day_of_era - 719468
 end
 
-local function parse_iso_ms(text)
+local fn parse_iso_ms(text)
 	if type(text) != "string" then
 		return nil
 	end
@@ -35,7 +35,7 @@ local function parse_iso_ms(text)
 	return seconds * 1000 + tonumber(fraction:sub(1, 3) .. string.rep("0", 3 - math.min(#fraction, 3)))
 end
 
-local function format_remaining(deadline, now)
+local fn format_remaining(deadline, now)
 	local total = math.max(1, math.ceil((deadline - now) / MINUTE_MS))
 	local days = total // MINUTES_PER_DAY
 	local hours = (total % MINUTES_PER_DAY) // MINUTES_PER_HOUR
@@ -51,16 +51,16 @@ end
 
 local ticking
 
-local function keep_ticking()
+local fn keep_ticking()
 	if ticking then
 		return
 	end
-	ticking = astral.time.every(TICK_MS, function()
+	ticking = astral.time.every(TICK_MS, fn()
 		astral.ui.refresh()
 	end)
 end
 
-local function timeout_remaining(node)
+local fn timeout_remaining(node)
 	local member = node.user_id and node:member()
 	local deadline = member and parse_iso_ms(member.communication_disabled_until)
 	local now = astral.time.now_ms()
@@ -70,14 +70,14 @@ local function timeout_remaining(node)
 	return format_remaining(deadline, now)
 end
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local remaining = timeout_remaining(node)
 	if not remaining then
 		return nil
 	end
 	keep_ticking()
 	return Pill("• " .. t("TIMEOUT_REMAINING", { remaining = remaining })):shaped(Shape.Text):on_press("timeout")
-end, function(node)
+end, fn(node)
 	local remaining = timeout_remaining(node)
 	if remaining then
 		astral.ui.tooltip(t("TIMEOUT_EXPIRES_IN", { remaining = remaining }))

@@ -4,7 +4,7 @@ local REDRAWN = "astral_validuser"
 local MAX_TRACKED = 200
 local FAIL_COOLDOWN = 60
 
-local function now_secs()
+local fn now_secs()
 	return astral.time.now_ms() // 1000
 end
 
@@ -20,7 +20,7 @@ local in_flight = false
 local queue = {}
 local queued = {}
 
-local function is_known_user(user, id)
+local fn is_known_user(user, id)
 	if type(user) ~= "table" or user.id ~= id then
 		return false
 	end
@@ -33,7 +33,7 @@ local function is_known_user(user, id)
 		and not user.isUnknown
 end
 
-local function is_unknown_mention_text(text)
+local fn is_unknown_mention_text(text)
 	if type(text) ~= "string" then
 		return false
 	end
@@ -41,7 +41,7 @@ local function is_unknown_mention_text(text)
 	return lower == "@unknown-user" or lower == "@unknown user" or lower == "@invalid-user"
 end
 
-local function user_label(user, id)
+local fn user_label(user, id)
 	if not is_known_user(user, id) then
 		return nil
 	end
@@ -49,7 +49,7 @@ local function user_label(user, id)
 	return t("RESULT", { name = name, username = user.username })
 end
 
-local function clone_user(user)
+local fn clone_user(user)
 	local out = {
 		id = user.id,
 		username = user.username,
@@ -67,7 +67,7 @@ local function clone_user(user)
 	return out
 end
 
-local function clone_mentions(mentions)
+local fn clone_mentions(mentions)
 	local out = {}
 	if type(mentions) ~= "table" then
 		return out
@@ -80,7 +80,7 @@ local function clone_mentions(mentions)
 	return out
 end
 
-local function collect_ids_from_text(text, ids, seen)
+local fn collect_ids_from_text(text, ids, seen)
 	if type(text) ~= "string" or not text:find("<@", 1, true) then
 		return
 	end
@@ -92,7 +92,7 @@ local function collect_ids_from_text(text, ids, seen)
 	end
 end
 
-local function collect_ids_from_value(value, ids, seen, depth)
+local fn collect_ids_from_value(value, ids, seen, depth)
 	if depth > 8 then
 		return
 	end
@@ -106,7 +106,7 @@ local function collect_ids_from_value(value, ids, seen, depth)
 	end
 end
 
-local function mention_ids_in_message(message)
+local fn mention_ids_in_message(message)
 	local ids = {}
 	local seen = {}
 	if type(message) ~= "table" then
@@ -122,7 +122,7 @@ local function mention_ids_in_message(message)
 	return ids
 end
 
-local function has_known_mention(mentions, id)
+local fn has_known_mention(mentions, id)
 	if type(mentions) ~= "table" then
 		return false
 	end
@@ -134,7 +134,7 @@ local function has_known_mention(mentions, id)
 	return false
 end
 
-local function upsert_mention(mentions, user)
+local fn upsert_mention(mentions, user)
 	for i, entry in ipairs(mentions) do
 		if type(entry) == "table" and entry.id == user.id then
 			if is_known_user(entry, user.id) then
@@ -148,7 +148,7 @@ local function upsert_mention(mentions, user)
 	return true
 end
 
-local function cached_user(id)
+local fn cached_user(id)
 	if is_known_user(resolved[id], id) then
 		return resolved[id]
 	end
@@ -160,7 +160,7 @@ local function cached_user(id)
 	return nil
 end
 
-local function build_message_update(message_id, channel_id, content, mentions)
+local fn build_message_update(message_id, channel_id, content, mentions)
 	local safe_mentions = clone_mentions(mentions)
 	local payload = {
 		id = message_id,
@@ -176,7 +176,7 @@ local function build_message_update(message_id, channel_id, content, mentions)
 	return payload
 end
 
-local function remember_message(message, missing_ids)
+local fn remember_message(message, missing_ids)
 	if type(message) ~= "table" or type(message.id) ~= "string" or type(message.channel_id) ~= "string" then
 		return
 	end
@@ -203,7 +203,7 @@ local function remember_message(message, missing_ids)
 	}
 end
 
-local function redraw_messages_for(user)
+local fn redraw_messages_for(user)
 	for message_id, entry in pairs(tracked) do
 		if entry.waiting[user.id] then
 			entry.waiting[user.id] = nil
@@ -220,7 +220,7 @@ local function redraw_messages_for(user)
 	end
 end
 
-local function pump_queue()
+local fn pump_queue()
 	if in_flight then
 		return
 	end
@@ -248,7 +248,7 @@ local function pump_queue()
 		return
 	end
 	in_flight = true
-	astral.discord.request({ method = "GET", path = "/users/" .. id }, function(response)
+	astral.discord.request({ method = "GET", path = "/users/" .. id }, fn(response)
 		in_flight = false
 		local body = type(response) == "table" and astral.json.decode(response.body or "") or nil
 		local user = nil
@@ -278,7 +278,7 @@ local function pump_queue()
 	end)
 end
 
-local function enqueue_resolve(id, on_done)
+local fn enqueue_resolve(id, on_done)
 	local known = cached_user(id)
 	if known then
 		if on_done then
@@ -308,7 +308,7 @@ local function enqueue_resolve(id, on_done)
 	return true
 end
 
-local function process_message(message)
+local fn process_message(message)
 	if not astral.settings.get("autoResolve", true) then
 		return false
 	end
@@ -351,7 +351,7 @@ end
 astral.net.intercept({
 	method = "GET",
 	path = HISTORY,
-	response = function(_request, response)
+	response = fn(_request, response)
 		if type(response) ~= "table" or response.status ~= 200 or type(response.body) ~= "string" then
 			return nil
 		end
@@ -366,7 +366,7 @@ astral.net.intercept({
 	end,
 })
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if type(event) ~= "table" or type(event.data) ~= "table" then
 		return
 	end
@@ -375,7 +375,7 @@ end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
 
 local visible_checked = {}
 
-local function inspect_visible_message(channel_id, message_id)
+local fn inspect_visible_message(channel_id, message_id)
 	if type(channel_id) ~= "string" or type(message_id) ~= "string" or visible_checked[message_id] then
 		return
 	end
@@ -386,7 +386,7 @@ local function inspect_visible_message(channel_id, message_id)
 	end
 end
 
-astral.ui.patch({ id = "message.author:" }, function(target)
+astral.ui.patch({ id = "message.author:" }, fn(target)
 	if type(target) == "table" then
 		inspect_visible_message(target.channel_id, target.message_id)
 	end
@@ -395,7 +395,7 @@ end)
 
 local styled_checked = {}
 
-astral.ui.style_text(function(node)
+astral.ui.style_text(fn(node)
 	if type(node) ~= "table" or node.kind ~= astral.TextKind.Mention then
 		return nil
 	end
@@ -423,7 +423,7 @@ astral.commands.register({
 	options = {
 		{ name = "id", description = t("OPTION"), type = astral.OptionType.String, required = true },
 	},
-	execute = function(args, context)
+	execute = fn(args, context)
 		local id = type(args.id) == "string" and args.id:match("^%s*(%d+)%s*$")
 		if not id or #id < 16 or #id > 22 then
 			return t("INVALID")
@@ -438,7 +438,7 @@ astral.commands.register({
 		elseif pending[id] then
 			return t("BUSY")
 		end
-		enqueue_resolve(id, function(user, err)
+		enqueue_resolve(id, fn(user, err)
 			local text = user and user_label(user, id) or t(err or "FAILED")
 			astral.messages.send_local(context.channel_id, text)
 		end)

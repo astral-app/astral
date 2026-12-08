@@ -6,14 +6,14 @@ astral = {
 		ChannelName = "channel.name",
 		ComposerPlaceholder = "composer.placeholder",
 	},
-	i18n = { t = function(k) return k end },
+	i18n = { t = fn(k) return k end },
 	settings = {
-		switch = function() end,
-		get = function(k, def) if k == "enabled" then return enabled end return def end,
+		switch = fn() end,
+		get = fn(k, def) if k == "enabled" then return enabled end return def end,
 	},
 	ui = {
-		relabel = function(target, fn)
-			relabels[target] = fn
+		relabel = fn(target, func)
+			relabels[target] = func
 		end,
 	},
 }

@@ -2,48 +2,48 @@ local handlers, gateway, notified, alive = {}, nil, {}, nil
 local pushed, mode, posted = true, "automatic", nil
 astral = {
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			local strings = { ATTACHMENT = "Sent an attachment", NEW_MESSAGE = "Sent a message", SOMEONE = "Someone" }
 			return strings[key] or key
 		end,
 	},
-	log = function() end,
+	log = fn() end,
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if key == "mode" then
 				return mode
 			end
 			return fallback
 		end,
 		option = |value| -> value,
-		section = function()
-			return { switch = function() end, choice = function() end }
+		section = fn()
+			return { switch = fn() end, choice = fn() end }
 		end,
 	},
 	discord = {
 		guild = || -> { name = "Cave" },
-		request = function(options)
+		request = fn(options)
 			posted = options
 		end,
 	},
 	background = {
-		keep_alive = function(on)
+		keep_alive = fn(on)
 			alive = on
 			return true
 		end,
 		push_registered = || -> pushed,
 	},
 	ui = {
-		notify = function(title, body)
+		notify = fn(title, body)
 			notified[#notified + 1] = $"{title}: {body}"
 		end,
 	},
 	events = {
-		on = function(event, fn)
+		on = fn(event, func)
 			if event == "gateway" then
-				gateway = fn
+				gateway = func
 			else
-				handlers[event] = fn
+				handlers[event] = func
 			end
 		end,
 	},

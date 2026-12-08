@@ -4,8 +4,8 @@ astral = {
 	MediaKind = { Image = "image", Video = "video" },
 	i18n = { t = |key| -> key },
 	settings = {
-		text = function() end,
-		get = function(key, fallback)
+		text = fn() end,
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -13,16 +13,16 @@ astral = {
 		end,
 	},
 	media = {
-		on_save = function(fn)
-			handler = fn
+		on_save = fn(func)
+			handler = func
 		end,
 	},
 }
 dofile(arg[1])
 
-local function saved()
+local fn saved()
 	local replied = {}
-	handler({ url = "https://cdn.discordapp.com/a.png", kind = astral.MediaKind.Image }, function(url, options)
+	handler({ url = "https://cdn.discordapp.com/a.png", kind = astral.MediaKind.Image }, fn(url, options)
 		replied = { url = url, album = options and options.album }
 	end)
 	return replied

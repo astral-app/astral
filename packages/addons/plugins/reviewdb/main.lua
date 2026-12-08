@@ -12,7 +12,7 @@ local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", 
 local my_id = astral.discord.me()
 local reviewdb_user
 
-local function t(key, variables)
+local fn t(key, variables)
 	local text = astral.i18n.t(key)
 	for name, value in variables or {} do
 		text = text:gsub($"\{{name}}", || -> tostring(value))
@@ -20,7 +20,7 @@ local function t(key, variables)
 	return text
 end
 
-local function plural_category(count, forms)
+local fn plural_category(count, forms)
 	if forms.few or forms.many then
 		local tens, hundreds = count % 10, count % 100
 		if tens == 1 and hundreds != 11 then
@@ -33,7 +33,7 @@ local function plural_category(count, forms)
 	return count == 1 and "one" or "other"
 end
 
-local function count_text(count)
+local fn count_text(count)
 	local pattern = astral.i18n.t("REVIEW_COUNT")
 	local forms = {}
 	for name, form in pattern:gmatch("(%a+) {([^}]*)}") do
@@ -43,7 +43,7 @@ local function count_text(count)
 	return (chosen:gsub("#", tostring(count)))
 end
 
-local function date_text(seconds)
+local fn date_text(seconds)
 	local days = seconds // 86400
 	local era_days = days + 719468
 	local era = era_days // 146097
@@ -57,16 +57,16 @@ local function date_text(seconds)
 	return string.format("%s %d, %d", MONTHS[month], day, year)
 end
 
-local function token()
+local fn token()
 	local value = astral.secrets.get("token")
 	return type(value) == "string" and value != "" and value or nil
 end
 
-local function toast(text)
+local fn toast(text)
 	astral.ui.toast(t("REVIEWDB"), text)
 end
 
-local function server_message(response, fallback)
+local fn server_message(response, fallback)
 	local body = response and response.json
 	if type(body) == "table" and type(body.message) == "string" and body.message != "" then
 		return body.message
@@ -80,7 +80,7 @@ local function server_message(response, fallback)
 	return fallback or t("REQUEST_FAILED", { status = response.status })
 end
 
-local function request(path, method, body, callback)
+local fn request(path, method, body, callback)
 	local headers = { Accept = "application/json" }
 	if body then
 		headers["Content-Type"] = "application/json"
@@ -95,7 +95,7 @@ local function request(path, method, body, callback)
 		headers = headers,
 		body = body and astral.json.encode(body) or nil,
 		timeout_ms = 15000,
-	}, function(response)
+	}, fn(response)
 		local ok = response and response.ok
 		if not ok then
 			toast(server_message(response))
@@ -104,11 +104,11 @@ local function request(path, method, body, callback)
 	end)
 end
 
-local function is_admin()
+local fn is_admin()
 	return reviewdb_user and reviewdb_user.type == ADMIN
 end
 
-local function blocked(user_id)
+local fn blocked(user_id)
 	for _, id in ipairs(reviewdb_user and reviewdb_user.blockedUsers or {}) do
 		if id == user_id then
 			return true
@@ -117,7 +117,7 @@ local function blocked(user_id)
 	return false
 end
 
-local function permissions_for(review, profile_id)
+local fn permissions_for(review, profile_id)
 	local vote = review.id != 0
 	if not my_id then
 		return { vote = vote }
@@ -133,7 +133,7 @@ local function permissions_for(review, profile_id)
 	}
 end
 
-local function change_vote(current, is_upvote)
+local fn change_vote(current, is_upvote)
 	local step = is_upvote and 1 or -1
 	if current == is_upvote then
 		return nil, -step
@@ -141,14 +141,14 @@ local function change_vote(current, is_upvote)
 	return is_upvote, current == nil and step or step * 2
 end
 
-local function fetch_current_user(callback)
+local fn fetch_current_user(callback)
 	if not token() then
 		if callback then
 			callback(nil)
 		end
 		return
 	end
-	request("/users", "POST", nil, function(user)
+	request("/users", "POST", nil, fn(user)
 		if type(user) == "table" then
 			reviewdb_user = user
 			my_id = my_id or user.discordID
@@ -159,8 +159,8 @@ local function fetch_current_user(callback)
 	end)
 end
 
-local function notify_new_reviews()
-	fetch_current_user(function(user)
+local fn notify_new_reviews()
+	fetch_current_user(fn(user)
 		if type(user) != "table" or not astral.settings.get("notify_reviews", true) then
 			return
 		end
@@ -173,12 +173,12 @@ local function notify_new_reviews()
 	end)
 end
 
-local function badge_icon(badge)
+local fn badge_icon(badge)
 	local icon = type(badge) == "table" and badge.icon
 	return type(icon) == "string" and icon:sub(1, 8) == "https://" and icon or nil
 end
 
-local function review_item(state, review)
+local fn review_item(state, review)
 	local sender = type(review.sender) == "table" and review.sender or {}
 	local comment = tostring(review.comment or "")
 	local long = utf8.len(comment) and utf8.len(comment) > COMMENT_PREVIEW_LENGTH
@@ -285,7 +285,7 @@ local function review_item(state, review)
 	}
 end
 
-local function visible_reviews(state)
+local fn visible_reviews(state)
 	local system, users = {}, {}
 	local hide_blocked = astral.settings.get("hide_blocked_users", true)
 	for _, review in ipairs(state.reviews) do
@@ -300,11 +300,11 @@ local function visible_reviews(state)
 	return system, users
 end
 
-local function banned()
+local fn banned()
 	return type(reviewdb_user) == "table" and type(reviewdb_user.banInfo) == "table"
 end
 
-local function composer_items(state, users)
+local fn composer_items(state, users)
 	local items = {}
 	if state.target == my_id or state.server or banned() then
 		return items
@@ -340,7 +340,7 @@ local function composer_items(state, users)
 	return items
 end
 
-local function render(state)
+local fn render(state)
 	local system, users = visible_reviews(state)
 	local items = {}
 	for _, review in ipairs(system) do
@@ -402,13 +402,13 @@ local function render(state)
 	}
 end
 
-local function refresh(state)
+local fn refresh(state)
 	if state.sheet then
 		state.sheet:update(render(state))
 	end
 end
 
-local function with_votes(reviews, votes)
+local fn with_votes(reviews, votes)
 	local by_review = {}
 	for _, vote in ipairs(votes or {}) do
 		by_review[vote.reviewID] = vote.isUpvote
@@ -419,12 +419,12 @@ local function with_votes(reviews, votes)
 	return reviews
 end
 
-local function load(state, offset)
+local fn load(state, offset)
 	state.loading = true
 	local path = $"/users/{state.target}/reviews?offset={offset}&limit={PAGE_SIZE}"
 	astral.net.request(
 		{ url = API_URL .. path, headers = { Accept = "application/json" }, timeout_ms = 15000 },
-		function(response)
+		fn(response)
 			local body = response and response.ok and response.json
 			if type(body) != "table" then
 				state.loading = false
@@ -432,7 +432,7 @@ local function load(state, offset)
 				refresh(state)
 				return
 			end
-			local function finish(votes)
+			local fn finish(votes)
 				local fetched = with_votes(type(body.reviews) == "table" and body.reviews or {}, votes)
 				if offset == 0 then
 					state.reviews = {}
@@ -449,14 +449,14 @@ local function load(state, offset)
 				finish({})
 				return
 			end
-			request($"/users/{state.target}/reviews/votes", "GET", nil, function(votes)
+			request($"/users/{state.target}/reviews/votes", "GET", nil, fn(votes)
 				finish(type(votes) == "table" and votes.votes or {})
 			end)
 		end
 	)
 end
 
-local function show_badge(review, index)
+local fn show_badge(review, index)
 	local sender = review and type(review.sender) == "table" and review.sender
 	local badge = sender and type(sender.badges) == "table" and sender.badges[index]
 	if type(badge) != "table" then
@@ -466,7 +466,7 @@ local function show_badge(review, index)
 	astral.ui.toast(tostring(badge.name or t("REVIEWDB")), description != "" and description or nil)
 end
 
-local function find_review(state, id)
+local fn find_review(state, id)
 	for _, review in ipairs(state.reviews) do
 		if tostring(review.id) == id then
 			return review
@@ -475,7 +475,7 @@ local function find_review(state, id)
 	return nil
 end
 
-local function vote(state, review, is_upvote)
+local fn vote(state, review, is_upvote)
 	if type(review.sender) == "table" and review.sender.discordID == my_id then
 		toast(t("OWN_REVIEW_VOTE"))
 		return
@@ -487,7 +487,7 @@ local function vote(state, review, is_upvote)
 	local next_vote, delta = change_vote(review.userVote, is_upvote)
 	local method = next_vote == nil and "DELETE" or "POST"
 	local body = next_vote != nil and { isUpvote = next_vote } or nil
-	request($"/reviews/{review.id}/vote", method, body, function(result)
+	request($"/reviews/{review.id}/vote", method, body, fn(result)
 		if result == nil then
 			return
 		end
@@ -499,17 +499,17 @@ end
 
 local sign_in
 
-local function delete_review(state, review)
+local fn delete_review(state, review)
 	astral.ui.confirm({
 		title = t("DELETE_REVIEW"),
 		message = t("DELETE_REVIEW_BODY"),
 		confirm = t("DELETE_REVIEW"),
 		destructive = true,
-	}, function(accepted)
+	}, fn(accepted)
 		if not accepted then
 			return
 		end
-		request($"/users/{review.id}/reviews", "DELETE", { reviewid = review.id }, function(result)
+		request($"/users/{review.id}/reviews", "DELETE", { reviewid = review.id }, fn(result)
 			if type(result) == "table" and type(result.message) == "string" and result.message != "" then
 				toast(result.message)
 			end
@@ -518,8 +518,8 @@ local function delete_review(state, review)
 	end)
 end
 
-local function set_blocked(user_id, block, done)
-	request("/blocks", "PATCH", { action = block and "block" or "unblock", discordId = user_id }, function(result)
+local fn set_blocked(user_id, block, done)
+	request("/blocks", "PATCH", { action = block and "block" or "unblock", discordId = user_id }, fn(result)
 		if result == nil then
 			return
 		end
@@ -542,7 +542,7 @@ local function set_blocked(user_id, block, done)
 	end)
 end
 
-local function review_actions(state, review)
+local fn review_actions(state, review)
 	local allowed = permissions_for(review, state.target)
 	local sender = type(review.sender) == "table" and review.sender or {}
 	local author_blocked = blocked(sender.discordID)
@@ -563,19 +563,19 @@ local function review_actions(state, review)
 	menu = astral.ui.sheet({
 		title = tostring(sender.username or t("USER")),
 		items = { { type = astral.SheetItemType.Buttons, direction = astral.Direction.Column, buttons = buttons } },
-	}, function(action)
+	}, fn(action)
 		if action == "closed" then
 			return
 		end
 		menu:close()
 		if action == "report" then
-			request("/reports", "PUT", { reviewid = review.id }, function(result)
+			request("/reports", "PUT", { reviewid = review.id }, fn(result)
 				if type(result) == "table" and type(result.message) == "string" then
 					toast(result.message)
 				end
 			end)
 		elseif action == "block" then
-			set_blocked(sender.discordID, not author_blocked, function()
+			set_blocked(sender.discordID, not author_blocked, fn()
 				refresh(state)
 			end)
 		elseif action == "delete" then
@@ -584,7 +584,7 @@ local function review_actions(state, review)
 	end)
 end
 
-local function submit(state, comment)
+local fn submit(state, comment)
 	if not token() then
 		toast(t("AUTHORIZE_TO_REVIEW"))
 		return
@@ -593,7 +593,7 @@ local function submit(state, comment)
 		$"/users/{state.target}/reviews",
 		"PUT",
 		{ userid = state.target, comment = comment },
-		function(result)
+		fn(result)
 			if type(result) == "table" and type(result.message) == "string" and result.message != "" then
 				toast(result.message)
 			end
@@ -604,9 +604,9 @@ local function submit(state, comment)
 	)
 end
 
-local function open_reviews(target, name, server)
+local fn open_reviews(target, name, server)
 	local state = { target = target, name = name, server = server, reviews = {}, expanded = {}, loading = true }
-	state.sheet = astral.ui.sheet(render(state), function(action, value)
+	state.sheet = astral.ui.sheet(render(state), fn(action, value)
 		if action == "closed" then
 			state.sheet = nil
 			return
@@ -630,7 +630,7 @@ local function open_reviews(target, name, server)
 		elseif action == "submit" then
 			submit(state, value)
 		elseif action == "sign_in" then
-			sign_in(function()
+			sign_in(fn()
 				refresh(state)
 			end)
 		end
@@ -638,28 +638,28 @@ local function open_reviews(target, name, server)
 	load(state, 0)
 end
 
-local function user_name(user_id)
+local fn user_name(user_id)
 	local user = astral.discord.user(user_id)
 	return user and (user.global_name or user.username) or t("USER")
 end
 
-local function register_account_buttons()
+local fn register_account_buttons()
 	local account = astral.settings.section(t("ACCOUNT"))
 	local signed_in = token() != nil
-	account:button("authorize", signed_in and t("REAUTHORIZE") or t("AUTHORIZE"), function()
+	account:button("authorize", signed_in and t("REAUTHORIZE") or t("AUTHORIZE"), fn()
 		sign_in()
 	end, { subtitle = signed_in and t("REAUTHORIZE_SUBTITLE") or t("AUTHORIZE_SUBTITLE") })
-	account:button("view_my_reviews", t("VIEW_MY_REVIEWS"), function()
+	account:button("view_my_reviews", t("VIEW_MY_REVIEWS"), fn()
 		if my_id then
 			open_reviews(my_id, user_name(my_id), false)
 		end
 	end)
-	account:button("manage_blocked_users", t("MANAGE_BLOCKED_USERS"), function()
+	account:button("manage_blocked_users", t("MANAGE_BLOCKED_USERS"), fn()
 		if not token() then
 			toast(t("AUTHORIZE_TO_REVIEW"))
 			return
 		end
-		request("/blocks", "GET", nil, function(users)
+		request("/blocks", "GET", nil, fn(users)
 			local items = {}
 			for _, user in ipairs(type(users) == "table" and users or {}) do
 				items[#items + 1] = {
@@ -689,10 +689,10 @@ local function register_account_buttons()
 				}
 			end
 			local blocked_sheet
-			blocked_sheet = astral.ui.sheet({ title = t("BLOCKED_USERS"), items = items }, function(action)
+			blocked_sheet = astral.ui.sheet({ title = t("BLOCKED_USERS"), items = items }, fn(action)
 				local user_id = action:match("^unblock:(%d+)$")
 				if user_id then
-					set_blocked(user_id, false, function()
+					set_blocked(user_id, false, fn()
 						blocked_sheet:close()
 					end)
 				end
@@ -701,12 +701,12 @@ local function register_account_buttons()
 	end, { subtitle = t("MANAGE_BLOCKED_USERS_SUBTITLE") })
 end
 
-local function finish_sign_in(location, done)
+local fn finish_sign_in(location, done)
 	astral.net.request({
 		url = $"{location}&clientMod=enmity",
 		headers = { Accept = "application/json" },
 		timeout_ms = 15000,
-	}, function(response)
+	}, fn(response)
 		local body = response and response.json
 		if not (response and response.ok) then
 			toast(server_message(response, t("LOGIN_FAILED")))
@@ -719,7 +719,7 @@ local function finish_sign_in(location, done)
 		astral.secrets.set("token", body.token)
 		toast(t("LOGIN_SUCCESS"))
 		register_account_buttons()
-		fetch_current_user(function()
+		fetch_current_user(fn()
 			if done then
 				done()
 			end
@@ -727,17 +727,17 @@ local function finish_sign_in(location, done)
 	end)
 end
 
-local function encoded(text)
+local fn encoded(text)
 	return (text:gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function authorize_url()
+local fn authorize_url()
 	return $"client_id={CLIENT_ID}&response_type=code&scope=identify&redirect_uri={encoded(AUTH_REDIRECT_URI)}"
 end
 
-local function sign_in_in_browser(done)
+local fn sign_in_in_browser(done)
 	local url = $"https://discord.com/oauth2/authorize?{authorize_url()}"
-	astral.ui.web_auth(url, AUTH_REDIRECT_URI, function(location, _, error)
+	astral.ui.web_auth(url, AUTH_REDIRECT_URI, fn(location, _, error)
 		if type(location) != "string" or location:sub(1, #AUTH_REDIRECT_URI) != AUTH_REDIRECT_URI then
 			if error and error != "cancelled" then
 				toast(t("AUTHORIZATION_FAILED"))
@@ -751,7 +751,7 @@ local function sign_in_in_browser(done)
 	end)
 end
 
-function sign_in(done)
+fn sign_in(done)
 	astral.ui.confirm({
 		title = t("AUTHORIZE"),
 		icon = "StarIcon",
@@ -763,7 +763,7 @@ function sign_in(done)
 			{ icon = "LockIcon", text = t("AUTHORIZE_DETAIL_TOKEN") },
 		},
 		confirm = t("AUTHORIZE_CONFIRM_BUTTON"),
-	}, function(accepted)
+	}, fn(accepted)
 		if not accepted then
 			return
 		end
@@ -771,7 +771,7 @@ function sign_in(done)
 			method = "POST",
 			path = $"/oauth2/authorize?{authorize_url()}",
 			body = { permissions = "0", authorize = true, integration_type = 0 },
-		}, function(response)
+		}, fn(response)
 			local location = response and response.ok and type(response.json) == "table" and response.json.location
 			if type(location) == "string" and location:sub(1, #AUTH_REDIRECT_URI) == AUTH_REDIRECT_URI then
 				finish_sign_in(location, done)
@@ -794,14 +794,14 @@ preferences:switch(
 preferences:switch("hide_blocked_users", t("HIDE_BLOCKED_USERS"), true, { subtitle = t("HIDE_BLOCKED_USERS_SUBTITLE") })
 register_account_buttons()
 local links = astral.settings.section(t("LINKS"))
-links:button("website", t("WEBSITE"), function()
+links:button("website", t("WEBSITE"), fn()
 	astral.ui.open(WEBSITE_URL)
 end)
-links:button("support_server", t("SUPPORT_SERVER"), function()
+links:button("support_server", t("SUPPORT_SERVER"), fn()
 	astral.ui.open(SUPPORT_SERVER_URL)
 end)
 
-astral.ui.insert({ id = "Note^>" }, function(node)
+astral.ui.insert({ id = "Note^>" }, fn(node)
 	if not node.author_id then
 		return nil
 	end
@@ -828,21 +828,21 @@ astral.ui.insert({ id = "Note^>" }, function(node)
 			},
 		},
 	}
-end, function(_, action)
+end, fn(_, action)
 	local user_id = action:match("^open_(%d+)$")
 	if user_id then
 		open_reviews(user_id, user_name(user_id), false)
 	end
 end)
 
-astral.ui.menu_action(t("SERVER_REVIEWS"), function(menu)
+astral.ui.menu_action(t("SERVER_REVIEWS"), fn(menu)
 	open_reviews(menu.guild_id, menu.title, true)
 end, {
 	icon = "res://ic_mana_star",
 	when = |menu| -> menu.guild_id != nil and menu.channel_id == nil,
 })
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if type(event.data) == "table" and type(event.data.user) == "table" then
 		my_id = event.data.user.id
 	end

@@ -4,11 +4,11 @@ local PLAYING, LISTENING, CUSTOM_STATUS = 0, 2, 4
 local INSTANCE = 1
 local STATUS_DISPLAY = { off = 0, artist = 1, track = 2 }
 
-local function fill_status_name(template, track)
+local fn fill_status_name(template, track)
 	return (template:gsub("{artist}", |_| -> track.artist or ""):gsub("{album}", |_| -> track.album or ""):gsub("{title}", |_| -> track.name or ""))
 end
 
-local function format_status_name(preferences, track)
+local fn format_status_name(preferences, track)
 	local custom = || -> fill_status_name(preferences.status_name, track)
 	local format = preferences.name_format
 	if format == "artist-first" then
@@ -27,7 +27,7 @@ local function format_status_name(preferences, track)
 	return custom()
 end
 
-local function pick_large_image(preferences, track)
+local fn pick_large_image(preferences, track)
 	local image = track.image_url
 	if preferences.show_album_cover and type(image) == "string" and image != "" and not image:find(LASTFM_PLACEHOLDER_IMAGE_HASH, 1, true) then
 		return image
@@ -35,7 +35,7 @@ local function pick_large_image(preferences, track)
 	return preferences.missing_art == "placeholder" and "placeholder" or nil
 end
 
-local function should_hide(preferences, activities)
+local fn should_hide(preferences, activities)
 	for _, activity in ipairs(activities or {}) do
 		if type(activity) == "table" and tostring(activity.application_id) != DISCORD_APP_ID then
 			if preferences.hide_with_activity and activity.type != CUSTOM_STATUS then
@@ -49,7 +49,7 @@ local function should_hide(preferences, activities)
 	return false
 end
 
-local function asset_keys(preferences, track, scrobbler)
+local fn asset_keys(preferences, track, scrobbler)
 	local large = pick_large_image(preferences, track)
 	if not large then
 		return { large = $"{scrobbler.id}-large" }
@@ -57,7 +57,7 @@ local function asset_keys(preferences, track, scrobbler)
 	return { large = large, small = preferences.show_logo and $"{scrobbler.id}-small" or nil }
 end
 
-local function build(preferences, track, scrobbler, resolved)
+local fn build(preferences, track, scrobbler, resolved)
 	local keys = asset_keys(preferences, track, scrobbler)
 	local album = track.album != nil and track.album != "" and track.album or nil
 	local assets = { large_image = resolved(keys.large), large_text = album }

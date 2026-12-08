@@ -2,20 +2,20 @@ local intercept
 local patcher
 local values = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
-			return { switch = function() end, text = function() end }
+		section = fn()
+			return { switch = fn() end, text = fn() end }
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = definition
 		end,
 	},
@@ -28,8 +28,8 @@ astral = {
 		message = |_, id| -> id == "5" and { author = { id = "42" } } or nil,
 	},
 	ui = {
-		patch = function(_, fn)
-			patcher = fn
+		patch = fn(_, func)
+			patcher = func
 		end,
 	},
 	i18n = {

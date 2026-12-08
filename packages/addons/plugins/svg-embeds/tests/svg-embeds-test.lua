@@ -7,30 +7,30 @@ local released = {}
 astral = {
 	Event = { Gateway = "gateway" },
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercepts[#intercepts + 1] = spec
 		end,
-		respond = function(id, response)
+		respond = fn(id, response)
 			responded[id] = response
 		end,
-		release = function(id)
+		release = fn(id)
 			released[id] = true
 		end,
 	},
 	image = {
-		convert = function(url, fn)
-			conversions[#conversions + 1] = { url = url, fn = fn }
+		convert = fn(url, func)
+			conversions[#conversions + 1] = { url = url, fn = func }
 		end,
 	},
 	base64 = { encode = |text| -> "b64:" .. text },
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched[#dispatched + 1] = { kind = kind, data = data }
 		end,
 	},
@@ -38,7 +38,7 @@ astral = {
 }
 dofile(arg[1])
 
-local function svg_message()
+local fn svg_message()
 	return {
 		id = "10",
 		channel_id = "20",
@@ -49,7 +49,7 @@ local function svg_message()
 	}
 end
 
-local function intercept_for(path)
+local fn intercept_for(path)
 	for _, spec in ipairs(intercepts) do
 		if spec.request and path:match(spec.path) then
 			return spec

@@ -1,7 +1,7 @@
 local t = astral.i18n.t
 local Item = astral.ui.build
 
-local function render(state)
+local fn render(state)
 	return {
 		title = t("TITLE"),
 		items = {
@@ -19,6 +19,6 @@ local actions = {
 	reset = || -> { count = 0 },
 }
 
-astral.settings.button("open", t("OPEN"), function()
+astral.settings.button("open", t("OPEN"), fn()
 	astral.ui.mount(render, { count = 0 }, actions)
 end, { subtitle = t("OPEN_SUBTITLE") })

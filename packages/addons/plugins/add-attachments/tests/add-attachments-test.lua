@@ -5,13 +5,13 @@ local toasts = {}
 local picked = { name = "cat.png", data = "\0\1\2" }
 local existing = { { id = "a1" } }
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = { t = |key| -> key },
 	json = { decode = |value| -> value },
 	base64 = { encode = |value| -> "b64:" .. #value },
 	discord = {
 		me = || -> "1",
-		request = function(request, done)
+		request = fn(request, done)
 			requests[#requests + 1] = request
 			if request.method == "POST" then
 				done({ ok = true, body = { attachments = { { id = "0", upload_url = "https://uploads.example/x", upload_filename = "tmp/cat.png" } } } })
@@ -23,28 +23,28 @@ astral = {
 		end,
 	},
 	net = {
-		request = function(options, done)
+		request = fn(options, done)
 			uploads[#uploads + 1] = options
 			done({ ok = true, status = 200 })
 		end,
 	},
 	files = {
-		pick = function(_, done)
+		pick = fn(_, done)
 			done(picked)
 		end,
 	},
 	ui = {
-		message_action = function(_, fn, options)
-			action = { press = fn, when = options.when }
+		message_action = fn(_, func, options)
+			action = { press = func, when = options.when }
 		end,
-		toast = function(title)
+		toast = fn(title)
 			toasts[#toasts + 1] = title
 		end,
 	},
 }
 dofile(arg[1])
 
-local function node(message)
+local fn node(message)
 	return { channel_id = "5", message_id = "7", message = || -> message }
 end
 

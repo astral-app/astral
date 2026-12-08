@@ -13,7 +13,7 @@ preferences:switch("friendNicknames", t("FRIEND_NICKNAMES"), true, t("FRIEND_NIC
 preferences:switch("displayNames", t("DISPLAY_NAMES"), false, t("DISPLAY_NAMES_SUBTITLE"))
 preferences:switch("inReplies", t("IN_REPLIES"), false, t("IN_REPLIES_SUBTITLE"))
 
-local function format_name(displayed, username, nickname, mode)
+local fn format_name(displayed, username, nickname, mode)
 	local prefix = displayed:sub(1, 1) == "@" and "@" or ""
 	local nick = nickname or displayed:sub(#prefix + 1)
 	local tag = $"@{username}"
@@ -30,11 +30,11 @@ local function format_name(displayed, username, nickname, mode)
 	return $"{prefix}{nick} ({tag})"
 end
 
-local function is_automod(message)
+local fn is_automod(message)
 	return message != nil and message.type == MessageType.AutoModerationAction
 end
 
-local function author_of(node, message)
+local fn author_of(node, message)
 	if node.kind != NodeKind.Reply then
 		if is_automod(message) then
 			return nil
@@ -51,7 +51,7 @@ local function author_of(node, message)
 	return replied.author
 end
 
-local function complete_author(node, author)
+local fn complete_author(node, author)
 	if author and (author.username or (settings.displayNames and author.global_name)) then
 		return author
 	end
@@ -59,7 +59,7 @@ local function complete_author(node, author)
 	return user or author
 end
 
-astral.ui.relabel(astral.Target.MessageAuthor, function(node)
+astral.ui.relabel(astral.Target.MessageAuthor, fn(node)
 	local message = node:message()
 	local author = author_of(node, message)
 	if not author or not author.id then

@@ -1,8 +1,8 @@
 # Plugins
 
-Plugins are [Pluto](https://pluto-lang.org) 0.13 files, a superset of Lua 5.5: compound assignment (`count += 1`), `!=`, lambdas (`|x| -> x.id`), string interpolation (`$"{name} joined"`), `for list as item`, `continue`, `??` and `??=`, default arguments and the rest of Pluto's syntax work everywhere, and plain Lua still runs. Pluto's safe libraries are globals from API 0.1.28: `base64`, `base32`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`. `regex` takes JavaScript-style patterns (`regex.new("/(\\d+)kg/gi")`; a bare pattern has no flags) and runs on a linear-time engine, so a user's pattern can't stall Discord; it has no lookaround or backreferences, and a pattern it can't compile raises an error. `pattern:match(text)` returns the groups (`[0]` is the whole match, named groups by name) or nil, `pattern:search(text, offset)` returns the 1-based start and end, `pattern:replace(text, with)` puts in `with` literally and `pattern:substitute(text, with)` expands `$1`, `$&`, `$<name>` and `$$`; both replace every match with the `g` flag and the first one without it. Pluto's libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest), and its `json` and `assert`, are not available; use `astral.json` and Lua's `assert`. Loop variables are constant, as in Lua 5.5. astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and cannot crash Discord.
+Plugins are [Pluto](https://pluto-lang.org) 0.13 files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and astral's own code writes `fn` (`local fn add(a, b)`, `astral.async(fn() ... end)`), so `fn` is a keyword and can't name a variable; plugins built for astral 0.10 and earlier load from bytecode and keep working. Compound assignment (`count += 1`), `!=`, lambdas (`|x| -> x.id`), string interpolation (`$"{name} joined"`), `for list as item`, `continue`, `??` and `??=`, default arguments and the rest of Pluto's syntax work everywhere, and plain Lua still runs. Pluto's safe libraries are globals from API 0.1.28: `base64`, `base32`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`. `regex` takes JavaScript-style patterns (`regex.new("/(\\d+)kg/gi")`; a bare pattern has no flags) and runs on a linear-time engine, so a user's pattern can't stall Discord; it has no lookaround or backreferences, and a pattern it can't compile raises an error. `pattern:match(text)` returns the groups (`[0]` is the whole match, named groups by name) or nil, `pattern:search(text, offset)` returns the 1-based start and end, `pattern:replace(text, with)` puts in `with` literally and `pattern:substitute(text, with)` expands `$1`, `$&`, `$<name>` and `$$`; both replace every match with the `g` flag and the first one without it. Pluto's libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest), and its `json` and `assert`, are not available; use `astral.json` and Lua's `assert`. Loop variables are constant, as in Lua 5.5. astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and cannot crash Discord.
 
-`astral lint` compiles every plugin with Pluto and fails on its warnings (unused locals, shadowed names, and type-hint mismatches such as `local count: number = "three"` or a `string` passed to a `value: number` parameter), and fails when a plugin calls an API whose permission its manifest doesn't declare (the map is `packages/sdk/permissions.toml`, which core's tests regenerate with `ASTRAL_UPDATE_PERMISSIONS=1`), and when a `res://` image is missing from `packages/sdk/res-images.txt`, the first column of Phoenix's `PhoenixFatClient.framework/rn_shared_images.txt`; there is no formatter for Pluto, so match the surrounding style.
+`astral lint` compiles every plugin with Pluto and fails on its warnings (unused locals, shadowed names, and type-hint mismatches such as `local count: number = "three"` or a `string` passed to a `value: number` parameter), fails when Pluto code in this repository writes `function` instead of `fn` (`astral format` rewrites it), and fails when a plugin calls an API whose permission its manifest doesn't declare (the map is `packages/sdk/permissions.toml`, which core's tests regenerate with `ASTRAL_UPDATE_PERMISSIONS=1`), and when a `res://` image is missing from `packages/sdk/res-images.txt`, the first column of Phoenix's `PhoenixFatClient.framework/rn_shared_images.txt`; there is no formatter for Pluto, so match the surrounding style.
 
 ## Translations
 
@@ -190,7 +190,7 @@ A `message.create` event contains `message_id`, `channel_id`, `guild_id` (in ser
 A manifest declares what a plugin reads with `permissions = [...]`; calls outside it raise an error, and the plugin page lists them. `discord.guilds` (`guild`, `channel_guild`, `sticker`), `discord.members` (`member`), `discord.permissions` (`permissions`), `discord.messages` (`message` metadata, `node.reply_to_me`), `discord.api` (`astral.discord.request`), `discord.messages.content` (cached message text returned by `message`), `discord.users` (`user`), `discord.relationships` (`nickname`, `relationship`), `storage` (`astral.storage`), `secrets` (`astral.secrets`: tokens in the Keychain or an Android Keystore-sealed store, kept out of storage, backups and the debug card), `network` (`astral.net.request`; `body_base64` sends up to 1 MiB of binary data in place of a text `body` (API 0.1.27); valid JSON response bodies up to 64 KiB are parsed into `response.json`; a body that is not UTF-8 text, such as an image, arrives as `response.body_base64`), `ui.dialogs` (`astral.ui.alert`), `ui.toasts` (`astral.toasts`, `astral.ui.toast`, `astral.ui.tooltip`), `ui.notifications` (`astral.ui.notify`), `audio` (`astral.audio`), `ui.web_auth` (in-app HTTPS sign-in), `ui.clipboard` (`astral.ui.copy`, `astral.ui.copy_image`, `astral.ui.paste`), `ui.composer` (`astral.ui.composer`), `ui.message_background` (`astral.ui.message_background`), `ui.haptics` (`astral.ui.haptic`), `ui.message_actions` (`astral.ui.message_action`), `web.inject` (`astral.web.inject`), `messages.display` (`astral.messages.set_text`, `get_text`), `files.read` (`astral.files`), `media.save` (`astral.media.on_save`), `media.picker` (`astral.media.picked`), `events.lifecycle` (`app.foreground`, `app.background`, `app.memory_warning`, `app.screenshot`, `network.online`, `network.offline`, `screen.change`), `events.messages` (`message.create`) and `events.messages.filter` (`message.filter` plus incoming message content). File selection uses the platform's system picker and reads only the file the user selects. `astral.ui.announce(text)` needs no permission: it reads text aloud through VoiceOver or TalkBack when one is on, so a plugin's feedback reaches screen-reader users (API 0.1.29). `astral.images.prefetch(urls)` and `astral.images.pin(urls)` download images into a 128 MiB on-disk cache that plugin sheets read before the network; pinned images survive eviction until `astral.images.unpin` or uninstall, and both need `network`, or `net.discord` for Discord media (API 0.1.30).
 
 ```lua
-astral.files.pick({ "json" }, function(file, reason)
+astral.files.pick({ "json" }, fn(file, reason)
 	if not file then
 		astral.log("File selection ended:", reason)
 		return
@@ -227,7 +227,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Autocomplete
 
-`packages/sdk/library/astral.lua` describes the whole API for lua-language-server (the Lua extension in VS Code, Zed, Neovim and others), and `.luarc.json` loads it, so `astral.` completes, enums list their members and typos are flagged. `packages/sdk/pluto.lua` is a lua-language-server plugin that rewrites Pluto's interpolation, lambdas, `for list as item`, `??`, `??=` and `..=` into plain Lua before checking, and `runtime.nonstandardSymbol` covers `!=`, compound assignment and `continue`, so Pluto code type-checks with no syntax errors. Plugins outside this repository run `astral sdk install`, which copies both and writes a `.luarc.json` that uses them; editors ask once before running the plugin. `astral lint` type-checks every plugin and fails on any warning. `packages/sdk/library/discord.lua` types Discord's own payloads as `discord.*` classes (`discord.Message`, `discord.MessageEmbed`, `discord.MessageAttachment`, `discord.Poll`, every message component, guilds, members, channels and users), generated from [discord-api-spec](https://github.com/discord/discord-api-spec) with `astral sdk discord-types <openapi.json>`; annotate gateway data with them, as in `---@type discord.Message`.
+`packages/sdk/library/astral.lua` describes the whole API for lua-language-server (the Lua extension in VS Code, Zed, Neovim and others), and `.luarc.json` loads it, so `astral.` completes, enums list their members and typos are flagged. `packages/sdk/pluto.lua` is a lua-language-server plugin that rewrites `fn`, Pluto's interpolation, lambdas, `for list as item`, `??`, `??=` and `..=` into plain Lua before checking, and `runtime.nonstandardSymbol` covers `!=`, compound assignment and `continue`, so Pluto code type-checks with no syntax errors. Plugins outside this repository run `astral sdk install`, which copies both and writes a `.luarc.json` that uses them; editors ask once before running the plugin. `astral lint` type-checks every plugin and fails on any warning. `packages/sdk/library/discord.lua` types Discord's own payloads as `discord.*` classes (`discord.Message`, `discord.MessageEmbed`, `discord.MessageAttachment`, `discord.Poll`, every message component, guilds, members, channels and users), generated from [discord-api-spec](https://github.com/discord/discord-api-spec) with `astral sdk discord-types <openapi.json>`; annotate gateway data with them, as in `---@type discord.Message`.
 
 ## Decorations
 
@@ -288,7 +288,7 @@ Opening the link asks the user to trust the repository and shows its key fingerp
 `astral.async(fn, ...)` runs `fn` as a task. Inside it, `astral.await(start, ...)` calls `start(..., done)` and pauses until `done` is called, returning its arguments, so any callback-last API reads top to bottom; `astral.sleep(ms)` pauses for a while (API 0.1.21).
 
 ```lua
-astral.async(function()
+astral.async(fn()
 	local response = astral.await(astral.discord.request, { path = "/users/@me" })
 	if response.ok and astral.await(astral.ui.confirm, { title = "Continue?" }) then
 		astral.sleep(500)
@@ -303,14 +303,14 @@ end)
 
 ```lua
 local b = astral.ui.build
-astral.ui.mount(function(state)
+astral.ui.mount(fn(state)
 	return {
 		title = "Counter",
 		items = { b.heading(tostring(state.count)), state.count > 3 and b.text("That's a lot") },
 		footer = { b.button("Add", "add") },
 	}
 end, { count = 0 }, {
-	add = function(state)
+	add = fn(state)
 		return { count = state.count + 1 }
 	end,
 })
@@ -320,7 +320,7 @@ end, { count = 0 }, {
 
 ```lua
 local unread = astral.signal(0)
-astral.events.on(astral.Event.Gateway, function()
+astral.events.on(astral.Event.Gateway, fn()
 	unread:update(|count| -> count + 1)
 end, { "MESSAGE_CREATE" })
 astral.ui.mount(|| -> { title = $"Unread {unread:get()}", items = {} })

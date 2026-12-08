@@ -8,13 +8,13 @@ local BUTTON_BACKGROUND = 0x1FFFFFFF
 local ICON_SIZE = 20
 local ICON_COLOR = 0xFFB5BAC1
 
-local function clean_name(name)
+local fn clean_name(name)
 	local trimmed = tostring(name or ""):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
 	trimmed = trimmed:sub(1, MAX_NAME)
 	return trimmed != "" and trimmed or nil
 end
 
-local function collections()
+local fn collections()
 	local stored = astral.storage.get(STORE)
 	local valid = {}
 	for _, collection in ipairs(type(stored) == "table" and stored or {}) do
@@ -25,7 +25,7 @@ local function collections()
 	return valid
 end
 
-local function find(list, name)
+local fn find(list, name)
 	local key = name:lower()
 	for index, collection in ipairs(list) do
 		if collection.name:lower() == key then
@@ -35,7 +35,7 @@ local function find(list, name)
 	return nil, nil
 end
 
-local function toggle(name, src)
+local fn toggle(name, src)
 	local list = collections()
 	local collection = find(list, name)
 	if not collection then
@@ -54,7 +54,7 @@ local function toggle(name, src)
 	return true
 end
 
-local function create(name)
+local fn create(name)
 	local list = collections()
 	if find(list, name) then
 		return false
@@ -64,7 +64,7 @@ local function create(name)
 	return true
 end
 
-local function delete(name)
+local fn delete(name)
 	local list = collections()
 	local _, index = find(list, name)
 	if index then
@@ -73,7 +73,7 @@ local function delete(name)
 	end
 end
 
-local function collection_rows(prefix, hold_prefix)
+local fn collection_rows(prefix, hold_prefix)
 	local items = {}
 	for index, collection in ipairs(collections()) do
 		items[#items + 1] = {
@@ -96,11 +96,11 @@ local function collection_rows(prefix, hold_prefix)
 	return items
 end
 
-local function note(text)
+local fn note(text)
 	return { type = astral.SheetItemType.Text, text = text, color = astral.SheetColor.Muted, size = 13 }
 end
 
-local function gif_grid(gifs)
+local fn gif_grid(gifs)
 	local items = {}
 	for index, src in ipairs(gifs) do
 		if (index - 1) % GRID_COLUMNS == 0 then
@@ -121,12 +121,12 @@ local function gif_grid(gifs)
 	return items
 end
 
-local function send(channel_id, src)
+local fn send(channel_id, src)
 	astral.discord.request({
 		method = "POST",
 		path = $"/channels/{channel_id}/messages",
 		body = { content = src },
-	}, function(response)
+	}, fn(response)
 		if not (response and response.ok) then
 			astral.toasts.error(src)
 		end
@@ -135,7 +135,7 @@ end
 
 local open_collections
 
-local function collection_sheet(collection, editing)
+local fn collection_sheet(collection, editing)
 	local items = gif_grid(collection.gifs)
 	if #items == 0 then
 		items[1] = note(t("EMPTY_COLLECTION"))
@@ -154,14 +154,14 @@ local function collection_sheet(collection, editing)
 	}
 end
 
-local function open_collection(name, channel_id)
+local fn open_collection(name, channel_id)
 	local collection = find(collections(), name)
 	if not collection then
 		return
 	end
 	local editing = false
 	local sheet
-	sheet = astral.ui.sheet(collection_sheet(collection, editing), function(action)
+	sheet = astral.ui.sheet(collection_sheet(collection, editing), fn(action)
 		local index = tonumber(action:match("^gif:(%d+)$") or action:match("^remove:(%d+)$"))
 		local src = index and collection.gifs[index]
 		if src and (editing or action:find("^remove:")) then
@@ -182,7 +182,7 @@ local function open_collection(name, channel_id)
 				message = t("DELETE_COLLECTION_BODY"),
 				confirm = t("DELETE"),
 				destructive = true,
-			}, function(accepted)
+			}, fn(accepted)
 				if accepted then
 					delete(collection.name)
 				end
@@ -192,7 +192,7 @@ local function open_collection(name, channel_id)
 	end)
 end
 
-local function collections_sheet()
+local fn collections_sheet()
 	local items = collection_rows("open:", "delete:")
 	if #items == 0 then
 		items[1] = note(t("EMPTY"))
@@ -213,9 +213,9 @@ local function collections_sheet()
 	}
 end
 
-function open_collections(channel_id)
+fn open_collections(channel_id)
 	local sheet
-	sheet = astral.ui.sheet(collections_sheet(), function(action, value)
+	sheet = astral.ui.sheet(collections_sheet(), fn(action, value)
 		local open = tonumber(action:match("^open:(%d+)$"))
 		local held = tonumber(action:match("^delete:(%d+)$"))
 		local collection = collections()[open or held or 0]
@@ -229,7 +229,7 @@ function open_collections(channel_id)
 				message = t("DELETE_COLLECTION_BODY"),
 				confirm = t("DELETE"),
 				destructive = true,
-			}, function(accepted)
+			}, fn(accepted)
 				if accepted then
 					delete(collection.name)
 				end
@@ -244,7 +244,7 @@ function open_collections(channel_id)
 	end)
 end
 
-local function choose_collection(src)
+local fn choose_collection(src)
 	local items = collection_rows("add:")
 	if #items == 0 then
 		items[1] = note(t("NO_COLLECTIONS"))
@@ -261,7 +261,7 @@ local function choose_collection(src)
 				action = "create",
 			},
 		},
-	}, function(action, value)
+	}, fn(action, value)
 		local index = tonumber(action:match("^add:(%d+)$"))
 		local existing = index and collections()[index]
 		local name = existing and existing.name or (action == "create" and clean_name(value)) or nil
@@ -274,11 +274,11 @@ local function choose_collection(src)
 	end)
 end
 
-local function current_gif()
+local fn current_gif()
 	return astral.ui.media_under("gif-sheet")[1]
 end
 
-astral.ui.insert({ id = "gif-sheet-copy-link", path = "^" }, function()
+astral.ui.insert({ id = "gif-sheet-copy-link", path = "^" }, fn()
 	if not current_gif() then
 		return nil
 	end
@@ -296,14 +296,14 @@ astral.ui.insert({ id = "gif-sheet-copy-link", path = "^" }, function()
 			{ type = astral.InsertNodeType.Text, text = t("ADD_TO_COLLECTION"), size = 15, weight = 600 },
 		},
 	}
-end, function()
+end, fn()
 	local src = current_gif()
 	if src then
 		choose_collection(src)
 	end
 end)
 
-astral.ui.insert({ id = "gif-favorites-search-open", path = ">" }, function()
+astral.ui.insert({ id = "gif-favorites-search-open", path = ">" }, fn()
 	return {
 		type = astral.InsertNodeType.View,
 		row = true,
@@ -325,6 +325,6 @@ astral.ui.insert({ id = "gif-favorites-search-open", path = ">" }, function()
 			},
 		},
 	}
-end, function(node)
+end, fn(node)
 	open_collections(node.channel_id)
 end)

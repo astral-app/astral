@@ -6,7 +6,7 @@ astral.commands.register({
 	options = {
 		{ name = "text", description = t("TEXT"), type = astral.OptionType.String, required = true },
 	},
-	execute = function(args)
+	execute = fn(args)
 		return { send = { content = args.text:upper() } }
 	end,
 })

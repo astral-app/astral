@@ -7,21 +7,21 @@ local deleted = {}
 local inserted = {}
 astral = {
 	i18n = { t = |key, values| -> values and $"{key}:{values.seconds}" or key },
-	settings = { values = { seconds = 3 }, number = function() end },
+	settings = { values = { seconds = 3 }, number = fn() end },
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 		now_ms = || -> 0,
 		iso = || -> "2026-12-06 12:00 UTC",
 	},
 	toasts = {
-		show = function(options)
+		show = fn(options)
 			local toast = { options = options, content = options.content }
-			toast.update = function(self, changes)
+			toast.update = fn(self, changes)
 				self.content = changes.content
 			end
-			toast.close = function(self)
+			toast.close = fn(self)
 				self.closed = true
 			end
 			toasts[#toasts + 1] = toast
@@ -30,13 +30,13 @@ astral = {
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = definition
 		end,
-		release = function(id)
+		release = fn(id)
 			released[#released + 1] = id
 		end,
-		respond = function(id, response)
+		respond = fn(id, response)
 			responded[#responded + 1] = { id = id, response = response }
 		end,
 	},
@@ -45,12 +45,12 @@ astral = {
 		user = |id| -> { id = id, username = "me" },
 	},
 	messages = {
-		delete_local = function(channel, id)
+		delete_local = fn(channel, id)
 			deleted[#deleted + 1] = $"{channel}:{id}"
 		end,
 	},
 	ui = {
-		insert_text = function(text, options)
+		insert_text = fn(text, options)
 			inserted[#inserted + 1] = { text = text, replace = options.replace }
 		end,
 	},
@@ -61,15 +61,15 @@ astral = {
 }
 dofile(arg[1])
 
-local function run_timers()
+local fn run_timers()
 	local due = timers
 	timers = {}
-	for _, fn in ipairs(due) do
-		fn()
+	for _, func in ipairs(due) do
+		func()
 	end
 end
 
-local function send(id)
+local fn send(id)
 	return intercept.request({ id = id, method = "POST", path = "/api/v9/channels/5/messages", body = "BODY" })
 end
 

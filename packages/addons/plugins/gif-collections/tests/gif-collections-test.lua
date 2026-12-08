@@ -1,12 +1,12 @@
 local stored, inserts, sheets, toasts, requests, confirms = {}, {}, {}, {}, {}, {}
 local media, dismissed = { "https://media.tenor.com/a.gif" }, 0
 
-local function sheet_handle(spec, handler)
+local fn sheet_handle(spec, handler)
 	local handle = { spec = spec, handler = handler, closed = false }
-	function handle.update(_, next_spec)
+	fn handle.update(_, next_spec)
 		handle.spec = next_spec
 	end
-	function handle.close()
+	fn handle.close()
 		handle.closed = true
 	end
 	sheets[#sheets + 1] = handle
@@ -19,35 +19,35 @@ astral = {
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	ui = {
-		insert = function(selector, build, press)
+		insert = fn(selector, build, press)
 			inserts[selector.id] = { build = build, press = press }
 		end,
-		media_under = function(identifier)
+		media_under = fn(identifier)
 			assert(identifier == "gif-sheet")
 			return media
 		end,
 		sheet = sheet_handle,
-		toast = function(title)
+		toast = fn(title)
 			toasts[#toasts + 1] = title
 		end,
-		confirm = function(spec, callback)
+		confirm = fn(spec, callback)
 			confirms[#confirms + 1] = { spec = spec, callback = callback }
 		end,
-		dismiss = function()
+		dismiss = fn()
 			dismissed += 1
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
-	toasts = { error = function() end },
+	toasts = { error = fn() end },
 	SheetItemType = { Row = "row", Text = "text", Image = "image", Input = "input", Buttons = "buttons" },
 	SheetColor = { Muted = "muted" },
 	ButtonStyle = { Secondary = "secondary", Danger = "danger" },

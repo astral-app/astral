@@ -64,7 +64,7 @@ local reported_groups = {}
 local live = { friends = {}, guilds = {} }
 local save_timer
 
-local function setting(key, fallback)
+local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
 	if value == nil then
 		return fallback
@@ -72,7 +72,7 @@ local function setting(key, fallback)
 	return value
 end
 
-local function user_name(user)
+local fn user_name(user)
 	if type(user) != "table" then
 		return nil
 	end
@@ -80,18 +80,18 @@ local function user_name(user)
 	return (type(name) == "string" and name != "") and name or nil
 end
 
-local function cached_user_name(id)
+local fn cached_user_name(id)
 	return user_name(astral.discord.user(id))
 end
 
-local function relationship_type(value)
+local fn relationship_type(value)
 	if type(value) == "number" then
 		return RELATIONSHIP_TYPES[value]
 	end
 	return type(value) == "string" and value or nil
 end
 
-local function group_name(channel, users)
+local fn group_name(channel, users)
 	if type(channel.name) == "string" and channel.name != "" then
 		return channel.name
 	end
@@ -116,7 +116,7 @@ end
 
 -- Persisting -----------------------------------------------------------------
 
-local function snapshot()
+local fn snapshot()
 	local friends = {}
 	for id, entry in pairs(state.friends) do
 		if entry.type == "friend" or entry.type == "incoming" or entry.type == "outgoing" then
@@ -131,11 +131,11 @@ local loaded_for
 
 -- Nothing is saved until this account's snapshot has been loaded and compared, so an early event
 -- can't overwrite it with a half-empty one.
-local function snapshot_key()
+local fn snapshot_key()
 	return loaded_for and (SNAPSHOT_PREFIX .. loaded_for) or nil
 end
 
-local function save_now()
+local fn save_now()
 	save_timer = nil
 	local key = snapshot_key()
 	if key then
@@ -143,19 +143,19 @@ local function save_now()
 	end
 end
 
-local function save_soon()
+local fn save_soon()
 	if save_timer then
 		astral.time.cancel(save_timer)
 	end
 	save_timer = astral.time.after(SAVE_DELAY_MS, save_now)
 end
 
-local function history()
+local fn history()
 	local stored = astral.storage.get(HISTORY_KEY)
 	return type(stored) == "table" and stored or {}
 end
 
-local function remember(entry)
+local fn remember(entry)
 	local list = history()
 	table.insert(list, 1, entry)
 	while #list > HISTORY_LIMIT do
@@ -166,13 +166,13 @@ end
 
 -- Self-initiated removals ----------------------------------------------------
 
-local function mark_self(id)
+local fn mark_self(id)
 	if id then
 		self_actions[id] = astral.time.now_ms() + SELF_ACTION_MS
 	end
 end
 
-local function by_self(id)
+local fn by_self(id)
 	local until_ms = self_actions[id]
 	if not until_ms then
 		return false
@@ -200,7 +200,7 @@ for _, route in ipairs(SELF_ROUTES) do
 	astral.net.intercept({
 		method = route.method,
 		path = route.path,
-		request = function(request)
+		request = fn(request)
 			mark_self(tostring(request.path or ""):match(route.path))
 			return nil
 		end,
@@ -213,7 +213,7 @@ local CDN = "https://cdn.discordapp.com"
 local DEFAULT_AVATARS = 6
 local USER_KINDS = { [Kind.Friend] = true, [Kind.Cancelled] = true, [Kind.Declined] = true }
 
-local function user_picture(id)
+local fn user_picture(id)
 	local user = astral.discord.user(id)
 	if user and type(user.avatar) == "string" and user.avatar != "" then
 		return $"{CDN}/avatars/{id}/{user.avatar}.png?size=64"
@@ -222,7 +222,7 @@ local function user_picture(id)
 	return $"{CDN}/embed/avatars/{(number >> 22) % DEFAULT_AVATARS}.png"
 end
 
-local function guild_picture(id)
+local fn guild_picture(id)
 	local guild = astral.discord.guild(id)
 	if guild and type(guild.icon) == "string" and guild.icon != "" then
 		return $"{CDN}/icons/{id}/{guild.icon}.png?size=64"
@@ -230,7 +230,7 @@ local function guild_picture(id)
 	return nil
 end
 
-local function picture(kind, id)
+local fn picture(kind, id)
 	if USER_KINDS[kind] then
 		return user_picture(id)
 	elseif kind == Kind.Guild then
@@ -239,7 +239,7 @@ local function picture(kind, id)
 	return nil
 end
 
-local function profile_buttons(kind, id)
+local fn profile_buttons(kind, id)
 	if not USER_KINDS[kind] then
 		return nil
 	end
@@ -247,7 +247,7 @@ local function profile_buttons(kind, id)
 		{
 			content = t("VIEW_PROFILE"),
 			variant = "secondary",
-			on_press = function(toast)
+			on_press = fn(toast)
 				toast:close()
 				astral.ui.open($"discord://-/users/{id}")
 			end,
@@ -255,7 +255,7 @@ local function profile_buttons(kind, id)
 	}
 end
 
-local function report(kind, id, name, offline)
+local fn report(kind, id, name, offline)
 	if not setting(KIND_SETTING[kind], true) then
 		return
 	end
@@ -284,7 +284,7 @@ local function report(kind, id, name, offline)
 	end
 end
 
-local function removal_kind(relationship)
+local fn removal_kind(relationship)
 	if relationship == "friend" then
 		return Kind.Friend
 	elseif relationship == "incoming" then
@@ -302,15 +302,15 @@ end
 -- GUILD_CREATE carry whole servers, so they're never subscribed to. Servers come from Discord's
 -- cache instead, and relationships from the same REST call Discord's own client makes.
 
-local function named(value)
+local fn named(value)
 	return type(value) == "string" and value or nil
 end
 
-local function note_live(category, id, value)
+local fn note_live(category, id, value)
 	live[category][id] = { at = astral.time.now_ms(), value = value or false }
 end
 
-local function cached_guilds()
+local fn cached_guilds()
 	local list = astral.discord.guilds()
 	if type(list) != "table" or #list == 0 then
 		return nil
@@ -324,7 +324,7 @@ local function cached_guilds()
 	return guilds
 end
 
-local function parse_relationships(body)
+local fn parse_relationships(body)
 	local list = astral.json.decode(body or "")
 	if type(list) != "table" then
 		return nil
@@ -347,7 +347,7 @@ end
 
 -- The ids in `previous` that `now` no longer has; nothing when most vanished at once, which looks
 -- like missing data rather than real removals.
-local function vanished(category, previous, now)
+local fn vanished(category, previous, now)
 	if type(previous) != "table" or type(now) != "table" then
 		return {}
 	end
@@ -367,12 +367,12 @@ end
 
 -- Whether a live event already covers this id: a removal it reported, or any change newer than
 -- the request, whose answer is then out of date for that id.
-local function covered(category, id, since)
+local fn covered(category, id, since)
 	local change = live[category][id]
 	return change != nil and (change.value == false or change.at >= since)
 end
 
-local function diff(previous, seen, since)
+local fn diff(previous, seen, since)
 	if type(previous) != "table" then
 		return
 	end
@@ -390,7 +390,7 @@ local function diff(previous, seen, since)
 end
 
 -- Live changes made after the request went out are newer than its answer.
-local function with_live(category, fetched, since)
+local fn with_live(category, fetched, since)
 	if not fetched then
 		return nil
 	end
@@ -405,7 +405,7 @@ end
 local last_refresh = 0
 local refreshing = false
 
-local function apply(account, seen, since)
+local fn apply(account, seen, since)
 	if account != loaded_for then
 		-- A different account, or the first load: compare against what was saved for this account.
 		local key = SNAPSHOT_PREFIX .. account
@@ -432,9 +432,9 @@ local function apply(account, seen, since)
 	save_soon()
 end
 
-local function refresh(attempt)
+local fn refresh(attempt)
 	attempt = attempt or 1
-	local function retry()
+	local fn retry()
 		if attempt < REFRESH_ATTEMPTS then
 			astral.time.after(REFRESH_RETRY_MS, || -> refresh(attempt + 1))
 			return true
@@ -457,7 +457,7 @@ local function refresh(attempt)
 	-- astral.discord.request reuses Discord's own last request, so it fails until Discord has
 	-- called its API. Succeeding also means Discord is online; READY lands within a few seconds,
 	-- and only then does the server cache stop being yesterday's copy from disk.
-	astral.discord.request({ method = "GET", path = "/users/@me/relationships" }, function(response)
+	astral.discord.request({ method = "GET", path = "/users/@me/relationships" }, fn(response)
 		local parsed, friends = pcall(parse_relationships, response.ok and response.body or nil)
 		friends = parsed and friends or nil
 		if not friends then
@@ -467,7 +467,7 @@ local function refresh(attempt)
 				return
 			end
 		end
-		astral.time.after(SETTLE_MS, function()
+		astral.time.after(SETTLE_MS, fn()
 			refreshing = false
 			local guilds = cached_guilds() or (out_of_retries and {} or nil)
 			if account != astral.discord.me() or not guilds then
@@ -480,7 +480,7 @@ end
 
 -- Live events ----------------------------------------------------------------
 
-local function on_relationship_change(data)
+local fn on_relationship_change(data)
 	local id = data.id or data.user_id or (type(data.user) == "table" and data.user.id)
 	local kind = relationship_type(data.type)
 	if not id or not kind then
@@ -495,7 +495,7 @@ local function on_relationship_change(data)
 	save_soon()
 end
 
-local function on_relationship_remove(data)
+local fn on_relationship_remove(data)
 	local id = data.id or data.user_id or (type(data.user) == "table" and data.user.id)
 	if not id then
 		return
@@ -518,7 +518,7 @@ local function on_relationship_remove(data)
 	end
 end
 
-local function on_guild_delete(data)
+local fn on_guild_delete(data)
 	-- `unavailable` means an outage, not a removal.
 	if not data.id or data.unavailable then
 		return
@@ -534,7 +534,7 @@ local function on_guild_delete(data)
 	end
 end
 
-local function on_channel_upsert(data)
+local fn on_channel_upsert(data)
 	if data.id and data.type == GROUP_DM then
 		reported_groups[data.id] = nil
 		state.groups[data.id] = group_name(data) or named(state.groups[data.id]) or true
@@ -543,7 +543,7 @@ local function on_channel_upsert(data)
 end
 
 -- `certain` means the event itself says it was a group DM, even one READY never told us about.
-local function removed_from_group(id, certain, name)
+local fn removed_from_group(id, certain, name)
 	local known = state.groups[id]
 	if reported_groups[id] or (known == nil and not certain) then
 		return
@@ -563,12 +563,12 @@ local HANDLERS = {
 	GUILD_DELETE = on_guild_delete,
 	CHANNEL_CREATE = on_channel_upsert,
 	CHANNEL_UPDATE = on_channel_upsert,
-	CHANNEL_DELETE = function(data)
+	CHANNEL_DELETE = fn(data)
 		if data.id and (data.type == GROUP_DM or state.groups[data.id] != nil) then
 			removed_from_group(data.id, data.type == GROUP_DM, group_name(data))
 		end
 	end,
-	CHANNEL_RECIPIENT_REMOVE = function(data)
+	CHANNEL_RECIPIENT_REMOVE = fn(data)
 		local user = type(data.user) == "table" and data.user.id or data.user_id
 		if data.channel_id and user and user == (me or astral.discord.me()) then
 			removed_from_group(data.channel_id, true, nil)
@@ -582,7 +582,7 @@ for name in pairs(HANDLERS) do
 end
 table.sort(event_types)
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local handler = HANDLERS[event.type]
 	if not handler or type(event.data) != "table" then
 		return nil
@@ -597,7 +597,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, event_types)
 
-astral.events.on(astral.Event.AppBackground, function()
+astral.events.on(astral.Event.AppBackground, fn()
 	in_background = true
 	if save_timer then
 		astral.time.cancel(save_timer)
@@ -605,7 +605,7 @@ astral.events.on(astral.Event.AppBackground, function()
 	end
 end)
 
-astral.events.on(astral.Event.AppForeground, function()
+astral.events.on(astral.Event.AppForeground, fn()
 	in_background = false
 	if astral.time.now_ms() - last_refresh >= REFRESH_THROTTLE_MS then
 		refresh()
@@ -616,7 +616,7 @@ astral.time.after(REFRESH_RETRY_MS, refresh)
 
 -- History sheet --------------------------------------------------------------
 
-local function history_items()
+local fn history_items()
 	local entries = history()
 	local items = { { type = astral.SheetItemType.Text, text = t("HISTORY_SUBTITLE") } }
 	if #entries == 0 then
@@ -643,7 +643,7 @@ local function history_items()
 	return items, true
 end
 
-local function open_history()
+local fn open_history()
 	local items, any = history_items()
 	local buttons = { { label = t("CLOSE"), action = "close" } }
 	if any then
@@ -651,7 +651,7 @@ local function open_history()
 	end
 	items[#items + 1] = { type = astral.SheetItemType.Buttons, buttons = buttons }
 	local sheet
-	sheet = astral.ui.sheet({ title = t("HISTORY"), items = items, expanded = true }, function(action)
+	sheet = astral.ui.sheet({ title = t("HISTORY"), items = items, expanded = true }, fn(action)
 		if action == "clear" then
 			astral.storage.set(HISTORY_KEY, {})
 			sheet:close()

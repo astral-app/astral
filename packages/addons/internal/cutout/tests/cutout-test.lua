@@ -6,9 +6,9 @@ astral = {
 	client = { set_cutout = |visible| -> table.insert(shown, visible) },
 	settings = {
 		switch = |_, _, default| -> default,
-		on_change = function(key, fn)
+		on_change = fn(key, func)
 			assert(key == "show")
-			listener = fn
+			listener = func
 		end,
 	},
 }

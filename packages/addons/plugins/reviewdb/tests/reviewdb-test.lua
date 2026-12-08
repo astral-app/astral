@@ -16,12 +16,12 @@ local strings = {
 	REAUTHORIZE = "Reauthorize with ReviewDB",
 	LOGIN_SUCCESS = "Successfully authorized with ReviewDB.",
 }
-local function sheet_handle(spec, handler)
+local fn sheet_handle(spec, handler)
 	local handle = { spec = spec, handler = handler, closed = false }
-	function handle.update(_, next_spec)
+	fn handle.update(_, next_spec)
 		handle.spec = next_spec
 	end
-	function handle.close()
+	fn handle.close()
 		handle.closed = true
 	end
 	sheets[#sheets + 1] = handle
@@ -29,21 +29,21 @@ local function sheet_handle(spec, handler)
 end
 local Section = {}
 Section.__index = Section
-function Section.switch(_, key, _, default)
+fn Section.switch(_, key, _, default)
 	switches[key] = default
 	return default
 end
-function Section.button(_, key, title, callback)
+fn Section.button(_, key, title, callback)
 	buttons[key] = { title = title, callback = callback }
 end
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> strings[key] or key,
 	},
 	settings = {
 		section = |title| -> setmetatable({ title = title }, Section),
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if switches[key] != nil then
 				return switches[key]
 			end
@@ -52,23 +52,23 @@ astral = {
 	},
 	secrets = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 			return true
 		end,
-		delete = function(key)
+		delete = fn(key)
 			stored[key] = nil
 			return true
 		end,
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
@@ -76,38 +76,38 @@ astral = {
 		encode = |value| -> $"comment={tostring(value.comment)};vote={tostring(value.isUpvote)}",
 	},
 	ui = {
-		toast = function(title, text)
+		toast = fn(title, text)
 			toast_calls[#toast_calls + 1] = { title = title, text = text }
 			toasts[#toasts + 1] = text
 		end,
 		sheet = sheet_handle,
-		insert = function(selector, build, on_press)
+		insert = fn(selector, build, on_press)
 			inserter = { selector = selector, build = build }
 			presser = on_press
 		end,
-		menu_action = function(label, fn, options)
-			menu = { label = label, fn = fn, options = options }
+		menu_action = fn(label, func, options)
+			menu = { label = label, fn = func, options = options }
 		end,
-		web_auth = function(url, callback, fn)
-			auth = { url = url, callback = callback, fn = fn }
+		web_auth = fn(url, callback, func)
+			auth = { url = url, callback = callback, fn = func }
 		end,
-		open = function() end,
-		confirm = function(_, fn)
-			if fn then
-				fn(true)
+		open = fn() end,
+		confirm = fn(_, func)
+			if func then
+				func(true)
 			end
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			discord_requests[#discord_requests + 1] = { options = options, callback = callback }
 		end,
 		user = |id| -> id == "42" and { username = "friend" } or nil,
 		me = || -> "7",
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 }

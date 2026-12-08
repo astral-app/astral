@@ -1,20 +1,20 @@
 local SENSES_PER_MEANING = 3
 local ENTITIES = { nbsp = " ", amp = "&", lt = "<", gt = ">", quot = '"', ["#39"] = "'" }
 
-local function text(value)
+local fn text(value)
 	return type(value) == "string" and value or ""
 end
 
-local function list(value)
+local fn list(value)
 	return type(value) == "table" and value or {}
 end
 
-local function strip_markup(html)
+local fn strip_markup(html)
 	local plain = text(html):gsub("<[^>]+>", ""):gsub("&(#?%w+);", |name| -> ENTITIES[name] or $"&{name};")
 	return (plain:gsub("%s+", " "):match("^%s*(.-)%s*$"))
 end
 
-local function read_free_dictionary(word, body)
+local fn read_free_dictionary(word, body)
 	local entries = type(body) == "table" and body[1] and body or {}
 	local meanings, phonetic, audio = {}, nil, nil
 	for _, entry in ipairs(entries) do
@@ -41,7 +41,7 @@ local function read_free_dictionary(word, body)
 	return { word = text(entries[1].word) != "" and entries[1].word or word, phonetic = phonetic, audio = audio, meanings = meanings, source = "Free Dictionary API" }
 end
 
-local function wiktionary_usages(body, language)
+local fn wiktionary_usages(body, language)
 	if type(body) != "table" then
 		return {}
 	end
@@ -57,7 +57,7 @@ local function wiktionary_usages(body, language)
 	return first and body[first] or {}
 end
 
-local function read_wiktionary(word, body, language)
+local fn read_wiktionary(word, body, language)
 	local meanings = {}
 	for _, usage in ipairs(wiktionary_usages(body, language)) do
 		local senses = {}

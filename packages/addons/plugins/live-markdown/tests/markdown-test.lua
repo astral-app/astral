@@ -6,7 +6,7 @@ local emoji_lookups = 0
 local lookup_guild_id
 astral = {
 	ui = {
-		composer = function(callback)
+		composer = fn(callback)
 			formatter = callback
 		end,
 	},
@@ -14,7 +14,7 @@ astral = {
 		now_ms = || -> 0,
 	},
 	discord = {
-		emoji_named = function(name, guild_id)
+		emoji_named = fn(name, guild_id)
 			emoji_lookups += 1
 			lookup_guild_id = guild_id
 			if name == "GitHub" then
@@ -28,7 +28,7 @@ astral = {
 }
 dofile(arg[1])
 
-local function styled(text)
+local fn styled(text)
 	local result = {}
 	local runs = formatter(text, { guild_id = "1" })
 	table.sort(runs, |first, second| -> first.start < second.start)
@@ -40,7 +40,7 @@ local function styled(text)
 	return result
 end
 
-local function expect(actual, expected)
+local fn expect(actual, expected)
 	assert(#actual == #expected)
 	for index, item in ipairs(expected) do
 		assert(actual[index][1] == item[1], $"unexpected style at {index}")
@@ -73,7 +73,7 @@ expect(styled("call snake_case_name or __init__"), { { "underline", "init" } })
 expect(styled("an _italic_ word, a__b__c"), { { "italic", "italic" } })
 assert(formatter(string.rep("x", 8193))[1] == nil)
 
-local function images(text)
+local fn images(text)
 	local found = {}
 	for _, run in ipairs(formatter(text, { guild_id = "1" })) do
 		if run.style == "image" then

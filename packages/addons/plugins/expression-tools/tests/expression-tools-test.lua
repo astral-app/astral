@@ -4,11 +4,11 @@ local offers_supported = true
 local timers = {}
 local requests, last_press, refreshes = {}, nil, 0
 local stored_settings
-local function run()
+local fn run()
 	local pending = timers
 	timers = {}
-	for _, fn in ipairs(pending) do
-		fn()
+	for _, func in ipairs(pending) do
+		func()
 	end
 end
 astral = {
@@ -16,12 +16,12 @@ astral = {
 		t = |key| -> key,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	base64 = {
-		decode = function(text)
+		decode = fn(text)
 			if text:sub(1, 2) == "B:" then
 				return text:sub(3)
 			end
@@ -30,13 +30,13 @@ astral = {
 		encode = |text| -> $"B:{text}",
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			assert(options.url:find("cdn.discordapp.com/emojis/42.png", 1, true) or options.url == "https://media.discordapp.net/stickers/333.png?size=320")
 			callback({ status = 200, body = "", body_base64 = "UE5H" })
 		end,
 	},
 	media = {
-		offer_pick = function(bytes, name)
+		offer_pick = fn(bytes, name)
 			offered = { bytes = bytes, name = name }
 			return offers_supported
 		end,
@@ -44,9 +44,9 @@ astral = {
 	json = {
 		decode = |text| -> { settings = text, name = text, format_type = 1 },
 	},
-	log = function() end,
+	log = fn() end,
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 		emoji = |id| -> id == "42" and { id = "42", name = "wave", animated = false } or nil,
@@ -56,37 +56,37 @@ astral = {
 	},
 	ui = {
 		last_press = || -> last_press,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
-		insert = function(selector, build, press)
+		insert = fn(selector, build, press)
 			inserts[selector] = { build = build, press = press }
 		end,
-		patch = function(selector, fn)
-			patches[selector] = fn
+		patch = fn(selector, func)
+			patches[selector] = func
 		end,
-		copy = function(text)
+		copy = fn(text)
 			copied = text
 			return true
 		end,
-		toast = function(_, text)
+		toast = fn(_, text)
 			toasts[#toasts + 1] = text
 		end,
-		sheet = function(spec, handler)
+		sheet = fn(spec, handler)
 			sheet_spec, sheet_handler = spec, handler
 			return {
-				close = function() end,
-				update = function(_, updated)
+				close = fn() end,
+				update = fn(_, updated)
 					sheet_spec = updated
 				end,
 			}
 		end,
 		dismiss = || -> true,
-		open = function(url)
+		open = fn(url)
 			opened = url
 			return true
 		end,
-		press = function(id)
+		press = fn(id)
 			presses[#presses + 1] = id
 			return true
 		end,
@@ -111,7 +111,7 @@ menu.press({}, "markup")
 assert(copied == "<:wave:42>" and toasts[#toasts] == "MARKUP_COPIED")
 
 menu.press({}, "clone")
-local function names()
+local fn names()
 	local found = {}
 	for _, item in ipairs(sheet_spec.items) do
 		if item.type == astral.SheetItemType.Row then
@@ -135,7 +135,7 @@ run()
 assert(opened == "discord://-/guilds/8/settings/emoji")
 run()
 assert(presses[1] == "Upload Emoji")
-local function varint(value)
+local fn varint(value)
 	local out = ""
 	repeat
 		local byte = value & 0x7F
@@ -144,12 +144,12 @@ local function varint(value)
 	until value == 0
 	return out
 end
-local function field(number, payload)
+local fn field(number, payload)
 	return varint((number << 3) | 2) .. varint(#payload) .. payload
 end
 local gifs = field(2, string.rep("g", 300))
 stored_settings = gifs .. field(3, field(1, string.pack("<i8", 111) .. string.pack("<i8", 222)))
-local function answer(index, body)
+local fn answer(index, body)
 	requests[index].callback({ ok = true, status = 200, body = body })
 end
 local favorite = inserts["sticker-view-more^"]

@@ -9,29 +9,29 @@ astral = {
 	},
 	settings = {
 		values = values,
-		choice = function(key, _, _, fallback)
+		choice = fn(key, _, _, fallback)
 			values[key] = fallback
 		end,
-		switch = function(key, _, fallback)
+		switch = fn(key, _, fallback)
 			values[key] = fallback
 		end,
-		on_change = function(key, fn)
-			changes[key] = fn
+		on_change = fn(key, func)
+			changes[key] = func
 		end,
 		option = |value, title| -> { value = value, title = title },
-		section = function()
+		section = fn()
 			return {
-				choice = function(_, key, _, _, fallback)
+				choice = fn(_, key, _, _, fallback)
 					values[key] = fallback
 				end,
-				switch = function(_, key, _, fallback)
+				switch = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
 			}
 		end,
 	},
 	ui = {
-		haptic = function(strength)
+		haptic = fn(strength)
 			haptics[#haptics + 1] = strength
 		end,
 	},
@@ -40,7 +40,7 @@ astral = {
 		ignored = |author| -> author == "ignored",
 	},
 	events = {
-		on = function(event, handler)
+		on = fn(event, handler)
 			assert(event == "message.create")
 			callback = handler
 			return 1

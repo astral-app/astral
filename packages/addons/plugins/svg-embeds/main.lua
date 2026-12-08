@@ -25,11 +25,11 @@ local drawn = {}
 local order = {}
 local waiting = {}
 
-local function extension(name)
+local fn extension(name)
 	return type(name) == "string" and name:match("%.([%w]+)$") and name:match("%.([%w]+)$"):lower() or nil
 end
 
-local function format_of(attachment)
+local fn format_of(attachment)
 	if type(attachment) != "table" or type(attachment.id) != "string" then
 		return nil
 	end
@@ -40,18 +40,18 @@ local function format_of(attachment)
 	return format
 end
 
-local function with_png_format(url)
+local fn with_png_format(url)
 	return url .. (url:find("?", 1, true) and "&" or "?") .. "format=png"
 end
 
-local function source_url(attachment, format)
+local fn source_url(attachment, format)
 	if format.proxied and type(attachment.proxy_url) == "string" then
 		return with_png_format(attachment.proxy_url)
 	end
 	return attachment.url
 end
 
-local function signed_query(url)
+local fn signed_query(url)
 	local kept = {}
 	for _, name in ipairs({ "ex", "is", "hm" }) do
 		local value = url:match("[?&]" .. name .. "=([^&]+)")
@@ -62,7 +62,7 @@ local function signed_query(url)
 	return #kept > 0 and "?" .. table.concat(kept, "&") or ""
 end
 
-local function requested_source(url, format)
+local fn requested_source(url, format)
 	local base = url:match("^([^?]+)")
 	local signed = base .. signed_query(url)
 	if format.proxied then
@@ -71,7 +71,7 @@ local function requested_source(url, format)
 	return (signed:gsub("^https://media%.discordapp%.net/", "https://cdn.discordapp.com/"))
 end
 
-local function remember(id, entry)
+local fn remember(id, entry)
 	if drawn[id] == nil then
 		order[#order + 1] = id
 	end
@@ -81,14 +81,14 @@ local function remember(id, entry)
 	end
 end
 
-local function as_png(attachment, entry)
+local fn as_png(attachment, entry)
 	attachment.content_type = PNG_TYPE
 	attachment.width = entry.width
 	attachment.height = entry.height
 	attachment.filename = (attachment.filename:gsub("%.[%w]+$", "")) .. ".png"
 end
 
-local function copy(attachments)
+local fn copy(attachments)
 	local copied = {}
 	for index, attachment in ipairs(attachments) do
 		local fields = {}
@@ -100,7 +100,7 @@ local function copy(attachments)
 	return copied
 end
 
-local function rewrite(attachments)
+local fn rewrite(attachments)
 	local changed = false
 	for _, attachment in ipairs(attachments) do
 		local entry = format_of(attachment) and drawn[attachment.id]
@@ -112,14 +112,14 @@ local function rewrite(attachments)
 	return changed
 end
 
-local function redraw(message)
+local fn redraw(message)
 	local attachments = copy(message.attachments)
 	if rewrite(attachments) then
 		astral.gateway.dispatch("MESSAGE_UPDATE", { id = message.id, channel_id = message.channel_id, attachments = attachments })
 	end
 end
 
-local function convert(id, url, done)
+local fn convert(id, url, done)
 	local callbacks = waiting[id]
 	if callbacks then
 		callbacks[#callbacks + 1] = done
@@ -127,7 +127,7 @@ local function convert(id, url, done)
 	end
 	waiting[id] = { done }
 	remember(id, { pending = true })
-	astral.image.convert(url, function(png)
+	astral.image.convert(url, fn(png)
 		remember(id, png and { data = astral.base64.encode(png.data), width = png.width, height = png.height } or { failed = true })
 		local finished = waiting[id]
 		waiting[id] = nil
@@ -137,15 +137,15 @@ local function convert(id, url, done)
 	end)
 end
 
-local function draw(attachment, format, message)
-	convert(attachment.id, source_url(attachment, format), function(entry)
+local fn draw(attachment, format, message)
+	convert(attachment.id, source_url(attachment, format), fn(entry)
 		if entry and entry.data then
 			redraw(message)
 		end
 	end)
 end
 
-local function prepare(message)
+local fn prepare(message)
 	if type(message) != "table" or type(message.attachments) != "table" then
 		return false
 	end
@@ -159,14 +159,14 @@ local function prepare(message)
 	return rewrite(message.attachments)
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	return prepare(event.data) and event.data or nil
 end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
 
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(request, response)
+	response = fn(request, response)
 		if response.status != 200 then
 			return nil
 		end
@@ -183,11 +183,11 @@ astral.net.intercept({
 	end,
 })
 
-local function png_response(entry)
+local fn png_response(entry)
 	return { status = 200, headers = { ["content-type"] = PNG_TYPE, ["cache-control"] = "max-age=86400" }, body_base64 = entry.data }
 end
 
-local function serve(request)
+local fn serve(request)
 	local id = request.path:match("^/attachments/%d+/(%d+)/")
 	local format = FORMATS[extension(request.path) or ""]
 	local entry = id and drawn[id]
@@ -197,7 +197,7 @@ local function serve(request)
 	if entry and entry.data then
 		return png_response(entry)
 	end
-	convert(id, requested_source(request.url, format), function(converted)
+	convert(id, requested_source(request.url, format), fn(converted)
 		if converted and converted.data then
 			astral.net.respond(request.id, png_response(converted))
 		else

@@ -8,27 +8,27 @@ astral = {
 	},
 	time = {
 		now_ms = || -> now,
-		every = function()
+		every = fn()
 			timers += 1
 			return timers
 		end,
 	},
 	ui = {
-		decorate = function(_, fn)
-			decorator = fn
+		decorate = fn(_, func)
+			decorator = func
 		end,
-		refresh = function() end,
+		refresh = fn() end,
 	},
 }
 astral.Shape = { Text = "text" }
-astral.Pill = function(text)
+astral.Pill = fn(text)
 	return {
 		text = text,
-		shaped = function(self, shape)
+		shaped = fn(self, shape)
 			self.shape = shape
 			return self
 		end,
-		on_press = function(self, action)
+		on_press = fn(self, action)
 			self.action = action
 			return self
 		end,
@@ -36,14 +36,14 @@ astral.Pill = function(text)
 end
 dofile(arg[1])
 
-local function node(user)
+local fn node(user)
 	return {
 		user_id = user,
 		member = || -> members[user],
 	}
 end
 
-local function iso(ms)
+local fn iso(ms)
 	local seconds = ms // 1000
 	local days = seconds // 86400
 	local z = days + 719468

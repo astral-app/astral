@@ -10,7 +10,7 @@ options:switch("shouldPingListed", t("ONLY_PING_LISTED"), false, t("ONLY_PING_LI
 
 local toggle = { node = nil, initial = nil, current = nil }
 
-local function listed(id)
+local fn listed(id)
 	for entry in tostring(astral.settings.get("userList", "") or ""):gmatch("%d+") do
 		if entry == id then
 			return true
@@ -19,15 +19,15 @@ local function listed(id)
 	return false
 end
 
-local function should_mention(author)
+local fn should_mention(author)
 	return astral.settings.get("shouldPingListed", false) == true and author != nil and listed(author)
 end
 
-local function toggled()
+local fn toggled()
 	return toggle.initial != nil and toggle.current != nil and toggle.current != toggle.initial
 end
 
-astral.ui.patch("composer.reply_mention", function(node)
+astral.ui.patch("composer.reply_mention", fn(node)
 	if node.checked == nil then
 		return nil
 	end
@@ -43,14 +43,14 @@ astral.ui.patch("composer.reply_mention", function(node)
 	return { label = { text = shown and t("ON") or t("OFF"), color = color, tint = color } }
 end)
 
-local function replied_author(message, channel)
+local fn replied_author(message, channel)
 	local reference = message.message_reference
 	local replied = reference.message_id
 		and astral.discord.message(reference.channel_id or channel, reference.message_id)
 	return replied and replied.author and replied.author.id or nil
 end
 
-local function with_reply_choice(body, channel)
+local fn with_reply_choice(body, channel)
 	local message = astral.json.decode(body)
 	if type(message) != "table" or type(message.message_reference) != "table" then
 		return nil
@@ -66,7 +66,7 @@ end
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	request = function(request)
+	request = fn(request)
 		if not tostring(request.headers["content-type"] or ""):find("application/json", 1, true) then
 			return nil
 		end

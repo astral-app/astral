@@ -11,7 +11,7 @@ local stickers = {
 	["41"] = { id = "41", guild_id = "2", available = true },
 }
 local section = {}
-function section.switch(_, key, _, default)
+fn section.switch(_, key, _, default)
 	values[key] = default
 end
 
@@ -22,21 +22,21 @@ astral = {
 	settings = {
 		values = values,
 		section = || -> section,
-		on_change = function(key, fn)
-			changes[key] = fn
+		on_change = fn(key, func)
+			changes[key] = func
 		end,
 	},
 	discord = {
 		emoji = |id| -> emojis[id],
 		sticker = |id| -> stickers[id],
 		me = || -> "9",
-		request = function(options, callback)
+		request = fn(options, callback)
 			assert(options.path == "/users/@me")
 			requests[#requests + 1] = callback
 		end,
 		guilds = || -> { { id = "1", name = "Home" }, { id = "2", name = "Zen 👋" } },
 		guild = |id| -> id == "2" and { emojis = { { id = "31" } } } or { emojis = { { id = "11" } } },
-		channel_guild = function(channel)
+		channel_guild = fn(channel)
 			if channel != "dm" then
 				return "1"
 			end
@@ -44,18 +44,18 @@ astral = {
 		permissions = || -> permissions,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 	},
 	json = {
 		decode = |value| -> value,
 	},
 	ui = {
-		patch = function(selector, fn)
-			patchers[selector.within and ($"within:{selector.within}") or selector.id] = fn
+		patch = fn(selector, func)
+			patchers[selector.within and ($"within:{selector.within}") or selector.id] = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},
@@ -64,11 +64,11 @@ dofile(arg[1])
 
 local emoji = patchers["expression.emoji:custom:"]
 local sticker = patchers["expression.sticker:"]
-local function premium(kind)
+local fn premium(kind)
 	requests[#requests]({ ok = true, body = { premium_type = kind } })
 end
-local function hidden(fn, key, channel)
-	local patch = fn({ key = key, channel_id = channel or "100" })
+local fn hidden(func, key, channel)
+	local patch = func({ key = key, channel_id = channel or "100" })
 	return patch != nil and patch.hidden == true
 end
 
@@ -87,7 +87,7 @@ assert(hidden(emoji, "11", "dm"))
 assert(hidden(emoji, "99") and hidden(emoji, "404"))
 assert(not hidden(sticker, "21") and hidden(sticker, "41") and hidden(sticker, "404"))
 local header = patchers["within:xp.grid"]
-local function header_hidden(text, channel)
+local fn header_hidden(text, channel)
 	local patch = header({ text = text, channel_id = channel or "100" })
 	return patch != nil and patch.hidden == true
 end

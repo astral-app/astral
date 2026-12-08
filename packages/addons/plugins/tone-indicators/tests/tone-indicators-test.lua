@@ -1,21 +1,21 @@
 local transform
 local values = { explain = true, custom = "rp=Roleplay" }
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
-			return { switch = function() end, text = function() end }
+		section = fn()
+			return { switch = fn() end, text = fn() end }
 		end,
 	},
 	ui = {
-		text_transform = function(fn)
-			transform = fn
+		text_transform = fn(func)
+			transform = func
 		end,
 	},
 	discord = { permission = {} },

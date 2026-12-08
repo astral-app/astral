@@ -23,7 +23,7 @@ local ANSWER_LABELS = { chat = "ANSWER_CHAT", forum = "ANSWER_FORUM", dm = "ANSW
 local gate
 local seen_channel
 
-local function hoisted_roles()
+local fn hoisted_roles()
 	local guild = astral.discord.guild(GUILD_ID)
 	local hoisted = {}
 	for id, role in guild and guild.roles or {} do
@@ -34,7 +34,7 @@ local function hoisted_roles()
 	return next(hoisted) and hoisted or nil
 end
 
-local function is_gated()
+local fn is_gated()
 	local me = astral.discord.me()
 	local member = me and astral.discord.member(GUILD_ID, me)
 	if not member then
@@ -52,16 +52,16 @@ local function is_gated()
 	return true
 end
 
-local function accepted()
+local fn accepted()
 	local me = astral.discord.me()
 	return me != nil and astral.storage.get("accepted") == me
 end
 
-local function blocks(channel_id)
+local fn blocks(channel_id)
 	return channel_id == CHAT_CHANNEL_ID and is_gated() and not accepted()
 end
 
-local function shuffled_answers()
+local fn shuffled_answers()
 	local answers = { table.unpack(ANSWERS) }
 	for index = #answers, 2, -1 do
 		local swap = math.random(index)
@@ -70,18 +70,18 @@ local function shuffled_answers()
 	return answers
 end
 
-local function open_forum()
+local fn open_forum()
 	astral.ui.open_channel(SUPPORT_FORUM_ID)
 end
 
-local function accept_label(state)
+local fn accept_label(state)
 	if state.left > 0 then
 		return t("WAIT", { seconds = tostring(state.left) })
 	end
 	return state.picked == "forum" and t("ACCEPT") or t("ANSWER_FIRST")
 end
 
-local function notice()
+local fn notice()
 	return {
 		type = astral.SheetItemType.Column,
 		background = CRITICAL_FILL,
@@ -108,7 +108,7 @@ local function notice()
 	}
 end
 
-local function answer_row(state, answer)
+local fn answer_row(state, answer)
 	local chosen = state.picked == answer
 	local wrong = chosen and answer != "forum"
 	return {
@@ -124,7 +124,7 @@ local function answer_row(state, answer)
 	}
 end
 
-local function render(state)
+local fn render(state)
 	local items = { notice(), { type = astral.SheetItemType.Text, text = t("QUESTION"), bold = true } }
 	for _, answer in ipairs(state.answers) do
 		items[#items + 1] = answer_row(state, answer)
@@ -155,35 +155,35 @@ local function render(state)
 	}
 end
 
-local function refresh_gate()
+local fn refresh_gate()
 	if gate then
 		gate.sheet:update(render(gate))
 	end
 end
 
-local function tick(state)
+local fn tick(state)
 	if gate != state or state.left == 0 then
 		return
 	end
 	state.left -= 1
 	refresh_gate()
-	astral.time.after(TICK_MS, function()
+	astral.time.after(TICK_MS, fn()
 		tick(state)
 	end)
 end
 
-local function restart_countdown(state)
+local fn restart_countdown(state)
 	state.left = READING_SECONDS
 	state.round += 1
 	local round = state.round
-	astral.time.after(TICK_MS, function()
+	astral.time.after(TICK_MS, fn()
 		if state.round == round then
 			tick(state)
 		end
 	end)
 end
 
-local function handle(state, action)
+local fn handle(state, action)
 	if action == "closed" then
 		gate = nil
 		return
@@ -206,24 +206,24 @@ local function handle(state, action)
 	end
 end
 
-local function open_gate()
+local fn open_gate()
 	if gate then
 		return
 	end
 	local state = { answers = shuffled_answers(), left = READING_SECONDS, round = 0 }
 	gate = state
-	state.sheet = astral.ui.sheet(render(state), function(action)
+	state.sheet = astral.ui.sheet(render(state), fn(action)
 		handle(state, action)
 	end)
 	restart_countdown(state)
 end
 
-local function refuse()
+local fn refuse()
 	astral.ui.toast(t("BLOCKED"))
 	open_gate()
 end
 
-local function utc_timestamp(ms)
+local fn utc_timestamp(ms)
 	local seconds = ms // 1000
 	local days, clock = seconds // 86400, seconds % 86400
 	local shifted = days + 719468
@@ -247,7 +247,7 @@ local function utc_timestamp(ms)
 	)
 end
 
-local function settled_message(message, channel_id)
+local fn settled_message(message, channel_id)
 	local me = astral.discord.me() or ""
 	local user = astral.discord.user(me) or {}
 	return {
@@ -275,9 +275,9 @@ local function settled_message(message, channel_id)
 	}
 end
 
-local function remove_locally(id, channel_id)
+local fn remove_locally(id, channel_id)
 	for _, delay in ipairs(CLEANUP_DELAYS_MS) do
-		astral.time.after(delay, function()
+		astral.time.after(delay, fn()
 			astral.gateway.dispatch("MESSAGE_DELETE", { id = id, channel_id = channel_id })
 		end)
 	end
@@ -286,7 +286,7 @@ end
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	request = function(request)
+	request = fn(request)
 		local channel_id = request.path:match("/channels/(%d+)/messages")
 		if not blocks(channel_id) then
 			return nil
@@ -304,7 +304,7 @@ astral.net.intercept({
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/attachments$",
-	request = function(request)
+	request = fn(request)
 		if not blocks(request.path:match("/channels/(%d+)/attachments")) then
 			return nil
 		end
@@ -313,7 +313,7 @@ astral.net.intercept({
 	end,
 })
 
-local function note_channel(channel_id)
+local fn note_channel(channel_id)
 	if channel_id == seen_channel then
 		return
 	end
@@ -323,11 +323,11 @@ local function note_channel(channel_id)
 	end
 end
 
-local function shows_banner(channel_id)
+local fn shows_banner(channel_id)
 	return channel_id == CHAT_CHANNEL_ID and not astral.storage.get("bannerDismissed") and is_gated()
 end
 
-local function banner()
+local fn banner()
 	return {
 		type = astral.InsertNodeType.View,
 		background = BORDER_STRONG,
@@ -411,13 +411,13 @@ local function banner()
 	}
 end
 
-astral.ui.insert({ id = "composer-floating" }, function(node)
+astral.ui.insert({ id = "composer-floating" }, fn(node)
 	note_channel(node.channel_id)
 	if not shows_banner(node.channel_id) then
 		return nil
 	end
 	return banner()
-end, function(_, action)
+end, fn(_, action)
 	if action == "forum" then
 		open_forum()
 	elseif action == "dismiss" then
@@ -426,7 +426,7 @@ end, function(_, action)
 	end
 end)
 
-astral.events.on(astral.Event.Gateway, function()
+astral.events.on(astral.Event.Gateway, fn()
 	astral.ui.refresh()
 	return nil
 end, { "READY", "GUILD_MEMBER_UPDATE" })

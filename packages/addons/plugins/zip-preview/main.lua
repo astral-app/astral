@@ -22,11 +22,11 @@ local TAIL_BYTES = END_RECORD_SIZE + 0xFFFF + 1
 local MAX_DIRECTORY_BYTES = 700 * 1024
 local REQUEST_TIMEOUT_MS = 30000
 
-local function extension_of(filename)
+local fn extension_of(filename)
 	return (filename:match("%.([^.]+)$") or ""):lower()
 end
 
-local function listable(attachment)
+local fn listable(attachment)
 	if type(attachment) != "table" or type(attachment.url) != "string" or type(attachment.filename) != "string" then
 		return false
 	end
@@ -35,14 +35,14 @@ end
 
 local fetched, fetching = {}, {}
 
-local function fetch_message(channel_id, message_id)
+local fn fetch_message(channel_id, message_id)
 	local key = $"{channel_id}:{message_id}"
 	if fetching[key] then
 		return
 	end
 	fetching[key] = true
 	local path = string.format("/channels/%s/messages?around=%s&limit=1", channel_id, message_id)
-	astral.discord.request({ method = "GET", path = path }, function(response)
+	astral.discord.request({ method = "GET", path = path }, fn(response)
 		local ok, list = pcall(astral.json.decode, response.body or "")
 		local found = response.ok and ok and type(list) == "table" and list[1] or nil
 		if type(found) == "table" and found.id == message_id then
@@ -52,7 +52,7 @@ local function fetch_message(channel_id, message_id)
 	end)
 end
 
-local function message_of(node)
+local fn message_of(node)
 	if not node.message_id or not node.channel_id then
 		return nil
 	end
@@ -64,7 +64,7 @@ local function message_of(node)
 	return cached
 end
 
-local function listable_attachments(node)
+local fn listable_attachments(node)
 	local message = message_of(node)
 	local found = {}
 	for _, attachment in ipairs(message and message.attachments or {}) do
@@ -75,7 +75,7 @@ local function listable_attachments(node)
 	return found
 end
 
-local function shortened(text, limit)
+local fn shortened(text, limit)
 	if #text <= limit then
 		return text
 	end
@@ -89,7 +89,7 @@ local function shortened(text, limit)
 	return $"{cut}…"
 end
 
-local function format_size(bytes)
+local fn format_size(bytes)
 	if bytes < 1024 then
 		return string.format("%d B", bytes)
 	elseif bytes < 1024 * 1024 then
@@ -98,7 +98,7 @@ local function format_size(bytes)
 	return string.format("%.1f MB", bytes / (1024 * 1024))
 end
 
-local function end_record(tail)
+local fn end_record(tail)
 	local position = nil
 	local search = #tail - END_RECORD_SIZE + 1
 	while search >= 1 do
@@ -117,7 +117,7 @@ local function end_record(tail)
 	return { count = count, size = size, offset = offset }
 end
 
-local function list_entries(directory, count)
+local fn list_entries(directory, count)
 	local entries, position = {}, 1
 	for _ = 1, count do
 		if position + ENTRY_HEADER_SIZE - 1 > #directory then
@@ -139,27 +139,27 @@ local function list_entries(directory, count)
 	return entries
 end
 
-local function body_bytes(response)
+local fn body_bytes(response)
 	if type(response.body_base64) == "string" then
 		return astral.base64.decode(response.body_base64)
 	end
 	return response.body
 end
 
-local function range_start(response)
+local fn range_start(response)
 	local headers = type(response.headers) == "table" and response.headers or {}
 	local range = headers["content-range"] or headers["Content-Range"]
 	return tonumber(type(range) == "string" and range:match("bytes (%d+)%-") or nil)
 end
 
-local function fetch(url, range, done)
-	astral.net.request({ url = url, headers = { Range = range }, timeout_ms = REQUEST_TIMEOUT_MS }, function(response)
+local fn fetch(url, range, done)
+	astral.net.request({ url = url, headers = { Range = range }, timeout_ms = REQUEST_TIMEOUT_MS }, fn(response)
 		local bytes = (response.status == 200 or response.status == 206) and body_bytes(response) or nil
 		done(bytes, response.status == 206 and range_start(response) or 0)
 	end)
 end
 
-local function finish(done, entries)
+local fn finish(done, entries)
 	if entries then
 		done(entries, nil)
 	else
@@ -167,8 +167,8 @@ local function finish(done, entries)
 	end
 end
 
-local function list_zip(url, done)
-	fetch(url, $"bytes=-{TAIL_BYTES}", function(tail, tail_start)
+local fn list_zip(url, done)
+	fetch(url, $"bytes=-{TAIL_BYTES}", fn(tail, tail_start)
 		if not tail then
 			return done(nil, "LOAD_FAILED")
 		end
@@ -184,13 +184,13 @@ local function list_zip(url, done)
 			return done(nil, "LOAD_FAILED")
 		end
 		local range = string.format("bytes=%d-%d", record.offset, record.offset + record.size - 1)
-		fetch(url, range, function(directory)
+		fetch(url, range, fn(directory)
 			finish(done, directory and list_entries(directory, record.count))
 		end)
 	end)
 end
 
-local function sheet_items(entries, failure)
+local fn sheet_items(entries, failure)
 	if failure then
 		return { { type = SheetItemType.Text, text = t(failure), color = SheetColor.Muted } }
 	end
@@ -214,25 +214,25 @@ local function sheet_items(entries, failure)
 	return items
 end
 
-local function open_preview(attachment)
+local fn open_preview(attachment)
 	local sheet = astral.ui.sheet(
 		{ title = attachment.filename, items = sheet_items(nil, nil), expanded = true },
-		function() end
+		fn() end
 	)
-	list_zip(attachment.url, function(entries, failure)
+	list_zip(attachment.url, fn(entries, failure)
 		sheet:update({ title = attachment.filename, items = sheet_items(entries, failure), expanded = true })
 	end)
 end
 
 for index = 1, MAX_ROWS do
-	astral.ui.message_action(t("PREVIEW_FILE", { name = "" }), function(node)
+	astral.ui.message_action(t("PREVIEW_FILE", { name = "" }), fn(node)
 		local attachment = listable_attachments(node)[index]
 		if attachment then
 			open_preview(attachment)
 		end
 	end, {
 		icon = "res://ic_mana_folder",
-		when = function(node)
+		when = fn(node)
 			local attachment = listable_attachments(node)[index]
 			return attachment and shortened(t("PREVIEW_FILE", { name = attachment.filename }), LABEL_LIMIT) or false
 		end,

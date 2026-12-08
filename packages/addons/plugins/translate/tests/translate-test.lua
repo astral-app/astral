@@ -25,15 +25,15 @@ astral = {
 		t = |key| -> strings[key] or key,
 	},
 	settings = {
-		choice = function(key, _title, _choices, default)
+		choice = fn(key, _title, _choices, default)
 			values[key] = values[key] or default
 			return values[key]
 		end,
-		switch = function(key, _title, default)
+		switch = fn(key, _title, default)
 			values[key] ??= default
 			return values[key]
 		end,
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -45,23 +45,23 @@ astral = {
 	},
 	secrets = {
 		get = |key| -> storage[key] != "" and storage[key] or nil,
-		set = function(key, value)
+		set = fn(key, value)
 			storage[key] = value
 			return true
 		end,
-		delete = function(key)
+		delete = fn(key)
 			storage[key] = ""
 			return true
 		end,
 	},
 	storage = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if storage[key] == nil then
 				return fallback
 			end
 			return storage[key]
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			storage[key] = value
 		end,
 	},
@@ -70,34 +70,34 @@ astral = {
 		message = || -> { content = message_content },
 	},
 	ui = {
-		message_action = function(label, callback, options)
+		message_action = fn(label, callback, options)
 			actions[label] = { callback = callback, when = options and options.when }
 			if label == "Translate" then
 				action = callback
 			end
 		end,
-		copy = function(text)
+		copy = fn(text)
 			copied = text
 		end,
-		toast = function(title, message)
+		toast = fn(title, message)
 			toast = { title = title, message = message }
 		end,
-		web_auth = function(url, callback_url, callback)
+		web_auth = fn(url, callback_url, callback)
 			web_auth = { url = url, callbackURL = callback_url, callback = callback }
 			return 77
 		end,
-		cancel_web_auth = function(request)
+		cancel_web_auth = fn(request)
 			assert(request == 77)
 		end,
 	},
 	messages = {
-		set_text = function(_channel, message, text, options)
+		set_text = fn(_channel, message, text, options)
 			displayed[message] = text and { text = text, note = options and options.note } or nil
 		end,
 		get_text = |message| -> displayed[message] and displayed[message].text,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 			return #requests
 		end,

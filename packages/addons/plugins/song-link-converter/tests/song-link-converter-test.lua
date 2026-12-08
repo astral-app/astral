@@ -1,30 +1,30 @@
 local handler, opened, requests = nil, {}, {}
 local values = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
 	settings = {
 		values = values,
 		option = |value, title| -> { value = value, title = title },
-		choice = function(key, _, _, default)
+		choice = fn(key, _, _, default)
 			values[key] = default
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { url = options.url, callback = callback }
 		end,
 	},
 	ui = {
-		open = function(url)
+		open = fn(url)
 			opened[#opened + 1] = url
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			handler = fn
+		on = fn(_, func)
+			handler = func
 		end,
 	},
 	Event = { LinkOpen = "link.open" },

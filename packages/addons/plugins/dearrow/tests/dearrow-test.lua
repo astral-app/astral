@@ -5,13 +5,13 @@ local dispatched = {}
 local requests = {}
 local values = {}
 local section = {}
-section.choice = function() end
-section.switch = function() end
+section.choice = fn() end
+section.switch = fn() end
 astral = {
-	log = function() end,
+	log = fn() end,
 	Event = { Gateway = "gateway" },
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -21,26 +21,26 @@ astral = {
 		option = |value| -> value,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
 		end,
-		request = function(options, done)
+		request = fn(options, done)
 			requests[#requests + 1] = { options = options, done = done }
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched[#dispatched + 1] = { kind = kind, data = data }
 		end,
 	},
 	ui = {
-		message_action = function(label, fn, options)
-			actions[label] = { fn = fn, when = options.when }
+		message_action = fn(label, func, options)
+			actions[label] = { fn = func, when = options.when }
 		end,
 	},
 	json = {
@@ -52,7 +52,7 @@ astral = {
 	},
 }
 dofile(arg[1])
-local function message()
+local fn message()
 	return {
 		id = "9",
 		channel_id = "1",

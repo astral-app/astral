@@ -22,7 +22,7 @@ local MESSAGES = {
 	ownColor = "",
 }
 
-local function with_grouping(grouping)
+local fn with_grouping(grouping)
 	local look = {}
 	for key, value in MESSAGES do
 		look[key] = value
@@ -111,14 +111,14 @@ layout:choice("reply", t("REPLY"), {
 	astral.settings.option(astral.ReplyPlacement.Bubble, t("REPLY_BUBBLE")),
 }, astral.ReplyPlacement.Inside, t("REPLY_SUBTITLE"))
 
-local function same(value, expected)
+local fn same(value, expected)
 	if type(expected) == "string" then
 		return string.lower(tostring(value or "")) == string.lower(expected)
 	end
 	return value == expected
 end
 
-local function matching_preset()
+local fn matching_preset()
 	for _, name in ipairs({ "messages", "rounded", "joined" }) do
 		local matches = true
 		for key, expected in PRESETS[name] do
@@ -136,13 +136,13 @@ end
 
 local applying = false
 
-local function show_matching_preset()
+local fn show_matching_preset()
 	applying = true
 	astral.settings.set("preset", matching_preset() or "")
 	applying = false
 end
 
-local function apply_preset(name)
+local fn apply_preset(name)
 	applying = true
 	for key, value in PRESETS[name] do
 		astral.settings.set(key, value)
@@ -151,7 +151,7 @@ local function apply_preset(name)
 	applying = false
 end
 
-astral.settings.on_change("preset", function(name)
+astral.settings.on_change("preset", fn(name)
 	if applying or not PRESETS[name] then
 		return
 	end
@@ -163,7 +163,7 @@ astral.settings.on_change("preset", function(name)
 		title = t("PRESET_REPLACE"),
 		message = t("PRESET_REPLACE_BODY"),
 		confirm = t("PRESET_REPLACE_CONFIRM"),
-	}, function(accepted)
+	}, fn(accepted)
 		if accepted then
 			apply_preset(name)
 		else
@@ -173,23 +173,23 @@ astral.settings.on_change("preset", function(name)
 end)
 
 for key in pairs(MESSAGES) do
-	astral.settings.on_change(key, function()
+	astral.settings.on_change(key, fn()
 		if not applying then
 			show_matching_preset()
 		end
 	end)
 end
 
-local function picked(value)
+local fn picked(value)
 	return value != nil and value != ""
 end
 
-local function with_opacity(color, values)
+local fn with_opacity(color, values)
 	local alpha = math.floor((values.opacity or 100) * 255 / 100 + 0.5)
 	return astral.Color.from(color):with_alpha(alpha)
 end
 
-local function mentions_me(message)
+local fn mentions_me(message)
 	if type(message) != "table" then
 		return false
 	end
@@ -205,22 +205,22 @@ local function mentions_me(message)
 	return false
 end
 
-local function tinted(base, values)
+local fn tinted(base, values)
 	local tint = (values.mentionTint or 12) / 100
 	local mr, mg, mb = astral.Color.from(values.mentionColor or MENTION):channels()
 	local br, bg, bb, ba = astral.Color.from(base):channels()
-	local function mix(from, to)
+	local fn mix(from, to)
 		return math.floor(from + (to - from) * tint + 0.5)
 	end
 	return astral.Color.rgb(mix(br, mr), mix(bg, mg), mix(bb, mb), math.max(ba, math.floor(255 * tint + 0.5)))
 end
 
-local function mentioned(node, own)
+local fn mentioned(node, own)
 	local message = not own and node.message_id and node.channel_id and astral.discord.message(node.channel_id, node.message_id)
 	return message and mentions_me(message)
 end
 
-local function bubble_color(node, values)
+local fn bubble_color(node, values)
 	local own = picked(values.ownColor) and node.author_id != nil and node.author_id == astral.discord.me()
 	local base = own and with_opacity(values.ownColor, values)
 		or (picked(values.color) and with_opacity(values.color, values) or with_opacity(AUTOMATIC, values))
@@ -230,12 +230,12 @@ local function bubble_color(node, values)
 	return base, false
 end
 
-local function mention_outline(values)
+local fn mention_outline(values)
 	local alpha = math.floor((values.mentionOpacity or 40) * 255 / 100 + 0.5)
 	return astral.Color.from(values.mentionColor or MENTION):with_alpha(alpha)
 end
 
-astral.ui.message_background(function(node)
+astral.ui.message_background(fn(node)
 	local values = astral.settings.values
 	local color, is_mention = bubble_color(node, values)
 	local width = values.mentionWidth or 0.5

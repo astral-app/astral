@@ -4,13 +4,13 @@ local values, change_handlers = {}, {}
 local cached_messages = {}
 local cache_lookups = {}
 
-local function translate(key, replacements)
+local fn translate(key, replacements)
 	local messages = {
-		DURATION_SECONDS = function(arguments)
+		DURATION_SECONDS = fn(arguments)
 			local count = arguments.count
 			return count .. (count == 1 and " second" or " seconds")
 		end,
-		DURATION_MILLISECONDS = function(arguments)
+		DURATION_MILLISECONDS = fn(arguments)
 			local count = arguments.count
 			return count .. (count == 1 and " millisecond" or " milliseconds")
 		end,
@@ -27,17 +27,17 @@ local function translate(key, replacements)
 	return key
 end
 
-local function pill(text, options)
+local fn pill(text, options)
 	local result = { text = text, colors = options and options.colors }
-	function result:shaped(shape)
+	fn result:shaped(shape)
 		self.shape = shape
 		return self
 	end
-	function result:text_colored(color)
+	fn result:text_colored(color)
 		self.text_color = color
 		return self
 	end
-	function result:on_press(action)
+	fn result:on_press(action)
 		self.action = action
 		return self
 	end
@@ -51,37 +51,37 @@ astral = {
 	Event = { Gateway = "gateway" },
 	i18n = { t = translate },
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		section = function()
-			return { number = function() end, switch = function() end }
+		section = fn()
+			return { number = fn() end, switch = fn() end }
 		end,
-		on_change = function(key, fn)
-			change_handlers[key] = fn
+		on_change = fn(key, func)
+			change_handlers[key] = func
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
-		message = function(channel_id, message_id)
+		message = fn(channel_id, message_id)
 			cache_lookups[#cache_lookups + 1] = $"{channel_id}:{message_id}"
 			return cached_messages[message_id]
 		end,
 	},
 	ui = {
-		decorate = function(_, fn, pressed)
-			decorate = fn
+		decorate = fn(_, func, pressed)
+			decorate = func
 			on_press = pressed
 		end,
-		refresh = function() end,
-		tooltip = function(text)
+		refresh = fn() end,
+		tooltip = fn(text)
 			tooltip_text = text
 		end,
 	},

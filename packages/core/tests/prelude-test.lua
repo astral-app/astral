@@ -3,18 +3,18 @@ astral = {
 	settings = {
 		switch = |_, _, default| -> default,
 		choice = |_, _, _, default| -> default,
-		set = function(key, value)
+		set = fn(key, value)
 			registered.stored = { key, value }
 		end,
 	},
 	ui = {
-		message_background = function(decorator)
+		message_background = fn(decorator)
 			registered.message_background = decorator
 		end,
-		decorate = function(target, decorator)
+		decorate = fn(target, decorator)
 			registered[target] = decorator
 		end,
-		relabel = function(target, relabeler)
+		relabel = fn(target, relabeler)
 			registered[target] = relabeler
 		end,
 	},
@@ -30,7 +30,7 @@ local Color, Pill, Permission = astral.Color, astral.Pill, astral.Permission
 assert(Permission.ADMINISTRATOR == 8)
 assert(astral.discord.permission == nil)
 assert(not pcall(|| -> Permission.MISSING))
-assert(not pcall(function()
+assert(not pcall(fn()
 	Permission.ADMINISTRATOR = 1
 end))
 assert(astral.permissions.any(4, Permission.KICK_MEMBERS, Permission.BAN_MEMBERS))
@@ -56,7 +56,7 @@ assert(gradient.shape == "op" and #gradient.colors == 2)
 assert(Pill("Plain"):build().color == Color.Blurple.value)
 
 local changed
-astral.settings.on_change("enabled", function(value)
+astral.settings.on_change("enabled", fn(value)
 	changed = value
 end)
 local section = astral.settings.section("General")
@@ -72,7 +72,7 @@ astral.ui.decorate(astral.Target.MessageAuthor, |node| -> { Pill(node:is_bot() a
 local pills = registered["message.author"]({ channel_id = "c", message_id = "m", user_id = "u" })
 assert(#pills == 2 and pills[1].text == "Bot" and pills[2].text_color == 0xFFFFFFFF)
 
-astral.ui.message_background(function(node)
+astral.ui.message_background(fn(node)
 	assert(node.message_id == "m" and node.author_id == "u" and node.channel_id == "c")
 	return { color = "#805865F2", radius = 12 }
 end)
@@ -80,10 +80,10 @@ local background = registered.message_background({ message_id = "m", author_id =
 assert(background.color == 0x805865F2 and background.radius == 12)
 
 local Animal = astral.class("Animal")
-function Animal:init(name)
+fn Animal:init(name)
 	self.name = name
 end
-function Animal:describe()
+fn Animal:describe()
 	return self.name
 end
 local Dog = astral.class("Dog", Animal)
@@ -107,20 +107,20 @@ assert(astral.base64.decode("**") == nil)
 
 local pending = {}
 astral.time = astral.time or {}
-astral.time.after = function(_, callback)
+astral.time.after = fn(_, callback)
 	pending[#pending + 1] = callback
 end
 local order = {}
-local task = astral.async(function(label)
+local task = astral.async(fn(label)
 	order[#order + 1] = label
-	local immediate = astral.await(function(value, done)
+	local immediate = astral.await(fn(value, done)
 		done(value * 2)
 	end, 21)
 	order[#order + 1] = immediate
 	astral.sleep(10)
 	order[#order + 1] = "slept"
-	local first, second = astral.await(function(done)
-		pending[#pending + 1] = function()
+	local first, second = astral.await(fn(done)
+		pending[#pending + 1] = fn()
 			done("a", "b")
 		end
 	end)
@@ -131,23 +131,23 @@ pending[1]()
 assert(order[3] == "slept")
 pending[2]()
 assert(order[4] == "ab" and coroutine.status(task) == "dead")
-assert(not pcall(astral.await, function() end))
+assert(not pcall(astral.await, fn() end))
 
 native = native or {}
 local opened
-astral.ui.sheet = function(spec, handler)
+astral.ui.sheet = fn(spec, handler)
 	opened = { spec = spec, handler = handler, updates = {} }
 	return {
-		update = function(_, next_spec)
+		update = fn(_, next_spec)
 			opened.updates[#opened.updates + 1] = next_spec
 		end,
-		close = function()
+		close = fn()
 			opened.closed = true
 		end,
 	}
 end
 local b = astral.ui.build
-local counter = astral.ui.mount(function(state)
+local counter = astral.ui.mount(fn(state)
 	local rows = {}
 	for index = 1, state.count do
 		rows[#rows + 1] = b.text($"item {index}")
@@ -159,7 +159,7 @@ local counter = astral.ui.mount(function(state)
 	}
 end, { count = 1 }, {
 	add = |state| -> { count = state.count + 1 },
-	pick = function(_, _, argument, view)
+	pick = fn(_, _, argument, view)
 		view.picked = argument
 	end,
 	rename = |_, value| -> { name = value },
@@ -193,10 +193,10 @@ unread:set(7)
 assert(#opened.updates == 2 and #heard == 2)
 
 local felt, timers = {}, {}
-astral.ui.haptic = function(strength)
+astral.ui.haptic = fn(strength)
 	felt[#felt + 1] = strength
 end
-astral.time.after = function(delay, callback)
+astral.time.after = fn(delay, callback)
 	timers[#timers + 1] = { delay = delay, run = callback }
 end
 astral.ui.haptic_pattern({ "light", 80, "medium", 40, "heavy" })

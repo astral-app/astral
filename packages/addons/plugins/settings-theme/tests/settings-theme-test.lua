@@ -3,29 +3,29 @@ local refreshes = 0
 local background = { angle = 90, colors = { 0xFF204060, 0xFF000000 } }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
 	settings = {
-		number = function(key, title, options)
+		number = fn(key, title, options)
 			declared = { key = key, title = title, options = options }
 			return options.default
 		end,
-		switch = function() end,
-		choice = function() end,
+		switch = fn() end,
+		choice = fn() end,
 	},
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		patch = function(id, _, fn)
-			selector, patcher = id, fn
+		decorate = fn() end,
+		relabel = fn() end,
+		patch = fn(id, _, func)
+			selector, patcher = id, func
 		end,
 		app_background = || -> background,
-		style_sheets = function(fn)
-			sheet_styler = fn
+		style_sheets = fn(func)
+			sheet_styler = func
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},

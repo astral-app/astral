@@ -5,6 +5,27 @@ use crate::lint;
 use crate::repo::{self, strings};
 use crate::signing;
 
+const PLUTO_OVERRIDES: [(&str, &str); 2] = [
+    ("llex", "fn-keyword-lexer.cpp"),
+    ("lparser", "fn-keyword-parser.cpp"),
+];
+
+fn pluto_override(stem: &str) -> Option<std::path::PathBuf> {
+    PLUTO_OVERRIDES
+        .iter()
+        .find(|(replaced, _)| *replaced == stem)
+        .map(|(_, file)| repo::path(&["packages", "core", "lua", "pluto", file]))
+}
+
+fn pluto_overrides_digest() -> Result<u64, String> {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for (_, file) in PLUTO_OVERRIDES {
+        repo::read(&repo::path(&["packages", "core", "lua", "pluto", file]))?.hash(&mut hasher);
+    }
+    Ok(hasher.finish())
+}
+
 fn pluto_runner_sources() -> Result<Vec<std::path::PathBuf>, String> {
     let mut sources = Vec::new();
     for directory in [
@@ -16,9 +37,14 @@ fn pluto_runner_sources() -> Result<Vec<std::path::PathBuf>, String> {
         for entry in entries.flatten() {
             let path = entry.path();
             let compiled = path.extension().is_some_and(|extension| extension == "cpp");
-            if compiled && path.file_stem().is_some_and(|stem| stem != "luac") {
-                sources.push(path);
+            let stem = path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if !compiled || stem == "luac" {
+                continue;
             }
+            sources.push(pluto_override(&stem).unwrap_or(path));
         }
     }
     sources.sort();
@@ -53,7 +79,11 @@ pub fn build_pluto(optimization: &str) -> Result<String, String> {
     )?;
     let directory = repo::path(&["target", "pluto-runner"]);
     let level = optimization.trim_start_matches('-');
-    let binary = directory.join(format!("pluto-{}-{level}", revision.trim()));
+    let binary = directory.join(format!(
+        "pluto-{}-{:016x}-{level}",
+        revision.trim(),
+        pluto_overrides_digest()?
+    ));
     if binary.exists() {
         return Ok(repo::text(&binary));
     }

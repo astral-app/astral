@@ -13,28 +13,28 @@ astral = {
 	i18n = { t = |key| -> key },
 	settings = {
 		values = values,
-		switch = function() end,
-		on_change = function(key, fn)
-			listeners[key] = fn
+		switch = fn() end,
+		on_change = fn(key, func)
+			listeners[key] = func
 		end,
 	},
 	discord = { stored_scan = |table_name| -> stored[table_name] },
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	ui = {
-		patch = function(_, fn)
-			patcher = fn
+		patch = fn(_, func)
+			patcher = func
 		end,
 		node = |id| -> labels[id] and { label = labels[id], children = {} },
-		refresh = function() end,
+		refresh = fn() end,
 	},
 }
 dofile(arg[1])
 
-local function badge()
+local fn badge()
 	return patcher({ node = 10 })
 end
 

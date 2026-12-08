@@ -2,15 +2,15 @@ local TIMEOUT_MS = 15000
 local ARTWORK_SIZE = "300x300"
 local MP3_HOSTS = { "https://p.scdn.co/", "https://cdnt-preview.dzcdn.net/", "https://cdns-preview-" }
 
-local function text(value)
+local fn text(value)
 	return type(value) == "string" and value or ""
 end
 
-local function secure(value)
+local fn secure(value)
 	return text(value):sub(1, 8) == "https://" and value or nil
 end
 
-local function child(value, ...)
+local fn child(value, ...)
 	local current = value
 	for _, key in ipairs({ ... }) do
 		if type(current) != "table" then
@@ -21,12 +21,12 @@ local function child(value, ...)
 	return current
 end
 
-local function encode(value)
+local fn encode(value)
 	return (tostring(value):gsub("[^%w%-%._~]", |character| -> string.format("%%%02X", character:byte())))
 end
 
-local function get(url, callback)
-	astral.net.request({ url = url, timeout_ms = TIMEOUT_MS }, function(response)
+local fn get(url, callback)
+	astral.net.request({ url = url, timeout_ms = TIMEOUT_MS }, fn(response)
 		if not response or response.status != 200 or type(response.body) != "string" then
 			callback(nil)
 			return
@@ -35,14 +35,14 @@ local function get(url, callback)
 	end)
 end
 
-local function get_json(url, callback)
-	get(url, function(body)
+local fn get_json(url, callback)
+	get(url, fn(body)
 		local ok, decoded = pcall(astral.json.decode, body or "")
 		callback(ok and decoded or nil)
 	end)
 end
 
-local function with_searches(tracks)
+local fn with_searches(tracks)
 	for _, track in ipairs(tracks) do
 		if not track.preview then
 			track.search = (track.title .. " " .. track.subtitle):match("^%s*(.-)%s*$")
@@ -51,7 +51,7 @@ local function with_searches(tracks)
 	return tracks
 end
 
-local function clip_type(url)
+local fn clip_type(url)
 	for _, host in ipairs(MP3_HOSTS) do
 		if url:sub(1, #host) == host then
 			return "audio/mpeg"
@@ -60,7 +60,7 @@ local function clip_type(url)
 	return "audio/mp4"
 end
 
-local function itunes_items(body)
+local fn itunes_items(body)
 	local items = {}
 	for _, value in ipairs(type(body) == "table" and type(body.results) == "table" and body.results or {}) do
 		if type(value) == "table" then
@@ -77,7 +77,7 @@ local function itunes_items(body)
 	return items
 end
 
-local function itunes_collection(items)
+local fn itunes_collection(items)
 	local songs, album = {}, nil
 	for _, item in ipairs(items) do
 		if item.wrapper == "track" and item.track != "" then
@@ -93,7 +93,7 @@ local function itunes_collection(items)
 	return { title = album and album.collection or songs[1].title, subtitle = first.artist, cover = first.artwork and first.artwork:gsub("100x100", ARTWORK_SIZE), tracks = songs }
 end
 
-local function score(item, words)
+local fn score(item, words)
 	local title, artist = item.track:lower(), item.artist:lower()
 	local total = item.preview and 10 or 0
 	for _, word in ipairs(words) do
@@ -102,7 +102,7 @@ local function score(item, words)
 	return total
 end
 
-local function best_preview(items, query)
+local fn best_preview(items, query)
 	local words = {}
 	for word in query:lower():gmatch("%S+") do
 		words[#words + 1] = word
@@ -119,20 +119,20 @@ local function best_preview(items, query)
 	return best
 end
 
-local function search_preview(query, callback)
-	get_json($"https://itunes.apple.com/search?term={encode(query)}&media=music&entity=song&limit=10", function(body)
+local fn search_preview(query, callback)
+	get_json($"https://itunes.apple.com/search?term={encode(query)}&media=music&entity=song&limit=10", fn(body)
 		callback(best_preview(itunes_items(body), query))
 	end)
 end
 
-local function spotify_entity(html)
+local fn spotify_entity(html)
 	local data = type(html) == "string" and html:match('<script id="__NEXT_DATA__" type="application/json">(.-)</script>')
 	local ok, parsed = pcall(astral.json.decode, data or "")
 	local entity = ok and child(parsed, "props", "pageProps", "state", "data", "entity")
 	return type(entity) == "table" and entity or nil
 end
 
-local function spotify_artists(entity)
+local fn spotify_artists(entity)
 	if type(entity.artists) != "table" then
 		return text(entity.subtitle)
 	end
@@ -146,7 +146,7 @@ local function spotify_artists(entity)
 	return table.concat(names, ", ")
 end
 
-local function spotify_collection(html)
+local fn spotify_collection(html)
 	local entity = spotify_entity(html)
 	if not entity then
 		return nil
@@ -166,7 +166,7 @@ local function spotify_collection(html)
 	return { title = title, subtitle = spotify_artists(entity), tracks = with_searches(tracks) }
 end
 
-local function deezer_collection(body)
+local fn deezer_collection(body)
 	if type(body) != "table" or body.error or text(body.title) == "" then
 		return nil
 	end
@@ -180,11 +180,11 @@ local function deezer_collection(body)
 	return { title = body.title, subtitle = text(child(body, "artist", "name")) != "" and body.artist.name or text(child(body, "creator", "name")), tracks = with_searches(tracks) }
 end
 
-local function html_entities(value)
+local fn html_entities(value)
 	return (value:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
 end
 
-local function tidal_collection(html)
+local fn tidal_collection(html)
 	local heading = type(html) == "string" and html:match('<meta property="og:title" content="([^"]*)"')
 	if not heading then
 		return nil
@@ -198,29 +198,29 @@ local function tidal_collection(html)
 end
 
 local LOADERS = {
-	apple = function(link, callback)
-		get_json($"https://itunes.apple.com/lookup?id={link.id}&entity=song&country={link.country}", function(body)
+	apple = fn(link, callback)
+		get_json($"https://itunes.apple.com/lookup?id={link.id}&entity=song&country={link.country}", fn(body)
 			callback(itunes_collection(itunes_items(body)))
 		end)
 	end,
-	deezer = function(link, callback)
-		get_json($"https://api.deezer.com/{link.kind}/{link.id}", function(body)
+	deezer = fn(link, callback)
+		get_json($"https://api.deezer.com/{link.kind}/{link.id}", fn(body)
 			callback(deezer_collection(body))
 		end)
 	end,
-	tidal = function(link, callback)
-		get($"https://tidal.com/browse/track/{link.id}", function(html)
+	tidal = fn(link, callback)
+		get($"https://tidal.com/browse/track/{link.id}", fn(html)
 			callback(tidal_collection(html))
 		end)
 	end,
-	spotify = function(link, callback)
-		get($"https://open.spotify.com/embed/{link.kind}/{link.id}", function(html)
+	spotify = fn(link, callback)
+		get($"https://open.spotify.com/embed/{link.kind}/{link.id}", fn(html)
 			callback(spotify_collection(html))
 		end)
 	end,
 }
 
-local function pick_clip(collection, callback)
+local fn pick_clip(collection, callback)
 	for _, track in ipairs(collection.tracks) do
 		if track.preview then
 			callback({ url = track.preview, title = track.title, content_type = clip_type(track.preview) })
@@ -229,7 +229,7 @@ local function pick_clip(collection, callback)
 	end
 	for _, track in ipairs(collection.tracks) do
 		if track.search then
-			search_preview(track.search, function(url)
+			search_preview(track.search, fn(url)
 				callback(url and { url = url, title = track.title, content_type = clip_type(url) } or nil)
 			end)
 			return
@@ -238,8 +238,8 @@ local function pick_clip(collection, callback)
 	callback(nil)
 end
 
-local function load_clip(link, callback)
-	LOADERS[link.service](link, function(collection)
+local fn load_clip(link, callback)
+	LOADERS[link.service](link, fn(collection)
 		if not collection then
 			callback(nil)
 			return

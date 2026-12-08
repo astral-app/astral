@@ -8,12 +8,12 @@ local sent_at = {}
 local blocked_until = {}
 local lines = {}
 
-local function rate_limit(channel, guild)
+local fn rate_limit(channel, guild)
 	local record = astral.discord.stored("channels", $"{guild}:{channel}")
 	return type(record) == "table" and tonumber(record.rate_limit_per_user) or 0
 end
 
-local function exempt(channel, guild)
+local fn exempt(channel, guild)
 	local me = astral.discord.me()
 	if not me then
 		return false
@@ -23,7 +23,7 @@ local function exempt(channel, guild)
 		and astral.permissions.any(granted, Permission.ADMINISTRATOR, Permission.MANAGE_MESSAGES, Permission.MANAGE_CHANNELS)
 end
 
-local function ready_at(channel)
+local fn ready_at(channel)
 	local guild = astral.discord.channel_guild(channel)
 	if not guild or exempt(channel, guild) then
 		return blocked_until[channel] or 0
@@ -32,17 +32,17 @@ local function ready_at(channel)
 	return math.max(cooldown, blocked_until[channel] or 0)
 end
 
-local function seconds_left(channel)
+local fn seconds_left(channel)
 	return math.ceil((ready_at(channel) - astral.time.now_ms()) / 1000)
 end
 
-local function waiting_text(channel)
+local fn waiting_text(channel)
 	return t("WAITING", { seconds = math.max(1, seconds_left(channel)) })
 end
 
 local process
 
-local function finish(channel, hold, send)
+local fn finish(channel, hold, send)
 	local line = lines[channel]
 	if not line or line[1] != hold then
 		return
@@ -65,7 +65,7 @@ local function finish(channel, hold, send)
 	process(channel)
 end
 
-local function tick(channel, hold)
+local fn tick(channel, hold)
 	if lines[channel] == nil or lines[channel][1] != hold then
 		return
 	end
@@ -77,7 +77,7 @@ local function tick(channel, hold)
 	astral.time.after(TICK, || -> tick(channel, hold))
 end
 
-function process(channel)
+fn process(channel)
 	local line = lines[channel]
 	local hold = line and line[1]
 	if not hold or line.sending then
@@ -99,11 +99,11 @@ function process(channel)
 	tick(channel, hold)
 end
 
-local function channel_of(request)
+local fn channel_of(request)
 	return request.path:match("/channels/(%d+)/messages$")
 end
 
-local function hold_send(request)
+local fn hold_send(request)
 	local channel = channel_of(request)
 	if not channel then
 		return nil
@@ -121,7 +121,7 @@ local function hold_send(request)
 	return astral.net.HOLD
 end
 
-local function settle(request, response)
+local fn settle(request, response)
 	local channel = channel_of(request)
 	if not channel then
 		return nil

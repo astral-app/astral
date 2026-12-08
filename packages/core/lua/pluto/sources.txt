@@ -6,11 +6,11 @@ vendor/pluto/src/ldo.cpp
 vendor/pluto/src/ldump.cpp
 vendor/pluto/src/lfunc.cpp
 vendor/pluto/src/lgc.cpp
-vendor/pluto/src/llex.cpp
+packages/core/lua/pluto/fn-keyword-lexer.cpp
 vendor/pluto/src/lmem.cpp
 vendor/pluto/src/lobject.cpp
 vendor/pluto/src/lopcodes.cpp
-vendor/pluto/src/lparser.cpp
+packages/core/lua/pluto/fn-keyword-parser.cpp
 vendor/pluto/src/lstate.cpp
 vendor/pluto/src/lstring.cpp
 vendor/pluto/src/ltable.cpp

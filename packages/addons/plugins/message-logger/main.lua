@@ -13,12 +13,12 @@ local BAR_WIDTH = 2
 local REDRAW_DELAY_MS = 300
 local redraw_pending = false
 
-local function redraw_later()
+local fn redraw_later()
 	if redraw_pending then
 		return
 	end
 	redraw_pending = true
-	astral.time.after(REDRAW_DELAY_MS, function()
+	astral.time.after(REDRAW_DELAY_MS, fn()
 		redraw_pending = false
 		astral.ui.refresh()
 	end)
@@ -60,7 +60,7 @@ local dismissed = {}
 local recent, recent_order = {}, {}
 local current_user
 
-local function setting(key, fallback)
+local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
 	if value == nil then
 		return fallback
@@ -68,7 +68,7 @@ local function setting(key, fallback)
 	return value
 end
 
-local function id_listed(key, id)
+local fn id_listed(key, id)
 	if not id then
 		return false
 	end
@@ -80,12 +80,12 @@ local function id_listed(key, id)
 	return false
 end
 
-local function uploaded(attachment)
+local fn uploaded(attachment)
 	local url = type(attachment.url) == "string" and attachment.url or ""
 	return url == "" or url:match("^https://[%w%.]*discord[%w]*%.[%w]+/") != nil
 end
 
-local function attachment_names(attachments)
+local fn attachment_names(attachments)
 	local names = {}
 	for _, attachment in ipairs(type(attachments) == "table" and attachments or {}) do
 		if type(attachment) == "table" and type(attachment.id) == "string" and uploaded(attachment) then
@@ -95,7 +95,7 @@ local function attachment_names(attachments)
 	return names
 end
 
-local function remember_recent(data)
+local fn remember_recent(data)
 	if type(data.id) != "string" or type(data.author) != "table" then
 		return
 	end
@@ -113,11 +113,11 @@ local function remember_recent(data)
 	}
 end
 
-local function message_of(channel, id)
+local fn message_of(channel, id)
 	return astral.discord.message(channel, id) or recent[id]
 end
 
-local function load()
+local fn load()
 	if not setting("persistLog", true) then
 		return
 	end
@@ -132,13 +132,13 @@ local function load()
 	deleted_channels = type(channels) == "table" and channels or {}
 end
 
-local function save()
+local fn save()
 	if setting("persistLog", true) then
 		astral.storage.set("log", log)
 	end
 end
 
-local function track(id)
+local fn track(id)
 	if log.deleted[id] or log.edits[id] or log.attachments[id] then
 		return
 	end
@@ -151,7 +151,7 @@ local function track(id)
 	end
 end
 
-local function ignored(message, channel)
+local fn ignored(message, channel)
 	if not message or not message.author then
 		return true
 	end
@@ -167,7 +167,7 @@ local function ignored(message, channel)
 	return id_listed("ignoreGuilds", channel and astral.discord.channel_guild(channel))
 end
 
-local function on_delete(channel, id)
+local fn on_delete(channel, id)
 	if ignored(message_of(channel, id), channel) then
 		return false
 	end
@@ -176,7 +176,7 @@ local function on_delete(channel, id)
 	return true
 end
 
-local function note_removed_attachments(data, message)
+local fn note_removed_attachments(data, message)
 	if not setting("logDeletedAttachments", true) or type(data.attachments) != "table" then
 		return false
 	end
@@ -196,7 +196,7 @@ local function note_removed_attachments(data, message)
 	return found
 end
 
-local function on_update(data)
+local fn on_update(data)
 	local message = message_of(data.channel_id, data.id)
 	if ignored(message, data.channel_id) then
 		return
@@ -224,7 +224,7 @@ local function on_update(data)
 	log.edits[data.id] = edits
 end
 
-local function on_channel_delete(data)
+local fn on_channel_delete(data)
 	if not setting("logDeletedChannels", true) or type(data.id) != "string" or not data.guild_id then
 		return
 	end
@@ -241,7 +241,7 @@ local function on_channel_delete(data)
 	astral.storage.set("deleted_channels", deleted_channels)
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		current_user = type(data.user) == "table" and data.user.id or nil
@@ -302,16 +302,16 @@ end, {
 	"THREAD_DELETE",
 })
 
-local function edited_label()
+local fn edited_label()
 	local custom = tostring(setting("editedText", "") or ""):match("^%s*(.-)%s*$")
 	return custom != "" and ($" {custom}") or t("EDITED_SUFFIX")
 end
 
-local function edit_text(entry)
+local fn edit_text(entry)
 	return type(entry) == "table" and tostring(entry.text or "") or tostring(entry or "")
 end
 
-local function has_list(text)
+local fn has_list(text)
 	for line in tostring(text or ""):gmatch("[^\n]+") do
 		if line:match("^%s*[-*+]%s+%S") or line:match("^%s*%d+[.)]%s+%S") then
 			return true
@@ -320,7 +320,7 @@ local function has_list(text)
 	return false
 end
 
-local function inline_history(edits, context)
+local fn inline_history(edits, context)
 	if not edits or not setting("inlineEdits", true) then
 		return nil
 	end
@@ -334,7 +334,7 @@ local function inline_history(edits, context)
 	return not has_list(latest and latest.content) and edits or nil
 end
 
-astral.ui.text_transform(function(spans, context)
+astral.ui.text_transform(fn(spans, context)
 	local id = context.message_id
 	local deleted = log.deleted[id]
 	local edits = inline_history(log.edits[id], context)
@@ -362,14 +362,14 @@ astral.ui.text_transform(function(spans, context)
 	return out
 end)
 
-astral.ui.patch("message-row", function(node)
+astral.ui.patch("message-row", fn(node)
 	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
 		return nil
 	end
 	return { background = setting("highlightBackground", HIGHLIGHT) }
 end)
 
-astral.ui.insert("message-row", function(node)
+astral.ui.insert("message-row", fn(node)
 	if not node.message_id or not log.deleted[node.message_id] or not setting("deletedHighlight", false) then
 		return nil
 	end
@@ -383,13 +383,13 @@ astral.ui.insert("message-row", function(node)
 	}
 end)
 
-local function forget(id)
+local fn forget(id)
 	log.deleted[id] = nil
 	log.edits[id] = nil
 	log.attachments[id] = nil
 end
 
-local function dismiss(node)
+local fn dismiss(node)
 	local id = node.message_id
 	if not id or not log.deleted[id] then
 		return
@@ -400,7 +400,7 @@ local function dismiss(node)
 	astral.gateway.dispatch("MESSAGE_DELETE", { id = id, channel_id = node.channel_id })
 end
 
-local function clear_history(node)
+local fn clear_history(node)
 	local id = node.message_id
 	if not id then
 		return
@@ -411,7 +411,7 @@ local function clear_history(node)
 	astral.ui.refresh()
 end
 
-local function history_items(node)
+local fn history_items(node)
 	local items = {}
 	for _, entry in ipairs(log.edits[node.message_id] or {}) do
 		local at = type(entry) == "table" and entry.at
@@ -427,8 +427,8 @@ local function history_items(node)
 	return items
 end
 
-local function view_history(node)
-	astral.ui.sheet({ title = t("HISTORY_TITLE"), expanded = true, items = history_items(node) }, function() end)
+local fn view_history(node)
+	astral.ui.sheet({ title = t("HISTORY_TITLE"), expanded = true, items = history_items(node) }, fn() end)
 end
 
 astral.ui.message_action(t("DISMISS_MESSAGE"), dismiss, {
@@ -443,14 +443,14 @@ astral.ui.message_action(t("VIEW_EDIT_HISTORY"), view_history, {
 
 astral.ui.message_action(t("CLEAR_MESSAGE_HISTORY"), clear_history, {
 	icon = "res://ic_mana_trash",
-	when = function(node)
+	when = fn(node)
 		return node.message_id != nil
 			and not log.deleted[node.message_id]
 			and (log.edits[node.message_id] != nil or log.attachments[node.message_id] != nil)
 	end,
 })
 
-local function count_form(count)
+local fn count_form(count)
 	local language = (astral.i18n.locale or ""):match("^%a+")
 	local last, last_two = count % 10, count % 100
 	if language == "ru" or language == "uk" or language == "hr" then
@@ -475,9 +475,9 @@ local function count_form(count)
 	return count == 1 and "one" or "other"
 end
 
-local function cleared_text(count)
+local fn cleared_text(count)
 	return (
-		t("LOG_CLEARED"):gsub("%b{}", function(token)
+		t("LOG_CLEARED"):gsub("%b{}", fn(token)
 			local forms = token:match("^{count, plural, (.*)}$")
 			if not forms then
 				return token
@@ -491,7 +491,7 @@ local function cleared_text(count)
 	)
 end
 
-local function clear_log()
+local fn clear_log()
 	local count = #log.order
 	log = { deleted = {}, edits = {}, attachments = {}, order = {} }
 	save()
@@ -499,14 +499,14 @@ local function clear_log()
 	astral.ui.toast(cleared_text(count))
 end
 
-local function channel_label(entry)
+local fn channel_label(entry)
 	if entry.thread and entry.parent then
 		return t("DELETED_THREAD_IN", { channel = entry.parent })
 	end
 	return $"#{entry.name}"
 end
 
-local function show_deleted_channels()
+local fn show_deleted_channels()
 	local items = {
 		{
 			type = astral.SheetItemType.Text,
@@ -551,7 +551,7 @@ local function show_deleted_channels()
 				},
 			},
 		},
-	}, function(action)
+	}, fn(action)
 		if action == "clear" then
 			deleted_channels = {}
 			astral.storage.set("deleted_channels", deleted_channels)

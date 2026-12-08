@@ -5,7 +5,7 @@ local REPLY_RESTORE_DELAYS_MS = { 200, 800 }
 
 local last_pick = { url = nil, at = 0 }
 
-astral.events.on(astral.Event.GifPick, function(pick)
+astral.events.on(astral.Event.GifPick, fn(pick)
 	if type(pick.url) == "string" and pick.url != "" then
 		astral.ui.insert_text($"{pick.url} ")
 		last_pick = { url = pick.url, at = astral.time.now_ms() }
@@ -14,7 +14,7 @@ astral.events.on(astral.Event.GifPick, function(pick)
 	return true
 end)
 
-local function header(request, name)
+local fn header(request, name)
 	for key, value in request.headers or {} do
 		if type(key) == "string" and key:lower() == name then
 			return value
@@ -23,7 +23,7 @@ local function header(request, name)
 	return nil
 end
 
-local function from_gif_picker(request)
+local fn from_gif_picker(request)
 	local encoded = header(request, "x-context-properties")
 	if type(encoded) != "string" then
 		return false
@@ -33,7 +33,7 @@ local function from_gif_picker(request)
 	return type(decoded) == "table" and decoded.location == GIF_LOCATION
 end
 
-local function sent_message(request)
+local fn sent_message(request)
 	local message = astral.json.decode(request.body or "")
 	if type(message) != "table" then
 		return nil
@@ -41,7 +41,7 @@ local function sent_message(request)
 	return message
 end
 
-local function restore_reply(channel_id, message)
+local fn restore_reply(channel_id, message)
 	local reference = message.message_reference
 	local reference_channel = type(reference) == "table" and reference.channel_id or channel_id
 	local reference_message = type(reference) == "table" and reference.message_id or nil
@@ -57,7 +57,7 @@ local function restore_reply(channel_id, message)
 	local allowed_mentions = type(message.allowed_mentions) == "table" and message.allowed_mentions or {}
 	local should_mention = allowed_mentions.replied_user != false
 	for _, delay in ipairs(REPLY_RESTORE_DELAYS_MS) do
-		astral.time.after(delay, function()
+		astral.time.after(delay, fn()
 			astral.gateway.dispatch("CREATE_PENDING_REPLY", {
 				channel = channel,
 				message = cached,
@@ -68,7 +68,7 @@ local function restore_reply(channel_id, message)
 	end
 end
 
-local function iso_timestamp(milliseconds)
+local fn iso_timestamp(milliseconds)
 	local seconds = milliseconds // 1000
 	local days, rest = seconds // 86400, seconds % 86400
 	local era_days = days + 719468
@@ -92,7 +92,7 @@ local function iso_timestamp(milliseconds)
 	)
 end
 
-local function placeholder_message(id, channel_id, nonce)
+local fn placeholder_message(id, channel_id, nonce)
 	return {
 		id = id,
 		channel_id = channel_id,
@@ -122,7 +122,7 @@ end
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	request = function(request)
+	request = fn(request)
 		if not from_gif_picker(request) then
 			return nil
 		end
@@ -140,7 +140,7 @@ astral.net.intercept({
 		restore_reply(channel_id, message)
 		local placeholder = astral.snowflake.from_time(math.tointeger(astral.time.now_ms()) or 0) or "0"
 		for _, delay in ipairs(CLEANUP_DELAYS_MS) do
-			astral.time.after(delay, function()
+			astral.time.after(delay, fn()
 				astral.gateway.dispatch("MESSAGE_DELETE", { id = placeholder, channel_id = channel_id })
 				if nonce then
 					astral.gateway.dispatch("MESSAGE_DELETE", { id = nonce, channel_id = channel_id })

@@ -10,11 +10,11 @@ conversions:choice("system", t("CONVERT_TO"), {
 	astral.settings.option("both", t("SYSTEM_BOTH"), t("SYSTEM_BOTH_SUBTITLE")),
 }, "auto", { subtitle = t("CONVERT_TO_SUBTITLE") })
 
-local function convertible(span)
+local fn convertible(span)
 	return type(span.text) == "string" and not span.link and not span.font
 end
 
-astral.ui.text_transform(function(spans)
+astral.ui.text_transform(fn(spans)
 	local target = units.target_system(settings.system or "auto", astral.i18n.locale)
 	local out, changed = {}, false
 	for index, span in ipairs(spans) do

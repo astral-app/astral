@@ -5,19 +5,19 @@ local saved_flags = nil
 local toasts = {}
 local values = {}
 local section = {
-	switch = function(_, key, _, default)
+	switch = fn(_, key, _, default)
 		if values[key] == nil then
 			values[key] = default
 		end
 	end,
-	choice = function(_, key, _, _, default)
+	choice = fn(_, key, _, _, default)
 		if values[key] == nil then
 			values[key] = default
 		end
 	end,
 }
 astral = {
-	log = function() end,
+	log = fn() end,
 	Event = { Gateway = "gateway" },
 	i18n = { t = |key| -> key },
 	settings = {
@@ -26,28 +26,28 @@ astral = {
 		option = |value| -> value,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
-		request = function(request, done)
+		request = fn(request, done)
 			requests[#requests + 1] = request
 			local flags = request.body.flags or saved_flags
 			done({ ok = true, status = 200, body = flags and $"\{\"flags\":{flags}}" or "{}" })
 		end,
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			local flags = text:match('"flags":(%d+)')
 			return { flags = flags and tonumber(flags) }
 		end,
 	},
 	ui = {
-		menu_action = function(_, fn, options)
-			action = { press = fn, when = options.when }
+		menu_action = fn(_, func, options)
+			action = { press = func, when = options.when }
 		end,
-		toast = function(title)
+		toast = fn(title)
 			toasts[#toasts + 1] = title
 		end,
 	},

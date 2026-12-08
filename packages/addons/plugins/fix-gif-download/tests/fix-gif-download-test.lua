@@ -3,14 +3,14 @@ local message = {
 	embeds = { { url = "https://klipy.com/gifs/kpop-triples-405", type = "gifv" } },
 }
 astral = {
-	log = function() end,
+	log = fn() end,
 	media = {
-		on_save = function(fn)
-			handler = fn
+		on_save = fn(func)
+			handler = func
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
@@ -23,13 +23,13 @@ astral = {
 }
 dofile(arg[1])
 
-local function saved(url, extra)
+local fn saved(url, extra)
 	local answer = "unanswered"
 	local save = { url = url, kind = astral.MediaKind.Video }
 	for key, value in extra or {} do
 		save[key] = value
 	end
-	handler(save, function(value)
+	handler(save, fn(value)
 		answer = value
 	end)
 	return answer
@@ -55,7 +55,7 @@ lookup.callback({ ok = false })
 local search = requests[#requests]
 assert(search.options.url:find("q=kpop%20triples%20405", 1, true))
 local answer
-handler({ url = video, kind = astral.MediaKind.Video, channel_id = "1", message_id = "2" }, function(value)
+handler({ url = video, kind = astral.MediaKind.Video, channel_id = "1", message_id = "2" }, fn(value)
 	answer = value
 end)
 assert(#requests == 3)

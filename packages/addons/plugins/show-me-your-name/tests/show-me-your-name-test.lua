@@ -1,4 +1,4 @@
-local function english_strings()
+local fn english_strings()
 	local strings = {}
 	local folder = arg[1]:match("(.*/)") or "./"
 	local file = io.open($"{folder}i18n/en-US.toml")
@@ -38,12 +38,12 @@ local users = {
 }
 
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> english[key] or key,
 	},
 	settings = {
-		switch = function(key, _, default)
+		switch = fn(key, _, default)
 			if stored[key] == nil then
 				return default
 			end
@@ -52,8 +52,8 @@ astral = {
 		choice = |key, _, _, default| -> stored[key] or default,
 	},
 	ui = {
-		relabel = function(_, fn)
-			relabel = fn
+		relabel = fn(_, func)
+			relabel = func
 		end,
 	},
 	discord = {
@@ -68,11 +68,11 @@ dofile(arg[2])
 local NodeKind = astral.NodeKind
 dofile(arg[1])
 
-local function label(kind, message, text)
+local fn label(kind, message, text)
 	return relabel({ kind = kind, text = text, channel_id = "c", message_id = message, user_id = "u5" })
 end
 
-local function expect(name, actual, wanted)
+local fn expect(name, actual, wanted)
 	assert(actual == wanted, $"{name}: expected {tostring(wanted)}, got {tostring(actual)}")
 end
 

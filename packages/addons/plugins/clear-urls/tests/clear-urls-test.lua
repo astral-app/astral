@@ -1,19 +1,19 @@
 local transform
 
 astral = {
-	settings = { switch = function() end, choice = function() end, number = function() end },
+	settings = { switch = fn() end, choice = fn() end, number = fn() end },
 	ui = {
-		decorate = function() end,
-		relabel = function() end,
-		style_text = function() end,
-		reaction = function() end,
+		decorate = fn() end,
+		relabel = fn() end,
+		style_text = fn() end,
+		reaction = fn() end,
 	},
 	discord = { permission = {} },
 }
 
 dofile(arg[2])
 astral.messages = {
-	transform = function(callback)
+	transform = fn(callback)
 		transform = callback
 	end,
 }

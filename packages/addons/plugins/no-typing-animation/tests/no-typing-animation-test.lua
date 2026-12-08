@@ -2,8 +2,8 @@ local styler
 astral = {
 	TextKind = { Typing = "typing", Mention = "mention" },
 	ui = {
-		style_text = function(fn)
-			styler = fn
+		style_text = fn(func)
+			styler = func
 		end,
 	},
 }

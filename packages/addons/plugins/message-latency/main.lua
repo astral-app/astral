@@ -27,7 +27,7 @@ settings:switch("legacy_android", t("DETECT_LEGACY_ANDROID"), true, t("DETECT_LE
 local latencies, order = {}, {}
 local current_user
 
-local function snowflake_time(value)
+local fn snowflake_time(value)
 	if type(value) != "string" and type(value) != "number" then
 		return nil
 	end
@@ -48,7 +48,7 @@ local function snowflake_time(value)
 	return timestamp and timestamp + DISCORD_EPOCH or nil
 end
 
-local function format_duration(milliseconds, show_milliseconds)
+local fn format_duration(milliseconds, show_milliseconds)
 	local parts, units =
 		{}, {
 			{ size = 86400000, key = "DAYS" },
@@ -78,7 +78,7 @@ local function format_duration(milliseconds, show_milliseconds)
 	return result
 end
 
-local function measure(data)
+local fn measure(data)
 	if type(data) != "table" or data.nonce == nil or data.id == nil then
 		return nil
 	end
@@ -95,7 +95,7 @@ local function measure(data)
 	}
 end
 
-local function display_details(record)
+local fn display_details(record)
 	if astral.settings.get("ignore_self", false) and record.author_id and record.author_id == current_user then
 		return nil
 	end
@@ -133,7 +133,7 @@ local function display_details(record)
 	}
 end
 
-local function remember(message_id, details)
+local fn remember(message_id, details)
 	if not latencies[message_id] then
 		order[#order + 1] = message_id
 		if #order > MAXIMUM_TRACKED then
@@ -143,7 +143,7 @@ local function remember(message_id, details)
 	latencies[message_id] = details
 end
 
-local function record_for(node)
+local fn record_for(node)
 	if not node.message_id then
 		return nil
 	end
@@ -162,7 +162,7 @@ local function record_for(node)
 	return record
 end
 
-local function tooltip(details)
+local fn tooltip(details)
 	if not details.display_delta then
 		return t("TOOLTIP_OLD_ANDROID_CLIENT")
 	end
@@ -174,7 +174,7 @@ local function tooltip(details)
 	return message
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if event.type == "READY" and type(event.data.user) == "table" then
 		current_user = event.data.user.id
 		astral.ui.refresh()
@@ -191,12 +191,12 @@ astral.events.on(astral.Event.Gateway, function(event)
 end, { "READY", "MESSAGE_CREATE" })
 
 for _, key in ipairs({ "threshold", "milliseconds", "ignore_self", "legacy_android" }) do
-	astral.settings.on_change(key, function()
+	astral.settings.on_change(key, fn()
 		astral.ui.refresh()
 	end)
 end
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local record = record_for(node)
 	local details = record and display_details(record)
 	if not details then
@@ -206,7 +206,7 @@ astral.ui.decorate(astral.Target.MessageAuthor, function(node)
 	return Pill(details.display_delta or t("OLD_ANDROID_CLIENT"), {
 		colors = { COLORS[fill[1]], COLORS[fill[2]], COLORS[fill[3]] },
 	}):shaped(Shape.Bars):on_press("message-latency")
-end, function(node, action)
+end, fn(node, action)
 	local record = action == "message-latency" and record_for(node)
 	local details = record and display_details(record)
 	if details then

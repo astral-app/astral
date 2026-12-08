@@ -58,7 +58,7 @@ local ALT_FIELDS = {
 	{ "jailbreak", "jailbreak" },
 }
 
-local function present(environment, key)
+local fn present(environment, key)
 	local value = environment[key]
 	if type(value) == "string" and value != "" then
 		return value
@@ -66,11 +66,11 @@ local function present(environment, key)
 	return nil
 end
 
-local function span(text, color)
+local fn span(text, color)
 	return { text = text, color = color }
 end
 
-local function split(text, separator)
+local fn split(text, separator)
 	local parts = {}
 	local start = 1
 	while true do
@@ -84,7 +84,7 @@ local function split(text, separator)
 	end
 end
 
-local function binary_text(binary)
+local fn binary_text(binary)
 	local kept = {}
 	for split(binary, SEPARATOR) as part do
 		local noise = part:match("^%d+ dylibs$") or part:match("^%d+ injected$") or part:match("^UUID %S+$")
@@ -95,7 +95,7 @@ local function binary_text(binary)
 	return table.concat(kept, SEPARATOR)
 end
 
-local function kept_markers(environment)
+local fn kept_markers(environment)
 	local kept = {}
 	for type(environment.markers) == "table" and environment.markers or {} as marker do
 		if type(marker) == "string" and not marker:match("^%d+ Hz$") then
@@ -105,11 +105,11 @@ local function kept_markers(environment)
 	return table.concat(kept, SEPARATOR)
 end
 
-local function framework_version(framework)
+local fn framework_version(framework)
 	return (framework:gsub("(%d[%w%._]*)%-%d+$", "%1"))
 end
 
-local function discord_parts(environment)
+local fn discord_parts(environment)
 	local full = present(environment, "discord") or "?"
 	local version, build = full:match("^(%S+) %((%S+)%)$")
 	local named
@@ -121,7 +121,7 @@ local function discord_parts(environment)
 	return { version = version or full, build = build, channel = channel }
 end
 
-local function plugin_counts(environment)
+local fn plugin_counts(environment)
 	local counts = { enabled = 0, installed = 0, failed = {} }
 	for type(environment.plugin_list) == "table" and environment.plugin_list or {} as plugin do
 		counts.installed += 1
@@ -135,7 +135,7 @@ local function plugin_counts(environment)
 	return counts
 end
 
-local function https_spans(https)
+local fn https_spans(https)
 	if type(https) != "table" then
 		return {}
 	end
@@ -149,7 +149,7 @@ local function https_spans(https)
 	return { span("direct", VALUE), span(issuer and " · " .. issuer or "", DIM) }
 end
 
-local function system_spans(environment)
+local fn system_spans(environment)
 	local system = present(environment, "system") or "?"
 	local build = present(environment, "os_build")
 	if build and not system:find("(", 1, true) then
@@ -162,7 +162,7 @@ local function system_spans(environment)
 	return spans
 end
 
-local function crash_spans(environment)
+local fn crash_spans(environment)
 	local recent = tonumber(environment.crashes_24h) or 0
 	local last = present(environment, "last_report")
 	if recent > 0 then
@@ -175,15 +175,15 @@ local function crash_spans(environment)
 	return last and { span(last, WARN) } or {}
 end
 
-local function single(value)
+local fn single(value)
 	return value and { span(value, VALUE) } or {}
 end
 
-local function rows(environment)
+local fn rows(environment)
 	local discord = discord_parts(environment)
 	local counts = plugin_counts(environment)
 	local list = {}
-	local function add(label, spans)
+	local fn add(label, spans)
 		if #spans > 0 then
 			list[#list + 1] = { label = label, spans = spans }
 		end
@@ -233,11 +233,11 @@ local function rows(environment)
 	return list
 end
 
-local function measure(text, size, weight)
+local fn measure(text, size, weight)
 	return astral.image.measure(text, size, weight or astral.FontWeight.Regular)
 end
 
-local function spans_width(spans)
+local fn spans_width(spans)
 	local width = 0
 	for spans as item do
 		width += measure(item.text, VALUE_SIZE)
@@ -245,7 +245,7 @@ local function spans_width(spans)
 	return width
 end
 
-local function characters(text)
+local fn characters(text)
 	local list = {}
 	for _, code in utf8.codes(text) do
 		list[#list + 1] = utf8.char(code)
@@ -253,7 +253,7 @@ local function characters(text)
 	return list
 end
 
-local function words(text)
+local fn words(text)
 	local list = {}
 	local current = ""
 	for characters(text) as character do
@@ -269,7 +269,7 @@ local function words(text)
 	return list
 end
 
-local function split_long(piece, room)
+local fn split_long(piece, room)
 	local parts = { "" }
 	for characters(piece) as character do
 		local current = parts[#parts] .. character
@@ -282,7 +282,7 @@ local function split_long(piece, room)
 	return parts
 end
 
-local function push_piece(line, piece, color)
+local fn push_piece(line, piece, color)
 	local last = line[#line]
 	if last and last.color == color then
 		last.text ..= piece
@@ -291,7 +291,7 @@ local function push_piece(line, piece, color)
 	end
 end
 
-local function wrap(spans, room)
+local fn wrap(spans, room)
 	local lines = { {} }
 	local used = 0
 	for spans as item do
@@ -319,15 +319,15 @@ local function wrap(spans, room)
 	return kept
 end
 
-local function column_width()
+local fn column_width()
 	return (WIDTH - PADDING * 2 - GAP * (COLUMNS - 1)) / COLUMNS
 end
 
-local function columns_width(columns)
+local fn columns_width(columns)
 	return column_width() * columns + GAP * math.max(columns - 1, 0)
 end
 
-local function tile(label, spans)
+local fn tile(label, spans)
 	local label_width = measure(label, LABEL_SIZE)
 	local needed = TILE_PADDING * 2 + label_width + LABEL_GAP + spans_width(spans)
 	for columns = 1, COLUMNS do
@@ -343,11 +343,11 @@ local function tile(label, spans)
 	return { label = label, label_width = label_width, lines = lines, columns = COLUMNS }
 end
 
-local function tile_height(item)
+local fn tile_height(item)
 	return TILE_HEIGHT + math.max(#item.lines - 1, 0) * WRAP_LINE
 end
 
-local function taken(row)
+local fn taken(row)
 	local sum = 0
 	for row as item do
 		sum += item.columns
@@ -355,7 +355,7 @@ local function taken(row)
 	return sum
 end
 
-local function packed(tiles)
+local fn packed(tiles)
 	local packed_rows = {}
 	for tiles as item do
 		local placed = false
@@ -376,19 +376,19 @@ local function packed(tiles)
 	return packed_rows
 end
 
-local function text_item(x, y, text, size, color)
+local fn text_item(x, y, text, size, color)
 	return { type = astral.ImageItemType.Text, x = x, y = y, text = text, size = size, color = color }
 end
 
-local function rect(x, y, width, height, radius, color)
+local fn rect(x, y, width, height, radius, color)
 	return { type = astral.ImageItemType.Rect, x = x, y = y, w = width, h = height, radius = radius, color = color }
 end
 
-local function line_top(top, size)
+local fn line_top(top, size)
 	return top + (TILE_HEIGHT - size * LINE_BOX) / 2
 end
 
-local function draw_tile(items, item, x, top, height)
+local fn draw_tile(items, item, x, top, height)
 	items[#items + 1] = rect(x, top, columns_width(item.columns), height, TILE_RADIUS, TILE)
 	items[#items + 1] = text_item(x + TILE_PADDING, line_top(top, LABEL_SIZE), item.label, LABEL_SIZE, LABEL)
 	local start = x + TILE_PADDING + item.label_width + LABEL_GAP
@@ -402,7 +402,7 @@ local function draw_tile(items, item, x, top, height)
 	end
 end
 
-local function status(environment)
+local fn status(environment)
 	local failed = #plugin_counts(environment).failed
 	if failed > 0 then
 		return $"● {failed} failing", BAD
@@ -413,7 +413,7 @@ local function status(environment)
 	return "● healthy", GOOD
 end
 
-local function draw_header(items, environment, stamp)
+local fn draw_header(items, environment, stamp)
 	local title_top = (HEADER_HEIGHT - TITLE_SIZE * LINE_BOX) / 2 + PADDING / 2
 	local title = text_item(PADDING + TILE_PADDING / 2, title_top, "astral", TITLE_SIZE, VALUE)
 	title.weight = astral.FontWeight.Bold
@@ -426,7 +426,7 @@ local function draw_header(items, environment, stamp)
 	meta[#meta + 1] = span(" · " .. stamp, DIM)
 	local x = PADDING + TILE_PADDING / 2 + measure("astral", TITLE_SIZE, astral.FontWeight.Bold) + LABEL_GAP
 	local room = WIDTH - PADDING - TILE_PADDING / 2 - x
-	local function meta_width()
+	local fn meta_width()
 		local width = 0
 		for meta as item do
 			width += measure(item.text, META_SIZE)
@@ -443,7 +443,7 @@ local function draw_header(items, environment, stamp)
 	end
 end
 
-local function draw_footer(items, environment, top)
+local fn draw_footer(items, environment, top)
 	items[#items + 1] = rect(0, top, WIDTH, FOOTER_HEIGHT, 0, FOOTER)
 	local label, color = status(environment)
 	local y = top + (FOOTER_HEIGHT - META_SIZE * LINE_BOX) / 2
@@ -455,7 +455,7 @@ local function draw_footer(items, environment, top)
 	end
 end
 
-local function card(environment, stamp)
+local fn card(environment, stamp)
 	local tiles = {}
 	for rows(environment) as row do
 		local spans = {}
@@ -488,7 +488,7 @@ local function card(environment, stamp)
 	return { width = WIDTH, height = height, scale = SCALE, items = items }
 end
 
-local function alt_payload(environment)
+local fn alt_payload(environment)
 	local discord = discord_parts(environment)
 	local counts = plugin_counts(environment)
 	local install = present(environment, "install")
@@ -520,7 +520,7 @@ local function alt_payload(environment)
 	return fields
 end
 
-local function encoded(fields, dropped)
+local fn encoded(fields, dropped)
 	local parts = {}
 	for fields as pair do
 		if pair[2] != nil and not dropped[pair[1]] then
@@ -530,7 +530,7 @@ local function encoded(fields, dropped)
 	return "{" .. table.concat(parts, ",") .. "}"
 end
 
-local function alt_text(environment)
+local fn alt_text(environment)
 	local fields = alt_payload(environment)
 	local dropped = {}
 	local text = astral.diagnostics.pack(encoded(fields, dropped))
@@ -547,7 +547,7 @@ local function alt_text(environment)
 	return text
 end
 
-local function report(args)
+local fn report(args)
 	local environment = astral.diagnostics.environment()
 	local files = {}
 	local png = astral.image.render(card(environment, astral.time.iso():lower()))

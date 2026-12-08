@@ -10,15 +10,15 @@ local DIALOGS = {
 astral.settings.switch("domain", t("DOMAIN"), true, { subtitle = t("DOMAIN_SUBTITLE") })
 astral.settings.switch("file", t("FILE"), true, { subtitle = t("FILE_SUBTITLE") })
 
-local function confirm(dialog)
+local fn confirm(dialog)
 	local last_press = -REPEAT_GUARD_MS
-	return function()
+	return fn()
 		local now = astral.time.now_ms()
 		if astral.settings.get(dialog.key, true) == false or now - last_press < REPEAT_GUARD_MS then
 			return nil
 		end
 		last_press = now
-		astral.time.after(PRESS_DELAY_MS, function()
+		astral.time.after(PRESS_DELAY_MS, fn()
 			if not astral.ui.press(dialog.target, dialog.options) then
 				astral.log($"Failed to confirm {dialog.anchor}")
 			end

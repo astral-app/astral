@@ -8,7 +8,7 @@ local SUPPRESS_NOTIFICATIONS = 1 << 12
 astral.net.intercept({
 	path = "^/api/v%d+/channels/%d+/messages$",
 	method = "POST",
-	request = function(request)
+	request = fn(request)
 		if not settings.silent then
 			return nil
 		end

@@ -1,17 +1,17 @@
 local commands = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	discord = { permission = {} },
 	settings = {},
 	ui = {},
 	OptionType = { String = "string" },
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			return english[key] or key
 		end,
 	},
 	commands = {
-		register = function(command)
+		register = fn(command)
 			commands[command.name] = command
 		end,
 	},

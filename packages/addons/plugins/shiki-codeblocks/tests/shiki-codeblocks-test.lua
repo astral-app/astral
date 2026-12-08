@@ -4,9 +4,9 @@ package.path = arg[1]:gsub("main.lua$", "?.lua;") .. previous_path
 local build, press, copied, toast = nil, nil, nil, nil
 local themes_used = {}
 local section = {
-	choice = function() end,
-	text = function() end,
-	number = function() end,
+	choice = fn() end,
+	text = fn() end,
+	number = fn() end,
 }
 
 astral = {
@@ -20,15 +20,15 @@ astral = {
 		values = { theme = "dark-plus", bgOpacity = 100, useDevIcon = "disabled" },
 		option = |id, label| -> { id = id, label = label },
 		section = || -> section,
-		on_change = function() end,
+		on_change = fn() end,
 	},
 	storage = {
 		get = || -> '{"type":"dark","colors":{}}',
-		set = function() end,
+		set = fn() end,
 	},
-	time = { after = function() end },
+	time = { after = fn() end },
 	json = {
-		encode = function(value)
+		encode = fn(value)
 			return $"hljs:{value.type}:{value.colors["editor.background"]}:{#value.tokenColors}"
 		end,
 	},
@@ -36,7 +36,7 @@ astral = {
 		raw_message = || -> { content = "```lua\nlocal x = 1\nprint(x)\n```" },
 	},
 	code = {
-		highlight = function(_, language, theme)
+		highlight = fn(_, language, theme)
 			assert(language == "lua")
 			themes_used[#themes_used + 1] = theme
 			return {
@@ -52,16 +52,16 @@ astral = {
 		end,
 	},
 	ui = {
-		insert = function(selector, fn, on_press)
+		insert = fn(selector, func, on_press)
 			assert(selector == "code:")
-			build, press = fn, on_press
+			build, press = func, on_press
 		end,
-		refresh = function() end,
-		copy = function(text)
+		refresh = fn() end,
+		copy = fn(text)
 			copied = text
 			return true
 		end,
-		toast = function(_, text)
+		toast = fn(_, text)
 			toast = text
 		end,
 	},

@@ -1,11 +1,11 @@
 package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
 local units = require("lib.units")
 
-local function convert(text, target)
+local fn convert(text, target)
 	return (units.convert_text(text, target):gsub("\u{A0}", " "))
 end
 
-local function expect(text, target, wanted)
+local fn expect(text, target, wanted)
 	local got = convert(text, target)
 	assert(got == wanted, $"{text} -> {got}, wanted {wanted}")
 end

@@ -5,15 +5,15 @@ local sticker_reply, on_pick
 local replying = false
 local delayed = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	events = {
-		on = function(event, fn)
+		on = fn(event, func)
 			assert(event == astral.Event.StickerPick)
-			on_pick = fn
+			on_pick = func
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			interceptor = spec
 		end,
 	},
@@ -21,7 +21,7 @@ astral = {
 		decode = |text| -> text,
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			if text == "picker" then
 				return { content = "", nonce = "5", sticker_ids = { "77" } }
 			elseif text == "picker_without_context" then
@@ -45,11 +45,11 @@ astral = {
 		array = || -> {},
 	},
 	discord = {
-		request = function(options, fn)
+		request = fn(options, func)
 			if options.method == "POST" then
-				path, send_body, send_reply = options.path, options.body, fn
+				path, send_body, send_reply = options.path, options.body, func
 			else
-				sticker_reply = fn
+				sticker_reply = func
 			end
 		end,
 	},
@@ -58,16 +58,16 @@ astral = {
 	},
 	time = {
 		now_ms = || -> 1800000000000,
-		after = function(delay, fn)
+		after = fn(delay, func)
 			if delay == 0 then
-				fn()
+				func()
 			else
-				delayed[#delayed + 1] = fn
+				delayed[#delayed + 1] = func
 			end
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched = { kind = kind, data = data }
 		end,
 	},
@@ -75,11 +75,11 @@ astral = {
 		composer_replying = || -> replying,
 		composer_text = || -> composer,
 		can_send_staged = || -> can_send and composer == "",
-		patch = function() end,
-		toast = function() end,
-		focus_composer = function() end,
-		refresh = function() end,
-		insert = function(selector, build, press)
+		patch = fn() end,
+		toast = fn() end,
+		focus_composer = fn() end,
+		refresh = fn() end,
+		insert = fn(selector, build, press)
 			inserts[selector.id] = { selector = selector, build = build, press = press }
 		end,
 	},

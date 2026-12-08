@@ -29,14 +29,14 @@ local typing = {}
 local current_user
 local expiry_timer
 
-local function hidden_user(user)
+local fn hidden_user(user)
 	if not astral.settings.get("blocked", false) and astral.discord.relationship(user) == "blocked" then
 		return true
 	end
 	return not astral.settings.get("ignored", false) and astral.discord.ignored(user)
 end
 
-local function typers(channel, now)
+local fn typers(channel, now)
 	local users = {}
 	for user, until_ms in typing[channel] or {} do
 		if until_ms <= now then
@@ -49,22 +49,22 @@ local function typers(channel, now)
 	return users
 end
 
-local function schedule_expiry()
+local fn schedule_expiry()
 	if expiry_timer then
 		astral.time.cancel(expiry_timer)
 	end
-	expiry_timer = astral.time.after(TYPING_MS + 100, function()
+	expiry_timer = astral.time.after(TYPING_MS + 100, fn()
 		expiry_timer = nil
 		astral.ui.refresh()
 	end)
 end
 
-local function default_avatar(id)
+local fn default_avatar(id)
 	local number = math.tointeger(tonumber(id)) or 0
 	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
 end
 
-local function avatar_url(id)
+local fn avatar_url(id)
 	local user = astral.discord.user(id)
 	if user and type(user.avatar) == "string" and user.avatar != "" then
 		return string.format("%s/avatars/%s/%s.webp?size=64", CDN, id, user.avatar)
@@ -75,7 +75,7 @@ end
 local PROFILE_ACTION = "profile"
 local TYPING_ACTION = "typing"
 
-local function display_name(id, guild)
+local fn display_name(id, guild)
 	local member = guild and astral.discord.member(guild, id)
 	if member and type(member.nick) == "string" and member.nick != "" then
 		return member.nick
@@ -84,7 +84,7 @@ local function display_name(id, guild)
 	return user and (user.global_name or user.username) or t("SOMEONE")
 end
 
-local function typing_text(users, guild)
+local fn typing_text(users, guild)
 	local names = {}
 	for index = 1, math.min(#users, 3) do
 		names[index] = display_name(users[index], guild)
@@ -93,7 +93,7 @@ local function typing_text(users, guild)
 	return (t(key):gsub("{(%a)}", |slot| -> names[slot:byte() - ("a"):byte() + 1] or ""))
 end
 
-local function avatars(users)
+local fn avatars(users)
 	local nodes = {}
 	for index = 1, math.min(#users, MAX_AVATARS) do
 		nodes[index] = {
@@ -110,7 +110,7 @@ local function avatars(users)
 	return nodes
 end
 
-local function indicator(users, label)
+local fn indicator(users, label)
 	local mode = APPEARANCES[astral.settings.get("appearance", "both")] or APPEARANCES.both
 	local children = {}
 	if mode & SHOW_AVATARS != 0 then
@@ -153,7 +153,7 @@ local function indicator(users, label)
 	return { type = astral.InsertNodeType.View, row = true, children = children }
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		current_user = type(data.user) == "table" and data.user.id or nil
@@ -172,14 +172,14 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "READY", "TYPING_START", "MESSAGE_CREATE" })
 
-local function visible(channel, node)
+local fn visible(channel, node)
 	if not astral.settings.get("current", true) and channel == node.channel_id then
 		return false
 	end
 	return astral.settings.get("muted", false) or not astral.discord.muted(channel)
 end
 
-astral.ui.insert({ id = "navigation.channel:", path = ">>" }, function(node)
+astral.ui.insert({ id = "navigation.channel:", path = ">>" }, fn(node)
 	local channel = node.key
 	if not visible(channel, node) then
 		return nil
@@ -189,7 +189,7 @@ astral.ui.insert({ id = "navigation.channel:", path = ">>" }, function(node)
 		return nil
 	end
 	return indicator(users, typing_text(users, astral.discord.channel_guild(node.key)))
-end, function(node, action)
+end, fn(node, action)
 	local users = typers(node.key, astral.time.now_ms())
 	local avatar = math.tointeger(tonumber(action:sub(#PROFILE_ACTION + 1)))
 	if action:sub(1, #PROFILE_ACTION) == PROFILE_ACTION and avatar and users[avatar] then

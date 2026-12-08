@@ -1,11 +1,11 @@
 local MAX_EMOJI = 48
 local MAX_CANDIDATES = 64
 
-local function url(id, animated)
+local fn url(id, animated)
 	return "https://cdn.discordapp.com/emojis/" .. id .. (animated and ".gif" or ".png") .. "?size=96"
 end
 
-local function named(name, guild_id)
+local fn named(name, guild_id)
 	local lookup = astral.discord.emoji_named
 	if type(lookup) != "function" then
 		return nil
@@ -13,7 +13,7 @@ local function named(name, guild_id)
 	return lookup(name, guild_id)
 end
 
-local function runs(text, context)
+local fn runs(text, context)
 	local found = {}
 	local guild_id = type(context) == "table" and context.guild_id or nil
 	local cursor = 1

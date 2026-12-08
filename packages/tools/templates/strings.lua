@@ -1,4 +1,4 @@
-local function englishStrings()
+local fn englishStrings()
 	local strings = {}
 	local folder = arg[1]:match("(.*/)") or "./"
 	local file = io.open(folder .. "i18n/en-US.toml")

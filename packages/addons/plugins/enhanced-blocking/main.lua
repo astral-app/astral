@@ -21,7 +21,7 @@ local cached_keywords
 local hidden_users = {}
 local keywords = {}
 
-local function lines(value, maximum_count, maximum_length)
+local fn lines(value, maximum_count, maximum_length)
 	local result = {}
 	for raw in ($"{value}\n"):gmatch("(.-)\n") do
 		local line = raw:gsub("\r", ""):match("^%s*(.-)%s*$")
@@ -35,7 +35,7 @@ local function lines(value, maximum_count, maximum_length)
 	return result
 end
 
-local function refresh_rules()
+local fn refresh_rules()
 	local users = astral.settings.values.users or ""
 	local words = astral.settings.values.keywords or ""
 	if users != cached_users then
@@ -53,14 +53,14 @@ local function refresh_rules()
 	end
 end
 
-local function hidden_user(id)
+local fn hidden_user(id)
 	if type(id) != "string" then
 		return false
 	end
 	return hidden_users[id] == true or (astral.settings.values.blocked and astral.discord.relationship(id) == "blocked")
 end
 
-local function hides_content(content)
+local fn hides_content(content)
 	local normalized = content:lower()
 	for _, keyword in ipairs(keywords) do
 		if normalized:find(keyword:lower(), 1, true) then
@@ -70,7 +70,7 @@ local function hides_content(content)
 	return false
 end
 
-local function referenced_author(message)
+local fn referenced_author(message)
 	local reference = message and message.reference
 	if type(reference) != "table" or not reference.channel_id or not reference.message_id then
 		return nil
@@ -79,7 +79,7 @@ local function referenced_author(message)
 	return referenced and referenced.author and referenced.author.id
 end
 
-local function hides_loaded(node)
+local fn hides_loaded(node)
 	if not node.message_id or not node.channel_id then
 		return false
 	end
@@ -92,14 +92,14 @@ local function hides_loaded(node)
 	return astral.settings.values.replies and hidden_user(referenced_author(message)) or false
 end
 
-astral.ui.patch("message-row", function(node)
+astral.ui.patch("message-row", fn(node)
 	if hides_loaded(node) then
 		return { hidden = true }
 	end
 	return nil
 end)
 
-astral.events.on(astral.Event.MessageFilter, function(message)
+astral.events.on(astral.Event.MessageFilter, fn(message)
 	if not message or message.from_me then
 		return false
 	end
@@ -110,7 +110,7 @@ astral.events.on(astral.Event.MessageFilter, function(message)
 	return astral.settings.values.replies and hidden_user(message.referenced_author_id) or false
 end)
 
-local function hides_fetched(message)
+local fn hides_fetched(message)
 	if type(message) != "table" or type(message.author) != "table" then
 		return false
 	end
@@ -123,14 +123,14 @@ end
 
 local pages = {}
 
-local function with_page_size(url, size)
+local fn with_page_size(url, size)
 	if url:find("[?&]limit=") then
 		return (url:gsub("([?&]limit=)%d+", $"%1{size}"))
 	end
 	return url .. (url:find("?", 1, true) and "&" or "?") .. "limit=" .. size
 end
 
-local function widen_page(request)
+local fn widen_page(request)
 	local url = request.url or ""
 	if url:find("[?&]around=") then
 		return nil
@@ -143,7 +143,7 @@ local function widen_page(request)
 	return { url = with_page_size(url, WIDE_PAGE) }
 end
 
-local function trimmed(messages, page)
+local fn trimmed(messages, page)
 	if not page or #messages <= page.size then
 		return messages
 	end
@@ -159,7 +159,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
 	request = widen_page,
-	response = function(request, response)
+	response = fn(request, response)
 		local page = request.id and pages[request.id]
 		if page then
 			pages[request.id] = nil
@@ -186,7 +186,7 @@ astral.net.intercept({
 	end,
 })
 
-astral.events.on(astral.Event.Gateway, function()
+astral.events.on(astral.Event.Gateway, fn()
 	astral.time.after(0, astral.ui.refresh)
 	return nil
 end, { "READY", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE" })

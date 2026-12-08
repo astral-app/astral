@@ -1,27 +1,27 @@
 local intercept
 astral = {
-	log = function() end,
+	log = fn() end,
 	discord = { permission = {} },
 	ui = {},
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			return english[key] or key
 		end,
 	},
 	settings = {
-		switch = function(_, _, default)
+		switch = fn(_, _, default)
 			return default
 		end,
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			local content = text:match('"content":"(.-)"')
 			return content and { content = content }
 		end,
 		encode = |value| -> string.format('{"content":"%s","flags":%d}', value.content, value.flags),
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercept = spec
 		end,
 	},

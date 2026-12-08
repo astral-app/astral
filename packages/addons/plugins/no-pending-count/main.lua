@@ -12,19 +12,19 @@ astral.settings.switch("messageRequests", t("MESSAGE_REQUESTS"), true, { subtitl
 local friend_requests = {}
 local message_requests = {}
 
-local function is_message_request(channel)
+local fn is_message_request(channel)
 	return channel.is_message_request == true or channel.is_spam == true
 end
 
-local function track_relationship(relationship)
+local fn track_relationship(relationship)
 	friend_requests[relationship.id] = relationship.type == INCOMING_REQUEST or nil
 end
 
-local function track_channel(channel)
+local fn track_channel(channel)
 	message_requests[channel.id] = is_message_request(channel) or nil
 end
 
-local function size(set)
+local fn size(set)
 	local found = 0
 	for _ in pairs(set) do
 		found += 1
@@ -32,7 +32,7 @@ local function size(set)
 	return found
 end
 
-local function seed_from_store()
+local fn seed_from_store()
 	for _, row in ipairs(astral.discord.stored_scan("relationships", "", SCAN_LIMIT)) do
 		track_relationship(row.value)
 	end
@@ -41,7 +41,7 @@ local function seed_from_store()
 	end
 end
 
-local function track_ready(data)
+local fn track_ready(data)
 	friend_requests = {}
 	message_requests = {}
 	for _, relationship in ipairs(data.relationships or {}) do
@@ -52,7 +52,7 @@ local function track_ready(data)
 	end
 end
 
-local function track(event)
+local fn track(event)
 	local data = event.data or {}
 	if event.type == "READY" then
 		track_ready(data)
@@ -67,25 +67,25 @@ local function track(event)
 	end
 end
 
-local function hidden_count()
+local fn hidden_count()
 	return (settings.friendRequests and size(friend_requests) or 0) + (settings.messageRequests and size(message_requests) or 0)
 end
 
-local function badge_count(label)
+local fn badge_count(label)
 	return tonumber(tostring(label or ""):match("^(%d+)"))
 end
 
-local function shown_count(label)
+local fn shown_count(label)
 	local total = badge_count(label)
 	return total and total - hidden_count()
 end
 
-local function label_of(id)
+local fn label_of(id)
 	local node = id and astral.ui.node(id)
 	return node and node.label
 end
 
-astral.ui.patch({ within = BELL, type = astral.PatchNodeType.Text }, function(node)
+astral.ui.patch({ within = BELL, type = astral.PatchNodeType.Text }, fn(node)
 	local label = label_of(node.node)
 	local shown = shown_count(label)
 	if not shown or shown == badge_count(label) then
@@ -97,7 +97,7 @@ end)
 astral.settings.on_change("friendRequests", astral.ui.refresh)
 astral.settings.on_change("messageRequests", astral.ui.refresh)
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	track(event)
 	astral.ui.refresh()
 	return nil

@@ -2,7 +2,7 @@ local intercept, rewrite, released
 local intercepts = {}
 local network
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = || -> "{mod}: {name}",
 	},
@@ -10,7 +10,7 @@ astral = {
 		me = || -> "42",
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			if text == "catalog" then
 				return { badges = { { badge_id = 22 } } }
 			end
@@ -21,20 +21,20 @@ astral = {
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = intercept or definition
 			intercepts[#intercepts + 1] = definition
 		end,
-		request = function(_, fn)
-			network = fn
+		request = fn(_, func)
+			network = func
 		end,
-		release = function(id)
+		release = fn(id)
 			released = id
 		end,
 	},
 	ui = {
-		image_rewrite = function(_, fn)
-			rewrite = fn
+		image_rewrite = fn(_, func)
+			rewrite = func
 		end,
 	},
 }

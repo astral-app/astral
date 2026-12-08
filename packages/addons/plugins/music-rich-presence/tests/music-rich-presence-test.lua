@@ -3,10 +3,10 @@ package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
 local send_handler, gateway_handler, poll_callback, opened
 local resends, timers, changes, requests, net_urls = 0, {}, {}, {}, {}
 local responses = {}
-local section = { text = function() end, choice = function() end, switch = function() end, button = function(_, _, _, callback) opened = callback end }
+local section = { text = fn() end, choice = fn() end, switch = fn() end, button = fn(_, _, _, callback) opened = callback end }
 
 local json_values = {}
-local function stash(value)
+local fn stash(value)
 	json_values[#json_values + 1] = value
 	return $"json:{#json_values}"
 end
@@ -18,24 +18,24 @@ astral = {
 		values = {},
 		section = || -> section,
 		option = |value, title| -> { value = value, title = title },
-		on_change = function(key, callback)
+		on_change = fn(key, callback)
 			changes[key] = callback
 		end,
 	},
 	time = {
 		now_ms = || -> 1000,
-		every = function(_, callback)
+		every = fn(_, callback)
 			poll_callback = callback
 		end,
-		after = function(_, callback)
+		after = fn(_, callback)
 			timers[#timers + 1] = callback
 			return #timers
 		end,
-		cancel = function() end,
+		cancel = fn() end,
 	},
 	json = {
-		encode = function(value)
-			local function encode(item)
+		encode = fn(value)
+			local fn encode(item)
 				if type(item) != "table" then
 					return tostring(item)
 				end
@@ -48,12 +48,12 @@ astral = {
 			end
 			return encode(value)
 		end,
-		decode = function(text)
+		decode = fn(text)
 			return json_values[tonumber(text:match("^json:(%d+)$"))]
 		end,
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			net_urls[#net_urls + 1] = options.url
 			for pattern, value in pairs(responses) do
 				if options.url:find(pattern, 1, true) then
@@ -65,7 +65,7 @@ astral = {
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = options
 			if options.method == "POST" then
 				callback({ ok = true, status = 200, body = stash({ { external_asset_path = "external/cover" } }) })
@@ -75,13 +75,13 @@ astral = {
 		end,
 	},
 	gateway = {
-		resend_presence = function()
+		resend_presence = fn()
 			resends += 1
 			return true
 		end,
 	},
 	events = {
-		on = function(event, callback, types)
+		on = fn(event, callback, types)
 			if event == "gateway.send" then
 				assert(types[1] == "3")
 				send_handler = callback
@@ -92,7 +92,7 @@ astral = {
 		end,
 	},
 	ui = {
-		open = function(url)
+		open = fn(url)
 			opened = url
 		end,
 	},
@@ -106,7 +106,7 @@ local activity = require("lib.activity")
 
 assert(resends == 0 and #net_urls == 0)
 
-local function presence(activities)
+local fn presence(activities)
 	return send_handler({ op = 3, data = { status = "online", activities = activities } })
 end
 

@@ -2,11 +2,11 @@ local callback
 local values = {}
 local listeners = {}
 
-local function color(value)
+local fn color(value)
 	return {
 		value = value,
 		with_alpha = |self, alpha| -> color((alpha << 24) | (self.value & 0xFFFFFF)),
-		channels = function(self)
+		channels = fn(self)
 			return (self.value >> 16) & 0xFF, (self.value >> 8) & 0xFF, self.value & 0xFF, (self.value >> 24) & 0xFF
 		end,
 	}
@@ -22,7 +22,7 @@ astral = {
 		message = |_, id| -> messages[id],
 	},
 	Color = {
-		from = function(value)
+		from = fn(value)
 			if type(value) == "table" then
 				return value
 			end
@@ -35,44 +35,44 @@ astral = {
 	},
 	settings = {
 		values = values,
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			values[key] = value
 			if listeners[key] then
 				listeners[key](value, key)
 			end
 		end,
-		on_change = function(key, listener)
+		on_change = fn(key, listener)
 			listeners[key] = listener
 		end,
 		option = |value, title| -> { value = value, title = title },
-		section = function()
+		section = fn()
 			return {
-				choice = function(_, key, _, _, fallback)
+				choice = fn(_, key, _, _, fallback)
 					values[key] = fallback
 				end,
-				color = function(_, key, _, fallback)
+				color = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
-				number = function(_, key, _, options)
+				number = fn(_, key, _, options)
 					values[key] = options.default
 				end,
-				switch = function(_, key, _, fallback)
+				switch = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
 			}
 		end,
 	},
 	ui = {
-		confirm = function(_, done)
+		confirm = fn(_, done)
 			done(true)
 		end,
-		message_background = function(decorator)
+		message_background = fn(decorator)
 			callback = decorator
 		end,
 	},

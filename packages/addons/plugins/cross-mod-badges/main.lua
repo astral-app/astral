@@ -8,14 +8,14 @@ local badges_by_user = {}
 local icons = {}
 local waiting = {}
 
-local function badge_url(mod, entry, name)
+local fn badge_url(mod, entry, name)
 	if type(entry) == "table" and type(entry.badge) == "string" then
 		return entry.badge
 	end
 	return name and ($"{API}/badges/{mod}/{name}") or nil
 end
 
-local function badges_from(body)
+local fn badges_from(body)
 	local badges = {}
 	if type(body) != "table" then
 		return badges
@@ -39,13 +39,13 @@ local function badges_from(body)
 	return badges
 end
 
-local function load(user, request_id)
+local fn load(user, request_id)
 	if waiting[user] then
 		waiting[user][#waiting[user] + 1] = request_id
 		return
 	end
 	waiting[user] = { request_id }
-	astral.net.request({ url = $"{API}/users/{user}" }, function(response)
+	astral.net.request({ url = $"{API}/users/{user}" }, fn(response)
 		badges_by_user[user] = badges_from(response and response.json)
 		for _, id in ipairs(waiting[user]) do
 			astral.net.release(id)
@@ -54,7 +54,7 @@ local function load(user, request_id)
 	end)
 end
 
-local function hold_for(user, request)
+local fn hold_for(user, request)
 	if not user or badges_by_user[user] then
 		return nil
 	end
@@ -62,7 +62,7 @@ local function hold_for(user, request)
 	return astral.net.HOLD
 end
 
-astral.ui.image_rewrite(ICON_PREFIX, function(url)
+astral.ui.image_rewrite(ICON_PREFIX, fn(url)
 	local key = url:match("^" .. ICON_PREFIX:gsub("%p", "%%%0") .. "(%d+)")
 	return key and icons[key] or nil
 end)
@@ -71,7 +71,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/%d+/profile$",
 	request = |request| -> hold_for(request.path:match("/users/(%d+)/profile"), request),
-	response = function(request, response)
+	response = fn(request, response)
 		local user = request.path:match("/users/(%d+)/profile")
 		local extra = user and badges_by_user[user]
 		if response.status != 200 or not extra or #extra == 0 then
@@ -93,7 +93,7 @@ astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/users/@me/badges$",
 	request = |request| -> hold_for(astral.discord.me(), request),
-	response = function(_, response)
+	response = fn(_, response)
 		local extra = badges_by_user[astral.discord.me() or ""]
 		if response.status != 200 or not extra or #extra == 0 then
 			return nil

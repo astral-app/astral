@@ -13,15 +13,15 @@ astral = {
 		picked = |uri| -> media[uri],
 	},
 	ui = {
-		insert = function(selector, fn)
+		insert = fn(selector, func)
 			assert(selector.id == "media-tile-" and selector.type == astral.PatchNodeType.Stack)
-			build = fn
+			build = func
 		end,
 	},
 }
 dofile(arg[1])
 
-local function label(key)
+local fn label(key)
 	local node = build({ id = $"media-tile-{key}", key = key, type = astral.PatchNodeType.Stack })
 	return node and node.type == astral.InsertNodeType.View and node.children[1].text
 end

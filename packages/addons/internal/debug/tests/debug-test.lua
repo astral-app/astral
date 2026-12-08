@@ -7,7 +7,7 @@ astral = {
 	time = { iso = || -> "2026-12-04 16:00 UTC", now_ms = || -> 1796189047638 },
 	image = {
 		measure = |text, size| -> utf8.len(text) * size * 0.5,
-		render = function(spec)
+		render = fn(spec)
 			rendered = spec
 			return "\137PNG\0binary"
 		end,
@@ -29,13 +29,13 @@ astral = {
 			},
 		},
 		archive = || -> archive,
-		pack = function(text)
+		pack = fn(text)
 			packed = text
 			return "ASTRAL_DEBUG_COMPRESSED:ast1:" .. text
 		end,
 	},
 	json = {
-		encode = function(value)
+		encode = fn(value)
 			if type(value) == "string" then
 				return '"' .. value .. '"'
 			end
@@ -50,7 +50,7 @@ astral = {
 		end,
 	},
 	commands = {
-		register = function(spec)
+		register = fn(spec)
 			command = spec
 		end,
 	},

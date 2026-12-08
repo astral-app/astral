@@ -9,7 +9,7 @@ section:switch("embeds", t("EMBEDS"), true, t("EMBEDS_SUBTITLE"))
 local nsfw = {}
 local parents = {}
 
-local function remember(channel)
+local fn remember(channel)
 	if type(channel) != "table" or not channel.id then
 		return
 	end
@@ -17,7 +17,7 @@ local function remember(channel)
 	parents[channel.id] = channel.parent_id
 end
 
-local function remember_guild(guild)
+local fn remember_guild(guild)
 	if type(guild) != "table" then
 		return
 	end
@@ -28,15 +28,15 @@ local function remember_guild(guild)
 	end
 end
 
-local function is_nsfw(channel)
+local fn is_nsfw(channel)
 	return channel != nil and (nsfw[channel] or nsfw[parents[channel] or ""]) == true
 end
 
-local function has_flag(flags, flag)
+local fn has_flag(flags, flag)
 	return math.floor((tonumber(flags) or 0) / flag) % 2 == 1
 end
 
-local function spoil(attachment)
+local fn spoil(attachment)
 	if type(attachment) != "table" then
 		return false
 	end
@@ -52,11 +52,11 @@ local function spoil(attachment)
 	return changed
 end
 
-local function has_media(embed)
+local fn has_media(embed)
 	return type(embed) == "table" and (embed.image != nil or embed.thumbnail != nil or embed.video != nil)
 end
 
-local function spoiled_ranges(content)
+local fn spoiled_ranges(content)
 	local ranges = {}
 	local start = content:find("||", 1, true)
 	while start do
@@ -70,7 +70,7 @@ local function spoiled_ranges(content)
 	return ranges
 end
 
-local function inside(ranges, first, last)
+local fn inside(ranges, first, last)
 	for _, range in ipairs(ranges) do
 		if first > range[1] and last < range[2] then
 			return true
@@ -79,7 +79,7 @@ local function inside(ranges, first, last)
 	return false
 end
 
-local function spoil_url(content, url)
+local fn spoil_url(content, url)
 	local first, last = content:find(url, 1, true)
 	if not first or inside(spoiled_ranges(content), first, last) then
 		return content, false
@@ -87,7 +87,7 @@ local function spoil_url(content, url)
 	return content:sub(1, first - 1) .. "||" .. url .. "||" .. content:sub(last + 1), true
 end
 
-local function spoil_embeds(holder)
+local fn spoil_embeds(holder)
 	if type(holder.content) != "string" then
 		return false
 	end
@@ -102,7 +102,7 @@ local function spoil_embeds(holder)
 	return changed
 end
 
-local function spoil_attachments(holder)
+local fn spoil_attachments(holder)
 	local changed = false
 	for _, attachment in ipairs(type(holder.attachments) == "table" and holder.attachments or {}) do
 		changed = spoil(attachment) or changed
@@ -110,7 +110,7 @@ local function spoil_attachments(holder)
 	return changed
 end
 
-local function holders(message)
+local fn holders(message)
 	local list = { message }
 	for _, snapshot in ipairs(type(message.message_snapshots) == "table" and message.message_snapshots or {}) do
 		if type(snapshot) == "table" and type(snapshot.message) == "table" then
@@ -120,7 +120,7 @@ local function holders(message)
 	return list
 end
 
-local function blur(message)
+local fn blur(message)
 	if type(message) != "table" or not is_nsfw(message.channel_id) then
 		return false
 	end
@@ -133,7 +133,7 @@ local function blur(message)
 	return changed
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		for _, guild in ipairs(type(data) == "table" and data.guilds or {}) do
@@ -166,7 +166,7 @@ end, {
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/guilds/%d+/channels$",
-	response = function(_, response)
+	response = fn(_, response)
 		local channels = response.status == 200 and astral.json.decode(response.body)
 		for _position, channel in ipairs(type(channels) == "table" and channels or {}) do
 			remember(channel)
@@ -178,7 +178,7 @@ astral.net.intercept({
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(request, response)
+	response = fn(request, response)
 		if response.status != 200 or not is_nsfw(request.path:match("/channels/(%d+)/")) then
 			return nil
 		end

@@ -15,9 +15,9 @@ astral = {
 	},
 	settings = {
 		values = values,
-		number = function() end,
-		text = function() end,
-		switch = function() end,
+		number = fn() end,
+		text = fn() end,
+		switch = fn() end,
 	},
 	discord = {
 		guild = || -> { roles = { r = { colors = { primary_color = 0x112233 } } } },
@@ -25,8 +25,8 @@ astral = {
 		channel_guild = |channel| -> channel == "gc" and "g" or nil,
 	},
 	ui = {
-		patch = function(_, callback)
-			colorize = function(node)
+		patch = fn(_, callback)
+			colorize = fn(node)
 				local patch = callback(node)
 				return patch and patch.text_color
 			end
@@ -36,7 +36,7 @@ astral = {
 
 dofile(arg[1])
 
-local function hue(color)
+local fn hue(color)
 	local r, g, b = (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF
 	local high, low = math.max(r, g, b), math.min(r, g, b)
 	local delta = high - low

@@ -11,7 +11,7 @@ local current_user
 local composing = false
 local open_sheet
 
-local function avatar_url(user)
+local fn avatar_url(user)
 	if type(user.avatar) == "string" and user.avatar != "" then
 		return string.format("%s/avatars/%s/%s.webp?size=80", CDN, user.id, user.avatar)
 	end
@@ -19,7 +19,7 @@ local function avatar_url(user)
 	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
 end
 
-local function avatar_decoration_url(user)
+local fn avatar_decoration_url(user)
 	local asset = user.avatar_decoration_data and user.avatar_decoration_data.asset
 	if type(asset) != "string" or not asset:match("^[%w_%-]+$") then
 		return nil
@@ -27,7 +27,7 @@ local function avatar_decoration_url(user)
 	return string.format("%s/avatar-decoration-presets/%s.png?size=96&passthrough=true", CDN, asset)
 end
 
-local function guild_author(channel, id)
+local fn guild_author(channel, id)
 	local guild_id = channel and astral.discord.channel_guild(channel)
 	if not guild_id then
 		return nil, nil
@@ -37,7 +37,7 @@ local function guild_author(channel, id)
 	return guild, member
 end
 
-local function guild_badge_url(primary_guild)
+local fn guild_badge_url(primary_guild)
 	local guild_id = primary_guild and primary_guild.identity_guild_id
 	local badge = primary_guild and primary_guild.badge
 	if
@@ -51,7 +51,7 @@ local function guild_badge_url(primary_guild)
 	return string.format("%s/guild-tag-badges/%s/%s.png?size=32", CDN, guild_id, badge)
 end
 
-local function highest_role_color(guild, member)
+local fn highest_role_color(guild, member)
 	local roles = guild and guild.roles or {}
 	local best_position, best_color = -1, nil
 	for _, id in ipairs(member and member.roles or {}) do
@@ -68,7 +68,7 @@ local function highest_role_color(guild, member)
 	return best_color
 end
 
-local function media_items(text)
+local fn media_items(text)
 	local items = {}
 	local found = {}
 	for match in text:gmatch("https://[^%s<>]+") do
@@ -106,7 +106,7 @@ local function media_items(text)
 	return items
 end
 
-local function preview_items(text, channel)
+local fn preview_items(text, channel)
 	local id = astral.discord.me() or current_user
 	local user = id and astral.discord.user(id)
 	local guild, member
@@ -145,7 +145,7 @@ local function preview_items(text, channel)
 	}
 end
 
-local function show_preview(channel)
+local fn show_preview(channel)
 	local text = astral.ui.composer_text()
 	if text:match("^%s*$") then
 		return
@@ -160,7 +160,7 @@ local function show_preview(channel)
 	end
 	open_sheet = astral.ui.sheet(
 		{ title = t("MESSAGE_PREVIEW"), items = items },
-		function(action)
+		fn(action)
 			if action == "closed" then
 				open_sheet = nil
 			end
@@ -168,7 +168,7 @@ local function show_preview(channel)
 	)
 end
 
-astral.ui.composer(function(text)
+astral.ui.composer(fn(text)
 	local now = not text:match("^%s*$")
 	if now != composing then
 		composing = now
@@ -179,12 +179,12 @@ end)
 
 local watching = false
 
-local function watch_for_empty()
+local fn watch_for_empty()
 	if watching then
 		return
 	end
 	watching = true
-	astral.time.after(EMPTY_CHECK_MS, function()
+	astral.time.after(EMPTY_CHECK_MS, fn()
 		watching = false
 		if astral.ui.composer_text():match("^%s*$") then
 			composing = false
@@ -198,18 +198,18 @@ end
 astral.ui.composer_button("preview", {
 	label = t("PREVIEW_MESSAGE"),
 	icon = "res://ic_mana_eye",
-	visible = function()
+	visible = fn()
 		if astral.ui.composer_text():match("^%s*$") then
 			return false
 		end
 		watch_for_empty()
 		return true
 	end,
-}, function(node)
+}, fn(node)
 	show_preview(node.channel_id)
 end)
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if type(event.data.user) == "table" then
 		current_user = event.data.user.id
 	end

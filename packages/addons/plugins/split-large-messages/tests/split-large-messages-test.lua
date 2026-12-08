@@ -4,22 +4,22 @@ local requests = {}
 local timers = {}
 local stored = {}
 local values = { mode = "newlines", delay = 1 }
-local section = { choice = function() end }
+local section = { choice = fn() end }
 astral = {
-	log = function() end,
+	log = fn() end,
 	Permission = { MANAGE_MESSAGES = 8192, MANAGE_CHANNELS = 16 },
 	Event = { Gateway = "gateway" },
 	i18n = { t = |key| -> key },
-	settings = { values = values, section = || -> section, number = function() end, option = |value| -> value },
+	settings = { values = values, section = || -> section, number = fn() end, option = |value| -> value },
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	discord = {
@@ -27,28 +27,28 @@ astral = {
 		channel_guild = || -> "9",
 		permissions = || -> 0,
 		stored = || -> { rate_limit_per_user = 5 },
-		request = function(request, done)
+		request = fn(request, done)
 			requests[#requests + 1] = request
 			done({ ok = true, status = 200 })
 		end,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercept = definition
 		end,
 	},
-	ui = { toast = function() end },
+	ui = { toast = fn() end },
 	json = { decode = |value| -> value, encode = |value| -> value },
 	time = {
-		after = function(ms, fn)
+		after = fn(ms, func)
 			timers[#timers + 1] = ms
-			fn()
+			func()
 		end,
 	},
 }
 dofile(arg[1])
 
-local function send(content)
+local fn send(content)
 	return intercept.request({ path = "/api/v9/channels/5/messages", body = { content = content, nonce = "n" } })
 end
 

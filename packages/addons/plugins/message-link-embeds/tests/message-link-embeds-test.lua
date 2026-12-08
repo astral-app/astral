@@ -30,21 +30,21 @@ local raw = {
 	},
 }
 astral = {
-	log = function() end,
+	log = fn() end,
 	i18n = {
 		t = |key| -> key,
 	},
 	time = {
 		iso = |_, options| -> options and options.local_time and "2026-11-25 16:32" or "2026-11-25 15:32 UTC",
-		after = function(_, fn)
-			scheduled[#scheduled + 1] = fn
+		after = fn(_, func)
+			scheduled[#scheduled + 1] = func
 		end,
 	},
 	snowflake = {
 		timestamp = || -> 0,
 	},
 	discord = {
-		guild = function(id)
+		guild = fn(id)
 			return id == "1"
 					and {
 						id = "1",
@@ -59,25 +59,25 @@ astral = {
 		user = |id| -> id == "77" and { global_name = "Ada" } or nil,
 		message = |_, id| -> messages[id],
 		raw_message = |_, id| -> raw[id],
-		request = function(options, fn)
-			requests[#requests + 1] = { options = options, fn = fn }
+		request = fn(options, func)
+			requests[#requests + 1] = { options = options, fn = func }
 		end,
 	},
 	json = {
-		decode = function(text)
+		decode = fn(text)
 			return text == "fetched"
 					and { { id = "5", content = "fetched text", author = { id = "8", username = "bo" } } }
 				or nil
 		end,
 	},
 	ui = {
-		insert = function(_, fn, on_press)
-			build, press = fn, on_press
+		insert = fn(_, func, on_press)
+			build, press = func, on_press
 		end,
-		open_channel = function(channel, message)
+		open_channel = fn(channel, message)
 			opened = $"{channel}/{message}"
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},

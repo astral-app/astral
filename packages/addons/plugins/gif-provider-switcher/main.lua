@@ -17,33 +17,33 @@ settings:choice("provider", t("PROVIDER"), {
 	astral.settings.option("discord", t("PROVIDER_KLIPY"), t("PROVIDER_KLIPY_SUBTITLE")),
 }, "tenor")
 
-local function encode(text)
+local fn encode(text)
 	return (
 		tostring(text or ""):gsub("[^%w%-_%.~]", |character| -> string.format("%%%02X", character:byte()))
 	)
 end
 
-local function query_of(url, key)
+local fn query_of(url, key)
 	local value = url:match($"[?&]{key}=([^&]*)")
 	return value and value:gsub("+", " "):gsub("%%(%x%x)", |hex| -> string.char(tonumber(hex, 16))) or nil
 end
 
-local function media_format(request)
+local fn media_format(request)
 	return query_of(request.url, "media_format") or "mp4"
 end
 
-local function tenor_format(format)
+local fn tenor_format(format)
 	if format:find("webp", 1, true) then
 		return "webp"
 	end
 	return format:find("webm", 1, true) and "tinywebm" or "tinymp4"
 end
 
-local function giphy_format(format)
+local fn giphy_format(format)
 	return format:find("webp", 1, true) and "webp" or "mp4"
 end
 
-local function tenor_gif(item, format)
+local fn tenor_gif(item, format)
 	local media = type(item.media) == "table" and item.media[1] or nil
 	local gif = media and media.gif
 	local rendition = media and media[tenor_format(format)]
@@ -62,7 +62,7 @@ local function tenor_gif(item, format)
 	}
 end
 
-local function giphy_gif(item, format)
+local fn giphy_gif(item, format)
 	local images = item.images or {}
 	local original = images.original or {}
 	local fixed = images.fixed_height or {}
@@ -82,21 +82,21 @@ local function giphy_gif(item, format)
 	}
 end
 
-local function locale_of(request)
+local fn locale_of(request)
 	return query_of(request.url, "locale") or "en-US"
 end
 
-local function tenor_url(path, request, params)
+local fn tenor_url(path, request, params)
 	return $"https://api.tenor.com/v1/{path}?key={TENOR_KEY}&locale={encode(locale_of(request):gsub("-", "_"))}"
 		.. params
 end
 
-local function giphy_url(path, request, params)
+local fn giphy_url(path, request, params)
 	return $"https://api.giphy.com/v1/gifs/{path}?api_key={GIPHY_KEY}&lang={encode(locale_of(request):match("^%a+") or "en")}"
 		.. params
 end
 
-local function provider_url(provider, kind, query, request)
+local fn provider_url(provider, kind, query, request)
 	local search = $"&limit={LIMIT}&q={encode(query)}"
 	if provider == "tenor" then
 		if kind == "trending" then
@@ -118,7 +118,7 @@ local function provider_url(provider, kind, query, request)
 	return giphy_url("search", request, search)
 end
 
-local function gifs_from(provider, body, format)
+local fn gifs_from(provider, body, format)
 	local gifs = astral.json.array()
 	local items = provider == "tenor" and (body and body.results) or (body and body.data)
 	for _, item in ipairs(items or {}) do
@@ -130,7 +130,7 @@ local function gifs_from(provider, body, format)
 	return gifs
 end
 
-local function suggestions_from(provider, body)
+local fn suggestions_from(provider, body)
 	local suggestions = astral.json.array()
 	for _, item in ipairs((body and (provider == "tenor" and body.results or body.data)) or {}) do
 		local text = provider == "tenor" and item or (type(item) == "table" and item.name)
@@ -141,7 +141,7 @@ local function suggestions_from(provider, body)
 	return suggestions
 end
 
-local function category_of(provider, item)
+local fn category_of(provider, item)
 	if provider == "tenor" then
 		return item.searchterm, item.image
 	end
@@ -149,7 +149,7 @@ local function category_of(provider, item)
 	return item.name, (images.fixed_height or images.original or {}).url
 end
 
-local function categories_from(provider, body)
+local fn categories_from(provider, body)
 	local categories = astral.json.array()
 	for _, item in ipairs((body and (provider == "tenor" and body.tags or body.data)) or {}) do
 		local name, src = category_of(provider, item)
@@ -163,7 +163,7 @@ local function categories_from(provider, body)
 	return { categories = categories, gifs = { { src = categories[1].src } } }
 end
 
-local function body_for(provider, kind, json, format)
+local fn body_for(provider, kind, json, format)
 	if kind == "suggest" then
 		return suggestions_from(provider, json)
 	elseif kind == "categories" then
@@ -172,7 +172,7 @@ local function body_for(provider, kind, json, format)
 	return gifs_from(provider, json, format)
 end
 
-local function respond(request, body)
+local fn respond(request, body)
 	astral.net.respond(request.id, {
 		status = 200,
 		headers = { ["content-type"] = "application/json" },
@@ -180,7 +180,7 @@ local function respond(request, body)
 	})
 end
 
-local function answer(request, kind)
+local fn answer(request, kind)
 	local provider = tostring(astral.settings.get("provider", "tenor"))
 	if provider == "discord" then
 		return nil
@@ -193,7 +193,7 @@ local function answer(request, kind)
 		respond(request, categories_cache[provider])
 		return astral.net.HOLD
 	end
-	astral.net.request({ url = provider_url(provider, kind, query, request) }, function(response)
+	astral.net.request({ url = provider_url(provider, kind, query, request) }, fn(response)
 		local json = response
 			and tonumber(response.status) == 200
 			and (response.json or astral.json.decode(response.body or ""))
@@ -210,7 +210,7 @@ local function answer(request, kind)
 	return astral.net.HOLD
 end
 
-local function report_share(request)
+local fn report_share(request)
 	if astral.settings.get("provider", "tenor") != "tenor" then
 		return nil
 	end
@@ -218,12 +218,12 @@ local function report_share(request)
 	if body.id then
 		astral.net.request({
 			url = tenor_url("registershare", request, $"&id={encode(body.id)}&q={encode(body.q or "")}"),
-		}, function() end)
+		}, fn() end)
 	end
 	return nil
 end
 
-local function next_provider(current)
+local fn next_provider(current)
 	for index, provider in ipairs(PROVIDERS) do
 		if provider == current then
 			return PROVIDERS[index % #PROVIDERS + 1]
@@ -232,7 +232,7 @@ local function next_provider(current)
 	return PROVIDERS[1]
 end
 
-local function showing_gifs(id)
+local fn showing_gifs(id)
 	local node = astral.ui.node(id)
 	for _ = 1, 8 do
 		local parent = node and node.parent and astral.ui.node(node.parent)
@@ -251,7 +251,7 @@ local function showing_gifs(id)
 	return false
 end
 
-astral.ui.insert({ id = "expression.search", path = "^^" }, function(node)
+astral.ui.insert({ id = "expression.search", path = "^^" }, fn(node)
 	if not node.node or not showing_gifs(node.node) then
 		return nil
 	end
@@ -279,7 +279,7 @@ astral.ui.insert({ id = "expression.search", path = "^^" }, function(node)
 			},
 		},
 	}
-end, function()
+end, fn()
 	local provider = next_provider(astral.settings.get("provider", "tenor"))
 	astral.settings.set("provider", provider)
 	astral.ui.tooltip(t(PROVIDER_NAMES[provider]))
@@ -307,7 +307,7 @@ astral.net.intercept({
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/gifs/trending$",
-	request = function(request)
+	request = fn(request)
 		astral.ui.refresh()
 		return answer(request, "categories")
 	end,

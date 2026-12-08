@@ -2,7 +2,7 @@ local actions, sheets, requests = {}, {}, {}
 local messages = {}
 astral = {
 	i18n = {
-		t = function(key, vars)
+		t = fn(key, vars)
 			if key == "PREVIEW_FILE" then
 				return $"Show Files in {vars.name}"
 			elseif key == "FILE_COUNT" then
@@ -20,17 +20,17 @@ astral = {
 		raw_message = |_, id| -> messages[id],
 	},
 	net = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
 	ui = {
-		message_action = function(label, fn, options)
-			actions[#actions + 1] = { label = label, fn = fn, when = options.when }
+		message_action = fn(label, func, options)
+			actions[#actions + 1] = { label = label, fn = func, when = options.when }
 		end,
-		sheet = function(spec)
+		sheet = fn(spec)
 			local sheet = { spec = spec }
-			function sheet:update(next_spec)
+			fn sheet:update(next_spec)
 				self.spec = next_spec
 			end
 			sheets[#sheets + 1] = sheet
@@ -40,7 +40,7 @@ astral = {
 }
 dofile(arg[1])
 
-local function directory_entry(name, size)
+local fn directory_entry(name, size)
 	return string.pack(
 		"<I4I2I2I2I2I2I2I4I4I4I2I2I2I2I2I4I4",
 		0x02014b50,

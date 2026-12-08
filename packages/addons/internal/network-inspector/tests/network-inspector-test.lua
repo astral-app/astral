@@ -4,8 +4,8 @@ local entries = {
 	{ id = 2, method = "POST", url = "https://discord.com/api/v9/channels/1/messages", request = { content = "hi" } },
 }
 
-local function element(kind)
-	return function(first, second, third)
+local fn element(kind)
+	return fn(first, second, third)
 		return { kind = kind, first = first, second = second, third = third }
 	end
 end
@@ -16,11 +16,11 @@ astral = {
 	ButtonStyle = { Danger = "danger" },
 	json = { encode = || -> "{}" },
 	client = {
-		set_network_recording = function(on)
+		set_network_recording = fn(on)
 			recording = on
 		end,
 		network_requests = || -> entries,
-		clear_network = function()
+		clear_network = fn()
 			cleared = true
 		end,
 	},
@@ -33,15 +33,15 @@ astral = {
 			button = element("button"),
 			buttons = element("buttons"),
 		},
-		mount = function(render, state, actions)
+		mount = fn(render, state, actions)
 			mounted = { render = render, state = state, actions = actions }
 		end,
 	},
 	settings = {
 		switch = |_, _, default| -> default,
-		on_change = function() end,
-		button = function(_, _, fn)
-			opened = fn
+		on_change = fn() end,
+		button = fn(_, _, func)
+			opened = func
 		end,
 	},
 }

@@ -1,13 +1,13 @@
 local intercepts = {}
 local values = {}
 local section = {}
-section.switch = function() end
-section.choice = function() end
-section.text = function() end
+section.switch = fn() end
+section.choice = fn() end
+section.text = fn() end
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
@@ -15,13 +15,13 @@ astral = {
 		end,
 		section = || -> section,
 		option = |value| -> value,
-		number = function() end,
+		number = fn() end,
 	},
 	time = {
 		now_ms = || -> 1700000000000,
 	},
 	net = {
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[#intercepts + 1] = definition
 		end,
 	},
@@ -36,17 +36,17 @@ astral = {
 	Align = { Center = "center" },
 	Justify = { Center = "center" },
 	ui = {
-		patch = function(_, fn)
-			draft_patch = fn
+		patch = fn(_, func)
+			draft_patch = func
 		end,
-		insert = function(_, build, press)
+		insert = fn(_, build, press)
 			draft_build, draft_press = build, press
 		end,
-		refresh = function() end,
+		refresh = fn() end,
 	},
 }
-astral.time.after = function(_, fn)
-	fn()
+astral.time.after = fn(_, func)
+	func()
 end
 dofile(arg[1])
 assert(draft_build() == nil)

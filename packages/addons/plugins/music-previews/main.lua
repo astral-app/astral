@@ -11,12 +11,12 @@ local messages = {}
 local order = {}
 local preview_ids = {}
 
-local function file_stem(name)
+local fn file_stem(name)
 	local stem = tostring(name):gsub("[/\\:%c]", "_"):match("^%s*(.-)%s*$")
 	return stem != "" and stem or t("PREVIEW")
 end
 
-local function preview_attachment(message_id, index, clip)
+local fn preview_attachment(message_id, index, clip)
 	local id = tostring(math.tointeger(tonumber(message_id)) - index)
 	preview_ids[id] = true
 	return {
@@ -30,7 +30,7 @@ local function preview_attachment(message_id, index, clip)
 	}
 end
 
-local function real_attachments(attachments)
+local fn real_attachments(attachments)
 	local real = {}
 	for _, attachment in ipairs(type(attachments) == "table" and attachments or {}) do
 		if type(attachment) != "table" or not preview_ids[attachment.id] then
@@ -40,7 +40,7 @@ local function real_attachments(attachments)
 	return real
 end
 
-local function attachments_for(id, entry)
+local fn attachments_for(id, entry)
 	local list = real_attachments(entry.attachments)
 	local added = false
 	for index, href in ipairs(entry.hrefs) do
@@ -53,7 +53,7 @@ local function attachments_for(id, entry)
 	return list, added
 end
 
-local function remember(id, entry)
+local fn remember(id, entry)
 	if messages[id] == nil then
 		order[#order + 1] = id
 	end
@@ -63,7 +63,7 @@ local function remember(id, entry)
 	end
 end
 
-local function redraw(id)
+local fn redraw(id)
 	local entry = messages[id]
 	if not entry then
 		return
@@ -72,23 +72,23 @@ local function redraw(id)
 	astral.gateway.dispatch("MESSAGE_UPDATE", { id = id, channel_id = entry.channel_id, attachments = attachments })
 end
 
-local function measured(clip, done)
-	astral.net.request({ url = clip.url, method = "HEAD", timeout_ms = HEAD_TIMEOUT_MS }, function(response)
+local fn measured(clip, done)
+	astral.net.request({ url = clip.url, method = "HEAD", timeout_ms = HEAD_TIMEOUT_MS }, fn(response)
 		local headers = response and response.headers or {}
 		clip.size = tonumber(headers["content-length"] or headers["Content-Length"] or "")
 		done(clip)
 	end)
 end
 
-local function load(href, link, id)
+local fn load(href, link, id)
 	local waiting = loading[href]
 	if waiting then
 		waiting[#waiting + 1] = id
 		return
 	end
 	loading[href] = { id }
-	sources.load_clip(link, function(clip)
-		local function finish(found)
+	sources.load_clip(link, fn(clip)
+		local fn finish(found)
 			clips[href] = found or false
 			local ids = loading[href]
 			loading[href] = nil
@@ -106,7 +106,7 @@ local function load(href, link, id)
 	end)
 end
 
-local function prepare(message)
+local fn prepare(message)
 	if type(message) != "table" or type(message.id) != "string" or not tonumber(message.id) then
 		return false
 	end
@@ -140,14 +140,14 @@ local function prepare(message)
 	return true
 end
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	return prepare(event.data) and event.data or nil
 end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
 
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = function(request, response)
+	response = fn(request, response)
 		if response.status != 200 then
 			return nil
 		end
@@ -164,7 +164,7 @@ astral.net.intercept({
 	end,
 })
 
-astral.on_stop = function()
+astral.on_stop = fn()
 	for id, entry in pairs(messages) do
 		local _, added = attachments_for(id, entry)
 		if added then

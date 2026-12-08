@@ -12,26 +12,26 @@ local pages = {
 astral = {
 	Event = { Gateway = "gateway" },
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercept = spec
 		end,
-		request = function(spec, fn)
+		request = fn(spec, func)
 			requests[#requests + 1] = spec.url
 			if spec.method == "HEAD" then
-				fn({ status = 200, headers = { ["content-length"] = "1024" } })
+				func({ status = 200, headers = { ["content-length"] = "1024" } })
 				return
 			end
 			local body = pages[spec.url]
-			fn(body and { status = 200, body = body } or { status = 404 })
+			func(body and { status = 200, body = body } or { status = 404 })
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched[#dispatched + 1] = { kind = kind, data = data }
 		end,
 	},

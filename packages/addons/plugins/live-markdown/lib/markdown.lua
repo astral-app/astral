@@ -15,19 +15,19 @@ local blocks = {
 	{ prefix = "> ", style = "quote" },
 }
 
-local function add(runs, start, length, style)
+local fn add(runs, start, length, style)
 	if length > 0 then
 		runs[#runs + 1] = { start = start, length = length, style = style }
 	end
 end
 
-local function mark(covered, start, stop)
+local fn mark(covered, start, stop)
 	for index = start, stop do
 		covered[index] = true
 	end
 end
 
-local function copy(values)
+local fn copy(values)
 	local result = {}
 	for index, value in values do
 		result[index] = value
@@ -35,7 +35,7 @@ local function copy(values)
 	return result
 end
 
-local function code_runs(text, runs, covered)
+local fn code_runs(text, runs, covered)
 	local cursor = 1
 	while cursor <= #text do
 		local start = text:find("`", cursor, true)
@@ -58,7 +58,7 @@ local function code_runs(text, runs, covered)
 	end
 end
 
-local function cover_emoji(text, covered)
+local fn cover_emoji(text, covered)
 	local cursor = 1
 	while cursor <= #text do
 		local start, stop = text:find("<a?:[%w_]+:%d+>", cursor)
@@ -74,7 +74,7 @@ local function cover_emoji(text, covered)
 	end
 end
 
-local function block_runs(text, runs, covered)
+local fn block_runs(text, runs, covered)
 	local line_start = 1
 	while line_start <= #text do
 		local line_end = text:find("\n", line_start, true) or (#text + 1)
@@ -92,7 +92,7 @@ local function block_runs(text, runs, covered)
 	end
 end
 
-local function is_word_character(value)
+local fn is_word_character(value)
 	if value == "" then
 		return false
 	end
@@ -100,7 +100,7 @@ local function is_word_character(value)
 	return byte >= 128 or value:match("[%w_]") != nil
 end
 
-local function has_covered(covered, first, last)
+local fn has_covered(covered, first, last)
 	for index = first, last do
 		if covered[index] then
 			return true
@@ -109,7 +109,7 @@ local function has_covered(covered, first, last)
 	return false
 end
 
-local function inline_runs(text, runs, covered)
+local fn inline_runs(text, runs, covered)
 	local taken = copy(covered)
 	for _, delimiter in ipairs(inline) do
 		local cursor = 1
@@ -149,7 +149,7 @@ local function inline_runs(text, runs, covered)
 	end
 end
 
-local function runs(text)
+local fn runs(text)
 	if type(text) != "string" or #text > 8192 then
 		return {}
 	end

@@ -11,12 +11,14 @@ static UPPER_SNAKE: LazyLock<Regex> =
 static PASCAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Z][A-Za-z0-9]*$").expect("pattern"));
 static LOCALS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\blocal\s+(function\s+)?([A-Za-z_][\w]*(?:\s*<\w+>)?(?:\s*,\s*[A-Za-z_][\w]*(?:\s*<\w+>)?)*)(\s*=\s*([\w.]+)(\s*\()?)?").expect("pattern")
+    Regex::new(r"\blocal\s+((?:function|fn)\s+)?([A-Za-z_][\w]*(?:\s*<\w+>)?(?:\s*,\s*[A-Za-z_][\w]*(?:\s*<\w+>)?)*)(\s*=\s*([\w.]+)(\s*\()?)?").expect("pattern")
 });
-static FUNCTIONS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bfunction\s+([\w.:]+)\s*\(([^)]*)\)").expect("pattern"));
-static ANONYMOUS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bfunction\s*\(([^)]*)\)").expect("pattern"));
+static FUNCTIONS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)(?:^|[^.:\w\n])(?:function|fn)\s+([\w.:]+)\s*\(([^)]*)\)").expect("pattern")
+});
+static ANONYMOUS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)(?:^|[^.:\w\n])(?:function|fn)\s*\(([^)]*)\)").expect("pattern")
+});
 static LOOPS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bfor\s+([\w\s,]+?)\s+(?:in\b|=)").expect("pattern"));
 const TYPE_FACTORIES: [&str; 3] = ["astral.class", "astral.enum", "setmetatable"];

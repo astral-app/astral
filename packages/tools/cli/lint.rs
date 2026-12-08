@@ -10,6 +10,7 @@ pub const PLUTO_PATHS: [&str; 4] = [
     "packages/core/lua",
     "packages/core/tests",
 ];
+pub const KEYWORD_PATHS: [&str; 2] = ["packages/tools/templates", "packages/playground"];
 const SDK_PATH: &str = "packages/sdk";
 const LUALS_CACHE: &str = "luals";
 const LUALS_INPUTS: [&str; 3] = ["*.lua", ".luarc.json", "packages/sdk/res-images.txt"];
@@ -260,6 +261,15 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+pub fn keyword_files() -> Result<Vec<String>, String> {
+    let mut files = pluto_files()?;
+    for directory in KEYWORD_PATHS {
+        collect_lua(&repo::path(&[directory]), &mut files)?;
+    }
+    files.sort();
+    Ok(files)
+}
+
 pub fn pluto_files() -> Result<Vec<String>, String> {
     let mut files = Vec::new();
     for directory in PLUTO_PATHS {
@@ -311,6 +321,7 @@ fn lint_lua() -> Result<(), String> {
     taplo(&strings(&["lint"]))?;
     taplo(&strings(&["format", "--check"]))?;
     check_pluto(&pluto_files()?)?;
+    crate::lua_keywords::check(&keyword_files()?)?;
     typecheck_lua()?;
     crate::lua_enums::check_plugins()?;
     crate::lua_permissions::check_plugins()?;
@@ -323,6 +334,7 @@ pub fn format(_: &[String]) -> Result<(), String> {
     let root = repo::path(&[]);
     repo::run(&root, "stylua", &strings(&[SDK_PATH]))?;
     taplo(&strings(&["format"]))?;
+    crate::lua_keywords::fix_files(&keyword_files()?)?;
     repo::run(&repo::path(&[]), "cargo", &strings(&["fmt", "--all"]))?;
     workflows::format_all()
 }

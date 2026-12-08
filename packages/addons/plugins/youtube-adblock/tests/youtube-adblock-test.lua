@@ -2,7 +2,7 @@ local injected
 package.path = (arg[1]:match("(.*/)") or "./") .. "?.lua;" .. package.path
 astral = {
 	web = {
-		inject = function(options)
+		inject = fn(options)
 			injected = options
 		end,
 	},

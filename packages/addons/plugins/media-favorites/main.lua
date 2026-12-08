@@ -12,7 +12,7 @@ local ICON_SIZE = 24
 local media = {}
 local loading = {}
 
-local function varint(value)
+local fn varint(value)
 	local bytes = {}
 	repeat
 		local byte = value & 0x7F
@@ -22,19 +22,19 @@ local function varint(value)
 	return table.concat(bytes)
 end
 
-local function tag(field, wire)
+local fn tag(field, wire)
 	return varint((field << 3) | wire)
 end
 
-local function field_varint(field, value)
+local fn field_varint(field, value)
 	return tag(field, 0) .. varint(value)
 end
 
-local function field_bytes(field, value)
+local fn field_bytes(field, value)
 	return tag(field, 2) .. varint(#value) .. value
 end
 
-local function favorite_entry(item, order)
+local fn favorite_entry(item, order)
 	local favorite = field_varint(1, item.format)
 		.. field_bytes(2, item.src)
 		.. field_varint(3, item.width)
@@ -44,11 +44,11 @@ local function favorite_entry(item, order)
 	return field_bytes(FAVORITE_GIFS_FIELD, field_bytes(GIFS_FIELD, entry))
 end
 
-local function is_gif(kind, url)
+local fn is_gif(kind, url)
 	return kind == "image/gif" or kind == "gifv" or (type(url) == "string" and url:lower():match("%.gif[%?]?") != nil)
 end
 
-local function item_of(url, src, width, height, video)
+local fn item_of(url, src, width, height, video)
 	if type(url) != "string" or url == "" then
 		return nil
 	end
@@ -61,7 +61,7 @@ local function item_of(url, src, width, height, video)
 	}
 end
 
-local function first_media(message)
+local fn first_media(message)
 	for _, attachment in ipairs(type(message.attachments) == "table" and message.attachments or {}) do
 		local kind = type(attachment.content_type) == "string" and attachment.content_type or ""
 		if kind:sub(1, 6) == "image/" or kind:sub(1, 6) == "video/" then
@@ -95,12 +95,12 @@ local function first_media(message)
 	return false
 end
 
-local function load(target)
+local fn load(target)
 	local key = target.message_id
 	loading[key] = true
 	astral.discord.request({
 		path = $"/channels/{target.channel_id}/messages?around={key}&limit=1",
-	}, function(response)
+	}, fn(response)
 		loading[key] = nil
 		local ok, messages = pcall(astral.json.decode, response and response.ok and response.body or "")
 		local message = ok and type(messages) == "table" and messages[1] or nil
@@ -109,7 +109,7 @@ local function load(target)
 	end)
 end
 
-local function current()
+local fn current()
 	local target = astral.ui.last_message()
 	if not target then
 		return nil
@@ -121,8 +121,8 @@ local function current()
 	return item or nil
 end
 
-local function favorite(item)
-	astral.discord.request({ path = SETTINGS_PATH }, function(response)
+local fn favorite(item)
+	astral.discord.request({ path = SETTINGS_PATH }, fn(response)
 		local ok, body = pcall(astral.json.decode, response and response.ok and response.body or "")
 		local existing = ok and type(body) == "table" and astral.base64.decode(body.settings or "") or nil
 		if not existing then
@@ -134,7 +134,7 @@ local function favorite(item)
 			method = "PATCH",
 			path = SETTINGS_PATH,
 			body = { settings = astral.base64.encode(merged) },
-		}, function(saved)
+		}, fn(saved)
 			if saved and saved.ok then
 				astral.toasts.success(t("ADDED"))
 			else
@@ -144,7 +144,7 @@ local function favorite(item)
 	end)
 end
 
-astral.ui.insert({ id = "viewer-more", path = "^" }, function()
+astral.ui.insert({ id = "viewer-more", path = "^" }, fn()
 	if not current() then
 		return nil
 	end
@@ -168,7 +168,7 @@ astral.ui.insert({ id = "viewer-more", path = "^" }, function()
 			},
 		},
 	}
-end, function()
+end, fn()
 	local item = current()
 	if item then
 		favorite(item)

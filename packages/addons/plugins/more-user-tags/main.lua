@@ -5,7 +5,7 @@ local t = astral.i18n.t
 
 local Tag = astral.class("Tag")
 
-function Tag:init(key, color, applies)
+fn Tag:init(key, color, applies)
 	self.key = key
 	self.text = t($"TAG_{key}")
 	self.subtitle = t($"TAG_{key}_SUBTITLE")
@@ -13,17 +13,17 @@ function Tag:init(key, color, applies)
 	self.applies = applies
 end
 
-local function with_permissions(...)
+local fn with_permissions(...)
 	local wanted = permissions.combine(...)
 	return |node| -> not node:is_bot() and permissions.any(node:permissions(), wanted)
 end
 
 local TAGS = {
-	Tag("WEBHOOK", "#5865F2", function(node)
+	Tag("WEBHOOK", "#5865F2", fn(node)
 		local message = node:message()
 		return message != nil and message.webhook_id != nil and node:is_bot()
 	end),
-	Tag("OWNER", "#F0B232", function(node)
+	Tag("OWNER", "#F0B232", fn(node)
 		local guild = node:guild()
 		return guild != nil and guild.owner_id == node.user_id
 	end),
@@ -74,9 +74,9 @@ local profile_retry_attempt = 0
 local profile_retry_timer
 local refresh_profile
 
-local function request_profile()
+local fn request_profile()
 	profile_refresh_pending = true
-	astral.discord.request({ method = "GET", path = "/users/@me" }, function(response)
+	astral.discord.request({ method = "GET", path = "/users/@me" }, fn(response)
 		profile_refresh_pending = false
 		if not response.ok then
 			local status = response.status or 0
@@ -85,7 +85,7 @@ local function request_profile()
 				profile_retry_attempt += 1
 				profile_retry_timer = astral.time.after(
 					PROFILE_REFRESH_RETRY_DELAYS_MS[profile_retry_attempt],
-					function()
+					fn()
 						profile_retry_timer = nil
 						refresh_profile()
 					end
@@ -101,7 +101,7 @@ local function request_profile()
 	end)
 end
 
-refresh_profile = function(from_gateway)
+refresh_profile = fn(from_gateway)
 	if from_gateway then
 		profile_retry_attempt = 0
 		if profile_retry_timer then
@@ -125,7 +125,7 @@ end
 
 refresh_profile()
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	if event.type == "READY" then
 		refresh_profile(true)
 	end
@@ -134,7 +134,7 @@ end, { "READY" })
 
 local ROLE_COLOR_FIELDS = { "primary_color", "secondary_color", "tertiary_color" }
 
-local function role_stops(role)
+local fn role_stops(role)
 	local colors = role.colors or {}
 	if (colors.primary_color or 0) == 0 then
 		return {}
@@ -150,11 +150,11 @@ local function role_stops(role)
 	return stops
 end
 
-local function holographic(role)
+local fn holographic(role)
 	return settings.useEnhancedRoleColors and role != nil and ((role.colors or {}).tertiary_color or 0) != 0
 end
 
-local function top_colored_role(node)
+local fn top_colored_role(node)
 	local guild, member = node:guild(), node:member()
 	if not guild or not member then
 		return nil
@@ -170,12 +170,12 @@ local function top_colored_role(node)
 	return best
 end
 
-local function resolve_tag(node)
+local fn resolve_tag(node)
 	local highest = astral.list.find(TAGS, |tag| -> tag.applies(node))
 	return highest and settings[highest.key] and highest or nil
 end
 
-local function tag_colors(tag, node)
+local fn tag_colors(tag, node)
 	if settings.useRoleColor then
 		local role = top_colored_role(node)
 		local stops = role and role_stops(role) or {}
@@ -186,7 +186,7 @@ local function tag_colors(tag, node)
 	return settings.coloredTags and { tag.color } or {}, false
 end
 
-local function role_name_pill(node)
+local fn role_name_pill(node)
 	if not settings.showRoleName or (node:is_bot() and not settings.roleNameOnBots) then
 		return nil
 	end
@@ -194,7 +194,7 @@ local function role_name_pill(node)
 	return role and Pill(role.name):gradient(role_stops(role)):sheen(holographic(role)) or nil
 end
 
-astral.ui.decorate(astral.Target.MessageAuthor, function(node)
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	if not node.user_id then
 		return nil
 	end

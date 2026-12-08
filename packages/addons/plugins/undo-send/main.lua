@@ -4,16 +4,16 @@ local settings = astral.settings.values
 
 astral.settings.number("seconds", t("SECONDS"), { min = 2, max = 30, step = 1, default = 5, subtitle = t("SECONDS_SUBTITLE") })
 
-local function sending_text(seconds)
+local fn sending_text(seconds)
 	return t("SENDING", { seconds = seconds })
 end
 
-local function sent_message(request)
+local fn sent_message(request)
 	local body = astral.json.decode(request.body or "")
 	return type(body) == "table" and body or {}
 end
 
-local function unsent_message(hold)
+local fn unsent_message(hold)
 	local me = astral.discord.me()
 	return {
 		id = hold.nonce,
@@ -31,7 +31,7 @@ local function unsent_message(hold)
 	}
 end
 
-local function undo(hold)
+local fn undo(hold)
 	hold.done = true
 	hold.toast:close()
 	astral.net.respond(hold.id, {
@@ -47,7 +47,7 @@ local function undo(hold)
 	end
 end
 
-local function tick(hold)
+local fn tick(hold)
 	if hold.done then
 		return
 	end
@@ -62,7 +62,7 @@ local function tick(hold)
 	astral.time.after(TICK, || -> tick(hold))
 end
 
-local function hold_send(request)
+local fn hold_send(request)
 	local channel = request.path:match("/channels/(%d+)/messages$")
 	if not channel then
 		return nil

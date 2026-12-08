@@ -10,19 +10,19 @@ general:choice("tone", "Tone", {
 astral.settings.number("delay", "Delay", { min = 0, max = 10, default = 2, subtitle = "Seconds" })
 
 if enabled then
-	astral.time.after(2000, function()
+	astral.time.after(2000, fn()
 		astral.ui.toast("Hello", $"Welcome back, {astral.discord.user(astral.discord.me()).global_name}")
 	end)
 end
 `,
-	"Message decoration": `astral.ui.decorate(astral.Decoration.Username, function(node)
+	"Message decoration": `astral.ui.decorate(astral.Decoration.Username, fn(node)
 	local message = node:message()
 	if message.author.id == astral.discord.me() then
 		return astral.Pill("You"):color("#5865F2"):trailing()
 	end
 end)
 `,
-	"Bottom sheet": `astral.ui.message_action("Word count", function(node)
+	"Bottom sheet": `astral.ui.message_action("Word count", fn(node)
 	local words = 0
 	for _ in node:message().content:gmatch("%S+") do
 		words += 1
@@ -33,7 +33,7 @@ end)
 			{ type = "heading", text = $"{words} words" },
 			{ type = "buttons", buttons = { { label = "Close", action = "close", style = "primary" } } },
 		},
-	}, function() end)
+	}, fn() end)
 end)
 `,
 	"Pluto syntax": `local squares = {}
@@ -43,10 +43,10 @@ end
 print("squares", table.concat(squares, ", "))
 
 class Counter
-	function __construct(start)
+	fn __construct(start)
 		self.value = start ?? 0
 	end
-	function bump()
+	fn bump()
 		self.value += 1
 		return self
 	end

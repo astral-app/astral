@@ -797,10 +797,10 @@ function astral.time.iso(milliseconds, options) end
 ---@param timer integer
 function astral.time.cancel(timer) end
 
----Runs `fn` as a task that can pause on `astral.await` and `astral.sleep`; returns its coroutine. API 0.1.21.
----@param fn fun(...)
+---Runs `func` as a task that can pause on `astral.await` and `astral.sleep`; returns its coroutine. API 0.1.21.
+---@param func fun(...)
 ---@return thread
-function astral.async(fn, ...) end
+function astral.async(func, ...) end
 ---Calls `start(..., done)` and pauses the task until `done` is called, then returns what `done` received. Works with any callback-last API, such as `astral.discord.request` or `astral.ui.confirm`. Only inside `astral.async`. API 0.1.21.
 ---@param start function
 ---@return any ...

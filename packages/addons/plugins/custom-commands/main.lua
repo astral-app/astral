@@ -21,18 +21,18 @@ local DISCORD_COMMANDS = {
 }
 local t = astral.i18n.t
 
-local function unquoted(text)
+local fn unquoted(text)
 	return (text:gsub("'({{)'", "%1"):gsub("'(}})'", "%1"))
 end
 
-local function media_of(command)
+local fn media_of(command)
 	if type(command.files) == "table" then
 		return command.files
 	end
 	return command.media and { command.media } or {}
 end
 
-local function media_bytes(files)
+local fn media_bytes(files)
 	local total = 0
 	for _, file in ipairs(files) do
 		total += #file.data * 3 // 4
@@ -40,16 +40,16 @@ local function media_bytes(files)
 	return total
 end
 
-local function saved()
+local fn saved()
 	local list = astral.storage.get(STORAGE_KEY)
 	return type(list) == "table" and list or {}
 end
 
-local function store(list)
+local fn store(list)
 	astral.storage.set(STORAGE_KEY, list)
 end
 
-local function find(list, name)
+local fn find(list, name)
 	for index, command in ipairs(list) do
 		if command.name == name then
 			return index, command
@@ -58,7 +58,7 @@ local function find(list, name)
 	return nil
 end
 
-local function arguments(response)
+local fn arguments(response)
 	local found, order = {}, {}
 	for inside in tostring(response or ""):gmatch("{{(.-)}}") do
 		local name, default = inside:match("^%s*([%w_-]+)%s*=%s*(.-)%s*$")
@@ -71,8 +71,8 @@ local function arguments(response)
 	return order
 end
 
-local function fill(response, values)
-	local text = tostring(response or ""):gsub("{{(.-)}}", function(inside)
+local fn fill(response, values)
+	local text = tostring(response or ""):gsub("{{(.-)}}", fn(inside)
 		local name, default = inside:match("^%s*([%w_-]+)%s*=%s*(.-)%s*$")
 		name = name or inside:match("^%s*([%w_-]+)%s*$")
 		if not name then
@@ -87,7 +87,7 @@ local function fill(response, values)
 	return (text:gsub("\\n", "\n"))
 end
 
-local function validate(command, list, original)
+local fn validate(command, list, original)
 	if not tostring(command.name or ""):match("^[a-z0-9_-]+$") or #command.name > 32 then
 		return t("INVALID_NAME")
 	end
@@ -111,7 +111,7 @@ local function validate(command, list, original)
 	return nil
 end
 
-local function register(command)
+local fn register(command)
 	local options = {}
 	for _, argument in ipairs(arguments(command.response)) do
 		options[#options + 1] = {
@@ -134,7 +134,7 @@ local function register(command)
 		name = command.name,
 		description = description:sub(1, DESCRIPTION_LIMIT),
 		options = options,
-		execute = function(values)
+		execute = fn(values)
 			local text = fill(command.response, values)
 			local files = media_of(command)
 			if values[EPHEMERAL] then
@@ -163,7 +163,7 @@ for _, command in ipairs(saved()) do
 	register(command)
 end
 
-local function content_type(name)
+local fn content_type(name)
 	local extension = tostring(name):match("%.([%w]+)$")
 	extension = extension and extension:lower() or ""
 	local video = { mp4 = "video/mp4", mov = "video/quicktime", m4v = "video/x-m4v", webm = "video/webm" }
@@ -175,7 +175,7 @@ end
 
 local open_list
 
-local function open_editor(original)
+local fn open_editor(original)
 	local list = saved()
 	local _, existing = find(list, original or "")
 	local draft = {
@@ -185,7 +185,7 @@ local function open_editor(original)
 		files = existing and table.move(media_of(existing), 1, #media_of(existing), 1, {}) or {},
 	}
 	local sheet
-	local function items(message)
+	local fn items(message)
 		local list_items = {
 			{
 				type = astral.SheetItemType.Heading,
@@ -272,10 +272,10 @@ local function open_editor(original)
 		end
 		return list_items
 	end
-	local function refresh(message)
+	local fn refresh(message)
 		sheet:update({ title = t("PLUGIN_NAME"), items = items(message), expanded = true })
 	end
-	sheet = astral.ui.sheet({ title = t("PLUGIN_NAME"), items = items(), expanded = true }, function(action, value)
+	sheet = astral.ui.sheet({ title = t("PLUGIN_NAME"), items = items(), expanded = true }, fn(action, value)
 		if action == "name" then
 			draft.name = tostring(value):lower():gsub("^/", "")
 			refresh()
@@ -290,7 +290,7 @@ local function open_editor(original)
 				refresh(t("TOO_MANY_ATTACHMENTS", { max = MAX_ATTACHMENTS }))
 				return
 			end
-			astral.files.pick(MEDIA_EXTENSIONS, function(file, reason)
+			astral.files.pick(MEDIA_EXTENSIONS, fn(file, reason)
 				if not file then
 					if reason and reason != "cancelled" then
 						refresh(t("MEDIA_UNAVAILABLE"))
@@ -335,7 +335,7 @@ local function open_editor(original)
 				message = t("DELETE_COMMAND_BODY", { name = original }),
 				confirm = t("DELETE"),
 				destructive = true,
-			}, function(confirmed)
+			}, fn(confirmed)
 				if not confirmed then
 					return
 				end
@@ -352,7 +352,7 @@ local function open_editor(original)
 	end)
 end
 
-open_list = function()
+open_list = fn()
 	local items = {
 		{ type = astral.SheetItemType.Text, text = t("SETTINGS_INTRO") },
 		{ type = astral.SheetItemType.Heading, text = t("REGISTERED_COMMANDS") },
@@ -371,7 +371,7 @@ open_list = function()
 		buttons = { { label = t("CREATE_COMMAND"), action = "create", style = astral.ButtonStyle.Primary } },
 	}
 	local sheet
-	sheet = astral.ui.sheet({ title = t("PLUGIN_NAME"), items = items, expanded = true }, function(action)
+	sheet = astral.ui.sheet({ title = t("PLUGIN_NAME"), items = items, expanded = true }, fn(action)
 		local name = tostring(action):match("^edit:(.+)$")
 		if name or action == "create" then
 			sheet:close()

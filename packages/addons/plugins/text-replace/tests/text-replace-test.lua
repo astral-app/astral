@@ -6,12 +6,12 @@ local toasts = {}
 local clipboard
 local encoded = {}
 
-local function sheet_handle(spec, handler)
+local fn sheet_handle(spec, handler)
 	local handle = { spec = spec, handler = handler, closed = false }
-	function handle:update(next_spec)
+	fn handle:update(next_spec)
 		self.spec = next_spec
 	end
-	function handle:close()
+	fn handle:close()
 		self.closed = true
 		self.handler("closed", "")
 	end
@@ -21,13 +21,13 @@ end
 
 local Section = {}
 Section.__index = Section
-function Section.button(_, key, _, callback)
+fn Section.button(_, key, _, callback)
 	buttons[key] = callback
 end
 
 astral = {
 	i18n = {
-		t = function(key, values)
+		t = fn(key, values)
 			if key == "RULES_SECTION_TITLE" then
 				return $"{values.title} · {values.count}"
 			end
@@ -38,13 +38,13 @@ astral = {
 		now_ms = || -> 1,
 	},
 	storage = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if stored[key] == nil then
 				return fallback
 			end
 			return stored[key]
 		end,
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
@@ -53,12 +53,12 @@ astral = {
 	},
 	json = {
 		array = || -> {},
-		encode = function(value)
+		encode = fn(value)
 			local key = "json:" .. (#encoded + 1)
 			encoded[#encoded + 1] = value
 			return key
 		end,
-		decode = function(value)
+		decode = fn(value)
 			local index = tonumber(value:match("^json:(%d+)$"))
 			if not index then
 				error("invalid json")
@@ -68,17 +68,17 @@ astral = {
 	},
 	ui = {
 		sheet = sheet_handle,
-		toast = function(title)
+		toast = fn(title)
 			toasts[#toasts + 1] = title
 		end,
-		copy = function(value)
+		copy = fn(value)
 			clipboard = value
 			return true
 		end,
 		paste = || -> clipboard,
 	},
 	messages = {
-		transform = function(callback)
+		transform = fn(callback)
 			transform = callback
 		end,
 	},

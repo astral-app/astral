@@ -8,14 +8,14 @@ astral.settings.choice("strength", t("STRENGTH"), {
 astral.settings.switch("directMessages", t("DIRECT_MESSAGES"), true, { subtitle = t("DIRECT_MESSAGES_SUBTITLE") })
 astral.settings.switch("openChannel", t("OPEN_CHANNEL"), false, { subtitle = t("OPEN_CHANNEL_SUBTITLE") })
 
-astral.settings.on_change("strength", function(strength)
+astral.settings.on_change("strength", fn(strength)
 	astral.ui.haptic(strength)
 end)
 
 local seen = {}
 local recent = {}
 
-local function remember(message_id)
+local fn remember(message_id)
 	if not message_id then
 		return true
 	end
@@ -30,11 +30,11 @@ local function remember(message_id)
 	return true
 end
 
-local function pings_me(message, values)
+local fn pings_me(message, values)
 	return message.mentioned or message.everyone or message.role_mentioned or (message.direct and values.directMessages)
 end
 
-astral.events.on(astral.Event.MessageCreate, function(message)
+astral.events.on(astral.Event.MessageCreate, fn(message)
 	local values = astral.settings.values
 	if not message or message.from_me or (message.open and not values.openChannel) then
 		return

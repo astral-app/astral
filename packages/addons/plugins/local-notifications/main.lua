@@ -15,7 +15,7 @@ settings:switch("preview", t("PREVIEW"), true, t("PREVIEW_SUBTITLE"))
 local in_background = false
 local current_user
 
-local function setting(key, fallback)
+local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
 	if value == nil then
 		return fallback
@@ -23,14 +23,14 @@ local function setting(key, fallback)
 	return value
 end
 
-local function active()
+local fn active()
 	if setting("mode", "automatic") == "always" then
 		return true
 	end
 	return not astral.background.push_registered()
 end
 
-local function mentions_me(data)
+local fn mentions_me(data)
 	for _, mention in ipairs(data.mentions or {}) do
 		if mention.id == current_user then
 			return true
@@ -39,7 +39,7 @@ local function mentions_me(data)
 	return false
 end
 
-local function wanted(data)
+local fn wanted(data)
 	if not current_user or type(data.author) != "table" or data.author.id == current_user then
 		return false
 	end
@@ -52,7 +52,7 @@ local function wanted(data)
 	return setting("everyone", false) and data.mention_everyone == true
 end
 
-local function body_of(data)
+local fn body_of(data)
 	local text = setting("preview", true) and tostring(data.content or "") or ""
 	if text == "" then
 		text = (data.attachments and #data.attachments > 0) and t("ATTACHMENT") or t("NEW_MESSAGE")
@@ -63,7 +63,7 @@ local function body_of(data)
 	return text
 end
 
-local function title_of(data)
+local fn title_of(data)
 	local author = data.author.global_name or data.author.username or t("SOMEONE")
 	if not data.guild_id then
 		return author
@@ -72,19 +72,19 @@ local function title_of(data)
 	return guild and guild.name and ($"{author} in {guild.name}") or author
 end
 
-astral.events.on(astral.Event.AppBackground, function()
+astral.events.on(astral.Event.AppBackground, fn()
 	in_background = active()
 	if in_background and setting("keep_alive", true) then
 		astral.background.keep_alive(true)
 	end
 end)
 
-astral.events.on(astral.Event.AppForeground, function()
+astral.events.on(astral.Event.AppForeground, fn()
 	in_background = false
 	astral.background.keep_alive(false)
 end)
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
 	if event.type == "READY" then
 		current_user = type(data.user) == "table" and data.user.id or nil
@@ -98,13 +98,13 @@ astral.events.on(astral.Event.Gateway, function(event)
 	return nil
 end, { "READY", "MESSAGE_CREATE" })
 
-astral.events.on(astral.Event.NotificationReply, function(event)
+astral.events.on(astral.Event.NotificationReply, fn(event)
 	local body = { content = event.text }
 	if event.message_id then
 		body.message_reference = { message_id = event.message_id, channel_id = event.channel_id }
 	end
 	astral.discord.request(
 		{ method = "POST", path = $"/channels/{event.channel_id}/messages", body = body },
-		function() end
+		fn() end
 	)
 end)

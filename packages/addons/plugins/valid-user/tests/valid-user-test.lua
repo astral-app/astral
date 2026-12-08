@@ -15,48 +15,48 @@ local context = { channel_id = "10" }
 astral = {
 	OptionType = { String = 3 },
 	Event = { Gateway = "gateway" },
-	time = { now_ms = function() return 1700000000000 end },
+	time = { now_ms = fn() return 1700000000000 end },
 	TextKind = { Mention = "mention" },
-	i18n = { t = function(key, data) return data and data.name .. " @" .. data.username or key end },
+	i18n = { t = fn(key, data) return data and data.name .. " @" .. data.username or key end },
 	settings = {
-		switch = function() end,
-		get = function(key, fallback)
+		switch = fn() end,
+		get = fn(key, fallback)
 			if key == "autoResolve" then return auto_resolve end
 			return fallback
 		end,
 	},
 	commands = {
-		register = function(spec) command = spec end,
+		register = fn(spec) command = spec end,
 	},
 	net = {
-		intercept = function(spec) intercept = spec end,
+		intercept = fn(spec) intercept = spec end,
 	},
 	events = {
-		on = function(_ev, fn) gateway_handler = fn end,
+		on = fn(_ev, func) gateway_handler = func end,
 	},
 	ui = {
-		style_text = function(fn) style_handler = fn end,
-		patch = function() end,
+		style_text = fn(func) style_handler = func end,
+		patch = fn() end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatches[#dispatches + 1] = { kind = kind, data = data }
 			return true
 		end,
 	},
 	discord = {
-		user = function(requested) return users[requested] end,
-		raw_message = function(_ch, msg_id) return raw_messages[msg_id] end,
-		request = function(options, done)
+		user = fn(requested) return users[requested] end,
+		raw_message = fn(_ch, msg_id) return raw_messages[msg_id] end,
+		request = fn(options, done)
 			callbacks[#callbacks + 1] = { path = options.path, done = done }
 		end,
 	},
 	json = {
-		decode = function(body) return body end,
-		encode = function(value) return value end,
+		decode = fn(body) return body end,
+		encode = fn(value) return value end,
 	},
 	messages = {
-		send_local = function(channel, message)
+		send_local = fn(channel, message)
 			assert(channel == "10")
 			sent = message
 		end,
@@ -109,7 +109,7 @@ dispatches = {}
 style_handler({
 	kind = astral.TextKind.Mention,
 	text = "@unknown-user",
-	message = function() return { id = "600", channel_id = "20" } end,
+	message = fn() return { id = "600", channel_id = "20" } end,
 })
 assert(#callbacks == 2 and callbacks[2].path == "/users/" .. id4)
 callbacks[2].done({ ok = true, body = { id = id4, username = "ilefnat", global_name = "ILEFNAT" } })
@@ -123,12 +123,12 @@ dispatches = {}
 local hist_body = {
 	{ id = "501", channel_id = "10", content = "hi <@" .. id2 .. ">", mentions = {} },
 }
-astral.json.decode = function() return hist_body end
+astral.json.decode = fn() return hist_body end
 local patched = intercept.response({}, { status = 200, body = "[]" })
 assert(patched == nil)
 assert(#dispatches == 1 and dispatches[1].kind == "MESSAGE_UPDATE" and dispatches[1].data.id == "501")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "second")
-astral.json.decode = function(body) return body end
+astral.json.decode = fn(body) return body end
 
 command.execute({ id = id3 }, context)
 assert(#callbacks == 3 and callbacks[3].path == "/users/" .. id3)

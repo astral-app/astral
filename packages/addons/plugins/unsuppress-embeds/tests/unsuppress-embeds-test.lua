@@ -12,7 +12,7 @@ local messages = {
 }
 local granted = 0
 astral = {
-	log = function() end,
+	log = fn() end,
 	settings = {},
 	i18n = {
 		t = |key| -> strings[key] or key,
@@ -23,14 +23,14 @@ astral = {
 	discord = {
 		me = || -> "100",
 		permissions = || -> granted,
-		request = function(options, callback)
+		request = fn(options, callback)
 			edits[#edits + 1] = { options = options, callback = callback }
 			return #edits
 		end,
 	},
 	Permission = { ADMINISTRATOR = 8, MANAGE_MESSAGES = 8192, EMBED_LINKS = 16384 },
 	permissions = {
-		any = function(bits, ...)
+		any = fn(bits, ...)
 			for index = 1, select("#", ...) do
 				if bits & select(index, ...) != 0 then
 					return true
@@ -40,17 +40,17 @@ astral = {
 		end,
 	},
 	ui = {
-		message_action = function(title, fn, options)
-			actions[title] = { fn = fn, options = options }
+		message_action = fn(title, func, options)
+			actions[title] = { fn = func, options = options }
 		end,
-		toast = function(title, text)
+		toast = fn(title, text)
 			toasts[#toasts + 1] = { title = title, text = text }
 		end,
 	},
 }
 dofile(arg[1])
 
-local function node(message, guild)
+local fn node(message, guild)
 	return {
 		channel_id = "9",
 		message_id = message,

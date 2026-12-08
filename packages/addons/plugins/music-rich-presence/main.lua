@@ -15,7 +15,7 @@ scrobbler_section:choice("scrobblerBackend", t("SCROBBLER"), {
 }, "lastfm")
 scrobbler_section:text("username", t("USERNAME"), "", t("USERNAME_SUBTITLE"))
 scrobbler_section:text("apiKey", t("API_KEY"), "", t("API_KEY_SUBTITLE"))
-scrobbler_section:button("createApiKey", t("CREATE_API_KEY"), function()
+scrobbler_section:button("createApiKey", t("CREATE_API_KEY"), fn()
 	astral.ui.open(LASTFM_API_KEY_URL)
 end, { subtitle = t("CREATE_API_KEY_SUBTITLE") })
 scrobbler_section:text("instanceBaseURL", t("INSTANCE_URL"), "", t("INSTANCE_SUBTITLE"))
@@ -70,16 +70,16 @@ local SETTING_KEYS = {
 	"hideWithActivity",
 }
 
-local function trimmed(key)
+local fn trimmed(key)
 	local value = astral.settings.values[key]
 	return type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
 end
 
-local function base_url(key)
+local fn base_url(key)
 	return (trimmed(key):gsub("/+$", ""))
 end
 
-local function flag(key, default)
+local fn flag(key, default)
 	local value = astral.settings.values[key]
 	if value == nil then
 		return default
@@ -87,7 +87,7 @@ local function flag(key, default)
 	return value == true
 end
 
-local function read_preferences()
+local fn read_preferences()
 	return {
 		backend = astral.settings.values.scrobblerBackend or "lastfm",
 		username = trimmed("username"),
@@ -108,7 +108,7 @@ local function read_preferences()
 	}
 end
 
-local function can_query(preferences)
+local fn can_query(preferences)
 	if preferences.username == "" then
 		return false
 	end
@@ -124,7 +124,7 @@ local running = false
 local stale = false
 local refresh_timer = nil
 
-local function publish(activity)
+local fn publish(activity)
 	local serialized = activity and astral.json.encode(activity) or "null"
 	if serialized == last_sent then
 		return
@@ -134,25 +134,25 @@ local function publish(activity)
 	astral.gateway.resend_presence()
 end
 
-local function decode(body)
+local fn decode(body)
 	local ok, decoded = pcall(astral.json.decode, body or "")
 	return ok and decoded or nil
 end
 
-local function resolve_url(image, callback)
+local fn resolve_url(image, callback)
 	astral.discord.request({
 		method = "POST",
 		path = $"/applications/{activity_lib.DISCORD_APP_ID}/external-assets",
 		body = { urls = { image } },
-	}, function(response)
+	}, fn(response)
 		local list = response.ok and decode(response.body)
 		local path = type(list) == "table" and list[1] and list[1].external_asset_path
 		callback(type(path) == "string" and $"mp:{path}" or nil)
 	end)
 end
 
-local function resolve_key(key, callback)
-	astral.discord.request({ path = $"/oauth2/applications/{activity_lib.DISCORD_APP_ID}/assets" }, function(response)
+local fn resolve_key(key, callback)
+	astral.discord.request({ path = $"/oauth2/applications/{activity_lib.DISCORD_APP_ID}/assets" }, fn(response)
 		local list = response.ok and decode(response.body)
 		for _, asset in ipairs(type(list) == "table" and list or {}) do
 			resolved[asset.name] = asset.id
@@ -161,9 +161,9 @@ local function resolve_key(key, callback)
 	end)
 end
 
-local function resolve_all(keys, done)
+local fn resolve_all(keys, done)
 	local pending = 0
-	local function finish()
+	local fn finish()
 		pending -= 1
 		if pending == 0 then
 			done()
@@ -175,7 +175,7 @@ local function resolve_all(keys, done)
 			resolving[key] = true
 			pending += 1
 			local resolver = key:match("^https?://") and resolve_url or resolve_key
-			resolver(key, function(id)
+			resolver(key, fn(id)
 				resolving[key] = nil
 				resolved[key] = id or false
 				finish()
@@ -185,32 +185,32 @@ local function resolve_all(keys, done)
 	finish()
 end
 
-local function scrobbler_for(preferences)
+local fn scrobbler_for(preferences)
 	return preferences.backend == "lastfm" and lastfm or listenbrainz
 end
 
-local function query(callback)
+local fn query(callback)
 	local preferences = read_preferences()
 	if not can_query(preferences) or activity_lib.should_hide(preferences, session_activities) then
 		callback(nil)
 		return
 	end
 	local scrobbler = scrobbler_for(preferences)
-	scrobbler.fetch(preferences, function(track)
+	scrobbler.fetch(preferences, fn(track)
 		if not track then
 			callback(nil)
 			return
 		end
-		resolve_all(activity_lib.asset_keys(preferences, track, scrobbler), function()
+		resolve_all(activity_lib.asset_keys(preferences, track, scrobbler), fn()
 			callback(activity_lib.build(preferences, track, scrobbler, |key| -> key and resolved[key] or nil))
 		end)
 	end)
 end
 
-local function run()
+local fn run()
 	running = true
 	stale = false
-	query(function(activity)
+	query(fn(activity)
 		running = false
 		if stale then
 			run()
@@ -220,17 +220,17 @@ local function run()
 	end)
 end
 
-local function poll()
+local fn poll()
 	if not running then
 		run()
 	end
 end
 
-local function refresh()
+local fn refresh()
 	if refresh_timer then
 		astral.time.cancel(refresh_timer)
 	end
-	refresh_timer = astral.time.after(SETTINGS_REFRESH_MS, function()
+	refresh_timer = astral.time.after(SETTINGS_REFRESH_MS, fn()
 		refresh_timer = nil
 		if running then
 			stale = true
@@ -240,7 +240,7 @@ local function refresh()
 	end)
 end
 
-local function others(activities)
+local fn others(activities)
 	local found = {}
 	for _, activity in ipairs(type(activities) == "table" and activities or {}) do
 		if type(activity) == "table" and tostring(activity.application_id) != activity_lib.DISCORD_APP_ID then
@@ -250,7 +250,7 @@ local function others(activities)
 	return found
 end
 
-astral.events.on(astral.Event.GatewaySend, function(frame)
+astral.events.on(astral.Event.GatewaySend, fn(frame)
 	local presence = frame.data
 	if type(presence) != "table" then
 		return nil
@@ -263,7 +263,7 @@ astral.events.on(astral.Event.GatewaySend, function(frame)
 	return presence
 end, { "3" })
 
-astral.events.on(astral.Event.Gateway, function(event)
+astral.events.on(astral.Event.Gateway, fn(event)
 	local found = {}
 	for _session_index, session in ipairs(type(event.data) == "table" and event.data or {}) do
 		for _activity_index, activity in ipairs(others(session.activities)) do
@@ -274,7 +274,7 @@ astral.events.on(astral.Event.Gateway, function(event)
 end, { "SESSIONS_REPLACE" })
 
 for _, key in ipairs(SETTING_KEYS) do
-	astral.settings.on_change(key, function()
+	astral.settings.on_change(key, fn()
 		if key:sub(1, 8) == "instance" then
 			listenbrainz.invalidate()
 		end
@@ -284,7 +284,7 @@ end
 
 astral.time.every(POLL_INTERVAL_MS, poll)
 
-astral.on_stop = function()
+astral.on_stop = fn()
 	if current then
 		current = nil
 		astral.gateway.resend_presence()

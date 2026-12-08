@@ -7,15 +7,15 @@ astral = {
 	},
 	ui = {
 		last_message = || -> last,
-		insert = function(_, build, press)
+		insert = fn(_, build, press)
 			inserts.build, inserts.press = build, press
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},
 	discord = {
-		request = function(options, callback)
+		request = fn(options, callback)
 			requests[#requests + 1] = { options = options, callback = callback }
 		end,
 	},
@@ -27,10 +27,10 @@ astral = {
 		encode = |value| -> value,
 	},
 	toasts = {
-		success = function(text)
+		success = fn(text)
 			toasts[#toasts + 1] = text
 		end,
-		error = function(text)
+		error = fn(text)
 			toasts[#toasts + 1] = text
 		end,
 	},

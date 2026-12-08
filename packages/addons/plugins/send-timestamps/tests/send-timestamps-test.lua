@@ -14,27 +14,27 @@ astral = {
 		t = |key, args| -> args and $"{key}:{args.time or args.style}" or key,
 	},
 	settings = {
-		get = function(key, fallback)
+		get = fn(key, fallback)
 			if values[key] == nil then
 				return fallback
 			end
 			return values[key]
 		end,
-		on_change = function() end,
+		on_change = fn() end,
 	},
 	time = {
 		now_ms = || -> NOW,
-		iso = function(_, options)
+		iso = fn(_, options)
 			return options and "2026-12-24 17:00" or "2026-12-24 16:00 UTC"
 		end,
 	},
 	messages = {
-		transform = function(fn)
-			transform = fn
+		transform = fn(func)
+			transform = func
 		end,
 	},
 	commands = {
-		register = function(spec)
+		register = fn(spec)
 			command = spec
 		end,
 	},
@@ -46,31 +46,31 @@ astral = {
 	Justify = { Center = "center" },
 	Align = { Center = "center" },
 	toasts = {
-		show = function(options)
+		show = fn(options)
 			toasts[#toasts + 1] = options
 		end,
 	},
 	ui = {
 		build = { buttons = |entries| -> { type = astral.SheetItemType.Buttons, buttons = entries } },
-		composer_button = function(key, options, action)
+		composer_button = fn(key, options, action)
 			insert_build = || -> options.visible() and { action = key, icon = options.icon } or nil
 			insert_action = action
 		end,
-		insert_text = function(text)
+		insert_text = fn(text)
 			inserted[#inserted + 1] = text
 		end,
-		copy = function(text)
+		copy = fn(text)
 			copied[#copied + 1] = text
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshed += 1
 		end,
-		pick_date = function(spec, callback)
+		pick_date = fn(spec, callback)
 			picker = { spec = spec, callback = callback }
 		end,
-		sheet = function(spec, handler)
+		sheet = fn(spec, handler)
 			local handle = { spec = spec }
-			handle.close = function(self)
+			handle.close = fn(self)
 				self.closed = true
 			end
 			sheets[#sheets + 1] = handle
@@ -104,7 +104,7 @@ assert(
 		== "meet at <t:1798135200:t>, not `later` or 19:00"
 )
 
-local function preview(style, locale)
+local fn preview(style, locale)
 	return timestamps.preview(CHRISTMAS_EVE_18_UTC, style, NOW, offset, locale)
 end
 assert(preview("R") == "in 2 hours", preview("R"))

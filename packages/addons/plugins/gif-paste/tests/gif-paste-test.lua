@@ -2,14 +2,14 @@ local interceptor, inserted, dispatched, pick, focused
 local insertions = 0
 local timers = {}
 astral = {
-	log = function() end,
+	log = fn() end,
 	events = {
-		on = function(_, callback)
+		on = fn(_, callback)
 			pick = callback
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			interceptor = spec
 		end,
 	},
@@ -17,7 +17,7 @@ astral = {
 		decode = |text| -> text == "gif" and '{"location":"gif_reply"}' or (text and "{}" or nil),
 	},
 	snowflake = {
-		from_time = function(milliseconds)
+		from_time = fn(milliseconds)
 			assert(milliseconds == 1000)
 			return "4194304000"
 		end,
@@ -25,7 +25,7 @@ astral = {
 	json = {
 		encode = |value| -> value,
 		array = || -> { array = true },
-		decode = function(text)
+		decode = fn(text)
 			if text == '{"location":"gif_reply"}' then
 				return { location = "gif_reply" }
 			elseif text == "{}" then
@@ -46,37 +46,37 @@ astral = {
 		end,
 	},
 	ui = {
-		focus_composer = function()
+		focus_composer = fn()
 			focused = true
 		end,
-		insert_text = function(text)
+		insert_text = fn(text)
 			inserted = text
 			insertions += 1
 		end,
 	},
 	time = {
 		now_ms = || -> 1000,
-		after = function(delay, fn)
+		after = fn(delay, func)
 			if delay == 0 then
-				fn()
+				func()
 			else
-				timers[#timers + 1] = { delay = delay, run = fn }
+				timers[#timers + 1] = { delay = delay, run = func }
 			end
 		end,
 	},
 	discord = {
 		me = || -> "42",
-		raw_message = function(channel_id, message_id)
+		raw_message = fn(channel_id, message_id)
 			assert(channel_id == "5" and message_id == "6")
 			return { id = message_id, channel_id = channel_id, content = "quoted message" }
 		end,
-		channel_guild = function(channel_id)
+		channel_guild = fn(channel_id)
 			assert(channel_id == "5")
 			return "7"
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched = { kind = kind, data = data }
 		end,
 	},

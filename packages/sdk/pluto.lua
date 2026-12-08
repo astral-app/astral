@@ -55,6 +55,15 @@ local function statement_target(text, i)
 	return (text:sub(line_start, i - 1):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function is_member(text, i)
+	local j = i - 1
+	while j > 0 and text:sub(j, j):match("%s") do
+		j = j - 1
+	end
+	local before = text:sub(j, j)
+	return before == ":" or (before == "." and text:sub(j - 1, j - 1) ~= ".")
+end
+
 function OnSetText(_, text)
 	local diffs = {}
 	local frames = {}
@@ -158,6 +167,9 @@ function OnSetText(_, text)
 				local as_at = i - 1 + line:find("%s+as%s+[%w_]+%s+do", subject)
 				replace(i, i + subject - 2, "for _, " .. name .. " in pairs(")
 				replace(as_at, i + tail - 2, ") do")
+			end
+			if word == "fn" and not is_member(text, i) and not text:match("^fn%s*=[^=]", i) then
+				replace(i, i + 1, "function")
 			end
 			if CLOSING_KEYWORDS[word] then
 				close_lambdas(i)

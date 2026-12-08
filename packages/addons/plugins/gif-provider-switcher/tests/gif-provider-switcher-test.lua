@@ -2,17 +2,17 @@ local intercepts, network, responded = {}, {}, nil
 local values = {}
 astral = {
 	i18n = {
-		t = function(key)
+		t = fn(key)
 			local strings = {}
 			return strings[key] or key
 		end,
 	},
-	log = function() end,
+	log = fn() end,
 	settings = {
 		get = |key, fallback| -> values[key] or fallback,
 		option = |value| -> value,
-		section = function()
-			return { choice = function() end }
+		section = fn()
+			return { choice = fn() end }
 		end,
 	},
 	json = {
@@ -25,22 +25,22 @@ astral = {
 	Align = {},
 	Justify = {},
 	ui = {
-		insert = function() end,
-		node = function() end,
-		refresh = function() end,
+		insert = fn() end,
+		node = fn() end,
+		refresh = fn() end,
 	},
 	net = {
 		HOLD = "hold",
-		intercept = function(definition)
+		intercept = fn(definition)
 			intercepts[definition.path] = definition
 		end,
-		request = function(options, fn)
-			network = { url = options.url, callback = fn }
+		request = fn(options, func)
+			network = { url = options.url, callback = func }
 		end,
-		respond = function(id, response)
+		respond = fn(id, response)
 			responded = { id = id, response = response }
 		end,
-		release = function() end,
+		release = fn() end,
 	},
 }
 dofile(arg[1])

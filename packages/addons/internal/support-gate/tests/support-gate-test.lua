@@ -16,49 +16,49 @@ astral = {
 	},
 	storage = {
 		get = |key| -> stored[key],
-		set = function(key, value)
+		set = fn(key, value)
 			stored[key] = value
 		end,
 	},
 	time = {
-		after = function(_, fn)
-			timers[#timers + 1] = fn
+		after = fn(_, func)
+			timers[#timers + 1] = func
 		end,
 		now_ms = || -> 1796189047638,
 	},
 	ui = {
-		toast = function(text)
+		toast = fn(text)
 			toasts[#toasts + 1] = text
 		end,
-		open_channel = function(id)
+		open_channel = fn(id)
 			opened[#opened + 1] = id
 		end,
-		sheet = function(spec, handler)
+		sheet = fn(spec, handler)
 			local sheet = { spec = spec, handler = handler }
-			function sheet.update(self, next_spec)
+			fn sheet.update(self, next_spec)
 				self.spec = next_spec
 			end
-			function sheet.close(self)
+			fn sheet.close(self)
 				self.closed = true
 				self.handler("closed")
 			end
 			sheets[#sheets + 1] = sheet
 			return sheet
 		end,
-		insert = function(_, build, on_press)
+		insert = fn(_, build, on_press)
 			insert, press = build, on_press
 		end,
-		refresh = function()
+		refresh = fn()
 			refreshes += 1
 		end,
 	},
 	net = {
-		intercept = function(spec)
+		intercept = fn(spec)
 			intercepts[#intercepts + 1] = spec
 		end,
 	},
 	gateway = {
-		dispatch = function(kind, data)
+		dispatch = fn(kind, data)
 			dispatched[#dispatched + 1] = { kind = kind, data = data }
 		end,
 	},
@@ -68,22 +68,22 @@ astral = {
 		array = || -> {},
 	},
 	events = {
-		on = function(_, fn)
-			gateway = fn
+		on = fn(_, func)
+			gateway = func
 		end,
 	},
 }
 dofile(arg[1])
 
-local function flush()
+local fn flush()
 	local pending = timers
 	timers = {}
-	for _, fn in ipairs(pending) do
-		fn()
+	for _, func in ipairs(pending) do
+		func()
 	end
 end
 
-local function footer_button(sheet)
+local fn footer_button(sheet)
 	return sheet.spec.footer[1].buttons[1]
 end
 

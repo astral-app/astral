@@ -14,18 +14,18 @@ astral.settings.switch("onlyInDms", t("ONLY_IN_DMS"), false, { subtitle = t("ONL
 
 local colors = {}
 
-local function hue(user_id, seed)
+local fn hue(user_id, seed)
 	return xxhash64.unsigned_modulo(xxhash64.hash(user_id .. seed), 360)
 end
 
-local function channel(lightness, saturation, offset, degrees)
+local fn channel(lightness, saturation, offset, degrees)
 	local s, l = saturation / 100, lightness / 100
 	local chroma = s * math.min(l, 1 - l)
 	local k = (offset + degrees / 30) % 12
 	return math.floor(255 * (l - chroma * math.max(-1, math.min(k - 3, 9 - k, 1))) + 0.5)
 end
 
-local function user_color(user_id)
+local fn user_color(user_id)
 	local values = astral.settings.values
 	local seed = values.seed or ""
 	local lightness = values.lightness or 70
@@ -42,7 +42,7 @@ local function user_color(user_id)
 	return colors[key]
 end
 
-local function has_role_color(guild_id, user_id)
+local fn has_role_color(guild_id, user_id)
 	local guild = astral.discord.guild(guild_id)
 	local member = astral.discord.member(guild_id, user_id)
 	if not guild or not guild.roles or not member then
@@ -57,7 +57,7 @@ local function has_role_color(guild_id, user_id)
 	return false
 end
 
-astral.ui.patch({ id = "message.author:", type = astral.PatchNodeType.Text }, function(node)
+astral.ui.patch({ id = "message.author:", type = astral.PatchNodeType.Text }, fn(node)
 	local values = astral.settings.values
 	if not node.author_id then
 		return nil
