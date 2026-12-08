@@ -1,5 +1,7 @@
 import createPluto from "./pluto.js";
-import { attachEditor } from "./editor.js";
+import { attachEditor, completions } from "./editor.js";
+import { format } from "./format.js";
+import { lint } from "./lint.js";
 import { examples } from "./examples.js";
 import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.js";
 import { element, list } from "./nodes.js";
@@ -16,6 +18,7 @@ const run = document.getElementById("run");
 const reset = document.getElementById("reset");
 const share = document.getElementById("share");
 const exporter = document.getElementById("export");
+const formatter = document.getElementById("format");
 const picker = document.getElementById("example");
 const live = document.getElementById("live");
 const display = document.getElementById("display");
@@ -43,6 +46,7 @@ const session = {
 	timers: new Map(),
 	profileTab: "Activity",
 	consoleTab: "log",
+	problems: [],
 };
 
 function longString(text) {
@@ -284,6 +288,16 @@ const consoleViews = {
 		]),
 	calls: (report) =>
 		consoleRows(list(report.calls), (entry) => [element("code", null, entry.call), element("span", "console-muted", JSON.stringify(entry.args ?? []))]),
+	problems: () => {
+		if (session.problems.length === 0) return [element("div", "console-empty", "No problems. Press ⌘S to format.")];
+		return session.problems.map((problem) => {
+			const row = element("button", `problem-row problem-${problem.severity}`);
+			row.type = "button";
+			row.append(element("span", "problem-icon"), element("span", "problem-line", `main.lua:${problem.line}`), element("span", "problem-message", problem.message));
+			row.addEventListener("click", () => editor.reveal(problem.line));
+			return row;
+		});
+	},
 	report: (report) => {
 		const { world, ...rest } = report;
 		return [pre(JSON.stringify(rest, null, 2))];
@@ -296,7 +310,13 @@ function renderConsole() {
 	for (const button of consoleTabs.querySelectorAll("button")) {
 		const name = button.dataset.view;
 		button.classList.toggle("active", name === session.consoleTab);
-		const count = { log: list(report.logs).length, events: list(report.events).length, timers: list(report.timers).length, calls: list(report.calls).length }[name];
+		const count = {
+			log: list(report.logs).length,
+			problems: session.problems.filter((problem) => problem.severity !== "info").length,
+			events: list(report.events).length,
+			timers: list(report.timers).length,
+			calls: list(report.calls).length,
+		}[name];
 		button.dataset.count = count ? String(count) : "";
 	}
 	consoleBody.replaceChildren(...consoleViews[session.consoleTab](report));
@@ -310,6 +330,17 @@ let sdk = "";
 let warningSink = () => {};
 let editor = { refresh() {} };
 let permissions = new Map();
+let apiEntries;
+
+function relint() {
+	session.problems = lint(source.value, { entries: apiEntries, warnings: session.warnings, error: session.report?.error });
+	editor.setProblems?.(session.problems);
+	consoleTabs.querySelector('[data-view="problems"]')?.classList.toggle("has-errors", session.problems.some((problem) => problem.severity === "error"));
+}
+
+function formatSource() {
+	editor.replace?.(format(source.value));
+}
 
 function execute(reason) {
 	if (!pluto) return;
@@ -324,6 +355,7 @@ function execute(reason) {
 	}
 	session.warnings = mainWarnings(lines);
 	session.report = report;
+	relint();
 	if (report.world) {
 		pickOverlays(report, reason);
 		scheduleTimers(report);
@@ -353,6 +385,7 @@ const shared = location.hash.startsWith("#code=") ? location.hash.slice(6) : nul
 source.value = shared ? decodeShare(decodeURIComponent(shared)) : examples[picker.value];
 
 share.addEventListener("click", async () => {
+	formatSource();
 	const link = `${location.origin}${location.pathname}#code=${encodeURIComponent(encodeShare(source.value))}`;
 	history.replaceState(null, "", link);
 	await navigator.clipboard?.writeText(link).catch(() => {});
@@ -361,7 +394,13 @@ share.addEventListener("click", async () => {
 });
 
 let pending;
+let linting;
 source.addEventListener("input", () => {
+	clearTimeout(linting);
+	linting = setTimeout(() => {
+		relint();
+		renderConsole();
+	}, LIVE_DELAY_MS);
 	if (!live.checked) return;
 	clearTimeout(pending);
 	pending = setTimeout(() => {
@@ -379,6 +418,16 @@ source.addEventListener("keydown", (event) => {
 		event.preventDefault();
 		run.click();
 	}
+	if (event.key.toLowerCase() === "s" && (event.metaKey || event.ctrlKey)) {
+		event.preventDefault();
+		formatter.click();
+	}
+});
+
+formatter.addEventListener("click", () => {
+	formatSource();
+	resetGeneration();
+	execute("run");
 });
 
 run.addEventListener("click", () => {
@@ -407,6 +456,7 @@ consoleTabs.addEventListener("click", (event) => {
 exporter.addEventListener("click", () => {
 	const name = prompt("Plugin name", "My Plugin");
 	if (!name) return;
+	formatSource();
 	const built = manifest({ name, api: session.report?.api ?? "0.1.51", permissions: permissionsFor(source.value, permissions) });
 	download(zip([{ name: `${built.id}/manifest.toml`, text: built.text }, { name: `${built.id}/main.lua`, text: source.value }]), `${built.id}.zip`);
 });
@@ -428,6 +478,7 @@ let permissionsToml;
 sdk = stripDocs(fullSdk);
 permissions = permissionsMap(permissionsToml);
 editor = attachEditor(source, fullSdk);
+apiEntries = completions(fullSdk);
 run.disabled = false;
 run.textContent = "Run";
 execute("run");

@@ -66,7 +66,7 @@ astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the
 
 ### Writing Plugins
 
-Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto and completes the `astral` API, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
+Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
 
 On a device:
 
