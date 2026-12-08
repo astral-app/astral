@@ -1,14 +1,19 @@
+pub mod account;
+pub mod api;
 pub mod badges;
 mod favicon;
 pub mod installs;
 mod invite;
 pub mod invite_embed;
 pub mod invite_emojis;
-mod linked_roles;
+pub mod linked_roles;
+mod oauth_state;
+pub mod playground;
 pub mod roles;
 pub mod sponsorship;
 pub mod support;
 mod support_scan;
+pub mod sync;
 
 use worker::{
     Context, Env, Request, Response, Result, Router, ScheduleContext, ScheduledEvent, event,
@@ -19,13 +24,14 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
     support_scan::scan(&env).await;
     installs::forget_old_sightings(&env).await;
     linked_roles::refresh(&env).await;
+    account::forget_idle_sessions(&env).await;
+    oauth_state::forget_expired(&env).await;
 }
 
 #[event(fetch)]
 async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response> {
-    favicon::routes(installs::routes(badges::routes(invite::routes(
-        linked_roles::routes(Router::new()),
-    ))))
-    .run(request, env)
-    .await
+    let router = linked_roles::routes(Router::new());
+    let router = invite::routes(badges::routes(installs::routes(router)));
+    let router = account::routes(sync::routes(playground::routes(router)));
+    favicon::routes(router).run(request, env).await
 }

@@ -19,8 +19,8 @@ const BOOLEAN_EQUAL: u8 = 7;
 const INTEGER_AT_LEAST: u8 = 2;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct DiscordTokens {
-    access_token: String,
+pub(crate) struct DiscordTokens {
+    pub(crate) access_token: String,
     refresh_token: String,
     expires_at: f64,
 }
@@ -76,7 +76,7 @@ fn origin(request: &Request) -> Result<String> {
     Ok(url.origin().ascii_serialization())
 }
 
-fn query(request: &Request, name: &str) -> Result<Option<String>> {
+pub(crate) fn query(request: &Request, name: &str) -> Result<Option<String>> {
     Ok(request
         .url()?
         .query_pairs()
@@ -84,7 +84,7 @@ fn query(request: &Request, name: &str) -> Result<Option<String>> {
         .map(|(_, value)| value.into_owned()))
 }
 
-fn cookie_state(request: &Request) -> Result<Option<String>> {
+pub(crate) fn cookie_state(request: &Request) -> Result<Option<String>> {
     let cookies = request.headers().get("cookie")?.unwrap_or_default();
     Ok(cookies
         .split(';')
@@ -93,7 +93,7 @@ fn cookie_state(request: &Request) -> Result<Option<String>> {
         .map(|(_, value)| value.to_owned()))
 }
 
-fn redirect_with_state(location: Url, state: &str) -> Result<Response> {
+pub(crate) fn redirect_with_state(location: Url, state: &str) -> Result<Response> {
     let headers = Headers::new();
     headers.set("location", location.as_str())?;
     headers.set(
@@ -105,7 +105,7 @@ fn redirect_with_state(location: Url, state: &str) -> Result<Response> {
     Ok(Response::empty()?.with_status(302).with_headers(headers))
 }
 
-fn page(title: &str, body: &str, status: u16) -> Result<Response> {
+pub(crate) fn page(title: &str, body: &str, status: u16) -> Result<Response> {
     let html = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"https://astral.llc/favicon.svg\"><title>{title}</title><style>body{{font-family:system-ui;background:#111214;color:#f2f3f5;display:grid;place-items:center;min-height:90vh;margin:0}}main{{max-width:28rem;padding:2rem;text-align:center}}</style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
     );
@@ -168,7 +168,7 @@ fn tokens_from(response: DiscordTokenResponse) -> DiscordTokens {
     }
 }
 
-async fn discord_token(env: &Env, grant: &[(&str, &str)]) -> Result<DiscordTokens> {
+pub(crate) async fn discord_token(env: &Env, grant: &[(&str, &str)]) -> Result<DiscordTokens> {
     let client_id = env.secret("DISCORD_CLIENT_ID")?.to_string();
     let client_secret = env.secret("DISCORD_CLIENT_SECRET")?.to_string();
     let mut pairs = vec![
@@ -347,7 +347,7 @@ async fn push_role_connection(
 
 async fn take_state<T: DeserializeOwned>(
     request: &Request,
-    store: &KvStore,
+    env: &Env,
     prefix: &str,
 ) -> Result<Option<T>> {
     let (Some(state), Some(cookie)) = (query(request, "state")?, cookie_state(request)?) else {
@@ -356,25 +356,17 @@ async fn take_state<T: DeserializeOwned>(
     if state != cookie {
         return Ok(None);
     }
-    let key = format!("{prefix}:{state}");
-    let stored = store.get(&key).json::<T>().await?;
-    store.delete(&key).await?;
-    Ok(stored)
+    let stored = crate::oauth_state::take(env, &format!("{prefix}:{state}")).await?;
+    Ok(stored.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-async fn put_state(store: &KvStore, key: &str, value: String) -> Result<()> {
-    store
-        .put(key, value)?
-        .expiration_ttl(STATE_TTL_SECONDS)
-        .execute()
-        .await?;
-    Ok(())
+async fn put_state(env: &Env, key: &str, value: String) -> Result<()> {
+    crate::oauth_state::put(env, key, &value).await
 }
 
 async fn start(request: Request, context: RouteContext<()>) -> Result<Response> {
-    let store = context.kv("LINKS")?;
     let state = random_state();
-    put_state(&store, &format!("discord:{state}"), "1".into()).await?;
+    put_state(&context.env, &format!("discord:{state}"), "1".into()).await?;
     let mut location = Url::parse("https://discord.com/oauth2/authorize")?;
     location.query_pairs_mut().extend_pairs([
         (
@@ -394,11 +386,13 @@ async fn start(request: Request, context: RouteContext<()>) -> Result<Response> 
 }
 
 async fn discord_callback(request: Request, context: RouteContext<()>) -> Result<Response> {
-    let store = context.kv("LINKS")?;
+    if let Some(response) = crate::account::web_callback(&request, &context).await? {
+        return Ok(response);
+    }
     let Some(code) = query(&request, "code")? else {
         return failure("Discord did not approve the link.");
     };
-    if take_state::<Value>(&request, &store, "discord")
+    if take_state::<Value>(&request, &context.env, "discord")
         .await?
         .is_none()
     {
@@ -437,7 +431,7 @@ async fn discord_callback(request: Request, context: RouteContext<()>) -> Result
         discord,
     };
     put_state(
-        &store,
+        &context.env,
         &format!("github:{state}"),
         serde_json::to_string(&pending)?,
     )
@@ -484,7 +478,7 @@ async fn github_callback(request: Request, context: RouteContext<()>) -> Result<
     let Some(code) = query(&request, "code")? else {
         return failure("GitHub did not approve the link.");
     };
-    let Some(pending) = take_state::<PendingLink>(&request, &store, "github").await? else {
+    let Some(pending) = take_state::<PendingLink>(&request, &context.env, "github").await? else {
         return failure("This link expired. Start again from Discord.");
     };
     let redirect_uri = format!("{}/github/callback", origin(&request)?);

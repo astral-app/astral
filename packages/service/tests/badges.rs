@@ -28,7 +28,14 @@ fn every_badge_has_an_icon() {
         addon_developer: true,
     };
     for badge in badges_of(all) {
-        let name = badge.icon.rsplit('/').next().unwrap_or_default().split('?').next().unwrap_or_default();
+        let name = badge
+            .icon
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .split('?')
+            .next()
+            .unwrap_or_default();
         assert!(
             icon_of(name).is_some_and(|bytes| bytes.starts_with(b"\x89PNG")),
             "{name}"

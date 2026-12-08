@@ -30,9 +30,9 @@ struct CountRow {
 pub fn is_addon_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID_LENGTH
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-' | b'_'))
+        && id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-' | b'_')
+        })
 }
 
 pub fn seen_key(id: &str, address: &str) -> String {
@@ -51,7 +51,11 @@ async fn first_sighting(database: &D1Database, key: &str) -> Result<bool> {
         .bind(&[key.into(), now.into(), (now - SEEN_SECONDS).into()])?
         .run()
         .await?;
-    Ok(remembered.meta()?.and_then(|meta| meta.changes).unwrap_or(0) > 0)
+    Ok(remembered
+        .meta()?
+        .and_then(|meta| meta.changes)
+        .unwrap_or(0)
+        > 0)
 }
 
 async fn count_install(request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -59,7 +63,10 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
         return Response::error("Not an addon id", 400);
     };
     let database = context.d1(DATABASE)?;
-    let address = request.headers().get("cf-connecting-ip")?.unwrap_or_default();
+    let address = request
+        .headers()
+        .get("cf-connecting-ip")?
+        .unwrap_or_default();
     if first_sighting(&database, &seen_key(&id, &address)).await? {
         database
             .prepare(COUNT_INSTALL)
@@ -77,12 +84,18 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
 }
 
 async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<Response> {
-    let rows = context.d1(DATABASE)?.prepare(READ_COUNTS).all().await?.results::<CountRow>()?;
+    let rows = context
+        .d1(DATABASE)?
+        .prepare(READ_COUNTS)
+        .all()
+        .await?
+        .results::<CountRow>()?;
     let counts: Counts = rows.into_iter().map(|row| (row.id, row.installs)).collect();
     let mut response = Response::from_json(&counts)?;
-    response
-        .headers_mut()
-        .set("cache-control", &format!("public, max-age={COUNTS_CACHE_SECONDS}"))?;
+    response.headers_mut().set(
+        "cache-control",
+        &format!("public, max-age={COUNTS_CACHE_SECONDS}"),
+    )?;
     Ok(response)
 }
 
