@@ -1709,6 +1709,29 @@ fn put_index(out: &mut Out, navigator: i32, index: i32) {
     out.prop_int(properties::current().index, index);
 }
 
+pub fn push_blocker() -> Option<String> {
+    with_state(|state| {
+        let Some(navigator) = state.navigators.iter().find(|navigator| navigator.id == state.settings_navigator) else {
+            return Some("Discord's settings navigator was not found".to_string());
+        };
+        if !state.templates_ready {
+            return Some(if state.template_failure.is_empty() {
+                "the settings templates are not ready".to_string()
+            } else {
+                state.template_failure.clone()
+            });
+        }
+        if state.pages.len() >= MAX_PAGES {
+            return Some(format!("{MAX_PAGES} astral pages are already open"));
+        }
+        if navigator.children.is_empty() {
+            return Some("Discord's settings navigator has no screens".to_string());
+        }
+        (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN).then(|| format!("Discord's settings navigator already holds {MAX_NAVIGATOR_CHILDREN} screens"))
+    })
+    .flatten()
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *mut AstralWireBuffer) -> c_int {
     let (Some(buffer), Some(spec)) = (empty_buffer(buffer), unsafe { spec.as_ref() }) else {
