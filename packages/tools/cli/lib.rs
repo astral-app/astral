@@ -68,6 +68,7 @@ pub mod sdk_files;
 pub mod settings_schema;
 pub mod sideload;
 pub mod signing;
+pub mod site_meta;
 pub mod stage;
 pub mod stand_in;
 pub mod test;

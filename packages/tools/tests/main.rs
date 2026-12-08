@@ -38,6 +38,7 @@ mod render;
 mod rust_magic;
 mod settings_schema;
 mod signing;
+mod site_meta;
 mod tools;
 mod version_bump;
 mod workflows;

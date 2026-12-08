@@ -9,6 +9,9 @@ use crate::sdk_files;
 const LIBRARY_PREFIX: &str = "library/";
 const EXAMPLES_PER_FUNCTION: usize = 2;
 const EXAMPLE_LINES: usize = 6;
+const SDK_TITLE: &str = "astral SDK";
+const INDEX_DESCRIPTION: &str =
+    "Every function and type an astral plugin can use, with examples from the marketplace plugins.";
 const STYLE: &str = "body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}\
 a{color:#6b4fd8}code,pre{font:13px ui-monospace,Menlo,monospace}pre{background:#f5f5f7;padding:.75rem;border-radius:8px;overflow:auto}\
 h2{margin-top:2.2rem;border-top:1px solid #e5e5ea;padding-top:1rem}.muted{color:#6e6e73}table{border-collapse:collapse;width:100%}\
@@ -200,11 +203,28 @@ fn dedent(snippet: &str) -> String {
         .join("\n")
 }
 
-fn page(title: &str, body: &str) -> String {
+fn page(title: &str, description: &str, body: &str) -> String {
+    let full_title = if title == SDK_TITLE {
+        SDK_TITLE.to_owned()
+    } else {
+        format!("{title} · {SDK_TITLE}")
+    };
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>{} · astral SDK</title><style>{STYLE}</style></head><body><p><a href=\"index.html\">astral SDK</a></p>{body}</body></html>\n",
-        escape(title)
+<title>{}</title><meta name=\"description\" content=\"{}\"><style>{STYLE}</style></head><body><p><a href=\"index.html\">{SDK_TITLE}</a></p>{body}</body></html>\n",
+        escape(&full_title),
+        escape(description)
+    )
+}
+
+fn namespace_description(namespace: &str, functions: &[Function]) -> String {
+    let names: Vec<&str> = functions
+        .iter()
+        .map(|function| function.name.as_str())
+        .collect();
+    format!(
+        "{namespace} in the astral plugin API: {}.",
+        names.join(", ")
     )
 }
 
@@ -261,7 +281,11 @@ fn namespace_page(namespace: &str, functions: &[Function], sources: &[(String, S
     for function in functions {
         body.push_str(&function_section(function, sources));
     }
-    page(namespace, &body)
+    page(
+        namespace,
+        &namespace_description(namespace, functions),
+        &body,
+    )
 }
 
 fn types_page(classes: &[Class]) -> String {
@@ -289,7 +313,11 @@ fn types_page(classes: &[Class]) -> String {
         }
         body.push_str("</table>");
     }
-    page("Types", &body)
+    page(
+        "Types",
+        "Every type the astral plugin API takes and returns, with its fields.",
+        &body,
+    )
 }
 
 fn index_page(reference: &Reference) -> String {
@@ -308,7 +336,7 @@ fn index_page(reference: &Reference) -> String {
         "</ul><h2><a href=\"types.html\">Types</a></h2><p class=\"muted\">{} classes</p>",
         reference.classes.len()
     );
-    page("astral SDK", &body)
+    page(SDK_TITLE, INDEX_DESCRIPTION, &body)
 }
 
 fn reference() -> Reference {

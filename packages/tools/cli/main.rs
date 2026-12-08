@@ -4,7 +4,7 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create, dev,
     device, docs_site, doctor, feed, fuzz, i18n, ios_package, ios_sdk, ipa, jni_bindings, lint,
     mcp, palette, pgo, playground, pluto, readme, release, release_notes, render, sideload,
-    signing, stage, stand_in, test, third_party, toml_get, vphone,
+    signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -38,6 +38,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("bench", "bench [divan filter ...]", fuzz::bench),
     ("docs-site", "docs-site <output directory>", docs_site::run),
+    (
+        "site-meta",
+        "site-meta [--base <url>] <site directory>",
+        site_meta::run,
+    ),
     (
         "bench-lua",
         "bench-lua [--runs N] [--write]",
