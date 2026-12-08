@@ -52,6 +52,27 @@ pub(crate) fn accessibility_id<'a>(bytes: &'a [u8], span: &Span) -> Option<&'a [
     None
 }
 
+pub(crate) fn accessibility_id_cleared(bytes: &[u8], span: &Span) -> bool {
+    if span.op != Op::Update {
+        return false;
+    }
+    let wanted = properties::current().accessibility_id;
+    let mut cursor = Cursor::new(bytes, span.start + 5);
+    let count = cursor.read16();
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        if property == wanted {
+            return tag == Tag::Null || (tag == Tag::String && cursor.read32() == 0);
+        }
+        cursor.skip_value(tag, 0);
+    }
+    false
+}
+
 pub fn sticker_of_url(url: &[u8]) -> Option<u64> {
     let rest = STICKER_HOSTS
         .iter()

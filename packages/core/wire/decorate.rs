@@ -1821,6 +1821,14 @@ fn leading_children(state: &Row) -> Vec<i32> {
     children
 }
 
+fn own_children(text: &Block, leading: &[i32]) -> Vec<i32> {
+    let live: Vec<i32> = super::children::discord_children(text.id)
+        .into_iter()
+        .filter(|child| !leading.contains(child))
+        .collect();
+    if live.is_empty() { text.children.clone() } else { live }
+}
+
 fn write_host_layout(out: &mut Out, state: &Row, text: &Block) {
     let mut inserted = [0i32; INSERT_CAPACITY];
     let mut at_start: c_int = 0;
@@ -1831,7 +1839,7 @@ fn write_host_layout(out: &mut Out, state: &Row, text: &Block) {
     if at_start != 0 {
         children.extend_from_slice(inserted);
     }
-    children.extend_from_slice(&text.children);
+    children.extend(own_children(text, &leading));
     if at_start == 0 {
         children.extend_from_slice(inserted);
     }
@@ -2521,11 +2529,32 @@ fn bubble_late_blocks(
     }
 }
 
+fn refilled_text_blocks(batch: &Batch, rows: &HashMap<i32, Row>, handled: &[i32]) -> Vec<i32> {
+    batch
+        .spans
+        .iter()
+        .filter(|span| span.op == Op::SetChildren && span.child_count > 0 && !handled.contains(&span.id))
+        .map(|span| span.id)
+        .filter(|id| {
+            rows.values().any(|state| {
+                state.has_original
+                    && !state.bubble
+                    && !has_block_content(state)
+                    && state.blocks.iter().any(|block| block.id == *id && !block.media)
+            })
+        })
+        .collect()
+}
+
+fn holds_live_children(block: &Block) -> bool {
+    !block.media && !super::children::discord_children(block.id).is_empty()
+}
+
 fn has_block_content(state: &Row) -> bool {
     state
         .blocks
         .iter()
-        .any(|block| block.has_content || !block.children.is_empty() || block.card != 0)
+        .any(|block| block.has_content || !block.children.is_empty() || block.card != 0 || holds_live_children(block))
 }
 
 fn background_style(state: &Row) -> Option<(c_int, AstralMessageBackgroundStyle)> {
@@ -2997,6 +3026,8 @@ fn finish_backgrounds(
 ) {
     release_reused_blocks(batch, backgrounds, out, changed);
     bubble_late_blocks(batch, links, backgrounds, blocks.contents, LateBlockKind::Content, out, changed);
+    let refilled = refilled_text_blocks(batch, &backgrounds.rows, blocks.contents);
+    bubble_late_blocks(batch, links, backgrounds, &refilled, LateBlockKind::Content, out, changed);
     bubble_late_blocks(batch, links, backgrounds, blocks.media, LateBlockKind::Media, out, changed);
     bubble_late_blocks(batch, links, backgrounds, blocks.stickers, LateBlockKind::Sticker, out, changed);
     keep_quotes_inside(batch, backgrounds, out, changed);
@@ -3854,8 +3885,8 @@ mod tests {
         Batch, Block, FORWARDED_MESSAGE, MEDIA_BLOCK_PADDING, MEDIA_INSET, Row, block_column, create_media_host, detach_media_host,
         drop_forwarded_parts, embedded_media_blocks, forwarded_ancestor, full_width_media, has_block_content, has_media_wrapper_ancestor,
         inset_size, is_content_block, is_embedded_media_block, is_media_block, is_sticker_node, lift_forwarded_blocks, mergeable,
-        merged_media_margin, remember_block, remember_block_children, remember_reply, reply_body, span_sets, sticker_bubble_block,
-        string_is, wants_media_host, write_column_bubble, write_preview_style,
+        merged_media_margin, refilled_text_blocks, remember_block, remember_block_children, remember_reply, reply_body, span_sets,
+        sticker_bubble_block, string_is, wants_media_host, write_column_bubble, write_preview_style,
     };
 
     #[test]
@@ -4221,6 +4252,84 @@ mod tests {
         assert_eq!(state.blocks.iter().map(|block| block.id).collect::<Vec<_>>(), vec![4]);
         assert!(!state.name_shown);
         assert_eq!(state.shown_blocks, 1);
+    }
+
+    #[test]
+    fn a_hosted_header_layout_keeps_the_text_discord_just_recreated() {
+        let mut swap = Out::batch();
+        swap.put_children(91_002, &[91_009]);
+        let bytes = unsafe { core::slice::from_raw_parts(swap.bytes, swap.length) }.to_vec();
+        swap.discard();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+        let mut count = 0;
+        assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+        let mut expanded_length = 0;
+        let expanded = unsafe {
+            crate::wire::children::wire_expand_child_edits(
+                bytes.as_ptr(),
+                bytes.len(),
+                spans.as_mut_ptr(),
+                &mut count,
+                &mut expanded_length,
+            )
+        };
+        assert!(expanded.is_null());
+        let stale = Block {
+            id: 91_002,
+            children: vec![91_005],
+            ..Block::default()
+        };
+
+        assert_eq!(super::own_children(&stale, &[91_001]), vec![91_009]);
+
+        let unknown = Block {
+            id: 91_020,
+            children: vec![91_021],
+            ..Block::default()
+        };
+        assert_eq!(super::own_children(&unknown, &[]), vec![91_021]);
+    }
+
+    #[test]
+    fn a_recycled_text_block_filled_in_a_later_batch_is_bubbled_again() {
+        let mut fill = Out::batch();
+        fill.put_children(2, &[5]);
+        fill.put_children(7, &[8]);
+        let bytes = unsafe { core::slice::from_raw_parts(fill.bytes, fill.length) }.to_vec();
+        fill.discard();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+        let mut count = 0;
+        assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+        spans.truncate(count);
+        let batch = Batch {
+            bytes: &bytes,
+            spans: &spans,
+        };
+        let emptied = Row {
+            id: 1,
+            has_original: true,
+            blocks: vec![Block { id: 2, ..Block::default() }],
+            ..Row::default()
+        };
+        let bubbled = Row {
+            id: 6,
+            has_original: true,
+            bubble: true,
+            blocks: vec![Block {
+                id: 7,
+                has_content: true,
+                ..Block::default()
+            }],
+            ..Row::default()
+        };
+        let rows = HashMap::from_iter([(1, emptied), (6, bubbled)]);
+
+        assert_eq!(refilled_text_blocks(&batch, &rows, &[]), vec![2]);
+        assert!(refilled_text_blocks(&batch, &rows, &[2]).is_empty());
+
+        let mut block = rows[&1].blocks[0].clone();
+        remember_block_children(&batch, &mut block);
+        assert!(block.has_content);
     }
 
     #[test]

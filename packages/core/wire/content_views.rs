@@ -3,7 +3,7 @@ use super::tag::Op;
 use std::sync::Mutex;
 
 use super::format::{Span, batch_of, child, wire_parent_of};
-use super::identifiers::accessibility_id;
+use super::identifiers::{accessibility_id, accessibility_id_cleared};
 
 const CONTENT_PREFIX: &[u8] = b"message.content:";
 const MAX_CONTENT_VIEWS: usize = 4096;
@@ -20,7 +20,7 @@ fn content_id(bytes: *const u8, span: &Span) -> Option<Option<u64>> {
     let data = batch_of(bytes, span);
     let identifier = accessibility_id(data, span);
     if span.op == Op::Update && identifier.is_none() {
-        return None;
+        return accessibility_id_cleared(data, span).then_some(None);
     }
     Some(identifier.and_then(|identifier| super::ids::prefixed(identifier, CONTENT_PREFIX)))
 }
@@ -55,6 +55,10 @@ pub(crate) fn observe(bytes: *const u8, spans: &[Span]) {
             }
         }
     });
+}
+
+pub(crate) fn retargets_content(bytes: *const u8, spans: &[Span]) -> bool {
+    spans.iter().any(|span| span.op == Op::Update && content_id(bytes, span).is_some())
 }
 
 fn batch_message(bytes: *const u8, spans: &[Span], parent: i32) -> Option<Option<u64>> {

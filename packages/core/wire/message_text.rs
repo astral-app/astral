@@ -338,6 +338,38 @@ fn tracked_message(texts: &HashMap<u64, TrackedText>, node: i32) -> Option<u64> 
     texts.iter().find(|(_, text)| text.node == node).map(|(message, _)| *message)
 }
 
+fn rehome(texts: &mut HashMap<u64, TrackedText>, from: u64, to: u64, node: i32) {
+    let original = texts.remove(&from).map(|text| text.original).unwrap_or_default();
+    release_nodes(texts, &[node], to);
+    let text = text_for(texts, to);
+    *text = TrackedText {
+        node,
+        original,
+        ..TrackedText::default()
+    };
+}
+
+fn rehome_recycled(texts: &mut HashMap<u64, TrackedText>, bytes: *const u8, spans: &[Span], out: &mut Out) -> bool {
+    let moved: Vec<(u64, u64, i32)> = texts
+        .iter()
+        .filter(|(_, text)| text.node != 0)
+        .filter_map(|(message, text)| {
+            let current = content_message(bytes, spans, text.node);
+            (current != 0 && current != *message).then_some((*message, current, text.node))
+        })
+        .collect();
+    let mut any = false;
+    for (from, to, node) in moved {
+        rehome(texts, from, to, node);
+        if let Some(text) = texts.get_mut(&to)
+            && !text.original.is_empty()
+        {
+            any |= apply(out, text, to, true);
+        }
+    }
+    any
+}
+
 #[unsafe(export_name = "wireMessageTexts")]
 pub unsafe extern "C" fn wire_message_texts(
     bytes: *const u8,
@@ -356,8 +388,12 @@ pub unsafe extern "C" fn wire_message_texts(
     let mut any = false;
     let mut claimed: Vec<u64> = Vec::new();
     let removed = removed_nodes(bytes, spans);
+    let recycled = super::content_views::retargets_content(bytes, spans);
     with_texts(|texts| {
         release_nodes(texts, &removed, 0);
+        if recycled {
+            any |= rehome_recycled(texts, bytes, spans, &mut update);
+        }
         for span in spans {
             let data = batch_of(bytes, span);
             let message = if span.op == Op::Create && type_is(data, span, b"text") {
@@ -372,7 +408,14 @@ pub unsafe extern "C" fn wire_message_texts(
                 text.applied = 0;
                 message
             } else if span.op == Op::Update {
-                let Some(message) = tracked_message(texts, span.id) else { continue };
+                let Some(tracked) = tracked_message(texts, span.id) else { continue };
+                let message = match content_message(bytes, spans, span.id) {
+                    0 => tracked,
+                    current => current,
+                };
+                if message != tracked {
+                    rehome(texts, tracked, message, span.id);
+                }
                 if let Some(text) = texts.get_mut(&message) {
                     text.applied = 0;
                 }

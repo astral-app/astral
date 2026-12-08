@@ -1,6 +1,7 @@
 use core::ffi::{c_char, c_int};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use astral_core::wire::children::wire_expand_child_edits;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_core::wire::message_text::{astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts};
 use astral_core::wire::out::{AstralWireBuffer, Out};
@@ -9,6 +10,7 @@ use astral_core::wire::rewrite::astral_wire_buffer_free;
 
 const OVERRIDDEN: u64 = 100_000_000_000_000_021;
 const REUSED_BY: u64 = 100_000_000_000_000_022;
+const RECYCLED_TO: u64 = 100_000_000_000_000_023;
 const TEXT_NODE: i32 = 11;
 
 static REVISION: AtomicU32 = AtomicU32::new(0);
@@ -55,10 +57,36 @@ fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn recycle_batch(view: i32, message: u64, text: Option<&[u8]>) -> Vec<u8> {
+    let properties = current();
+    let mut out = Out::batch();
+    out.put8(2);
+    out.put(&view.to_le_bytes());
+    out.put16(1);
+    out.prop_string(properties.accessibility_id, format!("message.content:{message}").as_bytes());
+    if let Some(text) = text {
+        out.put8(2);
+        out.put(&TEXT_NODE.to_le_bytes());
+        out.put16(1);
+        out.put16(properties.spans);
+        out.put8(7);
+        out.put32(1);
+        out.put8(8);
+        out.put32(1);
+        out.prop_string(properties.text, text);
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+    out.discard();
+    bytes
+}
+
 fn track(bytes: &[u8]) {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;
     assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+    let mut expanded_length = 0;
+    let expanded = unsafe { wire_expand_child_edits(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut expanded_length) };
+    assert!(expanded.is_null());
     let mut out = Out::default();
     let mut changed = 0;
     unsafe { wire_message_texts(bytes.as_ptr(), spans.as_ptr(), count, &mut out, &mut changed, bytes.len()) };
@@ -89,6 +117,30 @@ fn a_reused_text_node_keeps_its_new_message() {
     REVISION.store(1, Ordering::SeqCst);
     assert!(contains(&refreshed(), b"OVERRIDE 1"));
     track(&message_batch(12, REUSED_BY, b"second"));
+    REVISION.store(2, Ordering::SeqCst);
+    assert!(!contains(&refreshed(), b"OVERRIDE"));
+    astral_wire_set_message_text_provider(None);
+}
+
+#[test]
+fn a_recycled_cell_shows_its_new_message() {
+    astral_wire_set_message_text_provider(Some(provide));
+    track(&message_batch(10, OVERRIDDEN, b"first"));
+    REVISION.store(1, Ordering::SeqCst);
+    assert!(contains(&refreshed(), b"OVERRIDE 1"));
+    track(&recycle_batch(10, RECYCLED_TO, Some(b"third")));
+    REVISION.store(2, Ordering::SeqCst);
+    assert!(!contains(&refreshed(), b"OVERRIDE"));
+    astral_wire_set_message_text_provider(None);
+}
+
+#[test]
+fn a_recycled_cell_with_the_same_text_follows_its_view() {
+    astral_wire_set_message_text_provider(Some(provide));
+    track(&message_batch(10, OVERRIDDEN, b"same"));
+    REVISION.store(1, Ordering::SeqCst);
+    assert!(contains(&refreshed(), b"OVERRIDE 1"));
+    track(&recycle_batch(10, RECYCLED_TO, None));
     REVISION.store(2, Ordering::SeqCst);
     assert!(!contains(&refreshed(), b"OVERRIDE"));
     astral_wire_set_message_text_provider(None);

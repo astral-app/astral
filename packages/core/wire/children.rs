@@ -50,18 +50,25 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
         }
         let property = cursor.read16();
         let tag = cursor.read8();
+        let field = match property {
+            id if id == wanted.accessibility_id => &mut record.identifier,
+            id if id == wanted.accessibility_label => &mut record.label,
+            id if id == wanted.text => &mut record.text,
+            _ => {
+                cursor.skip_value(tag, 0);
+                continue;
+            }
+        };
+        if tag == Tag::Null as u8 {
+            field.clear();
+            continue;
+        }
         if tag != Tag::String as u8 {
             cursor.skip_value(tag, 0);
             continue;
         }
         let length = cursor.read32() as usize;
         let Some(value) = cursor.take(length) else { break };
-        let field = match property {
-            id if id == wanted.accessibility_id => &mut record.identifier,
-            id if id == wanted.accessibility_label => &mut record.label,
-            id if id == wanted.text => &mut record.text,
-            _ => continue,
-        };
         *field = clipped(value);
     }
 }

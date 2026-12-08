@@ -101,6 +101,7 @@ const LABELED_CAPACITY: usize = 1024;
 const LABEL_FIELDS: u32 = PATCH_LABEL_TEXT | PATCH_LABEL_COLOR | PATCH_LABEL_TINT;
 const SCALE_DEPTH: u32 = 8;
 const SCALE_NODES: usize = 256;
+const TEXT_SIZES_CAPACITY: usize = 16384;
 const OWNER_DEPTH: usize = 32;
 const WRAPPER_DEPTH: usize = 4;
 pub const IDENTIFIER_LENGTH: usize = 128;
@@ -156,6 +157,7 @@ struct State {
     refresh_all: bool,
     anchors: HashMap<i32, Vec<u8>>,
     order: std::collections::VecDeque<i32>,
+    text_sizes: HashMap<i32, Option<f64>>,
 }
 
 fn make_room(state: &mut State, keep: i32) {
@@ -195,6 +197,7 @@ fn forget_nodes(state: &mut State, gone: &super::fast_map::HashSet<i32>) {
     state.seen.retain(|id, _| !gone.contains(id));
     state.scaled.retain(|id, text| !gone.contains(id) && !gone.contains(&text.owner));
     state.anchors.retain(|id, _| !gone.contains(id));
+    state.text_sizes.retain(|id, _| !gone.contains(id));
     state.labeled.retain(|id, _| !gone.contains(id));
     state.known_wrappers.retain(|id, _| !gone.contains(id));
 }
@@ -1155,11 +1158,93 @@ fn adopt_late_texts(state: &mut State, bytes: *const u8, spans: &[Span], out: &m
     }
 }
 
-fn collect_owned_texts(scaled: &mut HashMap<i32, ScaledText>, bytes: *const u8, spans: &[Span], owner: i32) {
-    collect_texts_under(scaled, bytes, spans, owner, owner);
+fn note_text_sizes(state: &mut State, bytes: *const u8, spans: &[Span]) {
+    for span in spans.iter().filter(|span| span.op == Op::Create) {
+        let data = batch_of(bytes, span);
+        if !type_is(data, span, b"text") {
+            continue;
+        }
+        if state.text_sizes.len() >= TEXT_SIZES_CAPACITY && !state.text_sizes.contains_key(&span.id) {
+            state.text_sizes.clear();
+        }
+        state.text_sizes.insert(span.id, font_size(data, span));
+    }
 }
 
-fn collect_texts_under(scaled: &mut HashMap<i32, ScaledText>, bytes: *const u8, spans: &[Span], root: i32, owner: i32) {
+fn updated_font_size(bytes: &[u8], span: &Span) -> Option<f64> {
+    let wanted = properties::current().font_size;
+    let (mut cursor, count) = super::format::property_cursor(bytes, span);
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        if property == wanted && tag == Tag::Double {
+            return Some(f64::from_le_bytes(cursor.take(8)?.try_into().ok()?));
+        }
+        cursor.skip_value(tag, 0);
+    }
+    None
+}
+
+fn rescale_after_size_update(
+    state: &mut State,
+    span: &Span,
+    data: &[u8],
+    out: &mut Out,
+    changed: &mut c_int,
+    bytes: *const u8,
+    length: usize,
+) {
+    let Some(size) = updated_font_size(data, span) else { return };
+    if state.text_sizes.contains_key(&span.id) {
+        state.text_sizes.insert(span.id, Some(size));
+    }
+    let Some(text) = state.scaled.get_mut(&span.id) else { return };
+    text.base = Some(size);
+    text.scaled = false;
+    text.scale = 1.0;
+    let owner = text.owner;
+    let Some(patch) = state.patched.get(&owner).and_then(|patched| patched.written) else {
+        return;
+    };
+    let mut staged = Out::default();
+    if write_scaled(&mut staged, &mut state.scaled, owner, &patch) {
+        begin_output(out, changed, bytes, length);
+        out.put(unsafe { core::slice::from_raw_parts(staged.bytes, staged.length) });
+    }
+    staged.discard();
+}
+
+fn collect_owned_texts(
+    scaled: &mut HashMap<i32, ScaledText>,
+    sizes: &HashMap<i32, Option<f64>>,
+    bytes: *const u8,
+    spans: &[Span],
+    owner: i32,
+) {
+    collect_texts_under(scaled, sizes, bytes, spans, owner, owner);
+}
+
+fn known_children(bytes: *const u8, spans: &[Span], node: i32) -> Vec<i32> {
+    match unsafe { wire_child_list(bytes, spans.as_ptr(), spans.len(), node).as_ref() } {
+        Some(list) => {
+            let data = batch_of(bytes, list);
+            (0..list.child_count).map(|position| child(data, list, position)).collect()
+        }
+        None => super::children::discord_children(node),
+    }
+}
+
+fn collect_texts_under(
+    scaled: &mut HashMap<i32, ScaledText>,
+    sizes: &HashMap<i32, Option<f64>>,
+    bytes: *const u8,
+    spans: &[Span],
+    root: i32,
+    owner: i32,
+) {
     let mut queue = vec![(root, 0u32)];
     let mut cursor = 0;
     while cursor < queue.len() {
@@ -1170,19 +1255,20 @@ fn collect_texts_under(scaled: &mut HashMap<i32, ScaledText>, bytes: *const u8, 
             if type_is(data, created, b"text") {
                 remember_text(scaled, node, owner, font_size(data, created));
             }
+        } else if let Some(size) = sizes.get(&node) {
+            match scaled.get_mut(&node) {
+                Some(text) => text.owner = owner,
+                None => remember_text(scaled, node, owner, *size),
+            }
         }
         if depth >= SCALE_DEPTH {
             continue;
         }
-        let Some(list) = (unsafe { wire_child_list(bytes, spans.as_ptr(), spans.len(), node).as_ref() }) else {
-            continue;
-        };
-        let data = batch_of(bytes, list);
-        for position in 0..list.child_count {
+        for next in known_children(bytes, spans, node) {
             if queue.len() >= SCALE_NODES {
                 break;
             }
-            queue.push((child(data, list, position), depth + 1));
+            queue.push((next, depth + 1));
         }
     }
 }
@@ -1397,15 +1483,26 @@ fn updated_identifier(state: &State, span: &Span, data: &[u8]) -> Option<Vec<u8>
     if text_matched(&known.identifier) {
         return reversed_text_identifier(super::format::find_string(data, span, properties.text)?);
     }
+    if super::identifiers::accessibility_id_cleared(data, span) {
+        return Some(Vec::new());
+    }
     let identifier = super::format::find_string(data, span, properties.accessibility_id)?;
     (identifier.len() < IDENTIFIER_LENGTH && !identifier.is_empty()).then(|| identifier.to_vec())
 }
 
 fn retarget(state: &mut State, bytes: *const u8, spans: &[Span], span: &Span, data: &[u8]) {
+    if !state.patched.contains_key(&span.id) && !state.seen.contains_key(&span.id) {
+        adopt_unknown(state, bytes, spans, span, data);
+        return;
+    }
     let Some(plain) = updated_identifier(state, span, data) else {
         return;
     };
-    let identifier = within_identifier(state, bytes, spans, span.id, &plain).unwrap_or(plain);
+    let identifier = if plain.is_empty() {
+        plain
+    } else {
+        within_identifier(state, bytes, spans, span.id, &plain).unwrap_or(plain)
+    };
     if !state.patched.contains_key(&span.id) {
         if key_offset(&state.prefixes, &identifier).is_none() {
             if let Some(known) = state.seen.get_mut(&span.id) {
@@ -1422,8 +1519,33 @@ fn retarget(state: &mut State, bytes: *const u8, spans: &[Span], span: &Span, da
     }
     known.identifier = identifier;
     known.written = None;
-    state.scaled.retain(|_, text| text.owner != span.id);
-    collect_owned_texts(&mut state.scaled, bytes, spans, span.id);
+    collect_owned_texts(&mut state.scaled, &state.text_sizes, bytes, spans, span.id);
+    retry_later(state, span.id);
+}
+
+fn adopt_unknown(state: &mut State, bytes: *const u8, spans: &[Span], span: &Span, data: &[u8]) {
+    let properties = properties::current();
+    let Some(plain) = super::format::find_string(data, span, properties.accessibility_id)
+        .filter(|identifier| !identifier.is_empty() && identifier.len() < IDENTIFIER_LENGTH)
+    else {
+        return;
+    };
+    let identifier = within_identifier(state, bytes, spans, span.id, plain).unwrap_or_else(|| plain.to_vec());
+    if key_offset(&state.prefixes, &identifier).is_none() {
+        return;
+    }
+    let kind = super::children::node_record(span.id)
+        .map(|record| record.kind.into_bytes())
+        .unwrap_or_default();
+    let mut patched = Patched {
+        identifier,
+        kind,
+        checked: checked_in(data, span),
+        ..Patched::default()
+    };
+    capture_originals(data, span, &mut patched, &properties);
+    insert_patched(state, span.id, patched);
+    collect_owned_texts(&mut state.scaled, &state.text_sizes, bytes, spans, span.id);
     retry_later(state, span.id);
 }
 
@@ -1466,6 +1588,7 @@ fn reapply_after_update(state: &mut State, id: i32, bytes: *const u8, length: us
 fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
     with_state(|state| {
         forget_nodes(state, &removed_in(bytes, spans));
+        note_text_sizes(state, bytes, spans);
         for span in spans.iter().filter(|span| span.op == Op::Create) {
             let Some((identifier, kind)) = patch_identifier(batch_of(bytes, span), span) else {
                 continue;
@@ -1497,6 +1620,7 @@ pub unsafe extern "C" fn wire_patch_nodes(
     with_state(|state| {
         let gone = removed_in(bytes, spans);
         forget_nodes(state, &gone);
+        note_text_sizes(state, bytes, spans);
         for span in spans {
             let data = batch_of(bytes, span);
             if span.op == Op::Remove {
@@ -1507,6 +1631,7 @@ pub unsafe extern "C" fn wire_patch_nodes(
                     capture_originals(data, span, known, &properties);
                 }
                 retarget(state, bytes, spans, span, data);
+                rescale_after_size_update(state, span, data, out, changed, bytes, length);
                 let mut retargeted = Out::default();
                 if retarget_composer_control(state, span, data, &mut retargeted) {
                     begin_output(out, changed, bytes, length);
@@ -1573,7 +1698,7 @@ pub unsafe extern "C" fn wire_patch_nodes(
             {
                 collect_see_through(bytes, spans, span.id, patched.background, 1, &mut patched.see_through);
             }
-            collect_owned_texts(&mut state.scaled, bytes, spans, span.id);
+            collect_owned_texts(&mut state.scaled, &state.text_sizes, bytes, spans, span.id);
             collect_labels(&mut state.labeled, bytes, spans, span.id);
             let wrappers = collect_wrappers(&mut state.known_wrappers, bytes, spans, span.id, &properties);
             restore_orphans(state, &wrappers, out, changed, bytes, length);
