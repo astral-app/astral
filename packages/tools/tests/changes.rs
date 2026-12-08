@@ -1,4 +1,4 @@
-use astral_tools::changes::{affected_packages, touches_manifests};
+use astral_tools::changes::{affected_packages, affected_test_packages, touches_manifests};
 
 fn files(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_owned()).collect()
@@ -61,4 +61,20 @@ fn workspace_files_widen_to_everything() {
             .expect("metadata")
             .is_none()
     );
+}
+
+#[test]
+fn addon_change_runs_the_repository_tests() {
+    let packages = affected_test_packages(&files(&["packages/addons/plugins/valid-user/main.lua"]))
+        .expect("metadata")
+        .expect("scoped");
+    assert_eq!(packages, ["astral-tools"]);
+}
+
+#[test]
+fn docs_change_skips_the_tests() {
+    let packages = affected_test_packages(&files(&["docs/plugins.md", "README.md"]))
+        .expect("metadata")
+        .expect("scoped");
+    assert!(packages.is_empty());
 }

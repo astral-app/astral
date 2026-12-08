@@ -82,11 +82,21 @@ pub fn lint_rust() -> Result<(), String> {
     if manifests_changed && repo::has_command("cargo-hakari") {
         repo::run(&root, "cargo", &strings(&["hakari", "generate", "--diff"]))?;
     }
+    if repo::has_command("cargo-machete") {
+        unused_dependencies(&root)?;
+    }
     let scope = match changed.as_deref() {
         Some(files) => changes::affected_packages(files)?,
         None => None,
     };
     clippy(&root, scope.as_deref())
+}
+
+fn unused_dependencies(root: &std::path::Path) -> Result<(), String> {
+    let mut arguments = vec!["machete".to_owned()];
+    arguments.extend(changes::dependency_audit_folders()?);
+    repo::run(root, "cargo", &arguments)
+        .map_err(|error| format!("unused dependencies; remove them or list them under [package.metadata.cargo-machete] ignored: {error}"))
 }
 
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
@@ -152,14 +162,25 @@ pub fn test_rust() -> Result<(), String> {
                 .into(),
         );
     }
-    arguments.extend(strings(&[
-        "nextest",
-        "run",
-        "--workspace",
-        "--no-fail-fast",
-        "--status-level",
-        "fail",
-    ]));
+    let scope = match changes::changed_files() {
+        Some(files) => changes::affected_test_packages(&files)?,
+        None => None,
+    };
+    arguments.extend(strings(&["nextest", "run"]));
+    match scope.as_deref() {
+        Some([]) => {
+            println!("nextest: no Rust crate changed");
+            return Ok(());
+        }
+        Some(names) => {
+            println!("nextest: {}", names.join(", "));
+            for name in names {
+                arguments.extend(strings(&["--package", name]));
+            }
+        }
+        None => arguments.push("--workspace".to_owned()),
+    }
+    arguments.extend(strings(&["--no-fail-fast", "--status-level", "fail"]));
     if cranelift {
         arguments.extend(["--config".to_owned(), DEPENDENCIES_ON_LLVM.to_owned()]);
     }

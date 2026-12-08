@@ -173,9 +173,9 @@ jobs:
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-hakari,cargo-nextest
+          tool: cargo-hakari,cargo-nextest,cargo-machete
 
-      - if: github.event_name == 'pull_request' && matrix.shard == 1
+      - if: github.event_name == 'pull_request'
         name: Fetch the base commit
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -195,10 +195,13 @@ jobs:
       - run: astral test --only rust
         env:
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
+          ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
+          ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
   blaze:
     name: Check with blaze
-    if: github.event.action != 'closed'
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04-arm
     env:
       BLAZE_VERSION: 0.20261127.1

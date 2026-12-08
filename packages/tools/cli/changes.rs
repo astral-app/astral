@@ -151,3 +151,37 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
         with_dependents(changed, &members).into_iter().collect(),
     ))
 }
+
+const REPOSITORY_READER: &str = "astral-tools";
+
+fn reaches_repository_tests(file: &str) -> bool {
+    !file.starts_with("docs/") && !file.ends_with(".md")
+}
+
+pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, String> {
+    let Some(mut packages) = affected_packages(files)? else {
+        return Ok(None);
+    };
+    let members = members()?;
+    let outside_crates = files.iter().any(|file| {
+        reaches_repository_tests(file)
+            && !members
+                .values()
+                .any(|member| !member.folder.is_empty() && file.starts_with(&member.folder))
+    });
+    if outside_crates && !packages.iter().any(|name| name == REPOSITORY_READER) {
+        packages.push(REPOSITORY_READER.to_owned());
+        packages.sort();
+    }
+    Ok(Some(packages))
+}
+
+const WORKSPACE_HACK: &str = "packages/workspace-hack/";
+
+pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
+    Ok(members()?
+        .into_values()
+        .map(|member| member.folder)
+        .filter(|folder| !folder.is_empty() && folder != WORKSPACE_HACK)
+        .collect())
+}
