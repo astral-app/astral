@@ -1,0 +1,79 @@
+use astral_tools::addon_manifests::{
+    AddonKind, catalog_entries, catalog_problems, description_problems, expected_id,
+    manifest_problems, name_problems,
+};
+
+#[test]
+fn plugin_names_match_their_folder_in_title_case() {
+    assert!(name_problems(AddonKind::Plugin, "valid-user", "Valid User").is_empty());
+    assert!(name_problems(AddonKind::Plugin, "fix-gif-download", "Fix GIF Download").is_empty());
+    assert!(name_problems(AddonKind::Plugin, "pronoundb", "PronounDB").is_empty());
+    assert_eq!(
+        name_problems(AddonKind::Plugin, "valid-user", "ValidUser").len(),
+        1
+    );
+    assert_eq!(
+        name_problems(AddonKind::Plugin, "valid-user", "valid user").len(),
+        1
+    );
+}
+
+#[test]
+fn internal_and_theme_names_only_need_title_case() {
+    assert!(name_problems(AddonKind::Internal, "badges", "astral Badges").is_empty());
+    assert!(name_problems(AddonKind::Theme, "astral", "astral").is_empty());
+    assert_eq!(
+        name_problems(AddonKind::Theme, "ember", "ember glow").len(),
+        1
+    );
+}
+
+#[test]
+fn descriptions_are_one_capitalised_sentence() {
+    assert!(description_problems("Warm amber accents.").is_empty());
+    assert!(description_problems("astral's own badges.").is_empty());
+    assert_eq!(description_problems("warm amber accents").len(), 2);
+    assert_eq!(
+        description_problems(&format!("{}.", "A".repeat(200))).len(),
+        1
+    );
+}
+
+#[test]
+fn ids_follow_the_folder() {
+    assert_eq!(
+        expected_id(AddonKind::Plugin, "image-embeds"),
+        "astral.image-embeds"
+    );
+    assert_eq!(expected_id(AddonKind::Pack, "fluent"), "fluent");
+    let problems = manifest_problems(
+        AddonKind::Plugin,
+        "valid-user",
+        "id = \"astral.validuser\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\n",
+    );
+    assert_eq!(
+        problems,
+        vec!["id \"astral.validuser\" should be \"astral.valid-user\"".to_owned()]
+    );
+}
+
+#[test]
+fn repository_addons_follow_the_conventions() {
+    if let Err(problems) = astral_tools::addon_manifests::check() {
+        panic!("{problems}");
+    }
+}
+
+#[test]
+fn catalog_copies_must_match_the_manifest() {
+    let catalog = catalog_entries(
+        "[[plugins]]\nid = \"astral.valid-user\"\nname = \"ValidUser\"\ndescription = \"Resolves mentions.\"\n",
+    )
+    .expect("catalog");
+    let manifest =
+        "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\n";
+    assert_eq!(
+        catalog_problems(manifest, &catalog),
+        vec!["name differs from packages/catalog/index.toml".to_owned()]
+    );
+}

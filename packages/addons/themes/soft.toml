@@ -1,7 +1,7 @@
 id = "soft"
 name = "Soft"
 version = "0.0.2"
-description = "Rounder corners and slightly larger text"
+description = "Rounder corners and slightly larger text."
 
 [colors]
 FF5865F2 = "FF7C83F7"

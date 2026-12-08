@@ -141,6 +141,11 @@ pub fn rules() -> Vec<Rule> {
             run: |files, _| crate::lua_enums::check(files),
         },
         Rule {
+            name: "addon manifests",
+            affects: |path| under(path, &["packages/addons/"]) && repo::extension(path) == "toml",
+            run: |_, _| crate::addon_manifests::check(),
+        },
+        Rule {
             name: "sdk enums",
             affects: |path| {
                 path == "packages/core/lua/enums.rs" || path == "packages/sdk/library/astral.lua"

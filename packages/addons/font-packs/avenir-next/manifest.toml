@@ -1,7 +1,7 @@
 id = "avenir-next"
 name = "Avenir Next"
-description = "Discord's text in Avenir Next, the geometric sans built into iOS"
-version = "0.0.1"
+description = "Discord's text in Avenir Next, the geometric sans built into iOS."
+version = "0.0.2"
 
 [faces]
 normal = "AvenirNext-Regular"

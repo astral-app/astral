@@ -1,7 +1,7 @@
 id = "astral"
 name = "astral"
 version = "0.0.1"
-description = "Violet and cyan, like mana seen from the astral"
+description = "Violet and cyan, like mana seen from the astral."
 
 [colors]
 FF5865F2 = "FF8B5CF6"

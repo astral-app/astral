@@ -90,4 +90,4 @@ local big = { id = "11", channel_id = "20", attachments = { { id = "60", filenam
 gateway({ type = "MESSAGE_CREATE", data = big })
 assert(#conversions == 3, "skips SVGs over 2 MB")
 
-print("svg-embeds ok")
+print("image-embeds ok")

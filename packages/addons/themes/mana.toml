@@ -1,7 +1,7 @@
 id = "mana"
 name = "Mana"
 version = "0.0.2"
-description = "Teal accents and cool text"
+description = "Teal accents and cool text."
 
 [colors]
 FF5865F2 = "FF14B8A6"

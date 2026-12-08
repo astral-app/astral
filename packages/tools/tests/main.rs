@@ -1,5 +1,6 @@
 mod support;
 
+mod addon_manifests;
 mod adhoc_sign;
 mod android;
 mod android_compat;

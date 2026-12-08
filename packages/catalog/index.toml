@@ -6,8 +6,8 @@ passive = []
 
 [[plugins]]
 id = "astral.fix-gif-download"
-name = "Fix GIF Downloads"
-version = "0.0.2"
+name = "Fix GIF Download"
+version = "0.0.3"
 description = "Save Discord GIFs as GIF files instead of videos."
 icon = "GifIcon"
 base = "plugins/astral.fix-gif-download/"
@@ -82,13 +82,13 @@ base = "plugins/astral.save-to-album/"
 authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
-id = "astral.svg-embeds"
+id = "astral.image-embeds"
 name = "Image Embeds"
-version = "0.0.1"
+version = "0.0.3"
 min_api_version = "0.1.39"
 description = "Shows SVG, HEIC, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
 icon = "ImageIcon"
-base = "plugins/astral.svg-embeds/"
+base = "plugins/astral.image-embeds/"
 authors = [{ name = "Cynosphere", id = "150745989836308480" }, { name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
@@ -519,8 +519,8 @@ authors = [
 
 [[plugins]]
 id = "astral.anonymise-filenames"
-name = "Anonymise File Names"
-version = "0.0.3"
+name = "Anonymise Filenames"
+version = "0.0.4"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
 icon = "FileIcon"
 base = "plugins/astral.anonymise-filenames/"
@@ -642,28 +642,28 @@ authors = [{ name = "Lumap", id = "585278686291427338" }, { name = "adrian", id 
 id = "astral"
 name = "astral"
 version = "0.0.1"
-description = "Violet and cyan, like mana seen from the astral"
+description = "Violet and cyan, like mana seen from the astral."
 base = "themes/astral.toml"
 
 [[themes]]
 id = "mana"
 name = "Mana"
 version = "0.0.2"
-description = "Teal accents and cool text"
+description = "Teal accents and cool text."
 base = "themes/mana.toml"
 
 [[themes]]
 id = "ember"
 name = "Ember"
 version = "0.0.2"
-description = "Warm amber accents"
+description = "Warm amber accents."
 base = "themes/ember.toml"
 
 [[themes]]
 id = "soft"
 name = "Soft"
 version = "0.0.2"
-description = "Rounder corners and slightly larger text"
+description = "Rounder corners and slightly larger text."
 base = "themes/soft.toml"
 
 [[icon-packs]]
@@ -677,16 +677,16 @@ authors = [{ name = "eternal", id = "263689920210534400" }, { name = "dor4a", id
 [[emoji-packs]]
 id = "fluent"
 name = "Fluent"
-version = "0.0.1"
-description = "Microsoft's Fluent emoji, animated where Microsoft drew them"
+version = "0.0.2"
+description = "Microsoft's Fluent emoji, animated where Microsoft drew them."
 base = "emoji-packs/fluent/"
 authors = [{ name = "Microsoft", id = "0" }, { name = "adrian", id = "224617799434108928" }]
 
 [[font-packs]]
 id = "avenir-next"
 name = "Avenir Next"
-version = "0.0.1"
-description = "Discord's text in Avenir Next, the geometric sans built into iOS"
+version = "0.0.2"
+description = "Discord's text in Avenir Next, the geometric sans built into iOS."
 base = "font-packs/avenir-next/"
 authors = [{ name = "adrian", id = "224617799434108928" }]
 
@@ -1030,8 +1030,8 @@ authors = [
 
 [[plugins]]
 id = "astral.valid-user"
-name = "ValidUser"
-version = "0.0.3"
+name = "Valid User"
+version = "0.0.4"
 min_api_version = "0.1.49"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"

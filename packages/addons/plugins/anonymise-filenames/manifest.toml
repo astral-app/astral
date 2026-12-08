@@ -1,7 +1,7 @@
 id = "astral.anonymise-filenames"
-name = "Anonymise File Names"
+name = "Anonymise Filenames"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
-version = "0.0.3"
+version = "0.0.4"
 icon = "FileIcon"
 main = "main.lua"
 permissions = ["net.discord", "ui.patch", "ui.insert"]
