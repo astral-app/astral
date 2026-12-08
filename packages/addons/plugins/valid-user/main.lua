@@ -8,7 +8,7 @@ local function now_secs()
 	return astral.time.now_ms() // 1000
 end
 
-astral.settings.switch("autoResolve", t("AUTO_RESOLVE"), true, t("AUTO_RESOLVE_SUBTITLE"))
+astral.settings.switch("autoResolve", t("AUTO_RESOLVE"), true, { subtitle = t("AUTO_RESOLVE_SUBTITLE") })
 
 local resolved = {}
 local pending = {}
@@ -252,7 +252,7 @@ local function pump_queue()
 		in_flight = false
 		local body = type(response) == "table" and astral.json.decode(response.body or "") or nil
 		local user = nil
-		local err = "FAILED"
+		local err
 		if type(response) == "table" and response.status == 429 then
 			local wait = type(body) == "table" and tonumber(body.retry_after) or 60
 			global_retry_at = now_secs() + math.ceil(math.max(wait or 60, 1))
@@ -261,10 +261,10 @@ local function pump_queue()
 			user = clone_user(body)
 			resolved[id] = user
 			failed_until[id] = nil
-			err = nil
 			astral.gateway.dispatch("USER_UPDATE", user)
 			redraw_messages_for(user)
 		else
+			err = "FAILED"
 			failed_until[id] = now_secs() + FAIL_COOLDOWN
 		end
 		local callbacks = pending[id]

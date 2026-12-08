@@ -1,6 +1,6 @@
 local t = astral.i18n.t
 
-astral.settings.switch("enabled", t("ENABLED"), true, t("ENABLED_SUBTITLE"))
+astral.settings.switch("enabled", t("ENABLED"), true, { subtitle = t("ENABLED_SUBTITLE") })
 
 local function replace_dashes(text)
 	if type(text) ~= "string" or not text:find("-", 1, true) then

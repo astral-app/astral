@@ -1,6 +1,6 @@
 # Plugins
 
-82 first-party plugins for astral, each in its own folder here.
+84 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -83,7 +83,7 @@
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Undo Send](undo-send/): Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out.
 - <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unit Converter](unit-converter/): Adds metric or imperial conversions next to measurements in messages, like 5 ft (≈ 1.52 m).
 - <img src="../../assets/readme-icons/embed-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unsuppress Embeds](unsuppress-embeds/): Adds a message long-press row that brings back suppressed link embeds.
-- <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [ValidUser](valid-user/): Resolves unknown user mentions in messages and adds `/resolveuser`.
+- <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [ValidUser](valid-user/): Resolves unknown user mentions in messages and adds /resolveuser.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [View Raw](view-raw/): View and copy raw data for messages, channels, guilds, and user profiles.
 - <img src="../../assets/readme-icons/microphone-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Voice Message Tools](voice-message-tools/): Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages.
 - <img src="../../assets/readme-icons/youtube-adblock.svg" width="20" height="20" align="absmiddle" alt=""> [YouTube Adblock](youtube-adblock/): Blocks ads in YouTube videos played inside Discord and in the Watch Together activity, using AdGuard's YouTube ad blocker.
