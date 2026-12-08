@@ -349,7 +349,7 @@ function execute(reason) {
 	warningSink = (line) => lines.push(line);
 	let report;
 	try {
-		report = JSON.parse(pluto.ccall("playground_run", "string", ["string", "string"], [harness(mock, sdk), source.value]));
+		report = JSON.parse(pluto.run(harness(mock, sdk), source.value));
 	} catch (failure) {
 		report = { ...(session.report ?? {}), error: `The playground failed: ${failure.message}` };
 	}

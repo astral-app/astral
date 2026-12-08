@@ -1,0 +1,72 @@
+use std::env;
+use std::path::{Path, PathBuf};
+
+const SOURCES: &str = "packages/core/lua/pluto/sources.txt";
+const INCLUDE: &str = "vendor/pluto/src";
+const SDK_VARIABLE: &str = "WASI_SDK_PATH";
+const TARGET: &str = "wasm32-wasip1";
+
+fn repository() -> PathBuf {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
+    manifest
+        .join("../../..")
+        .canonicalize()
+        .expect("repository root")
+}
+
+fn sysroot_libraries(sdk: &Path) -> PathBuf {
+    sdk.join("share/wasi-sysroot/lib").join(TARGET).join("eh")
+}
+
+fn main() {
+    let root = repository();
+    let sources = std::fs::read_to_string(root.join(SOURCES)).expect("Pluto source list");
+    println!("cargo:rerun-if-changed={}", root.join(SOURCES).display());
+    println!("cargo:rerun-if-env-changed={SDK_VARIABLE}");
+    let sdk = PathBuf::from(
+        env::var(SDK_VARIABLE).expect("set WASI_SDK_PATH; astral playground build does"),
+    );
+    let mut build = cc::Build::new();
+    build
+        .cpp(true)
+        .compiler(sdk.join("bin/clang++"))
+        .archiver(sdk.join("bin/llvm-ar"))
+        .flag(format!(
+            "--sysroot={}",
+            sdk.join("share/wasi-sysroot").display()
+        ))
+        .flag("-std=c++17")
+        .flag("-w")
+        .define("_WASI_EMULATED_SIGNAL", None)
+        .define("_WASI_EMULATED_PROCESS_CLOCKS", None)
+        .flag("-fwasm-exceptions")
+        .flag("-mllvm")
+        .flag("-wasm-use-legacy-eh=false")
+        .flag("-include")
+        .flag("exception")
+        .flag("-include")
+        .flag("cstdlib")
+        .include(root.join(INCLUDE))
+        .opt_level(2)
+        .cpp_link_stdlib(None);
+    for source in sources.split_whitespace() {
+        let path = root.join(source);
+        println!("cargo:rerun-if-changed={}", path.display());
+        build.file(path);
+    }
+    build.compile("pluto");
+    let libraries = sysroot_libraries(&sdk);
+    println!("cargo:rustc-link-search=native={}", libraries.display());
+    if let Some(parent) = libraries.parent() {
+        println!("cargo:rustc-link-search=native={}", parent.display());
+    }
+    for library in [
+        "c++",
+        "c++abi",
+        "unwind",
+        "wasi-emulated-signal",
+        "wasi-emulated-process-clocks",
+    ] {
+        println!("cargo:rustc-link-lib=static={library}");
+    }
+}

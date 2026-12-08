@@ -31,6 +31,7 @@ mod objc_boxing;
 mod phoenix_apk;
 mod phoenix_gate;
 mod phoenix_gate_android;
+mod playground;
 mod plugin_tests;
 mod pluto;
 mod pluto_hints;

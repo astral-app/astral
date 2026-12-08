@@ -1,48 +1,157 @@
-use crate::repo;
+use std::fs::File;
+use std::io::{BufReader, Read};
+use std::path::{Path, PathBuf};
 
-const COMPILER: &str = "em++";
-const FOLDER: [&str; 2] = ["packages", "playground"];
-const SOURCES: [&str; 5] = ["packages", "core", "lua", "pluto", "sources.txt"];
-const FLAGS: &[&str] = &[
-    "-std=c++17",
-    "-O2",
-    "-w",
-    "-fwasm-exceptions",
-    "-include",
-    "exception",
-    "-DLUA_USE_LONGJMP",
-    "-Ivendor/pluto/src",
-    "-sMODULARIZE",
-    "-sEXPORT_ES6",
-    "-sENVIRONMENT=web",
-    "-sALLOW_MEMORY_GROWTH",
-    "-sSTACK_SIZE=1048576",
-    "-sEXPORTED_FUNCTIONS=_playground_run",
-    "-sEXPORTED_RUNTIME_METHODS=ccall",
+use sha2::{Digest, Sha256};
+
+use crate::android_module::tools_cache;
+use crate::repo::{self, strings};
+
+const WASI_SDK_VERSION: &str = "34.0";
+const WASI_SDK_TAG: &str = "wasi-sdk-34";
+const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
+    (
+        "arm64-macos",
+        "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9",
+    ),
+    (
+        "x86_64-macos",
+        "87d27fa8adc68dee59bfbf2e22a6d34ef717c34d6bf1d8af2a56fc929d9ce0eb",
+    ),
+    (
+        "arm64-linux",
+        "f7e243dff54d60bcc576e94d6166b69f410f2500ae4a9ceef34315be10e77971",
+    ),
+    (
+        "x86_64-linux",
+        "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4",
+    ),
 ];
+const TARGET: &str = "wasm32-wasip1";
+const ENGINE: [&str; 3] = ["packages", "playground", "engine"];
+const OUTPUT: [&str; 3] = ["packages", "playground", "pluto.wasm"];
+const ARTIFACT: &str = "astral_playground_engine.wasm";
 
-pub fn compiler_arguments(sources: &str) -> Vec<String> {
-    let mut arguments = repo::strings(FLAGS);
-    arguments.extend(sources.split_whitespace().map(str::to_owned));
-    arguments.push("packages/playground/glue.cpp".into());
-    arguments.push("-o".into());
-    arguments.push("packages/playground/pluto.js".into());
-    arguments
+pub fn host() -> String {
+    let architecture = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x86_64"
+    };
+    let system = if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
+    format!("{architecture}-{system}")
+}
+
+pub fn wasi_sdk_name(host: &str) -> String {
+    format!("wasi-sdk-{WASI_SDK_VERSION}-{host}")
+}
+
+pub fn wasi_sdk_url(host: &str) -> String {
+    format!(
+        "https://github.com/WebAssembly/wasi-sdk/releases/download/{WASI_SDK_TAG}/{}.tar.gz",
+        wasi_sdk_name(host)
+    )
+}
+
+pub fn wasi_sdk_digest(host: &str) -> Option<&'static str> {
+    WASI_SDK_DIGESTS
+        .iter()
+        .find(|(name, _)| *name == host)
+        .map(|(_, digest)| *digest)
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let file = File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut reader = BufReader::new(file);
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if read == 0 {
+            return Ok(format!("{:x}", hasher.finalize()));
+        }
+        hasher.update(&buffer[..read]);
+    }
+}
+
+fn download(url: &str, destination: &Path) -> Result<(), String> {
+    eprintln!("downloading {url}");
+    let response = ureq::get(url)
+        .call()
+        .map_err(|error| format!("Failed to download {url}: {error}"))?;
+    let mut file = File::create(destination)
+        .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
+    std::io::copy(&mut response.into_reader(), &mut file)
+        .map_err(|error| format!("Failed to download {url}: {error}"))?;
+    Ok(())
+}
+
+pub fn wasi_sdk() -> Result<PathBuf, String> {
+    let explicit = crate::flags::environment("WASI_SDK_PATH");
+    if !explicit.is_empty() {
+        return Ok(PathBuf::from(explicit));
+    }
+    let host = host();
+    let tools = tools_cache();
+    let directory = tools.join(wasi_sdk_name(&host));
+    if directory.join("bin/clang++").is_file() {
+        return Ok(directory);
+    }
+    let digest = wasi_sdk_digest(&host).ok_or_else(|| format!("no wasi-sdk build for {host}"))?;
+    std::fs::create_dir_all(&tools).map_err(|error| error.to_string())?;
+    let archive = tools.join(format!("{}.tar.gz", wasi_sdk_name(&host)));
+    let url = wasi_sdk_url(&host);
+    download(&url, &archive)?;
+    if sha256_file(&archive)? != digest {
+        let _ = std::fs::remove_file(&archive);
+        return Err(format!("{url} does not match its pinned SHA-256"));
+    }
+    let unpacked = repo::run(
+        &tools,
+        "tar",
+        &strings(&["-xzf", &repo::text(&archive), "-C", &repo::text(&tools)]),
+    );
+    let _ = std::fs::remove_file(&archive);
+    unpacked?;
+    if !directory.join("bin/clang++").is_file() {
+        return Err(format!(
+            "wasi-sdk did not unpack to {}",
+            directory.display()
+        ));
+    }
+    Ok(directory)
 }
 
 pub fn build() -> Result<(), String> {
-    if !repo::has_command(COMPILER) {
+    let sdk = wasi_sdk()?;
+    let engine = repo::path(&ENGINE);
+    let status = std::process::Command::new("cargo")
+        .args(["build", "--release", "--target", TARGET])
+        .current_dir(&engine)
+        .env("WASI_SDK_PATH", &sdk)
+        .status()
+        .map_err(|error| format!("Failed to run cargo in {}: {error}", engine.display()))?;
+    if !status.success() {
         return Err(format!(
-            "{COMPILER} is missing; install Emscripten (brew install emscripten)"
+            "Failed to build the playground engine in {}",
+            engine.display()
         ));
     }
-    let root = repo::root()?;
-    let sources = repo::read(&repo::path(&SOURCES))?;
-    repo::run(&root, COMPILER, &compiler_arguments(&sources))?;
-    println!(
-        "wrote {}/pluto.js and pluto.wasm",
-        repo::relative(&repo::path(&FOLDER))
-    );
+    let built = engine
+        .join("target")
+        .join(TARGET)
+        .join("release")
+        .join(ARTIFACT);
+    let output = repo::path(&OUTPUT);
+    std::fs::copy(&built, &output)
+        .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
+    println!("wrote {}", repo::relative(&output));
     Ok(())
 }
 
