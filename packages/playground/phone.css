@@ -1240,3 +1240,52 @@
 .alert-button.danger {
 	color: var(--red);
 }
+
+.phone.font-packed .display,
+.phone.font-packed .toast-layer,
+.phone.font-packed .overlay-layer {
+	font-family: var(--pack-font), "gg sans", "Noto Sans", system-ui, sans-serif;
+}
+
+.phone.themed .content {
+	font-size: calc(1em * var(--font-scale, 1));
+}
+
+.icon-preview {
+	overflow: auto;
+}
+
+.icon-preview .screen-header {
+	padding: 12px 16px;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.icon-preview .settings-group {
+	margin: 0 16px;
+	border-radius: 12px;
+	background: var(--card);
+	overflow: hidden;
+}
+
+.icon-preview .settings-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	text-transform: capitalize;
+}
+
+.icon-preview-caption {
+	margin: 18px 16px 8px;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.icon-preview-grid {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	gap: 14px;
+	padding: 0 16px 24px;
+	justify-items: center;
+}

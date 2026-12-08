@@ -302,15 +302,19 @@ function navigationRow(title, detail, open, mark) {
 	return row;
 }
 
+function iconRows(entries) {
+	return entries.map(([title, name]) => navigationRow(title, null, () => {}, icon(name, 20)));
+}
+
 function settingsHome(ctx) {
 	const screen = element("div", "screen settings");
 	screen.append(header("Settings", { back: () => ctx.navigate("profile") }));
 	const scroller = element("div", "list-scroll");
 	const star = element("span", "astral-star", "✦");
 	scroller.append(
-		settingsGroup("Account Settings", ["Account", "Content & Social", "Data & Privacy", "Family Center"].map((title) => navigationRow(title, null, () => {}))),
+		settingsGroup("Account Settings", iconRows([["Account", "ic_mana_user"], ["Content & Social", "ic_mana_chat_shield"], ["Data & Privacy", "ic_mana_shield"], ["Family Center", "ic_mana_friends"]])),
 		settingsGroup("astral", [navigationRow("astral", null, () => ctx.navigate("settings/astral"), star)]),
-		settingsGroup("App Settings", ["Voice", "Appearance", "Accessibility", "Language"].map((title) => navigationRow(title, null, () => {}))),
+		settingsGroup("App Settings", iconRows([["Voice", "ic_mana_microphone"], ["Notifications", "ic_mana_bell"], ["Appearance", "ic_mana_paintbrush_thin"], ["Accessibility", "ic_mana_accessibility"], ["Language", "ic_mana_language"]])),
 	);
 	screen.append(scroller);
 	return screen;
@@ -342,7 +346,15 @@ export function settingsScreen(report, ctx, route) {
 	return settingsHome(ctx);
 }
 
-const NATIVE_ACTIONS = ["Reply", "Forward", "Create Thread", "Copy Text", "Mark Unread", "Pin Message", "Apps"];
+const NATIVE_ACTIONS = [
+	["Reply", "ic_mana_chat"],
+	["Forward", "ic_mana_chat_arrow_right"],
+	["Create Thread", "ic_mana_thread"],
+	["Copy Text", "ic_mana_copy"],
+	["Mark Unread", "ic_mana_chat_mark_unread"],
+	["Pin Message", "ic_mana_pin"],
+	["Apps", "ic_mana_apps"],
+];
 
 function actionRows(entries, kind, message, ctx) {
 	return entries
@@ -377,9 +389,9 @@ export function messageMenu(report, messageId, ctx) {
 		panel.append(card);
 	};
 	group(actionRows(top, "action", message, ctx));
-	group(NATIVE_ACTIONS.map((title) => {
+	group(NATIVE_ACTIONS.map(([title, name]) => {
 		const row = element("div", "menu-row native");
-		row.append(element("span", "menu-native-icon"), element("span", null, title));
+		row.append(icon(name, 18), element("span", null, title));
 		return row;
 	}));
 	group([...actionRows(rest, "action", message, ctx), ...actionRows(list(report.menu_actions), "menu", message, ctx)]);
@@ -387,7 +399,7 @@ export function messageMenu(report, messageId, ctx) {
 	const danger = [...actionRows(beforeDelete, "action", message, ctx)];
 	if (own) {
 		const remove = element("div", "menu-row danger native");
-		remove.append(element("span", "menu-native-icon"), element("span", null, "Delete Message"));
+		remove.append(icon("ic_mana_trash", 18), element("span", null, "Delete Message"));
 		danger.push(remove);
 	}
 	group(danger);

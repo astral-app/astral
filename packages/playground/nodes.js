@@ -47,11 +47,23 @@ export function avatar(user, size = 40) {
 	return node;
 }
 
+let iconOverrides = new Map();
+
+export function setIconOverrides(overrides) {
+	iconOverrides = overrides;
+}
+
+function iconSource(value) {
+	if (/^(https?|blob):/.test(value)) return value;
+	return iconOverrides.get(value.replace(/^res:\/\//, "").replace(/(@\dx)?\.png$/, ""));
+}
+
 export function icon(name, size = 18, color) {
 	const value = String(name ?? "");
-	if (/^https?:/.test(value)) {
+	const source = iconSource(value);
+	if (source) {
 		const image = element("img", "icon-image");
-		image.src = value;
+		image.src = source;
 		image.alt = "";
 		image.style.width = image.style.height = `${size}px`;
 		return image;

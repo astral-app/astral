@@ -11,19 +11,32 @@
 	<body>
 		<header class="toolbar">
 			<h1><a href="/">astral</a> playground</h1>
+			<nav id="modes" class="mode-tabs" aria-label="Addon type">
+				<button type="button" data-mode="plugin">Plugin</button>
+				<button type="button" data-mode="theme">Theme</button>
+				<button type="button" data-mode="icon-pack">Icon pack</button>
+				<button type="button" data-mode="font-pack">Font pack</button>
+			</nav>
 			<a class="link" href="/docs/">SDK reference</a>
 			<select id="example" aria-label="Example"></select>
-			<label class="live"><input id="live" type="checkbox" checked /> Live</label>
-			<button id="format" type="button" title="Format (⌘S)">Format</button>
-			<button id="run" type="button" disabled>Loading…</button>
+			<label class="live plugin-only"><input id="live" type="checkbox" checked /> Live</label>
+			<button id="format" class="plugin-only" type="button" title="Format (⌘S)">Format</button>
+			<button id="run" class="plugin-only" type="button" disabled>Loading…</button>
 			<button id="reset" type="button">Reset</button>
-			<button id="share" type="button">Copy link</button>
+			<button id="share" class="plugin-only" type="button">Copy link</button>
 			<button id="export" type="button">Export</button>
 		</header>
 		<main class="workspace">
 			<section class="editor">
-				<div class="pane-title">main.lua</div>
-				<textarea id="source" spellcheck="false" aria-label="Plugin source"></textarea>
+				<nav id="views" class="pane-tabs" aria-label="View"></nav>
+				<div id="code-pane" class="pane">
+					<textarea id="source" spellcheck="false" aria-label="Plugin source"></textarea>
+				</div>
+				<div id="graph-pane" class="pane" hidden></div>
+				<div id="builder-pane" class="pane builder" hidden></div>
+				<div id="toml-pane" class="pane" hidden>
+					<textarea id="toml" class="toml-source" spellcheck="false" aria-label="Theme TOML"></textarea>
+				</div>
 			</section>
 			<section class="device">
 				<nav id="screens" class="screen-tabs" aria-label="Screen">
@@ -31,6 +44,7 @@
 					<button type="button" data-route="members">Members</button>
 					<button type="button" data-route="profile">Profile</button>
 					<button type="button" data-route="settings">Settings</button>
+					<button type="button" data-route="icons" class="icon-pack-only">Icons</button>
 				</nav>
 				<div class="phone">
 					<div class="status-bar">
@@ -47,7 +61,7 @@
 					<div id="overlay" class="overlay-layer"></div>
 					<div class="home-indicator"></div>
 				</div>
-				<p class="hint">Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord.</p>
+				<p id="hint" class="hint">Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord.</p>
 			</section>
 			<section class="console">
 				<div id="error" class="error-banner" hidden></div>

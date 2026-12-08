@@ -7,6 +7,7 @@ import { download, manifest, permissionsFor, permissionsMap, zip } from "./expor
 import { element, list } from "./nodes.js";
 import { alert, sheet, toast } from "./overlays.js";
 import { chatScreen, membersScreen, messageMenu, profileScreen, settingsScreen } from "./screens.js";
+import { createStudio } from "./studio.js";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -15,11 +16,8 @@ const TOAST_MS = 5000;
 
 const source = document.getElementById("source");
 const run = document.getElementById("run");
-const reset = document.getElementById("reset");
 const share = document.getElementById("share");
-const exporter = document.getElementById("export");
 const formatter = document.getElementById("format");
-const picker = document.getElementById("example");
 const live = document.getElementById("live");
 const display = document.getElementById("display");
 const overlay = document.getElementById("overlay");
@@ -205,6 +203,7 @@ const context = {
 };
 
 function screenFor(report) {
+	if (session.route === "icons" && studio) return studio.iconScreen();
 	if (session.route === "members") return membersScreen(report, context);
 	if (session.route === "profile") return profileScreen(report, context);
 	if (session.route.startsWith("settings")) return settingsScreen(report, context, session.route);
@@ -324,6 +323,7 @@ function renderConsole() {
 	errorBanner.textContent = report.error ?? "";
 }
 
+let studio;
 let pluto;
 let mock = "";
 let sdk = "";
@@ -372,17 +372,16 @@ function decodeShare(text) {
 	return new TextDecoder().decode(Uint8Array.from(atob(text), (character) => character.charCodeAt(0)));
 }
 
-for (const name of Object.keys(examples)) picker.append(new Option(name, name));
-picker.addEventListener("change", () => {
-	source.value = examples[picker.value];
+function loadExample(name) {
+	source.value = examples[name];
 	editor.refresh();
 	session.settings = {};
 	resetGeneration();
 	execute("run");
-});
+}
 
 const shared = location.hash.startsWith("#code=") ? location.hash.slice(6) : null;
-source.value = shared ? decodeShare(decodeURIComponent(shared)) : examples[picker.value];
+source.value = shared ? decodeShare(decodeURIComponent(shared)) : examples[Object.keys(examples)[0]];
 
 share.addEventListener("click", async () => {
 	formatSource();
@@ -435,11 +434,11 @@ run.addEventListener("click", () => {
 	execute("run");
 });
 
-reset.addEventListener("click", () => {
+function resetPlugin() {
 	session.settings = {};
 	resetGeneration();
 	execute("run");
-});
+}
 
 tabs.addEventListener("click", (event) => {
 	const route = event.target.closest("button")?.dataset.route;
@@ -453,13 +452,13 @@ consoleTabs.addEventListener("click", (event) => {
 	renderConsole();
 });
 
-exporter.addEventListener("click", () => {
+function exportPlugin() {
 	const name = prompt("Plugin name", "My Plugin");
 	if (!name) return;
 	formatSource();
 	const built = manifest({ name, api: session.report?.api ?? "0.1.51", permissions: permissionsFor(source.value, permissions) });
 	download(zip([{ name: `${built.id}/manifest.toml`, text: built.text }, { name: `${built.id}/main.lua`, text: source.value }]), `${built.id}.zip`);
-});
+}
 
 function fetchText(path) {
 	return fetch(path, { cache: "no-cache" })
@@ -482,3 +481,21 @@ apiEntries = completions(fullSdk);
 run.disabled = false;
 run.textContent = "Run";
 execute("run");
+studio = createStudio({
+	fetchText,
+	plugin: {
+		examples,
+		loadExample,
+		reset: resetPlugin,
+		exportPlugin,
+		rerender: render,
+		navigate: (route) => context.navigate(route),
+		route: () => (session.route === "icons" ? "chat" : session.route),
+		setSource(code) {
+			source.value = code;
+			editor.refresh();
+			resetGeneration();
+			execute("edit");
+		},
+	},
+});

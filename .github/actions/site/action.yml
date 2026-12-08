@@ -65,7 +65,10 @@ runs:
         astral stage --catalog site/catalog
         astral docs-site site/docs
         mkdir -p site/playground
-        cp packages/playground/{index.html,playground.css,phone.css,playground.js,nodes.js,overlays.js,screens.js,examples.js,editor.js,export.js,format.js,lint.js,mock.lua,pluto.js,pluto.wasm} site/playground/
+        cp packages/playground/{index.html,playground.css,phone.css,playground.js,nodes.js,overlays.js,screens.js,examples.js,editor.js,export.js,format.js,lint.js,mock.lua,studio.js,graph.js,toml.js,colors.js,theme.js,theme-builder.js,theme-nodes.js,plugin-nodes.js,icon-names.js,icon-pack-builder.js,font-pack-builder.js,pluto.js,pluto.wasm} site/playground/
+        mkdir -p site/playground/palettes site/playground/themes
+        cp docs/themes/palettes/*.toml site/playground/palettes/
+        cp packages/addons/themes/*.toml site/playground/themes/
         cp packages/sdk/library/astral.lua packages/sdk/permissions.toml site/playground/
 
     - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9

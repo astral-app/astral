@@ -26,7 +26,7 @@ export function zip(files) {
 	let offset = 0;
 	for (const file of files) {
 		const name = encoder.encode(file.name);
-		const data = encoder.encode(file.text);
+		const data = file.bytes ?? encoder.encode(file.text);
 		const crc = crc32(data);
 		const local = header(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, 0x0800], [14, 4, crc], [18, 4, data.length], [22, 4, data.length], [26, 2, name.length]]);
 		parts.push(local, name, data);
