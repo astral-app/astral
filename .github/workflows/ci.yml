@@ -442,7 +442,7 @@ jobs:
       - name: Check extension JavaScript and locale data
         run: |
           find 'packages/ios/extensions/OpenInAstral/Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
-          python3 -m json.tool 'packages/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' > /dev/null
+          jq empty 'packages/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' 'packages/ios/extensions/OpenInAstral/Extension/Resources/manifest.json'
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

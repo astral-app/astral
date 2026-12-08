@@ -26,7 +26,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update -qq \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg git jq zip unzip xz-utils make build-essential pkg-config \
-        fakeroot perl python3 python3-venv mold \
+        mold \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
 

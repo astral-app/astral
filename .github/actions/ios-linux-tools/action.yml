@@ -1,5 +1,5 @@
 name: Install the Linux iOS build tools
-description: Installs fakeroot and upstream clang 21 for cross-compiling astral's iOS code on Linux.
+description: Installs upstream clang 21 for cross-compiling astral's iOS code on Linux.
 
 runs:
   using: composite
@@ -17,4 +17,4 @@ runs:
         codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
         echo "deb http://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${LLVM_VERSION} main" | sudo tee /etc/apt/sources.list.d/llvm.list
         sudo apt-get update -qq
-        sudo apt-get install -y --no-install-recommends fakeroot "clang-${LLVM_VERSION}" "lld-${LLVM_VERSION}"
+        sudo apt-get install -y --no-install-recommends "clang-${LLVM_VERSION}" "lld-${LLVM_VERSION}"
