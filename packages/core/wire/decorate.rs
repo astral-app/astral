@@ -3550,25 +3550,45 @@ fn put_tagged_children(out: &mut Out, parent: i32, children: &[i32], slot: &Tags
         .filter(|child| slot.absorbed == 0 || *child != slot.absorbed)
         .collect();
     let children = children.as_slice();
-    let timestamp = with_tracked(|tracked| children.iter().position(|node| kind_of(tracked, *node) == TRACK_TIMESTAMP));
+    let timestamp = timestamp_position(children);
+    let after_time_row = if timestamp.is_none() { time_row_of(parent) } else { None };
+    let own_trailing: &[i32] = if after_time_row.is_some() { &[] } else { &slot.trailing };
     let insert_at = timestamp.unwrap_or(children.len());
     let trailing_at = timestamp.map_or(children.len(), |position| position + 1);
-    let mut merged = Vec::with_capacity(children.len() + slot.roots.len() + slot.trailing.len());
+    out.put_children(parent, &merged_children(children, insert_at, &slot.roots, trailing_at, own_trailing));
+    if let Some((row, row_children, time_at)) = after_time_row {
+        out.put_children(row, &merged_children(&row_children, row_children.len(), &[], time_at + 1, &slot.trailing));
+    }
+}
+
+fn timestamp_position(children: &[i32]) -> Option<usize> {
+    with_tracked(|tracked| children.iter().position(|node| kind_of(tracked, *node) == TRACK_TIMESTAMP))
+}
+
+fn time_row_of(parent: i32) -> Option<(i32, Vec<i32>, usize)> {
+    let row = super::children::discord_parent(parent)?;
+    let row_children = without_moved_times(row, &discord_children(row));
+    let time_at = timestamp_position(&row_children)?;
+    row_children.contains(&parent).then_some((row, row_children, time_at))
+}
+
+fn merged_children(children: &[i32], insert_at: usize, roots: &[i32], trailing_at: usize, trailing: &[i32]) -> Vec<i32> {
+    let mut merged = Vec::with_capacity(children.len() + roots.len() + trailing.len());
     for position in 0..=children.len() {
         if merged.len() >= MERGED_CHILDREN {
             break;
         }
         if position == insert_at {
-            merged.extend_from_slice(&slot.roots);
+            merged.extend_from_slice(roots);
         }
         if position == trailing_at {
-            merged.extend_from_slice(&slot.trailing);
+            merged.extend_from_slice(trailing);
         }
         if let Some(node) = children.get(position) {
             merged.push(*node);
         }
     }
-    out.put_children(parent, &merged);
+    merged
 }
 
 fn write_tags(out: &mut Out, parent: i32, children: &[i32], tags: &[AstralTag], absorbed: i32, slot: &mut Tags) {
