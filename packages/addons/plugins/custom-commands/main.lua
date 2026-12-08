@@ -1,6 +1,5 @@
 local STORAGE_KEY = "commands"
 local DESCRIPTION_LIMIT = 100
-local MEDIA_LIMIT = 360 * 1024
 local MAX_ATTACHMENTS = 10
 local KILOBYTE = 1024
 local MEDIA_EXTENSIONS = { "png", "jpg", "jpeg", "gif", "webp", "heic", "mp4", "mov", "m4v", "webm" }
@@ -32,12 +31,28 @@ local fn media_of(command)
 	return command.media and { command.media } or {}
 end
 
-local fn media_bytes(files)
-	local total = 0
-	for _, file in ipairs(files) do
-		total += #file.data * 3 // 4
+local fn stored_name(name)
+	local extension = tostring(name):match("%.([%w]+)$") or "bin"
+	return $"media-{astral.time.now_ms()}-{math.random(1, 0x7FFFFFFF)}.{extension:lower()}"
+end
+
+local fn referenced_files(list)
+	local referenced = {}
+	for _, command in ipairs(list) do
+		for _index, file in ipairs(media_of(command)) do
+			referenced[file.stored] = true
+		end
 	end
-	return total
+	return referenced
+end
+
+local fn remove_orphans(list)
+	local referenced = referenced_files(list)
+	for _, name in ipairs(astral.files.list()) do
+		if not referenced[name] then
+			astral.files.remove(name)
+		end
+	end
 end
 
 local fn saved()
@@ -149,7 +164,7 @@ local fn register(command)
 				for _, file in ipairs(files) do
 					send.files[#send.files + 1] = {
 						name = file.name,
-						data = astral.base64.decode(file.data),
+						data = astral.files.read(file.stored),
 						content_type = file.content_type,
 					}
 				end
@@ -241,7 +256,7 @@ local fn open_editor(original)
 		end
 		for index, file in ipairs(draft.files) do
 			local kind = file.content_type:sub(1, 6) == "video/" and t("MEDIA_VIDEO") or t("MEDIA_IMAGE")
-			local size = math.max(1, #file.data * 3 // 4 // KILOBYTE)
+			local size = math.max(1, (file.size or 0) // KILOBYTE)
 			list_items[#list_items + 1] = {
 				type = astral.SheetItemType.Row,
 				action = $"remove-media:{index}",
@@ -297,12 +312,13 @@ local fn open_editor(original)
 					end
 					return
 				end
-				if media_bytes(draft.files) + #file.data > MEDIA_LIMIT then
-					refresh(t("MEDIA_TOO_LARGE"))
+				local stored = stored_name(file.name)
+				if not pcall(astral.files.write, stored, file.data) then
+					refresh(t("SAVE_FAILED"))
 					return
 				end
 				draft.files[#draft.files + 1] =
-					{ name = file.name, data = astral.base64.encode(file.data), content_type = content_type(file.name) }
+					{ name = file.name, stored = stored, size = #file.data, content_type = content_type(file.name) }
 				refresh()
 			end)
 		elseif action == "save" then
@@ -326,6 +342,7 @@ local fn open_editor(original)
 				refresh(t("SAVE_FAILED"))
 				return
 			end
+			remove_orphans(current)
 			register(draft)
 			sheet:close()
 			astral.ui.toast(t("PLUGIN_NAME"), t("COMMAND_SAVED", { name = draft.name }))
@@ -345,6 +362,7 @@ local fn open_editor(original)
 					table.remove(current, index)
 					store(current)
 				end
+				remove_orphans(current)
 				astral.commands.unregister(original)
 				sheet:close()
 			end)

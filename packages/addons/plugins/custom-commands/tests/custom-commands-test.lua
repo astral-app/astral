@@ -2,6 +2,7 @@ local commands = {}
 local stored = {}
 local button
 local sheets = {}
+local disk = {}
 astral = {
 	log = fn() end,
 	OptionType = { String = "string", Boolean = "boolean" },
@@ -54,7 +55,22 @@ astral = {
 		pick = fn(_, done)
 			done({ name = "cat.PNG", data = "\137PNG" })
 		end,
+		write = fn(name, data)
+			disk[name] = data
+		end,
+		read = |name| -> disk[name],
+		remove = fn(name)
+			disk[name] = nil
+		end,
+		list = fn()
+			local names = {}
+			for name in pairs(disk) do
+				names[#names + 1] = name
+			end
+			return names
+		end,
 	},
+	time = { now_ms = || -> 1 },
 	base64 = {
 		encode = |text| -> $"b64:{text}",
 		decode = |text| -> text:sub(5),
@@ -95,6 +111,14 @@ local first = with_file.send.files[1]
 assert(#with_file.send.files == 2 and first.name == "cat.PNG")
 assert(first.data == "\137PNG" and first.content_type == "image/png")
 assert(commands.hello.execute({ user = "Ada", ephemeral = true }) == "EPHEMERAL_WITH_ATTACHMENTS")
+local fn disk_count()
+	local count = 0
+	for _ in pairs(disk) do
+		count += 1
+	end
+	return count
+end
+assert(disk_count() == 2, "the removed attachment's file is deleted on save")
 button()
 sheets[5].fn("create")
 sheets[6].fn("name", "bad name!")
@@ -113,4 +137,5 @@ button()
 sheets[7].fn("edit:hello")
 sheets[8].fn("delete")
 assert(commands.hello == nil and #stored.commands == 0)
+assert(disk_count() == 0, "deleting a command deletes its files")
 print("custom-commands ok")
