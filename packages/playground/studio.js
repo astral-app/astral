@@ -5,6 +5,8 @@ import { createGraph } from "./graph.js";
 import { emptyIconPack, iconOverrides, iconPackFiles, iconPreviewScreen, renderIconPackBuilder } from "./icon-pack-builder.js";
 import { element, setIconOverrides } from "./nodes.js";
 import { compilePlugin, pluginBlueprints, pluginLibrary } from "./plugin-nodes.js";
+import { createExamplesMenu } from "./examples-menu.js";
+import { exampleDescriptions } from "./examples.js";
 import { applyThemePreview, clearThemePreview, emptyTheme, slug, themeFromToml, themeTable, themeToml } from "./theme.js";
 import { renderThemeForm } from "./theme-builder.js";
 
@@ -29,7 +31,6 @@ const HINTS = {
 };
 
 const BUILT_IN_THEMES = ["astral", "ember", "mana", "soft"];
-const BLUEPRINT_PREFIX = "Blueprint: ";
 const STORAGE_PREFIX = "astral.playground.";
 const SAVE_DELAY_MS = 400;
 
@@ -68,7 +69,7 @@ export function createStudio({ plugin, fetchText }) {
 	const phone = document.querySelector(".phone");
 	const modes = document.getElementById("modes");
 	const views = document.getElementById("views");
-	const picker = document.getElementById("example");
+	const picker = createExamplesMenu(document.getElementById("examples"), { onPick: pickExample });
 	const reset = document.getElementById("reset");
 	const exporter = document.getElementById("export");
 	const hint = document.getElementById("hint");
@@ -170,16 +171,26 @@ export function createStudio({ plugin, fetchText }) {
 		);
 	}
 
+	function pluginEntries() {
+		const names = [...new Set([...Object.keys(plugin.examples), ...Object.keys(pluginBlueprints)])];
+		return names.map((name) => ({
+			name,
+			description: exampleDescriptions[name],
+			kinds: [plugin.examples[name] && "Code", pluginBlueprints[name] && "Blueprint"].filter(Boolean),
+		}));
+	}
+
 	function fillPicker() {
-		picker.replaceChildren();
-		picker.hidden = !["plugin", "theme"].includes(state.mode);
 		if (state.mode === "plugin") {
-			for (const name of Object.keys(plugin.examples)) picker.append(new Option(name, name));
-			for (const name of Object.keys(pluginBlueprints)) picker.append(new Option(BLUEPRINT_PREFIX + name, BLUEPRINT_PREFIX + name));
-		}
-		if (state.mode === "theme") {
-			picker.append(new Option("Start from…", ""));
-			for (const id of BUILT_IN_THEMES) picker.append(new Option(`Theme: ${id}`, id));
+			picker.setEntries({ title: "Examples", heading: "Open an example plugin", entries: pluginEntries() });
+		} else if (state.mode === "theme") {
+			picker.setEntries({
+				title: "Start from a theme",
+				heading: "Start from a built-in theme",
+				entries: BUILT_IN_THEMES.map((id) => ({ name: id, theme: id })),
+			});
+		} else {
+			picker.setEntries({ title: "Examples", heading: "", entries: [] });
 		}
 	}
 
@@ -198,28 +209,26 @@ export function createStudio({ plugin, fetchText }) {
 		if (mode && mode !== state.mode) setMode(mode);
 	});
 
-	picker.addEventListener("change", async () => {
-		const value = picker.value;
+	async function pickExample(entry) {
 		if (state.mode === "plugin") {
-			if (value.startsWith(BLUEPRINT_PREFIX)) {
-				state.pluginGraph = structuredClone(pluginBlueprints[value.slice(BLUEPRINT_PREFIX.length)]);
+			const blueprint = pluginBlueprints[entry.name];
+			if (blueprint) state.pluginGraph = structuredClone(blueprint);
+			if (plugin.examples[entry.name]) {
+				plugin.loadExample(entry.name);
+				if (blueprint) save();
+			} else if (blueprint) {
 				compilePluginGraph(state.pluginGraph);
-				state.view.plugin = "blueprint";
-				showView();
-			} else {
-				plugin.loadExample(value);
-				state.view.plugin = "code";
-				showView();
 			}
+			state.view.plugin = plugin.examples[entry.name] ? "code" : "blueprint";
+			showView();
 			return;
 		}
-		if (state.mode !== "theme" || !value) return;
-		const text = await fetchText(`themes/${value}.toml`);
+		if (state.mode !== "theme" || !entry.theme) return;
+		const text = await fetchText(`themes/${entry.theme}.toml`);
 		if (text) themeChanged(themeFromToml(text), false);
 		state.view.theme = "form";
 		showView();
-		picker.value = "";
-	});
+	}
 
 	tomlInput.addEventListener("input", () => {
 		try {

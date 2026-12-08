@@ -124,3 +124,14 @@ print("counter", new Counter(41):bump().value)
 print("json", astral.json.encode({ ok = true, list = { 1, 2, 3 } }))
 `,
 };
+
+export const exampleDescriptions = {
+	"Greeting toast": "Settings with a switch, a choice and a number, and a toast when Discord opens.",
+	"Author pills": "Pills next to author names for you, bots and new members.",
+	"Message action and sheet": "A message menu action that counts words and shows them in a sheet.",
+	"Composer button and dock": "A button in the composer and a dock above it.",
+	"Events and timers": "Reacts to gateway events and runs work on a timer.",
+	"Pluto syntax": "A tour of Pluto's syntax on top of Lua.",
+	"Shout command": "A command that sends your message in capitals.",
+	"Busy channel": "Warns you when a channel gets busy.",
+};

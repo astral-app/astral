@@ -81,7 +81,49 @@ body {
 	flex: 1;
 	min-height: 0;
 	display: grid;
-	grid-template-columns: minmax(320px, 1fr) auto minmax(280px, 0.8fr);
+	grid-template-rows: minmax(0, 1fr) 5px var(--panel-height, 240px);
+}
+
+body[data-panel="hidden"] .workspace {
+	grid-template-rows: minmax(0, 1fr) 5px auto;
+}
+
+.workspace-top {
+	min-height: 0;
+	display: grid;
+	grid-template-columns: var(--editor-column, minmax(320px, 1fr)) 5px var(--device-column, auto);
+}
+
+body[data-view="blueprint"] .workspace-top {
+	grid-template-columns: var(--editor-column, minmax(560px, 2fr)) 5px var(--device-column, auto);
+}
+
+.splitter {
+	background: var(--line);
+	transition: background 0.15s;
+	touch-action: none;
+}
+
+.splitter:hover,
+body.resizing .splitter:active {
+	background: var(--accent);
+}
+
+.splitter-vertical {
+	cursor: col-resize;
+}
+
+.splitter-horizontal {
+	cursor: row-resize;
+}
+
+body.resizing {
+	user-select: none;
+}
+
+body.resizing iframe,
+body.resizing .graph-host {
+	pointer-events: none;
 }
 
 .pane-title {
@@ -94,8 +136,8 @@ body {
 .editor {
 	display: flex;
 	flex-direction: column;
-	border-right: 1px solid var(--line);
 	min-width: 0;
+	min-height: 0;
 }
 
 .code-editor {
@@ -381,15 +423,50 @@ body {
 .console {
 	display: flex;
 	flex-direction: column;
-	border-left: 1px solid var(--line);
 	min-width: 0;
+	min-height: 0;
+	background: var(--panel);
 }
 
 .console-tabs {
 	display: flex;
+	align-items: center;
 	gap: 2px;
-	padding: 6px 8px;
+	padding: 4px 8px;
 	border-bottom: 1px solid var(--line);
+}
+
+body[data-panel="hidden"] .console-tabs {
+	border-bottom: 0;
+}
+
+body[data-panel="hidden"] .console-body,
+body[data-panel="hidden"] .error-banner {
+	display: none;
+}
+
+.panel-toggle {
+	margin-left: auto;
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	padding: 0 !important;
+}
+
+.panel-toggle svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	transition: transform 0.15s;
+}
+
+body[data-panel="hidden"] .panel-toggle svg {
+	transform: rotate(180deg);
 }
 
 .console-tabs button[data-count]:not([data-count=""])::after {
@@ -461,9 +538,18 @@ body {
 
 @media (max-width: 1100px) {
 	.workspace {
+		grid-template-rows: auto 5px auto;
+		overflow: auto;
+	}
+
+	.workspace-top,
+	body[data-view="blueprint"] .workspace-top {
 		grid-template-columns: 1fr;
 		grid-auto-rows: minmax(360px, auto);
-		overflow: auto;
+	}
+
+	.splitter-vertical {
+		display: none;
 	}
 }
 
@@ -1061,6 +1147,87 @@ body:not([data-mode="icon-pack"]) .icon-pack-only {
 	pointer-events: none;
 }
 
-body[data-view="blueprint"] .workspace {
-	grid-template-columns: minmax(560px, 1.7fr) auto minmax(260px, 0.6fr);
+
+
+.examples-menu {
+	position: relative;
+}
+
+.toolbar .examples-button {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+}
+
+.examples-chevron {
+	color: var(--ink-muted);
+	font-size: 11px;
+}
+
+.examples-list {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 20;
+	width: 340px;
+	max-height: min(70vh, 520px);
+	overflow: auto;
+	padding: 6px;
+	border: 1px solid var(--line);
+	border-radius: 10px;
+	background: var(--panel-raised);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.examples-heading {
+	padding: 6px 10px 8px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ink-muted);
+}
+
+.toolbar .examples-item {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	width: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	text-align: left;
+}
+
+.toolbar .examples-item:hover,
+.toolbar .examples-item:focus-visible {
+	background: var(--line);
+	outline: none;
+}
+
+.examples-item-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.examples-item-name {
+	font-weight: 600;
+}
+
+.examples-kind {
+	padding: 1px 6px;
+	border-radius: 4px;
+	background: rgba(88, 101, 242, 0.2);
+	color: #c9cdfb;
+	font-size: 11px;
+}
+
+.examples-item-description {
+	color: var(--ink-muted);
+	font-size: 12px;
+	line-height: 1.35;
 }

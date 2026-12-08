@@ -8,6 +8,7 @@ import { element, list } from "./nodes.js";
 import { alert, sheet, toast } from "./overlays.js";
 import { chatScreen, membersScreen, messageMenu, profileScreen, settingsScreen } from "./screens.js";
 import { createStudio } from "./studio.js";
+import { attachLayout } from "./layout.js";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -445,10 +446,20 @@ tabs.addEventListener("click", (event) => {
 	if (route) context.navigate(route);
 });
 
+const layout = attachLayout({
+	workspace: document.querySelector(".workspace"),
+	top: document.querySelector(".workspace-top"),
+	editorSplit: document.getElementById("editor-split"),
+	panelSplit: document.getElementById("panel-split"),
+	panelToggle: document.getElementById("panel-toggle"),
+	onPanelShown: renderConsole,
+});
+
 consoleTabs.addEventListener("click", (event) => {
 	const view = event.target.closest("button")?.dataset.view;
 	if (!view) return;
 	session.consoleTab = view;
+	layout.showPanel();
 	renderConsole();
 });
 

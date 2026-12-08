@@ -20,7 +20,7 @@
 				<button type="button" data-mode="font-pack">Font pack</button>
 			</nav>
 			<a class="link" href="/docs/">SDK reference</a>
-			<select id="example" aria-label="Example"></select>
+			<div id="examples" class="examples-menu"></div>
 			<label class="live plugin-only"><input id="live" type="checkbox" checked /> Live</label>
 			<button id="format" class="plugin-only" type="button" title="Format (⌘S)">Format</button>
 			<button id="run" class="plugin-only" type="button" disabled>Loading…</button>
@@ -29,6 +29,7 @@
 			<button id="export" type="button">Export</button>
 		</header>
 		<main class="workspace">
+			<div class="workspace-top">
 			<section class="editor">
 				<nav id="views" class="pane-tabs" aria-label="View"></nav>
 				<div id="code-pane" class="pane">
@@ -40,6 +41,7 @@
 					<textarea id="toml" class="toml-source" spellcheck="false" aria-label="Theme TOML"></textarea>
 				</div>
 			</section>
+			<div id="editor-split" class="splitter splitter-vertical" role="separator" aria-orientation="vertical" aria-label="Resize editor" title="Drag to resize, double-click to reset"></div>
 			<section class="device">
 				<nav id="screens" class="screen-tabs" aria-label="Screen">
 					<button type="button" data-route="chat">Chat</button>
@@ -65,8 +67,9 @@
 				</div>
 				<p id="hint" class="hint">Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord app.</p>
 			</section>
+			</div>
+			<div id="panel-split" class="splitter splitter-horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize panel"></div>
 			<section class="console">
-				<div id="error" class="error-banner" hidden></div>
 				<nav id="console-tabs" class="console-tabs" aria-label="Console">
 					<button type="button" data-view="log">Log</button>
 					<button type="button" data-view="problems">Problems</button>
@@ -74,7 +77,9 @@
 					<button type="button" data-view="timers">Timers</button>
 					<button type="button" data-view="calls">Calls</button>
 					<button type="button" data-view="report">Report</button>
+					<button id="panel-toggle" class="panel-toggle" type="button" aria-label="Toggle panel"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg></button>
 				</nav>
+				<div id="error" class="error-banner" hidden></div>
 				<div id="console-body" class="console-body"></div>
 			</section>
 		</main>
