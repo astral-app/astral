@@ -1279,7 +1279,7 @@ fn in_picker_preview(bytes: *const u8, spans: &[Span], node: i32) -> bool {
         return false;
     };
     spans.iter().filter(|span| span.op == Op::Create).any(|span| {
-        super::identifiers::accessibility_id(batch_of(bytes, span), span).is_some_and(|name| name.starts_with(b"draft-sheet-add-"))
+        super::identifiers::accessibility_id(batch_of(bytes, span), span).is_some_and(|name| name.starts_with(b"draft-sheet-"))
             && containing_sheet(bytes, spans, span.id) == Some(sheet)
     })
 }

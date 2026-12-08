@@ -1231,7 +1231,7 @@ fn picker_preview_insert_test() {
     sheet.create(6102, "image", 1);
     sheet.string(542, "picked://p7");
     sheet.create(6103, "view", 1);
-    sheet.string(9, "draft-sheet-add-0");
+    sheet.string(9, "draft-sheet-remove-1");
     sheet.create(6111, "stack", 0);
     sheet.create(6112, "image", 1);
     sheet.string(542, "picked://p7");
