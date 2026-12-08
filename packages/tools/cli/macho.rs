@@ -93,7 +93,7 @@ fn dylib_name(raw: &[u8], kinds: &[u32]) -> Option<String> {
     Some(String::from_utf8_lossy(&name[..end]).into_owned())
 }
 
-impl MachO<'_> {
+impl<'a> MachO<'a> {
     pub fn loaded_dylibs(&self) -> Vec<String> {
         self.loads
             .iter()
@@ -145,7 +145,7 @@ impl MachO<'_> {
         first
     }
 
-    fn code_signature(&self) -> Option<&[u8]> {
+    fn code_signature(&self) -> Option<&'a [u8]> {
         let raw = self
             .loads
             .iter()
@@ -154,6 +154,10 @@ impl MachO<'_> {
         let size = little(raw, 12)? as usize;
         self.data.get(offset..offset.checked_add(size)?)
     }
+}
+
+pub fn code_signature_blob(data: &[u8]) -> Option<&[u8]> {
+    parse(data).ok()?.code_signature()
 }
 
 pub fn loads_dylib(data: &[u8], name: &str) -> bool {

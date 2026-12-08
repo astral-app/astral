@@ -1,5 +1,6 @@
 mod support;
 
+mod adhoc_sign;
 mod android;
 mod android_compat;
 mod api_diff;

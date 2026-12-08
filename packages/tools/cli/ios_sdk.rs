@@ -15,17 +15,6 @@ const TOOLCHAIN_DIGESTS: [(&str, &str); 2] = [
         "bf81b94ba8d1f37673ad0a8630fbbd6be3816ef5fbd52cf33360995855aef063",
     ),
 ];
-const LDID_RELEASE: &str = "v2.1.5-procursus8";
-const LDID_DIGESTS: [(&str, &str); 2] = [
-    (
-        "x86_64",
-        "d7d8c8b06ec913b2778e3e2e0306b5383e83fafe994a3f8acf25f4a525e2a9e9",
-    ),
-    (
-        "aarch64",
-        "8878c8fb918b4047df94e703346913ba92d5901054095e3d5b7dfa192f9a624e",
-    ),
-];
 
 fn machine() -> &'static str {
     if cfg!(target_arch = "aarch64") {
@@ -86,37 +75,6 @@ fn install_linux_toolchain(directory: &Path) -> Result<(), String> {
         ));
     }
     std::fs::write(stamp, format!("{TOOLCHAIN_RELEASE}\n")).map_err(|error| error.to_string())
-}
-
-fn install_linux_ldid(directory: &Path) -> Result<(), String> {
-    let root = directory.join("ldid");
-    let binary = root.join("bin/ldid");
-    let stamp = root.join(".astral-release");
-    if !(binary.exists()
-        && std::fs::read_to_string(&stamp).is_ok_and(|text| text.trim() == LDID_RELEASE))
-    {
-        std::fs::create_dir_all(root.join("bin")).map_err(|error| error.to_string())?;
-        let url = format!(
-            "https://github.com/ProcursusTeam/ldid/releases/download/{LDID_RELEASE}/ldid_linux_{}",
-            machine()
-        );
-        download_verified(&url, digest_for(&LDID_DIGESTS)?, &binary)?;
-        repo::run(&root, "chmod", &strings(&["+x", &repo::text(&binary)]))?;
-        std::fs::write(stamp, format!("{LDID_RELEASE}\n")).map_err(|error| error.to_string())?;
-    }
-    add_to_github_path(&root.join("bin"))
-}
-
-fn add_to_github_path(directory: &Path) -> Result<(), String> {
-    let Ok(github_path) = std::env::var("GITHUB_PATH") else {
-        return Ok(());
-    };
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(&github_path)
-        .map_err(|error| format!("Failed to open GITHUB_PATH {github_path}: {error}"))?;
-    std::io::Write::write_all(&mut file, format!("{}\n", directory.display()).as_bytes())
-        .map_err(|error| error.to_string())
 }
 
 const IOS_SDK_REPOSITORY: &str = "https://github.com/xybp888/iOS-SDKs";
@@ -212,6 +170,5 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
     install_linux_toolchain(directory)?;
-    install_linux_ldid(directory)?;
     install_ios_sdk(directory)
 }

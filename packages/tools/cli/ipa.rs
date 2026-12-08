@@ -387,7 +387,7 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
     open_phoenix_access(&built)?;
     let package =
         std::fs::read(deb).map_err(|error| format!("Failed to read {}: {error}", deb.display()))?;
-    ipa_inject::inject(&built, &package, &bundle, ipa_inject::sign_with_ldid)
+    ipa_inject::inject(&built, &package, &bundle, ipa_inject::sign_ad_hoc)
         .map_err(|error| format!("injecting astral failed: {error}"))?;
     add_url_scheme(&built, URL_SCHEME)
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;

@@ -368,12 +368,6 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "install Xcode, or on Linux run: astral prepare-ios --directory ~/ios-toolchain",
         ),
         diagnosis(
-            "ldid",
-            false,
-            check_tool("ldid", &[]),
-            "run: brew install ldid",
-        ),
-        diagnosis(
             "android ndk",
             false,
             Box::new(check_ndk),

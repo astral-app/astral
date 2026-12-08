@@ -47,8 +47,7 @@ FROM base AS ios
 ARG LLVM_VERSION
 ARG LLVM_KEY_FINGERPRINT
 
-ENV IOS_TOOLCHAIN=/opt/ios-toolchain \
-    PATH=/opt/ios-toolchain/ldid/bin:${PATH}
+ENV IOS_TOOLCHAIN=/opt/ios-toolchain
 
 RUN rustup target add aarch64-apple-ios && chmod -R a+rwX /opt/rustup
 

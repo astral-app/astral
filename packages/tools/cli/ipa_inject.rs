@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use plist::{Dictionary, Value};
 
@@ -8,11 +7,9 @@ use crate::deb_reader;
 use crate::deb_writer;
 use crate::ipa_archive::{self as archive, Action, Addition, Ipa};
 use crate::macho;
-use crate::repo;
 
 const FRAMEWORKS_RPATH: &str = "@executable_path/Frameworks";
 const WATCH_FOLDERS: [&str; 3] = ["Watch", "WatchKit", "com.apple.WatchPlaceholder"];
-const EMPTY_REQUIREMENTS: [u8; 12] = [0xfa, 0xde, 0x0c, 0x01, 0, 0, 0, 0x0c, 0, 0, 0, 0];
 const BUNDLE_FOLDER: &str = "astral.bundle";
 const EXECUTABLE_MODE: u32 = 0o755;
 const FILE_MODE: u32 = 0o644;
@@ -27,49 +24,15 @@ struct Layout {
     dropped: Vec<String>,
 }
 
-static NEXT_SIGNING: AtomicUsize = AtomicUsize::new(0);
+const FALLBACK_IDENTIFIER: &str = "app.astral.binary";
 
-pub fn sign_with_ldid(data: &[u8], entitlements: Option<&Dictionary>) -> Result<Vec<u8>, String> {
-    let number = NEXT_SIGNING.fetch_add(1, Ordering::Relaxed);
-    let directory =
-        std::env::temp_dir().join(format!("astral-sign-{}-{number}", std::process::id()));
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("Failed to create {}: {error}", directory.display()))?;
-    let signed = sign_in(&directory, data, entitlements);
-    let _ = std::fs::remove_dir_all(&directory);
-    signed
-}
-
-fn sign_in(
-    directory: &Path,
-    data: &[u8],
-    entitlements: Option<&Dictionary>,
-) -> Result<Vec<u8>, String> {
-    let binary = directory.join("binary");
-    std::fs::write(&binary, data)
-        .map_err(|error| format!("Failed to write {}: {error}", binary.display()))?;
-    let arguments = match entitlements {
-        Some(values) => {
-            let plist = directory.join("entitlements.plist");
-            let requirements = directory.join("zero.requirements");
-            Value::Dictionary(values.clone())
-                .to_file_xml(&plist)
-                .map_err(|error| format!("Failed to write entitlements: {error}"))?;
-            std::fs::write(&requirements, EMPTY_REQUIREMENTS)
-                .map_err(|error| format!("Failed to write requirements: {error}"))?;
-            vec![
-                format!("-S{}", repo::text(&plist)),
-                "-M".to_owned(),
-                "-Cadhoc".to_owned(),
-                format!("-Q{}", repo::text(&requirements)),
-                repo::text(&binary),
-            ]
-        }
-        None => vec!["-S".to_owned(), "-M".to_owned(), repo::text(&binary)],
+pub fn sign_ad_hoc(data: &[u8], entitlements: Option<&Dictionary>) -> Result<Vec<u8>, String> {
+    let options = crate::adhoc_sign::SignOptions {
+        identifier: FALLBACK_IDENTIFIER,
+        entitlements,
+        keep_existing: true,
     };
-    repo::run(directory, "ldid", &arguments)
-        .map_err(|error| format!("Failed to sign a binary with ldid: {error}"))?;
-    std::fs::read(&binary).map_err(|error| format!("Failed to read {}: {error}", binary.display()))
+    crate::adhoc_sign::sign(data, &options)
 }
 
 fn is_hidden(app: &str, name: &str) -> bool {

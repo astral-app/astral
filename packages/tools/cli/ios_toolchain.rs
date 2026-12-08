@@ -87,14 +87,29 @@ pub fn clang(minimum_ios: &str) -> Result<Clang, String> {
 }
 
 pub fn sign_ad_hoc(path: &Path, entitlements: Option<&Path>) -> Result<(), String> {
-    let flag = entitlements.map_or_else(
-        || "-S".to_owned(),
-        |entitlements| format!("-S{}", repo::text(entitlements)),
-    );
-    repo::run(
-        path.parent().unwrap_or(path),
-        "ldid",
-        &[flag, repo::text(path)],
-    )
-    .map_err(|error| format!("signing {} failed: {error}", path.display()))
+    let values = match entitlements {
+        Some(file) => match plist::Value::from_file(file) {
+            Ok(plist::Value::Dictionary(values)) => Some(values),
+            Ok(_) => {
+                return Err(format!(
+                    "{} is not an entitlements dictionary",
+                    file.display()
+                ));
+            }
+            Err(error) => return Err(format!("Failed to read {}: {error}", file.display())),
+        },
+        None => None,
+    };
+    let data = std::fs::read(path)
+        .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
+    let identifier = path.file_stem().unwrap_or_default().to_string_lossy();
+    let options = crate::adhoc_sign::SignOptions {
+        identifier: &identifier,
+        entitlements: values.as_ref(),
+        keep_existing: false,
+    };
+    let signed = crate::adhoc_sign::sign(&data, &options)
+        .map_err(|error| format!("Failed to sign {}: {error}", path.display()))?;
+    std::fs::write(path, signed)
+        .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
