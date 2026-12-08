@@ -139,7 +139,15 @@ local fn copy_url(url)
 	astral.ui.toast(t("EXPRESSION_TOOLS"), copied == false and t("COULD_NOT_COPY") or t("URL_COPIED"))
 end
 
-local fn upload(expression, guild)
+local fn renamed(expression, name)
+	local extension = expression.filename:match("%.(%w+)$") or "png"
+	local stem = expression.settings == "stickers" and file_stem(name) or name:gsub("[^%w_]+", "_")
+	return $"{stem}.{extension}"
+end
+
+local fn upload(expression, guild, name)
+	expression.filename = renamed(expression, name)
+	expression.name = name
 	astral.net.request({ url = expression.url, timeout_ms = 15000 }, fn(response)
 		local bytes = response
 			and response.status == 200
@@ -175,8 +183,10 @@ local fn matching(guilds, query)
 	return found
 end
 
-local fn clone_items(guilds, query, by_action)
+local fn clone_items(guilds, query, name, by_action)
 	local items = {
+		{ type = astral.SheetItemType.Heading, text = t("NAME") },
+		{ type = astral.SheetItemType.Input, action = "name", value = name, placeholder = t("EXPRESSION_NAME_PLACEHOLDER"), submit_label = t("NAME") },
 		{ type = astral.SheetItemType.Input, key = "search", value = query, placeholder = t("SEARCH_SERVERS"), submit_label = t("SEARCH"), action = "search" },
 		{ type = astral.SheetItemType.Heading, text = t("YOUR_SERVERS") },
 	}
@@ -201,19 +211,27 @@ end
 local fn clone_sheet(expression)
 	local guilds = managed_guilds()
 	local by_action = {}
-	local fn spec(query)
-		return { title = t("CLONE_TO_SERVER"), items = clone_items(guilds, query, by_action), expanded = true }
+	local query, name = "", expression.name
+	local fn spec()
+		return { title = t("CLONE_TO_SERVER"), subtitle = expression.name, items = clone_items(guilds, query, name, by_action), expanded = true }
 	end
 	local sheet
-	sheet = astral.ui.sheet(spec(""), fn(action, value)
+	sheet = astral.ui.sheet(spec(), fn(action, value)
 		if action == "search" then
-			sheet:update(spec(type(value) == "string" and value or ""))
+			query = type(value) == "string" and value or ""
+			sheet:update(spec())
+			return
+		end
+		if action == "name" then
+			name = type(value) == "string" and value or name
+			sheet:update(spec())
 			return
 		end
 		local guild = by_action[action]
-		if guild then
+		local trimmed = name:match("^%s*(.-)%s*$")
+		if guild and trimmed != "" then
 			sheet:close()
-			upload(expression, guild)
+			upload(expression, guild, trimmed)
 		end
 	end)
 end
