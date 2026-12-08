@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import * as vscode from 'vscode'
-import { DEVICE_COMMANDS, adapterCommand, adapterEnvironment, commandLine, deviceErrors, mergedList } from './command-line'
+import { LanguageClient } from 'vscode-languageclient/node'
+import { DEVICE_COMMANDS, adapterCommand, adapterEnvironment, commandLine, deviceErrors, languageServerCommand } from './command-line'
 
 const PUSH_DELAY_MS = 300
 const ERROR_CHECK_DELAY_MS = 1500
@@ -10,6 +11,7 @@ type Outcome = { code: number; stdout: string }
 let output: vscode.OutputChannel
 let status: vscode.StatusBarItem
 let diagnostics: vscode.DiagnosticCollection
+let client: LanguageClient | undefined
 const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>()
 
 function settings() {
@@ -104,22 +106,17 @@ function scheduleSave(document: vscode.TextDocument) {
 	)
 }
 
-async function applyLanguageServerSettings(wanted: Record<string, unknown>) {
-	const lua = vscode.workspace.getConfiguration('Lua')
-	for (const [key, value] of Object.entries(wanted)) {
-		const next = Array.isArray(value) ? mergedList(lua.get(key), value) : value
-		await lua.update(key, next, vscode.ConfigurationTarget.Workspace)
-	}
+async function startLanguageServer() {
+	const root = workspaceRoot()
+	const { program, args } = languageServerCommand(settings().get<string>('cli', ''), root)
+	output.appendLine(`$ ${program} ${args.join(' ')}`)
+	client = new LanguageClient('astral', 'astral', { command: program, args, options: { cwd: root } }, { documentSelector: [{ scheme: 'file', language: 'lua' }], outputChannel: output })
+	await client.start()
 }
 
-async function setUpLanguageServer(announce: boolean) {
-	const { code, stdout } = await runEditor('settings', undefined, workspaceRoot())
-	if (code !== 0) {
-		if (announce) vscode.window.showErrorMessage('Could not install the astral SDK; see the astral output.')
-		return
-	}
-	await applyLanguageServerSettings(JSON.parse(stdout.trim().split('\n').at(-1) ?? '{}'))
-	if (announce) vscode.window.showInformationMessage('astral completion is set up for this workspace.')
+async function restartLanguageServer() {
+	await client?.stop()
+	await startLanguageServer()
 }
 
 function createDebugAdapter(session: vscode.DebugSession): vscode.DebugAdapterDescriptor {
@@ -141,13 +138,14 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.push', fileCommand('push', 'pushed')),
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
-		vscode.commands.registerCommand('astral.setupLanguageServer', () => setUpLanguageServer(true)),
+		vscode.commands.registerCommand('astral.restartLanguageServer', restartLanguageServer),
 		vscode.debug.registerDebugAdapterDescriptorFactory('astral', { createDebugAdapterDescriptor: createDebugAdapter }),
 		vscode.workspace.onDidSaveTextDocument(scheduleSave),
 	)
-	if (!vscode.workspace.getConfiguration('Lua').get('runtime.plugin')) setUpLanguageServer(false)
+	startLanguageServer()
 }
 
 export function deactivate() {
 	for (const timer of pendingSaves.values()) clearTimeout(timer)
+	return client?.stop()
 }

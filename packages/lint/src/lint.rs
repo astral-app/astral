@@ -14,7 +14,7 @@ const ALLOWED_FIELDS: [&str; 4] = [
 ];
 const SCRIPT_NAME: &str = "main.lua:";
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Error,
     Warning,

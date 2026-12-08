@@ -153,12 +153,11 @@ pub fn rules() -> Vec<Rule> {
             run: |_, _| crate::lua_enums::sync_sdk(true),
         },
         Rule {
-            name: "lua types",
+            name: "astral lsp",
             affects: |path| {
-                (lua(path) && under(path, &["packages/sdk/", "packages/addons/"]))
-                    || path == ".luarc.json"
+                lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/")
             },
-            run: |_, _| lint::typecheck_lua(),
+            run: |files, _| crate::lsp::check_errors(files),
         },
         Rule {
             name: "taplo",

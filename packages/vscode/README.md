@@ -1,11 +1,11 @@
 # astral for VS Code
 
 - Pluto syntax on top of Lua: `$"…{expr}"` strings, `|x| -> x * 2` lambdas, `switch`, `class`, `enum`, `continue`, `??`, `?.`, `!=` and compound assignments.
-- astral API completion and type checks through the Lua language server, set up from the SDK `astral-dev editor settings` installs.
+- The astral language server (`astral-dev lsp`): Pluto syntax errors, unknown `astral.*` calls and format problems as you type, API completion with signatures and docs, hover and Format Document.
 - Saving a file in a plugin folder hot reloads the plugin on a device with Developer mode on. Set `astral.device` to the device's address, or `android`.
 - After a push, errors the plugin hits on the device show inline at their source lines.
 - astral: Run selection on the device (Cmd+Alt+Enter) evaluates the selection, or the current line, inside the running plugin.
-- Commands: astral: Push plugin to the device, Run plugin tests, Lint plugin, Set up completion.
+- Commands: astral: Push plugin to the device, Run plugin tests, Lint plugin, Restart the language server.
 - Debugging on the device: add an `astral` launch configuration with `plugin` set to the plugin folder, set breakpoints and press F5. The plugin is pushed, pauses at breakpoints, and shows its stack, locals, upvalues and tables; the debug console evaluates expressions in the paused frame and steps over, into and out. Discord's interface waits while a plugin is paused, and resumes on its own after five idle minutes.
 
 The extension is a thin shell over `astral-dev editor`; install `astral-dev` first:

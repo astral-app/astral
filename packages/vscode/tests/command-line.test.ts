@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { adapterCommand, adapterEnvironment, commandLine, deviceErrors, insideAstralRepository, mergedList } from '../src/command-line'
+import { adapterCommand, adapterEnvironment, commandLine, deviceErrors, insideAstralRepository, languageServerCommand } from '../src/command-line'
 
 const repository = join(import.meta.dir, '..', '..', '..')
 
@@ -17,13 +17,6 @@ describe('commandLine', () => {
 	test('falls back to astral-dev on the PATH', () => {
 		expect(commandLine('', '/')).toEqual(['astral-dev'])
 		expect(commandLine('', undefined)).toEqual(['astral-dev'])
-	})
-})
-
-describe('mergedList', () => {
-	test('keeps existing entries and appends missing ones once', () => {
-		expect(mergedList(['a', 'b'], ['b', 'c'])).toEqual(['a', 'b', 'c'])
-		expect(mergedList(undefined, ['x'])).toEqual(['x'])
 	})
 })
 
@@ -46,5 +39,12 @@ describe('adapterEnvironment', () => {
 	test('drops unset variables and adds DEVICE when configured', () => {
 		expect(adapterEnvironment({ HOME: '/home', EMPTY: undefined }, '')).toEqual({ HOME: '/home' })
 		expect(adapterEnvironment({ HOME: '/home' }, 'android')).toEqual({ HOME: '/home', DEVICE: 'android' })
+	})
+})
+
+describe('languageServerCommand', () => {
+	test('runs the lsp command through the same command line', () => {
+		expect(languageServerCommand('astral-dev', '/')).toEqual({ program: 'astral-dev', args: ['lsp'] })
+		expect(languageServerCommand('', repository).args.at(-1)).toBe('lsp')
 	})
 })

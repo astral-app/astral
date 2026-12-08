@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use astral_tools::settings_schema::{lua_types, parse, problems};
+use astral_tools::settings_schema::{parse, problems};
 
 const SCHEMA: &str = r#"
 [[setting]]
@@ -77,16 +77,4 @@ title = "A"
         found.contains("choice setting 'c' has no choices"),
         "{found}"
     );
-}
-
-#[test]
-fn types_give_each_key_its_type() {
-    let types = lua_types("astral.sample", &parse(SCHEMA).unwrap());
-    assert!(types.starts_with("---@meta\n"));
-    assert!(
-        types
-            .contains("---@param key \"replace\"\n---@param fallback? boolean\n---@return boolean")
-    );
-    assert!(types.contains("---@return \"f\"|\"R\""));
-    assert!(types.contains("---@param key \"seconds\"\n---@param fallback? number"));
 }

@@ -89,7 +89,7 @@ Each plugin gets its own `lua_State` with `base`, `table`, `string`, `math`, `ut
 | `astral.settings.notice(key, title, { subtitle, section, tone })` | A read-only row with an info icon, or a warning icon when `tone = "danger"`; calling it again with the same key updates the text; sections offer `:notice` too; API 0.1.44 |
 | `astral.settings.values` | Live values of every declared setting, kept current by astral |
 | `astral.settings.on_change(key, fn)`, `astral.settings.get/set` | Change listeners and persisted values |
-| `settings.toml` | One schema per plugin: `[[setting]]` tables with `key`, `type` (`switch`, `choice`, `number`, `text`, `color` or `notice`), `title`, `subtitle` and `section` as i18n keys, `default`, `choices` (`{ value, title }`), and `min`, `max`, `step` or `max_length`. astral draws the settings page from it and applies the defaults before `main.lua` runs (through `astral.settings.apply_schema`), `astral-dev lint` checks its keys, types, defaults and strings, and `astral-dev settings types <folder>` writes LuaLS types so `astral.settings.get` returns each key's own type; the VS Code extension regenerates them on save. API 0.1.45 |
+| `settings.toml` | One schema per plugin: `[[setting]]` tables with `key`, `type` (`switch`, `choice`, `number`, `text`, `color` or `notice`), `title`, `subtitle` and `section` as i18n keys, `default`, `choices` (`{ value, title }`), and `min`, `max`, `step` or `max_length`. astral draws the settings page from it and applies the defaults before `main.lua` runs (through `astral.settings.apply_schema`), `astral-dev lint` checks its keys, types, defaults and strings. API 0.1.45 |
 | `astral.audio.speak(text, { language, rate })` | Reads up to 4 KiB of text aloud with the system voice; `language` is a BCP 47 tag and `rate` runs from 0 (slowest) to 1. Requires `audio` |
 | `astral.audio.play(file, { volume })`, `astral.audio.stop()` | Plays an mp3, m4a, wav, caf or aac file from the plugin's folder at `volume` 0 to 1, replacing the sound already playing; `stop` ends speech and sound. Requires `audio` |
 | `astral.time.now_ms()` | Current Unix time in milliseconds |
@@ -237,7 +237,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Autocomplete
 
-`packages/sdk/library/astral.lua` describes the whole API for lua-language-server (the Lua extension in VS Code, Zed, Neovim and others), and `.luarc.json` loads it, so `astral.` completes, enums list their members and typos are flagged. `packages/sdk/pluto.lua` is a lua-language-server plugin that rewrites `fn`, Pluto's interpolation, lambdas, `for list as item`, `??`, `??=` and `..=` into plain Lua before checking, and `runtime.nonstandardSymbol` covers `!=`, compound assignment and `continue`, so Pluto code type-checks with no syntax errors. Plugins outside this repository run `astral sdk install`, which copies both and writes a `.luarc.json` that uses them; editors ask once before running the plugin. `astral lint` type-checks every plugin and fails on any warning. `packages/sdk/library/discord.lua` types Discord's own payloads as `discord.*` classes (`discord.Message`, `discord.MessageEmbed`, `discord.MessageAttachment`, `discord.Poll`, every message component, guilds, members, channels and users), generated from [discord-api-spec](https://github.com/discord/discord-api-spec) with `astral sdk discord-types <openapi.json>`; annotate gateway data with them, as in `---@type discord.Message`.
+`packages/sdk/library/astral.lua` describes the whole API, and `astral lsp` (`astral-dev lsp` outside this repository) is a language server built from it: it reports Pluto syntax errors from Pluto's own parser, `astral.*` calls the API lacks, `function` where Pluto wants `fn`, and indentation that differs from `astral format`, and it completes the API with signatures and docs, shows them on hover and formats documents. The VS Code extension starts it; any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics. `astral lint` fails on any error it reports. `packages/sdk/library/discord.lua` types Discord's own payloads as `discord.*` classes, generated from [discord-api-spec](https://github.com/discord/discord-api-spec) with `astral sdk discord-types <openapi.json>`.
 
 ## Decorations
 
@@ -279,7 +279,7 @@ Authors outside this repository use `astral-dev`, which needs no checkout:
 cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev
 ```
 
-- `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test and a `.luarc.json` for LuaLS; `astral-dev sdk` reinstalls the editor library.
+- `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test; `astral-dev lsp` is the editor language server.
 - `astral-dev test [<folder> ...]` runs each plugin's `tests/*.lua` against astral's own Pluto, with the same harness the repository's plugins use.
 - `astral-dev lint [<folder> ...]` compiles every module and checks permissions and `res://` images.
 - `astral-dev keygen <dir>` writes `repo-signing.pem` (keep it secret) and `repo-signing.pub`.

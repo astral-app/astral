@@ -1,11 +1,10 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::{repo, signing};
+use crate::repo;
 
 const FILE: &str = "settings.toml";
 const KINDS: [&str; 6] = ["switch", "choice", "number", "text", "color", "notice"];
-const USAGE: &str = "usage: astral-dev settings types <plugin folder> [--stdout]";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
@@ -136,82 +135,4 @@ pub fn folder_problems(folder: &Path) -> Result<Vec<String>, String> {
     Ok(read(folder)?
         .map(|entries| problems(&entries, &english_keys(folder)))
         .unwrap_or_default())
-}
-
-fn lua_type(entry: &Entry) -> String {
-    match entry.kind.as_str() {
-        "switch" => "boolean".to_owned(),
-        "number" => "number".to_owned(),
-        "choice" if !entry.choices.is_empty() => entry
-            .choices
-            .iter()
-            .map(|choice| format!("{choice:?}"))
-            .collect::<Vec<_>>()
-            .join("|"),
-        _ => "string".to_owned(),
-    }
-}
-
-pub fn lua_types(id: &str, entries: &[Entry]) -> String {
-    let mut lines = vec![
-        "---@meta".to_owned(),
-        format!("---Settings of {id}, generated from its {FILE} by astral-dev settings types."),
-    ];
-    for entry in entries.iter().filter(|entry| entry.kind != "notice") {
-        let kind = lua_type(entry);
-        lines.extend([
-            format!("---@param key {:?}", entry.key),
-            format!("---@param fallback? {kind}"),
-            format!("---@return {kind}"),
-            "function astral.settings.get(key, fallback) end".to_owned(),
-        ]);
-    }
-    lines.push(String::new());
-    lines.join("\n")
-}
-
-pub fn types_directory() -> PathBuf {
-    crate::create::sdk_directory().with_file_name("plugin-types")
-}
-
-pub fn write_types(folder: &Path) -> Result<Option<PathBuf>, String> {
-    let Some(entries) = read(folder)? else {
-        return Ok(None);
-    };
-    let id = signing::read_manifest(folder)?.id;
-    let directory = types_directory();
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("{}: {error}", directory.display()))?;
-    let path = directory.join(format!("{id}.lua"));
-    std::fs::write(&path, lua_types(&id, &entries))
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(Some(path))
-}
-
-pub fn run(arguments: &[String]) -> Result<(), String> {
-    match arguments
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        ["types", folder, "--stdout"] => {
-            let folder = Path::new(folder);
-            let entries =
-                read(folder)?.ok_or_else(|| format!("{} has no {FILE}", folder.display()))?;
-            print!(
-                "{}",
-                lua_types(&signing::read_manifest(folder)?.id, &entries)
-            );
-            Ok(())
-        }
-        ["types", folder] => match write_types(Path::new(folder))? {
-            Some(path) => {
-                println!("{}", repo::text(&path));
-                Ok(())
-            }
-            None => Err(format!("{folder} has no {FILE}")),
-        },
-        _ => Err(USAGE.into()),
-    }
 }

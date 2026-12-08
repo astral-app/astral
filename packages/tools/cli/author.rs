@@ -9,12 +9,10 @@ pub const USAGE: &str = "usage: astral-dev <command>
   create [--template decorator|sheet|command|interceptor] [--name <name>] [--author <name>] [--dir <directory>] <id like you.my-plugin>
   test [<plugin folder> ...]       run each plugin's tests/*.lua against astral's Pluto
   lint [<plugin folder> ...]       compile every module and check permissions, res:// images and settings.toml
-  sdk                              install the LuaLS library and Pluto plugin for your editor
-  settings types <plugin folder> [--stdout]
-                                   LuaLS types for astral.settings.get from the plugin's settings.toml
+  lsp [--check <files>]            the astral language server on stdio: diagnostics, completion, hover, formatting
   dap                              a Debug Adapter Protocol server on stdio for the VS Code debugger
-  editor settings | folder <file> | save <file> | push|test|lint <file>
-                                   what the VS Code extension runs: LuaLS settings as JSON, and plugin actions by file
+  editor folder <file> | save <file> | push|test|lint <file>
+                                   what the VS Code extension runs: plugin actions by file
   keygen [<repo dir>]              write repo-signing.pem and repo-signing.pub
   sign [--key <pem>] [<repo dir>]  compile and sign every addon in the repo, then index.toml
   link --url <index.toml URL> [--public <pub>] [--name <name>]
@@ -134,10 +132,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "create" => create(rest),
         "test" => test(rest),
         "lint" => lint(rest),
-        "sdk" => create::sdk(&["install".to_owned()]),
+        "lsp" => crate::lsp::run(rest),
         "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),
-        "settings" => crate::settings_schema::run(rest),
         "keygen" | "sign" | "link" => {
             let mut forwarded = vec![command.clone()];
             forwarded.extend_from_slice(rest);

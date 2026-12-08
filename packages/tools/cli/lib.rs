@@ -46,6 +46,7 @@ pub mod ipa_inject;
 pub mod java_keystore;
 pub mod jni_bindings;
 pub mod lint;
+pub mod lsp;
 pub mod lua_casing;
 pub mod lua_enums;
 pub mod lua_icons;

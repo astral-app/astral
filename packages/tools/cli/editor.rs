@@ -3,14 +3,11 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::{create, dev, plugin_tests, repo, signing};
+use crate::{dev, plugin_tests, repo, signing};
 
 const USAGE: &str = "usage: astral-dev editor <settings | folder <file> | save <file> | push|test|lint|errors <file> | eval <file> <lua>>";
 const ERROR_LOCATION: &str = r"([\w./-]+):(\d+): ([^\n]*)";
 const PUSHED_EXTENSIONS: [&str; 4] = ["lua", "toml", "png", "json"];
-const PLUTO_SYMBOLS: [&str; 13] = [
-    "!=", "+=", "-=", "*=", "/=", "%=", "//=", "^=", "|=", "&=", "<<=", ">>=", "continue",
-];
 
 pub fn plugin_folder(file: &Path) -> Option<PathBuf> {
     file.ancestors()
@@ -28,19 +25,6 @@ pub fn pushes_on_save(file: &Path) -> bool {
         .components()
         .any(|component| component.as_os_str() == "tests");
     pushed_kind && !in_tests
-}
-
-pub fn language_server_settings(sdk: &Path) -> Value {
-    json!({
-        "runtime.version": "Lua 5.4",
-        "runtime.plugin": repo::text(&sdk.join("pluto.lua")),
-        "runtime.nonstandardSymbol": PLUTO_SYMBOLS,
-        "workspace.library": [
-            repo::text(&sdk.join("library")),
-            repo::text(&crate::settings_schema::types_directory()),
-        ],
-        "diagnostics.globals": ["astral", "arg"],
-    })
 }
 
 fn module_of<'a>(chunk: &'a str, id: &str, main: &'a str) -> &'a str {
@@ -107,12 +91,6 @@ fn eval(file: &str, code: &str) -> Result<(), String> {
     dev::run(&["eval".to_owned(), id, code.to_owned()])
 }
 
-fn settings() -> Result<(), String> {
-    let sdk = create::install_sdk()?;
-    println!("{}", language_server_settings(&sdk));
-    Ok(())
-}
-
 fn folder_of(file: &str) -> Result<PathBuf, String> {
     plugin_folder(Path::new(file)).ok_or_else(|| format!("{file} is not inside a plugin folder"))
 }
@@ -131,13 +109,6 @@ fn on_folder(command: &str, file: &str) -> Result<(), String> {
 }
 
 fn save(file: &str) -> Result<(), String> {
-    if Path::new(file)
-        .file_name()
-        .is_some_and(|name| name == "settings.toml")
-        && let Some(folder) = plugin_folder(Path::new(file))
-    {
-        crate::settings_schema::write_types(&folder)?;
-    }
     if !pushes_on_save(Path::new(file)) {
         return Ok(());
     }
@@ -154,7 +125,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .collect::<Vec<_>>()
         .as_slice()
     {
-        ["settings"] => settings(),
         ["folder", file] => {
             println!("{}", repo::text(&folder_of(file)?));
             Ok(())

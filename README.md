@@ -74,7 +74,7 @@ On a device:
 2. Write it against the [`astral` API](docs/plugins.md).
 3. Turn on Developer mode, then hot reload on every save: `DEVICE=<udid> astral dev watch <plugin folder>`.
 
-Outside this repository, `astral sdk install` adds the API types to lua-language-server.
+Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, completion, hover and formatting for the API.
 
 ### Developing astral
 
@@ -117,7 +117,7 @@ Click the diagram to open it on Excalidraw.
 | [`packages/ios`](packages/ios), [`packages/android`](packages/android) | Platform layers.          |
 | [`packages/addons`](packages/addons)         | Bundled plugins, themes, icon and emoji packs.      |
 | [`packages/catalog`](packages/catalog)       | The default marketplace catalog.                    |
-| [`packages/sdk`](packages/sdk)               | Plugin API types for lua-language-server.           |
+| [`packages/sdk`](packages/sdk)               | The plugin API description `astral lsp` reads.      |
 | [`packages/tools`](packages/tools)           | The `astral` CLI, in Rust.                          |
 
 ## Project

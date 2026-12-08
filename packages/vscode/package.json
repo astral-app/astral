@@ -1,8 +1,8 @@
 {
 	"name": "astral",
 	"displayName": "astral",
-	"description": "Pluto syntax, astral API completion, push-on-save and on-device debugging for astral plugins",
-	"version": "0.2.0",
+	"description": "Pluto syntax, the astral language server (diagnostics, completion, hover, formatting), push-on-save and on-device debugging for astral plugins",
+	"version": "0.3.0",
 	"publisher": "astral-app",
 	"license": "AGPL-3.0-only",
 	"repository": {
@@ -20,9 +20,6 @@
 	"activationEvents": [
 		"workspaceContains:**/manifest.toml",
 		"onDebugResolve:astral"
-	],
-	"extensionDependencies": [
-		"sumneko.lua"
 	],
 	"contributes": {
 		"grammars": [
@@ -52,8 +49,8 @@
 				"title": "astral: Lint plugin"
 			},
 			{
-				"command": "astral.setupLanguageServer",
-				"title": "astral: Set up completion"
+				"command": "astral.restartLanguageServer",
+				"title": "astral: Restart the language server"
 			}
 		],
 		"configuration": {
@@ -163,5 +160,8 @@
 		"bun-types": "^1.2.0",
 		"ovsx": "^0.10.1",
 		"typescript": "^5.7.0"
+	},
+	"dependencies": {
+		"vscode-languageclient": "9"
 	}
 }

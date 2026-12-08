@@ -16,12 +16,6 @@ export function commandLine(configured: string, root: string | undefined): strin
 	return ['astral-dev']
 }
 
-export function mergedList(current: unknown, wanted: unknown[]): unknown[] {
-	const merged = Array.isArray(current) ? [...current] : []
-	for (const item of wanted) if (!merged.includes(item)) merged.push(item)
-	return merged
-}
-
 export type DeviceError = { file: string; line: number; message: string }
 
 export function deviceErrors(stdout: string): DeviceError[] {
@@ -35,9 +29,17 @@ function isDeviceError(value: unknown): value is DeviceError {
 	return typeof candidate.file === 'string' && typeof candidate.line === 'number' && typeof candidate.message === 'string'
 }
 
-export function adapterCommand(configured: string, root: string | undefined): { program: string; args: string[] } {
+export function subcommand(configured: string, root: string | undefined, name: string): { program: string; args: string[] } {
 	const [program = 'astral-dev', ...prefix] = commandLine(configured, root)
-	return { program, args: [...prefix, 'dap'] }
+	return { program, args: [...prefix, name] }
+}
+
+export function adapterCommand(configured: string, root: string | undefined): { program: string; args: string[] } {
+	return subcommand(configured, root, 'dap')
+}
+
+export function languageServerCommand(configured: string, root: string | undefined): { program: string; args: string[] } {
+	return subcommand(configured, root, 'lsp')
 }
 
 export function adapterEnvironment(environment: Record<string, string | undefined>, device: string): Record<string, string> {

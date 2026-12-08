@@ -1,5 +1,4 @@
 use crate::changes;
-use crate::fingerprint;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 use crate::workflows;
@@ -12,8 +11,6 @@ pub const PLUTO_PATHS: [&str; 4] = [
 ];
 pub const KEYWORD_PATHS: [&str; 2] = ["packages/tools/templates", "packages/playground"];
 const SDK_PATH: &str = "packages/sdk";
-const LUALS_CACHE: &str = "luals";
-const LUALS_INPUTS: [&str; 3] = ["*.lua", ".luarc.json", "packages/sdk/res-images.txt"];
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
 for index = 1, #arg do
     local handle = assert(io.open(arg[index], "rb"))
@@ -180,53 +177,12 @@ fn test_partition() -> Option<String> {
     valid.then_some(partition)
 }
 
-fn luals_fingerprint() -> Result<String, String> {
-    let version = std::process::Command::new("lua-language-server")
-        .arg("--version")
-        .output()
-        .map_err(|error| format!("lua-language-server: {error}"))?;
-    fingerprint::of_files(&version.stdout, &LUALS_INPUTS)
-}
-
 pub fn typecheck_lua() -> Result<(), String> {
-    let fingerprint = luals_fingerprint()?;
-    if fingerprint::passed(LUALS_CACHE, &fingerprint) {
-        return Ok(());
-    }
-    run_luals()?;
-    fingerprint::record(LUALS_CACHE, &fingerprint)
-}
-
-fn run_luals() -> Result<(), String> {
-    let logs = repo::scratch()?;
-    let result = std::process::Command::new("lua-language-server")
-        .arg(format!("--check={}", repo::text(&repo::root()?)))
-        .arg(format!(
-            "--configpath={}",
-            repo::text(&repo::path(&[".luarc.json"]))
-        ))
-        .arg("--checklevel=Warning")
-        .arg(format!("--logpath={}", repo::text(&logs.0)))
-        .output()
-        .map_err(|error| format!("lua-language-server: {error}"))?;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&result.stdout),
-        String::from_utf8_lossy(&result.stderr)
-    )
-    .replace('\r', "\n");
-    if text.contains("no problems found") {
-        return Ok(());
-    }
-    let mut findings: Vec<String> = text
-        .lines()
-        .filter(|line| line.contains("[Warning]") || line.contains("[Error]"))
-        .map(|line| line.trim().to_owned())
+    let files: Vec<String> = pluto_files()?
+        .into_iter()
+        .filter(|file| file.starts_with("packages/addons/") && !file.contains("/tests/"))
         .collect();
-    if findings.is_empty() {
-        findings.push(text.trim().to_owned());
-    }
-    Err(format!("lua-language-server:\n{}", findings.join("\n")))
+    crate::lsp::check_errors(&files)
 }
 
 pub const PARTS: [&str; 3] = ["rust", "lua", "native"];
