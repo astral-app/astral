@@ -39,6 +39,10 @@ function wasi(memory, print) {
 			view().setBigUint64(out, BigInt(Math.round(performance.timeOrigin + performance.now())) * NANOSECONDS_PER_MILLISECOND, true);
 			return ERRNO_SUCCESS;
 		},
+		random_get(pointer, length) {
+			crypto.getRandomValues(bytes().subarray(pointer, pointer + length));
+			return ERRNO_SUCCESS;
+		},
 		environ_sizes_get(count, size) {
 			view().setUint32(count, 0, true);
 			view().setUint32(size, 0, true);
@@ -93,6 +97,16 @@ export default async function createPluto({ printErr = console.warn, url = new U
 			const strings = [cString(harness), cString(source)];
 			try {
 				return readCString(instance.exports.playground_run(strings[0].pointer, strings[1].pointer));
+			} finally {
+				for (const { pointer, size } of strings) instance.exports.playground_free(pointer, size);
+			}
+		},
+		tool(name, input) {
+			const strings = [cString(name), cString(input)];
+			try {
+				const reply = JSON.parse(readCString(instance.exports.playground_tool(strings[0].pointer, strings[1].pointer)));
+				if ("error" in reply) throw new Error(reply.error);
+				return reply.value;
 			} finally {
 				for (const { pointer, size } of strings) instance.exports.playground_free(pointer, size);
 			}

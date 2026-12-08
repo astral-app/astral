@@ -1,0 +1,68 @@
+use astral_lint::format::{format, indent_after, indent_of};
+use astral_lint::lint::{ApiEntries, LintInput, lint};
+use astral_lint::toml_json::{parse, stringify};
+
+#[test]
+fn format_indents_blocks_and_rewrites_the_long_keyword() {
+    let source = "local function a()\nif x then\nprint(1)\nelseif y then\nprint(2)\nelse\nprint(3)\nend\nend";
+    assert_eq!(
+        format(source),
+        "local fn a()\n\tif x then\n\t\tprint(1)\n\telseif y then\n\t\tprint(2)\n\telse\n\t\tprint(3)\n\tend\nend\n"
+    );
+}
+
+#[test]
+fn format_keeps_long_strings_and_collapses_blank_runs() {
+    let source = "local s = [[\n  keep\n]]\n\n\n\nreturn s  \n";
+    assert_eq!(format(source), "local s = [[\n  keep\n]]\n\nreturn s\n");
+}
+
+#[test]
+fn format_indents_continued_expressions() {
+    assert_eq!(format("local x = 1 +\n2\n"), "local x = 1 +\n\t2\n");
+}
+
+#[test]
+fn editor_indents_follow_open_blocks() {
+    assert_eq!(indent_after("if x then\n"), "\t");
+    assert_eq!(indent_of("if x then\n\tprint(1)", "end"), "");
+}
+
+#[test]
+fn lint_reports_keyword_whitespace_api_and_script_errors() {
+    let entries = ApiEntries::new([
+        ("astral.ui".to_owned(), "table".to_owned()),
+        ("astral.ui.x".to_owned(), "function".to_owned()),
+    ]);
+    let warnings = ["main.lua:3: unused local\n  here: local y".to_owned()];
+    let source = "local function a()  \nastral.nope.x()\nastral.ui.x()\nend\n";
+    let problems = lint(&LintInput {
+        source,
+        entries: Some(&entries),
+        warnings: &warnings,
+        error: Some("[string \"main.lua\"] main.lua:4: boom"),
+    });
+    let messages: Vec<(usize, &str)> = problems
+        .iter()
+        .map(|problem| (problem.line, problem.message.as_str()))
+        .collect();
+    assert_eq!(
+        messages,
+        vec![
+            (1, "Write fn instead of function"),
+            (1, "Trailing whitespace"),
+            (2, "astral.nope is not part of the astral API"),
+            (2, "Indentation differs from astral format"),
+            (3, "unused local: local y"),
+            (3, "Indentation differs from astral format"),
+            (4, "boom"),
+        ]
+    );
+}
+
+#[test]
+fn toml_round_trips_tables_and_table_arrays() {
+    let text = "name = \"x\"\n\n[colors]\na = 2.5\n\n[[tabs]]\nk = 1\n";
+    assert_eq!(stringify(&parse(text).expect("parsed")), text);
+    assert!(parse("x = ").is_err());
+}

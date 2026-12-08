@@ -1,4 +1,4 @@
-import createPluto from "./pluto.js";
+import { engine, setWarningSink } from "./engine.js";
 import { attachEditor, completions } from "./editor.js";
 import { format } from "./format.js";
 import { lint } from "./lint.js";
@@ -468,8 +468,9 @@ function fetchText(path) {
 
 let fullSdk;
 let permissionsToml;
-[pluto, mock, fullSdk, permissionsToml] = await Promise.all([
-	createPluto({ printErr: (line) => warningSink(line) }),
+pluto = engine;
+setWarningSink((line) => warningSink(line));
+[mock, fullSdk, permissionsToml] = await Promise.all([
 	fetchText("mock.lua"),
 	fetchText("astral.lua"),
 	fetchText("permissions.toml"),

@@ -42,6 +42,16 @@ function stored(key, fallback) {
 	}
 }
 
+function storedTheme() {
+	const text = stored("theme", null);
+	if (!text) return emptyTheme();
+	try {
+		return themeFromToml(text);
+	} catch {
+		return emptyTheme();
+	}
+}
+
 function store(key, value) {
 	try {
 		localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
@@ -73,7 +83,7 @@ export function createStudio({ plugin, fetchText }) {
 	const state = {
 		mode: "plugin",
 		view: { plugin: "code", theme: "form", "icon-pack": "icons", "font-pack": "faces" },
-		theme: stored("theme", null) ? themeFromToml(stored("theme", "")) : emptyTheme(),
+		theme: storedTheme(),
 		pluginGraph: stored("pluginGraph", { nodes: [], links: [] }),
 		iconPack: emptyIconPack(),
 		fontPack: emptyFontPack(),

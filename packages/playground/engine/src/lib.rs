@@ -1,6 +1,12 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
+use astral_lint::format;
+use astral_lint::lint::{ApiEntries, LintInput, Problem};
+use astral_lint::toml_json;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
 type State = *mut c_void;
 type OpenLibrary = unsafe extern "C-unwind" fn(State) -> c_int;
 type Hook = unsafe extern "C-unwind" fn(State, *mut c_void);
@@ -146,10 +152,7 @@ unsafe extern "C" fn playground_run(
             reply
         }
     };
-    let reply = CString::new(reply.replace('\0', "")).unwrap_or_default();
-    let pointer = reply.as_ptr();
-    unsafe { *ptr::addr_of_mut!(REPLY) = Some(reply) };
-    pointer
+    store_reply(&reply)
 }
 
 #[unsafe(no_mangle)]
@@ -163,4 +166,72 @@ extern "C" fn playground_alloc(size: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn playground_free(pointer: *mut u8, size: usize) {
     unsafe { drop(Vec::from_raw_parts(pointer, 0, size)) };
+}
+
+fn store_reply(reply: &str) -> *const c_char {
+    let reply = CString::new(reply.replace('\0', "")).unwrap_or_default();
+    let pointer = reply.as_ptr();
+    unsafe { *ptr::addr_of_mut!(REPLY) = Some(reply) };
+    pointer
+}
+
+#[derive(Deserialize)]
+struct LintRequest {
+    source: String,
+    entries: Option<Vec<(String, String)>>,
+    #[serde(default)]
+    warnings: Vec<String>,
+    error: Option<String>,
+}
+
+fn lint(input: &str) -> Result<Value, String> {
+    let request: LintRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    let entries = request.entries.map(ApiEntries::new);
+    let problems = astral_lint::lint::lint(&LintInput {
+        source: &request.source,
+        entries: entries.as_ref(),
+        warnings: &request.warnings,
+        error: request.error.as_deref(),
+    });
+    Ok(Value::Array(
+        problems.iter().map(Problem::to_json).collect(),
+    ))
+}
+
+fn indent_of(input: &str) -> Result<Value, String> {
+    let (before, line): (String, String) =
+        serde_json::from_str(input).map_err(|error| error.to_string())?;
+    Ok(Value::String(format::indent_of(&before, &line)))
+}
+
+fn toml_stringify(input: &str) -> Result<Value, String> {
+    let value: Value = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    Ok(Value::String(toml_json::stringify(&value)))
+}
+
+fn tool(name: &str, input: &str) -> Result<Value, String> {
+    match name {
+        "format" => Ok(Value::String(format::format(input))),
+        "indent_after" => Ok(Value::String(format::indent_after(input))),
+        "indent_of" => indent_of(input),
+        "lint" => lint(input),
+        "toml_parse" => toml_json::parse(input),
+        "toml_stringify" => toml_stringify(input),
+        _ => Err(format!("unknown tool {name}")),
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) -> *const c_char {
+    let (name, input) = unsafe {
+        (
+            CStr::from_ptr(name).to_string_lossy(),
+            CStr::from_ptr(input).to_string_lossy(),
+        )
+    };
+    let reply = match tool(&name, &input) {
+        Ok(value) => json!({ "value": value }),
+        Err(error) => json!({ "error": error }),
+    };
+    store_reply(&reply.to_string())
 }

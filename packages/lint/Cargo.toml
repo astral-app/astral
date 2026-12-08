@@ -1,0 +1,12 @@
+[package]
+name = "astral-lint"
+version = "0.10.0"
+edition = "2024"
+publish = false
+
+[features]
+ordered = ["serde_json/preserve_order", "toml/preserve_order"]
+
+[dependencies]
+serde_json = "1"
+toml = "0.8"
