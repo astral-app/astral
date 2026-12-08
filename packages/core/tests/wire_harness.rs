@@ -1115,6 +1115,20 @@ fn late_prefix_patch_test() {
     clear_patcher();
 }
 
+fn early_node_patch_test() {
+    clear_patcher();
+    let mut composer = batch();
+    composer.create(951, "view", 1);
+    composer.string(9, "Record Voice Message");
+    rewrite(&composer);
+    astral_wire_set_node_patcher(Some(hide_voice_message));
+    set_prefixes(&[c"Record Voice Message"], astral_wire_set_patch_prefixes);
+    astral_wire_request_node_patch_refresh();
+    let line = summary_of(&refreshed_patches().expect("early node"));
+    assert!(line.contains("[2,951,[") && line.contains("[236,2,true]"), "{line}");
+    clear_patcher();
+}
+
 unsafe extern "C" fn insert_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
@@ -1422,6 +1436,7 @@ fn wire_harness_scenarios() {
     node_patch_test();
     composer_send_patch_test();
     late_prefix_patch_test();
+    early_node_patch_test();
     late_text_selectable_test();
     source_size_patch_test();
     within_patch_test();

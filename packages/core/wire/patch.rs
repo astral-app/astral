@@ -1463,6 +1463,19 @@ fn reapply_after_update(state: &mut State, id: i32, bytes: *const u8, length: us
     write_patch(out, id, patched, &patch);
 }
 
+fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
+    with_state(|state| {
+        forget_nodes(state, &removed_in(bytes, spans));
+        for span in spans.iter().filter(|span| span.op == Op::Create) {
+            let Some((identifier, kind)) = patch_identifier(batch_of(bytes, span), span) else {
+                continue;
+            };
+            note_anchor(state, span.id, &identifier);
+            remember_seen(state, (bytes, spans), span, &identifier, kind);
+        }
+    });
+}
+
 #[unsafe(export_name = "wirePatchNodes")]
 pub unsafe extern "C" fn wire_patch_nodes(
     bytes: *const u8,
@@ -1472,13 +1485,14 @@ pub unsafe extern "C" fn wire_patch_nodes(
     changed: *mut c_int,
     length: usize,
 ) {
+    let spans = spans_of(pointer, count);
     if PATCHER.get::<NodePatcher>().is_none() {
+        remember_early_nodes(bytes, spans);
         return;
     }
     let (Some(out), Some(changed)) = (unsafe { out.as_mut() }, unsafe { changed.as_mut() }) else {
         return;
     };
-    let spans = spans_of(pointer, count);
     let properties = properties::current();
     with_state(|state| {
         let gone = removed_in(bytes, spans);
