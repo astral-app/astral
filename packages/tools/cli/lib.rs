@@ -81,5 +81,6 @@ pub mod vphone_deploy;
 pub mod vphone_session;
 pub mod vphone_ssh;
 pub mod wire_probe;
+pub mod worker;
 pub mod workflows;
 pub mod zip_align;

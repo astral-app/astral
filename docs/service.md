@@ -21,13 +21,13 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
    - OAuth2 redirect: `https://api.astral.llc/discord/callback`
    - General Information, Linked Roles Verification URL: `https://api.astral.llc/linked-roles`
 2. The astral GitHub App in the astral-app organization, with user tokens that do not expire and the callback URL `https://api.astral.llc/github/callback`.
-3. Secrets, from `packages/service`:
+3. Secrets, with `CLOUDFLARE_API_TOKEN` set to a token with Workers Scripts, KV, D1 and Routes edit rights:
 
    ```bash
-   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do bunx wrangler secret put "$name"; done
+   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret packages/service "$name"; done
    ```
 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3.
 5. The `#support` forum gets a `Solved` tag for moderators and openers to close answered threads, and its guidelines tell openers to react ✅ to the reply that fixed it.
 
-Deploy with `bunx wrangler deploy` from `packages/service`.
+Deploy with `cargo astral worker deploy packages/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `packages/crash-intake`.

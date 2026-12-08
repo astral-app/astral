@@ -1,0 +1,339 @@
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::flags::Flags;
+
+const API: &str = "https://api.cloudflare.com/client/v4";
+const TOKEN_VARIABLE: &str = "CLOUDFLARE_API_TOKEN";
+const CONFIG_FILE: &str = "wrangler.toml";
+const BUILD_DIRECTORY: &str = "build";
+const MAIN_MODULE: &str = "index.js";
+const BOUNDARY: &str = "astral-worker-upload-7d3f1c";
+const USAGE: &str = "usage: astral worker <command> <worker directory>
+  deploy [--dry-run] [--skip-build] <directory>   build with worker-build and upload the script, crons and custom domains
+  secret <directory> <NAME>                       read a secret from stdin and store it on the worker";
+
+#[derive(Deserialize)]
+pub struct Route {
+    pub pattern: String,
+    #[serde(default)]
+    pub custom_domain: bool,
+}
+
+#[derive(Deserialize, Default)]
+pub struct Triggers {
+    #[serde(default)]
+    pub crons: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub struct KvNamespace {
+    pub binding: String,
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+pub struct D1Database {
+    pub binding: String,
+    pub database_id: String,
+}
+
+#[derive(Deserialize)]
+pub struct Simple {
+    pub limit: u64,
+    pub period: u64,
+}
+
+#[derive(Deserialize)]
+pub struct RateLimit {
+    pub name: String,
+    pub namespace_id: String,
+    pub simple: Simple,
+}
+
+#[derive(Deserialize)]
+pub struct WorkerConfig {
+    pub name: String,
+    pub compatibility_date: String,
+    pub account_id: String,
+    #[serde(default)]
+    pub routes: Vec<Route>,
+    #[serde(default)]
+    pub triggers: Triggers,
+    #[serde(default)]
+    pub kv_namespaces: Vec<KvNamespace>,
+    #[serde(default)]
+    pub d1_databases: Vec<D1Database>,
+    #[serde(default)]
+    pub ratelimits: Vec<RateLimit>,
+}
+
+pub fn read_config(text: &str) -> Result<WorkerConfig, String> {
+    toml::from_str(text).map_err(|error| format!("Failed to read {CONFIG_FILE}: {error}"))
+}
+
+pub fn bindings(config: &WorkerConfig) -> Vec<Value> {
+    let kv = config.kv_namespaces.iter().map(|namespace| {
+        json!({ "type": "kv_namespace", "name": namespace.binding, "namespace_id": namespace.id })
+    });
+    let d1 = config.d1_databases.iter().map(
+        |database| json!({ "type": "d1", "name": database.binding, "id": database.database_id }),
+    );
+    let limits = config.ratelimits.iter().map(|limit| {
+        json!({
+            "type": "ratelimit",
+            "name": limit.name,
+            "namespace_id": limit.namespace_id,
+            "simple": { "limit": limit.simple.limit, "period": limit.simple.period },
+        })
+    });
+    kv.chain(d1).chain(limits).collect()
+}
+
+pub fn metadata(config: &WorkerConfig) -> Value {
+    json!({
+        "main_module": MAIN_MODULE,
+        "compatibility_date": config.compatibility_date,
+        "bindings": bindings(config),
+        "keep_bindings": ["secret_text", "secret_key"],
+    })
+}
+
+pub fn content_type(name: &str) -> &'static str {
+    if name.ends_with(".wasm") {
+        "application/wasm"
+    } else {
+        "application/javascript+module"
+    }
+}
+
+pub fn multipart(metadata: &Value, modules: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    let _ = write!(
+        body,
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"metadata\"; filename=\"metadata.json\"\r\nContent-Type: application/json\r\n\r\n{metadata}\r\n"
+    );
+    for (name, bytes) in modules {
+        let _ = write!(
+            body,
+            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\nContent-Type: {}\r\n\r\n",
+            content_type(name)
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(b"\r\n");
+    }
+    let _ = write!(body, "--{BOUNDARY}--\r\n");
+    body
+}
+
+pub fn modules(build: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let entries = std::fs::read_dir(build)
+        .map_err(|error| format!("Failed to read {}: {error}", build.display()))?;
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|extension| extension == "js" || extension == "wasm")
+        })
+        .collect();
+    paths.sort();
+    if !paths
+        .iter()
+        .any(|path| path.file_name().is_some_and(|name| name == MAIN_MODULE))
+    {
+        return Err(format!(
+            "{} has no {MAIN_MODULE}; run worker-build first",
+            build.display()
+        ));
+    }
+    paths
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            std::fs::read(&path)
+                .map(|bytes| (name, bytes))
+                .map_err(|error| format!("Failed to read {}: {error}", path.display()))
+        })
+        .collect()
+}
+
+fn token() -> Result<String, String> {
+    std::env::var(TOKEN_VARIABLE)
+        .ok()
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| format!("set {TOKEN_VARIABLE} to a Cloudflare API token with Workers Scripts, KV, D1 and Routes edit rights"))
+}
+
+fn checked(response: Result<ureq::Response, ureq::Error>, action: &str) -> Result<Value, String> {
+    let response = match response {
+        Ok(response) => response,
+        Err(ureq::Error::Status(code, response)) => {
+            let text = response.into_string().unwrap_or_default();
+            return Err(format!("Failed to {action}: HTTP {code}: {text}"));
+        }
+        Err(error) => return Err(format!("Failed to {action}: {error}")),
+    };
+    let text = response
+        .into_string()
+        .map_err(|error| format!("Failed to {action}: {error}"))?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|error| format!("Failed to {action}: {error}"))?;
+    if value["success"] == Value::Bool(true) {
+        Ok(value["result"].clone())
+    } else {
+        Err(format!("Failed to {action}: {}", value["errors"]))
+    }
+}
+
+fn zone_id(token: &str, hostname: &str) -> Result<String, String> {
+    let labels: Vec<&str> = hostname.split('.').collect();
+    let zone = labels[labels.len().saturating_sub(2)..].join(".");
+    let result = checked(
+        ureq::get(&format!("{API}/zones"))
+            .query("name", &zone)
+            .set("Authorization", &format!("Bearer {token}"))
+            .call(),
+        &format!("look up the zone of {hostname}"),
+    )?;
+    result[0]["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("Failed to look up the zone of {hostname}: no zone named {zone}"))
+}
+
+fn build_worker(directory: &Path) -> Result<(), String> {
+    let status = Command::new("worker-build")
+        .arg("--release")
+        .current_dir(directory)
+        .status()
+        .map_err(|error| {
+            format!("Failed to run worker-build (cargo install worker-build): {error}")
+        })?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("worker-build failed in {}", directory.display()))
+}
+
+fn load(directory: &Path) -> Result<WorkerConfig, String> {
+    let path = directory.join(CONFIG_FILE);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
+    read_config(&text)
+}
+
+fn deploy(arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("worker deploy")
+        .boolean("dry-run")
+        .boolean("skip-build")
+        .parse(arguments)?;
+    let [directory] = flags.rest.as_slice() else {
+        return Err(USAGE.into());
+    };
+    let directory = Path::new(directory);
+    let config = load(directory)?;
+    if !flags.flag("skip-build") {
+        build_worker(directory)?;
+    }
+    let modules = modules(&directory.join(BUILD_DIRECTORY))?;
+    let metadata = metadata(&config);
+    if flags.flag("dry-run") {
+        let names: Vec<&str> = modules.iter().map(|(name, _)| name.as_str()).collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(
+                &json!({ "script": config.name, "modules": names, "metadata": metadata })
+            )
+            .unwrap_or_default()
+        );
+        return Ok(());
+    }
+    let token = token()?;
+    let authorization = format!("Bearer {token}");
+    let account = format!("{API}/accounts/{}", config.account_id);
+    checked(
+        ureq::put(&format!("{account}/workers/scripts/{}", config.name))
+            .set("Authorization", &authorization)
+            .set(
+                "Content-Type",
+                &format!("multipart/form-data; boundary={BOUNDARY}"),
+            )
+            .send_bytes(&multipart(&metadata, &modules)),
+        &format!("upload worker {}", config.name),
+    )?;
+    println!("uploaded {}", config.name);
+    let crons: Vec<Value> = config
+        .triggers
+        .crons
+        .iter()
+        .map(|cron| json!({ "cron": cron }))
+        .collect();
+    checked(
+        ureq::put(&format!(
+            "{account}/workers/scripts/{}/schedules",
+            config.name
+        ))
+        .set("Authorization", &authorization)
+        .set("Content-Type", "application/json")
+        .send_string(&Value::Array(crons).to_string()),
+        &format!("set the cron triggers of {}", config.name),
+    )?;
+    for route in config.routes.iter().filter(|route| route.custom_domain) {
+        let zone = zone_id(&token, &route.pattern)?;
+        checked(
+            ureq::put(&format!("{account}/workers/domains"))
+                .set("Authorization", &authorization)
+                .set("Content-Type", "application/json")
+            .send_string(&json!({ "hostname": route.pattern, "service": config.name, "environment": "production", "zone_id": zone }).to_string()),
+            &format!("attach {} to {}", route.pattern, config.name),
+        )?;
+        println!("serving {}", route.pattern);
+    }
+    Ok(())
+}
+
+fn secret(arguments: &[String]) -> Result<(), String> {
+    let [directory, name] = arguments else {
+        return Err(USAGE.into());
+    };
+    let config = load(Path::new(directory))?;
+    let mut value = String::new();
+    std::io::stdin()
+        .read_to_string(&mut value)
+        .map_err(|error| format!("Failed to read secret {name} from stdin: {error}"))?;
+    let token = token()?;
+    checked(
+        ureq::put(&format!(
+            "{API}/accounts/{}/workers/scripts/{}/secrets",
+            config.account_id, config.name
+        ))
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Content-Type", "application/json")
+        .send_string(
+            &json!({ "name": name, "text": value.trim_end_matches('\n'), "type": "secret_text" })
+                .to_string(),
+        ),
+        &format!("store secret {name} on {}", config.name),
+    )?;
+    println!("stored {name} on {}", config.name);
+    Ok(())
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    match arguments.first().map(String::as_str) {
+        Some("deploy") => deploy(&arguments[1..]),
+        Some("secret") => secret(&arguments[1..]),
+        _ => Err(USAGE.into()),
+    }
+}
