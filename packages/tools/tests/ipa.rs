@@ -403,3 +403,26 @@ fn adds_astral_icons_beside_discords_own() {
         assert!(alternates("CFBundleIcons~ipad").contains_key(name));
     }
 }
+
+#[test]
+fn names_astral_in_the_short_version_and_keeps_discords() {
+    let mut info = plist::Dictionary::new();
+    info.insert("CFBundleShortVersionString".into(), "359.0".into());
+    astral_tools::ipa::stamp_version_info(&mut info, "0.10.0");
+    assert_eq!(
+        info.get("CFBundleShortVersionString")
+            .and_then(plist::Value::as_string),
+        Some("359.0_0.10.0")
+    );
+    assert_eq!(
+        info.get(astral_tools::ipa::ORIGINAL_VERSION_KEY)
+            .and_then(plist::Value::as_string),
+        Some("359.0")
+    );
+    astral_tools::ipa::stamp_version_info(&mut info, "0.11.0");
+    assert_eq!(
+        info.get("CFBundleShortVersionString")
+            .and_then(plist::Value::as_string),
+        Some("359.0_0.10.0")
+    );
+}

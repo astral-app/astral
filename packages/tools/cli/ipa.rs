@@ -74,13 +74,28 @@ pub fn stamp_build_info(info: &mut plist::Dictionary, suffix: &str) {
     );
 }
 
-pub fn stamp_build(ipa_path: &Path, suffix: &str) -> Result<(), String> {
+pub const ORIGINAL_VERSION_KEY: &str = "AstralDiscordVersion";
+
+pub fn stamp_version_info(info: &mut plist::Dictionary, astral_version: &str) {
+    let original = archive::text(info, "CFBundleShortVersionString");
+    if original.is_empty() || astral_version.is_empty() || original.contains('_') {
+        return;
+    }
+    info.insert(ORIGINAL_VERSION_KEY.into(), original.clone().into());
+    info.insert(
+        "CFBundleShortVersionString".into(),
+        format!("{original}_{astral_version}").into(),
+    );
+}
+
+pub fn stamp_build(ipa_path: &Path, suffix: &str, astral_version: &str) -> Result<(), String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let info_path = format!("{app}Info.plist");
     let data = ipa.read(&info_path)?;
     let mut info = archive::read_plist(&data)?;
     stamp_build_info(&mut info, suffix);
+    stamp_version_info(&mut info, astral_version);
     let encoded = archive::write_plist(info, archive::is_binary_plist(&data))?;
     drop(ipa);
     archive::rewrite(
@@ -378,8 +393,9 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;
     add_alternate_icons(&built)
         .map_err(|error| format!("adding astral's app icons failed: {error}"))?;
-    stamp_build(&built, build_suffix)
-        .map_err(|error| format!("stamping the build number failed: {error}"))?;
+    let astral_version = crate::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
+    stamp_build(&built, build_suffix, &astral_version)
+        .map_err(|error| format!("stamping the version failed: {error}"))?;
     let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;
     groups::add_open_in_astral(&built, &extension)?;
     groups::add_extension_manifest(&built, &source_entries, &REQUIRED_EXTENSIONS)
