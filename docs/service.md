@@ -30,4 +30,17 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3.
 5. The `#support` forum gets a `Solved` tag for moderators and openers to close answered threads, and its guidelines tell openers to react ✅ to the reply that fixed it.
 
+## Accounts and sync
+
+Signing in exchanges a Discord OAuth code (scope `identify`) for a session token; sessions idle for 180 days are forgotten by the cron run. Requests carry `Authorization: Bearer <token>`.
+
+- `GET /v1/account/oauth`: the client id, redirect URI and scopes the client authorizes with.
+- `POST /v1/account/sign-in` with `{code}`: returns `{token, user}`.
+- `GET /v1/account/web`: the playground's sign-in, which redirects back with the token in the fragment.
+- `GET /v1/account/me`, `DELETE /v1/account/session`: the signed-in user, and sign out.
+- `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`.
+- `GET`, `PUT`, `DELETE /v1/playground/workspace`: the playground's collections.
+
+Accounts, sessions, OAuth state, sync documents and workspaces live in D1.
+
 Deploy with `cargo astral worker deploy packages/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `packages/crash-intake`.

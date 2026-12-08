@@ -267,7 +267,7 @@ Themes, their format and Discord's palettes are described in [themes.md](themes.
 
 ## Sync
 
-astral's settings page offers a Sync folder under Backup. On iOS you pick any folder in Files, such as one in iCloud Drive; on Android any folder the system document picker offers. astral keeps `astral-sync.toml` there: the same TOML as an exported backup with a `[sync]` footer naming the device and the time it was written. Leaving Discord writes the file; returning to Discord applies it when another device wrote it more recently than anything applied here. There is no server; whatever syncs the folder carries the file.
+General, Backup, Sync signs in with Discord through the astral application and keeps addons and settings the same on every signed-in device, as Unbound does. The account stores install links, which addons are on, the selected theme and packs, and settings; never addon files, and never device-only settings such as safe mode, developer mode or the catalog cache. A change syncs five seconds after it is made and again when Discord returns to the foreground. Sync merges three ways against the last synced state, so edits on two devices combine; the first sync asks whether to merge, keep this device or keep the cloud, and the page can switch to download-only or upload-only, push or pull once, sign out or delete the cloud copy.
 
 ## Third-party repositories
 
