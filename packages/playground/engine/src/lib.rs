@@ -3,6 +3,7 @@ use std::ptr;
 
 use astral_lint::format;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
+use astral_lint::syntax;
 use astral_lint::toml_json;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -209,12 +210,36 @@ fn toml_stringify(input: &str) -> Result<Value, String> {
     Ok(Value::String(toml_json::stringify(&value)))
 }
 
+fn parse_lua(input: &str) -> Result<Value, String> {
+    let block = syntax::parse(input)?;
+    serde_json::to_value(block).map_err(|error| error.to_string())
+}
+
+#[derive(serde::Deserialize)]
+struct PrintInput {
+    tree: syntax::tree::Block,
+    source: Option<String>,
+}
+
+fn print_lua(input: &str) -> Result<Value, String> {
+    let request: PrintInput = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    Ok(Value::String(syntax::print(
+        &request.tree,
+        request.source.as_deref(),
+    )))
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
         "indent_after" => Ok(Value::String(format::indent_after(input))),
         "indent_of" => indent_of(input),
         "lint" => lint(input),
+        "parse" => parse_lua(input),
+        "parse_expression" => syntax::parse_expression(input).and_then(|expression| {
+            serde_json::to_value(expression).map_err(|error| error.to_string())
+        }),
+        "print" => print_lua(input),
         "toml_parse" => toml_json::parse(input),
         "toml_stringify" => toml_stringify(input),
         _ => Err(format!("unknown tool {name}")),

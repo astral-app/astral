@@ -31,6 +31,7 @@ mod lua_enums;
 mod lua_icons;
 mod lua_keywords;
 mod lua_permissions;
+mod lua_syntax;
 mod mcp;
 mod objc_boxing;
 mod phoenix_apk;
