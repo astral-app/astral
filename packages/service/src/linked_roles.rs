@@ -107,7 +107,7 @@ fn redirect_with_state(location: Url, state: &str) -> Result<Response> {
 
 fn page(title: &str, body: &str, status: u16) -> Result<Response> {
     let html = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title><style>body{{font-family:system-ui;background:#111214;color:#f2f3f5;display:grid;place-items:center;min-height:90vh;margin:0}}main{{max-width:28rem;padding:2rem;text-align:center}}</style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><link rel=\"icon\" type=\"image/svg+xml\" href=\"https://astral.llc/favicon.svg\"><title>{title}</title><style>body{{font-family:system-ui;background:#111214;color:#f2f3f5;display:grid;place-items:center;min-height:90vh;margin:0}}main{{max-width:28rem;padding:2rem;text-align:center}}</style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
     );
     Ok(Response::from_html(html)?.with_status(status))
 }

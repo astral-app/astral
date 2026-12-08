@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 const SITE_NAME: &str = "astral";
 const DEFAULT_BASE: &str = "https://astral.llc";
 const ICON_PATH: &str = "/icon.png";
+pub const FAVICON_PATH: &str = "/favicon.svg";
 const THEME_COLOR: &str = "#8B7CF6";
 const ACCENT_COLOR: u32 = 0x8B_7C_F6;
 const FALLBACK_DESCRIPTION: &str =
@@ -162,6 +163,20 @@ pub fn annotate(html: &str, url: &str, base: &str) -> Option<String> {
     ))
 }
 
+pub fn favicon_links() -> String {
+    format!(
+        "<link rel=\"icon\" type=\"image/svg+xml\" href=\"{FAVICON_PATH}\">\n<link rel=\"apple-touch-icon\" href=\"{ICON_PATH}\">"
+    )
+}
+
+pub fn with_favicon(html: &str) -> Option<String> {
+    let close = html.to_ascii_lowercase().find("</head>")?;
+    let icon_links = Regex::new(r#"(?i)[ \t]*<link\b[^>]*\brel=["'](?:shortcut )?(?:icon|apple-touch-icon)["'][^>]*>\n?"#).ok()?;
+    let head = icon_links.replace_all(&html[..close], "");
+    let updated = format!("{head}{}\n{}", favicon_links(), &html[close..]);
+    (updated != html).then_some(updated)
+}
+
 pub fn page_url(base: &str, relative: &Path) -> String {
     let path = relative.to_string_lossy().replace('\\', "/");
     let trimmed = path.strip_suffix("index.html").unwrap_or(&path);
@@ -188,10 +203,13 @@ pub fn annotate_site(root: &Path, base: &str) -> Result<usize, String> {
         let html = std::fs::read_to_string(&file)
             .map_err(|error| format!("Failed to read {}: {error}", file.display()))?;
         let relative = file.strip_prefix(root).unwrap_or(&file);
-        let Some(annotated) = annotate(&html, &page_url(base, relative), base) else {
+        let iconed = with_favicon(&html);
+        let current = iconed.as_deref().unwrap_or(&html);
+        let annotated = annotate(current, &page_url(base, relative), base);
+        let Some(updated) = annotated.or(iconed) else {
             continue;
         };
-        std::fs::write(&file, annotated)
+        std::fs::write(&file, updated)
             .map_err(|error| format!("Failed to write {}: {error}", file.display()))?;
         count += 1;
     }

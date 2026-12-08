@@ -1,4 +1,5 @@
 pub mod badges;
+mod favicon;
 pub mod installs;
 mod invite;
 pub mod invite_embed;
@@ -22,7 +23,9 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
 
 #[event(fetch)]
 async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response> {
-    installs::routes(badges::routes(invite::routes(linked_roles::routes(Router::new()))))
-        .run(request, env)
-        .await
+    favicon::routes(installs::routes(badges::routes(invite::routes(
+        linked_roles::routes(Router::new()),
+    ))))
+    .run(request, env)
+    .await
 }

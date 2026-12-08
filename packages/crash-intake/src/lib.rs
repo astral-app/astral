@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use worker::{Context, Env, Request, Response, Result, RouteContext, Router, event};
+use worker::{Context, Env, Request, Response, Result, RouteContext, Router, Url, event};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_TITLE: usize = 200;
@@ -72,7 +72,8 @@ const PLACEHOLDER_DETAILS: [&str; 2] = ["crash", "no system diagnostic details w
 
 fn actionable(kind: &str, detail: &str) -> bool {
     let detail = detail.trim().to_ascii_lowercase();
-    kind == "plugin" || !(detail.is_empty() || detail == kind || PLACEHOLDER_DETAILS.contains(&detail.as_str()))
+    kind == "plugin"
+        || !(detail.is_empty() || detail == kind || PLACEHOLDER_DETAILS.contains(&detail.as_str()))
 }
 
 fn cleaned_report(raw: &Value) -> Option<Value> {
@@ -118,7 +119,11 @@ async fn within_limit(context: &RouteContext<()>, request: &Request) -> Result<b
         .headers()
         .get("cf-connecting-ip")?
         .unwrap_or_default();
-    Ok(context.rate_limiter(RATE_LIMITER)?.limit(address).await?.success)
+    Ok(context
+        .rate_limiter(RATE_LIMITER)?
+        .limit(address)
+        .await?
+        .success)
 }
 
 fn authorized(request: &Request, context: &RouteContext<()>) -> Result<bool> {
@@ -243,6 +248,13 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
     Response::from_json(&json!({ "ok": true }))
 }
 
+const FAVICON_URL: &str = "https://astral.llc/favicon.svg";
+const PERMANENT_REDIRECT: u16 = 301;
+
+fn favicon(_request: Request, _context: RouteContext<()>) -> Result<Response> {
+    Response::redirect_with_status(Url::parse(FAVICON_URL)?, PERMANENT_REDIRECT)
+}
+
 #[event(fetch)]
 async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response> {
     Router::new()
@@ -250,6 +262,8 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
         .get_async("/v1/reports/:fingerprint", lookup)
         .get_async("/v1/pending", pending)
         .post_async("/v1/synced", synced)
+        .get("/favicon.ico", favicon)
+        .get("/favicon.svg", favicon)
         .run(request, env)
         .await
 }

@@ -31,6 +31,7 @@ runs:
         rm -rf site && mkdir -p site/repo/debs
         touch site/.nojekyll
         cp packages/release/icon.png site/icon.png
+        cp packages/assets/logo.svg site/favicon.svg
         cp packages/release/index.html site/index.html
         cp -R docs/assets/screenshots site/screenshots
         mkdir -p site/discord

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use astral_tools::site_meta::{annotate, page_url};
+use astral_tools::site_meta::{annotate, page_url, with_favicon};
 
 const BASE: &str = "https://astral.llc";
 
@@ -80,4 +80,16 @@ fn index_pages_map_to_their_folder() {
         page_url(BASE, Path::new("docs/ui.toast.html")),
         "https://astral.llc/docs/ui.toast.html"
     );
+}
+
+#[test]
+fn every_page_gets_the_star_favicon_in_place_of_its_own() {
+    let html = "<html><head>\n<link rel=\"icon\" href=\"CydiaIcon.png\">\n<title>repo</title>\n</head><body></body></html>";
+    let iconed = with_favicon(html).expect("iconed");
+    assert!(!iconed.contains("CydiaIcon.png"));
+    assert!(iconed.contains("<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\">"));
+    assert!(iconed.contains("<link rel=\"apple-touch-icon\" href=\"/icon.png\">"));
+    assert!(iconed.find("favicon.svg").unwrap() < iconed.find("</head>").unwrap());
+    assert!(with_favicon(&iconed).is_none());
+    assert!(with_favicon("<p>no head</p>").is_none());
 }

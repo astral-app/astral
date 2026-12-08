@@ -173,7 +173,7 @@ pub fn page(details: &InviteDetails, invite_url: &str) -> String {
         })
         .unwrap_or_default();
     format!(
-        "<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n<meta property=\"og:site_name\" content=\"Discord\">\n<meta property=\"og:type\" content=\"website\">\n<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:description\" content=\"{description}\">\n<meta property=\"og:url\" content=\"{url}\">\n{image}<meta name=\"theme-color\" content=\"{THEME_COLOR}\">\n<meta name=\"twitter:card\" content=\"summary\">\n<script id=\"discord:component-embed\" type=\"application/json\">{embed}</script>\n</head><body><a href=\"{url}\">{title}</a></body></html>\n",
+        "<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"https://astral.llc/favicon.svg\">\n<title>{title}</title>\n<meta property=\"og:site_name\" content=\"Discord\">\n<meta property=\"og:type\" content=\"website\">\n<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:description\" content=\"{description}\">\n<meta property=\"og:url\" content=\"{url}\">\n{image}<meta name=\"theme-color\" content=\"{THEME_COLOR}\">\n<meta name=\"twitter:card\" content=\"summary\">\n<script id=\"discord:component-embed\" type=\"application/json\">{embed}</script>\n</head><body><a href=\"{url}\">{title}</a></body></html>\n",
         title = escape(&title),
         description = escape(&description),
         url = escape(invite_url),
