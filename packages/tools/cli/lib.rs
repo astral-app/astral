@@ -10,6 +10,7 @@ pub mod api_diff;
 pub mod apk_patcher;
 pub mod apk_signing;
 pub mod apt_repo;
+pub mod apt_site;
 pub mod author;
 pub mod avd;
 pub mod axml;

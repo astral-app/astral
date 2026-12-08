@@ -8,6 +8,7 @@ mod api_diff;
 mod apk_patcher;
 mod apk_signing;
 mod apt_repo;
+mod apt_site;
 mod astral_lint;
 mod axml;
 mod changes;

@@ -33,7 +33,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "apt-repo",
-        "apt-repo <repo directory with debs/>",
+        "apt-repo [--base <repo URL>] <repo directory with debs/>",
         apt_repo::run,
     ),
     ("bench", "bench [divan filter ...]", fuzz::bench),
