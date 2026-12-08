@@ -1103,6 +1103,11 @@ function astral.ui.haptic(strength) end
 ---Reads text aloud through VoiceOver or TalkBack when one is on, without moving focus. Needs no permission; API 0.1.29.
 ---@param text string
 ---@return boolean announced
+---Hides the app's content from the app switcher: a blur on iOS while Discord is inactive, and on Android a blank
+---recents preview that also blocks screenshots and recordings. Needs no permission, API 0.1.52.
+---@param on boolean
+---@return boolean applied
+function astral.ui.privacy_screen(on) end
 function astral.ui.announce(text) end
 ---Plays haptics in a rhythm: strings are strengths ("light", "medium", "heavy"…), numbers are pauses in milliseconds before the next one. Needs `ui.haptics` and API 0.1.21.
 ---@param steps (string|integer)[]
@@ -1373,6 +1378,12 @@ function astral.gateway.dispatch(type, data) end
 ---Sends Discord's last presence (op 3) again, so `astral.Event.GatewaySend` subscribers can change it. Needs `gateway.send`, API 0.1.37.
 ---@return boolean sent false before Discord has sent a presence
 function astral.gateway.resend_presence() end
+---Sends a frame to Discord's gateway as Discord would, skipping `astral.Event.GatewaySend` subscribers.
+---Heartbeat, identify and resume are refused. Needs `gateway.send`, API 0.1.52.
+---@param op integer the gateway opcode, such as 4 for a voice state update
+---@param data any the frame's payload
+---@return boolean sent false while Discord has no gateway connection
+function astral.gateway.send(op, data) end
 
 astral.image = {}
 ---@class astral.ImageItem

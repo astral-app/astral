@@ -835,6 +835,30 @@ base = "plugins/astral.hide-unusable-expressions/"
 authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
+id = "astral.call-join-confirmation"
+name = "Call Join Confirmation"
+version = "0.1.0"
+min_api_version = "0.1.52"
+description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
+icon = "MicrophoneIcon"
+base = "plugins/astral.call-join-confirmation/"
+authors = [
+	{ name = "adrian", id = "224617799434108928" },
+]
+
+[[plugins]]
+id = "astral.privacy-screen"
+name = "Privacy Screen"
+version = "0.1.0"
+min_api_version = "0.1.52"
+description = "Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there."
+icon = "EyeSlashIcon"
+base = "plugins/astral.privacy-screen/"
+authors = [
+	{ name = "adrian", id = "224617799434108928" },
+]
+
+[[plugins]]
 id = "astral.i-love-spam"
 name = "I Love Spam"
 version = "0.1.0"

@@ -126,6 +126,9 @@ pub enum Request<'a> {
     KeepAwake {
         on: bool,
     },
+    PrivacyScreen {
+        on: bool,
+    },
     FpsOverlay {
         on: bool,
     },

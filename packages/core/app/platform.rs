@@ -60,6 +60,7 @@ enum Method {
     PictureInPicture,
     SetAudioRate,
     KeepAwake,
+    PrivacyScreen,
     PickDate,
     EditMedia,
     ShareText,
@@ -119,6 +120,7 @@ impl Method {
             "pictureInPicture" => Method::PictureInPicture,
             "setAudioRate" => Method::SetAudioRate,
             "keepAwake" => Method::KeepAwake,
+            "privacyScreen" => Method::PrivacyScreen,
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
             "shareText" => Method::ShareText,
@@ -502,6 +504,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::OfferPick => offer_pick(arguments),
         Method::DismissSheets => flag(&host::request(Request::DismissSheets)),
         Method::KeepAwake => flag(&host::request(Request::KeepAwake { on: arguments.flag(0) })),
+        Method::PrivacyScreen => flag(&host::request(Request::PrivacyScreen { on: arguments.flag(0) })),
         Method::PickDate => {
             let spec = host::json_text(arguments.at(1));
             flag(&host::request(Request::PickDate {

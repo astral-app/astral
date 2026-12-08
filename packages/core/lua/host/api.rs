@@ -866,6 +866,11 @@ unsafe fn ui_keep_awake(state: *mut LuaState) -> Outcome {
     unsafe { push_flag(state, platform_flag("keepAwake", &serde_json::json!([on]))) }
 }
 
+unsafe fn ui_privacy_screen(state: *mut LuaState) -> Outcome {
+    let on = unsafe { lua::lua_toboolean(state, 1) } != 0;
+    unsafe { push_flag(state, platform_flag("privacyScreen", &serde_json::json!([on]))) }
+}
+
 unsafe fn ui_share(state: *mut LuaState) -> Outcome {
     unsafe { require_permission(state, Capability::MediaOffer) }?;
     let text = unsafe { check_text(state, 1) }?;
@@ -1274,6 +1279,7 @@ lua_function!(astral_lua_secrets_delete, secrets_delete);
 lua_function!(astral_lua_media_set_audio_rate, media_set_audio_rate);
 lua_function!(astral_lua_background_keep_alive, background_keep_alive);
 lua_function!(astral_lua_ui_keep_awake, ui_keep_awake);
+lua_function!(astral_lua_ui_privacy_screen, ui_privacy_screen);
 lua_function!(astral_lua_ui_share, ui_share);
 lua_function!(astral_lua_ui_text_width, ui_text_width);
 lua_function!(astral_lua_ui_screen, ui_screen);

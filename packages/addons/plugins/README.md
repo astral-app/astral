@@ -1,6 +1,6 @@
 # Plugins
 
-84 first-party plugins for astral, each in its own folder here.
+86 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -9,6 +9,7 @@
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Always Trust](always-trust/): Opens links and downloads files without Discord asking whether you trust them first.
 - <img src="../../assets/readme-icons/file-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Anonymise Filenames](anonymise-filenames/): Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Blur NSFW](blur-nsfw/): Blurs attachments and embedded media in age-restricted channels until you tap them.
+- <img src="../../assets/readme-icons/microphone-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Call Join Confirmation](call-join-confirmation/): Asks before you join a voice channel or start a call, so a stray tap does not put you in one.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Channel Typing Indicators](channel-typing-indicators/): Shows animated typing dots and avatars beside channels where people are typing.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Character Counter](character-counter/): Shows the current message length and Discord's character limit in the composer.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Chat Bubbles](chat-bubbles/): Draws a rounded bubble behind each message.
@@ -58,6 +59,7 @@
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Picture In Picture](picture-in-picture/): Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window.
 - <img src="../../assets/readme-icons/platform-indicators.svg" width="20" height="20" align="absmiddle" alt=""> [Platform Indicators](platform-indicators/): Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Preview Message](preview-message/): Preview a message before sending it.
+- <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Privacy Screen](privacy-screen/): Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [PronounDB](pronoundb/): Adds pronouns to user messages using PronounDB.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Quote Card](quote-card/): Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it.
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Reaction Avatars](reaction-avatars/): Shows the people who reacted beside each message reaction.

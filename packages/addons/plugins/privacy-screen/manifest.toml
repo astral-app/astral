@@ -1,0 +1,12 @@
+id = "astral.privacy-screen"
+name = "Privacy Screen"
+description = "Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there."
+version = "0.1.0"
+min_api_version = "0.1.52"
+icon = "EyeSlashIcon"
+main = "main.lua"
+permissions = []
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

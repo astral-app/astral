@@ -172,6 +172,7 @@ entries! {
     unsubscribe => ui::unsubscribe_event,
     gateway_dispatch => ui::dispatch_gateway_event,
     gateway_resend => ui::resend_gateway_presence,
+    gateway_send => ui::send_gateway_frame,
     register_command => ui::register_command,
     unregister_command => ui::unregister_command,
     execute_command => ui::execute_command,
@@ -375,6 +376,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
                 ("haptic", api::astral_lua_ui_haptic),
                 ("announce", api::astral_lua_ui_announce),
                 ("keep_awake", api::astral_lua_ui_keep_awake),
+                ("privacy_screen", api::astral_lua_ui_privacy_screen),
                 ("share", api::astral_lua_ui_share),
                 ("share_file", share_file),
                 ("text_width", api::astral_lua_ui_text_width),
@@ -407,7 +409,11 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             state,
             plugin,
             "gateway",
-            &[("dispatch", gateway_dispatch), ("resend_presence", gateway_resend)],
+            &[
+                ("dispatch", gateway_dispatch),
+                ("resend_presence", gateway_resend),
+                ("send", gateway_send),
+            ],
         );
         group(
             state,

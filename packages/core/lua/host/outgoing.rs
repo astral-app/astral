@@ -11,7 +11,11 @@ const IDENTIFY: i64 = 2;
 const PRESENCE: i64 = 3;
 const RESUME: i64 = 6;
 
+const HEARTBEAT: i64 = 1;
+const MAX_FRAME_BYTES: usize = 15 * 1024;
+
 static LAST_PRESENCE: Mutex<Option<Value>> = Mutex::new(None);
+static SENT_BY_PLUGINS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[derive(Debug, PartialEq)]
 enum Outcome {
@@ -83,7 +87,19 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
     if changed { Outcome::Replace(current) } else { Outcome::Keep }
 }
 
+fn sent_by_plugin(message: &[u8]) -> bool {
+    let mut sent = SENT_BY_PLUGINS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(position) = sent.iter().position(|frame| frame.as_bytes() == message) else {
+        return false;
+    };
+    sent.remove(position);
+    true
+}
+
 pub fn process_outgoing_gateway(message: &[u8]) -> Option<String> {
+    if sent_by_plugin(message) {
+        return None;
+    }
     let mut frame: Value = serde_json::from_slice(message).ok().filter(Value::is_object)?;
     let op = frame.get("op").and_then(Value::as_i64)?;
     match op {
@@ -122,6 +138,25 @@ pub fn resend_presence() -> bool {
     host::platform_flag("sendGateway", &json!([frame]))
 }
 
+pub fn send(op: i64, data: &Value) -> Result<bool, String> {
+    if matches!(op, HEARTBEAT | IDENTIFY | RESUME) {
+        return Err(format!("astral.gateway.send: op {op} belongs to Discord's connection"));
+    }
+    let frame = json!({"op": op, "d": data}).to_string();
+    if frame.len() > MAX_FRAME_BYTES {
+        return Err("astral.gateway.send: frames are at most 15 KiB".into());
+    }
+    SENT_BY_PLUGINS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(frame.clone());
+    let sent = host::platform_flag("sendGateway", &json!([frame]));
+    if !sent {
+        sent_by_plugin(frame.as_bytes());
+    }
+    Ok(sent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +169,21 @@ mod tests {
             last_presence().and_then(|presence| presence["status"].as_str().map(str::to_owned)),
             Some("online".into())
         );
+    }
+
+    #[test]
+    fn connection_ops_cannot_be_sent() {
+        assert!(send(2, &json!({})).is_err());
+        assert!(send(6, &json!({})).is_err());
+        assert!(send(1, &json!(1)).is_err());
+    }
+
+    #[test]
+    fn a_frame_a_plugin_sent_skips_the_filter_once() {
+        let frame = json!({"op": 4, "d": {"channel_id": "1"}}).to_string();
+        SENT_BY_PLUGINS.lock().unwrap().push(frame.clone());
+        assert!(sent_by_plugin(frame.as_bytes()));
+        assert!(!sent_by_plugin(frame.as_bytes()));
     }
 
     #[test]

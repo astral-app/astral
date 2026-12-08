@@ -5,10 +5,11 @@ use jni::objects::JValue;
 use crate::{launch::activities, runtime::java};
 
 const FLAG_KEEP_SCREEN_ON: i32 = 128;
+const FLAG_SECURE: i32 = 8192;
 const ANTI_ALIAS_FLAG: i32 = 1;
 const PERMILLE: f32 = 1000.0;
 
-pub fn keep_awake(env: &mut JNIEnv, on: bool) -> Result<bool> {
+fn set_window_flag(env: &mut JNIEnv, flag: i32, on: bool) -> Result<bool> {
     let Some(activity) = activities::main(env)? else {
         return Ok(false);
     };
@@ -23,10 +24,18 @@ pub fn keep_awake(env: &mut JNIEnv, on: bool) -> Result<bool> {
             )?
             .l()?;
         let change = if on { "addFlags" } else { "clearFlags" };
-        env.call_method(&window, change, "(I)V", &[JValue::Int(FLAG_KEEP_SCREEN_ON)])?;
+        env.call_method(&window, change, "(I)V", &[JValue::Int(flag)])?;
         Ok(())
     })?;
     Ok(true)
+}
+
+pub fn keep_awake(env: &mut JNIEnv, on: bool) -> Result<bool> {
+    set_window_flag(env, FLAG_KEEP_SCREEN_ON, on)
+}
+
+pub fn privacy_screen(env: &mut JNIEnv, on: bool) -> Result<bool> {
+    set_window_flag(env, FLAG_SECURE, on)
 }
 
 fn scaled_density(env: &mut JNIEnv) -> Result<f32> {

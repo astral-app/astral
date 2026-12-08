@@ -1638,6 +1638,14 @@ pub unsafe fn resend_gateway_presence(state: *mut LuaState) -> Outcome {
     unsafe { push_flag(state, crate::lua::host::outgoing::resend_presence()) }
 }
 
+pub unsafe fn send_gateway_frame(state: *mut LuaState) -> Outcome {
+    unsafe { require_permission(state, Capability::GatewaySend) }?;
+    let op = unsafe { check_integer(state, 1) }?;
+    let data = unsafe { to_json(state, 2, 0) }.unwrap_or(Value::Null);
+    let sent = crate::lua::host::outgoing::send(op, &data)?;
+    unsafe { push_flag(state, sent) }
+}
+
 pub unsafe fn dispatch_gateway_event(state: *mut LuaState) -> Outcome {
     unsafe { require_permission(state, Capability::MessagesLocal) }?;
     let kind = unsafe { check_text(state, 1) }?;

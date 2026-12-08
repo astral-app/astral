@@ -306,6 +306,9 @@ impl Bridge for JniBridge {
             Request::KeepAwake { on } => {
                 self.flag_from(|env| crate::interface::window_controls::keep_awake(env, on))
             }
+            Request::PrivacyScreen { on } => {
+                self.flag_from(|env| crate::interface::window_controls::privacy_screen(env, on))
+            }
             Request::FpsOverlay { on } => {
                 self.flag_from(|env| crate::interface::fps_overlay::show(env, on))
             }

@@ -1426,6 +1426,10 @@ fn answer(request: &Request) -> Reply {
             .as_bool(),
         ),
         Request::KeepAwake { on } => keep_awake(on),
+        Request::PrivacyScreen { on } => {
+            crate::host::privacy_screen::set(on);
+            Reply::Flag(true)
+        }
         Request::FpsOverlay { on } => {
             crate::interface::fps_overlay::AstralShowFpsOverlay(Bool::new(on));
             Reply::Flag(true)

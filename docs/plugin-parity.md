@@ -7,6 +7,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 | Plugin | What it does | astral API it uses |
 | --- | --- | --- |
 | [Always Animate](../packages/addons/plugins/always-animate/) | Animates avatars, server icons, banners and emoji everywhere, not only when you tap them. | `astral.ui.image_rewrite` |
+| [Call Join Confirmation](../packages/addons/plugins/call-join-confirmation/) | Asks before you join a voice channel or start a call, so a stray tap does not put you in one. | `astral.discord.request`, `astral.events.on`, `astral.gateway.send`, `astral.ui.confirm` |
 | [Channel Typing Indicators](../packages/addons/plugins/channel-typing-indicators/) | Shows typing dots beside channels where people are typing. | `astral.discord.relationship`, `astral.events.on`, `astral.ui.insert`, `astral.ui.refresh` |
 | [Chat Bubbles](../packages/addons/plugins/chat-bubbles/) | Draws a rounded bubble behind each message's text, media and embeds. | `astral.ui.message_background` |
 | [Clear URLs](../packages/addons/plugins/clear-urls/) | Removes common tracking parameters from links before messages are sent or edited. | `astral.messages.transform` |
@@ -40,6 +41,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 | [No Reply Mention](../packages/addons/plugins/no-reply-mention/) | Turns off the reply ping by default, or only pings the people you list. | `astral.discord.message`, `astral.net.intercept` |
 | [Picker Video Previews](../packages/addons/plugins/picker-video-previews/) | Plays videos when you long-press them in the media picker, instead of showing a still frame. | `astral.media.picked`, `astral.ui.insert`, `astral.ui.refresh` |
 | [Preview Message](../packages/addons/plugins/preview-message/) | Adds a button to the chat input that shows how your message will look before you send it. | `astral.discord.user`, `astral.events.on`, `astral.messages.send_local`, `astral.ui.composer`, `astral.ui.composer_text`, `astral.ui.insert`, `astral.ui.refresh`, `astral.ui.toast` |
+| [Privacy Screen](../packages/addons/plugins/privacy-screen/) | Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there. | `astral.ui.privacy_screen` |
 | [PronounDB](../packages/addons/plugins/pronoundb/) | Shows people's pronouns from PronounDB beside their name in messages. | `astral.net.request`, `astral.ui.decorate`, `astral.ui.refresh` |
 | [Reaction Avatars](../packages/addons/plugins/reaction-avatars/) | Shows the people who reacted beside each message reaction. | `astral.discord.message`, `astral.discord.request`, `astral.events.on`, `astral.ui.insert`, `astral.ui.refresh` |
 | [ReviewDB](../packages/addons/plugins/reviewdb/) | Leave reviews on other users' profiles and see what others think of you. | `astral.discord.user`, `astral.events.on`, `astral.net.request`, `astral.ui.confirm`, `astral.ui.insert`, `astral.ui.open`, `astral.ui.sheet`, `astral.ui.toast`, `astral.ui.web_auth` |
