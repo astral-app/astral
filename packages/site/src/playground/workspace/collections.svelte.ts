@@ -3,10 +3,11 @@ import { EMPTY_LAYOUT, type Layout } from "../blueprint/engine.ts";
 const STORAGE_KEY = "astral.playground.collections";
 
 export type SavedPlugin = { id: string; name: string; source: string; layout: Layout; updated: number };
-export type Collection = { id: string; name: string; plugins: SavedPlugin[]; expanded: boolean };
+export type Collection = { id: string; name: string; plugins: SavedPlugin[]; expanded: boolean; updated: number };
 export type OpenPlugin = { collection: string; plugin: string };
 
-type Stored = { collections: Collection[]; open: OpenPlugin | null };
+type Stored = { collections: Collection[]; open: OpenPlugin | null; deleted?: Record<string, number> };
+export type CloudState = { collections: Collection[]; deleted: Record<string, number> };
 
 function newId(): string {
 	return crypto.randomUUID();
@@ -31,19 +32,39 @@ function uniqueName(name: string, taken: string[]): string {
 export class Collections {
 	collections = $state<Collection[]>([]);
 	open = $state<OpenPlugin | null>(null);
+	deleted = $state<Record<string, number>>({});
+	changes = $state(0);
 
 	constructor() {
 		const stored = readStored();
-		this.collections = stored?.collections ?? [{ id: newId(), name: "My plugins", plugins: [], expanded: true }];
+		this.collections = (stored?.collections ?? [{ id: newId(), name: "My plugins", plugins: [], expanded: true, updated: Date.now() }]).map((collection) => ({ ...collection, updated: collection.updated ?? 0 }));
+		this.deleted = stored?.deleted ?? {};
 		this.open = stored?.open && this.find(stored.open) ? stored.open : null;
 	}
 
 	persist() {
+		this.changes += 1;
+		this.store();
+	}
+
+	private store() {
 		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify({ collections: this.collections, open: this.open }));
+			localStorage.setItem(STORAGE_KEY, JSON.stringify({ collections: this.collections, open: this.open, deleted: this.deleted }));
 		} catch {
 			return;
 		}
+	}
+
+	cloudState(): CloudState {
+		return $state.snapshot({ collections: this.collections, deleted: this.deleted });
+	}
+
+	adopt(state: CloudState) {
+		const expanded = new Map(this.collections.map((collection) => [collection.id, collection.expanded]));
+		this.collections = state.collections.map((collection) => ({ ...collection, expanded: expanded.get(collection.id) ?? collection.expanded ?? true }));
+		this.deleted = state.deleted;
+		if (this.open && !this.find(this.open)) this.open = null;
+		this.store();
 	}
 
 	collection(id: string): Collection | undefined {
@@ -63,7 +84,7 @@ export class Collections {
 	}
 
 	createCollection(name: string): Collection {
-		const collection: Collection = { id: newId(), name: uniqueName(name, this.collections.map((entry) => entry.name)), plugins: [], expanded: true };
+		const collection: Collection = { id: newId(), name: uniqueName(name, this.collections.map((entry) => entry.name)), plugins: [], expanded: true, updated: Date.now() };
 		this.collections.push(collection);
 		this.persist();
 		return collection;
@@ -73,10 +94,14 @@ export class Collections {
 		const collection = this.collection(id);
 		if (!collection) return;
 		collection.name = name;
+		collection.updated = Date.now();
 		this.persist();
 	}
 
 	removeCollection(id: string) {
+		const removed = this.collection(id);
+		for (const plugin of removed?.plugins ?? []) this.deleted[plugin.id] = Date.now();
+		this.deleted[id] = Date.now();
 		this.collections = this.collections.filter((collection) => collection.id !== id);
 		if (this.open?.collection === id) this.open = null;
 		this.persist();
@@ -86,7 +111,7 @@ export class Collections {
 		const collection = this.collection(id);
 		if (!collection) return;
 		collection.expanded = !collection.expanded;
-		this.persist();
+		this.store();
 	}
 
 	addPlugin(collectionId: string, name: string, source: string, layout: Layout = EMPTY_LAYOUT): SavedPlugin | undefined {
@@ -95,6 +120,7 @@ export class Collections {
 		const plugin: SavedPlugin = { id: newId(), name: uniqueName(name, collection.plugins.map((entry) => entry.name)), source, layout, updated: Date.now() };
 		collection.plugins.push(plugin);
 		collection.expanded = true;
+		collection.updated = Date.now();
 		this.persist();
 		return plugin;
 	}
@@ -112,6 +138,7 @@ export class Collections {
 		const plugin = this.find(open);
 		if (!plugin) return;
 		plugin.name = name;
+		plugin.updated = Date.now();
 		this.persist();
 	}
 
@@ -123,6 +150,7 @@ export class Collections {
 	removePlugin(open: OpenPlugin) {
 		const collection = this.collection(open.collection);
 		if (!collection) return;
+		this.deleted[open.plugin] = Date.now();
 		collection.plugins = collection.plugins.filter((plugin) => plugin.id !== open.plugin);
 		if (this.open?.plugin === open.plugin) this.open = null;
 		this.persist();
@@ -136,6 +164,6 @@ export class Collections {
 
 	select(open: OpenPlugin | null) {
 		this.open = open;
-		this.persist();
+		this.store();
 	}
 }

@@ -3,6 +3,7 @@ import { download, slug } from "../export.ts";
 import { examples } from "../examples.ts";
 import type { Session } from "../session.svelte.ts";
 import { collectionArchive, readCollection } from "./archive.ts";
+import { Cloud } from "./cloud.svelte.ts";
 import { Collections, type OpenPlugin } from "./collections.svelte.ts";
 import { Dialogs } from "./dialogs.svelte.ts";
 
@@ -24,6 +25,7 @@ function readSidebar(): boolean {
 export class Workspace {
 	readonly collections = new Collections();
 	readonly dialogs = new Dialogs();
+	readonly cloud = new Cloud(this.collections);
 	sidebar = $state(readSidebar());
 	baseline = $state<{ title: string; source: string } | null>(null);
 
@@ -49,6 +51,30 @@ export class Workspace {
 		addEventListener("beforeunload", (event) => {
 			if (this.dirty) event.preventDefault();
 		});
+		void this.cloud.start();
+	}
+
+	async signIn() {
+		if (!(await this.guard())) return;
+		const url = this.cloud.signInUrl();
+		this.baseline = null;
+		this.collections.select(this.collections.open);
+		location.assign(url);
+	}
+
+	async signOut() {
+		await this.cloud.signOut();
+	}
+
+	async deleteOnline() {
+		const confirmed = await this.dialogs.confirm("Delete your online copy?", "This deletes the collections saved to your astral account. The ones in this browser stay.", "Delete");
+		if (!confirmed) return;
+		try {
+			await this.cloud.deleteOnline();
+			await this.cloud.signOut();
+		} catch (failure) {
+			await this.dialogs.notify("Couldn't delete the online copy", failure instanceof Error ? failure.message : String(failure));
+		}
 	}
 
 	toggleSidebar() {

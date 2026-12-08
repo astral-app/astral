@@ -323,9 +323,63 @@ body.resizing .workspace-top {
 	padding: 4px 8px 6px;
 }
 
+.sidebar-account {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: auto;
+	padding: 12px 4px 2px;
+	border-top: 1px solid var(--glass-edge);
+}
+
+.account-sign-in {
+	align-self: stretch;
+	background: color-mix(in srgb, #5865f2 70%, transparent);
+	color: #fff;
+}
+
+.account-sign-in:hover {
+	background: color-mix(in srgb, #5865f2 85%, transparent);
+}
+
+.account-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.account-avatar {
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+}
+
+.account-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.account-row .row-menu-trigger {
+	opacity: 1;
+}
+
+.account-status {
+	margin: 0;
+	font-size: 11px;
+	color: var(--glass-ink-muted);
+}
+
+.account-status.failed {
+	color: #ff8a8d;
+}
+
 .sidebar-note {
-	margin: auto 4px 0;
-	padding-top: 12px;
+	margin: 0;
 	font-size: 11px;
 	line-height: 1.4;
 	color: var(--glass-ink-muted);

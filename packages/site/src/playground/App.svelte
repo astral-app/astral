@@ -46,6 +46,11 @@
 	});
 
 	$effect(() => {
+		void workspace.collections.changes;
+		workspace.cloud.schedule();
+	});
+
+	$effect(() => {
 		void JSON.stringify(studio.theme);
 		const timeout = setTimeout(() => studio.persist(), 400);
 		return () => clearTimeout(timeout);

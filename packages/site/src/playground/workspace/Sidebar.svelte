@@ -9,6 +9,14 @@
 	let dropping = $state(false);
 
 	const collections = $derived(workspace.collections);
+	const cloud = $derived(workspace.cloud);
+	const statusText = $derived.by(() => {
+		const status = cloud.status;
+		if (status.kind === "syncing") return "Saving online…";
+		if (status.kind === "failed") return status.message;
+		if (status.kind === "synced") return `Saved online at ${new Date(status.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+		return "Saved online";
+	});
 	const open = $derived(collections.open);
 
 	function importPicked(event: Event & { currentTarget: HTMLInputElement }) {
@@ -104,7 +112,26 @@
 				</li>
 			{/each}
 		</ul>
-		<p class="sidebar-note">Saved in this browser. Export a collection to keep a copy or share it.</p>
+		<footer class="sidebar-account">
+			{#if cloud.account}
+				<div class="account-row">
+					{#if cloud.account.image}<img class="account-avatar" src={cloud.account.image} alt="" />{/if}
+					<span class="account-name">{cloud.account.name}</span>
+					<RowMenu
+						label="Account actions"
+						actions={[
+							{ label: "Sync now", run: () => cloud.sync() },
+							{ label: "Sign out", run: () => workspace.signOut() },
+							{ label: "Delete online copy", run: () => workspace.deleteOnline(), danger: true },
+						]}
+					/>
+				</div>
+				<p class="account-status" class:failed={cloud.status.kind === "failed"}>{statusText}</p>
+			{:else}
+				<button class="glass-button small account-sign-in" onclick={() => workspace.signIn()}>Sign in with Discord</button>
+				<p class="sidebar-note">Saved in this browser. Sign in to keep your collections on every device, or export one to share it.</p>
+			{/if}
+		</footer>
 	</div>
 	{/if}
 </Panel>
