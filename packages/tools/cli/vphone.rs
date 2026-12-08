@@ -891,6 +891,24 @@ fn snowflake(value: &str) -> bool {
     (15..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+const DISCORD_SETTINGS_LINK: &str = "discord://-/settings";
+const EVAL_PLUGIN: &str = "astral.badges";
+const INSIDE_ATTEMPTS: u32 = 20;
+const INSIDE_RETRY: Duration = Duration::from_millis(500);
+
+fn open_inside_discord(link: &str) -> Result<(), String> {
+    let code = format!("astral.ui.open({link:?})");
+    let mut last = String::new();
+    for _ in 0..INSIDE_ATTEMPTS {
+        match crate::dev::run(&["eval".to_owned(), EVAL_PLUGIN.to_owned(), code.clone()]) {
+            Ok(()) => return Ok(()),
+            Err(error) => last = error,
+        }
+        std::thread::sleep(INSIDE_RETRY);
+    }
+    Err(format!("Failed to open {link} inside Discord: {last}"))
+}
+
 pub fn discord_link(arguments: &[String]) -> Result<String, String> {
     let Some(kind) = arguments.first() else {
         return Err(OPEN_USAGE.into());
@@ -909,7 +927,7 @@ pub fn discord_link(arguments: &[String]) -> Result<String, String> {
         ("dm", 0 | 1) => Ok(format!("discord://-/channels/@me/{joined}")
             .trim_end_matches('/')
             .to_owned()),
-        ("settings", 0 | 1) => Ok(format!("discord://-/settings/{joined}")
+        ("settings", 0 | 1) => Ok(format!("{DISCORD_SETTINGS_LINK}/{joined}")
             .trim_end_matches('/')
             .to_owned()),
         _ => Err(OPEN_USAGE.into()),
@@ -961,7 +979,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("open", _) => {
             let link = discord_link(rest)?;
             client.try_call("screen.unlock", json!({"timeout_ms": 5000}));
-            client.call("apps.launch", json!({"bundle_id": DISCORD_BUNDLE_ID, "url": link}))?;
+            if link.starts_with(DISCORD_SETTINGS_LINK) {
+                client.call("apps.launch", json!({"bundle_id": DISCORD_BUNDLE_ID}))?;
+                open_inside_discord(&link)?;
+            } else {
+                client.call("apps.launch", json!({"bundle_id": DISCORD_BUNDLE_ID, "url": link}))?;
+            }
         }
         ("discord", _) => install_discord(&client, rest)?,
         _ => return Err(USAGE.into()),
