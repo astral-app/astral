@@ -12,7 +12,6 @@ export const PIN_COLORS = {
 	text: "#f472b6",
 	number: "#4ade80",
 	boolean: "#f87171",
-	color: "#facc15",
 	any: "#a3a6aa",
 };
 
@@ -21,7 +20,7 @@ function compatible(from, to) {
 	return from === to || from === "any" || to === "any" || to === "text";
 }
 
-function controlInput(control, value, change, datalist) {
+function controlInput(control, value, change) {
 	if (control.type === "boolean") {
 		const box = element("input", "graph-control");
 		box.type = "checkbox";
@@ -37,16 +36,15 @@ function controlInput(control, value, change, datalist) {
 		return select;
 	}
 	const input = element("input", "graph-control");
-	input.type = control.type === "color" ? "color" : control.type === "number" ? "number" : "text";
+	input.type = control.type === "number" ? "number" : "text";
 	if (control.type === "number" && control.step) input.step = String(control.step);
-	if (control.list) input.setAttribute("list", datalist(control.list));
 	input.value = value ?? "";
 	if (control.placeholder) input.placeholder = control.placeholder;
 	input.addEventListener("input", () => change(control.type === "number" ? Number(input.value) : input.value));
 	return input;
 }
 
-export function createGraph(host, { library, onChange, lists = {} }) {
+export function createGraph(host, { library, onChange }) {
 	let state = { nodes: [], links: [] };
 	let view = { x: 40, y: 40, zoom: 1 };
 	let selected = null;
@@ -69,17 +67,6 @@ export function createGraph(host, { library, onChange, lists = {} }) {
 	shell.append(palette, canvas);
 	host.replaceChildren(shell);
 
-	const datalists = new Map();
-	function datalist(name) {
-		if (datalists.has(name)) return datalists.get(name);
-		const id = `graph-list-${name}`;
-		const list = element("datalist");
-		list.id = id;
-		for (const value of lists[name] ?? []) list.append(new Option(value));
-		shell.append(list);
-		datalists.set(name, id);
-		return id;
-	}
 
 	function emit() {
 		onChange?.(snapshot());
@@ -153,7 +140,7 @@ export function createGraph(host, { library, onChange, lists = {} }) {
 				controlInput(pin.control, node.values[pin.name] ?? pin.control.default, (value) => {
 					node.values[pin.name] = value;
 					emit();
-				}, datalist),
+				}),
 			);
 		}
 		return row;
@@ -185,7 +172,7 @@ export function createGraph(host, { library, onChange, lists = {} }) {
 				controlInput(field.control, node.values[field.name] ?? field.control.default, (value) => {
 					node.values[field.name] = value;
 					emit();
-				}, datalist),
+				}),
 			);
 			fields.append(row);
 		}

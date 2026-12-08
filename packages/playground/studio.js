@@ -7,7 +7,6 @@ import { element, setIconOverrides } from "./nodes.js";
 import { compilePlugin, pluginBlueprints, pluginLibrary } from "./plugin-nodes.js";
 import { applyThemePreview, clearThemePreview, emptyTheme, slug, themeFromToml, themeTable, themeToml } from "./theme.js";
 import { renderThemeForm } from "./theme-builder.js";
-import { compileTheme, themeBlueprints, themeLibrary } from "./theme-nodes.js";
 
 const VIEWS = {
 	plugin: [
@@ -16,7 +15,6 @@ const VIEWS = {
 	],
 	theme: [
 		["form", "Builder"],
-		["blueprint", "Blueprint"],
 		["toml", "TOML"],
 	],
 	"icon-pack": [["icons", "Icons"]],
@@ -77,16 +75,14 @@ export function createStudio({ plugin, fetchText }) {
 		view: { plugin: "code", theme: "form", "icon-pack": "icons", "font-pack": "faces" },
 		theme: stored("theme", null) ? themeFromToml(stored("theme", "")) : emptyTheme(),
 		pluginGraph: stored("pluginGraph", { nodes: [], links: [] }),
-		themeGraph: stored("themeGraph", { nodes: [], links: [] }),
 		iconPack: emptyIconPack(),
 		fontPack: emptyFontPack(),
 		palette: { tokens: {}, raw: {} },
 	};
 
-	const graphHosts = { plugin: element("div", "graph-host"), theme: element("div", "graph-host") };
-	panes.graph.append(graphHosts.plugin, graphHosts.theme);
+	const graphHost = element("div", "graph-host");
+	panes.graph.append(graphHost);
 	let pluginGraph;
-	let themeGraph;
 	let saving;
 
 	function save() {
@@ -94,7 +90,6 @@ export function createStudio({ plugin, fetchText }) {
 		saving = setTimeout(() => {
 			store("theme", themeToml(state.theme));
 			store("pluginGraph", state.pluginGraph);
-			store("themeGraph", state.themeGraph);
 		}, SAVE_DELAY_MS);
 	}
 
@@ -112,23 +107,9 @@ export function createStudio({ plugin, fetchText }) {
 		save();
 	}
 
-	function compileThemeGraph(graph) {
-		state.themeGraph = graph;
-		const { name, version, description } = state.theme;
-		state.theme = compileTheme(graph, state.palette, { name, version, description });
-		applyPreviews();
-		save();
-	}
-
 	function ensurePluginGraph() {
-		pluginGraph ??= createGraph(graphHosts.plugin, { library: pluginLibrary, onChange: compilePluginGraph });
+		pluginGraph ??= createGraph(graphHost, { library: pluginLibrary, onChange: compilePluginGraph });
 		return pluginGraph;
-	}
-
-	function ensureThemeGraph() {
-		const tokens = [...Object.keys(state.palette.tokens), ...Object.keys(state.palette.raw)];
-		themeGraph ??= createGraph(graphHosts.theme, { library: themeLibrary, onChange: compileThemeGraph, lists: { tokens } });
-		return themeGraph;
 	}
 
 	function themeChanged(theme, rerender) {
@@ -153,13 +134,10 @@ export function createStudio({ plugin, fetchText }) {
 		const view = state.view[state.mode];
 		document.body.dataset.view = view;
 		for (const pane of Object.values(panes)) pane.hidden = true;
-		graphHosts.plugin.hidden = !(state.mode === "plugin" && view === "blueprint");
-		graphHosts.theme.hidden = !(state.mode === "theme" && view === "blueprint");
 		if (view === "code") panes.code.hidden = false;
 		if (view === "blueprint") {
 			panes.graph.hidden = false;
-			const graph = state.mode === "plugin" ? ensurePluginGraph() : ensureThemeGraph();
-			graph.load(state.mode === "plugin" ? state.pluginGraph : state.themeGraph);
+			ensurePluginGraph().load(state.pluginGraph);
 		}
 		if (view === "toml") {
 			panes.toml.hidden = false;
@@ -192,7 +170,6 @@ export function createStudio({ plugin, fetchText }) {
 		if (state.mode === "theme") {
 			picker.append(new Option("Start from…", ""));
 			for (const id of BUILT_IN_THEMES) picker.append(new Option(`Theme: ${id}`, id));
-			for (const name of Object.keys(themeBlueprints)) picker.append(new Option(BLUEPRINT_PREFIX + name, BLUEPRINT_PREFIX + name));
 		}
 	}
 
@@ -227,15 +204,9 @@ export function createStudio({ plugin, fetchText }) {
 			return;
 		}
 		if (state.mode !== "theme" || !value) return;
-		if (value.startsWith(BLUEPRINT_PREFIX)) {
-			state.themeGraph = structuredClone(themeBlueprints[value.slice(BLUEPRINT_PREFIX.length)]);
-			compileThemeGraph(state.themeGraph);
-			state.view.theme = "blueprint";
-		} else {
-			const text = await fetchText(`themes/${value}.toml`);
-			if (text) themeChanged(themeFromToml(text), false);
-			state.view.theme = "form";
-		}
+		const text = await fetchText(`themes/${value}.toml`);
+		if (text) themeChanged(themeFromToml(text), false);
+		state.view.theme = "form";
 		showView();
 		picker.value = "";
 	});
@@ -255,7 +226,6 @@ export function createStudio({ plugin, fetchText }) {
 		if (state.mode === "plugin") return plugin.reset();
 		if (state.mode === "theme") {
 			state.theme = emptyTheme();
-			state.themeGraph = { nodes: [], links: [] };
 			save();
 		}
 		if (state.mode === "icon-pack") state.iconPack = emptyIconPack();

@@ -1051,12 +1051,6 @@ body:not([data-mode="icon-pack"]) .icon-pack-only {
 	width: auto;
 }
 
-.graph-control[type="color"] {
-	width: 36px;
-	height: 20px;
-	padding: 0;
-}
-
 .graph-hint {
 	position: absolute;
 	left: 12px;
