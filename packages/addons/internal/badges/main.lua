@@ -1,6 +1,8 @@
 local t = astral.i18n.t
 
 local API = "https://api.astral.llc/v1/users/"
+local ICON_FALLBACK = "https://api.astral.llc/v1/badges/"
+local ICON_VERSION = 2
 local ICON_PREFIX = "https://cdn.discordapp.com/badge-icons/astral-badge-"
 local CATALOG_ID_BASE = 2100000000
 
@@ -17,7 +19,7 @@ local fn badges_from(body)
 			badges[#badges + 1] = {
 				id = $"astral-{entry.id}",
 				description = tostring(entry.description or entry.id),
-				icon = $"astral-badge-{entry.id}",
+				icon = $"astral-badge-{entry.id}_{ICON_VERSION}",
 				image = entry.icon,
 			}
 		end
@@ -50,7 +52,7 @@ end
 
 astral.ui.image_rewrite(ICON_PREFIX, fn(url)
 	local id = url:match("^" .. ICON_PREFIX:gsub("%p", "%%%0") .. "([%w%-]+)")
-	return id and icons[id] or nil
+	return id and (icons[id] or $"{ICON_FALLBACK}{id}.png?v={ICON_VERSION}") or nil
 end)
 
 astral.net.intercept({

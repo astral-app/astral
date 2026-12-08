@@ -39,6 +39,7 @@ astral = {
 	},
 }
 dofile(arg[1])
+assert(rewrite("https://cdn.discordapp.com/badge-icons/astral-badge-contributor.png") == "https://api.astral.llc/v1/badges/contributor.png?v=2", "a cached profile's badge icon loads before astral has fetched its badges")
 local profile = intercepts[1]
 local request = { id = "7", path = "/api/v9/users/42/profile" }
 assert(profile.request(request) == "hold")
@@ -56,6 +57,7 @@ local result = profile.response(request, { status = 200, body = "{}" })
 assert(#result.body.badges == 2)
 assert(result.body.badges[1].id == "astral-sponsor" and result.body.badges[2].id == "discord-badge")
 assert(result.body.badges[1].description == "astral Sponsor")
+assert(result.body.badges[1].icon == "astral-badge-sponsor_2", "the icon name carries the icon version so Discord's image cache drops old icons")
 local url = rewrite($"https://cdn.discordapp.com/badge-icons/{result.body.badges[1].icon}.png")
 assert(url == "https://api.astral.llc/v1/badges/sponsor.png")
 assert(profile.request(request) == nil)
