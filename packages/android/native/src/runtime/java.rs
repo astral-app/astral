@@ -32,7 +32,6 @@ struct Xposed {
     protective: GlobalRef,
     passthrough: GlobalRef,
     intercept: GlobalRef,
-    hooker: GlobalRef,
 }
 
 static CONTEXT: OnceLock<Context> = OnceLock::new();
@@ -387,14 +386,12 @@ fn reflect_xposed(env: &mut JNIEnv) -> Result<Xposed> {
     let protective = exception_mode(env, &mode, "PROTECTIVE")?;
     let passthrough = exception_mode(env, &mode, "PASSTHROUGH")?;
     let intercept = public_method(env, &builder, "intercept")?;
-    let hooker = first_parameter(env, &intercept)?;
     Ok(Xposed {
         hook: env.new_global_ref(hook)?,
         set_exception_mode: env.new_global_ref(set_exception_mode)?,
         protective: env.new_global_ref(protective)?,
         passthrough: env.new_global_ref(passthrough)?,
         intercept: env.new_global_ref(intercept)?,
-        hooker: env.new_global_ref(hooker)?,
     })
 }
 
@@ -446,6 +443,8 @@ where
     hook_in_mode(env, executable, true, interceptor)
 }
 
+const HOOKER_CLASS: &str = "app.astral.android.NativeHooker";
+
 fn hook_in_mode<F>(
     env: &mut JNIEnv,
     executable: &JObject,
@@ -467,12 +466,11 @@ where
     };
     let builder = reflective_call(env, xposed.hook.as_obj(), &module, &[executable])?;
     let builder = reflective_call(env, xposed.set_exception_mode.as_obj(), &builder, &[mode])?;
-    let hooker_class = JClass::from(env.new_local_ref(xposed.hooker.as_obj())?);
     let callback: Arc<Callback> = Arc::new(move |env, invocation| {
         let chain = element(env, &invocation.arguments, 0)?;
         interceptor(env, &chain)
     });
-    let hooker = proxy(env, &hooker_class, callback)?;
+    let hooker = shim(env, HOOKER_CLASS, callback)?;
     reflective_call(env, xposed.intercept.as_obj(), &builder, &[&hooker])?;
     Ok(())
 }
