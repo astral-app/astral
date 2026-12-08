@@ -1248,9 +1248,10 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .graph-palette-item {
 	text-align: left;
-	background: var(--panel-raised);
+	background: color-mix(in srgb, var(--node) 16%, var(--panel-raised));
 	color: var(--ink);
-	border: 1px solid var(--line);
+	border: 1px solid color-mix(in srgb, var(--node) 45%, transparent);
+	border-left: 3px solid var(--node);
 	border-radius: 999px;
 	padding: 5px 12px;
 	font: inherit;
@@ -1486,3 +1487,28 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 
 
+
+.glass-panel.editor:has(.graph-host:not([hidden])) {
+	backdrop-filter: none;
+	background: rgb(20, 20, 25);
+}
+
+.graph-palette-list {
+	contain: content;
+	overscroll-behavior: contain;
+}
+
+.graph-palette-item {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 26px;
+}
+
+.graph-node.dragging,
+.graph-canvas.panning .graph-world,
+.graph-canvas.moving .graph-world {
+	will-change: transform;
+}
+
+.graph-node {
+	contain: layout style;
+}

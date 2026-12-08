@@ -24,18 +24,30 @@
 	let error = $state<string | null>(null);
 	let query = $state("");
 	let panning = $state(false);
+	let moving = $state(false);
 	let canvas = $state<HTMLDivElement>();
 
 	let graphSource = "";
 	let ownLua: string | null = null;
 	let pendingCommit: ReturnType<typeof setTimeout> | undefined;
+	let wheelSettle: ReturnType<typeof setTimeout> | undefined;
+	const WHEEL_SETTLE_MS = 160;
 
 	const categories = $derived<Category[]>(session.ready ? palette() : []);
+	const itemColors = $derived(new Map(categories.flatMap((category) => category.items.map((item) => [item, colorOf(item)] as const))));
 	const shownCategories = $derived(
 		categories
 			.map((category) => ({ ...category, items: category.items.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase())) }))
 			.filter((category) => category.items.length > 0),
 	);
+
+	function colorOf(item: PaletteItem): string {
+		try {
+			return specOf(item.type, item.values, false).color;
+		} catch {
+			return "#5865f2";
+		}
+	}
 
 	const linkedPins = $derived.by(() => {
 		const map = new Map<number, Set<string>>();
@@ -167,6 +179,8 @@
 		const node = nodesById.get(id);
 		if (!node) return;
 		selected = id;
+		const element = (event.currentTarget as HTMLElement).closest(".graph-node");
+		element?.classList.add("dragging");
 		const start = { x: event.clientX, y: event.clientY, nodeX: node.x, nodeY: node.y };
 		let moved = false;
 		follow(
@@ -176,6 +190,7 @@
 				node.y = Math.round(start.nodeY + (next.clientY - start.y) / view.zoom);
 			},
 			() => {
+				element?.classList.remove("dragging");
 				if (!moved) return;
 				node.moved = true;
 				saveLayout();
@@ -277,6 +292,9 @@
 		event.preventDefault();
 		const box = canvas?.getBoundingClientRect();
 		if (!box) return;
+		moving = true;
+		clearTimeout(wheelSettle);
+		wheelSettle = setTimeout(() => (moving = false), WHEEL_SETTLE_MS);
 		if (!event.ctrlKey && !event.metaKey) {
 			view.x -= event.deltaX;
 			view.y -= event.deltaY;
@@ -316,19 +334,19 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="graph-shell">
+<div class="graph-shell" data-liquid-glass-overlay="true">
 	<aside class="graph-palette">
 		<input class="graph-search" placeholder="Search nodes" bind:value={query} />
 		<div class="graph-palette-list">
 			{#each shownCategories as category (category.name)}
 				<div class="graph-category">{category.name}</div>
 				{#each category.items as item (`${category.name}:${item.label}`)}
-					<button class="graph-palette-item" type="button" title={item.description} onclick={() => addNode(item)}>{item.label}</button>
+					<button class="graph-palette-item" type="button" title={item.description} style:--node={itemColors.get(item) ?? "#5865f2"} onclick={() => addNode(item)}>{item.label}</button>
 				{/each}
 			{/each}
 		</div>
 	</aside>
-	<div class="graph-canvas" class:panning bind:this={canvas} onpointerdown={pan} onwheel={zoom} role="presentation">
+	<div class="graph-canvas" class:panning class:moving bind:this={canvas} onpointerdown={pan} onwheel={zoom} role="presentation">
 		<div class="graph-world" style:transform="translate({view.x}px, {view.y}px) scale({view.zoom})">
 			<svg class="graph-wires" aria-hidden="true">
 				{#each wires as wire (wire.key)}<path class="graph-wire" d={wire.d} stroke={wire.color} />{/each}
