@@ -1,7 +1,7 @@
 id = "astral.add-attachments"
 name = "Add Attachments"
 description = "Adds a file to a message you already sent, from its long-press menu."
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.1.27"
 icon = "FileIcon"
 main = "main.lua"

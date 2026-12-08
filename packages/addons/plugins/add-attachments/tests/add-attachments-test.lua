@@ -60,7 +60,7 @@ local patch = requests[3]
 assert(patch.method == "PATCH" and patch.path == "/channels/5/messages/7", "it edits the message")
 assert(#patch.body.attachments == 2 and patch.body.attachments[1].id == "a1", "existing attachments stay")
 assert(patch.body.attachments[2].uploaded_filename == "tmp/cat.png", "the upload is attached")
-assert(toasts[#toasts] == "ADDED", "it confirms")
+assert(toasts[#toasts] == "ATTACHMENTS_ADDED", "it confirms")
 
 existing = {}
 for index = 1, 10 do
@@ -68,5 +68,9 @@ for index = 1, 10 do
 end
 requests = {}
 action.press(node({ author = { id = "1" }, type = 0 }))
-assert(toasts[#toasts] == "FULL" and #requests == 2, "a full message is left alone")
+assert(toasts[#toasts] == "LIMIT_REACHED" and #requests == 2, "a message filled meanwhile is left alone")
+
+requests = {}
+action.press(node({ author = { id = "1" }, type = 0, attachments = existing }))
+assert(toasts[#toasts] == "LIMIT_REACHED" and #requests == 0, "a full message is refused before picking")
 print("add-attachments ok")

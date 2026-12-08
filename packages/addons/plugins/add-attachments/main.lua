@@ -20,9 +20,15 @@ local fn editable(node)
 		and not has_flag(message.flags, VOICE_MESSAGE)
 end
 
-local fn fail(step, id, detail)
+local fn fail(step, id, detail, message)
 	astral.log($"Failed to {step} for message {id}:", detail)
-	astral.ui.toast(t("FAILED"))
+	astral.ui.toast(t(message or "NOT_ADDED"))
+end
+
+local fn attachment_count(node)
+	local message = node:message()
+	local attachments = type(message) == "table" and message.attachments
+	return type(attachments) == "table" and #attachments or 0
 end
 
 local fn attach(channel, id, uploaded, name)
@@ -36,7 +42,7 @@ local fn attach(channel, id, uploaded, name)
 			attachments[#attachments + 1] = { id = existing.id }
 		end
 		if #attachments >= MAX_ATTACHMENTS then
-			return astral.ui.toast(t("FULL"))
+			return astral.ui.toast(t("LIMIT_REACHED"))
 		end
 		attachments[#attachments + 1] = { id = uploaded.id, filename = name, uploaded_filename = uploaded.upload_filename }
 		astral.discord.request({
@@ -47,7 +53,7 @@ local fn attach(channel, id, uploaded, name)
 			if not edited.ok then
 				return fail("attach the upload", id, edited.status)
 			end
-			astral.ui.toast(t("ADDED"))
+			astral.ui.toast(t("ATTACHMENTS_ADDED"))
 		end)
 	end)
 end
@@ -62,7 +68,7 @@ local fn upload(channel, id, file)
 		local slots = response.ok and astral.json.decode(response.body or "")
 		local slot = type(slots) == "table" and type(slots.attachments) == "table" and slots.attachments[1]
 		if type(slot) != "table" or type(slot.upload_url) != "string" then
-			return fail("reserve an upload", id, response.status)
+			return fail("reserve an upload", id, response.status, "UPLOAD_FAILED")
 		end
 		astral.net.request({
 			method = "PUT",
@@ -72,7 +78,7 @@ local fn upload(channel, id, file)
 			timeout_ms = 30000,
 		}, fn(put)
 			if not put or not put.ok then
-				return fail("upload the file", id, put and put.status)
+				return fail("upload the file", id, put and put.status, "UPLOAD_FAILED")
 			end
 			attach(channel, id, slot, file.name)
 		end)
@@ -81,10 +87,13 @@ end
 
 astral.ui.message_action(t("ADD"), fn(node)
 	local channel, id = node.channel_id, node.message_id
+	if attachment_count(node) >= MAX_ATTACHMENTS then
+		return astral.ui.toast(t("LIMIT_REACHED"))
+	end
 	astral.files.pick(EXTENSIONS, fn(file, reason)
 		if not file then
 			if reason and reason != "cancelled" then
-				astral.ui.toast(t("UNAVAILABLE"))
+				astral.ui.toast(t("PICKER_FAILED"))
 			end
 			return
 		end
