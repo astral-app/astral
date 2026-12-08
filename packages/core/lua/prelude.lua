@@ -1202,7 +1202,7 @@ local COMPOSER_PILL_STYLE = {
 	row = true,
 	align = astral.Align.Center,
 	background = "surface",
-	radius = "surface",
+	radius = 12,
 	padding = { 8, 2, 8, 2 },
 }
 
@@ -1251,7 +1251,7 @@ fn astral.ui.composer_button(key, options, on_press)
 		end
 		local button = composer_button_node(key, options, 32)
 		button.height = 28
-		button.radius = 14
+		button.radius = 8
 		button.children[1].color = options.color or "text"
 		button.margin = { 2, 0, 2, 0 }
 		button.group = COMPOSER_PILL
