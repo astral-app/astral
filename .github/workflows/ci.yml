@@ -136,18 +136,14 @@ jobs:
         env:
           PART: ${{ matrix.part }}
 
-  rust:
-    name: Lint and test (rust)
+  rust-lint:
+    name: Lint (rust)
     needs: changes
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -160,9 +156,9 @@ jobs:
         with:
           version: "1.31.0"
           backend: github
-          cache-key: mbx-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            mbx-${{ github.job }}-${{ matrix.shard }}-
+            mbx-rust-lint-
 
       - name: Install Rust tools
         run: |
@@ -186,17 +182,118 @@ jobs:
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
-      - if: matrix.shard == 1
-        run: astral lint --only rust
+      - run: astral lint --only rust
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-      - run: astral test --only rust
+  rust-build:
+    name: Build the Rust tests
+    needs: changes
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    env:
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+    outputs:
+      archived: ${{ steps.archive.outputs.archived }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+
+      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: github
+          cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-rust-build-
+
+      - name: Install Rust tools
+        run: |
+          rustup component add clippy rustfmt
+          rustup toolchain install nightly-2026-10-27 --profile minimal --component rustc-codegen-cranelift-preview
+          sudo apt-get -o Acquire::Retries=5 update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-hakari,cargo-nextest,cargo-machete
+
+      - if: github.event_name == 'pull_request'
+        name: Fetch the base commit
         env:
-          ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE"
+
+      - name: Build the astral CLI
+        run: |
+          mbx build --quiet -p astral-tools
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      - name: Archive the affected tests
+        id: archive
+        env:
+          ASTRAL_TEST_ARCHIVE: write:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rust-tests"
+          astral test --only rust
+          if [ -f "$RUNNER_TEMP/rust-tests/tests.tar.zst" ]; then
+            cp target/debug/astral "$RUNNER_TEMP/rust-tests/astral"
+            echo "archived=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.archive.outputs.archived == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rust-tests
+          path: ${{ runner.temp }}/rust-tests
+          retention-days: 1
+
+  rust:
+    name: Test (rust)
+    needs: rust-build
+    if: needs.rust-build.outputs.archived == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y -qq clang libsqlite3-dev libssl-dev fonts-dejavu-core
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: rust-tests
+          path: ${{ runner.temp }}/rust-tests
+
+      - name: Use the archived astral CLI
+        run: |
+          chmod +x "$RUNNER_TEMP/rust-tests/astral"
+          echo "$RUNNER_TEMP/rust-tests" >> "$GITHUB_PATH"
+
+      - run: astral test --only rust
+        env:
+          ASTRAL_TEST_ARCHIVE: read:${{ runner.temp }}/rust-tests/tests.tar.zst
+          ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
 
   blaze:
     name: Check with blaze

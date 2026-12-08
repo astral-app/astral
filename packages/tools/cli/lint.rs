@@ -138,8 +138,60 @@ pub fn cranelift_ready() -> bool {
         .is_ok_and(|installed| installed.contains("rustc-codegen-cranelift"))
 }
 
+pub enum TestArchive {
+    Write(String),
+    Read(String),
+}
+
+pub fn test_archive(value: &str) -> Option<TestArchive> {
+    match value.split_once(':')? {
+        ("write", path) if !path.is_empty() => Some(TestArchive::Write(path.to_owned())),
+        ("read", path) if !path.is_empty() => Some(TestArchive::Read(path.to_owned())),
+        _ => None,
+    }
+}
+
+fn require_nextest() -> Result<(), String> {
+    if repo::has_command("cargo-nextest") {
+        return Ok(());
+    }
+    Err(
+        "the Rust tests share one binary per crate and need cargo-nextest to run each test in its own process: cargo install cargo-nextest --locked"
+            .into(),
+    )
+}
+
+fn run_options(arguments: &mut Vec<String>) {
+    arguments.extend(strings(&["--no-fail-fast", "--status-level", "fail"]));
+    if let Some(partition) = test_partition() {
+        arguments.extend(["--partition".to_owned(), format!("hash:{partition}")]);
+    }
+}
+
+fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String> {
+    if !std::path::Path::new(archive).is_file() {
+        println!("nextest: no test archive at {archive}; no Rust crate changed");
+        return Ok(());
+    }
+    let mut arguments = strings(&[
+        "nextest",
+        "run",
+        "--archive-file",
+        archive,
+        "--workspace-remap",
+        &repo::text(root),
+    ]);
+    run_options(&mut arguments);
+    repo::run(root, "cargo", &arguments)
+}
+
 pub fn test_rust() -> Result<(), String> {
     let root = repo::path(&[]);
+    require_nextest()?;
+    let archive = test_archive(&crate::flags::environment("ASTRAL_TEST_ARCHIVE"));
+    if let Some(TestArchive::Read(path)) = &archive {
+        return test_from_archive(&root, path);
+    }
     let cranelift = cranelift_ready();
     let target = repo::text(&root.join("target").join("cranelift"));
     let environment: Vec<(&str, &str)> = if cranelift {
@@ -156,17 +208,16 @@ pub fn test_rust() -> Result<(), String> {
     if cranelift {
         arguments.push(format!("+{CRANELIFT_TOOLCHAIN}"));
     }
-    if !repo::has_command("cargo-nextest") {
-        return Err(
-            "the Rust tests share one binary per crate and need cargo-nextest to run each test in its own process: cargo install cargo-nextest --locked"
-                .into(),
-        );
-    }
     let scope = match changes::changed_files() {
         Some(files) => changes::affected_test_packages(&files)?,
         None => None,
     };
-    arguments.extend(strings(&["nextest", "run"]));
+    match &archive {
+        Some(TestArchive::Write(path)) => {
+            arguments.extend(strings(&["nextest", "archive", "--archive-file", path]));
+        }
+        _ => arguments.extend(strings(&["nextest", "run"])),
+    }
     match scope.as_deref() {
         Some([]) => {
             println!("nextest: no Rust crate changed");
@@ -180,12 +231,11 @@ pub fn test_rust() -> Result<(), String> {
         }
         None => arguments.push("--workspace".to_owned()),
     }
-    arguments.extend(strings(&["--no-fail-fast", "--status-level", "fail"]));
     if cranelift {
         arguments.extend(["--config".to_owned(), DEPENDENCIES_ON_LLVM.to_owned()]);
     }
-    if let Some(partition) = test_partition() {
-        arguments.extend(["--partition".to_owned(), format!("hash:{partition}")]);
+    if archive.is_none() {
+        run_options(&mut arguments);
     }
     repo::run_with_env(&root, &environment, "cargo", &arguments)
 }

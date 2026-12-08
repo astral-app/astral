@@ -24,6 +24,7 @@ mod feed;
 mod ipa;
 mod ipa_inject;
 mod jni_bindings;
+mod lint;
 mod lsp;
 mod lua_casing;
 mod lua_enums;
