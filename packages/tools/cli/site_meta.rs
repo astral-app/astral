@@ -171,7 +171,10 @@ pub fn favicon_links() -> String {
 
 pub fn with_favicon(html: &str) -> Option<String> {
     let close = html.to_ascii_lowercase().find("</head>")?;
-    let icon_links = Regex::new(r#"(?i)[ \t]*<link\b[^>]*\brel=["'](?:shortcut )?(?:icon|apple-touch-icon)["'][^>]*>\n?"#).ok()?;
+    let icon_links = Regex::new(
+        r#"(?i)[ \t]*<link\b[^>]*\brel=["'](?:shortcut )?(?:icon|apple-touch-icon)["'][^>]*>\n?"#,
+    )
+    .ok()?;
     let head = icon_links.replace_all(&html[..close], "");
     let updated = format!("{head}{}\n{}", favicon_links(), &html[close..]);
     (updated != html).then_some(updated)

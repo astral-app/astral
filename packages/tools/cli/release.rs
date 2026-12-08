@@ -96,7 +96,7 @@ fn write_version(version: &str) -> Result<(), String> {
     repo::output(
         &repo::path(&[]),
         "cargo",
-        &["update", "--workspace", "--offline"].map(str::to_owned),
+        &["update", "--workspace"].map(str::to_owned),
     )
     .map(drop)
 }

@@ -74,11 +74,12 @@ struct Member {
 
 fn members() -> Result<BTreeMap<String, Member>, String> {
     let root = repo::path(&[]);
-    let text = repo::output(
+    let bytes = repo::output_bytes(
         &root,
         "cargo",
         &strings(&["metadata", "--no-deps", "--format-version", "1"]),
     )?;
+    let text = String::from_utf8(bytes).map_err(|error| format!("cargo metadata: {error}"))?;
     let metadata: Value =
         serde_json::from_str(&text).map_err(|error| format!("cargo metadata: {error}"))?;
     let root_text = format!("{}/", repo::text(&root));
