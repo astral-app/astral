@@ -22,6 +22,9 @@ rows = [
 insert = "built-in"
 
 [[general.sections]]
+insert = "composer-buttons"
+
+[[general.sections]]
 title = "ASTRAL_BACKUP"
 rows = [
 	{ key = "export-backup", title = "ASTRAL_EXPORT_SETTINGS", icon = "ic_mana_download", kind = "link", subtitle = "ASTRAL_SAVE_ASTRAL_AND_ADDON_SETTINGS_TO" },

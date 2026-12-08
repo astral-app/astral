@@ -1145,6 +1145,7 @@ function astral.ui.decorate(target, decorator, on_press) end
 ---@param target astral.Target
 ---@param relabeler fun(node: astral.Node): string?
 function astral.ui.relabel(target, relabeler) end
+function astral.ui.composer_button(key, options, on_press) end
 ---@class astral.TextRunStyle
 ---@field color? astral.Color|integer|string the run's text colour
 ---@field image? string an https image shown beside the run (typing names and mentions)

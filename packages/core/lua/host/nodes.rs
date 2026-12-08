@@ -366,6 +366,73 @@ struct InsertContext<'a> {
     identifier: u64,
     press: c_int,
     key: &'a str,
+    groups: &'a core::cell::RefCell<Vec<InsertGroup>>,
+}
+
+struct InsertGroup {
+    name: String,
+    member: usize,
+    style: Option<AstralInsertNode>,
+}
+
+const MAX_GROUP_NAME: usize = 32;
+
+unsafe fn read_group(state: *mut LuaState, member: usize) -> Option<InsertGroup> {
+    let name = unsafe { field_text(state, "group") }.filter(|name| !name.is_empty() && name.len() <= MAX_GROUP_NAME)?;
+    unsafe { lua::get_field(state, -1, "group_style") };
+    let style = unsafe { lua::is_table(state, -1) }.then(|| {
+        let mut container = AstralInsertNode::empty();
+        container.kind = INSERT_VIEW;
+        unsafe { read_insert_style(state, &mut container) };
+        container
+    });
+    unsafe { lua::pop(state, 1) };
+    Some(InsertGroup { name, member, style })
+}
+
+fn group_container(groups: &[InsertGroup], name: &str) -> AstralInsertNode {
+    let mut container = groups
+        .iter()
+        .filter(|group| group.name == name)
+        .find_map(|group| group.style)
+        .unwrap_or_else(|| {
+            let mut plain = AstralInsertNode::empty();
+            plain.kind = INSERT_VIEW;
+            plain.fields = INSERT_ROW;
+            plain
+        });
+    container.parent = -1;
+    container
+}
+
+fn wrap_groups(nodes: &mut [AstralInsertNode], mut count: usize, mut groups: Vec<InsertGroup>) -> usize {
+    let mut names: Vec<String> = Vec::new();
+    for group in &groups {
+        if !names.contains(&group.name) {
+            names.push(group.name.clone());
+        }
+    }
+    for name in names.iter().rev() {
+        if count >= nodes.len() {
+            break;
+        }
+        let container = group_container(&groups, name);
+        nodes[..=count].rotate_right(1);
+        nodes[0] = container;
+        for node in &mut nodes[1..=count] {
+            if node.parent >= 0 {
+                node.parent += 1;
+            }
+        }
+        for group in &mut groups {
+            group.member += 1;
+        }
+        for group in groups.iter().filter(|group| &group.name == name) {
+            nodes[group.member].parent = 0;
+        }
+        count += 1;
+    }
+    count
 }
 
 unsafe fn read_insert_node(
@@ -413,7 +480,15 @@ unsafe fn read_insert_node(
         node.steps = unsafe { patch_number(state, "steps", 1.0, 1000.0) }.map_or(0, |steps| steps.round() as i32);
     }
     unsafe { read_insert_style(state, node) };
-    let absolute = parent_absolute || node.fields & INSERT_ABSOLUTE != 0;
+    let grouped = parent < 0
+        && match unsafe { read_group(state, *count) } {
+            Some(group) => {
+                context.groups.borrow_mut().push(group);
+                true
+            }
+            None => false,
+        };
+    let absolute = parent_absolute || grouped || node.fields & INSERT_ABSOLUTE != 0;
     if let Some(action) = unsafe { field_text(state, "action") }.filter(|action| !action.is_empty() && action.len() < 32)
         && context.press != NOREF
     {
@@ -461,6 +536,7 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
     let identifier = unsafe { c_text(target.identifier) };
     let kind = unsafe { c_text(target.kind) };
     let mut count = 0;
+    let groups = core::cell::RefCell::new(Vec::new());
     for plugin in running_plugins() {
         let inserts: Vec<(u64, usize, c_int, c_int)> = unsafe { &*plugin }
             .node_inserts
@@ -496,6 +572,7 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
                     identifier: registration,
                     press,
                     key: &key,
+                    groups: &groups,
                 };
                 if single {
                     unsafe { read_insert_node(state, &context, nodes, &mut count, -1, false) };
@@ -512,6 +589,10 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
             }
             unsafe { lua::lua_settop(state, top) };
         }
+    }
+    let groups = groups.into_inner();
+    if !groups.is_empty() {
+        count = wrap_groups(nodes, count, groups);
     }
     count as c_int
 }

@@ -15,6 +15,7 @@ use crate::support::translations::{tr, tr_with};
 const PLUGIN_ROUTE: &str = "plugin:";
 const PLUGIN_SETTINGS_ROUTE: &str = "plugin-settings:";
 const BUILT_IN_ROW: &str = "built-in:";
+const COMPOSER_PILL_ROW: &str = "switch.composer-pill:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -443,7 +444,7 @@ pub const LAYOUT_VALUES: [&str; 9] = [
     "update-notifications",
 ];
 pub const LAYOUT_ROWS: [&str; 3] = ["sync", "addon-updates", "check-refresh"];
-pub const LAYOUT_SECTIONS: [&str; 2] = ["built-in", "reports"];
+pub const LAYOUT_SECTIONS: [&str; 3] = ["built-in", "composer-buttons", "reports"];
 
 struct PageSource {
     context: Context,
@@ -482,6 +483,7 @@ impl layout::Source for PageSource {
         match name {
             "reports" => Some(reports_section()),
             "built-in" => built_in_section(),
+            "composer-buttons" => composer_buttons_section(),
             _ => None,
         }
     }
@@ -780,6 +782,42 @@ fn built_in_section() -> Option<Value> {
         .flat_map(built_in_rows)
         .collect();
     (!rows.is_empty()).then(|| section(tr("ASTRAL_BUILT_IN_FEATURES"), rows))
+}
+
+fn composer_button_rows(plugin: &Value) -> Vec<Value> {
+    let identifier = string(plugin, "id");
+    let name = string(plugin, "name");
+    array(plugin, "composerButtons")
+        .iter()
+        .map(|button| {
+            with(
+                row(
+                    &format!("composer-pill:{identifier}/{}", string(button, "key")),
+                    &string(button, "label"),
+                    &string(button, "icon"),
+                    ROW_SWITCH,
+                ),
+                json!({"on": flag(button, "pill"), "subtitle": tr_with("ASTRAL_COMPOSER_PILL_SUBTITLE", &[("plugin", name.clone())])}),
+            )
+        })
+        .collect()
+}
+
+fn composer_buttons_section() -> Option<Value> {
+    let rows: Vec<Value> = plugins()
+        .iter()
+        .filter(|plugin| plugin_enabled(plugin))
+        .flat_map(composer_button_rows)
+        .collect();
+    (!rows.is_empty()).then(|| section(tr("ASTRAL_COMPOSER_BUTTONS"), rows))
+}
+
+fn composer_pill_action(key: &str) -> Option<Option<String>> {
+    let (identifier, button) = key.strip_prefix(COMPOSER_PILL_ROW)?.split_once('/')?;
+    let pill = crate::lua::host::composer_in_pill(identifier, button);
+    crate::lua::host::set_composer_in_pill(identifier, button, !pill);
+    crate::lua::host::platform("refreshDecorations", &json!([]));
+    Some(None)
 }
 
 fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
@@ -2224,6 +2262,9 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return design_action(key, changed);
     }
     if let Some(destination) = built_in_action(key, &changed) {
+        return destination;
+    }
+    if let Some(destination) = composer_pill_action(key) {
         return destination;
     }
     if key == "browse" {

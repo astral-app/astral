@@ -68,10 +68,11 @@ fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
         .iter()
         .map(|section| section["title"].as_str().unwrap())
         .collect();
-    assert_eq!(titles.len(), 6);
+    assert_eq!(titles.len(), 7);
     assert_eq!(titles[0], "astral");
     assert_eq!(titles[2], "built-in");
-    assert_eq!(titles[4], "reports");
+    assert_eq!(titles[3], "composer-buttons");
+    assert_eq!(titles[5], "reports");
     let preferences = &page["sections"][1]["rows"];
     assert_eq!(preferences[0]["key"], "safe-mode");
     assert_eq!(preferences[0]["kind"], 1);
@@ -87,7 +88,7 @@ fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
             },
         )
         .unwrap();
-        page["sections"][5]["rows"].as_array().unwrap().len()
+        page["sections"][6]["rows"].as_array().unwrap().len()
     };
     assert_eq!(diagnostics(false), 2);
     assert_eq!(diagnostics(true), 2);

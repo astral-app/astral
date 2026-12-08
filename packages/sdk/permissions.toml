@@ -80,6 +80,7 @@
 "astral.ui.can_send_staged" = "ui.composer"
 "astral.ui.cancel_web_auth" = "ui.web_auth"
 "astral.ui.composer" = "ui.composer"
+"astral.ui.composer_button" = "ui.insert"
 "astral.ui.composer_replying" = "ui.composer"
 "astral.ui.composer_text" = "ui.composer"
 "astral.ui.confirm" = "ui.dialogs"

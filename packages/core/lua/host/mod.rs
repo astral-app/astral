@@ -153,6 +153,12 @@ pub struct TextSetting {
     pub order: usize,
 }
 
+pub struct ComposerButton {
+    pub key: String,
+    pub label: String,
+    pub icon: String,
+}
+
 pub struct SettingsButton {
     pub key: String,
     pub title: String,
@@ -279,6 +285,7 @@ pub struct Plugin {
     pub state: Option<core::ptr::NonNull<LuaState>>,
     pub switches: Vec<Switch>,
     pub settings_buttons: Vec<SettingsButton>,
+    pub composer_buttons: Vec<ComposerButton>,
     pub settings_notices: Vec<SettingsNotice>,
     pub text_settings: Vec<TextSetting>,
     pub setting_count: usize,
@@ -507,6 +514,18 @@ pub fn with_store<T>(fallback: T, work: impl FnOnce(&mut Store) -> T) -> T {
     }
 }
 
+pub fn composer_pill_key(plugin: &str, key: &str) -> String {
+    format!("{plugin}.composer-pill.{key}")
+}
+
+pub fn composer_in_pill(plugin: &str, key: &str) -> bool {
+    stored_bool(&composer_pill_key(plugin, key), false)
+}
+
+pub fn set_composer_in_pill(plugin: &str, key: &str, pill: bool) {
+    store(&composer_pill_key(plugin, key), Value::Bool(pill));
+}
+
 pub fn setting_key(plugin: &Plugin, key: &str) -> String {
     format!("{}.setting.{key}", plugin.identifier())
 }
@@ -725,6 +744,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.switches.clear();
     plugin_ref.text_settings.clear();
     plugin_ref.settings_buttons.clear();
+    plugin_ref.composer_buttons.clear();
     plugin_ref.settings_notices.clear();
     plugin_ref.setting_count = 0;
     plugin_ref.decorators.clear();
@@ -1169,6 +1189,16 @@ pub fn plugins_json() -> Value {
                 })
             })
             .collect();
+        let composer_buttons: Vec<Value> = plugin
+            .composer_buttons
+            .iter()
+            .map(|entry| {
+                json!({
+                    "key": entry.key, "label": entry.label, "icon": entry.icon,
+                    "pill": composer_in_pill(plugin.identifier(), &entry.key),
+                })
+            })
+            .collect();
         let authors: Vec<Value> = plugin
             .package
             .authors
@@ -1190,6 +1220,7 @@ pub fn plugins_json() -> Value {
             "textSettings": text_settings,
             "settingsButtons": buttons,
             "settingsNotices": notices,
+            "composerButtons": composer_buttons,
             "description": plugin.package.description,
             "icon": plugin.package.icon,
             "iconSvg": plugin.package.icon_svg,

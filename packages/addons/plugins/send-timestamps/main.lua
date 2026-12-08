@@ -1,7 +1,6 @@
 local t = astral.i18n.t
 local timestamps = require("lib.timestamps")
 
-local COMPOSER_ICON = 0xFFABACB2
 local ROW_BACKGROUND = 0x1FFFFFFF
 local STYLE_NAMES = {
 	R = "NAME_RELATIVE",
@@ -154,30 +153,12 @@ settings.on_change("pickerButton", function()
 	astral.ui.refresh()
 end)
 
-astral.ui.insert({ id = "composer.expressions", path = "^" }, function()
-	if not settings.get("pickerButton", true) then
-		return nil
-	end
-	return {
-		type = astral.InsertNodeType.View,
-		row = true,
-		justify = astral.Justify.Center,
-		align = astral.Align.Center,
-		width = 32,
-		height = 32,
-		radius = 8,
-		action = "pick",
-		label = t("PICKER_BUTTON"),
-		children = {
-			{
-				type = astral.InsertNodeType.Image,
-				icon = "res://ic_mana_clock",
-				width = 20,
-				height = 20,
-				color = COMPOSER_ICON,
-			},
-		},
-	}
-end, function()
+astral.ui.composer_button("pick", {
+	label = t("PICKER_BUTTON"),
+	icon = "res://ic_mana_clock",
+	visible = function()
+		return settings.get("pickerButton", true)
+	end,
+}, function()
 	open_picker(astral.time.now_ms())
 end)

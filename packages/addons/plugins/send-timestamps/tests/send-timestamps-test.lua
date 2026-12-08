@@ -52,8 +52,9 @@ astral = {
 	},
 	ui = {
 		build = { buttons = |entries| -> { type = astral.SheetItemType.Buttons, buttons = entries } },
-		insert = function(_, build, action)
-			insert_build, insert_action = build, action
+		composer_button = function(key, options, action)
+			insert_build = || -> options.visible() and { action = key, icon = options.icon } or nil
+			insert_action = action
 		end,
 		insert_text = function(text)
 			inserted[#inserted + 1] = text
@@ -133,7 +134,7 @@ assert(command.execute({ time = "whenever" }) == "NOT_A_TIME:whenever")
 assert(command.execute({ time = "19:00", style = "x" }) == "NOT_A_STYLE:x")
 
 local button = insert_build()
-assert(button.action == "pick" and button.children[1].icon == "res://ic_mana_clock")
+assert(button.action == "pick" and button.icon == "res://ic_mana_clock")
 values.pickerButton = false
 assert(insert_build() == nil)
 values.pickerButton = nil

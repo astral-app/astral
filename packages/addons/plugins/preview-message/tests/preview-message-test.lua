@@ -65,16 +65,18 @@ astral = {
 			opened = spec
 			return { close = function() end }
 		end,
-		insert = function(target, fn, on_press)
-			selector, build, press = target, fn, on_press
+		composer_button = function(key, options, on_press)
+			selector = key
+			build = || -> options.visible() and { action = key, label = options.label, icon = options.icon } or nil
+			press = on_press
 		end,
 	},
 }
 dofile(arg[1])
 
-assert(selector.id == "composer.expressions" and selector.path == "^")
+assert(selector == "preview")
 local button = build()
-assert(button and button.width == 32 and button.action == "preview")
+assert(button and button.icon == "res://ic_mana_eye" and button.action == "preview")
 text = "   "
 assert(build() == nil)
 text = preview_text

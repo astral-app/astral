@@ -13,6 +13,8 @@ local native = {
 	message_background = astral.ui.message_background,
 	patch = astral.ui.patch,
 	insert = astral.ui.insert,
+	register_composer_button = astral.ui.register_composer_button,
+	composer_in_pill = astral.ui.composer_in_pill,
 	toast = astral.ui.toast,
 	web_auth = astral.ui.web_auth,
 	sheet = astral.ui.sheet,
@@ -28,6 +30,8 @@ local native = {
 	picked_url = astral.media and astral.media.picked_url,
 }
 astral.enums = nil
+astral.ui.register_composer_button = nil
+astral.ui.composer_in_pill = nil
 
 if astral.media then
 	astral.media.picked_url = nil
@@ -1184,6 +1188,69 @@ function astral.ui.insert(selector, build, on_press)
 	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and function(node, action, value)
 		on_press(wrap_node(node), action, value)
 	end)
+end
+
+local COMPOSER_ICON_COLOR = 0xFFABACB2
+local COMPOSER_PILL = "composer-pill"
+local COMPOSER_PILL_STYLE = {
+	row = true,
+	align = "center",
+	absolute = true,
+	background = 0xFF242429,
+	radius = 20,
+	padding = { 4, 4, 4, 4 },
+	margin = { 16, -52, 0, 0 },
+}
+
+local function composer_button_node(key, options, size)
+	return {
+		type = astral.InsertNodeType.View,
+		row = true,
+		justify = astral.Justify.Center,
+		align = astral.Align.Center,
+		width = size,
+		height = size,
+		radius = size / 2,
+		action = key,
+		label = options.label,
+		children = {
+			{
+				type = astral.InsertNodeType.Image,
+				icon = options.icon,
+				width = 20,
+				height = 20,
+				color = options.color or COMPOSER_ICON_COLOR,
+			},
+		},
+	}
+end
+
+function astral.ui.composer_button(key, options, on_press)
+	native.register_composer_button(key, options.label or key, options.icon or "")
+	local function shown(node)
+		return not options.visible or options.visible(node)
+	end
+	local function pressed(node, action)
+		if action == key then
+			on_press(node)
+		end
+	end
+	astral.ui.insert({ id = "composer.expressions", path = "^" }, function(node)
+		if native.composer_in_pill(key) or not shown(node) then
+			return nil
+		end
+		return composer_button_node(key, options, 32)
+	end, pressed)
+	astral.ui.insert({ id = "composer-floating" }, function(node)
+		if not native.composer_in_pill(key) or not shown(node) then
+			return nil
+		end
+		local button = composer_button_node(key, options, 36)
+		button.group = COMPOSER_PILL
+		button.group_style = COMPOSER_PILL_STYLE
+		button.position = astral.InsertPosition.Start
+		return button
+	end, pressed)
 end
 
 function astral.ui.relabel(target, relabeler)

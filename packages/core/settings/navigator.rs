@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::settings::pages as settings_pages;
-use crate::support::translations::tr;
 use crate::support::bridge::text;
+use crate::support::translations::tr;
 use crate::wire::identifiers::astral_wire_note_identifiers;
 use crate::wire::out::AstralWireBuffer;
 use crate::wire::pages::{
@@ -363,7 +363,11 @@ impl Navigator {
 
 fn report_unopened(route: &str) {
     let reason = crate::wire::pages::push_blocker().unwrap_or_else(|| "the page could not be built".to_string());
-    crate::support::log::log(crate::support::log::WARNING, "settings", &format!("Failed to open astral page {route}: {reason}"));
+    crate::support::log::log(
+        crate::support::log::WARNING,
+        "settings",
+        &format!("Failed to open astral page {route}: {reason}"),
+    );
     crate::app::host::toast(tr("ASTRAL_PAGE_OPEN_FAILED"), &reason);
 }
 

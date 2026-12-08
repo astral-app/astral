@@ -1727,7 +1727,8 @@ pub fn push_blocker() -> Option<String> {
         if navigator.children.is_empty() {
             return Some("Discord's settings navigator has no screens".to_string());
         }
-        (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN).then(|| format!("Discord's settings navigator already holds {MAX_NAVIGATOR_CHILDREN} screens"))
+        (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN)
+            .then(|| format!("Discord's settings navigator already holds {MAX_NAVIGATOR_CHILDREN} screens"))
     })
     .flatten()
 }

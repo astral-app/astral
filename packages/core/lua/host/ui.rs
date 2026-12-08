@@ -214,6 +214,35 @@ pub unsafe fn settings_switch(state: *mut LuaState) -> Outcome {
     unsafe { push_flag(state, value) }
 }
 
+pub unsafe fn ui_composer_button(state: *mut LuaState) -> Outcome {
+    let plugin = me(state);
+    let key = unsafe { check_text(state, 1) }?;
+    if key.is_empty() || key.len() > 48 {
+        return Err("astral.ui.composer_button: invalid key".into());
+    }
+    let label = clip(&unsafe { check_text(state, 2) }?, 64);
+    let icon = clip(&unsafe { check_text(state, 3) }?, 64);
+    let registered = plugin.composer_buttons.len();
+    match plugin.composer_buttons.iter_mut().find(|entry| entry.key == key) {
+        Some(entry) => {
+            entry.label = label;
+            entry.icon = icon;
+        }
+        None if registered >= 8 => {
+            return Err("astral.ui.composer_button: at most 8 buttons per plugin".into());
+        }
+        None => plugin.composer_buttons.push(host::ComposerButton { key, label, icon }),
+    }
+    Ok(0)
+}
+
+pub unsafe fn ui_composer_in_pill(state: *mut LuaState) -> Outcome {
+    let plugin = me(state);
+    let key = unsafe { check_text(state, 1) }?;
+    let pill = host::composer_in_pill(plugin.identifier(), &key);
+    unsafe { push_flag(state, pill) }
+}
+
 pub unsafe fn settings_button(state: *mut LuaState) -> Outcome {
     let plugin = me(state);
     let key = unsafe { check_text(state, 1) }?;

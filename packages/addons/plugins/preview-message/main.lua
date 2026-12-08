@@ -4,7 +4,6 @@ local emoji = require("lib.emoji")
 
 local CDN = "https://cdn.discordapp.com"
 local DEFAULT_AVATARS = 6
-local COMPOSER_ICON = 0xFFABACB2
 local EMPTY_CHECK_MS = 500
 local MEDIA_LIMIT = 10
 
@@ -196,32 +195,17 @@ local function watch_for_empty()
 	end)
 end
 
-astral.ui.insert({ id = "composer.expressions", path = "^" }, function()
-	if astral.ui.composer_text():match("^%s*$") then
-		return nil
-	end
-	watch_for_empty()
-	return {
-		type = astral.InsertNodeType.View,
-		row = true,
-		justify = astral.Justify.Center,
-		align = astral.Align.Center,
-		width = 32,
-		height = 32,
-		radius = 8,
-		action = "preview",
-		label = t("PREVIEW_MESSAGE"),
-		children = {
-			{
-				type = astral.InsertNodeType.Image,
-				icon = "res://ic_mana_eye",
-				width = 20,
-				height = 20,
-				color = COMPOSER_ICON,
-			},
-		},
-	}
-end, function(node)
+astral.ui.composer_button("preview", {
+	label = t("PREVIEW_MESSAGE"),
+	icon = "res://ic_mana_eye",
+	visible = function()
+		if astral.ui.composer_text():match("^%s*$") then
+			return false
+		end
+		watch_for_empty()
+		return true
+	end,
+}, function(node)
 	show_preview(node.channel_id)
 end)
 
