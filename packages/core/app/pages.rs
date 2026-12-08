@@ -67,6 +67,7 @@ enum Method {
     EditText,
     ExportBackup,
     ImportBackup,
+    ImportUnboundTheme,
     SoftRestart,
     RestartGatewaySession,
     FpsOverlay,
@@ -125,6 +126,7 @@ impl Method {
             "editText" => Method::EditText,
             "exportBackup" => Method::ExportBackup,
             "importBackup" => Method::ImportBackup,
+            "importUnboundTheme" => Method::ImportUnboundTheme,
             "softRestart" => Method::SoftRestart,
             "restartGatewaySession" => Method::RestartGatewaySession,
             "fpsOverlay" => Method::FpsOverlay,
@@ -340,6 +342,10 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         }
         Method::ImportBackup => {
             host::request(Request::ImportBackup);
+            Value::Null
+        }
+        Method::ImportUnboundTheme => {
+            super::theme_import::begin();
             Value::Null
         }
         Method::SoftRestart => {

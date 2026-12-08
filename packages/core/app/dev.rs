@@ -11,7 +11,6 @@ use crate::support::host_callback::{AstralCallback, adopt_reply};
 
 const OK: i64 = crate::network::status::OK;
 const BAD_REQUEST: i64 = 400;
-const IMPORTED_THEME: &str = "Imported";
 
 #[derive(Clone, Copy)]
 enum Method {
@@ -127,7 +126,7 @@ fn route(current: &App, request: &Value) -> Value {
             response(OK, json!({ "active": theme::active(current), "themes": identifiers }))
         }
         Route::UnboundTheme => {
-            if let Some(error) = theme::import_unbound(current, &body, IMPORTED_THEME) {
+            if let Some(error) = theme::import_unbound(current, &body, super::theme_import::IMPORTED_THEME) {
                 return response(BAD_REQUEST, json!({ "error": error }));
             }
             theme::apply(current, &theme::active(current));

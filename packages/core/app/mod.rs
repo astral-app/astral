@@ -29,6 +29,7 @@ pub mod star_prompt;
 pub mod state;
 pub mod sync;
 mod theme;
+mod theme_import;
 pub mod toasts;
 pub mod web_auth;
 
@@ -638,6 +639,9 @@ pub fn complete_file_pick_at(request: u64, name: &str, path: &str) {
 }
 
 pub fn complete_file_pick(request: u64, name: Option<&[u8]>, data: Option<&[u8]>, error: Option<&str>) {
+    if theme_import::finish(request, data, error) {
+        return;
+    }
     if request != 0 {
         lua_host::complete_file_pick(request, name, data, error);
     }
