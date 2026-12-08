@@ -1,4 +1,5 @@
-import { completions, stripDocs } from "./editor/sdk.ts";
+import { EMPTY_LAYOUT, setApi, type Layout } from "./blueprint/engine.ts";
+import { blueprintApi, completions, stripDocs } from "./editor/sdk.ts";
 import { engine, setWarningSink } from "./engine/engine.ts";
 import { format, lint, type ApiEntry, type Problem } from "./engine/tools.ts";
 import { examples } from "./examples.ts";
@@ -66,6 +67,8 @@ export class Session {
 	ready = $state(false);
 	entries = $state<Map<string, ApiEntry>>(new Map());
 	sdkText = $state("");
+	layout = $state<Layout>(EMPTY_LAYOUT);
+	blueprintGeneration = $state(0);
 
 	settings: Record<string, unknown> = {};
 	private baseSettings: Record<string, unknown> = {};
@@ -106,6 +109,7 @@ export class Session {
 		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
 		this.entries = completions(sdk);
+		setApi(blueprintApi(this.entries));
 		this.ready = true;
 		this.execute("run");
 	}
@@ -261,6 +265,8 @@ export class Session {
 
 	loadExample(name: string) {
 		this.source = examples[name] ?? this.source;
+		this.layout = EMPTY_LAYOUT;
+		this.blueprintGeneration += 1;
 		this.settings = {};
 		this.run();
 	}

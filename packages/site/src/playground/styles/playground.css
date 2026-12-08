@@ -863,12 +863,11 @@ body[data-panel="hidden"] .panel-toggle svg {
 }
 
 .graph-palette {
-	width: 170px;
+	width: 190px;
 	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	border-right: 1px solid var(--line);
-	background: var(--panel);
 }
 
 .graph-search {
@@ -903,9 +902,8 @@ body[data-panel="hidden"] .panel-toggle svg {
 	background: var(--panel-raised);
 	color: var(--ink);
 	border: 1px solid var(--line);
-	border-left: 3px solid var(--node);
-	border-radius: 5px;
-	padding: 5px 8px;
+	border-radius: 999px;
+	padding: 5px 12px;
 	font: inherit;
 	font-size: 12px;
 	cursor: pointer;
@@ -920,7 +918,7 @@ body[data-panel="hidden"] .panel-toggle svg {
 	flex: 1;
 	overflow: hidden;
 	cursor: grab;
-	background-color: #0c0d0f;
+	background-color: rgba(0, 0, 0, 0.25);
 	background-image: linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
 	background-size: 24px 24px;
 	touch-action: none;
@@ -960,10 +958,13 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .graph-node {
 	position: absolute;
+	left: 0;
+	top: 0;
 	min-width: 180px;
-	background: rgba(24, 25, 28, 0.96);
-	border: 1px solid #34363c;
-	border-radius: 10px;
+	max-width: 280px;
+	background: rgba(24, 25, 30, 0.92);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 14px;
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 	font-size: 12px;
 	user-select: none;
@@ -979,7 +980,7 @@ body[data-panel="hidden"] .panel-toggle svg {
 	justify-content: space-between;
 	gap: 8px;
 	padding: 6px 8px 6px 10px;
-	border-radius: 9px 9px 0 0;
+	border-radius: 13px 13px 0 0;
 	background: linear-gradient(90deg, var(--node), color-mix(in srgb, var(--node) 35%, transparent));
 	font-weight: 600;
 	cursor: move;
@@ -1045,6 +1046,7 @@ body[data-panel="hidden"] .panel-toggle svg {
 }
 
 .pin-dot {
+	--pin: #a3a6aa;
 	width: 12px;
 	height: 12px;
 	flex-shrink: 0;
@@ -1059,6 +1061,7 @@ body[data-panel="hidden"] .panel-toggle svg {
 }
 
 .pin-dot.pin-exec {
+	--pin: #f2f3f5;
 	border-radius: 2px;
 	clip-path: polygon(0 0, 60% 0, 100% 50%, 60% 100%, 0 100%);
 	border: 0;
@@ -1084,6 +1087,42 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .graph-control[type="checkbox"] {
 	width: auto;
+}
+
+.graph-control.code {
+	width: 140px;
+	font-family: var(--mono);
+}
+
+.graph-node.role-root {
+	min-width: 140px;
+}
+
+.graph-note {
+	padding: 6px 10px 0;
+	color: var(--ink-muted);
+	font-size: 11px;
+}
+
+.graph-actions {
+	position: absolute;
+	top: 10px;
+	right: 12px;
+	display: flex;
+	gap: 6px;
+}
+
+.graph-error {
+	position: absolute;
+	left: 12px;
+	right: 12px;
+	top: 52px;
+	padding: 8px 12px;
+	border-radius: 12px;
+	background: rgba(237, 66, 69, 0.18);
+	box-shadow: inset 0 0 0 1px rgba(237, 66, 69, 0.4);
+	color: #ffb3b5;
+	font-size: 12px;
 }
 
 .graph-hint {
