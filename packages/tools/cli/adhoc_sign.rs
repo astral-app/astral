@@ -21,6 +21,8 @@ const SLOT_CODE_DIRECTORY: u32 = 0;
 const SLOT_REQUIREMENTS: u32 = 2;
 const SLOT_ENTITLEMENTS: u32 = 5;
 const SLOT_DER_ENTITLEMENTS: u32 = 7;
+const SIGN_BIT: u8 = 0x80;
+const NEGATIVE_PADDING: u8 = 0xff;
 const SLOT_SIGNATURE: u32 = 0x1_0000;
 const CODE_DIRECTORY_VERSION: u32 = 0x2_0400;
 const CODE_DIRECTORY_HEADER: usize = 88;
@@ -168,8 +170,8 @@ fn der_integer(value: i64) -> Vec<u8> {
     let bytes = value.to_be_bytes();
     let mut start = 0;
     while start < 7
-        && ((bytes[start] == 0 && bytes[start + 1] & 0x80 == 0)
-            || (bytes[start] == 0xff && bytes[start + 1] & 0x80 != 0))
+        && ((bytes[start] == 0 && bytes[start + 1] & SIGN_BIT == 0)
+            || (bytes[start] == NEGATIVE_PADDING && bytes[start + 1] & SIGN_BIT != 0))
     {
         start += 1;
     }

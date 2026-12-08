@@ -182,7 +182,7 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
         &repo::text(root),
     ]);
     run_options(&mut arguments);
-    repo::run(root, "cargo", &arguments)
+    repo::run(root, "cargo-nextest", &arguments)
 }
 
 pub fn test_rust() -> Result<(), String> {
