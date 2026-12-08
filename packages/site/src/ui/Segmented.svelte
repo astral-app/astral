@@ -1,6 +1,4 @@
 <script lang="ts" generics="T extends string">
-	import { glass } from "@surdeddd/liquidglass/svelte";
-	import { BAR, THUMB } from "./glass.ts";
 
 	type Item = { value: T; label: string; count?: number; alert?: boolean };
 
@@ -11,9 +9,9 @@
 	const thumb = $derived(active ? { left: active.offsetLeft, width: active.offsetWidth } : undefined);
 </script>
 
-<div class="segmented {size}" role="tablist" aria-label={label} {@attach glass(BAR)}>
+<div class="segmented {size}" role="tablist" aria-label={label}>
 	{#if thumb}
-		<span class="segmented-track" style:transform="translateX({thumb.left}px)" style:width="{thumb.width}px"><span class="segmented-thumb" {@attach glass(THUMB)}></span></span>
+		<span class="segmented-track" style:transform="translateX({thumb.left}px)" style:width="{thumb.width}px"><span class="segmented-thumb"></span></span>
 	{/if}
 	{#each items as item (item.value)}
 		<button

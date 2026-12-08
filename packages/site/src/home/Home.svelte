@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { glass } from "@surdeddd/liquidglass/svelte";
-	import { BAR, CONTROL } from "../ui/glass.ts";
+	import { BAR } from "../ui/glass.ts";
 	const SHOTS = [
 		{ file: "settings", alt: "astral's settings category in Discord" },
 		{ file: "plugins", alt: "The plugins page" },
@@ -19,7 +19,7 @@
 	];
 </script>
 
-<main {@attach glass({ ...BAR, shape: "rounded", radius: 32 })}>
+<main {@attach glass({ ...BAR, radius: 32 })}>
 	<img class="icon" src="/icon.png" alt="" />
 	<h1>astral</h1>
 	<p>A native client mod for Discord on iOS and Android, with Lua plugins.</p>
@@ -28,7 +28,7 @@
 	</div>
 	<ul>
 		{#each LINKS as { href, label, detail } (href)}
-			<li><a {href} {@attach glass(CONTROL)}>{label}{#if detail}&nbsp;<code>{detail}</code>{/if}</a></li>
+			<li><a {href}>{label}{#if detail}&nbsp;<code>{detail}</code>{/if}</a></li>
 		{/each}
 	</ul>
 </main>
@@ -93,12 +93,17 @@
 	}
 	a {
 		display: block;
+		background: rgba(255, 255, 255, 0.07);
+		transition: background 0.2s;
 		padding: 0.8rem 1.1rem;
 		border-radius: 999px;
 		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 		color: inherit;
 		font-weight: 500;
 		text-decoration: none;
+	}
+	a:hover {
+		background: rgba(255, 255, 255, 0.13);
 	}
 	code {
 		font-size: 0.85em;

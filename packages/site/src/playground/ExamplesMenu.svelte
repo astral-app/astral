@@ -3,9 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { glass } from "@surdeddd/liquidglass/svelte";
 	import { DropdownMenu } from "bits-ui";
-	import { CONTROL } from "../ui/glass.ts";
 
 	let { title, heading, entries, pick }: { title: string; heading: string; entries: ExampleEntry[]; pick: (entry: ExampleEntry) => void } = $props();
 </script>
@@ -14,7 +12,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<button {...props} class="glass-button" {@attach glass(CONTROL)}>{title}<span class="glass-chevron">▼</span></button>
+				<button {...props} class="glass-button">{title}<span class="glass-chevron">▼</span></button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Portal>
