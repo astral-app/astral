@@ -22,7 +22,7 @@ const VIEWS = {
 };
 
 const HINTS = {
-	plugin: "Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord.",
+	plugin: "Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord app.",
 	theme: "The phone redraws with your theme as you edit. Colours map the values Discord draws with, so one change recolours every view that uses it.",
 	"icon-pack": "Your icons replace Discord's wherever the phone draws them: Settings, the message menu (tap a message) and the Icons tab.",
 	"font-pack": "Every screen on the phone uses your faces. Weights you leave empty stay Discord's.",

@@ -49,7 +49,7 @@ Jailed and jailbroken installs run the same path. The one piece of code it patch
 | Themes and packs     | Themes, Liquid Glass icons and Fluent emoji.                                        |
 | Marketplace          | A signed catalog of plugins and themes.                                             |
 | Cross-platform       | iOS and Android share one core.                                                     |
-| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a node blueprint, build themes, icon packs and font packs, and watch them on a simulated Discord. |
+| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a node blueprint, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
 
 ### Installation
 
@@ -66,7 +66,7 @@ astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the
 
 ### Writing Plugins
 
-Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
+Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
 
 On a device:
 

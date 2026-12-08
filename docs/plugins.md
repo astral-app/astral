@@ -223,7 +223,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Playground
 
-[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a simulated Discord whose `astral` API is generated from the SDK's own definitions, so every function and enum exists and unmocked calls are recorded under Calls.
+[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a simulated Discord app whose `astral` API is generated from the SDK's own definitions, so every function and enum exists and unmocked calls are recorded under Calls.
 
 - **Screens.** A phone draws Chat (`#general` with five sample messages, the composer and its dock), Members, Profile (with plugin profile tabs) and Settings → astral → Playground, the plugin's settings page. Decoration pills, relabels, message backgrounds, inserts (message content, composer, the dock above it, the channel header), composer buttons and message actions land where Discord puts them.
 - **Live preview.** Every edit re-runs the plugin. Settings rows, the message menu (tap a message), sheet buttons and inputs, alerts, toast buttons, composer buttons, insert actions and the Emit button for event subscriptions are replayed in order as real calls, so `on_change` listeners, sheet handlers and `astral.async` code run as on a device. Timers fire on real time; Fire now runs one early.
