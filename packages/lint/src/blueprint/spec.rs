@@ -367,6 +367,23 @@ pub fn spec_of(kind: &str, values: &Map<String, Value>, callee_linked: bool, api
             built.outputs.push(exec("body", "loop"));
             statement(built, false)
         }
+        "class" => {
+            let prefix = if flag(values, "local") {
+                "local class"
+            } else {
+                "class"
+            };
+            let mut built = spec(
+                &format!("{prefix} {}", text(values, "name")),
+                FUNCTION,
+                "statement",
+            );
+            built.fields.push(field("name", "Name", "text", false));
+            built.fields.push(field("local", "Local", "boolean", false));
+            built.inputs.push(data("parent", "extends"));
+            built.outputs.push(exec("body", "members"));
+            statement(built, false)
+        }
         "function" | "local_function" => {
             let prefix = if kind == "local_function" {
                 "local fn"
@@ -470,6 +487,16 @@ pub fn spec_of(kind: &str, values: &Map<String, Value>, callee_linked: bool, api
             built
                 .inputs
                 .extend(numbered("p", "value", template_holes(&template)));
+            built.outputs.push(value_out());
+            built
+        }
+        "new" => {
+            let mut built = spec("new", CALL, "data");
+            built
+                .fields
+                .push(field("count", "Arguments", "number", true));
+            built.inputs.push(data("class", "class"));
+            built.inputs.extend(numbered("a", "argument", total));
             built.outputs.push(value_out());
             built
         }

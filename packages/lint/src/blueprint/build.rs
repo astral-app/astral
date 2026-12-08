@@ -364,6 +364,21 @@ impl Builder {
                 self.function_values(id, function, &key);
                 id
             }
+            StatementKind::Class {
+                local,
+                name,
+                parent,
+                body,
+            } => {
+                let id = self.add("class", key.clone(), Map::new());
+                self.set(id, "name", json!(name));
+                self.set(id, "local", json!(local));
+                if let Some(parent) = parent {
+                    self.input(parent, id, "parent", &key);
+                }
+                self.block(body, id, "body", &format!("{key}:body"));
+                id
+            }
             StatementKind::Return { values } => {
                 let id = self.add("return", key.clone(), Map::new());
                 self.set(id, "count", json!(values.len()));
@@ -518,6 +533,13 @@ impl Builder {
             Expression::Paren { inner } => {
                 let id = self.add("paren", key.clone(), Map::new());
                 self.input(inner, id, "inner", &key);
+                id
+            }
+            Expression::New { class, arguments } => {
+                let id = self.add("new", key.clone(), Map::new());
+                self.set(id, "count", json!(arguments.len()));
+                self.input(class, id, "class", &key);
+                self.inputs(arguments, id, "a", &key);
                 id
             }
             leaf => {

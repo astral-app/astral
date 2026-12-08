@@ -123,6 +123,27 @@ end
 print("counter", new Counter(41):bump().value)
 print("json", astral.json.encode({ ok = true, list = { 1, 2, 3 } }))
 `,
+	"Shout command": `astral.commands.register({
+	name = "shout",
+	description = "Says it louder",
+	options = {
+		{ name = "text", description = "What to shout", type = astral.OptionType.String, required = true },
+	},
+	execute = fn(args)
+		local text = args.text or ""
+		return { send = { content = text:upper() .. "!!" } }
+	end,
+})
+`,
+	"Busy channel": `local seen = 0
+
+astral.events.on(astral.Event.MessageCreate, fn(payload)
+	seen += 1
+	if seen > 2 then
+		astral.toasts.warning("Busy channel", { content = $"{seen} messages since Discord opened. Send a few in the composer." })
+	end
+end)
+`,
 };
 
 export const exampleDescriptions: Record<string, string> = {

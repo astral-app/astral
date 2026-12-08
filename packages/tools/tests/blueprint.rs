@@ -141,3 +141,21 @@ fn every_node_of_a_plugin_gets_its_own_place() {
     places.dedup();
     assert_eq!(places.len(), graph.nodes.len());
 }
+
+#[test]
+fn pluto_classes_come_back_from_their_blueprint() {
+    let source = "local class Counter extends Base\n\tfn __construct(start)\n\t\tself.value = start ?? 0\n\tend\n\n\tfn bump()\n\t\tself.value += 1\n\t\treturn self\n\tend\nend\n\nprint(new Counter(41):bump().value)\n";
+    let graph = to_graph(source, &api(), &Layout::default()).expect("graph");
+    assert!(graph.nodes.iter().any(|node| node.kind == "class"));
+    assert!(graph.nodes.iter().any(|node| node.kind == "new"));
+    assert_eq!(to_lua(&graph, source).expect("lua"), format(source));
+    let mut spanless = graph.clone();
+    for node in &mut spanless.nodes {
+        node.span = None;
+    }
+    assert_eq!(
+        to_lua(&spanless, source).expect("lua"),
+        print(&parse(source).expect("parse"), None)
+    );
+    assert_eq!(print(&parse(source).expect("parse"), None), format(source));
+}

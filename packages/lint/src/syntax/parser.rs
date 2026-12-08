@@ -58,6 +58,56 @@ impl Parser {
         self.peek().kind == Kind::Name
     }
 
+    fn is_word(&self, offset: usize, text: &str) -> bool {
+        let token = self.peek_at(offset);
+        token.kind == Kind::Name && token.text == text
+    }
+
+    fn class_follows(&self, offset: usize) -> bool {
+        self.is_word(offset, "class") && self.peek_at(offset + 1).kind == Kind::Name
+    }
+
+    fn class(&mut self, local: bool) -> Result<StatementKind, String> {
+        self.advance();
+        let name = self.name()?;
+        let parent = if self.is_word(0, "extends") {
+            self.advance();
+            Some(self.suffixed()?)
+        } else {
+            None
+        };
+        let body = self.block()?;
+        self.expect("end")?;
+        Ok(StatementKind::Class {
+            local,
+            name,
+            parent,
+            body,
+        })
+    }
+
+    fn new_expression(&mut self) -> Result<Expression, String> {
+        self.advance();
+        let mut class = Expression::Name { name: self.name()? };
+        while self.is(".") {
+            self.advance();
+            let name = self.member_name()?;
+            class = Expression::Member {
+                object: Box::new(class),
+                name,
+            };
+        }
+        let arguments = if self.is("(") {
+            self.arguments()?.0
+        } else {
+            Vec::new()
+        };
+        Ok(Expression::New {
+            class: Box::new(class),
+            arguments,
+        })
+    }
+
     fn advance(&mut self) -> Token {
         let mut token = self.tokens[self.position].clone();
         self.orphans
@@ -238,6 +288,9 @@ impl Parser {
                 _ => {}
             }
         }
+        if self.class_follows(0) {
+            return self.class(false);
+        }
         if self.is("::") {
             self.advance();
             let label = self.name()?;
@@ -276,6 +329,9 @@ impl Parser {
 
     fn local(&mut self) -> Result<StatementKind, String> {
         self.expect("local")?;
+        if self.class_follows(0) {
+            return self.class(true);
+        }
         if self.is("fn") || self.is("function") {
             self.advance();
             let name = self.name()?;
@@ -600,6 +656,9 @@ impl Parser {
     }
 
     fn primary(&mut self) -> Result<Expression, String> {
+        if self.is_word(0, "new") && self.peek_at(1).kind == Kind::Name {
+            return self.new_expression();
+        }
         if self.is_name() {
             return Ok(Expression::Name {
                 name: self.advance().text,

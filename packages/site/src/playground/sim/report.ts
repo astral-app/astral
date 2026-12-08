@@ -13,6 +13,7 @@ export type Message = {
 	author: User;
 	timestamp?: string;
 	mentions?: User[];
+	ephemeral?: boolean;
 };
 
 export type Channel = { id: string; name: string };
@@ -200,6 +201,7 @@ export type Report = {
 	menu_actions?: Action[];
 	composer_buttons?: ComposerButton[];
 	composer_text?: string;
+	commands?: { name: string; description?: string }[];
 	inserts?: Insert[];
 	relabels?: Record<string, string>;
 	decorations?: Record<string, DecorationSpec[]>;

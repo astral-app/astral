@@ -811,6 +811,38 @@ merge(ui, {
 	refresh = fn() end,
 })
 
+local commands = {}
+local command_order = {}
+
+merge(table_at(api, "commands", "astral.commands"), {
+	register = fn(command)
+		if type(command) ~= "table" or type(command.name) ~= "string" then
+			return
+		end
+		if not commands[command.name] then
+			command_order[#command_order + 1] = command.name
+		end
+		commands[command.name] = command
+	end,
+	unregister = fn(name)
+		commands[name] = nil
+	end,
+	list = fn()
+		local listed = {}
+		for _, name in ipairs(command_order) do
+			local command = commands[name]
+			if command then
+				listed[#listed + 1] = { name = name, description = command.description or "", options = command.options or {}, plugin = "playground" }
+			end
+		end
+		return listed
+	end,
+	execute = fn(name, args, context)
+		local command = commands[name]
+		return command and command.execute(args or {}, context or { channel_id = CHANNEL_ID, guild_id = GUILD_ID })
+	end,
+})
+
 local fn sample_payload(event)
 	if event == "message.create" or event == "message.filter" then
 		return { message = messages[#messages], channel_id = CHANNEL_ID, guild_id = GUILD_ID }
@@ -900,7 +932,61 @@ local fn insert_node_for(selector_id)
 	return make_node({ kind = "view", text = "", channel_id = CHANNEL_ID, guild_id = GUILD_ID })
 end
 
+local sent = 0
+
+local fn post(author, content, extra)
+	sent += 1
+	local id = string.format("13000000000000%05d", 10 + sent)
+	local built = message(id, author, content, 5, extra)
+	built.timestamp = string.format("2026-01-01T12:%02d:00Z", math.min(59, 5 + sent))
+	messages[#messages + 1] = built
+	messages_by_id[id] = built
+	return built
+end
+
+local fn announce(posted)
+	for _, handler in ipairs(event_handlers) do
+		if handler.active and (handler.event == "message.create" or handler.event == "message.filter") then
+			handler.callback({ message = posted, channel_id = CHANNEL_ID, guild_id = GUILD_ID })
+		end
+	end
+end
+
+local fn command_arguments(command, rest)
+	local args = {}
+	local option = type(command.options) == "table" and command.options[1]
+	if option and rest ~= "" then
+		args[option.name] = rest
+	end
+	return args
+end
+
+local fn run_command(text)
+	local name, rest = text:match("^/(%S+)%s*(.*)$")
+	local command = name and commands[name]
+	if not command then
+		return false
+	end
+	local result = command.execute(command_arguments(command, rest or ""), { channel_id = CHANNEL_ID, guild_id = GUILD_ID })
+	if type(result) == "string" then
+		post(CLYDE, result, { ephemeral = true })
+	elseif type(result) == "table" and type(result.send) == "table" then
+		announce(post(ME, tostring(result.send.content or "")))
+	elseif type(result) == "table" and result.content then
+		post(CLYDE, tostring(result.content), { ephemeral = true })
+	end
+	return true
+end
+
 local performers = {
+	send = fn(step)
+		local text = tostring(step.text or "")
+		report.composer_text = ""
+		if text:match("^%s*$") or run_command(text) then
+			return
+		end
+		announce(post(ME, text))
+	end,
 	setting = |step| -> set_setting(step.key, step.value),
 	setting_button = fn(step)
 		local callback = setting_buttons[step.key]
@@ -1137,6 +1223,7 @@ else
 	evaluate_surfaces()
 end
 
+report.commands = api.commands.list()
 report.world = {
 	me = ME,
 	users = users,

@@ -1289,3 +1289,46 @@
 	padding: 0 16px 24px;
 	justify-items: center;
 }
+
+.ephemeral-note {
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.command-picker {
+	margin: 0 10px 6px;
+	padding: 4px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.command-row {
+	display: flex;
+	width: 100%;
+	align-items: baseline;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.command-row:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.command-name {
+	font-weight: 600;
+	font-size: 14px;
+}
+
+.command-description {
+	font-size: 12px;
+	color: var(--muted);
+}

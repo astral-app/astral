@@ -124,6 +124,12 @@ pub fn palette(api: &Api) -> Vec<Category> {
             json!({ "params": "" }),
         ),
         item(
+            "Class",
+            "class Name ... end",
+            "class",
+            json!({ "name": "Thing", "local": false }),
+        ),
+        item(
             "Lambda",
             "|x| -> x",
             "lambda",
@@ -163,6 +169,7 @@ pub fn palette(api: &Api) -> Vec<Category> {
         ),
         item("Field", "table.field", "member", json!({ "name": "field" })),
         item("Index", "table[key]", "index", json!({})),
+        item("New", "new Class(...)", "new", json!({ "count": 0 })),
         item(
             "Text",
             "$\"Hello {}\"",

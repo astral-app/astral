@@ -117,6 +117,14 @@ pub enum StatementKind {
         name: String,
         function: Function,
     },
+    Class {
+        #[serde(default, skip_serializing_if = "is_false")]
+        local: bool,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<Expression>,
+        body: Block,
+    },
     Return {
         values: Vec<Expression>,
     },
@@ -242,6 +250,10 @@ pub enum Expression {
     },
     Paren {
         inner: Box<Expression>,
+    },
+    New {
+        class: Box<Expression>,
+        arguments: Vec<Expression>,
     },
 }
 

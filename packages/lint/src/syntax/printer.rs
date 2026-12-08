@@ -47,6 +47,7 @@ fn is_prefix(expression: &Expression) -> bool {
             | Expression::Call { .. }
             | Expression::Method { .. }
             | Expression::Paren { .. }
+            | Expression::New { .. }
     )
 }
 
@@ -238,6 +239,23 @@ impl Printer<'_> {
             StatementKind::LocalFunction { name, function } => {
                 self.push(&format!("local fn {name}"));
                 self.function(function);
+            }
+            StatementKind::Class {
+                local,
+                name,
+                parent,
+                body,
+            } => {
+                if *local {
+                    self.push("local ");
+                }
+                self.push(&format!("class {name}"));
+                if let Some(parent) = parent {
+                    self.push(" extends ");
+                    self.expression(parent);
+                }
+                self.block(body);
+                self.push("end");
             }
             StatementKind::Return { values } => {
                 self.push("return");
@@ -486,6 +504,13 @@ impl Printer<'_> {
             Expression::Paren { inner } => {
                 self.push("(");
                 self.expression(inner);
+                self.push(")");
+            }
+            Expression::New { class, arguments } => {
+                self.push("new ");
+                self.expression(class);
+                self.push("(");
+                self.expressions(arguments);
                 self.push(")");
             }
         }

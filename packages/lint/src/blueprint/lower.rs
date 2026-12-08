@@ -285,6 +285,12 @@ impl<'a> Lowering<'a> {
                 name: plain_name(&text(values, "name"), "function name")?,
                 function: self.function(node, depth)?,
             },
+            "class" => StatementKind::Class {
+                local: flag(values, "local"),
+                name: plain_name(&text(values, "name"), "class name")?,
+                parent: self.input(node, "parent", depth)?,
+                body: self.chain(node, "body", depth)?,
+            },
             "return" => StatementKind::Return {
                 values: self.numbered(node, "v", count(values, "count"), depth)?,
             },
@@ -433,6 +439,10 @@ impl<'a> Lowering<'a> {
             "paren" if node.meta.get("bare").is_some() => self.required(node, "inner", depth)?,
             "paren" => Expression::Paren {
                 inner: boxed("inner")?,
+            },
+            "new" => Expression::New {
+                class: boxed("class")?,
+                arguments: self.numbered(node, "a", count(values, "count"), depth)?,
             },
             other => {
                 return Err(format!(

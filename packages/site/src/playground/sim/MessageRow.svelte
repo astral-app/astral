@@ -39,10 +39,11 @@
 					<span class="author" style:color={message.author.id === world.me ? "#c9cdfb" : undefined}>{relabel(report, authorKey, nameOf(message.author))}</span>
 				</Decorated>
 				{#if message.author.bot}<span class="app-tag">APP</span>{/if}
-				<span class="timestamp">Today at 12:0{message.timestamp?.[15] ?? "0"} PM</span>
+				<span class="timestamp">Today at 12:{message.timestamp?.slice(14, 16) ?? "00"} PM</span>
 			</div>
 		{/if}
 		<Markdown text={message.content} {world} />
+		{#if message.ephemeral}<div class="ephemeral-note">Only you can see this message</div>{/if}
 		{#if extra.length > 0}<InsertArea entries={extra} {ctx} extra="message-inserts" message={message.id} />{/if}
 	</div>
 </div>

@@ -11,9 +11,29 @@
 	const dock = $derived(insertsAt(report, "dock"));
 	const placeholderDecorations = $derived(decorations(report, placeholderKey));
 	const buttons = $derived(list(report.composer_buttons).filter((button) => button.visible !== false));
+	const commands = $derived(list(report.commands));
+
+	let draft = $state("");
+	const typed = $derived(draft || text);
+	const suggestions = $derived(typed.startsWith("/") && !typed.includes(" ") ? commands.filter((command) => command.name.startsWith(typed.slice(1))) : []);
+
+	function send() {
+		const value = typed;
+		draft = "";
+		if (value.trim()) ctx.push({ kind: "send", text: value });
+	}
 </script>
 
 <div class="composer-wrap">
+	{#if suggestions.length > 0}
+		<div class="command-picker">
+			{#each suggestions as command (command.name)}
+				<button type="button" class="command-row" onclick={() => (draft = `/${command.name} `)}>
+					<span class="command-name">/{command.name}</span><span class="command-description">{command.description}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 	{#if dock.length > 0}<InsertArea entries={dock} {ctx} extra="composer-dock" />{/if}
 	<div class="composer">
 		<button class="composer-round" type="button">+</button>
@@ -21,10 +41,15 @@
 			<input
 				class="composer-input"
 				placeholder={relabel(report, placeholderKey, `Message #${world.channel.name}`)}
-				value={text}
-				onchange={(event) => ctx.push({ kind: "composer_text", text: event.currentTarget.value })}
+				value={typed}
+				oninput={(event) => (draft = event.currentTarget.value)}
+				onkeydown={(event) => {
+					if (event.key !== "Enter" || event.isComposing) return;
+					event.preventDefault();
+					send();
+				}}
 			/>
-			{#if placeholderDecorations.length > 0 && !text}
+			{#if placeholderDecorations.length > 0 && !typed}
 				<div class="composer-placeholder"><Decorated specs={placeholderDecorations}><span></span></Decorated></div>
 			{/if}
 			<div class="composer-controls">
@@ -37,6 +62,6 @@
 				<button class="composer-icon" type="button">☺</button>
 			</div>
 		</div>
-		<button class="composer-round {text ? 'send' : 'mic'}" type="button">{text ? "➤" : "🎙"}</button>
+		<button class="composer-round {typed ? 'send' : 'mic'}" type="button" aria-label={typed ? "Send" : "Voice message"} onclick={send}>{typed ? "➤" : "🎙"}</button>
 	</div>
 </div>
