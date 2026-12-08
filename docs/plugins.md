@@ -223,7 +223,14 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Playground
 
-[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a mocked `astral` API. It draws the settings page the plugin declares and the toasts, sheets and decoration pills it makes, lists the nodes it inserts (decorations and message actions run once with a sample message), its timers, event subscriptions and log, and every other API call it makes. `require` and unknown APIs return stand-ins, so behaviour that depends on Discord's data needs a device. Copy link puts the code in the URL to share it. `astral pluto update` rebuilds `packages/playground/pluto.wasm` along with the new Pluto, and `astral playground build` does it on its own; both need Emscripten.
+[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a simulated Discord whose `astral` API is generated from the SDK's own definitions, so every function and enum exists and unmocked calls are recorded under Calls.
+
+- **Screens.** A phone draws Chat (`#general` with five sample messages, the composer and its dock), Members, Profile (with plugin profile tabs) and Settings → astral → Playground, the plugin's settings page. Decoration pills, relabels, message backgrounds, inserts (message content, composer, the dock above it, the channel header), composer buttons and message actions land where Discord puts them.
+- **Live preview.** Every edit re-runs the plugin. Settings rows, the message menu (tap a message), sheet buttons and inputs, alerts, toast buttons, composer buttons, insert actions and the Emit button for event subscriptions are replayed in order as real calls, so `on_change` listeners, sheet handlers and `astral.async` code run as on a device. Timers fire on real time; Fire now runs one early.
+- **Editor.** Pluto syntax highlighting, and completion of the `astral` API with signatures and descriptions as you type (Ctrl+Space opens it).
+- **Export** downloads `<id>.zip`, a plugin folder with `main.lua` and a `manifest.toml` whose permissions come from the APIs the code calls; unzip it into `packages/addons/plugins/` or push it with `astral dev push`. Copy link puts the code in the URL to share it.
+
+`require` and anything that depends on Discord's live data still need a device. `astral pluto update` rebuilds `packages/playground/pluto.wasm` along with the new Pluto, and `astral playground build` does it on its own; both need Emscripten.
 
 ## Autocomplete
 

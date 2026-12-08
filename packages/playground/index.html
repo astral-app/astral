@@ -5,20 +5,59 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>astral playground</title>
 		<link rel="stylesheet" href="playground.css" />
+		<link rel="stylesheet" href="phone.css" />
 		<script type="module" src="playground.js"></script>
 	</head>
 	<body>
-		<header>
+		<header class="toolbar">
 			<h1><a href="/">astral</a> playground</h1>
 			<a class="link" href="/docs/">SDK reference</a>
 			<select id="example" aria-label="Example"></select>
+			<label class="live"><input id="live" type="checkbox" checked /> Live</label>
 			<button id="run" type="button" disabled>Loading…</button>
+			<button id="reset" type="button">Reset</button>
 			<button id="share" type="button">Copy link</button>
+			<button id="export" type="button">Export</button>
 		</header>
-		<main>
-			<textarea id="source" spellcheck="false" aria-label="Plugin source"></textarea>
-			<section id="output" aria-live="polite">
-				<p class="hint">Runs main.lua against a mocked astral API in Pluto compiled to WebAssembly. Press Run or Cmd+Enter.</p>
+		<main class="workspace">
+			<section class="editor">
+				<div class="pane-title">main.lua</div>
+				<textarea id="source" spellcheck="false" aria-label="Plugin source"></textarea>
+			</section>
+			<section class="device">
+				<nav id="screens" class="screen-tabs" aria-label="Screen">
+					<button type="button" data-route="chat">Chat</button>
+					<button type="button" data-route="members">Members</button>
+					<button type="button" data-route="profile">Profile</button>
+					<button type="button" data-route="settings">Settings</button>
+				</nav>
+				<div class="phone">
+					<div class="status-bar">
+						<span class="status-time">9:41</span>
+						<span class="status-icons">
+							<svg class="status-signal" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+							<svg class="status-wifi" viewBox="0 0 16 12" aria-hidden="true"><path d="M8 2.3c2.3 0 4.4.9 6 2.4l1.2-1.2A10.2 10.2 0 0 0 8 .6 10.2 10.2 0 0 0 .8 3.5L2 4.7a8.5 8.5 0 0 1 6-2.4Z" /><path d="M8 5.6c1.4 0 2.6.5 3.6 1.4l1.2-1.2A6.8 6.8 0 0 0 8 3.9a6.8 6.8 0 0 0-4.8 1.9L4.4 7A5.1 5.1 0 0 1 8 5.6Z" /><path d="M8 8.9c.5 0 .9.2 1.2.5L8 11.8 6.8 9.4c.3-.3.7-.5 1.2-.5Z" /></svg>
+							<span class="status-battery"><span class="status-battery-level"></span></span>
+						</span>
+					</div>
+					<div class="island"></div>
+					<div id="display" class="display"></div>
+					<div id="toasts" class="toast-layer" aria-live="polite"></div>
+					<div id="overlay" class="overlay-layer"></div>
+					<div class="home-indicator"></div>
+				</div>
+				<p class="hint">Tap a message for its menu. Settings, sheets, toasts, timers and events run your plugin for real against a simulated Discord.</p>
+			</section>
+			<section class="console">
+				<div id="error" class="error-banner" hidden></div>
+				<nav id="console-tabs" class="console-tabs" aria-label="Console">
+					<button type="button" data-view="log">Log</button>
+					<button type="button" data-view="events">Events</button>
+					<button type="button" data-view="timers">Timers</button>
+					<button type="button" data-view="calls">Calls</button>
+					<button type="button" data-view="report">Report</button>
+				</nav>
+				<div id="console-body" class="console-body"></div>
 			</section>
 		</main>
 	</body>

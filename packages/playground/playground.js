@@ -1,257 +1,335 @@
 import createPluto from "./pluto.js";
+import { attachEditor } from "./editor.js";
+import { examples } from "./examples.js";
+import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.js";
+import { element, list } from "./nodes.js";
+import { alert, sheet, toast } from "./overlays.js";
+import { chatScreen, membersScreen, messageMenu, profileScreen, settingsScreen } from "./screens.js";
 
-const examples = {
-	"Settings and a toast": `local general = astral.settings.section("General")
-local enabled = general:switch("enabled", "Show greetings", true, "Greets you when Discord opens")
-general:choice("tone", "Tone", {
-	astral.settings.option("warm", "Warm"),
-	astral.settings.option("dry", "Dry"),
-}, "warm")
-astral.settings.number("delay", "Delay", { min = 0, max = 10, default = 2, subtitle = "Seconds" })
-
-if enabled then
-	astral.time.after(2000, fn()
-		astral.ui.toast("Hello", $"Welcome back, {astral.discord.user(astral.discord.me()).global_name}")
-	end)
-end
-`,
-	"Message decoration": `astral.ui.decorate(astral.Decoration.Username, fn(node)
-	local message = node:message()
-	if message.author.id == astral.discord.me() then
-		return astral.Pill("You"):color("#5865F2"):trailing()
-	end
-end)
-`,
-	"Bottom sheet": `astral.ui.message_action("Word count", fn(node)
-	local words = 0
-	for _ in node:message().content:gmatch("%S+") do
-		words += 1
-	end
-	astral.ui.sheet({
-		title = "Word count",
-		items = {
-			{ type = "heading", text = $"{words} words" },
-			{ type = "buttons", buttons = { { label = "Close", action = "close", style = "primary" } } },
-		},
-	}, fn() end)
-end)
-`,
-	"Pluto syntax": `local squares = {}
-for i = 1, 5 do
-	squares[#squares + 1] = (|x| -> x * x)(i)
-end
-print("squares", table.concat(squares, ", "))
-
-class Counter
-	fn __construct(start)
-		self.value = start ?? 0
-	end
-	fn bump()
-		self.value += 1
-		return self
-	end
-end
-
-print("counter", new Counter(41):bump().value)
-print("json", astral.json.encode({ ok = true, list = { 1, 2, 3 } }))
-`,
-};
+const LIVE_DELAY_MS = 350;
+const MAX_REPEATS = 20;
+const VISIBLE_TOASTS = 3;
+const TOAST_MS = 5000;
 
 const source = document.getElementById("source");
-const output = document.getElementById("output");
 const run = document.getElementById("run");
+const reset = document.getElementById("reset");
 const share = document.getElementById("share");
+const exporter = document.getElementById("export");
 const picker = document.getElementById("example");
+const live = document.getElementById("live");
+const display = document.getElementById("display");
+const overlay = document.getElementById("overlay");
+const toastLayer = document.getElementById("toasts");
+const tabs = document.getElementById("screens");
+const consoleTabs = document.getElementById("console-tabs");
+const consoleBody = document.getElementById("console-body");
+const errorBanner = document.getElementById("error");
 
-function element(tag, className, text) {
-	const node = document.createElement(tag);
-	if (className) node.className = className;
-	if (text !== undefined) node.textContent = text;
-	return node;
+const session = {
+	report: null,
+	warnings: [],
+	baseSettings: {},
+	settings: {},
+	interactions: [],
+	generation: 0,
+	route: "chat",
+	menu: null,
+	sheet: null,
+	alert: null,
+	toasts: [],
+	shownToasts: new Set(),
+	startSignatures: "",
+	timers: new Map(),
+	profileTab: "Activity",
+	consoleTab: "log",
+};
+
+function longString(text) {
+	let level = 0;
+	while (text.includes(`]${"=".repeat(level)}]`)) level += 1;
+	const equals = "=".repeat(level);
+	return `[${equals}[\n${text}]${equals}]`;
 }
 
-function heading(text) {
-	output.append(element("h2", null, text));
+function stripDocs(text) {
+	return text
+		.split("\n")
+		.filter((line) => !/^\s*(---.*)?$/.test(line))
+		.join("\n");
 }
 
-function card(...children) {
-	const node = element("div", "card");
-	node.append(...children);
-	output.append(node);
-	return node;
+function harness(mock, sdk) {
+	const state = JSON.stringify({ clock: Date.now(), settings: session.baseSettings, interactions: session.interactions });
+	return `PLAYGROUND_SDK, PLAYGROUND_STATE = ${longString(sdk)}, ${longString(state)}\n${mock}`;
 }
 
-function pretty(value) {
-	return element("pre", null, typeof value === "string" ? value : JSON.stringify(value, null, 2));
+function mainWarnings(lines) {
+	const blocks = [];
+	for (const line of lines) {
+		if (line.startsWith("Pluto warning:")) blocks.push([line]);
+		else if (blocks.length > 0) blocks.at(-1).push(line);
+	}
+	return blocks.filter((block) => block[0].includes("main.lua")).map((block) => block.join("\n"));
 }
 
-function settingValue(row) {
-	if (row.kind === "button") return "›";
-	if (row.kind === "notice") return "ⓘ";
-	if (row.kind === "switch") return row.value ? "On" : "Off";
-	return JSON.stringify(row.value ?? "");
+function resetGeneration() {
+	session.generation += 1;
+	session.baseSettings = { ...session.settings };
+	session.interactions = [];
+	for (const timeout of session.timers.values()) clearTimeout(timeout);
+	session.timers.clear();
+	session.menu = null;
+	session.sheet = null;
+	session.alert = null;
+	for (const shown of [...session.toasts]) closeToast(shown, false);
 }
 
-function renderSettings(sections) {
-	const visible = sections.filter((section) => section.rows.length > 0);
-	if (visible.length === 0) return;
-	heading("Settings");
-	for (const section of visible) {
-		if (section.title) output.append(element("div", "subtitle", section.title));
-		for (const row of section.rows) {
-			const label = element("div");
-			label.append(element("div", null, row.title ?? row.key));
-			if (row.subtitle) label.append(element("div", "subtitle", row.subtitle));
-			const line = element("div", "row");
-			line.append(label, element("div", "value", settingValue(row)));
-			card(line);
-		}
+function push(interaction) {
+	if (interaction.kind === "setting") session.settings[interaction.key] = interaction.value;
+	session.interactions.push(interaction);
+	execute("interaction");
+}
+
+function scheduleTimers(report) {
+	const generation = session.generation;
+	for (const timer of list(report.timers)) {
+		const done = timer.cancelled || (!timer.repeating && timer.fired > 0) || timer.fired >= MAX_REPEATS;
+		const key = `${timer.index}:${timer.fired}`;
+		if (done || session.timers.has(key)) continue;
+		const timeout = setTimeout(() => {
+			if (generation !== session.generation) return;
+			push({ kind: "timer", index: timer.index });
+		}, Math.max(16, timer.ms));
+		session.timers.set(key, timeout);
 	}
 }
 
-function details(value) {
-	const node = element("details");
-	node.append(element("summary", "subtitle", "JSON"), pretty(value));
-	return node;
+function signatures(entries) {
+	return JSON.stringify(entries.map((entry) => [entry.title, entry.content, entry.tone]));
 }
 
-function sheetItem(item) {
-	if (!item || typeof item !== "object") return element("div", "value", String(item));
-	switch (item.type) {
-		case "heading":
-			return element("div", "sheet-heading", item.text ?? "");
-		case "text":
-			return element("div", null, item.text ?? "");
-		case "code":
-			return element("pre", "sheet-code", item.text ?? "");
-		case "pill":
-			return pill(item.label ?? item.text ?? "", item.color);
-		case "divider":
-			return element("hr");
-		case "spacer": {
-			const spacer = element("div");
-			spacer.style.height = `${item.size ?? 8}px`;
-			return spacer;
-		}
-		case "image": {
-			const image = element("img", "sheet-image");
-			image.src = item.url ?? "";
-			image.alt = "";
-			return image;
-		}
-		case "input": {
-			const input = element("input", "sheet-input");
-			input.placeholder = item.placeholder ?? "";
-			input.value = item.value ?? "";
-			return input;
-		}
-		case "buttons": {
-			const row = element("div", item.direction === "column" ? "sheet-column" : "sheet-row");
-			for (const button of item.buttons ?? []) {
-				row.append(element("button", `sheet-button ${button.style ?? ""}`, button.label ?? button.title ?? ""));
-			}
-			return row;
-		}
-		case "row":
-		case "column": {
-			const group = element("div", item.type === "row" ? "sheet-row" : "sheet-column");
-			for (const child of item.items ?? []) group.append(sheetItem(child));
-			return group;
-		}
-		default:
-			return element("div", "subtitle", `${item.type ?? "item"} item`);
-	}
-}
-
-function renderSheets(sheets) {
-	if (!Array.isArray(sheets) || sheets.length === 0) return;
-	heading("Sheets");
-	for (const sheet of sheets) {
-		const body = element("div", "sheet");
-		if (sheet.title) body.append(element("div", "sheet-title", sheet.title));
-		for (const key of ["header", "items", "footer"]) {
-			for (const item of Array.isArray(sheet[key]) ? sheet[key] : []) body.append(sheetItem(item));
-		}
-		card(body, details(sheet));
-	}
-}
-
-function toastOf(entry) {
-	if (Array.isArray(entry)) return { title: entry[0], ...(typeof entry[1] === "object" ? entry[1] : {}) };
-	return typeof entry === "object" && entry !== null ? entry : { title: String(entry) };
-}
-
-function renderToasts(toasts) {
-	if (!Array.isArray(toasts) || toasts.length === 0) return;
-	heading("Toasts");
+function pickOverlays(report, reason) {
+	const step = session.interactions.length;
+	const fresh = (entry) => !entry.closed && (entry.step === step && (step > 0 || reason !== "edit"));
+	const sheets = list(report.sheets);
+	const newest = sheets.filter(fresh).at(-1);
+	if (newest) session.sheet = newest.id;
+	if (session.sheet && sheets.find((entry) => entry.id === session.sheet)?.closed !== false) session.sheet = null;
+	const alerts = list(report.alerts);
+	const alertNew = alerts.filter(fresh).at(-1);
+	if (alertNew) session.alert = alertNew.id;
+	if (session.alert && alerts.find((entry) => entry.id === session.alert)?.closed !== false) session.alert = null;
+	const toasts = list(report.toasts);
+	const opening = toasts.filter((entry) => entry.step === 0);
+	const startChanged = signatures(opening) !== session.startSignatures;
+	session.startSignatures = signatures(opening);
 	for (const entry of toasts) {
-		const toast = toastOf(entry);
-		const body = element("div", "toast");
-		body.append(element("div", "sheet-heading", toast.title ?? ""));
-		if (toast.content) body.append(element("div", "subtitle", toast.content));
-		const buttons = element("div", "sheet-row");
-		for (const button of Array.isArray(toast.buttons) ? toast.buttons : []) {
-			buttons.append(element("button", "sheet-button", button.content ?? ""));
-		}
-		if (buttons.childElementCount > 0) body.append(buttons);
-		card(body);
+		const key = `${session.generation}:${entry.id}`;
+		if (session.shownToasts.has(key) || entry.closed) continue;
+		session.shownToasts.add(key);
+		if (entry.step === 0 && reason === "edit" && !startChanged) continue;
+		showToast(entry);
+	}
+	for (const shown of session.toasts) {
+		const current = toasts.find((entry) => entry.id === shown.entry.id);
+		if (current && shown.generation === session.generation) refreshToast(shown, current);
 	}
 }
 
-function pill(text, color) {
-	const node = element("span", "pill", text);
-	if (typeof color === "string" && color.startsWith("#")) node.style.background = color;
-	return node;
+function closeToast(shown, notify) {
+	clearTimeout(shown.timeout);
+	shown.node.classList.add("leaving");
+	setTimeout(() => shown.node.remove(), 220);
+	session.toasts = session.toasts.filter((candidate) => candidate !== shown);
+	if (notify && shown.generation === session.generation && shown.entry.on_close) push({ kind: "toast_closed", toast: shown.entry.id });
 }
 
-function renderDecorations(decorations) {
-	if (!Array.isArray(decorations) || decorations.length === 0) return;
-	heading("Decorations");
-	for (const decoration of decorations) {
-		const line = element("div", "row");
-		const name = element("div", "message-author", "Wumpus ");
-		const result = decoration.result;
-		if (result && typeof result === "object" && typeof result.text === "string") {
-			const badge = pill(result.text, result.color);
-			if (result.trailing) name.append(element("span", "subtitle", "Today at 12:00 "), badge);
-			else name.append(badge, element("span", "subtitle", " Today at 12:00"));
-		} else {
-			name.append(element("span", "subtitle", result == null ? "no decoration for the sample message" : JSON.stringify(result)));
-		}
-		line.append(name, element("div", "value", String(decoration.target ?? "")));
-		card(line, details(decoration));
+function toastNode(shown) {
+	return toast(shown.entry, {
+		press: (button) => push({ kind: "toast_button", toast: shown.entry.id, button }),
+		close: () => closeToast(shown, true),
+	});
+}
+
+function armToast(shown) {
+	clearTimeout(shown.timeout);
+	const duration = shown.entry.duration ?? TOAST_MS;
+	if (duration > 0 && typeof shown.entry.progress !== "number") shown.timeout = setTimeout(() => closeToast(shown, true), duration);
+}
+
+function showToast(entry) {
+	const shown = { entry, generation: session.generation };
+	shown.node = toastNode(shown);
+	toastLayer.prepend(shown.node);
+	session.toasts.unshift(shown);
+	armToast(shown);
+	while (session.toasts.length > VISIBLE_TOASTS) closeToast(session.toasts.at(-1), false);
+}
+
+function refreshToast(shown, entry) {
+	if (entry.closed) return closeToast(shown, false);
+	if (JSON.stringify(entry) === JSON.stringify(shown.entry)) return;
+	shown.entry = entry;
+	const next = toastNode(shown);
+	shown.node.replaceWith(next);
+	shown.node = next;
+	armToast(shown);
+}
+
+const context = {
+	push,
+	navigate(route) {
+		session.route = route;
+		render();
+	},
+	openMenu(messageId) {
+		session.menu = messageId;
+		renderOverlay();
+	},
+	closeMenu() {
+		session.menu = null;
+		renderOverlay();
+	},
+	selectProfileTab(name) {
+		session.profileTab = name;
+		render();
+	},
+	get profileTab() {
+		return session.profileTab;
+	},
+};
+
+function screenFor(report) {
+	if (session.route === "members") return membersScreen(report, context);
+	if (session.route === "profile") return profileScreen(report, context);
+	if (session.route.startsWith("settings")) return settingsScreen(report, context, session.route);
+	return chatScreen(report, context);
+}
+
+function renderOverlay() {
+	const report = session.report;
+	overlay.replaceChildren();
+	if (!report) return;
+	if (session.menu) overlay.append(messageMenu(report, session.menu, context));
+	const open = list(report.sheets).find((entry) => entry.id === session.sheet);
+	if (open) {
+		overlay.append(
+			sheet(open, {
+				world: report.world,
+				act: (action, value) => push({ kind: "sheet", sheet: open.id, action, value }),
+				dismiss: () => push({ kind: "sheet_closed", sheet: open.id }),
+			}),
+		);
+	}
+	const shownAlert = list(report.alerts).find((entry) => entry.id === session.alert);
+	if (shownAlert) overlay.append(alert(shownAlert, (confirmed) => push({ kind: "alert", alert: shownAlert.id, confirmed })));
+}
+
+function renderTabs() {
+	for (const button of tabs.querySelectorAll("button")) {
+		button.classList.toggle("active", session.route.split("/")[0] === button.dataset.route);
 	}
 }
 
-function renderList(title, items) {
-	if (!Array.isArray(items) || items.length === 0) return;
-	heading(title);
-	for (const item of items) card(pretty(item));
+function render() {
+	const report = session.report;
+	if (!report?.world) return;
+	const scroller = display.querySelector(".messages");
+	const atBottom = !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+	display.replaceChildren(screenFor(report));
+	const next = display.querySelector(".messages");
+	if (next && atBottom) next.scrollTop = next.scrollHeight;
+	renderTabs();
+	renderOverlay();
+	renderConsole();
 }
 
-function render(report) {
-	output.replaceChildren();
-	if (report.error) {
-		heading("Error");
-		card(element("div", "error", report.error));
+function pre(text) {
+	return element("pre", "console-pre", text);
+}
+
+function consoleRows(entries, describe) {
+	if (entries.length === 0) return [element("div", "console-empty", "Nothing yet.")];
+	return entries.map((entry) => {
+		const row = element("div", "console-row");
+		row.append(...describe(entry));
+		return row;
+	});
+}
+
+function fireButton(label, interaction) {
+	const button = element("button", "console-fire", label);
+	button.type = "button";
+	button.addEventListener("click", () => push(interaction));
+	return button;
+}
+
+const consoleViews = {
+	log: (report) => {
+		const lines = [...list(report.logs)];
+		if (report.clipboard !== undefined && report.clipboard !== null) lines.push(`clipboard: ${report.clipboard}`);
+		return [pre(lines.length > 0 ? lines.join("\n") : "print() and astral.log() output shows here."), ...session.warnings.map((warning) => pre(warning))];
+	},
+	events: (report) =>
+		consoleRows(list(report.events), (entry) => [
+			element("code", null, entry.event),
+			entry.active ? fireButton("Emit", { kind: "event", index: entry.index }) : element("span", "console-muted", "off"),
+		]),
+	timers: (report) =>
+		consoleRows(list(report.timers), (entry) => [
+			element("code", null, `${entry.repeating ? "every" : "after"} ${entry.ms} ms`),
+			element("span", "console-muted", entry.cancelled ? "cancelled" : `fired ${entry.fired}×`),
+			entry.cancelled ? element("span") : fireButton("Fire now", { kind: "timer", index: entry.index }),
+		]),
+	calls: (report) =>
+		consoleRows(list(report.calls), (entry) => [element("code", null, entry.call), element("span", "console-muted", JSON.stringify(entry.args ?? []))]),
+	report: (report) => {
+		const { world, ...rest } = report;
+		return [pre(JSON.stringify(rest, null, 2))];
+	},
+};
+
+function renderConsole() {
+	const report = session.report;
+	if (!report) return;
+	for (const button of consoleTabs.querySelectorAll("button")) {
+		const name = button.dataset.view;
+		button.classList.toggle("active", name === session.consoleTab);
+		const count = { log: list(report.logs).length, events: list(report.events).length, timers: list(report.timers).length, calls: list(report.calls).length }[name];
+		button.dataset.count = count ? String(count) : "";
 	}
-	if (report.warnings) {
-		heading("Warnings");
-		card(pretty(report.warnings));
+	consoleBody.replaceChildren(...consoleViews[session.consoleTab](report));
+	errorBanner.hidden = !report.error;
+	errorBanner.textContent = report.error ?? "";
+}
+
+let pluto;
+let mock = "";
+let sdk = "";
+let warningSink = () => {};
+let editor = { refresh() {} };
+let permissions = new Map();
+
+function execute(reason) {
+	if (!pluto) return;
+	session.warnings = [];
+	const lines = [];
+	warningSink = (line) => lines.push(line);
+	let report;
+	try {
+		report = JSON.parse(pluto.ccall("playground_run", "string", ["string", "string"], [harness(mock, sdk), source.value]));
+	} catch (failure) {
+		report = { ...(session.report ?? {}), error: `The playground failed: ${failure.message}` };
 	}
-	renderSettings(Array.isArray(report.settings) ? report.settings : []);
-	renderToasts(report.toasts);
-	renderSheets(report.sheets);
-	renderDecorations(report.decorations);
-	renderList("Inserted nodes", report.inserts);
-	renderList("Message actions", report.actions);
-	renderList("Events", report.events);
-	renderList("Timers", report.timers);
-	if (Array.isArray(report.logs) && report.logs.length > 0) {
-		heading("Log");
-		card(pretty(report.logs.join("\n")));
+	session.warnings = mainWarnings(lines);
+	session.report = report;
+	if (report.world) {
+		pickOverlays(report, reason);
+		scheduleTimers(report);
 	}
-	renderList("Other API calls", report.calls);
+	render();
+	if (!report.world) renderConsole();
 }
 
 function encodeShare(text) {
@@ -265,6 +343,10 @@ function decodeShare(text) {
 for (const name of Object.keys(examples)) picker.append(new Option(name, name));
 picker.addEventListener("change", () => {
 	source.value = examples[picker.value];
+	editor.refresh();
+	session.settings = {};
+	resetGeneration();
+	execute("run");
 });
 
 const shared = location.hash.startsWith("#code=") ? location.hash.slice(6) : null;
@@ -278,6 +360,16 @@ share.addEventListener("click", async () => {
 	setTimeout(() => (share.textContent = "Copy link"), 1500);
 });
 
+let pending;
+source.addEventListener("input", () => {
+	if (!live.checked) return;
+	clearTimeout(pending);
+	pending = setTimeout(() => {
+		resetGeneration();
+		execute("edit");
+	}, LIVE_DELAY_MS);
+});
+
 source.addEventListener("keydown", (event) => {
 	if (event.key === "Tab") {
 		event.preventDefault();
@@ -289,21 +381,53 @@ source.addEventListener("keydown", (event) => {
 	}
 });
 
-let warnings = [];
-const [pluto, harness] = await Promise.all([
-	createPluto({ printErr: (line) => warnings.push(line) }),
-	fetch("mock.lua", { cache: "no-cache" }).then((response) => response.text()),
-]);
-
 run.addEventListener("click", () => {
-	warnings = [];
-	const reply = pluto.ccall("playground_run", "string", ["string", "string"], [harness, source.value]);
-	try {
-		render({ ...JSON.parse(reply), warnings: warnings.join("\n") });
-	} catch (failure) {
-		render({ error: `Unreadable result: ${failure.message}\n${reply}` });
-	}
+	resetGeneration();
+	execute("run");
 });
+
+reset.addEventListener("click", () => {
+	session.settings = {};
+	resetGeneration();
+	execute("run");
+});
+
+tabs.addEventListener("click", (event) => {
+	const route = event.target.closest("button")?.dataset.route;
+	if (route) context.navigate(route);
+});
+
+consoleTabs.addEventListener("click", (event) => {
+	const view = event.target.closest("button")?.dataset.view;
+	if (!view) return;
+	session.consoleTab = view;
+	renderConsole();
+});
+
+exporter.addEventListener("click", () => {
+	const name = prompt("Plugin name", "My Plugin");
+	if (!name) return;
+	const built = manifest({ name, api: session.report?.api ?? "0.1.51", permissions: permissionsFor(source.value, permissions) });
+	download(zip([{ name: `${built.id}/manifest.toml`, text: built.text }, { name: `${built.id}/main.lua`, text: source.value }]), `${built.id}.zip`);
+});
+
+function fetchText(path) {
+	return fetch(path, { cache: "no-cache" })
+		.then((response) => (response.ok ? response.text() : ""))
+		.catch(() => "");
+}
+
+let fullSdk;
+let permissionsToml;
+[pluto, mock, fullSdk, permissionsToml] = await Promise.all([
+	createPluto({ printErr: (line) => warningSink(line) }),
+	fetchText("mock.lua"),
+	fetchText("astral.lua"),
+	fetchText("permissions.toml"),
+]);
+sdk = stripDocs(fullSdk);
+permissions = permissionsMap(permissionsToml);
+editor = attachEditor(source, fullSdk);
 run.disabled = false;
 run.textContent = "Run";
-run.click();
+execute("run");

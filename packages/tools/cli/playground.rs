@@ -16,6 +16,7 @@ const FLAGS: &[&str] = &[
     "-sEXPORT_ES6",
     "-sENVIRONMENT=web",
     "-sALLOW_MEMORY_GROWTH",
+    "-sSTACK_SIZE=1048576",
     "-sEXPORTED_FUNCTIONS=_playground_run",
     "-sEXPORTED_RUNTIME_METHODS=ccall",
 ];
