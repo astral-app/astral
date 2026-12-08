@@ -32,7 +32,6 @@ body {
 	border-radius: var(--glass-radius);
 	background: var(--glass-fill);
 	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
 	box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-edge-strong), var(--glass-shadow);
 	overflow: hidden;
 }
@@ -204,7 +203,6 @@ body {
 	border-radius: 20px;
 	background: var(--glass-fill-strong);
 	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
 	box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
 	color: var(--glass-ink);
 	outline: none;
@@ -267,4 +265,108 @@ body {
 .glass-chevron {
 	font-size: 10px;
 	opacity: 0.7;
+}
+
+.glass-menu.compact {
+	min-width: 160px;
+}
+
+.glass-menu.compact .glass-menu-item {
+	padding: 7px 12px;
+	font-size: 13px;
+}
+
+.glass-menu-item.danger {
+	color: #ff8a8d;
+}
+
+.glass-dialog-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(6px);
+	animation: glass-fade 0.2s ease-out;
+}
+
+.glass-dialog {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	z-index: 61;
+	width: min(420px, calc(100vw - 32px));
+	transform: translate(-50%, -50%);
+	padding: 22px;
+	border-radius: 26px;
+	background: var(--glass-fill-strong);
+	backdrop-filter: var(--glass-blur);
+	box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-edge-strong), var(--glass-shadow);
+	color: var(--glass-ink);
+	outline: none;
+	animation: glass-dialog-pop 0.3s cubic-bezier(0.32, 1.3, 0.5, 1);
+}
+
+@keyframes glass-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes glass-dialog-pop {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -50%) scale(0.92);
+	}
+}
+
+.glass-dialog-title {
+	margin: 0 0 14px;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.glass-dialog-message {
+	margin: 0 0 18px;
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--glass-ink-muted);
+}
+
+.glass-dialog-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 18px;
+}
+
+.glass-dialog-spacer {
+	flex: 1;
+}
+
+.glass-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-bottom: 12px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--glass-ink-muted);
+}
+
+.glass-field input,
+.glass-field select {
+	padding: 9px 12px;
+	border: 0;
+	border-radius: 12px;
+	background: rgba(255, 255, 255, 0.08);
+	box-shadow: inset 0 0 0 1px var(--glass-edge);
+	color: var(--glass-ink);
+	font: inherit;
+	font-size: 14px;
+	outline: none;
+}
+
+.glass-field input:focus,
+.glass-field select:focus {
+	box-shadow: inset 0 0 0 2px var(--tint);
 }

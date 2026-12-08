@@ -40,8 +40,8 @@ export class Layout {
 		}
 	}
 
-	resizeEditor(pointerX: number, bounds: DOMRect) {
-		this.editorWidth = Math.round(clamp(pointerX - bounds.left, MIN_EDITOR, bounds.width - MIN_DEVICE));
+	resizeEditor(pointerX: number, bounds: DOMRect, start = bounds.left) {
+		this.editorWidth = Math.round(clamp(pointerX - start, MIN_EDITOR, bounds.right - start - MIN_DEVICE));
 	}
 
 	resetEditor() {

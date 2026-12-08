@@ -74,7 +74,7 @@ export function permissionsFor(source: string, map: Map<string, string>): string
 	return [...needed].sort();
 }
 
-function slug(name: string): string {
+export function slug(name: string): string {
 	return (
 		name
 			.toLowerCase()

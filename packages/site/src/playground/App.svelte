@@ -12,6 +12,9 @@
 	import ThemeBuilder from "./studio/ThemeBuilder.svelte";
 	import Panel from "../ui/Panel.svelte";
 	import Segmented from "../ui/Segmented.svelte";
+	import Dialogs from "./workspace/Dialogs.svelte";
+	import Sidebar from "./workspace/Sidebar.svelte";
+	import { Workspace } from "./workspace/workspace.svelte.ts";
 
 	const SCREENS = [
 		{ value: "chat", label: "Chat" },
@@ -23,18 +26,22 @@
 	const session = new Session();
 	const studio = new Studio();
 	const layout = new Layout();
+	const workspace = new Workspace(session);
 
 	let editor = $state<CodeEditor>();
-	let workspace = $state<HTMLElement>();
+	let workspaceElement = $state<HTMLElement>();
 	let top = $state<HTMLElement>();
+	let editorPanel = $state<HTMLElement>();
 
 	session.load();
+	workspace.start();
 	studio.load(fetchText);
 
 	$effect(() => {
 		document.body.dataset.mode = studio.mode;
 		document.body.dataset.view = studio.currentView;
 		document.body.dataset.panel = layout.panelHidden ? "hidden" : "shown";
+		document.body.dataset.sidebar = studio.mode !== "plugin" ? "hidden" : workspace.sidebar ? "shown" : "collapsed";
 		document.body.classList.toggle("resizing", layout.resizing);
 	});
 
@@ -61,6 +68,11 @@
 		session.run();
 	}
 
+	async function save() {
+		format();
+		await workspace.save();
+	}
+
 	function reset() {
 		if (studio.mode === "plugin") session.reset();
 		else studio.reset();
@@ -75,20 +87,28 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
-		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
+		if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented) return;
+		const key = event.key.toLowerCase();
+		if (key === "j") {
 			event.preventDefault();
 			layout.togglePanel();
+		} else if (key === "b" && studio.mode === "plugin") {
+			event.preventDefault();
+			workspace.toggleSidebar();
+		} else if (key === "s" && studio.mode === "plugin") {
+			event.preventDefault();
+			void save();
 		}
 	}
 
 	const editorDrag = dragHandle(
-		(event) => top && layout.resizeEditor(event.clientX, top.getBoundingClientRect()),
+		(event) => top && layout.resizeEditor(event.clientX, top.getBoundingClientRect(), editorPanel?.getBoundingClientRect().left),
 		() => layout.save(),
 		(active) => (layout.resizing = active),
 	);
 
 	const panelDrag = dragHandle(
-		(event) => workspace && layout.resizePanel(event.clientY, workspace.getBoundingClientRect()),
+		(event) => workspaceElement && layout.resizePanel(event.clientY, workspaceElement.getBoundingClientRect()),
 		() => layout.save(),
 		(active) => (layout.resizing = active),
 	);
@@ -96,19 +116,27 @@
 
 <svelte:window onkeydown={keydown} />
 
-<Toolbar {session} {studio} {format} pickExample={(name) => session.loadExample(name)} pickTheme={(id) => studio.startFromTheme(id, fetchText)} {reset} {exportAddon} />
+<Toolbar {session} {studio} {format} pickExample={(name) => workspace.openExample(name)} pickTheme={(id) => studio.startFromTheme(id, fetchText)} {reset} {exportAddon} />
 
 <main
 	class="workspace"
-	bind:this={workspace}
+	bind:this={workspaceElement}
 	style:--panel-height="{layout.panelHeight}px"
 	style:--editor-column={layout.editorWidth ? `${layout.editorWidth}px` : undefined}
 	style:--device-column={layout.editorWidth ? "minmax(300px, 1fr)" : undefined}
 >
 	<div class="workspace-top" bind:this={top}>
-		<Panel class="editor">
+		{#if studio.mode === "plugin"}
+			<Sidebar {workspace} />
+			<div class="splitter-gap"></div>
+		{/if}
+		<Panel class="editor" bind:element={editorPanel}>
 			<div class="pane-tabs">
 				<Segmented label="View" size="small" items={VIEWS[studio.mode].map(({ view, label }) => ({ value: view, label }))} value={studio.currentView} select={(view) => studio.setView(view)} />
+				{#if studio.mode === "plugin"}
+					<span class="file-title" title={workspace.dirty ? "Unsaved changes" : "Saved"}>{workspace.title}{#if workspace.dirty}<span class="dirty-dot"></span>{/if}</span>
+					<button class="glass-button small" title="Save (⌘S)" disabled={!workspace.dirty && workspace.collections.open !== null} onclick={save}>{workspace.collections.open ? "Save" : "Save as…"}</button>
+				{/if}
 			</div>
 			{#if studio.currentView === "code"}
 				<div class="pane">
@@ -119,7 +147,7 @@
 						problems={session.problems}
 						oninput={(value) => session.edited(value)}
 						onrun={() => session.run()}
-						onformat={format}
+						onformat={() => (studio.mode === "plugin" ? void save() : format())}
 					/>
 				</div>
 			{:else if studio.currentView === "blueprint"}
@@ -164,3 +192,5 @@
 	<div class="splitter splitter-horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize panel" {@attach panelDrag}></div>
 	<Console {session} hidden={layout.panelHidden} toggle={() => layout.togglePanel()} reveal={(line) => editor?.reveal(line)} />
 </main>
+
+<Dialogs dialogs={workspace.dialogs} />

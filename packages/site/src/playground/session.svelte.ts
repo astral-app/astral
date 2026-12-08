@@ -263,12 +263,24 @@ export class Session {
 		return format(this.source);
 	}
 
-	loadExample(name: string) {
-		this.source = examples[name] ?? this.source;
-		this.layout = EMPTY_LAYOUT;
+	open(source: string, layout: Layout = EMPTY_LAYOUT) {
+		this.source = source;
+		this.layout = layout;
 		this.blueprintGeneration += 1;
 		this.settings = {};
 		this.run();
+	}
+
+	loadExample(name: string) {
+		this.open(examples[name] ?? this.source);
+	}
+
+	apiVersion(): string {
+		return this.report?.api ?? DEFAULT_API;
+	}
+
+	permissionsOf(source: string): string[] {
+		return permissionsFor(source, this.permissions);
 	}
 
 	reset() {
@@ -284,7 +296,7 @@ export class Session {
 	}
 
 	exportPlugin(name: string) {
-		const built = manifest({ name, api: this.report?.api ?? DEFAULT_API, permissions: permissionsFor(this.source, this.permissions) });
+		const built = manifest({ name, api: this.apiVersion(), permissions: this.permissionsOf(this.source) });
 		download(
 			zip([
 				{ name: `${built.id}/manifest.toml`, text: built.text },
