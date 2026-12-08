@@ -40,7 +40,7 @@ body:
         - Sideloaded IPA
         - Jailbreak package (.deb)
         - Xposed module (Vector, rooted)
-        - LSPatch-patched Discord APK
+        - Patched Discord APK (astral.apks)
         - Not sure
     validations:
       required: true

@@ -16,7 +16,7 @@ const ABIS: [(&str, &str); 2] = [
     ("x86_64", "x86_64-linux-android"),
 ];
 const USAGE: &str = "usage: astral android <command>
-  build [--java-home <JDK>] [--abi <abi>] [--native <directory>] [--output <directory>] [--patcher <LSPatch.jar> <Discord APK>...]
+  build [--abi <abi>] [--native <directory>] [--output <directory>] [--patcher <LSPatch.jar> <Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
   stub [--java-home <JDK>]
@@ -208,7 +208,6 @@ fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>
 fn build(arguments: &[String]) -> Result<(), String> {
     let default = repo::text(&repo::path(&["packages", "android", "build", "astral"]));
     let flags = Flags::new("android build")
-        .string("java-home", "")
         .string("abi", "")
         .string("native", "")
         .string("output", &default)

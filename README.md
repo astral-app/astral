@@ -60,7 +60,7 @@ astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the
 | iOS, sideloaded       | Sideload IPA. Installs next to stock Discord.              |
 | iOS, jailbroken       | `.deb` package: `iphoneos-arm64` (rootless), `iphoneos-arm64e` (roothide). |
 | Android, with Xposed  | astral module, scoped to Discord in Vector.                |
-| Android, without root | LSPatch-patched Discord APK.                               |
+| Android, without root | Patched Discord APK (`astral.apks`).                       |
 
 ## For Developers
 
