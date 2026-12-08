@@ -12,7 +12,7 @@ use astral_core::wire::abi::{
 };
 use astral_core::wire::decorate::{AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle, AstralTag};
 use astral_core::wire::insert::{
-    AstralInsertNode, INSERT_CAPACITY, INSERT_FOLLOW_TEXT, INSERT_IMAGE, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
+    AstralInsertNode, INSERT_CAPACITY, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_TEXT, INSERT_IMAGE, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
 };
 use astral_core::wire::message_menu::AstralMenuEntry;
 use serde_json::{Value, json};
@@ -485,7 +485,7 @@ fn plugin_api_compatibility(work: &Path) {
         &root,
         "supported",
         &supported,
-        "assert(astral.api == '0.1.50' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
+        "assert(astral.api == '0.1.51' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
     );
     plugin(&root, "future", &future, "return true");
     plugin(&root, "legacy", &manifest("astral.api-legacy", &[]), "return true");
@@ -526,7 +526,7 @@ fn plugin_api_compatibility(work: &Path) {
     };
     assert_eq!(find("astral.api-supported")["running"], true);
     assert_eq!(find("astral.api-supported")["minApiVersion"], "0.1.0");
-    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.50");
+    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.51");
     assert_eq!(find("astral.api-legacy")["running"], true);
     assert_eq!(find("astral.api-future")["running"], false);
     assert!(
@@ -657,6 +657,32 @@ fn node_patch(work: &Path) {
     );
     assert!(patched(c"demo.card:42", c"text", 0).is_none());
     assert!(patched(c"other:42", c"view", 0).is_none());
+    stop_host();
+}
+
+fn node_insert_group(work: &Path) {
+    let root = work.join("node-insert-group-host");
+    plugin(
+        &root,
+        "grouper",
+        &manifest("astral.node-insert-group-test", &["ui.insert"]),
+        "local frame = { row = true, fill = true, justify = 'end' }\nlocal style = { row = true, background = 'surface', radius = 22 }\nastral.ui.insert('message.content:', fn()\n  return { { type = 'view', width = 36, group = 'dock', group_style = style, group_frame = frame }, { type = 'view', width = 36, group = 'dock' } }\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000012",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_012,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+    let count = unsafe { nodes::astral_lua_insert_nodes(&raw const target, inserted.as_mut_ptr(), INSERT_CAPACITY, &raw mut at_start) };
+    assert_eq!(count, 4);
+    assert!(inserted[0].parent == -1 && inserted[0].fields & INSERT_FOLLOW_SURFACE == 0);
+    assert!(inserted[1].parent == 0 && inserted[1].fields & INSERT_FOLLOW_SURFACE != 0);
+    assert!(inserted[2].parent == 1 && inserted[3].parent == 1);
     stop_host();
 }
 
@@ -2252,6 +2278,7 @@ fn lua_host_scenarios() {
     message_background(&work);
     node_patch(&work);
     node_insert(&work);
+    node_insert_group(&work);
     bytecode_only_when_signed(&work);
     stripped_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);

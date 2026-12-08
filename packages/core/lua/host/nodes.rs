@@ -23,8 +23,8 @@ use crate::wire::decorate::{
     MEDIA_CORNERS_CONCENTRIC, MEDIA_CORNERS_FLUSH, MEDIA_CORNERS_REROUND, MEDIA_CORNERS_UNCHANGED,
 };
 use crate::wire::insert::{
-    AstralInsertNode, INSERT_FOLLOW_TEXT, INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER,
-    INSERT_TEXT, INSERT_VIEW,
+    AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_TEXT, INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER,
+    INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW,
 };
 use crate::wire::message_menu::AstralMenuEntry;
 
@@ -263,6 +263,8 @@ unsafe fn read_insert_style(state: *mut LuaState, node: &mut AstralInsertNode) {
         if let Some(background) = patch_color(state, "background") {
             node.background = background;
             node.fields |= INSERT_BACKGROUND;
+        } else if field_text(state, "background").as_deref() == Some("surface") {
+            node.fields |= INSERT_FOLLOW_SURFACE;
         }
         if let Some(radius) = patch_number(state, "radius", 0.0, 64.0) {
             node.radius = radius;
@@ -373,21 +375,52 @@ struct InsertGroup {
     name: String,
     member: usize,
     style: Option<AstralInsertNode>,
+    frame: Option<AstralInsertNode>,
 }
 
 const MAX_GROUP_NAME: usize = 32;
 
 unsafe fn read_group(state: *mut LuaState, member: usize) -> Option<InsertGroup> {
     let name = unsafe { field_text(state, "group") }.filter(|name| !name.is_empty() && name.len() <= MAX_GROUP_NAME)?;
-    unsafe { lua::get_field(state, -1, "group_style") };
-    let style = unsafe { lua::is_table(state, -1) }.then(|| {
-        let mut container = AstralInsertNode::empty();
-        container.kind = INSERT_VIEW;
-        unsafe { read_insert_style(state, &mut container) };
-        container
+    let style = unsafe { read_group_view(state, "group_style") };
+    let frame = unsafe { read_group_view(state, "group_frame") };
+    Some(InsertGroup {
+        name,
+        member,
+        style,
+        frame,
+    })
+}
+
+unsafe fn read_group_view(state: *mut LuaState, field: &str) -> Option<AstralInsertNode> {
+    unsafe { lua::get_field(state, -1, field) };
+    let view = unsafe { lua::is_table(state, -1) }.then(|| {
+        let mut view = AstralInsertNode::empty();
+        view.kind = INSERT_VIEW;
+        unsafe { read_insert_style(state, &mut view) };
+        view
     });
     unsafe { lua::pop(state, 1) };
-    Some(InsertGroup { name, member, style })
+    view
+}
+
+fn group_frame(groups: &[InsertGroup], name: &str) -> Option<AstralInsertNode> {
+    let mut frame = groups.iter().filter(|group| group.name == name).find_map(|group| group.frame)?;
+    frame.parent = -1;
+    Some(frame)
+}
+
+fn prepend(nodes: &mut [AstralInsertNode], count: usize, groups: &mut [InsertGroup], node: AstralInsertNode) {
+    nodes[..=count].rotate_right(1);
+    nodes[0] = node;
+    for node in &mut nodes[1..=count] {
+        if node.parent >= 0 {
+            node.parent += 1;
+        }
+    }
+    for group in groups {
+        group.member += 1;
+    }
 }
 
 fn group_container(groups: &[InsertGroup], name: &str) -> AstralInsertNode {
@@ -417,20 +450,18 @@ fn wrap_groups(nodes: &mut [AstralInsertNode], mut count: usize, mut groups: Vec
             break;
         }
         let container = group_container(&groups, name);
-        nodes[..=count].rotate_right(1);
-        nodes[0] = container;
-        for node in &mut nodes[1..=count] {
-            if node.parent >= 0 {
-                node.parent += 1;
-            }
-        }
-        for group in &mut groups {
-            group.member += 1;
-        }
+        prepend(nodes, count, &mut groups, container);
         for group in groups.iter().filter(|group| &group.name == name) {
             nodes[group.member].parent = 0;
         }
         count += 1;
+        if let Some(frame) = group_frame(&groups, name)
+            && count < nodes.len()
+        {
+            prepend(nodes, count, &mut groups, frame);
+            nodes[1].parent = 0;
+            count += 1;
+        }
     }
     count
 }

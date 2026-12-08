@@ -1151,8 +1151,8 @@ local fn insert_spec(spec)
 	end
 	local converted = {}
 	for field, value in spec do
-		if field == "color" and value == "text" then
-			converted.color = value
+		if (field == "color" and value == "text") or (field == "background" and value == "surface") then
+			converted[field] = value
 		elseif field == "color" or field == "background" then
 			converted[field] = astral.Color.from(value).value
 		elseif field == "runs" then
@@ -1192,14 +1192,18 @@ end
 
 local COMPOSER_ICON_COLOR = 0xFFABACB2
 local COMPOSER_PILL = "composer-pill"
+local COMPOSER_PILL_FRAME = {
+	row = true,
+	fill = true,
+	justify = astral.Justify.End,
+	padding = { 16, 0, 16, 6 },
+}
 local COMPOSER_PILL_STYLE = {
 	row = true,
-	align = "center",
-	absolute = true,
-	background = 0xFF242429,
-	radius = 20,
-	padding = { 4, 4, 4, 4 },
-	margin = { 16, -52, 0, 0 },
+	align = astral.Align.Center,
+	background = "surface",
+	radius = 16,
+	padding = { 8, 2, 8, 2 },
 }
 
 local fn composer_button_node(key, options, size)
@@ -1241,13 +1245,18 @@ fn astral.ui.composer_button(key, options, on_press)
 		end
 		return composer_button_node(key, options, 32)
 	end, pressed)
-	astral.ui.insert({ id = "composer-floating" }, fn(node)
+	astral.ui.insert({ id = "chat-input-container" }, fn(node)
 		if not native.composer_in_pill(key) or not shown(node) then
 			return nil
 		end
-		local button = composer_button_node(key, options, 36)
+		local button = composer_button_node(key, options, 32)
+		button.height = 28
+		button.radius = 14
+		button.children[1].color = options.color or "text"
+		button.margin = { 2, 0, 2, 0 }
 		button.group = COMPOSER_PILL
 		button.group_style = COMPOSER_PILL_STYLE
+		button.group_frame = COMPOSER_PILL_FRAME
 		button.position = astral.InsertPosition.Start
 		return button
 	end, pressed)
