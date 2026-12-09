@@ -278,7 +278,7 @@ end
 local fn remove_locally(id, channel_id)
 	for _, delay in ipairs(CLEANUP_DELAYS_MS) do
 		astral.time.after(delay, fn()
-			astral.gateway.dispatch("MESSAGE_DELETE", { id = id, channel_id = channel_id })
+			astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = id, channel_id = channel_id })
 		end)
 	end
 end
@@ -429,4 +429,4 @@ end)
 astral.events.on(astral.Event.Gateway, fn()
 	astral.ui.refresh()
 	return nil
-end, { "READY", "GUILD_MEMBER_UPDATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.GuildMemberUpdate })

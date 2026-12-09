@@ -192,11 +192,20 @@ pub fn syntax_error(source: &str) -> Option<String> {
     error.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
+    static LITERALS: std::sync::OnceLock<Vec<astral_lint::enums::EnumLiteral>> =
+        std::sync::OnceLock::new();
+    LITERALS.get_or_init(|| {
+        astral_lint::enums::sdk_literals(sdk_source(), astral_lint::enums::LITERAL_ENUMS)
+    })
+}
+
 pub fn diagnostics(source: &str, entries: &ApiEntries) -> Vec<Problem> {
     let error = syntax_error(source);
     astral_lint::lint::lint(&LintInput {
         source,
         entries: Some(entries),
+        literals: enum_literals(),
         warnings: &[],
         error: error.as_deref(),
     })

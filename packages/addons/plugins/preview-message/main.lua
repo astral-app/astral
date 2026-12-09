@@ -214,4 +214,4 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		current_user = event.data.user.id
 	end
 	return nil
-end, { "READY" })
+end, { astral.DispatchType.Ready })

@@ -146,9 +146,9 @@ local history = intercepts.GET.response({}, {
 assert(history.body[1].flags == 8192 and history.body[1].attachments[1].waveform)
 assert(history.body[2].flags == 0)
 
-local live = gateway({ type = "MESSAGE_CREATE", data = { flags = 0, attachments = { { filename = "memo.m4a" } } } })
+local live = gateway({ type = astral.DispatchType.MessageCreate, data = { flags = 0, attachments = { { filename = "memo.m4a" } } } })
 assert(live and live.flags == 8192)
-assert(gateway({ type = "MESSAGE_CREATE", data = { flags = 0, attachments = {} } }) == nil)
+assert(gateway({ type = astral.DispatchType.MessageCreate, data = { flags = 0, attachments = {} } }) == nil)
 
 local fn voice_message(id, attachment)
 	return {
@@ -159,7 +159,7 @@ local fn voice_message(id, attachment)
 	}
 end
 intercepts.GET.response({}, { status = 200, body = { voice_message("300", "301"), voice_message("100", "101") } })
-gateway({ type = "MESSAGE_CREATE", data = voice_message("200", "201") })
+gateway({ type = astral.DispatchType.MessageCreate, data = voice_message("200", "201") })
 local finished = { state = "finish", id = "101", url = "https://cdn.discordapp.com/attachments/5/101/v.ogg", title = "Voice Message" }
 playback(finished)
 assert(#streams == 0)

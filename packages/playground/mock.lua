@@ -896,7 +896,7 @@ merge(api, {
 	end }, { __index = |_, key| -> proxy("astral.i18n." .. tostring(key)) }),
 	Color = Color,
 	Pill = Pill,
-	api = "0.1.54",
+	api = "0.1.55",
 	id = "playground",
 })
 
@@ -1010,12 +1010,12 @@ local fn apply_dispatch(kind, data)
 		return
 	end
 	local index = data.id and message_index(tostring(data.id))
-	if kind == "MESSAGE_CREATE" then
+	if kind == astral.DispatchType.MessageCreate then
 		local author = type(data.author) == "table" and users[tostring(data.author.id)] or data.author
 		messages[#messages + 1] = merge(merge({}, data), { author = author })
-	elseif kind == "MESSAGE_UPDATE" and index then
+	elseif kind == astral.DispatchType.MessageUpdate and index then
 		merge(messages[index], data)
-	elseif kind == "MESSAGE_DELETE" and index then
+	elseif kind == astral.DispatchType.MessageDelete and index then
 		table.remove(messages, index)
 	end
 end

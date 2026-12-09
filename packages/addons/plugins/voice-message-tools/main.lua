@@ -277,7 +277,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	local changed = astral.settings.values.showAudio and as_voice(event.data)
 	remember_voice(event.data)
 	return changed and event.data or nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 astral.events.on(astral.Event.AudioPlayback, fn(playback)
 	if playback.state != "finish" or not astral.settings.values.autoplay then

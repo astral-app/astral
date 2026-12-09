@@ -86,7 +86,7 @@ astral = {
 				assert(types[1] == "3")
 				send_handler = callback
 			else
-				assert(types[1] == "SESSIONS_REPLACE")
+				assert(types[1] == astral.DispatchType.SessionsReplace)
 				gateway_handler = callback
 			end
 		end,
@@ -149,10 +149,10 @@ assert(resends == 1)
 local spotify = { name = "Spotify", type = 2, application_id = "spotify" }
 assert(#presence({ spotify }).activities == 1)
 
-gateway_handler({ type = "SESSIONS_REPLACE", data = { { activities = { spotify } } } })
+gateway_handler({ type = astral.DispatchType.SessionsReplace, data = { { activities = { spotify } } } })
 poll_callback()
 assert(resends == 2 and #presence({}).activities == 0)
-gateway_handler({ type = "SESSIONS_REPLACE", data = { { activities = {} } } })
+gateway_handler({ type = astral.DispatchType.SessionsReplace, data = { { activities = {} } } })
 
 astral.settings.values.nameFormat = "artist-first"
 astral.settings.values.useListeningStatus = true

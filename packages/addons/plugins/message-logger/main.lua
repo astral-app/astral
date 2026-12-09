@@ -243,19 +243,19 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		current_user = type(data.user) == "table" and data.user.id or nil
 		return nil
 	end
-	if event.type == "MESSAGE_CREATE" then
+	if event.type == astral.DispatchType.MessageCreate then
 		remember_recent(data)
 		return nil
 	end
-	if event.type == "CHANNEL_DELETE" or event.type == "THREAD_DELETE" then
+	if event.type == astral.DispatchType.ChannelDelete or event.type == astral.DispatchType.ThreadDelete then
 		on_channel_delete(data)
 		return nil
 	end
-	if event.type == "MESSAGE_UPDATE" then
+	if event.type == astral.DispatchType.MessageUpdate then
 		if setting("logEdits", true) then
 			on_update(data)
 			save()
@@ -267,7 +267,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	if not setting("logDeletes", true) then
 		return nil
 	end
-	if event.type == "MESSAGE_DELETE" then
+	if event.type == astral.DispatchType.MessageDelete then
 		if dismissed[data.id] then
 			dismissed[data.id] = nil
 			return nil
@@ -293,13 +293,13 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	data.ids = kept
 	return data
 end, {
-	"READY",
-	"MESSAGE_CREATE",
-	"MESSAGE_DELETE",
-	"MESSAGE_DELETE_BULK",
-	"MESSAGE_UPDATE",
-	"CHANNEL_DELETE",
-	"THREAD_DELETE",
+	astral.DispatchType.Ready,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.MessageDelete,
+	astral.DispatchType.MessageDeleteBulk,
+	astral.DispatchType.MessageUpdate,
+	astral.DispatchType.ChannelDelete,
+	astral.DispatchType.ThreadDelete,
 })
 
 local fn edited_label()
@@ -397,7 +397,7 @@ local fn dismiss(node)
 	forget(id)
 	dismissed[id] = true
 	save()
-	astral.gateway.dispatch("MESSAGE_DELETE", { id = id, channel_id = node.channel_id })
+	astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = id, channel_id = node.channel_id })
 end
 
 local fn clear_history(node)

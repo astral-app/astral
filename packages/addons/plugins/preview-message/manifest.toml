@@ -1,8 +1,8 @@
 id = "astral.preview-message"
 name = "Preview Message"
 description = "Preview a message before sending it."
-version = "0.0.10"
-min_api_version = "0.1.51"
+version = "0.0.11"
+min_api_version = "0.1.55"
 icon = "ChatDotsIcon"
 main = "main.lua"
 permissions = [

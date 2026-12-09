@@ -64,24 +64,24 @@ astral = {
 	},
 }
 require("lib.server-themes")
-assert(receive({ type = "READY", data = { user_settings_proto = original } }) == nil)
+assert(receive({ type = astral.DispatchType.Ready, data = { user_settings_proto = original } }) == nil)
 setting = true
 change()
 assert(dispatched.settings.proto == transformed)
-assert(receive({ type = "USER_SETTINGS_PROTO_UPDATE", data = dispatched }) == nil)
+assert(receive({ type = astral.DispatchType.UserSettingsProtoUpdate, data = dispatched }) == nil)
 setting = false
 change()
 assert(dispatched.settings.proto == original)
-assert(receive({ type = "USER_SETTINGS_PROTO_UPDATE", data = dispatched }) == nil)
+assert(receive({ type = astral.DispatchType.UserSettingsProtoUpdate, data = dispatched }) == nil)
 setting = true
 local event = receive({
-	type = "USER_SETTINGS_PROTO_UPDATE",
+	type = astral.DispatchType.UserSettingsProtoUpdate,
 	data = { partial = false, settings = { type = 1, proto = original } },
 })
 assert(event.settings.proto != original)
 astral.on_stop()
 assert(dispatched.settings.proto == original)
-receive({ type = "USER_SETTINGS_PROTO_UPDATE", data = { partial = true, settings = { type = 1, proto = original } } })
+receive({ type = astral.DispatchType.UserSettingsProtoUpdate, data = { partial = true, settings = { type = 1, proto = original } } })
 timers[#timers]()
 assert(requested)
 setting = false

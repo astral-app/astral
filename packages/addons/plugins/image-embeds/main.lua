@@ -115,7 +115,7 @@ end
 local fn redraw(message)
 	local attachments = copy(message.attachments)
 	if rewrite(attachments) then
-		astral.gateway.dispatch("MESSAGE_UPDATE", { id = message.id, channel_id = message.channel_id, attachments = attachments })
+		astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = message.id, channel_id = message.channel_id, attachments = attachments })
 	end
 end
 
@@ -161,7 +161,7 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	return prepare(event.data) and event.data or nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 astral.net.intercept({
 	method = "GET",

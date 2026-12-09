@@ -49,19 +49,19 @@ astral = {
 	},
 }
 dofile(arg[1])
-gateway({ type = "READY", data = { user = { id = "me" } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "me" } } })
 handlers["app.background"]()
-gateway({ type = "MESSAGE_CREATE", data = { id = "0", author = { id = "a", username = "ann" }, content = "pushed" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "0", author = { id = "a", username = "ann" }, content = "pushed" } })
 assert(#notified == 0 and alive == nil)
 handlers["app.foreground"]()
 pushed = false
-gateway({ type = "MESSAGE_CREATE", data = { id = "1", author = { id = "a", username = "ann" }, content = "hi" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "1", author = { id = "a", username = "ann" }, content = "hi" } })
 assert(#notified == 0)
 handlers["app.background"]()
 assert(alive == true)
-gateway({ type = "MESSAGE_CREATE", data = { id = "2", author = { id = "a", username = "ann" }, content = "dm" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "2", author = { id = "a", username = "ann" }, content = "dm" } })
 gateway({
-	type = "MESSAGE_CREATE",
+	type = astral.DispatchType.MessageCreate,
 	data = {
 		id = "3",
 		guild_id = "g",
@@ -71,10 +71,10 @@ gateway({
 	},
 })
 gateway({
-	type = "MESSAGE_CREATE",
+	type = astral.DispatchType.MessageCreate,
 	data = { id = "4", guild_id = "g", author = { id = "b" }, content = "noise", mentions = {} },
 })
-gateway({ type = "MESSAGE_CREATE", data = { id = "5", author = { id = "me" }, content = "mine" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "5", author = { id = "me" }, content = "mine" } })
 assert(#notified == 2 and notified[1] == "ann: dm" and notified[2] == "Bo in Cave: hey")
 handlers["app.foreground"]()
 assert(alive == false)

@@ -2,6 +2,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
 use astral_lint::blueprint;
+use astral_lint::enums::{self, EnumLiteral};
 use astral_lint::format;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
 use astral_lint::syntax;
@@ -182,6 +183,8 @@ struct LintRequest {
     source: String,
     entries: Option<Vec<(String, String)>>,
     #[serde(default)]
+    literals: Vec<(String, String)>,
+    #[serde(default)]
     warnings: Vec<String>,
     error: Option<String>,
 }
@@ -189,9 +192,15 @@ struct LintRequest {
 fn lint(input: &str) -> Result<Value, String> {
     let request: LintRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
     let entries = request.entries.map(ApiEntries::new);
+    let literals: Vec<EnumLiteral> = request
+        .literals
+        .into_iter()
+        .map(|(value, member)| EnumLiteral { value, member })
+        .collect();
     let problems = astral_lint::lint::lint(&LintInput {
         source: &request.source,
         entries: entries.as_ref(),
+        literals: &literals,
         warnings: &request.warnings,
         error: request.error.as_deref(),
     });
@@ -340,6 +349,12 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .map_err(|error| error.to_string()),
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
+        "enum_literals" => Ok(Value::Array(
+            enums::sdk_literals(input, enums::LITERAL_ENUMS)
+                .into_iter()
+                .map(|literal| json!([literal.value, literal.member]))
+                .collect(),
+        )),
         "toml_parse" => toml_json::parse(input),
         "toml_stringify" => toml_stringify(input),
         _ if name.starts_with("blueprint_") => blueprint_tool(name, input),

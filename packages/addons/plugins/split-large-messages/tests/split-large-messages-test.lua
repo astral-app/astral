@@ -80,7 +80,7 @@ assert(fenced.body.content:sub(-4) == "\n```", "a part that ends inside a code b
 assert(requests[1].body.content:sub(1, 7) == "```lua\n", "the next part reopens it with its language")
 assert(#fenced.body.content <= 2000, "the closing fence fits within the limit")
 
-gateway({ type = "READY", data = { user = { id = "1", premium_type = 2 } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "1", premium_type = 2 } } })
 assert(stored.premium_type == 2, "Nitro is remembered")
 requests = {}
 assert(send(string.rep("b", 3000)) == nil, "Nitro raises the limit")

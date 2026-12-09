@@ -73,7 +73,7 @@ assert(command.execute({ id = " " .. id1 }, context) == "Display @sample" and #c
 
 dispatches = {}
 gateway_handler({
-	type = "MESSAGE_CREATE",
+	type = astral.DispatchType.MessageCreate,
 	data = {
 		id = "500",
 		channel_id = "10",
@@ -81,19 +81,19 @@ gateway_handler({
 		mentions = {},
 	},
 })
-assert(#dispatches == 1 and dispatches[1].kind == "MESSAGE_UPDATE")
+assert(#dispatches == 1 and dispatches[1].kind == astral.DispatchType.MessageUpdate)
 assert(dispatches[1].data.content == "hello <@" .. id1 .. "> and <@!" .. id2 .. ">!")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "sample")
 assert(dispatches[1].data.astral_validuser == true)
 assert(#callbacks == 1 and callbacks[1].path == "/users/" .. id2)
 
-gateway_handler({ type = "MESSAGE_UPDATE", data = dispatches[1].data })
+gateway_handler({ type = astral.DispatchType.MessageUpdate, data = dispatches[1].data })
 assert(#dispatches == 1 and #callbacks == 1)
 
 callbacks[1].done({ ok = true, body = { id = id2, username = "second", global_name = "Second" } })
 assert(#dispatches == 3)
-assert(dispatches[2].kind == "USER_UPDATE" and dispatches[2].data.id == id2)
-assert(dispatches[3].kind == "MESSAGE_UPDATE" and dispatches[3].data.id == "500")
+assert(dispatches[2].kind == astral.DispatchType.UserUpdate and dispatches[2].data.id == id2)
+assert(dispatches[3].kind == astral.DispatchType.MessageUpdate and dispatches[3].data.id == "500")
 assert(#dispatches[3].data.mentions == 2 and dispatches[3].data.mentions[2].username == "second")
 
 raw_messages["600"] = {
@@ -114,8 +114,8 @@ style_handler({
 assert(#callbacks == 2 and callbacks[2].path == "/users/" .. id4)
 callbacks[2].done({ ok = true, body = { id = id4, username = "ilefnat", global_name = "ILEFNAT" } })
 assert(#dispatches == 2)
-assert(dispatches[1].kind == "USER_UPDATE" and dispatches[1].data.username == "ilefnat")
-assert(dispatches[2].kind == "MESSAGE_UPDATE" and dispatches[2].data.id == "600")
+assert(dispatches[1].kind == astral.DispatchType.UserUpdate and dispatches[1].data.username == "ilefnat")
+assert(dispatches[2].kind == astral.DispatchType.MessageUpdate and dispatches[2].data.id == "600")
 assert(dispatches[2].data.embeds == nil)
 assert(dispatches[2].data.mentions[1].username == "ilefnat")
 
@@ -126,7 +126,7 @@ local hist_body = {
 astral.json.decode = fn() return hist_body end
 local patched = intercept.response({}, { status = 200, body = "[]" })
 assert(patched == nil)
-assert(#dispatches == 1 and dispatches[1].kind == "MESSAGE_UPDATE" and dispatches[1].data.id == "501")
+assert(#dispatches == 1 and dispatches[1].kind == astral.DispatchType.MessageUpdate and dispatches[1].data.id == "501")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "second")
 astral.json.decode = fn(body) return body end
 

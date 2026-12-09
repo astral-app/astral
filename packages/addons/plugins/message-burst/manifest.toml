@@ -1,8 +1,8 @@
 id = "astral.message-burst"
 name = "Message Burst"
 description = "Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between."
-version = "0.1.1"
-min_api_version = "0.1.0"
+version = "0.1.2"
+min_api_version = "0.1.55"
 icon = "ChatDotsIcon"
 main = "main.lua"
 permissions = ["events.gateway", "net.discord", "discord.api"]

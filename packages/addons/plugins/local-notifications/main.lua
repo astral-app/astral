@@ -86,7 +86,7 @@ end)
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		current_user = type(data.user) == "table" and data.user.id or nil
 	elseif in_background and wanted(data) then
 		astral.ui.notify(title_of(data), body_of(data), {
@@ -96,7 +96,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		})
 	end
 	return nil
-end, { "READY", "MESSAGE_CREATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 
 astral.events.on(astral.Event.NotificationReply, fn(event)
 	local body = { content = event.text }

@@ -847,6 +847,6 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		my_id = event.data.user.id
 	end
 	return nil
-end, { "READY" })
+end, { astral.DispatchType.Ready })
 
 notify_new_reviews()

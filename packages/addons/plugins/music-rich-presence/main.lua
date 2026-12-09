@@ -271,7 +271,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		end
 	end
 	session_activities = found
-end, { "SESSIONS_REPLACE" })
+end, { astral.DispatchType.SessionsReplace })
 
 for _, key in ipairs(SETTING_KEYS) do
 	astral.settings.on_change(key, fn()

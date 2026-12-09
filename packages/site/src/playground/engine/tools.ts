@@ -30,9 +30,15 @@ export function indentOf(textBefore: string, line: string): string {
 	return engine.tool("indent_of", JSON.stringify([textBefore, line]));
 }
 
-export function lint(source: string, options: { entries?: Map<string, ApiEntry>; warnings?: string[]; error?: string | null }): Problem[] {
+export type EnumLiteral = [value: string, member: string];
+
+export function enumLiterals(sdk: string): EnumLiteral[] {
+	return engine.tool("enum_literals", sdk);
+}
+
+export function lint(source: string, options: { entries?: Map<string, ApiEntry>; literals?: EnumLiteral[]; warnings?: string[]; error?: string | null }): Problem[] {
 	const known = options.entries ? [...options.entries.values()].map((entry) => [entry.path, entry.kind]) : null;
-	return engine.tool("lint", JSON.stringify({ source, entries: known, warnings: options.warnings ?? [], error: options.error ?? null }));
+	return engine.tool("lint", JSON.stringify({ source, entries: known, literals: options.literals ?? [], warnings: options.warnings ?? [], error: options.error ?? null }));
 }
 
 export function parseToml<T = TomlTable>(text: string): T {

@@ -209,7 +209,7 @@ local fn redraw_messages_for(user)
 			entry.waiting[user.id] = nil
 			if upsert_mention(entry.mentions, user) then
 				astral.gateway.dispatch(
-					"MESSAGE_UPDATE",
+					astral.DispatchType.MessageUpdate,
 					build_message_update(message_id, entry.channel_id, entry.content, entry.mentions)
 				)
 			end
@@ -237,7 +237,7 @@ local fn pump_queue()
 	if known then
 		local callbacks = pending[id]
 		pending[id] = nil
-		astral.gateway.dispatch("USER_UPDATE", known)
+		astral.gateway.dispatch(astral.DispatchType.UserUpdate, known)
 		redraw_messages_for(known)
 		if callbacks then
 			for _, cb in ipairs(callbacks) do
@@ -261,7 +261,7 @@ local fn pump_queue()
 			user = clone_user(body)
 			resolved[id] = user
 			failed_until[id] = nil
-			astral.gateway.dispatch("USER_UPDATE", user)
+			astral.gateway.dispatch(astral.DispatchType.UserUpdate, user)
 			redraw_messages_for(user)
 		else
 			err = "FAILED"
@@ -334,7 +334,7 @@ local fn process_message(message)
 	end
 	if changed and type(message.id) == "string" and type(message.channel_id) == "string" then
 		astral.gateway.dispatch(
-			"MESSAGE_UPDATE",
+			astral.DispatchType.MessageUpdate,
 			build_message_update(message.id, message.channel_id, message.content, mentions)
 		)
 	end
@@ -371,7 +371,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return
 	end
 	process_message(event.data)
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 local visible_checked = {}
 
@@ -430,7 +430,7 @@ astral.commands.register({
 		end
 		local known = cached_user(id)
 		if known then
-			astral.gateway.dispatch("USER_UPDATE", known)
+			astral.gateway.dispatch(astral.DispatchType.UserUpdate, known)
 			redraw_messages_for(known)
 			return user_label(known, id)
 		elseif now_secs() < global_retry_at then

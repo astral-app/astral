@@ -263,4 +263,4 @@ end)
 
 astral.events.on(astral.Event.Gateway, fn()
 	astral.ui.refresh()
-end, { "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE" })
+end, { astral.DispatchType.MessageReactionAdd, astral.DispatchType.MessageReactionRemove })

@@ -175,7 +175,7 @@ local fn tooltip(details)
 end
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if event.type == "READY" and type(event.data.user) == "table" then
+	if event.type == astral.DispatchType.Ready and type(event.data.user) == "table" then
 		current_user = event.data.user.id
 		astral.ui.refresh()
 		return nil
@@ -188,7 +188,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	remember(tostring(data.id), record)
 	astral.ui.refresh()
 	return nil
-end, { "READY", "MESSAGE_CREATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate })
 
 for _, key in ipairs({ "threshold", "milliseconds", "ignore_self", "legacy_android" }) do
 	astral.settings.on_change(key, fn()

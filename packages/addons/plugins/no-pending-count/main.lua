@@ -2,7 +2,7 @@ local SCAN_LIMIT = 200
 local INCOMING_REQUEST = 3
 local DIRECT_MESSAGES = "00000000000000000000:"
 local BELL = "you_bar_notifications_button"
-local TRACKED_EVENTS = { "READY", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE", "CHANNEL_CREATE", "CHANNEL_UPDATE", "CHANNEL_DELETE" }
+local TRACKED_EVENTS = { astral.DispatchType.Ready, astral.DispatchType.RelationshipAdd, astral.DispatchType.RelationshipUpdate, astral.DispatchType.RelationshipRemove, astral.DispatchType.ChannelCreate, astral.DispatchType.ChannelUpdate, astral.DispatchType.ChannelDelete }
 local t = astral.i18n.t
 local settings = astral.settings.values
 
@@ -54,13 +54,13 @@ end
 
 local fn track(event)
 	local data = event.data or {}
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		track_ready(data)
-	elseif event.type == "RELATIONSHIP_REMOVE" then
+	elseif event.type == astral.DispatchType.RelationshipRemove then
 		friend_requests[data.id] = nil
 	elseif event.type:find("^RELATIONSHIP_") then
 		track_relationship(data)
-	elseif event.type == "CHANNEL_DELETE" then
+	elseif event.type == astral.DispatchType.ChannelDelete then
 		message_requests[data.id] = nil
 	else
 		track_channel(data)

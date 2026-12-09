@@ -1,7 +1,7 @@
 import { EMPTY_LAYOUT, setApi, type Layout } from "./blueprint/engine.ts";
 import { blueprintApi, completions, stripDocs } from "./editor/sdk.ts";
 import { Runner } from "./engine/runner.ts";
-import { format, lint, type ApiEntry, type Problem } from "./engine/tools.ts";
+import { enumLiterals, format, lint, type ApiEntry, type EnumLiteral, type Problem } from "./engine/tools.ts";
 import { examples } from "./examples.ts";
 import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.ts";
 import { list, type Context, type Interaction, type Report, type ToastEntry } from "./sim/report.ts";
@@ -16,7 +16,7 @@ const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
 const VISIBLE_TOASTS = 3;
 const TOAST_MS = 5000;
-const DEFAULT_API = "0.1.54";
+const DEFAULT_API = "0.1.55";
 
 export type ConsoleTab = "log" | "timeline" | "device" | "problems" | "events" | "timers" | "calls" | "report";
 export type RunReason = "run" | "edit" | "interaction";
@@ -66,6 +66,7 @@ export class Session {
 	live = $state(true);
 	ready = $state(false);
 	entries = $state<Map<string, ApiEntry>>(new Map());
+	literals: EnumLiteral[] = [];
 	sdkText = $state("");
 	layout = $state<Layout>(EMPTY_LAYOUT);
 	blueprintGeneration = $state(0);
@@ -110,6 +111,7 @@ export class Session {
 		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
 		this.entries = completions(sdk);
+		this.literals = enumLiterals(sdk);
 		setApi(blueprintApi(this.entries));
 		this.ready = true;
 		this.execute("run");
@@ -229,7 +231,7 @@ export class Session {
 	}
 
 	relint() {
-		this.problems = lint(this.source, { entries: this.entries, warnings: this.warnings, error: this.report?.error });
+		this.problems = lint(this.source, { entries: this.entries, literals: this.literals, warnings: this.warnings, error: this.report?.error });
 	}
 
 	async execute(reason: RunReason) {

@@ -67,14 +67,14 @@ dofile(arg[1])
 assert(#inserts == 3)
 assert(decorator({ user_id = "1" }) == nil)
 gateway({
-	type = "READY",
+	type = astral.DispatchType.Ready,
 	data = {
 		user = { id = "9" },
 		sessions = { { client_info = { client = "mobile" }, status = "idle" } },
 	},
 })
 gateway({
-	type = "READY_SUPPLEMENTAL",
+	type = astral.DispatchType.ReadySupplemental,
 	data = {
 		merged_presences = {
 			friends = { { user_id = "1", client_status = { desktop = "online", web = "dnd" } } },
@@ -86,7 +86,7 @@ local pill = decorator({ user_id = "1" })
 assert(pill.text == "• PLATFORM_DESKTOPLIST_SEPARATORPLATFORM_WEB" and pill.shape == "text")
 assert(decorator({ user_id = "2" }).text == "• PLATFORM_VR")
 assert(decorator({ user_id = "9" }).text == "• PLATFORM_MOBILE")
-gateway({ type = "PRESENCE_UPDATE", data = { user = { id = "1" }, client_status = { mobile = "online" } } })
+gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "1" }, client_status = { mobile = "online" } } })
 assert(decorator({ user_id = "1" }).text == "• PLATFORM_MOBILE")
 local member = inserts[2].build({ key = "1" })
 assert(#member == 1 and member[1].icon == "assets/mobile.png" and member[1].color == 0xFF23A55A)
@@ -100,12 +100,12 @@ assert(decorator({ user_id = "1" }) == nil)
 values.memberList = false
 assert(inserts[2].build({ key = "1" }) == nil)
 assert(values.colorMobileIndicator == false)
-assert(gateway({ type = "PRESENCE_UPDATE", data = { user = { id = "5" }, client_status = { mobile = "idle" } } }) == nil)
+assert(gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "5" }, client_status = { mobile = "idle" } } }) == nil)
 values.colorMobileIndicator = true
-local colored = gateway({ type = "PRESENCE_UPDATE", data = { user = { id = "5" }, status = "idle", client_status = { mobile = "idle" } } })
+local colored = gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "5" }, status = "idle", client_status = { mobile = "idle" } } })
 assert(colored.client_status.mobile == "online" and colored.status == "idle")
-assert(gateway({ type = "PRESENCE_UPDATE", data = { user = { id = "6" }, client_status = { mobile = "dnd", desktop = "online" } } }) == nil)
-local merged = gateway({ type = "READY_SUPPLEMENTAL", data = { merged_presences = { friends = { { user_id = "7", client_status = { mobile = "dnd" } } }, guilds = {} } } })
+assert(gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "6" }, client_status = { mobile = "dnd", desktop = "online" } } }) == nil)
+local merged = gateway({ type = astral.DispatchType.ReadySupplemental, data = { merged_presences = { friends = { { user_id = "7", client_status = { mobile = "dnd" } } }, guilds = {} } } })
 assert(merged.merged_presences.friends[1].client_status.mobile == "online")
 values.colorMobileIndicator = false
 print("platform-indicators ok")

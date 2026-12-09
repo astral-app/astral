@@ -38,17 +38,17 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		me = type(data) == "table" and type(data.user) == "table" and data.user.id or me
-	elseif event.type == "MESSAGE_CREATE" then
+	elseif event.type == astral.DispatchType.MessageCreate then
 		remember(data)
-	elseif event.type == "MESSAGE_UPDATE" then
+	elseif event.type == astral.DispatchType.MessageUpdate then
 		update(data)
-	elseif event.type == "MESSAGE_DELETE" then
+	elseif event.type == astral.DispatchType.MessageDelete then
 		forget(data)
 	end
 	return nil
-end, { "READY", "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate, astral.DispatchType.MessageDelete })
 
 local fn plain(body)
 	return type(body) == "table"

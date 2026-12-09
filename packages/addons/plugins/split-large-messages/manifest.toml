@@ -1,8 +1,8 @@
 id = "astral.split-large-messages"
 name = "Split Large Messages"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
-version = "0.1.2"
-min_api_version = "0.1.23"
+version = "0.1.3"
+min_api_version = "0.1.55"
 icon = "TextIcon"
 main = "main.lua"
 permissions = [

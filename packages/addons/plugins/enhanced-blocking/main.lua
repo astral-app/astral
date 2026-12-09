@@ -189,4 +189,4 @@ astral.net.intercept({
 astral.events.on(astral.Event.Gateway, fn()
 	astral.time.after(0, astral.ui.refresh)
 	return nil
-end, { "READY", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.RelationshipAdd, astral.DispatchType.RelationshipUpdate, astral.DispatchType.RelationshipRemove })

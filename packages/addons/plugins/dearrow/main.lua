@@ -172,7 +172,7 @@ local fn redraw(message_id)
 		end
 	end
 	message[REDRAWN] = true
-	astral.gateway.dispatch("MESSAGE_UPDATE", message)
+	astral.gateway.dispatch(astral.DispatchType.MessageUpdate, message)
 end
 
 local fn fetch(id, done)
@@ -220,7 +220,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		redraw_videos(missing)
 	end
 	return changed and event.data or nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 local held = {}
 

@@ -225,7 +225,7 @@ astral runs a prelude (`packages/core/lua/prelude.lua`, compiled into astral) be
 
 | Builtin | Purpose |
 | --- | --- |
-| `astral.Target`, `NodeKind`, `Shape`, `MessageType`, `Permission` | Read-only enums; reading a member that does not exist is an error |
+| `astral.Target`, `NodeKind`, `Shape`, `MessageType`, `DispatchType`, `Permission` | Read-only enums; reading a member that does not exist is an error |
 | `astral.Color` | `Color.hex("#5865F2")`, `Color.rgb(r, g, b, a)`, `Color.from(value)`, `:opaque()`, `:with_alpha(a)`, `:luminance()`, `Color.contrasting(backgrounds)`, `Color.Black/White/Blurple` |
 | `astral.Pill` | `Pill("Mod"):color("#4E7FFF")`, `:gradient(colors)`, `:shaped(Shape.Op)`, `:text_colored(color)`, `:sheen()` (a light band sweeping across a gradient pill, API 0.1.11), `:joins_badge()` (takes over Discord's own badge in the row, such as a forum post's OP badge, reading "OP · Mod", API 0.1.12), `:trailing()` (after the timestamp instead of before it, API 0.1.14); the text colour defaults to the best contrast |
 | `astral.class(name, parent)`, `astral.enum(name, members)` | Classes with `.new`/call construction, `init`, `is` and inheritance; frozen enums |
@@ -363,7 +363,7 @@ end, { count = 0 }, {
 local unread = astral.signal(0)
 astral.events.on(astral.Event.Gateway, fn()
 	unread:update(|count| -> count + 1)
-end, { "MESSAGE_CREATE" })
+end, { astral.DispatchType.MessageCreate })
 astral.ui.mount(|| -> { title = $"Unread {unread:get()}", items = {} })
 ```
 

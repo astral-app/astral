@@ -47,7 +47,7 @@ local fn send(content, extra)
 	return intercept.request({ id = "r", path = "/api/v9/channels/5/messages", body = body })
 end
 
-gateway({ type = "MESSAGE_CREATE", data = { id = "10", channel_id = "5", author = { id = "1" }, content = "first" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "10", channel_id = "5", author = { id = "1" }, content = "first" } })
 now = 12000
 assert(send("second") == "hold", "a quick follow-up is held")
 assert(requests[1].method == "PATCH" and requests[1].path == "/channels/5/messages/10", "it edits the previous message")
@@ -58,6 +58,6 @@ now = 20000
 assert(send("late") == nil, "outside the burst window it sends normally")
 now = 12000
 assert(send("reply", { message_reference = { message_id = "9" } }) == nil, "replies send normally")
-gateway({ type = "MESSAGE_CREATE", data = { id = "11", channel_id = "5", author = { id = "2" }, content = "other" } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "11", channel_id = "5", author = { id = "2" }, content = "other" } })
 assert(send("after someone else") == nil, "someone else's message breaks the burst")
 print("message-burst ok")

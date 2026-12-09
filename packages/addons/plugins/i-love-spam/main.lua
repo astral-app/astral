@@ -50,14 +50,14 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	if type(data) != "table" then
 		return nil
 	end
-	if event.type == "MESSAGE_CREATE" or event.type == "MESSAGE_UPDATE" then
+	if event.type == astral.DispatchType.MessageCreate or event.type == astral.DispatchType.MessageUpdate then
 		return clear_message(data) and data or nil
 	end
-	if event.type == "READY" or event.type == "READY_SUPPLEMENTAL" then
+	if event.type == astral.DispatchType.Ready or event.type == astral.DispatchType.ReadySupplemental then
 		return clear_users(data.users) and data or nil
 	end
 	return nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE", "READY", "READY_SUPPLEMENTAL" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate, astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental })
 
 local fn clear_history(_request, response)
 	local messages = response.status == 200 and astral.json.decode(response.body)

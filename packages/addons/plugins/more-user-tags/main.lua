@@ -126,11 +126,11 @@ end
 refresh_profile()
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		refresh_profile(true)
 	end
 	return nil
-end, { "READY" })
+end, { astral.DispatchType.Ready })
 
 local ROLE_COLOR_FIELDS = { "primary_color", "secondary_color", "tertiary_color" }
 

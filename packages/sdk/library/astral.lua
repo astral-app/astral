@@ -317,6 +317,62 @@ local PickedMediaType = {
 	Unknown = "unknown",
 }
 
+---@enum astral.DispatchType
+local DispatchType = {
+	Ready = "READY",
+	ReadySupplemental = "READY_SUPPLEMENTAL",
+	Resumed = "RESUMED",
+	SessionsReplace = "SESSIONS_REPLACE",
+	MessageCreate = "MESSAGE_CREATE",
+	MessageUpdate = "MESSAGE_UPDATE",
+	MessageDelete = "MESSAGE_DELETE",
+	MessageDeleteBulk = "MESSAGE_DELETE_BULK",
+	MessageAck = "MESSAGE_ACK",
+	MessageReactionAdd = "MESSAGE_REACTION_ADD",
+	MessageReactionRemove = "MESSAGE_REACTION_REMOVE",
+	MessageReactionRemoveAll = "MESSAGE_REACTION_REMOVE_ALL",
+	TypingStart = "TYPING_START",
+	PresenceUpdate = "PRESENCE_UPDATE",
+	UserUpdate = "USER_UPDATE",
+	UserNoteUpdate = "USER_NOTE_UPDATE",
+	UserSettingsProtoUpdate = "USER_SETTINGS_PROTO_UPDATE",
+	RelationshipAdd = "RELATIONSHIP_ADD",
+	RelationshipUpdate = "RELATIONSHIP_UPDATE",
+	RelationshipRemove = "RELATIONSHIP_REMOVE",
+	GuildCreate = "GUILD_CREATE",
+	GuildUpdate = "GUILD_UPDATE",
+	GuildDelete = "GUILD_DELETE",
+	GuildMemberAdd = "GUILD_MEMBER_ADD",
+	GuildMemberUpdate = "GUILD_MEMBER_UPDATE",
+	GuildMemberRemove = "GUILD_MEMBER_REMOVE",
+	GuildMembersChunk = "GUILD_MEMBERS_CHUNK",
+	GuildRoleCreate = "GUILD_ROLE_CREATE",
+	GuildRoleUpdate = "GUILD_ROLE_UPDATE",
+	GuildRoleDelete = "GUILD_ROLE_DELETE",
+	GuildEmojisUpdate = "GUILD_EMOJIS_UPDATE",
+	GuildStickersUpdate = "GUILD_STICKERS_UPDATE",
+	ChannelCreate = "CHANNEL_CREATE",
+	ChannelUpdate = "CHANNEL_UPDATE",
+	ChannelDelete = "CHANNEL_DELETE",
+	ChannelPinsUpdate = "CHANNEL_PINS_UPDATE",
+	ChannelRecipientAdd = "CHANNEL_RECIPIENT_ADD",
+	ChannelRecipientRemove = "CHANNEL_RECIPIENT_REMOVE",
+	ThreadCreate = "THREAD_CREATE",
+	ThreadUpdate = "THREAD_UPDATE",
+	ThreadDelete = "THREAD_DELETE",
+	ThreadListSync = "THREAD_LIST_SYNC",
+	ThreadMemberUpdate = "THREAD_MEMBER_UPDATE",
+	ThreadMembersUpdate = "THREAD_MEMBERS_UPDATE",
+	VoiceStateUpdate = "VOICE_STATE_UPDATE",
+	VoiceServerUpdate = "VOICE_SERVER_UPDATE",
+	CallCreate = "CALL_CREATE",
+	CallUpdate = "CALL_UPDATE",
+	CallDelete = "CALL_DELETE",
+	InteractionCreate = "INTERACTION_CREATE",
+	InteractionSuccess = "INTERACTION_SUCCESS",
+	InteractionFailure = "INTERACTION_FAILURE",
+}
+
 ---@enum astral.Relationship
 local Relationship = {
 	Friend = "friend",
@@ -578,6 +634,7 @@ astral.TextAlign = TextAlign
 astral.OptionType = OptionType
 astral.MediaKind = MediaKind
 astral.PickedMediaType = PickedMediaType
+astral.DispatchType = DispatchType
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
 astral.MessageType = MessageType
@@ -1388,7 +1445,7 @@ function astral.files.usage() end
 
 astral.events = {}
 ---@class astral.GatewayEvent
----@field type string the dispatch type, such as "MESSAGE_CREATE"
+---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
 ---@field seq? integer
 ---@field data any the event's payload
 ---@class astral.GatewayFrame
@@ -1402,13 +1459,13 @@ astral.events = {}
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any
----@param types? string[] gateway event types to receive
+---@param types? (astral.DispatchType|string)[] gateway event types to receive, such as `astral.DispatchType.MessageCreate`
 ---@return integer subscription
 function astral.events.on(event, callback, types) end
 
 astral.gateway = {}
 ---Delivers an event to Discord as if the gateway sent it. Only this device sees it.
----@param type string such as "MESSAGE_CREATE"
+---@param type astral.DispatchType|string such as `astral.DispatchType.MessageCreate`
 ---@param data table
 ---@return boolean delivered
 function astral.gateway.dispatch(type, data) end

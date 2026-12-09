@@ -81,7 +81,7 @@ text = "   "
 assert(build() == nil)
 text = preview_text
 watch(text, { channel_id = "31", guild_id = "32" })
-gateway({ type = "READY", data = { user = { id = "1" } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "1" } } })
 press({ channel_id = "31" })
 assert(opened and opened.title == "MESSAGE_PREVIEW")
 local row = opened.items[1]

@@ -106,8 +106,8 @@ assert(build({ channel_id = "1", key = "4:normal:unicode:1f525" }) == nil)
 requests[5].callback({ ok = false, status = 0 })
 assert(#timers == 3)
 
-assert(gateway.types[1] == "MESSAGE_REACTION_ADD")
-gateway.callback({ type = "MESSAGE_REACTION_ADD" })
+assert(gateway.types[1] == astral.DispatchType.MessageReactionAdd)
+gateway.callback({ type = astral.DispatchType.MessageReactionAdd })
 assert(refreshes == 3)
 
 print("reaction-avatars ok")

@@ -25,15 +25,15 @@ local message = {
 	author = { id = "1", public_flags = SPAMMER + 64 },
 	referenced_message = { author = { id = "2", public_flags = SPAMMER } },
 }
-local replaced = gateway({ type = "MESSAGE_CREATE", data = message })
+local replaced = gateway({ type = astral.DispatchType.MessageCreate, data = message })
 assert(replaced == message, "a spammer's message is replaced")
 assert(message.author.public_flags == 64, "only the spammer flag is cleared")
 assert(message.referenced_message.author.public_flags == 0, "replies are cleared too")
 
-assert(gateway({ type = "MESSAGE_CREATE", data = { author = { id = "3", public_flags = 64 } } }) == nil, "clean messages pass untouched")
+assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { id = "3", public_flags = 64 } } }) == nil, "clean messages pass untouched")
 
 local ready = { users = { { id = "4", flags = SPAMMER } } }
-assert(gateway({ type = "READY", data = ready }) == ready and ready.users[1].flags == 0, "READY users are cleared")
+assert(gateway({ type = astral.DispatchType.Ready, data = ready }) == ready and ready.users[1].flags == 0, "READY users are cleared")
 
 local history = { { author = { id = "5", public_flags = SPAMMER } } }
 local changed = intercepts[1].response({}, { status = 200, body = history })

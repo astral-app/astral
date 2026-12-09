@@ -45,10 +45,10 @@ values.friendRequests = false
 assert(badge() == nil, "leaves the count alone with both switches off")
 values.friendRequests, values.messageRequests = true, true
 
-gateway({ type = "READY", data = { relationships = { { id = "7", type = 3 }, { id = "8", type = 3 } }, private_channels = {} } })
+gateway({ type = astral.DispatchType.Ready, data = { relationships = { { id = "7", type = 3 }, { id = "8", type = 3 } }, private_channels = {} } })
 assert(badge().label.text == "2", "READY replaces the stored requests")
-gateway({ type = "RELATIONSHIP_REMOVE", data = { id = "7" } })
-gateway({ type = "RELATIONSHIP_ADD", data = { id = "9", type = 1 } })
+gateway({ type = astral.DispatchType.RelationshipRemove, data = { id = "7" } })
+gateway({ type = astral.DispatchType.RelationshipAdd, data = { id = "9", type = 1 } })
 assert(badge().label.text == "3", "tracks requests as they come and go")
 
 labels[10] = "1 mention"

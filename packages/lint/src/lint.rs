@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::enums::{EnumLiteral, literal_findings};
 use crate::format::format;
 use crate::keywords::{is_word_byte, long_keywords};
 use crate::mask::code_mask;
@@ -62,6 +63,7 @@ impl ApiEntries {
 pub struct LintInput<'a> {
     pub source: &'a str,
     pub entries: Option<&'a ApiEntries>,
+    pub literals: &'a [EnumLiteral],
     pub warnings: &'a [String],
     pub error: Option<&'a str>,
 }
@@ -188,6 +190,20 @@ fn api_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Problem> 
         .collect()
 }
 
+fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
+    literal_findings(source, literals)
+        .into_iter()
+        .map(|finding| Problem {
+            line: finding.line,
+            severity: Severity::Warning,
+            message: format!(
+                "Use {} instead of the string {:?}",
+                finding.member, finding.literal
+            ),
+        })
+        .collect()
+}
+
 fn format_problems(source: &str) -> Vec<Problem> {
     let formatted = format(source);
     let expected: Vec<&str> = formatted.split('\n').collect();
@@ -223,6 +239,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));
     }
+    problems.extend(literal_problems(input.source, input.literals));
     problems.extend(format_problems(input.source));
     let mut seen = BTreeSet::new();
     problems.retain(|problem| seen.insert((problem.line, problem.message.clone())));

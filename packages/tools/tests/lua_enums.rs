@@ -29,3 +29,20 @@ fn sdk_enums_match_the_core() {
     let source = astral_tools::repo::read(&path).expect("sdk");
     assert_eq!(lua_enums::rendered_sdk(&source).expect("rendered"), source);
 }
+
+#[test]
+fn flags_dispatch_types_anywhere_outside_comments() {
+    let source = "-- \"MESSAGE_CREATE\" in a comment\nastral.events.on(astral.Event.Gateway, fn(event)\n\tif event.type == \"READY\" then end\nend, {\n\t\"MESSAGE_CREATE\",\n\t\"CUSTOM_EVENT\",\n})\n";
+    let found: Vec<(usize, String)> = lua_enums::findings(source)
+        .into_iter()
+        .map(|finding| (finding.line, finding.suggestions.join(",")))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            (3, "astral.DispatchType.Ready".to_owned()),
+            (5, "astral.DispatchType.MessageCreate".to_owned()),
+        ]
+    );
+    assert!(lua_enums::fixed(source).contains("\tastral.DispatchType.MessageCreate,\n\t\"CUSTOM_EVENT\","));
+}

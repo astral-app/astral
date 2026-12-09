@@ -115,12 +115,12 @@ astral.SheetColor = { Muted = "muted" }
 astral.InsertNodeType = { View = "view" }
 astral.InsertPosition = { Start = "start" }
 dofile(arg[1])
-assert(gateway({ type = "MESSAGE_DELETE", data = { channel_id = "c", id = "1" } }) == false)
-assert(gateway({ type = "MESSAGE_DELETE", data = { channel_id = "c", id = "2" } }) == nil)
+assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "1" } }) == false)
+assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "2" } }) == nil)
 local deleted = transform({ { text = "hello" } }, { message_id = "1" })
 assert(deleted[1].color == 0xFFF23F43 and deleted[2].text == "\nThis message was deleted")
 assert(#dispatched == 0)
-gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "3", content = "second" } })
+gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "second" } })
 local edited = transform({ { text = "second" } }, { message_id = "3" })
 assert(
 	edited[1].text == "first" and edited[1].strike and edited[2].text == " (edited)\n" and edited[3].text == "second"
@@ -128,7 +128,7 @@ assert(
 values.editedText = "changed"
 assert(transform({ { text = "second" } }, { message_id = "3" })[2].text == " changed\n")
 values.editedText = nil
-local bulk = gateway({ type = "MESSAGE_DELETE_BULK", data = { channel_id = "c", ids = { "2", "3" } } })
+local bulk = gateway({ type = astral.DispatchType.MessageDeleteBulk, data = { channel_id = "c", ids = { "2", "3" } } })
 assert(bulk.ids[1] == "2" and #bulk.ids == 1)
 assert(stored.log and stored.log.deleted["1"])
 assert(transform({ { text = "x" } }, { message_id = "9" }) == nil)
@@ -142,11 +142,11 @@ assert(row_patch({ message_id = "1" }).background == "#26F23F43")
 assert(row_insert({ message_id = "1" }).background == "#F23F43" and row_insert({ message_id = "1" }).absolute)
 values.deletedHighlight = nil
 dismiss.fn({ message_id = "1", channel_id = "c" })
-assert(dispatched[1].kind == "MESSAGE_DELETE" and dispatched[1].data.id == "1")
-assert(gateway({ type = "MESSAGE_DELETE", data = { channel_id = "c", id = "1" } }) == nil)
+assert(dispatched[1].kind == astral.DispatchType.MessageDelete and dispatched[1].data.id == "1")
+assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "1" } }) == nil)
 assert(transform({ { text = "hello" } }, { message_id = "1" }) == nil)
-gateway({ type = "MESSAGE_CREATE", data = { id = "50", channel_id = "c", content = "fresh", author = { id = "u" } } })
-assert(gateway({ type = "MESSAGE_DELETE", data = { channel_id = "c", id = "50" } }) == false)
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "50", channel_id = "c", content = "fresh", author = { id = "u" } } })
+assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "50" } }) == false)
 assert(transform({ { text = "fresh" } }, { message_id = "50" })[1].color == 0xFFF23F43)
 cache["60"] = {
 	id = "60",
@@ -159,19 +159,19 @@ cache["60"] = {
 	},
 }
 gateway({
-	type = "MESSAGE_UPDATE",
+	type = astral.DispatchType.MessageUpdate,
 	data = { channel_id = "c", id = "60", attachments = { { id = "f2", filename = "b.png" } } },
 })
 local files = transform({ { text = "files" } }, { message_id = "60" })
 assert(files[2].text == "\n(deleted) a.png" and files[3] == nil)
 values.ignoreUsers = "77"
-gateway({ type = "MESSAGE_CREATE", data = { id = "70", channel_id = "c", content = "skip", author = { id = "77" } } })
-assert(gateway({ type = "MESSAGE_DELETE", data = { channel_id = "c", id = "70" } }) == nil)
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = "70", channel_id = "c", content = "skip", author = { id = "77" } } })
+assert(gateway({ type = astral.DispatchType.MessageDelete, data = { channel_id = "c", id = "70" } }) == nil)
 values.ignoreUsers = nil
-gateway({ type = "THREAD_DELETE", data = { id = "t1", guild_id = "g", parent_id = "p", type = 11, name = "talk" } })
+gateway({ type = astral.DispatchType.ThreadDelete, data = { id = "t1", guild_id = "g", parent_id = "p", type = 11, name = "talk" } })
 assert(stored.deleted_channels[1].name == "talk" and stored.deleted_channels[1].thread)
 cache["80"] = { id = "80", content = "- first\n- second", author = { id = "u" } }
-gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "80", content = "- first\n- third" } })
+gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "80", content = "- first\n- third" } })
 assert(transform({ { text = "first" } }, { channel_id = "c", message_id = "80" }) == nil)
 assert(stored.log.edits["80"][1].text == "- first\n- second")
 values.ignoreUsers, values.ignoreGuilds, values.ignoreChannels = nil, nil, nil
@@ -195,10 +195,10 @@ assert(values.ignoreChannels == "301")
 timers[#timers]()
 local before = #timers
 for index = 1, 100 do
-	gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "3", content = "burst " .. index } })
+	gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "burst " .. index } })
 end
 assert(#timers - before == 1)
 timers[#timers]()
-gateway({ type = "MESSAGE_UPDATE", data = { channel_id = "c", id = "3", content = "after" } })
+gateway({ type = astral.DispatchType.MessageUpdate, data = { channel_id = "c", id = "3", content = "after" } })
 assert(#timers - before == 2)
 print("message-logger ok")

@@ -155,9 +155,9 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		current_user = type(data.user) == "table" and data.user.id or nil
-	elseif event.type == "TYPING_START" then
+	elseif event.type == astral.DispatchType.TypingStart then
 		if data.user_id == current_user then
 			return nil
 		end
@@ -165,12 +165,12 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		typing[data.channel_id][data.user_id] = astral.time.now_ms() + TYPING_MS
 		schedule_expiry()
 		astral.ui.refresh()
-	elseif event.type == "MESSAGE_CREATE" and type(data.author) == "table" and typing[data.channel_id] then
+	elseif event.type == astral.DispatchType.MessageCreate and type(data.author) == "table" and typing[data.channel_id] then
 		typing[data.channel_id][data.author.id] = nil
 		astral.ui.refresh()
 	end
 	return nil
-end, { "READY", "TYPING_START", "MESSAGE_CREATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.TypingStart, astral.DispatchType.MessageCreate })
 
 local fn visible(channel, node)
 	if not astral.settings.get("current", true) and channel == node.channel_id then

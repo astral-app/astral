@@ -85,7 +85,7 @@ local fn cancel_picker_send(message, channel_id)
 	if nonce then
 		for _, delay in ipairs(OPTIMISTIC_ROW_DELAYS_MS) do
 			astral.time.after(delay, fn()
-				astral.gateway.dispatch("MESSAGE_DELETE", { id = nonce, channel_id = channel_id })
+				astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = nonce, channel_id = channel_id })
 			end)
 		end
 	end

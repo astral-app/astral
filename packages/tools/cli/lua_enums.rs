@@ -165,6 +165,9 @@ pub fn findings(source: &str) -> Vec<Finding> {
     let call = Regex::new(r#"(astral\.[a-z_.]+)\(\s*"([a-z_.]+)""#).expect("call pattern");
     let mut found = Vec::new();
     for (index, line) in source.lines().enumerate() {
+        if line.trim_start().starts_with("--") {
+            continue;
+        }
         for capture in assignment.captures_iter(line) {
             let Some((_, enums)) = FIELD_ENUMS.iter().find(|(field, _)| *field == &capture[1])
             else {
@@ -196,13 +199,42 @@ pub fn findings(source: &str) -> Vec<Finding> {
             }
         }
     }
+    found.extend(literal_findings(source));
+    found.sort_by_key(|finding| finding.line);
     found
+}
+
+fn literal_findings(source: &str) -> Vec<Finding> {
+    let known = values();
+    let literals: Vec<astral_lint::enums::EnumLiteral> = astral_lint::enums::LITERAL_ENUMS
+        .iter()
+        .flat_map(|name| {
+            known
+                .get(name)
+                .into_iter()
+                .flatten()
+                .map(move |(member, value)| astral_lint::enums::EnumLiteral {
+                    value: (*value).to_owned(),
+                    member: format!("astral.{name}.{member}"),
+                })
+        })
+        .collect();
+    astral_lint::enums::literal_findings(source, &literals)
+        .into_iter()
+        .map(|finding| Finding {
+            line: finding.line,
+            literal: finding.literal,
+            suggestions: vec![finding.member],
+        })
+        .collect()
 }
 
 pub fn fixed(source: &str) -> String {
     let mut lines: Vec<String> = source.split('\n').map(str::to_owned).collect();
     for finding in findings(source) {
-        let [member] = finding.suggestions.as_slice() else { continue };
+        let [member] = finding.suggestions.as_slice() else {
+            continue;
+        };
         if let Some(line) = lines.get_mut(finding.line - 1) {
             *line = line.replacen(&format!("{:?}", finding.literal), member, 1);
         }

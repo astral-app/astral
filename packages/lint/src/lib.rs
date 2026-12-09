@@ -1,4 +1,5 @@
 pub mod blueprint;
+pub mod enums;
 pub mod format;
 pub mod keywords;
 pub mod lint;

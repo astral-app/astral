@@ -121,9 +121,9 @@ local fn color_mobile(event, data)
 	if astral.settings.values.colorMobileIndicator != true then
 		return false
 	end
-	if event.type == "READY" or event.type == "READY_SUPPLEMENTAL" then
+	if event.type == astral.DispatchType.Ready or event.type == astral.DispatchType.ReadySupplemental then
 		return show_mobile_merged(data.merged_presences)
-	elseif event.type == "PRESENCE_UPDATE" then
+	elseif event.type == astral.DispatchType.PresenceUpdate then
 		return show_mobile(data)
 	end
 	return false
@@ -133,20 +133,20 @@ local me
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = type(event.data) == "table" and event.data or {}
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		me = type(data.user) == "table" and data.user.id or me
 		remember_merged(data.merged_presences)
 		remember_sessions(me, data.sessions)
-	elseif event.type == "READY_SUPPLEMENTAL" then
+	elseif event.type == astral.DispatchType.ReadySupplemental then
 		remember_merged(data.merged_presences)
-	elseif event.type == "SESSIONS_REPLACE" then
+	elseif event.type == astral.DispatchType.SessionsReplace then
 		remember_sessions(me, data)
 	else
 		remember_entry(data)
 	end
 	astral.ui.refresh()
 	return color_mobile(event, data) and data or nil
-end, { "READY", "READY_SUPPLEMENTAL", "PRESENCE_UPDATE", "SESSIONS_REPLACE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace })
 
 local fn icon_path(platform)
 	return $"assets/{platform}.png"

@@ -125,7 +125,7 @@ assert(switches.notify_reviews == true and switches.hide_blocked_users == true a
 local before_ready = #sheets
 buttons.view_my_reviews.callback()
 assert(#sheets == before_ready + 1)
-gateway({ type = "READY", data = { user = { id = "7" } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "7" } } })
 
 assert(inserter.selector.id == "Note^>")
 assert(inserter.build({}) == nil)

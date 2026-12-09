@@ -105,7 +105,7 @@ assert(insertions == 1 and inserted == "https://klipy.com/gifs/a ")
 assert(dispatched == nil and #timers == 3 and timers[1].delay == 150 and timers[3].delay == 5000)
 for _, timer in ipairs(timers) do
 	timer.run()
-	assert(dispatched.kind == "MESSAGE_DELETE" and dispatched.data.id == "77" and dispatched.data.channel_id == "5")
+	assert(dispatched.kind == astral.DispatchType.MessageDelete and dispatched.data.id == "77" and dispatched.data.channel_id == "5")
 end
 timers = {}
 local reply = interceptor.request({
@@ -116,7 +116,7 @@ local reply = interceptor.request({
 assert(reply.status == 200 and reply.body.nonce == "78" and inserted == "https://klipy.com/gifs/reply ")
 assert(#timers == 5 and timers[1].delay == 200 and timers[2].delay == 800)
 timers[3].run()
-assert(dispatched.kind == "MESSAGE_DELETE" and dispatched.data.id == "78")
+assert(dispatched.kind == astral.DispatchType.MessageDelete and dispatched.data.id == "78")
 timers[1].run()
 assert(dispatched.kind == "CREATE_PENDING_REPLY")
 assert(dispatched.data.channel.id == "5" and dispatched.data.channel.guild_id == "7")
@@ -131,6 +131,6 @@ local missing = interceptor.request({
 assert(missing.status == 200 and missing.body.nonce == "79" and inserted == previous_inserted)
 assert(timers[6].delay == 150)
 timers[6].run()
-assert(dispatched.kind == "MESSAGE_DELETE" and dispatched.data.id == "79" and dispatched.data.channel_id == "5")
+assert(dispatched.kind == astral.DispatchType.MessageDelete and dispatched.data.id == "79" and dispatched.data.channel_id == "5")
 assert(pick({ channel_id = "5" }) and inserted == previous_inserted)
 print("gif-paste ok")

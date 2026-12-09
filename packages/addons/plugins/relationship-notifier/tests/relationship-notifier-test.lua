@@ -201,7 +201,7 @@ for _, name in ipairs(gateway_types) do
 end
 
 -- Every handler passes gateway events through untouched.
-assert(gateway("TYPING_START", {}) == nil)
+assert(gateway(astral.DispatchType.TypingStart, {}) == nil)
 
 -- Until Discord has connected (no account, no servers cached) it waits and asks nothing.
 flush()
@@ -211,7 +211,7 @@ flush()
 assert(#requests == 0 and #timers == 1, "still no servers cached")
 
 -- An early removal before the snapshot is loaded must not overwrite the saved one.
-gateway("GUILD_DELETE", { id = "g9" })
+gateway(astral.DispatchType.GuildDelete, { id = "g9" })
 local pending_retry = timers[1]
 timers = {}
 pending_retry()
@@ -244,7 +244,7 @@ assert(snapshot.friends.u6 == nil, "blocked users are not tracked")
 assert(snapshot.guilds.g1 == "Guild One" and snapshot.guilds.g2 == "Guild Two")
 
 -- A friend removing you.
-gateway("RELATIONSHIP_REMOVE", { id = "u1", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u1", type = 1 })
 assert(last_toast() == "Alice removed you as a friend")
 local removal = toasts[#toasts]
 assert(removal.icon == "https://cdn.discordapp.com/avatars/u1/hash1.png?size=64" and removal.tinted_icon == false)
@@ -255,87 +255,87 @@ assert(closed and opened == "discord://-/users/u1")
 -- Unfriending someone yourself stays quiet.
 request("DELETE", "/api/v9/users/@me/relationships/u2")
 local count = #toasts
-gateway("RELATIONSHIP_REMOVE", { id = "u2", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u2", type = 1 })
 assert(#toasts == count)
 
 -- Requests: cancelled by them, declined by them.
-gateway("RELATIONSHIP_REMOVE", { id = "u3", type = 3 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u3", type = 3 })
 assert(last_toast() == "carol cancelled their friend request")
-gateway("RELATIONSHIP_REMOVE", { id = "u4", type = 4 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u4", type = 4 })
 assert(last_toast() == "dave declined your friend request")
 
 -- Unblocking someone is not a removal.
 count = #toasts
-gateway("RELATIONSHIP_REMOVE", { id = "u6", type = 2 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u6", type = 2 })
 assert(#toasts == count)
 
 -- A friend added live, then removed, falls back to the cached user's name.
-gateway("RELATIONSHIP_ADD", { id = "u5", type = 1 })
-gateway("RELATIONSHIP_REMOVE", { id = "u5" })
+gateway(astral.DispatchType.RelationshipAdd, { id = "u5", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u5" })
 assert(last_toast() == "cached5 removed you as a friend")
 
 -- The self-action mark expires.
 request("DELETE", "/api/v9/users/@me/relationships/u7")
-gateway("RELATIONSHIP_ADD", { id = "u7", type = 1, user = { id = "u7", username = "erin" } })
+gateway(astral.DispatchType.RelationshipAdd, { id = "u7", type = 1, user = { id = "u7", username = "erin" } })
 now += 60000
-gateway("RELATIONSHIP_REMOVE", { id = "u7", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "u7", type = 1 })
 assert(last_toast() == "erin removed you as a friend")
 
 -- Servers: outages and leaving are quiet, removals are not.
 count = #toasts
-gateway("GUILD_DELETE", { id = "g1", unavailable = true })
+gateway(astral.DispatchType.GuildDelete, { id = "g1", unavailable = true })
 assert(#toasts == count)
-gateway("GUILD_DELETE", { id = "g1" })
+gateway(astral.DispatchType.GuildDelete, { id = "g1" })
 assert(last_toast() == "You're no longer in Guild One")
 request("DELETE", "/api/v9/users/@me/guilds/g2")
 count = #toasts
-gateway("GUILD_DELETE", { id = "g2" })
+gateway(astral.DispatchType.GuildDelete, { id = "g2" })
 assert(#toasts == count)
-gateway("GUILD_DELETE", { id = "g9" })
+gateway(astral.DispatchType.GuildDelete, { id = "g9" })
 assert(last_toast() == "You're no longer in Cached Guild", "joined after the snapshot, still in Discord's cache")
 count = #toasts
-gateway("GUILD_DELETE", { id = "never-seen" })
+gateway(astral.DispatchType.GuildDelete, { id = "never-seen" })
 assert(#toasts == count)
 
 -- Groups: learned from channel events, removed by someone else, reported once.
-gateway("CHANNEL_CREATE", { id = "c1", type = 3, name = "Squad" })
-gateway("CHANNEL_CREATE", { id = "c2", type = 3, recipients = { { id = "u8", global_name = "Frank" } } })
-gateway("CHANNEL_CREATE", { id = "dm", type = 1 })
-gateway("CHANNEL_RECIPIENT_REMOVE", { channel_id = "c1", user = { id = "someone-else" } })
+gateway(astral.DispatchType.ChannelCreate, { id = "c1", type = 3, name = "Squad" })
+gateway(astral.DispatchType.ChannelCreate, { id = "c2", type = 3, recipients = { { id = "u8", global_name = "Frank" } } })
+gateway(astral.DispatchType.ChannelCreate, { id = "dm", type = 1 })
+gateway(astral.DispatchType.ChannelRecipientRemove, { channel_id = "c1", user = { id = "someone-else" } })
 assert(#toasts == count)
-gateway("CHANNEL_RECIPIENT_REMOVE", { channel_id = "c1", user = { id = "me" } })
+gateway(astral.DispatchType.ChannelRecipientRemove, { channel_id = "c1", user = { id = "me" } })
 assert(last_toast() == "You're no longer in Squad")
 count = #toasts
-gateway("CHANNEL_DELETE", { id = "c1", type = 3 })
+gateway(astral.DispatchType.ChannelDelete, { id = "c1", type = 3 })
 assert(#toasts == count)
 request("DELETE", "/api/v9/channels/c2")
-gateway("CHANNEL_DELETE", { id = "c2", type = 3 })
+gateway(astral.DispatchType.ChannelDelete, { id = "c2", type = 3 })
 assert(#toasts == count, "leaving a group yourself is quiet")
-gateway("CHANNEL_DELETE", { id = "dm", type = 1 })
+gateway(astral.DispatchType.ChannelDelete, { id = "dm", type = 1 })
 assert(#toasts == count, "closing a DM is not a group removal")
 
 -- Groups never seen are still reported when the event says they were groups.
-gateway("CHANNEL_RECIPIENT_REMOVE", { channel_id = "c8", user = { id = "me" } })
+gateway(astral.DispatchType.ChannelRecipientRemove, { channel_id = "c8", user = { id = "me" } })
 assert(last_toast() == "You're no longer in UNKNOWN_GROUP")
-gateway("CHANNEL_DELETE", { id = "c8", type = 3, name = "Late" })
+gateway(astral.DispatchType.ChannelDelete, { id = "c8", type = 3, name = "Late" })
 assert(#toasts == count + 1)
-gateway("CHANNEL_DELETE", { id = "c9", type = 3, name = "Never Seen" })
+gateway(astral.DispatchType.ChannelDelete, { id = "c9", type = 3, name = "Never Seen" })
 assert(last_toast() == "You're no longer in Never Seen")
 count = #toasts
 
 -- In the background, a system notification instead of a toast.
 handlers["app.background"]()
-gateway("GUILD_DELETE", { id = "g9" })
+gateway(astral.DispatchType.GuildDelete, { id = "g9" })
 assert(#toasts == count and notifications[1].body == "You're no longer in Cached Guild")
 values.system = false
-gateway("GUILD_DELETE", { id = "g9" })
+gateway(astral.DispatchType.GuildDelete, { id = "g9" })
 assert(#notifications == 1 and last_toast() == "You're no longer in Cached Guild")
 values.system = nil
 
 -- Turning a kind off silences it.
 values.guilds = false
 count = #toasts
-gateway("GUILD_DELETE", { id = "g9" })
+gateway(astral.DispatchType.GuildDelete, { id = "g9" })
 assert(#toasts == count)
 values.guilds = nil
 
@@ -349,7 +349,7 @@ assert(#requests == 1, "last refresh was over two minutes ago")
 handlers["app.foreground"]()
 assert(#requests == 1, "throttled")
 settle()
-gateway("RELATIONSHIP_ADD", { id = "u11", type = 1, user = { id = "u11", username = "hank" } })
+gateway(astral.DispatchType.RelationshipAdd, { id = "u11", type = 1, user = { id = "u11", username = "hank" } })
 guild_list = { { id = "g3", name = "Guild Three" } }
 now += 120000
 count = #toasts
@@ -373,7 +373,7 @@ assert(reported["gina removed you as a friend (away)"])
 flush()
 
 -- A failed relationships request still checks servers, and keeps the saved friends.
-gateway("RELATIONSHIP_ADD", { id = "u12", type = 1, user = { id = "u12", username = "ivy" } })
+gateway(astral.DispatchType.RelationshipAdd, { id = "u12", type = 1, user = { id = "u12", username = "ivy" } })
 flush()
 relationships_ok = false
 guild_list = { { id = "g5", name = "Guild Five" } }
@@ -458,7 +458,7 @@ assert(sheet_spec.items[2].text == "HISTORY_EMPTY" and #sheet_spec.items[3].butt
 
 -- History keeps at most fifty entries.
 for index = 1, 60 do
-	gateway("CHANNEL_DELETE", { id = $"bulk{index}", type = 3, name = $"Bulk {index}" })
+	gateway(astral.DispatchType.ChannelDelete, { id = $"bulk{index}", type = 3, name = $"Bulk {index}" })
 end
 assert(#stored.history == 50 and stored.history[1].name == "Bulk 60")
 
@@ -479,7 +479,7 @@ now += 200000
 count = #toasts
 handlers["app.foreground"]()
 request("DELETE", "/api/v9/users/@me/relationships/x1")
-gateway("RELATIONSHIP_REMOVE", { id = "x1", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "x1", type = 1 })
 settle()
 assert(stored["snapshot:fresh"].friends.x1 == nil, "the live removal wins over the older answer")
 now += 200000
@@ -492,7 +492,7 @@ assert(#toasts == count, "nothing reported later")
 api_ready = false
 launch()
 flush()
-gateway("RELATIONSHIP_REMOVE", { id = "x2", type = 1 })
+gateway(astral.DispatchType.RelationshipRemove, { id = "x2", type = 1 })
 assert(#toasts == count + 1)
 api_ready = true
 set_relationships({})
@@ -503,7 +503,7 @@ assert(#toasts == count + 1, "reported once")
 -- and the new account gets loaded.
 current_me = "second"
 requests = {}
-gateway("RELATIONSHIP_ADD", { id = "z9", type = 1, user = { id = "z9", username = "zed" } })
+gateway(astral.DispatchType.RelationshipAdd, { id = "z9", type = 1, user = { id = "z9", username = "zed" } })
 assert(#requests == 1, "loads the new account")
 settle()
 assert(stored["snapshot:fresh"].friends.z9 == nil and stored["snapshot:second"])
@@ -530,8 +530,8 @@ end
 assert(stored["snapshot:loner"] and next(stored["snapshot:loner"].guilds) == nil)
 
 -- The event's own type decides what kind of removal it was, over an older stored type.
-gateway("RELATIONSHIP_ADD", { id = "t1", type = 3, user = { id = "t1", username = "tess" } })
-gateway("RELATIONSHIP_REMOVE", { id = "t1", type = 1 })
+gateway(astral.DispatchType.RelationshipAdd, { id = "t1", type = 3, user = { id = "t1", username = "tess" } })
+gateway(astral.DispatchType.RelationshipRemove, { id = "t1", type = 1 })
 assert(last_toast() == "tess removed you as a friend")
 
 print("relationship-notifier ok")

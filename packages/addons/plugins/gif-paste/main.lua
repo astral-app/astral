@@ -141,9 +141,9 @@ astral.net.intercept({
 		local placeholder = astral.snowflake.from_time(math.tointeger(astral.time.now_ms()) or 0) or "0"
 		for _, delay in ipairs(CLEANUP_DELAYS_MS) do
 			astral.time.after(delay, fn()
-				astral.gateway.dispatch("MESSAGE_DELETE", { id = placeholder, channel_id = channel_id })
+				astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = placeholder, channel_id = channel_id })
 				if nonce then
-					astral.gateway.dispatch("MESSAGE_DELETE", { id = nonce, channel_id = channel_id })
+					astral.gateway.dispatch(astral.DispatchType.MessageDelete, { id = nonce, channel_id = channel_id })
 				end
 			end)
 		end

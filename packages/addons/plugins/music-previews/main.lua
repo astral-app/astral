@@ -69,7 +69,7 @@ local fn redraw(id)
 		return
 	end
 	local attachments = attachments_for(id, entry)
-	astral.gateway.dispatch("MESSAGE_UPDATE", { id = id, channel_id = entry.channel_id, attachments = attachments })
+	astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = id, channel_id = entry.channel_id, attachments = attachments })
 end
 
 local fn measured(clip, done)
@@ -142,7 +142,7 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	return prepare(event.data) and event.data or nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 astral.net.intercept({
 	method = "GET",
@@ -168,7 +168,7 @@ astral.on_stop = fn()
 	for id, entry in pairs(messages) do
 		local _, added = attachments_for(id, entry)
 		if added then
-			astral.gateway.dispatch("MESSAGE_UPDATE", { id = id, channel_id = entry.channel_id, attachments = real_attachments(entry.attachments) })
+			astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = id, channel_id = entry.channel_id, attachments = real_attachments(entry.attachments) })
 		end
 	end
 end

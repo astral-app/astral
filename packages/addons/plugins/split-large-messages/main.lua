@@ -17,13 +17,13 @@ astral.settings.number("maxParts", t("MAX_PARTS"), { min = 2, max = 20, step = 1
 local premium = tonumber(astral.storage.get("premium_type")) or 0
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	local user = type(event.data) == "table" and (event.type == "READY" and event.data.user or event.data) or nil
-	if type(user) == "table" and user.premium_type != nil and (event.type == "READY" or user.id == astral.discord.me()) then
+	local user = type(event.data) == "table" and (event.type == astral.DispatchType.Ready and event.data.user or event.data) or nil
+	if type(user) == "table" and user.premium_type != nil and (event.type == astral.DispatchType.Ready or user.id == astral.discord.me()) then
 		premium = tonumber(user.premium_type) or 0
 		astral.storage.set("premium_type", premium)
 	end
 	return nil
-end, { "READY", "USER_UPDATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.UserUpdate })
 
 local fn limit()
 	return premium == NITRO and NITRO_LIMIT or STANDARD_LIMIT

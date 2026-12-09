@@ -120,7 +120,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		return nil
 	end
 	return strip_message(event.data, fields) and event.data or nil
-end, { "MESSAGE_CREATE", "MESSAGE_UPDATE" })
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
 astral.net.intercept({
 	method = "GET",

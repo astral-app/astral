@@ -140,8 +140,8 @@ assert(#nearest.body == 2 and nearest.body[1].id == "5" and nearest.body[2].id =
 assert(intercept.response({ id = 2 }, { status = 200, body = { page(3)[1] } }) == nil)
 
 local gateway = callbacks["gateway"]
-assert(gateway and callbacks["gateway.types"][1] == "READY")
-assert(gateway({ type = "READY", data = {} }) == nil)
+assert(gateway and callbacks["gateway.types"][1] == astral.DispatchType.Ready)
+assert(gateway({ type = astral.DispatchType.Ready, data = {} }) == nil)
 timers[1]()
 assert(refreshes == 1)
 print("enhanced-blocking ok")

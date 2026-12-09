@@ -1,8 +1,8 @@
 id = "astral.valid-user"
 name = "Valid User"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
-version = "0.0.4"
-min_api_version = "0.1.49"
+version = "0.0.5"
+min_api_version = "0.1.55"
 icon = "UserCircleIcon"
 main = "main.lua"
 permissions = [

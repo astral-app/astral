@@ -95,7 +95,7 @@ assert(refused.body.id == "5" and refused.body.nonce == "5" and refused.body.con
 assert(refused.body.author.id == "1" and refused.body.author.username == "adrian")
 assert(refused.body.timestamp == "2026-12-02T05:24:07.638+00:00", refused.body.timestamp)
 flush()
-assert(#dispatched == 3 and dispatched[3].kind == "MESSAGE_DELETE" and dispatched[3].data.id == "5")
+assert(#dispatched == 3 and dispatched[3].kind == astral.DispatchType.MessageDelete and dispatched[3].data.id == "5")
 
 local gate = sheets[1]
 assert(gate.spec.title == "TITLE" and footer_button(gate).disabled)
@@ -133,5 +133,5 @@ press({}, "forum")
 assert(opened[1] == FORUM)
 press({}, "dismiss")
 assert(stored.bannerDismissed and refreshes == 1 and insert({ channel_id = CHAT }) == nil)
-assert(gateway({ type = "READY" }) == nil and refreshes == 2)
+assert(gateway({ type = astral.DispatchType.Ready }) == nil and refreshes == 2)
 print("support-gate ok")

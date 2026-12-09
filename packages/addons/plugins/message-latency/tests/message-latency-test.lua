@@ -95,8 +95,8 @@ local fast = "1564475387805696000"
 local ahead_nonce = "1564475412971520000"
 local android_nonce = "1570646173377626112"
 
-gateway({ type = "READY", data = { user = { id = "me" } } })
-gateway({ type = "MESSAGE_CREATE", data = { id = delayed, nonce = sent, author = { id = "other" } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "me" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = sent, author = { id = "other" } } })
 local marker = decorate({ message_id = delayed })
 assert(marker.shape == "bars" and marker.action == "message-latency")
 assert(marker.colors[1] == 0xFFF23F43 and marker.colors[2] == 0xFF949BA4 and marker.colors[3] == 0xFF949BA4)
@@ -119,11 +119,11 @@ assert(cache_lookups[1] == "channel:1564475392000000124")
 on_press({ message_id = "1564475392000000124", channel_id = "channel" }, "message-latency")
 assert(tooltip_text == "This message was sent with a delay of 3 seconds and 500 milliseconds.")
 
-gateway({ type = "MESSAGE_CREATE", data = { id = delayed, nonce = fast, author = { id = "other" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = fast, author = { id = "other" } } })
 assert(decorate({ message_id = delayed }) == nil)
 
 values.milliseconds = false
-gateway({ type = "MESSAGE_CREATE", data = { id = delayed, nonce = ahead_nonce, author = { id = "other" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = ahead_nonce, author = { id = "other" } } })
 marker = decorate({ message_id = delayed })
 assert(marker and marker.shape == "bars")
 assert(marker.colors[1] == 0xFF949BA4 and marker.colors[2] == 0xFF949BA4 and marker.colors[3] == 0xFF949BA4)
@@ -131,7 +131,7 @@ on_press({ message_id = delayed }, "message-latency")
 assert(tooltip_text == "This user's clock is 5 seconds ahead.")
 
 gateway({
-	type = "MESSAGE_CREATE",
+	type = astral.DispatchType.MessageCreate,
 	data = { id = delayed, nonce = android_nonce, author = { id = "other" } },
 })
 marker = decorate({ message_id = delayed })
@@ -141,10 +141,10 @@ on_press({ message_id = delayed }, "message-latency")
 assert(tooltip_text == "Old Discord Android client")
 values.legacy_android = false
 change_handlers.legacy_android()
-gateway({ type = "MESSAGE_CREATE", data = { id = delayed, nonce = android_nonce, author = { id = "other" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = android_nonce, author = { id = "other" } } })
 assert(decorate({ message_id = delayed }) == nil)
 
-gateway({ type = "MESSAGE_CREATE", data = { id = delayed, nonce = sent, author = { id = "me" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { id = delayed, nonce = sent, author = { id = "me" } } })
 values.ignore_self = true
 change_handlers.ignore_self()
 assert(decorate({ message_id = delayed }) == nil)

@@ -39,6 +39,7 @@ fn lint_reports_keyword_whitespace_api_and_script_errors() {
     let problems = lint(&LintInput {
         source,
         entries: Some(&entries),
+        literals: &[],
         warnings: &warnings,
         error: Some("[string \"main.lua\"] main.lua:4: boom"),
     });
@@ -65,4 +66,21 @@ fn toml_round_trips_tables_and_table_arrays() {
     let text = "name = \"x\"\n\n[colors]\na = 2.5\n\n[[tabs]]\nk = 1\n";
     assert_eq!(stringify(&parse(text).expect("parsed")), text);
     assert!(parse("x = ").is_err());
+}
+
+#[test]
+fn lint_reads_enum_literals_from_the_sdk() {
+    let sdk = "---@enum astral.DispatchType\nlocal DispatchType = {\n\tMessageCreate = \"MESSAGE_CREATE\",\n}\n";
+    let literals = astral_lint::enums::sdk_literals(sdk, astral_lint::enums::LITERAL_ENUMS);
+    let problems = lint(&LintInput {
+        source: "local types = { \"MESSAGE_CREATE\" }\n",
+        entries: None,
+        literals: &literals,
+        warnings: &[],
+        error: None,
+    });
+    assert_eq!(
+        problems[0].message,
+        "Use astral.DispatchType.MessageCreate instead of the string \"MESSAGE_CREATE\""
+    );
 }

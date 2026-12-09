@@ -80,22 +80,22 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		ready = true
 		for _, guild in ipairs(type(data) == "table" and data.guilds or {}) do
 			known[guild.id] = true
 		end
-	elseif event.type == "GUILD_CREATE" and type(data) == "table" and data.id then
+	elseif event.type == astral.DispatchType.GuildCreate and type(data) == "table" and data.id then
 		local fresh = ready and not known[data.id]
 		known[data.id] = true
 		if fresh then
 			apply(data.id, false)
 		end
-	elseif event.type == "GUILD_DELETE" and type(data) == "table" and data.id and not data.unavailable then
+	elseif event.type == astral.DispatchType.GuildDelete and type(data) == "table" and data.id and not data.unavailable then
 		known[data.id] = nil
 	end
 	return nil
-end, { "READY", "GUILD_CREATE", "GUILD_DELETE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.GuildCreate, astral.DispatchType.GuildDelete })
 
 astral.ui.menu_action(t("APPLY"), fn(menu)
 	apply(menu.guild_id, true)

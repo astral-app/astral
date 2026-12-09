@@ -1,7 +1,8 @@
 id = "astral.dearrow"
 name = "Dearrow"
 description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
-version = "0.0.2"
+version = "0.0.3"
+min_api_version = "0.1.55"
 icon = "ImageIcon"
 main = "main.lua"
 permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui.message_actions"]

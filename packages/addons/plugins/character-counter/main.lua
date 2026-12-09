@@ -150,7 +150,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		astral.ui.refresh()
 	end
 	return nil
-end, { "READY" })
+end, { astral.DispatchType.Ready })
 
 astral.settings.on_change("colorEffects", fn()
 	astral.ui.refresh()

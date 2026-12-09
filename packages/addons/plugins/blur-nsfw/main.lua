@@ -135,32 +135,32 @@ end
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = event.data
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		for _, guild in ipairs(type(data) == "table" and data.guilds or {}) do
 			remember_guild(guild)
 		end
-	elseif event.type == "GUILD_CREATE" then
+	elseif event.type == astral.DispatchType.GuildCreate then
 		remember_guild(data)
 	elseif
-		event.type == "CHANNEL_CREATE"
-		or event.type == "CHANNEL_UPDATE"
-		or event.type == "THREAD_CREATE"
-		or event.type == "THREAD_UPDATE"
+		event.type == astral.DispatchType.ChannelCreate
+		or event.type == astral.DispatchType.ChannelUpdate
+		or event.type == astral.DispatchType.ThreadCreate
+		or event.type == astral.DispatchType.ThreadUpdate
 	then
 		remember(data)
-	elseif event.type == "MESSAGE_CREATE" or event.type == "MESSAGE_UPDATE" then
+	elseif event.type == astral.DispatchType.MessageCreate or event.type == astral.DispatchType.MessageUpdate then
 		return blur(data) and data or nil
 	end
 	return nil
 end, {
-	"READY",
-	"GUILD_CREATE",
-	"CHANNEL_CREATE",
-	"CHANNEL_UPDATE",
-	"THREAD_CREATE",
-	"THREAD_UPDATE",
-	"MESSAGE_CREATE",
-	"MESSAGE_UPDATE",
+	astral.DispatchType.Ready,
+	astral.DispatchType.GuildCreate,
+	astral.DispatchType.ChannelCreate,
+	astral.DispatchType.ChannelUpdate,
+	astral.DispatchType.ThreadCreate,
+	astral.DispatchType.ThreadUpdate,
+	astral.DispatchType.MessageCreate,
+	astral.DispatchType.MessageUpdate,
 })
 
 astral.net.intercept({

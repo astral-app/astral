@@ -50,11 +50,11 @@ assert(patches["happening-now"] == nil)
 assert(patches["label:Quests"]() == nil)
 values.quests = true
 assert(patches["label:Quests"]().hidden)
-assert(gateway({ type = "MESSAGE_CREATE", data = { author = { id = "1", avatar_decoration_data = {} } } }) == nil)
+assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { id = "1", avatar_decoration_data = {} } } }) == nil)
 values.avatarDecorations = true
 values.serverTags = true
 local stripped = gateway({
-	type = "MESSAGE_CREATE",
+	type = astral.DispatchType.MessageCreate,
 	data = { author = { id = "1", avatar_decoration_data = {}, primary_guild = {} } },
 })
 assert(stripped and stripped.author.avatar_decoration_data == nil and stripped.author.primary_guild == nil)

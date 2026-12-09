@@ -69,7 +69,7 @@ local fn joined(node)
 	return table.concat(texts(node))
 end
 
-gateway({ type = "READY", data = { user = { id = "me" } } })
+gateway({ type = astral.DispatchType.Ready, data = { user = { id = "me" } } })
 for _, typing in ipairs({
 	{ "c1", "a" },
 	{ "c1", "b" },
@@ -78,7 +78,7 @@ for _, typing in ipairs({
 	{ "c4", "ignored" },
 	{ "muted", "a" },
 }) do
-	gateway({ type = "TYPING_START", data = { channel_id = typing[1], user_id = typing[2] } })
+	gateway({ type = astral.DispatchType.TypingStart, data = { channel_id = typing[1], user_id = typing[2] } })
 end
 
 local both = insert({ key = "c1" })
@@ -110,7 +110,7 @@ assert(tooltip == "a and bee are typing...")
 press({ key = "c1" }, "profile2")
 assert(opened == "discord://-/users/b")
 
-gateway({ type = "MESSAGE_CREATE", data = { channel_id = "c1", author = { id = "a" } } })
+gateway({ type = astral.DispatchType.MessageCreate, data = { channel_id = "c1", author = { id = "a" } } })
 values.appearance = "dots"
 assert(joined(insert({ key = "c1" })) == "•••")
 now += 11000

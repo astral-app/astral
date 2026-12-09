@@ -42,7 +42,7 @@ end
 local fn dispatch(encoded)
 	restoring = true
 	injected[encoded] = (injected[encoded] or 0) + 1
-	local sent = astral.gateway.dispatch("USER_SETTINGS_PROTO_UPDATE", {
+	local sent = astral.gateway.dispatch(astral.DispatchType.UserSettingsProtoUpdate, {
 		partial = false,
 		settings = { type = 1, proto = encoded },
 	})
@@ -82,13 +82,13 @@ astral.settings
 	:switch("serverThemes", astral.i18n.t("SERVER_THEMES"), false, astral.i18n.t("SERVER_THEMES_SUBTITLE"))
 
 astral.events.on(astral.Event.Gateway, fn(event)
-	if event.type == "READY" then
+	if event.type == astral.DispatchType.Ready then
 		local changed = transform(event.data.user_settings_proto)
 		if changed then
 			event.data.user_settings_proto = changed
 			return event.data
 		end
-	elseif event.type == "USER_SETTINGS_PROTO_UPDATE" then
+	elseif event.type == astral.DispatchType.UserSettingsProtoUpdate then
 		local settings = event.data.settings
 		if type(settings) == "table" and settings.type == 1 then
 			if not event.data.partial and (injected[settings.proto] or 0) > 0 then
@@ -108,7 +108,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		end
 	end
 	return nil
-end, { "READY", "USER_SETTINGS_PROTO_UPDATE" })
+end, { astral.DispatchType.Ready, astral.DispatchType.UserSettingsProtoUpdate })
 
 astral.settings.on_change("serverThemes", refresh)
 astral.on_stop = fn()
