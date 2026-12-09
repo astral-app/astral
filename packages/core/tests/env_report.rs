@@ -63,8 +63,8 @@ fn reports_https_and_install_and_crashes() {
     assert_eq!(https_verdict(&proxy), json!({"intercepted": true, "issuer": "Charles Proxy"}));
     assert_eq!(https_verdict(&HttpsCheck::default()), serde_json::Value::Null);
     assert_eq!(
-        android_install_line(&json!({"signer": "abcdef0123456789ff", "patch": "LSPatch", "missingSplits": ["config.arm64"], "splits": 3})),
-        "APK cert abcdef0123456789 · re-signed · LSPatch · missing config.arm64"
+        android_install_line(&json!({"signer": "abcdef0123456789ff", "patch": "astral loader", "missingSplits": ["config.arm64"], "splits": 3})),
+        "APK cert abcdef0123456789 · re-signed · astral loader · missing config.arm64"
     );
     let reports = json!([{"title": "Crash: x", "kind": "crash", "time": 200_000.0}, {"kind": "hang", "time": 0.0}]);
     assert_eq!(
