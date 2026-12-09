@@ -135,6 +135,18 @@ Pulley misses both pass marks by more than an order of magnitude: 45 to 48 ms pe
 
 Rerun with `cargo build --release` in `packages/tools/ota-bench` (add `--target aarch64-apple-ios --no-default-features --features native,wasmtime` with `IPHONEOS_DEPLOYMENT_TARGET=17.0`, or the NDK's clang for `aarch64-linux-android`), then `astral-ota-bench <native|cranelift|pulley|wasmi> <root> --wasm core.wasm --cache <file>`, where `<root>` holds `settings.toml`, `plugins/` and `capture/*.bin` from `cargo astral vphone capture`.
 
+### Pluto native, core in WASM
+
+wasmi 2.0.5 still lacks exception handling, which Pluto needs, so the other way to reach it is to keep Pluto native in the loader and put only Rust core in the module. Measured on the Mac on 2026-12-10 by replaying the same capture with no plugins:
+
+| Engine | Plugins | Launch | Batch mean | Batch p95 |
+| --- | ---: | ---: | ---: | ---: |
+| native | 82 | 110 ms | 0.43 ms | 1.09 ms |
+| native | 0 | 0 ms | 0.24 ms | 0.77 ms |
+| Pulley | 0 | 11 ms | 10.2 ms | 33 ms |
+
+Lua is about 0.2 ms of a batch; the rest is Rust core, and interpreted it runs about 40 times slower than native. With Pluto native the batch would still be about 10 ms on average and 33 ms at p95, so even an interpreter three times faster than Pulley misses the 2 ms mark. The split does not rescue OTA.
+
 ## Not over the air
 
 - A new loader: new bridge primitives, a new engine.
