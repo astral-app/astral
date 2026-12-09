@@ -37,7 +37,7 @@ astral = {
 	},
 	code = {
 		highlight = fn(_, language, theme)
-			assert(language == "lua")
+			assert(language == "lua" or language == "")
 			themes_used[#themes_used + 1] = theme
 			return {
 				found = true,
@@ -101,6 +101,20 @@ themes_used = {}
 build(block)
 assert(#themes_used == 1)
 astral.settings.values.tryHljs = nil
+
+local scheduled = {}
+astral.time.after = fn(_, callback)
+	scheduled[#scheduled + 1] = callback
+end
+astral.discord.raw_message = || -> nil
+for index = 1, 100 do
+	build({ message_id = tostring(index + 100), channel_id = "2", index = 0, code = "x\n" })
+end
+assert(#scheduled == 1)
+scheduled[1]()
+build({ message_id = "500", channel_id = "2", index = 0, code = "x\n" })
+assert(#scheduled == 2)
+astral.discord.raw_message = || -> { content = "```lua\nlocal x = 1\nprint(x)\n```" }
 
 press(block, "copy")
 assert(copied == "local x = 1\n" and toast == "CODE_COPIED")
