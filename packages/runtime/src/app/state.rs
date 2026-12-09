@@ -11,7 +11,7 @@ pub use crate::wire::pages::{IMAGE_GENERATION, PACK_ICONS_SHOWN};
 
 const SETTINGS_RECHECK_MS: u64 = 500;
 pub const DEFAULT_PACK: &str = "discord";
-const SIGNING_KEY_FILE: &str = include_str!("../../../keys/plugin-signing.pub");
+const SIGNING_KEY_FILE: &str = include_str!("../../../../keys/plugin-signing.pub");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Platform {

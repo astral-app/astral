@@ -6,6 +6,7 @@ members = [
 	"packages/diagnostics",
 	"packages/discord",
 	"packages/network",
+	"packages/runtime",
 	"packages/graphics",
 	"packages/support",
 	"packages/types",

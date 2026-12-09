@@ -11,13 +11,15 @@ path = "lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-libc = "0.2"
-semver = "1"
-serde_json = { version = "1", features = ["raw_value"] }
-toml = "0.8"
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-serde = { version = "1.0.229", features = ["derive"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+astral-diagnostics = { path = "../diagnostics" }
+astral-discord = { path = "../discord" }
+astral-network = { path = "../network", default-features = false }
+astral-graphics = { path = "../graphics", default-features = false }
+astral-lua = { path = "../lua" }
+astral-runtime = { path = "../runtime" }
+astral-support = { path = "../support" }
+astral-wire = { path = "../wire" }
 resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"], optional = true }
 image = { version = "0.25", default-features = false, features = [
 	"bmp",
@@ -28,19 +30,6 @@ image = { version = "0.25", default-features = false, features = [
 	"tiff",
 	"webp",
 ], optional = true }
-ttf-parser = { version = "0.25", default-features = false, features = [
-	"std",
-	"variable-fonts",
-	"gvar-alloc",
-], optional = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
-astral-diagnostics = { path = "../diagnostics" }
-astral-discord = { path = "../discord" }
-astral-network = { path = "../network", default-features = false }
-astral-graphics = { path = "../graphics", default-features = false }
-astral-lua = { path = "../lua" }
-astral-support = { path = "../support" }
-astral-wire = { path = "../wire" }
 
 [[test]]
 name = "core"
@@ -53,11 +42,14 @@ harness = false
 
 [dev-dependencies]
 divan = "0.1"
+libc = "0.2"
+serde_json = { version = "1", features = ["raw_value"] }
+toml = "0.8"
 
 [features]
 default = ["highlight", "graphics", "http"]
 highlight = ["astral-graphics/highlight"]
-graphics = ["astral-graphics/graphics", "dep:resvg", "dep:ttf-parser", "dep:image"]
+graphics = ["astral-runtime/graphics", "dep:resvg", "dep:image"]
 http = ["astral-network/http"]
 
 
