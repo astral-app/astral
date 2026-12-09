@@ -222,6 +222,20 @@ pub fn unexpected_exit(identifier: &str, mut environment: Value, running: Value)
 
 const SIGNATURE_LINES: usize = 3;
 const SAME_CRASH_SECONDS: i64 = 60;
+const ASTRAL_FRAME_MARKERS: [&str; 3] = ["libastral", "app.astral", "astral_"];
+
+fn prerelease_discord(environment: &Value) -> bool {
+    ["discord", "phoenix"].iter().any(|key| {
+        environment
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|version| version.to_ascii_lowercase().contains("alpha"))
+    })
+}
+
+fn names_astral(detail: &str) -> bool {
+    ASTRAL_FRAME_MARKERS.iter().any(|marker| detail.contains(marker))
+}
 
 fn already_reported_crash(time: i64) -> bool {
     list().iter().any(|report| {
@@ -256,6 +270,9 @@ pub fn process_exit(
         return false;
     }
     if kind == "crash" && already_reported_crash(time) {
+        return false;
+    }
+    if active.is_empty() && prerelease_discord(&environment) && !names_astral(detail) {
         return false;
     }
     let mut title = if kind == "hang" {
