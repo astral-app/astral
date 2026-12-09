@@ -8,11 +8,8 @@ const SELINUX_ENFORCE: &str = "/sys/fs/selinux/enforce";
 const NATIVE_LIBRARIES: &str = "lib/";
 const DISCORD_CERTIFICATE: &str =
     "3c39d23cf9367849a5c699395647fe0e5bfea5a1f1f40d8c717ddc70f8bfa113";
-const PATCH_CONFIGS: [(&str, &str); 3] = [
-    ("astral loader", "lib/arm64-v8a/libastral.so"),
-    ("NPatch", "assets/npatch/config.json"),
-    ("LSPatch", "assets/lspatch/config.json"),
-];
+const ASTRAL_LOADER: &str = "astral loader";
+const LOADER_LIBRARY: &str = "lib/arm64-v8a/libastral.so";
 const XPOSED_MODULE: &str = "Xposed module";
 const ABI_SPLITS: [&str; 4] = [
     "config.arm64_v8a",
@@ -229,25 +226,15 @@ fn merge_device(device: &mut Map<String, Value>) {
 }
 
 fn patch_mode(source: &str) -> String {
-    let Ok(file) = std::fs::File::open(source) else {
-        return XPOSED_MODULE.to_owned();
-    };
-    let Ok(mut archive) = zip::ZipArchive::new(file) else {
-        return XPOSED_MODULE.to_owned();
-    };
-    for (name, path) in PATCH_CONFIGS {
-        let Ok(mut entry) = archive.by_name(path) else {
-            continue;
-        };
-        let mut config = String::new();
-        let _ = std::io::Read::read_to_string(&mut entry, &mut config);
-        let local = serde_json::from_str::<Value>(&config)
-            .ok()
-            .and_then(|parsed| parsed.get("useManager").and_then(Value::as_bool))
-            .unwrap_or(false);
-        return format!("{name} {}", if local { "local" } else { "integrated" });
+    let bundled = std::fs::File::open(source)
+        .ok()
+        .and_then(|file| zip::ZipArchive::new(file).ok())
+        .is_some_and(|mut archive| archive.by_name(LOADER_LIBRARY).is_ok());
+    if bundled {
+        ASTRAL_LOADER.to_owned()
+    } else {
+        XPOSED_MODULE.to_owned()
     }
-    XPOSED_MODULE.to_owned()
 }
 
 fn missing_splits(split_names: &[String]) -> Vec<String> {
