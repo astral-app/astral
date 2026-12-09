@@ -387,7 +387,7 @@ const PASSED_THROUGH: [&str; 2] = ["compatibility", "phoenix"];
 pub fn report(facts: &Value) -> Value {
     let facts_value = facts;
     let facts: Facts = Facts::deserialize(facts).unwrap_or_else(|error| {
-        crate::app::host::log(&format!("Failed to read the iOS environment facts: {error}"));
+        crate::support::log::write_host(&format!("Failed to read the iOS environment facts: {error}"));
         Facts::default()
     });
     let mut environment = STATIC_REPORT.get_or_init(|| static_report(&facts)).clone();

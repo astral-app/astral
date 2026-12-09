@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 const ASSET_PREFIX: &str = "astral_";
 const TINTED_PREFIX: &str = "astral_tinted_";
@@ -9,6 +9,11 @@ const LIGHT_LABEL: [u8; 3] = [0, 0, 0];
 const DARK_LABEL: [u8; 3] = [255, 255, 255];
 
 static REGISTERED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static RESOURCES_DIRECTORY: OnceLock<fn() -> Option<&'static str>> = OnceLock::new();
+
+pub fn set_resources_directory(resources: fn() -> Option<&'static str>) {
+    let _ = RESOURCES_DIRECTORY.set(resources);
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tint {
@@ -135,7 +140,7 @@ pub fn image(name: &str, assets: &std::path::Path, pixels: u32, dark: bool) -> O
 }
 
 pub fn assets_directory() -> Option<PathBuf> {
-    Some(PathBuf::from(&crate::app::state::app()?.resources).join("assets"))
+    Some(PathBuf::from(RESOURCES_DIRECTORY.get()?()?).join("assets"))
 }
 
 pub fn catalog_name(relative: &str) -> String {

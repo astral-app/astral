@@ -4,6 +4,7 @@ use serde_json::json;
 
 use super::host;
 use crate::settings::pages::{install_linked, link_package, linked_installed};
+pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
 
 pub const PROMPT: u64 = super::recovery::PROMPT - 1;
@@ -74,25 +75,6 @@ pub fn query(url: &str, name: &str) -> Option<String> {
         .filter_map(|pair| pair.split_once('='))
         .find(|(key, _)| *key == name)
         .map(|(_, value)| percent_decoded(value))
-}
-
-pub fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let digits = bytes.get(index + 1..index + 3).and_then(|pair| core::str::from_utf8(pair).ok());
-        if bytes[index] == b'%'
-            && let Some(byte) = digits.and_then(|pair| u8::from_str_radix(pair, 16).ok())
-        {
-            decoded.push(byte);
-            index += 3;
-            continue;
-        }
-        decoded.push(if bytes[index] == b'+' { b' ' } else { bytes[index] });
-        index += 1;
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 fn handles(url: &str) -> bool {

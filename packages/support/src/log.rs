@@ -1,5 +1,5 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::bridge::{AstralRustString, bytes};
 
@@ -47,6 +47,17 @@ impl<F> Drop for Sink<F> {
 
 static SINK: Mutex<Option<Arc<Sink<LogCallback>>>> = Mutex::new(None);
 static SYSTEM_SINK: Mutex<Option<Arc<Sink<SystemLogCallback>>>> = Mutex::new(None);
+static HOST_WRITER: OnceLock<fn(&str)> = OnceLock::new();
+
+pub fn set_host_writer(writer: fn(&str)) {
+    let _ = HOST_WRITER.set(writer);
+}
+
+pub fn write_host(line: &str) {
+    if let Some(writer) = HOST_WRITER.get() {
+        writer(line);
+    }
+}
 
 fn current<F>(slot: &Mutex<Option<Arc<Sink<F>>>>) -> Option<Arc<Sink<F>>> {
     slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()

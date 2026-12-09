@@ -1,14 +1,20 @@
 use std::collections::{BTreeMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
 
+use super::protobuf::{set_varint_path_created, valid_path};
 use crate::lua::host::install::{decode_base64, encode_base64};
-use crate::lua::protobuf::{set_varint_path_created, valid_path};
 
 const MAX_OVERRIDES: usize = 64;
 const MAX_DISPATCHED: usize = 8;
 const USER_SETTINGS_TYPE: i64 = 1;
+
+static DISPATCH: OnceLock<fn(&str) -> bool> = OnceLock::new();
+
+pub fn on_dispatch(dispatch: fn(&str) -> bool) {
+    let _ = DISPATCH.set(dispatch);
+}
 
 #[derive(Default)]
 struct State {
@@ -136,5 +142,5 @@ pub fn redispatch() -> bool {
             .to_string(),
         )
     });
-    message.is_some_and(|message| crate::lua::host::platform_flag("dispatchGateway", &json!([message])))
+    message.is_some_and(|message| DISPATCH.get().is_some_and(|dispatch| dispatch(&message)))
 }

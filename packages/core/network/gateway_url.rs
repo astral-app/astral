@@ -1,4 +1,4 @@
-use crate::app::links::percent_decoded;
+use crate::support::bytes::percent_decoded;
 
 const COMPRESSION_PARAMETER: &str = "compress";
 const ZSTD_STREAM: &str = "compress=zstd-stream";

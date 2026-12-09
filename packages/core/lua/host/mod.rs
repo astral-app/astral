@@ -463,7 +463,12 @@ pub enum Platform {
     Value(Value),
 }
 
+fn dispatch_gateway(message: &str) -> bool {
+    platform_flag("dispatchGateway", &json!([message]))
+}
+
 pub fn set_platform(call: Option<PlatformCall>) {
+    crate::discord::settings_override::on_dispatch(dispatch_gateway);
     *PLATFORM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = call;
 }
 

@@ -116,7 +116,7 @@ fn persist(identity: &Identity) {
     let staged = path.with_extension("toml.tmp");
     let written = std::fs::write(&staged, encode(&identity.id, &identity.tags)).and_then(|()| std::fs::rename(&staged, path));
     if let Err(error) = written {
-        crate::app::host::log(&format!("Failed to store the current user identity {}: {error}", identity.id));
+        crate::support::log::write_host(&format!("Failed to store the current user identity {}: {error}", identity.id));
     }
 }
 

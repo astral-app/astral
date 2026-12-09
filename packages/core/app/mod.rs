@@ -206,7 +206,7 @@ pub fn prepare(launch: Launch) -> &'static App {
         return current;
     }
     let _span = trace::span("prepare");
-    wire_runtime::install();
+    install_hooks();
     install_category();
     let state = launch.state_directory.clone();
     let environment = launch_environment(&launch);
@@ -549,6 +549,16 @@ pub fn page_open() -> bool {
 
 pub fn request_decoration_refresh() {
     platform::request_decoration_refresh();
+}
+
+fn resources_directory() -> Option<&'static str> {
+    app().map(|current| current.resources.as_str())
+}
+
+pub(crate) fn install_hooks() {
+    crate::support::log::set_host_writer(host::log);
+    crate::discord::cache::on_retry(request_decoration_refresh);
+    crate::render::image_assets::set_resources_directory(resources_directory);
 }
 
 pub fn refresh_decorations() {
