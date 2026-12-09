@@ -1,40 +1,68 @@
-import { Directory, File } from "@bjorn3/browser_wasi_shim";
-
-import { createPluto, type Pluto } from "./pluto.ts";
+import type { PreviewFile, PreviewMessage, PreviewRequest } from "./preview-worker.ts";
 
 export type PhoenixNode = { kind: string; props: Record<string, unknown>; children: PhoenixNode[] };
 
 export type PreviewKind = "sheet" | "toast" | "insert" | "decoration";
 
 const ROOT = "astral";
-const PUMP_MS = 100;
 
-const files = new Directory(new Map());
-let compiling: Promise<WebAssembly.Module> | undefined;
-let loading: Promise<Pluto> | undefined;
+type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
+type RequestBody = PreviewRequest extends infer Each ? (Each extends PreviewRequest ? Omit<Each, "id"> : never) : never;
 
-function previewModule(): Promise<WebAssembly.Module> {
-	compiling ??= WebAssembly.compileStreaming(fetch("preview.wasm"));
-	compiling.catch(() => (compiling = undefined));
-	return compiling;
+const pending = new Map<number, Pending>();
+let nextId = 0;
+let worker: Worker | undefined;
+let starting: Promise<unknown> | undefined;
+
+function previewWorker(): Worker {
+	if (worker) return worker;
+	const created = new Worker(new URL("./preview-worker.ts", import.meta.url), { type: "module" });
+	created.onmessage = (event: MessageEvent<PreviewMessage>) => receive(event.data);
+	worker = created;
+	return created;
 }
 
-function previewEngine(): Promise<Pluto> {
-	loading ??= previewModule().then((module) => createPluto(module, (line) => pluginLog.forEach((listener) => listener(line)), files));
-	loading.catch(() => (loading = undefined));
-	return loading;
+function receive(message: PreviewMessage) {
+	if ("event" in message) {
+		if (message.event === "log") pluginLog.forEach((listener) => listener(message.line));
+		else deliver(message.pumped as Pumped);
+		return;
+	}
+	const waiting = pending.get(message.id);
+	if (!waiting) return;
+	pending.delete(message.id);
+	if ("error" in message) waiting.reject(new Error(message.error));
+	else waiting.resolve(message.value);
+}
+
+function send<T>(body: RequestBody): Promise<T> {
+	const id = (nextId += 1);
+	const request = { ...body, id } as PreviewRequest;
+	return new Promise<T>((resolve, reject) => {
+		pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
+		previewWorker().postMessage(request);
+	});
+}
+
+function started(): Promise<unknown> {
+	starting ??= send({ kind: "start", url: new URL("preview.wasm", location.href).href });
+	starting.catch(() => (starting = undefined));
+	return starting;
+}
+
+async function tool<T>(name: string, input: string): Promise<T> {
+	await started();
+	return send<T>({ kind: "tool", name, input });
 }
 
 export async function phoenixPreview(kind: PreviewKind, spec: unknown): Promise<PhoenixNode> {
-	const engine = await previewEngine();
-	return engine.tool<PhoenixNode>("phoenix_preview", JSON.stringify({ kind, spec }));
+	return tool<PhoenixNode>("phoenix_preview", JSON.stringify({ kind, spec }));
 }
 
 export type WireReplay = { batches: number; tree: PhoenixNode | null };
 
 export async function wireReplay(dump: string, through: number): Promise<WireReplay> {
-	const engine = await previewEngine();
-	return engine.tool<WireReplay>("wire_replay", JSON.stringify({ dump, through }));
+	return tool<WireReplay>("wire_replay", JSON.stringify({ dump, through }));
 }
 
 export type WireDifference = { change: "prop" | "added" | "removed"; path: string; name?: string; before?: unknown; after?: unknown; nodes?: number };
@@ -42,8 +70,7 @@ export type WireDifference = { change: "prop" | "added" | "removed"; path: strin
 export type WireDiff = { differences: WireDifference[]; truncated: boolean };
 
 export async function wireDiff(before: string, beforeThrough: number, after: string, afterThrough: number): Promise<WireDiff> {
-	const engine = await previewEngine();
-	return engine.tool<WireDiff>("wire_diff", JSON.stringify({ before, before_through: beforeThrough, after, after_through: afterThrough }));
+	return tool<WireDiff>("wire_diff", JSON.stringify({ before, before_through: beforeThrough, after, after_through: afterThrough }));
 }
 
 export type Transition = { label: string; kind: "tap" | "long"; x: number; y: number; from: number; to: number };
@@ -73,23 +100,22 @@ export type DiscordSeed = { me: string; guild: string; users: number; messages: 
 
 const seeded = new Map<string, Promise<DiscordSeed>>();
 
-export function seedDiscord(name: string, screen: CapturedScreen, through: number): Promise<DiscordSeed> {
-	const key = `${name}:${through}`;
-	let seeding = seeded.get(key);
+export function seedDiscord(name: string, screen: CapturedScreen): Promise<DiscordSeed> {
+	let seeding = seeded.get(name);
 	if (!seeding) {
-		seeding = previewEngine().then((engine) => engine.tool<DiscordSeed>("discord_seed", JSON.stringify({ properties: screen.properties, batches: screen.batches, through })));
+		seeding = tool<DiscordSeed>("discord_seed", JSON.stringify({ properties: screen.properties, batches: screen.batches, through: screen.batches.length }));
+		seeding.catch(() => seeded.delete(name));
 		seeded.clear();
-		seeded.set(key, seeding);
+		seeded.set(name, seeding);
 	}
 	return seeding;
 }
 
-export async function screenRender(screen: CapturedScreen, { through, theme, emoji }: ScreenOptions): Promise<ScreenRender> {
-	const engine = pluginsLoaded ? await previewEngine() : await createPluto(await previewModule(), () => {});
-	return engine.tool<ScreenRender>("screen_render", JSON.stringify({ properties: screen.properties, batches: screen.batches, through, theme, emoji }));
+export async function screenRender(name: string, screen: CapturedScreen, { through, theme, emoji }: ScreenOptions): Promise<ScreenRender> {
+	return tool<ScreenRender>("screen_render", JSON.stringify({ name, properties: screen.properties, batches: screen.batches, through, theme, emoji }));
 }
 
-export type PluginFile = { name: string; text?: string; bytes?: Uint8Array };
+export type PluginFile = PreviewFile;
 
 export type LoadedPlugin = { id: string; name?: string; version?: string; enabled?: boolean; running?: boolean; failed?: boolean };
 
@@ -100,29 +126,6 @@ type Pumped = { updated: boolean; events: HostEvent[] };
 const pluginLog = new Set<(line: string) => void>();
 const hostEvents = new Set<(event: HostEvent) => void>();
 const pluginUpdates = new Set<() => void>();
-let pumping: number | undefined;
-let pluginsLoaded = false;
-
-function folder(parent: Directory, name: string): Directory {
-	const existing = parent.contents.get(name);
-	if (existing instanceof Directory) return existing;
-	const created = new Directory(new Map());
-	parent.contents.set(name, created);
-	return created;
-}
-
-function write(path: string, data: Uint8Array) {
-	const parts = path.split("/").filter(Boolean);
-	const name = parts.pop();
-	if (!name) return;
-	const parent = parts.reduce(folder, files);
-	parent.contents.set(name, new File(data));
-}
-
-function pump(engine: Pluto) {
-	if (pumping !== undefined) return;
-	pumping = window.setInterval(() => deliver(engine.tool<Pumped>("plugins_pump", "{}")), PUMP_MS);
-}
 
 function deliver(pumped: Pumped) {
 	for (const event of pumped.events) hostEvents.forEach((listener) => listener(event));
@@ -130,16 +133,10 @@ function deliver(pumped: Pumped) {
 }
 
 export async function loadPlugins(plugins: PluginFile[]): Promise<LoadedPlugin[]> {
-	const engine = await previewEngine();
-	files.contents.delete(ROOT);
-	const encoder = new TextEncoder();
-	write(`${ROOT}/settings.toml`, new Uint8Array());
-	for (const file of plugins) write(`${ROOT}/plugins/${file.name}`, file.bytes ?? encoder.encode(file.text ?? ""));
-	const started = engine.tool<Pumped & { plugins: LoadedPlugin[] }>("plugins_start", JSON.stringify({ root: `/${ROOT}` }));
-	pluginsLoaded = true;
-	deliver(started);
-	pump(engine);
-	return started.plugins;
+	await started();
+	const loaded = await send<Pumped & { plugins: LoadedPlugin[] }>({ kind: "plugins", root: ROOT, files: plugins });
+	deliver(loaded);
+	return loaded.plugins;
 }
 
 export function onPluginLog(listener: (line: string) => void): () => void {

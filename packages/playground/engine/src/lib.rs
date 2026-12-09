@@ -365,6 +365,8 @@ fn wire_replay(input: &str) -> Result<Value, String> {
 #[cfg(feature = "preview")]
 #[derive(serde::Deserialize)]
 struct ScreenRequest {
+    #[serde(default)]
+    name: String,
     properties: Vec<Option<String>>,
     batches: Vec<String>,
     through: usize,
@@ -435,28 +437,85 @@ fn apply_screen_emoji(template: &str) {
 
 #[cfg(feature = "preview")]
 fn screen_render(input: &str) -> Result<Value, String> {
-    use base64::Engine;
     let request: ScreenRequest = read(input)?;
     apply_screen_theme(&request.theme);
     apply_screen_emoji(&request.emoji);
-    let batches = request
-        .batches
-        .iter()
-        .take(request.through)
-        .map(|batch| {
-            base64::engine::general_purpose::STANDARD
-                .decode(batch)
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<Vec<u8>>, String>>()?;
-    let mut batches = batches;
-    if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
-        batches.extend(core_updates().iter().cloned());
+    let key = format!(
+        "{}:{}:{}:{}",
+        request.name,
+        request.batches.len(),
+        request.theme,
+        request.emoji
+    );
+    let generation = PLUGIN_GENERATION.load(std::sync::atomic::Ordering::Acquire);
+    let mut cache = prepared_screens();
+    let entry = cache.entry(key).or_insert_with(|| PreparedScreen {
+        generation,
+        batches: Vec::new(),
+    });
+    if entry.generation != generation {
+        entry.generation = generation;
+        entry.batches.clear();
     }
-    Ok(astral_core::wire::replay::render_batches(
+    let through = request.through.min(request.batches.len());
+    while entry.batches.len() < through {
+        let encoded = &request.batches[entry.batches.len()];
+        let bytes = decode_batch(encoded)?;
+        entry
+            .batches
+            .push(astral_core::wire::replay::prepare(&bytes).unwrap_or(Value::Null));
+    }
+    let mut batches: Vec<Value> = entry.batches[..through]
+        .iter()
+        .filter(|batch| !batch.is_null())
+        .cloned()
+        .collect();
+    drop(cache);
+    if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
+        batches.extend(
+            core_updates()
+                .iter()
+                .filter_map(|update| astral_core::wire::replay::prepare(update)),
+        );
+    }
+    Ok(astral_core::wire::replay::render_prepared(
         request.properties,
         &batches,
     ))
+}
+
+#[cfg(feature = "preview")]
+fn decode_batch(encoded: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "preview")]
+struct PreparedScreen {
+    generation: u64,
+    batches: Vec<Value>,
+}
+
+#[cfg(feature = "preview")]
+static PLUGIN_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(feature = "preview")]
+static PREPARED_SCREENS: std::sync::Mutex<std::collections::BTreeMap<String, PreparedScreen>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+#[cfg(feature = "preview")]
+fn prepared_screens()
+-> std::sync::MutexGuard<'static, std::collections::BTreeMap<String, PreparedScreen>> {
+    PREPARED_SCREENS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(feature = "preview")]
+fn bump_plugin_generation() {
+    PLUGIN_GENERATION.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
 }
 
 #[cfg(feature = "preview")]
@@ -553,6 +612,7 @@ fn plugins_start(input: &str) -> Result<Value, String> {
     let request: PluginsRequest = read(input)?;
     let started = PLUGINS_STARTED.swap(true, Ordering::AcqRel);
     core_updates().clear();
+    bump_plugin_generation();
     if started {
         lua_host::stop();
     } else {
@@ -597,6 +657,7 @@ fn plugins_pump() -> Value {
     let pending = astral_core::app::pending_updates();
     let updated = !pending.is_empty();
     if updated {
+        bump_plugin_generation();
         let mut updates = core_updates();
         if updates.len() >= MAX_CORE_UPDATES {
             updates.remove(0);

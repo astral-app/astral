@@ -80,8 +80,8 @@
 		capturedScreen(request.name)
 			.then(async (loaded) => {
 				screen = loaded;
-				if (revision > 0) await seedDiscord(request.name, loaded, request.through);
-				return screenRender(loaded, request);
+				if (revision > 0) await seedDiscord(request.name, loaded);
+				return screenRender(request.name, loaded, request);
 			})
 			.then((result) => {
 				if (request.name === name && request.through === through && request.theme === theme && request.emoji === emoji) tree = result.tree;

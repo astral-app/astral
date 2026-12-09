@@ -214,13 +214,17 @@ pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value 
     json!({ "batches": batches.len(), "tree": tree })
 }
 
+pub fn prepare(original: &[u8]) -> Option<Value> {
+    let bytes = super::rewrite::rewritten(original).unwrap_or_else(|| original.to_vec());
+    let (_, line) = super::summary::summarise_with_text(&bytes);
+    serde_json::from_str::<Value>(&line).ok()
+}
+
 pub fn visit_states(names: Vec<Option<String>>, batches: &[Vec<u8>], mut each: impl FnMut(&Value)) -> Option<Value> {
     super::properties::resolve_names(&names);
     let mut replay = Replay::with_names(names);
     for original in batches {
-        let bytes = super::rewrite::rewritten(original).unwrap_or_else(|| original.clone());
-        let (_, line) = super::summary::summarise_with_text(&bytes);
-        if let Ok(batch) = serde_json::from_str::<Value>(&line) {
+        if let Some(batch) = prepare(original) {
             replay.apply_batch(&batch);
             if let Some(tree) = replay.tree() {
                 each(&tree);
@@ -228,6 +232,15 @@ pub fn visit_states(names: Vec<Option<String>>, batches: &[Vec<u8>], mut each: i
         }
     }
     replay.tree()
+}
+
+pub fn render_prepared(names: Vec<Option<String>>, batches: &[Value]) -> Value {
+    super::properties::resolve_names(&names);
+    let mut replay = Replay::with_names(names);
+    for batch in batches {
+        replay.apply_batch(batch);
+    }
+    json!({ "batches": batches.len(), "tree": replay.tree() })
 }
 
 pub fn replay(text: &str, through: usize) -> Value {
