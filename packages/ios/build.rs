@@ -104,6 +104,8 @@ fn defines() -> Vec<String> {
         .expect("plugin-signing.pub")
         .trim()
         .to_owned();
+    println!("cargo:rerun-if-changed={}", root().join("version.txt").display());
+    println!("cargo:rerun-if-changed={}", root().join("keys/plugin-signing.pub").display());
     println!("cargo:rerun-if-env-changed=ASTRAL_COMMIT");
     println!("cargo:rerun-if-env-changed=ASTRAL_PACKAGE_VERSION");
     let commit = env::var("ASTRAL_COMMIT").unwrap_or_else(|_| "unknown".into());

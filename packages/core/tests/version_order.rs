@@ -32,6 +32,17 @@ fn unparsable_versions_fall_back_to_natural_order() {
 fn updates_wait_until_the_release_is_published() {
     assert_eq!(released_version("0.13.0", "0.12.0"), "0.12.0");
     assert_eq!(released_version("0.13.0", "0.13.0"), "0.13.0");
-    assert_eq!(released_version("0.13.0", ""), "0.13.0");
+    assert_eq!(released_version("0.13.0", ""), "");
     assert_eq!(released_version("0.13.0", "0.14.0"), "0.13.0");
+}
+
+#[test]
+fn the_release_is_read_from_the_catalogs_site() {
+    use astral_core::plugins::marketplace::release_url;
+    assert_eq!(
+        release_url("https://astral.llc/catalog/index.toml").as_deref(),
+        Some("https://astral.llc/release.json")
+    );
+    assert_eq!(release_url("http://astral.llc/catalog/index.toml"), None);
+    assert_eq!(release_url("file:///tmp/catalog/index.toml"), None);
 }

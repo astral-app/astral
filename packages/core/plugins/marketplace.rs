@@ -156,6 +156,15 @@ struct SignedPackage {
     files: Vec<(String, String)>,
 }
 
+fn with_published(mut catalog: Value, published: Option<String>) -> Value {
+    if let Some(published) = published
+        && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
+    {
+        astral.insert("published".into(), Value::String(published));
+    }
+    catalog
+}
+
 impl Config {
     fn catalog_url(&self) -> String {
         unsafe { settings_store(self.settings as *const AstralSettingsHandle) }
@@ -201,6 +210,13 @@ impl Config {
     fn resolve_reference(&self, reference: &str) -> Option<String> {
         resolve_against(&self.catalog_url(), reference)
     }
+}
+
+pub fn release_url(catalog_url: &str) -> Option<String> {
+    let rest = catalog_url.strip_prefix("https://")?;
+    let authority = rest.split('/').next().filter(|authority| !authority.is_empty())?;
+    let origin = format!("https://{authority}");
+    https_authority_valid(&origin).then(|| format!("{origin}/release.json"))
 }
 
 fn resolve_against(source: &str, reference: &str) -> Option<String> {
@@ -289,18 +305,27 @@ impl Config {
         (directory.join("index.toml"), directory.join("index.toml.sig"))
     }
 
+    fn published_cache(&self) -> PathBuf {
+        self.state.join("catalog").join("published.txt")
+    }
+
     fn download_catalog(&self, url: &str) -> Result<Value, String> {
-        let mut catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
-        if let Some(published) = self.published_release(url)
-            && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
-        {
-            astral.insert("published".into(), Value::String(published));
+        let catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
+        let published = self.published_release(url);
+        if let Some(published) = &published {
+            write_atomically(&self.published_cache(), published.as_bytes());
         }
-        Ok(catalog)
+        Ok(with_published(catalog, published))
+    }
+
+    fn cached_published(&self) -> Option<String> {
+        read_text(&self.published_cache())
+            .map(|text| String::from_utf8_lossy(&text).trim().to_owned())
+            .filter(|text| !text.is_empty())
     }
 
     fn published_release(&self, catalog_url: &str) -> Option<String> {
-        let url = resolve_against(catalog_url, "../release.json")?;
+        let url = release_url(catalog_url)?;
         let contents = self.fetch_content(&url, RELEASE_LIMIT).ok()?;
         let release: Value = serde_json::from_slice(&contents).ok()?;
         release
@@ -330,7 +355,8 @@ impl Config {
 
     fn cached_catalog(&self) -> Option<Value> {
         let (index, sig) = self.cache();
-        self.verified_file(&index, &sig)
+        let catalog = self.verified_file(&index, &sig)?;
+        Some(with_published(catalog, self.cached_published()))
     }
 
     fn repository_cache(&self, repository: &Repository) -> (PathBuf, PathBuf) {

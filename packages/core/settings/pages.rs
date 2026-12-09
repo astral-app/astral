@@ -1825,7 +1825,9 @@ fn latest_astral_version() -> String {
 }
 
 pub fn released_version(listed: &str, published: &str) -> String {
-    if published.is_empty() || version_is_newer(published, listed) {
+    if published.is_empty() {
+        String::new()
+    } else if version_is_newer(published, listed) {
         listed.to_owned()
     } else {
         published.to_owned()
