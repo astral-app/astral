@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::repo;
+use crate::{problems, repo};
 
 const ASTRAL_IMAGE_PREFIX: &str = "astral_";
 
@@ -16,10 +16,8 @@ pub fn unknown_images(known: &BTreeSet<String>, source: &str) -> BTreeSet<String
 pub fn check_plugins() -> Result<(), String> {
     let list = repo::read(&repo::path(&["packages", "sdk", "res-images.txt"]))?;
     let known: BTreeSet<String> = list.lines().map(str::to_owned).collect();
-    let mut folders = repo::plugin_folders()?;
-    folders.extend(repo::internal_plugin_folders()?);
     let mut problems = Vec::new();
-    for folder in folders {
+    for folder in repo::all_plugin_folders()? {
         let mut source = String::new();
         crate::lua_permissions::plugin_sources(&folder, &mut source)?;
         let name = folder
@@ -32,8 +30,5 @@ pub fn check_plugins() -> Result<(), String> {
             ));
         }
     }
-    if problems.is_empty() {
-        return Ok(());
-    }
-    Err(format!("plugin images:\n{}", problems.join("\n")))
+    problems::report("plugin images", &problems)
 }

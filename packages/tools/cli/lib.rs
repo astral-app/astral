@@ -73,6 +73,7 @@ pub mod playground;
 pub mod playground_screens;
 pub mod plugin_tests;
 pub mod pluto;
+pub mod problems;
 pub mod readme;
 pub mod release;
 pub mod release_notes;

@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::repo;
+use crate::{problems, repo};
 
 const DECODER_PREFIXES: [&str; 3] = ["parse", "from_", "decode"];
 
@@ -73,21 +73,18 @@ pub fn findings(source: &str) -> Vec<Finding> {
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
-    let mut problems = Vec::new();
-    for file in files.iter().filter(|file| !file.contains("/tests/")) {
-        let source = repo::read(&repo::path(&[file]))?;
-        for finding in findings(&source) {
-            problems.push(format!(
-                "{file}:{}: name this number with a const or an enum: {}",
-                finding.line, finding.text
-            ));
-        }
-    }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("rust magic numbers:\n{}", problems.join("\n")))
-    }
+    let files = files.iter().filter(|file| !file.contains("/tests/"));
+    problems::check_files("rust magic numbers", files, |source| {
+        findings(source)
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.line,
+                    format!("name this number with a const or an enum: {}", finding.text),
+                )
+            })
+            .collect()
+    })
 }
 
 pub fn check_all() -> Result<(), String> {

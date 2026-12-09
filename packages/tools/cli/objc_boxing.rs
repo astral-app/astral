@@ -1,4 +1,4 @@
-use crate::repo;
+use crate::problems;
 
 const BOX_OPEN: &str = "@(";
 const BOOL_CAST: &str = "(BOOL)";
@@ -71,19 +71,18 @@ pub fn findings(source: &str) -> Vec<Finding> {
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
-    let mut problems = Vec::new();
-    for file in files {
-        let source = repo::read(&repo::path(&[file]))?;
-        for finding in findings(&source) {
-            problems.push(format!(
-                "{file}:{}: {} boxes an int, so JSON gets 1 or 0; cast it with @((BOOL)(...))",
-                finding.line, finding.text
-            ));
-        }
-    }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("objc boolean boxing:\n{}", problems.join("\n")))
-    }
+    problems::check_files("objc boolean boxing", files, |source| {
+        findings(source)
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.line,
+                    format!(
+                        "{} boxes an int, so JSON gets 1 or 0; cast it with @((BOOL)(...))",
+                        finding.text
+                    ),
+                )
+            })
+            .collect()
+    })
 }

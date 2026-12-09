@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::repo;
+use crate::problems;
 
 static SNAKE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_?[a-z][a-z0-9_]*$|^_$").expect("pattern"));
@@ -178,19 +178,18 @@ pub fn findings(source: &str) -> Vec<Finding> {
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
-    let mut problems = Vec::new();
-    for file in files {
-        let source = repo::read(&repo::path(&[file]))?;
-        for finding in findings(&source) {
-            problems.push(format!(
-                "{file}:{}: {} {:?} should be snake_case (UPPER_SNAKE for constants, PascalCase only for classes and enums)",
-                finding.line, finding.kind, finding.name
-            ));
-        }
-    }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("lua casing:\n{}", problems.join("\n")))
-    }
+    problems::check_files("lua casing", files, |source| {
+        findings(source)
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.line,
+                    format!(
+                        "{} {:?} should be snake_case (UPPER_SNAKE for constants, PascalCase only for classes and enums)",
+                        finding.kind, finding.name
+                    ),
+                )
+            })
+            .collect()
+    })
 }

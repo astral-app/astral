@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::repo;
+use crate::{problems, repo};
 
 #[derive(Deserialize)]
 struct PermissionMap {
@@ -95,10 +95,8 @@ pub fn check_plugins() -> Result<(), String> {
         "sdk",
         "permissions.toml",
     ]))?)?;
-    let mut folders = repo::plugin_folders()?;
-    folders.extend(repo::internal_plugin_folders()?);
     let mut problems = Vec::new();
-    for folder in folders {
+    for folder in repo::all_plugin_folders()? {
         let mut source = String::new();
         plugin_sources(&folder, &mut source)?;
         for (call, needed) in missing_permissions(&map, &declared(&folder)?, &source) {
@@ -111,8 +109,5 @@ pub fn check_plugins() -> Result<(), String> {
             ));
         }
     }
-    if problems.is_empty() {
-        return Ok(());
-    }
-    Err(format!("plugin permissions:\n{}", problems.join("\n")))
+    problems::report("plugin permissions", &problems)
 }
