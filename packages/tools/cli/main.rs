@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create, dev,
     device, docs_site, doctor, e2e, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp,
-    palette, pgo, playground, pluto, readme, release, release_notes, render, sideload, signing,
+    palette, playground, pluto, readme, release, release_notes, render, sideload, signing,
     site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch, wire_diff, worker,
 };
 
@@ -116,7 +116,6 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "toml get <file> <dotted.key> [--default <text>]",
         toml_get::run,
     ),
-    ("pgo", "pgo [--output <profdata>]", pgo::run),
     (
         "playground",
         "playground build [--preview]",

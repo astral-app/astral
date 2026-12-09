@@ -64,7 +64,6 @@ pub mod macho;
 pub mod mcp;
 pub mod objc_boxing;
 pub mod palette;
-pub mod pgo;
 pub mod phoenix;
 pub mod playground;
 pub mod playground_screens;

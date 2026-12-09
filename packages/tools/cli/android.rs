@@ -102,9 +102,6 @@ pub fn build_natives(
         .collect();
     environment.push(("ASTRAL_VERSION".into(), version));
     environment.push(("ASTRAL_COMMIT".into(), commit()));
-    if let Some(flags) = crate::pgo::release_rustflags() {
-        environment.push(("RUSTFLAGS".into(), flags));
-    }
     let profile = repo::rust_profile();
     let mut arguments = strings(&[
         "build",

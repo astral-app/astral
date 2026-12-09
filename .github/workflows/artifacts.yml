@@ -19,9 +19,6 @@ on:
       build_suffix:
         type: string
         default: ""
-      pgo:
-        type: boolean
-        default: false
     secrets:
       DKRYPT_API_KEY:
         required: true
@@ -73,20 +70,6 @@ jobs:
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
-
-      - name: Fetch the nightly PGO profile
-        if: inputs.pgo
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api() { curl --fail --silent --show-error --location --header "Authorization: Bearer ${GH_TOKEN}" --header "Accept: application/vnd.github+json" "$@"; }
-          base="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}"
-          artifact=$(api "${base}/actions/artifacts?name=astral-pgo-profile&per_page=20" | jq -r '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].archive_download_url // empty')
-          if [ -z "$artifact" ] || ! api --output /tmp/astral-pgo-profile.zip "$artifact"; then
-            echo "::warning title=No PGO profile::no nightly profile was found; this build is not profile-guided"
-          else
-            mkdir -p target/pgo && unzip -q -o /tmp/astral-pgo-profile.zip -d target/pgo
-          fi
 
       - name: Build
         env:
@@ -224,20 +207,6 @@ jobs:
 
       - name: Download the Discord APKs
         run: astral android download --channel "$CHANNEL" --output discord
-
-      - name: Fetch the nightly PGO profile
-        if: inputs.pgo
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api() { curl --fail --silent --show-error --location --header "Authorization: Bearer ${GH_TOKEN}" --header "Accept: application/vnd.github+json" "$@"; }
-          base="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}"
-          artifact=$(api "${base}/actions/artifacts?name=astral-pgo-profile&per_page=20" | jq -r '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].archive_download_url // empty')
-          if [ -z "$artifact" ] || ! api --output /tmp/astral-pgo-profile.zip "$artifact"; then
-            echo "::warning title=No PGO profile::no nightly profile was found; this build is not profile-guided"
-          else
-            mkdir -p target/pgo && unzip -q -o /tmp/astral-pgo-profile.zip -d target/pgo
-          fi
 
       - name: Build
         env:

@@ -86,11 +86,12 @@ fn package_version() -> Result<String, String> {
 }
 
 fn build_library(package_version: &str) -> Result<PathBuf, String> {
-    let mut variables = version_variables(package_version);
-    if let Some(flags) = crate::pgo::release_rustflags() {
-        variables.push(("RUSTFLAGS".into(), flags));
-    }
-    cross_build("astral-ios", MINIMUM_IOS, BUILT_LIBRARY, variables)
+    cross_build(
+        "astral-ios",
+        MINIMUM_IOS,
+        BUILT_LIBRARY,
+        version_variables(package_version),
+    )
 }
 
 pub fn swap_dylib() -> Result<PathBuf, String> {

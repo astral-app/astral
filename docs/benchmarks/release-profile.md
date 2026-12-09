@@ -26,4 +26,4 @@ Core's divan benches (`cargo bench -p astral-core --bench rewrite --bench gatewa
 | fat LTO + PGO | 709 µs | 21.0 µs | 14.4 µs | 297 µs | 0.996 |
 | thin LTO + PGO | 723 µs | 21.5 µs | 14.7 µs | 321 µs | 1.011 |
 
-On today's code PGO no longer pays: it is 4% faster on gateway parsing and 5 to 7% slower on rewrites, the hot path. Fat LTO stays; the 22% PGO gain above came from rewrite paths that have since been reworked.
+On today's code PGO no longer pays: it is 4% faster on gateway parsing and 5 to 7% slower on rewrites, the hot path. Fat LTO stays; the 22% PGO gain above came from rewrite paths that have since been reworked. Releases build with fat LTO and no PGO since 2026-12-10, and the nightly training job is gone.
