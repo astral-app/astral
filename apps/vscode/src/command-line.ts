@@ -6,7 +6,7 @@ export const DEVICE_COMMANDS = new Set(['push', 'save', 'eval', 'errors'])
 const REPOSITORY_RUNNER = ['cargo', 'run', '-q', '-p', 'astral-tools', '--bin', 'astral-dev', '--']
 
 export function insideAstralRepository(root: string): boolean {
-	return existsSync(join(root, 'packages', 'core', 'Cargo.toml')) && existsSync(join(root, 'packages', 'tools', 'cli', 'editor.rs'))
+	return existsSync(join(root, 'crates', 'core', 'Cargo.toml')) && existsSync(join(root, 'crates', 'tools', 'cli', 'editor.rs'))
 }
 
 export function commandLine(configured: string, root: string | undefined): string[] {
