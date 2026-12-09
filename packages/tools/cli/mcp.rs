@@ -182,6 +182,49 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "press",
+        description: "Press the Discord control whose accessibility id is `identifier` (a trailing * matches a prefix), as astral.ui.press does; `after` presses the control that many places later.",
+        properties: || json!({"identifier": {"type": "string"}, "after": {"type": "integer", "minimum": 0, "maximum": 32}}),
+        required: &["identifier"],
+        arguments: |arguments| {
+            let mut command = vec!["dev".into(), "press".into(), text(arguments, "identifier")?];
+            if let Some(after) = optional(arguments, "after") {
+                command.extend(["--after".to_owned(), after]);
+            }
+            Ok(command)
+        },
+    },
+    Tool {
+        name: "tree",
+        description: "The view tree on screen as JSON: type, accessibility id, label and text of every node.",
+        properties: no_properties,
+        required: &[],
+        arguments: |_| Ok(strings(&["dev", "tree", "--json"])),
+    },
+    Tool {
+        name: "e2e",
+        description: "Run end-to-end scenario files (TOML steps: open, press, wait, gone, eval, screenshot, pause) on the vphone or the Android emulator; failures save a screenshot in the output folder.",
+        properties: || {
+            let mut properties = device_property();
+            properties["scenarios"] = json!({"type": "array", "items": {"type": "string"}});
+            properties
+        },
+        required: &["scenarios"],
+        arguments: |arguments| {
+            let mut command = vec!["e2e".into(), "--device".into(), device(arguments)?.to_owned()];
+            command.extend(
+                arguments
+                    .get("scenarios")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned),
+            );
+            Ok(command)
+        },
+    },
+    Tool {
         name: "stand_in",
         description: "Run plugins headless against the stand-in Phoenix (scripted gateway, no device) and report errors. Give a folder name under packages/addons/plugins, or nothing for all.",
         properties: || json!({"plugin": {"type": "string", "description": "plugin folder name"}}),

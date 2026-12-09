@@ -1,0 +1,11 @@
+name = "astral settings open from Discord's settings"
+
+[[steps]]
+open = "settings"
+
+[[steps]]
+wait = "text:astral"
+seconds = 15
+
+[[steps]]
+screenshot = "settings"

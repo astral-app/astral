@@ -21,6 +21,7 @@ mod deb_writer;
 mod dev_tui;
 mod discord_types;
 mod docs_site;
+mod e2e;
 mod editor;
 mod feed;
 mod ipa;

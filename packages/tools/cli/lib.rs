@@ -31,6 +31,7 @@ pub mod device;
 pub mod discord_types;
 pub mod docs_site;
 pub mod doctor;
+pub mod e2e;
 pub mod editor;
 pub mod feed;
 pub mod files;

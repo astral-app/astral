@@ -61,6 +61,7 @@ pub unsafe extern "C" fn astral_wire_note_pressed_identifier(text: *const u8, le
         return;
     }
     let identifier = unsafe { core::slice::from_raw_parts(text, length) };
+    crate::app::log_press(&String::from_utf8_lossy(identifier));
     if let Some(channel) = identifier.strip_prefix(b"navigation.channel:").map(parse_id).filter(|id| *id != 0) {
         PRESSED_CHANNEL.store(channel, Ordering::Relaxed);
     }

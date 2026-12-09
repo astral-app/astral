@@ -34,6 +34,7 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
     let bounds = env.new_object("android/graphics/Rect", "()V", &[])?;
     let mut pending = vec![env.new_local_ref(root)?];
     let mut visited = 0;
+    let mut deepest = None;
     while let Some(view) = pending.pop() {
         if visited >= MAXIMUM_VISITED {
             break;
@@ -80,6 +81,9 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
             {
                 return Ok(Some(identifier));
             }
+            if !identifier.is_empty() {
+                deepest = Some(identifier);
+            }
             env.delete_local_ref(name)?;
             env.delete_local_ref(node)?;
         }
@@ -101,7 +105,7 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
         }
         env.delete_local_ref(view)?;
     }
-    Ok(None)
+    Ok(deepest)
 }
 
 fn note_pressed(env: &mut JNIEnv, activity: &JObject, x: f32, y: f32) -> Result<()> {

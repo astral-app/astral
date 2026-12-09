@@ -392,10 +392,31 @@ pub fn last_press() -> Option<String> {
     LAST_PRESS.lock().ok()?.clone()
 }
 
+const PRESS_LOG_CAPACITY: usize = 256;
+
+static PRESS_LOG: std::sync::Mutex<std::collections::VecDeque<(u64, String)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
 pub fn remember_press(identifier: &str) {
     if let Ok(mut last) = LAST_PRESS.lock() {
         *last = Some(identifier.to_owned());
     }
+}
+
+pub fn log_press(identifier: &str) {
+    if let Ok(mut log) = PRESS_LOG.lock() {
+        let sequence = log.back().map_or(1, |(sequence, _)| sequence + 1);
+        if log.len() == PRESS_LOG_CAPACITY {
+            log.pop_front();
+        }
+        log.push_back((sequence, identifier.to_owned()));
+    }
+}
+
+pub fn presses_after(after: u64) -> Vec<(u64, String)> {
+    PRESS_LOG
+        .lock()
+        .map(|log| log.iter().filter(|(sequence, _)| *sequence > after).cloned().collect())
+        .unwrap_or_default()
 }
 
 pub fn press(node: i32) -> Option<pressable::Pressable> {

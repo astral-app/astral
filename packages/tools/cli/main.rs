@@ -2,9 +2,10 @@ use std::process::ExitCode;
 
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create, dev,
-    device, docs_site, doctor, feed, fuzz, i18n, ios_package, ios_sdk, ipa, jni_bindings, lint,
-    lsp, mcp, palette, pgo, playground, pluto, readme, release, release_notes, render, sideload,
-    signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch, worker,
+    device, docs_site, doctor, e2e, feed, fuzz, i18n, ios_package, ios_sdk, ipa, jni_bindings,
+    lint, lsp, mcp, palette, pgo, playground, pluto, readme, release, release_notes, render,
+    sideload, signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch,
+    worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -87,6 +88,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         dev::run,
     ),
     ("doctor", "doctor", doctor::run),
+    (
+        "e2e",
+        "e2e [--device vphone|avd] [--output <dir>] <scenario.toml>... | e2e [--seconds 60] record <scenario.toml>",
+        e2e::run,
+    ),
     (
         "feed",
         "feed app-source --source <app-repo.json> [--template <app-repo.toml>] --ipa <astral.ipa> --url <download URL> [--date <ISO date>] [--description <text>]",

@@ -510,6 +510,11 @@ pub fn refresh() {
     enter((), |navigator| navigator.refresh_top());
 }
 
+pub fn top_page() -> Option<Value> {
+    let route = NAVIGATOR.lock().ok()?.routes.last()?.clone();
+    Some(settings_pages::model(&route))
+}
+
 pub fn open() -> bool {
     enter(false, |navigator| !navigator.routes.is_empty())
 }

@@ -237,6 +237,18 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 `astral vphone capture <dir>` records the ViewWire batches Phoenix sends while you use Discord. `astral replay <plugin folder>... <dir>` then runs those batches through the rewriter on the Mac with the plugins loaded in the same sandbox and prelude, and prints every decoration and relabel they return. Discord's cache is absent there, so `astral.discord` lookups return nothing.
 
+## End-to-end scenarios
+
+`astral e2e [--device vphone|avd] <scenario.toml>...` drives Discord on the vphone or the emulator through a list of steps and stops at the first that fails, saving `failed-step-<n>.jpg` in `--output` (`e2e-output` by default). Each `[[steps]]` table holds one of:
+
+- `open = "channel <guild> <channel>"`: anything `astral vphone open` takes.
+- `press = "chat.input"`: presses the control with that accessibility id, as `astral.ui.press` does; a trailing `*` matches a prefix and `after = n` presses the control `n` places later.
+- `wait = "text:My Account"` or `wait = "id:chat.input"`: waits up to `seconds` (10 by default) for a node in `astral dev tree`; `gone` waits for it to leave.
+- `eval = "return …"` with `plugin` and `expect`: runs Lua in a plugin and compares the result.
+- `screenshot = "name"` and `pause = 1.5`.
+
+`astral e2e record <file>` writes a scenario from the named controls you press on the emulator (on iOS only channel and sticker presses are seen yet) over `--seconds` (60 by default), with a `pause` step where you waited a second or more. `packages/e2e` holds the shared scenarios. `astral dev press <id>` presses one control by hand, and the MCP server offers `press`, `tree` and `e2e`.
+
 ## Playground
 
 [astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a simulated Discord app whose `astral` API is generated from the SDK's own definitions, so every function and enum exists and unmocked calls are recorded under Calls.

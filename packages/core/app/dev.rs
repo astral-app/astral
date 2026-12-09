@@ -57,6 +57,8 @@ enum Route {
     HostCall,
     Tree,
     Frames,
+    Press,
+    Presses,
 }
 
 impl Route {
@@ -77,6 +79,8 @@ impl Route {
             ("POST", "/host-call") => Route::HostCall,
             ("POST", "/tree") => Route::Tree,
             ("POST", "/frames") => Route::Frames,
+            ("POST", "/press") => Route::Press,
+            ("POST", "/presses") => Route::Presses,
             _ => return None,
         })
     }
@@ -111,10 +115,24 @@ fn route(current: &App, request: &Value) -> Value {
         }
         Route::HostCall => host_call(&parsed),
         Route::Frames => response(OK, frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false))),
+        Route::Press => press(&parsed),
+        Route::Presses => {
+            let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
+            let presses: Vec<Value> = super::presses_after(after)
+                .into_iter()
+                .map(|(sequence, identifier)| json!({ "sequence": sequence, "identifier": identifier }))
+                .collect();
+            response(OK, json!({ "presses": presses }))
+        }
         Route::Tree => {
             let root = parsed.get("root").and_then(Value::as_i64).and_then(|root| i32::try_from(root).ok());
             match crate::wire::view_tree::dump(root) {
-                Some(tree) => response(OK, tree),
+                Some(mut tree) => {
+                    if let Some(page) = crate::settings::navigator::top_page() {
+                        tree["page"] = page;
+                    }
+                    response(OK, tree)
+                }
                 None => response(BAD_REQUEST, json!({ "error": "no view drawn yet" })),
             }
         }
@@ -329,6 +347,20 @@ fn host_call(parsed: &Value) -> Value {
         Ok(()) => response(OK, json!({ "sent": method })),
         Err(error) => response(BAD_REQUEST, json!({ "error": error })),
     }
+}
+
+fn press(parsed: &Value) -> Value {
+    let identifier = parsed.get("identifier").and_then(Value::as_str).unwrap_or_default();
+    let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0).min(32);
+    let wanted = identifier.strip_suffix('*').unwrap_or(identifier);
+    if wanted.is_empty() || wanted.len() > 128 || wanted.bytes().any(|byte| byte.is_ascii_control()) {
+        return response(
+            BAD_REQUEST,
+            json!({ "error": "identifiers are 1 to 128 characters without control characters" }),
+        );
+    }
+    let pressed = crate::lua::host::platform_flag("pressNode", &json!([wanted, identifier.ends_with('*'), after]));
+    response(OK, json!({ "pressed": pressed }))
 }
 
 fn frames(on: bool) -> Value {

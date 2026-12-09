@@ -34,6 +34,8 @@ const USAGE: &str = "usage: astral dev <command>
   fonts use <id>         switch font pack (discord for Discord's own)
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
+  press <id[*]> [--after n]  press the Discord control with that accessibility id, as astral.ui.press does
+  presses [after]        the accessibility ids pressed since sequence [after], numbered
   frames [seconds]       record for 10 s (or [seconds]) while you use Discord, then list the plugin hooks that ran during dropped frames
   trace startup [file]   save core's startup spans as a Perfetto trace (startup-trace.json) and list the slowest
   host <start|stop|clear|list|follow>  record the host calls Discord and astral send, decoded with field names
@@ -474,7 +476,44 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", dev.json("POST", "/font-pack", &json!({"id": id}))?)
         }
         ("tree", _) => tree(&dev, rest)?,
-        ("frames", seconds) => frames(&dev, seconds.first().map_or(Ok(FRAME_SECONDS), |seconds| seconds.parse().map_err(|_| format!("not a number of seconds: {seconds}")))?)?,
+        ("presses", rest) => {
+            let after = rest.first().map_or(Ok(0), |value| {
+                value
+                    .parse::<u64>()
+                    .map_err(|_| format!("not a number: {value}"))
+            })?;
+            println!(
+                "{}",
+                dev.json("POST", "/presses", &json!({"after": after}))?
+            )
+        }
+        ("press", [identifier, rest @ ..]) => {
+            let after = rest
+                .iter()
+                .position(|flag| flag == "--after")
+                .and_then(|index| rest.get(index + 1))
+                .map_or(Ok(0), |value| {
+                    value
+                        .parse::<u64>()
+                        .map_err(|_| format!("not a number: {value}"))
+                })?;
+            println!(
+                "{}",
+                dev.json(
+                    "POST",
+                    "/press",
+                    &json!({"identifier": identifier, "after": after})
+                )?
+            )
+        }
+        ("frames", seconds) => frames(
+            &dev,
+            seconds.first().map_or(Ok(FRAME_SECONDS), |seconds| {
+                seconds
+                    .parse()
+                    .map_err(|_| format!("not a number of seconds: {seconds}"))
+            })?,
+        )?,
         ("trace", [startup, file @ ..]) if startup == "startup" => {
             trace_startup(&dev, file.first().map_or(STARTUP_TRACE, String::as_str))?
         }
@@ -635,7 +674,8 @@ fn frames(dev: &Dev, seconds: u64) -> Result<(), String> {
     println!("recording frames for {seconds}s; use Discord on the device now");
     std::thread::sleep(std::time::Duration::from_secs(seconds));
     let reply = dev.json("POST", "/frames", &json!({ "on": false }))?;
-    let report: Value = serde_json::from_str(&reply).map_err(|error| format!("Failed to read the frame report: {error}"))?;
+    let report: Value = serde_json::from_str(&reply)
+        .map_err(|error| format!("Failed to read the frame report: {error}"))?;
     println!("{}", frame_summary(&report));
     for culprit in report["culprits"].as_array().into_iter().flatten() {
         println!(
