@@ -10,11 +10,12 @@ const TRIPLE: &str = "aarch64-apple-ios";
 pub const MINIMUM_IOS: &str = "16.0";
 const UPSTREAM_LLVM: &str = "/usr/lib/llvm-21/bin";
 const BUILT_LIBRARY: &str = "libastral_ios.dylib";
-const DYLIB: &str = "astral.dylib";
+pub const DYLIB: &str = "astral.dylib";
+const SWAP_PROFILE: &str = "swap";
 const SYMBOLS: &str = "astral.dylib.dSYM";
 const PACKAGE_NAME: &str = "app.astral.ios";
 const ROOTLESS_PREFIX: &str = "var/jb";
-const TWEAK_DIRECTORY: &str = "Library/MobileSubstrate/DynamicLibraries";
+pub const TWEAK_DIRECTORY: &str = "Library/MobileSubstrate/DynamicLibraries";
 const RESOURCE_DIRECTORY: &str = "usr/lib/astral";
 const ARCHITECTURES: [(&str, &str); 2] =
     [("iphoneos-arm64", ROOTLESS_PREFIX), ("iphoneos-arm64e", "")];
@@ -73,21 +74,59 @@ fn add_linux_link_flags(
     Ok(())
 }
 
-fn build_library(package_version: &str) -> Result<PathBuf, String> {
-    let mut variables: Vec<(String, String)> = vec![
+fn version_variables(package_version: &str) -> Vec<(String, String)> {
+    vec![
         ("ASTRAL_COMMIT".into(), crate::android::commit()),
         ("ASTRAL_PACKAGE_VERSION".into(), package_version.to_owned()),
-    ];
+    ]
+}
+
+fn package_version() -> Result<String, String> {
+    Ok(repo::read(&repo::path(&["version.txt"]))?.trim().to_owned())
+}
+
+fn build_library(package_version: &str) -> Result<PathBuf, String> {
+    let mut variables = version_variables(package_version);
     if let Some(flags) = crate::pgo::release_rustflags() {
         variables.push(("RUSTFLAGS".into(), flags));
     }
     cross_build("astral-ios", MINIMUM_IOS, BUILT_LIBRARY, variables)
 }
 
+pub fn swap_dylib() -> Result<PathBuf, String> {
+    let built = cross_build_with_profile(
+        "astral-ios",
+        MINIMUM_IOS,
+        BUILT_LIBRARY,
+        SWAP_PROFILE,
+        version_variables(&package_version()?),
+    )?;
+    let dylib = built.with_file_name(DYLIB);
+    files::copy(&built, &dylib)?;
+    ios_toolchain::sign_ad_hoc(&dylib, None)?;
+    Ok(dylib)
+}
+
 pub fn cross_build(
     package: &str,
     minimum_ios: &str,
     artifact: &str,
+    variables: Vec<(String, String)>,
+) -> Result<PathBuf, String> {
+    cross_build_with_profile(
+        package,
+        minimum_ios,
+        artifact,
+        &repo::rust_profile(),
+        variables,
+    )
+}
+
+fn cross_build_with_profile(
+    package: &str,
+    minimum_ios: &str,
+    artifact: &str,
+    profile: &str,
     mut variables: Vec<(String, String)>,
 ) -> Result<PathBuf, String> {
     variables.push(("IPHONEOS_DEPLOYMENT_TARGET".into(), minimum_ios.to_owned()));
@@ -106,7 +145,7 @@ pub fn cross_build(
         &strings(&[
             "build",
             "--profile",
-            &repo::rust_profile(),
+            profile,
             "--quiet",
             "--target",
             TRIPLE,
@@ -114,12 +153,7 @@ pub fn cross_build(
             package,
         ]),
     )?;
-    Ok(repo::path(&[
-        "target",
-        TRIPLE,
-        &repo::rust_profile(),
-        artifact,
-    ]))
+    Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 
 fn tool(name: &str) -> Result<String, String> {
@@ -234,10 +268,7 @@ fn write_debs(dylib: &Path, resources: &Path, version: &str) -> Result<Vec<PathB
 }
 
 pub fn build(suffix: &str) -> Result<Vec<PathBuf>, String> {
-    let version = format!(
-        "{}{suffix}",
-        repo::read(&repo::path(&["version.txt"]))?.trim()
-    );
+    let version = format!("{}{suffix}", package_version()?);
     let built = build_library(&version)?;
     let work = repo::path(&["target", TRIPLE, &repo::rust_profile(), "package"]);
     if work.exists() {

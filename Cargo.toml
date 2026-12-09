@@ -35,6 +35,13 @@ debug = false
 inherits = "dev"
 debug = false
 
+[profile.swap]
+inherits = "dev"
+debug = false
+
+[profile.swap.package."*"]
+opt-level = 2
+
 [profile.device]
 inherits = "release"
 debug = 1

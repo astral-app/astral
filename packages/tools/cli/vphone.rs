@@ -36,6 +36,7 @@ const USAGE: &str = "usage: astral vphone <command>
   pull <guest path> <local file>   copy a file out of the guest
   discord --ipa <Discord.ipa>      install stock Discord, keeping the saved login
   deploy                           build astral, install it as an ElleKit tweak and relaunch Discord
+  swap                             fast unoptimised build: replace only astral.dylib and relaunch Discord
 The guest API listens on VPHONE_API (default 127.0.0.1:8765) with the token in VPHONE_API_TOKEN or ~/.config/astral/vphone-token.";
 
 const OPEN_USAGE: &str = "open <target>, where target is one of:
@@ -970,6 +971,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("push", [local, remote]) => client.push(Path::new(local), remote)?,
         ("pull", [remote, local]) => client.pull(remote, Path::new(local))?,
         ("deploy", []) => vphone_deploy::deploy(&client)?,
+        ("swap", []) => vphone_deploy::swap(&client)?,
         ("deploy", _) => return Err("usage: astral vphone deploy (install Discord first with astral vphone discord --ipa <IPA>)".into()),
         ("session", _) => vphone_session::command(&client, rest)?,
         ("watch", _) => watch(&client)?,

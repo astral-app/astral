@@ -14,6 +14,7 @@ use crate::vphone_ssh;
 
 const CONTAINERS: &str = "/var/containers/Bundle/Application";
 const REMOTE_DEB: &str = "/var/mobile/Documents/astral.deb";
+const STAGED_DYLIB: &str = "/var/mobile/Documents/astral.dylib";
 const VPHONE: &str = "vphone";
 
 pub fn jailbreak_root(client: &Client) -> Result<String, String> {
@@ -126,6 +127,37 @@ pub fn deploy(client: &Client) -> Result<(), String> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default(),
         seconds()
+    );
+    Ok(())
+}
+
+pub fn swap(client: &Client) -> Result<(), String> {
+    let started = Instant::now();
+    let root = jailbreak_root(client)?;
+    let dylib = crate::ios_package::swap_dylib()?;
+    let built = started.elapsed().as_secs_f64();
+    vphone_ssh::copy(VPHONE, &dylib, STAGED_DYLIB)?;
+    let target = vphone_ssh::shell_quote(&format!(
+        "{root}/{}/{}",
+        crate::ios_package::TWEAK_DIRECTORY,
+        crate::ios_package::DYLIB
+    ));
+    vphone_ssh::run(
+        VPHONE,
+        &format!(
+            "rm -f {target} && cp {STAGED_DYLIB} {target} && chmod 755 {target}; status=$?; rm -f {STAGED_DYLIB}; exit $status"
+        ),
+        true,
+    )?;
+    remember_installed("swapped");
+    client.try_call(
+        "apps.terminate",
+        serde_json::json!({"bundle_id": DISCORD_BUNDLE_ID}),
+    );
+    client.launch_when_stopped()?;
+    println!(
+        "built in {built:.1}s, swapped astral.dylib and relaunched Discord in {:.1}s",
+        started.elapsed().as_secs_f64()
     );
     Ok(())
 }
