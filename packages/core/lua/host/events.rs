@@ -159,6 +159,7 @@ pub struct MessageFacts {
 
 fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
     let _held = host::lock();
+    let content = crate::lua::shared_text::SharedText::new(&facts.content);
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
@@ -176,7 +177,8 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
                 set_text(state, "author_id", &facts.author_id);
                 set_flag(state, "edited", edited);
                 set_text(state, "referenced_author_id", &facts.referenced_author_id);
-                set_text(state, "content", &facts.content);
+                content.push(state);
+                lua::set_field(state, -2, "content");
                 set_flag(state, "from_me", facts.from_me);
                 set_flag(state, "direct", facts.direct);
                 set_flag(state, "open", facts.open);

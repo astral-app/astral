@@ -54,6 +54,13 @@ unsafe extern "C" {
     pub fn lua_pushinteger(state: *mut LuaState, value: Integer);
     pub fn lua_pushnumber(state: *mut LuaState, value: Number);
     pub fn lua_pushlstring(state: *mut LuaState, text: *const c_char, length: usize) -> *const c_char;
+    pub fn lua_pushexternalstring(
+        state: *mut LuaState,
+        text: *const c_char,
+        length: usize,
+        release: Option<Alloc>,
+        owner: *mut c_void,
+    ) -> *const c_char;
     pub fn lua_createtable(state: *mut LuaState, array: c_int, record: c_int);
     pub fn lua_rawequal(state: *mut LuaState, left: c_int, right: c_int) -> c_int;
     pub fn lua_next(state: *mut LuaState, index: c_int) -> c_int;

@@ -20,6 +20,7 @@ mod format;
 mod gate_locate;
 mod frame_blame;
 mod gateway_event_kind;
+mod shared_text;
 mod gateway_url;
 mod gateway_zstd;
 #[cfg(feature = "highlight")]
