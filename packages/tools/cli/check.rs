@@ -42,6 +42,53 @@ fn lua(path: &str) -> bool {
     repo::extension(path) == "lua" && under(path, &["packages/"])
 }
 
+fn plugin_code(path: &str) -> bool {
+    lua(path) && under(path, &["packages/addons/plugins/"]) && !path.contains("/tests/")
+}
+
+type Fix = fn(&[String]) -> Result<(), String>;
+
+pub struct Fixer {
+    pub name: &'static str,
+    pub affects: Affects,
+    pub fix: Fix,
+}
+
+pub fn fixers() -> Vec<Fixer> {
+    vec![
+        Fixer {
+            name: "fn keyword",
+            affects: |path| lua(path) && under(path, &["packages/addons/", "packages/core/lua/", "packages/core/tests/"]),
+            fix: crate::lua_keywords::fix_files,
+        },
+        Fixer {
+            name: "enum members for string literals",
+            affects: |path| lua(path) && under(path, &["packages/addons/plugins/", "packages/addons/internal/"]),
+            fix: crate::lua_enums::fix_files,
+        },
+        Fixer {
+            name: "min_api_version for the APIs used",
+            affects: plugin_code,
+            fix: crate::api_floor::fix_files,
+        },
+    ]
+}
+
+fn apply_fixes(changed: &[String]) -> Result<(), String> {
+    for fixer in fixers() {
+        let files: Vec<String> = changed
+            .iter()
+            .filter(|path| (fixer.affects)(path) && repo::file_exists(&repo::path(&[path])))
+            .cloned()
+            .collect();
+        if !files.is_empty() {
+            println!("check --fix: {}", fixer.name);
+            (fixer.fix)(&files)?;
+        }
+    }
+    Ok(())
+}
+
 fn with_files(command: &str, base: &[&str], files: &[String]) -> Result<(), String> {
     let mut arguments = strings(base);
     arguments.extend(files.iter().cloned());
@@ -139,6 +186,11 @@ pub fn rules() -> Vec<Rule> {
                     )
             },
             run: |files, _| crate::lua_enums::check(files),
+        },
+        Rule {
+            name: "plugin api floor",
+            affects: plugin_code,
+            run: |files, _| crate::api_floor::check(files),
         },
         Rule {
             name: "addon manifests",
@@ -266,7 +318,7 @@ fn staged_files() -> Result<Vec<String>, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("check").boolean("staged").parse(arguments)?;
+    let flags = Flags::new("check").boolean("staged").boolean("fix").parse(arguments)?;
     let changed = if flags.flag("staged") {
         staged_files()?
     } else if flags.rest.is_empty() {
@@ -279,6 +331,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     } else {
         flags.rest.clone()
     };
+    if flags.flag("fix") {
+        apply_fixes(&changed)?;
+    }
     let rules = rules();
     let plan = plan(&rules, &changed, |path| {
         repo::file_exists(&repo::path(&[path]))

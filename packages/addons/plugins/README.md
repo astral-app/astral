@@ -1,6 +1,6 @@
 # Plugins
 
-87 first-party plugins for astral, each in its own folder here.
+86 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -60,7 +60,6 @@
 - <img src="../../assets/readme-icons/platform-indicators.svg" width="20" height="20" align="absmiddle" alt=""> [Platform Indicators](platform-indicators/): Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Preview Message](preview-message/): Preview a message before sending it.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Privacy Screen](privacy-screen/): Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there.
-- <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Privacy Screen](zz-platform-probe/): Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [PronounDB](pronoundb/): Adds pronouns to user messages using PronounDB.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Quote Card](quote-card/): Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it.
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Reaction Avatars](reaction-avatars/): Shows the people who reacted beside each message reaction.

@@ -7,6 +7,7 @@ pub mod android;
 pub mod android_compat;
 pub mod android_module;
 pub mod api_diff;
+pub mod api_floor;
 pub mod apk_patcher;
 pub mod apk_signing;
 pub mod apt_repo;

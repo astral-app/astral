@@ -199,6 +199,29 @@ pub fn findings(source: &str) -> Vec<Finding> {
     found
 }
 
+pub fn fixed(source: &str) -> String {
+    let mut lines: Vec<String> = source.split('\n').map(str::to_owned).collect();
+    for finding in findings(source) {
+        let [member] = finding.suggestions.as_slice() else { continue };
+        if let Some(line) = lines.get_mut(finding.line - 1) {
+            *line = line.replacen(&format!("{:?}", finding.literal), member, 1);
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn fix_files(files: &[String]) -> Result<(), String> {
+    for file in files {
+        let path = repo::path(&[file]);
+        let source = repo::read(&path)?;
+        let fixed = fixed(&source);
+        if fixed != source {
+            std::fs::write(&path, fixed).map_err(|error| format!("{file}: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn check(files: &[String]) -> Result<(), String> {
     let mut problems = Vec::new();
     for file in files {

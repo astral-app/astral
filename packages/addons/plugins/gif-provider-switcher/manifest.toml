@@ -3,7 +3,7 @@ name = "GIF Provider Switcher"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 version = "0.0.5"
 icon = "ReactionIcon"
-min_api_version = "0.1.41"
+min_api_version = "0.1.42"
 main = "main.lua"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 

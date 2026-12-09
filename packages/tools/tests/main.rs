@@ -5,6 +5,7 @@ mod adhoc_sign;
 mod android;
 mod android_compat;
 mod api_diff;
+mod api_floor;
 mod apk_patcher;
 mod apk_signing;
 mod apt_repo;

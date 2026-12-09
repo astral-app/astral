@@ -63,6 +63,8 @@ packages/addons/plugins/<name>/tests/*.lua     run by astral test against a mock
 
 A manifest's `depends = ["astral.other"]` names plugins it needs, usually for their `shared_modules`. Installing it from the marketplace installs those first (and theirs, four levels deep), and a plugin whose dependency is missing or not runnable doesn't start; its card says which one it needs. `library = true` marks a plugin that exists to share modules: it stays on, can't be switched off, and is listed under Libraries. The catalog repeats both fields, and `astral check` fails when they differ from the manifest.
 
+`astral check` fails when a plugin calls an `astral.*` function newer than its `min_api_version`. A function dates from the oldest release tag whose SDK declares it; one in no release yet needs any version above the newest release's. `astral check --fix` raises the manifest and its catalog entry to match.
+
 `min_api_version` uses three numeric components, such as `"0.1.0"`. astral skips a plugin whose minimum exceeds the client API version in `astral.api`; a missing field means `"0.0.0"`. The plugin API stays below `1.0.0` until its first release. CI runs `astral api diff`, which fails when the SDK gains or loses a function, enum member or permission since the last release without a new API version.
 
 astral ships no plugins. Every plugin comes from the marketplace and lives in `Documents/astral/plugins`; developer pushes land there too.

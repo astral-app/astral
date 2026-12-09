@@ -11,7 +11,7 @@ use crate::support::bridge::{AstralRustString, bytes};
 const TABLE_LIMIT: usize = 1 << 20;
 const MODULE_DEPTH: usize = 4;
 
-#[derive(Clone, Copy, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ApiVersion {
     major: u16,
     minor: u16,
@@ -19,6 +19,10 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
+    pub const fn next_patch(self) -> Self {
+        Self::new(self.major, self.minor, self.patch.saturating_add(1))
+    }
+
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
         Self { major, minor, patch }
     }
