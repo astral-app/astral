@@ -1,6 +1,5 @@
 import { stringifyToml, type TomlTable } from "../engine/tools.ts";
-import type { ZipFile } from "../export.ts";
-import { slug } from "../theme.ts";
+import { slug, type ZipFile } from "../export.ts";
 
 export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer> };
 export type IconAlias = { name: string; target: string };

@@ -1,5 +1,6 @@
 import { PREVIEW_TOKENS, cssColor, mix, parseArgb, tokenNamed, type Argb, type Palette } from "./colors.ts";
 import { parseToml, stringifyToml, type TomlTable } from "./engine/tools.ts";
+import { slug } from "./export.ts";
 
 export const SURFACES = ["backgrounds", "text", "accents"] as const;
 export type SurfaceName = (typeof SURFACES)[number];
@@ -33,15 +34,6 @@ type ThemeToml = {
 	radius?: { scale?: number };
 	font?: { scale?: number };
 };
-
-export function slug(name: string | undefined, fallback: string): string {
-	return (
-		String(name ?? "")
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-|-$/g, "") || fallback
-	);
-}
 
 export function emptyTheme(): Theme {
 	return {

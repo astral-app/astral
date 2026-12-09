@@ -1,6 +1,5 @@
 import { stringifyToml } from "../engine/tools.ts";
-import type { ZipFile } from "../export.ts";
-import { slug } from "../theme.ts";
+import { slug, type ZipFile } from "../export.ts";
 import type { PackedFile } from "./icon-pack.ts";
 
 export const FONT_FACES = [

@@ -1,10 +1,10 @@
 import { EMPTY_PALETTE, loadPalette, type Palette } from "./colors.ts";
-import { download, zip } from "./export.ts";
+import { download, slug, zip } from "./export.ts";
 import { setIconOverrides } from "./sim/icons.svelte.ts";
 import { emptyEmojiPack, emojiPackFiles, isTemplate, type EmojiPack } from "./studio/emoji-pack.ts";
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from "./studio/font-pack.ts";
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from "./studio/icon-pack.ts";
-import { emptyTheme, slug, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from "./theme.ts";
+import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from "./theme.ts";
 
 export type Mode = "plugin" | "theme" | "icon-pack" | "font-pack" | "emoji-pack";
 export type View = "code" | "flow" | "form" | "toml" | "icons" | "faces" | "emoji";

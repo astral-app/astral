@@ -1,4 +1,5 @@
 import nodePermissions from "../../../sdk/node-permissions.toml?raw";
+import { stringifyToml } from "./engine/tools.ts";
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
 	let value = index;
@@ -82,36 +83,28 @@ export function permissionsFor(source: string, map: Map<string, string>): string
 	return [...needed].sort();
 }
 
-export function slug(name: string): string {
+export function slug(name: string | undefined, fallback = "my-plugin"): string {
 	return (
-		name
+		String(name ?? "")
 			.toLowerCase()
 			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-|-$/g, "") || "my-plugin"
+			.replace(/^-|-$/g, "") || fallback
 	);
-}
-
-function quoted(text: string): string {
-	return JSON.stringify(text);
 }
 
 export function manifest({ name, api, permissions }: { name: string; api: string; permissions: string[] }): { id: string; text: string } {
 	const id = `playground.${slug(name)}`;
-	const lines = [
-		`id = ${quoted(id)}`,
-		`name = ${quoted(name)}`,
-		`description = ${quoted("Made in the astral playground.")}`,
-		`version = "0.0.1"`,
-		`min_api_version = ${quoted(api)}`,
-		`main = "main.lua"`,
-		`permissions = [${permissions.map(quoted).join(", ")}]`,
-		"",
-		"[[authors]]",
-		`name = "you"`,
-		`id = "0"`,
-		"",
-	];
-	return { id, text: lines.join("\n") };
+	const text = stringifyToml({
+		id,
+		name,
+		description: "Made in the astral playground.",
+		version: "0.0.1",
+		min_api_version: api,
+		main: "main.lua",
+		permissions,
+		authors: [{ name: "you", id: "0" }],
+	});
+	return { id, text };
 }
 
 export function download(blob: Blob, filename: string) {
