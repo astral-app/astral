@@ -896,3 +896,6 @@ unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) 
     };
     store_reply(&reply.to_string())
 }
+
+#[cfg(feature = "bench")]
+mod bench;

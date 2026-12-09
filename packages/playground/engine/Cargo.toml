@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [features]
 preview = ["dep:astral-core", "dep:base64"]
+bench = ["dep:astral-core"]
 
 [dependencies]
 astral-core = { path = "../../core", default-features = false, optional = true }
