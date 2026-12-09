@@ -942,6 +942,34 @@ fn shared_modules(work: &Path) {
     stop_host();
 }
 
+fn running(identifier: &str) -> bool {
+    lua_host::plugins_json()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|plugin| plugin["id"] == identifier && plugin["running"] == true)
+}
+
+fn idle_start(work: &Path) {
+    let root = work.join("idle-host");
+    plugin(
+        &root,
+        "later",
+        "id = 'astral.later'\nname = 'Later'\nversion = '1.0'\nmain = 'main.lua'\nstart = 'idle'\n",
+        "astral.state.started = true",
+    );
+    plugin(&root, "now", &manifest("astral.now", &[]), "astral.state.started = true");
+    start_host(&root, developer_settings(&root), None);
+    assert!(running("astral.now"));
+    assert!(!running("astral.later"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !running("astral.later") && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(eval("astral.later", "return astral.state.started"), "true");
+    stop_host();
+}
+
 #[derive(Clone, Default)]
 struct NativeUi {
     alert: (String, String),
@@ -2287,6 +2315,7 @@ fn lua_host_scenarios() {
     settings_schema_draws_the_page(&work);
     internal_plugins_stay_on(&work);
     shared_modules(&work);
+    idle_start(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);

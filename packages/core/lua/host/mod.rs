@@ -1098,11 +1098,32 @@ pub fn scan() {
         unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
         added.push(plugin);
     }
-    for plugin in added {
-        if unsafe { (*plugin).enabled } && host().start_enabled {
-            start_plugin(plugin);
-        }
+    let (idle, eager): (Vec<_>, Vec<_>) = added
+        .into_iter()
+        .filter(|plugin| unsafe { (**plugin).enabled } && host().start_enabled)
+        .partition(|plugin| unsafe { (**plugin).package.idle_start });
+    for plugin in eager {
+        start_plugin(plugin);
     }
+    start_when_idle(&idle);
+}
+
+const IDLE_START_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn start_when_idle(plugins: &[*mut Plugin]) {
+    if plugins.is_empty() {
+        return;
+    }
+    let identifiers: Vec<String> = plugins.iter().map(|plugin| unsafe { (**plugin).identifier().to_owned() }).collect();
+    crate::support::executor::after(IDLE_START_DELAY, move || {
+        for identifier in identifiers {
+            let _held = lock();
+            let Some(plugin) = find(&identifier) else { continue };
+            if unsafe { (*plugin).enabled && !(*plugin).running() && !(*plugin).failed } {
+                start_plugin(plugin);
+            }
+        }
+    });
 }
 
 pub fn start(directories: Vec<String>, settings: *const AstralSettingsHandle, start_enabled: bool, config: Config) {

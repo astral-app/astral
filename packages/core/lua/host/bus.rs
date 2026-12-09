@@ -60,8 +60,7 @@ pub unsafe fn unsubscribe(state: *mut LuaState) -> Outcome {
 pub unsafe fn emit(state: *mut LuaState) -> Outcome {
     let topic = unsafe { check_topic(state, "emit") }?;
     let payload = if unsafe { lua::lua_gettop(state) } >= 2 {
-        unsafe { to_json(state, 2, MAXIMUM_TABLE_DEPTH) }
-            .ok_or("astral.bus.emit: the payload must be JSON-compatible")?
+        unsafe { to_json(state, 2, MAXIMUM_TABLE_DEPTH) }.ok_or("astral.bus.emit: the payload must be JSON-compatible")?
     } else {
         Value::Null
     };

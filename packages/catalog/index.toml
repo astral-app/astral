@@ -114,7 +114,7 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.dictionary"
 name = "Dictionary"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.40"
 description = "Looks up the words of a message: definitions, pronunciation with audio, and a vocabulary list of words you save."
 icon = "LanguageIcon"
@@ -401,7 +401,7 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.translate"
 name = "Translate"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.31"
 description = "Translate messages."
 icon = "LanguageIcon"
@@ -559,7 +559,7 @@ authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "2
 id = "astral.custom-commands"
 name = "Custom Commands"
 min_api_version = "0.1.42"
-version = "0.0.6"
+version = "0.0.7"
 description = "Create slash commands that send saved text, images, and videos."
 icon = "KeyboardIcon"
 base = "plugins/astral.custom-commands/"

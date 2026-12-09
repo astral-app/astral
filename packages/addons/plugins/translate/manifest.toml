@@ -1,10 +1,11 @@
 id = "astral.translate"
 name = "Translate"
 description = "Translate messages."
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.31"
 icon = "LanguageIcon"
 main = "main.lua"
+start = "idle"
 permissions = [
 	"secrets",
 	"discord.messages",

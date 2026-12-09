@@ -111,6 +111,7 @@ pub struct Package {
     pub shared_modules: Vec<String>,
     pub depends: Vec<String>,
     pub library: bool,
+    pub idle_start: bool,
     pub settings_schema: Option<Value>,
     pub strings: BTreeMap<String, String>,
     pub fallback_strings: BTreeMap<String, String>,
@@ -419,6 +420,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
         .map(|list| list.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     package.library = manifest.get("library").and_then(toml::Value::as_bool) == Some(true);
+    package.idle_start = manifest.get("start").and_then(toml::Value::as_str) == Some("idle");
     package.settings_schema = settings_schema(root, limits.source);
     load_translations(&mut package, preferred);
     if !load_modules(&mut package, limits.modules) {

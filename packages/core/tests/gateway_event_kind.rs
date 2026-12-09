@@ -23,9 +23,18 @@ fn member_list_body(members: usize) -> String {
 
 #[test]
 fn reads_the_event_name_wherever_it_sits() {
-    assert_eq!(event_kind(br#"{"t":"MESSAGE_CREATE","d":{}}"#), EventKind::Named("MESSAGE_CREATE".into()));
-    assert_eq!(event_kind(&member_list_frame(3)), EventKind::Named("GUILD_MEMBER_LIST_UPDATE".into()));
-    assert_eq!(event_kind(&trailing_name_frame(3)), EventKind::Named("GUILD_MEMBER_LIST_UPDATE".into()));
+    assert_eq!(
+        event_kind(br#"{"t":"MESSAGE_CREATE","d":{}}"#),
+        EventKind::Named("MESSAGE_CREATE".into())
+    );
+    assert_eq!(
+        event_kind(&member_list_frame(3)),
+        EventKind::Named("GUILD_MEMBER_LIST_UPDATE".into())
+    );
+    assert_eq!(
+        event_kind(&trailing_name_frame(3)),
+        EventKind::Named("GUILD_MEMBER_LIST_UPDATE".into())
+    );
     assert_eq!(event_kind(br#"{"op":11,"t":null}"#), EventKind::Unnamed);
     assert_eq!(event_kind(br#"{"op":11}"#), EventKind::Unnamed);
     assert_eq!(event_kind(br#"{"t":"AB"}"#), EventKind::Named("AB".into()));
@@ -58,6 +67,11 @@ fn compare(label: &str, frame: &[u8]) {
         assert!(matches!(event_kind(frame), EventKind::Named(_)));
     }
     let sonic = started.elapsed();
-    println!("{label}, {} KiB frame: serde {:?}/frame, sonic-rs {:?}/frame", frame.len() / 1024, serde / rounds, sonic / rounds);
+    println!(
+        "{label}, {} KiB frame: serde {:?}/frame, sonic-rs {:?}/frame",
+        frame.len() / 1024,
+        serde / rounds,
+        sonic / rounds
+    );
     assert!(sonic < serde);
 }
