@@ -34,7 +34,7 @@
 	const modes = MODES.map(({ mode, label }) => ({ value: mode, label }));
 	const menu = $derived.by(() => {
 		if (studio.mode === "plugin") {
-			const entries: ExampleEntry[] = Object.keys(examples).map((name) => ({ name, description: exampleDescriptions[name], kinds: ["Code", "Blueprint"] }));
+			const entries: ExampleEntry[] = Object.keys(examples).map((name) => ({ name, description: exampleDescriptions[name], kinds: ["Code", "Flow"] }));
 			return { title: "Examples", heading: "Open an example plugin", entries, pick: (entry: ExampleEntry) => pickExample(entry.name) };
 		}
 		if (studio.mode === "theme") {

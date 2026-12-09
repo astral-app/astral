@@ -7,7 +7,7 @@ import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from "./st
 import { emptyTheme, slug, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from "./theme.ts";
 
 export type Mode = "plugin" | "theme" | "icon-pack" | "font-pack" | "emoji-pack";
-export type View = "code" | "blueprint" | "form" | "toml" | "icons" | "faces" | "emoji";
+export type View = "code" | "flow" | "form" | "toml" | "icons" | "faces" | "emoji";
 
 export const MODES: { mode: Mode; label: string }[] = [
 	{ mode: "plugin", label: "Plugin" },
@@ -20,7 +20,7 @@ export const MODES: { mode: Mode; label: string }[] = [
 export const VIEWS: Record<Mode, { view: View; label: string }[]> = {
 	plugin: [
 		{ view: "code", label: "Code" },
-		{ view: "blueprint", label: "Blueprint" },
+		{ view: "flow", label: "Flow" },
 	],
 	theme: [
 		{ view: "form", label: "Builder" },

@@ -49,7 +49,7 @@ Jailed and jailbroken installs run the same path. The one piece of code it patch
 | Themes and packs     | Themes, Liquid Glass icons and Fluent emoji.                                        |
 | Marketplace          | A signed catalog of plugins and themes.                                             |
 | Cross-platform       | iOS and Android share one core.                                                     |
-| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a node blueprint, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
+| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a flow, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
 
 ### Installation
 

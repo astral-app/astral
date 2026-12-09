@@ -157,7 +157,7 @@
 						onformat={() => (studio.mode === "plugin" ? void save() : format())}
 					/>
 				</div>
-			{:else if studio.currentView === "blueprint"}
+			{:else if studio.currentView === "flow"}
 				<div class="pane"><Flow {session} /></div>
 			{:else if studio.currentView === "toml"}
 				<div class="pane">
