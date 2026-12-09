@@ -1,8 +1,9 @@
 use core::ffi::c_int;
 
-use crate::api::{self as lua, LuaState};
+use crate::api as lua;
 use crate::enums::TextKind;
-use crate::host::hooks::{opaque, running_plugins, set_text};
+use crate::handle::Lua;
+use crate::host::hooks::{opaque, running_plugins};
 use crate::host::{self as host, Plugin};
 use crate::plugins::capability::Capability;
 
@@ -29,79 +30,70 @@ pub fn wanted() -> bool {
         .any(|plugin| unsafe { !(*plugin).text_stylers.is_empty() })
 }
 
-unsafe fn push_fields(
-    state: *mut LuaState,
-    plugin: *mut Plugin,
-    kind: TextKind,
-    fields: &[(&str, Field)],
-) {
-    unsafe {
-        lua::lua_createtable(state, 0, c_int::try_from(fields.len() + 1).unwrap_or(0));
-        set_text(state, "kind", kind.value());
-    }
+fn push_fields(lua: &mut Lua, plugin: *mut Plugin, kind: TextKind, fields: &[(&str, Field)]) {
+    lua.create_table(0, c_int::try_from(fields.len() + 1).unwrap_or(0));
+    set_text(lua, "kind", kind.value());
 
     for (name, field) in fields {
         match field {
-            Field::Text(text) if !text.is_empty() => unsafe { set_text(state, name, text) },
+            Field::Text(text) if !text.is_empty() => set_text(lua, name, text),
             Field::Text(_) => {}
-            Field::Integer(number) => unsafe {
-                lua::lua_pushinteger(state, *number);
-                lua::set_field(state, -2, name);
-            },
-            Field::Flag(flag) => unsafe {
-                lua::lua_pushboolean(state, c_int::from(*flag));
-                lua::set_field(state, -2, name);
-            },
+            Field::Integer(number) => {
+                lua.push_integer(*number);
+                lua.set_field(-2, name);
+            }
+            Field::Flag(flag) => {
+                lua.push_bool(*flag);
+                lua.set_field(-2, name);
+            }
             Field::RepliesToMe(replies) => {
                 if unsafe { (*plugin).permissions.contains(&Capability::DiscordMessages) } {
-                    unsafe {
-                        lua::lua_pushboolean(state, c_int::from(*replies));
-                        lua::set_field(state, -2, name);
-                    }
+                    lua.push_bool(*replies);
+                    lua.set_field(-2, name);
                 }
             }
         }
     }
 }
 
-unsafe fn merge(state: *mut LuaState, style: &mut TextStyle) -> bool {
-    if !unsafe { lua::is_table(state, -1) } {
+fn set_text(lua: &mut Lua, key: &str, value: &str) {
+    lua.push_str(value);
+    lua.set_field(-2, key);
+}
+
+fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
+    if !lua.is_table(-1) {
         return false;
     }
 
-    unsafe {
-        lua::get_field(state, -1, "color");
+    lua.get_field(-1, "color");
 
-        if style.color.is_none() && lua::lua_isinteger(state, -1) != 0 {
-            style.color = Some(opaque(lua::to_integer(state, -1)));
-        }
+    if style.color.is_none() && lua.is_integer(-1) {
+        style.color = Some(opaque(lua.to_integer(-1)));
+    }
 
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "image");
-        let image = lua::to_bytes(state, -1)
-            .map(|image| String::from_utf8_lossy(image).into_owned())
-            .unwrap_or_default();
-        lua::pop(state, 1);
+    lua.pop(1);
+    lua.get_field(-1, "image");
+    let image = lua.text(-1).unwrap_or_default();
+    lua.pop(1);
 
-        if style.image.is_none()
-            && (image.starts_with("https://") || image.starts_with("res://astral_tinted_"))
-        {
-            lua::get_field(state, -1, "round");
-            style.round =
-                Some(lua::lua_type(state, -1) == lua::TNIL || lua::lua_toboolean(state, -1) != 0);
-            lua::pop(state, 1);
-            style.image = Some(image);
-        }
+    if style.image.is_none()
+        && (image.starts_with("https://") || image.starts_with("res://astral_tinted_"))
+    {
+        lua.get_field(-1, "round");
+        style.round = Some(lua.kind(-1) == lua::TNIL || lua.to_bool(-1));
+        lua.pop(1);
+        style.image = Some(image);
+    }
 
-        for (name, slot) in [
-            ("hide_at", &mut style.hide_at),
-            ("after", &mut style.after),
-            ("still", &mut style.still),
-        ] {
-            lua::get_field(state, -1, name);
-            *slot |= lua::lua_toboolean(state, -1) != 0;
-            lua::pop(state, 1);
-        }
+    for (name, slot) in [
+        ("hide_at", &mut style.hide_at),
+        ("after", &mut style.after),
+        ("still", &mut style.still),
+    ] {
+        lua.get_field(-1, name);
+        *slot |= lua.to_bool(-1);
+        lua.pop(1);
     }
 
     true
@@ -115,16 +107,13 @@ pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
         let stylers = unsafe { &*plugin }.text_stylers.clone();
 
         for reference in stylers {
-            let state = unsafe { (*plugin).state() };
-
-            unsafe {
-                lua::push_reference(state, reference);
-                push_fields(state, plugin, kind, fields);
-            }
+            let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+            lua.push_reference(reference);
+            push_fields(&mut lua, plugin, kind, fields);
 
             if host::call(plugin, 1, 1, "style_text") {
-                styled |= unsafe { merge(state, &mut style) };
-                unsafe { lua::pop(state, 1) };
+                styled |= merge(&mut lua, &mut style);
+                lua.pop(1);
             }
 
             if unsafe { (*plugin).failed } {

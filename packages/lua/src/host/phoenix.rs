@@ -1,10 +1,8 @@
 use crate::handle::Lua;
 use serde_json::{Map, Value, json};
 
-use super::api::{Outcome, check_text, opt_text, push_flag};
-use crate::api::{self as lua, LuaState};
+use super::api::Outcome;
 use crate::host::{self as host, Plugin};
-use crate::json::{push_json, to_json};
 use crate::wire::{host_names, host_send};
 
 pub const PERMISSION_PREFIX: &str = "phoenix.";
@@ -19,9 +17,9 @@ const WITHHELD_MODULES: &[&str] = &[
 ];
 
 pub fn module_of_permission(permission: &str) -> Option<&str> {
-    permission
-        .strip_prefix(PERMISSION_PREFIX)
-        .filter(|module| !module.is_empty() && module.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    permission.strip_prefix(PERMISSION_PREFIX).filter(|module| {
+        !module.is_empty() && module.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
 }
 
 pub fn withheld(module: &str) -> bool {
@@ -32,6 +30,7 @@ fn may_call(plugin: &Plugin, module: &str) -> bool {
     if plugin.internal {
         return true;
     }
+
     !withheld(module)
         && plugin
             .package
@@ -40,64 +39,73 @@ fn may_call(plugin: &Plugin, module: &str) -> bool {
             .any(|permission| module_of_permission(permission) == Some(module))
 }
 
-fn caller(state: *mut LuaState) -> Result<&'static mut Plugin, String> {
-    let plugin = host::plugin_of(state);
+fn caller(lua: &Lua) -> Result<&'static mut Plugin, String> {
+    let plugin = host::plugin_of(lua.as_ptr());
+
     if plugin.is_null() {
         return Err("astral.phoenix is only available to plugins".into());
     }
+
     Ok(unsafe { &mut *plugin })
 }
 
-unsafe fn arguments_at(state: *mut LuaState) -> Result<Value, String> {
-    if unsafe { lua::lua_type(state, 3) } <= lua::TNIL {
+fn arguments_at(lua: &mut Lua) -> Result<Value, String> {
+    if lua.is_none_or_nil(3) {
         return Ok(Value::Null);
     }
-    unsafe { to_json(state, 3, 0) }.ok_or_else(|| "astral.phoenix.call: arguments must be JSON-like".to_owned())
+
+    lua.to_json(3, 0)
+        .ok_or_else(|| "astral.phoenix.call: arguments must be JSON-like".to_owned())
 }
 
-unsafe fn callback_index(state: *mut LuaState) -> Option<core::ffi::c_int> {
-    [4, 5]
-        .into_iter()
-        .find(|index| unsafe { lua::lua_type(state, *index) } == lua::TFUNCTION)
+fn callback_index(lua: &Lua) -> Option<core::ffi::c_int> {
+    [4, 5].into_iter().find(|index| lua.is_function(*index))
 }
 
-unsafe fn body_at(state: *mut LuaState) -> Result<String, String> {
-    if unsafe { lua::lua_type(state, 4) } == lua::TFUNCTION {
+fn body_at(lua: &Lua) -> Result<String, String> {
+    if lua.is_function(4) {
         return Ok(String::new());
     }
-    unsafe { opt_text(state, 4, "") }
+
+    lua.opt_text(4, "")
 }
 
 pub fn call(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let plugin = caller(state)?;
-    let module = unsafe { check_text(state, 1) }?;
-    let method = unsafe { check_text(state, 2) }?;
+    let plugin = caller(lua)?;
+    let module = lua.check_text(1)?;
+    let method = lua.check_text(2)?;
+
     if !may_call(plugin, &module) {
         return Err(format!(
             "astral.phoenix.call: calling {module} needs '{PERMISSION_PREFIX}{module}' in manifest.toml's permissions"
         ));
     }
-    let arguments = unsafe { arguments_at(state) }?;
-    let body = unsafe { body_at(state) }?;
+
+    let arguments = arguments_at(lua)?;
+    let body = body_at(lua)?;
     let name = format!("{module}.{method}");
-    match unsafe { callback_index(state) } {
-        Some(index) => unsafe { call_answered(state, plugin, &name, &arguments, &body, index) },
+
+    match callback_index(lua) {
+        Some(index) => call_answered(lua, plugin, &name, &arguments, &body, index),
         None => match host_send::call_json(&name, &arguments, body.as_bytes()) {
-            Ok(()) => unsafe { push_flag(state, true) },
-            Err(error) => unsafe { push_failure(state, &error) },
+            Ok(()) => {
+                lua.push_bool(true);
+                Ok(1)
+            }
+            Err(error) => push_failure(lua, &error),
         },
     }
 }
 
-unsafe fn push_failure(state: *mut LuaState, error: &str) -> Outcome {
-    unsafe { lua::lua_pushboolean(state, 0) };
-    unsafe { lua::push_str(state, error) };
+fn push_failure(lua: &mut Lua, error: &str) -> Outcome {
+    lua.push_bool(false);
+    lua.push_str(error);
+
     Ok(2)
 }
 
-unsafe fn call_answered(
-    state: *mut LuaState,
+fn call_answered(
+    lua: &mut Lua,
     plugin: &mut Plugin,
     name: &str,
     arguments: &Value,
@@ -107,31 +115,34 @@ unsafe fn call_answered(
     if plugin.phoenix_calls.len() >= MAX_PENDING_CALLS {
         return Err("astral.phoenix.call: too many calls are waiting for answers".into());
     }
+
     let request = host::next_request();
-    let reference = unsafe {
-        lua::lua_pushvalue(state, index);
-        lua::reference(state)
-    };
+    let reference = lua.reference_at(index);
     plugin.phoenix_calls.insert(request, reference);
     let answered = Box::new(move |answer: Value| host::complete_phoenix_call(request, Ok(answer)));
+
     if let Err(error) = host_send::call_json_answered(name, arguments, body.as_bytes(), answered) {
         if let Some(reference) = plugin.phoenix_calls.remove(&request) {
-            unsafe { lua::release(state, reference) };
+            lua.release(reference);
         }
-        return unsafe { push_failure(state, &error) };
+
+        return push_failure(lua, &error);
     }
-    unsafe { push_flag(state, true) }
+
+    lua.push_bool(true);
+
+    Ok(1)
 }
 
 pub fn methods(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let plugin = caller(state)?;
-    let filter = unsafe { opt_text(state, 1, "") }?;
+    let plugin = caller(lua)?;
+    let filter = lua.opt_text(1, "")?;
     let names: Map<String, Value> = host_names::matching(&filter)
         .into_iter()
         .filter(|(name, _)| may_call(plugin, name.split('.').next().unwrap_or_default()))
         .map(|(name, number)| (name, json!(number)))
         .collect();
-    unsafe { push_json(state, &Value::Object(names), 0) };
+    lua.push_json(&Value::Object(names), 0);
+
     Ok(1)
 }

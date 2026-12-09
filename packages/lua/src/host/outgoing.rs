@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use crate::api as lua;
 use crate::enums::Event;
+use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
-use crate::json::{push_json_protected, to_json};
 
 const IDENTIFY: i64 = 2;
 const PRESENCE: i64 = 3;
@@ -65,43 +65,37 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
 
     for plugin in host::plugins() {
         for reference in wanted_by(plugin, &name) {
-            let state = unsafe { (*plugin).state() };
-            let top = unsafe { lua::lua_gettop(state) };
+            let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+            let top = lua.top();
+            lua.push_reference(reference);
+            lua.create_table(0, 2);
+            lua.push_integer(op);
+            lua.set_field(-2, "op");
 
-            let pushed = unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 2);
-                lua::lua_pushinteger(state, op);
-                lua::set_field(state, -2, "op");
-                push_json_protected(state, &current, 0)
-            };
-
-            if !pushed {
-                unsafe { lua::lua_settop(state, top) };
+            if !lua.push_json_protected(&current, 0) {
+                lua.set_top(top);
                 continue;
             }
 
-            unsafe { lua::set_field(state, -2, "data") };
+            lua.set_field(-2, "data");
 
             if !host::call_or_stop(plugin, 1, 1, Event::GatewaySend.value()) {
                 break;
             }
 
-            if unsafe {
-                lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) == 0
-            } {
-                unsafe { lua::lua_settop(state, top) };
+            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+                lua.set_top(top);
                 return Outcome::Drop;
             }
 
-            if unsafe { lua::is_table(state, -1) }
-                && let Some(replaced) = unsafe { to_json(state, -1, 0) }
+            if lua.is_table(-1)
+                && let Some(replaced) = lua.to_json(-1, 0)
             {
                 current = replaced;
                 changed = true;
             }
 
-            unsafe { lua::lua_settop(state, top) };
+            lua.set_top(top);
         }
     }
 

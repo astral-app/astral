@@ -3,10 +3,10 @@ use core::ffi::c_int;
 
 use serde_json::Value;
 
-use crate::api::{self as lua, LuaState};
-use crate::host::api::{Outcome, check_integer, check_text, check_type};
+use crate::api as lua;
+use crate::host::api::Outcome;
 use crate::host::{self as host, Plugin};
-use crate::json::{MAXIMUM_TABLE_DEPTH, push_json_protected, to_json};
+use crate::json::MAXIMUM_TABLE_DEPTH;
 
 const MAX_TOPIC_BYTES: usize = 128;
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -17,12 +17,13 @@ pub struct Subscription {
     pub reference: c_int,
 }
 
-fn me(state: *mut LuaState) -> &'static mut Plugin {
-    unsafe { &mut *host::plugin_of(state) }
+fn me(lua: &mut Lua) -> Result<&mut Plugin, String> {
+    lua.plugin_mut()
+        .ok_or_else(|| "astral.bus: called outside a plugin".to_owned())
 }
 
-unsafe fn check_topic(state: *mut LuaState, name: &str) -> Result<String, String> {
-    let topic = unsafe { check_text(state, 1) }?;
+fn check_topic(lua: &Lua, name: &str) -> Result<String, String> {
+    let topic = lua.check_text(1)?;
 
     if topic.is_empty() || topic.len() > MAX_TOPIC_BYTES {
         return Err(format!(
@@ -34,54 +35,48 @@ unsafe fn check_topic(state: *mut LuaState, name: &str) -> Result<String, String
 }
 
 pub fn subscribe(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let topic = unsafe { check_topic(state, "on") }?;
-    unsafe { check_type(state, 2, lua::TFUNCTION) }?;
-    let plugin = me(state);
+    let topic = check_topic(lua, "on")?;
+    lua.check_type(2, lua::TFUNCTION)?;
 
-    if plugin.bus_subscriptions.len() >= MAX_SUBSCRIPTIONS {
+    if me(lua)?.bus_subscriptions.len() >= MAX_SUBSCRIPTIONS {
         return Err(format!(
             "astral.bus.on: at most {MAX_SUBSCRIPTIONS} subscriptions per plugin"
         ));
     }
 
     let subscription = host::next_request();
+    let reference = lua.reference_at(2);
 
-    let reference = unsafe {
-        lua::lua_pushvalue(state, 2);
-        lua::reference(state)
-    };
-
-    plugin
+    me(lua)?
         .bus_subscriptions
         .insert(subscription, Subscription { topic, reference });
-    unsafe { lua::lua_pushinteger(state, subscription as i64) };
+    lua.push_integer(subscription as i64);
 
     Ok(1)
 }
 
 pub fn unsubscribe(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let value = unsafe { check_integer(state, 1) }?;
-    let removed = u64::try_from(value)
-        .ok()
-        .and_then(|subscription| me(state).bus_subscriptions.remove(&subscription));
+    let value = lua.check_integer(1)?;
+
+    let removed = match u64::try_from(value) {
+        Ok(subscription) => me(lua)?.bus_subscriptions.remove(&subscription),
+        Err(_) => None,
+    };
 
     if let Some(subscription) = &removed {
-        unsafe { lua::release(state, subscription.reference) };
+        lua.release(subscription.reference);
     }
 
-    unsafe { lua::lua_pushboolean(state, c_int::from(removed.is_some())) };
+    lua.push_bool(removed.is_some());
 
     Ok(1)
 }
 
 pub fn emit(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let topic = unsafe { check_topic(state, "emit") }?;
+    let topic = check_topic(lua, "emit")?;
 
-    let payload = if unsafe { lua::lua_gettop(state) } >= 2 {
-        unsafe { to_json(state, 2, MAXIMUM_TABLE_DEPTH) }
+    let payload = if lua.top() >= 2 {
+        lua.to_json(2, MAXIMUM_TABLE_DEPTH)
             .ok_or("astral.bus.emit: the payload must be JSON-compatible")?
     } else {
         Value::Null
@@ -93,7 +88,7 @@ pub fn emit(lua: &mut Lua) -> Outcome {
         ));
     }
 
-    let sender = me(state).identifier().to_owned();
+    let sender = me(lua)?.identifier().to_owned();
     crate::support::executor::spawn(move || deliver(&topic, &payload, &sender));
 
     Ok(0)
@@ -117,14 +112,14 @@ pub fn deliver(topic: &str, payload: &Value, sender: &str) {
                 break;
             }
 
-            let state = unsafe { host::push_callback(plugin, reference, false) };
+            let mut lua = unsafe { Lua::from_raw(host::push_callback(plugin, reference, false)) };
 
-            if !unsafe { push_json_protected(state, payload, 0) } {
-                unsafe { lua::pop(state, 1) };
+            if !lua.push_json_protected(payload, 0) {
+                lua.pop(1);
                 continue;
             }
 
-            unsafe { lua::push_str(state, sender) };
+            lua.push_str(sender);
 
             if !host::call_or_stop(plugin, 2, 0, "bus") {
                 break;

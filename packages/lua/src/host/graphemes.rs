@@ -3,14 +3,14 @@ use core::ffi::c_int;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::api::{Outcome, check_integer, check_text, opt_text, push_text};
-use crate::api::{self as lua, LuaState};
+use super::api::Outcome;
+use crate::api as lua;
 
 const MAX_TEXT: usize = 1 << 20;
 const DEFAULT_SUFFIX: &str = "…";
 
-unsafe fn bounded_text(state: *mut LuaState, function: &str) -> Result<String, String> {
-    let text = unsafe { check_text(state, 1) }?;
+fn bounded_text(lua: &Lua, function: &str) -> Result<String, String> {
+    let text = lua.check_text(1)?;
 
     if text.len() > MAX_TEXT {
         return Err(format!("{function}: text exceeds 1 MB"));
@@ -34,38 +34,35 @@ pub fn truncated(text: &str, limit: usize, suffix: &str) -> String {
 }
 
 pub fn graphemes(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let text = unsafe { bounded_text(state, "astral.text.graphemes") }?;
+    let text = bounded_text(lua, "astral.text.graphemes")?;
     let clusters: Vec<&str> = text.graphemes(true).collect();
-    unsafe { lua::lua_createtable(state, clusters.len() as c_int, 0) };
+    lua.create_table(clusters.len() as c_int, 0);
 
     for (position, cluster) in clusters.iter().enumerate() {
-        unsafe { push_text(state, cluster) };
-        unsafe { lua::lua_rawseti(state, -2, position as lua::Integer + 1) };
+        lua.push_str(cluster);
+        lua.raw_set_index(-2, position as lua::Integer + 1);
     }
 
     Ok(1)
 }
 
 pub fn length(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let text = unsafe { bounded_text(state, "astral.text.length") }?;
-    unsafe { lua::lua_pushinteger(state, text.graphemes(true).count() as lua::Integer) };
+    let text = bounded_text(lua, "astral.text.length")?;
+    lua.push_integer(text.graphemes(true).count() as lua::Integer);
 
     Ok(1)
 }
 
 pub fn truncate(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let text = unsafe { bounded_text(state, "astral.text.truncate") }?;
-    let limit = unsafe { check_integer(state, 2) }?;
+    let text = bounded_text(lua, "astral.text.truncate")?;
+    let limit = lua.check_integer(2)?;
 
     let Ok(limit) = usize::try_from(limit) else {
         return Err("astral.text.truncate: limit must be 0 or more".into());
     };
 
-    let suffix = unsafe { opt_text(state, 3, DEFAULT_SUFFIX) }?;
-    unsafe { push_text(state, &truncated(&text, limit, &suffix)) };
+    let suffix = lua.opt_text(3, DEFAULT_SUFFIX)?;
+    lua.push_str(&truncated(&text, limit, &suffix));
 
     Ok(1)
 }

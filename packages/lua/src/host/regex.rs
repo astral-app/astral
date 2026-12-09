@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use regex_lite::{NoExpand, Regex, RegexBuilder};
 
-use crate::api::{self as lua, LuaState};
-use crate::host::api::{Outcome, check_bytes, check_integer, check_text};
+use crate::api as lua;
+use crate::host::api::Outcome;
 
 pub const REGISTRY_KEY: &str = "astral.regex";
 const MAX_PATTERN: usize = 2048;
@@ -138,19 +138,19 @@ pub fn substitute(compiled: &Compiled, text: &str, replacement: &str, expand: bo
     }
 }
 
-unsafe fn source_at(state: *mut LuaState, index: c_int) -> Result<String, String> {
-    if unsafe { lua::is_table(state, index) } {
-        unsafe { lua::get_field(state, index, "source") };
-        let source = unsafe { check_text(state, -1) };
-        unsafe { lua::pop(state, 1) };
+fn source_at(lua: &mut Lua, index: c_int) -> Result<String, String> {
+    if lua.is_table(index) {
+        lua.get_field(index, "source");
+        let source = lua.check_text(-1);
+        lua.pop(1);
         return source.map_err(|_| "regex: expected a regex made by regex.new".to_owned());
     }
 
-    unsafe { check_text(state, index) }
+    lua.check_text(index)
 }
 
-unsafe fn text_at(state: *mut LuaState, index: c_int) -> Result<String, String> {
-    let bytes = unsafe { check_bytes(state, index) }?;
+fn text_at(lua: &Lua, index: c_int) -> Result<String, String> {
+    let bytes = lua.check_bytes(index)?;
 
     if bytes.len() > MAX_TEXT {
         return Err("regex: text exceeds 1 MiB".into());
@@ -160,43 +160,38 @@ unsafe fn text_at(state: *mut LuaState, index: c_int) -> Result<String, String> 
 }
 
 pub fn new(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let source = unsafe { check_text(state, 1) }?;
+    let source = lua.check_text(1)?;
     cached(&source)?;
-
-    unsafe {
-        lua::new_table(state);
-        lua::push_str(state, &source);
-        lua::set_field(state, -2, "source");
-        lua::get_field(state, lua::REGISTRYINDEX, REGISTRY_KEY);
-        lua::lua_setmetatable(state, -2);
-    }
+    lua.new_table();
+    lua.push_str(&source);
+    lua.set_field(-2, "source");
+    lua.get_field(lua::REGISTRYINDEX, REGISTRY_KEY);
+    lua.set_metatable(-2);
 
     Ok(1)
 }
 
 pub fn match_text(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let compiled = cached(&unsafe { source_at(state, 1) }?)?;
-    let text = unsafe { text_at(state, 2) }?;
+    let compiled = cached(&source_at(lua, 1)?)?;
+    let text = text_at(lua, 2)?;
 
     let Some(captures) = compiled.regex.captures(&text) else {
-        unsafe { lua::lua_pushnil(state) };
+        lua.push_nil();
         return Ok(1);
     };
 
-    unsafe { lua::new_table(state) };
+    lua.new_table();
 
     for (index, name) in compiled.regex.capture_names().enumerate() {
         let Some(found) = captures.get(index) else {
             continue;
         };
 
-        unsafe { lua::push_str(state, found.as_str()) };
+        lua.push_str(found.as_str());
 
         match name {
-            Some(name) => unsafe { lua::set_field(state, -2, name) },
-            None => unsafe { lua::lua_rawseti(state, -2, index as i64) },
+            Some(name) => lua.set_field(-2, name),
+            None => lua.raw_set_index(-2, index as i64),
         }
     }
 
@@ -204,14 +199,13 @@ pub fn match_text(lua: &mut Lua) -> Outcome {
 }
 
 pub fn search(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let compiled = cached(&unsafe { source_at(state, 1) }?)?;
-    let text = unsafe { text_at(state, 2) }?;
+    let compiled = cached(&source_at(lua, 1)?)?;
+    let text = text_at(lua, 2)?;
 
-    let offset = if unsafe { lua::is_none_or_nil(state, 3) } {
+    let offset = if lua.is_none_or_nil(3) {
         1
     } else {
-        unsafe { check_integer(state, 3) }?
+        lua.check_integer(3)?
     };
 
     let start = usize::try_from(offset.max(1) - 1)
@@ -223,39 +217,35 @@ pub fn search(lua: &mut Lua) -> Outcome {
         .flatten();
 
     let Some(found) = found else {
-        unsafe { lua::lua_pushnil(state) };
+        lua.push_nil();
         return Ok(1);
     };
 
-    unsafe {
-        lua::lua_pushinteger(state, found.start() as i64 + 1);
-        lua::lua_pushinteger(state, found.end() as i64);
-    }
+    lua.push_integer(found.start() as i64 + 1);
+    lua.push_integer(found.end() as i64);
 
     Ok(2)
 }
 
-unsafe fn rewrite(state: *mut LuaState, expand: bool) -> Outcome {
-    let compiled = cached(&unsafe { source_at(state, 1) }?)?;
-    let text = unsafe { text_at(state, 2) }?;
-    let replacement = unsafe { text_at(state, 3) }?;
+fn rewrite(lua: &mut Lua, expand: bool) -> Outcome {
+    let compiled = cached(&source_at(lua, 1)?)?;
+    let text = text_at(lua, 2)?;
+    let replacement = text_at(lua, 3)?;
     let rewritten = substitute(&compiled, &text, &replacement, expand);
 
     if rewritten.len() > MAX_TEXT * 4 {
         return Err("regex: result exceeds 4 MiB".into());
     }
 
-    unsafe { lua::push_str(state, &rewritten) };
+    lua.push_str(&rewritten);
 
     Ok(1)
 }
 
 pub fn replace(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    unsafe { rewrite(state, false) }
+    rewrite(lua, false)
 }
 
 pub fn substitute_text(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    unsafe { rewrite(state, true) }
+    rewrite(lua, true)
 }
