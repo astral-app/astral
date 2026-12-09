@@ -66,7 +66,19 @@ pub unsafe extern "C" fn astral_wire_note_pressed_identifier(text: *const u8, le
         PRESSED_CHANNEL.store(channel, Ordering::Relaxed);
     }
     if identifier.starts_with(crate::wire::identifiers::STICKER_BUTTON_PREFIX.as_bytes()) {
-        crate::app::remember_press(&String::from_utf8_lossy(identifier));
+        remember_press(&String::from_utf8_lossy(identifier));
+    }
+}
+
+static LAST_PRESS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn last_press() -> Option<String> {
+    LAST_PRESS.lock().ok()?.clone()
+}
+
+pub fn remember_press(identifier: &str) {
+    if let Ok(mut last) = LAST_PRESS.lock() {
+        *last = Some(identifier.to_owned());
     }
 }
 

@@ -2,6 +2,7 @@ use super::cursor::Cursor;
 use super::host_names;
 use super::host_send;
 use super::out::Out;
+use super::runtime::runtime;
 use super::tag::Tag;
 use crate::lua::enums::MediaKind;
 
@@ -152,7 +153,7 @@ fn resend(frame: &[u8], url_key: u16, url: &str) {
             })
             .as_deref(),
     );
-    let choice = crate::app::network::choose_saved_media(url, kind);
+    let choice = runtime().choose_saved_media(url, kind);
     let outgoing = choice
         .url
         .and_then(|replacement| replaced(frame, url_key, &replacement))
@@ -172,8 +173,7 @@ fn resend(frame: &[u8], url_key: u16, url: &str) {
 }
 
 fn file_into_album(url: &str, album: &str, since_ms: i64) {
-    let reply = crate::app::host::request(crate::app::host::Request::FileSavedMedia { album, since_ms });
-    if !reply.flag() {
+    if !runtime().file_saved_media(album, since_ms) {
         crate::support::log::log(
             crate::support::log::WARNING,
             "default",
@@ -183,7 +183,7 @@ fn file_into_album(url: &str, album: &str, since_ms: i64) {
 }
 
 pub fn claimed(frame: &[u8]) -> bool {
-    if !is_media_save(frame) || !crate::app::network::has_media_save_handlers() {
+    if !is_media_save(frame) || !runtime().has_media_save_handlers() {
         return false;
     }
     let Some(url_key) = host_names::number("url") else { return false };

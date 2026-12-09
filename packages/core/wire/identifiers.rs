@@ -140,15 +140,11 @@ pub fn note(bytes: &[u8]) {
     }
     for span in &spans[..count] {
         if span.op == Op::SetRoot {
-            crate::app::toasts::note_root(span.id);
+            super::runtime::runtime().root_set(span.id);
             continue;
         }
-        if span.op == Op::SetChildren && span.id != 0 && span.id == crate::app::toasts::anchor_in_use() {
-            crate::app::toasts::root_children_replaced();
+        if span.op == Op::SetChildren && span.id != 0 && super::runtime::runtime().children_replaced(span.id) {
             continue;
-        }
-        if span.op == Op::SetChildren && span.id != 0 && crate::app::overlays::hosts_in_use().contains(&span.id) {
-            crate::app::overlays::host_children_replaced(span.id);
         }
         if span.op == Op::Remove {
             for position in 0..span.child_count {

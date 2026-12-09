@@ -1,10 +1,6 @@
 use serde_json::{Value, json};
 
-pub const PREFIX: &str = "astral.quote.";
-
-pub fn identifier(channel: u64, message: u64) -> String {
-    format!("{PREFIX}{channel}.{message}")
-}
+pub use crate::wire::decorate::{QUOTE_PREFIX as PREFIX, quote_identifier as identifier};
 
 fn parse(identifier: &str) -> Option<(u64, u64)> {
     let (channel, message) = identifier.strip_prefix(PREFIX)?.split_once('.')?;

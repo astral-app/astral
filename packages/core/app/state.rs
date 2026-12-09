@@ -1,5 +1,5 @@
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use serde_json::Value;
@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::ffi::{raw, take, take_json};
 use crate::plugins::packs::{self as packs, AstralPacksHandle};
 use crate::settings::store::{self as settings, AstralSettingsHandle, Store};
+pub use crate::wire::pages::{IMAGE_GENERATION, PACK_ICONS_SHOWN};
 
 const SETTINGS_RECHECK_MS: u64 = 500;
 pub const DEFAULT_PACK: &str = "discord";
@@ -61,8 +62,6 @@ unsafe impl Sync for App {}
 
 static APP: OnceLock<App> = OnceLock::new();
 static WIRE: Mutex<()> = Mutex::new(());
-pub static IMAGE_GENERATION: AtomicU32 = AtomicU32::new(0);
-pub static PACK_ICONS_SHOWN: AtomicBool = AtomicBool::new(false);
 pub static REFRESH_DECORATIONS: AtomicBool = AtomicBool::new(false);
 pub static BLOCKED_REQUESTS: AtomicU64 = AtomicU64::new(0);
 

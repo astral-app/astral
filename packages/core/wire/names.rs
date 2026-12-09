@@ -258,7 +258,7 @@ pub fn still_typing_dots() {
     }
     let mut out = Out::batch();
     put_still_dots(&mut out, &dots);
-    crate::app::phoenix_nodes::deliver(out);
+    super::runtime::runtime().deliver(out);
 }
 
 fn put_still_dots(out: &mut Out, dots: &[i32]) {

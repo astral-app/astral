@@ -1832,10 +1832,16 @@ fn text_block(state: &Row) -> Option<Block> {
     state.blocks.iter().find(|block| !block.media && !block.sticker).cloned()
 }
 
+pub const QUOTE_PREFIX: &str = "astral.quote.";
+
+pub fn quote_identifier(channel: u64, message: u64) -> String {
+    format!("{QUOTE_PREFIX}{channel}.{message}")
+}
+
 fn create_quote_box(out: &mut Out, state: &Row, radius: f64) -> i32 {
     let properties = properties::current();
     let node = tag_id();
-    let jump = crate::app::reply_jump::identifier(state.channel, state.message);
+    let jump = quote_identifier(state.channel, state.message);
     out.create(node, b"view", 8);
     out.prop_string(properties.accessibility_id, jump.as_bytes());
     out.prop_events(properties.on, b"press");
@@ -3596,7 +3602,7 @@ fn tag_signature(tags: &[AstralTag]) -> u64 {
 }
 
 fn decorate_author(decorator: AstralDecorator, message: u64) -> Option<([AstralTag; MAX_TAGS], usize)> {
-    let fallbacks = crate::lua::host::hooks::busy_fallbacks();
+    let fallbacks = super::runtime::runtime().busy_fallbacks();
     let context = AstralDecorationContext {
         prefix: c"message.author:".as_ptr(),
         message_id: message,
@@ -3617,7 +3623,7 @@ fn decorate_author(decorator: AstralDecorator, message: u64) -> Option<([AstralT
     if count != 0 {
         STAT_TAGGED.fetch_add(1, Ordering::Relaxed);
     }
-    if crate::lua::host::hooks::busy_fallbacks() != fallbacks {
+    if super::runtime::runtime().busy_fallbacks() != fallbacks {
         return None;
     }
     Some((tags, count.min(MAX_TAGS)))

@@ -220,6 +220,7 @@ pub trait Bridge: Send + Sync {
 static BRIDGE: RwLock<Option<Arc<dyn Bridge>>> = RwLock::new(None);
 
 pub fn set_bridge(bridge: Arc<dyn Bridge>) {
+    super::wire_runtime::install();
     *BRIDGE.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(bridge);
 }
 

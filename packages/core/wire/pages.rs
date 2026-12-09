@@ -2,7 +2,7 @@ use super::tag::{Op, Tag};
 use core::ffi::{CStr, c_char, c_int};
 use std::ffi::CString;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
 use super::clone::{Change, Edit, clone_creation};
 use super::format::{
@@ -49,10 +49,12 @@ fn take_animated_switch(key: &[u8]) -> bool {
 }
 
 const PACK_ICON_PREFIX: &[u8] = b"res://ic_";
+pub static IMAGE_GENERATION: AtomicU32 = AtomicU32::new(0);
+pub static PACK_ICONS_SHOWN: AtomicBool = AtomicBool::new(false);
 
 fn generational(uri: &[u8]) -> Vec<u8> {
-    let generation = crate::app::state::IMAGE_GENERATION.load(core::sync::atomic::Ordering::Acquire);
-    let pack_shown = crate::app::state::PACK_ICONS_SHOWN.load(core::sync::atomic::Ordering::Acquire);
+    let generation = IMAGE_GENERATION.load(Ordering::Acquire);
+    let pack_shown = PACK_ICONS_SHOWN.load(Ordering::Acquire);
     if !pack_shown || generation == 0 || !uri.starts_with(PACK_ICON_PREFIX) || uri.contains(&b'#') {
         return uri.to_vec();
     }
