@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crate::files;
-use crate::ipa_archive::{self as archive, Action, Addition, Ipa};
-use crate::macho;
-use crate::repo;
+use astral_packaging::ipa_archive::{self as archive, Action, Addition, Ipa};
+use astral_packaging::macho;
+use astral_tools_support::files;
+use astral_tools_support::repo;
 
 pub const GROUP_REMAP_FRAMEWORK: &str = "Frameworks/AstralGroups.dylib";
 pub const GROUP_REMAP_INSTALL: &str = "@rpath/AstralGroups.dylib";

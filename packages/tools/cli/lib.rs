@@ -1,25 +1,17 @@
 use workspace_hack as _;
 
-pub mod adb;
 pub mod addon_manifests;
-pub mod android;
-pub mod android_compat;
-pub mod android_module;
 pub mod android_stub;
 pub mod api_diff;
 pub mod api_floor;
 pub mod author;
-pub mod avd;
 pub mod axml_writer;
 pub mod bench_lua;
 pub mod changes;
 pub mod check;
 pub mod create;
 pub mod dap;
-pub mod dev;
 pub mod dev_bridge;
-pub mod dev_tui;
-pub mod device;
 pub mod dex;
 pub mod dex_code;
 pub mod discord_types;
@@ -31,11 +23,6 @@ pub mod fingerprint;
 pub mod framing;
 pub mod fuzz;
 pub mod i18n;
-pub mod ios_package;
-pub mod ios_sdk;
-pub mod ios_toolchain;
-pub mod ipa;
-pub mod ipa_groups;
 pub mod jni_bindings;
 pub mod lint;
 pub mod lsp;
@@ -57,24 +44,22 @@ pub mod render;
 pub mod rust_magic;
 pub mod screen_text;
 pub mod settings_schema;
-pub mod sideload;
-pub mod stage;
 pub mod stand_in;
 pub mod symbols;
 pub mod test;
 pub mod toml_get;
 pub mod usbmux;
-pub mod vphone;
-pub mod vphone_client;
-pub mod vphone_deploy;
-pub mod vphone_session;
-pub mod vphone_ssh;
 pub mod watch;
 pub mod wire_diff;
 pub mod worker;
 pub mod workflow_lint;
 pub mod workflows;
 pub mod yaml_format;
+pub use astral_devices::{
+    adb, android, android_compat, android_module, avd, dev, dev_tui, device, ios_package, ios_sdk,
+    ios_toolchain, ipa, ipa_groups, sideload, stage, vphone, vphone_client, vphone_deploy,
+    vphone_session, vphone_ssh,
+};
 pub use astral_packaging::{
     adhoc_sign, apk_patcher, apk_signing, axml, compat, deb_reader, deb_writer, ipa_archive,
     ipa_inject, java_keystore, macho, phoenix, wire_probe, zip_align,

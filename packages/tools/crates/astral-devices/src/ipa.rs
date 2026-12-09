@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::device;
-use crate::files;
-use crate::flags::Flags;
-use crate::ipa_archive::{self as archive, Action, Ipa};
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
-use crate::ipa_inject;
-use crate::macho;
-use crate::repo;
 use crate::stage;
+use astral_packaging::ipa_archive::{self as archive, Action, Ipa};
+use astral_packaging::ipa_inject;
+use astral_packaging::macho;
+use astral_tools_support::files;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 pub const URL_SCHEME: &str = "astral";
 const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>]";
@@ -301,7 +301,7 @@ fn copy_extension_resources(resources: &Path, appex: &Path) -> Result<(), String
 }
 
 pub fn extension(arguments: &[String]) -> Result<(), String> {
-    let flags = crate::flags::Flags::new("extension")
+    let flags = astral_tools_support::flags::Flags::new("extension")
         .string("output", "")
         .string("bundle-id", "com.hammerandchisel.discord")
         .parse(arguments)?;
@@ -365,7 +365,7 @@ fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
         "phoenix-access",
         |name| {
             if name == framework {
-                Action::Patch(Box::new(crate::phoenix::patch_access_gate))
+                Action::Patch(Box::new(astral_packaging::phoenix::patch_access_gate))
             } else {
                 Action::Keep
             }
@@ -393,7 +393,8 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;
     add_alternate_icons(&built)
         .map_err(|error| format!("adding astral's app icons failed: {error}"))?;
-    let astral_version = crate::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
+    let astral_version =
+        astral_packaging::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
     stamp_build(&built, build_suffix, &astral_version)
         .map_err(|error| format!("stamping the version failed: {error}"))?;
     let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;

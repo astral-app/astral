@@ -4,12 +4,12 @@ use std::time::SystemTime;
 use plist::{Dictionary, Value};
 use sha1::{Digest, Sha1};
 
-use crate::files;
-use crate::flags::{Flags, environment};
 use crate::ipa;
-use crate::ipa_archive::{self as archive};
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
-use crate::repo::{self, strings};
+use astral_packaging::ipa_archive::{self as archive};
+use astral_tools_support::files;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const USAGE: &str = "usage: astral sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]";
 

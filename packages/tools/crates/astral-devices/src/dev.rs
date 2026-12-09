@@ -15,6 +15,10 @@ use crate::signing;
 use crate::usbmux;
 use crate::vphone_client::Client;
 use crate::vphone_ssh;
+use astral_release::signing;
+use astral_tools_support::files;
+use astral_tools_support::flags::environment;
+use astral_tools_support::repo;
 
 const PAIRING_CODE_LENGTH: usize = 8;
 

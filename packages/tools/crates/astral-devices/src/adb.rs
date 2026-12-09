@@ -6,8 +6,8 @@ use adb_client::ADBDeviceExt;
 use adb_client::server::ADBServer;
 use adb_client::server_device::ADBServerDevice;
 
-use crate::flags::environment;
-use crate::repo;
+use astral_tools_support::flags::environment;
+use astral_tools_support::repo;
 
 const SERVER_PORT: u16 = 5037;
 const STAGING: &str = "/data/local/tmp";

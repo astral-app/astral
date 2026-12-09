@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, connect};
 
-use crate::flags::environment;
+use astral_tools_support::flags::environment;
 
 pub const DISCORD_BUNDLE_ID: &str = "com.hammerandchisel.discord";
 

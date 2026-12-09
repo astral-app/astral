@@ -6,8 +6,8 @@ use regex::Regex;
 
 use crate::adb;
 use crate::android;
-use crate::flags::{Flags, environment};
-use crate::repo::{self, strings};
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const USAGE: &str = "usage: astral avd <command>
   boot [--name <avd>]            start the emulator headless and wait until it is ready (refuses while the vphone runs)

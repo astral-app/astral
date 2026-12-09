@@ -9,7 +9,7 @@ use serde_json::Value;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 
-use crate::flags::{Flags, environment};
+use astral_tools_support::flags::{Flags, environment};
 
 const USER: &str = "mobile";
 const PASSWORD: &str = "alpine";

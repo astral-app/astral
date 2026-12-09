@@ -7,13 +7,13 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
-use crate::files;
-use crate::flags::{Flags, environment};
-use crate::repo::{self, strings};
 use crate::vphone_client::{Client, DISCORD_BUNDLE_ID, token_path};
 use crate::vphone_deploy;
 use crate::vphone_session;
 use crate::vphone_ssh;
+use astral_tools_support::files;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const USAGE: &str = "usage: astral vphone <command>
   create [--ipa <IPA>] [--build 24B156]  build a VM with the adhoc preset, bootstrap, ElleKit and optionally Discord and astral

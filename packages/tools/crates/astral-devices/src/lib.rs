@@ -1,0 +1,22 @@
+use workspace_hack as _;
+
+pub mod adb;
+pub mod android;
+pub mod android_compat;
+pub mod android_module;
+pub mod avd;
+pub mod dev;
+pub mod dev_tui;
+pub mod device;
+pub mod ios_package;
+pub mod ios_sdk;
+pub mod ios_toolchain;
+pub mod ipa;
+pub mod ipa_groups;
+pub mod sideload;
+pub mod stage;
+pub mod vphone;
+pub mod vphone_client;
+pub mod vphone_deploy;
+pub mod vphone_session;
+pub mod vphone_ssh;

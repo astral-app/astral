@@ -157,12 +157,15 @@ impl Package {
 }
 
 fn sign(unsigned: &Path, signed: &Path) -> Result<(), String> {
-    let bytes = crate::zip_align::align(
+    let bytes = astral_packaging::zip_align::align(
         &std::fs::read(unsigned).map_err(|error| format!("{}: {error}", unsigned.display()))?,
     )?;
-    let key = crate::apk_signing::debug_key()?;
-    std::fs::write(signed, crate::apk_signing::sign_v2(&bytes, &key)?)
-        .map_err(|error| format!("{}: {error}", signed.display()))
+    let key = astral_packaging::apk_signing::debug_key()?;
+    std::fs::write(
+        signed,
+        astral_packaging::apk_signing::sign_v2(&bytes, &key)?,
+    )
+    .map_err(|error| format!("{}: {error}", signed.display()))
 }
 
 pub fn build(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, String> {

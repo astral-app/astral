@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
-use crate::deb_writer::{self, Entry};
-use crate::files;
-use crate::flags::{Flags, environment};
 use crate::ios_toolchain;
-use crate::repo::{self, strings};
+use astral_packaging::deb_writer::{self, Entry};
+use astral_tools_support::files;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const TRIPLE: &str = "aarch64-apple-ios";
 pub const MINIMUM_IOS: &str = "16.0";

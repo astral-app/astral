@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use crate::files;
-use crate::repo;
-use crate::signing;
+use astral_release::signing;
+use astral_tools_support::files;
+use astral_tools_support::repo;
 
 fn stage_signed(mut paths: Vec<String>, folder: &Path, destination: &Path) -> Result<(), String> {
     paths.push("signature".into());
@@ -65,7 +65,7 @@ pub fn stage_resources(target: &Path) -> Result<(), String> {
         files::copy_glob(&pattern, &destination)?;
     }
     let changelog = target.join("changelog.md");
-    std::fs::write(&changelog, crate::release_notes::current(None)?)
+    std::fs::write(&changelog, astral_release::release_notes::current(None)?)
         .map_err(|error| format!("{}: {error}", changelog.display()))
 }
 

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use crate::flags::environment;
-use crate::repo::{self, strings};
+use astral_tools_support::flags::environment;
+use astral_tools_support::repo::{self, strings};
 
 const UPSTREAM_CLANG: &str = "/usr/bin/clang-21";
 
@@ -103,12 +103,12 @@ pub fn sign_ad_hoc(path: &Path, entitlements: Option<&Path>) -> Result<(), Strin
     let data = std::fs::read(path)
         .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
     let identifier = path.file_stem().unwrap_or_default().to_string_lossy();
-    let options = crate::adhoc_sign::SignOptions {
+    let options = astral_packaging::adhoc_sign::SignOptions {
         identifier: &identifier,
         entitlements: values.as_ref(),
         keep_existing: false,
     };
-    let signed = crate::adhoc_sign::sign(&data, &options)
+    let signed = astral_packaging::adhoc_sign::sign(&data, &options)
         .map_err(|error| format!("Failed to sign {}: {error}", path.display()))?;
     std::fs::write(path, signed)
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))

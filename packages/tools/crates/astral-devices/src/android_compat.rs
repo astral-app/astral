@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::android;
-use crate::compat;
-use crate::flags::Flags;
-use crate::repo;
+use astral_packaging::compat;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
 const DEX_HEADER_SIZE: usize = 112;

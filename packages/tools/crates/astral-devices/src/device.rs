@@ -4,9 +4,9 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::files;
-use crate::flags::{Flags, environment};
-use crate::repo::{self, strings};
+use astral_tools_support::files;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 struct Pilot {
     binary: String,

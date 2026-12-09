@@ -5,6 +5,7 @@ members = [
 	"packages/support",
 	"packages/types",
 	"packages/tools",
+	"packages/tools/crates/astral-devices",
 	"packages/tools/crates/astral-packaging",
 	"packages/tools/crates/astral-release",
 	"packages/tools/crates/astral-tools-support",

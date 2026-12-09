@@ -5,12 +5,12 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::device;
-use crate::files;
-use crate::flags::environment;
-use crate::repo;
 use crate::vphone_client::{Client, DISCORD_BUNDLE_ID};
 use crate::vphone_session;
 use crate::vphone_ssh;
+use astral_tools_support::files;
+use astral_tools_support::flags::environment;
+use astral_tools_support::repo;
 
 const CONTAINERS: &str = "/var/containers/Bundle/Application";
 const REMOTE_DEB: &str = "/var/mobile/Documents/astral.deb";

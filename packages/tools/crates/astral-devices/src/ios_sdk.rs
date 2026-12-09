@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use crate::files;
-use crate::flags::{Flags, environment};
-use crate::repo::{self, strings};
+use astral_tools_support::files;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const TOOLCHAIN_RELEASE: &str = "main-update_3-eabca92";
 const TOOLCHAIN_DIGESTS: [(&str, &str); 2] = [

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::flags::environment;
 use crate::vphone_client::Client;
 use crate::vphone_ssh::{self, shell_quote};
+use astral_tools_support::flags::environment;
 
 const FILES: [(&str, &str, &str); 4] = [
     (
