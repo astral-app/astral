@@ -1,0 +1,183 @@
+use jni::JNIEnv;
+use jni::errors::Result;
+use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JValue};
+
+use crate::phoenix::classes::{self, local};
+use crate::runtime::{java, reflection};
+
+use super::Shape;
+
+pub(super) fn global(env: &mut JNIEnv, object: &JObject) -> Result<GlobalRef> {
+    env.new_global_ref(object)
+}
+
+fn typed_global(env: &mut JNIEnv, class: &JObject, kind: &JObject) -> Result<GlobalRef> {
+    let field = reflection::typed_field(env, class, kind)?;
+    env.new_global_ref(field)
+}
+
+pub(super) fn string_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
+    env.find_class("java/lang/String")
+}
+
+pub(super) fn int_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
+    reflection::primitive(env, "java/lang/Integer")
+}
+
+fn has_string_array_constructor(env: &mut JNIEnv, class: &JObject) -> Result<bool> {
+    let strings = env.find_class("[Ljava/lang/String;")?;
+    for constructor in reflection::declared_constructors(env, class)? {
+        let parameters = reflection::parameter_types(env, &constructor)?;
+        if parameters.len() == 1 && reflection::same(env, &parameters[0], &strings)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn headers_field<'local>(
+    env: &mut JNIEnv<'local>,
+    class: &JObject,
+) -> Result<Option<JObject<'local>>> {
+    for field in reflection::instance_fields(env, class)? {
+        let kind = reflection::field_type(env, &field)?;
+        if has_string_array_constructor(env, &kind)? {
+            return Ok(Some(field));
+        }
+    }
+    Ok(None)
+}
+
+fn body_field<'local>(env: &mut JNIEnv<'local>, request: &JObject) -> Result<JObject<'local>> {
+    for field in reflection::instance_fields(env, request)? {
+        let kind = reflection::field_type(env, &field)?;
+        if reflection::is_abstract(env, &kind)? && !reflection::is_interface(env, &kind)? {
+            return Ok(field);
+        }
+    }
+    Err(reflection::missing("Phoenix's request body field"))
+}
+
+fn http11<'local>(env: &mut JNIEnv<'local>, protocol: &JClass) -> Result<JObject<'local>> {
+    let constants = env
+        .call_method(protocol, "getEnumConstants", "()[Ljava/lang/Object;", &[])?
+        .l()?;
+    if constants.is_null() {
+        return Err(reflection::missing("Phoenix HTTP/1.1 protocol"));
+    }
+    let constants = JObjectArray::from(constants);
+    for index in 0..env.get_array_length(&constants)? {
+        let value = env.get_object_array_element(&constants, index)?;
+        let text = reflection::to_text(env, &value)?;
+        let name = env
+            .call_method(&value, "name", "()Ljava/lang/String;", &[])?
+            .l()?;
+        let name = java::text(env, &name)?;
+        if text.eq_ignore_ascii_case("http/1.1") || name == "HTTP_1_1" {
+            return Ok(value);
+        }
+    }
+    Err(reflection::missing("Phoenix HTTP/1.1 protocol"))
+}
+
+fn buffered_source_factory<'local>(
+    env: &mut JNIEnv<'local>,
+    okio: &JClass,
+    source: &JObject,
+) -> Result<JObject<'local>> {
+    for method in reflection::public_methods(env, okio)? {
+        if !reflection::is_static(env, &method)? || reflection::member_name(env, &method)? != "d" {
+            continue;
+        }
+        let parameters = reflection::parameter_types(env, &method)?;
+        if parameters.len() == 1 && reflection::is_instance(env, &parameters[0], source)? {
+            return Ok(method);
+        }
+    }
+    Err(reflection::missing("Phoenix's buffered source factory"))
+}
+
+fn body_constructor<'local>(
+    env: &mut JNIEnv<'local>,
+    body: &JClass,
+    source: &JClass,
+) -> Result<JObject<'local>> {
+    let long = reflection::primitive(env, "java/lang/Long")?;
+    let int = int_class(env)?;
+    for constructor in reflection::declared_constructors(env, body)? {
+        let parameters = reflection::parameter_types(env, &constructor)?;
+        if parameters.len() == 4
+            && !reflection::is_primitive(env, &parameters[0])?
+            && reflection::same(env, &parameters[1], &long)?
+            && reflection::same(env, &parameters[2], source)?
+            && reflection::same(env, &parameters[3], &int)?
+        {
+            return Ok(constructor);
+        }
+    }
+    Err(reflection::missing("Phoenix's response body constructor"))
+}
+
+pub(super) fn empty_stream<'local>(
+    env: &mut JNIEnv<'local>,
+    bytes: &[u8],
+) -> Result<JObject<'local>> {
+    let array = env.byte_array_from_slice(bytes)?;
+    env.new_object(
+        "java/io/ByteArrayInputStream",
+        "([B)V",
+        &[JValue::Object(&array)],
+    )
+}
+
+pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
+    let classes = classes::classes()?;
+    let chain = local(env, &classes.chain)?;
+    let request = local(env, &classes.request)?;
+    let url = local(env, &classes.url)?;
+    let builder = local(env, &classes.response_builder)?;
+    let protocol = local(env, &classes.protocol)?;
+    let okio = local(env, &classes.okio)?;
+    let okio_source = local(env, &classes.okio_source)?;
+    let response_body = local(env, &classes.response_body)?;
+    let string = string_class(env)?;
+    let int = int_class(env)?;
+    let body_base = reflection::superclass(env, &response_body)?
+        .ok_or_else(|| reflection::missing("Phoenix's response body base class"))?;
+    let chain_request = reflection::typed_field(env, &chain, &request)?;
+    let chain_proceed = reflection::method_named(env, &chain, "b", &[&request])?;
+    let request_url = reflection::typed_field(env, &request, &url)?;
+    let request_method = reflection::typed_field(env, &request, &string)?;
+    let request_headers = headers_field(env, &request)?
+        .ok_or_else(|| reflection::missing("Phoenix's request headers field"))?;
+    let request_body = body_field(env, &request)?;
+    let build = reflection::method_named(env, &builder, "a", &[])?;
+    let response = reflection::return_type(env, &build)?;
+    let input_stream = env.find_class("java/io/InputStream")?;
+    let source_of_stream = reflection::method_named(env, &okio, "m", &[&input_stream])?;
+    let stream = empty_stream(env, &[])?;
+    let source = reflection::invoke(env, &source_of_stream, &JObject::null(), &[&stream])?;
+    let buffered_source = buffered_source_factory(env, &okio, &source)?;
+    let body_constructor = body_constructor(env, &response_body, &okio_source)?;
+    let http11 = http11(env, &protocol)?;
+    Ok(Shape {
+        chain_request: global(env, &chain_request)?,
+        chain_proceed: global(env, &chain_proceed)?,
+        request_url: global(env, &request_url)?,
+        request_method: global(env, &request_method)?,
+        request_headers: global(env, &request_headers)?,
+        request_body: global(env, &request_body)?,
+        builder_request: typed_global(env, &builder, &request)?,
+        builder_protocol: typed_global(env, &builder, &protocol)?,
+        builder_code: typed_global(env, &builder, &int)?,
+        builder_message: typed_global(env, &builder, &string)?,
+        builder_body: typed_global(env, &builder, &body_base)?,
+        build: global(env, &build)?,
+        response: global(env, &response)?,
+        body_base: global(env, &body_base)?,
+        http11: global(env, &http11)?,
+        source_of_stream: global(env, &source_of_stream)?,
+        buffered_source: global(env, &buffered_source)?,
+        body_constructor: global(env, &body_constructor)?,
+    })
+}
