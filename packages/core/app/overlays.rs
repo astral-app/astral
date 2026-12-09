@@ -18,6 +18,7 @@ pub struct SheetOptions {
     pub expanded: bool,
     pub dismissable: bool,
     pub grabber: bool,
+    pub scrim: bool,
 }
 
 type CloseHandler = Box<dyn Fn() + Send>;
@@ -27,6 +28,7 @@ struct Presented {
     wrapper: i32,
     sheet: i32,
     stack: i32,
+    expansions: i32,
     content: Vec<i32>,
     nodes: Vec<i32>,
     on_close: CloseHandler,
@@ -82,8 +84,21 @@ fn sheet(id: u64, options: &SheetOptions) -> Node {
     .with_named("mana", Prop::Flag(true))
     .with_named("scrollable", Prop::Flag(true))
     .with_named("dismissLabel", Prop::Text(b"Dismiss".to_vec()))
-    .with_named("scrimColor", Prop::Long(SCRIM_COLOR))
+    .with_named("scrimColor", Prop::Long(if options.scrim { SCRIM_COLOR } else { 0 }))
     .with_named("on", Prop::Events(if options.dismissable { SHEET_EVENTS } else { &["opened"] }))
+}
+
+pub fn expand_sheet(id: u64) -> bool {
+    let Some(property) = crate::wire::properties::property_named("expandSeq") else { return false };
+    let mut presented = presented();
+    let Some(shown) = presented.get_mut(&id) else { return false };
+    shown.expansions += 1;
+    let mut out = Out::batch();
+    out.update(shown.sheet, 1);
+    out.prop_int(property, shown.expansions);
+    drop(presented);
+    deliver(out);
+    true
 }
 
 fn filled(kind: &'static [u8]) -> Node {
@@ -140,6 +155,7 @@ pub fn present_sheet(id: u64, content: Node, options: &SheetOptions, on_close: C
             wrapper,
             sheet,
             stack,
+            expansions: 0,
             content,
             nodes,
             on_close,

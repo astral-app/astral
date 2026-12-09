@@ -28,6 +28,7 @@ static SPECS: Mutex<BTreeMap<u64, Value>> = Mutex::new(BTreeMap::new());
 
 struct Shown {
     banner: i32,
+    offset: f64,
     nodes: Vec<i32>,
     generation: u64,
 }
@@ -155,7 +156,7 @@ fn card(toast: u64, spec: &Value) -> Node {
         .with(properties.background, Prop::Long(CARD_BACKGROUND))
         .with(properties.radius, Prop::Number(16.0))
         .with(properties.padding, Prop::Quad([14.0, 12.0, 14.0, 12.0]))
-        .with(properties.margin, Prop::Quad([12.0, 8.0, 12.0, 0.0]))
+        .with(properties.margin, Prop::Quad(margin(spec)))
         .with(properties.width, Prop::Text(b"fill".to_vec()))
         .child(header.child(words));
     if let Some(fraction) = spec["progress"].as_f64() {
@@ -171,19 +172,60 @@ pub fn preview(spec: &Value) -> Node {
     card(0, spec)
 }
 
-fn banner(properties: &AstralWireProperties, entering: bool) -> Node {
+fn at_bottom(spec: &Value) -> bool {
+    field(spec, "position") == "bottom"
+}
+
+fn bottom_inset() -> f32 {
+    super::host::request(super::host::Request::Screen)
+        .into_text()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|screen| screen["insets"]["bottom"].as_f64())
+        .map_or(0.0, |inset| inset as f32)
+}
+
+fn margin(spec: &Value) -> [f32; 4] {
+    if at_bottom(spec) {
+        [12.0, 0.0, 12.0, 8.0 + bottom_inset()]
+    } else {
+        [12.0, 8.0, 12.0, 0.0]
+    }
+}
+
+fn spoken(spec: &Value) -> Option<String> {
+    if spec["announce"].as_bool() == Some(false) {
+        return None;
+    }
+    let words: Vec<&str> = [field(spec, "title"), field(spec, "content")].into_iter().filter(|text| !text.is_empty()).collect();
+    (!words.is_empty()).then(|| words.join(". "))
+}
+
+fn enter_offset(spec: &Value) -> f64 {
+    if at_bottom(spec) { -ENTER_OFFSET } else { ENTER_OFFSET }
+}
+
+fn banner(properties: &AstralWireProperties, spec: &Value, entering: bool) -> Node {
     let open = properties::property_named("open").unwrap_or_default();
     let dismissible = properties::property_named("dismissible").unwrap_or_default();
-    let node = Node::new(b"banner")
+    let mut node = Node::new(b"banner")
         .with(open, Prop::Flag(true))
         .with(dismissible, Prop::Flag(true))
         .with(properties.width, Prop::Text(b"fill".to_vec()));
+    if at_bottom(spec) {
+        node = node.with_named("edge", Prop::Text(b"bottom".to_vec()));
+    }
+    if spec["passthrough"].as_bool() == Some(true) {
+        node = node.with_named("passthrough", Prop::Flag(true));
+    }
+    if entering && let Some(words) = spoken(spec) {
+        node = node.with_named("announce", Prop::Text(words.into_bytes()));
+    }
     if !entering {
         return node;
     }
     let hidden = node.with(properties.opacity, Prop::Number(0.0));
     match properties::property_named("translateY") {
-        Some(translate_y) => hidden.with(translate_y, Prop::Number(ENTER_OFFSET)),
+        Some(translate_y) => hidden.with(translate_y, Prop::Number(enter_offset(spec))),
         None => hidden,
     }
 }
@@ -265,15 +307,15 @@ pub fn show(toast: u64, spec: &Value) -> bool {
     }
     let properties = properties::current();
     let mut nodes = Vec::new();
-    let banner = emit(&mut out, &banner(&properties, entering).child(card(toast, spec)), &mut nodes);
+    let banner = emit(&mut out, &banner(&properties, spec, entering).child(card(toast, spec)), &mut nodes);
     attach(&mut out, root, banner);
-    toasts.insert(toast, Shown { banner, nodes, generation });
+    toasts.insert(toast, Shown { banner, offset: enter_offset(spec), nodes, generation });
     drop(toasts);
     if let Ok(mut specs) = SPECS.lock() {
         specs.insert(toast, spec.clone());
     }
     if entering {
-        crate::wire::tween::wire_tween_toast(banner, ENTER_OFFSET, true);
+        crate::wire::tween::wire_tween_toast(banner, enter_offset(spec), true);
     }
     deliver(out);
     super::host::wake_tweens();
@@ -289,7 +331,7 @@ pub fn close(toast: u64) {
     if let Ok(mut specs) = SPECS.lock() {
         specs.remove(&toast);
     }
-    crate::wire::tween::wire_tween_toast(shown.banner, ENTER_OFFSET, false);
+    crate::wire::tween::wire_tween_toast(shown.banner, shown.offset, false);
     super::host::wake_tweens();
     crate::support::executor::after(
         std::time::Duration::from_millis((crate::wire::tween::TOAST_TWEEN_MS + DETACH_GRACE_MS) as u64),

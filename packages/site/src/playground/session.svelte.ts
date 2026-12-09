@@ -10,7 +10,7 @@ const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
 const VISIBLE_TOASTS = 3;
 const TOAST_MS = 5000;
-const DEFAULT_API = "0.1.53";
+const DEFAULT_API = "0.1.54";
 
 export type ConsoleTab = "log" | "problems" | "events" | "timers" | "calls" | "report";
 export type RunReason = "run" | "edit" | "interaction";

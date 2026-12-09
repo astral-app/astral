@@ -885,6 +885,8 @@ function astral.ui.pick_date(spec, callback) end
 ---@field dismissable? boolean false stops swipe-down and outside taps from closing it; API 0.1.22
 ---@field grabber? boolean false hides the drag handle; API 0.1.22
 ---@field compact? boolean sizes the sheet to its content instead of a fixed height; API 0.1.23
+---@field scrim? boolean false leaves Discord undimmed behind the sheet; API 0.1.54
+---@field expand? boolean in `update`, opens a compact sheet to full height, as dragging it up would; API 0.1.54
 ---@class astral.SheetHandle
 ---@field id integer
 ---@field update fun(self: astral.SheetHandle, spec: astral.Sheet)
@@ -975,6 +977,9 @@ function astral.ui.toast(title, content) end
 ---@field progress? number|false fills a bar to this fraction and holds the toast open; `false` clears it so the duration runs
 ---@field buttons? astral.ToastButton[]
 ---@field on_close? fun(toast: astral.Toast) runs once when the toast closes
+---@field position? "top"|"bottom" the screen edge it slides in from; defaults to "top", API 0.1.54
+---@field passthrough? boolean lets touches outside the card reach Discord while it shows, API 0.1.54
+---@field announce? boolean reads the title and content aloud through VoiceOver or TalkBack; defaults to true, API 0.1.54
 ---@class astral.Toast
 ---@field id integer
 ---@field options astral.ToastOptions

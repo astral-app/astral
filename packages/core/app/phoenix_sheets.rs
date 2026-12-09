@@ -734,6 +734,7 @@ fn options(spec: &Value) -> SheetOptions {
         expanded: spec["expanded"].as_bool() == Some(true) || spec["compact"].as_bool() != Some(true),
         dismissable: spec["dismissable"].as_bool() != Some(false),
         grabber: spec["grabber"].as_bool() != Some(false),
+        scrim: spec["scrim"].as_bool() != Some(false),
     }
 }
 
@@ -766,7 +767,11 @@ pub fn update(sheet: u64, spec: &Value) -> bool {
     if let Some(open) = open_sheets().get_mut(&sheet) {
         open.layout = layout;
     }
-    overlays::update_sheet(sheet, &content)
+    let updated = overlays::update_sheet(sheet, &content);
+    if updated && spec["expand"].as_bool() == Some(true) {
+        overlays::expand_sheet(sheet);
+    }
+    updated
 }
 
 fn input_target(identifier: &str) -> Option<(u64, usize)> {

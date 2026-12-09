@@ -1270,7 +1270,7 @@ local toast_show, toast_update, toast_close = astral.ui.toast_show, astral.ui.to
 astral.ui.toast_show, astral.ui.toast_update, astral.ui.toast_close = nil, nil, nil
 local native_toasts = toast_show != nil
 
-local TOAST_FIELDS = { "title", "content", "icon", "duration", "tinted_icon" }
+local TOAST_FIELDS = { "title", "content", "icon", "duration", "tinted_icon", "position", "passthrough", "announce" }
 
 local fn toast_spec(options)
 	local spec = {}
