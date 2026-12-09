@@ -83,8 +83,11 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 export async function createPluto(module: WebAssembly.Module, printErr: (line: string) => void): Promise<Pluto> {
 	let exports: Exports | undefined;
 	const memory = () => (exports as Exports).memory;
-	const imports = { wasi_snapshot_preview1: wasi(memory, printErr) };
-	const instance = await WebAssembly.instantiate(module, imports);
+	const system: Record<string, unknown> = wasi(memory, printErr);
+	for (const { module: namespace, name, kind } of WebAssembly.Module.imports(module)) {
+		if (namespace === "wasi_snapshot_preview1" && kind === "function" && !(name in system)) system[name] = () => ERRNO_NOSYS;
+	}
+	const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: system } as WebAssembly.Imports);
 	const ready = instance.exports as unknown as Exports;
 	exports = ready;
 	ready._initialize();

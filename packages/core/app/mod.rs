@@ -18,6 +18,7 @@ pub mod network;
 pub mod overlays;
 mod pages;
 pub mod phoenix_nodes;
+pub mod phoenix_preview;
 pub mod phoenix_sheets;
 pub mod picked_media;
 mod platform;
@@ -211,6 +212,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::discord::identity::configure(std::path::Path::new(&state));
     let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
     let previous_exit = previous.kind;
+    #[cfg(unix)]
     crate::diagnostics::crash_capture::install(std::path::Path::new(&state));
     let previous_session = reports::open_trace(&state, now_seconds());
     let verdict = crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);

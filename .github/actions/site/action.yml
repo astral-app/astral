@@ -73,6 +73,9 @@ runs:
         astral apt-repo site/repo
         astral stage --catalog site/catalog
         astral docs-site site/docs
+        rustup target add wasm32-wasip1
+        astral playground build --preview
+        cp packages/playground/preview.wasm site/playground/
         mkdir -p site/playground/themes
         cp packages/addons/themes/*.toml site/playground/themes/
         astral site-meta site

@@ -1,4 +1,6 @@
+#[cfg(unix)]
 use core::ffi::CStr;
+#[cfg(unix)]
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::support::bridge::AstralRustString;
@@ -35,6 +37,7 @@ pub fn marker(addresses: &[InterfaceAddress]) -> &'static str {
     }
 }
 
+#[cfg(unix)]
 fn address_text(address: &libc::sockaddr) -> Option<(String, bool)> {
     match i32::from(address.sa_family) {
         libc::AF_INET => {
@@ -49,6 +52,12 @@ fn address_text(address: &libc::sockaddr) -> Option<(String, bool)> {
     }
 }
 
+#[cfg(not(unix))]
+pub fn interface_addresses() -> Vec<InterfaceAddress> {
+    Vec::new()
+}
+
+#[cfg(unix)]
 pub fn interface_addresses() -> Vec<InterfaceAddress> {
     let mut addresses = Vec::new();
     let mut list: *mut libc::ifaddrs = core::ptr::null_mut();

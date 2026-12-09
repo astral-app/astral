@@ -2,7 +2,6 @@ use core::ffi::c_char;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use std::time::Duration;
@@ -496,7 +495,7 @@ pub fn pairing_code() -> String {
             };
             let file = PathBuf::from(hooks(|hooks| hooks.state_directory.clone())).join("dev-pairing-code");
             if std::fs::write(&file, &code).is_ok() {
-                let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
+                crate::support::os::set_path_mode(&file, 0o600);
             }
             code
         })

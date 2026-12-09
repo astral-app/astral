@@ -5,7 +5,7 @@ use crate::support::bridge::path;
 use crate::support::files::{remove, write_atomically};
 
 const FILE: &str = "exit-record";
-const CRASHED: &str = super::crash_capture::CRASHED;
+pub const CRASHED: &str = "crashed";
 pub const EXIT_UNKNOWN: c_int = 0;
 pub const EXIT_CRASHED: c_int = 1;
 pub const EXIT_ENDED: c_int = 2;

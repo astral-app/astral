@@ -2,6 +2,25 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
 
 const root = import.meta.dirname;
+const previewEngine = `${root}/../playground/preview.wasm`;
+
+function servePreviewEngine(): Plugin {
+	return {
+		name: "serve-preview-engine",
+		configureServer(server) {
+			server.middlewares.use("/playground/preview.wasm", async (_request, response) => {
+				const file = Bun.file(previewEngine);
+				if (!(await file.exists())) {
+					response.statusCode = 404;
+					response.end("run cargo astral playground build --preview");
+					return;
+				}
+				response.setHeader("Content-Type", "application/wasm");
+				response.end(new Uint8Array(await file.arrayBuffer()));
+			});
+		},
+	};
+}
 
 function preloadPluto(): Plugin {
 	return {
@@ -18,7 +37,7 @@ function preloadPluto(): Plugin {
 }
 
 export default defineConfig({
-	plugins: [svelte(), preloadPluto()],
+	plugins: [svelte(), preloadPluto(), servePreviewEngine()],
 	base: "/",
 	build: {
 		outDir: "dist",

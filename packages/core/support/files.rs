@@ -1,10 +1,9 @@
+use crate::support::os::{self, OsStrExt};
 use core::ffi::{CStr, c_char, c_int};
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -37,7 +36,7 @@ pub fn unreadable_reason(path: &Path) -> String {
             let code = error.raw_os_error().unwrap_or(0);
             let reason = error_text(code);
             if code == libc::EACCES {
-                format!("{reason} (owned by uid {})", metadata.uid())
+                format!("{reason} (owned by uid {})", os::owner_uid(&metadata))
             } else {
                 reason
             }
@@ -69,7 +68,7 @@ fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
         let sequence = STAGING_COUNTER.fetch_add(1, Ordering::Relaxed);
         let seed = (epoch_ms() as u64) ^ (u64::from(std::process::id()) << 20) ^ sequence.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let staging = with_suffix(path, &format!(".tmp-{:06x}", seed & 0xff_ffff));
-        match OpenOptions::new().write(true).create_new(true).mode(0o644).open(&staging) {
+        match os::with_mode(OpenOptions::new().write(true).create_new(true), 0o644).open(&staging) {
             Ok(file) => return Ok((staging, file)),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
@@ -122,7 +121,7 @@ pub fn write_atomically(path: &Path, contents: &[u8]) -> bool {
             return false;
         }
     };
-    let _ = file.set_permissions(fs::Permissions::from_mode(0o644));
+    os::set_file_mode(&file, 0o644);
     if let Err(error) = file.write_all(contents).and_then(|()| flush(&file)) {
         note(&error, path);
         drop(file);

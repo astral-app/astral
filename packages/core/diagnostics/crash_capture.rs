@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::exit_record;
 
-pub const CRASHED: &str = "crashed";
+pub const CRASHED: &str = super::exit_record::CRASHED;
 pub const MAX_FRAMES: usize = 32;
 const RECORD_BYTES: usize = 256;
 const LINE_BYTES: usize = 160;

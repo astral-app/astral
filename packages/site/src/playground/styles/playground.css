@@ -820,6 +820,34 @@ body[data-panel="hidden"] .panel-toggle svg {
 	font-size: 13px;
 }
 
+.device-preview {
+	margin: 10px 0;
+}
+
+.device-frame {
+	width: 390px;
+	max-width: 100%;
+	padding: 12px;
+	border-radius: 16px;
+	background: #2b2d31;
+	color: #f2f3f5;
+	font: 15px/1.25 -apple-system, "SF Pro Text", system-ui, sans-serif;
+}
+
+.phoenix-text {
+	white-space: pre-wrap;
+}
+
+.phoenix-picture {
+	object-fit: cover;
+}
+
+.phoenix-emoji {
+	width: 20px;
+	height: 20px;
+	vertical-align: middle;
+}
+
 .timeline-entry {
 	display: flex;
 	gap: 10px;

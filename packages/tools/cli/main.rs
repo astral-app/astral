@@ -118,7 +118,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         toml_get::run,
     ),
     ("pgo", "pgo [--output <profdata>]", pgo::run),
-    ("playground", "playground build", playground::run),
+    ("playground", "playground build [--preview]", playground::run),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),
     (

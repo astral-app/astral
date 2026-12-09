@@ -2,7 +2,7 @@ use super::fast_map::{HashMap, HashSet};
 use super::tag::{Op, Tag};
 use crate::lua::enums::{BubbleGrouping, ReplyPlacement, TimePlacement};
 use core::ffi::{c_char, c_int};
-use std::os::unix::ffi::OsStrExt;
+use crate::support::os::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 

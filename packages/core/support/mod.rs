@@ -9,6 +9,7 @@ pub mod host_callback;
 pub mod image_cache;
 pub mod json_bounds;
 pub mod log;
+pub mod os;
 pub mod platform_codec;
 pub mod secret_mask;
 pub mod sqlite_api;

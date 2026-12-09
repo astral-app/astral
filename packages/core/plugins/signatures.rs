@@ -2,7 +2,6 @@ use core::ffi::{c_char, c_int, c_void};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -22,9 +21,7 @@ const MESSAGE_HEADER: &str = "astral-plugin-v2\n";
 pub type Digest = unsafe extern "C" fn(*mut c_void, *const c_char, usize, *mut AstralRustString);
 
 fn read_regular(file: &Path, maximum: usize) -> Option<Vec<u8>> {
-    let mut handle = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+    let mut handle = crate::support::os::without_following(OpenOptions::new().read(true))
         .open(file)
         .ok()?;
     let metadata = handle.metadata().ok()?;

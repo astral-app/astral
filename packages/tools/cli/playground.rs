@@ -30,6 +30,7 @@ const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
 const TARGET: &str = "wasm32-wasip1";
 const ENGINE: [&str; 3] = ["packages", "playground", "engine"];
 const OUTPUT: [&str; 3] = ["packages", "playground", "pluto.wasm"];
+const PREVIEW_OUTPUT: [&str; 3] = ["packages", "playground", "preview.wasm"];
 const ARTIFACT: &str = "astral_playground_engine.wasm";
 
 pub fn host() -> String {
@@ -128,11 +129,15 @@ pub fn wasi_sdk() -> Result<PathBuf, String> {
     Ok(directory)
 }
 
-pub fn build() -> Result<(), String> {
+pub fn build(preview: bool) -> Result<(), String> {
     let sdk = wasi_sdk()?;
     let engine = repo::path(&ENGINE);
+    let mut arguments = vec!["build", "--release", "--target", TARGET];
+    if preview {
+        arguments.extend(["--features", "preview", "--target-dir", "target/preview"]);
+    }
     let status = std::process::Command::new("cargo")
-        .args(["build", "--release", "--target", TARGET])
+        .args(&arguments)
         .current_dir(&engine)
         .env("WASI_SDK_PATH", &sdk)
         .status()
@@ -144,11 +149,11 @@ pub fn build() -> Result<(), String> {
         ));
     }
     let built = engine
-        .join("target")
+        .join(if preview { "target/preview" } else { "target" })
         .join(TARGET)
         .join("release")
         .join(ARTIFACT);
-    let output = repo::path(&OUTPUT);
+    let output = repo::path(if preview { &PREVIEW_OUTPUT } else { &OUTPUT });
     std::fs::copy(&built, &output)
         .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
     println!("wrote {}", repo::relative(&output));
@@ -157,7 +162,7 @@ pub fn build() -> Result<(), String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
-        Some("build") => build(),
-        _ => Err("usage: playground build".into()),
+        Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
+        _ => Err("usage: playground build [--preview]".into()),
     }
 }

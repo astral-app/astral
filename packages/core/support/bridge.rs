@@ -1,6 +1,6 @@
 use core::ffi::c_char;
 use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
+use crate::support::os::OsStrExt;
 use std::path::Path;
 
 #[repr(C)]

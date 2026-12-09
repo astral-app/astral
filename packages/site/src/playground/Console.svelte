@@ -2,6 +2,7 @@
 	import Panel from "../ui/Panel.svelte";
 	import Segmented from "../ui/Segmented.svelte";
 	import { list } from "./sim/report.ts";
+	import DevicePreview from "./sim/DevicePreview.svelte";
 	import { timeline } from "./sim/timeline.ts";
 	import type { ConsoleTab, Session } from "./session.svelte.ts";
 
@@ -10,6 +11,7 @@
 	const TABS: { tab: ConsoleTab; label: string }[] = [
 		{ tab: "log", label: "Log" },
 		{ tab: "timeline", label: "Timeline" },
+		{ tab: "device", label: "Device" },
 		{ tab: "problems", label: "Problems" },
 		{ tab: "events", label: "Events" },
 		{ tab: "timers", label: "Timers" },
@@ -26,6 +28,8 @@
 		calls: list(report?.calls).length,
 	});
 	const steps = $derived(timeline(report, session.happened));
+	const openSheets = $derived(list(report?.sheets).filter((sheet) => !sheet.closed && sheet.spec));
+	const openToasts = $derived(session.toasts.map((shown) => shown.entry));
 	const hasErrors = $derived(session.problems.some((problem) => problem.severity === "error"));
 	const logText = $derived.by(() => {
 		const lines = [...list(report?.logs)];
@@ -63,6 +67,11 @@
 		{#if session.consoleTab === "log"}
 			<pre class="console-pre">{logText}</pre>
 			{#each session.warnings as warning, index (index)}<pre class="console-pre">{warning}</pre>{/each}
+		{:else if session.consoleTab === "device"}
+			<p class="console-muted">Open sheets and toasts drawn from the node tree astral's core sends to Discord.</p>
+			{#each openSheets as sheet (sheet.id)}<DevicePreview kind="sheet" spec={sheet.spec} label="sheet {sheet.id}" />{/each}
+			{#each openToasts as toast (toast.id)}<DevicePreview kind="toast" spec={toast} label="toast {toast.id}" />{/each}
+			{#if openSheets.length === 0 && openToasts.length === 0}<div class="console-empty">No sheet or toast is open.</div>{/if}
 		{:else if session.consoleTab === "timeline"}
 			{#each steps as step (step.step)}
 				<div class="timeline-step">

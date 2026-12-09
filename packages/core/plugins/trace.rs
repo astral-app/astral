@@ -1,10 +1,13 @@
 use core::ffi::{c_char, c_int};
+#[cfg(unix)]
 use std::ffi::CString;
-use std::os::unix::ffi::OsStrExt;
 use std::sync::Mutex;
 
 use crate::support::bridge::{AstralRustString, bytes, path};
+#[cfg(unix)]
+use crate::support::os::OsStrExt;
 
+#[cfg(unix)]
 const FILE: &str = "plugin-trace";
 const MAGIC: [u8; 8] = *b"astrltr1";
 const MAX_DEPTH: usize = 16;
@@ -116,6 +119,7 @@ fn give(previous: Option<Previous>, into: *mut AstralPreviousSession) -> c_int {
     1
 }
 
+#[cfg(unix)]
 fn reserve(descriptor: libc::c_int, size: usize) -> bool {
     let mut existing = vec![0u8; size];
     let read = unsafe { libc::pread(descriptor, existing.as_mut_ptr().cast(), size, 0) };
@@ -125,6 +129,12 @@ fn reserve(descriptor: libc::c_int, size: usize) -> bool {
     usize::try_from(written).is_ok_and(|written| written == size) && unsafe { libc::ftruncate(descriptor, size as libc::off_t) } == 0
 }
 
+#[cfg(not(unix))]
+fn map(_directory: &std::path::Path) -> Option<*mut Record> {
+    None
+}
+
+#[cfg(unix)]
 fn map(directory: &std::path::Path) -> Option<*mut Record> {
     let file = CString::new(directory.join(FILE).as_os_str().as_bytes()).ok()?;
     let descriptor = unsafe { libc::open(file.as_ptr(), libc::O_RDWR | libc::O_CREAT | libc::O_CLOEXEC, 0o600) };
@@ -226,6 +236,7 @@ pub unsafe extern "C" fn astral_trace_set_running(plugins: *const c_char, length
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_trace_close() {
     let mut trace = lock();
+    #[cfg(unix)]
     if !trace.record.is_null() {
         unsafe { libc::munmap(trace.record.cast(), core::mem::size_of::<Record>()) };
     }

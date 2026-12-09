@@ -1,5 +1,5 @@
+use crate::support::os::OsStrExt;
 use core::ffi::{c_char, c_int};
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -13,6 +13,12 @@ static LOW: AtomicBool = AtomicBool::new(false);
 pub const LOW_STORAGE_BYTES: u64 = 256 * 1024 * 1024;
 const RECHECK_MS: i64 = 30_000;
 
+#[cfg(not(unix))]
+pub fn free_bytes(_directory: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(unix)]
 pub fn free_bytes(directory: &Path) -> Option<u64> {
     let mut name = directory.as_os_str().as_bytes().to_vec();
     name.push(0);
@@ -23,6 +29,7 @@ pub fn free_bytes(directory: &Path) -> Option<u64> {
     Some(widened(stats.f_bavail).saturating_mul(widened(stats.f_frsize)))
 }
 
+#[cfg(unix)]
 fn widened(count: impl Into<u64>) -> u64 {
     count.into()
 }

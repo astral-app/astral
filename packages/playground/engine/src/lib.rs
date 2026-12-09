@@ -310,6 +310,20 @@ fn blueprint_tool(name: &str, input: &str) -> Result<Value, String> {
     }
 }
 
+#[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct PreviewRequest {
+    kind: String,
+    spec: Value,
+}
+
+#[cfg(feature = "preview")]
+fn phoenix_preview(input: &str) -> Result<Value, String> {
+    let request: PreviewRequest = read(input)?;
+    let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
+    Ok(astral_core::app::phoenix_preview::to_json(&node))
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
@@ -324,6 +338,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "print_expression" => serde_json::from_str(input)
             .map(|expression| Value::String(syntax::print_expression(&expression)))
             .map_err(|error| error.to_string()),
+        #[cfg(feature = "preview")]
+        "phoenix_preview" => phoenix_preview(input),
         "toml_parse" => toml_json::parse(input),
         "toml_stringify" => toml_stringify(input),
         _ if name.starts_with("blueprint_") => blueprint_tool(name, input),
