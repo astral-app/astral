@@ -15,6 +15,8 @@
 
 	type Menu = { x: number; y: number; group: string | null; triggers: boolean; insert: Insertion | null };
 	type Drag = { key: string; startX: number; startY: number; origin: Point; moved: boolean; pointer: string | null };
+	type Action = { label: string; run: () => void; danger?: boolean; shortcut?: string } | null;
+	type Context = { x: number; y: number; actions: Action[] };
 
 	let selected = $state<string | null>(null);
 	let menu = $state<Menu | null>(null);
@@ -26,6 +28,9 @@
 	let wire = $state<{ from: Point; to: Point } | null>(null);
 	let viewport = $state<HTMLDivElement>();
 	let root = $state<HTMLDivElement>();
+	let context = $state<Context | null>(null);
+	let clipboard = $state<string | null>(null);
+	let panning = $state(false);
 
 	const read = $derived.by((): { flow: Flow } | { error: string } | null => {
 		if (!session.ready) return null;
@@ -179,13 +184,173 @@
 		edit({ op: "insert", block: item.insert.block, index: item.insert.index, lua });
 	}
 
+	function slot(pointer: string): Insertion | null {
+		const match = pointer.match(/^(.*)\/statements\/(\d+)$/);
+		return match ? { block: match[1], index: Number(match[2]) } : null;
+	}
+
+	function copy(code: string) {
+		clipboard = code;
+		void navigator.clipboard?.writeText(code).catch(() => undefined);
+	}
+
+	async function clipboardCode(): Promise<string | null> {
+		if (clipboard) return clipboard;
+		try {
+			const text = await navigator.clipboard.readText();
+			return text.trim() ? text : null;
+		} catch {
+			return null;
+		}
+	}
+
+	async function pasteAt(target: Insertion) {
+		const code = await clipboardCode();
+		if (!code) return;
+		edit({ op: "insert", block: target.block, index: target.index, lua: code });
+		selected = `step|${target.block}/statements/${target.index}`;
+	}
+
+	function removeStep(step: Step) {
+		edit({ op: "remove", pointer: step.pointer });
+		selected = null;
+	}
+
+	function duplicate(code: string, pointer: string) {
+		const place = slot(pointer);
+		if (!place) return;
+		edit({ op: "insert", block: place.block, index: place.index + 1, lua: code });
+	}
+
+	function after(step: Step): Insertion | null {
+		const place = slot(step.pointer);
+		return place && { block: place.block, index: place.index + 1 };
+	}
+
+	function showContext(event: MouseEvent, actions: Action[]) {
+		event.preventDefault();
+		event.stopPropagation();
+		menu = null;
+		const point = rootPoint(event.clientX, event.clientY);
+		const box = root?.getBoundingClientRect();
+		const height = actions.length * 32 + 12;
+		context = { x: Math.max(8, Math.min(point.x, (box?.width ?? 400) - 228)), y: Math.max(8, Math.min(point.y, (box?.height ?? 400) - height)), actions };
+	}
+
+	function stepActions(step: Step, key: string): Action[] {
+		const next = after(step);
+		return [
+			{ label: "Edit", run: () => (selected = key) },
+			null,
+			{ label: "Copy", shortcut: "⌘C", run: () => copy(step.code) },
+			{ label: "Cut", shortcut: "⌘X", run: () => (copy(step.code), removeStep(step)) },
+			{ label: "Duplicate", shortcut: "⌘D", run: () => duplicate(step.code, step.pointer) },
+			...(next ? [{ label: "Paste after", shortcut: "⌘V", run: () => void pasteAt(next) }] : []),
+			null,
+			{ label: "Delete", shortcut: "⌫", danger: true, run: () => removeStep(step) },
+		];
+	}
+
+	function poolActions(key: string, lane: Lane): Action[] {
+		const removable = lane.kind !== "setup";
+		return [
+			{ label: "Edit", run: () => (selected = key) },
+			null,
+			{ label: "Copy", run: () => copy(lane.code) },
+			...(removable ? [{ label: "Duplicate", run: () => duplicate(lane.code, lane.pointer) }] : []),
+			...(removable ? [null, { label: "Delete", danger: true, run: () => edit({ op: "remove", pointer: lane.pointer }) }] : []),
+		];
+	}
+
+	function edgeActions(item: SceneEdge, event: MouseEvent): Action[] {
+		const actions: Action[] = [];
+		const insert = item.insert;
+		if (insert) {
+			actions.push({ label: "Add a step here", run: () => openMenu(event.clientX, event.clientY, { group: null, triggers: false, insert }) });
+			actions.push({ label: "Paste here", run: () => void pasteAt(insert) });
+		}
+		const router = nodes.get(item.from)?.step;
+		if (item.label === "Otherwise" && !insert && router) actions.push({ label: "Add an Otherwise path", run: () => edit({ op: "otherwise", pointer: router.pointer }) });
+		return actions;
+	}
+
+	function canvasActions(event: MouseEvent): Action[] {
+		const target = { block: "", index: rootEnd };
+		return [
+			{ label: "Add a trigger", run: () => openMenu(event.clientX, event.clientY, { group: null, triggers: true, insert: null }) },
+			{ label: "Add a step", run: () => openMenu(event.clientX, event.clientY, { group: null, triggers: false, insert: target }) },
+			{ label: "Paste", run: () => void pasteAt(target) },
+			null,
+			{ label: "Format", run: () => (session.flowPositions = {}) },
+		];
+	}
+
+	function contextFor(event: MouseEvent) {
+		const element = event.target instanceof Element ? event.target : null;
+		const nodeKey = element?.closest<HTMLElement>("[data-node]")?.dataset.node;
+		const step = nodeKey ? nodes.get(nodeKey)?.step : undefined;
+		if (nodeKey && step) return showContext(event, stepActions(step, nodeKey));
+		const edgeKey = element?.closest<HTMLElement | SVGElement>("[data-edge]")?.dataset.edge;
+		const item = edgeKey ? scene?.edges.find((edge) => edge.key === edgeKey) : undefined;
+		const edgeMenu = item ? edgeActions(item, event) : [];
+		if (edgeMenu.length) return showContext(event, edgeMenu);
+		const poolKey = element?.closest<HTMLElement>("[data-pool]")?.dataset.pool;
+		const lane = poolKey ? pools.get(poolKey)?.lane : undefined;
+		if (poolKey && lane) return showContext(event, poolActions(poolKey, lane));
+		showContext(event, canvasActions(event));
+	}
+
+	function beginPan(event: PointerEvent) {
+		if (event.button !== 0 && event.button !== 1) return;
+		if (event.button === 0 && event.target instanceof Element && event.target.closest("[data-node], [data-edge], .flow-pool-head, button, .flow-error")) return;
+		const view = viewport;
+		if (!view) return;
+		event.preventDefault();
+		selected = null;
+		context = null;
+		const startX = event.clientX;
+		const startY = event.clientY;
+		const left = view.scrollLeft;
+		const top = view.scrollTop;
+		panning = true;
+		const move = (moved: PointerEvent) => {
+			view.scrollLeft = left - (moved.clientX - startX);
+			view.scrollTop = top - (moved.clientY - startY);
+		};
+		const up = () => {
+			panning = false;
+			window.removeEventListener("pointermove", move);
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up, { once: true });
+	}
+
 	function keydown(event: KeyboardEvent) {
 		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+		if (event.target instanceof HTMLElement && event.target.isContentEditable) return;
+		const command = event.metaKey || event.ctrlKey;
+		const key = event.key.toLowerCase();
 		if ((event.key === "Delete" || event.key === "Backspace") && selectedStep) {
 			event.preventDefault();
-			edit({ op: "remove", pointer: selectedStep.pointer });
+			removeStep(selectedStep);
+		} else if (command && key === "c" && selectedStep && !window.getSelection()?.toString()) {
+			event.preventDefault();
+			copy(selectedStep.code);
+		} else if (command && key === "x" && selectedStep) {
+			event.preventDefault();
+			copy(selectedStep.code);
+			removeStep(selectedStep);
+		} else if (command && key === "d" && selectedStep) {
+			event.preventDefault();
+			duplicate(selectedStep.code, selectedStep.pointer);
+		} else if (command && key === "v" && selectedStep) {
+			event.preventDefault();
+			const next = after(selectedStep);
+			if (next) void pasteAt(next);
+		} else if (event.key === "Escape") {
 			selected = null;
-		} else if (event.key === "Escape") selected = null;
+			context = null;
+		}
 	}
 
 	function wheel(event: WheelEvent) {
@@ -258,7 +423,7 @@
 		<button class="flow-tool" type="button" title="Zoom in" onclick={() => (zoom = Math.min(MAX_ZOOM, zoom + 0.1))}>+</button>
 		<button class="flow-tool" type="button" title="Line every step up again" onclick={() => (session.flowPositions = {})}>Format</button>
 	</div>
-	<div class="flow-viewport" bind:this={viewport} onwheel={wheel} onpointerdown={() => (selected = null)} role="presentation">
+	<div class="flow-viewport" class:panning bind:this={viewport} onwheel={wheel} onpointerdown={beginPan} oncontextmenu={contextFor} role="presentation">
 		{#if read && "error" in read}<p class="flow-error">The code has a mistake, so the flow can't be drawn yet: {read.error}. Fix it in the Code tab.</p>{/if}
 		{#if failure}<p class="flow-error">{failure}</p>{/if}
 		{#if scene}
@@ -267,6 +432,7 @@
 					{#each scene.pools as pool (pool.key)}
 						<section
 							class="flow-pool {pool.kind}"
+							data-pool={pool.key}
 							class:root={pool.depth === 0}
 							class:selected={selected === pool.key}
 							class:moving={drag?.moved && drag.key === pool.key}
@@ -290,16 +456,14 @@
 							{#if shape}
 								<g class="flow-edge {item.kind}" class:hovered={hoveredEdge === item.key}>
 									<path class="flow-edge-line" d={shape.path} marker-end={item.kind === "sequence" ? "url(#flow-arrowhead)" : undefined} />
-									{#if item.insert}
-										<path
-											class="flow-edge-hit"
-											role="presentation"
-											d={shape.path}
-											data-edge={item.key}
-											ondragover={(event) => event.preventDefault()}
-											ondrop={(event) => dropOnEdge(event, item)}
-										/>
-									{/if}
+									<path
+										class="flow-edge-hit"
+										role="presentation"
+										d={shape.path}
+										data-edge={item.key}
+										ondragover={(event) => item.insert && event.preventDefault()}
+										ondrop={(event) => dropOnEdge(event, item)}
+									/>
 									{#if item.label}<text class="flow-edge-label" x={shape.label.x} y={shape.label.y}>{item.label}</text>{/if}
 								</g>
 							{/if}
@@ -362,6 +526,28 @@
 		<div class="flow-drawer" role="region" aria-label="Properties">
 			<button class="flow-drawer-close" type="button" title="Close" onclick={() => (selected = null)}>×</button>
 			<Inspector step={selectedStep} lane={selectedLane} {edit} close={() => (selected = null)} />
+		</div>
+	{/if}
+	{#if context}
+		<div class="flow-menu-backdrop" role="presentation" onpointerdown={() => (context = null)} oncontextmenu={(event) => (event.preventDefault(), (context = null))}></div>
+		<div class="flow-context" role="menu" style:left="{context.x}px" style:top="{context.y}px">
+			{#each context.actions as action, index (index)}
+				{#if action}
+					<button
+						class="flow-context-item"
+						class:danger={action.danger}
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							const run = action.run;
+							context = null;
+							run();
+						}}><span>{action.label}</span>{#if action.shortcut}<kbd>{action.shortcut}</kbd>{/if}</button
+					>
+				{:else}
+					<hr class="flow-context-divider" />
+				{/if}
+			{/each}
 		</div>
 	{/if}
 	{#if menu}

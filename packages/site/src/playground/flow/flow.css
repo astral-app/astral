@@ -648,3 +648,78 @@
 	font-size: 11px;
 	line-height: 1.35;
 }
+
+.flow-viewport {
+	cursor: grab;
+}
+
+.flow-viewport.panning,
+.flow-viewport.panning * {
+	cursor: grabbing !important;
+	user-select: none;
+}
+
+.flow-context {
+	position: absolute;
+	z-index: 31;
+	display: flex;
+	flex-direction: column;
+	min-width: 200px;
+	padding: 6px;
+	border: 1px solid #3f4149;
+	border-radius: 10px;
+	background: #232428;
+	box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+	animation: flow-context-in 0.1s ease-out;
+}
+
+@keyframes flow-context-in {
+	from {
+		transform: scale(0.97);
+		opacity: 0;
+	}
+}
+
+.flow-context-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	height: 30px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--ink);
+	font: 500 13px/1 inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.flow-context-item:hover,
+.flow-context-item:focus-visible {
+	background: var(--accent);
+	color: #fff;
+}
+
+.flow-context-item.danger {
+	color: #ff8a8d;
+}
+
+.flow-context-item.danger:hover {
+	background: #da373c;
+	color: #fff;
+}
+
+.flow-context-item kbd {
+	color: inherit;
+	font: 11px/1 inherit;
+	opacity: 0.6;
+}
+
+.flow-context-divider {
+	height: 1px;
+	margin: 4px 6px;
+	border: 0;
+	background: #3a3c43;
+}
