@@ -44,6 +44,16 @@ base = "plugins/astral.reviewdb/"
 authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
+id = "astral.better-chat-buttons"
+name = "Better Chat Buttons"
+version = "0.0.2"
+min_api_version = "0.1.49"
+description = "Customize message bar buttons and placeholder text."
+icon = "ChatDotsIcon"
+base = "plugins/astral.better-chat-buttons/"
+authors = [{ name = "Mime | N0_.q3", id = "957164619061932045" }]
+
+[[plugins]]
 id = "astral.always-animate"
 name = "Always Animate"
 version = "0.0.8"
