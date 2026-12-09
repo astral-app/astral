@@ -24,5 +24,6 @@ extern "C" fn is_platform_version_at_least(
         platform,
         version: packed_version(major, minor, subminor),
     }];
+
     i32::from(unsafe { availability_version_check(1, versions.as_ptr()) })
 }

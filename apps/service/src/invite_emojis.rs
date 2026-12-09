@@ -26,10 +26,12 @@ struct EmojiList {
 
 pub fn base64(bytes: &[u8]) -> String {
     let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+
     for chunk in bytes.chunks(3) {
         let word = chunk.iter().enumerate().fold(0u32, |word, (index, byte)| {
             word | u32::from(*byte) << (16 - 8 * index)
         });
+
         for position in 0..4 {
             if position > chunk.len() {
                 encoded.push('=');
@@ -40,6 +42,7 @@ pub fn base64(bytes: &[u8]) -> String {
             }
         }
     }
+
     encoded
 }
 
@@ -55,6 +58,7 @@ async fn listed(headers: &Headers, application: &str) -> Result<Vec<Emoji>> {
         None,
     )
     .await?;
+
     Ok(list.items)
 }
 
@@ -62,6 +66,7 @@ async fn uploaded(headers: &Headers, application: &str, name: &str, image: &[u8]
     let body = json!({ "name": name, "image": format!("data:image/png;base64,{}", base64(image)) });
     let headers = headers.clone();
     headers.set("Content-Type", "application/json")?;
+
     send_json(
         &format!("{DISCORD_API}/applications/{application}/emojis"),
         Method::Post,
@@ -74,14 +79,17 @@ async fn uploaded(headers: &Headers, application: &str, name: &str, image: &[u8]
 async fn ensure(headers: &Headers, application: &str) -> Result<Dots> {
     let existing = listed(headers, application).await?;
     let found = |name: &str| existing.iter().find(|emoji| emoji.name == name).cloned();
+
     let online = match found(ONLINE) {
         Some(emoji) => emoji,
         None => uploaded(headers, application, ONLINE, ONLINE_IMAGE).await?,
     };
+
     let members = match found(MEMBERS) {
         Some(emoji) => emoji,
         None => uploaded(headers, application, MEMBERS, MEMBERS_IMAGE).await?,
     };
+
     Ok(Dots {
         online: markup(&online.name, &online.id),
         members: markup(&members.name, &members.id),
@@ -90,9 +98,11 @@ async fn ensure(headers: &Headers, application: &str) -> Result<Dots> {
 
 pub async fn dots(context: &RouteContext<()>, headers: &Headers) -> Result<Dots> {
     let store = context.kv("LINKS")?;
+
     if let Some(cached) = store.get(EMOJI_KEY).json::<Dots>().await? {
         return Ok(cached);
     }
+
     let application = context.secret("DISCORD_CLIENT_ID")?.to_string();
     let dots = ensure(headers, &application).await?;
     store
@@ -100,5 +110,6 @@ pub async fn dots(context: &RouteContext<()>, headers: &Headers) -> Result<Dots>
         .expiration_ttl(EMOJI_CACHE_SECONDS)
         .execute()
         .await?;
+
     Ok(dots)
 }

@@ -59,6 +59,7 @@ fn count_components(value: &serde_json::Value) -> usize {
         .and_then(serde_json::Value::as_array)
         .map_or(0, |children| children.iter().map(count_components).sum());
     let accessory = value.get("accessory").map_or(0, count_components);
+
     own + children + accessory
 }
 
@@ -85,9 +86,11 @@ fn the_component_embed_is_one_container_with_a_join_link() {
 #[test]
 fn script_markup_cannot_end_the_script_early() {
     let mut details = astral();
+
     if let Some(guild) = details.guild.as_mut() {
         guild.description = Some("</script><b>".into());
     }
+
     let html = page(&details, "https://discord.gg/code");
     assert_eq!(html.matches("</script>").count(), 1);
 }
@@ -107,10 +110,12 @@ fn server_text_is_markdown_escaped_and_bold() {
 #[test]
 fn custom_dots_replace_the_unicode_circles() {
     let mut details = astral();
+
     details.dots = Dots {
         online: "<:astral_online:1>".into(),
         members: "<:astral_members:2>".into(),
     };
+
     let embed = component_embed(&details, "https://discord.gg/code");
     assert_eq!(
         embed["component"]["components"][0]["components"][2]["content"],

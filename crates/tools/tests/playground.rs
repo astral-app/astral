@@ -5,6 +5,7 @@ fn every_host_has_a_pinned_wasi_sdk() {
     for host in ["arm64-macos", "x86_64-macos", "arm64-linux", "x86_64-linux"] {
         assert_eq!(wasi_sdk_digest(host).map(str::len), Some(64), "{host}");
     }
+
     assert_eq!(wasi_sdk_digest("riscv64-linux"), None);
 }
 

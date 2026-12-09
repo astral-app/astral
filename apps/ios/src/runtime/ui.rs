@@ -28,8 +28,10 @@ pub fn discord_font(size: CGFloat, weight: CGFloat) -> Retained<AnyObject> {
     } else {
         "ggsans-Normal"
     };
+
     let named: Option<Retained<AnyObject>> =
         unsafe { msg_send![class!(UIFont), fontWithName: &*NSString::from_str(name), size: size] };
+
     named.unwrap_or_else(|| unsafe {
         msg_send![class!(UIFont), systemFontOfSize: size, weight: weight]
     })
@@ -50,6 +52,7 @@ pub fn label(text: &str, font: &AnyObject, color: &AnyObject) -> Retained<AnyObj
     let _: () = unsafe { msg_send![&*label, setTextColor: color] };
     let _: () = unsafe { msg_send![&*label, setNumberOfLines: 0isize] };
     let _: () = unsafe { msg_send![&*label, setTextAlignment: CENTER_ALIGNMENT] };
+
     label
 }
 
@@ -85,13 +88,16 @@ pub fn rounded(view: &AnyObject, radius: CGFloat) {
 
 pub fn stack(views: &[Retained<AnyObject>]) -> Retained<AnyObject> {
     let list = NSArray::from_retained_slice(views);
+
     unsafe { msg_send![msg_send![class!(UIStackView), alloc], initWithArrangedSubviews: &*list] }
 }
 
 pub fn image_view(image: Option<&AnyObject>) -> Retained<AnyObject> {
     let view: Retained<AnyObject> =
         unsafe { msg_send![msg_send![class!(UIImageView), alloc], initWithImage: image] };
+
     let _: () = unsafe { msg_send![&*view, setContentMode: ASPECT_FIT] };
+
     view
 }
 

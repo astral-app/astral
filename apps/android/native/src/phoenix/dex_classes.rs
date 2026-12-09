@@ -9,22 +9,27 @@ const CLASS_DEF_SIZE: usize = 32;
 
 fn word(bytes: &[u8], at: usize) -> Option<usize> {
     let slice = bytes.get(at..at + 4)?;
+
     Some(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]) as usize)
 }
 
 fn string_at(bytes: &[u8], index: usize) -> Option<&str> {
     let offset = word(bytes, word(bytes, STRING_IDS)? + index * 4)?;
     let mut at = offset;
+
     while *bytes.get(at)? & 0x80 != 0 {
         at += 1;
     }
+
     let start = at + 1;
     let length = bytes.get(start..)?.iter().position(|byte| *byte == 0)?;
+
     std::str::from_utf8(&bytes[start..start + length]).ok()
 }
 
 fn descriptor_name(descriptor: &str) -> Option<String> {
     let inner = descriptor.strip_prefix('L')?.strip_suffix(';')?;
+
     Some(inner.replace('/', "."))
 }
 
@@ -36,6 +41,7 @@ pub fn class_names(dex: &[u8]) -> Vec<String> {
     ) else {
         return Vec::new();
     };
+
     (0..count)
         .filter_map(|index| {
             let type_index = word(dex, definitions + index * CLASS_DEF_SIZE)?;
@@ -47,6 +53,7 @@ pub fn class_names(dex: &[u8]) -> Vec<String> {
 
 fn dex_number(name: &str) -> Option<u32> {
     let middle = name.strip_prefix("classes")?.strip_suffix(".dex")?;
+
     if middle.is_empty() {
         Some(1)
     } else {
@@ -56,6 +63,7 @@ fn dex_number(name: &str) -> Option<u32> {
 
 fn short_part(part: &str) -> bool {
     let mut characters = part.chars();
+
     characters
         .next()
         .is_some_and(|first| first.is_ascii_lowercase())
@@ -80,6 +88,7 @@ pub fn obfuscated_classes(apk: &Path) -> Result<Vec<String>, String> {
         .collect();
     dex_files.sort_unstable();
     let mut names = Vec::new();
+
     for (_, index) in dex_files {
         let mut entry = archive.by_index(index).map_err(|error| error.to_string())?;
         let mut dex = Vec::new();
@@ -92,6 +101,7 @@ pub fn obfuscated_classes(apk: &Path) -> Result<Vec<String>, String> {
                 .filter(|name| is_obfuscated(name)),
         );
     }
+
     Ok(names)
 }
 
@@ -99,10 +109,12 @@ pub fn apk_key(apk: &Path) -> String {
     let Ok(metadata) = std::fs::metadata(apk) else {
         return String::new();
     };
+
     let modified = metadata
         .modified()
         .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_millis());
+
     format!("{modified}-{}", metadata.len())
 }

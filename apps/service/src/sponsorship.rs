@@ -10,6 +10,7 @@ pub fn funding_accounts(funding: &str) -> Vec<String> {
     else {
         return Vec::new();
     };
+
     line.trim()
         .trim_start_matches('[')
         .trim_end_matches(']')
@@ -28,6 +29,7 @@ pub fn sponsored_accounts() -> Vec<String> {
     let mut accounts = vec![SPONSORED_ORGANIZATION.to_owned()];
     accounts.extend(funding_accounts(FUNDING));
     accounts.dedup();
+
     accounts
 }
 
@@ -43,6 +45,7 @@ pub fn query(accounts: &[String]) -> Value {
         .enumerate()
         .map(|(index, login)| (format!("login{index}"), json!(login)))
         .collect();
+
     json!({
         "query": format!("query({}){{{}}}", parameters.join(","), fields.join(" ")),
         "variables": variables,

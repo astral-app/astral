@@ -18,7 +18,9 @@ pub fn json_object(json: &str) -> Option<Retained<AnyObject>> {
     if json.is_empty() {
         return None;
     }
+
     let data = NSData::with_bytes(json.as_bytes());
+
     NSJSONSerialization::JSONObjectWithData_options_error(&data, NSJSONReadingOptions::empty()).ok()
 }
 
@@ -26,14 +28,17 @@ pub fn returned_dictionary(json: &str) -> *mut NSDictionary {
     let dictionary = json_object(json)
         .and_then(|object| object.downcast::<NSDictionary>().ok())
         .unwrap_or_default();
+
     Retained::autorelease_return(dictionary)
 }
 
 pub fn json_value(object: &AnyObject) -> serde_json::Value {
     let valid = unsafe { NSJSONSerialization::isValidJSONObject(object) };
+
     if !valid {
         return serde_json::Value::Null;
     }
+
     unsafe {
         NSJSONSerialization::dataWithJSONObject_options_error(
             object,

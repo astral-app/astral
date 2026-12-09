@@ -5,6 +5,7 @@ fn patches_a_manifest_from_the_environment() {
     let Ok(path) = std::env::var("ASTRAL_TEST_MANIFEST") else {
         return;
     };
+
     let manifest = std::fs::read(&path).expect("manifest");
     let patched = add_scheme_filter(&manifest, "com.discord.main.MainActivity", "astral")
         .expect("patch")

@@ -59,6 +59,7 @@ fn set_shown_rect(rect: Option<Rect>) {
 
 fn edges_rect(env: &mut JNIEnv, rect: &JObject) -> Result<Rect> {
     let edges = screen_geometry::rect_edges(env, rect)?;
+
     Ok((
         edges.left,
         edges.top,
@@ -71,12 +72,15 @@ fn cutout_path_rect(env: &mut JNIEnv, cutout: &JObject) -> Result<Option<Rect>> 
     if java::sdk_level(env)? < ANDROID_S {
         return Ok(None);
     }
+
     let path = env
         .call_method(cutout, "getCutoutPath", "()Landroid/graphics/Path;", &[])?
         .l()?;
+
     if path.is_null() {
         return Ok(None);
     }
+
     let bounds = env.new_object("android/graphics/RectF", "()V", &[])?;
     env.call_method(
         &path,
@@ -92,6 +96,7 @@ fn cutout_path_rect(env: &mut JNIEnv, cutout: &JObject) -> Result<Option<Rect>> 
         &[JValue::Object(&shape)],
     )?;
     let rect = edges_rect(env, &shape)?;
+
     Ok((rect.2 > 0 && rect.3 > 0).then_some(rect))
 }
 
@@ -99,6 +104,7 @@ fn cutout_rect(env: &mut JNIEnv, decor: &JObject) -> Result<Option<Rect>> {
     if java::sdk_level(env)? < ANDROID_P {
         return Ok(None);
     }
+
     let insets = env
         .call_method(
             decor,
@@ -107,9 +113,11 @@ fn cutout_rect(env: &mut JNIEnv, decor: &JObject) -> Result<Option<Rect>> {
             &[],
         )?
         .l()?;
+
     if insets.is_null() {
         return Ok(None);
     }
+
     let cutout = env
         .call_method(
             &insets,
@@ -118,12 +126,15 @@ fn cutout_rect(env: &mut JNIEnv, decor: &JObject) -> Result<Option<Rect>> {
             &[],
         )?
         .l()?;
+
     if cutout.is_null() {
         return Ok(None);
     }
+
     if let Some(rect) = cutout_path_rect(env, &cutout)? {
         return Ok(Some(rect));
     }
+
     Ok(screen_geometry::cutout_regions(env, &insets)?
         .into_iter()
         .map(|edges| {
@@ -141,9 +152,11 @@ fn watched_decors<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     if let Some(decors) = WATCHED_DECORS.get() {
         return env.new_local_ref(decors.as_obj());
     }
+
     let decors = env.new_object("java/util/WeakHashMap", "()V", &[])?;
     let global = env.new_global_ref(&decors)?;
     let _ = WATCHED_DECORS.set(global);
+
     Ok(decors)
 }
 
@@ -158,9 +171,11 @@ fn watch_cutout(env: &mut JNIEnv, activity: &JObject, decor: &JObject) -> Result
             &[JValue::Object(decor), JValue::Object(&marker)],
         )?
         .l()?;
+
     if !previous.is_null() {
         return Ok(());
     }
+
     let activity = env.new_weak_ref(activity)?;
     let interface = env.find_class("android/view/View$OnLayoutChangeListener")?;
     let listener = java::proxy(
@@ -175,21 +190,26 @@ fn watch_cutout(env: &mut JNIEnv, activity: &JObject, decor: &JObject) -> Result
             else {
                 return Ok(JObject::null());
             };
+
             if !activities::resumed(env)?
                 .is_some_and(|resumed| env.is_same_object(&resumed, &watched).unwrap_or(false))
             {
                 return Ok(JObject::null());
             }
+
             let decor = java::element(env, &invocation.arguments, 0)?;
+
             if cutout_rect(env, &decor)? == shown_rect() {
                 return Ok(JObject::null());
             }
+
             let generation = SETTLE_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
             let activity = env.new_global_ref(&watched)?;
             java::on_main_after(env, SETTLE_MS, move |env| {
                 if SETTLE_GENERATION.load(Ordering::Relaxed) == generation {
                     show(env, activity.as_obj())?;
                 }
+
                 Ok(())
             })?;
             Ok(JObject::null())
@@ -201,6 +221,7 @@ fn watch_cutout(env: &mut JNIEnv, activity: &JObject, decor: &JObject) -> Result
         "(Landroid/view/View$OnLayoutChangeListener;)V",
         &[JValue::Object(&listener)],
     )?;
+
     Ok(())
 }
 
@@ -242,6 +263,7 @@ fn panel_params<'local>(
         "(Ljava/lang/CharSequence;)V",
         &[JValue::Object(&title)],
     )?;
+
     Ok(params)
 }
 
@@ -251,6 +273,7 @@ fn remove_overlay(env: &mut JNIEnv) -> Result<()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();
     OWNER.set(env, None)?;
+
     if let Some(overlay) = overlay {
         let removed = env.call_method(
             overlay.manager.as_obj(),
@@ -264,6 +287,7 @@ fn remove_overlay(env: &mut JNIEnv) -> Result<()> {
             removed.map(|_| ()),
         );
     }
+
     Ok(())
 }
 
@@ -275,10 +299,13 @@ fn logo_bitmap<'local>(
     let Some(svg) = LOGO.get().and_then(|path| std::fs::read(path).ok()) else {
         return Ok(None);
     };
+
     let size = |value: i32| u32::try_from(value).unwrap_or(1);
+
     let Some(png) = astral_core::render::svg::png(&svg, size(width), size(height)) else {
         return Ok(None);
     };
+
     crate::runtime::bitmaps::decode_png(env, &png)
 }
 
@@ -292,6 +319,7 @@ fn build_overlay<'local>(
     let Some(bitmap) = logo_bitmap(env, logo.0, logo.1)? else {
         return Ok(None);
     };
+
     let root = env.new_object(
         "android/widget/FrameLayout",
         "(Landroid/content/Context;)V",
@@ -368,6 +396,7 @@ fn build_overlay<'local>(
         &[JValue::Object(&image), JValue::Object(&frame)],
     )?;
     env.call_method(&root, "setAlpha", "(F)V", &[JValue::Float(0.0)])?;
+
     Ok(Some(root))
 }
 
@@ -393,6 +422,7 @@ fn place_overlay(
         .as_ref()
         .map(|overlay| overlay.view.clone());
     let owned = OWNER.holds(env, activity)?;
+
     if let (Some(view), true, false) = (&current, owned, reshaped) {
         let updated = env.call_method(
             &manager,
@@ -403,16 +433,20 @@ fn place_overlay(
         java::log_failure(env, "move the display cutout overlay", updated.map(|_| ()));
         return Ok(true);
     }
+
     remove_overlay(env)?;
+
     let Some(root) = build_overlay(env, activity, rect, shape.0, shape.1)? else {
         return Ok(false);
     };
+
     let added = env.call_method(
         &manager,
         "addView",
         "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V",
         &[JValue::Object(&root), JValue::Object(params)],
     );
+
     if let Err(error) = added {
         let described = java::describe_failure(env, &error);
         log(&format!(
@@ -420,6 +454,7 @@ fn place_overlay(
         ));
         return Ok(false);
     }
+
     OWNER.set(env, Some(activity))?;
     *OVERLAY
         .lock()
@@ -427,6 +462,7 @@ fn place_overlay(
         view: env.new_global_ref(&root)?,
         manager: env.new_global_ref(&manager)?,
     });
+
     Ok(true)
 }
 
@@ -477,6 +513,7 @@ fn reveal(env: &mut JNIEnv) -> Result<()> {
         )?
         .l()?;
     env.call_method(&animator, "start", "()V", &[])?;
+
     Ok(())
 }
 
@@ -484,6 +521,7 @@ fn hide(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     if !OWNER.holds(env, activity)? {
         return Ok(());
     }
+
     let view = OVERLAY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -501,12 +539,14 @@ fn hide(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     env.call_method(&animator, "cancel", "()V", &[])?;
     env.call_method(view.as_obj(), "setAlpha", "(F)V", &[JValue::Float(0.0)])?;
     env.call_method(view.as_obj(), "setVisibility", "(I)V", &[JValue::Int(GONE)])?;
+
     Ok(())
 }
 
 fn show(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let is_resumed = activities::resumed(env)?
         .is_some_and(|resumed| env.is_same_object(&resumed, activity).unwrap_or(false));
+
     if !ENABLED.load(Ordering::Relaxed)
         || !is_resumed
         || env.call_method(activity, "isFinishing", "()Z", &[])?.z()?
@@ -514,42 +554,53 @@ fn show(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     {
         return Ok(());
     }
+
     let decor = screen_geometry::decor_view(env, activity)?;
     watch_cutout(env, activity, &decor)?;
+
     let Some(rect) = cutout_rect(env, &decor)? else {
         set_shown_rect(None);
         return hide(env, activity);
     };
+
     let reshaped = shown_rect() != Some(rect);
     set_shown_rect(Some(rect));
+
     let frame = astral_core::render::cutout::AstralCutoutFrame {
         x: f64::from(rect.0),
         y: f64::from(rect.1),
         width: f64::from(rect.2),
         height: f64::from(rect.3),
     };
+
     let Some(kind) = astral_core::render::cutout::kind(frame) else {
         set_shown_rect(None);
         return hide(env, activity);
     };
+
     let corner = astral_core::render::cutout::corner_radius(kind, frame) as f32;
     let logo = astral_core::render::cutout::logo_frame(kind, frame);
     let logo = ((logo.width as i32).max(1), (logo.height as i32).max(1));
     let token = env
         .call_method(&decor, "getWindowToken", "()Landroid/os/IBinder;", &[])?
         .l()?;
+
     if token.is_null() {
         return Ok(());
     }
+
     let params = panel_params(env, rect, &token)?;
+
     if place_overlay(env, activity, rect, reshaped, &params, (corner, logo))? {
         reveal(env)?;
     }
+
     Ok(())
 }
 
 pub fn resumed(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let activity = env.new_global_ref(activity)?;
+
     java::on_main_after(env, REVEAL_DELAY_MS, move |env| {
         show(env, activity.as_obj())
     })
@@ -557,12 +608,14 @@ pub fn resumed(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
 
 pub fn paused(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let activity = env.new_global_ref(activity)?;
+
     java::on_main(env, move |env| hide(env, activity.as_obj()))
 }
 
 pub fn set_enabled(env: &mut JNIEnv, visible: bool) -> Result<bool> {
     java::on_main(env, move |env| {
         ENABLED.store(visible, Ordering::Relaxed);
+
         if visible {
             if let Some(activity) = activities::resumed(env)? {
                 show(env, &activity)?;
@@ -570,7 +623,9 @@ pub fn set_enabled(env: &mut JNIEnv, visible: bool) -> Result<bool> {
         } else if let Some(owner) = OWNER.get(env)? {
             hide(env, &owner)?;
         }
+
         Ok(())
     })?;
+
     Ok(true)
 }

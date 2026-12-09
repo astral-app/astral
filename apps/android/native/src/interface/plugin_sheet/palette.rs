@@ -119,6 +119,7 @@ const NAMED_COLORS: [(&str, u32); 23] = [
 fn parse_color(value: &str) -> Option<i32> {
     let hex = value.strip_prefix('#').unwrap_or(value);
     let parsed = u32::from_str_radix(hex, 16).ok();
+
     match (hex.len(), parsed) {
         (6, Some(rgb)) => Some(argb(0xFF00_0000 | rgb)),
         (8, Some(argb_value)) => Some(argb(argb_value)),
@@ -133,12 +134,15 @@ fn status_bars_light(env: &mut JNIEnv, activity: &JObject) -> Result<Option<bool
     if java::sdk_level(env)? < SDK_R {
         return Ok(None);
     }
+
     let window = env
         .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
         .l()?;
+
     if window.is_null() {
         return Ok(None);
     }
+
     let controller = env
         .call_method(
             &window,
@@ -147,12 +151,15 @@ fn status_bars_light(env: &mut JNIEnv, activity: &JObject) -> Result<Option<bool
             &[],
         )?
         .l()?;
+
     if controller.is_null() {
         return Ok(None);
     }
+
     let appearance = env
         .call_method(&controller, "getSystemBarsAppearance", "()I", &[])?
         .i()?;
+
     Ok(Some(appearance & APPEARANCE_LIGHT_STATUS_BARS != 0))
 }
 
@@ -160,6 +167,7 @@ pub fn is_dark(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
     if let Some(light) = status_bars_light(env, activity)? {
         return Ok(!light);
     }
+
     let resources = env
         .call_method(
             activity,
@@ -177,6 +185,7 @@ pub fn is_dark(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
         )?
         .l()?;
     let mode = env.get_field(&configuration, "uiMode", "I")?.i()?;
+
     Ok(mode & UI_MODE_NIGHT_MASK != UI_MODE_NIGHT_NO)
 }
 

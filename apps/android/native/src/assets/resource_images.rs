@@ -39,16 +39,21 @@ fn read_aliases(source_directory: &str) -> HashMap<String, String> {
     let Ok(file) = std::fs::File::open(source_directory) else {
         return HashMap::new();
     };
+
     let Ok(mut archive) = zip::ZipArchive::new(file) else {
         return HashMap::new();
     };
+
     let Ok(mut entry) = archive.by_name(ALIASES) else {
         return HashMap::new();
     };
+
     let mut text = String::new();
+
     if entry.read_to_string(&mut text).is_err() {
         return HashMap::new();
     }
+
     text.lines()
         .filter_map(
             |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
@@ -79,9 +84,11 @@ fn identifier_for(name: &str, original: i32) -> i32 {
         identifiers: HashMap::new(),
         by_identifier: HashMap::new(),
     });
+
     if let Some(identifier) = images.identifiers.get(name) {
         return *identifier;
     }
+
     let identifier = NEXT_IDENTIFIER.fetch_add(1, Ordering::Relaxed) + 1;
     images.identifiers.insert(name.to_owned(), identifier);
     images.by_identifier.insert(
@@ -91,6 +98,7 @@ fn identifier_for(name: &str, original: i32) -> i32 {
             original,
         },
     );
+
     identifier
 }
 
@@ -98,6 +106,7 @@ fn unboxed(env: &mut JNIEnv, value: &JObject) -> Result<i32> {
     if value.is_null() {
         return Ok(0);
     }
+
     env.call_method(value, "intValue", "()I", &[])?.i()
 }
 
@@ -105,6 +114,7 @@ fn arguments<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObjec
     let list = env
         .call_method(chain, "getArgs", "()Ljava/util/List;", &[])?
         .l()?;
+
     Ok(JObjectArray::from(
         env.call_method(&list, "toArray", "()[Ljava/lang/Object;", &[])?
             .l()?,
@@ -133,23 +143,28 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
     let kind_text = java::text(env, &kind)?;
     let package_text = java::text(env, &package)?;
     let name = raw.split('#').next().unwrap_or_default().to_owned();
+
     let plugin_icon = if name.starts_with(PLUGIN_ICON_PREFIX) {
         app::icon_path(&name)
     } else {
         String::new()
     };
+
     let ours = PACKAGE.get().is_some_and(|ours| *ours == package_text);
+
     if kind_text != "drawable"
         || !ours
         || !(name.starts_with("ic_") || is_own_asset(&name) || !plugin_icon.is_empty())
     {
         return java::proceed(env, chain);
     }
+
     let changed = arguments(env, chain)?;
     let plain = env.new_string(&name)?;
     env.set_object_array_element(&changed, 0, &plain)?;
     let found = proceed_with(env, chain, &changed)?;
     let mut original = unboxed(env, &found)?;
+
     if original == 0
         && let Some(alias) = ALIAS_TABLE.get().and_then(|aliases| aliases.get(&name))
     {
@@ -168,6 +183,7 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
             )?
             .i()?;
     }
+
     if original == 0
         && !is_own_asset(&name)
         && plugin_icon.is_empty()
@@ -175,6 +191,7 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
     {
         return java::boxed_int(env, 0);
     }
+
     java::boxed_int(env, identifier_for(&name, original))
 }
 
@@ -195,11 +212,13 @@ fn icon_size(env: &mut JNIEnv, resources: &JObject) -> Result<(i32, i32)> {
     let metrics = display_metrics(env, resources)?;
     let density = env.get_field(&metrics, "density", "F")?.f()?;
     let dpi = env.get_field(&metrics, "densityDpi", "I")?.i()?;
+
     Ok((((ICON_POINTS * density) as i32).max(1), dpi))
 }
 
 fn set_density(env: &mut JNIEnv, bitmap: &JObject, density: i32) -> Result<()> {
     env.call_method(bitmap, "setDensity", "(I)V", &[JValue::Int(density)])?;
+
     Ok(())
 }
 
@@ -218,17 +237,23 @@ fn asset_drawable<'local>(
         )?
         .l()?;
     let night = env.get_field(&configuration, "uiMode", "I")?.i()? & UI_MODE_NIGHT_MASK;
+
     let Some(assets) = image_assets::assets_directory() else {
         return Ok(None);
     };
+
     let pixels = u32::try_from(size).unwrap_or(1);
+
     let Some(image) = image_assets::image(name, &assets, pixels, night != UI_MODE_NIGHT_NO) else {
         return Ok(None);
     };
+
     let Some(bitmap) = bitmaps::decode_png(env, &image.png)? else {
         return Ok(None);
     };
+
     let width = env.call_method(&bitmap, "getWidth", "()I", &[])?.i()?;
+
     let scaled = if width == size {
         bitmap
     } else {
@@ -245,7 +270,9 @@ fn asset_drawable<'local>(
         )?
         .l()?
     };
+
     set_density(env, &scaled, dpi)?;
+
     bitmaps::drawable(env, resources, &scaled).map(Some)
 }
 
@@ -255,17 +282,23 @@ fn svg_drawable<'local>(
     path: &str,
 ) -> Result<Option<JObject<'local>>> {
     let (size, dpi) = icon_size(env, resources)?;
+
     let Ok(svg) = std::fs::read(path) else {
         return Ok(None);
     };
+
     let pixels = u32::try_from(size).unwrap_or(1);
+
     let Some(png) = astral_core::render::svg::png(&svg, pixels, pixels) else {
         return Ok(None);
     };
+
     let Some(bitmap) = bitmaps::decode_png(env, &png)? else {
         return Ok(None);
     };
+
     set_density(env, &bitmap, dpi)?;
+
     bitmaps::drawable(env, resources, &bitmap).map(Some)
 }
 
@@ -277,6 +310,7 @@ fn file_drawable<'local>(
     let Some(bitmap) = bitmaps::decode_file(env, path)? else {
         return Ok(None);
     };
+
     let scale = if path.ends_with("@3x.png") {
         3
     } else if path.ends_with("@2x.png") {
@@ -284,7 +318,9 @@ fn file_drawable<'local>(
     } else {
         1
     };
+
     set_density(env, &bitmap, scale * 160)?;
+
     bitmaps::drawable(env, resources, &bitmap).map(Some)
 }
 
@@ -294,6 +330,7 @@ fn drawable<'local>(
     name: &str,
 ) -> Option<JObject<'local>> {
     let path = app::icon_path(name);
+
     java::attempt(env, |env| {
         if path.is_empty() {
             asset_drawable(env, resources, name)
@@ -309,13 +346,17 @@ fn drawable<'local>(
 fn load<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'local>> {
     let identifier = java::argument(env, chain, 0)?;
     let identifier = unboxed(env, &identifier)?;
+
     let Some(image) = image_for(identifier) else {
         return java::proceed(env, chain);
     };
+
     let resources = java::this_object(env, chain)?;
+
     if let Some(drawable) = drawable(env, &resources, &image.name) {
         return Ok(drawable);
     }
+
     if image.original == 0 {
         return env.new_object(
             "android/graphics/drawable/ColorDrawable",
@@ -323,9 +364,11 @@ fn load<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'lo
             &[JValue::Int(0)],
         );
     }
+
     let changed = arguments(env, chain)?;
     let original = java::boxed_int(env, image.original)?;
     env.set_object_array_element(&changed, 0, &original)?;
+
     proceed_with(env, chain, &changed)
 }
 
@@ -338,21 +381,25 @@ pub fn install(env: &mut JNIEnv, source_directory: &str, package: &str) -> Resul
     let int_type = env
         .get_static_field(&integer, "TYPE", "Ljava/lang/Class;")?
         .l()?;
+
     for (_, method) in java::declared_methods_named(env, &resources, DRAWABLE_LOADERS)? {
         let parameters = JObjectArray::from(
             env.call_method(&method, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
                 .l()?,
         );
         let first = java::element(env, &parameters, 0)?;
+
         if env.is_same_object(&first, &int_type)? {
             java::hook(env, &method, load)?;
         }
     }
+
     let lookup = java::declared_method(
         env,
         &resources,
         "getIdentifier",
         &[&string, &string, &string],
     )?;
+
     java::hook(env, &lookup, look_up)
 }

@@ -76,13 +76,16 @@ fn earned_key(discord_id: &str) -> String {
 pub async fn remember(store: &KvStore, discord_id: &str, standing: Standing) -> Result<()> {
     let key = earned_key(discord_id);
     let earned = Earned::from(standing);
+
     if store.get(&key).json::<Earned>().await? == Some(earned) {
         return Ok(());
     }
+
     store
         .put(&key, serde_json::to_string(&earned)?)?
         .execute()
         .await?;
+
     Ok(())
 }
 
@@ -90,6 +93,7 @@ fn cached(mut response: Response, seconds: u64) -> Result<Response> {
     response
         .headers_mut()
         .set("cache-control", &format!("public, max-age={seconds}"))?;
+
     Ok(response)
 }
 
@@ -101,12 +105,14 @@ async fn user_badges(_request: Request, context: RouteContext<()>) -> Result<Res
     else {
         return Response::error("Not a Discord user id", 400);
     };
+
     let store = context.kv("LINKS")?;
     let earned = store
         .get(&earned_key(&discord_id))
         .json::<Earned>()
         .await?
         .unwrap_or_default();
+
     cached(
         Response::from_json(&json!({ "badges": badges_of(earned) }))?,
         BADGE_CACHE_SECONDS,
@@ -117,8 +123,10 @@ async fn badge_icon(_request: Request, context: RouteContext<()>) -> Result<Resp
     let Some(bytes) = context.param("name").and_then(|name| icon_of(name)) else {
         return Response::error("No such badge", 404);
     };
+
     let headers = Headers::new();
     headers.set("content-type", "image/png")?;
+
     cached(
         Response::from_bytes(bytes.to_vec())?.with_headers(headers),
         ICON_CACHE_SECONDS,

@@ -5,6 +5,7 @@ use worker::{D1Database, Env, Method, Request, Response, Result, RouteContext, R
 use crate::api::{
     self, bearer_token, cors, error, hex_sha256, now_ms, origin_allowed, preflight, random_hex,
 };
+
 use crate::linked_roles::{
     DISCORD_API, bearer, console_error, cookie_state, discord_token, page, query,
     redirect_with_state, send_json,
@@ -17,12 +18,16 @@ const STATE_PREFIX: &str = "account";
 const SESSION_IDLE_MS: i64 = 180 * 86_400_000;
 const TOUCH_AFTER_MS: i64 = 86_400_000;
 const MAX_CODE_LENGTH: usize = 512;
+
 const UPSERT_ACCOUNT: &str = "INSERT INTO accounts (id, name, image, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) \
      ON CONFLICT (id) DO UPDATE SET name = excluded.name, image = excluded.image, updated_at = excluded.updated_at";
+
 const OPEN_SESSION: &str =
     "INSERT INTO sessions (token_hash, account_id, created_at, used_at) VALUES (?1, ?2, ?3, ?3)";
+
 const READ_SESSION: &str = "SELECT accounts.id AS id, accounts.name AS name, accounts.image AS image, sessions.used_at AS used_at \
      FROM sessions JOIN accounts ON accounts.id = sessions.account_id WHERE sessions.token_hash = ?1 AND sessions.used_at > ?2";
+
 const TOUCH_SESSION: &str = "UPDATE sessions SET used_at = ?2 WHERE token_hash = ?1";
 const CLOSE_SESSION: &str = "DELETE FROM sessions WHERE token_hash = ?1";
 const FORGET_IDLE_SESSIONS: &str = "DELETE FROM sessions WHERE used_at <= ?1";
@@ -66,17 +71,20 @@ pub fn avatar_url(profile: &DiscordProfile) -> String {
         } else {
             "png"
         };
+
         return format!(
             "https://cdn.discordapp.com/avatars/{}/{avatar}.{extension}",
             profile.id
         );
     }
+
     let index = match profile.discriminator.as_deref() {
         Some(discriminator) if discriminator != "0" => {
             discriminator.parse::<u64>().unwrap_or(0) % 5
         }
         _ => (profile.id.parse::<u64>().unwrap_or(0) >> 22) % 6,
     };
+
     format!("https://cdn.discordapp.com/embed/avatars/{index}.png")
 }
 
@@ -86,6 +94,7 @@ pub fn account_of(profile: &DiscordProfile) -> Account {
         .clone()
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| profile.username.clone());
+
     Account {
         id: profile.id.clone(),
         name,
@@ -111,6 +120,7 @@ async fn discord_profile(env: &Env, code: &str) -> Result<DiscordProfile> {
         ],
     )
     .await?;
+
     send_json(
         &format!("{DISCORD_API}/users/@me"),
         Method::Get,
@@ -142,12 +152,14 @@ async fn open_session(database: &D1Database, account: &Account) -> Result<String
         ])?
         .run()
         .await?;
+
     Ok(token)
 }
 
 async fn sign_in_with_code(env: &Env, code: &str) -> Result<(String, Account)> {
     let account = account_of(&discord_profile(env, code).await?);
     let token = open_session(&env.d1(DATABASE)?, &account).await?;
+
     Ok((token, account))
 }
 
@@ -155,6 +167,7 @@ pub async fn caller(env: &Env, request: &Request) -> Result<Option<Account>> {
     let Some(token) = bearer_token(request)? else {
         return Ok(None);
     };
+
     let database = env.d1(DATABASE)?;
     let hash = hex_sha256(&token);
     let now = now_ms();
@@ -166,9 +179,11 @@ pub async fn caller(env: &Env, request: &Request) -> Result<Option<Account>> {
         ])?
         .first::<SessionRow>(None)
         .await?;
+
     let Some(row) = row else {
         return Ok(None);
     };
+
     if now - row.used_at as i64 > TOUCH_AFTER_MS {
         database
             .prepare(TOUCH_SESSION)
@@ -176,6 +191,7 @@ pub async fn caller(env: &Env, request: &Request) -> Result<Option<Account>> {
             .run()
             .await?;
     }
+
     Ok(Some(Account {
         id: row.id,
         name: row.name,
@@ -189,6 +205,7 @@ pub fn signed_out() -> Result<Response> {
 
 async fn oauth_config(request: Request, context: RouteContext<()>) -> Result<Response> {
     let client_id = context.secret("DISCORD_CLIENT_ID")?.to_string();
+
     cors(
         &request,
         api::ok(&json!({ "clientId": client_id, "redirectUri": REDIRECT_URI, "scopes": SCOPES }))?,
@@ -203,6 +220,7 @@ async fn sign_in(mut request: Request, context: RouteContext<()>) -> Result<Resp
             400,
         );
     };
+
     if body.code.is_empty() || body.code.len() > MAX_CODE_LENGTH {
         return error(
             "invalid_request",
@@ -210,6 +228,7 @@ async fn sign_in(mut request: Request, context: RouteContext<()>) -> Result<Resp
             400,
         );
     }
+
     match sign_in_with_code(&context.env, &body.code).await {
         Ok((token, account)) => api::ok(&json!({ "token": token, "user": caller_json(&account) })),
         Err(failure) => {
@@ -227,10 +246,12 @@ async fn me(request: Request, context: RouteContext<()>) -> Result<Response> {
     if request.method() == Method::Options {
         return preflight(&request);
     }
+
     let response = match caller(&context.env, &request).await? {
         Some(account) => api::ok(&json!({ "user": caller_json(&account) }))?,
         None => signed_out()?,
     };
+
     cors(&request, response)
 }
 
@@ -238,6 +259,7 @@ async fn sign_out(request: Request, context: RouteContext<()>) -> Result<Respons
     if request.method() == Method::Options {
         return preflight(&request);
     }
+
     if let Some(token) = bearer_token(&request)? {
         context
             .d1(DATABASE)?
@@ -246,6 +268,7 @@ async fn sign_out(request: Request, context: RouteContext<()>) -> Result<Respons
             .run()
             .await?;
     }
+
     cors(&request, api::ok(&json!({ "signedOut": true }))?)
 }
 
@@ -257,6 +280,7 @@ async fn web_start(request: Request, context: RouteContext<()>) -> Result<Respon
             400,
         );
     };
+
     let state = random_hex(24);
     crate::oauth_state::put(&context.env, &format!("{STATE_PREFIX}:{state}"), &target).await?;
     let mut location = Url::parse("https://discord.com/oauth2/authorize")?;
@@ -270,6 +294,7 @@ async fn web_start(request: Request, context: RouteContext<()>) -> Result<Respon
         ("scope", &SCOPES.join(" ")),
         ("state", &state),
     ]);
+
     redirect_with_state(location, &state)
 }
 
@@ -280,11 +305,13 @@ pub async fn web_callback(
     let Some(state) = query(request, "state")? else {
         return Ok(None);
     };
+
     let Some(target) =
         crate::oauth_state::take(&context.env, &format!("{STATE_PREFIX}:{state}")).await?
     else {
         return Ok(None);
     };
+
     if cookie_state(request)?.as_deref() != Some(state.as_str()) {
         return page(
             "Sign-in failed",
@@ -293,6 +320,7 @@ pub async fn web_callback(
         )
         .map(Some);
     }
+
     let Some(code) = query(request, "code")? else {
         return page(
             "Sign-in cancelled",
@@ -301,6 +329,7 @@ pub async fn web_callback(
         )
         .map(Some);
     };
+
     let (token, _) = match sign_in_with_code(&context.env, &code).await {
         Ok(signed_in) => signed_in,
         Err(failure) => {
@@ -313,10 +342,12 @@ pub async fn web_callback(
             .map(Some);
         }
     };
+
     let mut location = Url::parse(&target)?;
     location.set_fragment(Some(&format!("astral-session={token}")));
     let headers = worker::Headers::new();
     headers.set("location", location.as_str())?;
+
     Ok(Some(
         Response::empty()?.with_status(302).with_headers(headers),
     ))
@@ -330,6 +361,7 @@ pub async fn forget_idle_sessions(env: &Env) {
             .run()
             .await
     };
+
     if let Err(failure) = forgotten.await {
         console_error(&format!("Failed to forget idle sessions: {failure}"));
     }

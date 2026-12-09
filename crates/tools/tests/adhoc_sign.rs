@@ -8,6 +8,7 @@ fn work(name: &str) -> PathBuf {
     let directory =
         std::env::temp_dir().join(format!("astral-adhoc-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("work directory");
+
     directory
 }
 
@@ -26,6 +27,7 @@ fn compile(directory: &Path, arguments: &[&str]) -> Option<PathBuf> {
         .arg(&output)
         .status()
         .ok()?;
+
     status.success().then_some(output)
 }
 
@@ -35,6 +37,7 @@ fn codesign(arguments: &[&str], path: &Path) -> (bool, String) {
         .arg(path)
         .output()
         .expect("codesign");
+
     (
         output.status.success(),
         format!(
@@ -64,6 +67,7 @@ fn signed_binaries_verify_and_run() {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return;
     }
+
     for (name, flags) in [
         ("linker", vec![]),
         ("unsigned", vec!["-Wl,-no_adhoc_codesign"]),

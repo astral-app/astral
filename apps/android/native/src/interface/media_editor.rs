@@ -42,16 +42,19 @@ fn store<'local>(
         ("mime_type", kind),
         ("relative_path", SAVED_FOLDER),
     ];
+
     intents::insert_bytes(env, &context, &collection, &entries, bytes)
 }
 
 fn open_editor(env: &mut JNIEnv, uri: &JObject, kind: &str) -> Result<()> {
     let uri = env.new_global_ref(uri)?;
     let kind = kind.to_owned();
+
     java::on_main(env, move |env| {
         let Some(activity) = activities::main(env)? else {
             return Ok(());
         };
+
         let edit = intents::new(env, intents::ACTION_EDIT)?;
         let kind = env.new_string(&kind)?;
         env.call_method(
@@ -70,26 +73,33 @@ fn save_and_edit(vm: &JavaVM, address: &str) -> bool {
     if !address.starts_with("https://") {
         return false;
     }
+
     let Some(bytes) = astral_core::network::http::fetch_https(address, IMAGE_LIMIT) else {
         log(&format!(
             "Failed to download the image to edit from {address}"
         ));
         return false;
     };
+
     let kind = image_type(&bytes);
+
     let Ok(mut env) = vm.attach_current_thread() else {
         return false;
     };
+
     let opened = java::attempt(&mut env, |env| {
         let Some(uri) = store(env, &bytes, kind)? else {
             return Ok(false);
         };
+
         open_editor(env, &uri, kind)?;
         Ok(true)
     });
+
     if opened.is_none() {
         log(&format!("Failed to save the image to edit from {address}"));
     }
+
     opened.unwrap_or(false)
 }
 

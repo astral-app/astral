@@ -32,6 +32,7 @@ pub fn color_of(color: &AnyObject) -> *const CGColor {
 
 pub fn rgb(red: u8, green: u8, blue: u8) -> Retained<AnyObject> {
     let channel = |value: u8| CGFloat::from(value) / 255.0;
+
     unsafe {
         msg_send![class!(UIColor), colorWithRed: channel(red), green: channel(green), blue: channel(blue), alpha: 1.0 as CGFloat]
     }
@@ -41,6 +42,7 @@ pub fn shape_layer(path: &AnyObject, fill: &AnyObject) -> Retained<AnyObject> {
     let layer: Retained<AnyObject> = unsafe { msg_send![class!(CAShapeLayer), layer] };
     let _: () = unsafe { msg_send![&*layer, setPath: path_of(path)] };
     let _: () = unsafe { msg_send![&*layer, setFillColor: color_of(fill)] };
+
     layer
 }
 

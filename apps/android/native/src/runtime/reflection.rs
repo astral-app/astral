@@ -23,9 +23,11 @@ fn objects<'local>(
     let array = JObjectArray::from(array);
     let length = env.get_array_length(&array)?;
     let mut found = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+
     for index in 0..length {
         found.push(env.get_object_array_element(&array, index)?);
     }
+
     Ok(found)
 }
 
@@ -35,9 +37,11 @@ pub fn object_array<'local>(
 ) -> Result<JObjectArray<'local>> {
     let length = jint::try_from(values.len()).unwrap_or(jint::MAX);
     let array = env.new_object_array(length, OBJECT_ARRAY, JObject::null())?;
+
     for (index, value) in values.iter().enumerate() {
         env.set_object_array_element(&array, jint::try_from(index).unwrap_or(jint::MAX), value)?;
     }
+
     Ok(array)
 }
 
@@ -49,6 +53,7 @@ pub fn class_name(env: &mut JNIEnv, class: &JObject) -> Result<String> {
     let name = env
         .call_method(class, "getName", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &name)
 }
 
@@ -59,6 +64,7 @@ pub fn package_of(name: &str) -> &str {
 pub fn same_package(env: &mut JNIEnv, first: &JObject, second: &JObject) -> Result<bool> {
     let first = class_name(env, first)?;
     let second = class_name(env, second)?;
+
     Ok(package_of(&first) == package_of(&second))
 }
 
@@ -69,6 +75,7 @@ pub fn superclass<'local>(
     let parent = env
         .call_method(class, "getSuperclass", "()Ljava/lang/Class;", &[])?
         .l()?;
+
     Ok((!parent.is_null()).then(|| JClass::from(parent)))
 }
 
@@ -124,6 +131,7 @@ pub fn primitive<'local>(env: &mut JNIEnv<'local>, boxed: &str) -> Result<JClass
     let class = env
         .get_static_field(boxed, "TYPE", "Ljava/lang/Class;")?
         .l()?;
+
     Ok(JClass::from(class))
 }
 
@@ -133,6 +141,7 @@ pub fn same(env: &mut JNIEnv, first: &JObject, second: &JObject) -> Result<bool>
 
 fn set_accessible(env: &mut JNIEnv, member: &JObject) -> Result<()> {
     env.call_method(member, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
+
     Ok(())
 }
 
@@ -148,6 +157,7 @@ pub fn declared_fields<'local>(
             &[],
         )?
         .l()?;
+
     objects(env, fields)
 }
 
@@ -157,18 +167,22 @@ pub fn instance_fields<'local>(
 ) -> Result<Vec<JObject<'local>>> {
     let mut found = Vec::new();
     let mut current = Some(JClass::from(env.new_local_ref(class)?));
+
     while let Some(class) = current {
         if class_name(env, &class)? == "java.lang.Object" {
             break;
         }
+
         for field in declared_fields(env, &class)? {
             if !is_static(env, &field)? {
                 set_accessible(env, &field)?;
                 found.push(field);
             }
         }
+
         current = superclass(env, &class)?;
     }
+
     Ok(found)
 }
 
@@ -183,6 +197,7 @@ pub fn member_name(env: &mut JNIEnv, member: &JObject) -> Result<String> {
     let name = env
         .call_method(member, "getName", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &name)
 }
 
@@ -192,12 +207,15 @@ pub fn fields_of_type<'local>(
     kind: &JObject,
 ) -> Result<Vec<JObject<'local>>> {
     let mut matching = Vec::new();
+
     for field in instance_fields(env, class)? {
         let own = field_type(env, &field)?;
+
         if same(env, &own, kind)? {
             matching.push(field);
         }
     }
+
     Ok(matching)
 }
 
@@ -207,6 +225,7 @@ pub fn typed_field<'local>(
     kind: &JObject,
 ) -> Result<JObject<'local>> {
     let mut matching = fields_of_type(env, class, kind)?;
+
     if matching.len() != 1 {
         let owner = class_name(env, class)?;
         let wanted = class_name(env, kind)?;
@@ -215,6 +234,7 @@ pub fn typed_field<'local>(
             matching.len()
         )));
     }
+
     Ok(matching.remove(0))
 }
 
@@ -224,6 +244,7 @@ pub fn named_field<'local>(
     name: &str,
 ) -> Result<JObject<'local>> {
     let mut current = Some(JClass::from(env.new_local_ref(class)?));
+
     while let Some(class) = current {
         for field in declared_fields(env, &class)? {
             if member_name(env, &field)? == name {
@@ -231,8 +252,10 @@ pub fn named_field<'local>(
                 return Ok(field);
             }
         }
+
         current = superclass(env, &class)?;
     }
+
     Err(missing(name))
 }
 
@@ -257,6 +280,7 @@ pub fn set(env: &mut JNIEnv, field: &JObject, target: &JObject, value: &JObject)
         "(Ljava/lang/Object;Ljava/lang/Object;)V",
         &[JValue::Object(target), JValue::Object(value)],
     )?;
+
     Ok(())
 }
 
@@ -277,6 +301,7 @@ pub fn set_int(env: &mut JNIEnv, field: &JObject, target: &JObject, value: jint)
         "(Ljava/lang/Object;I)V",
         &[JValue::Object(target), JValue::Int(value)],
     )?;
+
     Ok(())
 }
 
@@ -293,9 +318,11 @@ pub fn declared_methods<'local>(
         )?
         .l()?;
     let found = objects(env, methods)?;
+
     for method in &found {
         set_accessible(env, method)?;
     }
+
     Ok(found)
 }
 
@@ -306,6 +333,7 @@ pub fn public_methods<'local>(
     let methods = env
         .call_method(class, "getMethods", "()[Ljava/lang/reflect/Method;", &[])?
         .l()?;
+
     objects(env, methods)
 }
 
@@ -322,9 +350,11 @@ pub fn declared_constructors<'local>(
         )?
         .l()?;
     let found = objects(env, constructors)?;
+
     for constructor in &found {
         set_accessible(env, constructor)?;
     }
+
     Ok(found)
 }
 
@@ -335,6 +365,7 @@ pub fn parameter_types<'local>(
     let types = env
         .call_method(executable, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
         .l()?;
+
     Ok(objects(env, types)?.into_iter().map(JClass::from).collect())
 }
 
@@ -353,6 +384,7 @@ pub fn method_named<'local>(
 ) -> Result<JObject<'local>> {
     let name = env.new_string(name)?;
     let parameters = java::class_array(env, parameters)?;
+
     env.call_method(
         class,
         "getMethod",
@@ -366,8 +398,10 @@ pub fn take_exception<'local>(env: &mut JNIEnv<'local>) -> Result<Option<JThrowa
     if !env.exception_check()? {
         return Ok(None);
     }
+
     let thrown = env.exception_occurred()?;
     env.exception_clear()?;
+
     Ok(Some(thrown))
 }
 
@@ -375,9 +409,11 @@ fn unwrap_invocation_failure(env: &mut JNIEnv) -> Result<()> {
     let Some(thrown) = take_exception(env)? else {
         return Ok(());
     };
+
     if !env.is_instance_of(&thrown, "java/lang/reflect/InvocationTargetException")? {
         return env.throw(thrown);
     }
+
     let target = env
         .call_method(
             &thrown,
@@ -386,6 +422,7 @@ fn unwrap_invocation_failure(env: &mut JNIEnv) -> Result<()> {
             &[],
         )?
         .l()?;
+
     env.throw(JThrowable::from(target))
 }
 
@@ -402,6 +439,7 @@ pub fn invoke<'local>(
         "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
         &[JValue::Object(target), JValue::Object(&array)],
     );
+
     match outcome {
         Ok(value) => value.l(),
         Err(Error::JavaException) => {
@@ -424,6 +462,7 @@ pub fn construct<'local>(
         "([Ljava/lang/Object;)Ljava/lang/Object;",
         &[JValue::Object(&array)],
     );
+
     match outcome {
         Ok(value) => value.l(),
         Err(Error::JavaException) => {
@@ -448,9 +487,11 @@ pub fn to_text(env: &mut JNIEnv, object: &JObject) -> Result<String> {
     if object.is_null() {
         return Ok(String::new());
     }
+
     let text = env
         .call_method(object, "toString", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &text)
 }
 
@@ -461,6 +502,7 @@ pub fn chain_arguments<'local>(
     let list = env
         .call_method(chain, "getArgs", "()Ljava/util/List;", &[])?
         .l()?;
+
     Ok(JObjectArray::from(
         env.call_method(&list, "toArray", "()[Ljava/lang/Object;", &[])?
             .l()?,
@@ -475,6 +517,7 @@ pub fn proceed_replacing<'local>(
 ) -> Result<JObject<'local>> {
     let arguments = chain_arguments(env, chain)?;
     env.set_object_array_element(&arguments, index, value)?;
+
     env.call_method(
         chain,
         "proceed",
@@ -490,6 +533,7 @@ pub fn proceed_with<'local>(
     values: &[&JObject],
 ) -> Result<JObject<'local>> {
     let arguments = object_array(env, values)?;
+
     env.call_method(
         chain,
         "proceed",

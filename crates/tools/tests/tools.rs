@@ -9,9 +9,11 @@ use plist::{Dictionary, Value};
 #[test]
 fn loaded_dylibs_read_load_commands() {
     let executable = std::fs::read(std::env::current_exe().expect("executable")).expect("binary");
+
     let Ok(file) = macho::parse(&executable) else {
         return;
     };
+
     let libraries = file.loaded_dylibs();
     assert!(
         libraries
@@ -90,6 +92,7 @@ fn profile(expiration: SystemTime, groups: &[&str]) -> Profile {
                 .collect(),
         ),
     );
+
     Profile {
         expiration: Some(expiration),
         devices: vec!["00008030-ABC".into()],
@@ -186,6 +189,7 @@ fn bundled_semantic_palette_uses_nested_toml_tables() {
 fn doctor_reads_ci_pins() {
     let workflow = repo::read(&repo::path(&[".github", "workflows", "ci.yml"])).expect("workflow");
     let pins = doctor::pins_from(&workflow);
+
     for (binary, _) in doctor::PINNED_TOOLS {
         assert!(
             pins.get(binary).is_some_and(|pin| !pin.is_empty()),
@@ -210,6 +214,7 @@ fn doctor_matches_versions() {
             "{output} {pinned}"
         );
     }
+
     assert!(doctor::version_matches(
         "clang-format version 23.1.6",
         &format!("{}.[0-9]+", doctor::minor_of("23.1.5"))

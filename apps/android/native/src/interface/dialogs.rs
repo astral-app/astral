@@ -63,6 +63,7 @@ impl ConfirmText {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
+
         ConfirmText {
             title: spec_text(&spec, "title", ""),
             message,
@@ -85,6 +86,7 @@ impl DateSpec {
     pub fn from_spec(spec: &str) -> DateSpec {
         let spec: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
         let moment = |field: &str| spec[field].as_i64().unwrap_or(NO_DATE);
+
         DateSpec {
             title: spec_text(&spec, "title", ""),
             mode: spec_text(&spec, "mode", "date"),
@@ -99,6 +101,7 @@ fn once<T: Send + 'static>(
     answer: impl Fn(T) + Send + Sync + 'static,
 ) -> Arc<dyn Fn(T) + Send + Sync> {
     let answered = AtomicBool::new(false);
+
     Arc::new(move |value| {
         if !answered.swap(true, Ordering::SeqCst) {
             answer(value);
@@ -115,6 +118,7 @@ pub fn listener<'local>(
     + 'static,
 ) -> Result<JObject<'local>> {
     let class = java::framework_class(env, interface)?;
+
     java::proxy(
         env,
         &class,
@@ -138,6 +142,7 @@ pub fn simple_listener<'local>(
 
 fn int_argument(env: &mut JNIEnv, arguments: &JObjectArray, index: i32) -> Result<i32> {
     let boxed = java::element(env, arguments, index)?;
+
     env.call_method(&boxed, "intValue", "()I", &[])?.i()
 }
 
@@ -161,6 +166,7 @@ pub fn set_text(env: &mut JNIEnv, builder: &JObject, setter: &str, text: &str) -
         "(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;",
         &[JValue::Object(&text)],
     )?;
+
     Ok(())
 }
 
@@ -182,6 +188,7 @@ pub fn button(
         "(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;",
         &[JValue::Object(&label), JValue::Object(&listener)],
     )?;
+
     Ok(())
 }
 
@@ -195,6 +202,7 @@ fn on_builder(
     let listener = simple_listener(env, interface, action)?;
     let signature = format!("(L{interface};)Landroid/app/AlertDialog$Builder;");
     env.call_method(builder, setter, &signature, &[JValue::Object(&listener)])?;
+
     Ok(())
 }
 
@@ -208,6 +216,7 @@ pub fn on_dialog(
     let listener = simple_listener(env, interface, action)?;
     let signature = format!("(L{interface};)V");
     env.call_method(dialog, setter, &signature, &[JValue::Object(&listener)])?;
+
     Ok(())
 }
 
@@ -218,11 +227,13 @@ pub fn set_view(env: &mut JNIEnv, builder: &JObject, view: &JObject) -> Result<(
         "(Landroid/view/View;)Landroid/app/AlertDialog$Builder;",
         &[JValue::Object(view)],
     )?;
+
     Ok(())
 }
 
 pub fn show(env: &mut JNIEnv, builder: &JObject) -> Result<()> {
     env.call_method(builder, "show", "()Landroid/app/AlertDialog;", &[])?;
+
     Ok(())
 }
 
@@ -231,6 +242,7 @@ pub fn alert(env: &mut JNIEnv, title: String, message: String) -> Result<()> {
         let Some(activity) = activities::usable_main(env)? else {
             return Ok(());
         };
+
         let builder = builder(env, &activity)?;
         set_text(env, &builder, "setTitle", &title)?;
         set_text(env, &builder, "setMessage", &message)?;
@@ -250,13 +262,16 @@ fn load_image(vm: jni::JavaVM, view: GlobalRef, address: String) {
         let Some(bytes) = astral_core::network::http::fetch_https(&address, IMAGE_LIMIT) else {
             return;
         };
+
         let Ok(mut env) = vm.attach_current_thread() else {
             return;
         };
+
         let shown = java::on_main(&mut env, move |env| {
             let Some(bitmap) = bitmaps::decode_png(env, &bytes)? else {
                 return Ok(());
             };
+
             env.call_method(
                 view.as_obj(),
                 "setImageBitmap",
@@ -334,6 +349,7 @@ fn confirm_image<'local>(
         &[JValue::Object(&image)],
     )?;
     load_image(env.get_java_vm()?, env.new_global_ref(&image)?, address);
+
     Ok(layout)
 }
 
@@ -343,6 +359,7 @@ pub fn confirm(env: &mut JNIEnv, request: u64, text: ConfirmText) -> Result<()> 
             app::complete_confirm(request, false);
             return Ok(());
         };
+
         let answer = once(move |accepted| app::complete_confirm(request, accepted));
         let builder = builder(env, &activity)?;
         set_text(env, &builder, "setTitle", &text.title)?;
@@ -370,13 +387,16 @@ pub fn confirm(env: &mut JNIEnv, request: u64, text: ConfirmText) -> Result<()> 
             DISMISS_LISTENER,
             move || dismissed(false),
         )?;
+
         if !text.message.is_empty() {
             set_text(env, &builder, "setMessage", &text.message)?;
         }
+
         if !text.image.is_empty() {
             let image = confirm_image(env, &activity, text.image)?;
             set_view(env, &builder, &image)?;
         }
+
         show(env, &builder)
     })
 }
@@ -393,6 +413,7 @@ fn calendar_set(env: &mut JNIEnv, calendar: &JObject, field: i32, value: i32) ->
         "(II)V",
         &[JValue::Int(field), JValue::Int(value)],
     )?;
+
     Ok(())
 }
 
@@ -452,6 +473,7 @@ fn pick_time(
         move || answer(None),
     )?;
     env.call_method(&dialog, "show", "()V", &[])?;
+
     Ok(())
 }
 
@@ -470,6 +492,7 @@ fn show_date_picker(
             &[],
         )?
         .l()?;
+
     if spec.initial != NO_DATE {
         env.call_method(
             &calendar,
@@ -478,10 +501,13 @@ fn show_date_picker(
             &[JValue::Long(spec.initial)],
         )?;
     }
+
     let calendar = env.new_global_ref(&calendar)?;
+
     if spec.mode == "time" {
         return pick_time(env, activity, &calendar, answer);
     }
+
     let year = calendar_field(env, calendar.as_obj(), CALENDAR_YEAR)?;
     let month = calendar_field(env, calendar.as_obj(), CALENDAR_MONTH)?;
     let day = calendar_field(env, calendar.as_obj(), CALENDAR_DAY)?;
@@ -502,9 +528,11 @@ fn show_date_picker(
                 "(III)V",
                 &[JValue::Int(year), JValue::Int(month), JValue::Int(day)],
             )?;
+
             if with_time {
                 return pick_time(env, owner.as_obj(), &picked_calendar, chosen.clone());
             }
+
             chosen(Some(calendar_millis(env, picked_calendar.as_obj())?));
             Ok(())
         },
@@ -528,12 +556,15 @@ fn show_date_picker(
             &[],
         )?
         .l()?;
+
     if spec.minimum != NO_DATE {
         env.call_method(&picker, "setMinDate", "(J)V", &[JValue::Long(spec.minimum)])?;
     }
+
     if spec.maximum != NO_DATE {
         env.call_method(&picker, "setMaxDate", "(J)V", &[JValue::Long(spec.maximum)])?;
     }
+
     if !spec.title.is_empty() {
         let title = char_sequence(env, &spec.title)?;
         env.call_method(
@@ -543,6 +574,7 @@ fn show_date_picker(
             &[JValue::Object(&title)],
         )?;
     }
+
     on_dialog(
         env,
         &dialog,
@@ -551,6 +583,7 @@ fn show_date_picker(
         move || answer(None),
     )?;
     env.call_method(&dialog, "show", "()V", &[])?;
+
     Ok(())
 }
 
@@ -568,20 +601,24 @@ fn utf16(env: &mut JNIEnv, sequence: &JObject) -> Result<Vec<u16>> {
     if sequence.is_null() {
         return Ok(Vec::new());
     }
+
     let text = env
         .call_method(sequence, "toString", "()Ljava/lang/String;", &[])?
         .l()?;
+
     Ok(java::text(env, &text)?.encode_utf16().collect())
 }
 
 fn slice(units: &[u16], start: i32, end: i32) -> &[u16] {
     let start = usize::try_from(start).unwrap_or(0).min(units.len());
     let end = usize::try_from(end).unwrap_or(0).clamp(start, units.len());
+
     &units[start..end]
 }
 
 fn byte_limit<'local>(env: &mut JNIEnv<'local>, maximum: usize) -> Result<JObject<'local>> {
     let class = java::framework_class(env, "android/text/InputFilter")?;
+
     java::proxy(
         env,
         &class,
@@ -602,6 +639,7 @@ fn byte_limit<'local>(env: &mut JNIEnv<'local>, maximum: usize) -> Result<JObjec
                 slice(&destination, replace_end, length),
             ]
             .concat();
+
             if String::from_utf16_lossy(&next).len() <= maximum {
                 Ok(JObject::null())
             } else {
@@ -660,6 +698,7 @@ fn editor<'local>(
         "([Landroid/text/InputFilter;)V",
         &[JValue::Object(&filters)],
     )?;
+
     Ok(editor)
 }
 
@@ -670,6 +709,7 @@ fn editor_text(env: &mut JNIEnv, editor: &JObject) -> Result<String> {
     let text = env
         .call_method(&editable, "toString", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &text)
 }
 
@@ -685,6 +725,7 @@ pub fn edit_text(
             app::complete_text_edit(request, None);
             return Ok(());
         };
+
         let answer = once(move |edited: Option<String>| app::complete_text_edit(request, edited));
         let field = editor(
             env,

@@ -26,6 +26,7 @@ fn a_solved_thread_credits_every_other_human() {
         author_bot: true,
         ..reply("bot", true)
     };
+
     let found = helpers(
         "owner",
         true,

@@ -31,6 +31,7 @@ const TOUCH_BEGAN: isize = 0;
 const LIGHT_STYLE: isize = 1;
 const SHADOW_OPACITY: f32 = 0.24;
 const SHADOW_RADIUS: CGFloat = 6.0;
+
 const SHADOW_OFFSET: CGSize = CGSize {
     width: 0.0,
     height: 2.0,
@@ -61,6 +62,7 @@ thread_local! {
 fn is_pressable(view: &AnyObject) -> bool {
     let identifier: Option<Retained<NSString>> =
         unsafe { msg_send![view, accessibilityIdentifier] };
+
     identifier.is_some_and(|identifier| {
         let identifier = identifier.to_string();
         identifier.starts_with(TAP_PREFIX) || identifier.starts_with(TAG_PREFIX)
@@ -79,6 +81,7 @@ fn tap_anchor(view: &AnyObject) -> Option<Retained<AnyObject>> {
 fn window_frame(view: &AnyObject) -> CGRect {
     let bounds: CGRect = unsafe { msg_send![view, bounds] };
     let nothing: *const AnyObject = core::ptr::null();
+
     unsafe { msg_send![view, convertRect: bounds, toView: nothing] }
 }
 
@@ -89,32 +92,41 @@ fn nearby_tap_view(touched: &AnyObject, point: CGPoint) -> Option<Retained<AnyOb
     let mut pending = std::collections::VecDeque::from([root]);
     let mut best: Option<(Retained<AnyObject>, CGFloat)> = None;
     let mut visited = 0;
+
     while let Some(view) = pending.pop_front() {
         if visited >= NEARBY_SEARCH_LIMIT {
             break;
         }
+
         visited += 1;
         let hidden: bool = unsafe { msg_send![&*view, isHidden] };
+
         if !hidden && is_pressable(&view) {
             let frame = window_frame(&view);
             let area = frame.size.width * frame.size.height;
+
             let near = unsafe {
                 CGRectContainsPoint(CGRectInset(frame, -NEARBY_SLOP, -NEARBY_SLOP), point)
             };
+
             if near && best.as_ref().is_none_or(|(_, smallest)| area < *smallest) {
                 best = Some((view.clone(), area));
             }
         }
+
         let children: Retained<objc2_foundation::NSArray<AnyObject>> =
             unsafe { msg_send![&*view, subviews] };
+
         pending.extend(children.iter());
     }
+
     best.map(|(view, _)| view)
 }
 
 fn animate(update: impl Fn() + 'static, finished: impl Fn() + 'static) {
     let animations = RcBlock::new(update);
     let completion = RcBlock::new(move |_: Bool| finished());
+
     let _: () = unsafe {
         msg_send![class!(UIView), animateWithDuration: FADE_SECONDS, animations: &*animations, completion: &*completion]
     };
@@ -128,6 +140,7 @@ fn dismiss_tooltip() {
     let Some(shown) = TOOLTIP.take() else {
         return;
     };
+
     let fading = shown.clone();
     animate(
         move || set_alpha(&fading, 0.0),
@@ -140,6 +153,7 @@ fn dismiss_tooltip() {
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralNoteTouch(touch: &AnyObject) {
     let phase: isize = unsafe { msg_send![touch, phase] };
+
     let is_opening = || {
         OPENING_TOUCH.with_borrow(|opening| {
             opening
@@ -147,10 +161,12 @@ pub extern "C" fn AstralNoteTouch(touch: &AnyObject) {
                 .is_some_and(|opening| core::ptr::eq(opening, touch))
         })
     };
+
     if phase == TOUCH_BEGAN {
         if TOOLTIP.with_borrow(Option::is_some) && !is_opening() {
             dismiss_tooltip();
         }
+
         let nothing: *const AnyObject = core::ptr::null();
         let point: CGPoint = unsafe { msg_send![touch, locationInView: nothing] };
         LAST_TOUCH.set(point);
@@ -160,6 +176,7 @@ pub extern "C" fn AstralNoteTouch(touch: &AnyObject) {
         ANCHOR.set(anchor.as_deref().map(Weak::new));
         OPENING_TOUCH.set(Some(touch.retain()));
     }
+
     if ANCHOR.with_borrow(|anchor| anchor.as_ref().and_then(Weak::load).is_some()) && is_opening() {
         KEEP_KEYBOARD_UNTIL.set(unsafe { CFAbsoluteTimeGetCurrent() } + KEYBOARD_GUARD);
     }
@@ -167,6 +184,7 @@ pub extern "C" fn AstralNoteTouch(touch: &AnyObject) {
 
 fn keeping_keyboard() -> bool {
     let now = unsafe { CFAbsoluteTimeGetCurrent() };
+
     now < KEEP_KEYBOARD_UNTIL.get()
 }
 
@@ -174,6 +192,7 @@ unsafe extern "C-unwind" fn text_view_resign(view: *mut AnyObject, selector: Sel
     if keeping_keyboard() {
         return Bool::NO;
     }
+
     TEXT_VIEW_RESIGN
         .get()
         .map_or(Bool::YES, |original| unsafe { original(view, selector) })
@@ -183,6 +202,7 @@ unsafe extern "C-unwind" fn text_field_resign(field: *mut AnyObject, selector: S
     if keeping_keyboard() {
         return Bool::NO;
     }
+
     TEXT_FIELD_RESIGN
         .get()
         .map_or(Bool::YES, |original| unsafe { original(field, selector) })
@@ -192,6 +212,7 @@ unsafe extern "C-unwind" fn end_editing(view: *mut AnyObject, selector: Sel, for
     if keeping_keyboard() {
         return Bool::NO;
     }
+
     END_EDITING.get().map_or(Bool::YES, |original| unsafe {
         original(view, selector, force)
     })
@@ -199,6 +220,7 @@ unsafe extern "C-unwind" fn end_editing(view: *mut AnyObject, selector: Sel, for
 
 fn hook_resign(class: &AnyClass, replacement: Resign, original: &OnceLock<Resign>) {
     let replacement = unsafe { core::mem::transmute::<Resign, Imp>(replacement) };
+
     if let Some(previous) = unsafe {
         swizzle::replace(
             class,
@@ -218,6 +240,7 @@ pub extern "C" fn AstralInstallTooltips() {
         hook_resign(class!(UITextView), text_view_resign, &TEXT_VIEW_RESIGN);
         hook_resign(class!(UITextField), text_field_resign, &TEXT_FIELD_RESIGN);
         let replacement = unsafe { core::mem::transmute::<EndEditing, Imp>(end_editing) };
+
         if let Some(previous) = unsafe {
             swizzle::replace(
                 class!(UIView),
@@ -234,6 +257,7 @@ pub extern "C" fn AstralInstallTooltips() {
 fn is_dark(window: &AnyObject) -> bool {
     let traits: Retained<AnyObject> = unsafe { msg_send![window, traitCollection] };
     let style: isize = unsafe { msg_send![&*traits, userInterfaceStyle] };
+
     style != LIGHT_STYLE
 }
 
@@ -261,11 +285,13 @@ fn bubble_path(body: CGSize, arrow_x: CGFloat, arrow_up: bool) -> Bezier {
     let right = body.width;
     let path = Bezier::new();
     path.move_to(radius, top);
+
     if arrow_up {
         path.line_to(arrow_x - half, top);
         path.line_to(arrow_x, 0.0);
         path.line_to(arrow_x + half, top);
     }
+
     path.line_to(right - radius, top);
     path.arc(
         CGPoint::new(right - radius, top + radius),
@@ -280,16 +306,19 @@ fn bubble_path(body: CGSize, arrow_x: CGFloat, arrow_up: bool) -> Bezier {
         0.0,
         FRAC_PI_2,
     );
+
     if !arrow_up {
         path.line_to(arrow_x + half, bottom);
         path.line_to(arrow_x, bottom + tooltip::ARROW_HEIGHT);
         path.line_to(arrow_x - half, bottom);
     }
+
     path.line_to(radius, bottom);
     path.arc(CGPoint::new(radius, bottom - radius), radius, FRAC_PI_2, PI);
     path.line_to(0.0, top + radius);
     path.arc(CGPoint::new(radius, top + radius), radius, PI, -FRAC_PI_2);
     path.close();
+
     path
 }
 
@@ -298,10 +327,12 @@ fn anchor_rect(window: &AnyObject) -> AstralTooltipRect {
     let home: Option<Retained<AnyObject>> = anchor
         .as_ref()
         .and_then(|anchor| unsafe { msg_send![&**anchor, window] });
+
     match anchor {
         Some(anchor) if home.is_some_and(|home| core::ptr::eq(&*home, window)) => {
             let bounds: CGRect = unsafe { msg_send![&*anchor, bounds] };
             let frame: CGRect = unsafe { msg_send![&*anchor, convertRect: bounds, toView: window] };
+
             AstralTooltipRect {
                 x: frame.origin.x,
                 y: frame.origin.y,
@@ -318,21 +349,26 @@ fn anchor_rect(window: &AnyObject) -> AstralTooltipRect {
 
 fn make_label(text: &NSString, window: &AnyObject) -> Retained<AnyObject> {
     let label: Retained<AnyObject> = unsafe { msg_send![class!(UILabel), new] };
+
     let font: Retained<AnyObject> = unsafe {
         msg_send![class!(UIFont), systemFontOfSize: FONT_SIZE, weight: UIFontWeightMedium]
     };
+
     let _: () = unsafe { msg_send![&*label, setText: text] };
     let _: () = unsafe { msg_send![&*label, setTextColor: &*text_color(window)] };
     let _: () = unsafe { msg_send![&*label, setFont: &*font] };
     let _: () = unsafe { msg_send![&*label, setNumberOfLines: 0isize] };
+
     label
 }
 
 fn tooltip_view(text: &NSString, window: &AnyObject) -> Retained<AnyObject> {
     let label = make_label(text, window);
+
     let fitted: CGSize = unsafe {
         msg_send![&*label, sizeThatFits: CGSize::new(tooltip::MAX_TEXT_WIDTH, CGFloat::MAX)]
     };
+
     let bounds: CGRect = unsafe { msg_send![window, bounds] };
     let insets: UIEdgeInsets = unsafe { msg_send![window, safeAreaInsets] };
     let (width, height) = tooltip::body_size(fitted.width, fitted.height);
@@ -347,8 +383,10 @@ fn tooltip_view(text: &NSString, window: &AnyObject) -> Retained<AnyObject> {
         CGPoint::new(placed.x, placed.y),
         CGSize::new(placed.width, placed.height),
     );
+
     let bubble: Retained<AnyObject> =
         unsafe { msg_send![msg_send![class!(UIView), alloc], initWithFrame: frame] };
+
     let _: () = unsafe { msg_send![&*bubble, setUserInteractionEnabled: false] };
     let _: () = unsafe { msg_send![&*bubble, setIsAccessibilityElement: true] };
     let _: () = unsafe { msg_send![&*bubble, setAccessibilityLabel: text] };
@@ -373,6 +411,7 @@ fn tooltip_view(text: &NSString, window: &AnyObject) -> Retained<AnyObject> {
     );
     let _: () = unsafe { msg_send![&*label, setFrame: label_frame] };
     let _: () = unsafe { msg_send![&*bubble, addSubview: &*label] };
+
     bubble
 }
 
@@ -380,9 +419,11 @@ fn show(text: &NSString) {
     let Some(window) = window() else {
         return;
     };
+
     if let Some(previous) = TOOLTIP.take() {
         let _: () = unsafe { msg_send![&*previous, removeFromSuperview] };
     }
+
     let bubble = tooltip_view(text, &window);
     set_alpha(&bubble, 0.0);
     let _: () = unsafe { msg_send![&*window, addSubview: &*bubble] };
@@ -398,6 +439,7 @@ fn show(text: &NSString) {
                 .as_deref()
                 .is_some_and(|tooltip| core::ptr::eq(tooltip, shown.get()))
         });
+
         if current {
             dismiss_tooltip();
         }

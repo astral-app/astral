@@ -2,6 +2,7 @@ use astral_service::sync::{
     Bucket, Document, Install, KindDocument, MAX_INSTALLS, TooLarge, empty_document, iso_time,
     normalize_install_url, strip_document,
 };
+
 use serde_json::json;
 
 fn install(id: &str, url: &str) -> Install {
@@ -21,6 +22,7 @@ fn with_plugins(installs: Vec<Install>) -> Document {
             applied: None,
         },
     );
+
     document
 }
 
@@ -114,9 +116,11 @@ fn only_the_core_store_and_synced_addon_stores_are_kept() {
 #[test]
 fn values_nested_too_deep_are_dropped() {
     let mut deep = json!(1);
+
     for _ in 0..10 {
         deep = json!({ "n": deep });
     }
+
     let mut document = empty_document();
     document.settings.insert(
         "astral".into(),

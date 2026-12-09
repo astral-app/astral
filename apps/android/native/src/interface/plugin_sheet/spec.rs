@@ -61,13 +61,16 @@ fn shape_of(value: Option<&Value>) -> Value {
             let mut keys: Vec<&String> = object.keys().collect();
             keys.sort();
             let mut shape = Map::new();
+
             for key in keys {
                 let skipped = (label && (key == "text" || key == "color"))
                     || (kind == "input" && key == "value");
+
                 if !skipped {
                     shape.insert(key.clone(), shape_of(object.get(key)));
                 }
             }
+
             Value::Object(shape)
         }
         Some(other) => other.clone(),
@@ -89,6 +92,7 @@ fn collect_labels<'a>(value: Option<&'a Value>, into: &mut Vec<&'a Item>) {
         if is_label(&kind(item)) {
             into.push(item);
         }
+
         collect_labels(item.get("items"), into);
     }
 }
@@ -98,6 +102,7 @@ pub fn labels(spec: &Item) -> Vec<&Item> {
     collect_labels(spec.get("header"), &mut labels);
     collect_labels(spec.get("items"), &mut labels);
     collect_labels(spec.get("footer"), &mut labels);
+
     labels
 }
 

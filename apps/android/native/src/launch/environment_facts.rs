@@ -16,6 +16,7 @@ const UI_MODE_TYPE_TELEVISION: i32 = 4;
 const UI_MODE_TYPE_CAR: i32 = 3;
 const UI_MODE_TYPE_WATCH: i32 = 6;
 const LAYOUT_DIRECTION_RTL: i32 = 1;
+
 const STANDARD_DATA_PREFIXES: [&str; 4] = [
     "/data/user/",
     "/data/data/",
@@ -39,6 +40,7 @@ fn service<'local>(
     class: &'static str,
 ) -> Result<JObject<'local>> {
     let class = java::framework_class(env, class)?;
+
     env.call_method(
         context,
         "getSystemService",
@@ -50,6 +52,7 @@ fn service<'local>(
 
 fn string_field(env: &mut JNIEnv, object: &JObject, name: &str) -> Result<String> {
     let value = env.get_field(object, name, "Ljava/lang/String;")?.l()?;
+
     java::text(env, &value)
 }
 
@@ -65,6 +68,7 @@ fn package_manager<'local>(env: &mut JNIEnv<'local>, context: &JObject) -> Resul
 
 fn has_feature(env: &mut JNIEnv, packages: &JObject, feature: &str) -> Result<bool> {
     let feature = env.new_string(feature)?;
+
     env.call_method(
         packages,
         "hasSystemFeature",
@@ -91,6 +95,7 @@ fn package_name(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let name = env
         .call_method(context, "getPackageName", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &name)
 }
 
@@ -98,15 +103,19 @@ fn split_names(env: &mut JNIEnv, info: &JObject) -> Result<Vec<String>> {
     let names = env
         .get_field(info, "splitNames", "[Ljava/lang/String;")?
         .l()?;
+
     if names.is_null() {
         return Ok(Vec::new());
     }
+
     let names = jni::objects::JObjectArray::from(names);
     let mut texts = Vec::new();
+
     for index in 0..env.get_array_length(&names)? {
         let name = env.get_object_array_element(&names, index)?;
         texts.push(java::text(env, &name)?);
     }
+
     Ok(texts)
 }
 
@@ -119,6 +128,7 @@ fn configuration<'local>(env: &mut JNIEnv<'local>, context: &JObject) -> Result<
             &[],
         )?
         .l()?;
+
     env.call_method(
         &resources,
         "getConfiguration",
@@ -130,13 +140,16 @@ fn configuration<'local>(env: &mut JNIEnv<'local>, context: &JObject) -> Result<
 
 fn fold_state(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let packages = package_manager(env, context)?;
+
     if !has_feature(env, &packages, HINGE_FEATURE)? {
         return Ok(String::new());
     }
+
     let configuration = configuration(env, context)?;
     let width = env
         .get_field(&configuration, "smallestScreenWidthDp", "I")?
         .i()?;
+
     Ok(if width >= UNFOLDED_WIDTH_DP {
         "foldable, unfolded"
     } else {
@@ -147,12 +160,14 @@ fn fold_state(env: &mut JNIEnv, context: &JObject) -> Result<String> {
 
 fn form_factor(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let modes = service(env, context, "android/app/UiModeManager")?;
+
     let kind = if modes.is_null() {
         0
     } else {
         env.call_method(&modes, "getCurrentModeType", "()I", &[])?
             .i()?
     };
+
     Ok(match kind {
         UI_MODE_TYPE_TELEVISION => "Android TV".to_owned(),
         UI_MODE_TYPE_WATCH => "Wear OS".to_owned(),
@@ -166,6 +181,7 @@ fn is_harmony(env: &mut JNIEnv) -> Result<bool> {
     let brand = env
         .call_static_method(&class, "getOsBrand", "()Ljava/lang/String;", &[])?
         .l()?;
+
     Ok(java::text(env, &brand)? == HARMONY_BRAND)
 }
 
@@ -179,6 +195,7 @@ fn refresh_rate(env: &mut JNIEnv, context: &JObject) -> Result<i32> {
             &[],
         )?
         .l()?;
+
     Ok(env
         .call_method(&display, "getRefreshRate", "()F", &[])?
         .f()? as i32)
@@ -201,6 +218,7 @@ fn is_bold_text(env: &mut JNIEnv, context: &JObject) -> Result<bool> {
     if java::sdk_level(env)? < 31 {
         return Ok(false);
     }
+
     let resolver = content_resolver(env, context)?;
     let key = env.new_string(FONT_WEIGHT_ADJUSTMENT)?;
     let adjustment = env
@@ -215,6 +233,7 @@ fn is_bold_text(env: &mut JNIEnv, context: &JObject) -> Result<bool> {
             ],
         )?
         .i()?;
+
     Ok(adjustment > 0)
 }
 
@@ -255,6 +274,7 @@ fn locale_facts(env: &mut JNIEnv) -> Result<Value> {
             &[JValue::Object(&locale)],
         )?
         .i()?;
+
     Ok(json!({
         "calendar": java::text(env, &calendar_type)?,
         "nonLatinDigits": zero != u16::from(b'0'),
@@ -264,6 +284,7 @@ fn locale_facts(env: &mut JNIEnv) -> Result<Value> {
 
 fn host_feature(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let packages = package_manager(env, context)?;
+
     Ok(if has_feature(env, &packages, PLAY_GAMES_PC_FEATURE)? {
         "Play Games PC".to_owned()
     } else if has_feature(env, &packages, CHROME_OS_FEATURE)? {
@@ -319,6 +340,7 @@ fn virtual_host(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let package = package_name(env, context)?;
     let info = application_info(env, context)?;
     let data_directory = string_field(env, &info, "dataDir")?;
+
     Ok(if !owner.is_empty() && owner != package {
         format!("inside {}", label_of(env, &packages, &owner))
     } else if !data_directory.is_empty()
@@ -353,32 +375,39 @@ fn background(env: &mut JNIEnv, context: &JObject) -> Result<Value> {
             .call_method(&manager, "isBackgroundRestricted", "()Z", &[])?
             .z()?;
     let usage = service(env, context, "android/app/usage/UsageStatsManager")?;
+
     let bucket = if modern && !usage.is_null() {
         env.call_method(&usage, "getAppStandbyBucket", "()I", &[])?
             .i()?
     } else {
         0
     };
+
     Ok(json!({ "optimized": optimized, "restricted": restricted, "bucket": bucket }))
 }
 
 fn profile(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     let users = service(env, context, "android/os/UserManager")?;
+
     if users.is_null() {
         return Ok(String::new());
     }
+
     let private = java::attempt(env, |env| {
         env.call_method(&users, "isPrivateProfile", "()Z", &[])?.z()
     })
     .unwrap_or(false);
+
     if private {
         return Ok("Private Space".to_owned());
     }
+
     let managed = java::sdk_level(env)? >= 30
         && java::attempt(env, |env| {
             env.call_method(&users, "isManagedProfile", "()Z", &[])?.z()
         })
         .unwrap_or(false);
+
     Ok(if managed {
         "work profile".to_owned()
     } else {
@@ -388,6 +417,7 @@ fn profile(env: &mut JNIEnv, context: &JObject) -> Result<String> {
 
 fn selinux_enforced(env: &mut JNIEnv) -> Result<bool> {
     let class = env.find_class("android/os/SELinux")?;
+
     env.call_static_method(&class, "isSELinuxEnforced", "()Z", &[])?
         .z()
 }
@@ -401,12 +431,15 @@ fn web_view(env: &mut JNIEnv) -> Result<String> {
             &[],
         )?
         .l()?;
+
     if package.is_null() {
         return Ok(String::new());
     }
+
     let name = string_field(env, &package, "packageName")?;
     let version = string_field(env, &package, "versionName")?;
     let major = version.split('.').next().unwrap_or_default();
+
     Ok([name.as_str(), major]
         .iter()
         .filter(|part| !part.trim().is_empty())
@@ -417,6 +450,7 @@ fn web_view(env: &mut JNIEnv) -> Result<String> {
 
 fn low_ram(env: &mut JNIEnv, context: &JObject) -> Result<bool> {
     let manager = service(env, context, "android/app/ActivityManager")?;
+
     Ok(!manager.is_null()
         && env
             .call_method(&manager, "isLowRamDevice", "()Z", &[])?
@@ -434,6 +468,7 @@ fn framework(env: &mut JNIEnv) -> Result<String> {
         .call_method(&module, "getClass", "()Ljava/lang/Class;", &[])?
         .l()?;
     let mut parts = Vec::new();
+
     for name in ["getFrameworkName", "getFrameworkVersion"] {
         let method = java::public_method(env, &class, name)?;
         let arguments = env.new_object_array(0, "java/lang/Object", JObject::null())?;
@@ -447,6 +482,7 @@ fn framework(env: &mut JNIEnv) -> Result<String> {
             .l()?;
         parts.push(java::text(env, &value)?);
     }
+
     Ok(parts.join(" ").trim().to_owned())
 }
 
@@ -454,6 +490,7 @@ fn build_text(env: &mut JNIEnv, name: &str) -> Result<String> {
     let value = env
         .get_static_field("android/os/Build", name, "Ljava/lang/String;")?
         .l()?;
+
     java::text(env, &value)
 }
 
@@ -476,6 +513,7 @@ fn device(env: &mut JNIEnv, context: &JObject) -> Value {
 
 fn install(env: &mut JNIEnv, context: &JObject) -> Result<Value> {
     let info = application_info(env, context)?;
+
     Ok(json!({
         "splitNames": split_names(env, &info)?,
         "sourceDir": string_field(env, &info, "sourceDir")?,
@@ -485,9 +523,11 @@ fn install(env: &mut JNIEnv, context: &JObject) -> Result<Value> {
 
 fn collect_from(env: &mut JNIEnv) -> Result<String> {
     let context = application(env)?;
+
     if context.is_null() {
         return Ok("{}".to_owned());
     }
+
     let manufacturer = build_text(env, "MANUFACTURER")?;
     let model = build_text(env, "MODEL")?;
     let facts = json!({
@@ -496,6 +536,7 @@ fn collect_from(env: &mut JNIEnv) -> Result<String> {
         "framework": java::attempt(env, framework).unwrap_or_default(),
         "device_name": format!("{manufacturer} {model}").trim(),
     });
+
     Ok(facts.to_string())
 }
 

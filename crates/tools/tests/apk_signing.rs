@@ -15,6 +15,7 @@ fn unsigned_apk() -> Vec<u8> {
         .start_file("AndroidManifest.xml", SimpleFileOptions::default())
         .unwrap();
     writer.write_all(b"manifest").unwrap();
+
     writer.finish().unwrap().into_inner()
 }
 
@@ -22,6 +23,7 @@ fn key_directory(name: &str) -> std::path::PathBuf {
     let directory =
         std::env::temp_dir().join(format!("astral-apk-signing-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
+
     directory
 }
 

@@ -17,6 +17,7 @@ const GRANT_WRITE_URI: i32 = 0x2;
 
 pub fn new<'local>(env: &mut JNIEnv<'local>, action: &str) -> Result<JObject<'local>> {
     let action = env.new_string(action)?;
+
     env.new_object(
         "android/content/Intent",
         "(Ljava/lang/String;)V",
@@ -33,6 +34,7 @@ pub fn view<'local>(env: &mut JNIEnv<'local>, url: &str) -> Result<JObject<'loca
         "(Landroid/net/Uri;)Landroid/content/Intent;",
         &[JValue::Object(&uri)],
     )?;
+
     Ok(intent)
 }
 
@@ -43,6 +45,7 @@ pub fn set_package(env: &mut JNIEnv, intent: &JObject, package: &JObject) -> Res
         "(Ljava/lang/String;)Landroid/content/Intent;",
         &[JValue::Object(package)],
     )?;
+
     Ok(())
 }
 
@@ -55,6 +58,7 @@ pub fn put_text(env: &mut JNIEnv, intent: &JObject, key: &str, value: &str) -> R
         "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
         &[JValue::Object(&key), JValue::Object(&value)],
     )?;
+
     Ok(())
 }
 
@@ -66,6 +70,7 @@ pub fn put_int(env: &mut JNIEnv, intent: &JObject, key: &str, value: i32) -> Res
         "(Ljava/lang/String;I)Landroid/content/Intent;",
         &[JValue::Object(&key), JValue::Int(value)],
     )?;
+
     Ok(())
 }
 
@@ -79,14 +84,17 @@ pub fn text_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<Strin
             &[JValue::Object(&key)],
         )?
         .l()?;
+
     if value.is_null() {
         return Ok(String::new());
     }
+
     crate::runtime::java::text(env, &value)
 }
 
 pub fn int_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<i32> {
     let key = env.new_string(key)?;
+
     env.call_method(
         intent,
         "getIntExtra",
@@ -103,6 +111,7 @@ pub fn add_flags(env: &mut JNIEnv, intent: &JObject, flags: i32) -> Result<()> {
         "(I)Landroid/content/Intent;",
         &[JValue::Int(flags)],
     )?;
+
     Ok(())
 }
 
@@ -130,6 +139,7 @@ pub fn openable_document<'local>(
         "(Ljava/lang/String;)Landroid/content/Intent;",
         &[JValue::Object(&kind)],
     )?;
+
     Ok(intent)
 }
 
@@ -142,6 +152,7 @@ pub fn put_texts(env: &mut JNIEnv, intent: &JObject, key: &str, values: &[&str])
         "(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;",
         &[JValue::Object(&key), JValue::Object(&values)],
     )?;
+
     Ok(())
 }
 
@@ -149,9 +160,11 @@ pub fn data<'local>(env: &mut JNIEnv<'local>, intent: &JObject) -> Result<Option
     if intent.is_null() {
         return Ok(None);
     }
+
     let uri = env
         .call_method(intent, "getData", "()Landroid/net/Uri;", &[])?
         .l()?;
+
     Ok((!uri.is_null()).then_some(uri))
 }
 
@@ -167,6 +180,7 @@ pub fn start_for_result(
         "(Landroid/content/Intent;I)V",
         &[JValue::Object(intent), JValue::Int(request)],
     )?;
+
     Ok(())
 }
 
@@ -187,6 +201,7 @@ pub fn start(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Result<(
         "(Landroid/content/Intent;)V",
         &[JValue::Object(intent)],
     )?;
+
     Ok(())
 }
 
@@ -204,6 +219,7 @@ pub fn system_service<'local>(
     name: &str,
 ) -> Result<JObject<'local>> {
     let name = env.new_string(name)?;
+
     env.call_method(
         context,
         "getSystemService",
@@ -218,6 +234,7 @@ pub fn content_values<'local>(
     entries: &[(&str, &str)],
 ) -> Result<JObject<'local>> {
     let values = env.new_object("android/content/ContentValues", "()V", &[])?;
+
     for (key, value) in entries {
         let key = env.new_string(key)?;
         let value = env.new_string(value)?;
@@ -228,6 +245,7 @@ pub fn content_values<'local>(
             &[JValue::Object(&key), JValue::Object(&value)],
         )?;
     }
+
     Ok(values)
 }
 
@@ -248,9 +266,11 @@ pub fn insert_bytes<'local>(
             &[JValue::Object(collection), JValue::Object(&values)],
         )?
         .l()?;
+
     if uri.is_null() {
         return Ok(None);
     }
+
     let stream = env
         .call_method(
             &resolver,
@@ -259,12 +279,15 @@ pub fn insert_bytes<'local>(
             &[JValue::Object(&uri)],
         )?
         .l()?;
+
     if stream.is_null() {
         return Ok(None);
     }
+
     let written = content::write_stream(env, &stream, bytes);
     content::close(env, &stream);
     written?;
+
     Ok(Some(uri))
 }
 
@@ -286,8 +309,10 @@ pub fn mime_for_extension(env: &mut JNIEnv, extension: &str) -> Result<Option<St
             &[JValue::Object(&extension)],
         )?
         .l()?;
+
     if mime.is_null() {
         return Ok(None);
     }
+
     crate::runtime::java::text(env, &mime).map(Some)
 }

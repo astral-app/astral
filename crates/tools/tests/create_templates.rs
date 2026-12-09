@@ -10,6 +10,7 @@ fn every_template_passes_its_own_tests() {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&folder);
+
         for (path, contents) in files(
             template,
             "astral.sample-plugin",
@@ -21,6 +22,7 @@ fn every_template_passes_its_own_tests() {
             std::fs::create_dir_all(target.parent().expect("parent")).expect("folder");
             std::fs::write(target, contents).expect("write");
         }
+
         let result = run_folder(&folder);
         std::fs::remove_dir_all(&folder).expect("cleanup");
         assert_eq!(result, Ok(1), "{} template", template.name);

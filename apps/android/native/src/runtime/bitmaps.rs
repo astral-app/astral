@@ -13,6 +13,7 @@ pub fn decode_png<'local>(env: &mut JNIEnv<'local>, png: &[u8]) -> Result<Option
             &[JValue::Object(&bytes), JValue::Int(0), JValue::Int(length)],
         )?
         .l()?;
+
     Ok((!bitmap.is_null()).then_some(bitmap))
 }
 
@@ -29,6 +30,7 @@ pub fn decode_file<'local>(
             &[JValue::Object(&path)],
         )?
         .l()?;
+
     Ok((!bitmap.is_null()).then_some(bitmap))
 }
 

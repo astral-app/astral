@@ -13,6 +13,7 @@ fn badges_follow_the_linked_role_standing() {
         sponsor: true,
         answers: 0,
     };
+
     let ids: Vec<&str> = badges_of(Earned::from(standing))
         .iter()
         .map(|badge| badge.id)
@@ -27,6 +28,7 @@ fn every_badge_has_an_icon() {
         contributor: true,
         addon_developer: true,
     };
+
     for badge in badges_of(all) {
         let name = badge
             .icon
@@ -41,5 +43,6 @@ fn every_badge_has_an_icon() {
             "{name}"
         );
     }
+
     assert!(icon_of("../secret").is_none());
 }

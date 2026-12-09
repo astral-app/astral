@@ -38,6 +38,7 @@ fn directory_offset(tail: &[u8], tail_start: u64) -> Option<u64> {
         .rev()
         .find(|offset| tail[*offset..].starts_with(&END_OF_DIRECTORY))?;
     let offset = u64::from(u32_at(tail, record + DIRECTORY_OFFSET_FIELD)?);
+
     (offset <= tail_start + u64::try_from(record).ok()?).then_some(offset)
 }
 
@@ -45,6 +46,7 @@ fn read_at(file: &mut (impl Read + Seek), offset: u64, length: usize) -> Option<
     file.seek(SeekFrom::Start(offset)).ok()?;
     let mut bytes = vec![0; length];
     file.read_exact(&mut bytes).ok()?;
+
     Some(bytes)
 }
 
@@ -56,18 +58,22 @@ fn signing_block(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
     let directory = directory_offset(&tail, tail_start)?;
     let footer_start = directory.checked_sub(u64::try_from(BLOCK_FOOTER).ok()?)?;
     let footer = read_at(file, footer_start, BLOCK_FOOTER)?;
+
     if footer.get(8..)? != BLOCK_MAGIC {
         return None;
     }
+
     let size = u64_at(&footer, 0)?;
     let start = directory.checked_sub(size + 8)?;
     let pairs_length = usize::try_from(size).ok()?.checked_sub(BLOCK_FOOTER - 8)?;
+
     read_at(file, start + 8, pairs_length)
 }
 
 fn blocks(pairs: &[u8]) -> Vec<(u32, &[u8])> {
     let mut found = Vec::new();
     let mut offset = 0;
+
     while offset + 12 <= pairs.len() {
         let (Some(length), Some(id)) = (
             u64_at(pairs, offset).and_then(|length| usize::try_from(length).ok()),
@@ -75,17 +81,21 @@ fn blocks(pairs: &[u8]) -> Vec<(u32, &[u8])> {
         ) else {
             break;
         };
+
         let Some(value) = pairs.get(offset + 12..offset + 8 + length) else {
             break;
         };
+
         found.push((id, value));
         offset += 8 + length;
     }
+
     found
 }
 
 fn prefixed(bytes: &[u8], offset: usize) -> Option<(&[u8], usize)> {
     let length = usize::try_from(u32_at(bytes, offset)?).ok()?;
+
     Some((
         bytes.get(offset + 4..offset + 4 + length)?,
         offset + 4 + length,
@@ -98,12 +108,14 @@ fn first_certificate(block: &[u8]) -> Option<&[u8]> {
     let (signed_data, _) = prefixed(signer, 0)?;
     let (_, after_digests) = prefixed(signed_data, 0)?;
     let (certificates, _) = prefixed(signed_data, after_digests)?;
+
     prefixed(certificates, 0).map(|(certificate, _)| certificate)
 }
 
 pub fn certificate(file: &mut (impl Read + Seek)) -> Option<Vec<u8>> {
     let pairs = signing_block(file)?;
     let found = blocks(&pairs);
+
     [SIGNATURE_V3_1, SIGNATURE_V3, SIGNATURE_V2]
         .iter()
         .find_map(|wanted| {
@@ -125,6 +137,7 @@ pub fn digest(certificate: &[u8]) -> String {
 fn element(bytes: &[u8], offset: usize) -> Option<(u8, &[u8], usize)> {
     let tag = *bytes.get(offset)?;
     let first = *bytes.get(offset + 1)?;
+
     let (length, header) = if first & LONG_LENGTH == 0 {
         (usize::from(first), 2)
     } else {
@@ -135,17 +148,21 @@ fn element(bytes: &[u8], offset: usize) -> Option<(u8, &[u8], usize)> {
             .fold(0usize, |total, byte| (total << 8) | usize::from(*byte));
         (length, 2 + count)
     };
+
     let body = bytes.get(offset + header..offset + header + length)?;
+
     Some((tag, body, offset + header + length))
 }
 
 fn children(bytes: &[u8]) -> Vec<(u8, &[u8])> {
     let mut found = Vec::new();
     let mut offset = 0;
+
     while let Some((tag, body, next)) = element(bytes, offset) {
         found.push((tag, body));
         offset = next;
     }
+
     found
 }
 
@@ -167,18 +184,22 @@ pub fn subject(certificate: &[u8]) -> String {
     let Some((SEQUENCE, outer, _)) = element(certificate, 0) else {
         return String::new();
     };
+
     let Some((SEQUENCE, signed, _)) = element(outer, 0) else {
         return String::new();
     };
+
     let fields = children(signed);
     let skip = usize::from(
         fields
             .first()
             .is_some_and(|(tag, _)| *tag == EXPLICIT_VERSION),
     );
+
     let Some((SEQUENCE, subject)) = fields.get(skip + SUBJECT_FIELD - 1).copied() else {
         return String::new();
     };
+
     [("O=", ORGANIZATION), ("CN=", COMMON_NAME)]
         .iter()
         .find_map(|(label, oid)| {
@@ -195,28 +216,34 @@ mod tests {
     fn der(tag: u8, body: &[u8]) -> Vec<u8> {
         let mut out = vec![tag, u8::try_from(body.len()).unwrap()];
         out.extend_from_slice(body);
+
         out
     }
 
     fn name(oid: [u8; 3], value: &str) -> Vec<u8> {
         let mut pair = der(OBJECT_IDENTIFIER, &oid);
         pair.extend(der(0x0c, value.as_bytes()));
+
         der(SET, &der(SEQUENCE, &pair))
     }
 
     fn certificate_with(subject_names: &[u8]) -> Vec<u8> {
         let mut signed = der(EXPLICIT_VERSION, &[2, 1, 2]);
+
         for _ in 0..3 {
             signed.extend(der(SEQUENCE, &[]));
         }
+
         signed.extend(der(SEQUENCE, &[]));
         signed.extend(der(SEQUENCE, subject_names));
+
         der(SEQUENCE, &der(SEQUENCE, &signed))
     }
 
     fn lengthed(body: &[u8]) -> Vec<u8> {
         let mut out = u32::try_from(body.len()).unwrap().to_le_bytes().to_vec();
         out.extend_from_slice(body);
+
         out
     }
 
@@ -241,6 +268,7 @@ mod tests {
         record.extend(directory.to_le_bytes());
         record.extend([0u8; 2]);
         apk.extend(record);
+
         apk
     }
 

@@ -23,9 +23,11 @@ fn groups_architectures_of_one_package() {
 #[test]
 fn landing_offers_every_package_manager_and_package() {
     let page = landing(BASE, &parse_packages(PACKAGES));
+
     for (name, _) in manager_links(BASE) {
         assert!(page.contains(&format!("Add to {name}")), "{name}");
     }
+
     assert!(page.contains("sileo://source/https://astral.llc/repo/"));
     assert!(page.contains("href=\"depictions/app.astral.ios.html\""));
 }

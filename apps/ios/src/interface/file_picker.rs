@@ -24,10 +24,12 @@ const SAVE_ITEM: isize = 3;
 const EDITOR_RADIUS: CGFloat = 10.0;
 const EDITOR_MARGIN: CGFloat = 16.0;
 const EDITOR_GAP: CGFloat = 12.0;
+
 const EDITOR_SIZE: CGSize = CGSize {
     width: 560.0,
     height: 520.0,
 };
+
 const FALLBACK_TYPES: [&str; 2] = ["public.plain-text", "public.data"];
 
 type StartAccessing = unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool;
@@ -49,6 +51,7 @@ unsafe extern "C-unwind" fn start_accessing(url: *mut AnyObject, selector: Sel) 
     if let Some(original) = ORIGINAL_START_ACCESSING.get() {
         unsafe { original(url, selector) };
     }
+
     Bool::YES
 }
 
@@ -57,6 +60,7 @@ fn install_security_scoped_compatibility() {
     ONCE.call_once(|| {
         let replacement = unsafe { core::mem::transmute::<StartAccessing, Imp>(start_accessing) };
         let selector = sel!(startAccessingSecurityScopedResource);
+
         if let Some(previous) =
             unsafe { swizzle::replace(class!(NSURL), &Kind::Instance, selector, replacement) }
         {
@@ -112,20 +116,26 @@ define_class!(
 
 fn read_limited(url: &NSURL) -> Result<Retained<AnyObject>, &'static str> {
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let handle: Option<Retained<AnyObject>> = unsafe {
         msg_send![class!(NSFileHandle), fileHandleForReadingFromURL: url, error: failure]
     };
+
     let data: Option<Retained<AnyObject>> = handle
         .as_ref()
         .and_then(|handle| unsafe { msg_send![&**handle, readDataOfLength: MAXIMUM_FILE + 1] });
+
     if let Some(handle) = &handle {
         let _: () = unsafe { msg_send![&**handle, closeFile] };
     }
+
     let data = data.ok_or("file_unreadable")?;
     let length: usize = unsafe { msg_send![&*data, length] };
+
     if length > MAXIMUM_FILE {
         return Err("file_too_large");
     }
+
     Ok(data)
 }
 
@@ -138,14 +148,17 @@ impl FilePicker {
         let data = url.map(|url| {
             let scoped: bool = unsafe { msg_send![url, startAccessingSecurityScopedResource] };
             let data = read_limited(url).ok();
+
             if scoped {
                 let _: () = unsafe { msg_send![url, stopAccessingSecurityScopedResource] };
             }
+
             data
         });
         let name = url.and_then(NSURL::lastPathComponent);
         let completion = self.ivars().completion.take();
         PICKER.set(None);
+
         if let Some(completion) = completion {
             let data = data.flatten();
             let data_pointer = data.as_ref().map_or(core::ptr::null_mut(), |data| {
@@ -159,9 +172,11 @@ impl FilePicker {
         let completion = self.ivars().plugin_completion.take();
         let request = self.ivars().request.get();
         PICKER.set(None);
+
         let Some(completion) = completion else {
             return;
         };
+
         let Some(url) = url.filter(|url| url.isFileURL()) else {
             let unavailable = NSString::from_str("file_unavailable");
             completion.call((
@@ -172,6 +187,7 @@ impl FilePicker {
             ));
             return;
         };
+
         let scoped: bool = unsafe { msg_send![url, startAccessingSecurityScopedResource] };
         let path = url.path();
         let name = url.lastPathComponent();
@@ -181,6 +197,7 @@ impl FilePicker {
             text_pointer(name.as_ref()),
             core::ptr::null_mut(),
         ));
+
         if scoped {
             let _: () = unsafe { msg_send![url, stopAccessingSecurityScopedResource] };
         }
@@ -194,11 +211,13 @@ fn content_types(extensions: &[String], always_fallback: bool) -> Retained<NSArr
             msg_send![class!(UTType), typeWithFilenameExtension: &*NSString::from_str(extension)]
         })
         .collect();
+
     if always_fallback || types.is_empty() {
         types.extend(FALLBACK_TYPES.iter().filter_map(|identifier| unsafe {
             msg_send![class!(UTType), typeWithIdentifier: &*NSString::from_str(identifier)]
         }));
     }
+
     NSArray::from_retained_slice(&types)
 }
 
@@ -206,12 +225,14 @@ fn present_picker(top: &AnyObject, delegate: &FilePicker, types: &NSArray<AnyObj
     let picker: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(UIDocumentPickerViewController), alloc], initForOpeningContentTypes: types]
     };
+
     let _: () = unsafe { msg_send![&*picker, setDelegate: delegate] };
     delegate
         .ivars()
         .controller
         .replace(Some(Weak::from_retained(&picker)));
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: () = unsafe {
         msg_send![top, presentViewController: &*picker, animated: true, completion: nothing]
     };
@@ -231,14 +252,18 @@ pub extern "C" fn AstralPickFile(
     let completion = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || {
         let completion = completion.into_inner();
+
         let Some(marker) = MainThreadMarker::new() else {
             return;
         };
+
         let busy = PICKER.with_borrow(Option::is_some);
+
         let Some(top) = top_controller().filter(|_| !busy) else {
             completion.call((core::ptr::null_mut(), core::ptr::null_mut()));
             return;
         };
+
         let delegate = FilePicker::create(
             marker,
             PickerState {
@@ -272,26 +297,32 @@ pub extern "C" fn AstralPickPluginFile(
     let completion = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || {
         let completion = completion.into_inner();
+
         let Some(marker) = MainThreadMarker::new() else {
             return;
         };
+
         if PICKER.with_borrow(Option::is_some) {
             plugin_failure(&completion, request, "picker_busy");
             return;
         }
+
         let Some(top) = top_controller() else {
             plugin_failure(&completion, request, "picker_unavailable");
             return;
         };
+
         let state = PickerState {
             plugin_completion: RefCell::new(Some(completion)),
             request: Cell::new(request),
             ..PickerState::default()
         };
+
         let delegate = FilePicker::create(marker, state);
         PICKER.set(Some(delegate.clone()));
         present_picker(&top, &delegate, &content_types(&extensions, false));
     });
+
     Bool::YES
 }
 
@@ -304,6 +335,7 @@ pub extern "C" fn AstralCancelPluginFile(request: u64) {
         else {
             return;
         };
+
         PICKER.set(None);
         picker.ivars().plugin_completion.take();
         let controller = picker
@@ -312,8 +344,10 @@ pub extern "C" fn AstralCancelPluginFile(request: u64) {
             .borrow()
             .as_ref()
             .and_then(Weak::load);
+
         if let Some(controller) = controller {
             let nothing: *const AnyObject = core::ptr::null();
+
             let _: () = unsafe {
                 msg_send![&*controller, dismissViewControllerAnimated: false, completion: nothing]
             };
@@ -331,21 +365,27 @@ pub fn show_alert(title: &str, message: &str, completion: Option<RcBlock<dyn Fn(
         if let Some(completion) = completion {
             completion.call((Bool::NO,));
         }
+
         return;
     };
+
     let alert: Retained<AnyObject> = unsafe {
         msg_send![class!(UIAlertController), alertControllerWithTitle: &*NSString::from_str(title), message: &*NSString::from_str(message), preferredStyle: ALERT_STYLE]
     };
+
     let nothing: *const AnyObject = core::ptr::null();
+
     let action: Retained<AnyObject> = unsafe {
         msg_send![class!(UIAlertAction), actionWithTitle: &*NSString::from_str("OK"), style: DEFAULT_ACTION, handler: nothing]
     };
+
     let _: () = unsafe { msg_send![&*alert, addAction: &*action] };
     let presented = RcBlock::new(move || {
         if let Some(completion) = &completion {
             completion.call((Bool::YES,));
         }
     });
+
     let _: () = unsafe {
         msg_send![&*top, presentViewController: &*alert, animated: true, completion: &*presented]
     };
@@ -416,39 +456,52 @@ impl TextEditor {
 
     fn build(&self) {
         let view: Retained<AnyObject> = unsafe { msg_send![self, view] };
+
         let _: () =
             unsafe { msg_send![&*view, setBackgroundColor: &*color(sel!(systemBackgroundColor))] };
+
         let bar: Retained<AnyObject> = unsafe { msg_send![class!(UINavigationBar), new] };
         let title = NSString::from_str(&self.ivars().title.borrow());
+
         let item: Retained<AnyObject> = unsafe {
             msg_send![msg_send![class!(UINavigationItem), alloc], initWithTitle: &*title]
         };
+
         let _: () = unsafe {
             msg_send![&*item, setLeftBarButtonItem: &*self.bar_item(CANCEL_ITEM, sel!(cancel))]
         };
+
         let _: () = unsafe {
             msg_send![&*item, setRightBarButtonItem: &*self.bar_item(SAVE_ITEM, sel!(save))]
         };
+
         let _: () = unsafe { msg_send![&*bar, setItems: &*NSArray::from_retained_slice(&[item])] };
         let text_view: Retained<AnyObject> = unsafe { msg_send![class!(UITextView), new] };
         let _: () = unsafe { msg_send![&*text_view, setDelegate: self] };
+
         let _: () = unsafe {
             msg_send![&*text_view, setText: &*NSString::from_str(&self.ivars().initial.borrow())]
         };
+
         let font: Retained<AnyObject> =
             unsafe { msg_send![class!(UIFont), preferredFontForTextStyle: UIFontTextStyleBody] };
+
         let _: () = unsafe { msg_send![&*text_view, setFont: &*font] };
+
         let _: () = unsafe {
             msg_send![&*text_view, setBackgroundColor: &*color(sel!(secondarySystemBackgroundColor))]
         };
+
         let layer: Retained<AnyObject> = unsafe { msg_send![&*text_view, layer] };
         let _: () = unsafe { msg_send![&*layer, setCornerRadius: EDITOR_RADIUS] };
+
         let inset = UIEdgeInsets {
             top: 12.0,
             left: 10.0,
             bottom: 12.0,
             right: 10.0,
         };
+
         let _: () = unsafe { msg_send![&*text_view, setTextContainerInset: inset] };
         let _: () = unsafe { msg_send![&*view, addSubview: &*bar] };
         let _: () = unsafe { msg_send![&*view, addSubview: &*text_view] };
@@ -500,7 +553,9 @@ impl TextEditor {
         if let Some(completion) = self.ivars().completion.take() {
             completion.call((text_pointer(value),));
         }
+
         let nothing: *const AnyObject = core::ptr::null();
+
         let _: () =
             unsafe { msg_send![self, dismissViewControllerAnimated: true, completion: nothing] };
     }
@@ -518,10 +573,12 @@ pub extern "C" fn AstralEditText(
     let completion = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || {
         let completion = completion.into_inner();
+
         let (Some(marker), Some(top)) = (MainThreadMarker::new(), top_controller()) else {
             completion.call((core::ptr::null_mut(),));
             return;
         };
+
         let state = EditorState {
             title: RefCell::new(title),
             initial: RefCell::new(value),
@@ -529,10 +586,13 @@ pub extern "C" fn AstralEditText(
             text_view: RefCell::new(None),
             completion: RefCell::new(Some(completion)),
         };
+
         let editor: Retained<TextEditor> =
             unsafe { msg_send![super(TextEditor::alloc(marker).set_ivars(state)), init] };
+
         let _: () = unsafe { msg_send![&*editor, setModalPresentationStyle: PAGE_SHEET] };
         let nothing: *const AnyObject = core::ptr::null();
+
         let _: () = unsafe {
             msg_send![&*top, presentViewController: &*editor, animated: true, completion: nothing]
         };

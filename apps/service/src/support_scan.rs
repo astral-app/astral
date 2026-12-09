@@ -100,6 +100,7 @@ async fn forum_threads(token: &str) -> Result<Vec<Thread>> {
         &format!("/channels/{SUPPORT_FORUM}/threads/archived/public?limit={ARCHIVED_PAGE}"),
     )
     .await?;
+
     Ok(active
         .threads
         .into_iter()
@@ -121,6 +122,7 @@ async fn marked_by_owner(
     {
         return Ok(false);
     }
+
     let users: Vec<User> = discord(
         token,
         &format!(
@@ -130,6 +132,7 @@ async fn marked_by_owner(
         ),
     )
     .await?;
+
     Ok(users.iter().any(|user| user.id == owner_id))
 }
 
@@ -147,6 +150,7 @@ async fn replies(token: &str, thread: &Thread, owner_id: &str) -> Result<Vec<For
     )
     .await?;
     let mut found = Vec::with_capacity(messages.len());
+
     for message in &messages {
         let candidate = !message.author.bot && message.author.id != owner_id;
         let marked = candidate && marked_by_owner(token, &thread.id, message, owner_id).await?;
@@ -156,6 +160,7 @@ async fn replies(token: &str, thread: &Thread, owner_id: &str) -> Result<Vec<For
             marked_by_owner: marked,
         });
     }
+
     Ok(found)
 }
 
@@ -178,6 +183,7 @@ async fn credit(
             .execute()
             .await?;
     }
+
     Ok(())
 }
 
@@ -193,6 +199,7 @@ async fn scan_thread(
     ) else {
         return Ok(false);
     };
+
     let solved = solved_id.is_some_and(|id| thread.applied_tags.iter().any(|tag| tag == id));
     let key = thread_key(&thread.id);
     let previous = store
@@ -200,20 +207,25 @@ async fn scan_thread(
         .json::<ScannedThread>()
         .await?
         .unwrap_or_default();
+
     if previous.last_message_id == last && previous.solved == solved {
         return Ok(false);
     }
+
     let found = helpers(owner_id, solved, &replies(token, thread, owner_id).await?);
     credit(store, &thread.id, &previous.helpers, &found).await?;
+
     let scanned = ScannedThread {
         last_message_id: last.to_owned(),
         solved,
         helpers: found,
     };
+
     store
         .put(&key, serde_json::to_string(&scanned)?)?
         .execute()
         .await?;
+
     Ok(true)
 }
 
@@ -228,10 +240,12 @@ async fn scan_batch(env: &Env) -> Result<()> {
             .map(|tag| (tag.id.as_str(), tag.name.as_str())),
     );
     let mut scanned = 0;
+
     for thread in forum_threads(&token).await? {
         if scanned >= THREADS_PER_RUN {
             break;
         }
+
         match scan_thread(&token, &store, &thread, solved_id.as_deref()).await {
             Ok(true) => scanned += 1,
             Ok(false) => {}
@@ -241,6 +255,7 @@ async fn scan_batch(env: &Env) -> Result<()> {
             )),
         }
     }
+
     Ok(())
 }
 

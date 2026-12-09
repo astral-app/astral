@@ -9,6 +9,7 @@ const CRAWLERS: [&str; 6] = [
     "facebookexternalhit",
     "whatsapp",
 ];
+
 const ICON_SIZE: u32 = 256;
 const THEME_COLOR: &str = "#5865F2";
 const ACCENT_COLOR: u32 = 0x58_65_F2;
@@ -58,6 +59,7 @@ pub struct InviteDetails {
 
 pub fn is_crawler(user_agent: &str) -> bool {
     let lowered = user_agent.to_ascii_lowercase();
+
     CRAWLERS.iter().any(|crawler| lowered.contains(crawler))
 }
 
@@ -107,16 +109,19 @@ fn text(content: String) -> Value {
 pub fn component_embed(details: &InviteDetails, invite_url: &str) -> Value {
     let fallback = Guild::default();
     let guild = details.guild.as_ref().unwrap_or(&fallback);
+
     let name = if guild.name.is_empty() {
         "astral"
     } else {
         &guild.name
     };
+
     let mut texts = vec![
         text("-# You've been invited to join a server".to_owned()),
         text(format!("**{}**", escape_markdown(name))),
     ];
     texts.extend(counts(details).map(text));
+
     let header = match icon_url(guild) {
         Some(icon) => json!({
             "type": SECTION,
@@ -125,7 +130,9 @@ pub fn component_embed(details: &InviteDetails, invite_url: &str) -> Value {
         }),
         None => json!({ "type": SECTION, "components": texts }),
     };
+
     let mut components = vec![header];
+
     if let Some(description) = guild
         .description
         .clone()
@@ -133,11 +140,13 @@ pub fn component_embed(details: &InviteDetails, invite_url: &str) -> Value {
     {
         components.push(text(escape_markdown(&description)));
     }
+
     components.push(json!({ "type": SEPARATOR, "spacing": SMALL_SPACING }));
     components.push(json!({
         "type": ACTION_ROW,
         "components": [{ "type": BUTTON, "style": LINK_STYLE, "label": "Join", "url": invite_url }],
     }));
+
     json!({ "component": { "type": CONTAINER, "accent_color": ACCENT_COLOR, "components": components } })
 }
 
@@ -148,11 +157,13 @@ fn script_json(value: &Value) -> String {
 pub fn page(details: &InviteDetails, invite_url: &str) -> String {
     let fallback = Guild::default();
     let guild = details.guild.as_ref().unwrap_or(&fallback);
+
     let name = if guild.name.is_empty() {
         "astral"
     } else {
         &guild.name
     };
+
     let title = format!("Join {name} on Discord");
     let mut lines: Vec<String> = Vec::new();
     lines.push(
@@ -172,6 +183,7 @@ pub fn page(details: &InviteDetails, invite_url: &str) -> String {
             )
         })
         .unwrap_or_default();
+
     format!(
         "<!DOCTYPE html>\n<html><head>\n<meta charset=\"utf-8\">\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"https://astral.llc/favicon.svg\">\n<title>{title}</title>\n<meta property=\"og:site_name\" content=\"Discord\">\n<meta property=\"og:type\" content=\"website\">\n<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:description\" content=\"{description}\">\n<meta property=\"og:url\" content=\"{url}\">\n{image}<meta name=\"theme-color\" content=\"{THEME_COLOR}\">\n<meta name=\"twitter:card\" content=\"summary\">\n<script id=\"discord:component-embed\" type=\"application/json\">{embed}</script>\n</head><body><a href=\"{url}\">{title}</a></body></html>\n",
         title = escape(&title),

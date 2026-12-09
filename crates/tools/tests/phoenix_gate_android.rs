@@ -5,6 +5,7 @@ fn patches_the_android_access_gate() {
     let Ok(path) = std::env::var("ASTRAL_PHOENIX_SO") else {
         return;
     };
+
     let data = std::fs::read(&path).expect("read phoenix so");
     assert!(opens_android_access_gate(&data), "gate not located");
     let patched = patch_android_access_gate(data.clone()).expect("patch");

@@ -14,10 +14,12 @@ fn plugin_sources() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons/plugins");
     let mut found = Vec::new();
     let mut pending = vec![root];
+
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(&directory).expect("plugin folder") {
             let path = entry.expect("entry").path();
             let tests = path.file_name().is_some_and(|name| name == "tests");
+
             if path.is_dir() && !tests {
                 pending.push(path);
             } else if path.extension().is_some_and(|extension| extension == "lua")
@@ -27,7 +29,9 @@ fn plugin_sources() -> Vec<PathBuf> {
             }
         }
     }
+
     found.sort();
+
     found
 }
 
@@ -44,6 +48,7 @@ fn code_tokens(source: &str) -> Vec<String> {
             }
         })
         .collect();
+
     texts
         .iter()
         .enumerate()
@@ -85,8 +90,10 @@ fn strip(value: &mut serde_json::Value) {
 #[test]
 fn every_plugin_reprints_from_its_spans_exactly_as_the_formatter_would() {
     let mut failures = Vec::new();
+
     for path in plugin_sources() {
         let source = std::fs::read_to_string(&path).expect("source");
+
         let block = match parse(&source) {
             Ok(block) => block,
             Err(error) => {
@@ -94,37 +101,47 @@ fn every_plugin_reprints_from_its_spans_exactly_as_the_formatter_would() {
                 continue;
             }
         };
+
         if print(&block, Some(&source)) != format(&source) {
             failures.push(format!("{}: span reprint differs", path.display()));
         }
     }
+
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
 fn every_plugin_prints_canonically_with_the_same_code_and_comments() {
     let mut failures = Vec::new();
+
     for path in plugin_sources() {
         let source = std::fs::read_to_string(&path).expect("source");
+
         let Ok(mut block) = parse(&source) else {
             continue;
         };
+
         let printed = print(&block, None);
+
         if code_tokens(&printed) != code_tokens(&source) {
             failures.push(format!("{}: tokens differ", path.display()));
             continue;
         }
+
         if comment_count(&printed) != comment_count(&source) {
             failures.push(format!("{}: comments differ", path.display()));
             continue;
         }
+
         let mut reparsed = parse(&printed).expect("reparse");
         without_spans(&mut block);
         without_spans(&mut reparsed);
+
         if reparsed != block {
             failures.push(format!("{}: tree differs after reprint", path.display()));
         }
     }
+
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

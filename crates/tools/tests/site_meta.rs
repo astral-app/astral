@@ -10,6 +10,7 @@ fn embed_of(html: &str) -> serde_json::Value {
         .expect("embed script")
         + "type=\"application/json\">".len();
     let end = html[start..].find("</script>").expect("script end") + start;
+
     serde_json::from_str(&html[start..end]).expect("embed json")
 }
 

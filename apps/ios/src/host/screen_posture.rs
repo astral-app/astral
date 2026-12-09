@@ -16,6 +16,7 @@ static HINGE: Mutex<Option<(isize, f64)>> = Mutex::new(None);
 
 fn responds(object: &AnyObject, selector: Sel) -> bool {
     let answer: Bool = unsafe { msg_send![object, respondsToSelector: selector] };
+
     answer.as_bool()
 }
 
@@ -36,13 +37,17 @@ pub fn watch_hinge(window: &AnyObject) {
     let Some(class) = AnyClass::get(c"UIHingeInteraction") else {
         return;
     };
+
     if WATCHING.swap(true, Ordering::AcqRel) {
         return;
     }
+
     let handler = RcBlock::new(|_: *mut AnyObject, update: *mut AnyObject| remember_hinge(update));
     let allocated: Allocated<AnyObject> = unsafe { msg_send![class, alloc] };
+
     let interaction: Retained<AnyObject> =
         unsafe { msg_send![allocated, initWithUpdateHandler: &*handler] };
+
     let _: () = unsafe { msg_send![window, addInteraction: &*interaction] };
 }
 
@@ -59,6 +64,7 @@ pub fn fold() -> Value {
     let reading = *HINGE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+
     reading
         .and_then(|(status, angle)| {
             fold_state(status).map(|state| json!({ "state": state, "angle": angle }))
@@ -68,21 +74,26 @@ pub fn fold() -> Value {
 
 pub fn orientation(window: &AnyObject) -> (Value, Value) {
     let scene: Option<Retained<AnyObject>> = unsafe { msg_send![window, windowScene] };
+
     let Some(scene) = scene.filter(|scene| responds(scene, sel!(effectiveGeometry))) else {
         return (Value::Null, Value::Null);
     };
+
     let geometry: Retained<AnyObject> = unsafe { msg_send![&*scene, effectiveGeometry] };
     let interface: isize = unsafe { msg_send![&*geometry, interfaceOrientation] };
+
     let named = match interface {
         1 | 2 => json!("portrait"),
         3 | 4 => json!("landscape"),
         _ => Value::Null,
     };
+
     let locked = if responds(&geometry, sel!(isInterfaceOrientationLocked)) {
         let locked: Bool = unsafe { msg_send![&*geometry, isInterfaceOrientationLocked] };
         json!(locked.as_bool())
     } else {
         Value::Null
     };
+
     (named, locked)
 }

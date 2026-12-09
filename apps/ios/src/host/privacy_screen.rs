@@ -25,8 +25,10 @@ thread_local! {
 fn key_window() -> Option<Retained<AnyObject>> {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let scenes: Retained<AnyObject> = unsafe { msg_send![&*application, connectedScenes] };
     let scenes: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*scenes, allObjects] };
+
     scenes
         .iter()
         .filter(|scene| unsafe { msg_send![&**scene, isKindOfClass: class!(UIWindowScene)] })
@@ -42,12 +44,16 @@ fn cover() {
     if !ENABLED.get() || COVER.with_borrow(Option::is_some) {
         return;
     }
+
     let Some(window) = key_window() else {
         return;
     };
+
     let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
+
     let effect: Retained<AnyObject> =
         unsafe { msg_send![class!(UIBlurEffect), effectWithStyle: REGULAR_BLUR] };
+
     let view: Allocated<AnyObject> = unsafe { msg_send![class!(UIVisualEffectView), alloc] };
     let view: Retained<AnyObject> = unsafe { msg_send![view, initWithEffect: &*effect] };
     let _: () = unsafe { msg_send![&*view, setFrame: bounds] };
@@ -66,6 +72,7 @@ fn observe(center: &AnyObject, name: &NSString, action: fn()) {
     let main: Retained<AnyObject> = unsafe { msg_send![class!(NSOperationQueue), mainQueue] };
     let handler = RcBlock::new(move |_: *mut AnyObject| action());
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: Retained<AnyObject> = unsafe {
         msg_send![center, addObserverForName: name, object: nothing, queue: &*main, usingBlock: &*handler]
     };
@@ -75,8 +82,10 @@ fn start_observing() {
     if OBSERVING.replace(true) {
         return;
     }
+
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     observe(
         &center,
         unsafe { UIApplicationWillResignActiveNotification },
@@ -92,6 +101,7 @@ fn start_observing() {
 pub fn set(on: bool) {
     DispatchQueue::main().exec_async(move || {
         ENABLED.set(on);
+
         if on {
             start_observing();
         } else {

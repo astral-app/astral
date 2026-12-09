@@ -39,8 +39,10 @@ pub fn issue_search(login: &str, repository: &str) -> String {
 
 pub fn with_thread(mut threads: Vec<String>, thread_id: &str, helped: bool) -> Vec<String> {
     threads.retain(|known| known != thread_id);
+
     if helped {
         threads.push(thread_id.to_owned());
     }
+
     threads
 }

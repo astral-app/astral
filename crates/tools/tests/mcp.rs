@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 fn call(name: &str, arguments: &Value) -> Value {
     let request = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}});
+
     respond(&request).expect("reply")["result"].clone()
 }
 
@@ -16,6 +17,7 @@ fn lists_the_headless_tools() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
+
     for name in ["test_plugin", "render", "stand_in"] {
         assert!(names.contains(&name), "{name}");
     }

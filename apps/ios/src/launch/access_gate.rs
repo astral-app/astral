@@ -56,23 +56,29 @@ fn evaluators(image: *const c_void) -> Vec<u64> {
         slide: 0,
         file: 0,
     };
+
     let mut found = [0u64; MAX_EVALUATORS];
+
     let count = unsafe {
         astral_locate_phoenix_access_gate(&raw const view, found.as_mut_ptr(), found.len())
     };
+
     found[..count].to_vec()
 }
 
 fn already_patched(entry: usize) -> bool {
     let current = unsafe { core::slice::from_raw_parts(entry as *const u8, RETURN_TRUE.len()) };
+
     current == RETURN_TRUE
 }
 
 fn unlock(image: *const c_void) -> Value {
     let offsets = evaluators(image);
+
     if offsets.is_empty() {
         return json!({"applied": false, "evaluators": 0, "skipped": "gate-not-validated"});
     }
+
     let entries: Vec<usize> = offsets
         .iter()
         .map(|offset| image as usize + *offset as usize)
@@ -92,20 +98,26 @@ fn unlock(image: *const c_void) -> Value {
         .map(|(offset, entry)| json!({"offset": offset, "already": !pending.contains(entry)}))
         .collect();
     let mut writable = Vec::new();
+
     for page in &pages {
         let result = protect(*page, PROTECT_READ | PROTECT_WRITE | PROTECT_COPY);
+
         if result != KERN_SUCCESS {
             for prior in &writable {
                 protect(*prior, PROTECT_READ | PROTECT_EXECUTE);
             }
+
             return json!({"applied": false, "evaluators": offsets.len(), "skipped": "patch-refused", "protect": result, "diagnostics": diagnostics});
         }
+
         writable.push(*page);
     }
+
     for (entry, diagnostic) in entries.iter().zip(&mut diagnostics) {
         if !pending.contains(entry) {
             continue;
         }
+
         unsafe {
             core::ptr::copy_nonoverlapping(
                 RETURN_TRUE.as_ptr(),
@@ -113,27 +125,35 @@ fn unlock(image: *const c_void) -> Value {
                 RETURN_TRUE.len(),
             )
         };
+
         diagnostic["patched"] = json!(true);
     }
+
     let restored = writable
         .iter()
         .all(|page| protect(*page, PROTECT_READ | PROTECT_EXECUTE) == KERN_SUCCESS);
+
     for entry in &entries {
         unsafe { sys_icache_invalidate(*entry as *mut c_void, RETURN_TRUE.len()) };
     }
+
     let patched = if restored { offsets.len() } else { 0 };
     let mut status = json!({"applied": restored, "evaluators": offsets.len(), "patched": patched, "diagnostics": diagnostics});
+
     if !restored {
         status["skipped"] = json!("execute-protection-refused");
     }
+
     status
 }
 
 fn is_phoenix(image: *const c_void) -> bool {
     let mut info: libc::Dl_info = unsafe { core::mem::zeroed() };
+
     if unsafe { libc::dladdr(image, &raw mut info) } == 0 || info.dli_fname.is_null() {
         return false;
     }
+
     unsafe { CStr::from_ptr(info.dli_fname) }
         .to_string_lossy()
         .contains(PHOENIX_IMAGE)
@@ -146,6 +166,7 @@ extern "C" fn image_loaded(image: *const c_void, _: isize) {
     {
         return;
     }
+
     record(unlock(image));
 }
 

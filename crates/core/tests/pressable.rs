@@ -15,6 +15,7 @@ fn sorts_identifiers_by_what_a_press_does() {
         ("settings.row.appearance", Pressable::Ignored),
         ("", Pressable::Ignored),
     ];
+
     for (identifier, expected) in cases {
         assert_eq!(pressable(identifier), expected, "{identifier}");
     }

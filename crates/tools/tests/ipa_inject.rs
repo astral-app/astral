@@ -6,6 +6,7 @@ use astral_tools::ipa_archive as archive;
 use astral_tools::ipa_inject;
 use astral_tools::macho;
 use plist::{Dictionary, Value};
+
 use support::{
     bundle_binary, extension_info, machine_header, plist, read_zip, temporary, write_zip,
 };
@@ -22,12 +23,14 @@ fn encrypted_binary() -> Vec<u8> {
     let mut data = machine_header(2, 512);
     data[16..20].copy_from_slice(&1u32.to_le_bytes());
     data[20..24].copy_from_slice(&24u32.to_le_bytes());
+
     for (index, value) in [ENCRYPTION_INFO_64, 24, 0x4000, 0x1000, 1]
         .into_iter()
         .enumerate()
     {
         data[32 + index * 4..36 + index * 4].copy_from_slice(&value.to_le_bytes());
     }
+
     data
 }
 
@@ -37,18 +40,23 @@ fn fat(slices: &[(u32, u32, &[u8])]) -> Vec<u8> {
     data.extend_from_slice(&u32::try_from(slices.len()).expect("count").to_be_bytes());
     let mut offset = 4096u32;
     let mut bodies = Vec::new();
+
     for (cpu, subtype, body) in slices {
         let size = u32::try_from(body.len()).expect("size");
+
         for value in [*cpu, *subtype, offset, size, 12] {
             data.extend_from_slice(&value.to_be_bytes());
         }
+
         bodies.push((offset, *body));
         offset += size.next_multiple_of(4096);
     }
+
     for (start, body) in bodies {
         data.resize(start as usize, 0);
         data.extend_from_slice(body);
     }
+
     data
 }
 
@@ -72,6 +80,7 @@ fn package(dylib: &[u8]) -> Vec<u8> {
             },
         ],
     );
+
     deb_writer::deb(&[], &data, 0).expect("deb")
 }
 

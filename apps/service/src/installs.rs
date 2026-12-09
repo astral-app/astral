@@ -10,11 +10,14 @@ const SEEN_SECONDS: f64 = 86_400.0;
 const COUNTS_CACHE_SECONDS: u64 = 300;
 const MAX_ID_LENGTH: usize = 64;
 const MAX_ADDONS: f64 = 4096.0;
+
 const REMEMBER_SEEN: &str = "INSERT INTO install_seen (key, seen_at) VALUES (?1, ?2) \
      ON CONFLICT (key) DO UPDATE SET seen_at = excluded.seen_at WHERE install_seen.seen_at < ?3";
+
 const COUNT_INSTALL: &str = "INSERT INTO install_counts (id, installs) SELECT ?1, 1 \
      WHERE EXISTS (SELECT 1 FROM install_counts WHERE id = ?1) OR (SELECT COUNT(*) FROM install_counts) < ?2 \
      ON CONFLICT (id) DO UPDATE SET installs = installs + 1";
+
 const READ_COUNT: &str = "SELECT installs FROM install_counts WHERE id = ?1";
 const READ_COUNTS: &str = "SELECT id, installs FROM install_counts";
 const FORGET_SEEN: &str = "DELETE FROM install_seen WHERE seen_at < ?1";
@@ -37,6 +40,7 @@ pub fn is_addon_id(id: &str) -> bool {
 
 pub fn seen_key(id: &str, address: &str) -> String {
     let digest = Sha256::digest(format!("{id}\n{address}").as_bytes());
+
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -51,6 +55,7 @@ async fn first_sighting(database: &D1Database, key: &str) -> Result<bool> {
         .bind(&[key.into(), now.into(), (now - SEEN_SECONDS).into()])?
         .run()
         .await?;
+
     Ok(remembered
         .meta()?
         .and_then(|meta| meta.changes)
@@ -62,11 +67,13 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
     let Some(id) = context.param("id").filter(|id| is_addon_id(id)).cloned() else {
         return Response::error("Not an addon id", 400);
     };
+
     let database = context.d1(DATABASE)?;
     let address = request
         .headers()
         .get("cf-connecting-ip")?
         .unwrap_or_default();
+
     if first_sighting(&database, &seen_key(&id, &address)).await? {
         database
             .prepare(COUNT_INSTALL)
@@ -74,12 +81,14 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
             .run()
             .await?;
     }
+
     let installs = database
         .prepare(READ_COUNT)
         .bind(&[id.as_str().into()])?
         .first::<u64>(Some("installs"))
         .await?
         .unwrap_or(0);
+
     Response::from_json(&json!({ "installs": installs }))
 }
 
@@ -96,6 +105,7 @@ async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<
         "cache-control",
         &format!("public, max-age={COUNTS_CACHE_SECONDS}"),
     )?;
+
     Ok(response)
 }
 
@@ -107,6 +117,7 @@ pub async fn forget_old_sightings(env: &Env) {
             .run()
             .await
     };
+
     if let Err(error) = forgotten.await {
         crate::linked_roles::console_error(&format!("Failed to forget install sightings: {error}"));
     }

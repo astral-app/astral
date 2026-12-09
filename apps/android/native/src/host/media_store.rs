@@ -27,6 +27,7 @@ struct SavedItem {
 
 fn files<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     let volume = env.new_string("external")?;
+
     env.call_static_method(
         "android/provider/MediaStore$Files",
         "getContentUri",
@@ -42,6 +43,7 @@ fn collection<'local>(env: &mut JNIEnv<'local>, video: bool) -> Result<JObject<'
     } else {
         "android/provider/MediaStore$Images$Media"
     };
+
     env.get_static_field(class, "EXTERNAL_CONTENT_URI", "Landroid/net/Uri;")?
         .l()
 }
@@ -72,9 +74,11 @@ fn newest_saved_item(
             order: Some("date_added DESC"),
         },
     )?;
+
     if cursor.is_null() {
         return Ok(None);
     }
+
     let item = if env.call_method(&cursor, "moveToFirst", "()Z", &[])?.z()? {
         Some(SavedItem {
             id: content::cursor_long(env, &cursor, 0)?.unwrap_or(0),
@@ -87,16 +91,20 @@ fn newest_saved_item(
     } else {
         None
     };
+
     content::close(env, &cursor);
+
     Ok(item)
 }
 
 fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str) -> Result<bool> {
     let root = if item.video { "Movies" } else { "Pictures" };
     let target = format!("{root}/{album}/");
+
     if item.relative_path == target {
         return Ok(true);
     }
+
     let values = env.new_object("android/content/ContentValues", "()V", &[])?;
     let key = env.new_string("relative_path")?;
     let target = env.new_string(&target)?;
@@ -117,6 +125,7 @@ fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str)
             &[JValue::Object(&uri), JValue::Object(&values), JValue::Object(&JObject::null()), JValue::Object(&JObject::null())],
         )?
         .i()?;
+
     Ok(updated > 0)
 }
 
@@ -124,8 +133,10 @@ fn file_into_album(env: &mut JNIEnv, album: &str, since_ms: i64) -> Result<()> {
     if java::sdk_level(env)? < ANDROID_Q {
         return Ok(());
     }
+
     let context = content::application(env)?;
     std::thread::sleep(FIRST_LOOK);
+
     for _ in 0..LOOKS {
         let moved = env.with_local_frame(32, |env| {
             match newest_saved_item(env, &context, since_ms)? {
@@ -133,14 +144,18 @@ fn file_into_album(env: &mut JNIEnv, album: &str, since_ms: i64) -> Result<()> {
                 None => Ok(false),
             }
         })?;
+
         if moved {
             return Ok(());
         }
+
         std::thread::sleep(LOOK_INTERVAL);
     }
+
     log(&format!(
         "Failed to file saved media into album {album}: found no newly saved item"
     ));
+
     Ok(())
 }
 
@@ -148,12 +163,14 @@ pub fn file_saved(vm: JavaVM, album: String, since_ms: i64) -> bool {
     if album.is_empty() {
         return false;
     }
+
     std::thread::Builder::new()
         .name("astral-saved-media".to_owned())
         .spawn(move || {
             let Ok(mut env) = vm.attach_current_thread() else {
                 return;
             };
+
             let filed = file_into_album(&mut env, &album, since_ms);
             java::log_failure(
                 &mut env,
@@ -180,10 +197,13 @@ fn picked(env: &mut JNIEnv, limit: usize) -> Result<Vec<Value>> {
             order: Some("date_added DESC"),
         },
     )?;
+
     if cursor.is_null() {
         return Ok(Vec::new());
     }
+
     let mut entries = Vec::new();
+
     while entries.len() < limit && env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
         let entry = env.with_local_frame(16, |env| -> Result<Value> {
             let is_video = env
@@ -197,11 +217,13 @@ fn picked(env: &mut JNIEnv, limit: usize) -> Result<Vec<Value>> {
                 .call_method(&item, "toString", "()Ljava/lang/String;", &[])?
                 .l()?;
             let item = java::text(env, &item)?;
+
             let duration = if is_video {
                 content::cursor_long(env, &cursor, 2)?.map_or(0.0, |ms| ms as f64 / MILLISECONDS)
             } else {
                 0.0
             };
+
             Ok(json!({
                 "size": content::cursor_long(env, &cursor, 0)?.unwrap_or(-1),
                 "duration": duration,
@@ -212,7 +234,9 @@ fn picked(env: &mut JNIEnv, limit: usize) -> Result<Vec<Value>> {
         })?;
         entries.push(entry);
     }
+
     content::close(env, &cursor);
+
     Ok(entries)
 }
 
@@ -224,6 +248,7 @@ pub fn fetch_picked(vm: JavaVM, limit: i64) {
             let Ok(mut env) = vm.attach_current_thread() else {
                 return;
             };
+
             let entries = match picked(&mut env, limit) {
                 Ok(entries) => entries,
                 Err(error) => {
@@ -232,8 +257,10 @@ pub fn fetch_picked(vm: JavaVM, limit: i64) {
                     Vec::new()
                 }
             };
+
             app::picked_media_fetched(&Value::Array(entries).to_string());
         });
+
     if let Err(error) = spawned {
         log(&format!("Failed to start reading picker media: {error}"));
     }

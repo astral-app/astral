@@ -7,6 +7,7 @@ const NOW: f64 = 1_800_000_000_000.0;
 fn named(name: &str) -> Map<String, Value> {
     let mut rest = Map::new();
     rest.insert("name".into(), json!(name));
+
     rest
 }
 

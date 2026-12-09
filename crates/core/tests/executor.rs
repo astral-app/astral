@@ -9,6 +9,7 @@ use astral_core::support::executor::{after, spawn};
 fn every_spawned_job_runs() {
     let count = Arc::new(AtomicUsize::new(0));
     let (done, finished) = channel();
+
     for _ in 0..200 {
         let (count, done) = (count.clone(), done.clone());
         spawn(move || {
@@ -16,9 +17,11 @@ fn every_spawned_job_runs() {
             done.send(()).unwrap();
         });
     }
+
     for _ in 0..200 {
         finished.recv_timeout(Duration::from_secs(5)).unwrap();
     }
+
     assert_eq!(count.load(Ordering::SeqCst), 200);
 }
 
@@ -26,6 +29,7 @@ fn every_spawned_job_runs() {
 fn blocked_jobs_do_not_starve_the_job_they_wait_on() {
     let (done, finished) = channel();
     let mut releases = Vec::new();
+
     for _ in 0..8 {
         let (release, released) = channel::<()>();
         releases.push(release);
@@ -35,11 +39,13 @@ fn blocked_jobs_do_not_starve_the_job_they_wait_on() {
             done.send(woke).unwrap();
         });
     }
+
     spawn(move || {
         for release in releases {
             release.send(()).unwrap();
         }
     });
+
     for _ in 0..8 {
         assert!(finished.recv_timeout(Duration::from_secs(6)).unwrap());
     }
@@ -50,6 +56,7 @@ fn delayed_jobs_run_in_due_order_after_their_delay() {
     let started = Instant::now();
     let order = Arc::new(Mutex::new(Vec::new()));
     let (done, finished) = channel();
+
     for (label, milliseconds) in [("late", 120), ("early", 40), ("middle", 80)] {
         let (order, done) = (order.clone(), done.clone());
         after(Duration::from_millis(milliseconds), move || {
@@ -57,9 +64,11 @@ fn delayed_jobs_run_in_due_order_after_their_delay() {
             done.send(()).unwrap();
         });
     }
+
     for _ in 0..3 {
         finished.recv_timeout(Duration::from_secs(5)).unwrap();
     }
+
     let order = order.lock().unwrap();
     assert_eq!(
         order.iter().map(|(label, _)| *label).collect::<Vec<_>>(),

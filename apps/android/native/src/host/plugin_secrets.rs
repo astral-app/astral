@@ -40,9 +40,11 @@ fn key<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
             &[JValue::Object(&alias), JValue::Object(&JObject::null())],
         )?
         .l()?;
+
     if !existing.is_null() {
         return Ok(existing);
     }
+
     let algorithm = env.new_string("AES")?;
     let generator = env
         .call_static_method(
@@ -85,12 +87,14 @@ fn key<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
         "(Ljava/security/spec/AlgorithmParameterSpec;)V",
         &[JValue::Object(&spec)],
     )?;
+
     env.call_method(&generator, "generateKey", "()Ljavax/crypto/SecretKey;", &[])?
         .l()
 }
 
 fn cipher<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     let transformation = env.new_string(TRANSFORMATION)?;
+
     env.call_static_method(
         "javax/crypto/Cipher",
         "getInstance",
@@ -110,6 +114,7 @@ fn base64_decode(env: &mut JNIEnv, text: &str) -> Result<Vec<u8>> {
             &[JValue::Object(&text), JValue::Int(BASE64_NO_WRAP)],
         )?
         .l()?;
+
     env.convert_byte_array(JByteArray::from(bytes))
 }
 
@@ -123,6 +128,7 @@ fn base64_encode(env: &mut JNIEnv, bytes: &[u8]) -> Result<String> {
             &[JValue::Object(&bytes), JValue::Int(BASE64_NO_WRAP)],
         )?
         .l()?;
+
     java::text(env, &text)
 }
 
@@ -165,6 +171,7 @@ fn open(env: &mut JNIEnv, sealed: &str) -> Result<String> {
         )?
         .l()?;
     let plain = env.convert_byte_array(JByteArray::from(plain))?;
+
     Ok(String::from_utf8_lossy(&plain).into_owned())
 }
 
@@ -184,6 +191,7 @@ fn seal(env: &mut JNIEnv, value: &str) -> Result<String> {
         .call_method(&cipher, "doFinal", "([B)[B", &[JValue::Object(&plain)])?
         .l()?;
     sealed.extend(env.convert_byte_array(JByteArray::from(encrypted))?);
+
     base64_encode(env, &sealed)
 }
 
@@ -191,6 +199,7 @@ pub fn read(env: &mut JNIEnv, name: &str) -> Option<String> {
     java::attempt(env, |env| {
         let context = content::application(env)?;
         let preferences = content::preferences(env, &context, PREFERENCES)?;
+
         match content::preference(env, &preferences, name)? {
             Some(sealed) => open(env, &sealed).map(Some),
             None => Ok(None),
@@ -203,9 +212,11 @@ pub fn write(env: &mut JNIEnv, name: &str, value: &str) -> bool {
     java::attempt(env, |env| {
         let context = content::application(env)?;
         let preferences = content::preferences(env, &context, PREFERENCES)?;
+
         if value.is_empty() {
             return content::edit_preference(env, &preferences, name, None);
         }
+
         let sealed = seal(env, value)?;
         content::edit_preference(env, &preferences, name, Some(&sealed))
     })

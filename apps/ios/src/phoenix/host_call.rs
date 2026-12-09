@@ -98,10 +98,13 @@ fn is_heap_tag(tag: u32) -> bool {
 
 fn is_record(image: &HostCallImage, words: &[u64], index: usize) -> bool {
     let call = image.call as u64;
+
     if index == 0 || index + 1 >= words.len() || words[index] != call {
         return false;
     }
+
     let drop = words[index + 1];
+
     words[index - 1] != 0
         && drop != call
         && drop >= image.text_start as u64
@@ -118,6 +121,7 @@ fn task() -> u32 {
 
 fn read_chunk(address: usize, buffer: &mut [u64]) -> Option<usize> {
     let mut copied = 0;
+
     let status = unsafe {
         vm_read_overwrite(
             task(),
@@ -127,6 +131,7 @@ fn read_chunk(address: usize, buffer: &mut [u64]) -> Option<usize> {
             &mut copied,
         )
     };
+
     (status == KERN_SUCCESS).then_some(copied / WORD)
 }
 
@@ -138,19 +143,25 @@ fn scan_region(
     slots: &mut Vec<Slot>,
 ) -> bool {
     let (address, size, tag) = region;
+
     for offset in (0..size).step_by(CHUNK) {
         let wanted = (size - offset).min(CHUNK) / WORD;
+
         let Some(count) = read_chunk(address + offset, &mut buffer[..wanted]) else {
             continue;
         };
+
         let words = &buffer[..count];
+
         for index in 1..count.saturating_sub(1) {
             if !matches(image, words, index) {
                 continue;
             }
+
             if slots.len() == MAX_SLOTS {
                 return false;
             }
+
             LAST_TAG.store(tag, Ordering::Relaxed);
             slots.push(Slot {
                 address: address + offset + index * WORD,
@@ -158,6 +169,7 @@ fn scan_region(
             });
         }
     }
+
     true
 }
 
@@ -170,10 +182,12 @@ fn find_slots(
     let mut slots = Vec::new();
     let mut address = 0usize;
     let mut depth = 0u32;
+
     loop {
         let mut size = 0usize;
         let mut info = SubmapInfo::default();
         let mut count = SUBMAP_INFO_COUNT;
+
         let status = unsafe {
             vm_region_recurse_64(
                 task(),
@@ -184,29 +198,36 @@ fn find_slots(
                 &mut count,
             )
         };
+
         if status != KERN_SUCCESS {
             break;
         }
+
         if info.is_submap != 0 {
             depth += 1;
             continue;
         }
+
         let protection = info.protection;
         let tag = info.user_tag;
         let read_write = VM_PROT_READ | VM_PROT_WRITE;
+
         let heap = if full_scan {
             is_heap_tag(tag)
         } else {
             is_record_heap_tag(tag)
         };
+
         if protection & read_write == read_write
             && heap
             && !scan_region(image, matches, (address, size, tag), buffer, &mut slots)
         {
             return Vec::new();
         }
+
         address += size;
     }
+
     slots
 }
 
@@ -221,6 +242,7 @@ fn scratch() -> Option<&'static mut [u64]> {
             0,
         )
     };
+
     (mapping != libc::MAP_FAILED)
         .then(|| unsafe { core::slice::from_raw_parts_mut(mapping.cast::<u64>(), CHUNK / WORD) })
 }
@@ -234,6 +256,7 @@ fn swap_slots(
     let buffer = scratch()?;
     let slots = find_slots(image, matches, buffer, full_scan);
     unsafe { libc::munmap(buffer.as_mut_ptr().cast(), CHUNK) };
+
     for slot in &slots {
         let word = unsafe { AtomicU64::from_ptr(slot.address as *mut u64) };
         let _ = word.compare_exchange(
@@ -243,7 +266,9 @@ fn swap_slots(
             Ordering::SeqCst,
         );
     }
+
     let context = slots.last()?.context as usize as *mut c_void;
+
     Some((slots.len(), context))
 }
 
@@ -265,5 +290,6 @@ pub fn swap_host_vtable(
         text_end: 0,
         call: vtable,
     };
+
     swap_slots(&target, is_vtable_reference, replacement as u64, full_scan)
 }

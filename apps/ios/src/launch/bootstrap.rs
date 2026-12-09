@@ -56,6 +56,7 @@ struct Settings {
 static STATE_DIRECTORY: OnceLock<String> = OnceLock::new();
 static ENGINE: OnceLock<Value> = OnceLock::new();
 static MISSING_EXTENSIONS: OnceLock<Vec<String>> = OnceLock::new();
+
 static SETTINGS: Mutex<Settings> = Mutex::new(Settings {
     integration: None,
     refusal: None,
@@ -92,6 +93,7 @@ fn status(stage: &str) {
         "timings": crate::phoenix::settings::timings(),
     });
     app::launch::write_status(stage, &facts.to_string());
+
     unsafe {
         NSLog(
             &NSString::from_str("astral %@"),
@@ -115,12 +117,14 @@ fn own_image() -> Option<libc::Dl_info> {
     let mut info: libc::Dl_info = unsafe { core::mem::zeroed() };
     let address = AstralResourceDirectory as *const c_void;
     let found = unsafe { libc::dladdr(address, &mut info) } != 0 && !info.dli_fname.is_null();
+
     found.then_some(info)
 }
 
 fn standardized(path: &str) -> String {
     let path = NSString::from_str(path);
     let standard: Retained<NSString> = unsafe { msg_send![&*path, stringByStandardizingPath] };
+
     standard.to_string()
 }
 
@@ -133,17 +137,20 @@ fn tweak_resource_directory() -> Option<String> {
         .parent()?
         .to_string_lossy()
         .into_owned();
+
     Some(standardized(&format!("{parent}/../../../usr/lib/astral")))
 }
 
 fn bundle_path() -> String {
     let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
     let path: Retained<NSString> = unsafe { msg_send![&*bundle, bundlePath] };
+
     path.to_string()
 }
 
 pub fn resource_directory() -> &'static str {
     static DIRECTORY: OnceLock<String> = OnceLock::new();
+
     DIRECTORY.get_or_init(|| {
         tweak_resource_directory()
             .filter(|tweak| std::path::Path::new(tweak).exists())
@@ -163,8 +170,10 @@ pub extern "C" fn AstralVersion() -> *mut NSString {
 
 fn info_string(key: &str) -> Option<String> {
     let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
+
     let value: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*bundle, objectForInfoDictionaryKey: &*NSString::from_str(key)] };
+
     value.map(|value| {
         let description: Retained<NSString> = unsafe { msg_send![&*value, description] };
         description.to_string()
@@ -174,12 +183,14 @@ fn info_string(key: &str) -> Option<String> {
 fn discord_version() -> String {
     let short = info_string("CFBundleShortVersionString").unwrap_or_else(|| "?".into());
     let build = info_string("CFBundleVersion").unwrap_or_else(|| "?".into());
+
     format!("{short} ({build})")
 }
 
 fn preferred_languages() -> Vec<String> {
     let languages: Retained<NSArray<NSString>> =
         unsafe { msg_send![class!(NSLocale), preferredLanguages] };
+
     languages
         .iter()
         .map(|language| language.to_string())
@@ -190,6 +201,7 @@ fn system() -> String {
     let device: Retained<AnyObject> = unsafe { msg_send![class!(UIDevice), currentDevice] };
     let name: Retained<NSString> = unsafe { msg_send![&*device, systemName] };
     let version: Retained<NSString> = unsafe { msg_send![&*device, systemVersion] };
+
     format!("{name} {version}")
 }
 
@@ -198,6 +210,7 @@ fn launch_environment() -> Value {
         .map(|image| crate::phoenix::image::image_uuid(image.dli_fbase.cast_const()))
         .unwrap_or_default();
     let sideloaded = resource_directory().ends_with(SIDELOAD_BUNDLE);
+
     json!({
         "package_version": PACKAGE_VERSION,
         "binary_uuid": binary_uuid,
@@ -212,10 +225,13 @@ fn launch_environment() -> Value {
 
 fn user_directory(directory: usize) -> Option<String> {
     let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSFileManager), defaultManager] };
+
     let urls: Retained<NSArray<AnyObject>> =
         unsafe { msg_send![&*manager, URLsForDirectory: directory, inDomains: USER_DOMAIN] };
+
     let url = urls.firstObject()?;
     let path: Option<Retained<NSString>> = unsafe { msg_send![&*url, path] };
+
     path.map(|path| path.to_string())
 }
 
@@ -253,10 +269,13 @@ fn install_settings() -> bool {
     {
         return true;
     }
+
     let refusal = crate::phoenix::settings::install();
+
     let Ok(mut settings) = SETTINGS.lock() else {
         return false;
     };
+
     match refusal {
         None => {
             settings.integration = Some("phoenix".into());
@@ -282,6 +301,7 @@ fn start_plugins() {
     if !app::launch::claim_start() {
         return;
     }
+
     crate::phoenix::dynamic_cutout::AstralInitializeDynamicCutout();
     crate::phoenix::key_commands::AstralInstallKeyCommands();
     app::start();
@@ -309,19 +329,24 @@ fn emit(event: Event) {
 fn check_readiness() {
     let compatibility = text_of(crate::phoenix::image::AstralPhoenixCompatibility());
     let readiness = app::launch::check_readiness(&compatibility);
+
     if readiness.action == READINESS_START {
         let installed = install_settings();
         start_plugins();
+
         if !installed {
             status("settings-hook-refused");
         }
+
         emit(Event::AppForeground);
         crate::host::trait_events::watch();
         return;
     }
+
     if readiness.report {
         status(&compatibility);
     }
+
     if readiness.action == READINESS_RETRY {
         after(READINESS_RETRY_DELAY, check_readiness);
     }
@@ -329,6 +354,7 @@ fn check_readiness() {
 
 fn foregrounded() {
     app::mark_visible();
+
     if app::launch::foregrounded() {
         check_readiness();
     }
@@ -338,6 +364,7 @@ fn backgrounded() {
     if app::launch::started() {
         emit(Event::AppBackground);
     }
+
     app::mark_hidden();
 }
 
@@ -350,9 +377,11 @@ pub fn emit_host_event(event: Event) {
 fn observe_network() {
     static LAST_STATUS: Mutex<Option<i32>> = Mutex::new(None);
     let monitor = unsafe { nw_path_monitor_create() };
+
     if monitor.is_null() {
         return;
     }
+
     unsafe { nw_path_monitor_set_queue(monitor, DispatchQueue::main()) };
     let handler = RcBlock::new(|path: *mut c_void| {
         let status = if unsafe { nw_path_get_status(path) } == PATH_SATISFIED {
@@ -360,12 +389,15 @@ fn observe_network() {
         } else {
             PATH_UNSATISFIED
         };
+
         let Ok(mut last) = LAST_STATUS.lock() else {
             return;
         };
+
         let changed = last.is_some_and(|previous| previous != status);
         *last = Some(status);
         drop(last);
+
         if changed {
             emit_host_event(if status == PATH_SATISFIED {
                 Event::NetworkOnline
@@ -382,6 +414,7 @@ fn observe(center: &AnyObject, name: &NSString, action: fn()) {
     let main: Retained<AnyObject> = unsafe { msg_send![class!(NSOperationQueue), mainQueue] };
     let handler = RcBlock::new(move |_: core::ptr::NonNull<AnyObject>| action());
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: Retained<AnyObject> = unsafe {
         msg_send![center, addObserverForName: name, object: nothing, queue: &*main, usingBlock: &*handler]
     };
@@ -390,6 +423,7 @@ fn observe(center: &AnyObject, name: &NSString, action: fn()) {
 fn observe_lifecycle() {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     observe(
         &center,
         unsafe { UIApplicationDidReceiveMemoryWarningNotification },
@@ -421,7 +455,9 @@ fn observe_lifecycle() {
 fn is_active() -> bool {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let state: isize = unsafe { msg_send![&*application, applicationState] };
+
     state == ACTIVE_STATE
 }
 
@@ -429,6 +465,7 @@ fn create_state_directory() -> Option<String> {
     let documents = user_directory(DOCUMENT_DIRECTORY)?;
     let directory = format!("{documents}/astral");
     std::fs::create_dir_all(&directory).ok()?;
+
     Some(directory)
 }
 
@@ -436,6 +473,7 @@ extern "C" fn bootstrap() {
     if !crate::phoenix::image::AstralIsDiscordApp().as_bool() {
         return;
     }
+
     crate::launch::build_number::AstralRestoreDiscordBuild();
     crate::host::browser_login::AstralInstallBrowserLogin();
     crate::host::incoming_links::AstralRouteIncomingLinks();
@@ -448,9 +486,11 @@ extern "C" fn bootstrap() {
     crate::assets::image_assets::AstralInstallImageAssets();
     crate::assets::font_packs::AstralInstallFontPacks();
     crate::assets::web_scripts::AstralInstallWebScripts();
+
     let Some(state_directory) = create_state_directory() else {
         return;
     };
+
     let _ = STATE_DIRECTORY.set(state_directory.clone());
     crate::launch::virtual_session::AstralSyncVirtualSession(&NSString::from_str(&state_directory));
     crate::host::requests::attach();
@@ -463,6 +503,7 @@ extern "C" fn bootstrap() {
         crate::launch::environment_report::AstralStartHttpsCheck();
         crate::launch::app_extensions::AstralReportMissingAppExtensions();
         observe_lifecycle();
+
         if is_active() {
             check_readiness();
         }

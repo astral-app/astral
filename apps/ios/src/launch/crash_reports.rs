@@ -26,6 +26,7 @@ fn app_images() -> String {
         .iter()
         .map(|image| file_name(image))
         .collect();
+
     json!({
         "loaded": loaded,
         "executable": bundle.executablePath().map(|path| file_name(&path.to_string())).unwrap_or_default(),
@@ -36,6 +37,7 @@ fn app_images() -> String {
 
 fn record(payloads: &NSArray<MXDiagnosticPayload>) {
     let images = app_images();
+
     for payload in payloads {
         let report = unsafe { payload.JSONRepresentation() };
         astral_core::app::record_diagnostics(&String::from_utf8_lossy(&report.to_vec()), &images);
@@ -60,6 +62,7 @@ define_class!(
 fn subscribe() {
     let subscriber: Retained<CrashSubscriber> =
         unsafe { msg_send![CrashSubscriber::alloc(), init] };
+
     let manager = unsafe { MXMetricManager::sharedManager() };
     unsafe { manager.addSubscriber(ProtocolObject::from_ref(&*subscriber)) };
     let past = unsafe { manager.pastDiagnosticPayloads() };
@@ -70,9 +73,11 @@ fn subscribe() {
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralStartCrashReports() {
     static STARTED: OnceLock<()> = OnceLock::new();
+
     if STARTED.set(()).is_err() {
         return;
     }
+
     let utility = GlobalQueueIdentifier::QualityOfService(DispatchQoS::Utility);
     DispatchQueue::global_queue(utility).exec_async(subscribe);
 }

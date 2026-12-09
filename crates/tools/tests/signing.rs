@@ -7,6 +7,7 @@ use ed25519_dalek::SigningKey;
 fn write_plugin(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("astral-tools-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
+
     for (path, contents) in [
         (
             "manifest.toml",
@@ -21,6 +22,7 @@ fn write_plugin(name: &str) -> PathBuf {
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::write(target, contents).unwrap();
     }
+
     folder
 }
 
@@ -37,10 +39,12 @@ fn signed_paths_cover_modules_but_not_tests() {
 fn compile_plugin_writes_stripped_bytecode() {
     let folder = write_plugin("compile");
     signing::compile_plugin(&folder).unwrap();
+
     for path in ["main.luac", "lib/util.luac"] {
         let data = std::fs::read(folder.join(path)).unwrap();
         assert!(data.starts_with(b"\x1bLua"), "{path} is not Lua bytecode");
     }
+
     let util = std::fs::read(folder.join("lib/util.luac")).unwrap();
     assert!(
         !util

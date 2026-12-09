@@ -31,12 +31,15 @@ fn trace_bytes(env: &mut JNIEnv, exit: &JObject, limit: usize) -> Result<Vec<u8>
         }
         Err(other) => return Err(other),
     };
+
     if stream.is_null() {
         return Ok(Vec::new());
     }
+
     let limit = i32::try_from(limit).unwrap_or(i32::MAX);
     let read = env.call_method(&stream, "readNBytes", "(I)[B", &[JValue::Int(limit)]);
     let _ = env.call_method(&stream, "close", "()V", &[]);
+
     let bytes = match read {
         Ok(bytes) => JByteArray::from(bytes.l()?),
         Err(Error::JavaException) => {
@@ -45,25 +48,31 @@ fn trace_bytes(env: &mut JNIEnv, exit: &JObject, limit: usize) -> Result<Vec<u8>
         }
         Err(other) => return Err(other),
     };
+
     env.convert_byte_array(bytes)
 }
 
 fn tombstone_text(bytes: &[u8]) -> String {
     let mut lines = Vec::new();
     let mut run = String::new();
+
     for byte in bytes {
         if (0x20..=0x7e).contains(byte) {
             run.push(char::from(*byte));
             continue;
         }
+
         if run.len() >= MINIMUM_TOMBSTONE_TEXT {
             lines.push(std::mem::take(&mut run));
         }
+
         run.clear();
+
         if lines.len() >= MAXIMUM_TOMBSTONE_LINES {
             break;
         }
     }
+
     lines.join("\n").chars().take(MAXIMUM_TRACE_BYTES).collect()
 }
 
@@ -87,11 +96,13 @@ fn trace(env: &mut JNIEnv, exit: &JObject, reason: i32, timestamp_ms: i64) -> Re
 
 fn record_exit(env: &mut JNIEnv, exit: &JObject) -> Result<()> {
     let reason = env.call_method(exit, "getReason", "()I", &[])?.i()?;
+
     let kind = match reason {
         REASON_CRASH | REASON_CRASH_NATIVE => "crash",
         REASON_ANR => "hang",
         _ => return Ok(()),
     };
+
     let timestamp = env.call_method(exit, "getTimestamp", "()J", &[])?.j()?;
     let description = env
         .call_method(exit, "getDescription", "()Ljava/lang/String;", &[])?
@@ -105,6 +116,7 @@ fn record_exit(env: &mut JNIEnv, exit: &JObject) -> Result<()> {
         &description,
         &trace,
     );
+
     Ok(())
 }
 
@@ -112,6 +124,7 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
     if java::sdk_level(env)? < ANDROID_R || RECORDED.swap(true, Ordering::Relaxed) {
         return Ok(());
     }
+
     let manager_class = java::framework_class(env, "android/app/ActivityManager")?;
     let manager = env
         .call_method(
@@ -121,9 +134,11 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
             &[JValue::Object(&manager_class)],
         )?
         .l()?;
+
     if manager.is_null() {
         return Ok(());
     }
+
     let package = env.new_string(DISCORD_PACKAGE)?;
     let exits = env
         .call_method(
@@ -138,6 +153,7 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         )?
         .l()?;
     let count = env.call_method(&exits, "size", "()I", &[])?.i()?;
+
     for index in 0..count {
         let exit = env
             .call_method(
@@ -150,5 +166,6 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         record_exit(env, &exit)?;
         env.delete_local_ref(exit)?;
     }
+
     Ok(())
 }

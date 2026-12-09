@@ -10,6 +10,7 @@ use crate::runtime::shared::Shared;
 
 fn icons() -> &'static NSCache<NSString, UIImage> {
     static ICONS: OnceLock<Shared<NSCache<NSString, UIImage>>> = OnceLock::new();
+
     &ICONS.get_or_init(|| Shared(unsafe { NSCache::new() })).0
 }
 
@@ -25,18 +26,22 @@ fn scale(path: &str) -> CGFloat {
 
 fn load(path: &str) -> Option<Retained<UIImage>> {
     let key = NSString::from_str(path);
+
     if let Some(cached) = unsafe { icons().objectForKey(&key) } {
         return Some(cached);
     }
+
     let bytes = std::fs::read(path).ok()?;
     let image = UIImage::imageWithData_scale(&NSData::with_bytes(&bytes), scale(path))?
         .imageWithRenderingMode(UIImageRenderingMode::AlwaysOriginal);
     unsafe { icons().setObject_forKey(&image, &key) };
+
     Some(image)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralIconPackImage(name: &NSString) -> *mut UIImage {
     let path = astral_core::app::icon_path(&text(name));
+
     returned(if path.is_empty() { None } else { load(&path) })
 }

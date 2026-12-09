@@ -44,25 +44,31 @@ enum Value<'a> {
 
 fn varint(bytes: &[u8], at: &mut usize) -> Option<u64> {
     let mut value = 0u64;
+
     for shift in (0..64).step_by(7) {
         let byte = *bytes.get(*at)?;
         *at += 1;
         value |= u64::from(byte & 0x7f) << shift;
+
         if byte & 0x80 == 0 {
             return Some(value);
         }
     }
+
     None
 }
 
 fn fields(bytes: &[u8]) -> Vec<(u32, Value<'_>)> {
     let mut found = Vec::new();
     let mut at = 0;
+
     while at < bytes.len() {
         let Some(key) = varint(bytes, &mut at) else {
             break;
         };
+
         let number = u32::try_from(key >> 3).unwrap_or(0);
+
         let value = match (key & 0x7) as u8 {
             VARINT => varint(bytes, &mut at).map(Value::Number),
             FIXED64 => bytes.get(at..at + 8).map(|raw| {
@@ -83,9 +89,11 @@ fn fields(bytes: &[u8]) -> Vec<(u32, Value<'_>)> {
             }),
             _ => None,
         };
+
         let Some(value) = value else { break };
         found.push((number, value));
     }
+
     found
 }
 
@@ -128,11 +136,13 @@ struct Thread {
 fn frame(bytes: &[u8]) -> String {
     let frame = fields(bytes);
     let function = text(&frame, FRAME_FUNCTION);
+
     let symbol = if function.is_empty() {
         String::new()
     } else {
         format!(" ({function}+{})", number(&frame, FRAME_OFFSET))
     };
+
     format!(
         "pc {:08x}  {}{symbol}",
         number(&frame, FRAME_REL_PC),
@@ -147,10 +157,12 @@ fn threads(tombstone: &[(u32, Value)]) -> BTreeMap<u64, Thread> {
             let entry = fields(entry);
             let value = messages(&entry, MAP_VALUE).into_iter().next()?;
             let thread = fields(value);
+
             let id = match number(&entry, MAP_KEY) {
                 0 => number(&thread, THREAD_ID),
                 key => key,
             };
+
             let frames = messages(&thread, THREAD_FRAMES)
                 .into_iter()
                 .map(frame)
@@ -181,6 +193,7 @@ fn mapping_at(tombstone: &[(u32, Value)], address: u64) -> Option<String> {
                     letter
                 }
             };
+
             format!(
                 "{:x}-{:x} {}{}{} offset {:x} {}",
                 number(&mapping, MAPPING_BEGIN),
@@ -196,6 +209,7 @@ fn mapping_at(tombstone: &[(u32, Value)], address: u64) -> Option<String> {
 
 fn write_thread(report: &mut String, id: u64, thread: &Thread, limit: usize) {
     let _ = writeln!(report, "thread {id} \"{}\"", thread.name);
+
     for frame in thread.frames.iter().take(limit) {
         let _ = writeln!(report, "  {frame}");
     }
@@ -212,25 +226,33 @@ pub fn describe(bytes: &[u8]) -> Option<String> {
     );
     let fault =
         (number(&signal, SIGNAL_HAS_FAULT) != 0).then(|| number(&signal, SIGNAL_FAULT_ADDRESS));
+
     if let Some(address) = fault {
         let _ = write!(report, " at 0x{address:x}");
     }
+
     report.push('\n');
     let abort = text(&tombstone, TOMBSTONE_ABORT);
+
     if !abort.is_empty() {
         let _ = writeln!(report, "abort: {abort}");
     }
+
     for cause in messages(&tombstone, TOMBSTONE_CAUSES) {
         let _ = writeln!(report, "cause: {}", text(&fields(cause), CAUSE_DESCRIPTION));
     }
+
     if let Some(address) = fault {
         let mapping = mapping_at(&tombstone, address).unwrap_or_else(|| "unmapped".to_owned());
         let _ = writeln!(report, "fault mapping: {mapping}");
     }
+
     let threads = threads(&tombstone);
+
     if let Some(thread) = threads.get(&u64::from(u32::try_from(tid).unwrap_or(0))) {
         write_thread(&mut report, tid, thread, MAXIMUM_FRAMES);
     }
+
     for (id, thread) in threads
         .iter()
         .filter(|(id, _)| **id != tid)
@@ -238,6 +260,7 @@ pub fn describe(bytes: &[u8]) -> Option<String> {
     {
         write_thread(&mut report, *id, thread, OTHER_THREAD_FRAMES);
     }
+
     Some(report)
 }
 
@@ -251,13 +274,16 @@ mod tests {
 
     fn encode(mut value: u64) -> Vec<u8> {
         let mut bytes = Vec::new();
+
         loop {
             let byte = (value & 0x7f) as u8;
             value >>= 7;
+
             if value == 0 {
                 bytes.push(byte);
                 return bytes;
             }
+
             bytes.push(byte | 0x80);
         }
     }
@@ -278,6 +304,7 @@ mod tests {
             message(4, &frame),
         ]
         .concat();
+
         message(16, &[number(1, id), message(2, &body)].concat())
     }
 

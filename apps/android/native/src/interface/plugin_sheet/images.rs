@@ -34,12 +34,14 @@ impl Recent {
         let entry = self.entries.remove(index)?;
         let value = entry.1.clone();
         self.entries.push_back(entry);
+
         Some(value)
     }
 
     fn put(&mut self, key: String, value: GlobalRef) {
         self.entries.retain(|(held, _)| *held != key);
         self.entries.push_back((key, value));
+
         while self.entries.len() > self.capacity {
             self.entries.pop_front();
         }
@@ -61,6 +63,7 @@ pub fn cached(address: &str) -> Option<GlobalRef> {
 
 pub fn is_animated(address: &str) -> bool {
     let path = address.split('?').next().unwrap_or(address);
+
     path.len() >= 4 && path[path.len() - 4..].eq_ignore_ascii_case(".gif")
 }
 
@@ -74,6 +77,7 @@ fn decode<'local>(env: &mut JNIEnv<'local>, address: &str) -> Result<Option<JObj
     {
         return Ok(Some(bitmap));
     }
+
     match download(address) {
         Some(bytes) => bitmaps::decode_png(env, &bytes),
         None => Ok(None),
@@ -92,6 +96,7 @@ fn in_background(
             log(&format!("Failed to attach a thread to {operation}"));
             return;
         };
+
         let outcome = work(&mut env);
         java::log_failure(&mut env, operation, outcome);
     });
@@ -99,11 +104,14 @@ fn in_background(
 
 fn fetch_bitmap(env: &mut JNIEnv, address: String, loaded: Loaded) -> Result<()> {
     let bitmap = decode(env, &address)?;
+
     let Some(bitmap) = bitmap else {
         return Ok(());
     };
+
     let global = env.new_global_ref(&bitmap)?;
     recent(&IMAGES).put(address, global.clone());
+
     java::on_main(env, move |env| loaded(env, global.as_obj()))
 }
 
@@ -115,14 +123,17 @@ pub fn load(
     if !address.starts_with("https://") {
         return Ok(());
     }
+
     if let Some(bitmap) = cached(address) {
         return loaded(env, bitmap.as_obj());
     }
+
     let address = address.to_owned();
     let loaded: Loaded = Box::new(loaded);
     in_background(env.get_java_vm()?, "load a sheet image", move |env| {
         fetch_bitmap(env, address, loaded)
     });
+
     Ok(())
 }
 
@@ -133,11 +144,13 @@ pub fn set_bitmap(env: &mut JNIEnv, view: &JObject, bitmap: &JObject) -> Result<
         "(Landroid/graphics/Bitmap;)V",
         &[JValue::Object(bitmap)],
     )?;
+
     Ok(())
 }
 
 pub fn load_into(env: &mut JNIEnv, address: &str, view: &JObject) -> Result<()> {
     let view = env.new_global_ref(view)?;
+
     load(env, address, move |env, bitmap| {
         set_bitmap(env, view.as_obj(), bitmap)
     })
@@ -150,9 +163,11 @@ fn show_drawable(env: &mut JNIEnv, view: &JObject, drawable: &JObject) -> Result
         "(Landroid/graphics/drawable/Drawable;)V",
         &[JValue::Object(drawable)],
     )?;
+
     if env.is_instance_of(drawable, "android/graphics/drawable/Animatable")? {
         env.call_method(drawable, "start", "()V", &[])?;
     }
+
     Ok(())
 }
 
@@ -162,6 +177,7 @@ fn header_listener<'local>(
     maximum_height: i32,
 ) -> Result<JObject<'local>> {
     let interface = java::framework_class(env, HEADER_LISTENER)?;
+
     java::proxy(
         env,
         &interface,
@@ -213,6 +229,7 @@ fn decode_animated<'local>(
         )?
         .l()?;
     let listener = header_listener(env, maximum_width, maximum_height)?;
+
     env.call_static_method(
         "android/graphics/ImageDecoder",
         "decodeDrawable",
@@ -231,6 +248,7 @@ fn fetch_animated(
     let Some(bytes) = image_cache::read(&address).or_else(|| download(&address)) else {
         return Ok(());
     };
+
     let drawable = decode_animated(env, &bytes, maximum.0, maximum.1)?;
     let state = env
         .call_method(
@@ -240,11 +258,14 @@ fn fetch_animated(
             &[],
         )?
         .l()?;
+
     if !state.is_null() {
         let state = env.new_global_ref(&state)?;
         recent(&ANIMATED).put(address, state);
     }
+
     let drawable = env.new_global_ref(&drawable)?;
+
     java::on_main(env, move |env| {
         show_drawable(env, view.as_obj(), drawable.as_obj())
     })
@@ -258,6 +279,7 @@ fn cached_animated<'local>(
     let Some(state) = recent(&ANIMATED).get(address) else {
         return Ok(None);
     };
+
     let resources = widgets::resources(env, view)?;
     let drawable = env
         .call_method(
@@ -267,9 +289,11 @@ fn cached_animated<'local>(
             &[JValue::Object(&resources)],
         )?
         .l()?;
+
     if drawable.is_null() {
         return Ok(None);
     }
+
     let mutated = env
         .call_method(
             &drawable,
@@ -278,6 +302,7 @@ fn cached_animated<'local>(
             &[],
         )?
         .l()?;
+
     Ok(Some(mutated))
 }
 
@@ -291,6 +316,7 @@ pub fn load_animated(
     if let Some(drawable) = cached_animated(env, address, view)? {
         return show_drawable(env, view, &drawable);
     }
+
     let address = address.to_owned();
     let view = env.new_global_ref(view)?;
     in_background(
@@ -298,5 +324,6 @@ pub fn load_animated(
         "load an animated sheet image",
         move |env| fetch_animated(env, address, view, (maximum_width, maximum_height)),
     );
+
     Ok(())
 }

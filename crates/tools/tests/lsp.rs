@@ -1,4 +1,5 @@
 use astral_lint::lint::{ApiEntries, Severity};
+
 use astral_tools::lsp::{
     api_entries, completions, diagnostics, path_before, sdk_source, syntax_error,
 };

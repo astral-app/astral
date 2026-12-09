@@ -35,6 +35,7 @@ fn with_speech<T>(work: impl FnOnce(&mut Speech) -> T) -> T {
     let mut guard = SPEECH
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+
     work(guard.get_or_insert_with(Speech::default))
 }
 
@@ -56,6 +57,7 @@ fn say(env: &mut JNIEnv, engine: &JObject, utterance: &Utterance) -> Result<()> 
             &[JValue::Object(&locale)],
         )?;
     }
+
     let rate = SLOWEST_RATE + utterance.rate_permille as f32 / PERMILLE * RATE_SPAN;
     env.call_method(engine, "setSpeechRate", "(F)I", &[JValue::Float(rate)])?;
     let text = env.new_string(&utterance.text)?;
@@ -74,6 +76,7 @@ fn say(env: &mut JNIEnv, engine: &JObject, utterance: &Utterance) -> Result<()> 
             JValue::Object(&identifier),
         ],
     )?;
+
     Ok(())
 }
 
@@ -83,13 +86,16 @@ fn speech_started(env: &mut JNIEnv, status: i32) -> Result<()> {
         let pending = std::mem::take(&mut speech.queue);
         (speech.engine.clone().filter(|_| speech.ready), pending)
     });
+
     let Some(engine) = engine else {
         log(&format!("Failed to start text to speech: status {status}"));
         return Ok(());
     };
+
     for utterance in &pending {
         say(env, engine.as_obj(), utterance)?;
     }
+
     Ok(())
 }
 
@@ -113,6 +119,7 @@ fn start_engine(env: &mut JNIEnv) -> Result<()> {
     )?;
     let engine = env.new_global_ref(&engine)?;
     with_speech(|speech| speech.engine = Some(engine));
+
     Ok(())
 }
 
@@ -123,18 +130,23 @@ pub fn speak(env: &mut JNIEnv, rate_permille: i64, text: String, language: Strin
             text,
             language,
         };
+
         let (ready, needs_engine) = with_speech(|speech| {
             let ready = speech.engine.clone().filter(|_| speech.ready);
             let needs_engine = speech.engine.is_none();
             (ready, needs_engine)
         });
+
         if let Some(engine) = ready {
             return say(env, engine.as_obj(), &utterance);
         }
+
         with_speech(|speech| speech.queue.push(utterance));
+
         if needs_engine {
             start_engine(env)?;
         }
+
         Ok(())
     })
 }
@@ -144,6 +156,7 @@ fn release_player(env: &mut JNIEnv) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();
+
     if let Some(previous) = previous {
         let _ = java::attempt(env, |env| {
             env.call_method(previous.as_obj(), "release", "()V", &[])
@@ -181,9 +194,11 @@ fn start_player(env: &mut JNIEnv, volume: f32, path: &str) -> Result<GlobalRef> 
                 .map(|held| env.is_same_object(held.as_obj(), &finished))
                 .transpose()?
                 .unwrap_or(false);
+
             if same {
                 *current = None;
             }
+
             Ok(JObject::null())
         }),
     )?;
@@ -195,6 +210,7 @@ fn start_player(env: &mut JNIEnv, volume: f32, path: &str) -> Result<GlobalRef> 
     )?;
     env.call_method(&player, "prepare", "()V", &[])?;
     env.call_method(&player, "start", "()V", &[])?;
+
     env.new_global_ref(&player)
 }
 
@@ -202,6 +218,7 @@ pub fn play_sound(env: &mut JNIEnv, volume_permille: i64, path: String) -> Resul
     java::on_main(env, move |env| {
         release_player(env);
         let volume = volume_permille as f32 / PERMILLE;
+
         match start_player(env, volume, &path) {
             Ok(player) => {
                 *PLAYER
@@ -213,6 +230,7 @@ pub fn play_sound(env: &mut JNIEnv, volume_permille: i64, path: String) -> Resul
                 log(&format!("Failed to play {path}: {described}"));
             }
         }
+
         Ok(())
     })
 }
@@ -220,9 +238,11 @@ pub fn play_sound(env: &mut JNIEnv, volume_permille: i64, path: String) -> Resul
 pub fn stop(env: &mut JNIEnv) -> Result<()> {
     java::on_main(env, |env| {
         let engine = with_speech(|speech| speech.engine.clone());
+
         if let Some(engine) = engine {
             env.call_method(engine.as_obj(), "stop", "()I", &[])?;
         }
+
         release_player(env);
         Ok(())
     })

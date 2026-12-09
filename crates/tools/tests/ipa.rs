@@ -61,6 +61,7 @@ fn group_remap_wires_discord_extensions_only() {
             b"{\"manifest_version\":3}".to_vec(),
         ),
     ];
+
     for (name, identifier) in names {
         entries.push((
             entry(&format!("PlugIns/{name}.appex/Info.plist")),
@@ -71,6 +72,7 @@ fn group_remap_wires_discord_extensions_only() {
             bundle_binary(),
         ));
     }
+
     let borrowed: Vec<(&str, Vec<u8>)> = entries
         .iter()
         .map(|(name, data)| (name.as_str(), data.clone()))
@@ -82,10 +84,12 @@ fn group_remap_wires_discord_extensions_only() {
     let patched = read_zip(&ipa);
     groups::validate_group_remap_library(&patched[&entry(GROUP_REMAP_FRAMEWORK)])
         .expect("embedded library");
+
     for name in ["Share", "BroadcastUpload", "NotificationService"] {
         let binary = &patched[&entry(&format!("PlugIns/{name}.appex/{name}"))];
         assert!(macho::loads_dylib(binary, GROUP_REMAP_INSTALL), "{name}");
     }
+
     assert!(!macho::loads_dylib(
         &patched[&entry("PlugIns/OpenInAstral.appex/OpenInAstral")],
         GROUP_REMAP_INSTALL
@@ -130,6 +134,7 @@ fn open_in_astral_replaces_the_existing_extension() {
 
 fn scheme_counts(info: &plist::Dictionary) -> std::collections::BTreeMap<String, usize> {
     let mut counts = std::collections::BTreeMap::new();
+
     for kind in info["CFBundleURLTypes"].as_array().expect("types") {
         for scheme in kind
             .as_dictionary()
@@ -143,6 +148,7 @@ fn scheme_counts(info: &plist::Dictionary) -> std::collections::BTreeMap<String,
                 .or_default() += 1;
         }
     }
+
     counts
 }
 
@@ -216,6 +222,7 @@ fn manifest_records_source_and_astral_extensions() {
             Value::String("com.hammerandchisel.discord".into()),
         )]),
     )];
+
     for name in extensions {
         let path = entry(&format!("PlugIns/{name}.appex/Info.plist"));
         source.push(path.clone());
@@ -224,6 +231,7 @@ fn manifest_records_source_and_astral_extensions() {
             extension_info(&format!("com.hammerandchisel.discord.{name}"), name),
         ));
     }
+
     let borrowed: Vec<(&str, Vec<u8>)> = entries
         .iter()
         .map(|(name, data)| (name.as_str(), data.clone()))
@@ -252,9 +260,11 @@ fn signed_app_reports_missing_manifest_extensions() {
         br#"{"extensions":["BroadcastUpload.appex","OpenInAstral.appex","Share.appex"]}"#,
     )
     .expect("manifest");
+
     for extension in ["OpenInAstral.appex", "Share.appex"] {
         std::fs::create_dir_all(app.join("PlugIns").join(extension)).expect("bundle");
     }
+
     assert!(
         groups::validate_signed_extensions(app)
             .expect_err("missing")
@@ -334,6 +344,7 @@ fn stamps_the_host_versions_into_the_extension() {
         version: "357.0".into(),
         build: "124951".into(),
     };
+
     let mut info = plist::Dictionary::new();
     astral_tools::ipa::stamp_extension_info(&mut info, &host);
     assert_eq!(
@@ -389,6 +400,7 @@ fn adds_astral_icons_beside_discords_own() {
     );
     info.insert("CFBundleIcons".into(), plist::Value::Dictionary(icons));
     add_icon_entries(&mut info);
+
     let alternates = |key: &str| {
         info.get(key)
             .and_then(plist::Value::as_dictionary)
@@ -397,7 +409,9 @@ fn adds_astral_icons_beside_discords_own() {
             .cloned()
             .unwrap_or_default()
     };
+
     assert!(alternates("CFBundleIcons").contains_key("Nitro"));
+
     for name in ALTERNATE_ICONS {
         assert!(alternates("CFBundleIcons").contains_key(name));
         assert!(alternates("CFBundleIcons~ipad").contains_key(name));

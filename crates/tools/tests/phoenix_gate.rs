@@ -5,6 +5,7 @@ fn patches_the_access_gate_evaluators() {
     let Ok(path) = std::env::var("ASTRAL_PHOENIX_BINARY") else {
         return;
     };
+
     let data = std::fs::read(&path).expect("read phoenix binary");
     assert!(opens_access_gate(&data), "gate not located");
     let patched = patch_access_gate(data.clone()).expect("patch");

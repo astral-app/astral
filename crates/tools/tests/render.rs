@@ -5,6 +5,7 @@ use serde_json::json;
 fn rendered(kind: &str, spec: &serde_json::Value) -> Option<Pixmap> {
     let fonts = Fonts::load("", "").ok()?;
     let bytes = png(kind, spec, 390.0, 1.0, &fonts, true).expect("render");
+
     Some(Pixmap::decode_png(&bytes).expect("png"))
 }
 
@@ -17,9 +18,11 @@ fn sheet_grows_with_its_items() {
         "items": [{ "type": "text", "text": "Body" }, { "type": "divider" }],
         "footer": [{ "type": "buttons", "buttons": [{ "label": "Close" }] }]
     });
+
     let (Some(short), Some(long)) = (rendered("sheet", &short), rendered("sheet", &long)) else {
         return;
     };
+
     assert_eq!(short.width(), 390);
     assert!(long.height() > short.height() + 44);
 }
@@ -30,9 +33,11 @@ fn buttons_paint_their_style_color() {
         "compact": true,
         "items": [{ "type": "buttons", "buttons": [{ "label": "", "style": "danger" }] }]
     });
+
     let Some(image) = rendered("sheet", &spec) else {
         return;
     };
+
     let red = image
         .pixels()
         .iter()
@@ -53,6 +58,7 @@ fn unknown_kinds_are_refused() {
     let Ok(fonts) = Fonts::load("", "") else {
         return;
     };
+
     assert!(png("dialog", &json!({}), 390.0, 1.0, &fonts, true).is_err());
 }
 
@@ -95,6 +101,7 @@ fn differing(left: &Pixmap, right: &Pixmap) -> usize {
 fn renders_match_their_goldens() {
     let fonts = pinned_fonts();
     let update = std::env::var_os("ASTRAL_UPDATE_GOLDENS").is_some();
+
     for kind in GOLDENS {
         let spec = parse_spec(
             kind,
@@ -103,10 +110,12 @@ fn renders_match_their_goldens() {
         .expect("spec toml");
         let bytes = png(kind, &spec, 390.0, 2.0, &fonts, true).expect("render");
         let golden = fixture(&format!("render/{kind}.png"));
+
         if update {
             std::fs::write(&golden, &bytes).expect("write golden");
             continue;
         }
+
         let expected = Pixmap::decode_png(&std::fs::read(&golden).expect("golden")).expect("png");
         let actual = Pixmap::decode_png(&bytes).expect("png");
         assert_eq!(

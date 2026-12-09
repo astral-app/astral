@@ -21,6 +21,7 @@ pub fn parse(text: &str) -> Result<Value, String> {
     let table: toml::Table = text
         .parse()
         .map_err(|error: toml::de::Error| error.to_string().trim().to_owned())?;
+
     Ok(to_json(toml::Value::Table(table)))
 }
 
@@ -47,8 +48,10 @@ fn format_number(number: &Number) -> String {
     if number.is_i64() || number.is_u64() {
         return number.to_string();
     }
+
     let value = number.as_f64().unwrap_or_default();
     let rounded = (value * 1000.0).round() / 1000.0;
+
     format!("{rounded}")
 }
 
@@ -96,27 +99,34 @@ fn write_table(lines: &mut Vec<String>, table: &Map<String, Value>, path: &[&str
         .iter()
         .filter(|(_, value)| !value.is_null() && !value.is_object() && !is_table_array(value))
         .collect();
+
     if !path.is_empty() && !scalars.is_empty() {
         lines.push(String::new());
         lines.push(format!("[{}]", header(path)));
     }
+
     for (key, value) in scalars {
         lines.push(format!("{} = {}", format_key(key), format_value(value)));
     }
+
     for (key, value) in table {
         if let Value::Object(child) = value {
             let nested: Vec<&str> = path.iter().copied().chain([key.as_str()]).collect();
             write_table(lines, child, &nested);
         }
     }
+
     for (key, value) in table {
         let Some(entries) = value.as_array().filter(|_| is_table_array(value)) else {
             continue;
         };
+
         let nested: Vec<&str> = path.iter().copied().chain([key.as_str()]).collect();
+
         for entry in entries.iter().filter_map(Value::as_object) {
             lines.push(String::new());
             lines.push(format!("[[{}]]", header(&nested)));
+
             for (field, item) in entry.iter().filter(|(_, item)| !item.is_null()) {
                 lines.push(format!("{} = {}", format_key(field), format_value(item)));
             }
@@ -126,8 +136,10 @@ fn write_table(lines: &mut Vec<String>, table: &Map<String, Value>, path: &[&str
 
 pub fn stringify(value: &Value) -> String {
     let mut lines = Vec::new();
+
     if let Value::Object(table) = value {
         write_table(&mut lines, table, &[]);
     }
+
     format!("{}\n", lines.join("\n").trim_start_matches('\n'))
 }

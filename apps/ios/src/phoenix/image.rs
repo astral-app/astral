@@ -3,6 +3,7 @@ use core::ffi::{CStr, c_char, c_uint, c_void};
 use objc2::ffi::{
     class_copyMethodList, method_getImplementation, method_getName, method_getTypeEncoding,
 };
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Method, Sel};
 use objc2::{class, msg_send};
@@ -42,9 +43,11 @@ fn root_controller() -> Option<&'static AnyClass> {
 fn phoenix_window(root: &AnyClass) -> Option<Retained<AnyObject>> {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let scenes: Retained<AnyObject> = unsafe { msg_send![&*application, connectedScenes] };
     let scenes: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*scenes, allObjects] };
     let window_scene = class!(UIWindowScene);
+
     scenes
         .iter()
         .filter(|scene| unsafe { msg_send![&**scene, isKindOfClass: window_scene] })
@@ -58,8 +61,10 @@ fn phoenix_window(root: &AnyClass) -> Option<Retained<AnyObject>> {
         })
         .find(|window| {
             let hidden: bool = unsafe { msg_send![&**window, isHidden] };
+
             let controller: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&**window, rootViewController] };
+
             !hidden && controller.is_some_and(|controller| core::ptr::eq(controller.class(), root))
         })
 }
@@ -70,16 +75,21 @@ pub fn window() -> Option<Retained<AnyObject>> {
 
 pub fn top_controller() -> Option<Retained<AnyObject>> {
     let mut top: Retained<AnyObject> = unsafe { msg_send![&*window()?, rootViewController] };
+
     loop {
         let presented: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*top, presentedViewController] };
+
         let Some(presented) = presented else {
             return Some(top);
         };
+
         let leaving: bool = unsafe { msg_send![&*presented, isBeingDismissed] };
+
         if leaving {
             return Some(top);
         }
+
         top = presented;
     }
 }
@@ -94,6 +104,7 @@ fn owned_by_phoenix(method: *const Method) -> bool {
     let mut owner: libc::Dl_info = unsafe { core::mem::zeroed() };
     let address = implementation.map_or(core::ptr::null(), |function| function as *const c_void);
     let found = unsafe { libc::dladdr(address, &mut owner) } != 0;
+
     found && is_phoenix_path(owner.dli_fname)
 }
 
@@ -107,15 +118,19 @@ pub extern "C" fn AstralPhoenixOwnedMethod(
     else {
         return core::ptr::null();
     };
+
     if encoding.is_null() {
         return core::ptr::null();
     }
+
     let wanted = unsafe { CStr::from_ptr(encoding) };
     let mut count: c_uint = 0;
     let methods = unsafe { class_copyMethodList(class, &mut count) };
+
     if methods.is_null() {
         return core::ptr::null();
     }
+
     let list = unsafe { core::slice::from_raw_parts(methods, count as usize) };
     let matched = list
         .iter()
@@ -128,6 +143,7 @@ pub extern "C" fn AstralPhoenixOwnedMethod(
         .filter(|method| owned_by_phoenix(*method))
         .unwrap_or(core::ptr::null());
     unsafe { free(methods.cast()) };
+
     matched
 }
 
@@ -147,11 +163,13 @@ pub extern "C" fn AstralPhoenixImage() -> *const c_void {
 fn read_u32(bytes: *const u8, offset: usize) -> u32 {
     let mut value = [0u8; 4];
     unsafe { core::ptr::copy_nonoverlapping(bytes.add(offset), value.as_mut_ptr(), value.len()) };
+
     u32::from_le_bytes(value)
 }
 
 fn format_uuid(bytes: &[u8]) -> String {
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+
     format!(
         "{}-{}-{}-{}-{}",
         &hex[0..8],
@@ -164,30 +182,39 @@ fn format_uuid(bytes: &[u8]) -> String {
 
 pub fn image_uuid(header: *const c_void) -> String {
     let bytes = header.cast::<u8>();
+
     if bytes.is_null() || read_u32(bytes, 0) != MACH_HEADER_64_MAGIC {
         return String::new();
     }
+
     let commands = read_u32(bytes, 16) as usize;
     let mut remaining = read_u32(bytes, 20) as usize;
     let mut offset = MACH_HEADER_64_LENGTH;
+
     for _ in 0..commands {
         if remaining < LOAD_COMMAND_LENGTH {
             break;
         }
+
         let command = read_u32(bytes, offset);
         let size = read_u32(bytes, offset + 4) as usize;
+
         if size < LOAD_COMMAND_LENGTH || size > remaining {
             break;
         }
+
         if command == UUID_COMMAND && size >= LOAD_COMMAND_LENGTH + UUID_LENGTH {
             let uuid = unsafe {
                 core::slice::from_raw_parts(bytes.add(offset + LOAD_COMMAND_LENGTH), UUID_LENGTH)
             };
+
             return format_uuid(uuid);
         }
+
         offset += size;
         remaining -= size;
     }
+
     String::new()
 }
 
@@ -202,9 +229,11 @@ pub extern "C" fn AstralPhoenixUUID() -> *mut NSString {
 
 fn is_discord_app() -> bool {
     let bundle = NSBundle::mainBundle();
+
     if !bundle.bundlePath().to_string().ends_with(".app") {
         return false;
     }
+
     bundle.privateFrameworksPath().is_some_and(|frameworks| {
         std::path::Path::new(&frameworks.to_string())
             .join("PhoenixFatClient.framework")
@@ -221,15 +250,19 @@ pub fn compatibility() -> &'static str {
     if !is_discord_app() {
         return "unsupported-build";
     }
+
     let Some(text) = AnyClass::get(c"LibdiscordHost.TextBox") else {
         return "phoenix-image-unavailable";
     };
+
     if !is_phoenix_class(Some(text)) {
         return "unsupported-image";
     }
+
     if window().is_none() {
         return "phoenix-root-inactive";
     }
+
     "ready"
 }
 

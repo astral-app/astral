@@ -24,8 +24,10 @@ static VERSION_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^version\s*=.*$").expect("version pattern"));
 
 const API_SOURCE: &str = "crates/lua/src/lib.rs";
+
 /// Where older release tags kept the API version, newest layout first.
 const LEGACY_API_SOURCES: [&str; 2] = ["packages/lua/src/lib.rs", "packages/core/lua/mod.rs"];
+
 const SDK_PATH: &str = "packages/sdk/library/astral.lua";
 
 static API_VERSION: LazyLock<Regex> = LazyLock::new(|| {

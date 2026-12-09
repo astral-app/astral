@@ -45,6 +45,7 @@ fn close_session(env: &mut JNIEnv, session: &Session) -> Result<()> {
     env.call_method(session.webview.as_obj(), "stopLoading", "()V", &[])?;
     env.call_method(session.dialog.as_obj(), "dismiss", "()V", &[])?;
     env.call_method(session.webview.as_obj(), "destroy", "()V", &[])?;
+
     Ok(())
 }
 
@@ -58,6 +59,7 @@ fn finish(
     let Some(session) = take_session(request) else {
         return;
     };
+
     let closed = close_session(env, &session);
     java::log_failure(env, "close the sign-in window", closed);
     app::complete_web_auth(request, url, cookies, error.map(str::to_owned));
@@ -81,6 +83,7 @@ fn cookie_header(env: &mut JNIEnv, url: &str) -> Result<String> {
             &[JValue::Object(&url)],
         )?
         .l()?;
+
     java::text(env, &cookies)
 }
 
@@ -94,6 +97,7 @@ fn accept_cookies(env: &mut JNIEnv) -> Result<()> {
         )?
         .l()?;
     env.call_method(&manager, "setAcceptCookie", "(Z)V", &[JValue::Bool(1)])?;
+
     Ok(())
 }
 
@@ -147,6 +151,7 @@ fn web_view<'local>(env: &mut JNIEnv<'local>, activity: &JObject) -> Result<JObj
         "(Z)V",
         &[JValue::Bool(1)],
     )?;
+
     Ok(view)
 }
 
@@ -154,6 +159,7 @@ fn navigation_url(env: &mut JNIEnv, navigation: &JObject) -> Result<String> {
     let uri = env
         .call_method(navigation, "getUrl", "()Landroid/net/Uri;", &[])?
         .l()?;
+
     reflection::to_text(env, &uri)
 }
 
@@ -162,11 +168,14 @@ fn intercepted(env: &mut JNIEnv, request: u64, navigation: &JObject) -> Result<b
         .call_method(navigation, "isForMainFrame", "()Z", &[])?
         .z()?;
     let address = navigation_url(env, navigation)?;
+
     if !main_frame || !web_auth::is_callback(request, &address) {
         return Ok(false);
     }
+
     let cookies = web_auth::new_cookies(request, &cookie_header(env, &address)?);
     finish(env, request, Some(address), Some(cookies), None);
+
     Ok(true)
 }
 
@@ -178,6 +187,7 @@ fn client<'local>(env: &mut JNIEnv<'local>, request: u64) -> Result<JObject<'loc
             if invocation.method != "shouldOverrideUrlLoading" {
                 return java::boxed_bool(env, false);
             }
+
             let navigation = java::element(env, &invocation.arguments, 1)?;
             let handled = !navigation.is_null() && intercepted(env, request, &navigation)?;
             java::boxed_bool(env, handled)
@@ -193,6 +203,7 @@ fn cancel_on(
     request: u64,
 ) -> Result<()> {
     let vm = env.get_java_vm()?;
+
     dialogs::on_dialog(env, dialog, setter, interface, move || {
         if let Ok(mut env) = vm.attach_current_thread() {
             finish(&mut env, request, None, None, Some(CANCELLED));
@@ -259,6 +270,7 @@ fn show(
         "(Ljava/lang/String;)V",
         &[JValue::Object(&url)],
     )?;
+
     Ok(())
 }
 
@@ -268,6 +280,7 @@ pub fn open(env: &mut JNIEnv, request: u64, url: String, callback_url: String) -
             app::complete_web_auth(request, None, None, Some(UNAVAILABLE.to_owned()));
             return Ok(());
         };
+
         if let Err(error) = show(env, &activity, request, &url, &callback_url) {
             let described = java::describe_failure(env, &error);
             log(&format!(
@@ -276,6 +289,7 @@ pub fn open(env: &mut JNIEnv, request: u64, url: String, callback_url: String) -
             take_session(request);
             app::complete_web_auth(request, None, None, Some(UNAVAILABLE.to_owned()));
         }
+
         Ok(())
     })
 }
@@ -300,24 +314,29 @@ fn sessions_of(env: &mut JNIEnv, activity: &JObject) -> Result<Vec<u64>> {
         })
         .unwrap_or_default();
     let mut matching = Vec::new();
+
     for (request, weak) in held {
         if weak.is_same_object(env, activity)? {
             matching.push(request);
         }
     }
+
     Ok(matching)
 }
 
 pub fn install(env: &mut JNIEnv) -> Result<()> {
     let activity = env.find_class("android/app/Activity")?;
     let destroy = java::declared_method(env, &activity, "onDestroy", &[])?;
+
     java::hook(env, &destroy, |env, chain| {
         let activity = java::this_object(env, chain)?;
+
         if let Some(requests) = java::attempt(env, |env| sessions_of(env, &activity)) {
             for request in requests {
                 finish(env, request, None, None, Some(CANCELLED));
             }
         }
+
         java::proceed(env, chain)
     })
 }

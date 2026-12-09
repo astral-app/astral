@@ -17,10 +17,12 @@ use serde_json::Value;
 use self::palette::{Palette, TRANSPARENT};
 use self::spec::Item;
 use self::views::Build;
+
 use self::widgets::{
     Face, GRAVITY_BOTTOM, GRAVITY_CENTER, GRAVITY_CENTER_HORIZONTAL, MATCH_PARENT, VERTICAL,
     WRAP_CONTENT, call_bool, call_int,
 };
+
 use crate::runtime::bridge::log;
 use crate::{interface::dialogs, launch::activities, runtime::java};
 
@@ -113,6 +115,7 @@ fn padded_stack<'local>(
         &stack,
         [inset, 0, inset, if bottom { inset } else { 0 }],
     )?;
+
     Ok(stack)
 }
 
@@ -134,6 +137,7 @@ fn grabber<'local>(
     widgets::set_int_field(env, &params, "gravity", GRAVITY_CENTER_HORIZONTAL)?;
     widgets::set_top_margin(env, &params, widgets::dp(density, 8))?;
     widgets::set_params(env, &grabber, &params)?;
+
     Ok(grabber)
 }
 
@@ -158,6 +162,7 @@ fn heading_text<'local>(
             widgets::dp(density, vertical_padding.1),
         ],
     )?;
+
     Ok(label)
 }
 
@@ -171,9 +176,11 @@ fn size_window(
     let window = env
         .call_method(dialog, "getWindow", "()Landroid/view/Window;", &[])?
         .l()?;
+
     if window.is_null() {
         return Ok(());
     }
+
     let clear = env.new_object(
         "android/graphics/drawable/ColorDrawable",
         "(I)V",
@@ -186,22 +193,26 @@ fn size_window(
         &[JValue::Object(&clear)],
     )?;
     call_int(env, &window, "setGravity", GRAVITY_BOTTOM)?;
+
     let fraction = if spec::flag(spec, "expanded", false) {
         EXPANDED_FRACTION
     } else {
         COLLAPSED_FRACTION
     };
+
     let height = if compact {
         WRAP_CONTENT
     } else {
         (f64::from(widgets::screen_height(env, activity)?) * fraction) as i32
     };
+
     env.call_method(
         &window,
         "setLayout",
         "(II)V",
         &[JValue::Int(MATCH_PARENT), JValue::Int(height)],
     )?;
+
     call_int(env, &window, "setSoftInputMode", SOFT_INPUT_ADJUST_RESIZE)
 }
 
@@ -242,15 +253,19 @@ fn build_sheet(env: &mut JNIEnv, activity: &JObject, spec: &Item) -> Result<Shee
     let scroll = widgets::view(env, "android/widget/ScrollView", activity)?;
     call_bool(env, &scroll, "setFillViewport", true)?;
     widgets::add(env, &scroll, &content)?;
+
     for part in [&grabber, &title, &subtitle, &header] {
         widgets::add(env, &root, part)?;
     }
+
     let compact = spec::flag(spec, "compact", false);
+
     let scroll_params = if compact {
         widgets::linear_params(env, MATCH_PARENT, WRAP_CONTENT, 0.0)?
     } else {
         widgets::linear_params(env, MATCH_PARENT, 0, 1.0)?
     };
+
     widgets::add_with(env, &root, &scroll, &scroll_params)?;
     widgets::add(env, &root, &footer)?;
     env.call_method(
@@ -260,6 +275,7 @@ fn build_sheet(env: &mut JNIEnv, activity: &JObject, spec: &Item) -> Result<Shee
         &[JValue::Object(&root)],
     )?;
     size_window(env, &dialog, activity, spec, compact)?;
+
     Ok(Sheet {
         activity: env.new_global_ref(activity)?,
         dialog: env.new_global_ref(&dialog)?,
@@ -282,6 +298,7 @@ fn apply_chrome(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<()> {
         "setCanceledOnTouchOutside",
         dismissable,
     )?;
+
     widgets::set_shown(
         env,
         held.grabber.as_obj(),
@@ -302,32 +319,41 @@ fn show(env: &mut JNIEnv, sheet: u64, activity: &JObject, spec: &Item) -> Result
     keep(sheet, held.clone());
     render(env, sheet, &held, spec)?;
     env.call_method(held.dialog.as_obj(), "show", "()V", &[])?;
+
     Ok(())
 }
 
 fn update_in_place(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<bool> {
     let shape = spec::shape(spec);
+
     let labels = {
         let mut state = held.state();
+
         if state.rendered_shape.as_deref() != Some(shape.as_str()) {
             state.rendered_shape = Some(shape);
             return Ok(false);
         }
+
         state.item_labels.clone()
     };
+
     let items = spec::labels(spec);
+
     if items.len() != labels.len() {
         return Ok(false);
     }
+
     let palette = palette_of(env, held.activity.as_obj())?;
     widgets::set_text(env, held.title.as_obj(), &spec::text(spec, "title"))?;
     widgets::set_text(env, held.subtitle.as_obj(), &spec::text(spec, "subtitle"))?;
+
     for (item, label) in items.into_iter().zip(labels) {
         let fallback = if spec::kind(item) == "heading" {
             palette.muted
         } else {
             palette.primary
         };
+
         widgets::set_text(env, label.as_obj(), &spec::text(item, "text"))?;
         call_int(
             env,
@@ -336,6 +362,7 @@ fn update_in_place(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<bool> 
             palette.color(item.get("color"), fallback),
         )?;
     }
+
     Ok(true)
 }
 
@@ -353,11 +380,13 @@ fn kept_inputs(env: &mut JNIEnv, held: &Sheet) -> Result<(HashMap<String, String
         .collect();
     let mut texts = HashMap::new();
     let mut focus = None;
+
     for (key, field) in inputs {
         texts.insert(key.clone(), widgets::edit_text_value(env, field.as_obj())?);
         let focused = env
             .call_method(field.as_obj(), "hasFocus", "()Z", &[])?
             .z()?;
+
         if focused && focus.is_none() {
             let selection = env
                 .call_method(field.as_obj(), "getSelectionStart", "()I", &[])?
@@ -365,6 +394,7 @@ fn kept_inputs(env: &mut JNIEnv, held: &Sheet) -> Result<(HashMap<String, String
             focus = Some(Focus { key, selection });
         }
     }
+
     Ok((texts, focus))
 }
 
@@ -378,31 +408,38 @@ fn fill_stack(
 ) -> Result<()> {
     env.call_method(stack, "removeAllViews", "()V", &[])?;
     let gap = build.dp(12);
+
     for item in views::spec_items(spec, key) {
         let Some(view) = views::view_for(env, build, item)? else {
             continue;
         };
+
         let fills = allow_fill && spec::flag(item, "fill", false);
+
         let params = if fills {
             widgets::linear_params(env, MATCH_PARENT, 0, 1.0)?
         } else {
             widgets::linear_params(env, MATCH_PARENT, WRAP_CONTENT, 0.0)?
         };
+
         widgets::set_top_margin(env, &params, gap)?;
         widgets::add_with(env, stack, &view, &params)?;
         env.delete_local_ref(params)?;
         env.delete_local_ref(view)?;
     }
+
     Ok(())
 }
 
 fn show_if_filled(env: &mut JNIEnv, stack: &JObject) -> Result<()> {
     let filled = widgets::child_count(env, stack)? > 0;
+
     widgets::set_shown(env, stack, filled)
 }
 
 fn set_heading(env: &mut JNIEnv, label: &JObject, text: &str) -> Result<()> {
     widgets::set_text(env, label, text)?;
+
     widgets::set_shown(env, label, !text.is_empty())
 }
 
@@ -410,6 +447,7 @@ fn refocus(env: &mut JNIEnv, field: &JObject, selection: i32) -> Result<()> {
     env.call_method(field, "requestFocus", "()Z", &[])?;
     let length = widgets::edit_text_value(env, field)?.encode_utf16().count();
     let selection = selection.clamp(0, i32::try_from(length).unwrap_or(i32::MAX));
+
     call_int(env, field, "setSelection", selection)
 }
 
@@ -417,7 +455,9 @@ fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()>
     if update_in_place(env, held, spec)? {
         return Ok(());
     }
+
     let (kept_texts, focus) = kept_inputs(env, held)?;
+
     let mut build = Build {
         sheet,
         activity: held.activity.clone(),
@@ -427,6 +467,7 @@ fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()>
         keyed_inputs: HashMap::new(),
         item_labels: Vec::new(),
     };
+
     set_heading(env, held.title.as_obj(), &spec::text(spec, "title"))?;
     set_heading(env, held.subtitle.as_obj(), &spec::text(spec, "subtitle"))?;
     fill_stack(env, &mut build, held.header.as_obj(), spec, "header", false)?;
@@ -441,11 +482,13 @@ fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()>
             .cloned()
             .map(|field| (field, focus.selection))
     });
+
     {
         let mut state = held.state();
         state.keyed_inputs = build.keyed_inputs;
         state.item_labels = build.item_labels;
     }
+
     match focused {
         Some((field, selection)) => refocus(env, field.as_obj(), selection),
         None => Ok(()),
@@ -454,26 +497,32 @@ fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()>
 
 fn open_on_main(env: &mut JNIEnv, sheet: u64, spec: Option<Item>) -> Result<()> {
     let activity = activities::usable_main(env)?;
+
     let (Some(spec), Some(activity)) = (spec, activity) else {
         closed(sheet);
         return Ok(());
     };
+
     if let Err(error) = show(env, sheet, &activity, &spec) {
         let described = java::describe_failure(env, &error);
         log(&format!(
             "Failed to open the plugin sheet {sheet}: {described}"
         ));
+
         if let Some(held) = take(sheet) {
             let dismissed = env.call_method(held.dialog.as_obj(), "dismiss", "()V", &[]);
             java::log_failure(env, "dismiss a failed plugin sheet", dismissed.map(drop));
         }
+
         closed(sheet);
     }
+
     Ok(())
 }
 
 pub fn open(env: &mut JNIEnv, sheet: u64, spec: &str) -> Result<()> {
     let spec = parse(spec);
+
     java::on_main(env, move |env| open_on_main(env, sheet, spec))
 }
 
@@ -481,10 +530,12 @@ pub fn update(env: &mut JNIEnv, sheet: u64, spec: &str) -> Result<()> {
     let Some(spec) = parse(spec) else {
         return Ok(());
     };
+
     java::on_main(env, move |env| {
         let Some(held) = find(sheet) else {
             return Ok(());
         };
+
         apply_chrome(env, &held, &spec)?;
         render(env, sheet, &held, &spec)
     })
@@ -495,6 +546,7 @@ pub fn close(env: &mut JNIEnv, sheet: u64) -> Result<()> {
         let Some(held) = find(sheet) else {
             return Ok(());
         };
+
         env.call_method(held.dialog.as_obj(), "dismiss", "()V", &[])?;
         Ok(())
     })

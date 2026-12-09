@@ -79,14 +79,19 @@ thread_local! {
 
 fn make_label() -> Retained<AnyObject> {
     let label: Retained<AnyObject> = unsafe { msg_send![class!(UILabel), new] };
+
     let font: Retained<AnyObject> = unsafe {
         msg_send![class!(UIFont), monospacedDigitSystemFontOfSize: FONT_SIZE, weight: UIFontWeightSemibold]
     };
+
     let white: Retained<AnyObject> = unsafe { msg_send![class!(UIColor), whiteColor] };
+
     let shade: Retained<AnyObject> = unsafe {
         msg_send![class!(UIColor), colorWithWhite: 0.0 as CGFloat, alpha: BACKGROUND_ALPHA]
     };
+
     let layer: Retained<AnyObject> = unsafe { msg_send![&*label, layer] };
+
     unsafe {
         let _: () = msg_send![&*label, setFont: &*font];
         let _: () = msg_send![&*label, setTextColor: &*white];
@@ -99,6 +104,7 @@ fn make_label() -> Retained<AnyObject> {
         let _: () = msg_send![&*label, setText: &*NSString::from_str("-- FPS")];
         let _: () = msg_send![&*label, setTranslatesAutoresizingMaskIntoConstraints: false];
     }
+
     label
 }
 
@@ -110,6 +116,7 @@ fn pin(label: &AnyObject, window: &AnyObject) {
     let guide: Retained<AnyObject> = unsafe { msg_send![window, safeAreaLayoutGuide] };
     let trailing = anchor(label, sel!(trailingAnchor));
     let top = anchor(label, sel!(topAnchor));
+
     let constraints: [Retained<AnyObject>; 4] = unsafe {
         [
             msg_send![&*trailing, constraintEqualToAnchor: &*anchor(&guide, sel!(trailingAnchor)), constant: TRAILING_INSET],
@@ -118,6 +125,7 @@ fn pin(label: &AnyObject, window: &AnyObject) {
             msg_send![&*anchor(label, sel!(heightAnchor)), constraintEqualToConstant: HEIGHT],
         ]
     };
+
     let list = NSArray::from_retained_slice(&constraints);
     let _: () = unsafe { msg_send![class!(NSLayoutConstraint), activateConstraints: &*list] };
 }
@@ -128,14 +136,19 @@ fn start(window: &AnyObject) -> Retained<FpsCounter> {
     let label = make_label();
     let _: () = unsafe { msg_send![window, addSubview: &*label] };
     pin(&label, window);
+
     let link: Retained<AnyObject> = unsafe {
         msg_send![class!(CADisplayLink), displayLinkWithTarget: &*counter, selector: sel!(tick:)]
     };
+
     let run_loop: Retained<AnyObject> = unsafe { msg_send![class!(NSRunLoop), mainRunLoop] };
+
     let _: () =
         unsafe { msg_send![&*link, addToRunLoop: &*run_loop, forMode: NSRunLoopCommonModes] };
+
     counter.ivars().label.replace(Some(label));
     counter.ivars().link.replace(Some(link));
+
     counter
 }
 
@@ -143,6 +156,7 @@ fn stop(counter: &FpsCounter) {
     if let Some(link) = counter.ivars().link.take() {
         let _: () = unsafe { msg_send![&*link, invalidate] };
     }
+
     if let Some(label) = counter.ivars().label.take() {
         let _: () = unsafe { msg_send![&*label, removeFromSuperview] };
     }
@@ -152,14 +166,18 @@ fn show(on: bool, request: u64, attempts: u32) {
     if MainThreadMarker::new().is_none() || REQUEST.load(Ordering::Acquire) != request {
         return;
     }
+
     COUNTER.with_borrow_mut(|counter| {
         if let Some(previous) = counter.take() {
             stop(&previous);
         }
+
         if !on {
             return;
         }
+
         *counter = window().map(|window| start(&window));
+
         if counter.is_none() && attempts > 0 {
             let later = DispatchTime::try_from(RETRY_DELAY).unwrap_or(DispatchTime::NOW);
             let _ = DispatchQueue::main().after(later, move || show(on, request, attempts - 1));

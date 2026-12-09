@@ -11,11 +11,13 @@ use super::images;
 use super::palette::{BLURPLE, DANGER_BUTTON, Palette, TRANSPARENT, WHITE};
 use super::rich_text::{Target, rich_text};
 use super::spec::{self, Item, flag, float, int, items, kind, text};
+
 use super::widgets::{
     self, Face, GRAVITY_BOTTOM, GRAVITY_CENTER, GRAVITY_CENTER_HORIZONTAL, GRAVITY_CENTER_VERTICAL,
     GRAVITY_END, GRAVITY_START, GRAVITY_TOP, HORIZONTAL, MATCH_PARENT, VERTICAL, WRAP_CONTENT,
     call_bool, call_float, call_int,
 };
+
 use crate::{interface::dialogs, runtime::java};
 
 const CORNER_DP: i32 = 8;
@@ -24,6 +26,7 @@ const FILL_MINIMUM_DP: i32 = 140;
 const MAXIMUM_INPUT: i32 = 4000;
 const LOCAL_FRAME: i32 = 64;
 const SCALE_TYPE: &str = "android/widget/ImageView$ScaleType";
+
 const ICON_GLYPHS: [(&str, &str); 10] = [
     ("thumbs_up", "👍"),
     ("thumbs_down", "👎"),
@@ -72,17 +75,21 @@ pub fn view_for<'local>(
 ) -> Result<Option<JObject<'local>>> {
     let view = env.with_local_frame_returning_local(LOCAL_FRAME, |env| -> Result<JObject> {
         let kind = kind(item);
+
         let Some(view) = content(env, build, item, &kind)? else {
             return Ok(JObject::null());
         };
+
         let wrapped = if item.contains_key("background") || item.contains_key("border") {
             card(env, build, &view, item)?
         } else {
             view
         };
+
         decorate(env, build, &wrapped, item, &kind)?;
         Ok(wrapped)
     })?;
+
     Ok((!view.is_null()).then_some(view))
 }
 
@@ -95,6 +102,7 @@ fn decorate(
 ) -> Result<()> {
     let sheet = build.sheet;
     let action = text(item, "action");
+
     if !action.is_empty() && kind != "buttons" && kind != "input" {
         call_bool(env, view, "setClickable", true)?;
         widgets::on_click(env, view, move |_| {
@@ -102,14 +110,18 @@ fn decorate(
             Ok(())
         })?;
     }
+
     let long_action = text(item, "long_action");
+
     if !long_action.is_empty() {
         call_bool(env, view, "setLongClickable", true)?;
         widgets::on_long_click(env, view, move || emit(sheet, &long_action, String::new()))?;
     }
+
     if item.contains_key("opacity") {
         call_float(env, view, "setAlpha", float(item, "opacity", 1.0))?;
     }
+
     Ok(())
 }
 
@@ -122,6 +134,7 @@ fn content<'local>(
     let palette = build.palette;
     let activity = build.activity.clone();
     let context = activity.as_obj();
+
     let view = match kind {
         "heading" => {
             let heading = label(env, build, item, 13.0, true, palette.muted)?;
@@ -131,14 +144,17 @@ fn content<'local>(
         "text" => {
             let bold = flag(item, "bold", false);
             let body = label(env, build, item, 15.0, bold, palette.primary)?;
+
             if item.contains_key("runs") {
                 let target = Target {
                     view: env.new_global_ref(&body)?,
                     density: build.density,
                 };
+
                 let styled = rich_text(env, item, &target)?;
                 widgets::set_char_sequence(env, &body, "setText", &styled)?;
             }
+
             build.item_labels.push(env.new_global_ref(&body)?);
             body
         }
@@ -166,6 +182,7 @@ fn content<'local>(
         }
         _ => return Ok(None),
     };
+
     Ok(Some(view))
 }
 
@@ -184,6 +201,7 @@ fn label<'local>(
     } else {
         Face::Regular
     };
+
     let color = build.palette.color(item.get("color"), fallback);
     let label = widgets::styled_text(
         env,
@@ -194,32 +212,41 @@ fn label<'local>(
     )?;
     widgets::set_text(env, &label, &text(item, "text"))?;
     let lines = int(item, "lines", 0);
+
     if lines > 0 {
         call_int(env, &label, "setMaxLines", lines)?;
     }
+
     let gravity = match text(item, "align").as_str() {
         "center" => GRAVITY_CENTER_HORIZONTAL,
         "end" => GRAVITY_END,
         _ => GRAVITY_START,
     };
+
     call_int(env, &label, "setGravity", gravity)?;
+
     Ok(label)
 }
 
 fn author_row(author: &Item) -> Value {
     let mut name = json!({ "type": "text", "text": text(author, "name"), "bold": true });
+
     if let Some(color) = author.get("color") {
         name["color"] = color.clone();
     }
+
     let mut row = vec![name];
     let tag = text(author, "guild_tag");
     let badge = text(author, "guild_badge_url");
+
     if !tag.is_empty() && !badge.is_empty() {
         row.push(json!({ "type": "image", "url": badge, "size": 16, "alt": tag }));
     }
+
     if !tag.is_empty() {
         row.push(json!({ "type": "text", "text": tag, "size": 12, "color": "muted" }));
     }
+
     json!({ "type": "row", "spacing": 4, "align": "center", "items": row })
 }
 
@@ -227,25 +254,34 @@ fn message_layout(item: &Item) -> Value {
     let author = item.get("author").map(object).unwrap_or_default();
     let mut body = vec![author_row(&author)];
     let content = text(item, "content");
+
     if !content.is_empty() || item.contains_key("runs") {
         let mut line = json!({ "type": "text", "text": content });
+
         if let Some(runs) = item.get("runs") {
             line["runs"] = runs.clone();
         }
+
         body.push(line);
     }
+
     body.extend(items(item.get("attachments")).map(|attachment| Value::Object(attachment.clone())));
     let mut row = Vec::new();
     let avatar = text(&author, "avatar_url");
+
     if !avatar.is_empty() {
         let mut image = json!({ "type": "image", "url": avatar, "round": true, "size": 40 });
         let decoration = text(&author, "decoration_url");
+
         if !decoration.is_empty() {
             image["decoration_url"] = Value::String(decoration);
         }
+
         row.push(image);
     }
+
     row.push(json!({ "type": "column", "spacing": 6, "items": body }));
+
     json!({ "type": "row", "spacing": 12, "align": "top", "items": row })
 }
 
@@ -265,9 +301,11 @@ fn attachment<'local>(
     let activity = build.activity.clone();
     let context = activity.as_obj();
     let mut filename = text(item, "filename");
+
     if filename.is_empty() {
         filename = text(item, "url");
     }
+
     let layout = widgets::linear(env, context, HORIZONTAL)?;
     call_int(env, &layout, "setGravity", GRAVITY_CENTER_VERTICAL)?;
     widgets::set_rounded_background(env, &layout, build.palette.surface, build.corner())?;
@@ -289,6 +327,7 @@ fn attachment<'local>(
     let params = widgets::linear_params(env, 0, WRAP_CONTENT, 1.0)?;
     widgets::set_start_margin(env, &params, padding)?;
     widgets::add_with(env, &layout, &title, &params)?;
+
     Ok(layout)
 }
 
@@ -307,22 +346,27 @@ fn code<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
     widgets::set_padding(env, &body, [padding; 4])?;
     let height = int(item, "height", 0);
     let fills = flag(item, "fill", false);
+
     let container = if fills || height > 0 {
         let scroll = widgets::view(env, "android/widget/ScrollView", context)?;
         let sideways = widgets::view(env, "android/widget/HorizontalScrollView", context)?;
         widgets::add(env, &sideways, &body)?;
         widgets::add(env, &scroll, &sideways)?;
+
         if fills {
             let minimum = if height > 0 { height } else { FILL_MINIMUM_DP };
             call_int(env, &scroll, "setMinimumHeight", build.dp(minimum))?;
         } else {
             widgets::set_linear_size(env, &scroll, MATCH_PARENT, build.dp(height))?;
         }
+
         scroll
     } else {
         body
     };
+
     widgets::set_rounded_background(env, &container, build.palette.code, build.corner())?;
+
     Ok(container)
 }
 
@@ -343,6 +387,7 @@ fn image_view<'local>(
         "(Landroid/widget/ImageView$ScaleType;)V",
         &[JValue::Object(&scale)],
     )?;
+
     Ok(view)
 }
 
@@ -356,20 +401,25 @@ fn image<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
     let view = image_view(env, context, text(item, "fit") == "cover")?;
     widgets::set_linear_size(env, &view, width, height)?;
     call_bool(env, &view, "setClipToOutline", true)?;
+
     let radius = if flag(item, "round", false) {
         width.min(height) as f32 / 2.0
     } else {
         build.dp(int(item, "radius", 0)) as f32
     };
+
     widgets::set_rounded_background(env, &view, TRANSPARENT, radius)?;
+
     if images::is_animated(&address) {
         images::load_animated(env, &address, &view, width, height)?;
     } else {
         images::load_into(env, &address, &view)?;
     }
+
     if decoration_address.is_empty() {
         return Ok(view);
     }
+
     let container = widgets::view(env, "android/widget/FrameLayout", context)?;
     widgets::set_linear_size(env, &container, width, height)?;
     let avatar_width = (width as f32 * 0.78) as i32;
@@ -383,6 +433,7 @@ fn image<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
     widgets::add(env, &container, &view)?;
     widgets::add(env, &container, &decoration)?;
     images::load_into(env, &decoration_address, &decoration)?;
+
     Ok(container)
 }
 
@@ -392,9 +443,11 @@ fn video<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
     let view = widgets::view(env, "android/widget/VideoView", build.activity.as_obj())?;
     widgets::set_linear_size(env, &view, width, height)?;
     let address = text(item, "url");
+
     if !address.starts_with("https://") {
         return Ok(view);
     }
+
     let address = env.new_string(address)?;
     let uri = env
         .call_static_method(
@@ -433,6 +486,7 @@ fn video<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
         "(Landroid/media/MediaPlayer$OnPreparedListener;)V",
         &[JValue::Object(&listener)],
     )?;
+
     Ok(view)
 }
 
@@ -453,6 +507,7 @@ fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<J
     call_bool(env, &view, "setClipToOutline", true)?;
     let html = text(item, "html");
     let address = text(item, "url");
+
     if !html.is_empty() {
         let html = env.new_string(html)?;
         let mime = env.new_string("text/html")?;
@@ -479,6 +534,7 @@ fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<J
             &[JValue::Object(&address)],
         )?;
     }
+
     Ok(view)
 }
 
@@ -489,6 +545,7 @@ fn drawable_named(env: &mut JNIEnv, context: &JObject, name: &str) -> Result<i32
         .l()?;
     let name = env.new_string(format!("ic_mana_{name}"))?;
     let kind = env.new_string("drawable")?;
+
     env.call_method(
         &resources,
         "getIdentifier",
@@ -509,6 +566,7 @@ fn icon<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
     let size = build.dp(points + 4);
     let tint = build.palette.color(item.get("color"), build.palette.muted);
     let drawable = drawable_named(env, context, &name)?;
+
     if drawable != 0 {
         let view = widgets::view(env, "android/widget/ImageView", context)?;
         call_int(env, &view, "setImageResource", drawable)?;
@@ -516,6 +574,7 @@ fn icon<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
         widgets::set_linear_size(env, &view, size, size)?;
         return Ok(view);
     }
+
     let glyph = ICON_GLYPHS
         .iter()
         .find(|(icon, _)| *icon == name)
@@ -523,6 +582,7 @@ fn icon<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
     let view = widgets::styled_text(env, context, tint, points as f32, Face::Regular)?;
     widgets::set_text(env, &view, glyph)?;
     call_int(env, &view, "setGravity", GRAVITY_CENTER)?;
+
     Ok(view)
 }
 
@@ -539,24 +599,30 @@ fn group<'local>(
         activity.as_obj(),
         if horizontal { HORIZONTAL } else { VERTICAL },
     )?;
+
     let gravity = if horizontal && text(item, "align") != "top" {
         GRAVITY_CENTER_VERTICAL
     } else {
         GRAVITY_TOP
     };
+
     call_int(env, &layout, "setGravity", gravity)?;
+
     for (index, child) in items(item.get("items")).enumerate() {
         let Some(view) = view_for(env, build, child)? else {
             continue;
         };
+
         let params = match widgets::linear_params_of(env, &view)? {
             Some(params) => params,
             None => widgets::linear_params(env, WRAP_CONTENT, WRAP_CONTENT, 0.0)?,
         };
+
         if horizontal && (kind(child) == "column" || flag(child, "grow", false)) {
             widgets::set_int_field(env, &params, "width", 0)?;
             widgets::set_weight(env, &params, 1.0)?;
         }
+
         if index > 0 {
             if horizontal {
                 widgets::set_start_margin(env, &params, spacing)?;
@@ -564,8 +630,10 @@ fn group<'local>(
                 widgets::set_top_margin(env, &params, spacing)?;
             }
         }
+
         widgets::add_with(env, &layout, &view, &params)?;
     }
+
     Ok(layout)
 }
 
@@ -588,6 +656,7 @@ fn filled_button<'local>(
         &[JValue::Object(&none)],
     )?;
     widgets::set_rounded_background(env, &button, fill, build.corner())?;
+
     Ok(button)
 }
 
@@ -604,12 +673,14 @@ fn buttons<'local>(
     )?;
     let height = build.dp(40);
     let gap = build.dp(8);
+
     for (index, spec) in items(item.get("buttons")).enumerate() {
         let fill = match text(spec, "style").as_str() {
             "primary" => BLURPLE,
             "danger" => DANGER_BUTTON,
             _ => build.palette.secondary_button,
         };
+
         let button = filled_button(env, build, &text(spec, "label"), fill)?;
         widgets::set_text_size(env, &button, 15.0)?;
         let enabled = !flag(spec, "disabled", false);
@@ -626,13 +697,16 @@ fn buttons<'local>(
             if !action.is_empty() {
                 emit(sheet, &action, String::new());
             }
+
             Ok(())
         })?;
+
         let params = if column {
             widgets::linear_params(env, MATCH_PARENT, height, 0.0)?
         } else {
             widgets::linear_params(env, 0, height, 1.0)?
         };
+
         if index > 0 {
             if column {
                 widgets::set_top_margin(env, &params, gap)?;
@@ -640,8 +714,10 @@ fn buttons<'local>(
                 widgets::set_start_margin(env, &params, gap)?;
             }
         }
+
         widgets::add_with(env, &layout, &button, &params)?;
     }
+
     Ok(layout)
 }
 
@@ -658,6 +734,7 @@ fn limit_length(env: &mut JNIEnv, field: &JObject) -> Result<()> {
         "([Landroid/text/InputFilter;)V",
         &[JValue::Object(&filters)],
     )?;
+
     Ok(())
 }
 
@@ -673,6 +750,7 @@ fn text_field<'local>(
     call_int(env, &field, "setHintTextColor", build.palette.muted)?;
     widgets::set_text_size(env, &field, 16.0)?;
     limit_length(env, &field)?;
+
     Ok(field)
 }
 
@@ -684,13 +762,17 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
         .cloned()
         .unwrap_or_else(|| text(item, "value"));
     widgets::set_text(env, field, &value)?;
+
     if !key.is_empty() {
         build.keyed_inputs.insert(key, env.new_global_ref(field)?);
     }
+
     let change_action = text(item, "change_action");
+
     if change_action.is_empty() {
         return Ok(());
     }
+
     let sheet = build.sheet;
     let interface = java::framework_class(env, "android/text/TextWatcher")?;
     let watcher = java::proxy(
@@ -699,13 +781,16 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
         Arc::new(move |env, invocation| {
             if invocation.method == "afterTextChanged" {
                 let editable = java::element(env, &invocation.arguments, 0)?;
+
                 let value = if editable.is_null() {
                     String::new()
                 } else {
                     crate::runtime::reflection::to_text(env, &editable)?
                 };
+
                 emit(sheet, &change_action, value);
             }
+
             Ok(JObject::null())
         }),
     )?;
@@ -715,6 +800,7 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
         "(Landroid/text/TextWatcher;)V",
         &[JValue::Object(&watcher)],
     )?;
+
     Ok(())
 }
 
@@ -727,13 +813,16 @@ fn submit_on_click(
 ) -> Result<()> {
     let field = env.new_global_ref(field)?;
     let sheet = build.sheet;
+
     widgets::on_click(env, button, move |env| {
         let value = widgets::edit_text_value(env, field.as_obj())?
             .trim()
             .to_owned();
+
         if value.is_empty() || action.is_empty() {
             return Ok(());
         }
+
         emit(sheet, &action, value);
         widgets::set_text(env, field.as_obj(), "")
     })
@@ -765,6 +854,7 @@ fn labelled_input<'local>(
     let submit_params = widgets::linear_params(env, MATCH_PARENT, build.dp(40), 0.0)?;
     widgets::set_top_margin(env, &submit_params, build.dp(8))?;
     widgets::add_with(env, &layout, &submit, &submit_params)?;
+
     Ok(layout)
 }
 
@@ -776,6 +866,7 @@ fn send_button<'local>(env: &mut JNIEnv<'local>, build: &Build) -> Result<JObjec
     call_int(env, &send, "setImageResource", icon)?;
     call_int(env, &send, "setColorFilter", WHITE)?;
     widgets::set_rounded_background(env, &send, BLURPLE, build.dp(16) as f32)?;
+
     Ok(send)
 }
 
@@ -787,6 +878,7 @@ fn input<'local>(
     if !text(item, "submit_label").is_empty() {
         return labelled_input(env, build, item);
     }
+
     let activity = build.activity.clone();
     let container = widgets::linear(env, activity.as_obj(), HORIZONTAL)?;
     call_int(env, &container, "setGravity", GRAVITY_BOTTOM)?;
@@ -802,6 +894,7 @@ fn input<'local>(
     let field_params = widgets::linear_params(env, 0, WRAP_CONTENT, 1.0)?;
     widgets::add_with(env, &container, &field, &field_params)?;
     let action = text(item, "action");
+
     if !action.is_empty() {
         let send = send_button(env, build)?;
         submit_on_click(env, build, &send, &field, action)?;
@@ -809,6 +902,7 @@ fn input<'local>(
         let send_params = widgets::linear_params(env, size, size, 0.0)?;
         widgets::add_with(env, &container, &send, &send_params)?;
     }
+
     Ok(container)
 }
 
@@ -820,6 +914,7 @@ fn card<'local>(
 ) -> Result<JObject<'local>> {
     let padding = build.dp(int(item, "padding", 12));
     let layout = widgets::linear(env, build.activity.as_obj(), VERTICAL)?;
+
     let fill = if item.contains_key("background") {
         build
             .palette
@@ -827,8 +922,10 @@ fn card<'local>(
     } else {
         TRANSPARENT
     };
+
     let radius = build.dp(int(item, "radius", CORNER_DP)) as f32;
     let drawable = widgets::rounded(env, fill, radius, false)?;
+
     if item.contains_key("border") {
         let width = build.dp(int(item, "border_width", 1));
         let color = build.palette.color(item.get("border"), build.palette.muted);
@@ -839,9 +936,11 @@ fn card<'local>(
             &[JValue::Int(width), JValue::Int(color)],
         )?;
     }
+
     widgets::set_background(env, &layout, &drawable)?;
     widgets::set_padding(env, &layout, [padding; 4])?;
     widgets::add(env, &layout, content)?;
+
     Ok(layout)
 }
 

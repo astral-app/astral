@@ -14,6 +14,7 @@ const LOCAL_FIXED: usize = 30;
 
 fn archive(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+
     for (name, data, method) in entries {
         writer
             .start_file(
@@ -23,11 +24,13 @@ fn archive(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
             .expect("entry");
         writer.write_all(data).expect("data");
     }
+
     writer.finish().expect("finish").into_inner()
 }
 
 fn data_offsets(bytes: &[u8]) -> Vec<(String, usize, CompressionMethod)> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+
     (0..zip.len())
         .map(|index| {
             let entry = zip.by_index_raw(index).expect("entry");
@@ -42,6 +45,7 @@ fn data_offsets(bytes: &[u8]) -> Vec<(String, usize, CompressionMethod)> {
 
 fn fixture_key() -> DebugKey {
     let entry = java_keystore::private_key(KEYSTORE, "key0", "123456").expect("key");
+
     DebugKey::from_rsa(&entry.pkcs8, entry.certificates[0].clone()).expect("rsa")
 }
 
@@ -80,12 +84,14 @@ fn aligns_stored_entries_and_libraries() {
         ("classes.dex", b"dex", CompressionMethod::Deflated),
     ]);
     let aligned = align(&unsigned).expect("align");
+
     for (name, offset, method) in data_offsets(&aligned) {
         if method == CompressionMethod::Stored {
             let alignment = if name.ends_with(".so") { 16384 } else { 4 };
             assert_eq!(offset % alignment, 0, "{name}");
         }
     }
+
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&aligned)).expect("zip");
     let mut library = String::new();
     std::io::Read::read_to_string(
@@ -119,6 +125,7 @@ fn links_unchanged_entries_into_the_nested_original() {
     let linked = align_linked(&patched, Some("assets/original.apk")).expect("link");
     assert!(linked.len() < patched.len());
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&linked)).expect("zip");
+
     for (name, expected) in [
         ("resources.arsc", vec![3u8; 65536]),
         ("AndroidManifest.xml", b"patched".to_vec()),
@@ -128,6 +135,7 @@ fn links_unchanged_entries_into_the_nested_original() {
             .expect("read");
         assert_eq!(data, expected, "{name}");
     }
+
     let offsets = data_offsets(&linked);
     let nested = offsets
         .iter()
@@ -196,6 +204,7 @@ fn recognises_jar_signature_files() {
     ] {
         assert!(is_jar_signature(name), "{name}");
     }
+
     for name in [
         "META-INF/services/x.SF",
         "META-INF/LICENSE.txt",

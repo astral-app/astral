@@ -19,10 +19,13 @@ const LIMITED: isize = 4;
 
 fn existing_album(title: &str) -> Option<Retained<AnyObject>> {
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     let albums: Retained<AnyObject> = unsafe {
         msg_send![class!(PHAssetCollection), fetchAssetCollectionsWithType: ALBUM_TYPE, subtype: REGULAR_ALBUM, options: nothing]
     };
+
     let count: usize = unsafe { msg_send![&*albums, count] };
+
     (0..count)
         .map(|index| -> Retained<AnyObject> {
             unsafe { msg_send![&*albums, objectAtIndex: index] }
@@ -36,9 +39,12 @@ fn existing_album(title: &str) -> Option<Retained<AnyObject>> {
 fn perform_changes(change: &RcBlock<dyn Fn()>) -> bool {
     let library: Retained<AnyObject> =
         unsafe { msg_send![class!(PHPhotoLibrary), sharedPhotoLibrary] };
+
     let nothing: *mut *mut AnyObject = core::ptr::null_mut();
+
     let done: Bool =
         unsafe { msg_send![&*library, performChangesAndWait: &**change, error: nothing] };
+
     done.as_bool()
 }
 
@@ -46,12 +52,14 @@ fn album_named(title: &str) -> Option<Retained<AnyObject>> {
     if let Some(existing) = existing_album(title) {
         return Some(existing);
     }
+
     let name = NSString::from_str(title);
     perform_changes(&RcBlock::new(move || {
         let _: Retained<AnyObject> = unsafe {
             msg_send![class!(PHAssetCollectionChangeRequest), creationRequestForAssetCollectionWithTitle: &*name]
         };
     }));
+
     existing_album(title)
 }
 
@@ -61,17 +69,23 @@ fn since_epoch(date: &AnyObject) -> f64 {
 
 fn newest_asset(since: f64) -> Option<Retained<AnyObject>> {
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHFetchOptions), new] };
+
     let newest_first: Retained<AnyObject> = unsafe {
         msg_send![class!(NSSortDescriptor), sortDescriptorWithKey: &*NSString::from_str("creationDate"), ascending: false]
     };
+
     let sorting = NSArray::from_retained_slice(&[newest_first]);
+
     unsafe {
         let _: () = msg_send![&*options, setSortDescriptors: &*sorting];
         let _: () = msg_send![&*options, setFetchLimit: 1usize];
     }
+
     let assets: Retained<AnyObject> =
         unsafe { msg_send![class!(PHAsset), fetchAssetsWithOptions: &*options] };
+
     let asset: Option<Retained<AnyObject>> = unsafe { msg_send![&*assets, firstObject] };
+
     asset.filter(|asset| {
         let created: Option<Retained<AnyObject>> = unsafe { msg_send![&**asset, creationDate] };
         created.is_some_and(|created| since_epoch(&created) >= since - RECENT_WINDOW_SECONDS)
@@ -81,15 +95,20 @@ fn newest_asset(since: f64) -> Option<Retained<AnyObject>> {
 fn album_holds(album: &AnyObject, asset: &AnyObject) -> bool {
     let identifier: Retained<NSString> = unsafe { msg_send![asset, localIdentifier] };
     let arguments = NSArray::from_retained_slice(&[identifier]);
+
     let predicate: Retained<AnyObject> = unsafe {
         msg_send![class!(NSPredicate), predicateWithFormat: &*NSString::from_str("localIdentifier == %@"), argumentArray: &*arguments]
     };
+
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHFetchOptions), new] };
     let _: () = unsafe { msg_send![&*options, setPredicate: &*predicate] };
+
     let held: Retained<AnyObject> = unsafe {
         msg_send![class!(PHAsset), fetchAssetsInAssetCollection: album, options: &*options]
     };
+
     let count: usize = unsafe { msg_send![&*held, count] };
+
     count > 0
 }
 
@@ -97,14 +116,18 @@ fn file_asset(asset: Retained<AnyObject>, title: &str) -> bool {
     let Some(album) = album_named(title) else {
         return false;
     };
+
     if album_holds(&album, &asset) {
         return true;
     }
+
     perform_changes(&RcBlock::new(move || {
         let request: Option<Retained<AnyObject>> = unsafe {
             msg_send![class!(PHAssetCollectionChangeRequest), changeRequestForAssetCollection: &*album]
         };
+
         let added = NSArray::from_retained_slice(core::slice::from_ref(&asset));
+
         if let Some(request) = request {
             let _: () = unsafe { msg_send![&*request, addAssets: &*added] };
         }
@@ -131,10 +154,12 @@ fn look(title: String, since: f64, remaining: u32) {
     if newest_asset(since).is_some_and(|asset| file_asset(asset, &title)) {
         return;
     }
+
     if remaining <= 1 {
         warn(&title, "found no newly saved item");
         return;
     }
+
     look_later(LOOK_INTERVAL, title, since, remaining - 1);
 }
 
@@ -147,8 +172,10 @@ pub extern "C" fn AstralFileSavedMedia(album: &NSString, since: &AnyObject) {
             warn(&title, "Photos access was not granted");
             return;
         }
+
         look_later(FIRST_LOOK, title.clone(), since, LOOKS);
     });
+
     let _: () = unsafe {
         msg_send![class!(PHPhotoLibrary), requestAuthorizationForAccessLevel: READ_WRITE, handler: &*handler]
     };

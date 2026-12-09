@@ -35,6 +35,7 @@ struct Synced {
 
 fn clipped(value: Option<&Value>, limit: usize) -> String {
     let text = value.and_then(Value::as_str).unwrap_or_default();
+
     text.chars().take(limit).collect()
 }
 
@@ -44,6 +45,7 @@ fn valid_fingerprint(fingerprint: &str) -> bool {
 
 fn environment(source: Option<&Value>) -> Value {
     let mut cleaned = Map::new();
+
     for (key, value) in source
         .and_then(Value::as_object)
         .into_iter()
@@ -63,8 +65,10 @@ fn environment(source: Option<&Value>) -> Value {
             ),
             _ => continue,
         };
+
         cleaned.insert(key.chars().take(64).collect(), cleaned_value);
     }
+
     Value::Object(cleaned)
 }
 
@@ -72,6 +76,7 @@ const PLACEHOLDER_DETAILS: [&str; 2] = ["crash", "no system diagnostic details w
 
 fn actionable(kind: &str, detail: &str) -> bool {
     let detail = detail.trim().to_ascii_lowercase();
+
     kind == "plugin"
         || !(detail.is_empty() || detail == kind || PLACEHOLDER_DETAILS.contains(&detail.as_str()))
 }
@@ -80,18 +85,24 @@ fn cleaned_report(raw: &Value) -> Option<Value> {
     let kind = clipped(raw.get("kind"), 16);
     let fingerprint = clipped(raw.get("fingerprint"), 32);
     let title = clipped(raw.get("title"), MAX_TITLE);
+
     if !KINDS.contains(&kind.as_str()) || !valid_fingerprint(&fingerprint) || title.is_empty() {
         return None;
     }
+
     let environment = environment(raw.get("environment"));
     let platform = clipped(environment.get("platform"), 16);
+
     if !PLATFORMS.contains(&platform.as_str()) {
         return None;
     }
+
     let detail = clipped(raw.get("detail"), MAX_DETAIL);
+
     if !actionable(&kind, &detail) {
         return None;
     }
+
     Some(json!({
         "kind": kind,
         "fingerprint": fingerprint,
@@ -119,6 +130,7 @@ async fn within_limit(context: &RouteContext<()>, request: &Request) -> Result<b
         .headers()
         .get("cf-connecting-ip")?
         .unwrap_or_default();
+
     Ok(context
         .rate_limiter(RATE_LIMITER)?
         .limit(address)
@@ -129,6 +141,7 @@ async fn within_limit(context: &RouteContext<()>, request: &Request) -> Result<b
 fn authorized(request: &Request, context: &RouteContext<()>) -> Result<bool> {
     let expected = context.secret("SYNC_TOKEN")?.to_string();
     let given = request.headers().get("authorization")?.unwrap_or_default();
+
     Ok(!expected.is_empty() && given == format!("Bearer {expected}"))
 }
 
@@ -136,10 +149,13 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
     if !within_limit(&context, &request).await? {
         return error("too many reports", 429);
     }
+
     let body = request.bytes().await?;
+
     if body.len() > MAX_BODY {
         return error("report too large", 413);
     }
+
     let Some(report) = serde_json::from_slice::<Value>(&body)
         .ok()
         .as_ref()
@@ -147,6 +163,7 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
     else {
         return error("invalid report", 400);
     };
+
     let store = context.kv("REPORTS")?;
     let fingerprint = clipped(report.get("fingerprint"), 32);
     let version = clipped(report["environment"].get("astral"), 64);
@@ -159,31 +176,38 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
     });
     stored.count += 1;
     let new_version = !version.is_empty() && !stored.versions.contains(&version);
+
     if new_version && stored.versions.len() < MAX_VERSIONS {
         stored.versions.push(version);
     }
+
     if stored.issue.is_some() && !new_version {
         return Response::from_json(&json!({ "fingerprint": fingerprint, "issue": stored.issue }));
     }
+
     stored.report = report;
     store.put(&pending_key(&fingerprint), "")?.execute().await?;
     store
         .put(&report_key(&fingerprint), serde_json::to_string(&stored)?)?
         .execute()
         .await?;
+
     Response::from_json(&json!({ "fingerprint": fingerprint, "issue": stored.issue }))
 }
 
 async fn lookup(_request: Request, context: RouteContext<()>) -> Result<Response> {
     let fingerprint = context.param("fingerprint").cloned().unwrap_or_default();
+
     if !valid_fingerprint(&fingerprint) {
         return error("invalid fingerprint", 400);
     }
+
     let stored: Option<Stored> = context
         .kv("REPORTS")?
         .get(&report_key(&fingerprint))
         .json()
         .await?;
+
     Response::from_json(
         &json!({ "fingerprint": fingerprint, "issue": stored.and_then(|stored| stored.issue) }),
     )
@@ -193,6 +217,7 @@ async fn pending(request: Request, context: RouteContext<()>) -> Result<Response
     if !authorized(&request, &context)? {
         return error("unauthorized", 401);
     }
+
     let store = context.kv("REPORTS")?;
     let listed = store
         .list()
@@ -201,8 +226,10 @@ async fn pending(request: Request, context: RouteContext<()>) -> Result<Response
         .execute()
         .await?;
     let mut reports = Vec::new();
+
     for key in listed.keys {
         let fingerprint = key.name.trim_start_matches("pending:").to_owned();
+
         if let Some(stored) = store
             .get(&report_key(&fingerprint))
             .json::<Stored>()
@@ -219,6 +246,7 @@ async fn pending(request: Request, context: RouteContext<()>) -> Result<Response
             store.delete(&key.name).await?;
         }
     }
+
     Response::from_json(&json!({ "reports": reports }))
 }
 
@@ -226,14 +254,18 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
     if !authorized(&request, &context)? {
         return error("unauthorized", 401);
     }
+
     let Ok(synced) = request.json::<Synced>().await else {
         return error("invalid body", 400);
     };
+
     if !valid_fingerprint(&synced.fingerprint) || !synced.url.starts_with("https://github.com/") {
         return error("invalid body", 400);
     }
+
     let store = context.kv("REPORTS")?;
     let key = report_key(&synced.fingerprint);
+
     if let Some(mut stored) = store.get(&key).json::<Stored>().await? {
         stored.issue = Some(Issue {
             number: synced.number,
@@ -244,7 +276,9 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
             .execute()
             .await?;
     }
+
     store.delete(&pending_key(&synced.fingerprint)).await?;
+
     Response::from_json(&json!({ "ok": true }))
 }
 

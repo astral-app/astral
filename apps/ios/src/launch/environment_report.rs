@@ -39,14 +39,18 @@ unsafe extern "C" {
 
 extern "C" fn claim_process() {
     let image = crate::launch::facts::image_path();
+
     let Some(image) = CString::new(image).ok().filter(|image| !image.is_empty()) else {
         return;
     };
+
     let owner = unsafe { libc::getenv(OWNER_VARIABLE.as_ptr()) };
+
     if owner.is_null() {
         unsafe { libc::setenv(OWNER_VARIABLE.as_ptr(), image.as_ptr(), 1) };
         return;
     }
+
     if unsafe { CStr::from_ptr(owner) } != image.as_c_str() {
         unsafe { libc::setenv(DUPLICATE_VARIABLE.as_ptr(), image.as_ptr(), 1) };
     }
@@ -69,6 +73,7 @@ fn issuers(trust: *const c_void) -> Vec<String> {
     let Some(chain) = (unsafe { Retained::from_raw(SecTrustCopyCertificateChain(trust)) }) else {
         return Vec::new();
     };
+
     chain
         .iter()
         .skip(1)
@@ -107,15 +112,18 @@ fn mobile_gestalt(key: &str) -> Option<Retained<AnyObject>> {
     let copy = COPY_ANSWER.get_or_init(|| {
         let library =
             unsafe { libc::dlopen(c"/usr/lib/libMobileGestalt.dylib".as_ptr(), libc::RTLD_LAZY) };
+
         let symbol = if library.is_null() {
             core::ptr::null_mut()
         } else {
             unsafe { libc::dlsym(library, c"MGCopyAnswer".as_ptr()) }
         };
+
         (!symbol.is_null())
             .then(|| unsafe { core::mem::transmute::<*mut c_void, CopyAnswer>(symbol) })
     });
     let key = NSString::from_str(key);
+
     copy.and_then(|copy| unsafe { Retained::from_raw(copy(Retained::as_ptr(&key))) })
 }
 
@@ -138,16 +146,19 @@ fn artwork_subtype() -> i64 {
 
 fn main_screen_rate() -> isize {
     let screen: Retained<AnyObject> = unsafe { msg_send![class!(UIScreen), mainScreen] };
+
     unsafe { msg_send![&*screen, maximumFramesPerSecond] }
 }
 
 fn refresh_rate() -> isize {
     static CACHED: AtomicIsize = AtomicIsize::new(0);
+
     if MainThreadMarker::new().is_some() {
         CACHED.store(main_screen_rate(), Ordering::Relaxed);
     } else if CACHED.load(Ordering::Relaxed) == 0 {
         DispatchQueue::main().exec_async(|| CACHED.store(main_screen_rate(), Ordering::Relaxed));
     }
+
     CACHED.load(Ordering::Relaxed)
 }
 
@@ -155,6 +166,7 @@ fn process_flag(name: &CStr) -> bool {
     let process: Retained<AnyObject> = unsafe { msg_send![class!(NSProcessInfo), processInfo] };
     let selector = objc2::runtime::Sel::register(name);
     let responds: bool = unsafe { msg_send![&*process, respondsToSelector: selector] };
+
     responds
         && unsafe {
             objc2::runtime::MessageReceiver::send_message::<(), objc2::runtime::Bool>(
@@ -172,13 +184,17 @@ fn info(bundle: &NSBundle, key: &str) -> Option<Retained<AnyObject>> {
 
 fn to_json(object: &AnyObject) -> Value {
     let valid: bool = unsafe { msg_send![class!(NSJSONSerialization), isValidJSONObject: object] };
+
     if !valid {
         return Value::Null;
     }
+
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let data: Option<Retained<NSData>> = unsafe {
         msg_send![class!(NSJSONSerialization), dataWithJSONObject: object, options: 0usize, error: failure]
     };
+
     data.and_then(|data| serde_json::from_slice(&data.to_vec()).ok())
         .unwrap_or(Value::Null)
 }
@@ -187,6 +203,7 @@ fn strings_at(entries: Option<Retained<AnyObject>>, key: &str) -> Vec<String> {
     let Some(Value::Array(entries)) = entries.map(|entries| to_json(&entries)) else {
         return Vec::new();
     };
+
     entries
         .iter()
         .filter_map(|entry| entry.get(key))
@@ -217,31 +234,39 @@ fn is_managed_app() -> bool {
     let configuration: Option<Retained<AnyObject>> = unsafe {
         msg_send![&*defaults(), objectForKey: &*NSString::from_str("com.apple.configuration.managed")]
     };
+
     configuration.is_some_and(|configuration| {
         let count: usize = if is_kind(&configuration, class!(NSDictionary)) {
             unsafe { msg_send![&*configuration, count] }
         } else {
             0
         };
+
         count > 0
     })
 }
 
 fn locale_facts() -> Value {
     let zero: Retained<AnyObject> = unsafe { msg_send![class!(NSNumber), numberWithInt: 0i32] };
+
     let formatted: Retained<NSString> = unsafe {
         msg_send![class!(NSNumberFormatter), localizedStringFromNumber: &*zero, numberStyle: DECIMAL_STYLE]
     };
+
     let formatted = formatted.to_string();
+
     let languages: Retained<NSArray<NSString>> =
         unsafe { msg_send![class!(NSLocale), preferredLanguages] };
+
     let right_to_left = languages.firstObject().is_some_and(|language| {
         let direction: isize =
             unsafe { msg_send![class!(NSLocale), characterDirectionForLanguage: &*language] };
+
         direction == RIGHT_TO_LEFT
     });
     let locale: Retained<AnyObject> = unsafe { msg_send![class!(NSLocale), currentLocale] };
     let calendar: Option<Retained<NSString>> = unsafe { msg_send![&*locale, calendarIdentifier] };
+
     json!({
         "calendar": calendar.map(|calendar| calendar.to_string()).unwrap_or_default(),
         "nonLatinDigits": !formatted.is_empty() && formatted != "0",
@@ -257,6 +282,7 @@ fn documents_path() -> String {
             true,
         ))
     };
+
     paths
         .and_then(|paths| paths.firstObject())
         .map(|path| path.to_string())
@@ -277,8 +303,10 @@ pub fn environment_facts() -> Map<String, Value> {
         .map_or(Value::Null, |channel| {
             Value::String(unsafe { Retained::cast_unchecked::<NSString>(channel) }.to_string())
         });
+
     let lockdown: bool =
         unsafe { msg_send![&*defaults(), boolForKey: &*NSString::from_str("LDMGlobalEnabled")] };
+
     let live_container =
         AnyClass::get(c"LCSharedUtils").is_some() || AnyClass::get(c"LCAppInfo").is_some();
     let facts = json!({
@@ -304,6 +332,7 @@ pub fn environment_facts() -> Map<String, Value> {
         "boldText": unsafe { UIAccessibilityIsBoldTextEnabled() },
         "locale": locale_facts(),
     });
+
     facts.as_object().cloned().unwrap_or_default()
 }
 
@@ -312,11 +341,14 @@ pub extern "C" fn AstralEnvironmentFacts() -> *mut AnyObject {
     let json = Value::Object(environment_facts()).to_string();
     let data = NSData::with_bytes(json.as_bytes());
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let facts: Option<Retained<AnyObject>> = unsafe {
         msg_send![class!(NSJSONSerialization), JSONObjectWithData: &*data, options: MUTABLE_CONTAINERS, error: failure]
     };
+
     let facts =
         facts.unwrap_or_else(|| unsafe { msg_send![class!(NSMutableDictionary), dictionary] });
+
     Retained::autorelease_return(facts)
 }
 
@@ -327,22 +359,29 @@ fn probe() {
             ephemeralSessionConfiguration
         ]
     };
+
     let _: () = unsafe { msg_send![&*configuration, setTimeoutIntervalForRequest: HTTPS_TIMEOUT] };
+
     let recorder: Retained<HttpsChainRecorder> = unsafe {
         msg_send![
             super(HttpsChainRecorder::alloc().set_ivars(Recording::default())),
             init
         ]
     };
+
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     let session: Retained<AnyObject> = unsafe {
         msg_send![class!(NSURLSession), sessionWithConfiguration: &*configuration, delegate: &*recorder, delegateQueue: nothing]
     };
+
     let Some(url) = NSURL::URLWithString(&NSString::from_str(HTTPS_PROBE)) else {
         return;
     };
+
     let request: Retained<AnyObject> =
         unsafe { msg_send![class!(NSMutableURLRequest), requestWithURL: &*url] };
+
     let _: () = unsafe { msg_send![&*request, setHTTPMethod: &*NSString::from_str("HEAD")] };
     let finishing = session.clone();
     let handler = RcBlock::new(
@@ -354,12 +393,15 @@ fn probe() {
                 let code: isize = unsafe { msg_send![error, code] };
                 record_https_check(&json!({ "failure": format!("{domain} {code}") }));
             }
+
             let _: () = unsafe { msg_send![&*finishing, finishTasksAndInvalidate] };
         },
     );
+
     let task: Retained<AnyObject> = unsafe {
         msg_send![&*session, dataTaskWithRequest: &*request, completionHandler: &*handler]
     };
+
     let _: () = unsafe { msg_send![&*task, resume] };
 }
 

@@ -35,9 +35,11 @@ fn remove(url: &NSURL) {
 
 fn finish(editor: &MediaEditor, saved: bool) {
     let completion = editor.ivars().completion.take();
+
     if let Some(file) = editor.ivars().file.borrow().as_deref() {
         remove(file);
     }
+
     EDITOR.with_borrow_mut(|current| {
         if current
             .as_deref()
@@ -46,6 +48,7 @@ fn finish(editor: &MediaEditor, saved: bool) {
             *current = None;
         }
     });
+
     if let Some(completion) = completion {
         completion.call((Bool::new(saved),));
     }
@@ -68,8 +71,10 @@ fn save_to_photos(edited: Retained<NSURL>, editor: Retained<MediaEditor>) {
             finish(&editor, success.as_bool());
         });
     });
+
     let library: Retained<AnyObject> =
         unsafe { msg_send![class!(PHPhotoLibrary), sharedPhotoLibrary] };
+
     let _: () =
         unsafe { msg_send![&*library, performChanges: &*change, completionHandler: &*done] };
 }
@@ -128,19 +133,23 @@ fn local_copy(downloaded: &NSURL, response: Option<&AnyObject>) -> Option<PathBu
     let identity: Retained<AnyObject> = unsafe { msg_send![class!(NSUUID), UUID] };
     let identifier: Retained<NSString> = unsafe { msg_send![&*identity, UUIDString] };
     let target = std::env::temp_dir().join(format!("astral-edit-{identifier}.{extension}"));
+
     std::fs::rename(&source, &target).ok().map(|()| target)
 }
 
 fn present(file: Option<PathBuf>, completion: Completion) {
     let presenter = top_controller();
     let busy = EDITOR.with_borrow(Option::is_some);
+
     let (Some(file), Some(presenter), false) = (file.clone(), presenter, busy) else {
         if let Some(file) = file {
             let _ = std::fs::remove_file(file);
         }
+
         completion.call((Bool::NO,));
         return;
     };
+
     let editing = Editing::default();
     editing
         .file
@@ -148,11 +157,14 @@ fn present(file: Option<PathBuf>, completion: Completion) {
             &file.to_string_lossy(),
         ))));
     editing.completion.replace(Some(completion));
+
     let editor: Retained<MediaEditor> =
         unsafe { msg_send![super(MediaEditor::alloc().set_ivars(editing)), init] };
+
     EDITOR.with_borrow_mut(|current| *current = Some(editor.clone()));
     let preview: Retained<AnyObject> = unsafe { msg_send![class!(QLPreviewController), new] };
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     unsafe {
         let _: () = msg_send![&*preview, setDataSource: &*editor];
         let _: () = msg_send![&*preview, setDelegate: &*editor];
@@ -171,12 +183,15 @@ pub extern "C" fn AstralEditMedia(url: &NSURL, completion: &DynBlock<dyn Fn(Bool
             } else {
                 None
             };
+
             let completion = Sendable(completion.0.clone());
             DispatchQueue::main().exec_async(move || present(file, completion.into_inner()));
         },
     );
     let session: Retained<AnyObject> = unsafe { msg_send![class!(NSURLSession), sharedSession] };
+
     let task: Retained<AnyObject> =
         unsafe { msg_send![&*session, downloadTaskWithURL: url, completionHandler: &*handler] };
+
     let _: () = unsafe { msg_send![&*task, resume] };
 }

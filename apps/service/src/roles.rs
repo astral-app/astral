@@ -63,7 +63,10 @@ mod tests {
 
     #[test]
     fn any_change_outside_addons_gives_contributor() {
-        let found = classify(["packages/addons/plugins/a/main.lua", "crates/core/src/lib.rs"]);
+        let found = classify([
+            "packages/addons/plugins/a/main.lua",
+            "crates/core/src/lib.rs",
+        ]);
         assert!(found.contributor());
         assert!(!found.addon_developer());
         assert_eq!(found.with_path("packages/addons/b"), Contribution::Outside);

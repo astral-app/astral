@@ -24,6 +24,7 @@ pub fn origin_allowed(origin: &str) -> bool {
 
 pub fn cors(request: &Request, mut response: Response) -> Result<Response> {
     let origin = request.headers().get("origin")?.unwrap_or_default();
+
     if origin_allowed(&origin) {
         let headers = response.headers_mut();
         headers.set("access-control-allow-origin", &origin)?;
@@ -38,6 +39,7 @@ pub fn cors(request: &Request, mut response: Response) -> Result<Response> {
         headers.set("access-control-max-age", "86400")?;
         headers.set("vary", "origin")?;
     }
+
     Ok(response)
 }
 
@@ -55,6 +57,7 @@ pub fn bearer_token(request: &Request) -> Result<Option<String>> {
 
 pub fn hex_sha256(text: &str) -> String {
     use sha2::{Digest, Sha256};
+
     Sha256::digest(text.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -64,5 +67,6 @@ pub fn hex_sha256(text: &str) -> String {
 pub fn random_hex(bytes: usize) -> String {
     let mut buffer = vec![0u8; bytes];
     getrandom::getrandom(&mut buffer).expect("the runtime provides randomness");
+
     buffer.iter().map(|byte| format!("{byte:02x}")).collect()
 }

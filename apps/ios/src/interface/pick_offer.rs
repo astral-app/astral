@@ -33,6 +33,7 @@ static ORIGINAL_PRESENT: OnceLock<Present> = OnceLock::new();
 
 fn take_offer() -> Option<PathBuf> {
     let (path, until) = OFFER.lock().ok()?.take()?;
+
     (Instant::now() < until).then_some(path)
 }
 
@@ -51,17 +52,23 @@ fn answer_image_picker(picker: &AnyObject, file: &Path) -> bool {
     let image: Option<Retained<AnyObject>> = unsafe {
         msg_send![class!(UIImage), imageWithContentsOfFile: &*NSString::from_str(&file.to_string_lossy())]
     };
+
     let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![picker, delegate] };
     let selector = sel!(imagePickerController:didFinishPickingMediaWithInfo:);
+
     let (Some(image), Some(delegate)) = (image, delegate) else {
         return false;
     };
+
     let responds: bool = unsafe { msg_send![&*delegate, respondsToSelector: selector] };
+
     if !responds {
         return false;
     }
+
     let url: Retained<AnyObject> = file_url(file).into_super().into();
     let media: Retained<AnyObject> = NSString::from_str("public.image").into_super().into();
+
     let keys = unsafe {
         [
             UIImagePickerControllerMediaType,
@@ -70,31 +77,40 @@ fn answer_image_picker(picker: &AnyObject, file: &Path) -> bool {
             UIImagePickerControllerEditedImage,
         ]
     };
+
     let values = [media, url, image.clone(), image];
     let info = NSDictionary::from_retained_objects(&keys, &values);
+
     let _: () = unsafe {
         msg_send![&*delegate, imagePickerController: picker, didFinishPickingMediaWithInfo: &*info]
     };
+
     true
 }
 
 fn answer_photo_picker(picker: &AnyObject, file: &Path) -> bool {
     let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![picker, delegate] };
+
     let Some(delegate) = delegate else {
         return false;
     };
+
     let result_class = class!(PHPickerResult);
     let make = sel!(_initWithItemProvider:itemIdentifier:);
     let responds: bool = unsafe { msg_send![result_class, instancesRespondToSelector: make] };
+
     if !responds {
         return false;
     }
+
     let provider: Option<Retained<AnyObject>> = unsafe {
         msg_send![msg_send![class!(NSItemProvider), alloc], initWithContentsOfURL: &*file_url(file)]
     };
+
     let Some(provider) = provider else {
         return false;
     };
+
     let stem = file
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -102,14 +118,18 @@ fn answer_photo_picker(picker: &AnyObject, file: &Path) -> bool {
     let _: () = unsafe { msg_send![&*provider, setSuggestedName: &*NSString::from_str(&stem)] };
     let identity: Retained<AnyObject> = unsafe { msg_send![class!(NSUUID), UUID] };
     let identifier: Retained<NSString> = unsafe { msg_send![&*identity, UUIDString] };
+
     let result: Option<Retained<AnyObject>> = unsafe {
         msg_send![msg_send![result_class, alloc], _initWithItemProvider: &*provider, itemIdentifier: &*identifier]
     };
+
     let Some(result) = result else {
         return false;
     };
+
     let results = NSArray::from_retained_slice(&[result]);
     let _: () = unsafe { msg_send![&*delegate, picker: picker, didFinishPicking: &*results] };
+
     true
 }
 
@@ -124,6 +144,7 @@ fn answer(presented: &AnyObject, offered: &Path) {
     } else {
         answer_photo_picker(presented, offered)
     };
+
     if !answered {
         set_alpha(presented, 1.0);
     }
@@ -143,14 +164,17 @@ unsafe extern "C-unwind" fn present(
     let Some(original) = ORIGINAL_PRESENT.get() else {
         return;
     };
+
     let offered = unsafe { presented.as_ref() }
         .filter(|presented| is_picker(presented))
         .and_then(|_| take_offer());
+
     let (Some(offered), Some(controller)) = (offered, unsafe { Retained::retain(presented) })
     else {
         unsafe { original(this, selector, presented, animated, completion) };
         return;
     };
+
     set_alpha(&controller, 0.0);
     let caller = unsafe { completion.as_ref() }.map(DynBlock::copy);
     let controller = Shared(controller);
@@ -158,11 +182,13 @@ unsafe extern "C-unwind" fn present(
         if let Some(caller) = &caller {
             caller.call(());
         }
+
         let controller = Shared(controller.0.clone());
         let offered = offered.clone();
         let later = DispatchTime::try_from(ANSWER_DELAY).unwrap_or(DispatchTime::NOW);
         let _ = DispatchQueue::main().after(later, move || answer(controller.get(), &offered));
     });
+
     unsafe {
         original(
             this,
@@ -180,6 +206,7 @@ fn install_present_hook() {
         let replacement: Present = present;
         let replacement: Imp = unsafe { core::mem::transmute::<Present, Imp>(replacement) };
         let selector = sel!(presentViewController:animated:completion:);
+
         if let Some(original) = unsafe {
             replace(
                 class!(UIViewController),
@@ -199,6 +226,7 @@ fn write_offer(data: &NSData, name: &str) -> Option<PathBuf> {
     std::fs::create_dir_all(&directory).ok()?;
     let file = directory.join(name);
     std::fs::write(&file, data.to_vec()).ok()?;
+
     Some(file)
 }
 
@@ -207,9 +235,12 @@ pub extern "C" fn AstralOfferPick(data: &NSData, name: &NSString) -> Bool {
     let Some(file) = write_offer(data, &name.to_string()) else {
         return Bool::NO;
     };
+
     install_present_hook();
+
     if let Ok(mut offer) = OFFER.lock() {
         *offer = Some((file, Instant::now() + OFFER_LIFETIME));
     }
+
     Bool::YES
 }

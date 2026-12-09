@@ -31,18 +31,22 @@ fn unreadable() -> Vec<String> {
 
 fn validated(extensions: &[Value]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
+
     for item in extensions {
         let Some(name) = item.as_str() else {
             return unreadable();
         };
+
         if !name.ends_with(".appex")
             || name.contains('/')
             || names.iter().any(|known| known == name)
         {
             return unreadable();
         }
+
         names.push(name.to_owned());
     }
+
     names
 }
 
@@ -50,6 +54,7 @@ fn from_manifest(path: &str) -> Vec<String> {
     let parsed: Option<Value> = std::fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+
     match parsed
         .as_ref()
         .and_then(|manifest| manifest.get("extensions"))
@@ -63,6 +68,7 @@ fn from_manifest(path: &str) -> Vec<String> {
 fn info_value(key: &str) -> Option<Retained<AnyObject>> {
     let info: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*NSBundle::mainBundle(), infoDictionary] };
+
     info.and_then(|info| unsafe { msg_send![&*info, objectForKey: &*NSString::from_str(key)] })
 }
 
@@ -70,13 +76,17 @@ fn registers_astral_scheme() -> bool {
     let Some(types) = info_value("CFBundleURLTypes") else {
         return false;
     };
+
     let Ok(types) = types.downcast::<NSArray>() else {
         return false;
     };
+
     let scheme = NSString::from_str(SCHEME);
+
     types.iter().any(|entry| {
         let schemes: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*entry, objectForKey: &*NSString::from_str("CFBundleURLSchemes")] };
+
         schemes.is_some_and(|schemes| unsafe { msg_send![&*schemes, containsObject: &*scheme] })
     })
 }
@@ -85,26 +95,33 @@ fn expected_extensions() -> Vec<String> {
     let manifest: Option<Retained<NSString>> = unsafe {
         msg_send![&*NSBundle::mainBundle(), pathForResource: &*NSString::from_str("AstralExtensions"), ofType: &*NSString::from_str("json")]
     };
+
     if let Some(manifest) = manifest {
         return from_manifest(&manifest.to_string());
     }
+
     if registers_astral_scheme() {
         return DEFAULT_EXTENSIONS
             .iter()
             .map(|name| (*name).to_owned())
             .collect();
     }
+
     Vec::new()
 }
 
 pub fn missing_extensions() -> Vec<String> {
     let expected = expected_extensions();
+
     if expected.is_empty() {
         return expected;
     }
+
     let plugins: Option<Retained<NSString>> =
         unsafe { msg_send![&*NSBundle::mainBundle(), builtInPlugInsPath] };
+
     let plugins = plugins.map(|path| path.to_string());
+
     expected
         .into_iter()
         .filter(|extension| {
@@ -121,6 +138,7 @@ pub extern "C" fn AstralMissingAppExtensions() -> *mut NSArray<NSString> {
         .iter()
         .map(|name| NSString::from_str(name))
         .collect();
+
     Retained::autorelease_return(NSArray::from_retained_slice(&names))
 }
 
@@ -131,12 +149,15 @@ fn install_identity(bundle: &NSBundle) -> Retained<AnyObject> {
         .unwrap_or_else(|| bundle_path.clone());
     let manager: Retained<AnyObject> = unsafe { msg_send![class!(NSFileManager), defaultManager] };
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
+
     let file: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*manager, attributesOfItemAtPath: &*executable, error: failure] };
+
     let attribute = |key: &NSString| -> Option<Retained<AnyObject>> {
         file.as_deref()
             .and_then(|file| unsafe { msg_send![file, objectForKey: key] })
     };
+
     let build =
         info_value("CFBundleVersion").unwrap_or_else(|| NSString::new().into_super().into());
     let inode = attribute(unsafe { NSFileSystemFileNumber })
@@ -144,8 +165,10 @@ fn install_identity(bundle: &NSBundle) -> Retained<AnyObject> {
     let created = attribute(unsafe { NSFileCreationDate }).unwrap_or_else(|| unsafe {
         msg_send![class!(NSDate), dateWithTimeIntervalSince1970: 0.0f64]
     });
+
     let identity: Retained<AnyObject> =
         unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
+
     for (key, value) in [
         (
             "path",
@@ -158,6 +181,7 @@ fn install_identity(bundle: &NSBundle) -> Retained<AnyObject> {
         let _: () =
             unsafe { msg_send![&*identity, setObject: &*value, forKey: &*NSString::from_str(key)] };
     }
+
     identity
 }
 
@@ -165,10 +189,12 @@ fn missing_message(missing: &[String]) -> String {
     if missing.iter().any(|name| name == MANIFEST) {
         return "This installation has an unreadable app extension list. Reinstall the IPA with extensions enabled.".to_owned();
     }
+
     let names: Vec<&str> = missing
         .iter()
         .map(|name| name.trim_end_matches(".appex"))
         .collect();
+
     format!(
         "This installation is missing the following app extensions.\n\n{}\n\nTo restore them, reinstall the IPA with extensions enabled.",
         names.join("\n")
@@ -178,18 +204,23 @@ fn missing_message(missing: &[String]) -> String {
 fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[String]) {
     let defaults: Retained<AnyObject> =
         unsafe { msg_send![class!(NSUserDefaults), standardUserDefaults] };
+
     let stored: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*defaults, dictionaryForKey: &*key] };
+
     let seen =
         stored.is_some_and(|stored| unsafe { msg_send![&*stored, isEqualToDictionary: &*install] });
+
     if PRESENTING.get() || seen {
         return;
     }
+
     PRESENTING.set(true);
     let done = RcBlock::new(move |shown: Bool| {
         if shown.as_bool() {
             let _: () = unsafe { msg_send![&*defaults, setObject: &*install, forKey: &*key] };
         }
+
         PRESENTING.set(false);
     });
     crate::interface::file_picker::show_alert(TITLE, &missing_message(missing), Some(done));
@@ -198,9 +229,11 @@ fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[Str
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralReportMissingAppExtensions() {
     let missing = missing_extensions();
+
     if missing.is_empty() {
         return;
     }
+
     let bundle = NSBundle::mainBundle();
     let identifier = bundle
         .bundleIdentifier()

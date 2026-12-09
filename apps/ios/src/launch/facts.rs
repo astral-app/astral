@@ -26,6 +26,7 @@ fn text_of(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }
+
     unsafe { CStr::from_ptr(pointer) }
         .to_string_lossy()
         .into_owned()
@@ -34,6 +35,7 @@ fn text_of(pointer: *const c_char) -> String {
 fn sysctl_text(name: &CStr) -> String {
     let mut value = [0u8; SYSCTL_TEXT_LENGTH];
     let mut size = value.len();
+
     let status = unsafe {
         libc::sysctlbyname(
             name.as_ptr(),
@@ -43,9 +45,11 @@ fn sysctl_text(name: &CStr) -> String {
             0,
         )
     };
+
     if status != 0 {
         return String::new();
     }
+
     CStr::from_bytes_until_nul(&value)
         .map(|text| text.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -53,12 +57,14 @@ fn sysctl_text(name: &CStr) -> String {
 
 fn image_of(address: *const c_void) -> Option<libc::Dl_info> {
     let mut info: libc::Dl_info = unsafe { core::mem::zeroed() };
+
     (unsafe { libc::dladdr(address, &raw mut info) } != 0 && !info.dli_fname.is_null())
         .then_some(info)
 }
 
 pub(crate) fn image_path() -> String {
     let marker: fn() -> String = image_path;
+
     image_of(marker as *const c_void)
         .map(|info| text_of(info.dli_fname))
         .unwrap_or_default()
@@ -77,36 +83,46 @@ fn symbol(name: &CStr) -> *mut c_void {
 
 fn bootstrap_root() -> String {
     let getter = symbol(c"get_jbroot");
+
     if getter.is_null() {
         return String::new();
     }
+
     let getter: extern "C" fn() -> *const c_char = unsafe { core::mem::transmute(getter) };
+
     text_of(getter())
 }
 
 fn roothide_jailbroken() -> bool {
     let getter = symbol(c"jbclient_roothide_jailbroken");
+
     if getter.is_null() {
         return false;
     }
+
     let getter: extern "C" fn() -> bool = unsafe { core::mem::transmute(getter) };
+
     getter()
 }
 
 fn hook_provider() -> Value {
     let message_hook = symbol(c"MSHookMessageEx");
+
     let Some(provider) = image_of(message_hook).filter(|_| !message_hook.is_null()) else {
         return Value::Null;
     };
+
     let libhooker_hooks = symbol(c"LHHookFunctions");
     let same_image = !libhooker_hooks.is_null()
         && image_of(libhooker_hooks)
             .is_some_and(|libhooker| libhooker.dli_fbase == provider.dli_fbase);
+
     json!({"path": text_of(provider.dli_fname), "libhooker": same_image})
 }
 
 fn code_signing_debugged() -> bool {
     let mut flags: u32 = 0;
+
     let status = unsafe {
         csops(
             libc::getpid(),
@@ -115,6 +131,7 @@ fn code_signing_debugged() -> bool {
             size_of::<u32>(),
         )
     };
+
     status == 0 && flags & CODE_SIGNING_DEBUGGED != 0
 }
 
@@ -127,6 +144,7 @@ fn debugger_attached() -> bool {
         libc::KERN_PROC_PID,
         unsafe { libc::getpid() },
     ];
+
     let status = unsafe {
         libc::sysctl(
             name.as_mut_ptr(),
@@ -137,14 +155,17 @@ fn debugger_attached() -> bool {
             0,
         )
     };
+
     let flag_bytes = info[PROCESS_FLAG_OFFSET..PROCESS_FLAG_OFFSET + size_of::<c_int>()]
         .try_into()
         .unwrap_or_default();
+
     status == 0 && c_int::from_ne_bytes(flag_bytes) & PROCESS_TRACED != 0
 }
 
 fn entitlements_blob(length: usize) -> Option<Vec<u8>> {
     let mut blob = vec![0u8; length];
+
     let status = unsafe {
         csops(
             libc::getpid(),
@@ -153,11 +174,13 @@ fn entitlements_blob(length: usize) -> Option<Vec<u8>> {
             length,
         )
     };
+
     (status == 0).then_some(blob)
 }
 
 fn kernel_entitlements() -> String {
     let mut header = [0u8; BLOB_HEADER_LENGTH];
+
     let status = unsafe {
         csops(
             libc::getpid(),
@@ -166,16 +189,21 @@ fn kernel_entitlements() -> String {
             header.len(),
         )
     };
+
     if status == 0 {
         return astral_core::lua::host::install::encode_base64(&header);
     }
+
     if std::io::Error::last_os_error().raw_os_error() != Some(libc::ERANGE) {
         return String::new();
     }
+
     let length = u32::from_be_bytes([header[4], header[5], header[6], header[7]]) as usize;
+
     if length <= BLOB_HEADER_LENGTH || length > MAX_BLOB_LENGTH {
         return String::new();
     }
+
     entitlements_blob(length)
         .map(|blob| astral_core::lua::host::install::encode_base64(&blob))
         .unwrap_or_default()
@@ -185,29 +213,38 @@ fn is_sidestore_tunnel(entry: &libc::ifaddrs) -> bool {
     if entry.ifa_addr.is_null() || entry.ifa_flags & libc::IFF_UP as c_uint == 0 {
         return false;
     }
+
     let name = unsafe { CStr::from_ptr(entry.ifa_name) }.to_bytes();
     let address = unsafe { &*entry.ifa_addr };
+
     if !name.starts_with(TUNNEL_PREFIX) || c_int::from(address.sa_family) != libc::AF_INET {
         return false;
     }
+
     let ipv4 = unsafe { &*entry.ifa_addr.cast::<libc::sockaddr_in>() };
     let octets = Ipv4Addr::from(u32::from_be(ipv4.sin_addr.s_addr)).octets();
+
     octets[..3] == SIDESTORE_VPN_PREFIX
 }
 
 fn has_sidestore_vpn() -> bool {
     let mut interfaces: *mut libc::ifaddrs = core::ptr::null_mut();
+
     if unsafe { libc::getifaddrs(&raw mut interfaces) } != 0 {
         return false;
     }
+
     let mut found = false;
     let mut entry = interfaces;
+
     while !entry.is_null() && !found {
         let current = unsafe { &*entry };
         found = is_sidestore_tunnel(current);
         entry = current.ifa_next;
     }
+
     unsafe { libc::freeifaddrs(interfaces) };
+
     found
 }
 
@@ -230,6 +267,7 @@ pub fn merge(platform: &str) -> String {
         .unwrap_or_default();
     let receipt = receipt_exists(&facts);
     facts.remove("receiptPath");
+
     for (key, value) in [
         ("imagePath", json!(image_path())),
         ("images", json!(loaded_images())),
@@ -247,5 +285,6 @@ pub fn merge(platform: &str) -> String {
     ] {
         facts.insert(key.to_owned(), value);
     }
+
     Value::Object(facts).to_string()
 }

@@ -33,8 +33,10 @@ impl Capabilities {
 
 fn inspect_phoenix_passkeys() -> Capabilities {
     let module = AnyClass::get(c"LibdiscordHost.PasskeysModule");
+
     let has =
         |selector: Sel| module.is_some_and(|module| module.instance_method(selector).is_some());
+
     Capabilities {
         native_module: module.is_some(),
         authorization_delegate: has(sel!(authorizationController:didCompleteWithAuthorization:)),
@@ -44,6 +46,7 @@ fn inspect_phoenix_passkeys() -> Capabilities {
 
 fn is_discord_party(party: &str) -> bool {
     let party = party.to_lowercase();
+
     party == DISCORD_DOMAIN || party.ends_with(&format!(".{DISCORD_DOMAIN}"))
 }
 
@@ -52,15 +55,19 @@ fn has_discord_passkey_assertion(controller: &AnyObject) -> bool {
     else {
         return false;
     };
+
     let requests: Retained<NSArray<AnyObject>> =
         unsafe { msg_send![controller, authorizationRequests] };
+
     requests.iter().any(|request| {
         let conforms: bool = unsafe { msg_send![&*request, conformsToProtocol: protocol] };
+
         let party: Option<Retained<NSString>> = if conforms {
             unsafe { msg_send![&*request, relyingPartyIdentifier] }
         } else {
             None
         };
+
         party.is_some_and(|party| is_discord_party(&party.to_string()))
     })
 }
@@ -70,9 +77,11 @@ fn safari_extension_identifier() -> Option<String> {
         .bundlePath()
         .stringByAppendingPathComponent(&NSString::from_str(SAFARI_EXTENSION));
     let extension = NSBundle::bundleWithPath(&path)?;
+
     let identifier: Option<Retained<AnyObject>> = unsafe {
         msg_send![&*extension, objectForInfoDictionaryKey: &*NSString::from_str("CFBundleIdentifier")]
     };
+
     identifier
         .and_then(|identifier| identifier.downcast::<NSString>().ok())
         .map(|identifier| identifier.to_string())
@@ -87,6 +96,7 @@ enum Request {
 
 fn perform_original(controller: &AnyObject, selector: Sel, request: Request) {
     let pointer = core::ptr::from_ref(controller).cast_mut();
+
     match request {
         Request::Plain => {
             if let Some(original) = ORIGINAL_PERFORM.get() {
@@ -108,14 +118,17 @@ fn open_safari_login(controller: Retained<AnyObject>, selector: Sel, request: Re
         perform_original(&controller, selector, request);
         return;
     };
+
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let options = NSDictionary::<NSString, AnyObject>::new();
     let done = RcBlock::new(move |success: Bool| {
         if !success.as_bool() {
             perform_original(&controller, selector, request);
         }
     });
+
     let _: () = unsafe {
         msg_send![&*application, openURL: &*url, options: &*options, completionHandler: &*done]
     };
@@ -136,6 +149,7 @@ fn check_extension_then_open(
         let controller = Sendable(pending.0.clone());
         DispatchQueue::main().exec_async(move || {
             let controller = controller.into_inner();
+
             if enabled {
                 open_safari_login(controller, selector, request);
             } else {
@@ -143,6 +157,7 @@ fn check_extension_then_open(
             }
         });
     });
+
     let _: () = unsafe {
         msg_send![manager, getStateOfExtensionWithIdentifier: &*NSString::from_str(identifier), completionHandler: &*handler]
     };
@@ -152,16 +167,20 @@ fn begin_browser_login(controller: &AnyObject, selector: Sel, request: Request) 
     let identifier = safari_extension_identifier();
     let wanted =
         !inspect_phoenix_passkeys().native_passkeys() && has_discord_passkey_assertion(controller);
+
     let (true, Some(identifier)) = (wanted, identifier) else {
         perform_original(controller, selector, request);
         return;
     };
+
     let retained = controller.retain();
     let manager = AnyClass::get(c"SFSafariExtensionManager").filter(|manager| {
         let responds: bool =
             unsafe { msg_send![*manager, respondsToSelector: sel!(getStateOfExtensionWithIdentifier:completionHandler:)] };
+
         responds
     });
+
     match manager {
         Some(manager) => {
             check_extension_then_open(manager, &identifier, retained, selector, request)
@@ -193,7 +212,9 @@ pub extern "C" fn AstralInstallBrowserLogin() {
         let Some(controller) = AnyClass::get(c"ASAuthorizationController") else {
             return;
         };
+
         let plain: Perform = perform_requests;
+
         if let Some(original) = unsafe {
             replace(
                 controller,
@@ -204,8 +225,10 @@ pub extern "C" fn AstralInstallBrowserLogin() {
         } {
             let _ = ORIGINAL_PERFORM.set(unsafe { core::mem::transmute::<Imp, Perform>(original) });
         }
+
         let with_options: PerformWithOptions = perform_requests_with_options;
         let replacement = unsafe { core::mem::transmute::<PerformWithOptions, Imp>(with_options) };
+
         if let Some(original) = unsafe {
             replace(
                 controller,
@@ -236,5 +259,6 @@ pub extern "C" fn AstralBrowserLoginStatus() -> *mut NSDictionary<NSString, NSNu
         NSNumber::new_bool(capabilities.native_passkeys()),
     ];
     let keys: Vec<&NSString> = keys.iter().map(|key| &**key).collect();
+
     Retained::autorelease_return(NSDictionary::from_retained_objects(&keys, &values))
 }

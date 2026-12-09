@@ -40,9 +40,11 @@ fn reply_text(env: &mut JNIEnv, intent: &JObject) -> Result<String> {
             &[JValue::Object(intent)],
         )?
         .l()?;
+
     if results.is_null() {
         return Ok(String::new());
     }
+
     let key = env.new_string(REPLY_TEXT)?;
     let text = env
         .call_method(
@@ -52,12 +54,15 @@ fn reply_text(env: &mut JNIEnv, intent: &JObject) -> Result<String> {
             &[JValue::Object(&key)],
         )?
         .l()?;
+
     if text.is_null() {
         return Ok(String::new());
     }
+
     let text = env
         .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
         .l()?;
+
     java::text(env, &text)
 }
 
@@ -65,16 +70,20 @@ fn received(env: &mut JNIEnv, context: &JObject, intent: &JObject) -> Result<()>
     let text = reply_text(env, intent)?;
     let id = intents::int_extra(env, intent, EXTRA_ID)?;
     let manager = manager(env, context)?;
+
     if !manager.is_null() {
         env.call_method(&manager, "cancel", "(I)V", &[JValue::Int(id)])?;
     }
+
     if text.trim().is_empty() {
         return Ok(());
     }
+
     let plugin = intents::text_extra(env, intent, EXTRA_PLUGIN)?;
     let channel = intents::text_extra(env, intent, EXTRA_CHANNEL)?;
     let message = intents::text_extra(env, intent, EXTRA_MESSAGE)?;
     app::notification_reply(plugin, channel, message, text);
+
     Ok(())
 }
 
@@ -82,6 +91,7 @@ fn register_receiver(env: &mut JNIEnv, context: &JObject) -> Result<()> {
     if RECEIVING.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+
     let receiver = java::shim(
         env,
         "app.astral.android.NativeBroadcastReceiver",
@@ -109,9 +119,11 @@ fn register_receiver(env: &mut JNIEnv, context: &JObject) -> Result<()> {
             JValue::Int(RECEIVER_NOT_EXPORTED),
         ],
     );
+
     if registered.is_err() {
         RECEIVING.store(false, Ordering::SeqCst);
     }
+
     registered.map(|_| ())
 }
 
@@ -128,6 +140,7 @@ fn builder_call(
 ) -> Result<()> {
     let signature = format!("({argument_type})Landroid/app/Notification$Builder;");
     env.call_method(builder, name, &signature, &[value])?;
+
     Ok(())
 }
 
@@ -140,6 +153,7 @@ fn app_icon(env: &mut JNIEnv, context: &JObject) -> Result<i32> {
             &[],
         )?
         .l()?;
+
     env.get_field(&info, "icon", "I")?.i()
 }
 
@@ -179,11 +193,13 @@ fn attach_reply(
         &[JValue::Object(&key)],
     )?;
     let placeholder = field("placeholder");
+
     let label = if placeholder.is_empty() {
         JObject::null()
     } else {
         char_sequence(env, &placeholder)?
     };
+
     env.call_method(
         &input,
         "setLabel",
@@ -227,6 +243,7 @@ fn attach_reply(
     let action = env
         .call_method(&action, "build", "()Landroid/app/Notification$Action;", &[])?
         .l()?;
+
     builder_call(
         env,
         builder,
@@ -259,6 +276,7 @@ fn open_link(
             ],
         )?
         .l()?;
+
     builder_call(
         env,
         builder,
@@ -271,9 +289,11 @@ fn open_link(
 fn post(env: &mut JNIEnv, title: &str, options: &Value) -> Result<()> {
     let context = content::application(env)?;
     let manager = manager(env, &context)?;
+
     if manager.is_null() {
         return Ok(());
     }
+
     let channel_id = env.new_string(CHANNEL)?;
     let channel_name = char_sequence(env, CHANNEL)?;
     let channel = env.new_object(
@@ -332,12 +352,15 @@ fn post(env: &mut JNIEnv, title: &str, options: &Value) -> Result<()> {
     )?;
     builder_call(env, &builder, "setAutoCancel", "Z", JValue::Bool(1))?;
     let link = options["link"].as_str().unwrap_or_default();
+
     if !link.is_empty() {
         open_link(env, &context, &builder, id, link)?;
     }
+
     if options["reply"].is_object() {
         attach_reply(env, &context, &builder, id, &options["reply"])?;
     }
+
     let notification = env
         .call_method(&builder, "build", "()Landroid/app/Notification;", &[])?
         .l()?;
@@ -347,10 +370,12 @@ fn post(env: &mut JNIEnv, title: &str, options: &Value) -> Result<()> {
         "(ILandroid/app/Notification;)V",
         &[JValue::Int(id), JValue::Object(&notification)],
     );
+
     if let Err(error) = posted {
         let described = java::describe_failure(env, &error);
         log(&format!("Failed to post notification {title}: {described}"));
     }
+
     Ok(())
 }
 
@@ -358,5 +383,6 @@ pub fn notify(env: &mut JNIEnv, delay_ms: i64, title: String, payload: &str) -> 
     let Ok(options) = serde_json::from_str::<Value>(payload) else {
         return Ok(());
     };
+
     java::on_main_after(env, delay_ms.max(0), move |env| post(env, &title, &options))
 }

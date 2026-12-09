@@ -14,8 +14,10 @@ pub const KINDS: [&str; 5] = [
     "font-packs",
     "emoji-packs",
 ];
+
 pub const CORE_BUCKET: &str = "astral";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
+
 pub const LOCAL_KEYS: [&str; 19] = [
     "safe-mode",
     "developer-mode",
@@ -37,6 +39,7 @@ pub const LOCAL_KEYS: [&str; 19] = [
     "font-pack",
     "crash-reports",
 ];
+
 pub const URL_MAX_LENGTH: usize = 2048;
 pub const MAX_INSTALLS: usize = 500;
 pub const SETTINGS_MAX_DEPTH: usize = 8;
@@ -45,10 +48,13 @@ pub const MAX_DOCUMENT_BYTES: usize = 512 * 1024;
 const MAX_STORES: usize = 1000;
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const DATABASE: &str = "INSTALLS";
+
 const READ_DOCUMENT: &str =
     "SELECT revision, document, updated_at FROM sync_documents WHERE account_id = ?1";
+
 const INSERT_DOCUMENT: &str = "INSERT INTO sync_documents (account_id, revision, document, updated_at) VALUES (?1, ?2, ?3, ?4) \
      ON CONFLICT (account_id) DO NOTHING";
+
 const UPDATE_DOCUMENT: &str = "UPDATE sync_documents SET revision = ?2, document = ?3, updated_at = ?4 WHERE account_id = ?1 AND revision = ?5";
 const DELETE_DOCUMENT: &str = "DELETE FROM sync_documents WHERE account_id = ?1";
 
@@ -120,13 +126,16 @@ pub fn is_sync_id(id: &str) -> bool {
 
 pub fn normalize_install_url(raw: &str) -> Option<String> {
     let mut url = Url::parse(raw).ok()?;
+
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
+
     url.set_username("").ok()?;
     url.set_password(None).ok()?;
     url.set_fragment(None);
     let href = url.to_string();
+
     (href.len() <= URL_MAX_LENGTH).then_some(href)
 }
 
@@ -135,6 +144,7 @@ fn strip_installs(
     input: Option<&KindDocument>,
 ) -> std::result::Result<Vec<Install>, TooLarge> {
     let mut installs: Vec<Install> = Vec::new();
+
     for install in input
         .map(|kind| kind.installs.as_slice())
         .unwrap_or_default()
@@ -143,6 +153,7 @@ fn strip_installs(
         else {
             continue;
         };
+
         installs.retain(|existing| existing.id != install.id);
         installs.push(Install {
             id: install.id.clone(),
@@ -150,17 +161,20 @@ fn strip_installs(
             enabled: install.enabled,
         });
     }
+
     if installs.len() > MAX_INSTALLS {
         return Err(TooLarge(format!(
             "Sync fits up to {MAX_INSTALLS} {kind}. This device has {}.",
             installs.len()
         )));
     }
+
     Ok(installs)
 }
 
 fn strip_applied(kind: &str, applied: Option<&str>, installs: &[Install]) -> Option<String> {
     let applied = applied.filter(|_| kind != "plugins")?;
+
     installs
         .iter()
         .any(|install| install.id == applied)
@@ -186,6 +200,7 @@ fn strip_store(name: &str, store: &Bucket) -> Option<Bucket> {
         .filter(|(_, value)| depth(value) <= SETTINGS_MAX_DEPTH)
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
+
     (!stripped.is_empty() && byte_length(&stripped) <= MAX_STORE_BYTES).then_some(stripped)
 }
 
@@ -193,11 +208,13 @@ fn is_synced_store(name: &str, install_ids: &HashSet<String>) -> bool {
     if name.starts_with(LOCAL_BUCKET_PREFIX) || KINDS.contains(&name) {
         return false;
     }
+
     name == CORE_BUCKET || install_ids.contains(name)
 }
 
 pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarge> {
     let mut addons = BTreeMap::new();
+
     for kind in KINDS {
         let given = input.addons.get(kind);
         let installs = strip_installs(kind, given)?;
@@ -208,6 +225,7 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
         );
         addons.insert(kind.to_owned(), KindDocument { installs, applied });
     }
+
     let install_ids: HashSet<String> = addons
         .values()
         .flat_map(|kind| kind.installs.iter().map(|install| install.id.clone()))
@@ -222,9 +240,11 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
         })
         .collect();
     let document = Document { addons, settings };
+
     if byte_length(&document) > MAX_DOCUMENT_BYTES {
         return Err(TooLarge("The Sync document is too large.".into()));
     }
+
     Ok(document)
 }
 
@@ -239,12 +259,15 @@ pub fn iso_time(ms: i64) -> String {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_index = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+
     let month = if month_index < 10 {
         month_index + 3
     } else {
         month_index - 9
     };
+
     let year = year_of_era + era * 400 + i64::from(month <= 2);
+
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rest / 3_600_000,
@@ -268,6 +291,7 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
         .bind(&[account.into()])?
         .first::<Row>(None)
         .await?;
+
     Ok(row.map_or_else(empty_state, |row| State {
         revision: row.revision as u64,
         updated_at: Some(iso_time(row.updated_at as i64)),
@@ -284,6 +308,7 @@ async fn save_state(
     let now = now_ms();
     let text = serde_json::to_string(&document)?;
     let next = (revision + 1) as f64;
+
     let statement = if revision == 0 {
         database.prepare(INSERT_DOCUMENT).bind(&[
             account.into(),
@@ -300,12 +325,14 @@ async fn save_state(
             (revision as f64).into(),
         ])?
     };
+
     let changes = statement
         .run()
         .await?
         .meta()?
         .and_then(|meta| meta.changes)
         .unwrap_or(0);
+
     Ok((changes > 0).then(|| State {
         revision: revision + 1,
         updated_at: Some(iso_time(now)),
@@ -317,11 +344,14 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
     let Some(account) = caller(&context.env, &request).await? else {
         return signed_out();
     };
+
     let database = context.d1(DATABASE)?;
+
     match request.method() {
         Method::Get => api::ok(&read_state(&database, &account.id).await?),
         Method::Put => {
             let body = request.bytes().await?;
+
             if body.len() > MAX_BODY_BYTES {
                 return error(
                     "sync_document_too_large",
@@ -329,13 +359,16 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                     413,
                 );
             }
+
             let Ok(put) = serde_json::from_slice::<PutRequest>(&body) else {
                 return error("invalid_request", "Not a Sync document.", 400);
             };
+
             let document = match strip_document(&put.document) {
                 Ok(document) => document,
                 Err(TooLarge(message)) => return error("sync_document_too_large", &message, 413),
             };
+
             match save_state(&database, &account.id, put.revision, document).await? {
                 Some(state) => api::ok(&state),
                 None => error(

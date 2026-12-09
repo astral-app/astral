@@ -6,8 +6,10 @@ use astral_tools_build::repo;
 const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";
 const VERSION_SOURCE: &str = "crates/lua/src/lib.rs";
+
 /// Where older revisions kept the API version, newest layout first.
 const LEGACY_VERSION_SOURCES: [&str; 2] = ["packages/lua/src/lib.rs", "packages/core/lua/mod.rs"];
+
 const VERSION_MARKER: &str = "ApiVersion::new(";
 
 #[derive(Debug, Default, PartialEq, Eq)]

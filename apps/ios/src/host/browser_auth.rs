@@ -5,9 +5,11 @@ use block2::{DynBlock, RcBlock};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
+
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, Message, class, define_class, msg_send, sel,
 };
+
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSArray, NSString, NSURL};
 use objc2_ui_kit::{UIResponder, UIViewController};
@@ -56,8 +58,10 @@ fn cookies_json(cookies: &NSArray<AnyObject>) -> String {
             "domain" => unsafe { msg_send![cookie, domain] },
             _ => unsafe { msg_send![cookie, path] },
         };
+
         value.map(|value| value.to_string()).unwrap_or_default()
     };
+
     let plain: Vec<Value> = cookies
         .iter()
         .map(|cookie| {
@@ -69,12 +73,14 @@ fn cookies_json(cookies: &NSArray<AnyObject>) -> String {
             })
         })
         .collect();
+
     Value::Array(plain).to_string()
 }
 
 fn cookie_store(web_view: &AnyObject) -> Retained<AnyObject> {
     let configuration: Retained<AnyObject> = unsafe { msg_send![web_view, configuration] };
     let store: Retained<AnyObject> = unsafe { msg_send![&*configuration, websiteDataStore] };
+
     unsafe { msg_send![&*store, httpCookieStore] }
 }
 
@@ -91,6 +97,7 @@ fn anchor(view: &AnyObject, name: objc2::runtime::Sel) -> Retained<AnyObject> {
 
 fn pin_to_safe_area(web_view: &AnyObject, view: &AnyObject) {
     let guide: Retained<AnyObject> = unsafe { msg_send![view, safeAreaLayoutGuide] };
+
     let constraints: [Retained<AnyObject>; 4] = unsafe {
         [
             msg_send![&*anchor(web_view, sel!(topAnchor)), constraintEqualToAnchor: &*anchor(&guide, sel!(topAnchor))],
@@ -99,6 +106,7 @@ fn pin_to_safe_area(web_view: &AnyObject, view: &AnyObject) {
             msg_send![&*anchor(web_view, sel!(trailingAnchor)), constraintEqualToAnchor: &*anchor(view, sel!(trailingAnchor))],
         ]
     };
+
     let list = NSArray::from_retained_slice(&constraints);
     let _: () = unsafe { msg_send![class!(NSLayoutConstraint), activateConstraints: &*list] };
 }
@@ -166,33 +174,44 @@ impl WebAuthController {
         state.request.set(request);
         state.completion.replace(Some(completion));
         let allocated = Self::alloc(marker).set_ivars(state);
+
         unsafe { msg_send![super(allocated), init] }
     }
 
     fn build_view(&self) {
         let view: Retained<AnyObject> = unsafe { msg_send![self, view] };
+
         let background: Retained<AnyObject> =
             unsafe { msg_send![class!(UIColor), systemBackgroundColor] };
+
         let _: () = unsafe { msg_send![&*view, setBackgroundColor: &*background] };
         let _: () = unsafe { msg_send![self, setTitle: &*NSString::from_str(TITLE)] };
+
         let cancel: Retained<AnyObject> = unsafe {
             msg_send![msg_send![class!(UIBarButtonItem), alloc], initWithBarButtonSystemItem: CANCEL_ITEM, target: self, action: sel!(cancel)]
         };
+
         let item: Retained<AnyObject> = unsafe { msg_send![self, navigationItem] };
         let _: () = unsafe { msg_send![&*item, setLeftBarButtonItem: &*cancel] };
+
         let configuration: Retained<AnyObject> =
             unsafe { msg_send![class!(WKWebViewConfiguration), new] };
+
         let store: Retained<AnyObject> =
             unsafe { msg_send![class!(WKWebsiteDataStore), defaultDataStore] };
+
         let _: () = unsafe { msg_send![&*configuration, setWebsiteDataStore: &*store] };
+
         let web_view: Retained<AnyObject> = unsafe {
             msg_send![msg_send![class!(WKWebView), alloc], initWithFrame: CGRect::default(), configuration: &*configuration]
         };
+
         unsafe {
             let _: () = msg_send![&*web_view, setNavigationDelegate: self];
             let _: () = msg_send![&*web_view, setTranslatesAutoresizingMaskIntoConstraints: false];
             let _: () = msg_send![&*view, addSubview: &*web_view];
         }
+
         pin_to_safe_area(&web_view, &view);
         self.ivars().web_view.replace(Some(web_view));
     }
@@ -207,12 +226,15 @@ impl WebAuthController {
 
     fn finish(&self, url: Option<&str>, cookies: Option<&str>, error: Option<&str>, dismiss: bool) {
         let state = self.ivars();
+
         if state.completed.replace(true) {
             return;
         }
+
         if let Some(web_view) = self.web_view() {
             let _: () = unsafe { msg_send![&*web_view, stopLoading] };
         }
+
         let request = state.request.get();
         let completion = state.completion.take();
         WEB_AUTHS.with_borrow_mut(|auths| auths.remove(&request));
@@ -231,14 +253,17 @@ impl WebAuthController {
                 ));
             }
         });
+
         let navigation: Option<Retained<AnyObject>> =
             unsafe { msg_send![self, navigationController] };
+
         let presenting =
             navigation
                 .as_ref()
                 .and_then(|navigation| -> Option<Retained<AnyObject>> {
                     unsafe { msg_send![&**navigation, presentingViewController] }
                 });
+
         match (dismiss, navigation, presenting) {
             (true, Some(navigation), Some(_)) => {
                 let _: () = unsafe {
@@ -253,6 +278,7 @@ impl WebAuthController {
         let Some(web_view) = self.web_view() else {
             return;
         };
+
         let request = self.ivars().request.get();
         let link = url
             .absoluteString()
@@ -276,9 +302,11 @@ impl WebAuthController {
 fn top_controller() -> Option<Retained<AnyObject>> {
     let mut controller: Retained<AnyObject> =
         unsafe { msg_send![&*phoenix_window()?, rootViewController] };
+
     loop {
         let presented: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*controller, presentedViewController] };
+
         match presented {
             Some(presented) => controller = presented,
             None => return Some(controller),
@@ -294,26 +322,33 @@ fn present(
     if controller.ivars().completed.get() {
         return;
     }
+
     let Some(presenter) = top_controller() else {
         controller.finish(None, None, Some(UNAVAILABLE), false);
         return;
     };
+
     let shown = navigation.clone();
     let delegate = controller.clone();
     let loaded = RcBlock::new(move || {
         let presentation: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*shown, presentationController] };
+
         if let Some(presentation) = presentation {
             let _: () = unsafe { msg_send![&*presentation, setDelegate: &*delegate] };
         }
+
         let target = NSURL::URLWithString(&NSString::from_str(&url));
+
         if let (Some(web_view), Some(target)) = (delegate.web_view(), target) {
             let load: Retained<AnyObject> =
                 unsafe { msg_send![class!(NSURLRequest), requestWithURL: &*target] };
+
             let _: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&*web_view, loadRequest: &*load] };
         }
     });
+
     let _: () = unsafe {
         msg_send![&*presenter, presentViewController: &**navigation, animated: true, completion: &*loaded]
     };
@@ -336,16 +371,21 @@ fn open(
         ));
         return;
     }
+
     let controller = WebAuthController::create(request, completion, marker);
     let _: () = unsafe { msg_send![&*controller, loadViewIfNeeded] };
+
     let navigation: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(UINavigationController), alloc], initWithRootViewController: &*controller]
     };
+
     let _: () = unsafe { msg_send![&*navigation, setModalPresentationStyle: PAGE_SHEET] };
     WEB_AUTHS.with_borrow_mut(|auths| auths.insert(request, controller.clone()));
+
     let Some(web_view) = controller.web_view() else {
         return;
     };
+
     let pending = Sendable((navigation, controller));
     with_all_cookies(&web_view, move |cookies| {
         use astral_core::app::web_auth::{cookie_header, note_initial_cookies};
@@ -369,10 +409,12 @@ pub extern "C" fn AstralOpenPluginWebAuth(
     let pending = Sendable((url.to_string(), callback.to_string(), completion.copy()));
     DispatchQueue::main().exec_async(move || {
         let (url, callback, completion) = pending.into_inner();
+
         if let Some(marker) = MainThreadMarker::new() {
             open(request, url, callback, completion, marker);
         }
     });
+
     true
 }
 
@@ -380,6 +422,7 @@ pub extern "C" fn AstralOpenPluginWebAuth(
 pub extern "C" fn AstralCancelPluginWebAuth(request: u64) {
     DispatchQueue::main().exec_async(move || {
         let controller = WEB_AUTHS.with_borrow(|auths| auths.get(&request).cloned());
+
         if let Some(controller) = controller {
             controller.cancel_auth();
         }

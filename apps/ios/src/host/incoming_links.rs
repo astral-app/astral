@@ -17,6 +17,7 @@ type OpenUrlHandler = unsafe extern "C-unwind" fn(
     *mut NSURL,
     *mut AnyObject,
 ) -> Bool;
+
 type OpenContextsHandler =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
 
@@ -47,12 +48,15 @@ fn opened_by_astral(url: Option<&NSURL>) -> bool {
 fn original_for(object: &AnyObject, selector: Sel) -> Option<Imp> {
     let originals = originals().lock().ok()?;
     let mut class = Some(object.class());
+
     while let Some(current) = class {
         if let Some(original) = originals.get(&key(current, selector)) {
             return *original;
         }
+
         class = current.superclass();
     }
+
     None
 }
 
@@ -66,17 +70,21 @@ unsafe extern "C-unwind" fn open_url(
     if opened_by_astral(unsafe { url.as_ref() }) {
         return Bool::YES;
     }
+
     let Some(original) =
         (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
     else {
         return Bool::NO;
     };
+
     let original: OpenUrlHandler = unsafe { core::mem::transmute(original) };
+
     unsafe { original(this, selector, application, url, options) }
 }
 
 fn unopened(contexts: &AnyObject) -> Vec<Retained<AnyObject>> {
     let all: Retained<NSArray<AnyObject>> = unsafe { msg_send![contexts, allObjects] };
+
     all.iter()
         .filter(|context| {
             let url: Option<Retained<NSURL>> = unsafe { msg_send![&**context, URL] };
@@ -94,15 +102,19 @@ unsafe extern "C-unwind" fn open_contexts(
     let Some(contexts) = (unsafe { contexts.as_ref() }) else {
         return;
     };
+
     let remaining = unopened(contexts);
+
     let Some(original) =
         (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
     else {
         return;
     };
+
     if remaining.is_empty() {
         return;
     }
+
     let list = NSArray::from_retained_slice(&remaining);
     let set: Retained<AnyObject> = unsafe { msg_send![class!(NSSet), setWithArray: &*list] };
     let original: OpenContextsHandler = unsafe { core::mem::transmute(original) };
@@ -118,24 +130,31 @@ fn defines(class: &AnyClass, selector: Sel) -> bool {
 
 fn definer(class: &'static AnyClass, selector: Sel) -> Option<&'static AnyClass> {
     let mut current = Some(class);
+
     while let Some(candidate) = current {
         if defines(candidate, selector) {
             return Some(candidate);
         }
+
         current = candidate.superclass();
     }
+
     None
 }
 
 fn route(class: &'static AnyClass, selector: Sel, replacement: Imp, types: &CStr) {
     let owner = definer(class, selector);
+
     let Ok(mut originals) = originals().lock() else {
         return;
     };
+
     let entry = key(owner.unwrap_or(class), selector);
+
     if originals.contains_key(&entry) {
         return;
     }
+
     let original = match owner {
         Some(owner) => unsafe {
             method_setImplementation(
@@ -152,9 +171,11 @@ fn route(class: &'static AnyClass, selector: Sel, replacement: Imp, types: &CStr
                     types.as_ptr(),
                 )
             };
+
             None
         }
     };
+
     originals.insert(entry, original);
 }
 
@@ -169,7 +190,9 @@ fn route_delegate(delegate: Option<Retained<AnyObject>>) {
     let Some(delegate) = delegate else {
         return;
     };
+
     let class = delegate.class();
+
     if conforms(&delegate, c"UISceneDelegate") {
         let replacement: OpenContextsHandler = open_contexts;
         route(
@@ -179,6 +202,7 @@ fn route_delegate(delegate: Option<Retained<AnyObject>>) {
             c"v@:@@",
         );
     }
+
     if conforms(&delegate, c"UIApplicationDelegate") {
         let replacement: OpenUrlHandler = open_url;
         route(
@@ -197,6 +221,7 @@ fn route_scene(scene: &AnyObject) {
 fn route_launched() {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     route_delegate(unsafe { msg_send![&*application, delegate] });
     let scenes: Retained<AnyObject> = unsafe { msg_send![&*application, connectedScenes] };
     let scenes: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*scenes, allObjects] };
@@ -206,7 +231,9 @@ fn route_launched() {
 fn observe(name: &NSString, handler: &RcBlock<dyn Fn(NonNull<AnyObject>)>) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     let _: Option<Retained<AnyObject>> = unsafe {
         msg_send![&*center, addObserverForName: name, object: nothing, queue: nothing, usingBlock: &**handler]
     };
@@ -220,6 +247,7 @@ pub extern "C" fn AstralRouteIncomingLinks() {
         &RcBlock::new(|notification: NonNull<AnyObject>| {
             let scene: Option<Retained<AnyObject>> =
                 unsafe { msg_send![notification.as_ref(), object] };
+
             if let Some(scene) = scene {
                 route_scene(&scene);
             }

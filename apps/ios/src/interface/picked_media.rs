@@ -33,7 +33,9 @@ fn type_name(kind: isize) -> &'static str {
 fn file_size(asset: &AnyObject) -> i64 {
     let resources: Retained<NSArray<AnyObject>> =
         unsafe { msg_send![class!(PHAssetResource), assetResourcesForAsset: asset] };
+
     let number = AnyClass::get(c"NSNumber");
+
     resources
         .iter()
         .filter(|resource| {
@@ -43,6 +45,7 @@ fn file_size(asset: &AnyObject) -> i64 {
         .find_map(|resource| {
             let value: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&*resource, valueForKey: &*NSString::from_str("fileSize")] };
+
             value.filter(|value| {
                 number.is_some_and(|number| unsafe { msg_send![&**value, isKindOfClass: number] })
             })
@@ -53,6 +56,7 @@ fn file_size(asset: &AnyObject) -> i64 {
 fn library_readable() -> bool {
     let status: isize =
         unsafe { msg_send![class!(PHPhotoLibrary), authorizationStatusForAccessLevel: READ_WRITE] };
+
     status == AUTHORIZED || status == LIMITED
 }
 
@@ -60,6 +64,7 @@ fn entry(asset: &AnyObject) -> Value {
     let duration: f64 = unsafe { msg_send![asset, duration] };
     let kind: isize = unsafe { msg_send![asset, mediaType] };
     let source: Option<Retained<NSString>> = unsafe { msg_send![asset, localIdentifier] };
+
     json!({
         "size": file_size(asset),
         "duration": duration,
@@ -70,17 +75,23 @@ fn entry(asset: &AnyObject) -> Value {
 
 fn fetch_entries(limit: usize) -> Vec<Value> {
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHFetchOptions), new] };
+
     let newest_first: Retained<AnyObject> = unsafe {
         msg_send![class!(NSSortDescriptor), sortDescriptorWithKey: &*NSString::from_str("creationDate"), ascending: false]
     };
+
     let sorting = NSArray::from_retained_slice(&[newest_first]);
+
     unsafe {
         let _: () = msg_send![&*options, setSortDescriptors: &*sorting];
         let _: () = msg_send![&*options, setFetchLimit: limit];
     }
+
     let assets: Retained<AnyObject> =
         unsafe { msg_send![class!(PHAsset), fetchAssetsWithOptions: &*options] };
+
     let count: usize = unsafe { msg_send![&*assets, count] };
+
     (0..count)
         .map(|index| {
             let asset: Retained<AnyObject> = unsafe { msg_send![&*assets, objectAtIndex: index] };
@@ -101,6 +112,7 @@ pub extern "C" fn AstralFetchPickedMedia(limit: usize) {
             } else {
                 Vec::new()
             };
+
             astral_core::app::picked_media_fetched(&Value::Array(entries).to_string());
         });
     });
@@ -109,10 +121,13 @@ pub extern "C" fn AstralFetchPickedMedia(limit: usize) {
 fn video_asset(identifier: &str) -> Option<Retained<AnyObject>> {
     let identifiers = NSArray::from_retained_slice(&[NSString::from_str(identifier)]);
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     let assets: Retained<AnyObject> = unsafe {
         msg_send![class!(PHAsset), fetchAssetsWithLocalIdentifiers: &*identifiers, options: nothing]
     };
+
     let asset: Option<Retained<AnyObject>> = unsafe { msg_send![&*assets, firstObject] };
+
     asset.filter(|asset| {
         let kind: isize = unsafe { msg_send![&**asset, mediaType] };
         kind == VIDEO
@@ -123,23 +138,29 @@ fn local_path(video: Option<&AnyObject>) -> Option<String> {
     let video = video?;
     let url_asset = AnyClass::get(c"AVURLAsset")?;
     let matches: bool = unsafe { msg_send![video, isKindOfClass: url_asset] };
+
     if !matches {
         return None;
     }
+
     let url: Retained<NSURL> = unsafe { msg_send![video, URL] };
+
     if !url.isFileURL() {
         return None;
     }
+
     url.path().map(|path| path.to_string())
 }
 
 fn request_video_file(identifier: &str) -> Option<String> {
     let asset = video_asset(identifier)?;
     let options: Retained<AnyObject> = unsafe { msg_send![class!(PHVideoRequestOptions), new] };
+
     unsafe {
         let _: () = msg_send![&*options, setNetworkAccessAllowed: false];
         let _: () = msg_send![&*options, setVersion: CURRENT_VERSION];
     }
+
     let (sender, receiver) = mpsc::channel();
     let handler = RcBlock::new(
         move |video: *mut AnyObject, _: *mut AnyObject, _: *mut AnyObject| {
@@ -147,9 +168,11 @@ fn request_video_file(identifier: &str) -> Option<String> {
         },
     );
     let manager: Retained<AnyObject> = unsafe { msg_send![class!(PHImageManager), defaultManager] };
+
     let _: i32 = unsafe {
         msg_send![&*manager, requestAVAssetForVideo: &*asset, options: &*options, resultHandler: &*handler]
     };
+
     receiver.recv_timeout(REQUEST_TIMEOUT).ok().flatten()
 }
 
@@ -167,13 +190,16 @@ pub extern "C" fn AstralIsPickedVideoURL(url: Option<&NSURL>) -> Bool {
 fn picked_video_path(url: &NSURL) -> Option<String> {
     use astral_core::app::picked_media::{VideoFile, remember_video_file, video_file};
     let address = absolute(url);
+
     let identifier = match video_file(&address) {
         VideoFile::Cached(file) => return Some(file),
         VideoFile::Source(source) => source,
         _ => return None,
     };
+
     let file = autoreleasepool(|_| request_video_file(&identifier))?;
     remember_video_file(&address, &file);
+
     Some(file)
 }
 

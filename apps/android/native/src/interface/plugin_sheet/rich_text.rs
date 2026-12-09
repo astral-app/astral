@@ -24,6 +24,7 @@ fn span(env: &mut JNIEnv, text: &JObject, what: &JObject, start: i32, end: i32) 
             JValue::Int(EXCLUSIVE),
         ],
     )?;
+
     Ok(())
 }
 
@@ -73,6 +74,7 @@ fn inline_image(
     target: &Target,
 ) -> Result<()> {
     let address = spec::text(run, "image");
+
     let Some(bitmap) = images::cached(&address) else {
         let item = item.clone();
         let view = target.view.clone();
@@ -83,6 +85,7 @@ fn inline_image(
             widgets::set_char_sequence(env, target.view.as_obj(), "setText", &text)
         });
     };
+
     let resources = widgets::resources(env, target.view.as_obj())?;
     let drawable = crate::runtime::bitmaps::drawable(env, &resources, bitmap.as_obj())?;
     let size = widgets::dp(target.density, INLINE_IMAGE_DP);
@@ -102,6 +105,7 @@ fn inline_image(
         "(Landroid/graphics/drawable/Drawable;I)V",
         &[JValue::Object(&drawable), JValue::Int(ALIGN_BASELINE)],
     )?;
+
     span(env, text, &image, range.0, range.1)
 }
 
@@ -116,6 +120,7 @@ fn style_run(
     let (start, end) = range;
     let style = spec::text(run, "style");
     let mut spans = Vec::new();
+
     match style.as_str() {
         "bold" => spans.push(style_span(env, BOLD)?),
         "italic" => spans.push(style_span(env, ITALIC)?),
@@ -150,9 +155,11 @@ fn style_run(
         "image" => return inline_image(env, text, run, range, item, target),
         _ => {}
     }
+
     for what in spans {
         span(env, text, &what, start, end)?;
     }
+
     Ok(())
 }
 
@@ -168,13 +175,17 @@ pub fn rich_text<'local>(
         &[JValue::Object(&plain)],
     )?;
     let length = env.call_method(&text, "length", "()I", &[])?.i()?;
+
     for run in spec::items(item.get("runs")) {
         let start = spec::int(run, "from", -1);
         let end = spec::int(run, "to", -1);
+
         if start < 0 || end <= start || end > length {
             continue;
         }
+
         style_run(env, &text, run, (start, end), item, target)?;
     }
+
     Ok(text)
 }
