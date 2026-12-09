@@ -141,7 +141,7 @@ pub fn sync_sdk(check: bool) -> Result<(), String> {
     }
     if check {
         return Err(
-            "the SDK enums differ from packages/core/lua/enums.rs; run astral sdk enums".into(),
+            "the SDK enums differ from packages/types/src/enums.rs; run astral sdk enums".into(),
         );
     }
     std::fs::write(&path, rendered)

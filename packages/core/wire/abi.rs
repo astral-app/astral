@@ -70,10 +70,7 @@ impl AstralMentionDecoration {
     }
 }
 
-pub const NAME_AVATAR: c_int = 0;
-pub const NAME_HEADER: c_int = 1;
-pub const NAME_VOTER: c_int = 2;
-pub const NAME_TYPING: c_int = 3;
+pub use astral_types::abi::{NAME_AVATAR, NAME_HEADER, NAME_TYPING, NAME_VOTER};
 
 #[repr(C)]
 pub struct AstralNameContext {

@@ -12,7 +12,6 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 libc = "0.2"
-memchr = "2"
 regex-lite = "0.1"
 semver = "1"
 serde_json = { version = "1", features = ["raw_value"] }
@@ -49,6 +48,7 @@ ttf-parser = { version = "0.25", default-features = false, features = [
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 astral-support = { path = "../support" }
+astral-types = { path = "../types" }
 
 [[test]]
 name = "core"
