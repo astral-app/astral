@@ -1,6 +1,6 @@
 import { EMPTY_LAYOUT, setApi, type Layout } from "./blueprint/engine.ts";
 import { blueprintApi, completions, stripDocs } from "./editor/sdk.ts";
-import { engine, setWarningSink } from "./engine/engine.ts";
+import { Runner } from "./engine/runner.ts";
 import { format, lint, type ApiEntry, type Problem } from "./engine/tools.ts";
 import { examples } from "./examples.ts";
 import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.ts";
@@ -82,6 +82,7 @@ export class Session {
 	private permissions = new Map<string, string>();
 	private pendingRun?: ReturnType<typeof setTimeout>;
 	private pendingLint?: ReturnType<typeof setTimeout>;
+	private runner = new Runner();
 
 	readonly context: Context;
 
@@ -102,7 +103,6 @@ export class Session {
 	}
 
 	async load() {
-		setWarningSink(() => {});
 		const [mock, sdk, permissions] = await Promise.all([fetchText("mock.lua"), fetchText("astral.lua"), fetchText("permissions.toml")]);
 		this.mock = mock;
 		this.sdkText = sdk;
@@ -217,17 +217,18 @@ export class Session {
 		this.problems = lint(this.source, { entries: this.entries, warnings: this.warnings, error: this.report?.error });
 	}
 
-	execute(reason: RunReason) {
+	async execute(reason: RunReason) {
 		if (!this.ready) return;
-		const lines: string[] = [];
-		setWarningSink((line) => lines.push(line));
+		const result = await this.runner.run(this.harness(), this.source);
+		if (!result) return;
 		let report: Report;
 		try {
-			report = JSON.parse(engine.run(this.harness(), this.source)) as Report;
+			if (result.failure !== undefined) throw new Error(result.failure);
+			report = JSON.parse(result.output ?? "") as Report;
 		} catch (failure) {
 			report = { ...(this.report ?? {}), error: `The playground failed: ${(failure as Error).message}` };
 		}
-		this.warnings = mainWarnings(lines);
+		this.warnings = mainWarnings(result.warnings);
 		this.report = report;
 		this.relint();
 		if (report.world) {

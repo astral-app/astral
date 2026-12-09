@@ -80,11 +80,11 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 	};
 }
 
-export async function createPluto(url: string, printErr: (line: string) => void): Promise<Pluto> {
+export async function createPluto(module: WebAssembly.Module, printErr: (line: string) => void): Promise<Pluto> {
 	let exports: Exports | undefined;
 	const memory = () => (exports as Exports).memory;
 	const imports = { wasi_snapshot_preview1: wasi(memory, printErr) };
-	const { instance } = await WebAssembly.instantiateStreaming(fetch(url), imports);
+	const instance = await WebAssembly.instantiate(module, imports);
 	const ready = instance.exports as unknown as Exports;
 	exports = ready;
 	ready._initialize();
