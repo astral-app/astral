@@ -434,19 +434,6 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
 const MAX_GATEWAY_MESSAGE: usize = 8 << 20;
 const EVENT_NAME_WINDOW: usize = 64;
 
-#[derive(serde::Deserialize)]
-struct ReadyEnvelope {
-    #[serde(rename = "d")]
-    data: ReadyData,
-}
-
-#[derive(serde::Deserialize)]
-struct ReadyData {
-    user: Value,
-    #[serde(default)]
-    connected_accounts: Vec<Value>,
-}
-
 fn note_ready_user(user: &Value) {
     let Some(current) = user.get("id").and_then(Value::as_str).filter(|id| is_snowflake(id)) else {
         return;
@@ -464,9 +451,15 @@ fn note_oversized_ready(message: &[u8]) {
     if !crate::support::bytes::contains(head, b"\"READY\"") {
         return;
     }
-    if let Ok(ready) = serde_json::from_slice::<ReadyEnvelope>(message) {
-        note_ready_user(&ready.data.user);
-        crate::app::star_prompt::note_accounts(&ready.data.connected_accounts);
+    let field = |path: &[&str]| -> Option<Value> {
+        let raw = sonic_rs::get(message, path).ok()?;
+        serde_json::from_str(raw.as_raw_str()).ok()
+    };
+    if let Some(user) = field(&["d", "user"]) {
+        note_ready_user(&user);
+    }
+    if let Some(Value::Array(accounts)) = field(&["d", "connected_accounts"]) {
+        crate::app::star_prompt::note_accounts(&accounts);
     }
 }
 
@@ -503,20 +496,32 @@ const BUILT_IN_EVENTS: [&str; 5] = [
     "MESSAGE_UPDATE",
 ];
 
-#[derive(serde::Deserialize)]
-struct EventKind<'a> {
-    #[serde(rename = "t", borrow, default)]
-    kind: Option<std::borrow::Cow<'a, str>>,
+#[derive(Debug, PartialEq, Eq)]
+pub enum EventKind {
+    Named(String),
+    Unnamed,
+    Unreadable,
+}
+
+pub fn event_kind(message: &[u8]) -> EventKind {
+    match sonic_rs::get(message, ["t"]) {
+        Ok(value) => match sonic_rs::from_str::<Option<String>>(value.as_raw_str()) {
+            Ok(Some(kind)) => EventKind::Named(kind),
+            Ok(None) => EventKind::Unnamed,
+            Err(_) => EventKind::Unreadable,
+        },
+        Err(error) if error.is_not_found() => EventKind::Unnamed,
+        Err(_) => EventKind::Unreadable,
+    }
 }
 
 fn wants_gateway_frame(message: &[u8]) -> bool {
-    let Ok(EventKind { kind }) = serde_json::from_slice::<EventKind>(message) else {
-        return true;
+    let kind = match event_kind(message) {
+        EventKind::Named(kind) => kind,
+        EventKind::Unnamed => return false,
+        EventKind::Unreadable => return true,
     };
-    let Some(kind) = kind else {
-        return false;
-    };
-    BUILT_IN_EVENTS.contains(&kind.as_ref()) || identity::appears_in(message) || has_gateway_subscriber(&kind)
+    BUILT_IN_EVENTS.contains(&kind.as_str()) || identity::appears_in(message) || has_gateway_subscriber(&kind)
 }
 
 fn has_gateway_subscriber(kind: &str) -> bool {
