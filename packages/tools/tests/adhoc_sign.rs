@@ -71,6 +71,15 @@ fn signed_binaries_verify_and_run() {
     ] {
         let directory = work(name);
         let binary = compile(&directory, &flags).expect("cc builds the test binary");
+        sign_file(&binary, None, true);
+        let (verified, report) = codesign(&["--verify", "--strict", "-vvvv"], &binary);
+        assert!(verified, "{name}: {report}");
+        assert!(
+            Command::new(&binary).status().expect("run").success(),
+            "{name} did not run"
+        );
+
+        // macOS rejects launching an ad-hoc binary with restricted entitlements.
         let mut entitlements = Dictionary::new();
         entitlements.insert("get-task-allow".into(), Value::Boolean(true));
         entitlements.insert(
@@ -83,19 +92,13 @@ fn signed_binaries_verify_and_run() {
         let (_, details) = codesign(&["-dvvv", "--entitlements", "-"], &binary);
         assert!(details.contains("Signature=adhoc"), "{name}: {details}");
         assert!(details.contains("group.app.astral"), "{name}: {details}");
-        assert!(
-            Command::new(&binary).status().expect("run").success(),
-            "{name} did not run"
-        );
         sign_file(&binary, None, true);
+        let (verified, report) = codesign(&["--verify", "--strict", "-vvvv"], &binary);
+        assert!(verified, "{name} after re-signing: {report}");
         let (_, kept) = codesign(&["-d", "--entitlements", "-"], &binary);
         assert!(
             kept.contains("group.app.astral"),
             "{name} lost its entitlements: {kept}"
-        );
-        assert!(
-            Command::new(&binary).status().expect("rerun").success(),
-            "{name} did not run after re-signing"
         );
         let _ = std::fs::remove_dir_all(&directory);
     }
