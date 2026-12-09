@@ -1,0 +1,335 @@
+use core::ffi::{CStr, c_char, c_int, c_void};
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use astral_core::app;
+use astral_core::diagnostics::locate::{
+    AstralImageView, astral_locate_host_vtable, astral_read_property_names, hook_points,
+};
+use astral_core::wire::{host_calls, host_names, host_send, properties};
+use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
+use serde_json::json;
+
+use crate::phoenix::host_call;
+use crate::runtime::shared::Sendable;
+
+use super::rewrite::{empty_buffer, is_batch, rewrite_batch, take_buffer, wait_for_plugins};
+use super::route::set_route;
+use super::timings::{record_moment_now, record_timing, rounded};
+use super::{
+    FAST_ATTEMPTS, FAST_RETRY, HOST_CALL_ATTEMPTS, HOST_CALL_SLOT, HOST_CALLBACKS, HOST_CONTEXT,
+    HOST_ORIGINAL, HOST_VTABLE_ORIGINAL, HOST_VTABLE_WORDS, HostAnswer, HostCall, HostVtableCall,
+    LOAD_COMMAND_SEGMENT_64, LOCK, MACH_HEADER_64_SIZE, NO_ANSWER, PROPERTY_CAPACITY,
+    PROPERTY_STORAGE, REWRITE_DISABLED, ROUTE, SLOW_RETRY, VTABLE_ATTEMPTS, VTABLE_RETRY,
+    hooks_path, log, phoenix_uuid,
+};
+
+fn image_view(image: *const c_void) -> AstralImageView {
+    AstralImageView {
+        image: image.cast(),
+        length: 0,
+        slide: 0,
+        file: 0,
+    }
+}
+
+pub(super) fn locate_hook_points(image: *const c_void) -> (u64, u64) {
+    let uuid = phoenix_uuid();
+    let path = hooks_path();
+    if !uuid.is_empty()
+        && let Some(points) = app::hook_cache::hook_points(&path, &uuid)
+    {
+        return points;
+    }
+    let (ops_arrived, host_call) = hook_points(&image_view(image));
+    if ops_arrived != 0 && !uuid.is_empty() {
+        app::hook_cache::remember_hook_points(&path, &uuid, ops_arrived, host_call);
+    }
+    (ops_arrived, host_call)
+}
+
+pub(super) fn host_original() -> Option<HostCall> {
+    let address = HOST_ORIGINAL.load(Ordering::Acquire);
+    (address != 0).then(|| unsafe { core::mem::transmute::<usize, HostCall>(address) })
+}
+
+pub(super) fn host_vtable_original() -> Option<HostVtableCall> {
+    let address = HOST_VTABLE_ORIGINAL.load(Ordering::Acquire);
+    (address != 0).then(|| unsafe { core::mem::transmute::<usize, HostVtableCall>(address) })
+}
+
+pub(super) fn frame_of<'a>(frame: *const u8, length: usize) -> &'a [u8] {
+    if frame.is_null() || length == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(frame, length) }
+    }
+}
+
+unsafe extern "C" fn intercept_host_call(
+    context: *mut c_void,
+    frame: *const u8,
+    length: usize,
+    result: *mut c_void,
+) -> bool {
+    wait_for_plugins();
+    let Some(original) = host_original() else {
+        return false;
+    };
+    let bytes = frame_of(frame, length);
+    if host_vtable_original().is_some()
+        || !is_batch(bytes)
+        || REWRITE_DISABLED.load(Ordering::SeqCst)
+    {
+        return unsafe { original(context, frame, length, result) };
+    }
+    LOCK.held(|| HOST_CONTEXT.store(context, Ordering::Release));
+    rewrite_batch(bytes, |forwarded| unsafe {
+        original(context, forwarded.as_ptr(), forwarded.len(), result)
+    })
+}
+
+pub(super) fn resolve_properties(image: *const c_void) -> Option<String> {
+    let names: &'static mut [*const c_char] =
+        Box::leak(vec![core::ptr::null(); PROPERTY_CAPACITY].into_boxed_slice());
+    let storage: &'static mut [c_char] = Box::leak(vec![0; PROPERTY_STORAGE].into_boxed_slice());
+    let view = image_view(image);
+    let started = Instant::now();
+    let count = unsafe {
+        astral_read_property_names(
+            &view,
+            names.as_mut_ptr(),
+            PROPERTY_CAPACITY,
+            storage.as_mut_ptr(),
+            PROPERTY_STORAGE,
+        )
+    };
+    if count == 0 {
+        return Some("property-table-not-found".into());
+    }
+    let mut missing: *const c_char = core::ptr::null();
+    unsafe { properties::astral_wire_resolve_properties(names.as_ptr(), count, &mut missing) };
+    if !missing.is_null() {
+        let name = unsafe { CStr::from_ptr(missing) }.to_string_lossy();
+        return Some(format!("property-missing:{name}"));
+    }
+    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+    record_timing("propertiesMs", json!(rounded(elapsed)));
+    log(&format!(
+        "phoenix: {count} view properties resolved in {elapsed:.1} ms"
+    ));
+    None
+}
+
+unsafe extern "C" fn intercept_host_vtable_call(
+    callbacks: *mut c_void,
+    frame: *const u8,
+    length: usize,
+) -> HostAnswer {
+    HOST_CALLBACKS.store(callbacks, Ordering::Release);
+    let Some(original) = host_vtable_original() else {
+        return HostAnswer {
+            capacity: NO_ANSWER,
+            bytes: core::ptr::null_mut(),
+            length: 0,
+        };
+    };
+    let forward = |bytes: &[u8]| unsafe { original(callbacks, bytes.as_ptr(), bytes.len()) };
+    let bytes = frame_of(frame, length);
+    if is_batch(bytes) && !REWRITE_DISABLED.load(Ordering::SeqCst) {
+        wait_for_plugins();
+        return rewrite_batch(bytes, forward);
+    }
+    if bytes.len() >= 16 && bytes[0] == 1 {
+        if unsafe { host_calls::astral_host_call_claimed(frame, length) } != 0 {
+            return HostAnswer {
+                capacity: NO_ANSWER,
+                bytes: core::ptr::null_mut(),
+                length: 0,
+            };
+        }
+        let mut call = empty_buffer();
+        if !REWRITE_DISABLED.load(Ordering::SeqCst)
+            && unsafe { host_calls::astral_host_call_rewrite(frame, length, &mut call) } != 0
+        {
+            let rewritten = take_buffer(&mut call);
+            return forward(&rewritten);
+        }
+    }
+    unsafe { original(callbacks, frame, length) }
+}
+
+fn install_host_vtable(image: *const c_void) {
+    let view = image_view(image);
+    let offset = unsafe { astral_locate_host_vtable(&view) };
+    if offset == 0 {
+        log("phoenix: host callbacks vtable not found; astral cannot send host calls");
+        return;
+    }
+    let vtable = image as usize + usize::try_from(offset).unwrap_or(0);
+    let copy: &'static mut [usize; HOST_VTABLE_WORDS] = Box::leak(Box::new([0; HOST_VTABLE_WORDS]));
+    unsafe {
+        core::ptr::copy_nonoverlapping(vtable as *const usize, copy.as_mut_ptr(), HOST_VTABLE_WORDS)
+    };
+    HOST_VTABLE_ORIGINAL.store(copy[HOST_CALL_SLOT], Ordering::Release);
+    copy[HOST_CALL_SLOT] = intercept_host_vtable_call as *const () as usize;
+    for attempt in 0..VTABLE_ATTEMPTS {
+        let swap = host_call::swap_host_vtable(vtable, copy.as_ptr() as usize, attempt % 5 == 4);
+        if let Some((swapped, callbacks)) = swap {
+            HOST_CALLBACKS.store(callbacks, Ordering::Release);
+            log(&format!(
+                "phoenix: host callbacks rerouted ({swapped} reference(s), attempt {})",
+                attempt + 1
+            ));
+            return;
+        }
+        std::thread::sleep(VTABLE_RETRY);
+    }
+    log("phoenix: host callbacks reference not found; astral cannot send host calls");
+}
+
+unsafe extern "C" fn invoke_host_call(frame: *const u8, length: usize) -> c_int {
+    let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+    if host_vtable_original().is_none() || callbacks.is_null() || frame.is_null() || length == 0 {
+        return 0;
+    }
+    let call = frame_of(frame, length).to_vec();
+    DispatchQueue::main().exec_async(move || {
+        let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+        if let (false, Some(original)) = (callbacks.is_null(), host_vtable_original()) {
+            unsafe { original(callbacks, call.as_ptr(), call.len()) };
+        }
+    });
+    1
+}
+
+unsafe extern "C" fn invoke_answered_host_call(
+    frame: *const u8,
+    length: usize,
+    token: u64,
+) -> c_int {
+    let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+    if host_vtable_original().is_none() || callbacks.is_null() || frame.is_null() || length == 0 {
+        return 0;
+    }
+    let call = frame_of(frame, length).to_vec();
+    DispatchQueue::main().exec_async(move || {
+        let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+        let answer = match (callbacks.is_null(), host_vtable_original()) {
+            (false, Some(original)) => unsafe { original(callbacks, call.as_ptr(), call.len()) },
+            _ => HostAnswer {
+                capacity: NO_ANSWER,
+                bytes: core::ptr::null_mut(),
+                length: 0,
+            },
+        };
+        deliver_answer(token, &answer);
+    });
+    1
+}
+
+fn deliver_answer(token: u64, answer: &HostAnswer) {
+    if answer.capacity == NO_ANSWER || answer.bytes.is_null() {
+        unsafe { host_send::astral_host_call_answered(token, core::ptr::null(), 0) };
+        return;
+    }
+    unsafe { host_send::astral_host_call_answered(token, answer.bytes, answer.length) };
+    if answer.capacity > 0 {
+        unsafe { libc::free(answer.bytes.cast()) };
+    }
+}
+
+fn resolve_host_names(image: *const c_void) {
+    let started = Instant::now();
+    let view = image_view(image);
+    let count = unsafe { host_names::astral_host_names_resolve_image(&view) };
+    record_timing("hostNames", json!(count));
+    install_host_vtable(image);
+    if count != 0 {
+        host_send::astral_host_calls_set_invoker(Some(invoke_host_call));
+        host_send::astral_host_calls_set_answering_invoker(Some(invoke_answered_host_call));
+    }
+    log(&format!(
+        "phoenix: {count} host names resolved in {:.1} ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    ));
+}
+
+fn read_u32(address: usize) -> u32 {
+    unsafe { core::ptr::read_unaligned(address as *const u32) }
+}
+
+fn text_segment_size(image: *const c_void) -> usize {
+    let base = image as usize;
+    let commands = read_u32(base + 16);
+    let mut cursor = base + MACH_HEADER_64_SIZE;
+    let mut size = 0;
+    for _ in 0..commands {
+        let command = read_u32(cursor);
+        let command_size = read_u32(cursor + 4) as usize;
+        let name = unsafe { core::slice::from_raw_parts((cursor + 8) as *const u8, 16) };
+        if command == LOAD_COMMAND_SEGMENT_64 && name.starts_with(b"__TEXT\0") {
+            size = unsafe { core::ptr::read_unaligned((cursor + 32) as *const u64) } as usize;
+        }
+        cursor += command_size;
+    }
+    size
+}
+
+pub(super) fn install_host_call(image: *const c_void, host_call: u64) {
+    let base = image as usize;
+    let call = base + usize::try_from(host_call).unwrap_or(0);
+    let target = host_call::HostCallImage {
+        text_start: base,
+        text_end: base + text_segment_size(image),
+        call,
+    };
+    HOST_ORIGINAL.store(call, Ordering::Release);
+    if let Ok(mut route) = ROUTE.lock() {
+        "host-call-pending".clone_into(&mut route);
+    }
+    record_moment_now("routeStartMs");
+    let job = Sendable((target, image));
+    DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
+        DispatchQoS::UserInitiated,
+    ))
+    .exec_async(move || {
+        let (target, image) = job.into_inner();
+        for attempt in 0..HOST_CALL_ATTEMPTS {
+            let scan_started = Instant::now();
+            let swap = host_call::swap_host_call(
+                &target,
+                intercept_host_call as *const () as usize,
+                attempt % 10 == 9,
+            );
+            record_timing(
+                "lastScanMs",
+                json!(rounded(scan_started.elapsed().as_secs_f64() * 1000.0)),
+            );
+            if let Some((swapped, context)) = swap {
+                record_moment_now("swapMs");
+                record_timing("swapAttempt", json!(attempt + 1));
+                record_timing("recordRegionTag", json!(host_call::last_tag()));
+                LOCK.held(|| {
+                    if HOST_CONTEXT.load(Ordering::Acquire).is_null() {
+                        HOST_CONTEXT.store(context, Ordering::Release);
+                    }
+                });
+                set_route("host-call");
+                log(&format!(
+                    "phoenix: host call route installed ({swapped} record(s), attempt {})",
+                    attempt + 1
+                ));
+                resolve_host_names(image);
+                return;
+            }
+            std::thread::sleep(if attempt < FAST_ATTEMPTS {
+                FAST_RETRY
+            } else {
+                SLOW_RETRY
+            });
+        }
+        set_route("host-call-missing");
+        log("phoenix: host call record not found");
+    });
+}
