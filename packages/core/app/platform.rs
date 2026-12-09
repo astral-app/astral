@@ -398,7 +398,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::Environment => value(reports::environment()),
         Method::DeveloperLog => {
             host::log(arguments.text(0));
-            crate::support::dev_server::append_log(arguments.text(0));
+            crate::app::dev_server::append_log(arguments.text(0));
             done()
         }
         Method::RecordFailure => {

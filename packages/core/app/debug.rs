@@ -70,7 +70,7 @@ pub fn archive(environment: &Value) -> Option<Vec<u8>> {
         ("debug-info.toml".into(), toml_text(environment)?),
         (
             "logs/astral.log".into(),
-            newest(sanitized(&crate::support::dev_server::log_lines().join("\n"))),
+            newest(sanitized(&crate::app::dev_server::log_lines().join("\n"))),
         ),
         (
             "plugins.toml".into(),

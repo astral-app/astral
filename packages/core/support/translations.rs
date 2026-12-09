@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, RwLock};
 
-use crate::plugins::package::{best_locale, fill_placeholders};
+use crate::support::locale::{best_locale, fill_placeholders};
 
 type Table = HashMap<&'static str, &'static str>;
 

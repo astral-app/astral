@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use crate::diagnostics::disk_full;
 use crate::support::bridge::epoch_ms;
 use crate::support::crypto::{hex, sha256};
+use crate::support::disk_full;
 use crate::support::files::{read_text, write_atomically};
 
 const SHA256_HEX_LENGTH: usize = 64;

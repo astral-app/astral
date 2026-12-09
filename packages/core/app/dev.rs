@@ -312,7 +312,7 @@ unsafe extern "C" fn dev_host_call(
 }
 
 pub fn start(current: &App) {
-    crate::support::dev_server::start(
+    crate::app::dev_server::start(
         Some(dev_host_call),
         current.settings_handle(),
         current.version.clone(),

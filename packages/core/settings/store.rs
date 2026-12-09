@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::files::{list_directory, read_text, remove, write_atomically};
 use crate::support::log::{ERROR, INFO, WARNING, log};
+pub use crate::support::toml_json::without_nulls;
 
 const CATEGORY: &str = "settings";
 
@@ -41,20 +42,6 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut joined = path.as_os_str().to_owned();
     joined.push(suffix);
     PathBuf::from(joined)
-}
-
-pub fn without_nulls(value: &Value) -> Option<Value> {
-    match value {
-        Value::Null => None,
-        Value::Array(items) => Some(Value::Array(items.iter().filter_map(without_nulls).collect())),
-        Value::Object(members) => Some(Value::Object(
-            members
-                .iter()
-                .filter_map(|(key, member)| without_nulls(member).map(|kept| (key.clone(), kept)))
-                .collect(),
-        )),
-        other => Some(other.clone()),
-    }
 }
 
 fn key_path(key: &str) -> Vec<&str> {

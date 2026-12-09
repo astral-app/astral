@@ -255,7 +255,7 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             lua_host::rescan();
             Value::Null
         }
-        Method::PairingCode => json!(crate::support::dev_server::pairing_code()),
+        Method::PairingCode => json!(crate::app::dev_server::pairing_code()),
         Method::CrashReports => reports::plugin_reports(),
         Method::RefreshCrashIssues => {
             reports::refresh_issue_links();

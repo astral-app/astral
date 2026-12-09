@@ -3,6 +3,7 @@ pub mod cloud;
 pub mod debug;
 pub mod debug_alt;
 mod dev;
+pub mod dev_server;
 mod discord;
 pub mod exchange;
 mod ffi;
@@ -1018,7 +1019,7 @@ pub fn emoji_animated() -> bool {
 }
 
 pub fn developer_log(line: &str) {
-    crate::support::dev_server::append_log(line);
+    dev_server::append_log(line);
 }
 
 pub fn decorations_pending() -> bool {

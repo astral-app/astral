@@ -14,6 +14,20 @@ fn json(value: toml::Value) -> serde_json::Value {
     }
 }
 
+pub fn without_nulls(value: &serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::Array(items) => Some(serde_json::Value::Array(items.iter().filter_map(without_nulls).collect())),
+        serde_json::Value::Object(members) => Some(serde_json::Value::Object(
+            members
+                .iter()
+                .filter_map(|(key, member)| without_nulls(member).map(|kept| (key.clone(), kept)))
+                .collect(),
+        )),
+        other => Some(other.clone()),
+    }
+}
+
 pub fn parse(text: &str) -> Option<serde_json::Value> {
     text.parse::<toml::Table>().ok().map(|table| json(toml::Value::Table(table)))
 }
