@@ -1,3 +1,4 @@
+use crate::handle::Lua;
 use core::ffi::c_int;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -32,7 +33,8 @@ pub fn truncated(text: &str, limit: usize, suffix: &str) -> String {
     format!("{}{suffix}", &text[..end])
 }
 
-pub unsafe fn graphemes(state: *mut LuaState) -> Outcome {
+pub fn graphemes(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { bounded_text(state, "astral.text.graphemes") }?;
     let clusters: Vec<&str> = text.graphemes(true).collect();
     unsafe { lua::lua_createtable(state, clusters.len() as c_int, 0) };
@@ -45,14 +47,16 @@ pub unsafe fn graphemes(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn length(state: *mut LuaState) -> Outcome {
+pub fn length(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { bounded_text(state, "astral.text.length") }?;
     unsafe { lua::lua_pushinteger(state, text.graphemes(true).count() as lua::Integer) };
 
     Ok(1)
 }
 
-pub unsafe fn truncate(state: *mut LuaState) -> Outcome {
+pub fn truncate(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { bounded_text(state, "astral.text.truncate") }?;
     let limit = unsafe { check_integer(state, 2) }?;
 

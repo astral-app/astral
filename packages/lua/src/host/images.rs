@@ -1,3 +1,4 @@
+use crate::handle::Lua;
 use core::ffi::c_int;
 
 use serde_json::Value;
@@ -54,13 +55,15 @@ fn fetch(url: &str, limit: u64) -> Option<Vec<u8>> {
     crate::network::http::fetch_https(url, limit)
 }
 
-pub unsafe fn prefetch(state: *mut LuaState) -> Outcome {
+pub fn prefetch(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let urls = unsafe { urls_at(state, 1, "astral.images.prefetch") }?;
     image_cache::prefetch(urls, fetch);
     Ok(0)
 }
 
-pub unsafe fn pin(state: *mut LuaState) -> Outcome {
+pub fn pin(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let urls = unsafe { urls_at(state, 1, "astral.images.pin") }?;
     let owner = owner(state);
     if !urls.iter().all(|url| image_cache::pin(&owner, url)) {
@@ -71,7 +74,8 @@ pub unsafe fn pin(state: *mut LuaState) -> Outcome {
     Ok(0)
 }
 
-pub unsafe fn unpin(state: *mut LuaState) -> Outcome {
+pub fn unpin(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let urls = unsafe { urls_at(state, 1, "astral.images.unpin") }?;
     let owner = owner(state);
     let released: Vec<String> = urls.into_iter().filter(|url| image_cache::unpin(&owner, url)).collect();
@@ -79,7 +83,8 @@ pub unsafe fn unpin(state: *mut LuaState) -> Outcome {
     Ok(0)
 }
 
-pub unsafe fn cached(state: *mut LuaState) -> Outcome {
+pub fn cached(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let url = unsafe { check_text(state, 1) }?;
     unsafe { lua::lua_pushboolean(state, c_int::from(valid_url(&url) && image_cache::contains(&url))) };
     Ok(1)

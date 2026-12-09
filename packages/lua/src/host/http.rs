@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::api::{self as lua, LuaState, NOREF};
+use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
 use crate::json::{push_json, to_json};
 
@@ -290,7 +291,8 @@ pub unsafe fn exchange_argument(state: *mut LuaState, index: c_int) -> Result<u6
     }
 }
 
-pub unsafe fn register_intercept(state: *mut LuaState) -> crate::host::api::Outcome {
+pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
+    let state = lua.as_ptr();
     let plugin = host::plugin_of(state);
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     unsafe { crate::host::api::check_type(state, 1, lua::TTABLE) }?;
@@ -348,7 +350,8 @@ pub unsafe fn register_intercept(state: *mut LuaState) -> crate::host::api::Outc
     Ok(0)
 }
 
-pub unsafe fn release_held(state: *mut LuaState) -> crate::host::api::Outcome {
+pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
+    let state = lua.as_ptr();
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     let exchange = unsafe { exchange_argument(state, 1) }?;
 
@@ -363,7 +366,8 @@ pub unsafe fn release_held(state: *mut LuaState) -> crate::host::api::Outcome {
     Ok(0)
 }
 
-pub unsafe fn respond_held(state: *mut LuaState) -> crate::host::api::Outcome {
+pub fn respond_held(lua: &mut Lua) -> crate::host::api::Outcome {
+    let state = lua.as_ptr();
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     let exchange = unsafe { exchange_argument(state, 1) }?;
 

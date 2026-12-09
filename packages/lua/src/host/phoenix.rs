@@ -1,3 +1,4 @@
+use crate::handle::Lua;
 use serde_json::{Map, Value, json};
 
 use super::api::{Outcome, check_text, opt_text, push_flag};
@@ -67,7 +68,8 @@ unsafe fn body_at(state: *mut LuaState) -> Result<String, String> {
     unsafe { opt_text(state, 4, "") }
 }
 
-pub unsafe fn call(state: *mut LuaState) -> Outcome {
+pub fn call(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let plugin = caller(state)?;
     let module = unsafe { check_text(state, 1) }?;
     let method = unsafe { check_text(state, 2) }?;
@@ -121,7 +123,8 @@ unsafe fn call_answered(
     unsafe { push_flag(state, true) }
 }
 
-pub unsafe fn methods(state: *mut LuaState) -> Outcome {
+pub fn methods(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let plugin = caller(state)?;
     let filter = unsafe { opt_text(state, 1, "") }?;
     let names: Map<String, Value> = host_names::matching(&filter)

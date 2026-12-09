@@ -1,3 +1,4 @@
+use crate::handle::Lua;
 use core::ffi::c_int;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -158,7 +159,8 @@ unsafe fn text_at(state: *mut LuaState, index: c_int) -> Result<String, String> 
     Ok(String::from_utf8_lossy(bytes).into_owned())
 }
 
-pub unsafe fn new(state: *mut LuaState) -> Outcome {
+pub fn new(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let source = unsafe { check_text(state, 1) }?;
     cached(&source)?;
 
@@ -173,7 +175,8 @@ pub unsafe fn new(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn match_text(state: *mut LuaState) -> Outcome {
+pub fn match_text(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let compiled = cached(&unsafe { source_at(state, 1) }?)?;
     let text = unsafe { text_at(state, 2) }?;
 
@@ -200,7 +203,8 @@ pub unsafe fn match_text(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn search(state: *mut LuaState) -> Outcome {
+pub fn search(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let compiled = cached(&unsafe { source_at(state, 1) }?)?;
     let text = unsafe { text_at(state, 2) }?;
 
@@ -246,10 +250,12 @@ unsafe fn rewrite(state: *mut LuaState, expand: bool) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn replace(state: *mut LuaState) -> Outcome {
+pub fn replace(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { rewrite(state, false) }
 }
 
-pub unsafe fn substitute_text(state: *mut LuaState) -> Outcome {
+pub fn substitute_text(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { rewrite(state, true) }
 }

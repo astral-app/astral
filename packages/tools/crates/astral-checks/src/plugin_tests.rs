@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::lua::api::{self as lua, LuaState};
-use astral_core::lua::host::api::Outcome;
+use astral_core::lua::handle::Lua;
+use astral_core::lua::host::api::{Outcome, guarded};
 use astral_core::lua::host::regex;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
@@ -21,40 +22,24 @@ thread_local! {
     static STARTED: Instant = Instant::now();
 }
 
-unsafe fn raise(state: *mut LuaState, outcome: Outcome) -> c_int {
-    match outcome {
-        Ok(results) => results,
-        Err(message) => {
-            unsafe { lua::push_str(state, &message) };
-            drop(message);
-            unsafe { lua::lua_error(state) }
-        }
-    }
-}
-
 unsafe extern "C" fn regex_new(state: *mut LuaState) -> c_int {
-    let outcome = unsafe { regex::new(state) };
-    unsafe { raise(state, outcome) }
+    unsafe { guarded(state, regex::new) }
 }
 
 unsafe extern "C" fn regex_match(state: *mut LuaState) -> c_int {
-    let outcome = unsafe { regex::match_text(state) };
-    unsafe { raise(state, outcome) }
+    unsafe { guarded(state, regex::match_text) }
 }
 
 unsafe extern "C" fn regex_search(state: *mut LuaState) -> c_int {
-    let outcome = unsafe { regex::search(state) };
-    unsafe { raise(state, outcome) }
+    unsafe { guarded(state, regex::search) }
 }
 
 unsafe extern "C" fn regex_replace(state: *mut LuaState) -> c_int {
-    let outcome = unsafe { regex::replace(state) };
-    unsafe { raise(state, outcome) }
+    unsafe { guarded(state, regex::replace) }
 }
 
 unsafe extern "C" fn regex_substitute(state: *mut LuaState) -> c_int {
-    let outcome = unsafe { regex::substitute_text(state) };
-    unsafe { raise(state, outcome) }
+    unsafe { guarded(state, regex::substitute_text) }
 }
 
 unsafe extern "C" fn read_file(state: *mut LuaState) -> c_int {
@@ -148,21 +133,23 @@ pub fn format_utc(format: &str, seconds: i64) -> Result<String, String> {
     Ok(out)
 }
 
-unsafe extern "C" fn date(state: *mut LuaState) -> c_int {
-    let format = unsafe { lua::to_bytes(state, 1) }.map_or_else(
-        || "%Y-%m-%d %H:%M:%S".to_owned(),
-        |bytes| String::from_utf8_lossy(bytes).into_owned(),
-    );
-    let seconds = if unsafe { lua::is_none_or_nil(state, 2) } {
+fn format_date(lua: &mut Lua) -> Outcome {
+    let format = lua
+        .text(1)
+        .unwrap_or_else(|| "%Y-%m-%d %H:%M:%S".to_owned());
+    let seconds = if lua.is_none_or_nil(2) {
         unix_seconds()
     } else {
-        unsafe { lua::to_integer(state, 2) }
+        lua.to_integer(2)
     };
-    let outcome = format_utc(&format, seconds).map(|text| {
-        unsafe { lua::push_str(state, &text) };
-        1
-    });
-    unsafe { raise(state, outcome) }
+
+    lua.push_str(&format_utc(&format, seconds)?);
+
+    Ok(1)
+}
+
+unsafe extern "C" fn date(state: *mut LuaState) -> c_int {
+    unsafe { guarded(state, format_date) }
 }
 
 unsafe fn set_function(state: *mut LuaState, name: &str, function: lua::CFunction) {

@@ -12,6 +12,7 @@ pub mod api;
 pub mod bridge;
 pub mod debugger;
 pub mod enums;
+pub mod handle;
 pub mod host;
 pub mod json;
 pub mod platform_constants;

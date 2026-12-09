@@ -1,8 +1,9 @@
+use crate::handle::Lua;
 use serde_json::{Map, Value, json};
 
 use super::api::{Outcome, push_flag, require_internal};
 use super::inspector;
-use crate::api::{self as lua, LuaState};
+use crate::api as lua;
 use crate::bridge::{self as host, Reply, Request};
 use crate::diagnostics::disk_full;
 use crate::json::push_json;
@@ -42,7 +43,8 @@ fn app_icon_state() -> Value {
     }
 }
 
-pub unsafe fn app_icons(state: *mut LuaState) -> Outcome {
+pub fn app_icons(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.app_icons") }?;
     let current = app_icon_state();
     let icons = json!({
@@ -55,7 +57,8 @@ pub unsafe fn app_icons(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn set_app_icon(state: *mut LuaState) -> Outcome {
+pub fn set_app_icon(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.set_app_icon") }?;
     let name = unsafe { super::api::opt_text(state, 1, "") }?;
 
@@ -67,27 +70,31 @@ pub unsafe fn set_app_icon(state: *mut LuaState) -> Outcome {
     }
 }
 
-pub unsafe fn set_cutout(state: *mut LuaState) -> Outcome {
+pub fn set_cutout(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.set_cutout") }?;
     let visible = unsafe { lua::lua_toboolean(state, 1) } != 0;
 
     unsafe { push_flag(state, host::request(Request::SetCutout { visible }).flag()) }
 }
 
-pub unsafe fn network_recording(state: *mut LuaState) -> Outcome {
+pub fn network_recording(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.network_recording") }?;
 
     unsafe { push_flag(state, inspector::recording()) }
 }
 
-pub unsafe fn set_network_recording(state: *mut LuaState) -> Outcome {
+pub fn set_network_recording(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.set_network_recording") }?;
     inspector::set_recording(unsafe { lua::lua_toboolean(state, 1) } != 0);
 
     Ok(0)
 }
 
-pub unsafe fn network_requests(state: *mut LuaState) -> Outcome {
+pub fn network_requests(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.network_requests") }?;
     let entries: Vec<Value> = inspector::list(0)
         .as_array()
@@ -98,7 +105,8 @@ pub unsafe fn network_requests(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn clear_network(state: *mut LuaState) -> Outcome {
+pub fn clear_network(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.clear_network") }?;
     inspector::clear();
 
@@ -118,7 +126,8 @@ pub fn storage_state() -> Value {
     })
 }
 
-pub unsafe fn storage(state: *mut LuaState) -> Outcome {
+pub fn storage(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.client.storage") }?;
     unsafe { push_json(state, &storage_state(), 0) };
 

@@ -1,3 +1,4 @@
+use crate::handle::Lua;
 use core::ffi::c_int;
 
 use serde_json::Value;
@@ -32,7 +33,8 @@ unsafe fn check_topic(state: *mut LuaState, name: &str) -> Result<String, String
     Ok(topic)
 }
 
-pub unsafe fn subscribe(state: *mut LuaState) -> Outcome {
+pub fn subscribe(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let topic = unsafe { check_topic(state, "on") }?;
     unsafe { check_type(state, 2, lua::TFUNCTION) }?;
     let plugin = me(state);
@@ -58,7 +60,8 @@ pub unsafe fn subscribe(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn unsubscribe(state: *mut LuaState) -> Outcome {
+pub fn unsubscribe(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let value = unsafe { check_integer(state, 1) }?;
     let removed = u64::try_from(value)
         .ok()
@@ -73,7 +76,8 @@ pub unsafe fn unsubscribe(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn emit(state: *mut LuaState) -> Outcome {
+pub fn emit(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let topic = unsafe { check_topic(state, "emit") }?;
 
     let payload = if unsafe { lua::lua_gettop(state) } >= 2 {

@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::api::{self as lua, LuaState};
 use crate::discord::cache as discord;
+use crate::handle::Lua;
 use crate::json::{push_array_metatable, push_json, to_json};
 use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::storage::{self as plugin_storage, Storage};
@@ -176,8 +177,11 @@ pub unsafe fn raise(state: *mut LuaState, message: String) -> c_int {
     unsafe { lua::lua_error(state) }
 }
 
-pub unsafe fn guarded(state: *mut LuaState, body: unsafe fn(*mut LuaState) -> Outcome) -> c_int {
-    let outcome = unsafe { body(state) };
+/// # Safety
+///
+/// `state` must be the live state of the host function being called.
+pub unsafe fn guarded(state: *mut LuaState, body: fn(&mut Lua) -> Outcome) -> c_int {
+    let outcome = body(&mut unsafe { Lua::from_raw(state) });
 
     match outcome {
         Ok(results) => results,
@@ -233,7 +237,8 @@ pub unsafe fn table_flag(state: *mut LuaState, index: c_int, field: &core::ffi::
     }
 }
 
-unsafe fn decode_json(state: *mut LuaState) -> Outcome {
+fn decode_json(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { check_bytes(state, 1) }?;
 
     if text.len() > MAXIMUM_JSON_TEXT {
@@ -249,7 +254,8 @@ unsafe fn decode_json(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn mark_json_array(state: *mut LuaState) -> Outcome {
+fn mark_json_array(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let kind = unsafe { lua::lua_type(state, 1) };
 
     if kind == -1 {
@@ -287,7 +293,8 @@ fn encode(value: &Value, indent: Option<usize>) -> String {
     String::from_utf8(output).unwrap_or_default()
 }
 
-unsafe fn encode_json(state: *mut LuaState) -> Outcome {
+fn encode_json(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let Some(value) = (unsafe { to_json(state, 1, 0) }) else {
         return Err("astral.json.encode: value is not JSON-compatible".into());
     };
@@ -310,7 +317,8 @@ unsafe fn encode_json(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn decode_toml(state: *mut LuaState) -> Outcome {
+fn decode_toml(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { check_bytes(state, 1) }?;
 
     if text.len() > MAXIMUM_JSON_TEXT {
@@ -329,7 +337,8 @@ unsafe fn decode_toml(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn encode_toml(state: *mut LuaState) -> Outcome {
+fn encode_toml(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let Some(value @ Value::Object(_)) = (unsafe { to_json(state, 1, 0) }) else {
         return Err("astral.toml.encode: value is not a table of TOML values".into());
     };
@@ -341,7 +350,8 @@ unsafe fn encode_toml(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn time_now(state: *mut LuaState) -> Outcome {
+fn time_now(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { lua::lua_pushinteger(state, epoch_ms()) };
 
     Ok(1)
@@ -390,7 +400,8 @@ fn local_minutes(milliseconds: i64) -> Option<String> {
     (written > 0).then(|| String::from_utf8_lossy(&buffer[..written]).into_owned())
 }
 
-unsafe fn time_iso(state: *mut LuaState) -> Outcome {
+fn time_iso(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let milliseconds = if unsafe { lua::lua_isinteger(state, 1) } != 0 {
         unsafe { lua::to_integer(state, 1) }
     } else {
@@ -436,7 +447,8 @@ unsafe fn available_storage(state: *mut LuaState) -> Result<&'static Storage, St
     }
 }
 
-unsafe fn storage_get(state: *mut LuaState) -> Outcome {
+fn storage_get(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let storage = unsafe { available_storage(state) }?;
     let key = unsafe { check_text(state, 1) }?;
 
@@ -448,7 +460,8 @@ unsafe fn storage_get(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn storage_set(state: *mut LuaState) -> Outcome {
+fn storage_set(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let storage = unsafe { available_storage(state) }?;
     let key = unsafe { check_text(state, 1) }?;
 
@@ -470,7 +483,8 @@ unsafe fn storage_set(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn storage_remove(state: *mut LuaState) -> Outcome {
+fn storage_remove(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let storage = unsafe { available_storage(state) }?;
     let key = unsafe { check_text(state, 1) }?;
     storage.remove(&unsafe { identifier(state) }, &key);
@@ -478,7 +492,8 @@ unsafe fn storage_remove(state: *mut LuaState) -> Outcome {
     Ok(0)
 }
 
-unsafe fn storage_keys(state: *mut LuaState) -> Outcome {
+fn storage_keys(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let storage = unsafe { available_storage(state) }?;
     let keys = storage.keys(&unsafe { identifier(state) });
     unsafe { lua::lua_createtable(state, keys.len() as c_int, 0) };
@@ -518,7 +533,8 @@ unsafe fn file_name(state: *mut LuaState, function: &str) -> Result<String, Stri
     }
 }
 
-unsafe fn files_write(state: *mut LuaState) -> Outcome {
+fn files_write(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let (root, plugin) = unsafe { plugin_files_place(state, "astral.files.write") }?;
     let name = unsafe { file_name(state, "astral.files.write") }?;
     let data = unsafe { check_bytes(state, 2) }?;
@@ -534,7 +550,8 @@ unsafe fn files_write(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn files_read(state: *mut LuaState) -> Outcome {
+fn files_read(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let (root, plugin) = unsafe { plugin_files_place(state, "astral.files.read") }?;
     let name = unsafe { file_name(state, "astral.files.read") }?;
 
@@ -546,14 +563,16 @@ unsafe fn files_read(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn files_remove(state: *mut LuaState) -> Outcome {
+fn files_remove(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let (root, plugin) = unsafe { plugin_files_place(state, "astral.files.remove") }?;
     let name = unsafe { file_name(state, "astral.files.remove") }?;
 
     unsafe { push_flag(state, plugin_files::remove(&root, &plugin, &name)) }
 }
 
-unsafe fn files_list(state: *mut LuaState) -> Outcome {
+fn files_list(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let (root, plugin) = unsafe { plugin_files_place(state, "astral.files.list") }?;
     let listed: Vec<Value> = plugin_files::list(&root, &plugin)
         .into_iter()
@@ -564,7 +583,8 @@ unsafe fn files_list(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn files_usage(state: *mut LuaState) -> Outcome {
+fn files_usage(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let (root, plugin) = unsafe { plugin_files_place(state, "astral.files.usage") }?;
     let usage = serde_json::json!({"used": plugin_files::used(&root, &plugin), "quota": plugin_files::QUOTA});
     unsafe { push_json(state, &usage, 0) };
@@ -595,7 +615,8 @@ pub unsafe fn optional_text(state: *mut LuaState, index: c_int) -> Option<String
     })
 }
 
-unsafe fn discord_guild(state: *mut LuaState) -> Outcome {
+fn discord_guild(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     let id = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_json(state, discord::guild(&id)) };
@@ -603,20 +624,23 @@ unsafe fn discord_guild(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_guilds(state: *mut LuaState) -> Outcome {
+fn discord_guilds(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     unsafe { push_json(state, &discord::guilds(), 0) };
 
     Ok(1)
 }
 
-unsafe fn discord_me(state: *mut LuaState) -> Outcome {
+fn discord_me(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { push_optional_text(state, discord::current_user()) };
 
     Ok(1)
 }
 
-unsafe fn discord_emoji(state: *mut LuaState) -> Outcome {
+fn discord_emoji(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordMessages) }?;
     let id = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_json(state, discord::emoji(&id)) };
@@ -624,7 +648,8 @@ unsafe fn discord_emoji(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_sticker(state: *mut LuaState) -> Outcome {
+fn discord_sticker(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     let id = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_json(state, discord::sticker(&id)) };
@@ -632,7 +657,8 @@ unsafe fn discord_sticker(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_emoji_named(state: *mut LuaState) -> Outcome {
+fn discord_emoji_named(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     let name = unsafe { check_text(state, 1) }?;
     let guild_id = unsafe { optional_text(state, 2) };
@@ -641,7 +667,8 @@ unsafe fn discord_emoji_named(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_member(state: *mut LuaState) -> Outcome {
+fn discord_member(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordMembers) }?;
     let (guild, user) = (unsafe { check_text(state, 1) }?, unsafe {
         check_text(state, 2)
@@ -651,7 +678,8 @@ unsafe fn discord_member(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_channel_guild(state: *mut LuaState) -> Outcome {
+fn discord_channel_guild(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     let channel = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_text(state, discord::channel_guild(&channel)) };
@@ -659,7 +687,8 @@ unsafe fn discord_channel_guild(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_user(state: *mut LuaState) -> Outcome {
+fn discord_user(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordUsers) }?;
     let user = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_json(state, discord::user(&user)) };
@@ -667,7 +696,8 @@ unsafe fn discord_user(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_nickname(state: *mut LuaState) -> Outcome {
+fn discord_nickname(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordRelationships) }?;
     let user = unsafe { check_text(state, 1) }?;
     unsafe { push_optional_text(state, discord::friend_nickname(&user)) };
@@ -675,7 +705,8 @@ unsafe fn discord_nickname(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_relationship(state: *mut LuaState) -> Outcome {
+fn discord_relationship(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordRelationships) }?;
     let user = unsafe { check_text(state, 1) }?;
     let relationship = discord::relationship_type(&user).and_then(Relationship::from_discord);
@@ -690,7 +721,8 @@ unsafe fn discord_relationship(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_ignored(state: *mut LuaState) -> Outcome {
+fn discord_ignored(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordRelationships) }?;
     let user = unsafe { check_text(state, 1) }?;
     unsafe { lua::lua_pushboolean(state, c_int::from(discord::user_ignored(&user))) };
@@ -698,7 +730,8 @@ unsafe fn discord_ignored(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_muted(state: *mut LuaState) -> Outcome {
+fn discord_muted(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordGuilds) }?;
     let channel = unsafe { check_text(state, 1) }?;
     let now = gateway_timestamp(crate::support::bridge::epoch_ms());
@@ -707,7 +740,8 @@ unsafe fn discord_muted(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_message(state: *mut LuaState) -> Outcome {
+fn discord_message(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordMessages) }?;
     let (channel, message) = (unsafe { check_text(state, 1) }?, unsafe {
         check_text(state, 2)
@@ -756,7 +790,8 @@ unsafe fn stored_table(state: *mut LuaState, function: &str) -> Result<String, S
     Ok(table)
 }
 
-unsafe fn discord_stored(state: *mut LuaState) -> Outcome {
+fn discord_stored(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let table = unsafe { stored_table(state, "astral.discord.stored") }?;
     let key = unsafe { check_text(state, 2) }?;
     unsafe { push_optional_json(state, discord::stored(&table, &key)) };
@@ -766,7 +801,8 @@ unsafe fn discord_stored(state: *mut LuaState) -> Outcome {
 
 const DEFAULT_STORED_SCAN: usize = 50;
 
-unsafe fn discord_stored_scan(state: *mut LuaState) -> Outcome {
+fn discord_stored_scan(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let table = unsafe { stored_table(state, "astral.discord.stored_scan") }?;
     let prefix = unsafe { optional_text(state, 2) }.unwrap_or_default();
     let limit = unsafe { lua::lua_isinteger(state, 3) != 0 }
@@ -782,7 +818,8 @@ unsafe fn discord_stored_scan(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_raw_message(state: *mut LuaState) -> Outcome {
+fn discord_raw_message(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordMessages) }?;
     unsafe { require_permission(state, Capability::DiscordMessagesContent) }?;
     let (channel, message) = (unsafe { check_text(state, 1) }?, unsafe {
@@ -793,7 +830,8 @@ unsafe fn discord_raw_message(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn discord_permissions(state: *mut LuaState) -> Outcome {
+fn discord_permissions(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::DiscordPermissions) }?;
     let (guild, user) = (unsafe { check_text(state, 1) }?, unsafe {
         check_text(state, 2)
@@ -870,7 +908,8 @@ pub fn channel_link(channel: &str, message: &str) -> String {
     link
 }
 
-unsafe fn ui_tooltip(state: *mut LuaState) -> Outcome {
+fn ui_tooltip(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiToasts) }?;
     let text = unsafe { check_text(state, 1) }?;
 
@@ -887,7 +926,8 @@ unsafe fn ui_tooltip(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_copy(state: *mut LuaState) -> Outcome {
+fn ui_copy(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiClipboard) }?;
     let text = unsafe { check_bytes(state, 1) }?;
 
@@ -920,7 +960,8 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-unsafe fn ui_copy_image(state: *mut LuaState) -> Outcome {
+fn ui_copy_image(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiClipboard) }?;
     let bytes = unsafe { check_bytes(state, 1) }?;
 
@@ -942,7 +983,8 @@ unsafe fn ui_copy_image(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_paste(state: *mut LuaState) -> Outcome {
+fn ui_paste(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiClipboard) }?;
 
     match platform_call("readClipboard", &serde_json::json!([])) {
@@ -956,7 +998,8 @@ unsafe fn ui_paste(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_open(state: *mut LuaState) -> Outcome {
+fn ui_open(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let url = unsafe { check_text(state, 1) }?;
 
     if !openable_url(&url) {
@@ -971,7 +1014,8 @@ unsafe fn ui_open(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_haptic(state: *mut LuaState) -> Outcome {
+fn ui_haptic(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiHaptics) }?;
     let strength = unsafe { check_text(state, 1) }?;
 
@@ -1008,7 +1052,8 @@ unsafe fn secret_name(state: *mut LuaState, function: &str) -> Result<String, St
     Ok(format!("{}/{key}", unsafe { (*plugin).identifier() }))
 }
 
-unsafe fn secrets_get(state: *mut LuaState) -> Outcome {
+fn secrets_get(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let name = unsafe { secret_name(state, "astral.secrets.get") }?;
 
     match platform_call("readSecret", &serde_json::json!([name])) {
@@ -1036,7 +1081,8 @@ unsafe fn write_secret(state: *mut LuaState, name: &str, value: &str, function: 
     }
 }
 
-unsafe fn secrets_set(state: *mut LuaState) -> Outcome {
+fn secrets_set(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let name = unsafe { secret_name(state, "astral.secrets.set") }?;
     let value = unsafe { check_text(state, 2) }?;
 
@@ -1049,7 +1095,8 @@ unsafe fn secrets_set(state: *mut LuaState) -> Outcome {
     unsafe { write_secret(state, &name, &value, "astral.secrets.set") }
 }
 
-unsafe fn secrets_delete(state: *mut LuaState) -> Outcome {
+fn secrets_delete(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let name = unsafe { secret_name(state, "astral.secrets.delete") }?;
 
     unsafe { write_secret(state, &name, "", "astral.secrets.delete") }
@@ -1057,7 +1104,8 @@ unsafe fn secrets_delete(state: *mut LuaState) -> Outcome {
 
 const MAX_ANNOUNCEMENT: usize = 1000;
 
-unsafe fn ui_announce(state: *mut LuaState) -> Outcome {
+fn ui_announce(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { check_text(state, 1) }?;
 
     if text.trim().is_empty() || text.len() > MAX_ANNOUNCEMENT {
@@ -1075,7 +1123,8 @@ unsafe fn ui_announce(state: *mut LuaState) -> Outcome {
 const MIN_AUDIO_RATE: f64 = 0.5;
 const MAX_AUDIO_RATE: f64 = 3.0;
 
-unsafe fn media_set_audio_rate(state: *mut LuaState) -> Outcome {
+fn media_set_audio_rate(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
     let rate = unsafe { lua::to_number(state, 1) };
 
@@ -1095,14 +1144,16 @@ const DEFAULT_TEXT_SIZE: f64 = 16.0;
 const DEFAULT_TEXT_WEIGHT: f64 = 400.0;
 const MAX_MEASURED_TEXT: usize = 4096;
 
-unsafe fn ui_keep_awake(state: *mut LuaState) -> Outcome {
+fn ui_keep_awake(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Background) }?;
     let on = unsafe { lua::lua_toboolean(state, 1) } != 0;
 
     unsafe { push_flag(state, platform_flag("keepAwake", &serde_json::json!([on]))) }
 }
 
-unsafe fn ui_privacy_screen(state: *mut LuaState) -> Outcome {
+fn ui_privacy_screen(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let on = unsafe { lua::lua_toboolean(state, 1) } != 0;
 
     unsafe {
@@ -1113,13 +1164,15 @@ unsafe fn ui_privacy_screen(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn device_silent_mode(state: *mut LuaState) -> Outcome {
+fn device_silent_mode(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
 
     unsafe { push_flag(state, platform_flag("silentMode", &serde_json::json!([]))) }
 }
 
-unsafe fn ui_share(state: *mut LuaState) -> Outcome {
+fn ui_share(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::MediaOffer) }?;
     let text = unsafe { check_text(state, 1) }?;
 
@@ -1131,7 +1184,8 @@ unsafe fn ui_share(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_text_width(state: *mut LuaState) -> Outcome {
+fn ui_text_width(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { check_text(state, 1) }?;
 
     if text.len() > MAX_MEASURED_TEXT {
@@ -1156,7 +1210,8 @@ unsafe fn ui_text_width(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn ui_screen(state: *mut LuaState) -> Outcome {
+fn ui_screen(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     match platform_call("screen", &serde_json::json!([])) {
         Platform::Value(screen @ Value::Object(_)) => unsafe { push_json(state, &screen, 0) },
         _ => unsafe { lua::lua_pushnil(state) },
@@ -1165,14 +1220,16 @@ unsafe fn ui_screen(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn background_keep_alive(state: *mut LuaState) -> Outcome {
+fn background_keep_alive(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Background) }?;
     let on = unsafe { lua::lua_toboolean(state, 1) } != 0;
 
     unsafe { push_flag(state, platform_flag("keepAlive", &serde_json::json!([on]))) }
 }
 
-unsafe fn background_push_registered(state: *mut LuaState) -> Outcome {
+fn background_push_registered(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Background) }?;
 
     unsafe {
@@ -1183,7 +1240,8 @@ unsafe fn background_push_registered(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn audio_speak(state: *mut LuaState) -> Outcome {
+fn audio_speak(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
     let text = unsafe { check_text(state, 1) }?;
 
@@ -1208,7 +1266,8 @@ unsafe fn audio_speak(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn audio_stream(state: *mut LuaState) -> Outcome {
+fn audio_stream(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
     let url = unsafe { check_text(state, 1) }?;
 
@@ -1248,7 +1307,8 @@ fn plugin_sound_path(directory: &str, relative: &str) -> Option<String> {
     full.is_file().then(|| full.to_string_lossy().into_owned())
 }
 
-unsafe fn audio_play(state: *mut LuaState) -> Outcome {
+fn audio_play(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
     let file = unsafe { check_text(state, 1) }?;
     let volume = unsafe { table_number(state, 2, c"volume") }.unwrap_or(1.0);
@@ -1269,7 +1329,8 @@ unsafe fn audio_play(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn audio_stop(state: *mut LuaState) -> Outcome {
+fn audio_stop(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Audio) }?;
     platform_call("stopAudio", &serde_json::json!([]));
 
@@ -1315,7 +1376,8 @@ unsafe fn notification_reply(
     }))
 }
 
-unsafe fn ui_notify(state: *mut LuaState) -> Outcome {
+fn ui_notify(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNotifications) }?;
     let (title, body) = (unsafe { check_text(state, 1) }?, unsafe {
         check_text(state, 2)
@@ -1363,7 +1425,8 @@ unsafe fn ui_notify(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_open_channel(state: *mut LuaState) -> Outcome {
+fn ui_open_channel(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNavigate) }?;
     let channel = unsafe { check_text(state, 1) }?;
     let message = unsafe { optional_text(state, 2) }.unwrap_or_default();
@@ -1401,7 +1464,8 @@ pub unsafe fn message_argument(state: *mut LuaState, index: c_int) -> Result<u64
     }
 }
 
-unsafe fn ui_scroll_to(state: *mut LuaState) -> Outcome {
+fn ui_scroll_to(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNavigate) }?;
     let message = unsafe { message_argument(state, 1) }?;
     let mut animated = true;
@@ -1433,7 +1497,8 @@ unsafe fn ui_scroll_to(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_focus_composer(state: *mut LuaState) -> Outcome {
+fn ui_focus_composer(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNavigate) }?;
     let kind = unsafe { lua::lua_type(state, 1) };
     let focus = kind == lua::TNIL || kind == -1 || unsafe { lua::lua_toboolean(state, 1) } != 0;
@@ -1446,7 +1511,8 @@ unsafe fn ui_focus_composer(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_dismiss(state: *mut LuaState) -> Outcome {
+fn ui_dismiss(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNavigate) }?;
 
     unsafe {
@@ -1457,7 +1523,8 @@ unsafe fn ui_dismiss(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_picture_in_picture(state: *mut LuaState) -> Outcome {
+fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiNavigate) }?;
 
     let size = if unsafe { lua::is_table(state, 1) } {
@@ -1487,7 +1554,8 @@ unsafe fn ui_picture_in_picture(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_insert_text(state: *mut LuaState) -> Outcome {
+fn ui_insert_text(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiComposer) }?;
     let text = unsafe { check_bytes(state, 1) }?;
     let replace = unsafe { table_flag(state, 2, c"replace") };
@@ -1506,7 +1574,8 @@ unsafe fn ui_insert_text(state: *mut LuaState) -> Outcome {
     }
 }
 
-unsafe fn ui_composer_text(state: *mut LuaState) -> Outcome {
+fn ui_composer_text(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiComposer) }?;
     let mut buffer = vec![0u8; 8192];
 
@@ -1519,25 +1588,28 @@ unsafe fn ui_composer_text(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn ui_composer_replying(state: *mut LuaState) -> Outcome {
+fn ui_composer_replying(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiComposer) }?;
 
     unsafe { push_flag(state, crate::wire::composer::replying()) }
 }
 
-unsafe fn ui_can_send_staged(state: *mut LuaState) -> Outcome {
+fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::UiComposer) }?;
 
     unsafe { push_flag(state, crate::wire::composer::can_send_staged()) }
 }
 
-unsafe fn ui_refresh(_state: *mut LuaState) -> Outcome {
+fn ui_refresh(_lua: &mut Lua) -> Outcome {
     platform_call("refreshDecorations", &serde_json::json!([]));
 
     Ok(0)
 }
 
-unsafe fn diagnostics_environment(state: *mut LuaState) -> Outcome {
+fn diagnostics_environment(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_permission(state, Capability::Diagnostics) }?;
 
     let mut environment = match platform_call("environment", &serde_json::json!([])) {
@@ -1551,7 +1623,8 @@ unsafe fn diagnostics_environment(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn diagnostics_archive(state: *mut LuaState) -> Outcome {
+fn diagnostics_archive(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.diagnostics.archive") }?;
 
     match crate::runtime::runtime().and_then(|runtime| runtime.diagnostics_archive()) {
@@ -1562,7 +1635,8 @@ unsafe fn diagnostics_archive(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn diagnostics_pack(state: *mut LuaState) -> Outcome {
+fn diagnostics_pack(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     unsafe { require_internal(state, "astral.diagnostics.pack") }?;
     let text = unsafe { check_text(state, 1) }?;
     unsafe { lua::push_str(state, &super::debug_alt::pack(&text)) };
@@ -1570,7 +1644,8 @@ unsafe fn diagnostics_pack(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn image_measure(state: *mut LuaState) -> Outcome {
+fn image_measure(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let text = unsafe { check_text(state, 1) }?;
     let size = unsafe { lua::to_number(state, 2) };
 
@@ -1588,7 +1663,8 @@ unsafe fn image_measure(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-unsafe fn code_highlight(state: *mut LuaState) -> Outcome {
+fn code_highlight(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let code = unsafe { check_bytes(state, 1) }?.to_vec();
     let language = unsafe { optional_text(state, 2) }.unwrap_or_default();
     let theme = unsafe { optional_text(state, 3) }.unwrap_or_else(|| "{}".into());
@@ -1696,7 +1772,8 @@ lua_function!(astral_lua_diagnostics_pack, diagnostics_pack);
 lua_function!(astral_lua_image_measure, image_measure);
 lua_function!(astral_lua_code_highlight, code_highlight);
 
-pub unsafe fn base64_encode(state: *mut LuaState) -> Outcome {
+pub fn base64_encode(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let bytes = unsafe { check_bytes(state, 1) }?;
 
     if bytes.len() > super::MEMORY_LIMIT / 4 {
@@ -1709,7 +1786,8 @@ pub unsafe fn base64_encode(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn base64_decode(state: *mut LuaState) -> Outcome {
+pub fn base64_decode(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let bytes = unsafe { check_bytes(state, 1) }?;
 
     if bytes.len() > super::MEMORY_LIMIT / 4 {
@@ -1728,7 +1806,8 @@ pub unsafe fn base64_decode(state: *mut LuaState) -> Outcome {
     Ok(1)
 }
 
-pub unsafe fn protobuf_set_bool_path(state: *mut LuaState) -> Outcome {
+pub fn protobuf_set_bool_path(lua: &mut Lua) -> Outcome {
+    let state = lua.as_ptr();
     let bytes = unsafe { check_bytes(state, 1) }?;
 
     if bytes.len() > super::MEMORY_LIMIT / 4 {
