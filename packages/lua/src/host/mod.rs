@@ -8,11 +8,11 @@ pub mod events;
 pub mod exports;
 pub mod graphemes;
 pub mod hooks;
+pub mod keys;
 pub mod http;
 pub mod images;
 pub mod inspector;
 pub mod install;
-pub mod keys;
 pub mod nodes;
 pub mod outgoing;
 pub mod phoenix;
@@ -37,7 +37,7 @@ use std::sync::{Mutex, MutexGuard};
 use serde_json::{Value, json};
 
 use crate::api::{self as lua, LuaState, NOREF};
-use crate::json::push_json;
+use crate::handle::Lua;
 use crate::plugins::package::{self as plugin_package, Limits, Package};
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 use crate::support::settings_store::{AstralSettingsHandle, Store};
@@ -72,7 +72,9 @@ pub fn lock() -> Held {
         let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         HELD.with(|held| *held.borrow_mut() = Some(guard));
     }
+
     DEPTH.set(DEPTH.get() + 1);
+
     Held
 }
 
@@ -81,11 +83,14 @@ const LOCK_RETRY: std::time::Duration = std::time::Duration::from_micros(100);
 
 fn lock_within(patience: std::time::Duration) -> Option<std::sync::MutexGuard<'static, ()>> {
     let deadline = std::time::Instant::now() + patience;
+
     loop {
         match LOCK.try_lock() {
             Ok(guard) => return Some(guard),
             Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => std::thread::sleep(LOCK_RETRY),
+            Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(LOCK_RETRY)
+            }
             Err(std::sync::TryLockError::WouldBlock) => return None,
         }
     }
@@ -96,7 +101,9 @@ pub fn try_lock() -> Option<Held> {
         let guard = lock_within(LOCK_PATIENCE)?;
         HELD.with(|held| *held.borrow_mut() = Some(guard));
     }
+
     DEPTH.set(DEPTH.get() + 1);
+
     Some(Held)
 }
 
@@ -104,16 +111,19 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
     if DEPTH.get() != 1 {
         return work();
     }
+
     HELD.with(|held| drop(held.borrow_mut().take()));
     let result = work();
     let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     HELD.with(|held| *held.borrow_mut() = Some(guard));
+
     result
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
         DEPTH.set(DEPTH.get() - 1);
+
         if DEPTH.get() == 0 {
             HELD.with(|held| drop(held.borrow_mut().take()));
         }
@@ -248,7 +258,12 @@ pub struct MessageAction {
 
 impl MessageAction {
     pub fn tap_identifier(&self) -> String {
-        let prefix = if self.keep_menu { OVERLAY_ACTION_PREFIX } else { "astral.action." };
+        let prefix = if self.keep_menu {
+            OVERLAY_ACTION_PREFIX
+        } else {
+            "astral.action."
+        };
+
         format!("{prefix}{}", self.identifier)
     }
 }
@@ -339,7 +354,16 @@ impl Plugin {
     }
 
     pub fn state(&self) -> *mut LuaState {
-        self.state.map_or(core::ptr::null_mut(), core::ptr::NonNull::as_ptr)
+        self.state
+            .map_or(core::ptr::null_mut(), core::ptr::NonNull::as_ptr)
+    }
+
+    /// The plugin's Lua state, while it has one.
+    pub fn lua(&self) -> Option<Lua> {
+        // SAFETY: `state` is set from the plugin's sandbox when it starts and cleared before the
+        // sandbox is freed, so a present state is live, and callers drop the handle within the call.
+        self.state
+            .map(|state| unsafe { Lua::from_raw(state.as_ptr()) })
     }
 
     pub fn running(&self) -> bool {
@@ -356,13 +380,16 @@ impl Plugin {
         if self.failed {
             return false;
         }
+
         self.failed = true;
+
         true
     }
 
     pub fn record_error(&mut self, stage: &str, message: &str) -> bool {
         self.last_error = format!("{stage}: {message}");
         self.errors += 1;
+
         self.errors >= MAX_ERRORS && self.mark_failed()
     }
 
@@ -373,6 +400,7 @@ impl Plugin {
             .get(key)
             .or_else(|| self.package.fallback_strings.get(key))
             .map_or(key, String::as_str);
+
         plugin_package::fill_placeholders(text, values)
     }
 }
@@ -431,6 +459,7 @@ pub fn plugins() -> Vec<*mut Plugin> {
 
 pub fn next_request() -> u64 {
     let request = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+
     if request == 0 {
         NEXT_REQUEST.fetch_add(1, Ordering::Relaxed)
     } else {
@@ -449,11 +478,19 @@ pub fn find(identifier: &str) -> Option<*mut Plugin> {
 pub fn stripped_source(chunk: &str) -> Option<Vec<u8>> {
     let (identifier, module) = chunk
         .split_once('/')
-        .map_or((chunk, None), |(identifier, module)| (identifier, Some(module)));
+        .map_or((chunk, None), |(identifier, module)| {
+            (identifier, Some(module))
+        });
     let plugin = unsafe { &*find(identifier)? };
+
     match module {
         None => Some(plugin.package.source.clone()),
-        Some(module) => plugin.package.modules.get(module)?.code().map(|(source, _)| source.to_vec()),
+        Some(module) => plugin
+            .package
+            .modules
+            .get(module)?
+            .code()
+            .map(|(source, _)| source.to_vec()),
     }
 }
 
@@ -469,20 +506,35 @@ fn dispatch_gateway(message: &str) -> bool {
 
 pub fn set_platform(call: Option<PlatformCall>) {
     crate::discord::settings_override::on_dispatch(dispatch_gateway);
-    *PLATFORM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = call;
+    *PLATFORM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = call;
 }
 
 pub fn platform(method: &str, arguments: &Value) -> Platform {
-    let Some(call) = *PLATFORM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) else {
+    let Some(call) = *PLATFORM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    else {
         return Platform::Missing;
     };
+
     let arguments = crate::support::platform_codec::encode_arguments(arguments);
-    let reply =
-        crate::support::bridge::take(unsafe { call(method.as_ptr().cast(), method.len(), arguments.as_ptr().cast(), arguments.len()) });
+    let reply = crate::support::bridge::take(unsafe {
+        call(
+            method.as_ptr().cast(),
+            method.len(),
+            arguments.as_ptr().cast(),
+            arguments.len(),
+        )
+    });
+
     match crate::support::platform_codec::decode_reply(&reply) {
         crate::support::platform_codec::Reply::Missing => Platform::Missing,
         crate::support::platform_codec::Reply::Threw => Platform::Threw,
-        crate::support::platform_codec::Reply::Value(argument) => Platform::Value(crate::support::platform_codec::reply_value(argument)),
+        crate::support::platform_codec::Reply::Value(argument) => {
+            Platform::Value(crate::support::platform_codec::reply_value(argument))
+        }
     }
 }
 
@@ -494,7 +546,10 @@ pub fn platform_value(method: &str, arguments: &Value) -> Option<Value> {
 }
 
 pub fn platform_flag(method: &str, arguments: &Value) -> bool {
-    matches!(platform(method, arguments), Platform::Value(Value::Bool(true)))
+    matches!(
+        platform(method, arguments),
+        Platform::Value(Value::Bool(true))
+    )
 }
 
 pub fn platform_has(method: &str) -> bool {
@@ -517,6 +572,7 @@ pub fn redraw_after_busy() {
     if REDRAW_AFTER_BUSY.swap(true, Ordering::SeqCst) {
         return;
     }
+
     crate::support::executor::after(std::time::Duration::from_millis(250), || {
         REDRAW_AFTER_BUSY.store(false, Ordering::SeqCst);
         refresh_decorations();
@@ -525,6 +581,7 @@ pub fn redraw_after_busy() {
 
 pub fn with_store<T>(fallback: T, work: impl FnOnce(&mut Store) -> T) -> T {
     let handle = host().store as *const AstralSettingsHandle;
+
     match unsafe { crate::support::settings_store::store(handle) } {
         Some(mut store) => work(&mut store),
         None => fallback,
@@ -558,11 +615,15 @@ pub fn stored_string(key: &str, fallback: &str) -> String {
 }
 
 pub fn stored_bool(key: &str, fallback: bool) -> bool {
-    stored(key).and_then(|value| value.as_bool()).unwrap_or(fallback)
+    stored(key)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(fallback)
 }
 
 pub fn stored_number(key: &str, fallback: f64) -> f64 {
-    stored(key).and_then(|value| value.as_f64()).unwrap_or(fallback)
+    stored(key)
+        .and_then(|value| value.as_f64())
+        .unwrap_or(fallback)
 }
 
 pub fn store(key: &str, value: Value) {
@@ -575,6 +636,7 @@ pub fn store(key: &str, value: Value) {
 pub fn stepped_number(entry: &Switch, value: f64) -> f64 {
     let clamped = value.max(entry.minimum).min(entry.maximum);
     let steps = ((clamped - entry.minimum) / entry.step).round();
+
     entry.maximum.min(entry.minimum + steps * entry.step)
 }
 
@@ -587,6 +649,7 @@ pub fn record_failure(plugin: &Plugin) {
         );
         return;
     }
+
     platform(
         "recordFailure",
         &json!([plugin.identifier(), plugin.package.name, plugin.last_error]),
@@ -595,6 +658,7 @@ pub fn record_failure(plugin: &Plugin) {
 
 pub(crate) fn mark_failed(plugin: *mut Plugin) {
     let plugin = unsafe { &mut *plugin };
+
     if plugin.mark_failed() {
         record_failure(plugin);
     }
@@ -608,14 +672,21 @@ pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
         "plugin",
         &format!("{} {}", plugin.identifier(), plugin.last_error),
     );
-    developer_log(&format!("{} error: {}", plugin.identifier(), plugin.last_error));
+    developer_log(&format!(
+        "{} error: {}",
+        plugin.identifier(),
+        plugin.last_error
+    ));
+
     if failed_now {
         record_failure(plugin);
     }
 }
 
 fn trace_enter(identifier: &str) {
-    unsafe { crate::plugins::trace::astral_trace_enter(identifier.as_ptr().cast(), identifier.len()) };
+    unsafe {
+        crate::plugins::trace::astral_trace_enter(identifier.as_ptr().cast(), identifier.len())
+    };
 }
 
 fn trace_leave() {
@@ -628,8 +699,14 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     trace_enter(&identifier);
     let started = std::time::Instant::now();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
-    crate::diagnostics::frame_blame::record_run(&identifier, stage, started, std::time::Instant::now());
+    crate::diagnostics::frame_blame::record_run(
+        &identifier,
+        stage,
+        started,
+        std::time::Instant::now(),
+    );
     trace_leave();
+
     match error {
         None => true,
         Some(error) => {
@@ -644,11 +721,18 @@ pub(crate) fn fail_and_stop(plugin: *mut Plugin) {
     stop_plugin(plugin);
 }
 
-pub(crate) fn call_or_stop(plugin: *mut Plugin, arguments: c_int, results: c_int, stage: &str) -> bool {
+pub(crate) fn call_or_stop(
+    plugin: *mut Plugin,
+    arguments: c_int,
+    results: c_int,
+    stage: &str,
+) -> bool {
     if call(plugin, arguments, results, stage) {
         return true;
     }
+
     fail_and_stop(plugin);
+
     false
 }
 
@@ -659,118 +743,166 @@ pub fn trace_running() {
         .map(|plugin| unsafe { (*plugin).identifier().as_bytes().to_vec() })
         .collect();
     let joined = running.join(&0u8);
-    unsafe { crate::plugins::trace::astral_trace_set_running(joined.as_ptr().cast(), joined.len()) };
+
+    unsafe {
+        crate::plugins::trace::astral_trace_set_running(joined.as_ptr().cast(), joined.len())
+    };
 }
 
-fn release_all(state: *mut LuaState, references: impl IntoIterator<Item = c_int>) {
+fn release_all(lua: Option<&mut Lua>, references: impl IntoIterator<Item = c_int>) {
+    let Some(lua) = lua else { return };
+
     for reference in references {
-        unsafe { lua::release(state, reference) };
+        lua.release(reference);
     }
 }
 
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
-    let state = unsafe { (*plugin).state() };
-    if !state.is_null() {
-        let top = unsafe { lua::lua_gettop(state) };
-        unsafe {
-            lua::lua_getglobal(state, c"astral".as_ptr());
-        }
-        if unsafe { lua::is_table(state, -1) } {
-            unsafe { lua::get_field(state, -1, "on_stop") };
-            if unsafe { lua::is_function(state, -1) } {
-                unsafe {
-                    lua::lua_pushnil(state);
-                    lua::set_field(state, -3, "on_stop");
-                }
+    let mut lua = unsafe { (*plugin).lua() };
+
+    if let Some(lua) = &mut lua {
+        let top = lua.top();
+        lua.get_global(c"astral");
+
+        if lua.is_table(-1) {
+            lua.get_field(-1, "on_stop");
+
+            if lua.is_function(-1) {
+                lua.push_nil();
+                lua.set_field(-3, "on_stop");
                 call(plugin, 0, 0, "on_stop");
             }
         }
-        unsafe { lua::lua_settop(state, top) };
+
+        lua.set_top(top);
     }
+
     let plugin_ref = unsafe { &mut *plugin };
-    let state = plugin_ref.state();
     let timers = core::mem::take(&mut plugin_ref.timers);
-    release_all(state, timers.values().map(|timer| timer.reference));
+    release_all(lua.as_mut(), timers.values().map(|timer| timer.reference));
+
     for (request, reference) in core::mem::take(&mut plugin_ref.network_requests) {
         platform("cancelNetworkRequest", &json!([request]));
-        unsafe { lua::release(state, reference) };
+        release_all(lua.as_mut(), [reference]);
     }
+
     for (sheet, reference) in core::mem::take(&mut plugin_ref.sheets) {
         platform("closeSheet", &json!([sheet]));
-        unsafe { lua::release(state, reference) };
+        release_all(lua.as_mut(), [reference]);
     }
+
     if crate::discord::settings_override::clear_plugin(plugin_ref.identifier()) {
         crate::discord::settings_override::redispatch();
     }
+
     for (toast, reference) in core::mem::take(&mut plugin_ref.toasts) {
         platform("closeToast", &json!([toast]));
-        unsafe { lua::release(state, reference) };
+        release_all(lua.as_mut(), [reference]);
     }
-    release_all(state, core::mem::take(&mut plugin_ref.confirm_requests).into_values());
-    release_all(state, core::mem::take(&mut plugin_ref.date_requests).into_values());
-    release_all(state, core::mem::take(&mut plugin_ref.phoenix_calls).into_values());
+
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.confirm_requests).into_values(),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.date_requests).into_values(),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.phoenix_calls).into_values(),
+    );
+
     let key_commands = core::mem::take(&mut plugin_ref.key_commands);
+
     if !key_commands.is_empty() {
-        release_all(state, key_commands.into_values().map(|binding| binding.reference));
+        release_all(
+            lua.as_mut(),
+            key_commands.into_values().map(|binding| binding.reference),
+        );
         keys::publish();
     }
-    release_all(state, core::mem::take(&mut plugin_ref.edit_requests).into_values());
-    release_all(state, core::mem::take(&mut plugin_ref.file_shares).into_values());
-    release_all(state, core::mem::take(&mut plugin_ref.image_conversions).into_values());
+
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.edit_requests).into_values(),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.file_shares).into_values(),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.image_conversions).into_values(),
+    );
+
     for (request, reference) in core::mem::take(&mut plugin_ref.web_auth_requests) {
         platform("cancelWebAuth", &json!([request]));
-        unsafe { lua::release(state, reference) };
+        release_all(lua.as_mut(), [reference]);
     }
+
     for (request, reference) in core::mem::take(&mut plugin_ref.file_picks) {
         platform("cancelFilePick", &json!([request]));
-        unsafe { lua::release(state, reference) };
+        release_all(lua.as_mut(), [reference]);
     }
+
     crate::host::http::release_hooks(plugin);
     let plugin_ref = unsafe { &mut *plugin };
     release_all(
-        state,
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.image_rewriters)
             .into_iter()
             .map(|(_, reference)| reference),
     );
     release_all(
-        state,
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.commands)
             .into_iter()
             .map(|command| command.reference),
     );
     plugin_ref.web_scripts.clear();
-    release_all(state, core::mem::take(&mut plugin_ref.text_transforms));
     release_all(
-        state,
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.text_transforms),
+    );
+    release_all(
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.event_callbacks)
             .into_values()
             .map(|callback| callback.reference),
     );
     release_all(
-        state,
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.bus_subscriptions)
             .into_values()
             .map(|subscription| subscription.reference),
     );
     release_all(
-        state,
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.message_actions)
             .into_iter()
             .map(|action| action.reference),
     );
     release_all(
-        state,
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.menu_actions)
             .into_iter()
             .map(|action| action.reference),
     );
-    release_all(state, core::mem::take(&mut plugin_ref.outgoing_message_transforms));
-    release_all(state, core::mem::take(&mut plugin_ref.media_save_handlers));
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.outgoing_message_transforms),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.media_save_handlers),
+    );
+
     if let Some(sandbox) = plugin_ref.sandbox.take() {
         unsafe { astral_lua_sandbox_free(sandbox.as_ptr()) };
     }
+
     plugin_ref.state = None;
     plugin_ref.switches.clear();
     plugin_ref.text_settings.clear();
@@ -796,19 +928,26 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     trace_running();
 }
 
-fn sync_prefixes(collect: impl Fn(&Plugin) -> Vec<String>, apply: unsafe extern "C" fn(*const *const c_char, usize)) {
+fn sync_prefixes(
+    collect: impl Fn(&Plugin) -> Vec<String>,
+    apply: unsafe extern "C" fn(*const *const c_char, usize),
+) {
     let mut prefixes: Vec<String> = Vec::new();
+
     for plugin in plugins() {
         let plugin = unsafe { &*plugin };
+
         if !plugin.running() {
             continue;
         }
+
         for prefix in collect(plugin) {
             if !prefixes.contains(&prefix) {
                 prefixes.push(prefix);
             }
         }
     }
+
     let owned: Vec<std::ffi::CString> = prefixes
         .into_iter()
         .filter_map(|prefix| std::ffi::CString::new(prefix).ok())
@@ -837,7 +976,12 @@ pub fn sync_patch_prefixes() {
 }
 
 fn wire_insert_prefix(insert: &NodeInsert) -> String {
-    let is_path = !insert.kind.is_empty() && insert.kind.bytes().all(|step| matches!(step, b'>' | b'^' | b'+'));
+    let is_path = !insert.kind.is_empty()
+        && insert
+            .kind
+            .bytes()
+            .all(|step| matches!(step, b'>' | b'^' | b'+'));
+
     if is_path {
         format!("{}{INSERT_PATH_SEPARATOR}{}", insert.prefix, insert.kind)
     } else {
@@ -863,7 +1007,10 @@ pub fn sync_profile_tabs() {
 }
 
 pub(crate) fn runnable(plugin: &Plugin) -> bool {
-    plugin.signed || with_store(false, |store| store.get_boolean("astral", "developer-mode", false))
+    plugin.signed
+        || with_store(false, |store| {
+            store.get_boolean("astral", "developer-mode", false)
+        })
 }
 
 fn missing_dependency(plugin: &Plugin) -> Option<&str> {
@@ -880,10 +1027,13 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         stop_plugin(plugin);
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
-        plugin.last_error = "unsigned; turn on developer mode in astral's settings to run it".into();
+        plugin.last_error =
+            "unsigned; turn on developer mode in astral's settings to run it".into();
         return false;
     }
+
     stop_plugin(plugin);
+
     if unsafe { (*plugin).package.min_api_version } > crate::API_VERSION {
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
@@ -894,63 +1044,86 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         );
         return false;
     }
+
     if let Some(missing) = missing_dependency(unsafe { &*plugin }) {
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
         plugin.last_error = format!("needs {missing}; install it from the marketplace");
         return false;
     }
+
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let sandbox = astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.reset_health();
     plugin_ref.sandbox = core::ptr::NonNull::new(sandbox);
-    plugin_ref.state = core::ptr::NonNull::new(unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox) });
+    plugin_ref.state =
+        core::ptr::NonNull::new(unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox) });
+
     if plugin_ref.state.is_none() {
         stop_plugin(plugin);
         return false;
     }
+
     {
         let _span = trace::span("install api");
         crate::host::install::install_api(plugin);
         crate::host::install::install_require(plugin);
     }
+
     if !run_prelude(plugin) || !apply_settings_schema(plugin) {
         fail_and_stop(plugin);
         return false;
     }
+
     let plugin_ref = unsafe { &mut *plugin };
     let compiled = plugin_ref.signed && !plugin_ref.package.main_bytecode.is_empty();
     let identifier = plugin_ref.identifier().as_bytes().to_vec();
-    let Some(sandbox) = plugin_ref.sandbox else { return false };
+
+    let Some(sandbox) = plugin_ref.sandbox else {
+        return false;
+    };
+
     let load_span = trace::span("load main");
+
     let loaded = unsafe {
         if compiled {
             (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
         } else {
-            let source = crate::platform_constants::source_for(&plugin_ref.package.source, crate::platform_constants::current());
+            let source = crate::platform_constants::source_for(
+                &plugin_ref.package.source,
+                crate::platform_constants::current(),
+            );
             (*sandbox.as_ptr()).load(&source, &identifier, b"t\0")
         }
     };
+
     drop(load_span);
+
     if let Some(error) = loaded {
         let message = String::from_utf8_lossy(&error).into_owned();
+
         if compiled && message.contains(STALE_BYTECODE) {
             reinstall_stale(plugin, &message);
             stop_plugin(plugin);
             return false;
         }
+
         report(plugin, "load", &message);
         fail_and_stop(plugin);
         return false;
     }
+
     let main_span = trace::span("run main");
+
     if !call(plugin, 0, 0, "start") {
         fail_and_stop(plugin);
         return false;
     }
+
     drop(main_span);
     trace_running();
+
     true
 }
 
@@ -961,6 +1134,7 @@ fn reinstall_stale(plugin: *mut Plugin, message: &str) {
     developer_log(&format!(
         "{identifier} was compiled for another Lua runtime; reinstalling it: {message}"
     ));
+
     if let Some(runtime) = crate::runtime::runtime() {
         crate::support::executor::spawn(move || runtime.reinstall_plugin(&identifier));
     }
@@ -968,14 +1142,19 @@ fn reinstall_stale(plugin: *mut Plugin, message: &str) {
 
 fn run_prelude(plugin: *mut Plugin) -> bool {
     let _span = trace::span("prelude");
+
     let Some(sandbox) = (unsafe { (*plugin).sandbox }) else {
         return false;
     };
-    let error = unsafe { (*sandbox.as_ptr()).load(crate::host::install::prelude(), b"astral", b"b\0") };
+
+    let error =
+        unsafe { (*sandbox.as_ptr()).load(crate::host::install::prelude(), b"astral", b"b\0") };
+
     if let Some(error) = error {
         report(plugin, "prelude", &String::from_utf8_lossy(&error));
         return false;
     }
+
     call(plugin, 0, 0, "prelude")
 }
 
@@ -983,15 +1162,18 @@ fn apply_settings_schema(plugin: *mut Plugin) -> bool {
     let Some(schema) = (unsafe { (*plugin).package.settings_schema.clone() }) else {
         return true;
     };
-    let state = unsafe { (*plugin).state() };
-    unsafe {
-        lua::lua_getglobal(state, c"astral".as_ptr());
-        lua::get_field(state, -1, "settings");
-        lua::get_field(state, -1, "apply_schema");
-        lua::insert(state, -3);
-        lua::pop(state, 2);
-        crate::json::push_json(state, &schema, 0);
-    }
+
+    let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
+        return false;
+    };
+
+    lua.get_global(c"astral");
+    lua.get_field(-1, "settings");
+    lua.get_field(-1, "apply_schema");
+    lua.insert(-3);
+    lua.pop(2);
+    lua.push_json(&schema, 0);
+
     call(plugin, 1, 0, "settings schema")
 }
 
@@ -1004,19 +1186,23 @@ struct ReadPackage {
 
 fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
     let _span = trace::span_with("read", directory.rsplit('/').next().unwrap_or(directory));
+
     let limits = Limits {
         source: SOURCE_LIMIT,
         modules: MODULES_LIMIT,
         ..Limits::default()
     };
+
     let package = {
         let _span = trace::span("parse package");
         plugin_package::load(directory, languages, limits)?
     };
+
     let signed = {
         let _span = trace::span("verify signature");
         platform_flag("verifySignature", &json!([directory, package.main]))
     };
+
     Some(ReadPackage { package, signed })
 }
 
@@ -1027,6 +1213,7 @@ fn plugin_from(read: ReadPackage) -> Box<Plugin> {
         .iter()
         .filter_map(|permission| Capability::parse(permission))
         .collect();
+
     Box::new(Plugin {
         package: read.package,
         permissions,
@@ -1040,26 +1227,42 @@ fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
     let workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .clamp(1, READ_WORKERS);
+
     if workers == 1 {
-        return directories.iter().map(|directory| read(directory, &languages)).collect();
+        return directories
+            .iter()
+            .map(|directory| read(directory, &languages))
+            .collect();
     }
+
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let slots: Vec<Mutex<Option<ReadPackage>>> = directories.iter().map(|_| Mutex::new(None)).collect();
+    let slots: Vec<Mutex<Option<ReadPackage>>> =
+        directories.iter().map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(directory) = directories.get(index) else { break };
+
+                    let Some(directory) = directories.get(index) else {
+                        break;
+                    };
+
                     let read = read(directory, &languages);
-                    *slots[index].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = read;
+                    *slots[index]
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = read;
                 }
             });
         }
     });
+
     slots
         .into_iter()
-        .map(|slot| slot.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner))
+        .map(|slot| {
+            slot.into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
         .collect()
 }
 
@@ -1073,6 +1276,7 @@ fn sorted_entries(root: &str) -> Vec<String> {
         })
         .unwrap_or_default();
     entries.sort();
+
     entries
 }
 
@@ -1084,12 +1288,16 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
     else {
         return;
     };
+
     let directories = crate::plugins::internal::extract(&root);
+
     for read in read_all(&directories).into_iter().flatten() {
         let mut plugin = plugin_from(read);
+
         if find(plugin.identifier()).is_some() {
             continue;
         }
+
         plugin.internal = true;
         plugin.signed = true;
         plugin.enabled = true;
@@ -1103,9 +1311,11 @@ pub fn scan() {
     let _span = trace::span("scan plugins");
     let directories = host().directories.clone();
     let mut added = Vec::new();
+
     if host().config.internal_plugins {
         load_internal(&mut added);
     }
+
     let folders: Vec<String> = directories
         .iter()
         .flat_map(|root| {
@@ -1115,24 +1325,30 @@ pub fn scan() {
                 .map(move |entry| format!("{root}/{entry}"))
         })
         .collect();
+
     for read in read_all(&folders).into_iter().flatten() {
         let plugin = plugin_from(read);
+
         if find(plugin.identifier()).is_some() {
             continue;
         }
+
         let enabled_key = format!("{}.enabled", plugin.identifier());
         let plugin = Box::into_raw(plugin);
         host().plugins.push(plugin);
         unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
         added.push(plugin);
     }
+
     let (idle, eager): (Vec<_>, Vec<_>) = added
         .into_iter()
         .filter(|plugin| unsafe { (**plugin).enabled } && host().start_enabled)
         .partition(|plugin| unsafe { (**plugin).package.idle_start });
+
     for plugin in eager {
         start_plugin(plugin);
     }
+
     start_when_idle(&idle);
 }
 
@@ -1142,11 +1358,20 @@ fn start_when_idle(plugins: &[*mut Plugin]) {
     if plugins.is_empty() {
         return;
     }
-    let identifiers: Vec<String> = plugins.iter().map(|plugin| unsafe { (**plugin).identifier().to_owned() }).collect();
+
+    let identifiers: Vec<String> = plugins
+        .iter()
+        .map(|plugin| unsafe { (**plugin).identifier().to_owned() })
+        .collect();
+
     crate::support::executor::after(IDLE_START_DELAY, move || {
         for identifier in identifiers {
             let _held = lock();
-            let Some(plugin) = find(&identifier) else { continue };
+
+            let Some(plugin) = find(&identifier) else {
+                continue;
+            };
+
             if unsafe { (*plugin).enabled && !(*plugin).running() && !(*plugin).failed } {
                 start_plugin(plugin);
             }
@@ -1154,20 +1379,29 @@ fn start_when_idle(plugins: &[*mut Plugin]) {
     });
 }
 
-pub fn start(directories: Vec<String>, settings: *const AstralSettingsHandle, start_enabled: bool, config: Config) {
+pub fn start(
+    directories: Vec<String>,
+    settings: *const AstralSettingsHandle,
+    start_enabled: bool,
+    config: Config,
+) {
     let _held = lock();
+
     if host().started {
         return;
     }
+
     let host = host();
     host.started = true;
     host.store = settings as usize;
     host.directories = directories;
     host.start_enabled = start_enabled;
     host.config = config;
+
     if !host.config.discord_directory.is_empty() {
         crate::discord::cache::set_data_directory(&host.config.discord_directory);
     }
+
     crate::host::api::set_storage_path(&host.config.storage_path);
     scan();
     let _span = trace::span("refresh decorations");
@@ -1176,18 +1410,23 @@ pub fn start(directories: Vec<String>, settings: *const AstralSettingsHandle, st
 
 pub fn resume() -> usize {
     let _held = lock();
+
     if !host().started {
         return 0;
     }
+
     host().start_enabled = true;
     let mut started = 0;
+
     for plugin in plugins() {
         if unsafe { (*plugin).enabled && !(*plugin).running() } && start_plugin(plugin) {
             started += 1;
         }
     }
+
     drop(_held);
     refresh_decorations();
+
     started
 }
 
@@ -1195,19 +1434,23 @@ pub fn pause() -> usize {
     let _held = lock();
     host().start_enabled = false;
     let mut stopped = 0;
+
     for plugin in plugins() {
         if unsafe { (*plugin).running() } {
             stop_plugin(plugin);
             stopped += 1;
         }
     }
+
     drop(_held);
     refresh_decorations();
+
     stopped
 }
 
 pub fn rescan() {
     let _held = lock();
+
     if host().started {
         scan();
     }
@@ -1215,12 +1458,15 @@ pub fn rescan() {
 
 pub fn stop() {
     let _held = lock();
+
     for plugin in plugins() {
         stop_plugin(plugin);
     }
+
     for plugin in core::mem::take(&mut host().plugins) {
         drop(unsafe { Box::from_raw(plugin) });
     }
+
     let host = host();
     host.started = false;
     host.store = 0;
@@ -1234,6 +1480,7 @@ fn conflicts_json(plugin: &Plugin, all: &[*mut Plugin]) -> Vec<Value> {
     if !plugin.running() {
         return Vec::new();
     }
+
     conflicts::of(plugin.identifier())
         .into_iter()
         .filter_map(|(other, targets)| {
@@ -1241,9 +1488,9 @@ fn conflicts_json(plugin: &Plugin, all: &[*mut Plugin]) -> Vec<Value> {
                 .iter()
                 .map(|other| unsafe { &**other })
                 .find(|candidate| candidate.identifier() == other)?;
-            other
-                .running()
-                .then(|| json!({"id": other.identifier(), "name": other.package.name, "on": targets}))
+            other.running().then(
+                || json!({"id": other.identifier(), "name": other.package.name, "on": targets}),
+            )
         })
         .collect()
 }
@@ -1252,6 +1499,7 @@ pub fn plugins_json() -> Value {
     let _held = lock();
     let mut list = Vec::new();
     let all = plugins();
+
     for plugin in all.iter().copied() {
         let plugin = unsafe { &*plugin };
         let switches: Vec<Value> = plugin
@@ -1264,11 +1512,13 @@ pub fn plugins_json() -> Value {
                     .map(|option| json!({"value": option.value, "title": option.title, "subtitle": option.subtitle}))
                     .collect();
                 let key = setting_key(plugin, &entry.key);
+
                 let value = if entry.number {
                     json!(stepped_number(entry, stored_number(&key, entry.fallback_number)))
                 } else {
                     json!(stored_string(&key, &entry.fallback_choice))
                 };
+
                 json!({
                     "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section,
                     "on": stored_bool(&key, entry.fallback), "options": options, "value": value, "number": entry.number,
@@ -1282,9 +1532,11 @@ pub fn plugins_json() -> Value {
             .iter()
             .map(|entry| {
                 let mut value = stored_string(&setting_key(plugin, &entry.key), &entry.fallback);
+
                 if value.len() > entry.maximum_length {
                     value = entry.fallback.clone();
                 }
+
                 json!({
                     "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section, "value": value,
                     "maxLength": entry.maximum_length, "color": entry.color, "entities": entry.entities, "icon": entry.icon,
@@ -1355,6 +1607,7 @@ pub fn plugins_json() -> Value {
             "conflicts": conflicts_json(plugin, &all),
         }));
     }
+
     Value::Array(list)
 }
 
@@ -1370,6 +1623,7 @@ pub fn plugin_list() -> Value {
             })
         })
         .collect();
+
     Value::Array(list)
 }
 
@@ -1380,12 +1634,17 @@ pub fn set_enabled(identifier: &str, enabled: bool) {
 }
 
 fn switch(identifier: &str, enabled: bool) {
-    let Some(plugin) = find(identifier) else { return };
+    let Some(plugin) = find(identifier) else {
+        return;
+    };
+
     if unsafe { (*plugin).internal || (*plugin).package.library } && !enabled {
         return;
     }
+
     unsafe { (*plugin).enabled = enabled };
     store(&format!("{identifier}.enabled"), json!(enabled));
+
     if enabled {
         start_plugin(plugin);
     } else {
@@ -1395,52 +1654,82 @@ fn switch(identifier: &str, enabled: bool) {
 
 pub fn reset_settings(identifier: &str) {
     let _held = lock();
-    let Some(plugin) = find(identifier) else { return };
+
+    let Some(plugin) = find(identifier) else {
+        return;
+    };
+
     let keys: Vec<String> = unsafe {
         let plugin = &*plugin;
         plugin
             .switches
             .iter()
             .map(|entry| setting_key(plugin, &entry.key))
-            .chain(plugin.text_settings.iter().map(|entry| setting_key(plugin, &entry.key)))
+            .chain(
+                plugin
+                    .text_settings
+                    .iter()
+                    .map(|entry| setting_key(plugin, &entry.key)),
+            )
             .collect()
     };
+
     with_store((), |store| {
         for key in &keys {
             store.remove("plugins", key);
         }
+
         store.save();
     });
+
     if unsafe { (*plugin).state.is_some() } {
         start_plugin(plugin);
     }
 }
 
-pub fn take_callback(select: impl Fn(&mut Plugin) -> Option<c_int>) -> Option<(*mut Plugin, c_int)> {
+pub fn take_callback(
+    select: impl Fn(&mut Plugin) -> Option<c_int>,
+) -> Option<(*mut Plugin, c_int)> {
     for plugin in plugins() {
         if let Some(reference) = select(unsafe { &mut *plugin }) {
             return Some((plugin, reference));
         }
     }
+
     None
 }
 
-pub unsafe fn push_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> *mut LuaState {
-    let state = unsafe { (*plugin).state() };
-    unsafe {
-        lua::push_reference(state, reference);
-        if release {
-            lua::release(state, reference);
-        }
+fn push_reference(lua: &mut Lua, reference: c_int, release: bool) {
+    lua.push_reference(reference);
+
+    if release {
+        lua.release(reference);
     }
-    state
 }
 
-pub unsafe fn push_optional(state: *mut LuaState, value: Option<&str>) {
-    match value {
-        Some(value) => unsafe { lua::push_str(state, value) },
-        None => unsafe { lua::lua_pushnil(state) },
+pub unsafe fn push_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> *mut LuaState {
+    let plugin = unsafe { &*plugin };
+
+    if let Some(mut lua) = plugin.lua() {
+        push_reference(&mut lua, reference, release);
     }
+
+    plugin.state()
+}
+
+/// The running plugin's state with the callback at `reference` pushed, released from the registry
+/// when `release` is set; `None`, touching nothing, when the plugin is not running.
+fn running_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> Option<Lua> {
+    let plugin = unsafe { &*plugin };
+
+    if !plugin.running() {
+        return None;
+    }
+
+    let mut lua = plugin.lua()?;
+    push_reference(&mut lua, reference, release);
+
+    Some(lua)
 }
 
 fn header_name_safe(name: &str) -> bool {
@@ -1467,254 +1756,344 @@ fn truncated(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_owned();
     }
+
     let mut end = limit;
+
     while end > 0 && !text.is_char_boundary(end) {
         end -= 1;
     }
+
     text[..end].to_owned()
 }
 
 pub fn complete_network_request(request: u64, result: &Value) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.network_requests.remove(&request)) else {
+
+    let Some((plugin, reference)) =
+        take_callback(|plugin| plugin.network_requests.remove(&request))
+    else {
         return;
     };
+
     if !unsafe { (*plugin).running() } {
         return;
     }
+
     let object = result.as_object();
     let field = |name: &str| object.and_then(|object| object.get(name));
+
     let status = match field("status") {
         Some(value) if value.is_u64() => value.as_u64().unwrap_or(0).min(999) as i64,
         Some(value) if value.is_i64() => value.as_i64().unwrap_or(0).clamp(0, 999),
         _ => 0,
     };
+
     let mut response = json!({
         "status": status,
         "ok": field("ok").and_then(Value::as_bool).unwrap_or(false),
         "url": field("url").and_then(Value::as_str).map(|url| truncated(url, 4096)).unwrap_or_default(),
         "body": field("body").and_then(Value::as_str).map(|body| truncated(body, (1 << 20) + 1)).unwrap_or_default(),
     });
-    if let Some(encoded) = field("body_base64").filter(|value| value.as_str().is_some_and(|text| text.len() <= 1400 << 10)) {
+
+    if let Some(encoded) = field("body_base64")
+        .filter(|value| value.as_str().is_some_and(|text| text.len() <= 1400 << 10))
+    {
         response["body_base64"] = encoded.clone();
     }
+
     let mut headers = serde_json::Map::new();
+
     if let Some(entries) = field("headers").and_then(Value::as_object) {
         for (name, value) in entries {
             if headers.len() >= 64 {
                 break;
             }
-            if let Some(text) = value.as_str().filter(|text| header_name_safe(name) && header_value_safe(text)) {
+
+            if let Some(text) = value
+                .as_str()
+                .filter(|text| header_name_safe(name) && header_value_safe(text))
+            {
                 headers.insert(name.clone(), json!(truncated(text, 8192)));
             }
         }
     }
+
     response["headers"] = Value::Object(headers);
     let body = response["body"].as_str().unwrap_or_default().to_owned();
+
     if body.len() <= 64 << 10
         && !crate::support::json_bounds::nests_too_deeply(body.as_bytes(), 64)
         && let Ok(parsed) = serde_json::from_str::<Value>(&body)
     {
         response["json"] = parsed;
     }
+
     if let Some(error) = field("error").and_then(Value::as_str) {
         response["error"] = json!(truncated(error, 512));
     }
+
     if body.len() > 1 << 20 {
         response["body"] = json!("");
         response["ok"] = json!(false);
         response["error"] = json!("response body exceeds 1 MiB");
     }
-    let state = unsafe { push_callback(plugin, reference, true) };
-    if !unsafe { crate::json::push_json_protected(state, &response, 0) } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
+        return;
+    };
+
+    if !lua.push_json_protected(&response, 0) {
         let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });
-        unsafe { push_json(state, &refused, 0) };
+        lua.push_json(&refused, 0);
     }
+
     call_or_stop(plugin, 1, 0, "network callback");
 }
 
 pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
     let _held = lock();
+
     let Some((plugin, reference)) = take_callback(|plugin| {
         let table = if plugin.sheets.contains_key(&sheet) {
             &mut plugin.sheets
         } else {
             &mut plugin.toasts
         };
-        if closed { table.remove(&sheet) } else { table.get(&sheet).copied() }
+
+        if closed {
+            table.remove(&sheet)
+        } else {
+            table.get(&sheet).copied()
+        }
     }) else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, closed) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, closed) };
-    unsafe {
-        lua::push_str(state, if closed { "closed" } else { action });
-        lua::push_str(state, value);
-    }
+    };
+
+    lua.push_str(if closed { "closed" } else { action });
+    lua.push_str(value);
+
     call_or_stop(plugin, 2, 0, "sheet");
 }
 
 pub fn complete_confirm(request: u64, accepted: bool) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.confirm_requests.remove(&request)) else {
+
+    let Some((plugin, reference)) =
+        take_callback(|plugin| plugin.confirm_requests.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
-    unsafe { lua::lua_pushboolean(state, c_int::from(accepted)) };
+    };
+
+    lua.push_bool(accepted);
     call_or_stop(plugin, 1, 0, "confirm");
 }
 
 pub fn complete_phoenix_call(request: u64, answer: Result<Value, String>) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.phoenix_calls.remove(&request)) else {
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.phoenix_calls.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
+    };
+
     match answer {
         Ok(value) => {
-            if !unsafe { crate::json::push_json_protected(state, &value, 0) } {
-                unsafe { lua::lua_pushnil(state) };
+            if !lua.push_json_protected(&value, 0) {
+                lua.push_nil();
             }
-            unsafe { lua::lua_pushnil(state) };
+
+            lua.push_nil();
         }
-        Err(error) => unsafe {
-            lua::lua_pushnil(state);
-            lua::push_str(state, &error);
-        },
+        Err(error) => {
+            lua.push_nil();
+            lua.push_str(&error);
+        }
     }
+
     call_or_stop(plugin, 2, 0, "Phoenix call");
 }
 
 pub fn complete_date(request: u64, picked: Option<i64>) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.date_requests.remove(&request)) else {
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.date_requests.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
+    };
+
     match picked {
-        Some(milliseconds) => unsafe { lua::lua_pushinteger(state, milliseconds) },
-        None => unsafe { lua::lua_pushnil(state) },
+        Some(milliseconds) => lua.push_integer(milliseconds),
+        None => lua.push_nil(),
     }
+
     call_or_stop(plugin, 1, 0, "date picker");
 }
 
 pub fn complete_media_edit(request: u64, saved: bool) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.edit_requests.remove(&request)) else {
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.edit_requests.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
-    unsafe { lua::lua_pushboolean(state, c_int::from(saved)) };
+    };
+
+    lua.push_bool(saved);
     call_or_stop(plugin, 1, 0, "media edit");
 }
 
-pub fn complete_web_auth(request: u64, url: Option<String>, cookies: Option<String>, error: Option<String>) {
+pub fn complete_web_auth(
+    request: u64,
+    url: Option<String>,
+    cookies: Option<String>,
+    error: Option<String>,
+) {
     let _held = lock();
     let (mut url, mut cookies, mut error) = (url, cookies, error);
+
     if url.as_ref().is_some_and(|url| url.len() > 4096) {
         url = None;
         cookies = None;
         error = Some("authorization callback URL exceeds 4096 bytes".into());
     }
+
     if cookies.as_ref().is_some_and(|cookies| cookies.len() > 8192) {
         cookies = None;
         error = Some("authorization cookies exceed 8192 bytes".into());
     }
+
     let error = error.map(|error| truncated(&error, 512));
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.web_auth_requests.remove(&request)) else {
+
+    let Some((plugin, reference)) =
+        take_callback(|plugin| plugin.web_auth_requests.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
-    unsafe {
-        push_optional(state, url.as_deref());
-        push_optional(state, cookies.as_deref());
-        push_optional(state, error.as_deref());
-    }
+    };
+
+    lua.push_optional(url.as_deref());
+    lua.push_optional(cookies.as_deref());
+    lua.push_optional(error.as_deref());
+
     call_or_stop(plugin, 3, 0, "web authorization callback");
 }
 
 pub fn complete_file_share(request: u64, shared: bool) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_shares.remove(&request)) else {
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_shares.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
-    unsafe { lua::lua_pushboolean(state, c_int::from(shared)) };
+    };
+
+    lua.push_bool(shared);
     call_or_stop(plugin, 1, 0, "file share");
 }
 
-pub fn complete_image_conversion(request: u64, converted: Option<crate::render::convert::Converted>) {
+pub fn complete_image_conversion(
+    request: u64,
+    converted: Option<crate::render::convert::Converted>,
+) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.image_conversions.remove(&request)) else {
+
+    let Some((plugin, reference)) =
+        take_callback(|plugin| plugin.image_conversions.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
+    };
+
     match converted {
-        Some(converted) => unsafe {
-            lua::lua_createtable(state, 0, 3);
-            lua::push_bytes(state, &converted.data);
-            lua::set_field(state, -2, "data");
-            lua::lua_pushinteger(state, i64::from(converted.width));
-            lua::set_field(state, -2, "width");
-            lua::lua_pushinteger(state, i64::from(converted.height));
-            lua::set_field(state, -2, "height");
-        },
-        None => unsafe { lua::lua_pushnil(state) },
+        Some(converted) => {
+            lua.create_table(0, 3);
+            lua.push_bytes(&converted.data);
+            lua.set_field(-2, "data");
+            lua.push_integer(i64::from(converted.width));
+            lua.set_field(-2, "width");
+            lua.push_integer(i64::from(converted.height));
+            lua.set_field(-2, "height");
+        }
+        None => lua.push_nil(),
     }
+
     call_or_stop(plugin, 1, 0, "image conversion");
 }
 
-pub fn complete_file_pick(request: u64, name: Option<&[u8]>, data: Option<&[u8]>, error: Option<&str>) {
+pub fn complete_file_pick(
+    request: u64,
+    name: Option<&[u8]>,
+    data: Option<&[u8]>,
+    error: Option<&str>,
+) {
     let _held = lock();
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request)) else {
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request))
+    else {
         return;
     };
-    if !unsafe { (*plugin).running() } {
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
-    }
-    let state = unsafe { push_callback(plugin, reference, true) };
+    };
+
     let picked = matches!((&name, &data), (Some(_), Some(data)) if data.len() <= 1 << 20);
+
     if picked {
-        unsafe {
-            lua::lua_createtable(state, 0, 2);
-            lua::push_bytes(state, name.unwrap_or_default());
-            lua::set_field(state, -2, "name");
-            lua::push_bytes(state, data.unwrap_or_default());
-            lua::set_field(state, -2, "data");
-        }
+        lua.create_table(0, 2);
+        lua.push_bytes(name.unwrap_or_default());
+        lua.set_field(-2, "name");
+        lua.push_bytes(data.unwrap_or_default());
+        lua.set_field(-2, "data");
     } else {
         let too_large = data.as_ref().is_some_and(|data| data.len() > 1 << 20);
-        let fallback = if too_large { "file exceeds 1 MiB" } else { "cancelled" };
+
+        let fallback = if too_large {
+            "file exceeds 1 MiB"
+        } else {
+            "cancelled"
+        };
+
         let reason = error.unwrap_or(fallback);
-        unsafe {
-            lua::lua_pushnil(state);
-            lua::push_bytes(state, &reason.as_bytes()[..reason.len().min(256)]);
-        }
+
+        lua.push_nil();
+        lua.push_bytes(&reason.as_bytes()[..reason.len().min(256)]);
     }
-    call_or_stop(plugin, if picked { 1 } else { 2 }, 0, "file picker callback");
+
+    call_or_stop(
+        plugin,
+        if picked { 1 } else { 2 },
+        0,
+        "file picker callback",
+    );
 }
 
 pub fn emit_event(name: &str) {
@@ -1736,22 +2115,27 @@ pub fn emit_event(name: &str) {
     else {
         return;
     };
+
     if event == Event::AddonsChange
         && let Some(runtime) = crate::runtime::runtime()
     {
         crate::support::executor::spawn(move || runtime.addons_changed());
     }
+
     let _held = lock();
+
     for plugin in plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
         }
+
         let subscriptions: Vec<u64> = unsafe { &*plugin }
             .event_callbacks
             .iter()
             .filter(|(_, callback)| callback.event == event)
             .map(|(id, _)| *id)
             .collect();
+
         for subscription in subscriptions {
             let Some(reference) = (unsafe { &*plugin })
                 .event_callbacks
@@ -1760,11 +2144,13 @@ pub fn emit_event(name: &str) {
             else {
                 continue;
             };
-            if !unsafe { (*plugin).running() } {
+
+            let Some(mut lua) = running_callback(plugin, reference, false) else {
                 continue;
-            }
-            let state = unsafe { push_callback(plugin, reference, false) };
-            unsafe { lua::push_str(state, event.value()) };
+            };
+
+            lua.push_str(event.value());
+
             if !call_or_stop(plugin, 1, 0, event.value()) {
                 break;
             }
@@ -1774,94 +2160,105 @@ pub fn emit_event(name: &str) {
 
 pub fn eval(identifier: &str, code: &str) -> String {
     let _held = lock();
+
     let Some(plugin) = find(identifier) else {
         return "error: no such plugin".into();
     };
+
     let Some(sandbox) = (unsafe { (*plugin).sandbox }) else {
         return "error: the plugin is not running".into();
     };
-    let state = unsafe { (*plugin).state() };
-    let top = unsafe { lua::lua_gettop(state) };
+
+    let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
+        return "error: the plugin is not running".into();
+    };
+
+    let top = lua.top();
     let expression = [b"return ".as_slice(), code.as_bytes()].concat();
+
     if unsafe { (*sandbox.as_ptr()).load(&expression, b"eval", b"t\0") }.is_some()
         && let Some(error) = unsafe { (*sandbox.as_ptr()).load(code.as_bytes(), b"eval", b"t\0") }
     {
-        unsafe { lua::lua_settop(state, top) };
+        lua.set_top(top);
         return format!("error: {}", String::from_utf8_lossy(&error));
     }
+
     trace_enter(identifier);
     let evaluated = unsafe { (*sandbox.as_ptr()).call(0, -1) };
     trace_leave();
+
     if let Some(error) = evaluated {
-        unsafe { lua::lua_settop(state, top) };
+        lua.set_top(top);
         return format!("error: {}", String::from_utf8_lossy(&error));
     }
+
     let mut joined = String::new();
-    let last = unsafe { lua::lua_gettop(state) };
+    let last = lua.top();
+
     for index in top + 1..=last {
         if index > top + 1 {
             joined.push('\t');
         }
-        let mut length = 0;
-        let text = unsafe { lua::luaL_tolstring(state, index, &mut length) };
-        joined.push_str(&String::from_utf8_lossy(unsafe {
-            core::slice::from_raw_parts(text.cast::<u8>(), length)
-        }));
-        unsafe { lua::pop(state, 1) };
+
+        joined.push_str(&lua.display(index));
     }
-    unsafe { lua::lua_settop(state, top) };
+
+    lua.set_top(top);
+
     joined
 }
 
 fn kept_state(plugin: Option<*mut Plugin>) -> Option<Value> {
     let plugin = plugin?;
-    let state = unsafe { (*plugin).state() };
-    if state.is_null() {
-        return None;
+    let mut lua = unsafe { (*plugin).lua() }?;
+    let top = lua.top();
+    lua.get_global(c"astral");
+
+    if lua.is_table(-1) {
+        lua.get_field(-1, "state");
     }
-    let top = unsafe { lua::lua_gettop(state) };
-    unsafe {
-        lua::lua_getglobal(state, c"astral".as_ptr());
-        if lua::is_table(state, -1) {
-            lua::get_field(state, -1, "state");
-        }
-    }
-    let kept = if unsafe { lua::is_table(state, -1) } {
-        unsafe { crate::json::to_json(state, -1, 0) }
+
+    let kept = if lua.is_table(-1) {
+        lua.to_json(-1, 0)
     } else {
         None
     };
-    unsafe { lua::lua_settop(state, top) };
+
+    lua.set_top(top);
+
     if kept.is_none() {
         developer_log(&format!(
             "{}: astral.state holds values that cannot be kept; reloading without it",
             unsafe { (*plugin).identifier() }
         ));
     }
+
     kept
 }
 
 fn restore_state(plugin: *mut Plugin, kept: &Value) {
-    let state = unsafe { (*plugin).state() };
-    if state.is_null() {
+    let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
+        return;
+    };
+
+    let top = lua.top();
+    lua.get_global(c"astral");
+
+    if !lua.is_table(-1) {
+        lua.set_top(top);
         return;
     }
-    let top = unsafe { lua::lua_gettop(state) };
-    unsafe { lua::lua_getglobal(state, c"astral".as_ptr()) };
-    if !unsafe { lua::is_table(state, -1) } {
-        unsafe { lua::lua_settop(state, top) };
-        return;
-    }
-    unsafe {
-        push_json(state, kept, 0);
-        lua::set_field(state, -2, "state");
-        lua::get_field(state, -1, "on_reload");
-    }
-    if unsafe { lua::is_function(state, -1) } {
-        unsafe { lua::get_field(state, -2, "state") };
+
+    lua.push_json(kept, 0);
+    lua.set_field(-2, "state");
+    lua.get_field(-1, "on_reload");
+
+    if lua.is_function(-1) {
+        lua.get_field(-2, "state");
         call(plugin, 1, 0, "on_reload");
     }
-    unsafe { lua::lua_settop(state, top) };
+
+    lua.set_top(top);
 }
 
 pub fn remove(identifier: &str) {
@@ -1871,10 +2268,14 @@ pub fn remove(identifier: &str) {
 }
 
 fn discard(identifier: &str) {
-    let Some(existing) = find(identifier) else { return };
+    let Some(existing) = find(identifier) else {
+        return;
+    };
+
     if unsafe { (*existing).internal } {
         return;
     }
+
     stop_plugin(existing);
     host().plugins.retain(|plugin| *plugin != existing);
     drop(unsafe { Box::from_raw(existing) });
@@ -1886,17 +2287,25 @@ pub fn reload(identifier: &str) {
 
 pub fn reload_all(identifiers: &[String]) {
     let _held = lock();
-    let kept: Vec<Option<Value>> = identifiers.iter().map(|identifier| kept_state(find(identifier))).collect();
+    let kept: Vec<Option<Value>> = identifiers
+        .iter()
+        .map(|identifier| kept_state(find(identifier)))
+        .collect();
+
     for identifier in identifiers {
         discard(identifier);
     }
+
     rescan();
+
     for (identifier, kept) in identifiers.iter().zip(kept) {
         switch(identifier, true);
+
         if let (Some(plugin), Some(kept)) = (find(identifier), kept) {
             restore_state(plugin, &kept);
         }
     }
+
     refresh_decorations();
 }
 
