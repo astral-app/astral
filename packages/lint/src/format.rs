@@ -303,18 +303,19 @@ fn layout(renamed: &str) -> String {
     format!("{}\n", collapsed.trim_start_matches('\n').trim_end())
 }
 
-pub fn indent_after(text_before: &str) -> String {
+fn levels_after(text_before: &str) -> Vec<Level> {
     let mut stack = Vec::new();
     for line in code_mask(text_before).split('\n') {
         step(&mut stack, line, false);
     }
-    "\t".repeat(width(&stack))
+    stack
+}
+
+pub fn indent_after(text_before: &str) -> String {
+    "\t".repeat(width(&levels_after(text_before)))
 }
 
 pub fn indent_of(text_before: &str, line: &str) -> String {
-    let mut stack = Vec::new();
-    for previous in code_mask(text_before).split('\n') {
-        step(&mut stack, previous, false);
-    }
+    let mut stack = levels_after(text_before);
     "\t".repeat(step(&mut stack, &code_mask(line), false))
 }

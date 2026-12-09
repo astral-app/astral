@@ -1,4 +1,6 @@
 use super::tree::Comment;
+use crate::keywords::is_word_byte;
+use crate::mask::long_bracket_level;
 
 const KEYWORDS: [&str; 24] = [
     "and", "break", "continue", "do", "else", "elseif", "end", "false", "fn", "for", "function",
@@ -49,10 +51,6 @@ fn is_name_start(byte: u8) -> bool {
     byte.is_ascii_alphabetic() || byte == b'_'
 }
 
-fn is_name_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
-}
-
 impl Lexer<'_> {
     fn peek(&self, offset: usize) -> u8 {
         self.bytes.get(self.index + offset).copied().unwrap_or(0)
@@ -65,17 +63,6 @@ impl Lexer<'_> {
             .filter(|byte| **byte == b'\n')
             .count();
         self.index = end;
-    }
-
-    fn long_bracket_level(&self, at: usize) -> Option<usize> {
-        if self.bytes.get(at) != Some(&b'[') {
-            return None;
-        }
-        let mut level = 0;
-        while self.bytes.get(at + 1 + level) == Some(&b'=') {
-            level += 1;
-        }
-        (self.bytes.get(at + 1 + level) == Some(&b'[')).then_some(level)
     }
 
     fn long_bracket_end(&self, from: usize, level: usize) -> Result<usize, String> {
@@ -145,7 +132,7 @@ impl Lexer<'_> {
                 self.advance_to(self.index + 1);
             } else if byte == b'-' && self.peek(1) == b'-' {
                 let start = self.index;
-                let end = match self.long_bracket_level(start + 2) {
+                let end = match long_bracket_level(self.bytes, start + 2) {
                     Some(level) => self.long_bracket_end(start + 2, level)?,
                     None => self.source[start..]
                         .find('\n')
@@ -180,7 +167,7 @@ impl Lexer<'_> {
             let byte = self.bytes[index];
             if exponents.contains(&byte) && matches!(self.bytes.get(index + 1), Some(b'+' | b'-')) {
                 index += 2;
-            } else if is_name_byte(byte) || byte == b'.' && self.bytes.get(index + 1) != Some(&b'.')
+            } else if is_word_byte(byte) || byte == b'.' && self.bytes.get(index + 1) != Some(&b'.')
             {
                 index += 1;
             } else {
@@ -195,7 +182,7 @@ impl Lexer<'_> {
         let start = self.index;
         if is_name_start(byte) {
             let mut end = start;
-            while end < self.bytes.len() && is_name_byte(self.bytes[end]) {
+            while end < self.bytes.len() && is_word_byte(self.bytes[end]) {
                 end += 1;
             }
             let kind = if is_keyword(&self.source[start..end]) {
@@ -217,7 +204,7 @@ impl Lexer<'_> {
                 self.interpolated_end(start + 2, self.peek(1))?,
             ));
         }
-        if let Some(level) = self.long_bracket_level(start) {
+        if let Some(level) = long_bracket_level(self.bytes, start) {
             return Ok((Kind::String, self.long_bracket_end(start, level)?));
         }
         let rest = &self.source[start..];

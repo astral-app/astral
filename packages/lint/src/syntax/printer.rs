@@ -1,21 +1,16 @@
-use super::parser::priority_of;
+use super::parser::{UNARY_PRIORITY, priority_of};
 use super::tree::{
     Binding, Block, Comment, Expression, Field, FieldKind, Function, Parameter, Part, Statement,
     StatementKind,
 };
 use crate::format::format;
 
-const UNARY_PRIORITY: u8 = 12;
 const RIGHT_ASSOCIATIVE: [&str; 2] = ["..", "^"];
 
 struct Printer<'a> {
     output: String,
     indent: usize,
     source: Option<&'a str>,
-}
-
-fn names(names: &[String]) -> String {
-    names.join(", ")
 }
 
 fn binding(binding: &Binding) -> String {
@@ -51,7 +46,15 @@ fn is_prefix(expression: &Expression) -> bool {
     )
 }
 
-impl Printer<'_> {
+impl<'a> Printer<'a> {
+    fn new(source: Option<&'a str>) -> Self {
+        Self {
+            output: String::new(),
+            indent: 0,
+            source,
+        }
+    }
+
     fn push(&mut self, text: &str) {
         self.output.push_str(text);
     }
@@ -61,9 +64,9 @@ impl Printer<'_> {
         self.output.push_str(&"\t".repeat(self.indent));
     }
 
-    fn comment_lines(&mut self, comments: &[Comment], first_in_block: bool) {
+    fn comment_lines(&mut self, comments: &[Comment]) {
         for (index, comment) in comments.iter().enumerate() {
-            if comment.blank_before && !(first_in_block && index == 0) {
+            if comment.blank_before && index > 0 {
                 self.newline();
             }
             self.push(&comment.text);
@@ -90,26 +93,18 @@ impl Printer<'_> {
             if index > 0 && statement.blank_before {
                 self.newline();
             }
-            self.statement(statement, index == 0);
+            self.statement(statement);
         }
         if !block.comments_after.is_empty() {
             if block.comments_after[0].blank_before && !block.statements.is_empty() {
                 self.newline();
             }
-            let mut comments = block.comments_after.clone();
-            if let Some(first) = comments.first_mut() {
-                first.blank_before = false;
-            }
-            self.comment_lines(&comments, true);
+            self.comment_lines(&block.comments_after);
         }
     }
 
-    fn statement(&mut self, statement: &Statement, first_in_block: bool) {
-        let mut comments = statement.comments.clone();
-        if let Some(first) = comments.first_mut() {
-            first.blank_before = false;
-        }
-        self.comment_lines(&comments, first_in_block);
+    fn statement(&mut self, statement: &Statement) {
+        self.comment_lines(&statement.comments);
         if statement.blank_after_comments {
             self.newline();
         }
@@ -120,7 +115,7 @@ impl Printer<'_> {
         match slice {
             Some(text) => self.push(text),
             None => {
-                self.comment_lines(&statement.inner_comments, true);
+                self.comment_lines(&statement.inner_comments);
                 self.statement_kind(&statement.kind);
             }
         }
@@ -214,7 +209,7 @@ impl Printer<'_> {
                 values,
                 body,
             } => {
-                self.push(&format!("for {} in ", names(bound)));
+                self.push(&format!("for {} in ", bound.join(", ")));
                 self.expressions(values);
                 self.push(" do");
                 self.block(body);
@@ -228,12 +223,7 @@ impl Printer<'_> {
                 self.push("end");
             }
             StatementKind::Function { name, function } => {
-                let mut path = name.path.join(".");
-                if let Some(method) = &name.method {
-                    path.push(':');
-                    path.push_str(method);
-                }
-                self.push(&format!("fn {path}"));
+                self.push(&format!("fn {name}"));
                 self.function(function);
             }
             StatementKind::LocalFunction { name, function } => {
@@ -282,8 +272,7 @@ impl Printer<'_> {
         }
     }
 
-    fn function(&mut self, function: &Function) {
-        self.push("(");
+    fn parameters(&mut self, function: &Function) {
         for (index, parameter) in function.parameters.iter().enumerate() {
             if index > 0 {
                 self.push(", ");
@@ -296,6 +285,11 @@ impl Printer<'_> {
             }
             self.push("...");
         }
+    }
+
+    fn function(&mut self, function: &Function) {
+        self.push("(");
+        self.parameters(function);
         self.push(")");
         if let Some(returns) = &function.returns {
             self.push(&format!(": {returns}"));
@@ -389,11 +383,7 @@ impl Printer<'_> {
             if field.blank_before && index > 0 {
                 self.newline();
             }
-            let mut comments = field.comments.clone();
-            if let Some(first) = comments.first_mut() {
-                first.blank_before = false;
-            }
-            self.comment_lines(&comments, true);
+            self.comment_lines(&field.comments);
             if field.blank_after_comments {
                 self.newline();
             }
@@ -452,7 +442,7 @@ impl Printer<'_> {
                 self.function(function);
             }
             Expression::Lambda { parameters, body } => {
-                self.push(&format!("|{}| -> ", names(parameters)));
+                self.push(&format!("|{}| -> ", parameters.join(", ")));
                 self.expression(body);
             }
             Expression::Table { fields, multiline } => self.table(fields, *multiline),
@@ -518,43 +508,20 @@ impl Printer<'_> {
 }
 
 pub fn print(block: &Block, source: Option<&str>) -> String {
-    let mut printer = Printer {
-        output: String::new(),
-        indent: 0,
-        source,
-    };
+    let mut printer = Printer::new(source);
     printer.statements(block);
     format(&printer.output)
 }
 
 pub fn print_expression(expression: &Expression) -> String {
-    let mut printer = Printer {
-        output: String::new(),
-        indent: 0,
-        source: None,
-    };
+    let mut printer = Printer::new(None);
     printer.expression(expression);
     printer.output
 }
 
 pub fn print_parameters(function: &Function) -> String {
-    let mut printer = Printer {
-        output: String::new(),
-        indent: 0,
-        source: None,
-    };
-    for (index, parameter) in function.parameters.iter().enumerate() {
-        if index > 0 {
-            printer.push(", ");
-        }
-        printer.parameter(parameter);
-    }
-    if function.vararg {
-        if !function.parameters.is_empty() {
-            printer.push(", ");
-        }
-        printer.push("...");
-    }
+    let mut printer = Printer::new(None);
+    printer.parameters(function);
     printer.output
 }
 

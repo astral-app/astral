@@ -92,7 +92,8 @@ fn is_table_key(mask: &[u8], word: &Word) -> bool {
 
 pub fn fix(source: &str) -> String {
     let mask = code_mask(source);
-    if words(&mask, LONG_KEYWORD).is_empty() {
+    let long = words(&mask, LONG_KEYWORD);
+    if long.is_empty() {
         return source.to_owned();
     }
     let bytes = mask.as_bytes();
@@ -102,8 +103,7 @@ pub fn fix(source: &str) -> String {
         .map(|word| (word.start, word.end, RENAMED_IDENTIFIER))
         .collect();
     replacements.extend(
-        words(&mask, LONG_KEYWORD)
-            .into_iter()
+        long.into_iter()
             .map(|word| (word.start, word.end, KEYWORD)),
     );
     replacements.sort_by_key(|(start, _, _)| *start);

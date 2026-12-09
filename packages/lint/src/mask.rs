@@ -13,7 +13,7 @@ struct Masker<'a> {
     spans: Vec<(usize, usize)>,
 }
 
-fn long_bracket_level(bytes: &[u8], at: usize) -> Option<usize> {
+pub(crate) fn long_bracket_level(bytes: &[u8], at: usize) -> Option<usize> {
     if bytes.get(at) != Some(&b'[') {
         return None;
     }

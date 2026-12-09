@@ -1,15 +1,17 @@
+mod expression;
+
 use super::lexer::{Kind, Token, tokenize};
 use super::tree::{
-    Binding, Block, Branch, Comment, Expression, Field, FieldKind, Function, FunctionName,
-    Parameter, Part, Statement, StatementKind,
+    Binding, Block, Branch, Comment, Expression, Function, FunctionName,
+    Parameter, Statement, StatementKind,
 };
 
 const BLOCK_ENDS: [&str; 4] = ["end", "else", "elseif", "until"];
-const COMPOUND: [&str; 12] = [
+pub const COMPOUND_OPERATORS: [&str; 12] = [
     "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=", "|=", "&=", "<<=", "??=",
 ];
-const UNARY: [&str; 5] = ["not", "-", "#", "~", "!"];
-const UNARY_PRIORITY: u8 = 12;
+pub const UNARY_OPERATORS: [&str; 5] = ["not", "-", "#", "~", "!"];
+pub const UNARY_PRIORITY: u8 = 12;
 
 struct Parser {
     tokens: Vec<Token>,
@@ -91,7 +93,7 @@ impl Parser {
         let mut class = Expression::Name { name: self.name()? };
         while self.is(".") {
             self.advance();
-            let name = self.member_name()?;
+            let name = self.word("a name")?;
             class = Expression::Member {
                 object: Box::new(class),
                 name,
@@ -308,22 +310,20 @@ impl Parser {
         if self.accept("?") {
             hint.push('?');
         }
-        hint.push_str(&self.type_name()?);
+        hint.push_str(&self.word("a type")?);
         while self.is("|") {
             self.advance();
             hint.push('|');
-            hint.push_str(&self.type_name()?);
+            hint.push_str(&self.word("a type")?);
         }
         Ok(Some(hint))
     }
 
-    fn type_name(&mut self) -> Result<String, String> {
-        let token = self.peek().clone();
-        if token.kind == Kind::Name || token.kind == Kind::Keyword {
-            self.advance();
-            Ok(token.text)
+    fn word(&mut self, expected: &str) -> Result<String, String> {
+        if matches!(self.peek().kind, Kind::Name | Kind::Keyword) {
+            Ok(self.advance().text)
         } else {
-            Err(self.error("a type"))
+            Err(self.error(expected))
         }
     }
 
@@ -518,7 +518,7 @@ impl Parser {
             return Ok(StatementKind::Assign { targets, values });
         }
         let token = self.peek().clone();
-        if token.kind == Kind::Symbol && COMPOUND.contains(&token.text.as_str()) {
+        if token.kind == Kind::Symbol && COMPOUND_OPERATORS.contains(&token.text.as_str()) {
             self.advance();
             let value = self.expression()?;
             return Ok(StatementKind::Compound {
@@ -541,350 +541,6 @@ impl Parser {
         }
         Ok(values)
     }
-
-    pub fn expression(&mut self) -> Result<Expression, String> {
-        self.binary(0)
-    }
-
-    fn binary(&mut self, limit: u8) -> Result<Expression, String> {
-        let token = self.peek().clone();
-        let mut left = if matches!(token.kind, Kind::Symbol | Kind::Keyword)
-            && UNARY.contains(&token.text.as_str())
-        {
-            self.advance();
-            let operand = self.binary(UNARY_PRIORITY)?;
-            Expression::Unary {
-                operator: token.text,
-                operand: Box::new(operand),
-            }
-        } else {
-            self.simple()?
-        };
-        loop {
-            let token = self.peek().clone();
-            if !matches!(token.kind, Kind::Symbol | Kind::Keyword) {
-                break;
-            }
-            let Some((left_priority, right_priority)) = binary_priority(&token.text) else {
-                break;
-            };
-            if left_priority <= limit {
-                break;
-            }
-            self.advance();
-            let right = self.binary(right_priority)?;
-            left = Expression::Binary {
-                operator: token.text,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
-    }
-
-    fn simple(&mut self) -> Result<Expression, String> {
-        let token = self.peek().clone();
-        match token.kind {
-            Kind::Number => {
-                self.advance();
-                Ok(Expression::Number { text: token.text })
-            }
-            Kind::String => {
-                self.advance();
-                Ok(Expression::String { text: token.text })
-            }
-            Kind::Interpolated => {
-                self.advance();
-                interpolated(&token.text)
-            }
-            Kind::Keyword => match token.text.as_str() {
-                "nil" => {
-                    self.advance();
-                    Ok(Expression::Nil)
-                }
-                "true" => {
-                    self.advance();
-                    Ok(Expression::True)
-                }
-                "false" => {
-                    self.advance();
-                    Ok(Expression::False)
-                }
-                "fn" | "function" => {
-                    self.advance();
-                    Ok(Expression::Function {
-                        function: Box::new(self.function_body()?),
-                    })
-                }
-                _ => self.suffixed(),
-            },
-            Kind::Symbol => match token.text.as_str() {
-                "..." => {
-                    self.advance();
-                    Ok(Expression::Vararg)
-                }
-                "{" => self.table(),
-                "|" => self.lambda(),
-                _ => self.suffixed(),
-            },
-            _ => self.suffixed(),
-        }
-    }
-
-    fn lambda(&mut self) -> Result<Expression, String> {
-        self.expect("|")?;
-        let mut parameters = Vec::new();
-        if !self.is("|") {
-            loop {
-                parameters.push(if self.accept("...") {
-                    "...".to_owned()
-                } else {
-                    self.name()?
-                });
-                if !self.accept(",") {
-                    break;
-                }
-            }
-        }
-        self.expect("|")?;
-        self.expect("->")?;
-        let body = self.expression()?;
-        Ok(Expression::Lambda {
-            parameters,
-            body: Box::new(body),
-        })
-    }
-
-    fn primary(&mut self) -> Result<Expression, String> {
-        if self.is_word(0, "new") && self.peek_at(1).kind == Kind::Name {
-            return self.new_expression();
-        }
-        if self.is_name() {
-            return Ok(Expression::Name {
-                name: self.advance().text,
-            });
-        }
-        if self.accept("(") {
-            let inner = self.expression()?;
-            self.expect(")")?;
-            return Ok(Expression::Paren {
-                inner: Box::new(inner),
-            });
-        }
-        Err(self.error("an expression"))
-    }
-
-    fn suffixed(&mut self) -> Result<Expression, String> {
-        let mut expression = self.primary()?;
-        loop {
-            let token = self.peek().clone();
-            match (token.kind.clone(), token.text.as_str()) {
-                (Kind::Symbol, ".") => {
-                    self.advance();
-                    let name = self.member_name()?;
-                    expression = Expression::Member {
-                        object: Box::new(expression),
-                        name,
-                    };
-                }
-                (Kind::Symbol, "[") => {
-                    self.advance();
-                    let key = self.expression()?;
-                    self.expect("]")?;
-                    expression = Expression::Index {
-                        object: Box::new(expression),
-                        key: Box::new(key),
-                    };
-                }
-                (Kind::Symbol, ":")
-                    if matches!(self.peek_at(1).kind, Kind::Name | Kind::Keyword)
-                        && self.call_follows(2) =>
-                {
-                    self.advance();
-                    let name = self.member_name()?;
-                    let (arguments, style) = self.arguments()?;
-                    expression = Expression::Method {
-                        object: Box::new(expression),
-                        name,
-                        arguments,
-                        style,
-                    };
-                }
-                (Kind::Symbol, "(" | "{") | (Kind::String, _) => {
-                    let (arguments, style) = self.arguments()?;
-                    expression = Expression::Call {
-                        callee: Box::new(expression),
-                        arguments,
-                        style,
-                    };
-                }
-                _ => break,
-            }
-        }
-        Ok(expression)
-    }
-
-    fn call_follows(&self, offset: usize) -> bool {
-        let token = self.peek_at(offset);
-        token.kind == Kind::String
-            || token.kind == Kind::Symbol && (token.text == "(" || token.text == "{")
-    }
-
-    fn member_name(&mut self) -> Result<String, String> {
-        let token = self.peek().clone();
-        if token.kind == Kind::Name || token.kind == Kind::Keyword {
-            self.advance();
-            Ok(token.text)
-        } else {
-            Err(self.error("a name"))
-        }
-    }
-
-    fn arguments(&mut self) -> Result<(Vec<Expression>, Option<String>), String> {
-        let token = self.peek().clone();
-        if token.kind == Kind::String {
-            self.advance();
-            return Ok((
-                vec![Expression::String { text: token.text }],
-                Some("string".to_owned()),
-            ));
-        }
-        if self.is("{") {
-            return Ok((vec![self.table()?], Some("table".to_owned())));
-        }
-        self.expect("(")?;
-        let arguments = if self.is(")") {
-            Vec::new()
-        } else {
-            self.expression_list()?
-        };
-        self.expect(")")?;
-        Ok((arguments, None))
-    }
-
-    fn table(&mut self) -> Result<Expression, String> {
-        let open = self.expect("{")?;
-        let mut fields = Vec::new();
-        let mut saw_comment = false;
-        loop {
-            if self.is("}") {
-                break;
-            }
-            let (comments, blank_before, blank_after_comments) = self.take_leading();
-            saw_comment |= !comments.is_empty();
-            let orphans = std::mem::take(&mut self.orphans);
-            let kind = self.field()?;
-            let mut inner = std::mem::replace(&mut self.orphans, orphans);
-            let mut comments = comments;
-            comments.append(&mut inner);
-            let separated = self.accept(",") || self.accept(";");
-            let trailing = self.take_trailing();
-            saw_comment |= trailing.is_some();
-            fields.push(Field {
-                kind,
-                comments,
-                trailing,
-                blank_before,
-                blank_after_comments,
-            });
-            if !separated {
-                break;
-            }
-        }
-        let closing_comments = std::mem::take(&mut self.tokens[self.position].comments);
-        saw_comment |= !closing_comments.is_empty();
-        if let Some(last) = fields.last_mut() {
-            last.comments
-                .extend(closing_comments.into_iter().map(|mut comment| {
-                    comment.same_line = false;
-                    comment
-                }));
-        }
-        let close = self.expect("}")?;
-        Ok(Expression::Table {
-            fields,
-            multiline: close.line != open.line || saw_comment,
-        })
-    }
-
-    fn field(&mut self) -> Result<FieldKind, String> {
-        if self.is("[") {
-            self.advance();
-            let key = self.expression()?;
-            self.expect("]")?;
-            self.expect("=")?;
-            let value = self.expression()?;
-            return Ok(FieldKind::Keyed { key, value });
-        }
-        let next = self.peek_at(1);
-        let named = matches!(self.peek().kind, Kind::Name | Kind::Keyword)
-            && next.kind == Kind::Symbol
-            && next.text == "="
-            && !matches!(self.peek().text.as_str(), "nil" | "true" | "false" | "not");
-        if named {
-            let name = self.advance().text;
-            self.expect("=")?;
-            let value = self.expression()?;
-            return Ok(FieldKind::Named { name, value });
-        }
-        Ok(FieldKind::Positional {
-            value: self.expression()?,
-        })
-    }
-}
-
-fn interpolated(raw: &str) -> Result<Expression, String> {
-    let quote = raw[1..2].to_owned();
-    let inner = &raw[2..raw.len() - 1];
-    let bytes = inner.as_bytes();
-    let mut parts = Vec::new();
-    let mut text_start = 0;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\\' => index += 2,
-            b'{' => {
-                if index > text_start {
-                    parts.push(Part::Text {
-                        text: inner[text_start..index].to_owned(),
-                    });
-                }
-                let end = matching_brace(bytes, index + 1);
-                let value = parse_expression(&inner[index + 1..end])?;
-                parts.push(Part::Value { value });
-                index = end + 1;
-                text_start = index;
-            }
-            _ => index += 1,
-        }
-    }
-    if text_start < inner.len() {
-        parts.push(Part::Text {
-            text: inner[text_start..].to_owned(),
-        });
-    }
-    Ok(Expression::Interpolated { quote, parts })
-}
-
-fn matching_brace(bytes: &[u8], from: usize) -> usize {
-    let mut depth = 0usize;
-    let mut index = from;
-    while index < bytes.len() {
-        match bytes[index] {
-            quote @ (b'"' | b'\'') => {
-                index += 1;
-                while index < bytes.len() && bytes[index] != quote {
-                    index += if bytes[index] == b'\\' { 2 } else { 1 };
-                }
-            }
-            b'{' => depth += 1,
-            b'}' if depth == 0 => return index,
-            b'}' => depth -= 1,
-            _ => {}
-        }
-        index += 1;
-    }
-    bytes.len()
 }
 
 fn parser(source: &str) -> Result<Parser, String> {
