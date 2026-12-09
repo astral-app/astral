@@ -20,7 +20,7 @@ const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
 const VISIBLE_TOASTS = 3;
 const TOAST_MS = 5000;
-const DEFAULT_API = "0.1.56";
+const MOCK_API = /^\s*api = "([^"]+)",$/m;
 
 export type ConsoleTab = "log" | "timeline" | "device" | "wire" | "problems" | "events" | "timers" | "calls" | "report";
 export type RunReason = "run" | "edit" | "interaction";
@@ -85,6 +85,7 @@ export class Session {
 	private startSignatures = "";
 	private timers = new Map<string, ReturnType<typeof setTimeout>>();
 	private mock = "";
+	private mockApi = "";
 	private sdk = "";
 	private permissions = new Map<string, string>();
 	private pendingRun?: ReturnType<typeof setTimeout>;
@@ -115,6 +116,7 @@ export class Session {
 
 	load() {
 		this.mock = mock;
+		this.mockApi = MOCK_API.exec(mock)?.[1] ?? "";
 		this.sdkText = sdk;
 		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
@@ -300,7 +302,7 @@ export class Session {
 	}
 
 	apiVersion(): string {
-		return this.report?.api ?? DEFAULT_API;
+		return this.report?.api ?? this.mockApi;
 	}
 
 	permissionsOf(source: string): string[] {
