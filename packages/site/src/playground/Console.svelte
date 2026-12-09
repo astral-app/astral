@@ -2,12 +2,14 @@
 	import Panel from "../ui/Panel.svelte";
 	import Segmented from "../ui/Segmented.svelte";
 	import { list } from "./sim/report.ts";
+	import { timeline } from "./sim/timeline.ts";
 	import type { ConsoleTab, Session } from "./session.svelte.ts";
 
 	let { session, reveal, toggle, hidden }: { session: Session; reveal: (line: number) => void; toggle: () => void; hidden: boolean } = $props();
 
 	const TABS: { tab: ConsoleTab; label: string }[] = [
 		{ tab: "log", label: "Log" },
+		{ tab: "timeline", label: "Timeline" },
 		{ tab: "problems", label: "Problems" },
 		{ tab: "events", label: "Events" },
 		{ tab: "timers", label: "Timers" },
@@ -23,6 +25,7 @@
 		timers: list(report?.timers).length,
 		calls: list(report?.calls).length,
 	});
+	const steps = $derived(timeline(report, session.happened));
 	const hasErrors = $derived(session.problems.some((problem) => problem.severity === "error"));
 	const logText = $derived.by(() => {
 		const lines = [...list(report?.logs)];
@@ -59,6 +62,17 @@
 		{#if session.consoleTab === "log"}
 			<pre class="console-pre">{logText}</pre>
 			{#each session.warnings as warning, index (index)}<pre class="console-pre">{warning}</pre>{/each}
+		{:else if session.consoleTab === "timeline"}
+			{#each steps as step (step.step)}
+				<div class="timeline-step">
+					<div class="console-row"><code>{step.label}</code><span class="console-muted">{step.step === 0 ? "0 ms" : `+${Math.round(step.at)} ms`}</span></div>
+					{#each step.entries as entry, index (index)}
+						<div class="timeline-entry"><span class="timeline-kind timeline-{entry.kind}">{entry.kind}</span><code>{entry.text}</code></div>
+					{:else}
+						<div class="timeline-entry console-muted">no visible effect</div>
+					{/each}
+				</div>
+			{/each}
 		{:else if session.consoleTab === "problems"}
 			{#each session.problems as problem, index (index)}
 				<button class="problem-row problem-{problem.severity}" type="button" onclick={() => reveal(problem.line)}>

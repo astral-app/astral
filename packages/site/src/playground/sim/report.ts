@@ -178,7 +178,7 @@ export type Timer = { index: number; ms: number; repeating?: boolean; fired: num
 
 export type EventEntry = { index: number; event: string; active?: boolean };
 
-export type Call = { call: string; args?: unknown[] };
+export type Call = { call: string; args?: unknown[]; step?: number };
 
 export type ProfileTab = { index: number; label: string; nodes?: InsertSpec[] };
 
@@ -189,6 +189,7 @@ export type Report = {
 	error?: string;
 	world?: World;
 	logs?: string[];
+	log_steps?: number[];
 	clipboard?: string | null;
 	events?: EventEntry[];
 	timers?: Timer[];

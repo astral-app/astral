@@ -2,6 +2,7 @@ local source = ...
 
 local report = {
 	logs = {},
+	log_steps = {},
 	calls = {},
 	settings = {},
 	toasts = {},
@@ -206,7 +207,7 @@ local fn proxy(path)
 			return proxy(path .. "." .. tostring(key))
 		end,
 		__call = fn(_, ...)
-			report.calls[#report.calls + 1] = { call = path, args = describe_all(...) }
+			report.calls[#report.calls + 1] = { call = path, args = describe_all(...), step = report.step }
 			return proxy(path .. "()")
 		end,
 		__tostring = || -> path,
@@ -220,6 +221,7 @@ local fn log(...)
 		parts[index] = tostring((select(index, ...)))
 	end
 	report.logs[#report.logs + 1] = table.concat(parts, " ")
+	report.log_steps[#report.logs] = report.step
 end
 
 

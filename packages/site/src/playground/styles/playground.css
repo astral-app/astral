@@ -806,6 +806,34 @@ body[data-panel="hidden"] .panel-toggle svg {
 	font-size: 13px;
 }
 
+.timeline-entry {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	padding: 3px 0 3px 14px;
+	font-size: 12px;
+}
+
+.timeline-entry code {
+	font-family: var(--mono);
+	word-break: break-all;
+}
+
+.timeline-kind {
+	flex: none;
+	width: 44px;
+	color: var(--ink-muted);
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.timeline-toast,
+.timeline-sheet,
+.timeline-alert {
+	color: var(--accent);
+}
+
 .console-row code {
 	font-family: var(--mono);
 	font-size: 12px;

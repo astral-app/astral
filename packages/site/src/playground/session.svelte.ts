@@ -9,6 +9,7 @@ import mock from "../../../playground/mock.lua?raw";
 import sdk from "../../../sdk/library/astral.lua?raw";
 import permissions from "../../../sdk/permissions.toml?raw";
 import { sharedLink } from "./share.ts";
+import type { Happened } from "./sim/timeline.ts";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -16,7 +17,7 @@ const VISIBLE_TOASTS = 3;
 const TOAST_MS = 5000;
 const DEFAULT_API = "0.1.54";
 
-export type ConsoleTab = "log" | "problems" | "events" | "timers" | "calls" | "report";
+export type ConsoleTab = "log" | "timeline" | "problems" | "events" | "timers" | "calls" | "report";
 export type RunReason = "run" | "edit" | "interaction";
 
 export type ShownToast = { key: string; entry: ToastEntry; generation: number; timeout?: ReturnType<typeof setTimeout> };
@@ -65,11 +66,13 @@ export class Session {
 	sdkText = $state("");
 	layout = $state<Layout>(EMPTY_LAYOUT);
 	blueprintGeneration = $state(0);
+	happened = $state.raw<Happened[]>([]);
 
 	settings: Record<string, unknown> = {};
 	private baseSettings: Record<string, unknown> = {};
 	private interactions: Interaction[] = [];
 	private generation = 0;
+	private generationStarted = performance.now();
 	private shownToasts = new Set<string>();
 	private startSignatures = "";
 	private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -121,6 +124,8 @@ export class Session {
 		this.generation += 1;
 		this.baseSettings = { ...this.settings };
 		this.interactions = [];
+		this.happened = [];
+		this.generationStarted = performance.now();
 		for (const timeout of this.timers.values()) clearTimeout(timeout);
 		this.timers.clear();
 		this.menu = null;
@@ -132,6 +137,7 @@ export class Session {
 	push(interaction: Interaction) {
 		if (interaction.kind === "setting" && typeof interaction.key === "string") this.settings[interaction.key] = interaction.value;
 		this.interactions.push(interaction);
+		this.happened = [...this.happened, { interaction, at: performance.now() - this.generationStarted }];
 		this.execute("interaction");
 	}
 
