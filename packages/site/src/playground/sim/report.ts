@@ -178,6 +178,8 @@ export type Timer = { index: number; ms: number; repeating?: boolean; fired: num
 
 export type EventEntry = { index: number; event: string; active?: boolean };
 
+export type GatewayEntry = { step: number; type: string; outcome: "kept" | "dropped" | "replaced" };
+
 export type Call = { call: string; args?: unknown[]; step?: number };
 
 export type ProfileTab = { index: number; label: string; nodes?: InsertSpec[] };
@@ -192,6 +194,7 @@ export type Report = {
 	log_steps?: number[];
 	clipboard?: string | null;
 	events?: EventEntry[];
+	gateway?: GatewayEntry[];
 	timers?: Timer[];
 	calls?: Call[];
 	sheets?: SheetEntry[];

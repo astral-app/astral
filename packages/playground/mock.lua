@@ -10,6 +10,7 @@ local report = {
 	alerts = {},
 	timers = {},
 	events = {},
+	gateway = {},
 	decorations = {},
 	relabels = {},
 	backgrounds = {},
@@ -980,7 +981,69 @@ local fn run_command(text)
 	return true
 end
 
+local fn wants_dispatch(handler, kind)
+	if not handler.active or handler.event ~= "gateway" then
+		return false
+	end
+	if type(handler.types) ~= "table" then
+		return true
+	end
+	for _, wanted in ipairs(handler.types) do
+		if wanted == kind then
+			return true
+		end
+	end
+	return false
+end
+
+local fn message_index(id)
+	for index, existing in ipairs(messages) do
+		if existing.id == id then
+			return index
+		end
+	end
+	return nil
+end
+
+local fn apply_dispatch(kind, data)
+	if type(data) ~= "table" then
+		return
+	end
+	local index = data.id and message_index(tostring(data.id))
+	if kind == "MESSAGE_CREATE" then
+		local author = type(data.author) == "table" and users[tostring(data.author.id)] or data.author
+		messages[#messages + 1] = merge(merge({}, data), { author = author })
+	elseif kind == "MESSAGE_UPDATE" and index then
+		merge(messages[index], data)
+	elseif kind == "MESSAGE_DELETE" and index then
+		table.remove(messages, index)
+	end
+end
+
+local fn deliver_dispatch(step)
+	local kind = tostring(step.type or "")
+	local event = { type = kind, seq = step.seq, data = step.data }
+	local outcome = "kept"
+	for _, handler in ipairs(event_handlers) do
+		if wants_dispatch(handler, kind) then
+			local result = handler.callback(event)
+			if result == false then
+				outcome = "dropped"
+				break
+			elseif type(result) == "table" then
+				event.data = result
+				outcome = "replaced"
+			end
+		end
+	end
+	report.gateway[#report.gateway + 1] = { step = report.step, type = kind, outcome = outcome }
+	if outcome ~= "dropped" then
+		apply_dispatch(kind, event.data)
+	end
+end
+
 local performers = {
+	gateway = deliver_dispatch,
 	send = fn(step)
 		local text = tostring(step.text or "")
 		report.composer_text = ""

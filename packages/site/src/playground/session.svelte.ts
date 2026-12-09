@@ -10,6 +10,7 @@ import sdk from "../../../sdk/library/astral.lua?raw";
 import permissions from "../../../sdk/permissions.toml?raw";
 import { sharedLink } from "./share.ts";
 import type { Happened } from "./sim/timeline.ts";
+import { SAMPLE_GATEWAY } from "./sim/gateway.ts";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -142,6 +143,17 @@ export class Session {
 		this.interactions.push(interaction);
 		this.happened = [...this.happened, { interaction, at: performance.now() - this.generationStarted }];
 		this.execute("interaction");
+	}
+
+	playGateway() {
+		const generation = this.generation;
+		SAMPLE_GATEWAY.forEach(({ after, type, data }, index) => {
+			const timeout = setTimeout(() => {
+				this.timers.delete(`gateway:${index}`);
+				if (generation === this.generation) this.push({ kind: "gateway", type, seq: index + 1, data });
+			}, after);
+			this.timers.set(`gateway:${index}`, timeout);
+		});
 	}
 
 	private scheduleTimers(report: Report) {

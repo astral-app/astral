@@ -83,6 +83,14 @@
 				<div class="console-empty">No problems. Press ⌘S to format.</div>
 			{/each}
 		{:else if session.consoleTab === "events"}
+			<div class="console-row">
+				<code>gateway stream</code>
+				<span class="console-muted">six sample dispatches over 4.5 s into astral.Event.Gateway handlers</span>
+				<button class="console-fire" type="button" onclick={() => session.playGateway()}>Play</button>
+			</div>
+			{#each list(report?.gateway) as dispatch, index (index)}
+				<div class="timeline-entry"><span class="timeline-kind timeline-gateway">{dispatch.outcome}</span><code>{dispatch.type}</code></div>
+			{/each}
 			{#each list(report?.events) as entry (entry.index)}
 				<div class="console-row">
 					<code>{entry.event}</code>

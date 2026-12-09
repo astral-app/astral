@@ -2,7 +2,7 @@ import { list, type Interaction, type Report } from "./report.ts";
 
 export type Happened = { interaction: Interaction; at: number };
 
-export type TimelineEntry = { kind: "log" | "call" | "toast" | "sheet" | "alert"; text: string };
+export type TimelineEntry = { kind: "log" | "call" | "gateway" | "toast" | "sheet" | "alert"; text: string };
 
 export type TimelineStep = { step: number; label: string; at: number; entries: TimelineEntry[] };
 
@@ -20,6 +20,7 @@ function entriesAt(report: Report, step: number): TimelineEntry[] {
 		if ((logSteps[index] ?? 0) === step) entries.push({ kind: "log", text: line });
 	});
 	for (const call of list(report.calls)) if ((call.step ?? 0) === step) entries.push({ kind: "call", text: `${call.call}(${list(call.args).map((arg) => JSON.stringify(arg)).join(", ")})` });
+	for (const dispatch of list(report.gateway)) if (dispatch.step === step) entries.push({ kind: "gateway", text: `${dispatch.type} ${dispatch.outcome}` });
 	for (const toast of list(report.toasts)) if (toast.step === step) entries.push({ kind: "toast", text: [toast.title, toast.content].filter(Boolean).join(": ") });
 	for (const sheet of list(report.sheets)) if (sheet.step === step) entries.push({ kind: "sheet", text: sheet.spec?.title ?? `sheet ${sheet.id}` });
 	for (const alert of list(report.alerts)) if (alert.step === step) entries.push({ kind: "alert", text: alert.title ?? `alert ${alert.id}` });

@@ -835,13 +835,14 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .timeline-kind {
 	flex: none;
-	width: 44px;
+	width: 64px;
 	color: var(--ink-muted);
 	font-size: 11px;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
 
+.timeline-gateway,
 .timeline-toast,
 .timeline-sheet,
 .timeline-alert {
