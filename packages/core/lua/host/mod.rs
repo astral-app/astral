@@ -970,26 +970,69 @@ fn apply_settings_schema(plugin: *mut Plugin) -> bool {
     call(plugin, 1, 0, "settings schema")
 }
 
-fn load(directory: &str) -> Option<Box<Plugin>> {
+const READ_WORKERS: usize = 4;
+
+struct ReadPackage {
+    package: plugin_package::Package,
+    signed: bool,
+}
+
+fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
     let _span = trace::span_with("read", directory.rsplit('/').next().unwrap_or(directory));
     let limits = Limits {
         source: SOURCE_LIMIT,
         modules: MODULES_LIMIT,
         ..Limits::default()
     };
-    let package = plugin_package::load(directory, &host().config.preferred_languages, limits)?;
-    let signed = platform_flag("verifySignature", &json!([directory, package.main]));
-    let permissions = package
+    let package = {
+        let _span = trace::span("parse package");
+        plugin_package::load(directory, languages, limits)?
+    };
+    let signed = {
+        let _span = trace::span("verify signature");
+        platform_flag("verifySignature", &json!([directory, package.main]))
+    };
+    Some(ReadPackage { package, signed })
+}
+
+fn plugin_from(read: ReadPackage) -> Box<Plugin> {
+    let permissions = read
+        .package
         .permissions
         .iter()
         .filter_map(|permission| Capability::parse(permission))
         .collect();
-    Some(Box::new(Plugin {
-        package,
+    Box::new(Plugin {
+        package: read.package,
         permissions,
-        signed,
+        signed: read.signed,
         ..Plugin::default()
-    }))
+    })
+}
+
+fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
+    let languages = host().config.preferred_languages.clone();
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .clamp(1, READ_WORKERS);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<ReadPackage>>> = directories.iter().map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(directory) = directories.get(index) else { break };
+                    let read = read(directory, &languages);
+                    *slots[index].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = read;
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|slot| slot.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner))
+        .collect()
 }
 
 fn sorted_entries(root: &str) -> Vec<String> {
@@ -1013,8 +1056,9 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
     else {
         return;
     };
-    for directory in crate::plugins::internal::extract(&root) {
-        let Some(mut plugin) = load(&directory) else { continue };
+    let directories = crate::plugins::internal::extract(&root);
+    for read in read_all(&directories).into_iter().flatten() {
+        let mut plugin = plugin_from(read);
         if find(plugin.identifier()).is_some() {
             continue;
         }
@@ -1034,20 +1078,25 @@ pub fn scan() {
     if host().config.internal_plugins {
         load_internal(&mut added);
     }
-    for root in directories {
-        for entry in sorted_entries(&root).into_iter().filter(|entry| !entry.starts_with('.')) {
-            let Some(plugin) = load(&format!("{root}/{entry}")) else {
-                continue;
-            };
-            if find(plugin.identifier()).is_some() {
-                continue;
-            }
-            let enabled_key = format!("{}.enabled", plugin.identifier());
-            let plugin = Box::into_raw(plugin);
-            host().plugins.push(plugin);
-            unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
-            added.push(plugin);
+    let folders: Vec<String> = directories
+        .iter()
+        .flat_map(|root| {
+            sorted_entries(root)
+                .into_iter()
+                .filter(|entry| !entry.starts_with('.'))
+                .map(move |entry| format!("{root}/{entry}"))
+        })
+        .collect();
+    for read in read_all(&folders).into_iter().flatten() {
+        let plugin = plugin_from(read);
+        if find(plugin.identifier()).is_some() {
+            continue;
         }
+        let enabled_key = format!("{}.enabled", plugin.identifier());
+        let plugin = Box::into_raw(plugin);
+        host().plugins.push(plugin);
+        unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
+        added.push(plugin);
     }
     for plugin in added {
         if unsafe { (*plugin).enabled } && host().start_enabled {
