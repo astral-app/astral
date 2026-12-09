@@ -78,16 +78,20 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 
 ### Developing astral
 
-Requirements: Rust and [mr-boxington](https://mr-boxington.jdx.dev/). Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
+Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Forge](https://github.com/0xtlt/forge) for local builds and tests, and [mr-boxington](https://mr-boxington.jdx.dev/) for device and release builds. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
 git submodule update --init
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh
+forge doctor
 cargo install mbx --locked --version 1.31.0
 mbx setup --yes
-cargo install cargo-nextest --locked
-mbx astral test
+cargo astral doctor
+forge astral test
 mbx astral build-deb
 ```
+
+Use `forge` wherever you would type `cargo` (`forge build`, `forge clippy`, `forge test --fast`): it compiles with the Forge backend instead of LLVM, which builds the workspace about 17% faster from cold and rebuilds after an edit about 16% faster. `cargo astral check` and `cargo astral test` use Forge on their own when it is installed; `ASTRAL_FORGE=0` turns it off. Crates Forge cannot compile yet fall back to LLVM with a `forge: warning:` line. iOS and Android packages and CI still build with LLVM through mbx.
 
 `cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, and core or native edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
