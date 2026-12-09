@@ -2,6 +2,14 @@ use core::ffi::{c_char, c_int, c_void};
 use std::ffi::CString;
 
 use crate::lua::api::{self as lua, LuaDebug, LuaState};
+
+fn hash_seed(address: usize) -> core::ffi::c_uint {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.subsec_nanos())
+        .unwrap_or(0);
+    nanos ^ (address as u64 ^ (address as u64 >> 32)) as core::ffi::c_uint
+}
 use crate::support::bridge::{AstralRustString, bytes};
 
 const BUDGET_MESSAGE: &[u8] = b"astral: plugin exceeded its instruction budget\0";
@@ -165,7 +173,7 @@ pub extern "C" fn astral_lua_sandbox_new(memory: usize, budget_slices: c_int, sl
         remaining: 0,
     }));
     unsafe {
-        let state = lua::lua_newstate(allocate, sandbox.cast());
+        let state = lua::lua_newstate(allocate, sandbox.cast(), hash_seed(sandbox as usize));
         (*sandbox).state = state;
         if !state.is_null() {
             open_safe_libraries(state);

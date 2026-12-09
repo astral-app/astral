@@ -1,5 +1,6 @@
 import { EMPTY_LAYOUT, setApi, type Layout } from "./blueprint/engine.ts";
 import { blueprintApi, completions, stripDocs } from "./editor/sdk.ts";
+import { loadPlugins, onHostEvent, onPluginUpdate, type HostEvent, type PluginFile } from "./engine/preview.ts";
 import { Runner } from "./engine/runner.ts";
 import { enumLiterals, format, lint, type ApiEntry, type EnumLiteral, type Problem } from "./engine/tools.ts";
 import { examples } from "./examples.ts";
@@ -11,6 +12,8 @@ import permissions from "../../../sdk/permissions.toml?raw";
 import { sharedLink } from "./share.ts";
 import type { Happened } from "./sim/timeline.ts";
 import { SAMPLE_GATEWAY } from "./sim/gateway.ts";
+
+const CORE_SYNC_MS = 400;
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -87,10 +90,15 @@ export class Session {
 	private pendingRun?: ReturnType<typeof setTimeout>;
 	private pendingLint?: ReturnType<typeof setTimeout>;
 	private runner = new Runner();
+	coreRevision = $state(0);
+	coreFailure = $state<string | null>(null);
+	private coreTimer: number | undefined;
 
 	readonly context: Context;
 
 	constructor() {
+		onHostEvent((event) => this.coreEvent(event));
+		onPluginUpdate(() => (this.coreRevision += 1));
 		const session = this;
 		this.context = {
 			push: (interaction) => this.push(interaction),
@@ -324,6 +332,34 @@ export class Session {
 			this.deviceNotice = "No device bridge is running. Start one with cargo astral dev bridge, then push again.";
 			return false;
 		}
+	}
+
+	pluginFiles(name = "Playground"): PluginFile[] {
+		const built = manifest({ name, api: this.apiVersion(), permissions: this.permissionsOf(this.source) });
+		return [
+			{ name: `${built.id}/manifest.toml`, text: built.text },
+			{ name: `${built.id}/main.lua`, text: this.source },
+		];
+	}
+
+	syncCore(delay = CORE_SYNC_MS) {
+		window.clearTimeout(this.coreTimer);
+		this.coreTimer = window.setTimeout(() => void this.loadIntoCore(), delay);
+	}
+
+	private async loadIntoCore() {
+		this.coreFailure = null;
+		try {
+			const loaded = await loadPlugins(this.pluginFiles());
+			if (loaded.some((plugin) => plugin.failed) && !this.coreFailure) this.coreFailure = "The plugin stopped in astral's core.";
+		} catch (failure) {
+			this.coreFailure = `astral's core could not load the plugin: ${(failure as Error).message}`;
+		}
+		this.coreRevision += 1;
+	}
+
+	private coreEvent(event: HostEvent) {
+		if ("platform" in event && event.platform === "recordFailure") this.coreFailure = String(event.arguments[2] ?? "The plugin stopped in astral's core.");
 	}
 
 	exportPlugin(name: string) {

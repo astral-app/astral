@@ -1,4 +1,4 @@
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::{c_char, c_int, c_uint, c_void};
 
 pub enum LuaState {}
 pub enum LuaDebug {}
@@ -24,7 +24,7 @@ pub const RIDX_GLOBALS: Integer = 2;
 pub const REGISTRYINDEX: c_int = -(c_int::MAX / 2 + 1000);
 
 unsafe extern "C" {
-    pub fn lua_newstate(allocate: Alloc, user: *mut c_void) -> *mut LuaState;
+    pub fn lua_newstate(allocate: Alloc, user: *mut c_void, seed: c_uint) -> *mut LuaState;
     pub fn lua_close(state: *mut LuaState);
     pub fn lua_getallocf(state: *mut LuaState, user: *mut *mut c_void) -> Alloc;
     pub fn lua_sethook(state: *mut LuaState, hook: Option<Hook>, mask: c_int, count: c_int);

@@ -66,7 +66,6 @@ export class Studio {
 	readonly phoneStyle = $derived(themeStyle(this.theme, this.palette));
 	readonly themeSource = $derived(themeToml(this.theme));
 	readonly emojiTemplate = $derived(this.mode === "emoji-pack" && isTemplate(this.emojiPack.static) ? this.emojiPack.static : "");
-	readonly realChat = $derived(this.mode === "theme" || this.mode === "emoji-pack");
 	readonly fontRules = $derived(fontFaceRules(this.fontPack));
 	readonly currentView = $derived(this.view[this.mode]);
 

@@ -15,6 +15,7 @@ const MISS_FRESHNESS: Duration = Duration::from_secs(2);
 const EMOJI_INDEX_FRESHNESS: Duration = Duration::from_secs(30);
 const MISS_RETRIES: u8 = 30;
 const MISS_TRACKED: usize = 1024;
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 const MISS_RETRY_INTERVAL: Duration = Duration::from_millis(1500);
 const ADMINISTRATOR: u64 = 1 << 3;
 const ALL_PERMISSIONS: u64 = u64::MAX >> 11;
@@ -35,9 +36,11 @@ struct State {
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 static RETRY_LOOP: Once = Once::new();
 
 fn start_miss_retries() {
+    #[cfg(not(target_os = "wasi"))]
     RETRY_LOOP.call_once(|| {
         std::thread::spawn(|| {
             loop {

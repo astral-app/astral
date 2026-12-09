@@ -44,6 +44,7 @@ impl Ord for Delayed {
 struct Timers {
     heap: BinaryHeap<Reverse<Delayed>>,
     next_order: u64,
+    #[cfg_attr(target_os = "wasi", allow(dead_code))]
     running: bool,
 }
 
@@ -104,6 +105,7 @@ pub fn spawn<T>(job: impl FnOnce() -> T + Send + 'static) {
     WORK.notify_one();
 }
 
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 fn tick() {
     let mut timers = locked(&TIMERS);
     loop {
@@ -126,6 +128,7 @@ fn tick() {
 
 pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
     let mut timers = locked(&TIMERS);
+    #[cfg(not(target_os = "wasi"))]
     if !timers.running {
         if std::thread::Builder::new().name("astral-timers".into()).spawn(tick).is_err() {
             drop(timers);
@@ -148,4 +151,28 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
     }));
     drop(timers);
     DUE.notify_one();
+}
+
+#[cfg(target_os = "wasi")]
+const MAX_PUMPED_JOBS: usize = 10_000;
+
+#[cfg(target_os = "wasi")]
+pub fn run_due() {
+    let now = Instant::now();
+    let mut due = Vec::new();
+    {
+        let mut timers = locked(&TIMERS);
+        while timers.heap.peek().is_some_and(|Reverse(next)| next.due <= now) {
+            if let Some(Reverse(delayed)) = timers.heap.pop() {
+                due.push(delayed.job);
+            }
+        }
+    }
+    locked(&POOL).queue.extend(due);
+    for _ in 0..MAX_PUMPED_JOBS {
+        let Some(job) = locked(&POOL).queue.pop_front() else {
+            return;
+        };
+        job();
+    }
 }

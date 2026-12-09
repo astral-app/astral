@@ -456,6 +456,131 @@ fn screen_render(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct PluginsRequest {
+    root: String,
+}
+
+#[cfg(feature = "preview")]
+static HOST_EVENTS: std::sync::Mutex<Vec<Value>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "preview")]
+fn record_event(event: Value) {
+    HOST_EVENTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(event);
+}
+
+#[cfg(feature = "preview")]
+fn take_events() -> Value {
+    Value::Array(std::mem::take(
+        &mut *HOST_EVENTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    ))
+}
+
+#[cfg(feature = "preview")]
+unsafe fn borrowed_text<'a>(text: *const c_char, length: usize) -> &'a str {
+    if text.is_null() {
+        return "";
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(text.cast::<u8>(), length) })
+        .unwrap_or("")
+}
+
+#[cfg(feature = "preview")]
+unsafe extern "C" fn host_platform(
+    method: *const c_char,
+    method_length: usize,
+    arguments: *const c_char,
+    arguments_length: usize,
+) -> astral_core::support::bridge::AstralRustString {
+    use astral_core::support::platform_codec;
+    let method = unsafe { borrowed_text(method, method_length) };
+    let bytes = if arguments.is_null() {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(arguments.cast::<u8>(), arguments_length) }
+    };
+    record_event(
+        json!({ "platform": method, "arguments": platform_codec::decode_arguments(bytes) }),
+    );
+    astral_core::support::bridge::AstralRustString::new(platform_codec::encode_reply(
+        &json!({ "missing": true }),
+    ))
+}
+
+#[cfg(feature = "preview")]
+unsafe extern "C" fn host_log(
+    _context: *mut c_void,
+    level: c_int,
+    category: *const c_char,
+    category_length: usize,
+    message: *const c_char,
+    message_length: usize,
+) {
+    let category = unsafe { borrowed_text(category, category_length) };
+    let message = unsafe { borrowed_text(message, message_length) };
+    record_event(json!({ "log": level, "category": category, "message": message }));
+}
+
+#[cfg(feature = "preview")]
+static PLUGINS_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "preview")]
+fn plugins_start(input: &str) -> Result<Value, String> {
+    use astral_core::lua::host::{self as lua_host, Config};
+    use std::sync::atomic::Ordering;
+    let request: PluginsRequest = read(input)?;
+    let started = PLUGINS_STARTED.swap(true, Ordering::AcqRel);
+    if started {
+        lua_host::stop();
+    } else {
+        lua_host::set_platform(Some(host_platform));
+        unsafe {
+            astral_core::support::log::astral_set_log_sink(Some(host_log), ptr::null_mut(), None)
+        };
+    }
+    let settings = format!("{}/settings.toml", request.root);
+    let handle = unsafe {
+        astral_core::settings::store::astral_settings_open(
+            settings.as_ptr().cast(),
+            settings.len(),
+            0,
+        )
+    };
+    if let Some(mut store) = unsafe { astral_core::settings::store::store(handle) } {
+        store.set("astral", "developer-mode", Value::Bool(true));
+    }
+    lua_host::start(
+        vec![format!("{}/plugins", request.root)],
+        handle,
+        true,
+        Config {
+            storage_path: ":memory:".to_owned(),
+            ..Config::default()
+        },
+    );
+    if !started {
+        astral_core::app::install_decorators();
+    }
+    let updated = plugins_pump();
+    Ok(
+        json!({ "plugins": lua_host::plugin_list(), "updated": updated["updated"], "events": updated["events"] }),
+    )
+}
+
+#[cfg(feature = "preview")]
+fn plugins_pump() -> Value {
+    astral_core::support::executor::run_due();
+    astral_core::lua::host::timers::fire_due();
+    let updated = !astral_core::app::pending_updates().is_empty();
+    json!({ "updated": updated, "events": take_events() })
+}
+
+#[cfg(feature = "preview")]
 fn phoenix_preview(input: &str) -> Result<Value, String> {
     let request: PreviewRequest = read(input)?;
     let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
@@ -484,6 +609,10 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "screen_render" => screen_render(input),
         #[cfg(feature = "preview")]
         "wire_diff" => wire_diff(input),
+        #[cfg(feature = "preview")]
+        "plugins_start" => plugins_start(input),
+        #[cfg(feature = "preview")]
+        "plugins_pump" => Ok(plugins_pump()),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

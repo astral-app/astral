@@ -26,11 +26,15 @@
 		void session.route;
 		flowCut = null;
 	});
-	const flowRoute = $derived(session.route === "home" || (session.route === "chat" && studio.realChat));
+	const flowRoute = $derived(session.route === "home" || session.route === "chat");
 	const realScreen = $derived(
 		flowRoute ? { name: "flow", cut: flowCut ?? FLOW_CUTS[session.route] } : SESSION_CUTS[session.route] ? { name: "session", cut: SESSION_CUTS[session.route] } : null,
 	);
 	const realCut = $derived(realScreen?.cut);
+	$effect(() => {
+		void session.source;
+		if (realScreen) session.syncCore();
+	});
 	const themed = $derived(Object.keys(studio.phoneStyle).length > 0);
 
 	function themeStyle(node: HTMLElement, style: Record<string, string>) {
@@ -59,7 +63,10 @@
 	use:themeStyle={studio.phoneStyle}
 >
 	{#if realCut}
-		<RealScreen name={realScreen?.name ?? "session"} through={realCut} theme={studio.themeSource} emoji={studio.emojiTemplate} navigate={(cut) => (flowCut = cut)} />
+		<RealScreen name={realScreen?.name ?? "session"} through={realCut} theme={studio.themeSource} emoji={studio.emojiTemplate} navigate={(cut) => (flowCut = cut)} revision={session.coreRevision} />
+		{#if session.coreFailure}
+			<p class="core-failure">{session.coreFailure}</p>
+		{/if}
 	{/if}
 	<div class="status-bar">
 		<span class="status-time">9:41</span>

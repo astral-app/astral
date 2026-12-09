@@ -15,12 +15,34 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
     sequence: 0,
 });
 static WAKE: Condvar = Condvar::new();
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 static THREAD: Once = Once::new();
 
 fn queue() -> std::sync::MutexGuard<'static, Queue> {
     QUEUE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+fn take_due(guard: &mut Queue, now: Instant) -> Vec<u64> {
+    let mut due = Vec::new();
+    while let Some((&key, &identifier)) = guard.due.iter().next() {
+        if key.0 > now {
+            break;
+        }
+        guard.due.remove(&key);
+        due.push(identifier);
+    }
+    due
+}
+
+#[cfg(target_os = "wasi")]
+pub fn fire_due() {
+    let due = take_due(&mut queue(), Instant::now());
+    for identifier in due {
+        fire(identifier);
+    }
+}
+
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 fn run() {
     let mut guard = queue();
     loop {
@@ -36,14 +58,7 @@ fn run() {
                 .0;
             continue;
         }
-        let mut due = Vec::new();
-        while let Some((&key, &identifier)) = guard.due.iter().next() {
-            if key.0 > now {
-                break;
-            }
-            guard.due.remove(&key);
-            due.push(identifier);
-        }
+        let due = take_due(&mut guard, now);
         drop(guard);
         for identifier in due {
             fire(identifier);
@@ -53,6 +68,7 @@ fn run() {
 }
 
 pub fn schedule(identifier: u64, delay: i64) {
+    #[cfg(not(target_os = "wasi"))]
     THREAD.call_once(|| {
         std::thread::spawn(run);
     });

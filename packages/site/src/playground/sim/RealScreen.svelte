@@ -13,7 +13,8 @@
 		theme = "",
 		emoji = "",
 		navigate,
-	}: { name: string; through: number; theme?: string; emoji?: string; navigate?: (cut: number) => void } = $props();
+		revision = 0,
+	}: { name: string; through: number; theme?: string; emoji?: string; navigate?: (cut: number) => void; revision?: number } = $props();
 
 	const DEVICE_WIDTH = 393;
 	const DEVICE_HEIGHT = 852;
@@ -74,6 +75,7 @@
 
 	$effect(() => {
 		const request = { name, through, theme, emoji };
+		void revision;
 		failure = null;
 		capturedScreen(request.name)
 			.then((loaded) => {

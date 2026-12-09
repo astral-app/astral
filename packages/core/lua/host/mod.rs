@@ -1017,6 +1017,9 @@ fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
     let workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .clamp(1, READ_WORKERS);
+    if workers == 1 {
+        return directories.iter().map(|directory| read(directory, &languages)).collect();
+    }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<ReadPackage>>> = directories.iter().map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {

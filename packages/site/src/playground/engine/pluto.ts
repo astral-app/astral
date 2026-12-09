@@ -1,3 +1,5 @@
+import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
+
 const ERRNO_SUCCESS = 0;
 const ERRNO_BADF = 8;
 const ERRNO_NOSYS = 52;
@@ -80,17 +82,24 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 	};
 }
 
-export async function createPluto(module: WebAssembly.Module, printErr: (line: string) => void): Promise<Pluto> {
+function fileSystem(root: Directory, printErr: (line: string) => void) {
+	const output = ConsoleStdout.lineBuffered(printErr);
+	return new WASI([], [], [new OpenFile(new File([])), output, output, new PreopenDirectory("/", root.contents)]);
+}
+
+export async function createPluto(module: WebAssembly.Module, printErr: (line: string) => void, root?: Directory): Promise<Pluto> {
 	let exports: Exports | undefined;
 	const memory = () => (exports as Exports).memory;
-	const system: Record<string, unknown> = wasi(memory, printErr);
+	const shim = root ? fileSystem(root, printErr) : undefined;
+	const system: Record<string, unknown> = shim ? { ...shim.wasiImport } : wasi(memory, printErr);
 	for (const { module: namespace, name, kind } of WebAssembly.Module.imports(module)) {
 		if (namespace === "wasi_snapshot_preview1" && kind === "function" && !(name in system)) system[name] = () => ERRNO_NOSYS;
 	}
 	const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: system } as WebAssembly.Imports);
 	const ready = instance.exports as unknown as Exports;
 	exports = ready;
-	ready._initialize();
+	if (shim) shim.initialize(instance as { exports: { memory: WebAssembly.Memory; _initialize?: () => unknown } });
+	else ready._initialize();
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder();
 
