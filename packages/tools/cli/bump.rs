@@ -45,7 +45,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     } else {
         Level::Patch
     };
-    let catalog_path = repo::path(&["packages", "catalog", "index.toml"]);
+    let catalog_path = repo::path(&[repo::CATALOG]);
     let mut catalog = repo::read(&catalog_path)?;
     for name in &flags.rest {
         catalog = bump_addon(&catalog, name, level)?;

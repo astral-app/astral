@@ -3,13 +3,12 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::repo;
+use crate::{problems, repo};
 
 const MAX_DESCRIPTION: usize = 200;
 const LOWERCASE_WORDS: [&str; 1] = ["astral"];
 const PLUGIN_ID_PREFIX: &str = "astral.";
 const ADDONS: [&str; 2] = ["packages", "addons"];
-const CATALOG: [&str; 3] = ["packages", "catalog", "index.toml"];
 const CATALOG_FIELDS: [&str; 4] = ["name", "description", "depends", "library"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -193,7 +192,7 @@ pub fn catalog_problems(
 }
 
 pub fn check() -> Result<(), String> {
-    let catalog = catalog_entries(&repo::read(&repo::path(&CATALOG))?)?;
+    let catalog = catalog_entries(&repo::read(&repo::path(&[repo::CATALOG]))?)?;
     let mut problems = Vec::new();
     for (kind, folder, manifest) in addons() {
         let text = repo::read(&manifest)?;
@@ -204,8 +203,5 @@ pub fn check() -> Result<(), String> {
             problems.push(format!("{}: {problem}", repo::relative(&manifest)));
         }
     }
-    if problems.is_empty() {
-        return Ok(());
-    }
-    Err(format!("addon manifests:\n{}", problems.join("\n")))
+    problems::report("addon manifests", &problems)
 }

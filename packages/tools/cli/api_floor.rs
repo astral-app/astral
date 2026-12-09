@@ -5,9 +5,8 @@ use astral_core::plugins::package::ApiVersion;
 use regex::Regex;
 
 use crate::lua_casing::strip_lua_text;
-use crate::repo;
+use crate::{problems, repo};
 
-const SDK: [&str; 4] = ["packages", "sdk", "library", "astral.lua"];
 const PLUGINS: &str = "packages/addons/plugins/";
 
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
@@ -121,11 +120,7 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
 }
 
 fn released_snapshots() -> Result<Vec<Snapshot>, String> {
-    let tags = repo::output(
-        &repo::path(&[]),
-        "git",
-        &crate::repo::strings(&["tag", "-l", "v0.*"]),
-    )?;
+    let tags = repo::git(&["tag", "-l", "v0.*"])?;
     let tags: Vec<&str> = tags.lines().filter(|tag| !tag.is_empty()).collect();
     let requests: Vec<String> = tags
         .iter()
@@ -148,7 +143,7 @@ fn current_snapshot() -> Result<Snapshot, String> {
     let source = repo::read(&repo::path(&[API_SOURCE]))?;
     Ok(Snapshot {
         api: api_of(&source).ok_or("packages/core/lua/mod.rs: no API version")?,
-        sdk: repo::read(&repo::path(&SDK))?,
+        sdk: repo::read(&repo::path(&[SDK_PATH]))?,
     })
 }
 
@@ -192,8 +187,6 @@ pub fn raised(manifest: &str, version: ApiVersion) -> String {
         None => format!("{line}\n{manifest}"),
     }
 }
-
-const CATALOG: [&str; 3] = ["packages", "catalog", "index.toml"];
 
 pub fn raised_in_catalog(catalog: &str, identifier: &str, version: ApiVersion) -> String {
     let marker = format!("id = \"{identifier}\"\n");
@@ -273,15 +266,11 @@ pub fn check(files: &[String]) -> Result<(), String> {
             )
         })
         .collect();
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("plugin api floor:\n{}", problems.join("\n")))
-    }
+    problems::report("plugin api floor", &problems)
 }
 
 pub fn fix_files(files: &[String]) -> Result<(), String> {
-    let catalog_path = repo::path(&CATALOG);
+    let catalog_path = repo::path(&[repo::CATALOG]);
     let mut catalog = repo::read(&catalog_path)?;
     let original = catalog.clone();
     for shortfall in shortfalls(files)? {
@@ -294,7 +283,7 @@ pub fn fix_files(files: &[String]) -> Result<(), String> {
     }
     if catalog != original {
         std::fs::write(&catalog_path, catalog)
-            .map_err(|error| format!("packages/catalog/index.toml: {error}"))?;
+            .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
     }
     Ok(())
 }

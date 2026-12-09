@@ -8,7 +8,7 @@ use astral_core::lua::host::api::Outcome;
 use astral_core::lua::host::regex;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
-use crate::signing;
+use crate::{repo, signing};
 
 const HARNESS: &str = include_str!("../support/standalone-harness.lua");
 const PRELUDE: &str = include_str!("../../core/lua/prelude.lua");
@@ -215,10 +215,6 @@ unsafe fn push_native(state: *mut LuaState) {
     }
 }
 
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
 pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Result<(), String> {
     let state = unsafe { lua::luaL_newstate() };
     if state.is_null() {
@@ -236,10 +232,10 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Resu
         if loaded == lua::OK {
             push_native(state);
             for argument in [
-                crate::test::enum_table(),
-                text(folder),
-                text(test),
-                text(main),
+                crate::lua_enums::lua_table(),
+                repo::text(folder),
+                repo::text(test),
+                repo::text(main),
                 PRELUDE.to_owned(),
                 PROPERTY.to_owned(),
                 platform.to_owned(),

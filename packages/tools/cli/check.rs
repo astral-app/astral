@@ -14,9 +14,32 @@ pub struct Rule {
     pub name: &'static str,
     pub affects: Affects,
     pub run: Step,
+    file_scoped: bool,
+}
+
+impl Rule {
+    fn files(name: &'static str, affects: Affects, run: Step) -> Rule {
+        Rule {
+            name,
+            affects,
+            run,
+            file_scoped: true,
+        }
+    }
+
+    fn whole(name: &'static str, affects: Affects, run: Step) -> Rule {
+        Rule {
+            name,
+            affects,
+            run,
+            file_scoped: false,
+        }
+    }
 }
 
 const NATIVE: [&str; 5] = ["c", "h", "m", "mm", "cpp"];
+const ADDON_LUA: [&str; 2] = ["packages/addons/plugins/", "packages/addons/internal/"];
+const CORE_LUA: [&str; 2] = ["packages/core/lua/", "packages/core/tests/"];
 
 fn native(path: &str) -> bool {
     NATIVE.contains(&repo::extension(path))
@@ -42,6 +65,14 @@ fn lua(path: &str) -> bool {
     repo::extension(path) == "lua" && under(path, &["packages/"])
 }
 
+fn addon_lua(path: &str) -> bool {
+    lua(path) && under(path, &ADDON_LUA)
+}
+
+fn pluto_lua(path: &str) -> bool {
+    addon_lua(path) || lua(path) && under(path, &CORE_LUA)
+}
+
 fn plugin_code(path: &str) -> bool {
     lua(path) && under(path, &["packages/addons/plugins/"]) && !path.contains("/tests/")
 }
@@ -59,27 +90,13 @@ pub fn fixers() -> Vec<Fixer> {
         Fixer {
             name: "fn keyword",
             affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &[
-                            "packages/addons/",
-                            "packages/core/lua/",
-                            "packages/core/tests/",
-                        ],
-                    )
+                lua(path) && (under(path, &["packages/addons/"]) || under(path, &CORE_LUA))
             },
             fix: crate::lua_keywords::fix_files,
         },
         Fixer {
             name: "enum members for string literals",
-            affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &["packages/addons/plugins/", "packages/addons/internal/"],
-                    )
-            },
+            affects: addon_lua,
             fix: crate::lua_enums::fix_files,
         },
         Fixer {
@@ -94,7 +111,7 @@ fn apply_fixes(changed: &[String]) -> Result<(), String> {
     for fixer in fixers() {
         let files: Vec<String> = changed
             .iter()
-            .filter(|path| (fixer.affects)(path) && repo::file_exists(&repo::path(&[path])))
+            .filter(|path| (fixer.affects)(path) && repo::exists(path))
             .cloned()
             .collect();
         if !files.is_empty() {
@@ -107,124 +124,74 @@ fn apply_fixes(changed: &[String]) -> Result<(), String> {
 
 pub fn rules() -> Vec<Rule> {
     vec![
-        Rule {
-            name: "objc boolean boxing",
-            affects: |path| {
-                matches!(repo::extension(path), "m" | "mm") && under(path, &["packages/"])
+        Rule::files(
+            "objc boolean boxing",
+            |path| matches!(repo::extension(path), "m" | "mm") && under(path, &["packages/"]),
+            |files, _| crate::objc_boxing::check(files),
+        ),
+        Rule::whole("rust", rust, |_, _| {
+            lint::lint_rust()?;
+            lint::test_rust()
+        }),
+        Rule::files(
+            "lua format",
+            |path| lua(path) && under(path, &["packages/sdk/"]),
+            |files, _| crate::lua_format::check(files),
+        ),
+        Rule::files("pluto", pluto_lua, |files, _| lint::check_pluto(files)),
+        Rule::files(
+            "lua keywords",
+            |path| {
+                pluto_lua(path)
+                    || lua(path)
+                        && under(path, &["packages/tools/templates/", "packages/playground/"])
             },
-            run: |files, _| crate::objc_boxing::check(files),
-        },
-        Rule {
-            name: "rust",
-            affects: rust,
-            run: |_, _| {
-                lint::lint_rust()?;
-                lint::test_rust()
+            |files, _| crate::lua_keywords::check(files),
+        ),
+        Rule::files(
+            "lua casing",
+            |path| {
+                addon_lua(path)
+                    || lua(path) && under(path, &["packages/core/lua/", "packages/sdk/"])
             },
-        },
-        Rule {
-            name: "lua format",
-            affects: |path| lua(path) && under(path, &["packages/sdk/"]),
-            run: |files, _| crate::lua_format::check(files),
-        },
-        Rule {
-            name: "pluto",
-            affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &[
-                            "packages/addons/plugins/",
-                            "packages/addons/internal/",
-                            "packages/core/lua/",
-                            "packages/core/tests/",
-                        ],
-                    )
-            },
-            run: |files, _| lint::check_pluto(files),
-        },
-        Rule {
-            name: "lua keywords",
-            affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &[
-                            "packages/addons/plugins/",
-                            "packages/addons/internal/",
-                            "packages/core/lua/",
-                            "packages/core/tests/",
-                            "packages/tools/templates/",
-                            "packages/playground/",
-                        ],
-                    )
-            },
-            run: |files, _| crate::lua_keywords::check(files),
-        },
-        Rule {
-            name: "lua casing",
-            affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &[
-                            "packages/addons/plugins/",
-                            "packages/addons/internal/",
-                            "packages/core/lua/",
-                            "packages/sdk/",
-                        ],
-                    )
-            },
-            run: |files, _| crate::lua_casing::check(files),
-        },
-        Rule {
-            name: "rust magic numbers",
-            affects: |path| {
+            |files, _| crate::lua_casing::check(files),
+        ),
+        Rule::files(
+            "rust magic numbers",
+            |path| {
                 repo::extension(path) == "rs"
                     && under(path, &["packages/core/", "packages/tools/"])
                     && !path.contains("/tests/")
             },
-            run: |files, _| crate::rust_magic::check(files),
-        },
-        Rule {
-            name: "lua enums",
-            affects: |path| {
-                lua(path)
-                    && under(
-                        path,
-                        &["packages/addons/plugins/", "packages/addons/internal/"],
-                    )
-            },
-            run: |files, _| crate::lua_enums::check(files),
-        },
-        Rule {
-            name: "plugin api floor",
-            affects: plugin_code,
-            run: |files, _| crate::api_floor::check(files),
-        },
-        Rule {
-            name: "addon manifests",
-            affects: |path| under(path, &["packages/addons/"]) && repo::extension(path) == "toml",
-            run: |_, _| crate::addon_manifests::check(),
-        },
-        Rule {
-            name: "sdk enums",
-            affects: |path| {
+            |files, _| crate::rust_magic::check(files),
+        ),
+        Rule::files("lua enums", addon_lua, |files, _| {
+            crate::lua_enums::check(files)
+        }),
+        Rule::whole("plugin api floor", plugin_code, |files, _| {
+            crate::api_floor::check(files)
+        }),
+        Rule::whole(
+            "addon manifests",
+            |path| under(path, &["packages/addons/"]) && repo::extension(path) == "toml",
+            |_, _| crate::addon_manifests::check(),
+        ),
+        Rule::whole(
+            "sdk enums",
+            |path| {
                 path == "packages/core/lua/enums.rs" || path == "packages/sdk/library/astral.lua"
             },
-            run: |_, _| crate::lua_enums::sync_sdk(true),
-        },
-        Rule {
-            name: "astral lsp",
-            affects: |path| {
-                lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/")
-            },
-            run: |files, _| crate::lsp::check_errors(files),
-        },
-        Rule {
-            name: "taplo",
-            affects: |path| repo::extension(path) == "toml",
-            run: |files, _| {
+            |_, _| crate::lua_enums::sync_sdk(true),
+        ),
+        Rule::whole(
+            "astral lsp",
+            |path| lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/"),
+            |files, _| crate::lsp::check_errors(files),
+        ),
+        Rule::files(
+            "taplo",
+            |path| repo::extension(path) == "toml",
+            |files, _| {
                 let mut arguments = strings(&["lint"]);
                 arguments.extend(files.iter().cloned());
                 lint::taplo(&arguments)?;
@@ -232,63 +199,35 @@ pub fn rules() -> Vec<Rule> {
                 arguments.extend(files.iter().cloned());
                 lint::taplo(&arguments)
             },
-        },
-        Rule {
-            name: "workflows",
-            affects: workflows::is_workflow_yaml,
-            run: |files, _| {
-                let existing: Vec<String> = files
-                    .iter()
-                    .filter(|file| repo::file_exists(&repo::path(&[file])))
-                    .cloned()
-                    .collect();
-                if existing.is_empty() {
-                    workflows::lint_all()
-                } else {
-                    workflows::lint(&existing)
-                }
-            },
-        },
-        Rule {
-            name: "lua tests",
-            affects: |path| {
-                under(
-                    path,
-                    &[
-                        "packages/core/lua/",
-                        "packages/core/tests/",
-                        "packages/addons/plugins/",
-                        "packages/addons/internal/",
-                    ],
-                ) && !native(path)
-            },
-            run: |_, work| test::test_lua(work),
-        },
-        Rule {
-            name: "signatures",
-            affects: |path| {
+        ),
+        Rule::whole("workflows", workflows::is_workflow_yaml, |files, _| {
+            let existing: Vec<String> = files
+                .iter()
+                .filter(|file| repo::exists(file))
+                .cloned()
+                .collect();
+            if existing.is_empty() {
+                workflows::lint_all()
+            } else {
+                workflows::lint(&existing)
+            }
+        }),
+        Rule::whole(
+            "lua tests",
+            |path| (under(path, &CORE_LUA) || under(path, &ADDON_LUA)) && !native(path),
+            |_, work| test::test_lua(work),
+        ),
+        Rule::whole(
+            "signatures",
+            |path| {
                 under(
                     path,
                     &["packages/addons/plugins/", "packages/catalog/", "keys/"],
                 )
             },
-            run: |_, _| test::test_signatures(),
-        },
+            |_, _| test::test_signatures(),
+        ),
     ]
-}
-
-fn file_scoped(name: &str) -> bool {
-    matches!(
-        name,
-        "objc boolean boxing"
-            | "lua format"
-            | "pluto"
-            | "lua casing"
-            | "lua keywords"
-            | "lua enums"
-            | "rust magic numbers"
-            | "taplo"
-    )
 }
 
 pub fn plan<'a>(
@@ -307,7 +246,7 @@ pub fn plan<'a>(
             .filter(|path| exists(path))
             .cloned()
             .collect();
-        if !files.is_empty() || !file_scoped(rule.name) {
+        if !files.is_empty() || !rule.file_scoped {
             plan.push((rule, files));
         }
     }
@@ -315,14 +254,12 @@ pub fn plan<'a>(
 }
 
 fn staged_files() -> Result<Vec<String>, String> {
-    Ok(repo::output(
-        &repo::path(&[]),
-        "git",
-        &strings(&["diff", "--cached", "--name-only", "--diff-filter=ACMRD"]),
-    )?
-    .split_whitespace()
-    .map(str::to_owned)
-    .collect())
+    Ok(
+        repo::git(&["diff", "--cached", "--name-only", "--diff-filter=ACMRD"])?
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    )
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -346,9 +283,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         apply_fixes(&changed)?;
     }
     let rules = rules();
-    let plan = plan(&rules, &changed, |path| {
-        repo::file_exists(&repo::path(&[path]))
-    });
+    let plan = plan(&rules, &changed, repo::exists);
     if plan.is_empty() {
         println!("check: nothing to check");
         return Ok(());

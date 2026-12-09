@@ -415,8 +415,7 @@ fn verify_files(
 }
 
 pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
-    let index = std::fs::read(repo::path(&["packages", "catalog", "index.toml"]))
-        .map_err(|error| error.to_string())?;
+    let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = repo::read(&repo::path(&["packages", "catalog", "index.toml.sig"]))?;
     if verify(key, &index, &signature) {
         Ok(())
@@ -453,8 +452,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         compile_plugin(&folder).map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
     crate::readme::regenerate()?;
-    let index = std::fs::read(repo::path(&["packages", "catalog", "index.toml"]))
-        .map_err(|error| error.to_string())?;
+    let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = STANDARD.encode(key.sign(&index).to_bytes());
     std::fs::write(
         repo::path(&["packages", "catalog", "index.toml.sig"]),

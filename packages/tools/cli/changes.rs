@@ -17,14 +17,12 @@ const WHOLE_WORKSPACE: [&str; 8] = [
 const MANIFESTS: [&str; 3] = ["Cargo.toml", "Cargo.lock", ".config/hakari.toml"];
 
 fn git_lines(arguments: &[&str]) -> Option<Vec<String>> {
-    repo::output(&repo::path(&[]), "git", &strings(arguments))
-        .ok()
-        .map(|text| {
-            text.lines()
-                .map(str::to_owned)
-                .filter(|line| !line.is_empty())
-                .collect()
-        })
+    repo::git(arguments).ok().map(|text| {
+        text.lines()
+            .map(str::to_owned)
+            .filter(|line| !line.is_empty())
+            .collect()
+    })
 }
 
 fn base_commit() -> Option<String> {

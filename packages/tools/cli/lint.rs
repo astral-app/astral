@@ -331,7 +331,7 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let scratch = repo::scratch()?;
-    let runner = crate::test::build_lua(&scratch.0)?;
+    let runner = crate::test::build_lua()?;
     let script = scratch.0.join("pluto-compile-check.lua");
     std::fs::write(&script, PLUTO_COMPILE_CHECK)
         .map_err(|error| format!("{}: {error}", script.display()))?;

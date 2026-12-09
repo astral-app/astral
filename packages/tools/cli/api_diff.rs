@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::flags::Flags;
-use crate::repo::{self, strings};
+use crate::repo;
 
 const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";
@@ -91,10 +91,6 @@ pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> 
     ))
 }
 
-fn git(arguments: &[&str]) -> Result<String, String> {
-    repo::output(&repo::path(&[]), "git", &strings(arguments))
-}
-
 fn release_version(tag: &str) -> Option<Vec<u32>> {
     tag.strip_prefix('v')?
         .split('.')
@@ -103,7 +99,7 @@ fn release_version(tag: &str) -> Option<Vec<u32>> {
 }
 
 fn latest_release() -> Result<String, String> {
-    let listed = git(&["ls-remote", "--tags", "--refs", "origin", "v*"])?;
+    let listed = repo::git(&["ls-remote", "--tags", "--refs", "origin", "v*"])?;
     listed
         .lines()
         .filter_map(|line| line.split_once("refs/tags/").map(|(_, tag)| tag.trim()))
@@ -114,7 +110,7 @@ fn latest_release() -> Result<String, String> {
 }
 
 fn ensure_available(reference: &str) -> Result<(), String> {
-    if git(&[
+    if repo::git(&[
         "rev-parse",
         "--verify",
         "--quiet",
@@ -124,11 +120,11 @@ fn ensure_available(reference: &str) -> Result<(), String> {
     {
         return Ok(());
     }
-    git(&["fetch", "--quiet", "--depth=1", "origin", "tag", reference]).map(|_| ())
+    repo::git(&["fetch", "--quiet", "--depth=1", "origin", "tag", reference]).map(|_| ())
 }
 
 fn file_at(reference: &str, path: &str) -> Result<String, String> {
-    git(&["show", &format!("{reference}:{path}")])
+    repo::git(&["show", &format!("{reference}:{path}")])
 }
 
 fn version_of(source: &str, label: &str) -> Result<String, String> {

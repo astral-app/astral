@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use astral_core::lua::enums::{ALL, ALL_NUMBERS};
 use regex::Regex;
 
-use crate::repo;
+use crate::{problems, repo};
 
 const SDK: [&str; 4] = ["packages", "sdk", "library", "astral.lua"];
 const SECTION_END: &str = "---@enum astral.Permission";
@@ -59,6 +59,20 @@ fn blocks() -> Vec<(String, Vec<(String, String)>)> {
         ((*name).to_owned(), members)
     });
     strings.chain(numbers).collect()
+}
+
+pub fn lua_table() -> String {
+    let entries: String = blocks()
+        .iter()
+        .map(|(name, members)| {
+            let lines: String = members
+                .iter()
+                .map(|(member, value)| format!("\t\t{member} = {value},\n"))
+                .collect();
+            format!("\t{name} = {{\n{lines}\t}},\n")
+        })
+        .collect();
+    format!("{{\n{entries}}}")
 }
 
 pub fn sdk_section() -> String {
@@ -243,35 +257,25 @@ pub fn fixed(source: &str) -> String {
 }
 
 pub fn fix_files(files: &[String]) -> Result<(), String> {
-    for file in files {
-        let path = repo::path(&[file]);
-        let source = repo::read(&path)?;
-        let fixed = fixed(&source);
-        if fixed != source {
-            std::fs::write(&path, fixed).map_err(|error| format!("{file}: {error}"))?;
-        }
-    }
-    Ok(())
+    problems::rewrite_files(files, fixed)
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
-    let mut problems = Vec::new();
-    for file in files {
-        let source = repo::read(&repo::path(&[file]))?;
-        for finding in findings(&source) {
-            problems.push(format!(
-                "{file}:{}: use {} instead of the string {:?}",
-                finding.line,
-                finding.suggestions.join(" or "),
-                finding.literal
-            ));
-        }
-    }
-    if problems.is_empty() {
-        Ok(())
-    } else {
-        Err(format!("lua enums:\n{}", problems.join("\n")))
-    }
+    problems::check_files("lua enums", files, |source| {
+        findings(source)
+            .into_iter()
+            .map(|finding| {
+                (
+                    finding.line,
+                    format!(
+                        "use {} instead of the string {:?}",
+                        finding.suggestions.join(" or "),
+                        finding.literal
+                    ),
+                )
+            })
+            .collect()
+    })
 }
 
 pub fn check_plugins() -> Result<(), String> {

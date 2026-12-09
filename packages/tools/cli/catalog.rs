@@ -36,12 +36,8 @@ struct Index {
 }
 
 fn drift() -> Result<Vec<String>, String> {
-    let index: Index = toml::from_str(&repo::read(&repo::path(&[
-        "packages",
-        "catalog",
-        "index.toml",
-    ]))?)
-    .map_err(|error| format!("packages/catalog/index.toml: {error}"))?;
+    let index: Index = toml::from_str(&repo::read(&repo::path(&[repo::CATALOG]))?)
+        .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
     let version = repo::read(&repo::path(&["version.txt"]))?.trim().to_owned();
     let mut drift = Vec::new();
     if version != index.astral.version {

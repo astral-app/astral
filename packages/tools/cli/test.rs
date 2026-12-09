@@ -66,7 +66,7 @@ fn compile_runner_object(source: &Path, object: &Path, optimization: &str) -> Re
     }
 }
 
-pub fn build_lua(_work: &Path) -> Result<String, String> {
+pub fn build_lua() -> Result<String, String> {
     build_pluto("-O1")
 }
 
@@ -128,29 +128,9 @@ pub fn build_pluto(optimization: &str) -> Result<String, String> {
     Ok(repo::text(&binary))
 }
 
-pub fn enum_table() -> String {
-    let mut out = String::from("{\n");
-    for (name, members) in astral_core::lua::enums::ALL {
-        out.push_str(&format!("\t{name} = {{\n"));
-        for (member, value) in *members {
-            out.push_str(&format!("\t\t{member} = {value:?},\n"));
-        }
-        out.push_str("\t},\n");
-    }
-    for (name, members) in astral_core::lua::enums::ALL_NUMBERS {
-        out.push_str(&format!("\t{name} = {{\n"));
-        for (member, value) in *members {
-            out.push_str(&format!("\t\t{member} = {value},\n"));
-        }
-        out.push_str("\t},\n");
-    }
-    out.push('}');
-    out
-}
-
 fn enum_arguments(work: &Path) -> Result<[String; 2], String> {
     let path = work.join("enums.lua");
-    std::fs::write(&path, format!("return {}\n", enum_table()))
+    std::fs::write(&path, format!("return {}\n", crate::lua_enums::lua_table()))
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
     let preamble = repo::path(&["packages", "tools", "support", "enum-preamble.lua"]);
     Ok([repo::text(&preamble), repo::text(&path)])
@@ -158,7 +138,7 @@ fn enum_arguments(work: &Path) -> Result<[String; 2], String> {
 
 pub fn test_lua(work: &Path) -> Result<(), String> {
     let root = repo::path(&[]);
-    let lua = build_lua(work)?;
+    let lua = build_lua()?;
     let [preamble, enums] = enum_arguments(work)?;
     let prelude = repo::text(&repo::path(&["packages", "core", "lua", "prelude.lua"]));
     repo::run(
@@ -176,19 +156,8 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
             prelude.clone(),
         ],
     )?;
-    let mut folders = repo::plugin_folders()?;
-    folders.extend(repo::internal_plugin_folders()?);
-    for folder in folders {
+    for folder in repo::all_plugin_folders()? {
         let manifest = signing::read_manifest(&folder)?;
-        let Ok(entries) = std::fs::read_dir(folder.join("tests")) else {
-            continue;
-        };
-        let mut tests: Vec<_> = entries
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
-            .collect();
-        tests.sort();
         let main = folder.join(&manifest.main);
         let source = std::fs::read(&main).unwrap_or_default();
         let platforms: &[&str] = if astral_core::lua::platform_constants::uses_constants(&source) {
@@ -196,6 +165,7 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         } else {
             &["ios"]
         };
+        let tests = crate::plugin_tests::tests_of(&folder);
         for platform in platforms {
             for test in &tests {
                 repo::run(

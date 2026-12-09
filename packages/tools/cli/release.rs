@@ -11,19 +11,8 @@ const CRATES: [&[&str]; 5] = [
     &["packages", "crash-intake", "Cargo.toml"],
 ];
 
-fn git(arguments: &[&str]) -> Result<String, String> {
-    repo::output(
-        &repo::path(&[]),
-        "git",
-        &arguments
-            .iter()
-            .map(|argument| (*argument).to_owned())
-            .collect::<Vec<_>>(),
-    )
-}
-
 pub fn last_release() -> Option<String> {
-    git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"])
+    repo::git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"])
         .ok()?
         .lines()
         .find(|tag| !tag.contains('-'))
@@ -45,7 +34,7 @@ pub fn level_for(subjects: &[String]) -> Level {
 
 fn subjects_since(tag: &str) -> Result<Vec<String>, String> {
     Ok(
-        git(&["log", "--no-merges", "--format=%s", &format!("{tag}..HEAD")])?
+        repo::git(&["log", "--no-merges", "--format=%s", &format!("{tag}..HEAD")])?
             .lines()
             .map(str::to_owned)
             .collect(),
@@ -83,12 +72,7 @@ fn set_control_version(version: &str) -> Result<(), String> {
 fn write_version(version: &str) -> Result<(), String> {
     std::fs::write(repo::path(&["version.txt"]), format!("{version}\n"))
         .map_err(|error| format!("version.txt: {error}"))?;
-    set_value(
-        &["packages", "catalog", "index.toml"],
-        "\n[astral]",
-        "version",
-        version,
-    )?;
+    set_value(&[repo::CATALOG], "\n[astral]", "version", version)?;
     set_control_version(version)?;
     for parts in CRATES {
         set_value(parts, "\n[package]", "version", version)?;

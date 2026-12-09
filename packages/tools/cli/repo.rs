@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const PACK_KINDS: [&str; 3] = ["icon-packs", "emoji-packs", "font-packs"];
+pub const CATALOG: &str = "packages/catalog/index.toml";
 
 pub fn root() -> Result<PathBuf, String> {
     let mut directory = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -145,6 +146,12 @@ pub fn internal_plugin_folders() -> Result<Vec<PathBuf>, String> {
     folders_with_manifest(&path(&["packages", "addons", "internal"]))
 }
 
+pub fn all_plugin_folders() -> Result<Vec<PathBuf>, String> {
+    let mut folders = plugin_folders()?;
+    folders.extend(internal_plugin_folders()?);
+    Ok(folders)
+}
+
 fn folders_with_manifest(directory: &Path) -> Result<Vec<PathBuf>, String> {
     let mut folders: Vec<PathBuf> = std::fs::read_dir(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?
@@ -159,21 +166,18 @@ fn folders_with_manifest(directory: &Path) -> Result<Vec<PathBuf>, String> {
 pub fn pack_folders() -> Result<Vec<PathBuf>, String> {
     let mut folders = Vec::new();
     for kind in PACK_KINDS {
-        let directory = path(&["packages", "addons", kind]);
-        folders.extend(
-            std::fs::read_dir(&directory)
-                .map_err(|error| format!("{}: {error}", directory.display()))?
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|folder| folder.join("manifest.toml").is_file()),
-        );
+        folders.extend(folders_with_manifest(&path(&["packages", "addons", kind]))?);
     }
     folders.sort();
     Ok(folders)
 }
 
-pub fn file_exists(path: &Path) -> bool {
-    path.exists()
+pub fn exists(relative: &str) -> bool {
+    path(&[relative]).exists()
+}
+
+pub fn git(arguments: &[&str]) -> Result<String, String> {
+    output(&path(&[]), "git", &strings(arguments))
 }
 
 pub struct Scratch(pub PathBuf);
