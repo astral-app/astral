@@ -1,5 +1,7 @@
 
-export type Shared = { title: string; source: string };
+import type { Positions } from "./flow/scene.ts";
+
+export type Shared = { title: string; source: string; positions?: Positions };
 
 const PREFIX = "#p=";
 

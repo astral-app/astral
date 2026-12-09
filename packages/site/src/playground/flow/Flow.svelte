@@ -1,69 +1,31 @@
 <script lang="ts">
-	import type { Session } from "../session.svelte.ts";
 	import "./flow.css";
-	import BranchRow from "./BranchRow.svelte";
+	import type { Session } from "../session.svelte.ts";
 	import Inspector from "./Inspector.svelte";
-	import Palette from "./Palette.svelte";
-	import { applyEdits, categoryColor, readFlow, type Branch, type Edit, type Flow, type Lane, type PaletteItem, type Step } from "./engine.ts";
-	import type { Wiring } from "./wiring.ts";
+	import PickMenu from "./PickMenu.svelte";
+	import { applyEdits, categoryColor, flowPalette, readFlow, type Edit, type Flow, type Lane, type PaletteItem, type Step } from "./engine.ts";
+	import { arranged, autoLayout, relativeTo, remap, type Insertion, type Point, type Scene, type SceneEdge, type SceneNode } from "./scene.ts";
 
 	let { session }: { session: Session } = $props();
 
-	const LANE_PREFIX = "lane:";
+	const MIN_ZOOM = 0.4;
+	const MAX_ZOOM = 1.6;
+	const DRAG_THRESHOLD = 4;
+	const STAGE_PAD = 40;
+
+	type Menu = { x: number; y: number; group: string | null; triggers: boolean; insert: Insertion | null };
+	type Drag = { key: string; startX: number; startY: number; origin: Point; moved: boolean; pointer: string | null };
 
 	let selected = $state<string | null>(null);
-	let adding = $state<{ block: string; index: number; triggers: boolean } | null>(null);
+	let menu = $state<Menu | null>(null);
 	let failure = $state<string | null>(null);
-	let carried = $state<string | null>(null);
-	let wire = $state<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-	let canvas = $state<HTMLDivElement>();
-
-	function canvasPoint(x: number, y: number) {
-		const box = canvas?.getBoundingClientRect();
-		return { x: x - (box?.left ?? 0) + (canvas?.scrollLeft ?? 0), y: y - (box?.top ?? 0) + (canvas?.scrollTop ?? 0) };
-	}
-
-	function finishWire(step: Step, block: string, released: PointerEvent, travelled: number) {
-		const target = document.elementFromPoint(released.clientX, released.clientY)?.closest<HTMLElement>("[data-step]")?.dataset.step;
-		if (target && target !== step.pointer && !block.startsWith(`${target}/`)) {
-			edit({ op: "move", pointer: target, block, index: step.index + 1 });
-			selected = null;
-		} else if (!target && travelled > 24) adding = { block, index: step.index + 1, triggers: false };
-	}
-
-	function connect(step: Step, block: string, event: PointerEvent) {
-		event.preventDefault();
-		const handle = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const start = canvasPoint(handle.left + handle.width / 2, handle.top + handle.height / 2);
-		wire = { x1: start.x, y1: start.y, x2: start.x, y2: start.y };
-		const move = (moved: PointerEvent) => {
-			const point = canvasPoint(moved.clientX, moved.clientY);
-			if (wire) wire = { ...wire, x2: point.x, y2: point.y };
-		};
-		const up = (released: PointerEvent) => {
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			const travelled = wire ? Math.hypot(wire.x2 - wire.x1, wire.y2 - wire.y1) : 0;
-			wire = null;
-			finishWire(step, block, released, travelled);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-	}
-
-	const wiring: Wiring = {
-		add: (block, index) => (adding = { block, index, triggers: false }),
-		connect,
-		carry: (pointer) => (carried = pointer || null),
-		land: (block, index) => {
-			const pointer = carried;
-			carried = null;
-			if (pointer) edit({ op: "move", pointer, block, index });
-		},
-		get carried() {
-			return carried;
-		},
-	};
+	let zoom = $state(1);
+	let drag = $state<Drag | null>(null);
+	let live = $state<Point | null>(null);
+	let hoveredEdge = $state<string | null>(null);
+	let wire = $state<{ from: Point; to: Point } | null>(null);
+	let viewport = $state<HTMLDivElement>();
+	let root = $state<HTMLDivElement>();
 
 	const read = $derived.by((): { flow: Flow } | { error: string } | null => {
 		if (!session.ready) return null;
@@ -74,84 +36,335 @@
 		}
 	});
 	const flow = $derived(read && "flow" in read ? read.flow : null);
+	const auto = $derived(flow ? autoLayout(flow, "Plugin") : null);
+	const base = $derived(auto ? arranged(auto, session.flowPositions) : null);
+	const scene = $derived.by((): Scene | null => {
+		if (!auto || !base || !drag?.moved || !live) return base;
+		return arranged(auto, { ...session.flowPositions, [drag.key]: relativeTo(base, drag.key, live.x, live.y) });
+	});
+	const nodes = $derived(new Map(scene?.nodes.map((node) => [node.key, node]) ?? []));
+	const pools = $derived(new Map(scene?.pools.map((pool) => [pool.key, pool]) ?? []));
 
-	function findStep(branches: Branch[], pointer: string): Step | null {
-		for (const branch of branches) {
-			for (const step of branch.steps) {
-				if (step.pointer === pointer) return step;
-				const inner = findStep(step.branches, pointer);
-				if (inner) return inner;
-			}
-		}
-		return null;
-	}
-
-	const selectedLane = $derived<Lane | null>(selected?.startsWith(LANE_PREFIX) ? (flow?.lanes.find((lane) => LANE_PREFIX + lane.pointer === selected) ?? null) : null);
-	const selectedStep = $derived<Step | null>(selected && !selected.startsWith(LANE_PREFIX) && flow ? findStep(flow.lanes.flatMap((lane) => lane.branches), selected) : null);
+	const selectedNode = $derived(selected ? (nodes.get(selected) ?? null) : null);
+	const selectedPool = $derived(selected ? (pools.get(selected) ?? null) : null);
+	const selectedStep = $derived<Step | null>(selectedNode?.step ?? null);
+	const selectedLane = $derived<Lane | null>(selectedPool?.lane ?? null);
+	const rootEnd = $derived(flow?.lanes.find((lane) => lane.kind === "setup")?.branches[0]?.end ?? 0);
 
 	function edit(...edits: Edit[]) {
 		try {
 			const next = applyEdits(session.source, edits);
 			failure = null;
+			session.flowPositions = remap(session.flowPositions, edits);
 			if (next !== session.source) session.replaceSource(next);
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
 		}
 	}
 
-	function pick(item: PaletteItem) {
-		if (!adding) return;
-		const target = adding;
-		adding = null;
-		edit({ op: "insert", block: target.block, index: target.index, lua: item.lua });
-		selected = target.block === "" && target.triggers ? null : `${target.block}/statements/${target.index}`;
+	function stagePoint(clientX: number, clientY: number): Point {
+		const box = viewport?.getBoundingClientRect();
+		return {
+			x: (clientX - (box?.left ?? 0) + (viewport?.scrollLeft ?? 0) - STAGE_PAD) / zoom,
+			y: (clientY - (box?.top ?? 0) + (viewport?.scrollTop ?? 0) - STAGE_PAD) / zoom,
+		};
 	}
 
-	const rootEnd = $derived(flow?.lanes[0]?.branches[0]?.end ?? 0);
+	function rootPoint(clientX: number, clientY: number): Point {
+		const box = root?.getBoundingClientRect();
+		return { x: clientX - (box?.left ?? 0), y: clientY - (box?.top ?? 0) };
+	}
+
+	function openMenu(clientX: number, clientY: number, options: Omit<Menu, "x" | "y">) {
+		const point = rootPoint(clientX, clientY);
+		const box = root?.getBoundingClientRect();
+		menu = { ...options, x: Math.max(8, Math.min(point.x, (box?.width ?? 400) - 348)), y: Math.max(8, Math.min(point.y, (box?.height ?? 400) - 380)) };
+	}
+
+	function afterSelection(): Insertion {
+		const pointer = selectedStep?.pointer;
+		const match = pointer?.match(/^(.*)\/statements\/(\d+)$/);
+		return match ? { block: match[1], index: Number(match[2]) + 1 } : { block: "", index: rootEnd };
+	}
+
+	function pick(item: PaletteItem) {
+		if (!menu) return;
+		const target = item.trigger ? { block: "", index: rootEnd } : (menu.insert ?? afterSelection());
+		menu = null;
+		edit({ op: "insert", block: target.block, index: target.index, lua: item.lua });
+		selected = item.trigger ? null : `step|${target.block}/statements/${target.index}`;
+	}
+
+	function edgeAt(clientX: number, clientY: number): SceneEdge | null {
+		const key = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement | SVGElement>("[data-edge]")?.dataset.edge;
+		return scene?.edges.find((item) => item.key === key) ?? null;
+	}
+
+	function beginDrag(event: PointerEvent, key: string) {
+		if (event.button !== 0) return;
+		event.stopPropagation();
+		const target = nodes.get(key) ?? pools.get(key);
+		if (!target) return;
+		drag = { key, startX: event.clientX, startY: event.clientY, origin: { x: target.x, y: target.y }, moved: false, pointer: nodes.get(key)?.step?.pointer ?? null };
+		window.addEventListener("pointermove", moveDrag);
+		window.addEventListener("pointerup", endDrag, { once: true });
+	}
+
+	function moveDrag(event: PointerEvent) {
+		if (!drag) return;
+		const dx = (event.clientX - drag.startX) / zoom;
+		const dy = (event.clientY - drag.startY) / zoom;
+		if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+		drag.moved = true;
+		live = { x: drag.origin.x + dx, y: drag.origin.y + dy };
+		const hovered = drag.pointer ? edgeAt(event.clientX, event.clientY) : null;
+		hoveredEdge = hovered?.insert && hovered.from !== drag.key && hovered.to !== drag.key ? hovered.key : null;
+	}
+
+	function endDrag() {
+		window.removeEventListener("pointermove", moveDrag);
+		const finished = drag;
+		const point = live;
+		const target = scene?.edges.find((item) => item.key === hoveredEdge);
+		drag = null;
+		live = null;
+		hoveredEdge = null;
+		if (!finished) return;
+		if (!finished.moved) {
+			selected = finished.key;
+			return;
+		}
+		if (finished.pointer && target?.insert) {
+			edit({ op: "move", pointer: finished.pointer, block: target.insert.block, index: target.insert.index });
+			selected = null;
+			return;
+		}
+		if (point && base) session.flowPositions = { ...session.flowPositions, [finished.key]: relativeTo(base, finished.key, point.x, point.y) };
+	}
+
+	function connect(event: PointerEvent, node: SceneNode) {
+		event.stopPropagation();
+		event.preventDefault();
+		const step = node.step;
+		if (!step) return;
+		const from = { x: node.x + node.w, y: node.y + node.h / 2 };
+		wire = { from, to: from };
+		const move = (moved: PointerEvent) => {
+			if (wire) wire = { ...wire, to: stagePoint(moved.clientX, moved.clientY) };
+		};
+		const up = (released: PointerEvent) => {
+			window.removeEventListener("pointermove", move);
+			const travelled = wire ? Math.hypot(wire.to.x - wire.from.x, wire.to.y - wire.from.y) : 0;
+			wire = null;
+			const match = step.pointer.match(/^(.*)\/statements\/(\d+)$/);
+			if (!match) return;
+			const after = { block: match[1], index: Number(match[2]) + 1 };
+			const targetKey = document.elementFromPoint(released.clientX, released.clientY)?.closest<HTMLElement>("[data-node]")?.dataset.node;
+			const target = targetKey ? nodes.get(targetKey)?.step : undefined;
+			if (target && target.pointer !== step.pointer && !after.block.startsWith(`${target.pointer}/`)) {
+				edit({ op: "move", pointer: target.pointer, block: after.block, index: after.index });
+			} else if (!target && travelled > 24) {
+				openMenu(released.clientX, released.clientY, { group: null, triggers: false, insert: after });
+			}
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up, { once: true });
+	}
+
+	function dropOnEdge(event: DragEvent, item: SceneEdge) {
+		const lua = event.dataTransfer?.getData("application/x-astral-step");
+		if (!lua || !item.insert) return;
+		event.preventDefault();
+		menu = null;
+		edit({ op: "insert", block: item.insert.block, index: item.insert.index, lua });
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+		if ((event.key === "Delete" || event.key === "Backspace") && selectedStep) {
+			event.preventDefault();
+			edit({ op: "remove", pointer: selectedStep.pointer });
+			selected = null;
+		} else if (event.key === "Escape") selected = null;
+	}
+
+	function wheel(event: WheelEvent) {
+		if (!event.ctrlKey && !event.metaKey) return;
+		event.preventDefault();
+		zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * (event.deltaY < 0 ? 1.1 : 0.9)));
+	}
+
+	function anchor(node: SceneNode, side: "left" | "right" | "bottom"): Point {
+		if (side === "bottom") return { x: node.x + node.w / 2, y: node.y + node.h };
+		return { x: side === "left" ? node.x : node.x + node.w, y: node.y + node.h / 2 };
+	}
+
+	function geometry(item: SceneEdge): { path: string; label: Point; plus: Point } | null {
+		const source = nodes.get(item.from);
+		if (!source) return null;
+		if (item.kind === "attach") {
+			const pool = pools.get(item.to);
+			if (!pool) return null;
+			const start = anchor(source, "bottom");
+			const end = { x: pool.x + 28, y: pool.y };
+			return { path: `M ${start.x} ${start.y} V ${(start.y + end.y) / 2} H ${end.x} V ${end.y}`, label: start, plus: start };
+		}
+		const target = nodes.get(item.to);
+		if (!target) return null;
+		if (item.below !== undefined) {
+			const down = anchor(source, "bottom");
+			const up = anchor(target, "bottom");
+			const level = source.y + source.h / 2 + item.below;
+			return {
+				path: `M ${down.x} ${down.y} V ${level - 8} Q ${down.x} ${level} ${down.x + 8} ${level} H ${up.x - 8} Q ${up.x} ${level} ${up.x} ${level - 8} V ${up.y}`,
+				label: { x: down.x + 12, y: level - 6 },
+				plus: { x: (down.x + up.x) / 2, y: level },
+			};
+		}
+		const start = anchor(source, "right");
+		const end = anchor(target, "left");
+		const fromGateway = source.kind === "router";
+		const mid = fromGateway ? start.x + Math.min(24, Math.max(12, (end.x - start.x) / 3)) : end.x - Math.min(24, Math.max(12, (end.x - start.x) / 3));
+		if (Math.abs(start.y - end.y) < 1) {
+			return { path: `M ${start.x} ${start.y} H ${end.x}`, label: { x: start.x + 6, y: start.y - 8 }, plus: { x: (start.x + end.x) / 2, y: start.y } };
+		}
+		if (end.x <= start.x + 8) {
+			const lift = Math.max(start.y, end.y) + 40;
+			return { path: `M ${start.x} ${start.y} H ${start.x + 16} V ${lift} H ${end.x - 16} V ${end.y} H ${end.x}`, label: { x: start.x + 20, y: lift - 6 }, plus: { x: (start.x + end.x) / 2, y: lift } };
+		}
+		const turn = Math.sign(end.y - start.y) * 8;
+		const path = `M ${start.x} ${start.y} H ${mid - 8} Q ${mid} ${start.y} ${mid} ${start.y + turn} V ${end.y - turn} Q ${mid} ${end.y} ${mid + 8} ${end.y} H ${end.x}`;
+		const segment = fromGateway ? { from: mid, to: end.x, y: end.y } : { from: start.x, to: mid, y: start.y };
+		return { path, label: { x: (fromGateway ? mid : start.x) + 8, y: (fromGateway ? end.y : start.y) - 8 }, plus: { x: (segment.from + segment.to) / 2, y: segment.y } };
+	}
+
+	const groupNames = $derived(session.ready ? flowPalette().map((group) => group.name) : []);
 </script>
 
-<div class="flow">
-	<div class="flow-canvas" bind:this={canvas}>
-		{#if read && "error" in read}
-			<p class="flow-error">The code has a mistake, so the flow can't be drawn yet: {read.error}. Fix it in the Code tab.</p>
-		{/if}
+<svelte:window onkeydown={keydown} />
+<div class="flow" bind:this={root}>
+	<div class="flow-toolbar" role="toolbar" aria-label="Flow tools">
+		<button class="flow-tool primary" type="button" onclick={(event) => openMenu(event.clientX, event.clientY + 16, { group: null, triggers: true, insert: null })}>+ Trigger</button>
+		<button class="flow-tool" type="button" onclick={(event) => openMenu(event.clientX, event.clientY + 16, { group: null, triggers: false, insert: null })}>+ Step</button>
+		<span class="flow-tool-divider"></span>
+		{#each groupNames as name (name)}
+			<button class="flow-tool" type="button" style:--category={categoryColor(name)} onclick={(event) => openMenu(event.clientX, event.clientY + 16, { group: name, triggers: false, insert: null })}>
+				<span class="flow-tool-dot"></span>{name}
+			</button>
+		{/each}
+		<span class="flow-tool-spacer"></span>
+		<button class="flow-tool" type="button" title="Zoom out" onclick={() => (zoom = Math.max(MIN_ZOOM, zoom - 0.1))}>−</button>
+		<button class="flow-tool" type="button" title="Reset zoom" onclick={() => (zoom = 1)}>{Math.round(zoom * 100)}%</button>
+		<button class="flow-tool" type="button" title="Zoom in" onclick={() => (zoom = Math.min(MAX_ZOOM, zoom + 0.1))}>+</button>
+		<button class="flow-tool" type="button" title="Line every step up again" onclick={() => (session.flowPositions = {})}>Format</button>
+	</div>
+	<div class="flow-viewport" bind:this={viewport} onwheel={wheel} onpointerdown={() => (selected = null)} role="presentation">
+		{#if read && "error" in read}<p class="flow-error">The code has a mistake, so the flow can't be drawn yet: {read.error}. Fix it in the Code tab.</p>{/if}
 		{#if failure}<p class="flow-error">{failure}</p>{/if}
-		{#each flow?.lanes ?? [] as lane (lane.pointer + lane.title)}
-			<section class="flow-lane" class:selected={selected === LANE_PREFIX + lane.pointer} style:--category={categoryColor(lane.category)}>
-				<button class="flow-lane-head" type="button" onclick={() => (selected = LANE_PREFIX + lane.pointer)}>
-					<span class="flow-start"></span>
-					<span class="flow-lane-title">{lane.title}</span>
-					{#if lane.saved_as}<span class="flow-inputs">kept as {lane.saved_as}</span>{/if}
-				</button>
-				<div class="flow-lane-body">
-					{#each lane.branches as branch (branch.block)}
-						<BranchRow {branch} {selected} select={(pointer) => (selected = pointer)} {wiring} />
+		{#if scene}
+			<div class="flow-world" style:width="{scene.width * zoom + STAGE_PAD * 2}px" style:height="{scene.height * zoom + STAGE_PAD * 2}px">
+				<div class="flow-stage" class:dragging={drag?.moved} style:transform="translate({STAGE_PAD}px, {STAGE_PAD}px) scale({zoom})">
+					{#each scene.pools as pool (pool.key)}
+						<section
+							class="flow-pool {pool.kind}"
+							class:root={pool.depth === 0}
+							class:selected={selected === pool.key}
+							class:moving={drag?.moved && drag.key === pool.key}
+							style:left="{pool.x}px"
+							style:top="{pool.y}px"
+							style:width="{pool.w}px"
+							style:height="{pool.h}px"
+						>
+							<header class="flow-pool-head" role="presentation" onpointerdown={(event) => beginDrag(event, pool.key)}>
+								<span class="flow-pool-title">{pool.title}</span>
+								{#if pool.subtitle}<span class="flow-pool-subtitle">{pool.subtitle}</span>{/if}
+							</header>
+						</section>
+					{/each}
+					<svg class="flow-edges" width={scene.width + 200} height={scene.height + 200} aria-hidden="true">
+						<defs>
+							<marker id="flow-arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker>
+						</defs>
+						{#each scene.edges as item (item.key)}
+							{@const shape = geometry(item)}
+							{#if shape}
+								<g class="flow-edge {item.kind}" class:hovered={hoveredEdge === item.key}>
+									<path class="flow-edge-line" d={shape.path} marker-end={item.kind === "sequence" ? "url(#flow-arrowhead)" : undefined} />
+									{#if item.insert}
+										<path
+											class="flow-edge-hit"
+											role="presentation"
+											d={shape.path}
+											data-edge={item.key}
+											ondragover={(event) => event.preventDefault()}
+											ondrop={(event) => dropOnEdge(event, item)}
+										/>
+									{/if}
+									{#if item.label}<text class="flow-edge-label" x={shape.label.x} y={shape.label.y}>{item.label}</text>{/if}
+								</g>
+							{/if}
+						{/each}
+						{#if wire}
+							<path class="flow-wire" d="M {wire.from.x} {wire.from.y} C {wire.from.x + 60} {wire.from.y}, {wire.to.x - 60} {wire.to.y}, {wire.to.x} {wire.to.y}" />
+						{/if}
+					</svg>
+					{#each scene.edges as item (item.key)}
+						{@const shape = item.insert ? geometry(item) : null}
+						{#if shape && item.insert}
+							{@const insert = item.insert}
+							<button
+								class="flow-edge-plus"
+								class:hovered={hoveredEdge === item.key}
+								data-edge={item.key}
+								type="button"
+								title="Add a step here"
+								style:left="{shape.plus.x}px"
+								style:top="{shape.plus.y}px"
+								onpointerdown={(event) => event.stopPropagation()}
+								onclick={(event) => openMenu(event.clientX, event.clientY, { group: null, triggers: false, insert })}>+</button
+							>
+						{/if}
+					{/each}
+					{#each scene.nodes as node (node.key)}
+						<div
+							class="flow-node {node.kind}"
+							class:selected={selected === node.key}
+							class:moving={drag?.moved && drag.key === node.key}
+							data-node={node.key}
+							role="button"
+							tabindex="0"
+							title={node.kind === "start" ? "Start" : node.kind === "end" ? "End" : node.kind === "join" ? "Paths join" : node.step?.title}
+							style:left="{node.x}px"
+							style:top="{node.y}px"
+							style:width="{node.w}px"
+							style:height="{node.h}px"
+							style:--category={node.step ? categoryColor(node.step.category) : undefined}
+							onpointerdown={(event) => beginDrag(event, node.key)}
+							onkeydown={(event) => event.key === "Enter" && (selected = node.key)}
+						>
+							{#if node.kind === "step" && node.step}
+								<span class="flow-node-category">{node.step.category}</span>
+								<span class="flow-node-title">{node.step.title}</span>
+								{#if node.step.summary}<span class="flow-node-summary">{node.step.summary}</span>{/if}
+								<span class="flow-handle" role="presentation" title="Drag onto a step to run it next, or into space to add one" onpointerdown={(event) => connect(event, node)}></span>
+							{:else if node.kind === "router"}
+								<span class="flow-gateway-mark">×</span>
+							{:else if node.kind === "join"}
+								<span class="flow-gateway-mark">+</span>
+							{/if}
+						</div>
 					{/each}
 				</div>
-			</section>
-		{/each}
-		{#if flow}
-			<button class="flow-add-trigger" type="button" onclick={() => (adding = { block: "", index: rootEnd, triggers: true })}>+ Add a trigger</button>
-		{/if}
-		{#if wire}
-			{@const bend = Math.max(40, Math.abs(wire.x2 - wire.x1) / 2)}
-			<svg class="flow-wire" aria-hidden="true">
-				<path d={`M ${wire.x1} ${wire.y1} C ${wire.x1 + bend} ${wire.y1}, ${wire.x2 - bend} ${wire.y2}, ${wire.x2} ${wire.y2}`} />
-				<circle cx={wire.x2} cy={wire.y2} r="5" />
-			</svg>
-		{/if}
-	</div>
-	<aside class="flow-inspector">
-		{#if selectedStep || selectedLane}
-			<Inspector step={selectedStep} lane={selectedLane} {edit} close={() => (selected = null)} />
-		{:else}
-			<div class="flow-inspector-empty">
-				<h3>Build without code</h3>
-				<p>Each row is something that happens: it starts on the left and runs step by step to the right.</p>
-				<p>Press <strong>+</strong> on an arrow to add a step. Drag the dot on a step's right edge onto another step to run that one next, or into empty space to choose what comes next. Drag a step onto any arrow to move it there.</p>
-				<p>Everything here is the same plugin as the Code tab.</p>
 			</div>
 		{/if}
-	</aside>
-	{#if adding}<Palette triggers={adding.triggers} {pick} close={() => (adding = null)} />{/if}
+	</div>
+	{#if selectedStep || selectedLane}
+		<div class="flow-drawer" role="region" aria-label="Properties">
+			<button class="flow-drawer-close" type="button" title="Close" onclick={() => (selected = null)}>×</button>
+			<Inspector step={selectedStep} lane={selectedLane} {edit} close={() => (selected = null)} />
+		</div>
+	{/if}
+	{#if menu}
+		<PickMenu x={menu.x} y={menu.y} group={menu.group} triggers={menu.triggers} {pick} close={() => (menu = null)} />
+	{/if}
 </div>

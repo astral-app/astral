@@ -1,7 +1,8 @@
+import type { Positions } from "../flow/scene.ts";
 
 const STORAGE_KEY = "astral.playground.collections";
 
-export type SavedPlugin = { id: string; name: string; source: string; updated: number };
+export type SavedPlugin = { id: string; name: string; source: string; positions?: Positions; updated: number };
 export type Collection = { id: string; name: string; plugins: SavedPlugin[]; expanded: boolean; updated: number };
 export type OpenPlugin = { collection: string; plugin: string };
 
@@ -113,10 +114,10 @@ export class Collections {
 		this.store();
 	}
 
-	addPlugin(collectionId: string, name: string, source: string): SavedPlugin | undefined {
+	addPlugin(collectionId: string, name: string, source: string, positions: Positions = {}): SavedPlugin | undefined {
 		const collection = this.collection(collectionId);
 		if (!collection) return undefined;
-		const plugin: SavedPlugin = { id: newId(), name: uniqueName(name, collection.plugins.map((entry) => entry.name)), source, updated: Date.now() };
+		const plugin: SavedPlugin = { id: newId(), name: uniqueName(name, collection.plugins.map((entry) => entry.name)), source, positions, updated: Date.now() };
 		collection.plugins.push(plugin);
 		collection.expanded = true;
 		collection.updated = Date.now();
@@ -124,10 +125,11 @@ export class Collections {
 		return plugin;
 	}
 
-	save(open: OpenPlugin, source: string) {
+	save(open: OpenPlugin, source: string, positions: Positions = {}) {
 		const plugin = this.find(open);
 		if (!plugin) return;
 		plugin.source = source;
+		plugin.positions = positions;
 		plugin.updated = Date.now();
 		this.persist();
 	}
@@ -142,7 +144,7 @@ export class Collections {
 
 	duplicatePlugin(open: OpenPlugin): SavedPlugin | undefined {
 		const plugin = this.find(open);
-		return plugin ? this.addPlugin(open.collection, `${plugin.name} copy`, plugin.source) : undefined;
+		return plugin ? this.addPlugin(open.collection, `${plugin.name} copy`, plugin.source, plugin.positions) : undefined;
 	}
 
 	removePlugin(open: OpenPlugin) {
@@ -154,9 +156,9 @@ export class Collections {
 		this.persist();
 	}
 
-	importCollection(name: string, plugins: { name: string; source: string }[]): Collection {
+	importCollection(name: string, plugins: { name: string; source: string; positions?: Positions }[]): Collection {
 		const collection = this.createCollection(name);
-		for (const plugin of plugins) this.addPlugin(collection.id, plugin.name, plugin.source);
+		for (const plugin of plugins) this.addPlugin(collection.id, plugin.name, plugin.source, plugin.positions);
 		return collection;
 	}
 

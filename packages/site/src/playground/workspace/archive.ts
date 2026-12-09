@@ -1,12 +1,13 @@
+import type { Positions } from "../flow/scene.ts";
 import { manifest, slug, zip, type ZipFile } from "../export.ts";
 import type { Collection } from "./collections.svelte.ts";
 
 const INDEX = "collection.json";
 
-type IndexEntry = { name: string; folder: string };
+type IndexEntry = { name: string; folder: string; positions?: Positions };
 type CollectionIndex = { format: "astral-collection"; version: 1; name: string; plugins: IndexEntry[] };
 type UnzippedFile = { name: string; text: string };
-export type ImportedCollection = { name: string; plugins: { name: string; source: string }[] };
+export type ImportedCollection = { name: string; plugins: { name: string; source: string; positions?: Positions }[] };
 
 function uniqueFolders(names: string[]): string[] {
 	const seen = new Map<string, number>();
@@ -26,7 +27,7 @@ export function collectionArchive(collection: Collection, api: string, permissio
 		const folder = folders[index];
 		files.push({ name: `${folder}/manifest.toml`, text: manifest({ name: plugin.name, api, permissions: permissions(plugin.source) }).text });
 		files.push({ name: `${folder}/main.lua`, text: plugin.source });
-		entries.push({ name: plugin.name, folder });
+		entries.push({ name: plugin.name, folder, positions: plugin.positions });
 	});
 	const index: CollectionIndex = { format: "astral-collection", version: 1, name: collection.name, plugins: entries };
 	return zip([{ name: INDEX, text: `${JSON.stringify(index, null, "\t")}\n` }, ...files]);
@@ -100,7 +101,7 @@ export async function readCollection(file: File): Promise<ImportedCollection> {
 	if (index) {
 		const plugins = index.plugins.flatMap((entry) => {
 			const source = files.get(`${prefix}${entry.folder}/main.lua`);
-			return source === undefined ? [] : [{ name: entry.name, source }];
+			return source === undefined ? [] : [{ name: entry.name, source, positions: entry.positions }];
 		});
 		return { name: index.name, plugins };
 	}

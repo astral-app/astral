@@ -1,4 +1,5 @@
 import { completions, stripDocs } from "./editor/sdk.ts";
+import type { Positions } from "./flow/scene.ts";
 import { loadPlugins, onHostEvent, onPluginUpdate, type HostEvent, type PluginFile } from "./engine/preview.ts";
 import { Runner } from "./engine/runner.ts";
 import { enumLiterals, format, lint, type ApiEntry, type EnumLiteral, type Problem } from "./engine/tools.ts";
@@ -68,6 +69,7 @@ export class Session {
 	consoleTab = $state<ConsoleTab>("log");
 	live = $state(true);
 	ready = $state(false);
+	flowPositions = $state<Positions>({});
 	entries = $state<Map<string, ApiEntry>>(new Map());
 	literals: EnumLiteral[] = [];
 	sdkText = $state("");
@@ -286,8 +288,9 @@ export class Session {
 		return format(this.source);
 	}
 
-	open(source: string) {
+	open(source: string, positions: Positions = {}) {
 		this.source = source;
+		this.flowPositions = positions;
 		this.settings = {};
 		this.run();
 	}
@@ -310,7 +313,7 @@ export class Session {
 	}
 
 	async share(title: string): Promise<string> {
-		const link = await sharedLink({ title, source: this.source });
+		const link = await sharedLink({ title, source: this.source, positions: $state.snapshot(this.flowPositions) });
 		history.replaceState(null, "", link);
 		await navigator.clipboard?.writeText(link).catch(() => {});
 		return link;

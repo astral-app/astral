@@ -29,7 +29,7 @@ export class Workspace {
 
 	get dirty(): boolean {
 		const current = this.collections.current;
-		if (current) return this.session.source !== current.source;
+		if (current) return this.session.source !== current.source || JSON.stringify(this.session.flowPositions) !== JSON.stringify(current.positions ?? {});
 		return this.baseline !== null && this.session.source !== this.baseline.source;
 	}
 
@@ -46,9 +46,9 @@ export class Workspace {
 		const current = this.collections.current;
 		if (shared) {
 			this.collections.select(null);
-			this.session.open(shared.source);
+			this.session.open(shared.source, shared.positions);
 			this.baseline = { title: shared.title || "Shared plugin", source: shared.source };
-		} else if (current) this.session.open(current.source);
+		} else if (current) this.session.open(current.source, current.positions);
 		else {
 			this.collections.select(null);
 			this.baseline = { title: Object.keys(examples)[0], source: this.session.source };
@@ -98,7 +98,7 @@ export class Workspace {
 	async save(): Promise<boolean> {
 		const open = this.collections.open;
 		if (!open) return this.saveAs();
-		this.collections.save(open, this.session.source);
+		this.collections.save(open, this.session.source, $state.snapshot(this.session.flowPositions));
 		return true;
 	}
 
@@ -107,7 +107,7 @@ export class Workspace {
 		if (options.length === 0) options.push({ id: this.collections.createCollection("My plugins").id, name: "My plugins" });
 		const answer = await this.dialogs.askName({ title: "Save plugin", confirm: "Save", value: this.title, collections: options, collection: this.collections.open?.collection });
 		if (!answer) return false;
-		const plugin = this.collections.addPlugin(answer.collection, answer.name, this.session.source);
+		const plugin = this.collections.addPlugin(answer.collection, answer.name, this.session.source, $state.snapshot(this.session.flowPositions));
 		if (!plugin) return false;
 		this.collections.select({ collection: answer.collection, plugin: plugin.id });
 		this.baseline = null;
@@ -120,7 +120,7 @@ export class Workspace {
 		if (!plugin) return;
 		this.collections.select(open);
 		this.baseline = null;
-		this.session.open(plugin.source);
+		this.session.open(plugin.source, plugin.positions);
 	}
 
 	async openExample(name: string) {
@@ -137,7 +137,7 @@ export class Workspace {
 		if (!plugin) return;
 		this.collections.select({ collection, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source);
+		this.session.open(plugin.source, plugin.positions);
 	}
 
 	async newCollection() {
