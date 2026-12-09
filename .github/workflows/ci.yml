@@ -42,10 +42,10 @@ jobs:
             if ! grep -qvE '^(packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
               native=false
             fi
-            if ! grep -qE '^(packages/(core|ios|android|workspace-hack)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
+            if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(packages/ios/extensions/|packages/tools/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
+            if ! grep -qE '^(apps/ios/extensions/|crates/tools/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
               extension=false
             fi
           fi
@@ -389,7 +389,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-native-android
-          path: packages/android/build/native/*/libastral.so
+          path: apps/android/build/native/*/libastral.so
 
   android-module:
     name: Build the Android module
@@ -429,7 +429,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-module-android
-          path: packages/android/build/astral/astral-module.apk
+          path: apps/android/build/astral/astral-module.apk
 
   package:
     name: Build the iOS tweak
@@ -479,7 +479,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-deb
-          path: packages/ios/packages/*.deb
+          path: apps/ios/packages/*.deb
 
   safari-extension:
     name: Build the Safari extension
@@ -523,8 +523,8 @@ jobs:
 
       - name: Check extension JavaScript and locale data
         run: |
-          find 'packages/ios/extensions/OpenInAstral/Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
-          jq empty 'packages/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' 'packages/ios/extensions/OpenInAstral/Extension/Resources/manifest.json'
+          find 'apps/ios/extensions/OpenInAstral/Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
+          jq empty 'apps/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' 'apps/ios/extensions/OpenInAstral/Extension/Resources/manifest.json'
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

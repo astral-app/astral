@@ -22,7 +22,7 @@ runs:
 
     - name: Build the pages
       shell: bash
-      working-directory: packages/site
+      working-directory: apps/site
       run: |
         bun install --frozen-lockfile
         bun run typecheck
@@ -42,7 +42,7 @@ runs:
         touch site/.nojekyll
         cp packages/release/icon.png site/icon.png
         cp packages/assets/logo.svg site/favicon.svg
-        cp -R packages/site/dist/. site/
+        cp -R apps/site/dist/. site/
         cp -R docs/assets/screenshots site/screenshots
         cp packages/release/icon.png site/repo/CydiaIcon.png
         curl --fail --silent --show-error --location -H "Cache-Control: no-cache" "$SITE_URL/app-repo.json?t=$(date +%s)" -o site/app-repo.json || rm -f site/app-repo.json

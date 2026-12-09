@@ -62,7 +62,7 @@ Probe 0.3.0 rewrites batches inside the hook and hands the host a new `Data` (`D
 4. Placement: a final op 3 on the overview list inserts the astral group after the first child (Search).
 5. Lifetime: a later op 3 on the overview list is re-applied with the astral group; an op 4 that removes the list removes the nine astral nodes.
 
-On the SE the category rendered with Discord's own row component below Search and above Account Settings. Opening Account and returning kept a single astral category, scrolling worked, and every batch in the session still decoded completely. One batch needed rewriting. `packages/wire/tests/harness.rs` tests the rewriter.
+On the SE the category rendered with Discord's own row component below Search and above Account Settings. Opening Account and returning kept a single astral category, scrolling worked, and every batch in the session still decoded completely. One batch needed rewriting. `crates/wire/tests/harness.rs` tests the rewriter.
 
 ## Navigation boundary
 
@@ -91,7 +91,7 @@ The probe now:
 5. Delivers astral batches through the guest's original host-call entry as ops frames. The intercept holds a mutex across the guest's call; astral takes the same mutex on a background queue, so rewriting, page state and decoding never run concurrently and the main thread never waits on the guest.
 6. Routes taps by retargeting the `GuestTapRecognizer` of views whose identifier is `settings.row.astral…` or `astral.back`, and turns off the navigator's interactive back swipe while the astral page is on top (`NavigatorBox gestureRecognizer:shouldReceiveTouch:`, encoding checked); a left-edge pan on the same view pops the astral page instead. Pages drop the overview's `presentation: pageSheet` and set `uikitPush` and `fullScreenBack` like Discord's own pages, so they slide in from the right.
 
-On the SE the page opened from the astral row with Discord's header, back arrow, section and three rows. Back returned to the overview with one astral category; an edge swipe left the page in place; the guest's close button closed Settings; reopening Settings recreated exactly one astral category, and the page opened again. `packages/wire/tests/harness.rs` covers page open, close, close on a guest navigator change, and a second navigator.
+On the SE the page opened from the astral row with Discord's header, back arrow, section and three rows. Back returned to the overview with one astral category; an edge swipe left the page in place; the guest's close button closed Settings; reopening Settings recreated exactly one astral category, and the page opened again. `crates/wire/tests/harness.rs` covers page open, close, close on a guest navigator change, and a second navigator.
 
 The workspace moved from `/tmp/project-astral`, which the system's periodic `/tmp` cleanup damaged overnight, to a durable clone.
 
@@ -101,9 +101,9 @@ The Phoenix settings path moved from the probe into astral:
 
 - `PhoenixWire.c` holds the rewriter, templates, navigator tracking and a page builder driven by a description: sections of link, switch or info rows. Switch rows follow Discord's switch shape: the row has role `switch` and a checked flag (property 3) and subscribes to `accessibilityTap`; the track is a 56 by 28 view with radius 16, a `press` subscription and colour `0xFF5865F2` when on or `0x1F000000` when off; the thumb is a white 20-point circle whose offset (property 535) is 28 when on and 0 when off. A refresh rebuilds the page's sections in place: new section nodes, an op 3 on the list, and op 4 for the old ones.
 - `PhoenixSettings.mm` installs the route after locating `opsArrived` and the host-call entry and checking `GuestTapRecognizer` and the `NavigatorBox` method encoding, and returns the reason when one fails. `PhoenixHostCall.c` finds the guest's `{context, call, drop}` record in the small-allocation heap (read with `vm_read_overwrite`) and swaps `call` atomically; `status.toml` reports the route as `host-call`, `host-call-pending` or `host-call-missing`. It delivers open, refresh and close batches under the mutex, routes taps by identifier (`settings.row.astral`, `astral.back`, `astral.row.<key>`, `astral.switch.<key>`) and blocks the navigator's swipe while the page is open.
-- The Rust core (`packages/runtime/src/app`) builds every page model and runs every action, the same code Android uses; `packages/ios/src/launch/bootstrap.rs` only hands the models to Phoenix. If the Phoenix path refuses, the reason is written to `status.toml` and the earlier UIKit entry is installed as the fallback so recovery stays reachable.
+- The Rust core (`crates/core/src/app`) builds every page model and runs every action, the same code Android uses; `apps/ios/src/launch/bootstrap.rs` only hands the models to Phoenix. If the Phoenix path refuses, the reason is written to `status.toml` and the earlier UIKit entry is installed as the fallback so recovery stays reachable.
 
-On the SE, 0.5.0 reported `settings: phoenix` with no refusal. The overview showed only the native astral category; the page showed Phoenix switches; switching Cyan Text on started the plugin (`plugin-active`), turned the switch on and made the style test unavailable, and the plugin styled Phoenix text including the page. Switching it off stopped the plugin, Back returned to the overview with one category, and the page reopened. `packages/wire/tests/harness.rs` covers the builder.
+On the SE, 0.5.0 reported `settings: phoenix` with no refusal. The overview showed only the native astral category; the page showed Phoenix switches; switching Cyan Text on started the plugin (`plugin-active`), turned the switch on and made the style test unavailable, and the plugin styled Phoenix text including the page. Switching it off stopped the plugin, Back returned to the overview with one category, and the page reopened. `crates/wire/tests/harness.rs` covers the builder.
 
 ## One route for jailed and jailbroken installs
 

@@ -1,6 +1,6 @@
 # astral service
 
-The `astral-api` worker (`packages/service`) at `https://api.astral.llc` backs the astral Discord application and the astral GitHub App.
+The `astral-api` worker (`apps/service`) at `https://api.astral.llc` backs the astral Discord application and the astral GitHub App.
 
 ## Linked roles
 
@@ -24,7 +24,7 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 3. Secrets, with `CLOUDFLARE_API_TOKEN` set to a token with Workers Scripts, KV, D1 and Routes edit rights:
 
    ```bash
-   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret packages/service "$name"; done
+   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret apps/service "$name"; done
    ```
 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3.
@@ -43,4 +43,4 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 Accounts, sessions, OAuth state, sync documents and workspaces live in D1.
 
-Deploy with `cargo astral worker deploy packages/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `packages/crash-intake`.
+Deploy with `cargo astral worker deploy apps/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

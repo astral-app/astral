@@ -1,0 +1,41 @@
+[package]
+name = "astral-lua"
+version = "0.11.0"
+edition = "2024"
+publish = false
+autotests = false
+
+[dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+libc = "0.2"
+regex-lite = "0.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sonic-rs = "0.5"
+toml = "0.8"
+unicode-segmentation = "1"
+astral-diagnostics = { path = "../diagnostics" }
+astral-discord = { path = "../discord" }
+astral-graphics = { path = "../graphics", default-features = false }
+astral-base = { path = "../base" }
+astral-wire = { path = "../wire" }
+
+[[test]]
+name = "lua"
+path = "tests/main.rs"
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

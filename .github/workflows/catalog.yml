@@ -8,7 +8,7 @@ on:
       - "packages/catalog/**"
       - "packages/sdk/**"
       - "packages/playground/**"
-      - "packages/site/**"
+      - "apps/site/**"
       - ".github/workflows/catalog.yml"
       - ".github/actions/site/**"
   workflow_dispatch:

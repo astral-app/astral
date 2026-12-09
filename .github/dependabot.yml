@@ -25,7 +25,7 @@ updates:
           - "*"
 
   - package-ecosystem: gomod
-    directory: /packages/tools
+    directory: /crates/tools
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

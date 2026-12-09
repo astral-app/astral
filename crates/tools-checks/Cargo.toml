@@ -1,0 +1,39 @@
+[package]
+name = "astral-tools-checks"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+astral-core = { path = "../core", default-features = false }
+astral-devices = { path = "../devices" }
+astral-lint = { path = "../lint" }
+astral-tools-build = { path = "../tools-build" }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+syn = { version = "2", features = ["full", "visit"] }
+toml = "0.8"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+# proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
+[package.metadata.cargo-machete]
+ignored = ["proc-macro2"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

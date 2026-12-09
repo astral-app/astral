@@ -90,10 +90,10 @@ jobs:
           sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           cargo install cargo-mutants --locked
 
-      - name: Mutate tonight's shard of astral-runtime and astral-lua
+      - name: Mutate tonight's shard of astral-core and astral-lua
         run: |
           shard=$(( 10#$(date -u +%j) % 8 ))
-          cargo mutants -p astral-runtime -p astral-lua --test-package astral-core --shard "$shard/8" --timeout 300 --jobs 2 --no-shuffle -- --test core || true
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --shard "$shard/8" --timeout 300 --jobs 2 --no-shuffle -- --test core || true
           {
             echo "### Missed mutants, shard $shard of 8"
             echo '```'

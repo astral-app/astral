@@ -224,7 +224,7 @@ Client features written as plugins live in `packages/addons/internal/` and ship 
 
 ## Builtins
 
-astral runs a prelude (`packages/lua/src/prelude.lua`, compiled into astral) before each plugin:
+astral runs a prelude (`crates/lua/src/prelude.lua`, compiled into astral) before each plugin:
 
 | Builtin | Purpose |
 | --- | --- |

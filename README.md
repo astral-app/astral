@@ -115,17 +115,17 @@ Add the Cargo shim directory printed by `mbx setup` to your shell's `PATH` so pl
 
 Click the diagram to open it on Excalidraw.
 
-| Path                                         | Contents                                            |
-| -------------------------------------------- | --------------------------------------------------- |
-| [`packages/core`](packages/core)             | The native library the platform layers link.        |
-| [`packages/runtime`](packages/runtime)       | App state, settings pages, plugin management.       |
-| [`packages/lua`](packages/lua)               | Lua host and the Pluto VM build.                    |
-| [`packages/wire`](packages/wire)             | ViewWire rewriter.                                  |
-| [`packages/ios`](packages/ios), [`packages/android`](packages/android) | Platform layers.          |
-| [`packages/addons`](packages/addons)         | Bundled plugins, themes, icon and emoji packs.      |
-| [`packages/catalog`](packages/catalog)       | The default marketplace catalog.                    |
-| [`packages/sdk`](packages/sdk)               | The plugin API description `astral lsp` reads.      |
-| [`packages/tools`](packages/tools)           | The `astral` CLI, in Rust.                          |
+| Path                                                             | Contents                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`crates/core`](crates/core)                                     | The native library the platform layers link: app state, settings pages, plugin management. |
+| [`crates/lua`](crates/lua)                                       | Lua host and the Pluto VM build.                                                           |
+| [`crates/wire`](crates/wire)                                     | ViewWire rewriter.                                                                         |
+| [`crates/base`](crates/base), [`crates/discord`](crates/discord) | Shared types and support code, Discord data and networking.                                |
+| [`crates/tools`](crates/tools)                                   | The `astral` CLI, in Rust, with `tools-build`, `tools-checks` and `devices`.               |
+| [`apps/ios`](apps/ios), [`apps/android`](apps/android)           | Platform layers.                                                                           |
+| [`packages/addons`](packages/addons)                             | Bundled plugins, themes, icon and emoji packs.                                             |
+| [`packages/catalog`](packages/catalog)                           | The default marketplace catalog.                                                           |
+| [`packages/sdk`](packages/sdk)                                   | The plugin API description `astral lsp` reads.                                             |
 
 ## Project
 

@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/ci-image/**"
       - ".github/workflows/ci-image.yml"
-      - "packages/tools/crates/astral-devices/src/ios_sdk.rs"
+      - "crates/devices/src/ios_sdk.rs"
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
