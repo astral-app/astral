@@ -27,7 +27,6 @@ use crate::plugins::capability::Capability;
 
 // Each area adds the methods it needs in its own file, so parallel work does not collide.
 mod api;
-mod exports;
 mod host_flow;
 mod host_mod;
 mod host_small;
