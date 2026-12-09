@@ -87,6 +87,24 @@ body[data-panel="hidden"] .workspace {
 	grid-template-rows: minmax(0, 1fr) 12px auto;
 }
 
+body[data-panel="closed"] .workspace {
+	grid-template-rows: minmax(0, 1fr);
+	position: relative;
+	padding-bottom: 34px;
+}
+
+.panel-reopen {
+	position: absolute;
+	left: 50%;
+	bottom: 2px;
+	transform: translateX(-50%);
+	z-index: 5;
+}
+
+.panel-close svg path {
+	stroke-linecap: round;
+}
+
 .workspace-top {
 	min-height: 0;
 	display: grid;

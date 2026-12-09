@@ -7,7 +7,7 @@
 	import { timeline } from "./sim/timeline.ts";
 	import type { ConsoleTab, Session } from "./session.svelte.ts";
 
-	let { session, reveal, toggle, hidden }: { session: Session; reveal: (line: number) => void; toggle: () => void; hidden: boolean } = $props();
+	let { session, reveal, toggle, close, hidden }: { session: Session; reveal: (line: number) => void; toggle: () => void; close: () => void; hidden: boolean } = $props();
 
 	const TABS: { tab: ConsoleTab; label: string }[] = [
 		{ tab: "log", label: "Log" },
@@ -61,6 +61,9 @@
 		/>
 		<button class="panel-toggle" type="button" aria-label="Toggle panel" aria-expanded={!hidden} title={hidden ? "Show panel (⌘J)" : "Hide panel (⌘J)"} onclick={toggle}>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+		</button>
+		<button class="panel-toggle panel-close" type="button" aria-label="Close panel" title="Close panel (⌘J brings it back)" onclick={close}>
+			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
 		</button>
 	</nav>
 	{#if report?.error}<div class="error-banner">{report.error}</div>{/if}

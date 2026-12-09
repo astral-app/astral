@@ -42,7 +42,7 @@
 	$effect(() => {
 		document.body.dataset.mode = studio.mode;
 		document.body.dataset.view = studio.currentView;
-		document.body.dataset.panel = layout.panelHidden ? "hidden" : "shown";
+		document.body.dataset.panel = layout.panelClosed ? "closed" : layout.panelHidden ? "hidden" : "shown";
 		document.body.dataset.sidebar = studio.mode !== "plugin" ? "hidden" : workspace.sidebar ? "shown" : "collapsed";
 		document.body.classList.toggle("resizing", layout.resizing);
 	});
@@ -198,8 +198,12 @@
 			<p class="hint">{HINTS[studio.mode]}</p>
 		</section>
 	</div>
-	<div class="splitter splitter-horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize panel" {@attach panelDrag}></div>
-	<Console {session} hidden={layout.panelHidden} toggle={() => layout.togglePanel()} reveal={(line) => editor?.reveal(line)} />
+	{#if layout.panelClosed}
+		<button class="panel-reopen glass-button small" type="button" title="Show the panel (⌘J)" onclick={() => layout.showPanel()}>Show panel</button>
+	{:else}
+		<div class="splitter splitter-horizontal" role="separator" aria-orientation="horizontal" aria-label="Resize panel" {@attach panelDrag}></div>
+		<Console {session} hidden={layout.panelHidden} toggle={() => layout.togglePanel()} close={() => layout.closePanel()} reveal={(line) => editor?.reveal(line)} />
+	{/if}
 </main>
 
 <Dialogs dialogs={workspace.dialogs} />

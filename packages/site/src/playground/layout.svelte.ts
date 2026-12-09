@@ -5,7 +5,7 @@ const MIN_PANEL = 120;
 const MIN_TOP = 240;
 const DEFAULT_PANEL = 240;
 
-type Stored = { editorWidth?: number; panelHeight?: number; panelHidden?: boolean };
+type Stored = { editorWidth?: number; panelHeight?: number; panelHidden?: boolean; panelClosed?: boolean };
 
 function readStored(): Stored {
 	try {
@@ -23,6 +23,7 @@ export class Layout {
 	editorWidth = $state<number | undefined>();
 	panelHeight = $state(DEFAULT_PANEL);
 	panelHidden = $state(false);
+	panelClosed = $state(false);
 	resizing = $state(false);
 
 	constructor() {
@@ -30,11 +31,12 @@ export class Layout {
 		this.editorWidth = stored.editorWidth;
 		this.panelHeight = stored.panelHeight ?? DEFAULT_PANEL;
 		this.panelHidden = stored.panelHidden ?? false;
+		this.panelClosed = stored.panelClosed ?? false;
 	}
 
 	save() {
 		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify({ editorWidth: this.editorWidth, panelHeight: this.panelHeight, panelHidden: this.panelHidden }));
+			localStorage.setItem(STORAGE_KEY, JSON.stringify({ editorWidth: this.editorWidth, panelHeight: this.panelHeight, panelHidden: this.panelHidden, panelClosed: this.panelClosed }));
 		} catch {
 			return;
 		}
@@ -55,13 +57,20 @@ export class Layout {
 	}
 
 	togglePanel() {
-		this.panelHidden = !this.panelHidden;
+		if (this.panelClosed) this.panelClosed = false;
+		else this.panelHidden = !this.panelHidden;
+		this.save();
+	}
+
+	closePanel() {
+		this.panelClosed = true;
 		this.save();
 	}
 
 	showPanel() {
-		if (!this.panelHidden) return;
+		if (!this.panelHidden && !this.panelClosed) return;
 		this.panelHidden = false;
+		this.panelClosed = false;
 		this.save();
 	}
 }
