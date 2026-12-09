@@ -48,6 +48,8 @@ export function fetchText(path: string): Promise<string> {
 		.catch(() => "");
 }
 
+const DEVICE_BRIDGE = "http://127.0.0.1:9325";
+
 export class Session {
 	source = $state("");
 	report = $state<Report | null>(null);
@@ -67,6 +69,7 @@ export class Session {
 	layout = $state<Layout>(EMPTY_LAYOUT);
 	blueprintGeneration = $state(0);
 	happened = $state.raw<Happened[]>([]);
+	deviceNotice = $state<string | null>(null);
 
 	settings: Record<string, unknown> = {};
 	private baseSettings: Record<string, unknown> = {};
@@ -294,6 +297,19 @@ export class Session {
 		history.replaceState(null, "", link);
 		await navigator.clipboard?.writeText(link).catch(() => {});
 		return link;
+	}
+
+	async pushToDevice(name: string): Promise<boolean> {
+		const built = manifest({ name, api: this.apiVersion(), permissions: this.permissionsOf(this.source) });
+		try {
+			const response = await fetch(`${DEVICE_BRIDGE}/push`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manifest: built.text, main: this.source }) });
+			const reply = await response.text();
+			this.deviceNotice = response.ok ? `Pushed ${built.id} to the device.` : `The device refused the push: ${reply}`;
+			return response.ok;
+		} catch {
+			this.deviceNotice = "No device bridge is running. Start one with cargo astral dev bridge, then push again.";
+			return false;
+		}
 	}
 
 	exportPlugin(name: string) {

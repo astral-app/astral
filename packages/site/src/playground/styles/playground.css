@@ -746,7 +746,21 @@ body[data-panel="hidden"] .console-tabs {
 }
 
 body[data-panel="hidden"] .console-body,
-body[data-panel="hidden"] .error-banner {
+body[data-panel="hidden"] .device-banner {
+	display: block;
+	width: calc(100% - 24px);
+	margin: 10px 12px 0;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--ink);
+	font: 12px/1.5 var(--mono);
+	text-align: left;
+	cursor: pointer;
+}
+
+.error-banner {
 	display: none;
 }
 

@@ -20,6 +20,7 @@ mod dap;
 mod deb_writer;
 mod dev_tui;
 mod discord_types;
+mod dev_bridge;
 mod docs_site;
 mod e2e;
 mod editor;

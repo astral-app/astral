@@ -30,6 +30,7 @@
 	} = $props();
 
 	let copied = $state(false);
+	let pushed = $state<"idle" | "pushing" | "done" | "failed">("idle");
 
 	const isPlugin = $derived(studio.mode === "plugin");
 	const modes = MODES.map(({ mode, label }) => ({ value: mode, label }));
@@ -44,6 +45,13 @@
 		}
 		return { title: "Examples", heading: "", entries: [], pick: () => {} };
 	});
+
+	async function pushToDevice() {
+		format();
+		pushed = "pushing";
+		pushed = (await session.pushToDevice(title)) ? "done" : "failed";
+		setTimeout(() => (pushed = "idle"), 1500);
+	}
 
 	async function share() {
 		format();
@@ -65,5 +73,6 @@
 	{/if}
 	<Button onclick={reset}>Reset</Button>
 	{#if isPlugin}<Button onclick={share}>{copied ? "Copied" : "Copy link"}</Button>{/if}
+	{#if isPlugin}<Button title="Push to a device running cargo astral dev bridge" disabled={pushed === "pushing"} onclick={pushToDevice}>{{ idle: "Push to device", pushing: "Pushing…", done: "Pushed", failed: "Not pushed" }[pushed]}</Button>{/if}
 	<Button onclick={exportAddon}>Export</Button>
 </header>

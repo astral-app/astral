@@ -58,6 +58,7 @@
 		</button>
 	</nav>
 	{#if report?.error}<div class="error-banner">{report.error}</div>{/if}
+	{#if session.deviceNotice}<button class="device-banner" type="button" title="Dismiss" onclick={() => (session.deviceNotice = null)}>{session.deviceNotice}</button>{/if}
 	<div class="console-body">
 		{#if session.consoleTab === "log"}
 			<pre class="console-pre">{logText}</pre>

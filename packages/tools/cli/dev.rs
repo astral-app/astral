@@ -23,6 +23,7 @@ const USAGE: &str = "usage: astral dev <command>
   tui                    a live view: plugins (toggle with space), device status, the log and a Lua prompt
   status                 the device's astral version and plugins
   push <plugin folder>   install a plugin and hot reload it
+  bridge                 let the playground at astral.llc push its plugin to this device
   enable|disable <id>    turn an installed plugin on or off
   watch <plugin folder>  push the plugin every time a file in it changes
   eval <plugin id> <lua> run Lua inside a running plugin and print the result
@@ -410,6 +411,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let read = |path: &str| std::fs::read(path).map_err(|error| format!("{path}: {error}"));
     match (command, rest) {
         ("tui", _) => crate::dev_tui::run(&dev.client())?,
+        ("bridge", _) => crate::dev_bridge::serve(&dev.client())?,
         ("status", _) => print_indented(&dev.request("GET", "/status", None)?),
         ("push", [folder, ..]) => dev.push(Path::new(folder))?,
         ("watch", [folder, ..]) => dev.watch(Path::new(folder))?,
