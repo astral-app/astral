@@ -100,8 +100,14 @@ fn line_at(source: &str, offset: usize) -> usize {
 fn split_names(list: &str) -> Vec<String> {
     list.split(',')
         .map(|part| {
+            // Pluto names varargs as `...name`; the name is what gets checked.
             let name = part.trim();
-            name.split('<').next().unwrap_or(name).trim().to_owned()
+            let name = name.split('<').next().unwrap_or(name).trim();
+
+            name.strip_prefix("...")
+                .filter(|rest| !rest.is_empty())
+                .unwrap_or(name)
+                .to_owned()
         })
         .filter(|name| !name.is_empty() && name != "..." && name != "self")
         .collect()

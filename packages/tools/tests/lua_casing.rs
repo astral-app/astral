@@ -17,3 +17,14 @@ fn flags_camel_case_and_allows_classes() {
         ]
     );
 }
+
+#[test]
+fn checks_the_name_of_a_named_vararg() {
+    let names: Vec<String> =
+        findings("local a = fn(...received) end\nlocal b = fn(...badArgs) end\n")
+            .into_iter()
+            .map(|finding| finding.name)
+            .collect();
+
+    assert_eq!(names, vec!["badArgs".to_owned()]);
+}
