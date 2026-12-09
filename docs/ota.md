@@ -1,121 +1,119 @@
 # astral over the air
 
-Goal: install the IPA or APK once. astral itself downloads, verifies and loads at launch, the way Unbound's loader fetches its bundle. A reinstall is needed only for a new loader or a newer Discord.
+Goal: Unbound's model. One signed bundle, `astral.wasm`, is published per release and every platform and install method downloads and runs the same file: rooted and patched Android, jailbroken and sideloaded iOS. The IPA or APK changes only for a new loader or a newer Discord.
 
-## Today
+## The parallel with Unbound
 
-Each platform links everything into one library:
-
-| Platform | Library | Contents |
+| | Unbound | astral |
 | --- | --- | --- |
-| iOS | `astral_ios` dylib (tweak, or embedded in the sideload IPA) | `packages/ios/src` (16k lines) and `astral-core` (77k lines) |
-| Android | `libastral.so` in the Xposed module, with its dex generated from Rust | `packages/android/native/src` (19k lines) and `astral-core` |
+| Bundle | one Hermes bytecode file | one `astral.wasm` |
+| Engine that runs it | Discord's Hermes | the loader's WASM engine |
+| Native, frozen part | C++ loader: bundle updater, JSI bridges | Rust loader: updater, engine, generic bridges |
+| Platform access from the bundle | React Native and `NativePlatform` bridges | generic Objective-C and JNI bridges |
 
-Only addons update over the air today, through the signed catalog. Any change to core or the platform glue needs a new IPA or APK.
+Everything astral does becomes bundle code: core, the iOS and Android glue, pages, settings, the Lua host. The loader knows nothing about Discord's screens or astral's features.
 
-## The split
+## The loader
 
-| Piece | Ships in | Changes | Contents |
-| --- | --- | --- | --- |
-| **Loader** | IPA / APK / deb, rarely | only for new hook points or a loader ABI bump | hook entry point, updater, signature check, crash guard, the bundled baseline runtime |
-| **Runtime** | downloaded, cached, loaded each launch | every astral release | core and the platform glue: wire rewrite, Lua host, pages, settings, assets, plugins |
+A small Rust crate per platform, `packages/loader/{ios,android}`, on a shared `packages/loader/core`. It provides:
 
-The platform glue goes with the runtime, not the loader. Almost every astral fix touches the glue as well as core, so keeping the glue in the loader would still force reinstalls.
+- **Updater:** manifest, download, signature, candidate, accept and rollback (below).
+- **Engine:** wasmtime with three back ends, chosen per install, all running the same bundle:
 
-### Loader ABI
+  | Install | Back end | Why |
+  | --- | --- | --- |
+  | Android (rooted, LSPatch) | Cranelift, compiled once per bundle and cached as `.cwasm` | apps may map executable memory; this is what Discord's own `wasm_host` does on Android |
+  | Jailbroken iOS | Cranelift when the process can map executable pages, Pulley otherwise | ElleKit installs usually allow it |
+  | Sideloaded iOS | Pulley (wasmtime's portable interpreter), wasmi as fallback | AMFI refuses unsigned native code; Discord's iOS build runs its own Rust app layer in wasmi for this reason |
 
-A new crate, `packages/loader-abi`, defines a `#[repr(C)]` table that the loader passes to `astral_runtime_start(abi_version, *const LoaderApi)`. The table holds:
+- **Bridges:** generic primitives, never feature-specific:
+  - `objc`: look up a class or selector, send a message, create a block, add or swizzle a method, hook a C function through ElleKit or fishhook.
+  - `jni`: find a class or method, call it, register a native method, hook a Java method through the Xposed API or LSPatch.
+  - Phoenix wire: receive each Phoenix batch and hand back the rewritten one.
+  - Platform: file paths, HTTP, logging, the keychain or Keystore, the clipboard.
+- **Accelerators:** native versions of generic heavy primitives (zstd, SHA-256, Ed25519, image decode, the Pluto Lua VM). The bundle calls one when the loader offers it and falls back to its own WASM copy otherwise. Plugins still run on Pluto, as now, and the Lua host logic around it ships in the bundle.
 
-- Hooking primitives, so the runtime never links ElleKit, fishhook or the Android inline hook itself: `hook_function`, `hook_objc_method` / `hook_java_method`, `find_symbol`.
-- Paths (documents, caches, runtime directory), logging, the loader version and the install kind (jailbroken, sideloaded, rooted, LSPatch).
-- Health and lifecycle callbacks: `report_healthy`, `report_fatal`, `request_safe_mode`.
+The interface between bundle and loader is the import and export list of `astral.wasm`, generated from one definition in `packages/loader/abi`. It is versioned and only grows: an older loader lacks a new import, and a bundle that needs it states that in `min_loader`.
 
-The runtime returns its own table: version, `stop`, `background_refresh`. The ABI is versioned and only grows. Anything that needs a new entry raises `minLoaderVersion` in the manifest, the same gate Unbound uses.
+## The bundle
+
+- `astral-core` and the glue in `packages/ios` and `packages/android` move to `wasm32-wasip1` and are written against the bridges instead of `objc2` and `jni`. Platform branches become runtime checks of `loader.platform()`, so one file holds both.
+- Threads: the bundle runs on one WASM thread with an event loop pumped by the loader. Timers, the Lua scheduler and background work are loader callbacks, the same pump the playground's `preview.wasm` needs.
+- Size target: under 8 MB zstd-compressed.
 
 ## Update flow
 
 Modelled on Unbound's `BundleUpdater`: candidate, attempting marker, accept or reject, roll back.
 
-1. **Launch.** The loader resolves the runtime to run: the accepted cached runtime, otherwise the baseline bundled with the app. It checks the SHA-256 against the locally stored signed manifest, then `dlopen`s it and calls `astral_runtime_start`. This is all local and costs no network time.
-2. **Check.** After first render, in the background, the loader fetches `https://api.astral.llc/runtime/<platform>/<channel>/manifest.json` with a 5 s timeout. It honours `Retry-After` and `max-age`, and is skipped while updates are paused.
-3. **Stage.** If the manifest is newer and compatible, the loader downloads the zstd-compressed runtime, verifies the size, the hash and the Ed25519 signature, and writes it as `runtime.candidate`.
-4. **Promote.** On the next launch the candidate gets an `.attempting` marker and runs. When the runtime calls `report_healthy` (Phoenix connected and first screen drawn, the same signal Discord's unhealthy-launch counter uses), the candidate is accepted and the old runtime is kept as `previous`.
-5. **Recover.** If a launch with `.attempting` still present ends in a crash, the candidate is rejected and its version blocklisted. The loader falls back to `previous`, then to the baseline. Two crashes in a row also start safe mode (no plugins).
+1. **Launch:** the loader runs the accepted cached bundle, otherwise the baseline shipped with the app. It verifies the SHA-256 against the stored signed manifest and loads the cached `.cwasm` where one matches. No network wait.
+2. **Check:** after the first render, in the background, the loader fetches `https://api.astral.llc/bundle/<channel>/manifest.json` with a 5 s timeout, honouring `Retry-After` and `max-age`. It skips the check while updates are paused.
+3. **Stage:** the loader downloads, verifies and writes `astral.wasm.candidate`. On Android and jailbroken iOS it also precompiles the candidate in the background.
+4. **Promote:** on the next launch the candidate gets an `.attempting` marker and runs. When the bundle calls `report_healthy` (Phoenix connected and the first screen drawn), the loader accepts it and keeps the old bundle as `previous`.
+5. **Recover:** a launch that crashes while `.attempting` is present rejects the candidate and blocklists that version, then falls back to `previous`, then to the baseline. Two crashes in a row start safe mode (no plugins).
 
-Background refresh jobs prefetch the candidate, so the next launch only promotes it: BGTaskScheduler on iOS, WorkManager on Android. The existing background-jobs API carries this.
+Background refresh prefetches the candidate, so the next launch only promotes it: BGTaskScheduler on iOS, WorkManager on Android.
 
 ### Manifest
 
 ```toml
 version = "0.14.0"
 channel = "beta"
-platform = "android"
-arch = "arm64-v8a"
-abi = 3
 min_loader = "1.2.0"
 discord = { min_build = 312000, max_build = 318999 }
-url = "https://cdn.astral.llc/runtime/android/0.14.0/arm64-v8a.so.zst"
-size = 18234112
+url = "https://cdn.astral.llc/bundle/0.14.0/astral.wasm.zst"
+size = 7340032
 sha256 = "…"
 rollout = 100
 kill = []
 ```
 
-- The manifest is signed with the existing astral Ed25519 key (iCloud `astral-plugin-signing/`). The signed context `astral-runtime-v1` separates it from catalog signatures. No new key is needed, and the key is never regenerated.
-- The loader rejects any manifest whose version is older than the accepted one. This blocks downgrade attacks.
-- `kill` lists versions to drop at once. A loader holding a killed version rolls back on the next launch.
-- `rollout` is a percentage, bucketed by a stable install id.
-- `discord` limits the runtime to Discord builds it supports. On a newer build than the newest runtime supports, the loader keeps the last compatible runtime and the toast says so.
-
-## Per platform
-
-| Install | How the runtime loads | Notes |
-| --- | --- | --- |
-| Rooted Android (Vector/LSPosed) | `dlopen` from the app's private files dir | Allowed for apps (the API 29 W^X rule restricts `execve`, not `dlopen`). |
-| LSPatch Android | same | The patched APK carries the loader and a baseline runtime. |
-| Jailbroken iOS | `dlopen` an ad-hoc signed dylib | ElleKit already loads ad-hoc code. The vphone's adhoc TXM preset is the test bed. |
-| Jailed iOS (sideloaded) | **WASM runtime in wasmi**, or the baseline only | AMFI refuses unsigned native code, so a downloaded dylib can never load. |
-
-### Jailed iOS
-
-Discord's own Phoenix ships wasmi for this reason, so the route is proven in the same process. Core already builds for wasm (the playground's `preview.wasm`).
-
-- The objc glue cannot run in WASM. On jailed iOS the native glue stays in the loader, and only core (wire rewrite, Lua host, pages, settings) runs as `core.wasm`. The `astral_core::` calls from the glue become a host-import / guest-export table generated from the same `loader-abi` definitions.
-- **Cost:** Discord's batches pass through the wire rewriter, and Pluto would run interpreted inside wasmi. The byte-level transcoder and the hashing stay native as host imports. A benchmark gate on the vphone (`cargo astral bench`) decides each release whether `core.wasm` is fast enough to go out to jailed installs. If it isn't, they keep the baseline runtime and update with the IPA, as today.
-- Lua addons stay over the air on every install, as now.
+- One manifest and one file for all platforms.
+- The manifest is signed with the existing astral Ed25519 key (iCloud `astral-plugin-signing/`). The context string `astral-bundle-v1` keeps these signatures separate from catalog signatures.
+- A manifest older than the accepted bundle is refused.
+- `kill` drops versions on the next launch.
+- `rollout` is a percentage, bucketed by install id.
+- `discord` limits which Discord builds the bundle runs on.
 
 ## Releases
 
-- `cargo astral release` additionally builds the runtimes: iOS arm64 dylib, Android arm64-v8a and x86_64 `.so`, `core.wasm`. It zstd-compresses them, uploads to R2 behind `cdn.astral.llc`, and signs and publishes the manifests through astral-api. The GitHub release keeps the IPA, APK and deb, which now carry the loader and baseline runtime.
-- A loader version is tracked apart from the astral version. A loader release happens only when `packages/loader-*` or `loader-abi` changes, mirroring Unbound's separate loader release-please.
-- Channels: `stable` and `beta` (the default while 0.x).
+- `cargo astral release` builds `astral.wasm`, compresses it, uploads it to R2 behind `cdn.astral.llc`, and signs and publishes the manifest through astral-api.
+- The IPA, APK and deb carry the loader and a baseline bundle, and change only on a loader release.
+- Loader versions are tracked separately from bundle versions, as in Unbound's loader release-please.
+- Channels: `stable` and `beta`, beta being the default while astral is on 0.x.
 
 ## Settings
 
-Under astral → Updates:
+astral → Updates holds:
 
 - Channel.
 - "Pause astral updates".
 - "Check now".
-- "Roll back to <previous version>".
-- The running runtime's version and source (downloaded, previous or bundled).
+- "Roll back to <previous>".
+- The running bundle's version, where it came from, and the engine back end in use.
 
-"What's new" reads the notes of the runtime that is running.
+## Risks and how each is settled
+
+| Risk | Settled by |
+| --- | --- |
+| Interpreted speed on sideloaded iOS: every Phoenix batch is rewritten in the bundle | Phase 0 measures it before anything else; accelerators move generic hot primitives native |
+| Bridge call overhead in hot UI paths (scrolling, cell hooks) | batch calls; keep hooks that fire per frame as data-driven native rules the bundle configures |
+| Hooks needed at process start, before the bundle loads | the loader records hook requests from the previous launch and installs them early |
+| Discord's Phoenix ABI changes | same as today: a new Discord build may need a new bundle, never a new loader |
 
 ## Phases
 
-Each phase is one PR, proved on the vphone and the AVD.
+Each phase is one PR and is proved on the vphone and the AVD.
 
-1. `loader-abi` crate. Route every hook install in `packages/ios` and `packages/android` through the table, with no behaviour change.
-2. Split the builds: `packages/ios/loader` and `packages/android/loader` become small crates; the existing crates become `astral-ios-runtime` and `astral-android-runtime` cdylibs. The loader `dlopen`s the bundled runtime.
-3. Updater in a shared `packages/loader-core` crate: manifest, verification, candidate and accept states, rollback and crash guard, with unit tests for every state.
-4. Release pipeline: runtime builds, R2 upload, signed manifests, astral-api endpoint, kill list.
-5. Settings page, background prefetch, toasts.
-6. End-to-end tests on both devices: publish a staging manifest, check the update applies, force a crash in the candidate and check the rollback.
-7. Jailed iOS: `core.wasm`, embedded wasmi, the generated import table, the benchmark gate.
+0. **Measure.** Build `astral-core` for `wasm32-wasip1` (the playground already does) and replay a captured session through it with `cargo astral replay` on the vphone and the AVD. Compare native, Cranelift, Pulley and wasmi on time per batch and on launch time. Pass mark: Pulley under 2 ms per batch at the 95th percentile, and launch within 150 ms of native.
+1. **ABI.** Add `packages/loader/abi` with the import and export definitions and the generated host and guest bindings.
+2. **Loader.** Add `packages/loader/{core,ios,android}` with wasmtime, the bridges and the updater, running a bundle that only logs and reports healthy.
+3. **Core into the bundle.** Core runs in WASM behind the Phoenix wire bridge. The native glue still calls it through the ABI, so the app works throughout the move.
+4. **iOS glue into the bundle.** Port `packages/ios` module by module to the `objc` bridge.
+5. **Android glue into the bundle.** Port `packages/android/native` module by module to the `jni` bridge.
+6. **Release pipeline.** Bundle build, R2 upload, signed manifest, astral-api endpoint, kill list, Updates page.
+7. **End to end.** Publish to a staging channel, check the update applies on every install kind, force a crash in the candidate and check the rollback.
 
-## Not covered over the air
+## Not over the air
 
-- New hook points that need a newer loader (`min_loader`).
-- A newer Discord build, which needs a new IPA or APK.
-- Glue changes on jailed iOS, which keep the IPA cadence.
+- A new loader: new bridge primitives, a new engine.
+- A newer Discord build: the IPA or APK it ships in.
