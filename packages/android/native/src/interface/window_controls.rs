@@ -45,12 +45,19 @@ pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
     };
     let service = env.new_string("audio")?;
     let manager = env
-        .call_method(&activity, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&service)])?
+        .call_method(
+            &activity,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[JValue::Object(&service)],
+        )?
         .l()?;
     if manager.is_null() {
         return Ok(false);
     }
-    let mode = env.call_method(&manager, "getRingerMode", "()I", &[])?.i()?;
+    let mode = env
+        .call_method(&manager, "getRingerMode", "()I", &[])?
+        .i()?;
     Ok(mode != RINGER_MODE_NORMAL)
 }
 

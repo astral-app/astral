@@ -185,6 +185,10 @@ fn module_directory() -> PathBuf {
     repo::path(&["packages", "android", "module"])
 }
 
+pub fn stub_dex() -> PathBuf {
+    repo::path(&STUB_DEX)
+}
+
 pub fn check_stub() -> Result<(), String> {
     let saved = std::fs::read_to_string(repo::path(&STUB_DIGEST)).unwrap_or_default();
     if repo::path(&STUB_DEX).is_file() && saved.trim() == sources_digest(&module_directory())? {

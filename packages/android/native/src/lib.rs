@@ -37,6 +37,21 @@ pub extern "system" fn Java_app_astral_android_Native_start<'local>(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_astral_android_Native_boot<'local>(
+    mut env: JNIEnv<'local>,
+    _: JClass<'local>,
+    loader: JObject<'local>,
+    info: JObject<'local>,
+    signature: JString<'local>,
+    handler: JClass<'local>,
+) {
+    let signature = java::text(&mut env, &signature).unwrap_or_default();
+    if let Err(error) = launch::boot(&mut env, &loader, &info, &signature, &handler) {
+        bridge::log(&format!("Failed to start astral: {error}"));
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_astral_android_Native_invokeHandler<'local>(
     mut env: JNIEnv<'local>,
     _: JClass<'local>,

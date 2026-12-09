@@ -16,7 +16,7 @@ const ABIS: [(&str, &str); 2] = [
     ("x86_64", "x86_64-linux-android"),
 ];
 const USAGE: &str = "usage: astral android <command>
-  build [--abi <abi>] [--native <directory>] [--output <directory>] [--patcher <LSPatch.jar> <Discord APK>...]
+  build [--abi <abi>] [--native <directory>] [--output <directory>] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
   stub [--java-home <JDK>]
@@ -230,12 +230,8 @@ fn build(arguments: &[String]) -> Result<(), String> {
         .string("abi", "")
         .string("native", "")
         .string("output", &default)
-        .string("patcher", "")
         .parse(arguments)?;
     let inputs = apk_inputs(&flags.rest)?;
-    if flags.get("patcher").is_empty() != inputs.is_empty() {
-        return Err("pass --patcher and the Discord base APK with its splits together".into());
-    }
     let natives = native_libraries(&flags.get("native"), &flags.get("abi"))?;
     std::fs::create_dir_all(flags.get("output")).map_err(|error| error.to_string())?;
     let output = std::fs::canonicalize(flags.get("output")).map_err(|error| error.to_string())?;
@@ -244,9 +240,7 @@ fn build(arguments: &[String]) -> Result<(), String> {
         println!("{}", release_module.display());
         return Ok(());
     }
-    let jar = std::fs::canonicalize(flags.get("patcher")).map_err(|error| error.to_string())?;
-    let runtime = crate::apk_patcher::runtime(&jar)?;
-    let module = sideload_module(&natives, &output)?;
+    let loader = sideload_loader(&natives, &output)?;
     let mut opened = false;
     for input in &inputs {
         let name = input
@@ -257,33 +251,38 @@ fn build(arguments: &[String]) -> Result<(), String> {
         let target = output.join("sideload").join(&name);
         files::copy(input, &target)?;
         if !is_config_split(&name) {
-            crate::apk_patcher::embed_loader(&target, &module, MODULE_PACKAGE, &runtime)?;
+            crate::apk_patcher::embed_loader(&target, &loader)?;
         }
         opened |= open_phoenix_access(&target)?;
         register_link_scheme(&target)?;
-        crate::apk_patcher::seal(&target, &runtime)?;
+        crate::apk_patcher::seal(&target, &loader)?;
         println!("{}", target.display());
     }
-    let _ = std::fs::remove_dir_all(output.join("sideload-module"));
+    let _ = std::fs::remove_dir_all(output.join("sideload-resources"));
     if !opened {
         return Err("no split carried the Phoenix host; the access gate was not opened".into());
     }
     Ok(())
 }
 
-fn sideload_module(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, String> {
-    let arm64: Vec<(String, PathBuf)> = natives
+fn sideload_loader(
+    natives: &[(String, PathBuf)],
+    output: &Path,
+) -> Result<crate::apk_patcher::Loader, String> {
+    let library = natives
         .iter()
-        .filter(|(abi, _)| abi == crate::apk_patcher::SIDELOAD_ABI)
-        .cloned()
-        .collect();
-    if arm64.is_empty() {
-        return Err(format!(
-            "the patched APKs need the {} library",
-            crate::apk_patcher::SIDELOAD_ABI
-        ));
-    }
-    crate::android_module::build(&arm64, &output.join("sideload-module"))
+        .find(|(abi, _)| abi == crate::apk_patcher::SIDELOAD_ABI)
+        .map(|(_, library)| library)
+        .ok_or_else(|| {
+            format!(
+                "the patched APKs need the {} library",
+                crate::apk_patcher::SIDELOAD_ABI
+            )
+        })?;
+    crate::android_module::check_stub()?;
+    let resources = output.join("sideload-resources");
+    crate::stage::stage_resources(&resources)?;
+    crate::apk_patcher::loader(&crate::android_module::stub_dex(), library, &resources)
 }
 
 fn deploy(arguments: &[String]) -> Result<(), String> {
@@ -525,7 +524,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 }
 
-const MODULE_PACKAGE: &str = "app.astral.android";
 
 fn open_phoenix_access(apk: &std::path::Path) -> Result<bool, String> {
     let mut archive = crate::ipa_archive::Ipa::open(apk)?;

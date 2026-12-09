@@ -1,6 +1,8 @@
 use std::io::Write;
 
-use astral_tools::apk_patcher::{config_json, is_jar_signature, loader_manifest};
+use astral_tools::apk_patcher::{
+    is_jar_signature, loader_config, loader_manifest, shifted_code_name,
+};
 use astral_tools::apk_signing::{DebugKey, sign_v2, signer_certificate, verify};
 use astral_tools::axml;
 use astral_tools::java_keystore;
@@ -114,13 +116,9 @@ fn links_unchanged_entries_into_the_nested_original() {
             b"patched",
             CompressionMethod::Deflated,
         ),
-        (
-            "assets/lspatch/origin.apk",
-            &original,
-            CompressionMethod::Stored,
-        ),
+        ("assets/original.apk", &original, CompressionMethod::Stored),
     ]);
-    let linked = align_linked(&patched, Some("assets/lspatch/origin.apk")).expect("link");
+    let linked = align_linked(&patched, Some("assets/original.apk")).expect("link");
     assert!(linked.len() < patched.len());
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&linked)).expect("zip");
     for (name, expected) in [
@@ -135,7 +133,7 @@ fn links_unchanged_entries_into_the_nested_original() {
     let offsets = data_offsets(&linked);
     let nested = offsets
         .iter()
-        .find(|(name, _, _)| name.ends_with("origin.apk"))
+        .find(|(name, _, _)| name.ends_with("original.apk"))
         .expect("nested")
         .1;
     let table = offsets
@@ -150,24 +148,16 @@ fn links_unchanged_entries_into_the_nested_original() {
 
 #[test]
 fn rewrites_the_manifest_for_the_loader() {
-    let (patched, config) = loader_manifest(MANIFEST, "abcd").expect("patch");
+    let (patched, factory) = loader_manifest(MANIFEST).expect("patch");
     assert_eq!(
         axml::integer_attribute(&patched, "uses-sdk", "minSdkVersion").expect("sdk"),
         Some(28)
     );
     assert_eq!(
         axml::attribute_values(&patched, "application", "appComponentFactory").expect("factory"),
-        ["org.lsposed.lspatch.metaloader.LSPAppComponentFactoryStub"]
+        ["app.astral.android.Loader"]
     );
-    assert_eq!(
-        axml::attribute_values(&patched, "meta-data", "name").expect("names"),
-        ["existing", "lspatch"]
-    );
-    let encoded = &axml::attribute_values(&patched, "meta-data", "value").expect("values")[1];
-    let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded)
-        .expect("base64");
-    assert_eq!(String::from_utf8(decoded).expect("utf8"), config);
-    assert!(config.contains(r#""appComponentFactory":"app.astral.fixture.Factory""#));
+    assert_eq!(factory.as_deref(), Some("app.astral.fixture.Factory"));
     assert_eq!(
         axml::attribute_values(&patched, "activity", "name").expect("activity"),
         ["app.astral.fixture.Main"]
@@ -175,15 +165,36 @@ fn rewrites_the_manifest_for_the_loader() {
 }
 
 #[test]
-fn writes_lspatch_config_fields_in_order() {
+fn writes_the_loader_config() {
+    assert_eq!(loader_config(None, "ab"), "signature=ab\n");
     assert_eq!(
-        config_json("ab", None),
-        r#"{"useManager":false,"debuggable":false,"sigBypassLevel":2,"originalSignature":"ab","injectDex":false,"addedPermissions":[],"injectDocumentsProvider":false,"lspConfig":{"API_CODE":102,"VERSION_CODE":487,"VERSION_NAME":"1.2","CORE_VERSION_CODE":7306,"CORE_VERSION_NAME":"canary-3106","CORE_VERSION_HASH":"e00c5c5038bbcc14e0b382ab893301d6993e6989"}}"#
+        loader_config(Some("a.B"), "ab"),
+        "factory=a.B\nsignature=ab\n"
     );
-    assert!(
-        config_json("ab", Some("a.B"))
-            .contains(r#""originalSignature":"ab","appComponentFactory":"a.B","injectDex""#)
+}
+
+#[test]
+fn shifts_discord_code_behind_the_loader_stub() {
+    assert_eq!(
+        shifted_code_name("classes.dex").as_deref(),
+        Some("classes2.dex")
     );
+    assert_eq!(
+        shifted_code_name("classes2.dex").as_deref(),
+        Some("classes3.dex")
+    );
+    assert_eq!(
+        shifted_code_name("classes12.dex").as_deref(),
+        Some("classes13.dex")
+    );
+    for name in [
+        "classes1.dex",
+        "classesx.dex",
+        "assets/classes.dex",
+        "classes.jar",
+    ] {
+        assert_eq!(shifted_code_name(name), None, "{name}");
+    }
 }
 
 #[test]

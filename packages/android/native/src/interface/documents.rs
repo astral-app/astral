@@ -8,14 +8,17 @@ use jni::objects::{JClass, JObject, JValue};
 use crate::host::content::{self, Query};
 use crate::runtime::bridge::log;
 use crate::{
-    host::intents, host::system_actions, launch::activities, runtime::java,
-    runtime::reflection,
+    host::intents, host::system_actions, launch::activities, runtime::java, runtime::reflection,
 };
 
 const EXPORT_BACKUP_REQUEST: i32 = 0xA571;
 const IMPORT_BACKUP_REQUEST: i32 = 0xA572;
 const PICK_FILE_REQUEST: i32 = 0xA574;
-const OWN_REQUESTS: [i32; 3] = [EXPORT_BACKUP_REQUEST, IMPORT_BACKUP_REQUEST, PICK_FILE_REQUEST];
+const OWN_REQUESTS: [i32; 3] = [
+    EXPORT_BACKUP_REQUEST,
+    IMPORT_BACKUP_REQUEST,
+    PICK_FILE_REQUEST,
+];
 const RESULT_OK: i32 = -1;
 const MAXIMUM_BACKUP_BYTES: usize = 1 << 20;
 const BACKUP_NAME: &str = "astral-backup.toml";

@@ -25,6 +25,10 @@ on:
     secrets:
       DKRYPT_API_KEY:
         required: true
+      ASTRAL_ANDROID_SIGNING_KEY:
+        required: false
+      ASTRAL_ANDROID_SIGNING_CERTIFICATE:
+        required: false
   schedule:
     - cron: "17 5 * * 1"
 
@@ -40,7 +44,6 @@ concurrency:
 env:
   ASTRAL_RUST_PROFILE: release
   CARGO_PROFILE_RELEASE_DEBUG: "1"
-  LSPATCH_JAR: lspatch.jar
   RETENTION_DAYS: 14
 
 jobs:
@@ -58,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
@@ -127,7 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
@@ -197,7 +200,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
@@ -209,9 +212,6 @@ jobs:
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
-
-      - name: Use the image's LSPatch
-        run: cp "$LSPATCH_PATH" "$LSPATCH_JAR"
 
       - name: Look up the newest Discord APK version
         id: discord-android
@@ -240,7 +240,10 @@ jobs:
           fi
 
       - name: Build
-        run: astral android build --output astral-android --patcher "$LSPATCH_JAR" discord/base.apk discord/config.arm64_v8a.apk discord/config.xxhdpi.apk discord/config.en.apk
+        env:
+          ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
+          ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
+        run: astral android build --output astral-android discord/base.apk discord/config.arm64_v8a.apk discord/config.xxhdpi.apk discord/config.en.apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

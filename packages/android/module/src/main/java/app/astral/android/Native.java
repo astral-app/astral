@@ -7,4 +7,5 @@ final class Native {
     static native Object invokeNamed(long handle, Object receiver, String method, Object arguments);
     static native void releaseHandler(long handle);
     static native void start(Object module, Object param, Class<?> handler);
+    static native void boot(Object loader, Object info, String signature, Class<?> handler);
 }

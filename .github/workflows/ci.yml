@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -147,7 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -200,7 +200,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -268,7 +268,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - name: Install test dependencies
@@ -306,7 +306,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - name: Install blaze
@@ -347,7 +347,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
@@ -384,7 +384,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
@@ -472,7 +472,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
@@ -520,7 +520,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb

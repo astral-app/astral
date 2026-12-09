@@ -6,9 +6,6 @@ ARG ANDROID_PLATFORM=android-37.0
 ARG ANDROID_NDK=27.3.13750724
 ARG ANDROID_BUILD_TOOLS=37.0.0
 ARG ANDROID_CMAKE=3.22.1
-ARG LSPATCH_VERSION=v1.2
-ARG LSPATCH_JAR=lspatch-v1.2-487-release.jar
-ARG LSPATCH_SHA256=d238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165
 ARG NODE_VERSION=22.23.5
 ARG NODE_SHA256=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
 ARG MBX_VERSION=1.31.0
@@ -78,20 +75,25 @@ ARG ANDROID_PLATFORM
 ARG ANDROID_NDK
 ARG ANDROID_BUILD_TOOLS
 ARG ANDROID_CMAKE
-ARG LSPATCH_VERSION
-ARG LSPATCH_JAR
-ARG LSPATCH_SHA256
+ARG LLVM_VERSION
+ARG LLVM_KEY_FINGERPRINT
 
 ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
     ANDROID_HOME=/opt/android-sdk \
     ANDROID_SDK_ROOT=/opt/android-sdk \
     ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK} \
     ANDROID_NDK_LATEST_HOME=/opt/android-sdk/ndk/${ANDROID_NDK} \
-    LSPATCH_PATH=/opt/lspatch/lspatch.jar \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:${PATH}
 
+RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm.asc \
+    && gpg --show-keys --with-colons /tmp/llvm.asc | grep -q "^fpr:::::::::${LLVM_KEY_FINGERPRINT}:$" \
+    && install -m 0644 /tmp/llvm.asc /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
+    && echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-${LLVM_VERSION} main" > /etc/apt/sources.list.d/llvm.list \
+    && rm /tmp/llvm.asc
+
 RUN apt-get update -qq \
-    && apt-get install -y --no-install-recommends openjdk-21-jre-headless \
+    && apt-get install -y --no-install-recommends openjdk-21-jre-headless cmake ninja-build \
+        "clang-${LLVM_VERSION}" "clang-tools-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add aarch64-linux-android x86_64-linux-android \
     && chmod -R a+rwX /opt/rustup
@@ -108,8 +110,3 @@ RUN curl --fail --silent --show-error --location \
         "platforms;${ANDROID_PLATFORM}" "ndk;${ANDROID_NDK}" "cmake;${ANDROID_CMAKE}" \
         "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools" > /dev/null \
     && ln -s "${ANDROID_PLATFORM}" /opt/android-sdk/platforms/android-37
-
-RUN mkdir -p /opt/lspatch \
-    && curl --fail --silent --show-error --location \
-        "https://github.com/JingMatrix/LSPatch/releases/download/${LSPATCH_VERSION}/${LSPATCH_JAR}" -o "${LSPATCH_PATH}" \
-    && echo "${LSPATCH_SHA256}  ${LSPATCH_PATH}" | sha256sum -c -

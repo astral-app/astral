@@ -11,11 +11,14 @@ static HOOKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static FRAMED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
 
 const GLUE: &str = "org.chromium.support_lib_glue.SupportLibReflectionUtil";
-const FACTORY_BOUNDARY: &str = "org.chromium.support_lib_boundary.WebViewProviderFactoryBoundaryInterface";
-const PROVIDER_BOUNDARY: &str = "org.chromium.support_lib_boundary.WebViewProviderBoundaryInterface";
+const FACTORY_BOUNDARY: &str =
+    "org.chromium.support_lib_boundary.WebViewProviderFactoryBoundaryInterface";
+const PROVIDER_BOUNDARY: &str =
+    "org.chromium.support_lib_boundary.WebViewProviderBoundaryInterface";
 const DOCUMENT_START_FEATURE: &str = "DOCUMENT_START_SCRIPT:1";
 const FIRST_WEB_VIEW_LOADER_SDK: i32 = 28;
-const INVOKE: &str = "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;";
+const INVOKE: &str =
+    "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;";
 
 fn identity(env: &mut JNIEnv, object: &JObject) -> Result<i32> {
     env.call_static_method(
@@ -43,14 +46,22 @@ fn mark_framed(key: i32) {
         .insert(key);
 }
 
-fn chromium_class<'local>(env: &mut JNIEnv<'local>, loader: &JObject, name: &str) -> Result<JClass<'local>> {
+fn chromium_class<'local>(
+    env: &mut JNIEnv<'local>,
+    loader: &JObject,
+    name: &str,
+) -> Result<JClass<'local>> {
     let name = env.new_string(name)?;
     let class = env
         .call_static_method(
             "java/lang/Class",
             "forName",
             "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
-            &[JValue::Object(&name), JValue::Bool(0), JValue::Object(loader)],
+            &[
+                JValue::Object(&name),
+                JValue::Bool(0),
+                JValue::Object(loader),
+            ],
         )?
         .l()?;
     Ok(JClass::from(class))
@@ -88,7 +99,11 @@ fn call_boundary<'local>(
         handler,
         "invoke",
         INVOKE,
-        &[JValue::Object(&JObject::null()), JValue::Object(method), JValue::Object(&array)],
+        &[
+            JValue::Object(&JObject::null()),
+            JValue::Object(method),
+            JValue::Object(&array),
+        ],
     )?
     .l()
 }
@@ -114,7 +129,12 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
         return Ok(false);
     }
     let loader = env
-        .call_static_method("android/webkit/WebView", "getWebViewClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .call_static_method(
+            "android/webkit/WebView",
+            "getWebViewClassLoader",
+            "()Ljava/lang/ClassLoader;",
+            &[],
+        )?
         .l()?;
     let glue = chromium_class(env, &loader, GLUE)?;
     let create_factory = java::declared_method(env, &glue, "createWebViewProviderFactory", &[])?;
@@ -123,7 +143,10 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
             &create_factory,
             "invoke",
             "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;",
-            &[JValue::Object(&JObject::null()), JValue::Object(&JObject::null())],
+            &[
+                JValue::Object(&JObject::null()),
+                JValue::Object(&JObject::null()),
+            ],
         )?
         .l()?;
     let factory_boundary = chromium_class(env, &loader, FACTORY_BOUNDARY)?;
@@ -136,7 +159,12 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
     let provider_boundary = chromium_class(env, &loader, PROVIDER_BOUNDARY)?;
     let string = java::framework_class(env, "java/lang/String")?;
     let strings = env.find_class("[Ljava/lang/String;")?;
-    let add = boundary_method(env, &provider_boundary, "addDocumentStartJavaScript", &[&string, &strings])?;
+    let add = boundary_method(
+        env,
+        &provider_boundary,
+        "addDocumentStartJavaScript",
+        &[&string, &strings],
+    )?;
     let script = env.new_string(script)?;
     let every_origin = env.new_string("*")?;
     let origins = env.new_object_array(1, "java/lang/String", &every_origin)?;

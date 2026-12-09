@@ -1,58 +1,85 @@
-use std::path::Path;
-
-use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
 
 use crate::apk_signing::{self, DebugKey};
 use crate::axml;
 use crate::ipa_archive::{self as archive, Action, Addition, Ipa};
-use crate::java_keystore;
 use crate::zip_align;
 
 const MANIFEST: &str = "AndroidManifest.xml";
-const LOADER_FACTORY: &str = "org.lsposed.lspatch.metaloader.LSPAppComponentFactoryStub";
+const LOADER_FACTORY: &str = "app.astral.android.Loader";
 const LOADER_MIN_SDK: u32 = 28;
-const CONFIG_META_DATA: &str = "lspatch";
-const ASSETS: &str = "assets/lspatch/";
-const SIGNATURE_BYPASS_LEVEL: u8 = 2;
-const KEYSTORE: &str = "assets/keystore";
-const KEY_ALIAS: &str = "key0";
-const KEY_PASSWORD: &str = "123456";
-const SUPPORTED_LOADER_SHA256: &str =
-    "16f544f449bb75e3147886314a5c3f66b0ef7da53e1e07715efbcbd77bbb70ac";
-const LOADER_CONFIG: &str = r#"{"API_CODE":102,"VERSION_CODE":487,"VERSION_NAME":"1.2","CORE_VERSION_CODE":7306,"CORE_VERSION_NAME":"canary-3106","CORE_VERSION_HASH":"e00c5c5038bbcc14e0b382ab893301d6993e6989"}"#;
+const LOADER_CONFIG: &str = "assets/astral-loader.properties";
+const RESOURCES: &str = "assets/astral/";
+const LIBRARY: &str = "libastral.so";
+const SIGNING_KEY: &str = "ASTRAL_ANDROID_SIGNING_KEY";
+const SIGNING_CERTIFICATE: &str = "ASTRAL_ANDROID_SIGNING_CERTIFICATE";
 pub const SIDELOAD_ABI: &str = "arm64-v8a";
 const FILE_MODE: u32 = 0o644;
 
-pub struct Runtime {
-    metaloader: Vec<u8>,
-    loader: Vec<u8>,
-    libraries: Vec<(String, Vec<u8>)>,
+pub struct Loader {
+    stub: Vec<u8>,
+    library: Vec<u8>,
+    resources: Vec<(String, Vec<u8>)>,
     key: DebugKey,
 }
 
-pub fn runtime(jar: &Path) -> Result<Runtime, String> {
-    let mut archive = Ipa::open(jar)?;
-    let loader = archive.read(&format!("{ASSETS}loader.dex"))?;
-    let digest = format!("{:x}", Sha256::digest(&loader));
-    if digest != SUPPORTED_LOADER_SHA256 {
-        return Err(format!(
-            "{} is not LSPatch 1.2 (487); its loader.dex hashes to {digest}",
-            jar.display()
-        ));
-    }
-    let library = format!("{ASSETS}so/{SIDELOAD_ABI}/liblspatch.so");
-    let libraries = vec![(library.clone(), archive.read(&library)?)];
-    let entry = java_keystore::private_key(&archive.read(KEYSTORE)?, KEY_ALIAS, KEY_PASSWORD)?;
-    let certificate = entry
-        .certificates
-        .into_iter()
-        .next()
-        .ok_or("the LSPatch key has no certificate")?;
-    Ok(Runtime {
-        metaloader: archive.read(&format!("{ASSETS}metaloader.dex"))?,
-        loader,
-        libraries,
-        key: DebugKey::from_rsa(&entry.pkcs8, certificate)?,
+fn read(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("Failed to read {}: {error}", path.display()))
+}
+
+fn resource_files(root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    crate::files::walk(root, &|_| false, &mut |path| {
+        if path.is_file() {
+            paths.push(path.to_path_buf());
+        }
+    });
+    paths.sort();
+    paths
+        .iter()
+        .map(|path| {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|error| error.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
+            Ok((format!("{RESOURCES}{relative}"), read(path)?))
+        })
+        .collect()
+}
+
+fn decoded(name: &str) -> Option<Result<Vec<u8>, String>> {
+    let value = std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())?;
+    Some(
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, value.trim())
+            .map_err(|error| format!("{name} is not base64: {error}")),
+    )
+}
+
+pub fn signing_key() -> Result<DebugKey, String> {
+    let (Some(key), Some(certificate)) = (decoded(SIGNING_KEY), decoded(SIGNING_CERTIFICATE))
+    else {
+        return apk_signing::debug_key();
+    };
+    let (key, certificate) = (key?, certificate?);
+    let directory = std::env::temp_dir().join(format!("astral-android-key-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let loaded = std::fs::write(directory.join("android-debug-key.pk8"), key)
+        .and_then(|()| std::fs::write(directory.join("android-debug-certificate.der"), certificate))
+        .map_err(|error| error.to_string())
+        .and_then(|()| apk_signing::debug_key_in(&directory));
+    let _ = std::fs::remove_dir_all(&directory);
+    loaded
+}
+
+pub fn loader(stub: &Path, library: &Path, resources: &Path) -> Result<Loader, String> {
+    Ok(Loader {
+        stub: read(stub)?,
+        library: read(library)?,
+        resources: resource_files(resources)?,
+        key: signing_key()?,
     })
 }
 
@@ -60,43 +87,33 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub fn config_json(original_signature: &str, original_factory: Option<&str>) -> String {
+pub fn loader_config(original_factory: Option<&str>, original_signature: &str) -> String {
     let factory = original_factory
-        .map(|factory| {
-            format!(
-                r#""appComponentFactory":{},"#,
-                serde_json::Value::from(factory)
-            )
-        })
+        .map(|factory| format!("factory={factory}\n"))
         .unwrap_or_default();
-    format!(
-        r#"{{"useManager":false,"debuggable":false,"sigBypassLevel":{SIGNATURE_BYPASS_LEVEL},"originalSignature":"{original_signature}",{factory}"injectDex":false,"addedPermissions":[],"injectDocumentsProvider":false,"lspConfig":{LOADER_CONFIG}}}"#
-    )
+    format!("{factory}signature={original_signature}\n")
 }
 
-pub fn loader_manifest(
-    manifest: &[u8],
-    original_signature: &str,
-) -> Result<(Vec<u8>, String), String> {
+pub fn loader_manifest(manifest: &[u8]) -> Result<(Vec<u8>, Option<String>), String> {
     let raised = axml::raise_min_sdk(manifest, LOADER_MIN_SDK)?;
-    let (replaced, previous) = axml::replace_attribute(
+    axml::replace_attribute(
         &raised,
         "application",
         "appComponentFactory",
         LOADER_FACTORY,
-    )?;
-    let config = config_json(original_signature, previous.as_deref());
-    let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &config);
-    Ok((
-        axml::add_meta_data(&replaced, CONFIG_META_DATA, &encoded)?,
-        config,
-    ))
+    )
 }
 
-fn is_code(name: &str) -> bool {
-    name.strip_prefix("classes")
-        .and_then(|rest| rest.strip_suffix(".dex"))
-        .is_some_and(|number| number.bytes().all(|byte| byte.is_ascii_digit()))
+fn code_number(name: &str) -> Option<u32> {
+    let number = name.strip_prefix("classes")?.strip_suffix(".dex")?;
+    if number.is_empty() {
+        return Some(1);
+    }
+    number.parse().ok().filter(|number| *number > 1)
+}
+
+pub fn shifted_code_name(name: &str) -> Option<String> {
+    code_number(name).map(|number| format!("classes{}.dex", number + 1))
 }
 
 fn addition(name: String, data: Vec<u8>) -> Addition {
@@ -107,39 +124,39 @@ fn addition(name: String, data: Vec<u8>) -> Addition {
     }
 }
 
-pub fn embed_loader(
-    apk: &Path,
-    module: &Path,
-    module_package: &str,
-    runtime: &Runtime,
-) -> Result<(), String> {
-    let original =
-        std::fs::read(apk).map_err(|error| format!("Failed to read {}: {error}", apk.display()))?;
+pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
+    let original = read(apk)?;
     let signature = hex(&apk_signing::signer_certificate(&original)?);
-    let manifest = Ipa::open(apk)?.read(MANIFEST)?;
-    let (manifest, config) = loader_manifest(&manifest, &signature)?;
+    let mut opened = Ipa::open(apk)?;
+    let (manifest, factory) = loader_manifest(&opened.read(MANIFEST)?)?;
     let mut additions = vec![
-        addition("classes.dex".into(), runtime.metaloader.clone()),
-        addition(format!("{ASSETS}config.json"), config.into_bytes()),
-        addition(format!("{ASSETS}loader.dex"), runtime.loader.clone()),
+        addition("classes.dex".into(), loader.stub.clone()),
         addition(
-            format!("{ASSETS}modules/{module_package}.apk"),
-            std::fs::read(module)
-                .map_err(|error| format!("Failed to read {}: {error}", module.display()))?,
+            format!("lib/{SIDELOAD_ABI}/{LIBRARY}"),
+            loader.library.clone(),
         ),
-        addition(format!("{ASSETS}origin.apk"), original),
+        addition(
+            LOADER_CONFIG.into(),
+            loader_config(factory.as_deref(), &signature).into_bytes(),
+        ),
     ];
+    for name in opened.names() {
+        if let Some(shifted) = shifted_code_name(&name) {
+            additions.push(addition(shifted, opened.read(&name)?));
+        }
+    }
     additions.extend(
-        runtime
-            .libraries
+        loader
+            .resources
             .iter()
             .map(|(name, data)| addition(name.clone(), data.clone())),
     );
+    drop(opened);
     archive::rewrite(
         apk,
         "loader",
         |name| {
-            if is_code(name) || name.starts_with(ASSETS) {
+            if code_number(name).is_some() || name.starts_with(RESOURCES) || name == LOADER_CONFIG {
                 Action::Drop
             } else if name == MANIFEST {
                 let manifest = manifest.clone();
@@ -184,14 +201,10 @@ fn strip_jar_signature(apk: &Path) -> Result<(), String> {
     )
 }
 
-pub fn seal(apk: &Path, runtime: &Runtime) -> Result<(), String> {
+pub fn seal(apk: &Path, loader: &Loader) -> Result<(), String> {
     strip_jar_signature(apk)?;
-    let unsigned =
-        std::fs::read(apk).map_err(|error| format!("Failed to read {}: {error}", apk.display()))?;
-    let nested = format!("{ASSETS}origin.apk");
-    let has_origin = Ipa::open(apk)?.has(&nested);
-    let aligned = zip_align::align_linked(&unsigned, has_origin.then_some(nested.as_str()))?;
-    let signed = apk_signing::sign_v2(&aligned, &runtime.key)?;
+    let aligned = zip_align::align(&read(apk)?)?;
+    let signed = apk_signing::sign_v2(&aligned, &loader.key)?;
     std::fs::write(apk, signed)
         .map_err(|error| format!("Failed to write {}: {error}", apk.display()))
 }

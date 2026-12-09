@@ -11,7 +11,7 @@ A fresh account outside the Phoenix rollout was used in isolated app copies. The
 | vphone, iOS 27.2.1, Discord 357.0 (124951) | Injected dylib | Phoenix opens; astral reports two patched evaluators, ready compatibility and native Phoenix settings |
 | vphone, iOS 27.2.1, Discord 357.0 (124951) | Sideload IPA, external astral tweak disabled | Phoenix opens; both evaluators are already patched in the IPA; astral reports ready compatibility and native Phoenix settings |
 | arm64 AVD, Discord 357.0 alpha (357200) | Vector 2.2, API 102 | Phoenix opens across cold relaunches; astral reports access opened; General shows Phoenix and Lua 5.4 |
-| arm64 AVD, Discord 357.0 alpha (357200) | LSPatch 1.2 (487), Vector scope removed | Phoenix opens; astral reports access already open; settings and Plugins render, and General shows Phoenix and Lua 5.4 |
+| arm64 AVD, Discord 357.0 (357013) | astral loader (LSPlant), Vector module disabled | Phoenix opens logged in; astral reports access already open, hooks Phoenix and Cronet, and the theme and plugins render |
 
 The sideload IPA path was exercised on the vphone with its external astral filter removed; this does not substitute for a separate physical device running stock iOS. App extensions were removed only from the isolated VM installation; the generated IPA retains the required extensions.
 

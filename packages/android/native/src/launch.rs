@@ -2,6 +2,7 @@ pub mod activities;
 pub mod environment_facts;
 pub mod exit_diagnostics;
 pub mod facts;
+pub mod signature;
 pub mod startup;
 pub mod tombstone;
 
@@ -366,6 +367,36 @@ pub fn start(
         read_param(env, module, param).map_err(|error| java::describe_failure(env, &error))?;
     java::prepare(env, module, &loader, handler)
         .map_err(|error| java::describe_failure(env, &error))?;
+    run(env, &application, &module_apk)
+}
+
+pub fn boot(
+    env: &mut JNIEnv,
+    loader: &JObject,
+    info: &JObject,
+    signature: &str,
+    handler: &JClass,
+) -> std::result::Result<(), String> {
+    crate::runtime::art_hook::exempt_hidden_apis(env)
+        .map_err(|error| format!("Failed to open hidden APIs: {error}"))?;
+    if !crate::runtime::art_hook::init(env) {
+        return Err("Failed to start LSPlant".into());
+    }
+    let application =
+        Application::read(env, info).map_err(|error| java::describe_failure(env, &error))?;
+    java::prepare_loader(env, loader, handler)
+        .map_err(|error| java::describe_failure(env, &error))?;
+    let spoofed = signature::install(env, &application.source_directory, signature);
+    java::log_failure(env, "keep Discord's original signature", spoofed);
+    let module_apk = application.source_directory.clone();
+    run(env, &application, &module_apk)
+}
+
+fn run(
+    env: &mut JNIEnv,
+    application: &Application,
+    module_apk: &str,
+) -> std::result::Result<(), String> {
     if let Err(error) = startup::keep_phoenix(&application.data_directory) {
         bridge::log(&format!(
             "Failed to keep Phoenix as Discord's client: {error}"
@@ -376,12 +407,12 @@ pub fn start(
     {
         bridge::log(&format!("Failed to prepare Phoenix access: {error}"));
     }
-    let names = property_names(env, &application);
-    let resources = startup::extract_resources(&module_apk, &application.data_directory)
+    let names = property_names(env, application);
+    let resources = startup::extract_resources(module_apk, &application.data_directory)
         .map_err(|error| format!("Failed to extract astral's resources: {error}"))?;
     cutout_overlay::set_logo(&resources);
     attach_bridge(env);
-    initialize(env, &application, &names, resources);
+    initialize(env, application, &names, resources);
     let images = resource_images::install(
         env,
         &application.source_directory,
@@ -390,7 +421,7 @@ pub fn start(
     java::log_failure(env, "install astral's images", images);
     install_startup_hooks(env, &application.data_directory, &names);
     install_guest_host(env);
-    resolve_host_names(env, &application);
-    install_network(env, &application);
+    resolve_host_names(env, application);
+    install_network(env, application);
     Ok(())
 }

@@ -20,8 +20,13 @@ pub struct Invocation<'local> {
     pub arguments: JObjectArray<'local>,
 }
 
+enum Backend {
+    Xposed(GlobalRef),
+    Loader,
+}
+
 struct Context {
-    module: GlobalRef,
+    backend: Backend,
     loader: GlobalRef,
     handler: GlobalRef,
 }
@@ -46,12 +51,28 @@ pub fn prepare(
     handler: &JClass,
 ) -> Result<()> {
     let context = Context {
-        module: env.new_global_ref(module)?,
+        backend: Backend::Xposed(env.new_global_ref(module)?),
         loader: env.new_global_ref(loader)?,
         handler: env.new_global_ref(handler)?,
     };
     let _ = CONTEXT.set(context);
     Ok(())
+}
+
+pub fn prepare_loader(env: &mut JNIEnv, loader: &JObject, handler: &JClass) -> Result<()> {
+    let context = Context {
+        backend: Backend::Loader,
+        loader: env.new_global_ref(loader)?,
+        handler: env.new_global_ref(handler)?,
+    };
+    let _ = CONTEXT.set(context);
+    Ok(())
+}
+
+pub fn runs_in_loader() -> bool {
+    CONTEXT
+        .get()
+        .is_some_and(|context| matches!(context.backend, Backend::Loader))
 }
 
 fn context() -> Result<&'static Context> {
@@ -61,7 +82,10 @@ fn context() -> Result<&'static Context> {
 }
 
 pub fn module<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
-    env.new_local_ref(context()?.module.as_obj())
+    match &context()?.backend {
+        Backend::Xposed(module) => env.new_local_ref(module.as_obj()),
+        Backend::Loader => Err(Error::NullPtr("astral's loader has no Xposed module")),
+    }
 }
 
 pub fn class_in<'local>(
@@ -457,6 +481,9 @@ where
         + Sync
         + 'static,
 {
+    if runs_in_loader() {
+        return hook_with_loader(env, executable, passthrough, interceptor);
+    }
     let xposed = xposed(env)?;
     let module = module(env)?;
     let mode = if passthrough {
@@ -472,6 +499,53 @@ where
     });
     let hooker = shim(env, HOOKER_CLASS, callback)?;
     reflective_call(env, xposed.intercept.as_obj(), &builder, &[&hooker])?;
+    Ok(())
+}
+
+const LOADER_HOOK_CLASS: &str = "app.astral.android.NativeHook";
+
+fn hook_with_loader<F>(
+    env: &mut JNIEnv,
+    executable: &JObject,
+    passthrough: bool,
+    interceptor: F,
+) -> Result<()>
+where
+    F: for<'local> Fn(&mut JNIEnv<'local>, &JObject<'local>) -> Result<JObject<'local>>
+        + Send
+        + Sync
+        + 'static,
+{
+    let class = module_class(env, LOADER_HOOK_CLASS)?;
+    let callback: Arc<Callback> = Arc::new(move |env, invocation| {
+        let chain = element(env, &invocation.arguments, 0)?;
+        interceptor(env, &chain)
+    });
+    let handle = register(callback);
+    let hook = env.new_object(
+        &class,
+        "(JLjava/lang/reflect/Executable;Z)V",
+        &[
+            JValue::Long(handle),
+            JValue::Object(executable),
+            JValue::Bool(u8::from(passthrough)),
+        ],
+    )?;
+    let callback_method = env
+        .call_static_method(
+            &class,
+            "callbackMethod",
+            "()Ljava/lang/reflect/Method;",
+            &[],
+        )?
+        .l()?;
+    let backup = crate::runtime::art_hook::hook(env, executable, &hook, &callback_method)?;
+    env.set_field(
+        &hook,
+        "backup",
+        "Ljava/lang/reflect/Method;",
+        JValue::Object(&backup),
+    )?;
     Ok(())
 }
 

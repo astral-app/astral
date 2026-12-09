@@ -306,9 +306,7 @@ impl Bridge for JniBridge {
             Request::KeepAwake { on } => {
                 self.flag_from(|env| crate::interface::window_controls::keep_awake(env, on))
             }
-            Request::SilentMode => {
-                self.flag_from(crate::interface::window_controls::silent_mode)
-            }
+            Request::SilentMode => self.flag_from(crate::interface::window_controls::silent_mode),
             Request::PrivacyScreen { on } => {
                 self.flag_from(|env| crate::interface::window_controls::privacy_screen(env, on))
             }

@@ -48,10 +48,20 @@ fn first_time(env: &mut JNIEnv, object: &JObject) -> Result<bool> {
 
 fn seed_configuration(env: &mut JNIEnv, context: &JObject) -> Result<()> {
     let resources = env
-        .call_method(context, "getResources", "()Landroid/content/res/Resources;", &[])?
+        .call_method(
+            context,
+            "getResources",
+            "()Landroid/content/res/Resources;",
+            &[],
+        )?
         .l()?;
     let configuration = env
-        .call_method(&resources, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?
+        .call_method(
+            &resources,
+            "getConfiguration",
+            "()Landroid/content/res/Configuration;",
+            &[],
+        )?
         .l()?;
     configuration_changed(env, &configuration)
 }
@@ -101,7 +111,11 @@ fn configuration_changed(env: &mut JNIEnv, configuration: &JObject) -> Result<()
         app::emit_event("appearance.change");
     }
     let permille = (f64::from(font_scale) * 1000.0).round() as u64;
-    if changed(FONT_SCALE_PERMILLE.swap(permille, Ordering::Relaxed), permille, 0) {
+    if changed(
+        FONT_SCALE_PERMILLE.swap(permille, Ordering::Relaxed),
+        permille,
+        0,
+    ) {
         app::emit_event("font_scale.change");
     }
     Ok(())

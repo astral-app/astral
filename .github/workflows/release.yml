@@ -55,6 +55,8 @@ jobs:
       pgo: true
     secrets:
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
+      ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
+      ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
 
   publish:
     name: Publish the beta and feeds
@@ -70,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
