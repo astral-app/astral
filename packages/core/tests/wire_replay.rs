@@ -24,3 +24,15 @@ fn replays_child_edits_and_removals() {
     assert_eq!(children.len(), 1);
     assert_eq!(children[0]["id"], 3);
 }
+
+#[test]
+fn diffs_two_points_of_a_dump() {
+    let result = astral_core::wire::replay::diff(DUMP, 1, DUMP, 2);
+    let changes: Vec<(String, String)> = result["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|difference| (difference["change"].as_str().unwrap().to_owned(), difference["path"].as_str().unwrap().to_owned()))
+        .collect();
+    assert_eq!(changes, vec![("removed".to_owned(), "view#0 > text#0".to_owned())]);
+}

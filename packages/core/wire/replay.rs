@@ -217,3 +217,143 @@ pub fn replay(text: &str, through: usize) -> Value {
     }
     json!({ "batches": dump.batches.len(), "tree": replay.tree() })
 }
+
+const MAX_DIFFERENCES: usize = 500;
+
+fn base_key(node: &Value) -> String {
+    let kind = node["kind"].as_str().unwrap_or("view");
+    match node["props"]["accessibilityId"].as_str() {
+        Some(identifier) => format!("{kind}[{identifier}]"),
+        None => kind.to_owned(),
+    }
+}
+
+fn node_key(node: &Value, ordinal: usize) -> String {
+    let base = base_key(node);
+    if ordinal == 0 && base.ends_with(']') {
+        base
+    } else {
+        format!("{base}#{ordinal}")
+    }
+}
+
+fn keyed_children(node: &Value) -> Vec<(String, &Value)> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    node["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|child| {
+            let ordinal = seen.entry(base_key(child)).or_default();
+            let key = node_key(child, *ordinal);
+            *ordinal += 1;
+            (key, child)
+        })
+        .collect()
+}
+
+const NAMED_ANCESTORS: usize = 3;
+
+fn compact(path: &[String]) -> String {
+    let named: Vec<usize> = path
+        .iter()
+        .enumerate()
+        .filter(|(_, segment)| segment.contains('['))
+        .map(|(index, _)| index)
+        .collect();
+    let Some(last_named) = named.last().copied() else {
+        return path.join(" > ");
+    };
+    let kept: Vec<usize> = named
+        .iter()
+        .rev()
+        .take(NAMED_ANCESTORS)
+        .rev()
+        .copied()
+        .chain(last_named + 1..path.len())
+        .collect();
+    let shown: Vec<&str> = kept.iter().map(|index| path[*index].as_str()).collect();
+    let skipped = kept.first().is_some_and(|first| *first > 0);
+    format!("{}{}", if skipped { "… " } else { "" }, shown.join(" > "))
+}
+
+fn subtree_size(node: &Value) -> usize {
+    1 + node["children"]
+        .as_array()
+        .map_or(0, |children| children.iter().map(subtree_size).sum())
+}
+
+fn push(differences: &mut Vec<Value>, difference: Value) {
+    if differences.len() < MAX_DIFFERENCES {
+        differences.push(difference);
+    }
+}
+
+fn diff_props(path: &[String], left: &Value, right: &Value, differences: &mut Vec<Value>) {
+    let empty = Map::new();
+    let left = left["props"].as_object().unwrap_or(&empty);
+    let right = right["props"].as_object().unwrap_or(&empty);
+    let mut names: Vec<&String> = left.keys().chain(right.keys()).collect();
+    names.sort();
+    names.dedup();
+    for name in names {
+        let (before, after) = (left.get(name), right.get(name));
+        if before != after {
+            push(
+                differences,
+                json!({ "change": "prop", "path": compact(path), "name": name, "before": before, "after": after }),
+            );
+        }
+    }
+}
+
+fn diff_nodes(path: &mut Vec<String>, left: &Value, right: &Value, differences: &mut Vec<Value>) {
+    diff_props(path, left, right, differences);
+    let right_children = keyed_children(right);
+    let left_children = keyed_children(left);
+    for (key, child) in &left_children {
+        path.push(key.clone());
+        match right_children.iter().find(|(other, _)| other == key) {
+            Some((_, other)) => diff_nodes(path, child, other, differences),
+            None => push(
+                differences,
+                json!({ "change": "removed", "path": compact(path), "nodes": subtree_size(child) }),
+            ),
+        }
+        path.pop();
+    }
+    for (key, child) in &right_children {
+        if !left_children.iter().any(|(other, _)| other == key) {
+            path.push(key.clone());
+            push(
+                differences,
+                json!({ "change": "added", "path": compact(path), "nodes": subtree_size(child) }),
+            );
+            path.pop();
+        }
+    }
+}
+
+pub fn diff_trees(left: &Value, right: &Value) -> Vec<Value> {
+    let mut differences = Vec::new();
+    match (left.is_null(), right.is_null()) {
+        (true, true) => {}
+        (false, true) => push(
+            &mut differences,
+            json!({ "change": "removed", "path": node_key(left, 0), "nodes": subtree_size(left) }),
+        ),
+        (true, false) => push(
+            &mut differences,
+            json!({ "change": "added", "path": node_key(right, 0), "nodes": subtree_size(right) }),
+        ),
+        (false, false) => diff_nodes(&mut vec![node_key(left, 0)], left, right, &mut differences),
+    }
+    differences
+}
+
+pub fn diff(left: &str, left_through: usize, right: &str, right_through: usize) -> Value {
+    let before = replay(left, left_through);
+    let after = replay(right, right_through);
+    let differences = diff_trees(&before["tree"], &after["tree"]);
+    json!({ "differences": differences, "truncated": differences.len() >= MAX_DIFFERENCES })
+}

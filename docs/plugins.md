@@ -235,7 +235,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## Replay
 
-`astral vphone capture <dir>` records the ViewWire batches Phoenix sends while you use Discord. `astral replay <plugin folder>... <dir>` then runs those batches through the rewriter on the Mac with the plugins loaded in the same sandbox and prelude, and prints every decoration and relabel they return. Discord's cache is absent there, so `astral.discord` lookups return nothing.
+`astral vphone capture <dir>` records the ViewWire batches Phoenix sends while you use Discord. `astral replay <plugin folder>... <dir>` then runs those batches through the rewriter on the Mac with the plugins loaded in the same sandbox and prelude, and prints every decoration and relabel they return. Discord's cache is absent there, so `astral.discord` lookups return nothing. `astral wire-diff <before.jsonl> [after.jsonl]` lists the views added, removed and changed between two captures (with a plugin on and off, say), or between the first and last batch of one; `--before-batch` and `--after-batch` pick other points. The playground's Wire tab draws a capture's screen batch by batch and shows the same diff.
 
 ## End-to-end scenarios
 

@@ -211,7 +211,11 @@ const TOOLS: &[Tool] = &[
         },
         required: &["scenarios"],
         arguments: |arguments| {
-            let mut command = vec!["e2e".into(), "--device".into(), device(arguments)?.to_owned()];
+            let mut command = vec![
+                "e2e".into(),
+                "--device".into(),
+                device(arguments)?.to_owned(),
+            ];
             command.extend(
                 arguments
                     .get("scenarios")

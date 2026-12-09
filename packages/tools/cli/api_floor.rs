@@ -10,12 +10,14 @@ use crate::repo;
 const SDK: [&str; 4] = ["packages", "sdk", "library", "astral.lua"];
 const PLUGINS: &str = "packages/addons/plugins/";
 
-static DECLARATION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^function (astral(?:\.[a-z_]+)+)\(").expect("declaration pattern"));
+static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^function (astral(?:\.[a-z_]+)+)\(").expect("declaration pattern")
+});
 static CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(astral(?:\.[a-z_]+)+)\s*\(").expect("call pattern"));
-static MIN_API: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?m)^min_api_version[ \t]*=[ \t]*"([^"]*)"[ \t]*$"#).expect("min api pattern"));
+static MIN_API: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^min_api_version[ \t]*=[ \t]*"([^"]*)"[ \t]*$"#).expect("min api pattern")
+});
 static VERSION_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^version\s*=.*$").expect("version pattern"));
 
@@ -40,7 +42,11 @@ fn declared_functions(sdk: &str) -> BTreeSet<String> {
 
 pub fn api_of(source: &str) -> Option<ApiVersion> {
     let capture = API_VERSION.captures(source)?;
-    Some(ApiVersion::new(capture[1].parse().ok()?, capture[2].parse().ok()?, capture[3].parse().ok()?))
+    Some(ApiVersion::new(
+        capture[1].parse().ok()?,
+        capture[2].parse().ok()?,
+        capture[3].parse().ok()?,
+    ))
 }
 
 fn after_releases(released: &[Snapshot], current: ApiVersion) -> ApiVersion {
@@ -59,7 +65,11 @@ pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String,
         .collect();
     let oldest = released.iter().map(|snapshot| snapshot.api).min();
     for snapshot in released {
-        let floor = if Some(snapshot.api) == oldest { ApiVersion::default() } else { snapshot.api };
+        let floor = if Some(snapshot.api) == oldest {
+            ApiVersion::default()
+        } else {
+            snapshot.api
+        };
         for name in declared_functions(&snapshot.sdk) {
             if let Some(version) = found.get_mut(&name) {
                 *version = (*version).min(floor);
@@ -95,7 +105,10 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
     while let Some(newline) = rest.iter().position(|byte| *byte == b'\n') {
         let header = String::from_utf8_lossy(&rest[..newline]).into_owned();
         rest = &rest[newline + 1..];
-        let size = header.split(' ').nth(2).and_then(|size| size.parse::<usize>().ok());
+        let size = header
+            .split(' ')
+            .nth(2)
+            .and_then(|size| size.parse::<usize>().ok());
         match size {
             Some(size) if header.split(' ').nth(1) == Some("blob") && rest.len() > size => {
                 objects.push(Some(String::from_utf8_lossy(&rest[..size]).into_owned()));
@@ -108,7 +121,11 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
 }
 
 fn released_snapshots() -> Result<Vec<Snapshot>, String> {
-    let tags = repo::output(&repo::path(&[]), "git", &crate::repo::strings(&["tag", "-l", "v0.*"]))?;
+    let tags = repo::output(
+        &repo::path(&[]),
+        "git",
+        &crate::repo::strings(&["tag", "-l", "v0.*"]),
+    )?;
     let tags: Vec<&str> = tags.lines().filter(|tag| !tag.is_empty()).collect();
     let requests: Vec<String> = tags
         .iter()
@@ -118,7 +135,10 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
     Ok(objects
         .chunks(2)
         .filter_map(|pair| match pair {
-            [Some(source), Some(sdk)] => Some(Snapshot { api: api_of(source)?, sdk: sdk.clone() }),
+            [Some(source), Some(sdk)] => Some(Snapshot {
+                api: api_of(source)?,
+                sdk: sdk.clone(),
+            }),
             _ => None,
         })
         .collect())
@@ -132,13 +152,20 @@ fn current_snapshot() -> Result<Snapshot, String> {
     })
 }
 
-pub fn floor(sources: &[String], introduced: &BTreeMap<String, ApiVersion>) -> Option<(ApiVersion, String)> {
+pub fn floor(
+    sources: &[String],
+    introduced: &BTreeMap<String, ApiVersion>,
+) -> Option<(ApiVersion, String)> {
     sources
         .iter()
         .flat_map(|source| {
             let code = strip_lua_text(source);
             CALL.captures_iter(&code)
-                .filter_map(|capture| introduced.get(&capture[1]).map(|version| (*version, capture[1].to_owned())))
+                .filter_map(|capture| {
+                    introduced
+                        .get(&capture[1])
+                        .map(|version| (*version, capture[1].to_owned()))
+                })
                 .collect::<Vec<_>>()
         })
         .max_by_key(|(version, _)| *version)
@@ -157,7 +184,11 @@ pub fn raised(manifest: &str, version: ApiVersion) -> String {
         return MIN_API.replace(manifest, line.as_str()).into_owned();
     }
     match VERSION_LINE.find(manifest) {
-        Some(found) => format!("{}\n{line}{}", &manifest[..found.end()], &manifest[found.end()..]),
+        Some(found) => format!(
+            "{}\n{line}{}",
+            &manifest[..found.end()],
+            &manifest[found.end()..]
+        ),
         None => format!("{line}\n{manifest}"),
     }
 }
@@ -166,9 +197,18 @@ const CATALOG: [&str; 3] = ["packages", "catalog", "index.toml"];
 
 pub fn raised_in_catalog(catalog: &str, identifier: &str, version: ApiVersion) -> String {
     let marker = format!("id = \"{identifier}\"\n");
-    let Some(start) = catalog.find(&marker) else { return catalog.to_owned() };
-    let end = catalog[start..].find("\n\n").map_or(catalog.len(), |offset| start + offset + 1);
-    format!("{}{}{}", &catalog[..start], raised(&catalog[start..end], version), &catalog[end..])
+    let Some(start) = catalog.find(&marker) else {
+        return catalog.to_owned();
+    };
+    let end = catalog[start..]
+        .find("\n\n")
+        .map_or(catalog.len(), |offset| start + offset + 1);
+    format!(
+        "{}{}{}",
+        &catalog[..start],
+        raised(&catalog[start..end], version),
+        &catalog[end..]
+    )
 }
 
 fn identifier_of(manifest: &str) -> Option<String> {
@@ -205,10 +245,19 @@ fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
     let mut found = Vec::new();
     for folder in plugin_folders(files) {
         let manifest_path = format!("{folder}/manifest.toml");
-        let Ok(manifest) = repo::read(&repo::path(&[&manifest_path])) else { continue };
-        let Some((needed, call)) = floor(&plugin_sources(&folder)?, &introduced) else { continue };
+        let Ok(manifest) = repo::read(&repo::path(&[&manifest_path])) else {
+            continue;
+        };
+        let Some((needed, call)) = floor(&plugin_sources(&folder)?, &introduced) else {
+            continue;
+        };
         if needed > declared(&manifest) {
-            found.push(Shortfall { folder, manifest, needed, call });
+            found.push(Shortfall {
+                folder,
+                manifest,
+                needed,
+                call,
+            });
         }
     }
     Ok(found)
@@ -244,7 +293,8 @@ pub fn fix_files(files: &[String]) -> Result<(), String> {
         }
     }
     if catalog != original {
-        std::fs::write(&catalog_path, catalog).map_err(|error| format!("packages/catalog/index.toml: {error}"))?;
+        std::fs::write(&catalog_path, catalog)
+            .map_err(|error| format!("packages/catalog/index.toml: {error}"))?;
     }
     Ok(())
 }

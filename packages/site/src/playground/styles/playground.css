@@ -834,6 +834,27 @@ body[data-panel="hidden"] .panel-toggle svg {
 	cursor: pointer;
 }
 
+.wire-diff {
+	max-height: 220px;
+	overflow: auto;
+	margin: 0 0 10px;
+	padding: 0;
+	list-style: none;
+	font: 12px/1.5 var(--mono);
+}
+
+.wire-diff-added {
+	color: #57f287;
+}
+
+.wire-diff-removed {
+	color: #ed4245;
+}
+
+.wire-diff-prop {
+	color: #fee75c;
+}
+
 .wire-phone {
 	width: 390px;
 	height: 844px;

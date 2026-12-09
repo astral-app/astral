@@ -58,12 +58,28 @@ pub fn fixers() -> Vec<Fixer> {
     vec![
         Fixer {
             name: "fn keyword",
-            affects: |path| lua(path) && under(path, &["packages/addons/", "packages/core/lua/", "packages/core/tests/"]),
+            affects: |path| {
+                lua(path)
+                    && under(
+                        path,
+                        &[
+                            "packages/addons/",
+                            "packages/core/lua/",
+                            "packages/core/tests/",
+                        ],
+                    )
+            },
             fix: crate::lua_keywords::fix_files,
         },
         Fixer {
             name: "enum members for string literals",
-            affects: |path| lua(path) && under(path, &["packages/addons/plugins/", "packages/addons/internal/"]),
+            affects: |path| {
+                lua(path)
+                    && under(
+                        path,
+                        &["packages/addons/plugins/", "packages/addons/internal/"],
+                    )
+            },
             fix: crate::lua_enums::fix_files,
         },
         Fixer {
@@ -318,7 +334,10 @@ fn staged_files() -> Result<Vec<String>, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("check").boolean("staged").boolean("fix").parse(arguments)?;
+    let flags = Flags::new("check")
+        .boolean("staged")
+        .boolean("fix")
+        .parse(arguments)?;
     let changed = if flags.flag("staged") {
         staged_files()?
     } else if flags.rest.is_empty() {

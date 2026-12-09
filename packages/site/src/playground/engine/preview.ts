@@ -23,3 +23,12 @@ export async function wireReplay(dump: string, through: number): Promise<WireRep
 	const engine = await previewEngine();
 	return engine.tool<WireReplay>("wire_replay", JSON.stringify({ dump, through }));
 }
+
+export type WireDifference = { change: "prop" | "added" | "removed"; path: string; name?: string; before?: unknown; after?: unknown; nodes?: number };
+
+export type WireDiff = { differences: WireDifference[]; truncated: boolean };
+
+export async function wireDiff(before: string, beforeThrough: number, after: string, afterThrough: number): Promise<WireDiff> {
+	const engine = await previewEngine();
+	return engine.tool<WireDiff>("wire_diff", JSON.stringify({ before, before_through: beforeThrough, after, after_through: afterThrough }));
+}

@@ -334,9 +334,32 @@ struct ReplayRequest {
 }
 
 #[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct DiffRequest {
+    before: String,
+    before_through: usize,
+    after: String,
+    after_through: usize,
+}
+
+#[cfg(feature = "preview")]
+fn wire_diff(input: &str) -> Result<Value, String> {
+    let request: DiffRequest = read(input)?;
+    Ok(astral_core::wire::replay::diff(
+        &request.before,
+        request.before_through,
+        &request.after,
+        request.after_through,
+    ))
+}
+
+#[cfg(feature = "preview")]
 fn wire_replay(input: &str) -> Result<Value, String> {
     let request: ReplayRequest = read(input)?;
-    Ok(astral_core::wire::replay::replay(&request.dump, request.through))
+    Ok(astral_core::wire::replay::replay(
+        &request.dump,
+        request.through,
+    ))
 }
 
 #[cfg(feature = "preview")]
@@ -364,6 +387,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phoenix_preview" => phoenix_preview(input),
         #[cfg(feature = "preview")]
         "wire_replay" => wire_replay(input),
+        #[cfg(feature = "preview")]
+        "wire_diff" => wire_diff(input),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

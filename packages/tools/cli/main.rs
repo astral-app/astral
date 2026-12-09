@@ -5,7 +5,7 @@ use astral_tools::{
     device, docs_site, doctor, e2e, feed, fuzz, i18n, ios_package, ios_sdk, ipa, jni_bindings,
     lint, lsp, mcp, palette, pgo, playground, pluto, readme, release, release_notes, render,
     sideload, signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch,
-    worker,
+    wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -118,7 +118,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         toml_get::run,
     ),
     ("pgo", "pgo [--output <profdata>]", pgo::run),
-    ("playground", "playground build [--preview]", playground::run),
+    (
+        "playground",
+        "playground build [--preview]",
+        playground::run,
+    ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),
     (
@@ -181,6 +185,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "wire-dump",
         "wire-dump [--device <udid>] <output directory>",
         device::wire_dump,
+    ),
+    (
+        "wire-diff",
+        "wire-diff [--before-batch <n>] [--after-batch <n>] <before.jsonl> [after.jsonl]",
+        wire_diff::run,
     ),
     (
         "worker",

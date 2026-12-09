@@ -86,10 +86,17 @@ pub fn bytecode_path(source: &str) -> String {
 }
 
 fn platform_bytecode_path(source: &str, platform: &str) -> String {
-    format!("{}.{platform}.luac", source.strip_suffix(".lua").unwrap_or(source))
+    format!(
+        "{}.{platform}.luac",
+        source.strip_suffix(".lua").unwrap_or(source)
+    )
 }
 
-fn compiled_variants(chunk: &str, source: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn compiled_variants(
+    chunk: &str,
+    source: &str,
+    bytes: &[u8],
+) -> Result<Vec<(String, Vec<u8>)>, String> {
     if !platform_constants::uses_constants(bytes) {
         return Ok(vec![(bytecode_path(source), compile_lua(chunk, bytes)?)]);
     }
@@ -97,12 +104,19 @@ fn compiled_variants(chunk: &str, source: &str, bytes: &[u8]) -> Result<Vec<(Str
         .iter()
         .map(|platform| {
             let code = platform_constants::with_defines(bytes, platform);
-            Ok((platform_bytecode_path(source, platform), compile_lua(chunk, &code)?))
+            Ok((
+                platform_bytecode_path(source, platform),
+                compile_lua(chunk, &code)?,
+            ))
         })
         .collect()
 }
 
-fn module_variants(folder: &Path, chunk: &str, module: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn module_variants(
+    folder: &Path,
+    chunk: &str,
+    module: &str,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
     let source = folder.join(module);
     let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
     compiled_variants(chunk, module, &bytes).map_err(|error| format!("{module}: {error}"))
@@ -117,7 +131,8 @@ pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
     paths.insert("manifest.toml".to_owned());
     paths.insert(manifest.main.clone());
     for module in plugin_modules(folder)? {
-        let bytes = std::fs::read(folder.join(&module)).map_err(|error| format!("{module}: {error}"))?;
+        let bytes =
+            std::fs::read(folder.join(&module)).map_err(|error| format!("{module}: {error}"))?;
         if platform_constants::uses_constants(&bytes) {
             for platform in platform_constants::PLATFORMS {
                 paths.insert(platform_bytecode_path(&module, platform));
@@ -294,8 +309,13 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
         std::fs::remove_file(&path).map_err(|error| error.to_string())?;
     }
     for module in plugin_modules(folder)? {
-        for (path, bytecode) in module_variants(folder, &module_chunk(&manifest.id, &manifest.main, &module), &module)? {
-            std::fs::write(folder.join(&path), bytecode).map_err(|error| format!("{path}: {error}"))?;
+        for (path, bytecode) in module_variants(
+            folder,
+            &module_chunk(&manifest.id, &manifest.main, &module),
+            &module,
+        )? {
+            std::fs::write(folder.join(&path), bytecode)
+                .map_err(|error| format!("{path}: {error}"))?;
         }
     }
     Ok(())
@@ -304,7 +324,11 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
 pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
     for module in plugin_modules(folder)? {
-        for (path, rebuilt) in module_variants(folder, &module_chunk(&manifest.id, &manifest.main, &module), &module)? {
+        for (path, rebuilt) in module_variants(
+            folder,
+            &module_chunk(&manifest.id, &manifest.main, &module),
+            &module,
+        )? {
             if std::fs::read(folder.join(&path)).unwrap_or_default() != rebuilt {
                 return Err(format!(
                     "{}/{path}: bytecode differs from its source; run cargo astral sign",
