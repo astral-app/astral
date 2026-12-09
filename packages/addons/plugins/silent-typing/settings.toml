@@ -1,0 +1,6 @@
+[[setting]]
+key = "showButton"
+type = "switch"
+title = "SHOW_BUTTON"
+subtitle = "SHOW_BUTTON_SUBTITLE"
+default = true

@@ -1,0 +1,28 @@
+id = "astral.silent-typing"
+name = "Silent Typing"
+description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
+version = "0.0.1"
+min_api_version = "0.1.51"
+icon = "KeyboardIcon"
+main = "main.lua"
+permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
+
+[[authors]]
+name = "V"
+id = "343383572805058560"
+
+[[authors]]
+name = "rini"
+id = "0"
+
+[[authors]]
+name = "Im_Banana"
+id = "635250116688871425"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[authors]]
+name = "neoarz"
+id = "218675193592283137"
