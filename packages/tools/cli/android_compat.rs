@@ -12,6 +12,12 @@ use crate::repo;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
 const DEX_HEADER_SIZE: usize = 112;
+const DEX_PACKED_SWITCH_PAYLOAD: u16 = 0x0100;
+const DEX_SPARSE_SWITCH_PAYLOAD: u16 = 0x0200;
+const DEX_FILL_ARRAY_DATA_PAYLOAD: u16 = 0x0300;
+const DEX_CONST_WIDE: u16 = 0x18;
+const DEX_INVOKE_POLYMORPHIC: u16 = 0xfa;
+const DEX_INVOKE_POLYMORPHIC_RANGE: u16 = 0xfb;
 
 const MAXIMUM_DEX_SIZE: u64 = 128 << 20;
 const TABLE_LIMIT: u32 = 1 << 22;
@@ -263,9 +269,9 @@ fn declared_methods(
 fn instruction_width(dex: &Dex, at: usize) -> Result<usize, String> {
     let unit = dex.u16(at)?;
     let width = match unit {
-        0x0100 => usize::from(dex.u16(at + 2)?) * 2 + 4,
-        0x0200 => usize::from(dex.u16(at + 2)?) * 4 + 2,
-        0x0300 => {
+        DEX_PACKED_SWITCH_PAYLOAD => usize::from(dex.u16(at + 2)?) * 2 + 4,
+        DEX_SPARSE_SWITCH_PAYLOAD => usize::from(dex.u16(at + 2)?) * 4 + 2,
+        DEX_FILL_ARRAY_DATA_PAYLOAD => {
             let element = dex.u16(at + 2)? as usize;
             let count = dex.u32(at + 4)? as usize;
             (element * count).div_ceil(2) + 4
@@ -309,8 +315,8 @@ fn opcode_width(opcode: u16) -> usize {
         | 0x74..=0x78
         | 0xfc
         | 0xfd => 3,
-        0x18 => 5,
-        0xfa | 0xfb => 4,
+        DEX_CONST_WIDE => 5,
+        DEX_INVOKE_POLYMORPHIC | DEX_INVOKE_POLYMORPHIC_RANGE => 4,
         _ => 1,
     }
 }

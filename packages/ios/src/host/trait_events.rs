@@ -23,7 +23,9 @@ fn appearance_of(traits: &AnyObject) -> &'static str {
 
 fn font_scale_of(traits: &AnyObject) -> f64 {
     let metrics: Retained<AnyObject> = unsafe { msg_send![class!(UIFontMetrics), defaultMetrics] };
-    let scaled: f64 = unsafe { msg_send![&*metrics, scaledValueForValue: BODY_POINTS, compatibleWithTraitCollection: traits] };
+    let scaled: f64 = unsafe {
+        msg_send![&*metrics, scaledValueForValue: BODY_POINTS, compatibleWithTraitCollection: traits]
+    };
     (scaled / BODY_POINTS * 100.0).round() / 100.0
 }
 
@@ -40,12 +42,19 @@ pub fn traits_json(window: &AnyObject) -> Value {
 fn trait_classes() -> Option<Retained<NSArray<AnyObject>>> {
     let style = AnyClass::get(c"UITraitUserInterfaceStyle")?;
     let size = AnyClass::get(c"UITraitPreferredContentSizeCategory")?;
-    let classes: [&AnyObject; 2] = unsafe { [&*core::ptr::from_ref(style).cast(), &*core::ptr::from_ref(size).cast()] };
+    let classes: [&AnyObject; 2] = unsafe {
+        [
+            &*core::ptr::from_ref(style).cast(),
+            &*core::ptr::from_ref(size).cast(),
+        ]
+    };
     Some(NSArray::from_slice(&classes))
 }
 
 fn traits_changed(environment: *mut AnyObject, previous: *mut AnyObject) {
-    let (Some(environment), Some(previous)) = (unsafe { environment.as_ref() }, unsafe { previous.as_ref() }) else {
+    let (Some(environment), Some(previous)) = (unsafe { environment.as_ref() }, unsafe {
+        previous.as_ref()
+    }) else {
         return;
     };
     let current: Retained<AnyObject> = unsafe { msg_send![environment, traitCollection] };
@@ -64,11 +73,14 @@ pub fn watch() {
     let Some(scene) = crate::phoenix::image::window().and_then(|window| scene_of(&window)) else {
         return;
     };
-    let responds: Bool = unsafe { msg_send![&*scene, respondsToSelector: sel!(registerForTraitChanges:withHandler:)] };
+    let responds: Bool = unsafe {
+        msg_send![&*scene, respondsToSelector: sel!(registerForTraitChanges:withHandler:)]
+    };
     let Some(classes) = trait_classes().filter(|_| responds.as_bool()) else {
         return;
     };
     WATCHING.set(true);
     let handler = RcBlock::new(traits_changed);
-    let _: Retained<AnyObject> = unsafe { msg_send![&*scene, registerForTraitChanges: &*classes, withHandler: &*handler] };
+    let _: Retained<AnyObject> =
+        unsafe { msg_send![&*scene, registerForTraitChanges: &*classes, withHandler: &*handler] };
 }

@@ -44,5 +44,8 @@ fn flags_dispatch_types_anywhere_outside_comments() {
             (5, "astral.DispatchType.MessageCreate".to_owned()),
         ]
     );
-    assert!(lua_enums::fixed(source).contains("\tastral.DispatchType.MessageCreate,\n\t\"CUSTOM_EVENT\","));
+    assert!(
+        lua_enums::fixed(source)
+            .contains("\tastral.DispatchType.MessageCreate,\n\t\"CUSTOM_EVENT\",")
+    );
 }

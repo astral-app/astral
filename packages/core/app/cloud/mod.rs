@@ -151,7 +151,11 @@ fn attempt(strategy: Strategy) -> Result<(), ApiError> {
     let agreed = reconcile_base(&saved.document, &base, &failed);
     local::put(BUCKET, "base", serde_json::to_string(&agreed).ok().map(Value::String));
     local::put(BUCKET, "revision", Some(json!(saved.revision)));
-    local::put(BUCKET, "summary", serde_json::to_string(&device::summarize(&saved.document)).ok().map(Value::String));
+    local::put(
+        BUCKET,
+        "summary",
+        serde_json::to_string(&device::summarize(&saved.document)).ok().map(Value::String),
+    );
     local::put(BUCKET, "cloudUpdatedAt", saved.updated_at.map(Value::String));
     Ok(())
 }

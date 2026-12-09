@@ -601,15 +601,13 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
                 .node_inserts
                 .iter()
                 .filter(|entry: &&NodeInsert| identifier.starts_with(&entry.prefix) && (entry.kind.is_empty() || entry.kind == kind))
-                .map(|entry| {
-                    MatchingInsert {
-                        plugin,
-                        registration: entry.identifier,
-                        prefix_length: entry.prefix.len(),
-                        build: entry.build,
-                        press: entry.press,
-                        arranged: (!entry.arrange.is_empty()).then(|| arrange::item_id(owner, &entry.arrange)),
-                    }
+                .map(|entry| MatchingInsert {
+                    plugin,
+                    registration: entry.identifier,
+                    prefix_length: entry.prefix.len(),
+                    build: entry.build,
+                    press: entry.press,
+                    arranged: (!entry.arrange.is_empty()).then(|| arrange::item_id(owner, &entry.arrange)),
                 })
                 .collect::<Vec<_>>()
         })

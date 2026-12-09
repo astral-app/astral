@@ -32,7 +32,12 @@ fn diffs_two_points_of_a_dump() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|difference| (difference["change"].as_str().unwrap().to_owned(), difference["path"].as_str().unwrap().to_owned()))
+        .map(|difference| {
+            (
+                difference["change"].as_str().unwrap().to_owned(),
+                difference["path"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect();
     assert_eq!(changes, vec![("removed".to_owned(), "view#0 > text#0".to_owned())]);
 }

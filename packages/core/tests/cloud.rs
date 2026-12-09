@@ -9,7 +9,11 @@ fn plugin(id: &str, enabled: bool) -> Install {
 }
 
 fn plugin_at(id: &str, enabled: bool, url: &str) -> Install {
-    Install { id: id.into(), url: url.into(), enabled }
+    Install {
+        id: id.into(),
+        url: url.into(),
+        enabled,
+    }
 }
 
 fn bucket(value: &Value) -> Bucket {
@@ -33,7 +37,13 @@ fn empty() -> Document {
 #[test]
 fn installs_an_addon_added_remotely() {
     let merged = merge(&empty(), &empty(), &doc(vec![plugin("a", true)], None, &json!({})));
-    assert_eq!(merged.actions, vec![Action::Install { kind: "plugins".into(), install: plugin("a", true) }]);
+    assert_eq!(
+        merged.actions,
+        vec![Action::Install {
+            kind: "plugins".into(),
+            install: plugin("a", true)
+        }]
+    );
     assert_eq!(merged.document.kind("plugins").installs, vec![plugin("a", true)]);
 }
 
@@ -41,14 +51,24 @@ fn installs_an_addon_added_remotely() {
 fn deletes_an_addon_removed_remotely() {
     let base = doc(vec![plugin("a", true), plugin("b", true)], None, &json!({}));
     let merged = merge(&base, &base, &doc(vec![plugin("b", true)], None, &json!({})));
-    assert_eq!(merged.actions, vec![Action::Delete { kind: "plugins".into(), id: "a".into() }]);
+    assert_eq!(
+        merged.actions,
+        vec![Action::Delete {
+            kind: "plugins".into(),
+            id: "a".into()
+        }]
+    );
     assert_eq!(merged.document.kind("plugins").installs, vec![plugin("b", true)]);
 }
 
 #[test]
 fn keeps_local_only_changes_and_pushes_them() {
     let base = doc(vec![plugin("a", true)], None, &json!({"astral": {"toasts": true}}));
-    let local = doc(vec![plugin("a", false), plugin("b", true)], Some("dark"), &json!({"astral": {"toasts": false}}));
+    let local = doc(
+        vec![plugin("a", false), plugin("b", true)],
+        Some("dark"),
+        &json!({"astral": {"toasts": false}}),
+    );
     let merged = merge(&base, &local, &base);
     assert!(merged.actions.is_empty());
     assert_eq!(merged.document, local);
@@ -70,9 +90,19 @@ fn applies_remote_enabled_applied_and_url_changes() {
     assert_eq!(
         merged.actions,
         vec![
-            Action::Install { kind: "plugins".into(), install: moved },
-            Action::SetEnabled { kind: "plugins".into(), id: "a".into(), enabled: false },
-            Action::Apply { kind: "themes".into(), id: Some("dark".into()) },
+            Action::Install {
+                kind: "plugins".into(),
+                install: moved
+            },
+            Action::SetEnabled {
+                kind: "plugins".into(),
+                id: "a".into(),
+                enabled: false
+            },
+            Action::Apply {
+                kind: "themes".into(),
+                id: Some("dark".into())
+            },
         ]
     );
 }
@@ -86,11 +116,22 @@ fn applies_remote_setting_changes_key_by_key_while_local_ones_stand() {
     assert_eq!(
         merged.actions,
         vec![
-            Action::SetSetting { store: "astral".into(), key: "b".into(), value: Some(json!({"nested": true})) },
-            Action::SetSetting { store: "p".into(), key: "x".into(), value: None },
+            Action::SetSetting {
+                store: "astral".into(),
+                key: "b".into(),
+                value: Some(json!({"nested": true}))
+            },
+            Action::SetSetting {
+                store: "p".into(),
+                key: "x".into(),
+                value: None
+            },
         ]
     );
-    assert_eq!(merged.document.settings, doc(vec![], None, &json!({"astral": {"a": 2, "b": {"nested": true}, "c": 1}})).settings);
+    assert_eq!(
+        merged.document.settings,
+        doc(vec![], None, &json!({"astral": {"a": 2, "b": {"nested": true}, "c": 1}})).settings
+    );
 }
 
 #[test]
@@ -98,7 +139,13 @@ fn a_first_sync_unions_addons_and_adopts_remote_settings() {
     let local = doc(vec![plugin("mine", true)], None, &json!({"astral": {"a": 1}}));
     let remote = doc(vec![plugin("theirs", true)], None, &json!({"astral": {"a": 2}}));
     let merged = merge(&Document::empty(), &local, &remote);
-    let ids: Vec<String> = merged.document.kind("plugins").installs.into_iter().map(|install| install.id).collect();
+    let ids: Vec<String> = merged
+        .document
+        .kind("plugins")
+        .installs
+        .into_iter()
+        .map(|install| install.id)
+        .collect();
     assert_eq!(ids, ["mine", "theirs"]);
     assert_eq!(merged.document.settings, remote.settings);
     assert_eq!(merged.actions.iter().map(Action::order).collect::<Vec<_>>(), [0, 4]);
@@ -108,7 +155,11 @@ fn a_first_sync_unions_addons_and_adopts_remote_settings() {
 fn merging_its_own_output_again_yields_no_actions() {
     let base = doc(vec![plugin("a", true), plugin("b", true)], None, &json!({"astral": {"a": 1}}));
     let local = doc(vec![plugin("a", true), plugin("c", true)], None, &json!({"astral": {"a": 1}}));
-    let remote = doc(vec![plugin("a", false), plugin("d", true)], Some("dark"), &json!({"astral": {"a": 3}}));
+    let remote = doc(
+        vec![plugin("a", false), plugin("d", true)],
+        Some("dark"),
+        &json!({"astral": {"a": 3}}),
+    );
     let first = merge(&base, &local, &remote);
     let second = merge(&base, &first.document, &remote);
     assert!(!first.actions.is_empty());
@@ -136,8 +187,16 @@ fn a_failed_delete_is_retried_instead_of_read_as_an_add() {
 fn plan_sides() -> (Document, Document, Document) {
     (
         doc(vec![plugin("shared", true)], None, &json!({"astral": {"a": 1}})),
-        doc(vec![plugin("shared", false), plugin("mine", true)], None, &json!({"astral": {"a": 2, "b": 1}})),
-        doc(vec![plugin("shared", true), plugin("theirs", true)], None, &json!({"astral": {"a": 3}})),
+        doc(
+            vec![plugin("shared", false), plugin("mine", true)],
+            None,
+            &json!({"astral": {"a": 2, "b": 1}}),
+        ),
+        doc(
+            vec![plugin("shared", true), plugin("theirs", true)],
+            None,
+            &json!({"astral": {"a": 3}}),
+        ),
     )
 }
 
@@ -147,14 +206,32 @@ fn pull_makes_this_device_match_the_cloud() {
     let planned = plan(Strategy::Pull, &base, &local, &remote);
     assert_eq!(planned.document, remote);
     for expected in [
-        Action::Delete { kind: "plugins".into(), id: "mine".into() },
-        Action::Install { kind: "plugins".into(), install: plugin("theirs", true) },
-        Action::SetEnabled { kind: "plugins".into(), id: "shared".into(), enabled: true },
-        Action::SetSetting { store: "astral".into(), key: "b".into(), value: None },
+        Action::Delete {
+            kind: "plugins".into(),
+            id: "mine".into(),
+        },
+        Action::Install {
+            kind: "plugins".into(),
+            install: plugin("theirs", true),
+        },
+        Action::SetEnabled {
+            kind: "plugins".into(),
+            id: "shared".into(),
+            enabled: true,
+        },
+        Action::SetSetting {
+            store: "astral".into(),
+            key: "b".into(),
+            value: None,
+        },
     ] {
         assert!(planned.actions.contains(&expected), "missing {expected:?}");
     }
-    assert!(plan(Strategy::Pull, &planned.document, &planned.document, &remote).actions.is_empty());
+    assert!(
+        plan(Strategy::Pull, &planned.document, &planned.document, &remote)
+            .actions
+            .is_empty()
+    );
 }
 
 #[test]
@@ -188,7 +265,8 @@ fn device_local_settings_never_sync() {
 
 #[test]
 fn authorizes_through_discord_and_reads_the_code_back() {
-    let config = json!({"clientId": "1578682798208852009", "redirectUri": "https://api.astral.llc/discord/callback", "scopes": ["identify"]});
+    let config =
+        json!({"clientId": "1578682798208852009", "redirectUri": "https://api.astral.llc/discord/callback", "scopes": ["identify"]});
     let path = authorize_path(&config, "abc").expect("path");
     assert_eq!(
         path,

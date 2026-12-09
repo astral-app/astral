@@ -26,7 +26,11 @@ pub fn current() -> Option<Account> {
     if id.is_empty() || token().is_none() {
         return None;
     }
-    Some(Account { id, name: local::text(BUCKET, "name"), image: local::text(BUCKET, "image") })
+    Some(Account {
+        id,
+        name: local::text(BUCKET, "name"),
+        image: local::text(BUCKET, "image"),
+    })
 }
 
 pub fn token() -> Option<String> {
@@ -92,7 +96,9 @@ fn query_value(location: &str, wanted: &str) -> Option<String> {
 }
 
 pub fn code_from(location: &str, state: &str) -> Option<String> {
-    (query_value(location, "state")? == state).then(|| query_value(location, "code")).flatten()
+    (query_value(location, "state")? == state)
+        .then(|| query_value(location, "code"))
+        .flatten()
 }
 
 pub fn sign_in() {

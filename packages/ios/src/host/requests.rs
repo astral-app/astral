@@ -1271,7 +1271,9 @@ fn announce(text: &str) -> Reply {
 
 fn silent_mode() -> bool {
     let mut token = 0;
-    if unsafe { notify_register_check(c"com.apple.springboard.ringerstate".as_ptr(), &mut token) } != 0 {
+    if unsafe { notify_register_check(c"com.apple.springboard.ringerstate".as_ptr(), &mut token) }
+        != 0
+    {
         return false;
     }
     let mut state = 1;

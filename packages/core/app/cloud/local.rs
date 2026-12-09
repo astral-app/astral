@@ -7,7 +7,9 @@ pub fn get(bucket: &str, key: &str) -> Option<Value> {
 }
 
 pub fn text(bucket: &str, key: &str) -> String {
-    get(bucket, key).and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
+    get(bucket, key)
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 pub fn flag(bucket: &str, key: &str) -> bool {
@@ -32,5 +34,7 @@ pub fn put(bucket: &str, key: &str, value: Option<Value>) {
 }
 
 pub fn snapshot() -> Value {
-    app().and_then(|current| current.settings()).map_or(Value::Null, |mut settings| settings.snapshot())
+    app()
+        .and_then(|current| current.settings())
+        .map_or(Value::Null, |mut settings| settings.snapshot())
 }

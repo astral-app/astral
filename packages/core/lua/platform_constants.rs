@@ -24,7 +24,11 @@ pub fn with_defines(source: &[u8], platform: &str) -> Vec<u8> {
 }
 
 pub fn source_for(source: &[u8], platform: &str) -> Vec<u8> {
-    if uses_constants(source) { with_defines(source, platform) } else { source.to_vec() }
+    if uses_constants(source) {
+        with_defines(source, platform)
+    } else {
+        source.to_vec()
+    }
 }
 
 pub fn bytecode_file(source: &Path, platform: &str) -> PathBuf {

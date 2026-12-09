@@ -196,7 +196,10 @@ fn spoken(spec: &Value) -> Option<String> {
     if spec["announce"].as_bool() == Some(false) {
         return None;
     }
-    let words: Vec<&str> = [field(spec, "title"), field(spec, "content")].into_iter().filter(|text| !text.is_empty()).collect();
+    let words: Vec<&str> = [field(spec, "title"), field(spec, "content")]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect();
     (!words.is_empty()).then(|| words.join(". "))
 }
 
@@ -309,7 +312,15 @@ pub fn show(toast: u64, spec: &Value) -> bool {
     let mut nodes = Vec::new();
     let banner = emit(&mut out, &banner(&properties, spec, entering).child(card(toast, spec)), &mut nodes);
     attach(&mut out, root, banner);
-    toasts.insert(toast, Shown { banner, offset: enter_offset(spec), nodes, generation });
+    toasts.insert(
+        toast,
+        Shown {
+            banner,
+            offset: enter_offset(spec),
+            nodes,
+            generation,
+        },
+    );
     drop(toasts);
     if let Ok(mut specs) = SPECS.lock() {
         specs.insert(toast, spec.clone());

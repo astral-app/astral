@@ -13,7 +13,11 @@ pub struct ApiError {
 
 impl ApiError {
     pub fn local(message: &str) -> ApiError {
-        ApiError { status: 0, code: "client".into(), message: message.to_owned() }
+        ApiError {
+            status: 0,
+            code: "client".into(),
+            message: message.to_owned(),
+        }
     }
 
     pub fn is_conflict(&self) -> bool {
@@ -42,7 +46,11 @@ pub fn read_response(response: &Value) -> Result<Value, ApiError> {
             _ => format!("the astral cloud answered {status}"),
         },
     };
-    Err(ApiError { status, code: text(&body, "code"), message })
+    Err(ApiError {
+        status,
+        code: text(&body, "code"),
+        message,
+    })
 }
 
 pub fn call(method: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Result<Value, ApiError> {

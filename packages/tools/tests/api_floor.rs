@@ -3,32 +3,56 @@ use astral_tools::api_floor::{Snapshot, api_of, declared, floor, introduced, rai
 use astral_tools::lua_enums::fixed;
 
 fn snapshot(api: ApiVersion, functions: &[&str]) -> Snapshot {
-    let sdk = functions.iter().map(|name| format!("---Docs; API 0.9.9.\nfunction {name}(value) end\n")).collect();
+    let sdk = functions
+        .iter()
+        .map(|name| format!("---Docs; API 0.9.9.\nfunction {name}(value) end\n"))
+        .collect();
     Snapshot { api, sdk }
 }
 
 fn history() -> std::collections::BTreeMap<String, ApiVersion> {
     let released = [
-        snapshot(ApiVersion::new(0, 1, 30), &["astral.ui.sheet", "astral.net.request"]),
+        snapshot(
+            ApiVersion::new(0, 1, 30),
+            &["astral.ui.sheet", "astral.net.request"],
+        ),
         snapshot(ApiVersion::new(0, 1, 20), &["astral.net.request"]),
     ];
-    let current = snapshot(ApiVersion::new(0, 1, 54), &["astral.ui.sheet", "astral.net.request", "astral.bus.emit"]);
+    let current = snapshot(
+        ApiVersion::new(0, 1, 54),
+        &["astral.ui.sheet", "astral.net.request", "astral.bus.emit"],
+    );
     introduced(&released, &current)
 }
 
 #[test]
 fn a_function_dates_from_the_oldest_release_that_declares_it() {
     let found = history();
-    assert_eq!(found.get("astral.net.request"), Some(&ApiVersion::default()));
-    assert_eq!(found.get("astral.ui.sheet"), Some(&ApiVersion::new(0, 1, 30)));
-    assert_eq!(found.get("astral.bus.emit"), Some(&ApiVersion::new(0, 1, 31)));
-    assert_eq!(api_of("pub const API_VERSION: ApiVersion = ApiVersion::new(0, 1, 7);"), Some(ApiVersion::new(0, 1, 7)));
+    assert_eq!(
+        found.get("astral.net.request"),
+        Some(&ApiVersion::default())
+    );
+    assert_eq!(
+        found.get("astral.ui.sheet"),
+        Some(&ApiVersion::new(0, 1, 30))
+    );
+    assert_eq!(
+        found.get("astral.bus.emit"),
+        Some(&ApiVersion::new(0, 1, 31))
+    );
+    assert_eq!(
+        api_of("pub const API_VERSION: ApiVersion = ApiVersion::new(0, 1, 7);"),
+        Some(ApiVersion::new(0, 1, 7))
+    );
 }
 
 #[test]
 fn the_floor_ignores_calls_in_strings_and_comments() {
     let source = "-- astral.bus.emit(\"x\")\nlocal note = \"astral.bus.emit(1)\"\nastral.ui.sheet({}, fn() end)\n".to_owned();
-    assert_eq!(floor(&[source], &history()), Some((ApiVersion::new(0, 1, 30), "astral.ui.sheet".to_owned())));
+    assert_eq!(
+        floor(&[source], &history()),
+        Some((ApiVersion::new(0, 1, 30), "astral.ui.sheet".to_owned()))
+    );
 }
 
 #[test]
@@ -37,18 +61,31 @@ fn raises_or_inserts_min_api_version() {
     assert_eq!(declared(manifest), ApiVersion::new(0, 1, 2));
     assert!(raised(manifest, ApiVersion::new(0, 1, 54)).contains("min_api_version = \"0.1.54\"\n"));
     let bare = "id = \"astral.x\"\nversion = \"0.0.1\"\nicon = \"X\"\n";
-    assert_eq!(raised(bare, ApiVersion::new(0, 1, 9)), "id = \"astral.x\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\"\nicon = \"X\"\n");
+    assert_eq!(
+        raised(bare, ApiVersion::new(0, 1, 9)),
+        "id = \"astral.x\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\"\nicon = \"X\"\n"
+    );
 }
 
 #[test]
 fn raises_the_matching_catalog_entry_only() {
     let catalog = "[[plugins]]\nid = \"astral.a\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"\n\n[[plugins]]\nid = \"astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"\n";
-    let raised = astral_tools::api_floor::raised_in_catalog(catalog, "astral.b", ApiVersion::new(0, 1, 9));
-    assert_eq!(raised, catalog.replacen("min_api_version = \"0.1.2\"\n\n", "min_api_version = \"0.1.2\"\n\n", 1).replace("astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"", "astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\""));
+    let raised =
+        astral_tools::api_floor::raised_in_catalog(catalog, "astral.b", ApiVersion::new(0, 1, 9));
+    assert_eq!(
+        raised,
+        catalog.replace(
+            "astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"",
+            "astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\""
+        )
+    );
 }
 
 #[test]
 fn rewrites_unambiguous_enum_literals() {
     let source = "astral.events.on(\"app.foreground\", fn() end)\n";
-    assert_eq!(fixed(source), "astral.events.on(astral.Event.AppForeground, fn() end)\n");
+    assert_eq!(
+        fixed(source),
+        "astral.events.on(astral.Event.AppForeground, fn() end)\n"
+    );
 }

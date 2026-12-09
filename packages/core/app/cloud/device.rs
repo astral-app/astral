@@ -105,7 +105,9 @@ fn is_installed(kind: &str, id: &str) -> bool {
 }
 
 fn applied(kind: &str) -> Option<String> {
-    active_method(kind).map(settings::host_text).filter(|id| !id.is_empty() && id != DEFAULT_APPLIED)
+    active_method(kind)
+        .map(settings::host_text)
+        .filter(|id| !id.is_empty() && id != DEFAULT_APPLIED)
 }
 
 fn listed(catalog: &Value, kind: &str) -> BTreeMap<String, String> {
@@ -127,7 +129,11 @@ fn collect_kind(kind: &str, catalog: &Value) -> KindDocument {
         .filter_map(|entry| {
             let id = text(entry, "id");
             let url = sources.get(&id)?.clone();
-            let enabled = if kind == "plugins" { flag(entry, "enabled") } else { current.as_deref() == Some(id.as_str()) };
+            let enabled = if kind == "plugins" {
+                flag(entry, "enabled")
+            } else {
+                current.as_deref() == Some(id.as_str())
+            };
             Some(Install { id, url, enabled })
         })
         .collect();
@@ -150,7 +156,10 @@ pub fn core_settings(snapshot: &Value) -> Bucket {
 
 pub fn collect() -> Document {
     let catalog = crate::plugins::marketplace::current_catalog();
-    let addons: BTreeMap<String, KindDocument> = KINDS.iter().map(|kind| ((*kind).to_owned(), collect_kind(kind, &catalog))).collect();
+    let addons: BTreeMap<String, KindDocument> = KINDS
+        .iter()
+        .map(|kind| ((*kind).to_owned(), collect_kind(kind, &catalog)))
+        .collect();
     let mut buckets = BTreeMap::new();
     let core = core_settings(&super::local::snapshot());
     if !core.is_empty() {
@@ -287,9 +296,11 @@ fn touched_plugins(actions: &[Action]) -> Vec<String> {
 pub fn apply(actions: &[Action]) -> Vec<Action> {
     let mut ordered = actions.to_vec();
     ordered.sort_by_key(Action::order);
-    let (installs, others): (Vec<Action>, Vec<Action>) =
-        ordered.into_iter().partition(|action| matches!(action, Action::Install { .. }));
-    let mut failed: Vec<Action> = installs.into_iter().filter(|action| !apply_one(action) && !apply_one(action)).collect();
+    let (installs, others): (Vec<Action>, Vec<Action>) = ordered.into_iter().partition(|action| matches!(action, Action::Install { .. }));
+    let mut failed: Vec<Action> = installs
+        .into_iter()
+        .filter(|action| !apply_one(action) && !apply_one(action))
+        .collect();
     failed.extend(others.into_iter().filter(|action| !apply_one(action)));
     let reloaded = touched_plugins(actions);
     if !reloaded.is_empty() {
