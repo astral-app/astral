@@ -7,6 +7,8 @@ use astral_tools::android_compat;
 use support::{temporary, write_zip};
 
 const GUEST_HOST: &str = "Lcom/discord/nativeapp/bridge/GuestHost;";
+const LEYLINE_GUEST_HOST: &str = "Lcom/discord/nativeapp/leyline/bridge/GuestHost;";
+const LAMBDA: &str = "Lcom/discord/nativeapp/modules/l;";
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const FUNCTION0: &str = "Lkotlin/jvm/functions/Function0;";
 const INTENT: &str = "Landroid/content/Intent;";
@@ -35,21 +37,27 @@ fn index_of<T: PartialEq>(items: &[T], item: &T) -> usize {
 }
 
 fn test_dex() -> Vec<u8> {
+    dex_with(GUEST_HOST, false)
+}
+
+fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
+    let event = if static_dispatch { vec![guest_host, "[B", FUNCTION0, LAMBDA, "I"] } else { vec!["[B", FUNCTION0] };
     let prototypes: Vec<(Vec<&str>, &str)> = vec![
         (vec!["[B", "I"], "V"),
-        (vec!["[B", FUNCTION0], "V"),
+        (event, "V"),
         (vec!["I", "I", INTENT], "V"),
         (vec![], "V"),
     ];
     let declared = [
-        (GUEST_HOST, "applyOps", 0usize),
-        (GUEST_HOST, "a", 1),
+        (guest_host, "applyOps", 0usize),
+        (guest_host, "a", 1),
         (MAIN_ACTIVITY, "onActivityResult", 2),
         (MAIN_ACTIVITY, "onPause", 3),
         (MAIN_ACTIVITY, "onResume", 3),
     ];
     let mut strings: Vec<&str> = vec![
-        GUEST_HOST,
+        guest_host,
+        LAMBDA,
         MAIN_ACTIVITY,
         FUNCTION0,
         INTENT,
@@ -68,14 +76,14 @@ fn test_dex() -> Vec<u8> {
         "change",
     ];
     strings.sort_unstable();
-    let mut types = vec![GUEST_HOST, MAIN_ACTIVITY, FUNCTION0, INTENT, "[B", "I", "V"];
+    let mut types = vec![guest_host, LAMBDA, MAIN_ACTIVITY, FUNCTION0, INTENT, "[B", "I", "V"];
     types.sort_unstable();
     let mut methods: Vec<(usize, usize, usize)> = declared
         .iter()
         .map(|(class, name, proto)| (index_of(&types, class), index_of(&strings, name), *proto))
         .collect();
     methods.sort_unstable();
-    let mut classes = vec![GUEST_HOST, MAIN_ACTIVITY];
+    let mut classes = vec![guest_host, MAIN_ACTIVITY];
     classes.sort_by_key(|class| index_of(&types, class));
     let string_offset = 112;
     let type_offset = string_offset + strings.len() * 4;
@@ -224,6 +232,15 @@ fn scans_phoenix_classes_methods_properties_and_events() {
         result.methods.get("MainActivity.onActivityResult"),
         Some(&true)
     );
+}
+
+#[test]
+fn accepts_the_leyline_host_and_its_static_event_dispatch() {
+    let directory = temporary("dex-leyline");
+    let path = apk(&directory.0, "Leyline.apk", "classes.dex", dex_with(LEYLINE_GUEST_HOST, true));
+    let result = android_compat::scan(&[path], &properties(&["text"])).expect("scan");
+    assert!(result.phoenix);
+    assert_eq!(result.methods.get("GuestHost event callback"), Some(&true));
 }
 
 #[test]

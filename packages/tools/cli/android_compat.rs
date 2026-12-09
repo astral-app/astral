@@ -15,7 +15,10 @@ const DEX_HEADER_SIZE: usize = 112;
 
 const MAXIMUM_DEX_SIZE: u64 = 128 << 20;
 const TABLE_LIMIT: u32 = 1 << 22;
-const GUEST_HOST: &str = "Lcom/discord/nativeapp/bridge/GuestHost;";
+const GUEST_HOSTS: [&str; 2] = [
+    "Lcom/discord/nativeapp/leyline/bridge/GuestHost;",
+    "Lcom/discord/nativeapp/bridge/GuestHost;",
+];
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
@@ -39,7 +42,7 @@ pub struct AndroidCompat {
     pub missing_properties: Vec<String>,
     pub events: BTreeMap<String, bool>,
     pub optional_network_hooks: BTreeMap<String, bool>,
-    pub missing_hook_classes: Vec<String>,
+    pub missing_hook_anchors: Vec<String>,
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -329,7 +332,7 @@ fn dex_entries(archive: &mut zip::ZipArchive<File>) -> Result<Vec<String>, Strin
     Ok(names)
 }
 
-fn phoenix_classes() -> Result<Vec<String>, String> {
+fn phoenix_anchors() -> Result<Vec<String>, String> {
     let source = repo::read(&repo::path(&[
         "packages",
         "android",
@@ -338,17 +341,16 @@ fn phoenix_classes() -> Result<Vec<String>, String> {
         "phoenix",
         "classes.rs",
     ]))?;
-    let pattern =
-        regex::Regex::new(r#"[a-z_]+: "([a-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_$]+)+)"\.into\(\)"#)
-            .map_err(|error| error.to_string())?;
-    let classes: Vec<String> = pattern
+    let pattern = regex::Regex::new(r#"const [A-Z_]+_ANCHOR: &str = "([^"]+)";"#)
+        .map_err(|error| error.to_string())?;
+    let anchors: Vec<String> = pattern
         .captures_iter(&source)
         .map(|found| found[1].to_owned())
         .collect();
-    if classes.is_empty() {
+    if anchors.is_empty() {
         return Err("could not read packages/android/native/src/phoenix/classes.rs".into());
     }
-    Ok(classes)
+    Ok(anchors)
 }
 
 pub fn dex_descriptor(class: &str) -> String {
@@ -423,13 +425,24 @@ fn combine(apks: &[PathBuf], result: &mut AndroidCompat) -> Result<DexIndex, Str
     Ok(combined)
 }
 
+fn static_event_dispatch(signature: &str) -> bool {
+    GUEST_HOSTS.iter().any(|host| {
+        signature
+            .strip_prefix(&format!("({host}[BLkotlin/jvm/functions/Function0;L"))
+            .and_then(|rest| rest.split_once(';'))
+            .is_some_and(|(_, tail)| tail == "I)V")
+    })
+}
+
 fn record_methods(combined: &DexIndex, result: &mut AndroidCompat) {
     for method in &combined.methods {
-        if method.class == GUEST_HOST {
+        if GUEST_HOSTS.contains(&method.class.as_str()) {
             if method.name == "applyOps" && method.signature.starts_with("([BI)") {
                 result.methods.insert(APPLY_OPS.into(), true);
             }
-            if method.signature == "([BLkotlin/jvm/functions/Function0;)V" {
+            if method.signature == "([BLkotlin/jvm/functions/Function0;)V"
+                || static_event_dispatch(&method.signature)
+            {
                 result.methods.insert(EVENT_CALLBACK.into(), true);
             }
         }
@@ -454,10 +467,11 @@ pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, St
     let combined = combine(apks, &mut result)?;
     let has_class = |class: &str| combined.classes.contains(class);
     let has_string = |value: &str| combined.strings.contains(value);
-    result.phoenix = has_class(GUEST_HOST) && has_class(MAIN_ACTIVITY);
+    let guest_host = GUEST_HOSTS.iter().any(|class| has_class(class));
+    result.phoenix = guest_host && has_class(MAIN_ACTIVITY);
     result
         .classes
-        .insert("GuestHost".into(), has_class(GUEST_HOST));
+        .insert("GuestHost".into(), guest_host);
     result
         .classes
         .insert("MainActivity".into(), has_class(MAIN_ACTIVITY));
@@ -477,13 +491,13 @@ pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, St
         "Cronet".into(),
         has_class("Lorg/chromium/net/CronetEngine$Builder;"),
     );
-    result.missing_hook_classes = phoenix_classes()?
+    result.missing_hook_anchors = phoenix_anchors()?
         .into_iter()
-        .filter(|class| !has_class(&dex_descriptor(class)))
+        .filter(|anchor| !has_string(anchor))
         .collect();
     result.optional_network_hooks.insert(
         "Phoenix shaded OkHttp".into(),
-        result.missing_hook_classes.is_empty(),
+        result.missing_hook_anchors.is_empty(),
     );
     let method = |name: &str| result.methods.get(name).copied().unwrap_or(false);
     result.supported = result.phoenix
@@ -554,10 +568,10 @@ pub fn report(result: &AndroidCompat) -> String {
         lookup(&result.optional_network_hooks, "Cronet"),
         lookup(&result.optional_network_hooks, "Phoenix shaded OkHttp")
     ));
-    if !result.missing_hook_classes.is_empty() {
+    if !result.missing_hook_anchors.is_empty() {
         report.push_str(&format!(
-            "\nMissing classes from packages/android/native/src/phoenix/classes.rs: `{}`.\n",
-            result.missing_hook_classes.join("`, `")
+            "\nMissing strings that packages/android/native/src/phoenix/classes.rs finds Phoenix's OkHttp classes by: `{}`.\n",
+            result.missing_hook_anchors.join("`, `")
         ));
     }
     if !result.missing_properties.is_empty() {

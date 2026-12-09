@@ -166,9 +166,9 @@ jobs:
           [ -f report.md ] && cat report.md >> "$GITHUB_STEP_SUMMARY"
           phoenix=$(astral toml get android-compat.toml phoenix --default false)
           version=$(astral toml get android-compat.toml versionCode --default unknown)
-          missing=$(astral toml get android-compat.toml missingHookClasses)
+          missing=$(astral toml get android-compat.toml missingHookAnchors)
           if [ -n "$missing" ]; then
-            echo "::warning title=Phoenix classes moved::Discord Android $CHANNEL no longer has $missing; update packages/android/native/src/phoenix/classes.rs"
+            echo "::warning title=Phoenix OkHttp anchors moved::Discord Android $CHANNEL no longer has $missing; update packages/android/native/src/phoenix/classes.rs"
           fi
           if [ "$status" -eq 0 ]; then
             echo "outcome=supported" >> "$GITHUB_OUTPUT"
