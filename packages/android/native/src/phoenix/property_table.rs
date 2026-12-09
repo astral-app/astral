@@ -4,7 +4,7 @@ use jni::JNIEnv;
 use jni::errors::Result;
 
 use crate::runtime::bridge::log;
-use crate::{phoenix::dex_classes, runtime::java};
+use crate::{phoenix::dex_classes, runtime::java, runtime::reflection};
 
 const CACHE: &str = "files/astral/property-table";
 const ANCHOR: &str = "accessibilityActions";
@@ -15,7 +15,7 @@ fn table(env: &mut JNIEnv, name: &str) -> Result<Option<Vec<String>>> {
         let Some(class) = java::discord_class(env, name, false)? else {
             return Ok(None);
         };
-        if !java::is_abstract(env, &class)? {
+        if !reflection::is_abstract(env, &class)? {
             return Ok(None);
         }
         let fields = java::static_fields(env, &class)?;

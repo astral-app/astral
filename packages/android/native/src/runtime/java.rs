@@ -7,7 +7,8 @@ use jni::errors::{Error, Result};
 use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::{jint, jlong};
 
-const OBJECT: &str = "java/lang/Object";
+use crate::runtime::reflection;
+
 const INVOKE: &str = "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;";
 
 pub type Callback = dyn for<'local> Fn(&mut JNIEnv<'local>, &Invocation<'local>) -> Result<JObject<'local>>
@@ -433,11 +434,7 @@ fn reflective_call<'local>(
     target: &JObject,
     arguments: &[&JObject],
 ) -> Result<JObject<'local>> {
-    let length = jint::try_from(arguments.len()).unwrap_or(jint::MAX);
-    let array = env.new_object_array(length, OBJECT, JObject::null())?;
-    for (index, argument) in arguments.iter().enumerate() {
-        env.set_object_array_element(&array, jint::try_from(index).unwrap_or(jint::MAX), argument)?;
-    }
+    let array = reflection::object_array(env, arguments)?;
     env.call_method(
         method,
         "invoke",
@@ -638,28 +635,36 @@ fn main_handler<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     Ok(handler)
 }
 
-pub fn on_main_after<F>(env: &mut JNIEnv, delay_ms: jlong, work: F) -> Result<()>
+pub fn post_delayed<F>(
+    env: &mut JNIEnv,
+    handler: &JObject,
+    delay_ms: jlong,
+    operation: &'static str,
+    work: F,
+) -> Result<()>
 where
     F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
 {
-    let handler = main_handler(env)?;
     let task = runnable(env, move |env| {
         let outcome = work(env);
-        if let Err(error) = &outcome {
-            let described = describe_failure(env, error);
-            crate::runtime::bridge::log(&format!(
-                "Failed to run work on the main thread: {described}"
-            ));
-        }
+        log_failure(env, operation, outcome);
         Ok(())
     })?;
     env.call_method(
-        &handler,
+        handler,
         "postDelayed",
         "(Ljava/lang/Runnable;J)Z",
         &[JValue::Object(&task), JValue::Long(delay_ms)],
     )?;
     Ok(())
+}
+
+pub fn on_main_after<F>(env: &mut JNIEnv, delay_ms: jlong, work: F) -> Result<()>
+where
+    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+{
+    let handler = main_handler(env)?;
+    post_delayed(env, &handler, delay_ms, "run work on the main thread", work)
 }
 
 pub fn on_main<F>(env: &mut JNIEnv, work: F) -> Result<()>
@@ -675,9 +680,6 @@ pub fn log_failure(env: &mut JNIEnv, operation: &str, outcome: Result<()>) {
         crate::runtime::bridge::log(&format!("Failed to {operation}: {described}"));
     }
 }
-
-const STATIC: jint = 0x8;
-const ABSTRACT: jint = 0x400;
 
 pub struct StaticField<'local> {
     pub field: JObject<'local>,
@@ -701,11 +703,6 @@ pub fn discord_class<'local>(
     }
 }
 
-pub fn is_abstract(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
-    let modifiers = env.call_method(class, "getModifiers", "()I", &[])?.i()?;
-    Ok(modifiers & ABSTRACT != 0)
-}
-
 pub fn static_fields<'local>(
     env: &mut JNIEnv<'local>,
     class: &JClass,
@@ -726,16 +723,11 @@ pub fn static_fields<'local>(
     let mut found = Vec::new();
     for index in 0..env.get_array_length(&fields)? {
         let field = env.get_object_array_element(&fields, index)?;
-        if env.call_method(&field, "getModifiers", "()I", &[])?.i()? & STATIC == 0 {
+        if !reflection::is_static(env, &field)? {
             continue;
         }
-        let kind = env
-            .call_method(&field, "getType", "()Ljava/lang/Class;", &[])?
-            .l()?;
-        let name = env
-            .call_method(&field, "getName", "()Ljava/lang/String;", &[])?
-            .l()?;
-        let name = text(env, &name)?;
+        let kind = reflection::field_type(env, &field)?.into();
+        let name = reflection::member_name(env, &field)?;
         found.push(StaticField { field, kind, name });
     }
     Ok(found)
@@ -777,10 +769,7 @@ pub fn sdk_level(env: &mut JNIEnv) -> Result<jint> {
 
 pub fn class_name(env: &mut JNIEnv, object: &JObject) -> Result<String> {
     let class = env.get_object_class(object)?;
-    let name = env
-        .call_method(&class, "getName", "()Ljava/lang/String;", &[])?
-        .l()?;
-    text(env, &name)
+    reflection::class_name(env, &class)
 }
 
 pub struct WeakSlot(Mutex<Option<jni::objects::WeakRef>>);
@@ -855,21 +844,14 @@ where
         return work(env).map(Some);
     }
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    on_main(env, move |env| {
-        let outcome = work(env);
-        let failed = outcome
-            .as_ref()
-            .err()
-            .map(|error| describe_failure(env, error));
-        let _ = sender.send(outcome.ok());
-        match failed {
-            Some(described) => {
-                crate::runtime::bridge::log(&format!(
-                    "Failed to run work on the main thread: {described}"
-                ));
-                Ok(())
-            }
-            None => Ok(()),
+    on_main(env, move |env| match work(env) {
+        Ok(value) => {
+            let _ = sender.send(Some(value));
+            Ok(())
+        }
+        Err(error) => {
+            let _ = sender.send(None);
+            Err(error)
         }
     })?;
     Ok(receiver.recv_timeout(timeout).ok().flatten())

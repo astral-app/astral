@@ -94,18 +94,7 @@ where
     F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
 {
     let handler = worker(env)?;
-    let task = java::runnable(env, move |env| {
-        let outcome = work(env);
-        java::log_failure(env, "run astral's ViewWire work", outcome);
-        Ok(())
-    })?;
-    env.call_method(
-        &handler,
-        "postDelayed",
-        "(Ljava/lang/Runnable;J)Z",
-        &[JValue::Object(&task), JValue::Long(delay_ms)],
-    )?;
-    Ok(())
+    java::post_delayed(env, &handler, delay_ms, "run astral's ViewWire work", work)
 }
 
 fn post<F>(env: &mut JNIEnv, work: F) -> Result<()>
@@ -254,6 +243,21 @@ fn retry(env: &mut JNIEnv) -> Result<()> {
     applied
 }
 
+fn send_unhooked<'local>(
+    env: &mut JNIEnv<'local>,
+    invoke: &GlobalRef,
+    host: &JObject,
+    frame: &[u8],
+) -> Result<JObject<'local>> {
+    RESENDING.with(|resending| resending.set(true));
+    let sent = env
+        .byte_array_from_slice(frame)
+        .map(JObject::from)
+        .and_then(|array| reflection::invoke(env, invoke.as_obj(), host, &[&array]));
+    RESENDING.with(|resending| resending.set(false));
+    sent
+}
+
 fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
     let Ok(mut env) = vm.attach_current_thread() else {
         return;
@@ -262,13 +266,7 @@ fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
     let Some(invoke) = HOST_INVOKE.get() else {
         return;
     };
-    RESENDING.with(|resending| resending.set(true));
-    let sent = env
-        .byte_array_from_slice(&outgoing)
-        .map(JObject::from)
-        .and_then(|array| reflection::invoke(&mut env, invoke.as_obj(), host.as_obj(), &[&array]));
-    RESENDING.with(|resending| resending.set(false));
-    if let Err(error) = sent {
+    if let Err(error) = send_unhooked(&mut env, invoke, host.as_obj(), &outgoing) {
         let described = java::describe_failure(&mut env, &error);
         log(&format!(
             "Failed to send a Discord request after plugins ran: {described}"
@@ -313,13 +311,7 @@ pub fn invoke_host_answered(env: &mut JNIEnv, frame: &[u8]) -> Option<Vec<u8>> {
     let (Some(host), Some(invoke)) = (host(), HOST_INVOKE.get()) else {
         return None;
     };
-    RESENDING.with(|resending| resending.set(true));
-    let sent = env
-        .byte_array_from_slice(frame)
-        .map(JObject::from)
-        .and_then(|array| reflection::invoke(env, invoke.as_obj(), host.as_obj(), &[&array]));
-    RESENDING.with(|resending| resending.set(false));
-    match sent {
+    match send_unhooked(env, invoke, host.as_obj(), frame) {
         Ok(answer) => Some(answer_bytes(env, answer)),
         Err(error) => {
             let described = java::describe_failure(env, &error);
