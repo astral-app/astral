@@ -198,6 +198,19 @@ pub unsafe extern "C" fn astral_settings_rewrite(bytes: *const u8, length: usize
     c_int::from(with_spans(&REWRITE_SPANS, |spans| rewrite(original, spans, buffer)))
 }
 
+pub fn rewritten(original: &[u8]) -> Option<Vec<u8>> {
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+    if !with_spans(&REWRITE_SPANS, |spans| rewrite(original, spans, &mut buffer)) {
+        return None;
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
+    unsafe { astral_wire_buffer_free(&mut buffer) };
+    Some(bytes)
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_wire_buffer_free(buffer: *mut AstralWireBuffer) {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else { return };

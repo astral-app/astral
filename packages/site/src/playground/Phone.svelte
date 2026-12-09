@@ -1,9 +1,8 @@
 <script lang="ts">
 	import Alert from "./sim/Alert.svelte";
 	import ChatScreen from "./sim/ChatScreen.svelte";
-	import MembersScreen from "./sim/MembersScreen.svelte";
 	import MessageMenu from "./sim/MessageMenu.svelte";
-	import ProfileScreen from "./sim/ProfileScreen.svelte";
+	import RealScreen from "./sim/RealScreen.svelte";
 	import SettingsScreen from "./sim/SettingsScreen.svelte";
 	import Sheet from "./sim/Sheet.svelte";
 	import Toast from "./sim/Toast.svelte";
@@ -12,6 +11,9 @@
 	import type { Studio } from "./studio.svelte.ts";
 	import IconPreviewScreen from "./studio/IconPreviewScreen.svelte";
 
+	const CHAT_CUT = 30;
+	const SCREEN_CUTS: Record<string, number> = { profile: 36, members: 43 };
+
 	let { session, studio }: { session: Session; studio: Studio } = $props();
 
 	const report = $derived(session.report);
@@ -19,6 +21,7 @@
 	const ctx = $derived(session.context);
 	const openSheet = $derived(list(report?.sheets).find((entry) => entry.id === session.sheet));
 	const openAlert = $derived(list(report?.alerts).find((entry) => entry.id === session.alert));
+	const realCut = $derived(session.route === "chat" && studio.realChat ? CHAT_CUT : SCREEN_CUTS[session.route]);
 	const themed = $derived(Object.keys(studio.phoneStyle).length > 0);
 
 	function themeStyle(node: HTMLElement, style: Record<string, string>) {
@@ -46,6 +49,9 @@
 	style:--pack-font={studio.fontRules ? '"astral-font-pack"' : undefined}
 	use:themeStyle={studio.phoneStyle}
 >
+	{#if realCut}
+		<RealScreen name="session" through={realCut} theme={studio.themeSource} emoji={studio.emojiTemplate} />
+	{/if}
 	<div class="status-bar">
 		<span class="status-time">9:41</span>
 		<span class="status-icons">
@@ -58,12 +64,8 @@
 	<div class="display">
 		{#if session.route === "icons"}
 			<IconPreviewScreen pack={studio.iconPack} />
-		{:else if report && world}
-			{#if session.route === "members"}
-				<MembersScreen {report} {world} {ctx} />
-			{:else if session.route === "profile"}
-				<ProfileScreen {report} {world} {ctx} />
-			{:else if session.route.startsWith("settings")}
+		{:else if report && world && !realCut}
+			{#if session.route.startsWith("settings")}
 				<SettingsScreen {report} {ctx} route={session.route} />
 			{:else}
 				<ChatScreen {report} {world} {ctx} />

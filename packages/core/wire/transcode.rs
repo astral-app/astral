@@ -1,0 +1,182 @@
+use super::tag::{Op, Tag};
+
+const MAX_DEPTH: usize = 6;
+const MAX_ITEMS: u32 = 4096;
+const WORD_EDIT_SIZE: usize = 6;
+
+pub type Replace<'a> = dyn FnMut(&[u8]) -> Option<Vec<u8>> + 'a;
+
+struct Transcoder<'a, 'b> {
+    bytes: &'a [u8],
+    offset: usize,
+    out: Vec<u8>,
+    replace: &'b mut Replace<'b>,
+}
+
+impl Transcoder<'_, '_> {
+    fn take(&mut self, count: usize) -> Option<&[u8]> {
+        let end = self.offset.checked_add(count).filter(|end| *end <= self.bytes.len())?;
+        let taken = &self.bytes[self.offset..end];
+        self.offset = end;
+        Some(taken)
+    }
+
+    fn copy(&mut self, count: usize) -> Option<()> {
+        let start = self.offset;
+        self.take(count)?;
+        self.out.extend_from_slice(&self.bytes[start..self.offset]);
+        Some(())
+    }
+
+    fn copy_u8(&mut self) -> Option<u8> {
+        let value = *self.take(1)?.first()?;
+        self.out.push(value);
+        Some(value)
+    }
+
+    fn copy_u16(&mut self) -> Option<u16> {
+        let value = u16::from_le_bytes(self.take(2)?.try_into().ok()?);
+        self.out.extend_from_slice(&value.to_le_bytes());
+        Some(value)
+    }
+
+    fn copy_u32(&mut self) -> Option<u32> {
+        let value = u32::from_le_bytes(self.take(4)?.try_into().ok()?);
+        self.out.extend_from_slice(&value.to_le_bytes());
+        Some(value)
+    }
+
+    fn copy_count(&mut self) -> Option<u32> {
+        self.copy_u32().filter(|count| *count <= MAX_ITEMS)
+    }
+
+    fn string(&mut self, length: usize) -> Option<()> {
+        let original = self.take(length)?.to_vec();
+        let text = (self.replace)(&original).unwrap_or(original);
+        let length = u32::try_from(text.len()).ok()?;
+        self.out.extend_from_slice(&length.to_le_bytes());
+        self.out.extend_from_slice(&text);
+        Some(())
+    }
+
+    fn tagged(&mut self, depth: usize) -> Option<()> {
+        let tag = self.copy_u8()?;
+        self.value(tag, depth)
+    }
+
+    fn value(&mut self, tag: u8, depth: usize) -> Option<()> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        match Tag::parse(tag)? {
+            Tag::Null | Tag::False | Tag::True => Some(()),
+            Tag::Int => self.copy(4),
+            Tag::Long | Tag::Double => self.copy(8),
+            Tag::Quad => self.copy(16),
+            Tag::String => {
+                let length = u32::from_le_bytes(self.take(4)?.try_into().ok()?);
+                self.string(length as usize)
+            }
+            Tag::Array => {
+                for _ in 0..self.copy_count()? {
+                    self.tagged(depth + 1)?;
+                }
+                Some(())
+            }
+            Tag::Map => {
+                for _ in 0..self.copy_count()? {
+                    self.copy_u16()?;
+                    self.tagged(depth + 1)?;
+                }
+                Some(())
+            }
+            Tag::Object => {
+                for _ in 0..self.copy_count()? {
+                    let length = self.copy_u32()?;
+                    self.copy(length as usize)?;
+                    self.tagged(depth + 1)?;
+                }
+                Some(())
+            }
+            Tag::Words => {
+                let count = self.copy_count()?;
+                self.copy(count as usize * 4)
+            }
+            Tag::WordRef => {
+                self.copy_u32()?;
+                let edits = self.copy_u16()?;
+                self.copy(usize::from(edits) * WORD_EDIT_SIZE)
+            }
+        }
+    }
+
+    fn properties(&mut self) -> Option<()> {
+        for _ in 0..self.copy_u16()? {
+            self.copy_u16()?;
+            let tag = self.copy_u8()?;
+            self.value(tag, 0)?;
+        }
+        Some(())
+    }
+
+    fn ids(&mut self) -> Option<()> {
+        let count = self.copy_count()?;
+        self.copy(count as usize * 4)
+    }
+
+    fn op(&mut self, op: u8) -> Option<()> {
+        match Op::parse(op)? {
+            Op::Create => {
+                self.copy(4)?;
+                let length = self.copy_u16()?;
+                self.copy(usize::from(length))?;
+                self.properties()
+            }
+            Op::Update => {
+                self.copy(4)?;
+                self.properties()
+            }
+            Op::SetChildren => {
+                self.copy(4)?;
+                self.ids()
+            }
+            Op::Remove | Op::SharedValues => self.ids(),
+            Op::SetRoot => self.copy(4),
+            Op::SetFocus => {
+                if self.copy_u8()? != 0 {
+                    self.copy(4)?;
+                }
+                Some(())
+            }
+            Op::Command => {
+                self.copy(4)?;
+                let tag = self.copy_u8()?;
+                self.value(tag, 0)
+            }
+            Op::Commit => Some(()),
+            Op::EditChildren => {
+                self.copy(4)?;
+                for _ in 0..self.copy_count()? {
+                    self.copy(8)?;
+                    self.ids()?;
+                }
+                Some(())
+            }
+        }
+    }
+}
+
+pub fn map_strings<'a>(bytes: &[u8], replace: &'a mut Replace<'a>) -> Option<Vec<u8>> {
+    let mut transcoder = Transcoder {
+        bytes,
+        offset: 0,
+        out: Vec::with_capacity(bytes.len()),
+        replace,
+    };
+    transcoder.copy_u8()?;
+    while transcoder.offset < bytes.len() {
+        let op = transcoder.copy_u8()?;
+        transcoder.op(op)?;
+    }
+    Some(transcoder.out)
+}

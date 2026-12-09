@@ -209,6 +209,19 @@ pub fn parse_dump(text: &str) -> Dump {
     Dump { names, batches }
 }
 
+pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value {
+    super::properties::resolve_names(&names);
+    let mut replay = Replay::with_names(names);
+    for original in batches {
+        let bytes = super::rewrite::rewritten(original).unwrap_or_else(|| original.clone());
+        let (_, line) = super::summary::summarise_with_text(&bytes);
+        if let Ok(batch) = serde_json::from_str::<Value>(&line) {
+            replay.apply_batch(&batch);
+        }
+    }
+    json!({ "batches": batches.len(), "tree": replay.tree() })
+}
+
 pub fn replay(text: &str, through: usize) -> Value {
     let dump = parse_dump(text);
     let mut replay = Replay::with_names(dump.names);

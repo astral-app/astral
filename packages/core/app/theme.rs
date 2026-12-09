@@ -44,7 +44,7 @@ fn number(style: &Value, key: &str) -> f64 {
     style.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn apply_style(style: &Value) {
+pub fn apply_style(style: &Value) {
     use crate::wire::theme;
     let from = colors(style, "from");
     let to = colors(style, "to");

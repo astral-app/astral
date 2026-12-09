@@ -7,6 +7,7 @@
 	import { Layout, dragHandle } from "./layout.svelte.ts";
 	import { Session, fetchText } from "./session.svelte.ts";
 	import { HINTS, VIEWS, Studio } from "./studio.svelte.ts";
+	import EmojiPackBuilder from "./studio/EmojiPackBuilder.svelte";
 	import FontPackBuilder from "./studio/FontPackBuilder.svelte";
 	import IconPackBuilder from "./studio/IconPackBuilder.svelte";
 	import ThemeBuilder from "./studio/ThemeBuilder.svelte";
@@ -169,6 +170,8 @@
 						<IconPackBuilder pack={studio.iconPack} />
 					{:else if studio.mode === "font-pack"}
 						<FontPackBuilder pack={studio.fontPack} />
+					{:else if studio.mode === "emoji-pack"}
+						<EmojiPackBuilder pack={studio.emojiPack} />
 					{/if}
 				</div>
 			{/if}

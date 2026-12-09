@@ -29,7 +29,7 @@ mod reports;
 pub mod sheet_text;
 pub mod star_prompt;
 pub mod state;
-mod theme;
+pub mod theme;
 pub mod theme_editor;
 mod theme_import;
 pub mod toasts;

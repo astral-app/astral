@@ -87,6 +87,7 @@ version = "0.10.0"
 dependencies = [
  "astral-core",
  "astral-lint",
+ "base64 0.22.1",
  "cc",
  "serde",
  "serde_json",

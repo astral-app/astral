@@ -116,12 +116,16 @@ struct Summary<'a> {
     reader: Reader<'a>,
     line: String,
     keep_strings: bool,
+    full_text: bool,
 }
 
 impl Summary<'_> {
     fn text(&mut self, length: u32, keep_identifier: bool) {
         let Some(bytes) = self.reader.take(length as usize) else { return };
-        if keep_identifier && identifier(bytes) {
+        if self.full_text {
+            let text = serde_json::Value::String(String::from_utf8_lossy(bytes).into_owned());
+            let _ = write!(self.line, "{text}");
+        } else if keep_identifier && identifier(bytes) {
             let _ = write!(self.line, "\"{}\"", String::from_utf8_lossy(bytes));
         } else {
             let _ = write!(self.line, "{{\"n\":{length},\"h\":\"{:08x}\"}}", fnv1a(bytes));
@@ -334,6 +338,14 @@ impl Summary<'_> {
 }
 
 pub fn summarise(bytes: &[u8]) -> (i32, String) {
+    summarise_in(bytes, false)
+}
+
+pub fn summarise_with_text(bytes: &[u8]) -> (i32, String) {
+    summarise_in(bytes, true)
+}
+
+fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
     let mut summary = Summary {
         reader: Reader {
             bytes,
@@ -342,6 +354,7 @@ pub fn summarise(bytes: &[u8]) -> (i32, String) {
         },
         line: String::new(),
         keep_strings: false,
+        full_text,
     };
     let version = summary.reader.u8();
     let _ = write!(summary.line, "{{\"v\":{version},\"bytes\":{},\"ops\":[", bytes.len());

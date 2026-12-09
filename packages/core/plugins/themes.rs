@@ -78,6 +78,59 @@ fn semantic(entry: &Value, theme: &str, raw: &Value) -> u32 {
     (base & 0xFF_FFFF) | (alpha << 24)
 }
 
+pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
+    let mut mapped: BTreeMap<u32, u32> = BTreeMap::new();
+    for (key, value) in entries(&object(theme, "colors")) {
+        let (from, to) = (color(key), value.as_str().map_or(0, color));
+        if from != 0 && to != 0 {
+            mapped.insert(from, to);
+        }
+    }
+    let original = mapped.clone();
+    for (_, entry) in entries(tokens) {
+        let Some(to) = original.get(&semantic(entry, "dark", raw)) else {
+            continue;
+        };
+        for base in ["ash", "onyx", "light"] {
+            let source = semantic(entry, base, raw);
+            if source != 0 {
+                mapped.entry(source).or_insert(*to);
+            }
+        }
+    }
+    let background = object(theme, "background");
+    let gradient: Vec<u32> = background
+        .get("gradient")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|stop| stop.as_str().map_or(0, color))
+        .filter(|stop| *stop != 0)
+        .collect();
+    let tint = object(theme, "tint");
+    let surfaces: Vec<Value> = SURFACE_NAMES
+        .iter()
+        .map(|name| {
+            let surface = object(&tint, name);
+            json!({"color": color(&text(&surface, "color")), "saturation": number(&surface, "saturation")})
+        })
+        .collect();
+    json!({
+        "from": mapped.keys().collect::<Vec<_>>(),
+        "to": mapped.values().collect::<Vec<_>>(),
+        "gradient": gradient,
+        "image": background_url(&background, "image"),
+        "animation": background_url(&background, "animation"),
+        "imageOpacity": number(&background, "opacity"),
+        "radius": number(&object(theme, "radius"), "scale"),
+        "font": number(&object(theme, "font"), "scale"),
+        "tint": color(&text(&tint, "color")),
+        "saturation": number(&tint, "saturation"),
+        "neutral": number(&tint, "neutral"),
+        "surfaces": surfaces,
+    })
+}
+
 fn slug(name: &str) -> String {
     let mut result = String::new();
     for character in name.bytes().map(|byte| byte.to_ascii_lowercase()) {
@@ -147,58 +200,7 @@ impl Themes<'_> {
     }
 
     fn style(&self, theme: &Value) -> Value {
-        let mut mapped: BTreeMap<u32, u32> = BTreeMap::new();
-        for (key, value) in entries(&object(theme, "colors")) {
-            let (from, to) = (color(key), value.as_str().map_or(0, color));
-            if from != 0 && to != 0 {
-                mapped.insert(from, to);
-            }
-        }
-        let raw = self.palette("raw");
-        let tokens = self.palette("semantic");
-        let original = mapped.clone();
-        for (_, entry) in entries(&tokens) {
-            let Some(to) = original.get(&semantic(entry, "dark", &raw)) else {
-                continue;
-            };
-            for base in ["ash", "onyx", "light"] {
-                let source = semantic(entry, base, &raw);
-                if source != 0 {
-                    mapped.entry(source).or_insert(*to);
-                }
-            }
-        }
-        let background = object(theme, "background");
-        let gradient: Vec<u32> = background
-            .get("gradient")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|stop| stop.as_str().map_or(0, color))
-            .filter(|stop| *stop != 0)
-            .collect();
-        let tint = object(theme, "tint");
-        let surfaces: Vec<Value> = SURFACE_NAMES
-            .iter()
-            .map(|name| {
-                let surface = object(&tint, name);
-                json!({"color": color(&text(&surface, "color")), "saturation": number(&surface, "saturation")})
-            })
-            .collect();
-        json!({
-            "from": mapped.keys().collect::<Vec<_>>(),
-            "to": mapped.values().collect::<Vec<_>>(),
-            "gradient": gradient,
-            "image": background_url(&background, "image"),
-            "animation": background_url(&background, "animation"),
-            "imageOpacity": number(&background, "opacity"),
-            "radius": number(&object(theme, "radius"), "scale"),
-            "font": number(&object(theme, "font"), "scale"),
-            "tint": color(&text(&tint, "color")),
-            "saturation": number(&tint, "saturation"),
-            "neutral": number(&tint, "neutral"),
-            "surfaces": surfaces,
-        })
+        theme_style(theme, &self.palette("raw"), &self.palette("semantic"))
     }
 
     unsafe fn import_unbound(&self, settings: *const AstralSettingsHandle, source: &[u8], fallback: &str) -> Option<&'static str> {

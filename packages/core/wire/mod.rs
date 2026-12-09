@@ -42,6 +42,7 @@ pub mod rewriter;
 pub mod rich;
 pub mod summary;
 pub mod tag;
+pub mod transcode;
 pub mod theme;
 pub mod tween;
 pub mod view_tree;

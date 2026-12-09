@@ -363,6 +363,99 @@ fn wire_replay(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct ScreenRequest {
+    properties: Vec<Option<String>>,
+    batches: Vec<String>,
+    through: usize,
+    #[serde(default)]
+    theme: String,
+    #[serde(default)]
+    emoji: String,
+}
+
+#[cfg(feature = "preview")]
+static EMOJI_TEMPLATE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+#[cfg(feature = "preview")]
+unsafe extern "C" fn resolve_emoji(
+    codepoints: *const core::ffi::c_char,
+    url: *mut core::ffi::c_char,
+    capacity: usize,
+) -> core::ffi::c_int {
+    if codepoints.is_null() || url.is_null() {
+        return 0;
+    }
+    let codepoints = unsafe { core::ffi::CStr::from_ptr(codepoints) }
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    let template = EMOJI_TEMPLATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let resolved = template.replace("{codepoints}", &codepoints);
+    if template.is_empty() || resolved.len() >= capacity {
+        return 0;
+    }
+    unsafe {
+        core::ptr::copy_nonoverlapping(resolved.as_ptr(), url.cast::<u8>(), resolved.len());
+        *url.add(resolved.len()) = 0;
+    }
+    1
+}
+
+#[cfg(feature = "preview")]
+fn palette_colors(text: &str) -> Value {
+    astral_core::support::toml_json::parse(text)
+        .and_then(|parsed| parsed.get("colors").cloned())
+        .unwrap_or_else(|| Value::Object(serde_json::Map::new()))
+}
+
+#[cfg(feature = "preview")]
+fn apply_screen_theme(theme: &str) {
+    let parsed = astral_core::support::toml_json::parse(theme)
+        .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    let raw = palette_colors(include_str!(
+        "../../../../docs/themes/palettes/discord-raw.toml"
+    ));
+    let semantic = palette_colors(include_str!(
+        "../../../../docs/themes/palettes/discord-semantic.toml"
+    ));
+    let style = astral_core::plugins::themes::theme_style(&parsed, &raw, &semantic);
+    astral_core::app::theme::apply_style(&style);
+}
+
+#[cfg(feature = "preview")]
+fn apply_screen_emoji(template: &str) {
+    *EMOJI_TEMPLATE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = template.to_owned();
+    astral_core::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
+}
+
+#[cfg(feature = "preview")]
+fn screen_render(input: &str) -> Result<Value, String> {
+    use base64::Engine;
+    let request: ScreenRequest = read(input)?;
+    apply_screen_theme(&request.theme);
+    apply_screen_emoji(&request.emoji);
+    let batches = request
+        .batches
+        .iter()
+        .take(request.through)
+        .map(|batch| {
+            base64::engine::general_purpose::STANDARD
+                .decode(batch)
+                .map_err(|error| error.to_string())
+        })
+        .collect::<Result<Vec<Vec<u8>>, String>>()?;
+    Ok(astral_core::wire::replay::render_batches(
+        request.properties,
+        &batches,
+    ))
+}
+
+#[cfg(feature = "preview")]
 fn phoenix_preview(input: &str) -> Result<Value, String> {
     let request: PreviewRequest = read(input)?;
     let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
@@ -387,6 +480,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phoenix_preview" => phoenix_preview(input),
         #[cfg(feature = "preview")]
         "wire_replay" => wire_replay(input),
+        #[cfg(feature = "preview")]
+        "screen_render" => screen_render(input),
         #[cfg(feature = "preview")]
         "wire_diff" => wire_diff(input),
         "enum_literals" => Ok(Value::Array(

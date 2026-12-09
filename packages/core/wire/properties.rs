@@ -76,6 +76,18 @@ fn remember_all_names(names: &[*const c_char]) {
     *ALL_NAMES.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(table);
 }
 
+pub fn resolve_names(names: &[Option<String>]) -> usize {
+    let owned: Vec<Option<std::ffi::CString>> = names
+        .iter()
+        .map(|name| name.as_deref().and_then(|name| std::ffi::CString::new(name).ok()))
+        .collect();
+    let pointers: Vec<*const c_char> = owned
+        .iter()
+        .map(|name| name.as_ref().map_or(core::ptr::null(), |name| name.as_ptr()))
+        .collect();
+    unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), core::ptr::null_mut()) }
+}
+
 pub fn name_of(id: u16) -> Option<&'static str> {
     let properties = current();
     NAMES

@@ -84,6 +84,7 @@
 	</div>
 	<button class="builder-add" type="button" onclick={() => theme.gradient.push(theme.gradient.at(-1) ?? "#1A0C08")}>Add gradient stop</button>
 	<Field label="Image URL"><input class="builder-input" placeholder="https://…" bind:value={() => theme.image, (value) => (theme.image = value.trim())} /></Field>
+	<Field label="Lottie animation URL"><input class="builder-input" placeholder="https://….json" bind:value={() => theme.animation, (value) => (theme.animation = value.trim())} /></Field>
 	<Field label="Image opacity"><Range bind:value={theme.opacity} /></Field>
 </Section>
 

@@ -15,6 +15,7 @@ export type Theme = {
 	colors: ColorMapping[];
 	gradient: string[];
 	image: string;
+	animation: string;
 	opacity: number;
 	tint: Tint;
 	surfaces: Record<SurfaceName, Surface>;
@@ -27,7 +28,7 @@ type ThemeToml = {
 	version?: string;
 	description?: string;
 	colors?: Record<string, unknown>;
-	background?: { gradient?: unknown[]; image?: string; opacity?: number };
+	background?: { gradient?: unknown[]; image?: string; animation?: string; opacity?: number };
 	tint?: Partial<Tint> & Partial<Record<SurfaceName, Partial<Surface>>>;
 	radius?: { scale?: number };
 	font?: { scale?: number };
@@ -50,6 +51,7 @@ export function emptyTheme(): Theme {
 		colors: [],
 		gradient: [],
 		image: "",
+		animation: "",
 		opacity: 1,
 		tint: { color: "", saturation: 0.4, neutral: 0.3 },
 		surfaces: { backgrounds: { color: "", saturation: 0 }, text: { color: "", saturation: 0 }, accents: { color: "", saturation: 0 } },
@@ -59,7 +61,7 @@ export function emptyTheme(): Theme {
 }
 
 export function hasThemeContent(theme: Theme): boolean {
-	return theme.colors.length > 0 || theme.gradient.length > 0 || Boolean(theme.image) || Boolean(theme.tint.color) || theme.radius !== 1 || theme.font !== 1;
+	return theme.colors.length > 0 || theme.gradient.length > 0 || Boolean(theme.image) || Boolean(theme.animation) || Boolean(theme.tint.color) || theme.radius !== 1 || theme.font !== 1;
 }
 
 function surfaceTables(theme: Theme): TomlTable {
@@ -77,10 +79,9 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 	if (Object.keys(colors).length > 0) table.colors = colors;
 	const background: TomlTable = {};
 	if (theme.gradient.length > 0) background.gradient = theme.gradient;
-	if (theme.image) {
-		background.image = theme.image;
-		background.opacity = theme.opacity;
-	}
+	if (theme.image) background.image = theme.image;
+	if (theme.animation) background.animation = theme.animation;
+	if (theme.image || theme.animation) background.opacity = theme.opacity;
 	if (Object.keys(background).length > 0) table.background = background;
 	if (theme.tint.color) table.tint = { ...theme.tint, ...surfaceTables(theme) };
 	if (theme.radius !== 1) table.radius = { scale: theme.radius };
@@ -101,6 +102,7 @@ export function themeFromToml(text: string): Theme {
 	theme.colors = Object.entries(table.colors ?? {}).map(([from, to]) => ({ from, to: String(to) }));
 	theme.gradient = (table.background?.gradient ?? []).map(String);
 	theme.image = table.background?.image ?? "";
+	theme.animation = table.background?.animation ?? "";
 	theme.opacity = table.background?.opacity ?? 1;
 	const tint = table.tint ?? {};
 	theme.tint = { color: tint.color ?? "", saturation: tint.saturation ?? 0.4, neutral: tint.neutral ?? 0.3 };
