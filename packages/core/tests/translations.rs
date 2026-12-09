@@ -1,7 +1,7 @@
 use astral_core::support::translations::{choose, locales, tr, tr_with};
 
 fn keys_of(locale: &str) -> Vec<String> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("i18n/{locale}.toml"));
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../support/i18n/{locale}.toml"));
     let table: toml::Table = std::fs::read_to_string(path).expect("locale file").parse().expect("locale toml");
     table.keys().cloned().collect()
 }
