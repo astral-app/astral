@@ -1,7 +1,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 
-const SOURCES: &str = "packages/core/lua/pluto/sources.txt";
+const SOURCES: &str = "packages/lua/src/pluto/sources.txt";
 const INCLUDE: &str = "vendor/pluto/src";
 const SDK_VARIABLE: &str = "WASI_SDK_PATH";
 const TARGET: &str = "wasm32-wasip1";

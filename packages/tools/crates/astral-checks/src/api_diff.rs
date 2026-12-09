@@ -5,7 +5,8 @@ use astral_tools_support::repo;
 
 const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";
-const VERSION_SOURCE: &str = "packages/core/lua/mod.rs";
+const VERSION_SOURCE: &str = "packages/lua/src/lib.rs";
+const LEGACY_VERSION_SOURCE: &str = "packages/core/lua/mod.rs";
 const VERSION_MARKER: &str = "ApiVersion::new(";
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -148,7 +149,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &repo::read(&repo::path(&[PERMISSIONS]))?,
     );
     let found = changes(&base_surface, &head_surface);
-    let base_version = version_of(&file_at(&base, VERSION_SOURCE)?, &base)?;
+    let base_version = version_of(
+        &file_at(&base, VERSION_SOURCE).or_else(|_| file_at(&base, LEGACY_VERSION_SOURCE))?,
+        &base,
+    )?;
     let head_version = version_of(&repo::read(&repo::path(&[VERSION_SOURCE]))?, "HEAD")?;
     verdict(&found, &base_version, &head_version)?;
     println!(

@@ -20,6 +20,7 @@ pub mod os;
 pub mod phoenix_gate;
 pub mod platform_codec;
 pub mod secret_mask;
+pub mod settings_store;
 pub mod sqlite_api;
 pub mod toml_json;
 pub mod trace;

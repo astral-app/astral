@@ -45,7 +45,7 @@ const PLUTO_FLAGS: [&str; 3] = ["-std=c++17", "-DLUA_USE_POSIX", "-DLUA_USE_LONG
 
 fn pluto_sources() -> Vec<PathBuf> {
     let root = Path::new(VENDOR).join("..");
-    let list = root.join("packages/core/lua/pluto/sources.txt");
+    let list = root.join("packages/lua/src/pluto/sources.txt");
     println!("cargo:rerun-if-changed={}", list.display());
     std::fs::read_to_string(&list)
         .expect("pluto sources.txt")

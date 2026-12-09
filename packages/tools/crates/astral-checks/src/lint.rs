@@ -6,7 +6,7 @@ use astral_tools_support::repo::{self, strings};
 pub const PLUTO_PATHS: [&str; 4] = [
     "packages/addons/plugins",
     "packages/addons/internal",
-    "packages/core/lua",
+    "packages/lua/src",
     "packages/core/tests",
 ];
 pub const KEYWORD_PATHS: [&str; 2] = ["packages/tools/templates", "packages/playground"];

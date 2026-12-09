@@ -14,14 +14,14 @@ fn pluto_override(stem: &str) -> Option<std::path::PathBuf> {
     PLUTO_OVERRIDES
         .iter()
         .find(|(replaced, _)| *replaced == stem)
-        .map(|(_, file)| repo::path(&["packages", "core", "lua", "pluto", file]))
+        .map(|(_, file)| repo::path(&["packages", "lua", "src", "pluto", file]))
 }
 
 fn pluto_overrides_digest() -> Result<u64, String> {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (_, file) in PLUTO_OVERRIDES {
-        repo::read(&repo::path(&["packages", "core", "lua", "pluto", file]))?.hash(&mut hasher);
+        repo::read(&repo::path(&["packages", "lua", "src", "pluto", file]))?.hash(&mut hasher);
     }
     Ok(hasher.finish())
 }
@@ -140,7 +140,7 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
     let root = repo::path(&[]);
     let lua = build_lua()?;
     let [preamble, enums] = enum_arguments(work)?;
-    let prelude = repo::text(&repo::path(&["packages", "core", "lua", "prelude.lua"]));
+    let prelude = repo::text(&repo::path(&["packages", "lua", "src", "prelude.lua"]));
     repo::run(
         &root,
         &lua,

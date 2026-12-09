@@ -20,7 +20,8 @@ static MIN_API: LazyLock<Regex> = LazyLock::new(|| {
 static VERSION_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^version\s*=.*$").expect("version pattern"));
 
-const API_SOURCE: &str = "packages/core/lua/mod.rs";
+const API_SOURCE: &str = "packages/lua/src/lib.rs";
+const LEGACY_API_SOURCE: &str = "packages/core/lua/mod.rs";
 const SDK_PATH: &str = "packages/sdk/library/astral.lua";
 
 static API_VERSION: LazyLock<Regex> = LazyLock::new(|| {
@@ -124,14 +125,20 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
     let tags: Vec<&str> = tags.lines().filter(|tag| !tag.is_empty()).collect();
     let requests: Vec<String> = tags
         .iter()
-        .flat_map(|tag| [format!("{tag}:{API_SOURCE}"), format!("{tag}:{SDK_PATH}")])
+        .flat_map(|tag| {
+            [
+                format!("{tag}:{API_SOURCE}"),
+                format!("{tag}:{LEGACY_API_SOURCE}"),
+                format!("{tag}:{SDK_PATH}"),
+            ]
+        })
         .collect();
     let objects = batch_objects(&requests)?;
     Ok(objects
-        .chunks(2)
-        .filter_map(|pair| match pair {
-            [Some(source), Some(sdk)] => Some(Snapshot {
-                api: api_of(source)?,
+        .chunks(3)
+        .filter_map(|triple| match triple {
+            [source, legacy, Some(sdk)] => Some(Snapshot {
+                api: api_of(source.as_ref().or(legacy.as_ref())?)?,
                 sdk: sdk.clone(),
             }),
             _ => None,
@@ -142,7 +149,7 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
 fn current_snapshot() -> Result<Snapshot, String> {
     let source = repo::read(&repo::path(&[API_SOURCE]))?;
     Ok(Snapshot {
-        api: api_of(&source).ok_or("packages/core/lua/mod.rs: no API version")?,
+        api: api_of(&source).ok_or_else(|| format!("{API_SOURCE}: no API version"))?,
         sdk: repo::read(&repo::path(&[SDK_PATH]))?,
     })
 }

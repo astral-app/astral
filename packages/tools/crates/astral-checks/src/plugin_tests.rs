@@ -13,7 +13,7 @@ use astral_tools_support::repo;
 use astral_release::signing;
 
 const HARNESS: &str = include_str!("../../../support/standalone-harness.lua");
-const PRELUDE: &str = include_str!("../../../../core/lua/prelude.lua");
+const PRELUDE: &str = include_str!("../../../../lua/src/prelude.lua");
 const PROPERTY: &str = include_str!("../../../support/property.lua");
 const SECONDS_PER_DAY: i64 = 86_400;
 

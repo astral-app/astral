@@ -84,7 +84,7 @@ fn archiver() -> String {
 }
 
 fn pluto_sources() -> Vec<PathBuf> {
-    let list = root().join("packages/core/lua/pluto/sources.txt");
+    let list = root().join("packages/lua/src/pluto/sources.txt");
     println!("cargo:rerun-if-changed={}", list.display());
     fs::read_to_string(&list)
         .expect("pluto sources.txt")
