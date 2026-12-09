@@ -337,7 +337,7 @@ jobs:
     if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:8d7aa4e7e545fff2ce91fcf8699af69d4c97391149168d05035b79555855235b
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
