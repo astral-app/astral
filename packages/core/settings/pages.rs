@@ -829,10 +829,12 @@ fn plugin_card(plugin: &Value) -> Value {
         "icon": plugin_icon(plugin),
         "on": plugin_enabled(plugin),
         "failed": flag(plugin, "failed"),
-        "locked": flag(plugin, "internal"),
+        "locked": flag(plugin, "internal") || flag(plugin, "library"),
     });
     if flag(plugin, "internal") {
         card["group"] = json!(tr("ASTRAL_REQUIRED_PLUGINS"));
+    } else if flag(plugin, "library") {
+        card["group"] = json!(tr("ASTRAL_LIBRARIES"));
     }
     if flag(plugin, "failed") {
         card["error"] = json!(tr_with("ASTRAL_STOPPED_AFTER_ERRORS_DETAIL", &[("error", string(plugin, "error"))]));

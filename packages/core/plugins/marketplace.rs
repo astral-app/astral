@@ -716,6 +716,40 @@ pub fn merge_repository(official: &mut Value, extra: &Value, repository: &Reposi
     }
 }
 
+const DEPENDENCY_DEPTH: usize = 4;
+
+fn catalog_plugin(identifier: &str) -> Option<Value> {
+    with_catalog(|catalog| {
+        catalog.entries["plugins"]
+            .as_array()?
+            .iter()
+            .find(|entry| entry["id"].as_str() == Some(identifier))
+            .cloned()
+    })
+}
+
+fn missing_dependencies(package: &Value) -> Vec<String> {
+    package["depends"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|identifier| crate::lua::host::find(identifier).is_none())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn install_with_dependencies(config: &Config, package: &Value, depth: usize) -> Result<String, String> {
+    for identifier in missing_dependencies(package) {
+        let Some(dependency) = catalog_plugin(&identifier).filter(|_| depth > 0) else {
+            return Err(format!("needs {identifier}, which the catalog does not list"));
+        };
+        install_with_dependencies(config, &dependency, depth - 1)
+            .map_err(|failure| format!("Failed to install dependency {identifier}: {failure}"))?;
+    }
+    config.install_plugin(package)
+}
+
 fn install(package: Value, kind: c_int, notify: Notify) {
     let Some(config) = config() else { return };
     let identifier = package.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
@@ -740,7 +774,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             KIND_ICON_PACK => config.install_pack(&package, "icon-packs"),
             KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
             KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
-            _ => config.install_plugin(&package),
+            _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
         };
         with_catalog(|catalog| match &result {
             Ok(_) => {

@@ -10,7 +10,7 @@ const LOWERCASE_WORDS: [&str; 1] = ["astral"];
 const PLUGIN_ID_PREFIX: &str = "astral.";
 const ADDONS: [&str; 2] = ["packages", "addons"];
 const CATALOG: [&str; 3] = ["packages", "catalog", "index.toml"];
-const CATALOG_FIELDS: [&str; 2] = ["name", "description"];
+const CATALOG_FIELDS: [&str; 4] = ["name", "description", "depends", "library"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AddonKind {

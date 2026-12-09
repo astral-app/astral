@@ -843,6 +843,15 @@ pub(crate) fn runnable(plugin: &Plugin) -> bool {
     plugin.signed || with_store(false, |store| store.get_boolean("astral", "developer-mode", false))
 }
 
+fn missing_dependency(plugin: &Plugin) -> Option<&str> {
+    plugin
+        .package
+        .depends
+        .iter()
+        .find(|identifier| find(identifier).is_none_or(|owner| !runnable(unsafe { &*owner })))
+        .map(String::as_str)
+}
+
 pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     if !runnable(unsafe { &*plugin }) {
         stop_plugin(plugin);
@@ -860,6 +869,12 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
             plugin.package.min_api_version,
             crate::lua::API_VERSION
         );
+        return false;
+    }
+    if let Some(missing) = missing_dependency(unsafe { &*plugin }) {
+        let plugin = unsafe { &mut *plugin };
+        plugin.failed = true;
+        plugin.last_error = format!("needs {missing}; install it from the marketplace");
         return false;
     }
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
@@ -1030,7 +1045,7 @@ pub fn scan() {
             let enabled_key = format!("{}.enabled", plugin.identifier());
             let plugin = Box::into_raw(plugin);
             host().plugins.push(plugin);
-            unsafe { (*plugin).enabled = stored_bool(&enabled_key, true) };
+            unsafe { (*plugin).enabled = (*plugin).package.library || stored_bool(&enabled_key, true) };
             added.push(plugin);
         }
     }
@@ -1237,6 +1252,7 @@ pub fn plugins_json() -> Value {
             "directory": plugin.package.directory,
             "signed": plugin.signed,
             "internal": plugin.internal,
+            "library": plugin.package.library,
             "conflicts": conflicts_json(plugin, &all),
         }));
     }
@@ -1266,7 +1282,7 @@ pub fn set_enabled(identifier: &str, enabled: bool) {
 
 fn switch(identifier: &str, enabled: bool) {
     let Some(plugin) = find(identifier) else { return };
-    if unsafe { (*plugin).internal } && !enabled {
+    if unsafe { (*plugin).internal || (*plugin).package.library } && !enabled {
         return;
     }
     unsafe { (*plugin).enabled = enabled };

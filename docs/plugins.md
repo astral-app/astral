@@ -61,6 +61,8 @@ packages/addons/plugins/<name>/tests/*.lua     run by astral test against a mock
 
 `astral pluto update [--tag <tag>]` moves `vendor/pluto` to the newest Pluto release (or the tag given) and reruns every plugin test, the stand-in and the compile check against it; `--check` only reports whether a newer release is out.
 
+A manifest's `depends = ["astral.other"]` names plugins it needs, usually for their `shared_modules`. Installing it from the marketplace installs those first (and theirs, four levels deep), and a plugin whose dependency is missing or not runnable doesn't start; its card says which one it needs. `library = true` marks a plugin that exists to share modules: it stays on, can't be switched off, and is listed under Libraries. The catalog repeats both fields, and `astral check` fails when they differ from the manifest.
+
 `min_api_version` uses three numeric components, such as `"0.1.0"`. astral skips a plugin whose minimum exceeds the client API version in `astral.api`; a missing field means `"0.0.0"`. The plugin API stays below `1.0.0` until its first release. CI runs `astral api diff`, which fails when the SDK gains or loses a function, enum member or permission since the last release without a new API version.
 
 astral ships no plugins. Every plugin comes from the marketplace and lives in `Documents/astral/plugins`; developer pushes land there too.
