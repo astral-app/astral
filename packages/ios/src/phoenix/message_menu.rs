@@ -6,7 +6,6 @@ use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::ffi::{
     class_getInstanceMethod, class_replaceMethod, method_getImplementation, method_getTypeEncoding,
-    method_setImplementation,
 };
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
@@ -16,6 +15,7 @@ use objc2_foundation::{NSArray, NSHashTable, NSString};
 
 use crate::phoenix::image::window as phoenix_window;
 use crate::runtime::shared::Sendable;
+use crate::runtime::swizzle::{Kind, replace};
 
 const OVERFLOW_ACTION_PREFIX: &str = "astral.tap.overflow.";
 const CHANNEL_PREFIX: &str = "navigation.channel:";
@@ -363,14 +363,11 @@ pub extern "C" fn AstralInstallMessageMenu() {
                 )
             };
         }
-        let send = unsafe { class_getInstanceMethod(window, sel!(sendEvent:)) };
         let replacement: SendEvent = send_event;
-        if let Some(original) = unsafe {
-            method_setImplementation(
-                send.cast_mut(),
-                core::mem::transmute::<SendEvent, Imp>(replacement),
-            )
-        } {
+        let replacement = unsafe { core::mem::transmute::<SendEvent, Imp>(replacement) };
+        if let Some(original) =
+            unsafe { replace(window, &Kind::Instance, sel!(sendEvent:), replacement) }
+        {
             let _ = ORIGINAL_SEND_EVENT
                 .set(unsafe { core::mem::transmute::<Imp, SendEvent>(original) });
         }

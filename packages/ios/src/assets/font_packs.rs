@@ -1,13 +1,13 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
-use objc2::runtime::{AnyObject, Imp, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::sel;
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSString, NSURL};
 
 use crate::runtime::bridging::text;
-use crate::runtime::swizzle::{Kind, class, replace};
+use crate::runtime::swizzle::{Kind, replace};
 
 const PROCESS_SCOPE: u32 = 1;
 const DISCORD_FONT_PREFIX: &str = "ggsans-";
@@ -87,7 +87,7 @@ unsafe extern "C-unwind" fn font_with_name_size(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralInstallFontPacks() {
-    let Some(font) = class(c"UIFont") else {
+    let Some(font) = AnyClass::get(c"UIFont") else {
         return;
     };
     if ORIGINAL.get().is_some() {

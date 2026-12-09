@@ -1,11 +1,12 @@
 use std::sync::OnceLock;
 
-use objc2::ffi::{class_getInstanceMethod, method_setImplementation};
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_core_foundation::CGRect;
 use objc2_foundation::NSString;
 use objc2_web_kit::{WKUserScript, WKUserScriptInjectionTime, WKWebViewConfiguration};
+
+use crate::runtime::swizzle::{Kind, replace};
 
 type WebViewInit = unsafe extern "C-unwind" fn(
     *mut AnyObject,
@@ -55,13 +56,9 @@ pub extern "C" fn AstralInstallWebScripts() {
     let Some(web_view) = AnyClass::get(c"WKWebView") else {
         return;
     };
-    let method = unsafe { class_getInstanceMethod(web_view, sel!(initWithFrame:configuration:)) };
-    if method.is_null() {
-        return;
-    }
     let replacement: Imp = unsafe { core::mem::transmute::<WebViewInit, Imp>(init_with_scripts) };
-    let original = unsafe { method_setImplementation(method.cast_mut(), replacement) };
-    if let Some(original) = original {
+    let selector = sel!(initWithFrame:configuration:);
+    if let Some(original) = unsafe { replace(web_view, &Kind::Instance, selector, replacement) } {
         let _ = ORIGINAL_INIT.set(unsafe { core::mem::transmute::<Imp, WebViewInit>(original) });
     }
 }

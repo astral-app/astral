@@ -9,10 +9,6 @@ pub enum Kind {
     Class,
 }
 
-pub fn class(name: &core::ffi::CStr) -> Option<&'static AnyClass> {
-    AnyClass::get(name)
-}
-
 pub unsafe fn replace(
     class: &AnyClass,
     kind: &Kind,

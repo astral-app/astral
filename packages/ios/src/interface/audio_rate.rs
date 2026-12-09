@@ -3,12 +3,12 @@ use std::sync::{Mutex, OnceLock};
 
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, Imp, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSBundle, NSHashTable, NSURL};
 
 use crate::runtime::shared::Shared;
-use crate::runtime::swizzle::{Kind, class, replace};
+use crate::runtime::swizzle::{Kind, replace};
 
 type PlayerAction = unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool;
 
@@ -84,7 +84,7 @@ pub extern "C" fn AstralSetAudioRate(new_rate: f32) -> Bool {
 }
 
 fn hook(
-    player: &objc2::runtime::AnyClass,
+    player: &AnyClass,
     selector: Sel,
     replacement: PlayerAction,
     slot: &OnceLock<PlayerAction>,
@@ -97,7 +97,7 @@ fn hook(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralInstallAudioRate() {
-    let Some(player) = class(c"AVAudioPlayer") else {
+    let Some(player) = AnyClass::get(c"AVAudioPlayer") else {
         return;
     };
     if ORIGINAL_PLAY.get().is_some() {

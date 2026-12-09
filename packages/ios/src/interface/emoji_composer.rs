@@ -6,10 +6,6 @@ use std::sync::{Once, OnceLock};
 
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchTime};
-use objc2::ffi::{
-    class_addMethod, class_getInstanceMethod, method_getImplementation, method_getTypeEncoding,
-    method_setImplementation,
-};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, Imp, Sel};
 use objc2::{Message, class, msg_send, sel};
@@ -21,6 +17,7 @@ use astral_core::support::crypto::{hex, sha256};
 
 use crate::runtime::core_graphics::CGImage;
 use crate::runtime::shared::Sendable;
+use crate::runtime::swizzle::{self, Kind};
 
 const OVERLAY_TAG: isize = 0x5545_4D4A;
 const MAX_EMOJI: usize = 64;
@@ -633,45 +630,25 @@ unsafe extern "C-unwind" fn did_move_to_window(view: *mut AnyObject, selector: S
 }
 
 fn hook_glyph_drawing() {
-    let method = unsafe {
-        class_getInstanceMethod(
-            class!(NSLayoutManager),
-            sel!(drawGlyphsForGlyphRange:atPoint:),
-        )
-    };
-    if method.is_null() {
-        return;
-    }
     let replacement = unsafe { core::mem::transmute::<DrawGlyphs, Imp>(draw_glyphs) };
-    if let Some(previous) = unsafe { method_setImplementation(method.cast_mut(), replacement) } {
+    let selector = sel!(drawGlyphsForGlyphRange:atPoint:);
+    if let Some(previous) = unsafe {
+        swizzle::replace(
+            class!(NSLayoutManager),
+            &Kind::Instance,
+            selector,
+            replacement,
+        )
+    } {
         let _ =
             ORIGINAL_DRAW_GLYPHS.set(unsafe { core::mem::transmute::<Imp, DrawGlyphs>(previous) });
     }
 }
 
 fn hook_window_moves() {
-    let text_view = class!(UITextView);
-    let selector = sel!(didMoveToWindow);
-    let method = unsafe { class_getInstanceMethod(text_view, selector) };
-    if method.is_null() {
-        return;
-    }
     let replacement = unsafe { core::mem::transmute::<DidMoveToWindow, Imp>(did_move_to_window) };
-    let inherited = unsafe { method_getImplementation(method) };
-    let added = unsafe {
-        class_addMethod(
-            core::ptr::from_ref(text_view).cast_mut(),
-            selector,
-            replacement,
-            method_getTypeEncoding(method),
-        )
-    };
-    let previous = if added.as_bool() {
-        inherited
-    } else {
-        unsafe { method_setImplementation(method.cast_mut(), replacement) }
-    };
-    if let Some(previous) = previous {
+    let selector = sel!(didMoveToWindow);
+    if let Some(previous) = unsafe { swizzle::install(class!(UITextView), selector, replacement) } {
         let _ = ORIGINAL_DID_MOVE
             .set(unsafe { core::mem::transmute::<Imp, DidMoveToWindow>(previous) });
     }

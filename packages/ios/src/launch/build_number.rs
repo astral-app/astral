@@ -1,12 +1,12 @@
 use std::sync::OnceLock;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Imp, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSBundle, NSCopying, NSString, ns_string};
 
 use crate::runtime::shared::Shared;
-use crate::runtime::swizzle::{Kind, class, replace};
+use crate::runtime::swizzle::{Kind, replace};
 
 type InfoGetter = unsafe extern "C-unwind" fn(*mut NSBundle, Sel) -> *mut AnyObject;
 type InfoValueGetter =
@@ -106,7 +106,7 @@ fn stamped_values() -> Vec<Restored> {
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralRestoreDiscordBuild() {
     let values = stamped_values();
-    let Some(bundle) = class(c"NSBundle").filter(|_| !values.is_empty()) else {
+    let Some(bundle) = AnyClass::get(c"NSBundle").filter(|_| !values.is_empty()) else {
         return;
     };
     if RESTORED_VALUES.set(values).is_err() {
