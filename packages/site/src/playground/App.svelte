@@ -35,7 +35,7 @@
 
 	session.load();
 	workspace.start();
-	studio.load(fetchText);
+	studio.load();
 
 	$effect(() => {
 		document.body.dataset.mode = studio.mode;

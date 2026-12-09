@@ -62,9 +62,9 @@ export class Studio {
 	readonly fontRules = $derived(fontFaceRules(this.fontPack));
 	readonly currentView = $derived(this.view[this.mode]);
 
-	async load(fetchText: (path: string) => Promise<string>) {
+	load() {
 		this.theme = storedTheme();
-		this.palette = await loadPalette(fetchText);
+		this.palette = loadPalette();
 	}
 
 	persist() {

@@ -1,4 +1,6 @@
 import { parseToml } from "./engine/tools.ts";
+import rawText from "../../../../docs/themes/palettes/discord-raw.toml?raw";
+import semanticText from "../../../../docs/themes/palettes/discord-semantic.toml?raw";
 
 export type Argb = { a: number; r: number; g: number; b: number };
 export type Palette = { tokens: Record<string, string>; raw: Record<string, string> };
@@ -89,8 +91,7 @@ function semanticDark(entry: SemanticEntry | undefined, raw: Record<string, stri
 	return argbHex({ ...base, a: ownAlpha ? base.a : 255 * (opacity ?? 1) });
 }
 
-export async function loadPalette(fetchText: (path: string) => Promise<string>): Promise<Palette> {
-	const [rawText, semanticText] = await Promise.all([fetchText("palettes/discord-raw.toml"), fetchText("palettes/discord-semantic.toml")]);
+export function loadPalette(): Palette {
 	const raw = rawText ? (parseToml<{ colors?: Record<string, string> }>(rawText).colors ?? {}) : {};
 	const semantic = semanticText ? (parseToml<{ colors?: Record<string, SemanticEntry> }>(semanticText).colors ?? {}) : {};
 	const tokens = { ...FALLBACK_TOKENS };

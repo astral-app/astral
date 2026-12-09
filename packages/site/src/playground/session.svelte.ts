@@ -5,6 +5,9 @@ import { format, lint, type ApiEntry, type Problem } from "./engine/tools.ts";
 import { examples } from "./examples.ts";
 import { download, manifest, permissionsFor, permissionsMap, zip } from "./export.ts";
 import { list, type Context, type Interaction, type Report, type ToastEntry } from "./sim/report.ts";
+import mock from "../../../playground/mock.lua?raw";
+import sdk from "../../../sdk/library/astral.lua?raw";
+import permissions from "../../../sdk/permissions.toml?raw";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -102,8 +105,7 @@ export class Session {
 		this.source = shared ? decodeShare(decodeURIComponent(shared)) : examples[Object.keys(examples)[0]];
 	}
 
-	async load() {
-		const [mock, sdk, permissions] = await Promise.all([fetchText("mock.lua"), fetchText("astral.lua"), fetchText("permissions.toml")]);
+	load() {
 		this.mock = mock;
 		this.sdkText = sdk;
 		this.sdk = stripDocs(sdk);
