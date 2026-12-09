@@ -12,6 +12,7 @@ use crate::signing;
 
 const HARNESS: &str = include_str!("../support/standalone-harness.lua");
 const PRELUDE: &str = include_str!("../../core/lua/prelude.lua");
+const PROPERTY: &str = include_str!("../support/property.lua");
 const SECONDS_PER_DAY: i64 = 86_400;
 
 thread_local! {
@@ -240,10 +241,11 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path) -> Result<(), String> {
                 text(test),
                 text(main),
                 PRELUDE.to_owned(),
+                PROPERTY.to_owned(),
             ] {
                 lua::push_str(state, &argument);
             }
-            lua::pcall(state, 6, 0)
+            lua::pcall(state, 7, 0)
         } else {
             loaded
         }

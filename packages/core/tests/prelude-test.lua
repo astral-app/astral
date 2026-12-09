@@ -244,4 +244,16 @@ local late = false
 group:add(fn() late = true end)
 assert(late, "adding to a cancelled group cancels at once")
 
+local shrunk_ok, shrunk_problem = pcall(property.check, "small numbers", { property.integer(0, 1000) }, |number| -> number < 10)
+assert(not shrunk_ok and shrunk_problem:find("for %(10%)"), shrunk_problem)
+local text_ok, text_problem = pcall(property.check, "no x", { property.text({ alphabet = "abx", min = 1, max = 30 }) }, |text| -> not text:find("x"))
+assert(not text_ok and text_problem:find('for %("x"%)'), text_problem)
+property.check("reverse twice", { property.list(property.integer(-5, 5)) }, fn(list)
+	local back = {}
+	for index = #list, 1, -1 do
+		back[#back + 1] = list[index]
+	end
+	return #back == #list
+end)
+
 print("prelude ok")

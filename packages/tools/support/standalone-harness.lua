@@ -1,8 +1,9 @@
-local native, enum_source, folder, test, main, prelude_source = ...
+local native, enum_source, folder, test, main, prelude_source, property_source = ...
 
 local PRELUDE = "astral:prelude"
 local enums = load("return " .. enum_source, "=enums")()
 local system_dofile = dofile
+property = load(property_source, "=property")()
 
 local function run_file(path, ...)
 	local chunk, problem = loadfile(path)

@@ -57,6 +57,8 @@ packages/addons/plugins/<name>/**/*.lua        modules, loaded with require("lib
 packages/addons/plugins/<name>/tests/*.lua     run by astral test against a mocked `astral` table and the prelude
 ```
 
+Plugin tests can state properties: `property.check(name, { generators }, fn(...) return holds end, { runs?, seed? })` feeds `fn` generated values (`property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })`, `property.map(generator, transform)`), with a fixed seed so runs repeat. When `fn` returns false or errors, it shrinks the input and fails with the smallest case it finds, the run number and the seed. `split-large-messages-property-test.lua` is an example.
+
 `astral test` also starts every marketplace plugin in the real core host against a stand-in Phoenix (`astral stand-in [--plugin <folder>]`): a scripted gateway (READY, messages, edits, typing, presence, reactions, deletes), a message-history response and fake host modules. A plugin that fails to start or logs an error fails the run.
 
 `astral pluto update [--tag <tag>]` moves `vendor/pluto` to the newest Pluto release (or the tag given) and reruns every plugin test, the stand-in and the compile check against it; `--check` only reports whether a newer release is out.
