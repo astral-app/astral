@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 const ASTRAL_IMAGE_PREFIX: &str = "astral_";
 

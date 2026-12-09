@@ -1,5 +1,5 @@
-use crate::flags::Flags;
-use crate::repo::{self, strings};
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo::{self, strings};
 use std::path::Path;
 
 const SUBMODULE: [&str; 2] = ["vendor", "pluto"];

@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use crate::changes;
-use crate::flags::Flags;
 use crate::lint;
-use crate::repo::{self, strings, under};
 use crate::test;
 use crate::workflows;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo::{self, strings, under};
 
 type Affects = fn(&str) -> bool;
 type Step = fn(&[String], &Path) -> Result<(), String>;
@@ -196,7 +196,7 @@ pub fn rules() -> Vec<Rule> {
         Rule::whole(
             "astral lsp",
             |path| lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/"),
-            |files, _| crate::lsp::check_errors(files),
+            |files, _| astral_editor::lsp::check_errors(files),
         ),
         Rule::files(
             "taplo",

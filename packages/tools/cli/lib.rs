@@ -1,14 +1,8 @@
 use workspace_hack as _;
 
-pub mod addon_manifests;
 pub mod android_stub;
-pub mod api_diff;
-pub mod api_floor;
 pub mod author;
 pub mod axml_writer;
-pub mod bench_lua;
-pub mod changes;
-pub mod check;
 pub mod create;
 pub mod dev_bridge;
 pub mod dex;
@@ -21,36 +15,15 @@ pub mod extension_web;
 pub mod fingerprint;
 pub mod fuzz;
 pub mod i18n;
-pub mod jni_bindings;
-pub mod lint;
-pub mod lua_casing;
-pub mod lua_enums;
-pub mod lua_format;
-pub mod lua_icons;
-pub mod lua_keywords;
-pub mod lua_permissions;
-pub mod lua_strings;
 pub mod mcp;
-pub mod objc_boxing;
 pub mod palette;
-pub mod playground;
-pub mod playground_screens;
-pub mod plugin_tests;
-pub mod pluto;
-pub mod rust_magic;
-pub mod screen_text;
-pub mod settings_schema;
-pub mod stand_in;
 pub mod symbols;
-pub mod test;
 pub mod toml_get;
 pub mod usbmux;
 pub mod watch;
 pub mod wire_diff;
 pub mod worker;
-pub mod workflow_lint;
-pub mod workflows;
-pub mod yaml_format;
+pub use astral_checks::{addon_manifests, api_diff, api_floor, bench_lua, changes, check, jni_bindings, lint, lua_casing, lua_enums, lua_format, lua_icons, lua_keywords, lua_permissions, lua_strings, objc_boxing, playground, playground_screens, plugin_tests, pluto, rust_magic, screen_text, settings_schema, stand_in, test, workflow_lint, workflows, yaml_format};
 pub use astral_devices::{
     adb, android, android_compat, android_module, avd, dev, dev_tui, device, ios_package, ios_sdk,
     ios_toolchain, ipa, ipa_groups, sideload, stage, vphone, vphone_client, vphone_deploy,

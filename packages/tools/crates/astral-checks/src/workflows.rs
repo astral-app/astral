@@ -1,4 +1,4 @@
-use crate::repo::{self, strings};
+use astral_tools_support::repo::{self, strings};
 use crate::{workflow_lint, yaml_format};
 
 const RUNNERS: &str = ".github/runners.toml";

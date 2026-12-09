@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::repo;
+use astral_tools_support::repo;
 
 static UI_CALLS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(

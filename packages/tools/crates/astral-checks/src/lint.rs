@@ -1,7 +1,7 @@
 use crate::changes;
-use crate::flags::Flags;
-use crate::repo::{self, strings};
 use crate::workflows;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo::{self, strings};
 
 pub const PLUTO_PATHS: [&str; 4] = [
     "packages/addons/plugins",
@@ -196,7 +196,9 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
 pub fn test_rust() -> Result<(), String> {
     let root = repo::path(&[]);
     require_nextest()?;
-    let archive = test_archive(&crate::flags::environment("ASTRAL_TEST_ARCHIVE"));
+    let archive = test_archive(&astral_tools_support::flags::environment(
+        "ASTRAL_TEST_ARCHIVE",
+    ));
     if let Some(TestArchive::Read(path)) = &archive {
         return test_from_archive(&root, path);
     }
@@ -261,7 +263,7 @@ pub fn typecheck_lua() -> Result<(), String> {
         .into_iter()
         .filter(|file| file.starts_with("packages/addons/") && !file.contains("/tests/"))
         .collect();
-    crate::lsp::check_errors(&files)
+    astral_editor::lsp::check_errors(&files)
 }
 
 pub const PARTS: [&str; 3] = ["rust", "lua", "native"];

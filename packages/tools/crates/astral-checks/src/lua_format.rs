@@ -1,4 +1,4 @@
-use crate::repo;
+use astral_tools_support::repo;
 
 use astral_lint::format::format_plain_lua;
 

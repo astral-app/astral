@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 #[derive(Deserialize)]
 struct PermissionMap {

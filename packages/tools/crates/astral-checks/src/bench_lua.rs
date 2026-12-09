@@ -1,5 +1,5 @@
-use crate::flags::Flags;
-use crate::repo::{self, strings};
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo::{self, strings};
 
 const WORKLOADS: [&str; 6] = ["calls", "strings", "tables", "patterns", "json", "plugin"];
 const OPTIMIZATION: &str = "-O2";

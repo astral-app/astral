@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use astral_core::wire::capture::{CapturedScreen, Transition};
 use serde_json::Value;
 
-use crate::flags::{Flags, environment};
-use crate::repo;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo;
 use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
 
 const SCREENS: [&str; 5] = ["packages", "site", "public", "screens", ""];

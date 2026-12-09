@@ -5,7 +5,7 @@ use astral_core::plugins::package::ApiVersion;
 use regex::Regex;
 
 use crate::lua_casing::strip_lua_text;
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 const PLUGINS: &str = "packages/addons/plugins/";
 

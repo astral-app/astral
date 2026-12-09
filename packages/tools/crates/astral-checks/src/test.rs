@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use crate::flags::{Flags, environment};
 use crate::lint;
-use crate::repo::{self, strings};
-use crate::signing;
+use astral_release::signing;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo::{self, strings};
 
 const PLUTO_OVERRIDES: [(&str, &str); 2] = [
     ("llex", "fn-keyword-lexer.cpp"),
@@ -204,7 +204,7 @@ pub fn test_signatures() -> Result<(), String> {
 
 fn test_locator(phoenix: &str) -> Result<(), String> {
     let image = std::fs::read(phoenix).map_err(|error| format!("{phoenix}: {error}"))?;
-    crate::wire_probe::test_locator(&image)
+    astral_packaging::wire_probe::test_locator(&image)
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -228,8 +228,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
         test_signatures()?;
-        crate::readme::test()?;
-        crate::catalog::test()?;
+        astral_release::readme::test()?;
+        astral_release::catalog::test()?;
     }
     Ok(())
 }

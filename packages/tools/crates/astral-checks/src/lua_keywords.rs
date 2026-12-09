@@ -1,4 +1,4 @@
-use crate::problems;
+use astral_tools_support::problems;
 
 pub use astral_lint::keywords::{KEYWORD, Word, fix, long_keywords};
 

@@ -1,4 +1,4 @@
-use crate::problems;
+use astral_tools_support::problems;
 
 const BOX_OPEN: &str = "@(";
 const BOOL_CAST: &str = "(BOOL)";

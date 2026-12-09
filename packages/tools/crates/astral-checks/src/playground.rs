@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use crate::android_module::tools_cache;
-use crate::repo::{self, strings};
+use astral_devices::android_module::tools_cache;
+use astral_tools_support::repo::{self, strings};
 
 const WASI_SDK_VERSION: &str = "34.0";
 const WASI_SDK_TAG: &str = "wasi-sdk-34";
@@ -94,7 +94,7 @@ fn download(url: &str, destination: &Path) -> Result<(), String> {
 }
 
 pub fn wasi_sdk() -> Result<PathBuf, String> {
-    let explicit = crate::flags::environment("WASI_SDK_PATH");
+    let explicit = astral_tools_support::flags::environment("WASI_SDK_PATH");
     if !explicit.is_empty() {
         return Ok(PathBuf::from(explicit));
     }

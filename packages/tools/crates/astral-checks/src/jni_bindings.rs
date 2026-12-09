@@ -1,4 +1,4 @@
-use crate::repo;
+use astral_tools_support::repo;
 
 const NATIVE_SOURCES: &str = "packages/android/native/src";
 const EXPORT_PREFIX: &str = "pub extern \"system\" fn Java_app_astral_android_Native_";

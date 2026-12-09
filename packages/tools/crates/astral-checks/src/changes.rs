@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::repo::{self, strings};
+use astral_tools_support::repo::{self, strings};
 
 const WHOLE_WORKSPACE: [&str; 8] = [
     "Cargo.toml",

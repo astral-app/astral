@@ -8,11 +8,13 @@ use astral_core::lua::host::api::Outcome;
 use astral_core::lua::host::regex;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
-use crate::{repo, signing};
+use astral_tools_support::repo;
 
-const HARNESS: &str = include_str!("../support/standalone-harness.lua");
-const PRELUDE: &str = include_str!("../../core/lua/prelude.lua");
-const PROPERTY: &str = include_str!("../support/property.lua");
+use astral_release::signing;
+
+const HARNESS: &str = include_str!("../../../support/standalone-harness.lua");
+const PRELUDE: &str = include_str!("../../../../core/lua/prelude.lua");
+const PROPERTY: &str = include_str!("../../../support/property.lua");
 const SECONDS_PER_DAY: i64 = 86_400;
 
 thread_local! {

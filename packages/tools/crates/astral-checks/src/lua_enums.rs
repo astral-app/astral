@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use astral_core::lua::enums::{ALL, ALL_NUMBERS};
 use regex::Regex;
 
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 const SDK: [&str; 4] = ["packages", "sdk", "library", "astral.lua"];
 const SECTION_END: &str = "---@enum astral.Permission";

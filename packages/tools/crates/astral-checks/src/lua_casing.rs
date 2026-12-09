@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::problems;
+use astral_tools_support::problems;
 
 static SNAKE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_?[a-z][a-z0-9_]*$|^_$").expect("pattern"));

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
-use crate::flags::Flags;
-use crate::repo;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 const MAX_DESCRIPTION: usize = 200;
 const LOWERCASE_WORDS: [&str; 1] = ["astral"];

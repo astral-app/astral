@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::{problems, repo};
+use astral_tools_support::{problems, repo};
 
 const DECODER_PREFIXES: [&str; 3] = ["parse", "from_", "decode"];
 

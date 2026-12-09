@@ -10,9 +10,9 @@ use astral_core::settings::store::{AstralSettingsHandle, astral_settings_open, s
 use astral_core::support::bridge::{AstralRustString, bytes};
 use serde_json::{Value, json};
 
-use crate::files;
-use crate::flags::Flags;
-use crate::repo;
+use astral_tools_support::files;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const ME: &str = "100000000000000001";
 const FRIEND: &str = "100000000000000002";

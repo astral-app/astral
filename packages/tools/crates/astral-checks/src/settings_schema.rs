@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::repo;
+use astral_tools_support::repo;
 
 const FILE: &str = "settings.toml";
 const KINDS: [&str; 6] = ["switch", "choice", "number", "text", "color", "notice"];
