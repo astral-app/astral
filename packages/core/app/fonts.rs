@@ -115,15 +115,3 @@ pub fn replacement(requested: &str) -> Option<Replacement> {
     requested_style(requested)?;
     pick(&current_faces(super::font_faces), requested)
 }
-
-pub fn replacement_line(requested: &str) -> String {
-    replacement(requested).map_or_else(String::new, |found| {
-        format!(
-            "{}\t{}\t{}\t{}",
-            found.face.name,
-            found.face.file,
-            found.weight,
-            u8::from(found.italic)
-        )
-    })
-}

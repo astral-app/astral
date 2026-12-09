@@ -9,7 +9,6 @@ use crate::runtime::bridge::log;
 use crate::runtime::java;
 
 const GG_SANS: &str = "fonts/ggsans-";
-const FONT_WEIGHT_NORMAL: i32 = 400;
 const FONT_SLANT_UPRIGHT: i32 = 0;
 const FONT_SLANT_ITALIC: i32 = 1;
 
@@ -66,16 +65,15 @@ fn replacement<'local>(
     env: &mut JNIEnv<'local>,
     requested: &str,
 ) -> Result<Option<JObject<'local>>> {
-    let line = app::fonts::replacement_line(requested);
-    let fields: Vec<&str> = line.split('\t').collect();
-    let [_, file, weight, italic, ..] = fields.as_slice() else {
+    let Some(found) = app::fonts::replacement(requested) else {
         return Ok(None);
     };
+    let file = found.face.file.as_str();
     if file.is_empty() || !std::path::Path::new(file).is_file() {
         return Ok(None);
     }
-    let weight = weight.parse().unwrap_or(FONT_WEIGHT_NORMAL);
-    let slant = if *italic == "1" {
+    let weight = i32::from(found.weight);
+    let slant = if found.italic {
         FONT_SLANT_ITALIC
     } else {
         FONT_SLANT_UPRIGHT
