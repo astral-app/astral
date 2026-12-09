@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       native: ${{ steps.diff.outputs.native }}
+      core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -34,18 +35,25 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           native=true
+          core=true
           extension=true
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
             if ! grep -qvE '^(packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
               native=false
             fi
+            if ! grep -qE '^(packages/(core|ios|android|workspace-hack)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
+              core=false
+            fi
             if ! grep -qE '^(packages/ios/extensions/|packages/tools/|packages/workspace-hack/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
               extension=false
             fi
           fi
-          echo "native=$native" >> "$GITHUB_OUTPUT"
-          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          {
+            echo "native=$native"
+            echo "core=$core"
+            echo "extension=$extension"
+          } >> "$GITHUB_OUTPUT"
 
   check:
     name: Lint and test
@@ -298,7 +306,7 @@ jobs:
   blaze:
     name: Check with blaze
     needs: changes
-    if: needs.changes.outputs.native == 'true'
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04-arm
     env:
       BLAZE_VERSION: 0.20261127.1
