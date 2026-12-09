@@ -1,0 +1,373 @@
+use core::cell::RefCell;
+use core::ffi::c_void;
+use core::time::Duration;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use astral_core::app;
+use astral_core::app::host::{Bridge, Reply, Request};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::{class, msg_send};
+use objc2_core_foundation::CGFloat;
+use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
+use serde_json::{Map, Value};
+
+use crate::runtime::bridging::json_object;
+use crate::runtime::shared::Shared;
+
+use app_actions::{
+    environment_facts, export_backup, file_saved_media, import_backup, insert_composer_text,
+    measure_text, open_report, refresh_decorations, refresh_emoji,
+};
+use app_icons::{app_icon_state, set_app_icon};
+use audio::{play_sound, set_keep_alive, speak, stop_audio};
+use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
+use date_picker::pick_date;
+use device::{announce, haptic, keep_awake, open_link, screen, show_alert, silent_mode};
+use main_thread::{main_async, on_main};
+use notifications::{notify, read_push_registered};
+use presenting::{
+    confirm, dismiss_sheets, edit_media, edit_text, open_sheet, pick_file, share_text,
+    update_sheet, web_auth,
+};
+use press::press_identified_view;
+use secrets::{read_secret, write_secret};
+
+mod app_actions;
+mod app_icons;
+mod audio;
+mod clipboard;
+mod date_picker;
+mod device;
+mod main_thread;
+mod notifications;
+mod presenting;
+mod press;
+mod secrets;
+
+const PERMILLE: f64 = 1000.0;
+const SILENCE_SAMPLE_RATE: u32 = 8000;
+const MAIN_WAIT: Duration = Duration::from_secs(1);
+const AUDIO_RETRY: Duration = Duration::from_secs(1);
+const CHANNELS_LINK: &str = "https://discord.com/channels/";
+const APP_CHANNELS_LINK: &str = "discord://-/channels/";
+const LINK_KEY: &str = "astral_link";
+const REPLY_KEY: &str = "astral_reply";
+const SECRETS_SERVICE: &str = "app.astral.plugin-secrets";
+const ICON_PREFIX: &str = "Astral";
+const BACKUP_FILE: &str = "astral-backup.toml";
+const FILE_SCHEME: &str = "file://";
+const VISIBLE_ALPHA: CGFloat = 0.01;
+const GESTURE_ENDED: isize = 3;
+const GESTURE_POSSIBLE: isize = 0;
+const TOUCH_UP_INSIDE: usize = 1 << 6;
+const BUTTON_TRAIT: u64 = 1;
+const MIX_WITH_OTHERS: usize = 1;
+const ALERT_SOUND_BADGE: usize = 7;
+const NOT_DETERMINED: isize = 0;
+const BOUNDARY_IMMEDIATE: isize = 0;
+const WHEELS: isize = 1;
+const MODE_TIME: isize = 0;
+const MODE_DATE: isize = 1;
+const MODE_DATE_AND_TIME: isize = 2;
+const ACTION_SHEET: isize = 0;
+const ACTION_DEFAULT: isize = 0;
+const ACTION_CANCEL: isize = 1;
+const DATE_PICKER_HEIGHT: CGFloat = 216.0;
+const STATUS_SUCCESS: i32 = 0;
+
+unsafe extern "C" {
+    fn notify_register_check(name: *const core::ffi::c_char, token: *mut i32) -> u32;
+    fn notify_get_state(token: i32, state: *mut u64) -> u32;
+    fn notify_cancel(token: i32) -> u32;
+    static AVAudioSessionCategoryPlayback: &'static NSString;
+    static AVAudioSessionInterruptionNotification: &'static NSString;
+    static AVAudioSessionMediaServicesWereResetNotification: &'static NSString;
+    static UIApplicationDidEnterBackgroundNotification: &'static NSString;
+    static AVSpeechUtteranceMinimumSpeechRate: f32;
+    static AVSpeechUtteranceMaximumSpeechRate: f32;
+    static UIAccessibilityAnnouncementNotification: u32;
+    static NSFontAttributeName: &'static NSString;
+    static UIFontWeightLight: CGFloat;
+    static UIFontWeightRegular: CGFloat;
+    static UIFontWeightMedium: CGFloat;
+    static UIFontWeightSemibold: CGFloat;
+    static UIFontWeightBold: CGFloat;
+    static UIFontWeightHeavy: CGFloat;
+    static kSecClass: &'static AnyObject;
+    static kSecClassGenericPassword: &'static AnyObject;
+    static kSecAttrService: &'static AnyObject;
+    static kSecAttrAccount: &'static AnyObject;
+    static kSecReturnData: &'static AnyObject;
+    static kSecMatchLimit: &'static AnyObject;
+    static kSecMatchLimitOne: &'static AnyObject;
+    static kSecValueData: &'static AnyObject;
+    static kSecAttrAccessible: &'static AnyObject;
+    static kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: &'static AnyObject;
+    fn NSLog(format: &NSString, ...);
+    fn UIAccessibilityPostNotification(notification: u32, argument: *const AnyObject);
+    fn SecItemCopyMatching(query: *const AnyObject, result: *mut *mut AnyObject) -> i32;
+    fn SecItemAdd(query: *const AnyObject, result: *mut *mut AnyObject) -> i32;
+    fn SecItemDelete(query: *const AnyObject) -> i32;
+    fn class_getInstanceVariable(
+        class: *const AnyClass,
+        name: *const core::ffi::c_char,
+    ) -> *const c_void;
+    fn object_getIvar(object: *const AnyObject, ivar: *const c_void) -> *mut AnyObject;
+}
+
+static KEEP_ALIVE_WANTED: AtomicBool = AtomicBool::new(false);
+static PUSH_REGISTERED: AtomicBool = AtomicBool::new(false);
+static CURRENT_PLAYER: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
+static SPEECH: OnceLock<Shared<AnyObject>> = OnceLock::new();
+
+thread_local! {
+    static KEEP_ALIVE_PLAYER: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+}
+
+fn ns(text: &str) -> Retained<NSString> {
+    NSString::from_str(text)
+}
+
+fn log_line(line: &str) {
+    unsafe { NSLog(&ns("astral %@"), &*ns(line)) };
+    app::developer_log(line);
+}
+
+fn optional_text(text: *mut NSString) -> Option<String> {
+    unsafe { text.as_ref() }.map(ToString::to_string)
+}
+
+fn dictionary(json: &str) -> Option<Retained<NSDictionary>> {
+    json_object(json).and_then(|object| object.downcast::<NSDictionary>().ok())
+}
+
+fn dictionary_of(value: &Value) -> Option<Retained<NSDictionary>> {
+    dictionary(&value.to_string())
+}
+
+fn spec_of(json: &str) -> Map<String, Value> {
+    serde_json::from_str::<Value>(json)
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn field<'a>(spec: &'a Map<String, Value>, key: &str, fallback: &'a str) -> &'a str {
+    spec.get(key).and_then(Value::as_str).unwrap_or(fallback)
+}
+
+fn application() -> Retained<AnyObject> {
+    unsafe { msg_send![class!(UIApplication), sharedApplication] }
+}
+
+fn pasteboard() -> Retained<AnyObject> {
+    unsafe { msg_send![class!(UIPasteboard), generalPasteboard] }
+}
+
+fn url(text: &str) -> Option<Retained<NSURL>> {
+    NSURL::URLWithString(&ns(text))
+}
+
+fn open_url(link: &NSURL) {
+    let options = NSDictionary::<NSString, AnyObject>::new();
+    let nothing: *const AnyObject = core::ptr::null();
+    let _: () = unsafe {
+        msg_send![&*application(), openURL: link, options: &*options, completionHandler: nothing]
+    };
+}
+
+fn app_link(link: &str) -> String {
+    link.strip_prefix(CHANNELS_LINK).map_or_else(
+        || link.to_owned(),
+        |rest| format!("{APP_CHANNELS_LINK}{rest}"),
+    )
+}
+
+fn answer(request: &Request) -> Reply {
+    use crate::host::network_filter as network;
+    match *request {
+        Request::ShowAlert { title, message } => show_alert(title, message),
+        Request::ShowTooltip { text } => {
+            crate::phoenix::tooltips::AstralShowTooltip(&ns(text));
+            Reply::Done
+        }
+        Request::TriggerHaptic { strength } => haptic(strength),
+        Request::WriteClipboard { value } => write_clipboard(value),
+        Request::ReadClipboard => read_clipboard(),
+        Request::WriteClipboardImage { data, mime } => write_clipboard_image(data, mime),
+        Request::OpenUrl { url } => open_link(url),
+        Request::Notify {
+            delay_ms,
+            title,
+            payload,
+        } => notify(delay_ms, title, payload),
+        Request::Speak {
+            rate_permille,
+            text,
+            language,
+        } => speak(rate_permille, text, language),
+        Request::PlaySound {
+            volume_permille,
+            path,
+        } => play_sound(volume_permille, path),
+        Request::StopAudio => stop_audio(),
+        Request::WebAuth {
+            request,
+            url,
+            callback_url,
+        } => web_auth(request, url, callback_url),
+        Request::CancelWebAuth { request } => {
+            crate::host::browser_auth::AstralCancelPluginWebAuth(request);
+            Reply::Done
+        }
+        Request::Confirm { request, spec } => confirm(request, spec),
+        Request::OpenSheet { sheet, spec } => open_sheet(sheet, spec),
+        Request::UpdateSheet { sheet, spec } => update_sheet(sheet, spec),
+        Request::CloseSheet { sheet } => {
+            crate::interface::plugin_sheet::AstralCloseSheet(sheet);
+            Reply::Done
+        }
+        Request::PickFile {
+            request,
+            extensions,
+        } => pick_file(request, extensions),
+        Request::CancelFilePick { request } => {
+            crate::interface::file_picker::AstralCancelPluginFile(request);
+            Reply::Done
+        }
+        Request::FetchPickedMedia { limit } => {
+            crate::interface::picked_media::AstralFetchPickedMedia(
+                usize::try_from(limit).unwrap_or(usize::MAX),
+            );
+            Reply::Done
+        }
+        Request::PressNode {
+            identifier,
+            prefix,
+            after,
+        } => {
+            let identifier = identifier.to_owned();
+            let after = usize::try_from(after).unwrap_or(0);
+            Reply::Flag(on_main(move || {
+                press_identified_view(&identifier, prefix, after)
+            }))
+        }
+        Request::InsertComposerText { text, replace } => insert_composer_text(text, replace),
+        Request::DispatchGateway { message } => {
+            Reply::Flag(network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
+        }
+        Request::SendGateway { message } => {
+            Reply::Flag(network::AstralSendGatewayFrame(&ns(message)).as_bool())
+        }
+        Request::RefreshEmoji => refresh_emoji(),
+        Request::AppIcons => app_icon_state(),
+        Request::SetAppIcon { name } => set_app_icon(name),
+        Request::OpenReport { text, url } => open_report(text, url),
+        Request::ExportBackup => export_backup(),
+        Request::ImportBackup => import_backup(),
+        Request::RestartGatewaySession => {
+            network::AstralRestartGatewaySession();
+            Reply::Done
+        }
+        Request::EditText {
+            request,
+            title,
+            value,
+            maximum,
+        } => edit_text(request, title, value, maximum),
+        Request::EnvironmentFacts => environment_facts(),
+        Request::DiscordRequest {
+            request,
+            method,
+            path,
+            body,
+        } => {
+            network::AstralSendDiscordRequest(request, &ns(method), &ns(path), &ns(body));
+            Reply::Done
+        }
+        Request::KeepAlive { on } => Reply::Flag(on_main(move || set_keep_alive(on))),
+        Request::OfferPick { name, data } => Reply::Flag(
+            crate::interface::pick_offer::AstralOfferPick(&NSData::with_bytes(data), &ns(name))
+                .as_bool(),
+        ),
+        Request::DismissSheets => dismiss_sheets(),
+        Request::SetAudioRate { rate_permille } => Reply::Flag(
+            crate::interface::audio_rate::AstralSetAudioRate(
+                (rate_permille as f64 / PERMILLE) as f32,
+            )
+            .as_bool(),
+        ),
+        Request::KeepAwake { on } => keep_awake(on),
+        Request::SilentMode => Reply::Flag(silent_mode()),
+        Request::PrivacyScreen { on } => {
+            crate::host::privacy_screen::set(on);
+            Reply::Flag(true)
+        }
+        Request::FpsOverlay { on } => {
+            crate::interface::fps_overlay::AstralShowFpsOverlay(Bool::new(on));
+            Reply::Flag(true)
+        }
+        Request::SetCutout { visible } => {
+            crate::phoenix::dynamic_cutout::AstralSetDynamicCutoutEnabled(Bool::new(visible));
+            Reply::Flag(true)
+        }
+        Request::PickDate { request, spec } => pick_date(request, spec),
+        Request::EditMedia { request, url } => edit_media(request, url),
+        Request::ShareText { text } => share_text(text),
+        Request::MeasureText {
+            text,
+            size_permille,
+            weight,
+        } => measure_text(text, size_permille, weight),
+        Request::PictureInPicture { width, height } => Reply::Flag(
+            crate::interface::picture_in_picture::AstralStartPictureInPicture(
+                width as CGFloat,
+                height as CGFloat,
+            )
+            .as_bool(),
+        ),
+        Request::RefreshDecorations => refresh_decorations(),
+        Request::RefreshSettings => Reply::Done,
+        Request::Announce { text } => announce(text),
+        Request::ReadSecret { name } => read_secret(name),
+        Request::WriteSecret { name, value } => write_secret(name, value),
+        Request::Screen => screen(),
+        Request::InjectGateway { message } => {
+            Reply::Flag(network::AstralInjectGatewayMessage(&ns(message)).as_bool())
+        }
+        Request::FileSavedMedia { album, since_ms } => file_saved_media(album, since_ms),
+    }
+}
+
+struct IosBridge;
+
+impl Bridge for IosBridge {
+    fn deliver(&self, bytes: &[u8]) {
+        crate::phoenix::settings::AstralPhoenixDeliver(bytes.as_ptr(), bytes.len());
+    }
+
+    fn request(&self, request: Request) -> Reply {
+        autoreleasepool(|_| answer(&request))
+    }
+
+    fn log(&self, line: &str) {
+        log_line(line);
+    }
+
+    fn wake_tweens(&self) {
+        crate::phoenix::settings::wake_tweens();
+    }
+}
+
+pub fn attach() {
+    main_async(|| {
+        read_push_registered();
+    });
+    app::state::share_wire_lock(
+        crate::phoenix::settings::AstralPhoenixLockWire,
+        crate::phoenix::settings::AstralPhoenixUnlockWire,
+    );
+    app::set_bridge(Arc::new(IosBridge));
+}
