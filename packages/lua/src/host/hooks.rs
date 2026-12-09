@@ -6,7 +6,8 @@ use crate::enums::{NodeKind, Target};
 use crate::plugins::capability::Capability;
 use serde_json::Value;
 
-use crate::api::{self as lua, LuaState};
+use crate::api::LuaState;
+use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
 
 const EDGE_COUNT: i64 = 4;
@@ -135,17 +136,18 @@ pub fn opaque(value: i64) -> u32 {
     }
 }
 
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
 pub unsafe fn set_text(state: *mut LuaState, key: &str, value: &str) {
-    unsafe {
-        lua::push_str(state, value);
-        lua::set_field(state, -2, key);
-    }
+    unsafe { Lua::from_raw(state) }.set_text(key, value);
 }
 
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
 pub unsafe fn set_optional(state: *mut LuaState, key: &str, value: &str) {
-    if !value.is_empty() {
-        unsafe { set_text(state, key, value) };
-    }
+    unsafe { Lua::from_raw(state) }.set_optional(key, value);
 }
 
 pub fn running_plugins() -> Vec<*mut Plugin> {
@@ -229,44 +231,44 @@ pub unsafe extern "C" fn astral_lua_relabel(
             .collect();
 
         for reference in relabelers {
-            let state = unsafe { (*plugin).state() };
+            let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+                break;
+            };
 
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 6);
-                set_text(state, "kind", label_node_kind(context.kind).value());
-                set_text(state, "text", &current);
-                set_optional(state, "message_id", &message);
-                set_optional(state, "channel_id", &channel);
+            lua.push_reference(reference);
+            lua.create_table(0, 6);
+            lua.set_text("kind", label_node_kind(context.kind).value());
+            lua.set_text("text", &current);
+            lua.set_optional("message_id", &message);
+            lua.set_optional("channel_id", &channel);
 
-                if context.kind == LABEL_AUTHOR {
-                    let user =
-                        crate::wire::commands::astral_wire_message_author(context.message_id);
+            if context.kind == LABEL_AUTHOR {
+                let user = crate::wire::commands::astral_wire_message_author(context.message_id);
 
-                    if user != 0 {
-                        set_text(state, "user_id", &user.to_string());
-                    }
-                }
-
-                if context.kind == LABEL_MEMBER || context.kind == LABEL_PROFILE {
-                    set_optional(state, "user_id", &target);
-                }
-
-                if let Some(guild) = &guild {
-                    set_text(state, "guild_id", guild);
+                if user != 0 {
+                    lua.set_text("user_id", &user.to_string());
                 }
             }
 
+            if context.kind == LABEL_MEMBER || context.kind == LABEL_PROFILE {
+                lua.set_optional("user_id", &target);
+            }
+
+            if let Some(guild) = &guild {
+                lua.set_text("guild_id", guild);
+            }
+
             if host::call(plugin, 1, 1, "relabel") {
-                if unsafe { lua::lua_type(state, -1) } == lua::TSTRING
-                    && let Some(result) = unsafe { lua::to_bytes(state, -1) }
+                if lua.kind(-1) == crate::api::TSTRING
+                    && let Some(result) = lua
+                        .bytes(-1)
                         .filter(|result| !result.is_empty() && result.len() < capacity)
                 {
                     current = String::from_utf8_lossy(result).into_owned();
                     changed = true;
                 }
 
-                unsafe { lua::pop(state, 1) };
+                lua.pop(1);
             }
 
             if unsafe { (*plugin).failed } {
@@ -434,211 +436,250 @@ pub unsafe extern "C" fn astral_lua_message_text_color(
     1
 }
 
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
 pub unsafe fn patch_color(state: *mut LuaState, field: &str) -> Option<u32> {
-    unsafe { lua::get_field(state, -1, field) };
-    let value = unsafe { lua::to_integer(state, -1) };
-    let valid =
-        unsafe { lua::lua_isinteger(state, -1) } != 0 && (0..=i64::from(u32::MAX)).contains(&value);
-    unsafe { lua::pop(state, 1) };
-
-    valid.then_some(value as u32)
+    read_color(&mut unsafe { Lua::from_raw(state) }, field)
 }
 
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
 pub unsafe fn patch_number(
     state: *mut LuaState,
     field: &str,
     minimum: f64,
     maximum: f64,
 ) -> Option<f64> {
-    unsafe { lua::get_field(state, -1, field) };
-    let value = unsafe { lua::to_number(state, -1) };
-    let valid = unsafe { lua::lua_isnumber(state, -1) } != 0
-        && value.is_finite()
-        && (minimum..=maximum).contains(&value);
-    unsafe { lua::pop(state, 1) };
+    read_number(
+        &mut unsafe { Lua::from_raw(state) },
+        field,
+        minimum,
+        maximum,
+    )
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
+pub unsafe fn patch_quad(state: *mut LuaState, field: &str) -> Option<[f32; 4]> {
+    read_quad(&mut unsafe { Lua::from_raw(state) }, field)
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
+pub unsafe fn read_node_patch(state: *mut LuaState, patch: &mut AstralNodePatch) {
+    read_patch(&mut unsafe { Lua::from_raw(state) }, patch);
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
+pub unsafe fn push_snowflake_field(state: *mut LuaState, field: &str, value: u64) {
+    snowflake_field(&mut unsafe { Lua::from_raw(state) }, field, value);
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
+pub unsafe fn push_target_author(state: *mut LuaState, target: &AstralPatchTarget) {
+    target_author(&mut unsafe { Lua::from_raw(state) }, target);
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with a table on top of its stack.
+pub unsafe fn push_target_channel(state: *mut LuaState, target: &AstralPatchTarget) {
+    target_channel(&mut unsafe { Lua::from_raw(state) }, target);
+}
+
+/// `field` of the table on top of the stack as a `0xAARRGGBB` color.
+pub fn read_color(lua: &mut Lua, field: &str) -> Option<u32> {
+    lua.get_field(-1, field);
+    let value = lua.to_integer(-1);
+    let valid = lua.is_integer(-1) && (0..=i64::from(u32::MAX)).contains(&value);
+    lua.pop(1);
+
+    valid.then_some(value as u32)
+}
+
+/// `field` of the table on top of the stack as a finite number within `minimum..=maximum`.
+pub fn read_number(lua: &mut Lua, field: &str, minimum: f64, maximum: f64) -> Option<f64> {
+    lua.get_field(-1, field);
+    let value = lua.to_number(-1);
+    let valid = lua.is_number(-1) && value.is_finite() && (minimum..=maximum).contains(&value);
+    lua.pop(1);
 
     valid.then_some(value)
 }
 
-pub unsafe fn patch_quad(state: *mut LuaState, field: &str) -> Option<[f32; 4]> {
-    unsafe { lua::get_field(state, -1, field) };
+/// `field` of the table on top of the stack as four edges, from one number or a list of four.
+pub fn read_quad(lua: &mut Lua, field: &str) -> Option<[f32; 4]> {
+    lua.get_field(-1, field);
     let mut quad = [0f32; 4];
     let mut valid = false;
 
-    if unsafe { lua::lua_isnumber(state, -1) } != 0 {
-        let value = unsafe { lua::to_number(state, -1) };
+    if lua.is_number(-1) {
+        let value = lua.to_number(-1);
         valid = value.is_finite() && (-64.0..=64.0).contains(&value);
         quad = [value as f32; 4];
-    } else if unsafe { lua::is_table(state, -1) }
-        && unsafe { lua::luaL_len(state, -1) } == EDGE_COUNT
-    {
+    } else if lua.is_table(-1) && lua.len(-1) == EDGE_COUNT {
         valid = true;
 
         for (index, slot) in quad.iter_mut().enumerate() {
-            unsafe { lua::lua_rawgeti(state, -1, index as i64 + 1) };
+            lua.raw_get_index(-1, index as i64 + 1);
 
-            let value = if unsafe { lua::lua_isnumber(state, -1) } != 0 {
-                unsafe { lua::to_number(state, -1) }
+            let value = if lua.is_number(-1) {
+                lua.to_number(-1)
             } else {
                 f64::NAN
             };
 
             valid = valid && value.is_finite() && (-64.0..=64.0).contains(&value);
             *slot = value as f32;
-            unsafe { lua::pop(state, 1) };
+            lua.pop(1);
         }
     }
 
-    unsafe { lua::pop(state, 1) };
+    lua.pop(1);
 
     valid.then_some(quad)
 }
 
-pub unsafe fn read_node_patch(state: *mut LuaState, patch: &mut AstralNodePatch) {
-    unsafe {
-        if let Some(color) = patch_color(state, "background") {
-            patch.background = color;
-            patch.fields |= PATCH_BACKGROUND;
+fn flag_field(lua: &mut Lua, field: &str) -> bool {
+    lua.get_field(-1, field);
+    let flag = lua.to_bool(-1);
+    lua.pop(1);
+
+    flag
+}
+
+/// Reads the node patch in the table on top of the stack into `patch`.
+pub fn read_patch(lua: &mut Lua, patch: &mut AstralNodePatch) {
+    if let Some(color) = read_color(lua, "background") {
+        patch.background = color;
+        patch.fields |= PATCH_BACKGROUND;
+    }
+
+    if let Some(radius) = read_number(lua, "radius", 0.0, 64.0) {
+        patch.radius = radius;
+        patch.fields |= PATCH_RADIUS;
+    }
+
+    if let Some(opacity) = read_number(lua, "opacity", 0.0, 1.0) {
+        patch.opacity = opacity;
+        patch.fields |= PATCH_OPACITY;
+    }
+
+    if let Some(padding) = read_quad(lua, "padding") {
+        patch.padding = padding;
+        patch.fields |= PATCH_PADDING;
+    }
+
+    if let Some(margin) = read_quad(lua, "margin") {
+        patch.margin = margin;
+        patch.fields |= PATCH_MARGIN;
+    }
+
+    if let Some(border) = read_color(lua, "border_color") {
+        patch.border_color = border;
+
+        if let Some(width) = read_number(lua, "border_width", 0.0, 8.0) {
+            patch.border_width = width;
+            patch.fields |= PATCH_BORDER;
         }
+    }
 
-        if let Some(radius) = patch_number(state, "radius", 0.0, 64.0) {
-            patch.radius = radius;
-            patch.fields |= PATCH_RADIUS;
+    if let Some(color) = read_color(lua, "text_color") {
+        patch.text_color = color;
+        patch.fields |= PATCH_TEXT_COLOR;
+    }
+
+    if let Some(scale) = read_number(lua, "text_scale", 0.5, 3.0) {
+        patch.text_scale = scale;
+        patch.fields |= PATCH_TEXT_SCALE;
+    }
+
+    if let Some(scale) = read_number(lua, "size_scale", 0.25, 3.0) {
+        patch.size_scale = scale;
+        patch.fields |= PATCH_SIZE_SCALE;
+    }
+
+    for (field, flag) in [
+        ("hidden", PATCH_HIDDEN),
+        ("reverse", PATCH_REVERSE),
+        ("selectable", PATCH_SELECTABLE),
+        ("see_through", PATCH_SEE_THROUGH),
+    ] {
+        if flag_field(lua, field) {
+            patch.fields |= flag;
         }
+    }
 
-        if let Some(opacity) = patch_number(state, "opacity", 0.0, 1.0) {
-            patch.opacity = opacity;
-            patch.fields |= PATCH_OPACITY;
-        }
+    lua.get_field(-1, "gradient");
 
-        if let Some(padding) = patch_quad(state, "padding") {
-            patch.padding = padding;
-            patch.fields |= PATCH_PADDING;
-        }
+    if lua.is_table(-1) {
+        read_gradient(lua, patch);
+    }
 
-        if let Some(margin) = patch_quad(state, "margin") {
-            patch.margin = margin;
-            patch.fields |= PATCH_MARGIN;
-        }
+    lua.pop(1);
+    lua.get_field(-1, "label");
 
-        if let Some(border) = patch_color(state, "border_color") {
-            patch.border_color = border;
+    if lua.is_table(-1) {
+        read_label(lua, patch);
+    }
 
-            if let Some(width) = patch_number(state, "border_width", 0.0, 8.0) {
-                patch.border_width = width;
-                patch.fields |= PATCH_BORDER;
-            }
-        }
+    lua.pop(1);
+}
 
-        if let Some(color) = patch_color(state, "text_color") {
-            patch.text_color = color;
-            patch.fields |= PATCH_TEXT_COLOR;
-        }
+fn read_label(lua: &mut Lua, patch: &mut AstralNodePatch) {
+    lua.get_field(-1, "text");
 
-        if let Some(scale) = patch_number(state, "text_scale", 0.5, 3.0) {
-            patch.text_scale = scale;
-            patch.fields |= PATCH_TEXT_SCALE;
-        }
+    if lua.is_string(-1)
+        && let Some(text) = lua
+            .bytes(-1)
+            .filter(|text| text.len() < patch.label_text.len())
+    {
+        write_text(&mut patch.label_text, &String::from_utf8_lossy(text));
+        patch.fields |= PATCH_LABEL_TEXT;
+    }
 
-        if let Some(scale) = patch_number(state, "size_scale", 0.25, 3.0) {
-            patch.size_scale = scale;
-            patch.fields |= PATCH_SIZE_SCALE;
-        }
+    lua.pop(1);
 
-        lua::get_field(state, -1, "hidden");
+    if let Some(color) = read_color(lua, "color") {
+        patch.label_color = color;
+        patch.fields |= PATCH_LABEL_COLOR;
+    }
 
-        if lua::lua_toboolean(state, -1) != 0 {
-            patch.fields |= PATCH_HIDDEN;
-        }
-
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "reverse");
-
-        if lua::lua_toboolean(state, -1) != 0 {
-            patch.fields |= PATCH_REVERSE;
-        }
-
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "selectable");
-
-        if lua::lua_toboolean(state, -1) != 0 {
-            patch.fields |= PATCH_SELECTABLE;
-        }
-
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "see_through");
-
-        if lua::lua_toboolean(state, -1) != 0 {
-            patch.fields |= PATCH_SEE_THROUGH;
-        }
-
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "gradient");
-
-        if lua::is_table(state, -1) {
-            read_gradient(state, patch);
-        }
-
-        lua::pop(state, 1);
-        lua::get_field(state, -1, "label");
-
-        if lua::is_table(state, -1) {
-            read_label(state, patch);
-        }
-
-        lua::pop(state, 1);
+    if let Some(tint) = read_color(lua, "tint") {
+        patch.label_tint = tint;
+        patch.fields |= PATCH_LABEL_TINT;
     }
 }
 
-unsafe fn read_label(state: *mut LuaState, patch: &mut AstralNodePatch) {
-    unsafe {
-        lua::get_field(state, -1, "text");
+fn read_gradient(lua: &mut Lua, patch: &mut AstralNodePatch) {
+    let angle = read_number(lua, "angle", -360.0, 360.0).unwrap_or(GRADIENT_ANGLE);
+    lua.get_field(-1, "colors");
 
-        if lua::lua_isstring(state, -1) != 0
-            && let Some(text) =
-                lua::to_bytes(state, -1).filter(|text| text.len() < patch.label_text.len())
-        {
-            write_text(&mut patch.label_text, &String::from_utf8_lossy(text));
-            patch.fields |= PATCH_LABEL_TEXT;
-        }
-
-        lua::pop(state, 1);
-
-        if let Some(color) = patch_color(state, "color") {
-            patch.label_color = color;
-            patch.fields |= PATCH_LABEL_COLOR;
-        }
-
-        if let Some(tint) = patch_color(state, "tint") {
-            patch.label_tint = tint;
-            patch.fields |= PATCH_LABEL_TINT;
-        }
-    }
-}
-
-unsafe fn read_gradient(state: *mut LuaState, patch: &mut AstralNodePatch) {
-    let angle = unsafe { patch_number(state, "angle", -360.0, 360.0) }.unwrap_or(GRADIENT_ANGLE);
-    unsafe { lua::get_field(state, -1, "colors") };
-
-    if unsafe { lua::is_table(state, -1) } {
-        let length = (unsafe { lua::luaL_len(state, -1) }).clamp(0, PATCH_GRADIENT_STOPS as i64);
+    if lua.is_table(-1) {
+        let length = lua.len(-1).clamp(0, PATCH_GRADIENT_STOPS as i64);
 
         for index in 1..=length {
-            unsafe { lua::lua_rawgeti(state, -1, index) };
-            let value = unsafe { lua::to_integer(state, -1) };
+            lua.raw_get_index(-1, index);
+            let value = lua.to_integer(-1);
 
-            if unsafe { lua::lua_isinteger(state, -1) } != 0
-                && (0..=i64::from(u32::MAX)).contains(&value)
-            {
+            if lua.is_integer(-1) && (0..=i64::from(u32::MAX)).contains(&value) {
                 patch.gradient_stops[patch.gradient_count as usize] = value as u32;
                 patch.gradient_count += 1;
             }
 
-            unsafe { lua::pop(state, 1) };
+            lua.pop(1);
         }
     }
 
-    unsafe { lua::pop(state, 1) };
+    lua.pop(1);
 
     if patch.gradient_count == 1 {
         patch.gradient_stops[1] = patch.gradient_stops[0];
@@ -651,15 +692,17 @@ unsafe fn read_gradient(state: *mut LuaState, patch: &mut AstralNodePatch) {
     }
 }
 
-pub unsafe fn push_snowflake_field(state: *mut LuaState, field: &str, value: u64) {
+/// Sets `field` to the snowflake `value` in the table on top of the stack, unless it is zero.
+pub fn snowflake_field(lua: &mut Lua, field: &str, value: u64) {
     if value != 0 {
-        unsafe { set_text(state, field, &value.to_string()) };
+        lua.set_text(field, &value.to_string());
     }
 }
 
-pub unsafe fn push_target_author(state: *mut LuaState, target: &AstralPatchTarget) {
+/// Sets `author_id` for `target`, looking the author up by message when the target has none.
+pub fn target_author(lua: &mut Lua, target: &AstralPatchTarget) {
     if target.author_id != 0 || target.message_id == 0 {
-        unsafe { push_snowflake_field(state, "author_id", target.author_id) };
+        snowflake_field(lua, "author_id", target.author_id);
         return;
     }
 
@@ -672,12 +715,13 @@ pub unsafe fn push_target_author(state: *mut LuaState, target: &AstralPatchTarge
     };
 
     let author = message_author(&channel, &message);
-    unsafe { set_optional(state, "author_id", &author) };
+    lua.set_optional("author_id", &author);
 }
 
-pub unsafe fn push_target_channel(state: *mut LuaState, target: &AstralPatchTarget) {
+/// Sets `channel_id` for `target`, looking the channel up by message when the target has none.
+pub fn target_channel(lua: &mut Lua, target: &AstralPatchTarget) {
     if target.channel_id != 0 {
-        unsafe { push_snowflake_field(state, "channel_id", target.channel_id) };
+        snowflake_field(lua, "channel_id", target.channel_id);
         return;
     }
 
@@ -688,6 +732,6 @@ pub unsafe fn push_target_channel(state: *mut LuaState, target: &AstralPatchTarg
     if let Some(channel) = crate::discord::cache::message_channel(&target.message_id.to_string())
         .filter(|channel| !channel.is_empty())
     {
-        unsafe { set_text(state, "channel_id", &channel) };
+        lua.set_text("channel_id", &channel);
     }
 }

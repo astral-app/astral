@@ -8,8 +8,8 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use crate::api::{self as lua, LuaState};
+use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
-use crate::json::{push_json_protected, to_json};
 use crate::runtime::runtime;
 
 const UTF8_CONTINUATION_MASK: u8 = 0xc0;
@@ -19,23 +19,16 @@ const fn is_utf8_continuation(byte: u8) -> bool {
     byte & UTF8_CONTINUATION_MASK == UTF8_CONTINUATION
 }
 
-static LAST_PRESS: Mutex<Option<String>> = Mutex::new(None);
-
-pub fn last_press() -> Option<String> {
-    LAST_PRESS.lock().ok()?.clone()
-}
-
-pub fn remember_press(identifier: &str) {
-    if let Ok(mut last) = LAST_PRESS.lock() {
-        *last = Some(identifier.to_owned());
-    }
-}
+pub use crate::wire::ids::{last_press, remember_press};
 
 fn is_snowflake(value: &str) -> bool {
     (15..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-fn subscriptions(plugin: *mut Plugin, wants: impl Fn(&crate::host::EventCallback) -> bool) -> Vec<u64> {
+fn subscriptions(
+    plugin: *mut Plugin,
+    wants: impl Fn(&crate::host::EventCallback) -> bool,
+) -> Vec<u64> {
     unsafe { &*plugin }
         .event_callbacks
         .iter()
@@ -46,10 +39,15 @@ fn subscriptions(plugin: *mut Plugin, wants: impl Fn(&crate::host::EventCallback
 
 fn reference_of(plugin: *mut Plugin, subscription: u64) -> Option<c_int> {
     let plugin = unsafe { &*plugin };
+
     if !plugin.running() {
         return None;
     }
-    plugin.event_callbacks.get(&subscription).map(|callback| callback.reference)
+
+    plugin
+        .event_callbacks
+        .get(&subscription)
+        .map(|callback| callback.reference)
 }
 
 pub fn pick_expression(identifier: &str) -> bool {
@@ -57,22 +55,30 @@ pub fn pick_expression(identifier: &str) -> bool {
         remember_press(identifier);
         return false;
     }
+
     if let Some(sticker) = identifier
         .strip_prefix("expression.sticker:")
         .filter(|sticker| is_snowflake(sticker))
     {
         return pick_expression_value(Event::StickerPick, "sticker_id", sticker);
     }
+
     if let Some(emoji) = identifier.strip_prefix("expression.emoji:") {
         return pick_emoji(emoji);
     }
-    crate::wire::insert::gif_pick_url(identifier).is_some_and(|url| pick_expression_value(Event::GifPick, "url", &url))
+
+    crate::wire::insert::gif_pick_url(identifier)
+        .is_some_and(|url| pick_expression_value(Event::GifPick, "url", &url))
 }
 
 fn unicode_emoji(codepoints: &str) -> Option<String> {
     codepoints
         .split(['-', '_'])
-        .map(|codepoint| u32::from_str_radix(codepoint, 16).ok().and_then(char::from_u32))
+        .map(|codepoint| {
+            u32::from_str_radix(codepoint, 16)
+                .ok()
+                .and_then(char::from_u32)
+        })
         .collect()
 }
 
@@ -80,6 +86,7 @@ fn pick_emoji(emoji: &str) -> bool {
     if let Some(id) = emoji.strip_prefix("custom:").filter(|id| is_snowflake(id)) {
         return pick_expression_value(Event::EmojiPick, "emoji_id", id);
     }
+
     emoji
         .strip_prefix("unicode:")
         .and_then(unicode_emoji)
@@ -88,74 +95,80 @@ fn pick_emoji(emoji: &str) -> bool {
 
 pub fn open_link(url: &str) -> bool {
     let _held = host::lock();
+
     for plugin in host::plugins() {
         for subscription in subscriptions(plugin, |callback| callback.event == Event::LinkOpen) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 1);
-                set_text(state, "url", url);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 1);
+            lua.set_text("url", url);
+
             if !host::call_or_stop(plugin, 1, 1, Event::LinkOpen.value()) {
                 continue;
             }
-            let handled = unsafe { lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) != 0 };
-            unsafe { lua::pop(state, 1) };
+
+            let handled = lua.is_true(-1);
+            lua.pop(1);
+
             if handled {
                 return true;
             }
         }
     }
+
     false
 }
 
 fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     let channel = crate::wire::ids::current_channel();
+
     if channel == 0 {
         return false;
     }
+
     let channel = channel.to_string();
     let _held = host::lock();
+
     for plugin in host::plugins() {
         for subscription in subscriptions(plugin, |callback| callback.event == event) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 2);
-                set_text(state, "channel_id", &channel);
-                set_text(state, field, value);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 2);
+            lua.set_text("channel_id", &channel);
+            lua.set_text(field, value);
+
             if !host::call_or_stop(plugin, 1, 1, event.value()) {
                 return true;
             }
-            let handled = unsafe { lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) != 0 };
-            unsafe { lua::pop(state, 1) };
+
+            let handled = lua.is_true(-1);
+            lua.pop(1);
+
             if handled {
                 return true;
             }
         }
     }
+
     false
 }
 
-unsafe fn set_text(state: *mut LuaState, key: &str, value: &str) {
-    unsafe {
-        lua::push_str(state, value);
-        lua::set_field(state, -2, key);
-    }
-}
-
-unsafe fn set_flag(state: *mut LuaState, key: &str, value: bool) {
-    unsafe {
-        lua::lua_pushboolean(state, c_int::from(value));
-        lua::set_field(state, -2, key);
-    }
+fn plugin_lua(plugin: *mut Plugin) -> Option<Lua> {
+    Lua::of_plugin(unsafe { &*plugin })
 }
 
 pub struct MessageFacts {
@@ -173,39 +186,48 @@ pub struct MessageFacts {
 fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
     let _held = host::lock();
     let content = crate::shared_text::SharedText::new(&facts.content);
+
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
         }
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::MessageFilter) {
+
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::MessageFilter)
+        {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 9);
-                set_text(state, "message_id", &facts.message_id);
-                set_text(state, "channel_id", &facts.channel_id);
-                set_text(state, "author_id", &facts.author_id);
-                set_flag(state, "edited", edited);
-                set_text(state, "referenced_author_id", &facts.referenced_author_id);
-                content.push(state);
-                lua::set_field(state, -2, "content");
-                set_flag(state, "from_me", facts.from_me);
-                set_flag(state, "direct", facts.direct);
-                set_flag(state, "open", facts.open);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 9);
+            lua.set_text("message_id", &facts.message_id);
+            lua.set_text("channel_id", &facts.channel_id);
+            lua.set_text("author_id", &facts.author_id);
+            lua.set_flag("edited", edited);
+            lua.set_text("referenced_author_id", &facts.referenced_author_id);
+            unsafe { content.push(lua.as_ptr()) };
+            lua.set_field(-2, "content");
+            lua.set_flag("from_me", facts.from_me);
+            lua.set_flag("direct", facts.direct);
+            lua.set_flag("open", facts.open);
+
             if !host::call_or_stop(plugin, 1, 1, Event::MessageFilter.value()) {
                 break;
             }
-            let filtered = unsafe { lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) != 0 };
-            unsafe { lua::pop(state, 1) };
+
+            let filtered = lua.is_true(-1);
+            lua.pop(1);
+
             if filtered {
                 return true;
             }
         }
     }
+
     false
 }
 
@@ -224,45 +246,55 @@ fn mentions_my_role(data: &Value, guild: &str, current_user: &str) -> bool {
     else {
         return false;
     };
+
     if guild.is_empty() {
         return false;
     }
+
     let Some(member) = crate::discord::cache::member(guild, current_user) else {
         return false;
     };
+
     let Some(mine) = member.get("roles").and_then(Value::as_array) else {
         return false;
     };
-    roles.iter().any(|role| role.is_string() && mine.contains(role))
+
+    roles
+        .iter()
+        .any(|role| role.is_string() && mine.contains(role))
 }
 
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
     let _held = host::lock();
+
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
         }
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::MessageCreate) {
+
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::MessageCreate)
+        {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 10);
-                set_text(state, "message_id", &facts.message_id);
-                if !facts.guild_id.is_empty() {
-                    set_text(state, "guild_id", &facts.guild_id);
-                }
-                set_flag(state, "everyone", mentions.everyone);
-                set_flag(state, "role_mentioned", mentions.role);
-                set_text(state, "channel_id", &facts.channel_id);
-                set_text(state, "author_id", &facts.author_id);
-                set_flag(state, "from_me", facts.from_me);
-                set_flag(state, "mentioned", mentions.user);
-                set_flag(state, "direct", facts.direct);
-                set_flag(state, "open", facts.open);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 10);
+            lua.set_text("message_id", &facts.message_id);
+            lua.set_optional("guild_id", &facts.guild_id);
+            lua.set_flag("everyone", mentions.everyone);
+            lua.set_flag("role_mentioned", mentions.role);
+            lua.set_text("channel_id", &facts.channel_id);
+            lua.set_text("author_id", &facts.author_id);
+            lua.set_flag("from_me", facts.from_me);
+            lua.set_flag("mentioned", mentions.user);
+            lua.set_flag("direct", facts.direct);
+            lua.set_flag("open", facts.open);
+
             if !host::call_or_stop(plugin, 1, 0, Event::MessageCreate.value()) {
                 break;
             }
@@ -281,54 +313,68 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
     let Some(kind) = envelope.get("t").and_then(Value::as_str).map(str::to_owned) else {
         return Verdict::Keep;
     };
+
     let mut verdict = Verdict::Keep;
     let _held = host::lock();
+
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
         }
+
         let wanted = subscriptions(plugin, |callback| {
-            callback.event == Event::Gateway && (callback.types.is_empty() || callback.types.contains(&kind))
+            callback.event == Event::Gateway
+                && (callback.types.is_empty() || callback.types.contains(&kind))
         });
+
         for subscription in wanted {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            let top = unsafe { lua::lua_gettop(state) };
-            let pushed = unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 4);
-                set_text(state, "type", &kind);
-                if let Some(sequence) = envelope.get("s").and_then(Value::as_i64) {
-                    lua::lua_pushinteger(state, sequence);
-                    lua::set_field(state, -2, "seq");
-                }
-                push_json_protected(state, envelope.get("d").unwrap_or(&Value::Null), 0)
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
             };
-            if !pushed {
-                unsafe { lua::lua_settop(state, top) };
+
+            let top = lua.top();
+            lua.push_reference(reference);
+            lua.create_table(0, 4);
+            lua.set_text("type", &kind);
+
+            if let Some(sequence) = envelope.get("s").and_then(Value::as_i64) {
+                lua.push_integer(sequence);
+                lua.set_field(-2, "seq");
+            }
+
+            if !lua.push_json_protected(envelope.get("d").unwrap_or(&Value::Null), 0) {
+                lua.set_top(top);
                 skip_oversized_event(plugin, &kind);
                 continue;
             }
-            unsafe { lua::set_field(state, -2, "data") };
+
+            lua.set_field(-2, "data");
+
             if !host::call_or_stop(plugin, 1, 1, Event::Gateway.value()) {
                 break;
             }
-            if unsafe { lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) == 0 } {
-                unsafe { lua::pop(state, 1) };
+
+            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+                lua.pop(1);
                 envelope["t"] = json!("ASTRAL_FILTERED");
                 return Verdict::Drop;
             }
-            if unsafe { lua::is_table(state, -1) }
-                && let Some(replaced) = unsafe { to_json(state, -1, 0) }
+
+            if lua.is_table(-1)
+                && let Some(replaced) = lua.to_json(-1, 0)
             {
                 envelope["d"] = replaced;
                 verdict = Verdict::Changed;
             }
-            unsafe { lua::pop(state, 1) };
+
+            lua.pop(1);
         }
     }
+
     verdict
 }
 
@@ -337,36 +383,44 @@ fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {
     crate::support::log::log(
         crate::support::log::WARNING,
         "plugin",
-        &format!("Failed to pass gateway event {kind} to plugin {identifier}: it does not fit in the plugin's memory"),
+        &format!(
+            "Failed to pass gateway event {kind} to plugin {identifier}: it does not fit in the plugin's memory"
+        ),
     );
 }
 
 pub fn needs_gateway_events() -> bool {
     let _held = host::lock();
+
     super::http::has_commands()
         || crate::discord::settings_override::active()
         || host::plugins().into_iter().any(|plugin| {
             let plugin = unsafe { &*plugin };
             plugin.running()
-                && (plugin
-                    .event_callbacks
-                    .values()
-                    .any(|callback| matches!(callback.event, Event::Gateway | Event::MessageCreate | Event::MessageFilter))
-                    || plugin.permissions.contains(&Capability::MessagesLocal))
+                && (plugin.event_callbacks.values().any(|callback| {
+                    matches!(
+                        callback.event,
+                        Event::Gateway | Event::MessageCreate | Event::MessageFilter
+                    )
+                }) || plugin.permissions.contains(&Capability::MessagesLocal))
         })
 }
 
 fn known_gateway_events(envelope: &mut Value) -> Option<String> {
     let kind = envelope.get("t").and_then(Value::as_str)?.to_owned();
     let data = envelope.get("d").filter(|data| data.is_object())?.clone();
+
     if kind == "READY" {
         note_ready_user(data.get("user")?);
         return None;
     }
+
     let edited = kind == "MESSAGE_UPDATE";
+
     if kind != "MESSAGE_CREATE" && !edited {
         return None;
     }
+
     let channel_id = data.get("channel_id").and_then(Value::as_str)?.to_owned();
     let author_id = data
         .get("author")
@@ -374,20 +428,28 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         .get("id")
         .and_then(Value::as_str)?
         .to_owned();
+
     if !is_snowflake(&channel_id) || !is_snowflake(&author_id) {
         return None;
     }
+
     let message_id = data
         .get("id")
         .and_then(Value::as_str)
         .filter(|id| is_snowflake(id))
         .unwrap_or_default()
         .to_owned();
-    let content = data.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let content = data
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+
     let current_user = {
         let _held = host::lock();
         host::host().current_user_id.clone()
     };
+
     let referenced_author_id = data
         .get("referenced_message")
         .and_then(|message| message.get("author"))
@@ -397,12 +459,18 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         .unwrap_or_default()
         .to_owned();
     let mut mentions = Mentions::default();
+
     if !current_user.is_empty() {
-        mentions.user = data.get("mentions").and_then(Value::as_array).is_some_and(|list| {
-            list.iter()
-                .any(|mention| mention.get("id").and_then(Value::as_str) == Some(current_user.as_str()))
-        });
+        mentions.user = data
+            .get("mentions")
+            .and_then(Value::as_array)
+            .is_some_and(|list| {
+                list.iter().any(|mention| {
+                    mention.get("id").and_then(Value::as_str) == Some(current_user.as_str())
+                })
+            });
     }
+
     let guild_id = data
         .get("guild_id")
         .and_then(Value::as_str)
@@ -410,11 +478,15 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         .or_else(|| crate::discord::cache::channel_guild(&channel_id));
     let direct = guild_id.is_none();
     let guild_id = guild_id.unwrap_or_default();
-    mentions.everyone = data.get("mention_everyone").and_then(Value::as_bool).unwrap_or(false);
+    mentions.everyone = data
+        .get("mention_everyone")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     mentions.role = !current_user.is_empty() && mentions_my_role(&data, &guild_id, &current_user);
     let selected = crate::wire::ids::astral_wire_current_channel();
     let open = selected != 0 && selected.to_string() == channel_id;
     let from_me = author_id == current_user;
+
     let facts = MessageFacts {
         message_id,
         channel_id,
@@ -426,23 +498,30 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
         direct,
         open,
     };
+
     if edited {
         if from_me || facts.message_id.is_empty() || !filter_message(&facts, true) {
             return None;
         }
+
         let mut removed = json!({"id": facts.message_id, "channel_id": facts.channel_id});
+
         if !facts.guild_id.is_empty() {
             removed["guild_id"] = json!(facts.guild_id);
         }
+
         envelope["t"] = json!("MESSAGE_DELETE");
         envelope["d"] = removed;
         return Some(envelope.to_string());
     }
+
     if !from_me && filter_message(&facts, false) {
         envelope["t"] = json!("ASTRAL_FILTERED");
         return Some(envelope.to_string());
     }
+
     emit_message_create(&facts, &mentions);
+
     None
 }
 
@@ -450,29 +529,40 @@ const MAX_GATEWAY_MESSAGE: usize = 8 << 20;
 const EVENT_NAME_WINDOW: usize = 64;
 
 fn note_ready_user(user: &Value) {
-    let Some(current) = user.get("id").and_then(Value::as_str).filter(|id| is_snowflake(id)) else {
+    let Some(current) = user
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| is_snowflake(id))
+    else {
         return;
     };
+
     identity::remember_current_user(user);
+
     {
         let _held = host::lock();
         host::host().current_user_id = current.to_owned();
     }
+
     crate::discord::cache::set_current_user(current);
 }
 
 fn note_oversized_ready(message: &[u8]) {
     let head = &message[..message.len().min(EVENT_NAME_WINDOW)];
+
     if !crate::support::bytes::contains(head, b"\"READY\"") {
         return;
     }
+
     let field = |path: &[&str]| -> Option<Value> {
         let raw = sonic_rs::get(message, path).ok()?;
         serde_json::from_str(raw.as_raw_str()).ok()
     };
+
     if let Some(user) = field(&["d", "user"]) {
         note_ready_user(&user);
     }
+
     if let Some(Value::Array(accounts)) = field(&["d", "connected_accounts"])
         && let Some(runtime) = runtime()
     {
@@ -484,24 +574,33 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     if message.is_empty() {
         return None;
     }
+
     if message.len() > MAX_GATEWAY_MESSAGE {
         note_oversized_ready(message);
         return None;
     }
+
     if !wants_gateway_frame(message) {
         return None;
     }
-    let mut envelope: Value = serde_json::from_slice(message).ok().filter(Value::is_object)?;
+
+    let mut envelope: Value = serde_json::from_slice(message)
+        .ok()
+        .filter(Value::is_object)?;
     let verdict = run_gateway_subscribers(&mut envelope);
+
     if verdict == Verdict::Drop {
         return Some(envelope.to_string());
     }
+
     note_connected_accounts(&envelope);
     let refreshed = refresh_own_identity(&mut envelope);
     let overridden = override_settings(&mut envelope);
+
     if let Some(known) = known_gateway_events(&mut envelope) {
         return Some(known);
     }
+
     (verdict == Verdict::Changed || refreshed || overridden).then(|| envelope.to_string())
 }
 
@@ -538,18 +637,22 @@ fn wants_gateway_frame(message: &[u8]) -> bool {
         EventKind::Unnamed => return false,
         EventKind::Unreadable => return true,
     };
-    BUILT_IN_EVENTS.contains(&kind.as_str()) || identity::appears_in(message) || has_gateway_subscriber(&kind)
+
+    BUILT_IN_EVENTS.contains(&kind.as_str())
+        || identity::appears_in(message)
+        || has_gateway_subscriber(&kind)
 }
 
 fn has_gateway_subscriber(kind: &str) -> bool {
     let _held = host::lock();
+
     host::plugins().into_iter().any(|plugin| {
         let plugin = unsafe { &*plugin };
         plugin.running()
-            && plugin
-                .event_callbacks
-                .values()
-                .any(|callback| callback.event == Event::Gateway && (callback.types.is_empty() || callback.types.contains(kind)))
+            && plugin.event_callbacks.values().any(|callback| {
+                callback.event == Event::Gateway
+                    && (callback.types.is_empty() || callback.types.contains(kind))
+            })
     })
 }
 
@@ -557,7 +660,10 @@ fn note_connected_accounts(envelope: &Value) {
     if envelope.get("t").and_then(Value::as_str) != Some("READY") {
         return;
     }
-    if let Some(accounts) = envelope.pointer("/d/connected_accounts").and_then(Value::as_array)
+
+    if let Some(accounts) = envelope
+        .pointer("/d/connected_accounts")
+        .and_then(Value::as_array)
         && let Some(runtime) = runtime()
     {
         runtime.accounts_connected(accounts);
@@ -565,17 +671,28 @@ fn note_connected_accounts(envelope: &Value) {
 }
 
 fn override_settings(envelope: &mut Value) -> bool {
-    let kind = envelope.get("t").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let kind = envelope
+        .get("t")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+
     envelope
         .get_mut("d")
         .is_some_and(|data| crate::discord::settings_override::rewrite_event(&kind, data))
 }
 
 fn refresh_own_identity(envelope: &mut Value) -> bool {
-    let kind = envelope.get("t").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let kind = envelope
+        .get("t")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+
     let Some(data) = envelope.get_mut("d").filter(|data| data.is_object()) else {
         return false;
     };
+
     match kind.as_str() {
         "USER_UPDATE" => {
             identity::update_current_user(data);
@@ -624,17 +741,22 @@ pub fn album_name(name: &str) -> Option<String> {
         })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('.');
+
     (!cleaned.is_empty()).then(|| cleaned.chars().take(MAX_ALBUM_CHARACTERS).collect())
 }
 
-static MEDIA_SAVES: Mutex<(BTreeMap<u64, PendingMediaSave>, u64)> = Mutex::new((BTreeMap::new(), 1));
+static MEDIA_SAVES: Mutex<(BTreeMap<u64, PendingMediaSave>, u64)> =
+    Mutex::new((BTreeMap::new(), 1));
 
 fn media_saves() -> std::sync::MutexGuard<'static, (BTreeMap<u64, PendingMediaSave>, u64)> {
-    MEDIA_SAVES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    MEDIA_SAVES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn finish_media_save(id: u64) {
     let pending = media_saves().0.remove(&id);
+
     if let Some(pending) = pending {
         (pending.done)(MediaSaveChoice {
             url: pending.url,
@@ -643,80 +765,97 @@ fn finish_media_save(id: u64) {
     }
 }
 
-unsafe fn reply_album(state: *mut LuaState) -> Option<String> {
-    if unsafe { lua::lua_type(state, 2) } != lua::TTABLE {
+fn reply_album(lua: &mut Lua) -> Option<String> {
+    if lua.kind(2) != lua::TTABLE {
         return None;
     }
-    unsafe { lua::get_field(state, 2, "album") };
-    let album = if unsafe { lua::lua_type(state, -1) } == lua::TSTRING {
-        unsafe { lua::to_bytes(state, -1) }.and_then(|bytes| album_name(&String::from_utf8_lossy(bytes)))
+
+    lua.get_field(2, "album");
+
+    let album = if lua.kind(-1) == lua::TSTRING {
+        lua.text(-1).and_then(|text| album_name(&text))
     } else {
         None
     };
-    unsafe { lua::lua_settop(state, -2) };
+
+    lua.set_top(-2);
+
     album
 }
 
 unsafe extern "C" fn reply_media_save(state: *mut LuaState) -> c_int {
-    let id = unsafe { lua::to_integer(state, lua::upvalue_index(1)) } as u64;
-    let step = unsafe { lua::to_integer(state, lua::upvalue_index(2)) } as usize;
-    let url = if unsafe { lua::lua_type(state, 1) } == lua::TSTRING {
-        unsafe { lua::to_bytes(state, 1) }.map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    let mut lua = unsafe { Lua::from_raw(state) };
+    let id = lua.to_integer(lua::upvalue_index(1)) as u64;
+    let step = lua.to_integer(lua::upvalue_index(2)) as usize;
+
+    let url = if lua.kind(1) == lua::TSTRING {
+        lua.text(1)
     } else {
         None
     };
-    let album = unsafe { reply_album(state) };
+
+    let album = reply_album(&mut lua);
     let _held = host::lock();
     let mut saves = media_saves();
+
     let Some(pending) = saves.0.get_mut(&id).filter(|pending| pending.next == step) else {
         return 0;
     };
+
     if album.is_some() {
         pending.album = album;
     }
+
     if pending.url.is_none() {
         pending.url = url.filter(|url| url.len() <= 4096 && url.starts_with("https://"));
     }
+
     drop(saves);
     advance_media_save(id);
+
     0
 }
 
-unsafe fn push_media_save(state: *mut LuaState, save: &MediaSave) {
-    unsafe {
-        lua::lua_createtable(state, 0, 4);
-        set_text(state, "url", &save.url);
-        set_text(state, "kind", save.kind.value());
-        if !save.channel_id.is_empty() {
-            set_text(state, "channel_id", &save.channel_id);
-        }
-        if !save.message_id.is_empty() {
-            set_text(state, "message_id", &save.message_id);
-        }
-    }
+fn push_media_save(lua: &mut Lua, save: &MediaSave) {
+    lua.create_table(0, 4);
+    lua.set_text("url", &save.url);
+    lua.set_text("kind", save.kind.value());
+    lua.set_optional("channel_id", &save.channel_id);
+    lua.set_optional("message_id", &save.message_id);
 }
 
 fn advance_media_save(id: u64) {
     loop {
         let (plugin_id, index, step, save) = {
             let mut saves = media_saves();
-            let Some(pending) = saves.0.get_mut(&id) else { return };
+
+            let Some(pending) = saves.0.get_mut(&id) else {
+                return;
+            };
+
             if pending.next >= pending.handlers.len() {
                 drop(saves);
                 finish_media_save(id);
                 return;
             }
+
             let (plugin_id, index) = pending.handlers[pending.next].clone();
             pending.next += 1;
+
             let save = MediaSave {
                 url: pending.save.url.clone(),
                 kind: pending.save.kind,
                 channel_id: pending.save.channel_id.clone(),
                 message_id: pending.save.message_id.clone(),
             };
+
             (plugin_id, index, pending.next, save)
         };
-        let Some(plugin) = host::find(&plugin_id) else { continue };
+
+        let Some(plugin) = host::find(&plugin_id) else {
+            continue;
+        };
+
         let Some(reference) = (unsafe { &*plugin })
             .media_save_handlers
             .get(index)
@@ -725,30 +864,41 @@ fn advance_media_save(id: u64) {
         else {
             continue;
         };
-        let state = unsafe { (*plugin).state() };
-        let top = unsafe { lua::lua_gettop(state) };
-        unsafe {
-            lua::push_reference(state, reference);
-            push_media_save(state, &save);
-            lua::lua_pushinteger(state, id as i64);
-            lua::lua_pushinteger(state, step as i64);
-            lua::lua_pushcclosure(state, reply_media_save, 2);
-        }
+
+        let Some(mut lua) = plugin_lua(plugin) else {
+            continue;
+        };
+
+        let top = lua.top();
+        lua.push_reference(reference);
+        push_media_save(&mut lua, &save);
+        lua.push_integer(id as i64);
+        lua.push_integer(step as i64);
+        lua.push_closure(reply_media_save, 2);
+
         if !host::call(plugin, 2, 0, "media save") {
-            unsafe { lua::lua_settop(state, top) };
+            lua.set_top(top);
             host::fail_and_stop(plugin);
-            if media_saves().0.get(&id).is_some_and(|pending| pending.next == step) {
+
+            if media_saves()
+                .0
+                .get(&id)
+                .is_some_and(|pending| pending.next == step)
+            {
                 continue;
             }
+
             return;
         }
-        unsafe { lua::lua_settop(state, top) };
+
+        lua.set_top(top);
         return;
     }
 }
 
 pub fn has_media_save_handlers() -> bool {
     let _held = host::lock();
+
     host::plugins()
         .into_iter()
         .any(|plugin| unsafe { (*plugin).running() && !(*plugin).media_save_handlers.is_empty() })
@@ -757,12 +907,18 @@ pub fn has_media_save_handlers() -> bool {
 pub fn resolve_media_save(save: MediaSave, done: MediaSaveDone) -> u64 {
     let _held = host::lock();
     let mut handlers = Vec::new();
+
     for plugin in host::plugins() {
         let plugin = unsafe { &*plugin };
+
         if plugin.running() {
-            handlers.extend((0..plugin.media_save_handlers.len()).map(|index| (plugin.identifier().to_owned(), index)));
+            handlers.extend(
+                (0..plugin.media_save_handlers.len())
+                    .map(|index| (plugin.identifier().to_owned(), index)),
+            );
         }
     }
+
     let id = {
         let mut saves = media_saves();
         let id = saves.1;
@@ -780,7 +936,9 @@ pub fn resolve_media_save(save: MediaSave, done: MediaSaveDone) -> u64 {
         );
         id
     };
+
     advance_media_save(id);
+
     id
 }
 
@@ -791,56 +949,69 @@ pub fn cancel_media_save(id: u64) {
 
 pub fn has_outgoing_message_transforms() -> bool {
     let _held = host::lock();
-    host::plugins()
-        .into_iter()
-        .any(|plugin| unsafe { (*plugin).running() && !(*plugin).outgoing_message_transforms.is_empty() })
+
+    host::plugins().into_iter().any(|plugin| unsafe {
+        (*plugin).running() && !(*plugin).outgoing_message_transforms.is_empty()
+    })
 }
 
 pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str) -> Option<String> {
     if content.len() > 20000 {
         return None;
     }
+
     let _held = host::lock();
     let mut transformed = content.as_bytes().to_vec();
     let mut changed = false;
+
     for plugin in host::plugins() {
         let references = {
             let plugin = unsafe { &*plugin };
+
             if !plugin.running() || plugin.outgoing_message_transforms.is_empty() {
                 continue;
             }
+
             plugin.outgoing_message_transforms.clone()
         };
+
         for reference in references {
             if !unsafe { (*plugin).running() } {
                 break;
             }
-            let state = unsafe { (*plugin).state() };
-            let top = unsafe { lua::lua_gettop(state) };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::push_bytes(state, &transformed);
-                lua::lua_createtable(state, 0, 2);
-                set_text(state, "channel_id", channel);
-                set_text(state, "operation", operation);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                break;
+            };
+
+            let top = lua.top();
+            lua.push_reference(reference);
+            lua.push_bytes(&transformed);
+            lua.create_table(0, 2);
+            lua.set_text("channel_id", channel);
+            lua.set_text("operation", operation);
+
             if !host::call(plugin, 2, 1, "outgoing message transform") {
-                unsafe { lua::lua_settop(state, top) };
+                lua.set_top(top);
                 host::fail_and_stop(plugin);
                 break;
             }
-            if unsafe { lua::lua_type(state, -1) } == lua::TSTRING
-                && let Some(value) = unsafe { lua::to_bytes(state, -1) }.filter(|value| value.len() <= 20000)
+
+            if lua.kind(-1) == lua::TSTRING
+                && let Some(value) = lua.bytes(-1).filter(|value| value.len() <= 20000)
             {
                 changed = changed || value != transformed.as_slice();
                 transformed = value.to_vec();
             }
-            unsafe { lua::lua_settop(state, top) };
+
+            lua.set_top(top);
         }
     }
+
     if !changed {
         return None;
     }
+
     String::from_utf8(transformed).ok()
 }
 
@@ -861,7 +1032,9 @@ const COMPOSER_STYLES: [&str; 13] = [
 ];
 
 fn is_composer_image(url: &str) -> bool {
-    url.len() <= 512 && (url.starts_with("https://cdn.discordapp.com/") || url.starts_with("https://media.discordapp.net/"))
+    url.len() <= 512
+        && (url.starts_with("https://cdn.discordapp.com/")
+            || url.starts_with("https://media.discordapp.net/"))
 }
 
 fn utf16_offset(text: &[u8], byte_offset: usize) -> usize {
@@ -870,45 +1043,58 @@ fn utf16_offset(text: &[u8], byte_offset: usize) -> usize {
 
 pub fn composer_styles(text: &[u8]) -> Value {
     let mut result: Vec<Value> = Vec::new();
+
     if text.is_empty() || text.len() > 8192 || std::str::from_utf8(text).is_err() {
         return Value::Array(result);
     }
+
     let _held = host::lock();
+
     let channel = match crate::wire::ids::current_channel() {
         0 => String::new(),
         id => id.to_string(),
     };
+
     let guild = crate::host::hooks::guild_of(&channel);
+
     for plugin in host::plugins() {
         let references = {
             let plugin = unsafe { &*plugin };
+
             if !plugin.running() || plugin.composer_decorators.is_empty() {
                 continue;
             }
+
             plugin.composer_decorators.clone()
         };
+
         for reference in references {
-            let state = unsafe { (*plugin).state() };
-            let top = unsafe { lua::lua_gettop(state) };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::push_bytes(state, text);
-                lua::lua_createtable(state, 0, 2);
-                crate::host::hooks::set_optional(state, "channel_id", &channel);
-                if let Some(guild) = &guild {
-                    crate::host::hooks::set_text(state, "guild_id", guild);
-                }
+            let Some(mut lua) = plugin_lua(plugin) else {
+                break;
+            };
+
+            let top = lua.top();
+            lua.push_reference(reference);
+            lua.push_bytes(text);
+            lua.create_table(0, 2);
+            lua.set_optional("channel_id", &channel);
+
+            if let Some(guild) = &guild {
+                lua.set_text("guild_id", guild);
             }
+
             if !host::call(plugin, 2, 1, "composer formatting") {
-                unsafe { lua::lua_settop(state, top) };
+                lua.set_top(top);
                 host::fail_and_stop(plugin);
                 break;
             }
-            if let Some(Value::Array(runs)) = unsafe { to_json(state, -1, 0) } {
+
+            if let Some(Value::Array(runs)) = lua.to_json(-1, 0) {
                 for run in runs.iter().take(128) {
                     if result.len() >= 256 {
                         break;
                     }
+
                     let (Some(start), Some(length), Some(style)) = (
                         run.get("start").and_then(Value::as_i64),
                         run.get("length").and_then(Value::as_i64),
@@ -916,54 +1102,85 @@ pub fn composer_styles(text: &[u8]) -> Value {
                     ) else {
                         continue;
                     };
+
                     let size = text.len() as i64;
-                    if start < 1 || length < 1 || start > size || length > size - start + 1 || !COMPOSER_STYLES.contains(&style) {
+
+                    if start < 1
+                        || length < 1
+                        || start > size
+                        || length > size - start + 1
+                        || !COMPOSER_STYLES.contains(&style)
+                    {
                         continue;
                     }
+
                     let first = (start - 1) as usize;
                     let end = first + length as usize;
-                    if (first > 0 && is_utf8_continuation(text[first])) || (end < text.len() && is_utf8_continuation(text[end])) {
+
+                    if (first > 0 && is_utf8_continuation(text[first]))
+                        || (end < text.len() && is_utf8_continuation(text[end]))
+                    {
                         continue;
                     }
+
                     let (from, to) = (utf16_offset(text, first), utf16_offset(text, end));
+
                     if style == "image" {
-                        let Some(image) = run.get("image").and_then(Value::as_str).filter(|image| is_composer_image(image)) else {
+                        let Some(image) = run
+                            .get("image")
+                            .and_then(Value::as_str)
+                            .filter(|image| is_composer_image(image))
+                        else {
                             continue;
                         };
+
                         result.push(json!({"start": start, "length": length, "from": from, "to": to, "style": style, "image": image}));
                         continue;
                     }
+
                     result.push(json!({"start": start, "length": length, "from": from, "to": to, "style": style}));
                 }
             }
-            unsafe { lua::lua_settop(state, top) };
+
+            lua.set_top(top);
+
             if result.len() >= 256 {
                 return Value::Array(result);
             }
         }
     }
+
     Value::Array(result)
 }
 
-pub fn emit_audio_playback(change: crate::wire::playback::Change, playback: &crate::wire::playback::Playback) {
+pub fn emit_audio_playback(
+    change: crate::wire::playback::Change,
+    playback: &crate::wire::playback::Playback,
+) {
     let _held = host::lock();
+
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } {
             continue;
         }
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::AudioPlayback) {
+
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::AudioPlayback)
+        {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 4);
-                set_text(state, "state", change.name());
-                set_text(state, "id", &playback.id);
-                set_text(state, "url", &playback.url);
-                set_text(state, "title", &playback.title);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 4);
+            lua.set_text("state", change.name());
+            lua.set_text("id", &playback.id);
+            lua.set_text("url", &playback.url);
+            lua.set_text("title", &playback.title);
+
             if !host::call_or_stop(plugin, 1, 0, Event::AudioPlayback.value()) {
                 break;
             }
@@ -973,24 +1190,29 @@ pub fn emit_audio_playback(change: crate::wire::playback::Change, playback: &cra
 
 pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, text: &str) {
     let _held = host::lock();
+
     for plugin in host::plugins() {
         if !unsafe { (*plugin).running() } || unsafe { (*plugin).identifier() } != plugin_id {
             continue;
         }
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::NotificationReply) {
+
+        for subscription in subscriptions(plugin, |callback| {
+            callback.event == Event::NotificationReply
+        }) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
-            let state = unsafe { (*plugin).state() };
-            unsafe {
-                lua::push_reference(state, reference);
-                lua::lua_createtable(state, 0, 3);
-                set_text(state, "channel_id", channel);
-                if !message.is_empty() {
-                    set_text(state, "message_id", message);
-                }
-                set_text(state, "text", text);
-            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 3);
+            lua.set_text("channel_id", channel);
+            lua.set_optional("message_id", message);
+            lua.set_text("text", text);
+
             if !host::call_or_stop(plugin, 1, 0, Event::NotificationReply.value()) {
                 break;
             }

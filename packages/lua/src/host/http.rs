@@ -6,10 +6,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::api::{self as lua, LuaState, NOREF};
+use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::{self as host, Plugin};
-use crate::json::{push_json, to_json};
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
@@ -88,12 +87,12 @@ pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Optio
 
 pub(crate) fn release_hooks(plugin: *mut Plugin) {
     let plugin_ref = unsafe { &mut *plugin };
-    let state = plugin_ref.state();
+    let hooks = core::mem::take(&mut plugin_ref.http_hooks);
 
-    for hook in core::mem::take(&mut plugin_ref.http_hooks) {
-        unsafe {
-            lua::release(state, hook.request);
-            lua::release(state, hook.response);
+    if let Some(mut lua) = Lua::of_plugin(plugin_ref) {
+        for hook in hooks {
+            lua.release(hook.request);
+            lua.release(hook.response);
         }
     }
 
@@ -108,23 +107,22 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
     }
 }
 
-fn pattern_matches(state: *mut LuaState, text: &str, pattern: &str) -> bool {
-    unsafe {
-        let top = lua::lua_gettop(state);
-        lua::lua_getglobal(state, c"string".as_ptr());
+fn pattern_matches(lua: &mut Lua, text: &str, pattern: &str) -> bool {
+    let top = lua.top();
+    lua.get_global(c"string");
 
-        if !lua::is_table(state, -1) {
-            lua::lua_settop(state, top);
-            return false;
-        }
-
-        lua::get_field(state, -1, "find");
-        lua::push_str(state, text);
-        lua::push_str(state, pattern);
-        let matched = lua::pcall(state, 2, 1) == lua::OK && lua::lua_type(state, -1) != lua::TNIL;
-        lua::lua_settop(state, top);
-        matched
+    if !lua.is_table(-1) {
+        lua.set_top(top);
+        return false;
     }
+
+    lua.get_field(-1, "find");
+    lua.push_str(text);
+    lua.push_str(pattern);
+    let matched = lua.pcall(2, 1) == lua::OK && lua.kind(-1) != lua::TNIL;
+    lua.set_top(top);
+
+    matched
 }
 
 fn hook_matches(
@@ -137,45 +135,36 @@ fn hook_matches(
         return false;
     }
 
-    pattern_matches(unsafe { (*plugin).state() }, path, &hook.pattern)
+    Lua::of_plugin(unsafe { &*plugin })
+        .is_some_and(|mut lua| pattern_matches(&mut lua, path, &hook.pattern))
 }
 
-unsafe fn push_headers(state: *mut LuaState, headers: &[(String, String)]) {
-    unsafe { lua::lua_createtable(state, 0, headers.len() as c_int) };
+fn push_headers(lua: &mut Lua, headers: &[(String, String)]) {
+    lua.create_table(0, headers.len() as c_int);
 
     for (name, value) in headers.iter().filter(|(name, _)| !hidden_header(name)) {
-        unsafe {
-            lua::get_field(state, -1, name);
+        lua.get_field(-1, name);
 
-            let joined =
-                match lua::to_bytes(state, -1).filter(|_| lua::lua_isstring(state, -1) != 0) {
-                    Some(previous) => format!("{}, {value}", String::from_utf8_lossy(previous)),
-                    None => value.clone(),
-                };
+        let joined = match lua.text(-1).filter(|_| lua.is_string(-1)) {
+            Some(previous) => format!("{previous}, {value}"),
+            None => value.clone(),
+        };
 
-            lua::pop(state, 1);
-            lua::push_str(state, &joined);
-            lua::set_field(state, -2, name);
-        }
+        lua.pop(1);
+        lua.set_text(name, &joined);
     }
 }
 
-unsafe fn push_request(state: *mut LuaState, exchange: u64, request: &HttpRequest) {
-    unsafe {
-        lua::lua_createtable(state, 0, 6);
-        lua::push_str(state, &exchange.to_string());
-        lua::set_field(state, -2, "id");
-        lua::push_str(state, &request.method);
-        lua::set_field(state, -2, "method");
-        lua::push_str(state, &request.url);
-        lua::set_field(state, -2, "url");
-        lua::push_str(state, &request.path);
-        lua::set_field(state, -2, "path");
-        push_headers(state, &request.headers);
-        lua::set_field(state, -2, "headers");
-        lua::push_bytes(state, &request.body);
-        lua::set_field(state, -2, "body");
-    }
+fn push_request(lua: &mut Lua, exchange: u64, request: &HttpRequest) {
+    lua.create_table(0, 6);
+    lua.set_text("id", &exchange.to_string());
+    lua.set_text("method", &request.method);
+    lua.set_text("url", &request.url);
+    lua.set_text("path", &request.path);
+    push_headers(lua, &request.headers);
+    lua.set_field(-2, "headers");
+    lua.push_bytes(&request.body);
+    lua.set_field(-2, "body");
 }
 
 fn headers_from_json(value: &Value, previous: &[(String, String)]) -> Vec<(String, String)> {
@@ -282,8 +271,8 @@ fn response_from_json(value: &Value) -> HttpResponse {
     }
 }
 
-pub unsafe fn exchange_argument(state: *mut LuaState, index: c_int) -> Result<u64, String> {
-    let text = unsafe { crate::host::api::check_text(state, index) }?;
+fn exchange_argument(lua: &Lua, index: c_int) -> Result<u64, String> {
+    let text = lua.check_text(index)?;
 
     match text.parse::<u64>() {
         Ok(parsed) if parsed != 0 => Ok(parsed),
@@ -292,41 +281,37 @@ pub unsafe fn exchange_argument(state: *mut LuaState, index: c_int) -> Result<u6
 }
 
 pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
-    let state = lua.as_ptr();
-    let plugin = host::plugin_of(state);
-    unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
-    unsafe { crate::host::api::check_type(state, 1, lua::TTABLE) }?;
+    lua.require_permission(Capability::NetDiscord)?;
+    lua.check_type(1, lua::TTABLE)?;
 
-    if unsafe { (*plugin).http_hooks.len() } >= 16 {
+    if lua.plugin().map_or(0, |plugin| plugin.http_hooks.len()) >= 16 {
         return Err("astral.net.intercept: at most 16 intercepts per plugin".into());
     }
 
-    unsafe { lua::get_field(state, 1, "path") };
+    lua.get_field(1, "path");
 
-    if unsafe { lua::lua_isstring(state, -1) } == 0 {
+    if !lua.is_string(-1) {
         return Err("astral.net.intercept: path must be a Lua pattern".into());
     }
 
-    let pattern = String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
-        .into_owned();
-    unsafe { lua::get_field(state, 1, "method") };
+    let pattern = lua.text(-1).unwrap_or_default();
+    lua.get_field(1, "method");
 
-    let method = if unsafe { lua::lua_isstring(state, -1) } != 0 {
-        String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
-            .into_owned()
+    let method = if lua.is_string(-1) {
+        lua.text(-1).unwrap_or_default()
     } else {
         String::new()
     };
 
-    unsafe { lua::pop(state, 2) };
+    lua.pop(2);
 
-    let reference_of = |field: &str| unsafe {
-        lua::get_field(state, 1, field);
+    let mut reference_of = |field: &str| {
+        lua.get_field(1, field);
 
-        if lua::is_function(state, -1) {
-            lua::reference(state)
+        if lua.is_function(-1) {
+            lua.reference()
         } else {
-            lua::pop(state, 1);
+            lua.pop(1);
             NOREF
         }
     };
@@ -338,25 +323,24 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
         return Err("astral.net.intercept: give a request or response function".into());
     }
 
-    unsafe {
-        (*plugin).http_hooks.push(crate::host::HttpHook {
+    if let Some(plugin) = lua.plugin_mut() {
+        plugin.http_hooks.push(crate::host::HttpHook {
             method,
             pattern,
             request,
             response,
-        })
-    };
+        });
+    }
 
     Ok(0)
 }
 
 pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
-    let state = lua.as_ptr();
-    unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
-    let exchange = unsafe { exchange_argument(state, 1) }?;
+    lua.require_permission(Capability::NetDiscord)?;
+    let exchange = exchange_argument(lua, 1)?;
 
-    let changes = if unsafe { lua::is_table(state, 2) } {
-        unsafe { to_json(state, 2, 0) }.filter(Value::is_object)
+    let changes = if lua.is_table(2) {
+        lua.to_json(2, 0).filter(Value::is_object)
     } else {
         None
     };
@@ -367,11 +351,10 @@ pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
 }
 
 pub fn respond_held(lua: &mut Lua) -> crate::host::api::Outcome {
-    let state = lua.as_ptr();
-    unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
-    let exchange = unsafe { exchange_argument(state, 1) }?;
+    lua.require_permission(Capability::NetDiscord)?;
+    let exchange = exchange_argument(lua, 1)?;
 
-    let Some(value) = (unsafe { to_json(state, 2, 0) }).filter(Value::is_object) else {
+    let Some(value) = lua.to_json(2, 0).filter(Value::is_object) else {
         return Err("astral.net.respond: give a response table".into());
     };
 
@@ -548,18 +531,16 @@ fn interaction_payload(request: &HttpRequest) -> Option<Value> {
         .filter(Value::is_object)
 }
 
-unsafe fn push_option_values(state: *mut LuaState, options: &Value) {
-    unsafe { lua::lua_createtable(state, 0, 4) };
+fn push_option_values(lua: &mut Lua, options: &Value) {
+    lua.create_table(0, 4);
 
     for option in options.as_array().into_iter().flatten() {
         let Some(name) = option.get("name").and_then(Value::as_str) else {
             continue;
         };
 
-        unsafe {
-            push_json(state, option.get("value").unwrap_or(&Value::Null), 0);
-            lua::set_field(state, -2, name);
-        }
+        lua.push_json(option.get("value").unwrap_or(&Value::Null), 0);
+        lua.set_field(-2, name);
     }
 }
 
@@ -809,35 +790,33 @@ fn call_plugin_command(
         return Called::Unknown;
     }
 
-    let state = unsafe { (*plugin).state() };
-    let top = unsafe { lua::lua_gettop(state) };
+    let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+        return Called::Unknown;
+    };
 
-    unsafe {
-        lua::push_reference(state, reference);
-        push_option_values(state, data.get("options").unwrap_or(&json!([])));
-        lua::lua_createtable(state, 0, 2);
-        lua::push_str(state, &context.channel_id);
-        lua::set_field(state, -2, "channel_id");
+    let top = lua.top();
+    lua.push_reference(reference);
+    push_option_values(&mut lua, data.get("options").unwrap_or(&json!([])));
+    lua.create_table(0, 2);
+    lua.set_text("channel_id", &context.channel_id);
 
-        if let Some(guild) = &context.guild_id {
-            lua::push_str(state, guild);
-            lua::set_field(state, -2, "guild_id");
-        }
+    if let Some(guild) = &context.guild_id {
+        lua.set_text("guild_id", guild);
     }
 
     if !host::call(plugin, 2, 1, "command") {
-        unsafe { lua::lua_settop(state, top) };
+        lua.set_top(top);
         host::fail_and_stop(plugin);
         return Called::Failed;
     }
 
-    let reply = if unsafe { lua::lua_type(state, -1) } != lua::TNIL {
-        unsafe { to_json(state, -1, 0) }
+    let reply = if lua.kind(-1) != lua::TNIL {
+        lua.to_json(-1, 0)
     } else {
         None
     };
 
-    unsafe { lua::lua_settop(state, top) };
+    lua.set_top(top);
 
     Called::Returned(reply)
 }
@@ -1208,30 +1187,29 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
             }
 
             let exchange = host::NEXT_REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let state = unsafe { (*plugin).state() };
 
-            unsafe {
-                lua::push_reference(state, request_reference);
-                push_request(state, exchange, request);
-            }
+            let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+                break;
+            };
+
+            lua.push_reference(request_reference);
+            push_request(&mut lua, exchange, request);
 
             if !host::call(plugin, 1, 1, "net.intercept request") {
                 host::fail_and_stop(plugin);
                 break;
             }
 
-            let hold = unsafe {
-                lua::lua_type(state, -1) == lua::TSTRING
-                    && lua::to_bytes(state, -1) == Some(HOLD_REQUEST.as_bytes())
-            };
+            let hold =
+                lua.kind(-1) == lua::TSTRING && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
 
-            let mut changes = if unsafe { lua::is_table(state, -1) } {
-                unsafe { to_json(state, -1, 0) }.filter(Value::is_object)
+            let mut changes = if lua.is_table(-1) {
+                lua.to_json(-1, 0).filter(Value::is_object)
             } else {
                 None
             };
 
-            unsafe { lua::pop(state, 1) };
+            lua.pop(1);
 
             if hold {
                 let pending = Arc::new(Hold {
@@ -1341,27 +1319,27 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 continue;
             }
 
-            let state = unsafe { (*plugin).state() };
+            let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+                break;
+            };
 
-            unsafe {
-                lua::push_reference(state, response_reference);
-                push_request(state, 0, request);
-                lua::lua_createtable(state, 0, 3);
-                lua::lua_pushinteger(state, response.status);
-                lua::set_field(state, -2, "status");
-                push_headers(state, &response.headers);
-                lua::set_field(state, -2, "headers");
-                lua::push_bytes(state, &response.body);
-                lua::set_field(state, -2, "body");
-            }
+            lua.push_reference(response_reference);
+            push_request(&mut lua, 0, request);
+            lua.create_table(0, 3);
+            lua.push_integer(response.status);
+            lua.set_field(-2, "status");
+            push_headers(&mut lua, &response.headers);
+            lua.set_field(-2, "headers");
+            lua.push_bytes(&response.body);
+            lua.set_field(-2, "body");
 
             if !host::call(plugin, 2, 1, "net.intercept response") {
                 host::fail_and_stop(plugin);
                 break;
             }
 
-            if unsafe { lua::is_table(state, -1) }
-                && let Some(value) = unsafe { to_json(state, -1, 0) }.filter(Value::is_object)
+            if lua.is_table(-1)
+                && let Some(value) = lua.to_json(-1, 0).filter(Value::is_object)
             {
                 if let Some(status) = value
                     .get("status")
@@ -1382,7 +1360,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 changed = true;
             }
 
-            unsafe { lua::pop(state, 1) };
+            lua.pop(1);
         }
     }
 
