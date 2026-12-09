@@ -41,7 +41,11 @@ fn test_dex() -> Vec<u8> {
 }
 
 fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
-    let event = if static_dispatch { vec![guest_host, "[B", FUNCTION0, LAMBDA, "I"] } else { vec!["[B", FUNCTION0] };
+    let event = if static_dispatch {
+        vec![guest_host, "[B", FUNCTION0, LAMBDA, "I"]
+    } else {
+        vec!["[B", FUNCTION0]
+    };
     let prototypes: Vec<(Vec<&str>, &str)> = vec![
         (vec!["[B", "I"], "V"),
         (event, "V"),
@@ -76,7 +80,16 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         "change",
     ];
     strings.sort_unstable();
-    let mut types = vec![guest_host, LAMBDA, MAIN_ACTIVITY, FUNCTION0, INTENT, "[B", "I", "V"];
+    let mut types = vec![
+        guest_host,
+        LAMBDA,
+        MAIN_ACTIVITY,
+        FUNCTION0,
+        INTENT,
+        "[B",
+        "I",
+        "V",
+    ];
     types.sort_unstable();
     let mut methods: Vec<(usize, usize, usize)> = declared
         .iter()
@@ -237,7 +250,12 @@ fn scans_phoenix_classes_methods_properties_and_events() {
 #[test]
 fn accepts_the_leyline_host_and_its_static_event_dispatch() {
     let directory = temporary("dex-leyline");
-    let path = apk(&directory.0, "Leyline.apk", "classes.dex", dex_with(LEYLINE_GUEST_HOST, true));
+    let path = apk(
+        &directory.0,
+        "Leyline.apk",
+        "classes.dex",
+        dex_with(LEYLINE_GUEST_HOST, true),
+    );
     let result = android_compat::scan(&[path], &properties(&["text"])).expect("scan");
     assert!(result.phoenix);
     assert_eq!(result.methods.get("GuestHost event callback"), Some(&true));
@@ -297,4 +315,131 @@ fn combines_base_and_split_apks() {
     assert!(result.supported);
     assert_eq!(result.apks.len(), 2);
     assert_eq!(result.dex_files.len(), 2);
+}
+
+fn registration(
+    class: &str,
+    method: &str,
+    signature: &str,
+    property: &str,
+) -> android_compat::Registration {
+    android_compat::Registration {
+        class: class.into(),
+        method: method.into(),
+        signature: signature.into(),
+        property: property.into(),
+    }
+}
+
+fn kinds(entries: &[(&str, &[&str])]) -> BTreeMap<String, std::collections::BTreeSet<String>> {
+    entries
+        .iter()
+        .map(|(name, kinds)| {
+            (
+                (*name).to_owned(),
+                kinds.iter().map(|kind| (*kind).to_owned()).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn derives_property_kinds_from_registrars_and_typed_readers() {
+    let registrar = "(Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V";
+    let mut registrations = vec![
+        registration("Loh/r2;", "c", registrar, "accessibilityBusy"),
+        registration("Loh/r2;", "c", registrar, "selectable"),
+        registration("Loh/r2;", "i", registrar, "accessibilityHint"),
+        registration("Loh/r2;", "z", registrar, "unanchored"),
+        registration(
+            "Lkotlin/jvm/internal/k;",
+            "i",
+            "(Ljava/lang/Object;Ljava/lang/String;)V",
+            "bold",
+        ),
+    ];
+    for property in ["bold", "italic", "strike", "underline", "animated"] {
+        registrations.push(registration(
+            "Loh/d4;",
+            "b",
+            "(Ljava/lang/String;)Z",
+            property,
+        ));
+    }
+    registrations.push(registration(
+        "Loh/d4;",
+        "c",
+        "(Ljava/lang/String;D)D",
+        "angle",
+    ));
+    registrations.push(registration(
+        "Loh/d4;",
+        "g",
+        "(Ljava/lang/String;)Loh/d4;",
+        "image",
+    ));
+    let names = properties(&[
+        "selectable",
+        "accessibilityHint",
+        "unanchored",
+        "bold",
+        "angle",
+        "image",
+    ]);
+    let derived = android_compat::property_kinds(&registrations, &names);
+    assert_eq!(
+        derived,
+        kinds(&[
+            ("accessibilityHint", &["string"]),
+            ("angle", &["number"]),
+            ("bold", &["boolean"]),
+            ("image", &["object"]),
+            ("selectable", &["boolean"]),
+        ])
+    );
+}
+
+#[test]
+fn flags_only_disjoint_kinds_and_treats_dynamic_as_any() {
+    let recorded = kinds(&[
+        ("bold", &["boolean"]),
+        ("uri", &["dynamic"]),
+        ("color", &["dynamic", "number"]),
+        ("gone", &["string"]),
+    ]);
+    let mut result = android_compat::AndroidCompat {
+        supported: true,
+        property_kinds: kinds(&[
+            ("bold", &["number"]),
+            ("uri", &["string"]),
+            ("color", &["number"]),
+        ]),
+        ..Default::default()
+    };
+    android_compat::compare_kinds(&mut result, &recorded);
+    assert_eq!(
+        result.changed_property_kinds,
+        vec!["bold: boolean -> number".to_owned()]
+    );
+    assert!(!result.supported);
+}
+
+#[test]
+fn round_trips_the_recorded_kinds_file() {
+    let derived = kinds(&[
+        ("bold", &["boolean", "number"]),
+        ("uri", &["string"]),
+        ("unlisted", &["list"]),
+    ]);
+    let rendered =
+        android_compat::render_recorded_kinds(&properties(&["uri", "bold", "text"]), &derived);
+    assert_eq!(
+        rendered,
+        "bold = [\"boolean\", \"number\"]\nuri = [\"string\"]\n"
+    );
+    let parsed = android_compat::parse_recorded_kinds(&rendered).expect("parse");
+    assert_eq!(
+        parsed,
+        kinds(&[("bold", &["boolean", "number"]), ("uri", &["string"])])
+    );
 }

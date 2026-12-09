@@ -22,7 +22,7 @@ const GUEST_HOSTS: [&str; 2] = [
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
-const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md]";
+const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md] [--write-kinds]";
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +43,10 @@ pub struct AndroidCompat {
     pub events: BTreeMap<String, bool>,
     pub optional_network_hooks: BTreeMap<String, bool>,
     pub missing_hook_anchors: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub changed_property_kinds: Vec<String>,
+    #[serde(skip)]
+    pub property_kinds: BTreeMap<String, BTreeSet<String>>,
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -61,7 +65,30 @@ pub struct DexIndex {
     pub strings: BTreeSet<String>,
     pub classes: BTreeSet<String>,
     pub methods: Vec<DexMethod>,
+    pub registrations: Vec<Registration>,
 }
+
+#[derive(Clone)]
+pub struct Registration {
+    pub class: String,
+    pub method: String,
+    pub signature: String,
+    pub property: String,
+}
+
+const REGISTRAR_SIGNATURE: &str = "(Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V";
+const KIND_ANCHORS: [(&str, &str); 6] = [
+    ("boolean", "accessibilityBusy"),
+    ("number", "fontSize"),
+    ("string", "accessibilityHint"),
+    ("list", "accessibilityActions"),
+    ("object", "shadow"),
+    ("dynamic", "accessibilityLabel"),
+];
+const CONST_STRING: u16 = 0x1a;
+const CONST_STRING_JUMBO: u16 = 0x1b;
+const INVOKE_VIRTUAL: u16 = 0x6e;
+const INVOKE_VIRTUAL_RANGE: u16 = 0x74;
 
 struct Dex<'a> {
     data: &'a [u8],
@@ -202,7 +229,7 @@ fn declared_methods(
     header: &Header,
     table: &[DexMethod],
     cursor: &mut usize,
-) -> Result<Vec<DexMethod>, String> {
+) -> Result<Vec<(DexMethod, u32)>, String> {
     let static_fields = dex.uleb(cursor)?;
     let instance_fields = dex.uleb(cursor)?;
     let direct = dex.uleb(cursor)?;
@@ -222,19 +249,184 @@ fn declared_methods(
         for _ in 0..count {
             index = index.wrapping_add(dex.uleb(cursor)?);
             dex.uleb(cursor)?;
-            dex.uleb(cursor)?;
-            methods.push(
-                table
-                    .get(index as usize)
-                    .cloned()
-                    .ok_or("DEX class method has an invalid index")?,
-            );
+            let code = dex.uleb(cursor)?;
+            let method = table
+                .get(index as usize)
+                .cloned()
+                .ok_or("DEX class method has an invalid index")?;
+            methods.push((method, code));
         }
     }
     Ok(methods)
 }
 
-pub fn parse_dex(data: &[u8]) -> Result<DexIndex, String> {
+fn instruction_width(dex: &Dex, at: usize) -> Result<usize, String> {
+    let unit = dex.u16(at)?;
+    let width = match unit {
+        0x0100 => usize::from(dex.u16(at + 2)?) * 2 + 4,
+        0x0200 => usize::from(dex.u16(at + 2)?) * 4 + 2,
+        0x0300 => {
+            let element = dex.u16(at + 2)? as usize;
+            let count = dex.u32(at + 4)? as usize;
+            (element * count).div_ceil(2) + 4
+        }
+        _ => opcode_width(unit & 0xff),
+    };
+    Ok(width)
+}
+
+fn opcode_width(opcode: u16) -> usize {
+    match opcode {
+        0x02
+        | 0x05
+        | 0x08
+        | 0x13
+        | 0x15
+        | 0x16
+        | 0x19
+        | 0x1a
+        | 0x1c
+        | 0x1f
+        | 0x20
+        | 0x22
+        | 0x23
+        | 0x29
+        | 0x2d..=0x3d
+        | 0x44..=0x6d
+        | 0x90..=0xaf
+        | 0xd0..=0xe2
+        | 0xfe
+        | 0xff => 2,
+        0x03
+        | 0x06
+        | 0x09
+        | 0x14
+        | 0x17
+        | 0x1b
+        | 0x24..=0x26
+        | 0x2a..=0x2c
+        | 0x6e..=0x72
+        | 0x74..=0x78
+        | 0xfc
+        | 0xfd => 3,
+        0x18 => 5,
+        0xfa | 0xfb => 4,
+        _ => 1,
+    }
+}
+
+fn parameter_slots(signature: &str) -> Vec<(usize, bool)> {
+    let inner = signature
+        .strip_prefix('(')
+        .and_then(|rest| rest.split_once(')'))
+        .map_or("", |(parameters, _)| parameters);
+    let mut slots = Vec::new();
+    let (mut slot, mut rest) = (1usize, inner);
+    while let Some(first) = rest.chars().next() {
+        let array = rest.len() - rest.trim_start_matches('[').len();
+        let element = &rest[array..];
+        let length = match element.chars().next() {
+            Some('L') => element.find(';').map_or(element.len(), |end| end + 1),
+            _ => 1,
+        };
+        let descriptor = &rest[..array + length];
+        slots.push((slot, descriptor == "Ljava/lang/String;"));
+        slot += if array == 0 && (first == 'J' || first == 'D') {
+            2
+        } else {
+            1
+        };
+        rest = &rest[array + length..];
+    }
+    slots
+}
+
+fn invoke_registers(dex: &Dex, at: usize, unit: u16) -> Result<Vec<u16>, String> {
+    if unit & 0xff == INVOKE_VIRTUAL_RANGE {
+        let first = dex.u16(at + 4)?;
+        return Ok((0..unit >> 8)
+            .map(|offset| first.wrapping_add(offset))
+            .collect());
+    }
+    let packed = dex.u16(at + 4)?;
+    let all = [
+        packed & 0xf,
+        (packed >> 4) & 0xf,
+        (packed >> 8) & 0xf,
+        packed >> 12,
+        (unit >> 8) & 0xf,
+    ];
+    Ok(all[..usize::from(unit >> 12).min(5)].to_vec())
+}
+
+struct Code<'a> {
+    strings: &'a [String],
+    wanted: &'a [bool],
+    table: &'a [DexMethod],
+}
+
+fn code_registrations(
+    dex: &Dex,
+    offset: usize,
+    code: &Code,
+    found: &mut Vec<Registration>,
+) -> Result<(), String> {
+    let units = dex.u32(offset + 12)? as usize;
+    let start = offset + 16;
+    let end = start + units * 2;
+    let mut loaded: BTreeMap<u16, usize> = BTreeMap::new();
+    let mut at = start;
+    while at < end {
+        let unit = dex.u16(at)?;
+        match unit & 0xff {
+            CONST_STRING => {
+                loaded.insert(unit >> 8, usize::from(dex.u16(at + 2)?));
+            }
+            CONST_STRING_JUMBO => {
+                loaded.insert(unit >> 8, dex.u32(at + 2)? as usize);
+            }
+            INVOKE_VIRTUAL | INVOKE_VIRTUAL_RANGE if !loaded.is_empty() => {
+                record_invoke(dex, at, unit, &loaded, code, found)?;
+            }
+            _ => {}
+        }
+        at += instruction_width(dex, at)?;
+    }
+    Ok(())
+}
+
+fn record_invoke(
+    dex: &Dex,
+    at: usize,
+    unit: u16,
+    loaded: &BTreeMap<u16, usize>,
+    code: &Code,
+    found: &mut Vec<Registration>,
+) -> Result<(), String> {
+    let Some(method) = code.table.get(usize::from(dex.u16(at + 2)?)) else {
+        return Ok(());
+    };
+    let registers = invoke_registers(dex, at, unit)?;
+    for (slot, is_string) in parameter_slots(&method.signature) {
+        let Some(index) = registers
+            .get(slot)
+            .and_then(|register| loaded.get(register))
+        else {
+            continue;
+        };
+        if is_string && code.wanted.get(*index).copied().unwrap_or(false) {
+            found.push(Registration {
+                class: method.class.clone(),
+                method: method.name.clone(),
+                signature: method.signature.clone(),
+                property: code.strings[*index].clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, String> {
     let dex = Dex { data };
     let header = header(&dex)?;
     let string_base = dex.range(header.strings.1, header.strings.0, 4)?;
@@ -259,6 +451,10 @@ pub fn parse_dex(data: &[u8]) -> Result<DexIndex, String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let signatures = prototypes(&dex, &header, &types)?;
+    let wanted: Vec<bool> = strings
+        .iter()
+        .map(|value| wanted.contains(value.as_str()))
+        .collect();
     let table = (0..header.methods.0 as usize)
         .map(|index| {
             let entry = method_base + index * 8;
@@ -286,9 +482,17 @@ pub fn parse_dex(data: &[u8]) -> Result<DexIndex, String> {
         let data_offset = dex.u32(entry + 24)? as usize;
         if data_offset != 0 {
             let mut cursor = data_offset;
-            result
-                .methods
-                .extend(declared_methods(&dex, &header, &table, &mut cursor)?);
+            for (method, code) in declared_methods(&dex, &header, &table, &mut cursor)? {
+                if code != 0 {
+                    let context = Code {
+                        strings: &strings,
+                        wanted: &wanted,
+                        table: &table,
+                    };
+                    code_registrations(&dex, code as usize, &context, &mut result.registrations)?;
+                }
+                result.methods.push(method);
+            }
         }
     }
     Ok(result)
@@ -353,6 +557,164 @@ fn phoenix_anchors() -> Result<Vec<String>, String> {
     Ok(anchors)
 }
 
+pub fn property_kinds(
+    registrations: &[Registration],
+    properties: &[String],
+) -> BTreeMap<String, BTreeSet<String>> {
+    let wanted: BTreeSet<&str> = properties.iter().map(String::as_str).collect();
+    let relevant: Vec<&Registration> = registrations.iter().collect();
+    let mut kinds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut add = |property: &str, kind: &str| {
+        if !wanted.contains(property) {
+            return;
+        }
+        kinds
+            .entry(property.to_owned())
+            .or_default()
+            .insert(kind.to_owned());
+    };
+    for (kind, properties) in registrar_kinds(&relevant) {
+        for property in properties {
+            add(property, kind);
+        }
+    }
+    let readers = reader_classes(&relevant);
+    for registration in relevant
+        .iter()
+        .filter(|registration| readers.contains(&registration.class))
+    {
+        if let Some(kind) = return_kind(&registration.signature, &readers) {
+            add(&registration.property, kind);
+        }
+    }
+    kinds
+}
+
+fn registrar_kinds<'a>(relevant: &[&'a Registration]) -> Vec<(&'static str, BTreeSet<&'a str>)> {
+    let mut by_registrar: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    for registration in relevant
+        .iter()
+        .filter(|registration| registration.signature == REGISTRAR_SIGNATURE)
+    {
+        by_registrar
+            .entry((&registration.class, &registration.method))
+            .or_default()
+            .insert(&registration.property);
+    }
+    by_registrar
+        .into_values()
+        .filter_map(|properties| {
+            let (kind, _) = KIND_ANCHORS
+                .iter()
+                .find(|(_, anchor)| properties.contains(anchor))?;
+            Some((*kind, properties))
+        })
+        .collect()
+}
+
+const FRAMEWORK_PREFIXES: [&str; 5] = [
+    "Lkotlin/",
+    "Ljava/",
+    "Landroid/",
+    "Landroidx/",
+    "Lcom/facebook/",
+];
+const READER_MINIMUM: usize = 5;
+
+fn reader_classes(relevant: &[&Registration]) -> BTreeSet<String> {
+    let mut names: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for registration in relevant.iter().filter(|registration| {
+        registration.signature != REGISTRAR_SIGNATURE
+            && !registration.signature.ends_with(")V")
+            && !FRAMEWORK_PREFIXES
+                .iter()
+                .any(|prefix| registration.class.starts_with(prefix))
+    }) {
+        names
+            .entry(&registration.class)
+            .or_default()
+            .insert(&registration.property);
+    }
+    names
+        .into_iter()
+        .filter(|(_, properties)| properties.len() >= READER_MINIMUM)
+        .map(|(class, _)| class.to_owned())
+        .collect()
+}
+
+pub fn return_kind(signature: &str, readers: &BTreeSet<String>) -> Option<&'static str> {
+    let (_, returned) = signature.split_once(')')?;
+    if readers.contains(returned) {
+        return Some("object");
+    }
+    Some(match returned {
+        "Z" => "boolean",
+        "I"
+        | "J"
+        | "F"
+        | "D"
+        | "Ljava/lang/Integer;"
+        | "Ljava/lang/Float;"
+        | "Ljava/lang/Double;"
+        | "Ljava/lang/Number;" => "number",
+        "Ljava/lang/String;" | "Ljava/lang/CharSequence;" => "string",
+        "Ljava/util/List;" | "Lcom/facebook/react/bridge/ReadableArray;" => "list",
+        "Ljava/util/Map;" | "Lcom/facebook/react/bridge/ReadableMap;" => "object",
+        "Ljava/lang/Object;" => "dynamic",
+        _ => return None,
+    })
+}
+
+fn kinds_path() -> PathBuf {
+    repo::path(&["packages", "core", "wire", "property-kinds.toml"])
+}
+
+pub fn parse_recorded_kinds(source: &str) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    toml::from_str(source).map_err(|error| format!("Failed to parse property-kinds.toml: {error}"))
+}
+
+pub fn render_recorded_kinds(
+    properties: &[String],
+    kinds: &BTreeMap<String, BTreeSet<String>>,
+) -> String {
+    let mut names: Vec<&String> = properties.iter().collect();
+    names.sort();
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let found: Vec<String> = kinds
+                .get(name)?
+                .iter()
+                .map(|kind| format!("\"{kind}\""))
+                .collect();
+            Some(format!("{name} = [{}]\n", found.join(", ")))
+        })
+        .collect()
+}
+
+const ANY_KIND: &str = "dynamic";
+
+pub fn kinds_conflict(recorded: &BTreeSet<String>, found: &BTreeSet<String>) -> bool {
+    !recorded.contains(ANY_KIND) && !found.contains(ANY_KIND) && recorded.is_disjoint(found)
+}
+
+pub fn compare_kinds(result: &mut AndroidCompat, recorded: &BTreeMap<String, BTreeSet<String>>) {
+    result.changed_property_kinds = recorded
+        .iter()
+        .filter_map(|(name, kinds)| {
+            let found = result.property_kinds.get(name)?;
+            kinds_conflict(kinds, found).then(|| {
+                let before: Vec<&str> = kinds.iter().map(String::as_str).collect();
+                let now: Vec<&str> = found.iter().map(String::as_str).collect();
+                format!("{name}: {} -> {}", before.join("|"), now.join("|"))
+            })
+        })
+        .collect();
+    if !result.changed_property_kinds.is_empty() {
+        result.supported = false;
+    }
+}
+
 pub fn dex_descriptor(class: &str) -> String {
     format!("L{};", class.replace('.', "/"))
 }
@@ -393,7 +755,16 @@ fn read_dex(archive: &mut zip::ZipArchive<File>, name: &str) -> Result<Vec<u8>, 
     Ok(data)
 }
 
-fn combine(apks: &[PathBuf], result: &mut AndroidCompat) -> Result<DexIndex, String> {
+fn combine(
+    apks: &[PathBuf],
+    properties: &[String],
+    result: &mut AndroidCompat,
+) -> Result<DexIndex, String> {
+    let wanted: BTreeSet<&str> = properties
+        .iter()
+        .map(String::as_str)
+        .chain(KIND_ANCHORS.iter().map(|(_, anchor)| *anchor))
+        .collect();
     let mut combined = DexIndex::default();
     for apk in apks {
         let file = File::open(apk)
@@ -409,7 +780,7 @@ fn combine(apks: &[PathBuf], result: &mut AndroidCompat) -> Result<DexIndex, Str
             .unwrap_or_default();
         result.apks.push(apk_name.clone());
         for name in names {
-            let parsed = parse_dex(&read_dex(&mut archive, &name)?)
+            let parsed = parse_dex(&read_dex(&mut archive, &name)?, &wanted)
                 .map_err(|error| format!("{}: {error}", base_name(&name)))?;
             result
                 .dex_files
@@ -417,6 +788,7 @@ fn combine(apks: &[PathBuf], result: &mut AndroidCompat) -> Result<DexIndex, Str
             combined.strings.extend(parsed.strings);
             combined.classes.extend(parsed.classes);
             combined.methods.extend(parsed.methods);
+            combined.registrations.extend(parsed.registrations);
         }
     }
     if result.dex_files.is_empty() {
@@ -464,14 +836,12 @@ fn record_methods(combined: &DexIndex, result: &mut AndroidCompat) {
 
 pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, String> {
     let mut result = AndroidCompat::default();
-    let combined = combine(apks, &mut result)?;
+    let combined = combine(apks, properties, &mut result)?;
     let has_class = |class: &str| combined.classes.contains(class);
     let has_string = |value: &str| combined.strings.contains(value);
     let guest_host = GUEST_HOSTS.iter().any(|class| has_class(class));
     result.phoenix = guest_host && has_class(MAIN_ACTIVITY);
-    result
-        .classes
-        .insert("GuestHost".into(), guest_host);
+    result.classes.insert("GuestHost".into(), guest_host);
     result
         .classes
         .insert("MainActivity".into(), has_class(MAIN_ACTIVITY));
@@ -499,6 +869,7 @@ pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, St
         "Phoenix shaded OkHttp".into(),
         result.missing_hook_anchors.is_empty(),
     );
+    result.property_kinds = property_kinds(&combined.registrations, properties);
     let method = |name: &str| result.methods.get(name).copied().unwrap_or(false);
     result.supported = result.phoenix
         && method(APPLY_OPS)
@@ -580,6 +951,12 @@ pub fn report(result: &AndroidCompat) -> String {
             result.missing_properties.join("`, `")
         ));
     }
+    if !result.changed_property_kinds.is_empty() {
+        report.push_str(&format!(
+            "\nPhoenix properties whose value kind changed from packages/core/wire/property-kinds.toml: `{}`.\n",
+            result.changed_property_kinds.join("`, `")
+        ));
+    }
     report
 }
 
@@ -589,6 +966,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("channel", "")
         .string("results", "android-compat.toml")
         .string("report", "android-compat.md")
+        .boolean("write-kinds")
         .parse(arguments)?;
     let channel = flags.get("channel");
     let listed = flags.all("apk");
@@ -604,7 +982,19 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     } else {
         android::download_apks(&channel, &android::SCAN_SPLITS, &work.0)?
     };
-    let mut result = scan(&apks, &properties()?)?;
+    let properties = properties()?;
+    let mut result = scan(&apks, &properties)?;
+    if flags.flag("write-kinds") {
+        std::fs::write(
+            kinds_path(),
+            render_recorded_kinds(&properties, &result.property_kinds),
+        )
+        .map_err(|error| format!("Failed to write {}: {error}", kinds_path().display()))?;
+    }
+    compare_kinds(
+        &mut result,
+        &parse_recorded_kinds(&repo::read(&kinds_path())?)?,
+    );
     result.channel = channel;
     result.version_code = version_code;
     let report = report(&result);
