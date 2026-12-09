@@ -3,8 +3,8 @@ use core::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 
 use astral_core::wire::abi::{
-    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE, LABEL_REPLY, PATCH_BACKGROUND, PATCH_HIDDEN,
-    PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
+    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_COMPOSER, LABEL_PROFILE, LABEL_REPLY, PATCH_BACKGROUND,
+    PATCH_HIDDEN, PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
 };
 use astral_core::wire::children::wire_discord_children;
 use astral_core::wire::commands::{astral_wire_scroll_to_message, astral_wire_take_commands};
@@ -510,6 +510,7 @@ unsafe extern "C" fn label_with_user(
     let user = match kind {
         LABEL_REPLY => "@replied",
         LABEL_CHANNEL => "#chan",
+        LABEL_COMPOSER => "custom placeholder",
         _ => "@author",
     };
     let text = String::from_utf8_lossy(text_of(text));
@@ -567,6 +568,24 @@ fn relabel_test() {
     let line = line_of(&rewritten(&channels));
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[499,6,{\"n\":11"), "{line}");
+
+    let placeholder = astral_core::wire::properties::current().placeholder;
+    let mut inputs = batch();
+    inputs.create(993, "input", 2);
+    inputs.string(9, "composer");
+    inputs.string(placeholder, "Message #general");
+    inputs.create(994, "input", 1);
+    inputs.string(9, "search");
+    assert!(contains(&rewritten(&inputs), b"Message #general (custom placeholder)"));
+
+    let mut channel_changed = update(993, 1);
+    channel_changed.string(placeholder, "Message #help");
+    assert!(rewrite(&channel_changed).is_some_and(|bytes| contains(&bytes, b"Message #help (custom placeholder)")));
+
+    let mut search = update(994, 1);
+    search.string(placeholder, "Search");
+    assert!(rewrite(&search).is_none());
+    rewrite(&removal(&[993, 994]));
     astral_wire_set_relabeler(None);
 }
 

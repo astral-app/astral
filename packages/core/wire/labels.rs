@@ -319,12 +319,6 @@ fn label_rows(relabel: &mut Relabel, spans: &[Span], links: &HashMap<i32, i32>) 
             continue;
         };
         let text = identifier.text(data);
-        if text == b"composer" {
-            if let Some(placeholder) = string_at(data, span, properties.placeholder) {
-                relabel.add(&placeholder, &label_context(LABEL_COMPOSER, 0, current_channel(), 0));
-            }
-            continue;
-        }
         if let Some((target, kind)) = LABEL_ROWS
             .iter()
             .find_map(|(prefix, kind)| prefixed(text, prefix).map(|target| (target, *kind)))
@@ -436,6 +430,14 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
     }
     for span in spans.iter().filter(|span| span.op == Op::Create || span.op == Op::Update) {
         let data = &bytes[..span.end];
+        if let Some(placeholder) = string_at(data, span, properties.placeholder)
+            && string_at(data, span, properties.accessibility_id).map_or_else(
+                || span.op == Op::Update && super::children::node_record(span.id).is_some_and(|node| node.identifier == "composer"),
+                |identifier| identifier.text(data) == b"composer",
+            )
+        {
+            relabel.add(&placeholder, &label_context(LABEL_COMPOSER, 0, current_channel(), 0));
+        }
         let message = authors
             .iter()
             .rev()

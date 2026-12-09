@@ -44,6 +44,18 @@ fn root() -> PathBuf {
 fn clang() -> Clang {
     println!("cargo:rerun-if-env-changed=IOS_CLANG");
     println!("cargo:rerun-if-env-changed=SDKROOT");
+    if env::var("CARGO_CFG_TARGET_ABI").as_deref() == Ok("sim") {
+        return Clang {
+            program: "xcrun".into(),
+            arguments: vec![
+                "-sdk".into(),
+                "iphonesimulator".into(),
+                "clang".into(),
+                "-target".into(),
+                format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
+            ],
+        };
+    }
     match env::var("IOS_CLANG") {
         Ok(program) if !program.is_empty() => {
             let sdk = PathBuf::from(
