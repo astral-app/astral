@@ -84,21 +84,6 @@ unsafe extern "C-unwind" fn stop_runaway(state: State, _: *mut c_void) {
     }
 }
 
-fn escape(message: &str) -> String {
-    message.chars().fold(
-        String::with_capacity(message.len()),
-        |mut escaped, character| {
-            match character {
-                '"' => escaped.push_str("\\\""),
-                '\\' => escaped.push_str("\\\\"),
-                '\n' => escaped.push_str("\\n"),
-                _ => escaped.push(character),
-            }
-            escaped
-        },
-    )
-}
-
 unsafe fn top_text(state: State) -> Option<String> {
     let text = unsafe { lua_tolstring(state, -1, ptr::null_mut()) };
     (!text.is_null()).then(|| {
@@ -110,7 +95,7 @@ unsafe fn top_text(state: State) -> Option<String> {
 
 unsafe fn error_reply(state: State) -> String {
     let message = unsafe { top_text(state) }.unwrap_or_else(|| "unknown error".to_owned());
-    format!("{{\"error\":\"{}\"}}", escape(&message))
+    json!({ "error": message }).to_string()
 }
 
 unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
