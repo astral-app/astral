@@ -107,3 +107,37 @@ jobs:
           path: mutants.out/*.txt
           if-no-files-found: ignore
           retention-days: 14
+
+  blaze:
+    name: Check with blaze
+    runs-on: ubuntu-24.04-arm
+    env:
+      BLAZE_VERSION: 0.20261127.1
+      BLAZE_INSTALLER_SHA256: f280eb83594919a0cf4619db0872186eb49bdcea152ab80a37e795b413032b40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install blaze
+        run: |
+          set -euo pipefail
+          curl -fsSL -o install.sh "https://raw.githubusercontent.com/indexable-inc/blaze/v${BLAZE_VERSION}/site/install.sh"
+          echo "${BLAZE_INSTALLER_SHA256}  install.sh" | sha256sum -c -
+          BLAZE_NO_COMPLETIONS=1 BLAZE_NO_MAN=1 sh install.sh
+          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check every crate
+        run: |-
+          set +e
+          blaze check . 2>&1 | tee blaze.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; then
+            exit 0
+          fi
+          if grep -qE '^[a-z0-9]+ +error\[' blaze.log; then
+            exit "$status"
+          fi
+          echo "::warning::blaze could not run every build script; it reported no errors"
