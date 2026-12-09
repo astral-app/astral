@@ -359,7 +359,7 @@ fn device_report(platform: Platform) -> Value {
     environment["device_name"] = json!(text(&facts, "device_name"));
     let device = facts.get("device").cloned().unwrap_or(Value::Null);
     let mut markers = crate::diagnostics::env_report::android_markers(&android_facts(&device));
-    let stack = take(crate::network::stack::astral_current_network_stack_marker());
+    let stack = take(crate::diagnostics::stack::astral_current_network_stack_marker());
     if !stack.is_empty() {
         markers.push(stack);
     }

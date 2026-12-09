@@ -1,0 +1,28 @@
+#![allow(clippy::missing_safety_doc)]
+
+use workspace_hack as _;
+
+#[cfg(feature = "graphics")]
+pub mod convert;
+#[cfg(not(feature = "graphics"))]
+#[path = "convert_off.rs"]
+pub mod convert;
+pub mod cutout;
+#[cfg(feature = "highlight")]
+pub mod highlight;
+#[cfg(not(feature = "highlight"))]
+#[path = "highlight_off.rs"]
+pub mod highlight;
+#[cfg(feature = "graphics")]
+pub mod image;
+#[cfg(not(feature = "graphics"))]
+#[path = "image_off.rs"]
+pub mod image;
+pub mod image_assets;
+#[cfg(feature = "graphics")]
+pub mod svg;
+#[cfg(not(feature = "graphics"))]
+#[path = "svg_off.rs"]
+pub mod svg;
+pub mod swatch;
+pub mod tooltip;

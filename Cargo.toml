@@ -2,6 +2,10 @@
 resolver = "3"
 members = [
 	"packages/core",
+	"packages/diagnostics",
+	"packages/discord",
+	"packages/network",
+	"packages/graphics",
 	"packages/support",
 	"packages/types",
 	"packages/tools",

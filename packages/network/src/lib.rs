@@ -1,0 +1,15 @@
+#![allow(clippy::missing_safety_doc)]
+
+use workspace_hack as _;
+
+pub mod gateway_url;
+pub mod gateway_zstd;
+pub mod host_requests;
+#[cfg(feature = "http")]
+pub mod http;
+#[cfg(not(feature = "http"))]
+#[path = "http_off.rs"]
+pub mod http;
+pub mod policy;
+pub mod sink;
+pub mod status;

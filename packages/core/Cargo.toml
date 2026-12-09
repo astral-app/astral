@@ -19,17 +19,9 @@ sonic-rs = "0.5"
 toml = "0.8"
 unicode-segmentation = "1"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-syntect = { version = "5.3", default-features = false, features = [
-	"parsing",
-	"regex-fancy",
-	"dump-load",
-], optional = true }
-two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"], optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
-plist = { version = "1", default-features = false }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
-zstd = { version = "0.13", default-features = false }
 resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"], optional = true }
 image = { version = "0.25", default-features = false, features = [
 	"bmp",
@@ -45,8 +37,11 @@ ttf-parser = { version = "0.25", default-features = false, features = [
 	"variable-fonts",
 	"gvar-alloc",
 ], optional = true }
-ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
+astral-diagnostics = { path = "../diagnostics" }
+astral-discord = { path = "../discord" }
+astral-network = { path = "../network", default-features = false }
+astral-graphics = { path = "../graphics", default-features = false }
 astral-support = { path = "../support" }
 astral-types = { path = "../types" }
 
@@ -69,9 +64,9 @@ divan = "0.1"
 
 [features]
 default = ["highlight", "graphics", "http"]
-highlight = ["dep:syntect", "dep:two-face"]
-graphics = ["dep:resvg", "dep:ttf-parser", "dep:image"]
-http = ["dep:ureq"]
+highlight = ["astral-graphics/highlight"]
+graphics = ["astral-graphics/graphics", "dep:resvg", "dep:ttf-parser", "dep:image"]
+http = ["astral-network/http"]
 
 
 [lints.rust]

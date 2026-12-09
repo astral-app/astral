@@ -1,0 +1,53 @@
+[package]
+name = "astral-graphics"
+version = "0.11.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+astral-support = { path = "../support" }
+astral-types = { path = "../types" }
+serde_json = { version = "1", features = ["raw_value"] }
+syntect = { version = "5.3", default-features = false, features = [
+	"parsing",
+	"regex-fancy",
+	"dump-load",
+], optional = true }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"], optional = true }
+resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"], optional = true }
+image = { version = "0.25", default-features = false, features = [
+	"bmp",
+	"gif",
+	"ico",
+	"jpeg",
+	"png",
+	"tiff",
+	"webp",
+], optional = true }
+ttf-parser = { version = "0.25", default-features = false, features = [
+	"std",
+	"variable-fonts",
+	"gvar-alloc",
+], optional = true }
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[features]
+default = ["highlight", "graphics"]
+highlight = ["dep:syntect", "dep:two-face"]
+graphics = ["dep:resvg", "dep:ttf-parser", "dep:image"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"
