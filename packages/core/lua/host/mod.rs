@@ -1,4 +1,5 @@
 pub mod api;
+pub mod arrange;
 pub mod bus;
 pub mod client;
 pub mod conflicts;
@@ -217,6 +218,7 @@ pub struct NodeInsert {
     pub kind: String,
     pub build: c_int,
     pub press: c_int,
+    pub arrange: String,
 }
 
 pub struct EventCallback {

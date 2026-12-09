@@ -243,6 +243,25 @@ pub unsafe fn ui_composer_in_pill(state: *mut LuaState) -> Outcome {
     unsafe { push_flag(state, pill) }
 }
 
+pub unsafe fn ui_arrangement(state: *mut LuaState) -> Outcome {
+    unsafe { crate::lua::host::api::require_internal(state, "astral.ui.arrangement") }?;
+    let kind = unsafe { check_text(state, 1) }?;
+    let items = Value::Array(crate::lua::host::arrange::items(&kind));
+    unsafe { crate::lua::json::push_json(state, &items, 0) };
+    Ok(1)
+}
+
+pub unsafe fn ui_arrange(state: *mut LuaState) -> Outcome {
+    unsafe { crate::lua::host::api::require_internal(state, "astral.ui.arrange") }?;
+    let kind = unsafe { check_text(state, 1) }?;
+    unsafe { check_type(state, 2, lua::TTABLE) }?;
+    let items = unsafe { crate::lua::json::to_json(state, 2, 0) }
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default();
+    crate::lua::host::arrange::set(&kind, &items).map_err(|error| format!("astral.ui.arrange: {error}"))?;
+    Ok(0)
+}
+
 pub unsafe fn settings_button(state: *mut LuaState) -> Outcome {
     let plugin = me(state);
     let key = unsafe { check_text(state, 1) }?;
@@ -1946,6 +1965,7 @@ pub unsafe fn register_node_insert(state: *mut LuaState) -> Outcome {
     } else {
         NOREF
     };
+    let arrange = unsafe { opt_text(state, 5, "") }?;
     let identifier = host::NEXT_INSERT.fetch_add(1, Ordering::Relaxed);
     plugin.node_inserts.push(crate::lua::host::NodeInsert {
         identifier,
@@ -1953,6 +1973,7 @@ pub unsafe fn register_node_insert(state: *mut LuaState) -> Outcome {
         kind,
         build,
         press,
+        arrange,
     });
     host::sync_insert_prefixes();
     Ok(0)
@@ -1984,6 +2005,7 @@ pub unsafe fn register_profile_tab(state: *mut LuaState) -> Outcome {
         kind: String::new(),
         build,
         press,
+        arrange: String::new(),
     });
     plugin
         .profile_tabs

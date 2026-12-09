@@ -1237,13 +1237,13 @@ local fn insert_spec(spec)
 end
 
 fn astral.ui.insert(selector, build, on_press)
-	local id, kind = selector, nil
+	local id, kind, arrange = selector, nil, nil
 	if type(selector) == "table" then
-		id, kind = selector.id, selector.path or selector.type
+		id, kind, arrange = selector.id, selector.path or selector.type, selector.arrange
 	end
 	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and fn(node, action, value)
 		on_press(wrap_node(node), action, value)
-	end)
+	end, arrange)
 end
 
 local COMPOSER_ICON_COLOR = 0xFFABACB2
@@ -1295,13 +1295,13 @@ fn astral.ui.composer_button(key, options, on_press)
 			on_press(node)
 		end
 	end
-	astral.ui.insert({ id = "composer.expressions", path = "^" }, fn(node)
+	astral.ui.insert({ id = "composer.expressions", path = "^", arrange = key }, fn(node)
 		if native.composer_in_pill(key) or not shown(node) then
 			return nil
 		end
 		return composer_button_node(key, options, 32)
 	end, pressed)
-	astral.ui.insert({ id = "chat-input-container" }, fn(node)
+	astral.ui.insert({ id = "chat-input-container", arrange = key }, fn(node)
 		if not native.composer_in_pill(key) or not shown(node) then
 			return nil
 		end

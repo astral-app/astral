@@ -1,0 +1,10 @@
+id = "astral.arrange"
+name = "Arrange"
+description = "Reorders plugin buttons in the composer and its dock, and plugin rows in the message menu."
+version = "1.0.0"
+icon = "res://ic_mana_drag"
+main = "main.lua"
+permissions = ["internal"]
+
+[[authors]]
+name = "astral"

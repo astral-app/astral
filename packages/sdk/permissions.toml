@@ -79,6 +79,8 @@
 "astral.toasts.success" = "ui.toasts"
 "astral.toasts.warning" = "ui.toasts"
 "astral.ui.alert" = "ui.dialogs"
+"astral.ui.arrange" = "internal"
+"astral.ui.arrangement" = "internal"
 "astral.ui.can_send_staged" = "ui.composer"
 "astral.ui.cancel_web_auth" = "ui.web_auth"
 "astral.ui.composer" = "ui.composer"

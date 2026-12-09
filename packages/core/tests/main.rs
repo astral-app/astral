@@ -1,5 +1,6 @@
 mod support;
 
+mod arrange;
 mod backup;
 mod changelog;
 mod cloud;

@@ -33,6 +33,15 @@ const PLUGINS: &[InternalPlugin] = &[
         ],
     },
     InternalPlugin {
+        identifier: "astral.arrange",
+        files: &[
+            internal_file!("arrange", "manifest.toml"),
+            internal_file!("arrange", "main.lua"),
+            internal_file!("arrange", "main.luac"),
+            internal_file!("arrange", "i18n/en-US.toml"),
+        ],
+    },
+    InternalPlugin {
         identifier: "astral.app-icons",
         files: &[
             internal_file!("app-icons", "manifest.toml"),

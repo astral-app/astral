@@ -1243,6 +1243,21 @@ function astral.ui.decorate(target, decorator, on_press) end
 ---@param relabeler fun(node: astral.Node): string?
 function astral.ui.relabel(target, relabeler) end
 function astral.ui.composer_button(key, options, on_press) end
+---@class astral.ArrangedItem
+---@field id string the owning plugin's id and the item's key or label, joined by a slash
+---@field label string
+---@field icon string
+---@field plugin string the owning plugin's name
+---@field dock? boolean for `composer`: shown in the dock above the composer
+---@field place? "top" | "before_delete" for `message_menu`: where the row sits
+---The user's order of plugin composer buttons (`composer`) or message menu rows (`message_menu`), first to last. Internal plugins only.
+---@param kind "composer" | "message_menu"
+---@return astral.ArrangedItem[]
+function astral.ui.arrangement(kind) end
+---Saves the user's order and placement for `kind` and redraws. Internal plugins only.
+---@param kind "composer" | "message_menu"
+---@param items astral.ArrangedItem[]
+function astral.ui.arrange(kind, items) end
 ---@class astral.TextRunStyle
 ---@field color? astral.Color|integer|string the run's text colour
 ---@field image? string an https image shown beside the run (typing names and mentions)

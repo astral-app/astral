@@ -1,5 +1,6 @@
 use crate::lua::enums::TextKind;
 use crate::lua::enums::{Align, BubbleGrouping, InsertNodeType, InsertPosition, Justify, NamePlacement, ReplyPlacement, TimePlacement};
+use crate::lua::host::arrange;
 use crate::lua::host::text_style::{self, Field};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, VecDeque};
@@ -367,6 +368,26 @@ unsafe fn read_native(state: *mut LuaState, node: &mut AstralInsertNode) -> bool
     true
 }
 
+struct MatchingInsert {
+    plugin: *mut Plugin,
+    registration: u64,
+    prefix_length: usize,
+    build: c_int,
+    press: c_int,
+    arranged: Option<String>,
+}
+
+struct MenuRow {
+    plugin: *mut Plugin,
+    identifier: String,
+    label: String,
+    icon: String,
+    danger: bool,
+    before_delete: bool,
+    when: c_int,
+    id: String,
+}
+
 struct InsertContext<'a> {
     plugin: &'a Plugin,
     identifier: u64,
@@ -572,16 +593,41 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
     let kind = unsafe { c_text(target.kind) };
     let mut count = 0;
     let groups = core::cell::RefCell::new(Vec::new());
-    for plugin in running_plugins() {
-        let inserts: Vec<(u64, usize, c_int, c_int)> = unsafe { &*plugin }
-            .node_inserts
-            .iter()
-            .filter(|entry: &&NodeInsert| identifier.starts_with(&entry.prefix) && (entry.kind.is_empty() || entry.kind == kind))
-            .map(|entry| (entry.identifier, entry.prefix.len(), entry.build, entry.press))
-            .collect();
-        for (registration, prefix_length, build, press) in inserts {
+    let matching: Vec<MatchingInsert> = running_plugins()
+        .into_iter()
+        .flat_map(|plugin| {
+            let owner = unsafe { &*plugin };
+            owner
+                .node_inserts
+                .iter()
+                .filter(|entry: &&NodeInsert| identifier.starts_with(&entry.prefix) && (entry.kind.is_empty() || entry.kind == kind))
+                .map(|entry| {
+                    MatchingInsert {
+                        plugin,
+                        registration: entry.identifier,
+                        prefix_length: entry.prefix.len(),
+                        build: entry.build,
+                        press: entry.press,
+                        arranged: (!entry.arrange.is_empty()).then(|| arrange::item_id(owner, &entry.arrange)),
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let order = arrange::order(arrange::COMPOSER);
+    let matching = arrange::arranged(matching, &order, |entry| entry.arranged.clone());
+    {
+        for MatchingInsert {
+            plugin,
+            registration,
+            prefix_length,
+            build,
+            press,
+            ..
+        } in matching
+        {
             if !unsafe { (*plugin).running() } {
-                break;
+                continue;
             }
             let state = unsafe { (*plugin).state() };
             let top = unsafe { lua::lua_gettop(state) };
@@ -592,7 +638,7 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
             if !host::call(plugin, 1, 1, "node insert") {
                 unsafe { lua::lua_settop(state, top) };
                 host::fail_and_stop(plugin);
-                break;
+                continue;
             }
             let key = identifier.get(prefix_length..).unwrap_or_default().to_owned();
             if unsafe { lua::is_table(state, -1) } {
@@ -1581,37 +1627,57 @@ pub unsafe extern "C" fn astral_lua_message_menu(entries: *mut AstralMenuEntry, 
     }
     let Some(_held) = host::try_lock() else { return busy(0) };
     let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
+    let places = arrange::message_places();
+    let actions: Vec<MenuRow> = running_plugins()
+        .into_iter()
+        .flat_map(|plugin| {
+            let owner = unsafe { &*plugin };
+            owner
+                .message_actions
+                .iter()
+                .zip(arrange::action_ids(owner))
+                .map(|(action, id)| {
+                    let before_delete = arrange::before_delete(&places, &id, action.before_delete);
+                    MenuRow {
+                        plugin,
+                        identifier: action.tap_identifier(),
+                        label: action.label.clone(),
+                        icon: action.icon.clone(),
+                        danger: action.danger,
+                        before_delete,
+                        when: action.when,
+                        id,
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let actions = arrange::arranged(actions, &arrange::order(arrange::MESSAGE_MENU), |action| Some(action.id.clone()));
     let mut count = 0;
-    for plugin in running_plugins() {
-        let actions: Vec<(String, String, String, bool, bool, c_int)> = unsafe { &*plugin }
-            .message_actions
-            .iter()
-            .map(|action| {
-                (
-                    action.tap_identifier(),
-                    action.label.clone(),
-                    action.icon.clone(),
-                    action.danger,
-                    action.before_delete,
-                    action.when,
-                )
-            })
-            .collect();
-        for (identifier, label, icon, danger, before_delete, when) in actions {
-            if count >= capacity {
-                return count;
-            }
-            let Some(relabelled) = action_shows(plugin, when) else {
-                continue;
-            };
-            let entry = &mut entries[count];
-            count += 1;
-            write_text(&mut entry.action_id, &identifier);
-            write_text(&mut entry.label, &relabelled.unwrap_or(label));
-            write_text(&mut entry.icon, &icon);
-            entry.danger = c_int::from(danger);
-            entry.before_delete = c_int::from(before_delete);
+    for MenuRow {
+        plugin,
+        identifier,
+        label,
+        icon,
+        danger,
+        before_delete,
+        when,
+        ..
+    } in actions
+    {
+        if count >= capacity {
+            return count;
         }
+        let Some(relabelled) = action_shows(plugin, when) else {
+            continue;
+        };
+        let entry = &mut entries[count];
+        count += 1;
+        write_text(&mut entry.action_id, &identifier);
+        write_text(&mut entry.label, &relabelled.unwrap_or(label));
+        write_text(&mut entry.icon, &icon);
+        entry.danger = c_int::from(danger);
+        entry.before_delete = c_int::from(before_delete);
     }
     count
 }
