@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 astral-core = { path = "..", default-features = false }
+astral-wire = { path = "../../wire" }
 libfuzzer-sys = "0.4"
 
 [[bin]]
