@@ -25,6 +25,7 @@ path = "cli/author_main.rs"
 [dependencies]
 addr2line = { version = "0.27", default-features = false, features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"] }
 object = { version = "0.38", default-features = false, features = ["read", "std"] }
+astral-packaging = { path = "crates/astral-packaging" }
 astral-tools-support = { path = "crates/astral-tools-support" }
 astral-core = { path = "../core", default-features = false }
 base64 = "0.22"

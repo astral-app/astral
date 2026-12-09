@@ -4,7 +4,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair, RsaKeyPair};
 use sha2::{Digest, Sha256};
 
-use crate::flags::environment;
+use astral_tools_support::flags::environment;
 
 const CHUNK_SIZE: usize = 1 << 20;
 const SIGNATURE_V2: u32 = 0x7109_871a;

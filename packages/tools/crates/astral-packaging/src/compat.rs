@@ -3,9 +3,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::flags::Flags;
 use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
+use astral_tools_support::flags::Flags;
 
 const USAGE: &str = "usage: astral compat --ipa <decrypted Discord.ipa> [--channel stable] [--baseline compat.toml] [--results compat.toml] [--report report.md]";
 const NO_PHOENIX: &str = "this Discord build ships no Phoenix engine";
