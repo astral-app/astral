@@ -8,7 +8,6 @@
 
 	let { pack }: { pack: IconPack } = $props();
 
-	const SHOWN_ICONS = 120;
 	const PNG = /\.png$/i;
 
 	let query = $state("");
@@ -66,10 +65,10 @@
 	<input class="builder-input" placeholder="Search icon names" bind:value={query} />
 	<Field label="Replaced only"><input type="checkbox" bind:checked={replacedOnly} /></Field>
 	<p class="builder-help">
-		{replacedCount} of {ICON_NAMES.length} icons replaced{names.length > SHOWN_ICONS ? `; showing ${SHOWN_ICONS} of ${names.length}, search to narrow` : ""}.
+		{replacedCount} of {ICON_NAMES.length} icons replaced{names.length < ICON_NAMES.length ? `; showing ${names.length}` : ""}.
 	</p>
 	<div class="icon-grid">
-		{#each names.slice(0, SHOWN_ICONS) as name (name)}
+		{#each names as name (name)}
 			{@const entry = pack.icons[name]}
 			<button
 				class="icon-cell"

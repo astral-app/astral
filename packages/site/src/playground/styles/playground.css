@@ -101,6 +101,10 @@ body[data-panel="closed"] .workspace {
 	z-index: 5;
 }
 
+.panel-toggle.panel-close {
+	margin-left: 0;
+}
+
 .panel-close svg path {
 	stroke-linecap: round;
 }
@@ -1298,6 +1302,8 @@ body[data-panel="hidden"] .panel-toggle svg {
 }
 
 .icon-cell {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 82px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

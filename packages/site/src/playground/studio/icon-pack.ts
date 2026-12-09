@@ -6,6 +6,7 @@ export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer> };
 export type IconAlias = { name: string; target: string };
 export type IconPack = { name: string; version: string; description: string; icons: Record<string, PackedFile>; aliases: IconAlias[] };
 
+export const PREVIEW_ROWS = ["ic_mana_settings", "ic_mana_bell", "ic_mana_lock", "ic_mana_paintbrush_thin", "ic_mana_puzzle_piece", "ic_mana_activities"];
 
 export function emptyIconPack(): IconPack {
 	return { name: "My Icons", version: "0.0.1", description: "Made in the astral playground.", icons: {}, aliases: [] };
