@@ -1,8 +1,6 @@
 use std::io::Write;
 
-use astral_tools::apk_patcher::{
-    is_jar_signature, loader_config, loader_manifest, shifted_code_name,
-};
+use astral_tools::apk_patcher::{is_jar_signature, loader_manifest, shifted_code_name};
 use astral_tools::apk_signing::{DebugKey, sign_v2, signer_certificate, verify};
 use astral_tools::axml;
 use astral_tools::java_keystore;
@@ -161,15 +159,6 @@ fn rewrites_the_manifest_for_the_loader() {
     assert_eq!(
         axml::attribute_values(&patched, "activity", "name").expect("activity"),
         ["app.astral.fixture.Main"]
-    );
-}
-
-#[test]
-fn writes_the_loader_config() {
-    assert_eq!(loader_config(None, "ab"), "signature=ab\n");
-    assert_eq!(
-        loader_config(Some("a.B"), "ab"),
-        "factory=a.B\nsignature=ab\n"
     );
 }
 

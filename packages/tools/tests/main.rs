@@ -3,6 +3,7 @@ mod support;
 mod addon_manifests;
 mod adhoc_sign;
 mod android;
+mod android_stub;
 mod android_compat;
 mod api_diff;
 mod api_floor;

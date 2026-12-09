@@ -73,7 +73,7 @@ fn read_string(data: &[u8], at: usize, utf8: bool) -> Result<String, String> {
     Ok(String::from_utf16_lossy(&units))
 }
 
-fn encode_string(text: &str, utf8: bool) -> Vec<u8> {
+pub fn encode_string(text: &str, utf8: bool) -> Vec<u8> {
     let mut encoded = Vec::new();
     if utf8 {
         let push_length = |encoded: &mut Vec<u8>, length: usize| {

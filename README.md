@@ -78,7 +78,7 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 
 ### Developing astral
 
-Requirements: Rust and [mr-boxington](https://mr-boxington.jdx.dev/). Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), JDK 21 and the Android SDK for Android. With [blaze](https://github.com/indexable-inc/blaze) installed, `astral lint` type-checks the workspace with it first for sub-second errors (`ASTRAL_BLAZE=0` skips it).
+Requirements: Rust and [mr-boxington](https://mr-boxington.jdx.dev/). Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK, CMake, Ninja and clang 21 or newer for Android. With [blaze](https://github.com/indexable-inc/blaze) installed, `astral lint` type-checks the workspace with it first for sub-second errors (`ASTRAL_BLAZE=0` skips it).
 
 ```bash
 git submodule update --init

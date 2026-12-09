@@ -19,8 +19,6 @@ const USAGE: &str = "usage: astral android <command>
   build [--abi <abi>] [--native <directory>] [--output <directory>] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
-  stub [--java-home <JDK>]
-  tools [--output <directory>]
   version [--channel alpha]";
 const TRACKER: &str = "https://tracker.vendetta.rocks/tracker";
 const DISCORD_CERTIFICATE: &str =
@@ -161,26 +159,6 @@ pub fn core(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn java_home(explicit: &str) -> Result<PathBuf, String> {
-    let mut candidates = vec![explicit.to_owned(), environment("JAVA_HOME")];
-    if explicit.is_empty() {
-        let mut cached = files::glob(
-            &PathBuf::from(environment("HOME")).join("Library/Caches/unbound/jdk/*/Contents/Home"),
-        );
-        cached.reverse();
-        candidates.extend(cached.iter().map(|path| repo::text(path)));
-    }
-    for candidate in candidates {
-        if !candidate.is_empty() && Path::new(&candidate).join("bin/java").exists() {
-            return std::fs::canonicalize(&candidate).map_err(|error| error.to_string());
-        }
-        if !explicit.is_empty() {
-            break;
-        }
-    }
-    Err("no Java runtime; pass --java-home or set JAVA_HOME to a JDK 21 installation".into())
-}
-
 pub fn apk_inputs(paths: &[String]) -> Result<Vec<PathBuf>, String> {
     let mut inputs: Vec<PathBuf> = Vec::new();
     for input in paths {
@@ -279,10 +257,9 @@ fn sideload_loader(
                 crate::apk_patcher::SIDELOAD_ABI
             )
         })?;
-    crate::android_module::check_stub()?;
     let resources = output.join("sideload-resources");
     crate::stage::stage_resources(&resources)?;
-    crate::apk_patcher::loader(&crate::android_module::stub_dex(), library, &resources)
+    crate::apk_patcher::loader(library, &resources)
 }
 
 fn deploy(arguments: &[String]) -> Result<(), String> {
@@ -386,27 +363,6 @@ fn download_split(code: i64, split: &str, directory: &Path) -> Result<PathBuf, S
     Ok(destination)
 }
 
-pub fn build_tool(name: &str) -> Result<String, String> {
-    if let Ok(path) = repo::output(&repo::path(&[]), "which", &strings(&[name])) {
-        return Ok(path.trim().to_owned());
-    }
-    for root in [
-        environment("ANDROID_HOME"),
-        environment("ANDROID_SDK_ROOT"),
-        format!("{}/Library/Android/sdk", environment("HOME")),
-    ] {
-        if !root.is_empty()
-            && let Some(found) =
-                files::glob(&PathBuf::from(&root).join("build-tools/*").join(name)).pop()
-        {
-            return Ok(repo::text(&found));
-        }
-    }
-    Err(format!(
-        "{name} was not found; install Android build-tools or put {name} on PATH"
-    ))
-}
-
 fn verify_apk(apk: &Path) -> Result<(), String> {
     let name = apk
         .file_name()
@@ -494,36 +450,15 @@ fn version(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn stub(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("android stub")
-        .string("java-home", "")
-        .parse(arguments)?;
-    let java = java_home(&flags.get("java-home"))?;
-    let dex = crate::android_module::build_stub(&java)?;
-    println!("{}", dex.display());
-    Ok(())
-}
-
-fn tools(arguments: &[String]) -> Result<(), String> {
-    let default = repo::text(&crate::android_module::tools_cache());
-    let flags = Flags::new("android tools")
-        .string("output", &default)
-        .parse(arguments)?;
-    crate::android_module::prefetch(std::path::Path::new(&flags.get("output")))
-}
-
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("version") => version(&arguments[1..]),
         Some("build") => build(&arguments[1..]),
         Some("deploy") => deploy(&arguments[1..]),
         Some("download") => download(&arguments[1..]),
-        Some("stub") => stub(&arguments[1..]),
-        Some("tools") => tools(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
 }
-
 
 fn open_phoenix_access(apk: &std::path::Path) -> Result<bool, String> {
     let mut archive = crate::ipa_archive::Ipa::open(apk)?;

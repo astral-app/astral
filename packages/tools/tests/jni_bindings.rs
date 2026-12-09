@@ -1,4 +1,4 @@
-use astral_tools::jni_bindings::{camel_case, exports, render};
+use astral_tools::jni_bindings::exports;
 
 const SOURCE: &str = r#"
 #[unsafe(no_mangle)]
@@ -26,45 +26,22 @@ pub extern "system" fn Java_app_astral_android_Native_invokeNamed<'local>(
 "#;
 
 #[test]
-fn reads_exports_with_java_types() {
+fn reads_exports_with_dex_types() {
     let found = exports(SOURCE).unwrap();
     assert_eq!(found.len(), 3);
     assert_eq!(found[0].name, "initialize");
     assert_eq!(
         found[0].parameters,
-        vec![
-            ("propertyNames".to_owned(), "String[]".to_owned()),
-            ("dataDirectory".to_owned(), "String".to_owned()),
-            ("retries".to_owned(), "int".to_owned()),
-        ]
+        ["[Ljava/lang/String;", "Ljava/lang/String;", "I"]
     );
-    assert_eq!(found[0].returns.as_deref(), Some("int"));
-    assert_eq!(
-        found[1].parameters,
-        vec![("bridge".to_owned(), "Class<?>".to_owned())]
-    );
-    assert!(found[1].returns.is_none());
-    assert_eq!(found[2].returns.as_deref(), Some("Object"));
+    assert_eq!(found[0].returns, "I");
+    assert_eq!(found[1].parameters, ["Ljava/lang/Class;"]);
+    assert_eq!(found[1].returns, "V");
+    assert_eq!(found[2].returns, "Ljava/lang/Object;");
 }
 
 #[test]
-fn renders_a_java_class() {
-    let rendered = render(&exports(SOURCE).unwrap());
-    assert!(rendered.starts_with(
-        "package app.astral.android;\n\nfinal class Native {\n    private Native() {}\n\n"
-    ));
-    assert!(rendered.contains(
-        "    static native int initialize(String[] propertyNames, String dataDirectory, int retries);\n"
-    ));
-    assert!(rendered.contains("    static native void attachBridge(Class<?> bridge);\n"));
-}
-
-#[test]
-fn rejects_unknown_types_and_converts_names() {
+fn rejects_unknown_types() {
     let unknown = SOURCE.replace("JByteArray<'local>", "JIntArray<'local>");
     assert!(exports(&unknown).unwrap_err().contains("JIntArray"));
-    let keyword = SOURCE.replace("bridge: JClass", "class: JClass");
-    assert!(exports(&keyword).unwrap_err().contains("Java keyword"));
-    assert_eq!(camel_case("library_directory"), "libraryDirectory");
-    assert_eq!(camel_case("_unused"), "unused");
 }

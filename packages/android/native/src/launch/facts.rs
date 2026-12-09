@@ -9,7 +9,7 @@ const NATIVE_LIBRARIES: &str = "lib/";
 const DISCORD_CERTIFICATE: &str =
     "3c39d23cf9367849a5c699395647fe0e5bfea5a1f1f40d8c717ddc70f8bfa113";
 const PATCH_CONFIGS: [(&str, &str); 3] = [
-    ("astral loader", "assets/astral-loader.properties"),
+    ("astral loader", "lib/arm64-v8a/libastral.so"),
     ("NPatch", "assets/npatch/config.json"),
     ("LSPatch", "assets/lspatch/config.json"),
 ];
