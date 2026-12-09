@@ -81,7 +81,36 @@ fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), Str
         None => arguments.push("--workspace".to_owned()),
     }
     arguments.extend(strings(&["--", "-D", "warnings"]));
-    repo::run(root, "cargo", &arguments)
+
+    repo::run(root, dev_cargo(), &arguments)
+}
+
+pub const FORGE_INSTALL: &str = "curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh";
+
+/// Local builds and tests go through Forge, a faster codegen backend, when it is installed.
+/// `ASTRAL_FORGE=0` falls back to plain Cargo.
+pub fn forge_ready() -> bool {
+    std::env::var("ASTRAL_FORGE").as_deref() != Ok("0") && repo::has_command("forge")
+}
+
+fn dev_cargo() -> &'static str {
+    if forge_ready() { "forge" } else { "cargo" }
+}
+
+/// Runs each test in its own process with Forge's runner, the local counterpart of nextest.
+fn forge_test(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
+    let mut arguments = strings(&["test", "--fast", "--no-fail-fast"]);
+
+    match packages {
+        Some(names) => {
+            for name in names {
+                arguments.extend(strings(&["--package", name]));
+            }
+        }
+        None => arguments.push("--workspace".to_owned()),
+    }
+
+    repo::run(root, "forge", &arguments)
 }
 
 pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-11-13";
@@ -153,10 +182,30 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
 
 pub fn test_rust() -> Result<(), String> {
     let root = repo::path(&[]);
-    require_nextest()?;
     let archive = test_archive(&astral_tools_support::flags::environment(
         "ASTRAL_TEST_ARCHIVE",
     ));
+
+    if archive.is_none() && test_partition().is_none() && forge_ready() {
+        let scope = match changes::changed_files() {
+            Some(files) => changes::affected_test_packages(&files)?,
+            None => None,
+        };
+
+        if scope.as_deref() == Some(&[]) {
+            println!("forge test: no Rust crate changed");
+            return Ok(());
+        }
+
+        if let Some(names) = scope.as_deref() {
+            println!("forge test: {}", names.join(", "));
+        }
+
+        return forge_test(&root, scope.as_deref());
+    }
+
+    require_nextest()?;
+
     if let Some(TestArchive::Read(path)) = &archive {
         return test_from_archive(&root, path);
     }

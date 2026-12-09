@@ -345,22 +345,19 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "install mr-boxington 1.31.0 and run mbx setup --yes",
         ),
         diagnosis(
-            "cranelift",
-            false,
-            Box::new(|| {
-                if crate::lint::cranelift_ready() {
-                    Ok(crate::lint::CRANELIFT_TOOLCHAIN.to_owned())
-                } else {
-                    Err("not installed".to_owned())
-                }
-            }),
-            "optional: faster test builds; rustup component add rustc-codegen-cranelift-preview --toolchain nightly-2026-10-27",
+            "forge",
+            true,
+            check_tool("forge", &["--forge-version"]),
+            &format!(
+                "builds and tests use it; install: {}, then run: forge doctor",
+                crate::lint::FORGE_INSTALL
+            ),
         ),
         diagnosis(
             "cargo-nextest",
-            true,
+            false,
             check_tool("cargo-nextest", &["--version"]),
-            "required for astral test: brew install cargo-nextest",
+            "only for CI test archives: brew install cargo-nextest",
         ),
     ];
 
