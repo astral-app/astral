@@ -10,7 +10,6 @@ pub mod bench_lua;
 pub mod changes;
 pub mod check;
 pub mod create;
-pub mod dap;
 pub mod dev_bridge;
 pub mod dex;
 pub mod dex_code;
@@ -20,12 +19,10 @@ pub mod e2e;
 pub mod editor;
 pub mod extension_web;
 pub mod fingerprint;
-pub mod framing;
 pub mod fuzz;
 pub mod i18n;
 pub mod jni_bindings;
 pub mod lint;
-pub mod lsp;
 pub mod lua_casing;
 pub mod lua_enums;
 pub mod lua_format;
@@ -60,6 +57,7 @@ pub use astral_devices::{
     ios_toolchain, ipa, ipa_groups, sideload, stage, vphone, vphone_client, vphone_deploy,
     vphone_session, vphone_ssh,
 };
+pub use astral_editor::{dap, framing, lsp};
 pub use astral_packaging::{
     adhoc_sign, apk_patcher, apk_signing, axml, compat, deb_reader, deb_writer, ipa_archive,
     ipa_inject, java_keystore, macho, phoenix, wire_probe, zip_align,

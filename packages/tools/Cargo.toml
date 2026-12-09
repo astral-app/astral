@@ -25,6 +25,7 @@ path = "cli/author_main.rs"
 [dependencies]
 addr2line = { version = "0.27", default-features = false, features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"] }
 object = { version = "0.38", default-features = false, features = ["read", "std"] }
+astral-editor = { path = "crates/astral-editor" }
 astral-devices = { path = "crates/astral-devices" }
 astral-release = { path = "crates/astral-release" }
 astral-packaging = { path = "crates/astral-packaging" }
@@ -41,7 +42,6 @@ russh = { version = "0.66", default-features = false, features = ["ring"] }
 resvg = { version = "0.45", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.10"
 sha2 = "0.10"
 memchr = "2"
 toml = "0.8"

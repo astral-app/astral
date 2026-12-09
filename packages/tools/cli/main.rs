@@ -115,7 +115,9 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         fuzz::fuzz,
     ),
     ("lint", "lint [--only rust,lua,native]", lint::run),
-    ("lsp", "lsp [--check <files>]", lsp::run),
+    ("lsp", "lsp [--check <files>]", |arguments| {
+        lsp::run(arguments, env!("CARGO_PKG_VERSION"))
+    }),
     ("mcp", "mcp", mcp::run),
     (
         "toml",

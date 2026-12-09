@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::dev::{Dev, DevClient};
 use crate::framing::{frame, read_message};
-use crate::signing;
+use astral_devices::dev::{Dev, DevClient};
+use astral_release::signing;
 
 const THREAD: i64 = 1;
 const STATE_EVERY: Duration = Duration::from_millis(150);

@@ -139,7 +139,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "create" => create(rest),
         "test" => test(rest),
         "lint" => lint(rest),
-        "lsp" => crate::lsp::run(rest),
+        "lsp" => crate::lsp::run(rest, env!("CARGO_PKG_VERSION")),
         "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),
         "keygen" | "sign" | "link" => {
