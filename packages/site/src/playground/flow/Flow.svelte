@@ -4,7 +4,7 @@
 	import Inspector from "./Inspector.svelte";
 	import PickMenu from "./PickMenu.svelte";
 	import { applyEdits, categoryColor, flowPalette, readFlow, type Edit, type Flow, type Lane, type PaletteItem, type Step } from "./engine.ts";
-	import { arranged, autoLayout, relativeTo, remap, type Insertion, type Point, type Scene, type SceneEdge, type SceneNode } from "./scene.ts";
+	import { arranged, autoLayout, poolKey, relativeTo, remap, type Insertion, type Point, type Scene, type SceneEdge, type SceneNode } from "./scene.ts";
 
 	let { session }: { session: Session } = $props();
 
@@ -12,11 +12,14 @@
 	const MAX_ZOOM = 1.6;
 	const DRAG_THRESHOLD = 4;
 	const STAGE_PAD = 40;
+	const SNAP_DISTANCE = 64;
 
 	type Menu = { x: number; y: number; group: string | null; triggers: boolean; insert: Insertion | null };
 	type Drag = { key: string; startX: number; startY: number; origin: Point; moved: boolean; pointer: string | null };
 	type Action = { label: string; run: () => void; danger?: boolean; shortcut?: string } | null;
 	type Context = { x: number; y: number; actions: Action[] };
+	type DropTarget = { insert: Insertion | null; edge?: string; node?: string; pool?: string; at: Point };
+	type Staged = { item: PaletteItem; x: number; y: number; target: DropTarget | null };
 
 	let selected = $state<string | null>(null);
 	let menu = $state<Menu | null>(null);
@@ -31,6 +34,7 @@
 	let context = $state<Context | null>(null);
 	let clipboard = $state<string | null>(null);
 	let panning = $state(false);
+	let staged = $state<Staged | null>(null);
 
 	const read = $derived.by((): { flow: Flow } | { error: string } | null => {
 		if (!session.ready) return null;
@@ -86,18 +90,115 @@
 		menu = { ...options, x: Math.max(8, Math.min(point.x, (box?.width ?? 400) - 348)), y: Math.max(8, Math.min(point.y, (box?.height ?? 400) - 380)) };
 	}
 
-	function afterSelection(): Insertion {
-		const pointer = selectedStep?.pointer;
-		const match = pointer?.match(/^(.*)\/statements\/(\d+)$/);
-		return match ? { block: match[1], index: Number(match[2]) + 1 } : { block: "", index: rootEnd };
-	}
-
 	function pick(item: PaletteItem) {
 		if (!menu) return;
-		const target = item.trigger ? { block: "", index: rootEnd } : (menu.insert ?? afterSelection());
+		const explicit = menu.insert;
+		const box = root?.getBoundingClientRect();
+		const origin = { x: menu.x + (box?.left ?? 0), y: menu.y + (box?.top ?? 0) };
 		menu = null;
-		edit({ op: "insert", block: target.block, index: target.index, lua: item.lua });
-		selected = item.trigger ? null : `step|${target.block}/statements/${target.index}`;
+		if (explicit && !item.trigger) {
+			edit({ op: "insert", block: explicit.block, index: explicit.index, lua: item.lua });
+			selected = `step|${explicit.block}/statements/${explicit.index}`;
+			return;
+		}
+		stage(item, origin.x, origin.y);
+	}
+
+	function stage(item: PaletteItem, clientX: number, clientY: number) {
+		selected = null;
+		context = null;
+		staged = { item, x: clientX, y: clientY, target: null };
+		window.addEventListener("pointermove", followCursor);
+		window.addEventListener("pointerdown", placeStaged, { capture: true });
+		window.addEventListener("contextmenu", cancelStaged, { capture: true });
+	}
+
+	function unstage() {
+		window.removeEventListener("pointermove", followCursor);
+		window.removeEventListener("pointerdown", placeStaged, { capture: true });
+		window.removeEventListener("contextmenu", cancelStaged, { capture: true });
+		staged = null;
+		hoveredEdge = null;
+	}
+
+	function cancelStaged(event: Event) {
+		event.preventDefault();
+		event.stopPropagation();
+		unstage();
+	}
+
+	function insideViewport(clientX: number, clientY: number): boolean {
+		const box = viewport?.getBoundingClientRect();
+		return Boolean(box && clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom);
+	}
+
+	function nearestEdge(at: Point): SceneEdge | null {
+		let best: SceneEdge | null = null;
+		let distance = SNAP_DISTANCE;
+		for (const item of scene?.edges ?? []) {
+			const plus = item.insert ? geometry(item)?.plus : undefined;
+			if (!plus) continue;
+			const gap = Math.hypot(plus.x - at.x, plus.y - at.y);
+			if (gap < distance) {
+				distance = gap;
+				best = item;
+			}
+		}
+		return best;
+	}
+
+	function laneEnd(key: string): Insertion | null {
+		const branch = pools.get(key)?.lane?.branches[0];
+		return branch ? { block: branch.block, index: branch.end } : null;
+	}
+
+	function dropTarget(clientX: number, clientY: number, trigger: boolean): DropTarget | null {
+		if (!insideViewport(clientX, clientY)) return null;
+		const at = stagePoint(clientX, clientY);
+		if (trigger) return { insert: null, at };
+		const element = document.elementFromPoint(clientX, clientY);
+		const edgeKey = element?.closest<HTMLElement | SVGElement>("[data-edge]")?.dataset.edge;
+		const hit = edgeKey ? scene?.edges.find((item) => item.key === edgeKey && item.insert) : undefined;
+		const snapped = hit ?? nearestEdge(at);
+		if (snapped?.insert) return { insert: snapped.insert, edge: snapped.key, at };
+		const nodeKey = element?.closest<HTMLElement>("[data-node]")?.dataset.node;
+		const step = nodeKey ? nodes.get(nodeKey)?.step : undefined;
+		const next = step ? after(step) : null;
+		if (nodeKey && next) return { insert: next, node: nodeKey, at };
+		const pool = element?.closest<HTMLElement>("[data-pool]")?.dataset.pool;
+		const end = pool ? laneEnd(pool) : null;
+		if (pool && end) return { insert: end, pool, at };
+		return { insert: null, at };
+	}
+
+	function followCursor(event: PointerEvent) {
+		if (!staged) return;
+		const target = dropTarget(event.clientX, event.clientY, staged.item.trigger);
+		staged = { ...staged, x: event.clientX, y: event.clientY, target };
+		hoveredEdge = target?.edge ?? null;
+	}
+
+	function placeStaged(event: PointerEvent) {
+		if (!staged) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.button !== 0) return unstage();
+		const { item } = staged;
+		const target = dropTarget(event.clientX, event.clientY, item.trigger);
+		unstage();
+		if (!target) return;
+		if (item.trigger) return placeTrigger(item, target.at);
+		if (!target.insert) return;
+		edit({ op: "insert", block: target.insert.block, index: target.insert.index, lua: item.lua });
+		selected = `step|${target.insert.block}/statements/${target.insert.index}`;
+	}
+
+	function placeTrigger(item: PaletteItem, at: Point) {
+		const index = rootEnd;
+		edit({ op: "insert", block: "", index, lua: item.lua });
+		const parent = pools.get(poolKey("plugin"));
+		const position = { x: Math.max(0, at.x - (parent?.x ?? 0)), y: Math.max(0, at.y - (parent?.y ?? 0)) };
+		session.flowPositions = { ...session.flowPositions, [poolKey(`/statements/${index}`)]: position };
 	}
 
 	function edgeAt(clientX: number, clientY: number): SceneEdge | null {
@@ -348,6 +449,7 @@
 			const next = after(selectedStep);
 			if (next) void pasteAt(next);
 		} else if (event.key === "Escape") {
+			if (staged) unstage();
 			selected = null;
 			context = null;
 		}
@@ -423,7 +525,7 @@
 		<button class="flow-tool" type="button" title="Zoom in" onclick={() => (zoom = Math.min(MAX_ZOOM, zoom + 0.1))}>+</button>
 		<button class="flow-tool" type="button" title="Line every step up again" onclick={() => (session.flowPositions = {})}>Format</button>
 	</div>
-	<div class="flow-viewport" class:panning bind:this={viewport} onwheel={wheel} onpointerdown={beginPan} oncontextmenu={contextFor} role="presentation">
+	<div class="flow-viewport" class:panning class:placing={staged} bind:this={viewport} onwheel={wheel} onpointerdown={beginPan} oncontextmenu={contextFor} role="presentation">
 		{#if read && "error" in read}<p class="flow-error">The code has a mistake, so the flow can't be drawn yet: {read.error}. Fix it in the Code tab.</p>{/if}
 		{#if failure}<p class="flow-error">{failure}</p>{/if}
 		{#if scene}
@@ -435,6 +537,7 @@
 							data-pool={pool.key}
 							class:root={pool.depth === 0}
 							class:selected={selected === pool.key}
+							class:drop-target={staged?.target?.pool === pool.key}
 							class:moving={drag?.moved && drag.key === pool.key}
 							style:left="{pool.x}px"
 							style:top="{pool.y}px"
@@ -493,6 +596,7 @@
 						<div
 							class="flow-node {node.kind}"
 							class:selected={selected === node.key}
+							class:drop-target={staged?.target?.node === node.key}
 							class:moving={drag?.moved && drag.key === node.key}
 							data-node={node.key}
 							role="button"
@@ -548,6 +652,20 @@
 					<hr class="flow-context-divider" />
 				{/if}
 			{/each}
+		</div>
+	{/if}
+	{#if staged}
+		<div
+			class="flow-ghost"
+			class:ready={staged.item.trigger ? Boolean(staged.target) : Boolean(staged.target?.insert)}
+			style:left="{staged.x}px"
+			style:top="{staged.y}px"
+			aria-hidden="true"
+		>
+			<span class="flow-ghost-title">{staged.item.title}</span>
+			<span class="flow-ghost-hint">
+				{#if staged.item.trigger}Click to place the trigger{:else if staged.target?.edge}Insert here{:else if staged.target?.node}Add after this step{:else if staged.target?.pool}Add to the end of this flow{:else}Drop on a connection, a step or a flow{/if}
+			</span>
 		</div>
 	{/if}
 	{#if menu}
