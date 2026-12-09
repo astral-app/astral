@@ -14,7 +14,7 @@ A manifest's `iconSvg` carries the plugin's icon, as Unbound's catalog does; ast
 
 ## Authors
 
-Cards show each author's avatar the way Unbound does: Discord's local user cache first, then a `GET /users/{id}` with the signed-in session, cached in `Documents/astral/authors.json` for a week, then Discord's default avatar by the author's position.
+Cards show each author's avatar from Discord's local user cache, or Discord's default avatar by the author's position when the cache has no such user. Internal plugins show astral's icon.
 
 ## Naming
 

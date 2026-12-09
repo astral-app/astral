@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::runtime::bridge::log;
 use crate::{runtime::java, runtime::reflection};
 
-const CACHE: &str = "files/astral/phoenix-classes.json";
+const CACHE: &str = "files/astral/phoenix-classes.toml";
 const CLIENT_ANCHOR: &str = "Null interceptor: ";
 const REQUEST_ANCHOR: &str = "Request{method=";
 const CHAIN_ANCHOR: &str = "network interceptor ";
@@ -94,7 +94,7 @@ fn apk_key(apk: &Path) -> Option<String> {
 }
 
 fn cached(cache: &Path, key: &str) -> Option<Value> {
-    let stored: Value = serde_json::from_str(&std::fs::read_to_string(cache).ok()?).ok()?;
+    let stored: Value = toml::from_str(&std::fs::read_to_string(cache).ok()?).ok()?;
     (stored.get("key")?.as_str()? == key).then(|| stored.get("classes").cloned())?
 }
 
@@ -107,7 +107,10 @@ fn anchored(source_dir: &str, data_dir: &str) -> Value {
     }
     let classes = astral_core::support::dex::anchored_classes(source_dir, &ANCHORS);
     let stored = json!({ "key": key, "classes": classes });
-    if let Err(error) = std::fs::write(&cache, stored.to_string()) {
+    let written = toml::to_string(&stored)
+        .map_err(|error| error.to_string())
+        .and_then(|text| std::fs::write(&cache, text).map_err(|error| error.to_string()));
+    if let Err(error) = written {
         log(&format!("Failed to cache Discord's classes: {error}"));
     }
     classes
