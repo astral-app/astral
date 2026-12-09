@@ -19,3 +19,4 @@ packages/core/fuzz/artifacts/
 packages/core/fuzz/coverage/
 mutants.out*/
 packages/playground/preview.wasm
+.astral-cli/
