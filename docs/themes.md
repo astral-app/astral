@@ -2,6 +2,10 @@
 
 Themes live in [`packages/addons/themes`](../packages/addons/themes/), one TOML file per theme, next to the icon, emoji and font packs. The marketplace lists each one in [`packages/catalog/index.toml`](../packages/catalog/index.toml) under `[[themes]]` with `base = "themes/<id>.toml"`; the site publishes the files under `catalog/themes/`.
 
+## Editing on the device
+
+Design → Themes → Customize theme edits the tint colour and strength, corner roundness, text size and the chat background (image, Lottie animation, opacity) on the phone. The first edit copies the active theme into `themes/custom.toml` in astral's folder, applies it, and every later edit rewrites that file; the Clear section removes a field from it, so astral falls back to its default.
+
 ## Format
 
 A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stops included), can replace the stops of Discord's own background gradients, which Nitro app themes draw with, using `[background] gradient = ["#RRGGBB", ...]`, can draw a picture behind the messages of every chat with `[background] image = "https://..."` and `opacity` (0 to 1; Unbound themes' `background.url` and `opacity` import into these), or a looping Lottie animation with `[background] animation = "https://....json"`, which takes the place of `image`, and can scale corner radii (`[radius] scale`) and font sizes and line heights (`[font] scale`). The rewriter applies all of it in place in each batch before Discord's host decodes it, so Discord draws its own views with the theme; astral's own cards are built separately and keep their sizes.

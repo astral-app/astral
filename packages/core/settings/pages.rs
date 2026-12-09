@@ -25,7 +25,7 @@ pub(super) const ROW_SWITCH: i64 = 1;
 pub(super) const ROW_INFO: i64 = 2;
 pub(super) const ROW_SELECTED: i64 = 4;
 pub(super) const ROW_CHOICE: i64 = 5;
-const ROW_NUMBER: i64 = 6;
+pub(super) const ROW_NUMBER: i64 = 6;
 pub(super) const ROW_ACTION: i64 = 7;
 
 pub type HostCall = unsafe extern "C" fn(
@@ -153,11 +153,11 @@ fn host_with(method: &str, arguments: &Value, changed: Changed) -> Value {
     call_host(method, arguments, AstralCallback::from_changed(changed))
 }
 
-fn host_reply(method: &str, arguments: &Value, reply: Reply) -> Value {
+pub(super) fn host_reply(method: &str, arguments: &Value, reply: Reply) -> Value {
     call_host(method, arguments, AstralCallback::from_reply(reply))
 }
 
-fn capable(name: &str) -> bool {
+pub(super) fn capable(name: &str) -> bool {
     host("capabilities", &json!([]))[name].as_bool().unwrap_or(false)
 }
 
@@ -1040,7 +1040,7 @@ fn swatch(argb: u32) -> String {
     String::from_utf8_lossy(&swatch_uri(argb)).into_owned()
 }
 
-fn color_icon(value: &str) -> String {
+pub(super) fn color_icon(value: &str) -> String {
     parse_color(value.as_bytes()).map_or_else(|| "res://ic_mana_paint_palette".to_owned(), swatch)
 }
 
@@ -1140,7 +1140,7 @@ fn set_text(identifier: &str, key: &str, value: &str) {
     host("setText", &json!([identifier, key, value]));
 }
 
-fn format_number(value: f64) -> String {
+pub(super) fn format_number(value: f64) -> String {
     if value == value.floor() {
         return format!("{value:.0}");
     }
@@ -1405,12 +1405,15 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
     match kind.tab {
         "themes" => vec![section(
             "",
-            vec![row(
-                "import-unbound-theme",
-                tr("ASTRAL_IMPORT_UNBOUND_THEME"),
-                "res://ic_mana_download",
-                ROW_ACTION,
-            )],
+            vec![
+                super::theme_editor_page::open_row(),
+                row(
+                    "import-unbound-theme",
+                    tr("ASTRAL_IMPORT_UNBOUND_THEME"),
+                    "res://ic_mana_download",
+                    ROW_ACTION,
+                ),
+            ],
         )],
         "emoji" => vec![section(
             "",
@@ -1474,6 +1477,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             host_with("importUnboundTheme", &json!([]), changed);
             None
         }
+        super::theme_editor_page::OPEN_KEY => Some(super::theme_editor_page::ROUTE.into()),
         _ => None,
     }
 }
@@ -2232,6 +2236,7 @@ pub fn model(route: &str) -> Value {
         "marketplace" => marketplace_page(),
         "updates" => declared_page("updates", context),
         super::sync_page::ROUTE => super::sync_page::model(),
+        super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
         _ => page("astral", Vec::new()),
     }
@@ -2260,6 +2265,9 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
     if route == super::sync_page::ROUTE {
         return super::sync_page::action(key);
+    }
+    if route == super::theme_editor_page::ROUTE {
+        return super::theme_editor_page::action(key, &changed);
     }
     if let Some(destination) = built_in_action(key, &changed) {
         return destination;

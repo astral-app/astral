@@ -70,6 +70,7 @@ mod star_prompt;
 mod sticker_identifiers;
 #[cfg(feature = "graphics")]
 mod svg_png;
+mod theme_editor;
 mod toasts;
 mod tooltip_placement;
 mod trace;

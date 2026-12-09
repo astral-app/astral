@@ -1,0 +1,20 @@
+name = "Customize theme opens from Design"
+
+[[steps]]
+open = "channel 709061970078335027 709062739581992971"
+
+[[steps]]
+open = "settings design"
+
+[[steps]]
+wait = "text:Customize theme"
+seconds = 20
+
+[[steps]]
+press = "astral.row.theme-editor"
+
+[[steps]]
+wait = "text:Corner roundness"
+
+[[steps]]
+screenshot = "theme-editor"
