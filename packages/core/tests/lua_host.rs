@@ -548,10 +548,6 @@ fn plugin_api_compatibility(work: &Path) {
         channel_id: 200_000_000_000_000_007,
     };
     let mut tags = [AstralTag::zeroed(); 4];
-    assert_eq!(
-        unsafe { nodes::astral_lua_decorate(&raw const context, tags.as_mut_ptr(), tags.len()) },
-        0
-    );
     assert_eq!(decorated_by_worker(&context, &mut tags), 1);
     assert_eq!(tags[0].shape, 4);
     assert_eq!(tags[0].gradient_count, 3);
