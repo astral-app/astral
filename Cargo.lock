@@ -311,7 +311,6 @@ version = "0.11.0"
 dependencies = [
  "astral-support",
  "astral-types",
- "libc",
  "serde_json",
  "ureq 3.5.2",
  "workspace-hack",

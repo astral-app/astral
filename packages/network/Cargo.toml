@@ -7,7 +7,6 @@ publish = false
 [dependencies]
 astral-support = { path = "../support" }
 astral-types = { path = "../types" }
-libc = "0.2"
 serde_json = { version = "1", features = ["raw_value"] }
 zstd = { version = "0.13", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }

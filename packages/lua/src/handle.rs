@@ -267,6 +267,7 @@ impl Lua {
     /// Stores a copy of the value at `index` in the registry.
     pub fn reference_at(&mut self, index: c_int) -> c_int {
         self.push_value(index);
+
         self.reference()
     }
 

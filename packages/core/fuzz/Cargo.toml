@@ -7,6 +7,10 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+# astral-wire is used by wire/tests/support/rewriter_setup.rs, pulled in with #[path].
+[package.metadata.cargo-machete]
+ignored = ["astral-wire"]
+
 [dependencies]
 astral-core = { path = "..", default-features = false }
 astral-wire = { path = "../../wire" }

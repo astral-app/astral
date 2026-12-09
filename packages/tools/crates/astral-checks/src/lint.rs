@@ -101,9 +101,11 @@ pub fn lint_rust() -> Result<(), String> {
 }
 
 fn unused_dependencies(root: &std::path::Path) -> Result<(), String> {
-    let mut arguments = vec!["machete".to_owned()];
-    arguments.extend(changes::dependency_audit_folders()?);
-    repo::run(root, "cargo", &arguments)
+    // Run the binary directly: through mbx, cargo-machete takes the `machete` subcommand word
+    // for a folder to scan and fails on it.
+    let arguments = changes::dependency_audit_folders()?;
+
+    repo::run(root, "cargo-machete", &arguments)
         .map_err(|error| format!("unused dependencies; remove them or list them under [package.metadata.cargo-machete] ignored: {error}"))
 }
 
