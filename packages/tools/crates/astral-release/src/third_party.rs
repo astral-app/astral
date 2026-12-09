@@ -7,8 +7,8 @@ use ed25519_dalek::SigningKey;
 use ed25519_dalek::pkcs8::EncodePrivateKey;
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 
-use crate::flags::Flags;
 use crate::signing::{name_of, write_pack_signature, write_plugin_signature};
+use astral_tools_support::flags::Flags;
 
 const PRIVATE_FILE: &str = "repo-signing.pem";
 const PUBLIC_FILE: &str = "repo-signing.pub";

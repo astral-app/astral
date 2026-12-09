@@ -9,8 +9,8 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::flags::{Flags, environment};
-use crate::repo;
+use astral_tools_support::flags::{Flags, environment};
+use astral_tools_support::repo;
 
 const SIGNATURE_VERSION: &str = "astral-plugin-v2";
 

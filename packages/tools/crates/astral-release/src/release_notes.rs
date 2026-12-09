@@ -1,5 +1,5 @@
-use crate::flags::Flags;
-use crate::repo;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const RELEASE_TAGS: &str = "v[0-9]*";
 const FALLBACK_COMMITS: &str = "30";

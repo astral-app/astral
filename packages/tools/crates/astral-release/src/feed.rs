@@ -3,9 +3,9 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::flags::Flags;
-use crate::ipa_archive::{Ipa, text};
-use crate::macho;
+use astral_packaging::ipa_archive::{Ipa, text};
+use astral_packaging::macho;
+use astral_tools_support::flags::Flags;
 
 const FIRST_PHOENIX_MAJOR: u64 = 357;
 const PRIVACY_SUFFIX: &str = "UsageDescription";

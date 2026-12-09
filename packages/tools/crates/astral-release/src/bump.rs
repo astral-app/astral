@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::flags::Flags;
-use crate::repo;
 use crate::version_bump::{Level, first_value, next, replace_first_value};
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const USAGE: &str = "usage: astral bump [--minor] <addon folder> ...";
 

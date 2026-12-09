@@ -188,7 +188,7 @@ pub fn page_url(base: &str, relative: &Path) -> String {
 
 fn html_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    crate::files::walk(root, &|_| false, &mut |path| {
+    astral_tools_support::files::walk(root, &|_| false, &mut |path| {
         if path
             .extension()
             .is_some_and(|extension| extension == "html")
@@ -220,7 +220,7 @@ pub fn annotate_site(root: &Path, base: &str) -> Result<usize, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = crate::flags::Flags::new("site-meta")
+    let flags = astral_tools_support::flags::Flags::new("site-meta")
         .string("base", DEFAULT_BASE)
         .parse(arguments)?;
     let [root] = flags.rest.as_slice() else {

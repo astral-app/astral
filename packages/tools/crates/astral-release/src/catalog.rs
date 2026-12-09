@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::readme;
-use crate::repo;
+use astral_tools_support::repo;
 
 #[derive(Deserialize, Default, Clone)]
 struct Listing {

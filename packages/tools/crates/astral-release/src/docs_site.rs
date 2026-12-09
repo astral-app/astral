@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use crate::files;
-use crate::repo;
-use crate::sdk_files;
+use astral_tools_support::files;
+use astral_tools_support::repo;
+use astral_tools_support::sdk_files;
 
 const LIBRARY_PREFIX: &str = "library/";
 const EXAMPLES_PER_FUNCTION: usize = 2;

@@ -51,7 +51,7 @@ fn write(path: &Path, contents: &[u8]) -> Result<(), String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = crate::flags::Flags::new("apt-repo")
+    let flags = astral_tools_support::flags::Flags::new("apt-repo")
         .string("base", crate::apt_site::DEFAULT_BASE)
         .parse(arguments)?;
     let base = flags.get("base");
@@ -72,7 +72,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     for path in &debs {
         let deb = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let control = crate::deb_reader::control(&deb)
+        let control = astral_packaging::deb_reader::control(&deb)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         let control = crate::apt_site::with_depiction(&control, &base);
         packages.push_str(&package_entry(&control, &format!("{DEBS}/{name}"), &deb));

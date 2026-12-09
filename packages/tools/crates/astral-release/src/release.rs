@@ -1,7 +1,7 @@
-use crate::flags::Flags;
 use crate::release_notes;
-use crate::repo;
 use crate::version_bump::{Level, next, replace_first_value};
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const CRATES: [&[&str]; 5] = [
     &["packages", "core", "Cargo.toml"],

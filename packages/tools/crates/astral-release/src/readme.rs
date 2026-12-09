@@ -6,8 +6,8 @@ use base64::engine::general_purpose::STANDARD;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::flags::Flags;
-use crate::repo;
+use astral_tools_support::flags::Flags;
+use astral_tools_support::repo;
 
 const ICON_SIZE: u32 = 20;
 const GREY: &str = "#8C8C94";
