@@ -84,5 +84,6 @@ mod wire_message_text;
 mod wire_preview;
 mod wire_profile_tabs;
 mod wire_removed_subtrees;
+mod wire_replay;
 mod wire_rewrites;
 mod wire_state;

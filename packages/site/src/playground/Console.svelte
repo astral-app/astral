@@ -3,6 +3,7 @@
 	import Segmented from "../ui/Segmented.svelte";
 	import { list } from "./sim/report.ts";
 	import DevicePreview from "./sim/DevicePreview.svelte";
+	import WireScreen from "./sim/WireScreen.svelte";
 	import { timeline } from "./sim/timeline.ts";
 	import type { ConsoleTab, Session } from "./session.svelte.ts";
 
@@ -12,6 +13,7 @@
 		{ tab: "log", label: "Log" },
 		{ tab: "timeline", label: "Timeline" },
 		{ tab: "device", label: "Device" },
+		{ tab: "wire", label: "Wire" },
 		{ tab: "problems", label: "Problems" },
 		{ tab: "events", label: "Events" },
 		{ tab: "timers", label: "Timers" },
@@ -67,6 +69,8 @@
 		{#if session.consoleTab === "log"}
 			<pre class="console-pre">{logText}</pre>
 			{#each session.warnings as warning, index (index)}<pre class="console-pre">{warning}</pre>{/each}
+		{:else if session.consoleTab === "wire"}
+			<WireScreen />
 		{:else if session.consoleTab === "device"}
 			<p class="console-muted">Open sheets and toasts drawn from the node tree astral's core sends to Discord.</p>
 			{#each openSheets as sheet (sheet.id)}<DevicePreview kind="sheet" spec={sheet.spec} label="sheet {sheet.id}" />{/each}

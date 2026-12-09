@@ -18,7 +18,7 @@ const VISIBLE_TOASTS = 3;
 const TOAST_MS = 5000;
 const DEFAULT_API = "0.1.55";
 
-export type ConsoleTab = "log" | "timeline" | "device" | "problems" | "events" | "timers" | "calls" | "report";
+export type ConsoleTab = "log" | "timeline" | "device" | "wire" | "problems" | "events" | "timers" | "calls" | "report";
 export type RunReason = "run" | "edit" | "interaction";
 
 export type ShownToast = { key: string; entry: ToastEntry; generation: number; timeout?: ReturnType<typeof setTimeout> };

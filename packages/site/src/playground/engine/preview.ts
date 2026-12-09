@@ -16,3 +16,10 @@ export async function phoenixPreview(kind: PreviewKind, spec: unknown): Promise<
 	const engine = await previewEngine();
 	return engine.tool<PhoenixNode>("phoenix_preview", JSON.stringify({ kind, spec }));
 }
+
+export type WireReplay = { batches: number; tree: PhoenixNode | null };
+
+export async function wireReplay(dump: string, through: number): Promise<WireReplay> {
+	const engine = await previewEngine();
+	return engine.tool<WireReplay>("wire_replay", JSON.stringify({ dump, through }));
+}

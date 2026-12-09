@@ -27,7 +27,16 @@ export function isPicture(node: PhoenixNode): boolean {
 
 export function pictureSource(node: PhoenixNode): string {
 	const source = node.props.uri ?? node.props.src;
-	return typeof source === "string" ? source : "";
+	return typeof source === "string" && /^(https?:|data:|blob:|\/)/.test(source) ? source : "";
+}
+
+function absolute(props: Record<string, unknown>, add: (name: string, value: string | undefined) => void) {
+	add("position", "absolute");
+	const margin = Array.isArray(props.margin) ? (props.margin as number[]) : [0, 0, 0, 0];
+	add("left", `${margin[0] ?? 0}px`);
+	add("top", `${margin[1] ?? 0}px`);
+	if (props.width === "fill") add("right", `${margin[2] ?? 0}px`);
+	if (props.height === "fill") add("bottom", `${margin[3] ?? 0}px`);
 }
 
 export function spans(node: PhoenixNode): Span[] {
@@ -40,19 +49,26 @@ export function styleOf(node: PhoenixNode): string {
 	const props = node.props;
 	const rules: string[] = [];
 	const add = (name: string, value: string | undefined) => value !== undefined && rules.push(`${name}:${value}`);
-	if (!isText(node)) {
+	if (node.kind === "stack") add("display", "grid");
+	else if (!isText(node)) {
 		add("display", "flex");
 		add("flex-direction", props.direction === "row" ? "row" : "column");
 	}
+	add("position", "relative");
+	if (props.absolute === true) absolute(props, add);
+	if (props.clip === true) add("overflow", "hidden");
+	add("min-width", typeof props.minWidth === "number" ? `${props.minWidth}px` : undefined);
+	add("min-height", typeof props.minHeight === "number" ? `${props.minHeight}px` : undefined);
+	add("line-height", typeof props.lineHeight === "number" ? `${props.lineHeight}px` : undefined);
 	add("gap", typeof props.gap === "number" ? `${props.gap}px` : undefined);
 	add("padding", quad(props.padding));
-	add("margin", quad(props.margin));
+	if (props.absolute !== true) add("margin", quad(props.margin));
 	add("justify-content", typeof props.justify === "string" ? JUSTIFY[props.justify] : undefined);
 	add("align-items", typeof props.align === "string" ? ALIGN[props.align] : undefined);
 	add("flex", typeof props.flex === "number" && props.flex > 0 ? `${props.flex} 1 0` : undefined);
-	add("width", size(props.width));
-	add("height", size(props.height));
-	add("background", (props.background ?? props.bg) as string | undefined);
+	if (props.absolute !== true || typeof props.width === "number") add("width", size(props.width));
+	if (props.absolute !== true || typeof props.height === "number") add("height", size(props.height));
+	if (props.worklet === undefined) add("background", (props.background ?? props.bg) as string | undefined);
 	const gradient = props.backgroundGradient as { angle?: number; colors?: string[] } | undefined;
 	if (gradient?.colors && gradient.colors.length >= 2) add("background", `linear-gradient(${(gradient.angle ?? 0) + 90}deg, ${gradient.colors.join(", ")})`);
 	add("border-radius", typeof props.radius === "number" ? `${props.radius}px` : undefined);

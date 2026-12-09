@@ -327,6 +327,19 @@ struct PreviewRequest {
 }
 
 #[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct ReplayRequest {
+    dump: String,
+    through: usize,
+}
+
+#[cfg(feature = "preview")]
+fn wire_replay(input: &str) -> Result<Value, String> {
+    let request: ReplayRequest = read(input)?;
+    Ok(astral_core::wire::replay::replay(&request.dump, request.through))
+}
+
+#[cfg(feature = "preview")]
 fn phoenix_preview(input: &str) -> Result<Value, String> {
     let request: PreviewRequest = read(input)?;
     let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
@@ -349,6 +362,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .map_err(|error| error.to_string()),
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
+        #[cfg(feature = "preview")]
+        "wire_replay" => wire_replay(input),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

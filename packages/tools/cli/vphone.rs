@@ -820,8 +820,12 @@ fn screenshot(client: &Client, arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub fn summarise_batches(batches: &[String]) -> Result<String, String> {
+pub fn summarise_batches(batches: &[String], directory: &Path) -> Result<String, String> {
     let mut dump = String::new();
+    let names = directory.join(astral_core::wire::properties::NAMES_FILE);
+    if let Ok(table) = std::fs::read_to_string(&names) {
+        dump.push_str(&format!("{{\"properties\":{}}}\n", table.trim()));
+    }
     for batch in batches {
         let bytes = std::fs::read(batch).map_err(|error| format!("{batch}: {error}"))?;
         dump.push_str(&astral_core::wire::summary::summarise(&bytes).1);
@@ -860,7 +864,10 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
         let wire = format!("{state}/wire");
         let mut batches = Vec::new();
         for name in client.names(&wire) {
-            if !name.ends_with(".bin") && !name.ends_with(".bin.out") {
+            if !name.ends_with(".bin")
+                && !name.ends_with(".bin.out")
+                && name != astral_core::wire::properties::NAMES_FILE
+            {
                 continue;
             }
             let local = destination.join(&name);
@@ -873,7 +880,7 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
         if batches.is_empty() {
             return Err("no batches were captured; is astral deployed on the vphone?".to_owned());
         }
-        let dump = summarise_batches(&batches)?;
+        let dump = summarise_batches(&batches, &destination)?;
         let jsonl = destination.join("wire.jsonl");
         std::fs::write(&jsonl, dump).map_err(|error| error.to_string())?;
         println!("{} batches in {}", batches.len(), jsonl.display());

@@ -421,6 +421,15 @@ pub fn capture_batch(batch: &[u8]) {
         return;
     }
     *count += 1;
+    if *count == 1 {
+        let names = astral_core::wire::properties::names_json();
+        if let Err(error) = std::fs::write(
+            folder.join(astral_core::wire::properties::NAMES_FILE),
+            names,
+        ) {
+            log(&format!("Failed to record the property names: {error}"));
+        }
+    }
     if let Err(error) = std::fs::write(folder.join(format!("{count:04}.bin")), batch) {
         log(&format!("Failed to record batch {count}: {error}"));
     }

@@ -820,6 +820,34 @@ body[data-panel="hidden"] .panel-toggle svg {
 	font-size: 13px;
 }
 
+.wire-controls {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 8px 0;
+}
+
+.wire-open {
+	padding: 4px 10px;
+	border-radius: 8px;
+	background: var(--surface-2, #2b2d31);
+	cursor: pointer;
+}
+
+.wire-phone {
+	width: 390px;
+	height: 844px;
+	overflow: auto;
+	border-radius: 24px;
+	background: #1e1f22;
+	color: #f2f3f5;
+	font: 15px/1.25 -apple-system, "SF Pro Text", system-ui, sans-serif;
+}
+
+.wire-phone .phoenix-navigator > :not(:last-child) {
+	display: none;
+}
+
 .device-preview {
 	margin: 10px 0;
 }
@@ -840,6 +868,14 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .phoenix-picture {
 	object-fit: cover;
+}
+
+.phoenix-picture-hidden {
+	background: #4e505899;
+}
+
+.phoenix-stack > * {
+	grid-area: 1 / 1;
 }
 
 .phoenix-emoji {

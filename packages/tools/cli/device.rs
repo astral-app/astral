@@ -201,7 +201,9 @@ pub fn wire_dump(arguments: &[String]) -> Result<(), String> {
     for name in pilot.shell(&format!("ls {state}/wire"))?.split_whitespace() {
         let local = destination.join(name);
         pilot.pull(&format!("{state}/wire/{name}"), &local)?;
-        batches.push(repo::text(&local));
+        if name.ends_with(".bin") {
+            batches.push(repo::text(&local));
+        }
     }
     if batches.is_empty() {
         return Err(
@@ -209,7 +211,8 @@ pub fn wire_dump(arguments: &[String]) -> Result<(), String> {
                 .into(),
         );
     }
-    let dump = crate::vphone::summarise_batches(&batches)?;
+    batches.sort();
+    let dump = crate::vphone::summarise_batches(&batches, &destination)?;
     let jsonl = destination.join("wire.jsonl");
     std::fs::write(&jsonl, &dump).map_err(|error| error.to_string())?;
     println!(

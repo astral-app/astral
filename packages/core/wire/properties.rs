@@ -85,6 +85,21 @@ pub fn name_of(id: u16) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
+pub const NAMES_FILE: &str = "properties.json";
+
+pub fn names_json() -> String {
+    let table = ALL_NAMES.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut names: Vec<Option<&str>> = Vec::new();
+    for (name, id) in table.iter().flatten() {
+        let index = usize::from(*id);
+        if names.len() <= index {
+            names.resize(index + 1, None);
+        }
+        names[index] = Some(name);
+    }
+    serde_json::to_string(&names).unwrap_or_default()
+}
+
 pub fn property_named(name: &str) -> Option<u16> {
     ALL_NAMES
         .read()

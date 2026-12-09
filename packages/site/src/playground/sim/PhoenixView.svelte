@@ -17,8 +17,10 @@
 				>{/if}
 		{/each}
 	</span>
-{:else if isPicture(node)}
+{:else if isPicture(node) && pictureSource(node)}
 	<img class="phoenix-picture" style={styleOf(node)} src={pictureSource(node)} alt="" />
+{:else if isPicture(node)}
+	<div class="phoenix-picture phoenix-picture-hidden" style={styleOf(node)}></div>
 {:else}
 	<div class="phoenix-{node.kind}" style={styleOf(node)}>
 		{#each node.children as child, index (index)}<PhoenixView node={child} />{/each}
