@@ -1,0 +1,12 @@
+id = "astral.better-chat-buttons"
+name = "Better Chat Buttons"
+description = "Customize message bar buttons and placeholder text."
+version = "0.0.2"
+min_api_version = "0.1.49"
+icon = "ChatDotsIcon"
+main = "main.lua"
+permissions = ["ui.patch", "ui.insert", "ui.composer"]
+
+[[authors]]
+name = "Mime | N0_.q3"
+id = "957164619061932045"
