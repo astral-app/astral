@@ -1357,33 +1357,51 @@
 	font-weight: 600;
 }
 
-.icon-preview .settings-group {
+.icon-preview-search {
+	box-sizing: border-box;
+	width: calc(100% - 32px);
 	margin: 0 16px;
-	border-radius: 12px;
+	padding: 9px 12px;
+	border: 0;
+	border-radius: 10px;
 	background: var(--card);
-	overflow: hidden;
-}
-
-.icon-preview .settings-row {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 12px 14px;
-	text-transform: capitalize;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
 }
 
 .icon-preview-caption {
-	margin: 18px 16px 8px;
+	margin: 12px 16px 8px;
 	font-size: 12px;
 	color: var(--muted);
 }
 
-.icon-preview-grid {
+.icon-preview-all {
 	display: grid;
-	grid-template-columns: repeat(6, 1fr);
-	gap: 14px;
-	padding: 0 16px 24px;
-	justify-items: center;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 6px;
+	padding: 0 12px 24px;
+}
+
+.icon-preview-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 4px;
+	border-radius: 10px;
+	font-size: 10px;
+	color: var(--muted);
+	text-align: center;
+	text-transform: capitalize;
+	overflow-wrap: anywhere;
+	content-visibility: auto;
+	contain-intrinsic-size: 70px;
+}
+
+.icon-preview-cell.replaced {
+	background: var(--card);
+	color: inherit;
 }
 
 .ephemeral-note {
