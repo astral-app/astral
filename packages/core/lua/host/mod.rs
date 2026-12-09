@@ -611,7 +611,9 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
     let Some(sandbox) = sandbox else { return false };
     trace_enter(&identifier);
+    let started = std::time::Instant::now();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
+    crate::diagnostics::frame_blame::record_run(&identifier, stage, started, std::time::Instant::now());
     trace_leave();
     match error {
         None => true,

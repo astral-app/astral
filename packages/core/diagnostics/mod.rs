@@ -5,6 +5,7 @@ pub mod disk_full;
 pub mod env_report;
 pub mod environment;
 pub mod exit_record;
+pub mod frame_blame;
 pub mod launch_guard;
 pub mod leftover_mods;
 pub mod locate;

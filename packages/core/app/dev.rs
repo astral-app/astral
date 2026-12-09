@@ -56,6 +56,7 @@ enum Route {
     Network,
     HostCall,
     Tree,
+    Frames,
 }
 
 impl Route {
@@ -75,6 +76,7 @@ impl Route {
             ("POST", "/network") => Route::Network,
             ("POST", "/host-call") => Route::HostCall,
             ("POST", "/tree") => Route::Tree,
+            ("POST", "/frames") => Route::Frames,
             _ => return None,
         })
     }
@@ -108,6 +110,7 @@ fn route(current: &App, request: &Value) -> Value {
             response(OK, body)
         }
         Route::HostCall => host_call(&parsed),
+        Route::Frames => response(OK, frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false))),
         Route::Tree => {
             let root = parsed.get("root").and_then(Value::as_i64).and_then(|root| i32::try_from(root).ok());
             match crate::wire::view_tree::dump(root) {
@@ -326,4 +329,18 @@ fn host_call(parsed: &Value) -> Value {
         Ok(()) => response(OK, json!({ "sent": method })),
         Err(error) => response(BAD_REQUEST, json!({ "error": error })),
     }
+}
+
+fn frames(on: bool) -> Value {
+    let overlay_wanted = crate::settings::pages::stored_value("fps-overlay").and_then(|value| value.as_bool()) == Some(true);
+    if on {
+        crate::diagnostics::frame_blame::start();
+        super::pages::show_fps_overlay(true);
+        return json!({ "recording": true });
+    }
+    let report = crate::diagnostics::frame_blame::stop();
+    if !overlay_wanted {
+        super::pages::show_fps_overlay(false);
+    }
+    report
 }

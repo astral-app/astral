@@ -36,6 +36,7 @@ fn choreographer<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
 }
 
 fn count_frame(env: &mut JNIEnv, frame_time: i64) -> Result<()> {
+    astral_core::diagnostics::frame_blame::tick();
     let Some(label) = LABEL.get(env)? else {
         return Ok(());
     };

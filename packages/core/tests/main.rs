@@ -18,6 +18,7 @@ mod file_pick;
 mod fonts;
 mod format;
 mod gate_locate;
+mod frame_blame;
 mod gateway_event_kind;
 mod gateway_url;
 mod gateway_zstd;

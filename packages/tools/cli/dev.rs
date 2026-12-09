@@ -34,6 +34,7 @@ const USAGE: &str = "usage: astral dev <command>
   fonts use <id>         switch font pack (discord for Discord's own)
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
+  frames [seconds]       record for 10 s (or [seconds]) while you use Discord, then list the plugin hooks that ran during dropped frames
   trace startup [file]   save core's startup spans as a Perfetto trace (startup-trace.json) and list the slowest
   host <start|stop|clear|list|follow>  record the host calls Discord and astral send, decoded with field names
   host names [filter]    Phoenix host module, method and field numbers resolved on the device
@@ -473,6 +474,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", dev.json("POST", "/font-pack", &json!({"id": id}))?)
         }
         ("tree", _) => tree(&dev, rest)?,
+        ("frames", seconds) => frames(&dev, seconds.first().map_or(Ok(FRAME_SECONDS), |seconds| seconds.parse().map_err(|_| format!("not a number of seconds: {seconds}")))?)?,
         ("trace", [startup, file @ ..]) if startup == "startup" => {
             trace_startup(&dev, file.first().map_or(STARTUP_TRACE, String::as_str))?
         }
@@ -624,6 +626,39 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
 fn host_page(dev: &Dev, body: &Value) -> Result<Value, String> {
     let reply = dev.json("POST", "/host-call", body)?;
     serde_json::from_str(&reply).map_err(|error| error.to_string())
+}
+
+const FRAME_SECONDS: u64 = 10;
+
+fn frames(dev: &Dev, seconds: u64) -> Result<(), String> {
+    dev.json("POST", "/frames", &json!({ "on": true }))?;
+    println!("recording frames for {seconds}s; use Discord on the device now");
+    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let reply = dev.json("POST", "/frames", &json!({ "on": false }))?;
+    let report: Value = serde_json::from_str(&reply).map_err(|error| format!("Failed to read the frame report: {error}"))?;
+    println!("{}", frame_summary(&report));
+    for culprit in report["culprits"].as_array().into_iter().flatten() {
+        println!(
+            "{:>9.2} ms {:>5} frames  {} ({})",
+            culprit["ms"].as_f64().unwrap_or_default(),
+            culprit["frames"].as_u64().unwrap_or_default(),
+            culprit["plugin"].as_str().unwrap_or_default(),
+            culprit["stage"].as_str().unwrap_or_default()
+        );
+    }
+    Ok(())
+}
+
+fn frame_summary(report: &Value) -> String {
+    let number = |key: &str| report[key].as_f64().unwrap_or_default();
+    format!(
+        "{} frames, {} dropped ({:.0} ms) at a {:.1} ms budget; {} dropped with no plugin hook running",
+        number("frames"),
+        number("dropped"),
+        number("droppedMs"),
+        number("budgetMs"),
+        number("unattributed")
+    )
 }
 
 const STARTUP_TRACE: &str = "startup-trace.json";

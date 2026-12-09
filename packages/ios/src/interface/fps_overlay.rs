@@ -47,6 +47,7 @@ define_class!(
     impl FpsCounter {
         #[unsafe(method(tick:))]
         fn tick(&self, link: &AnyObject) {
+            astral_core::diagnostics::frame_blame::tick();
             let sample = self.ivars();
             let timestamp: f64 = unsafe { msg_send![link, timestamp] };
             if sample.start.get() == 0.0 {
