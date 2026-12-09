@@ -143,6 +143,18 @@ body.resizing .workspace-top {
 	transition: none;
 }
 
+body[data-device="hidden"] .workspace-top {
+	--editor-column: minmax(0, 1fr);
+	--device-column: 44px;
+}
+
+body.resizing .workspace-top > .editor,
+body.resizing .workspace-top > .device,
+body.resizing .workspace > .console {
+	contain: layout paint;
+	pointer-events: none;
+}
+
 .sidebar-rail {
 	height: 100%;
 	display: flex;
@@ -740,6 +752,47 @@ body.resizing .graph-canvas {
 	gap: 10px;
 	padding: 14px 24px;
 	overflow: auto;
+}
+
+.device-head {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	position: relative;
+}
+
+.device-head .device-toggle {
+	position: absolute;
+	right: -14px;
+}
+
+.device-body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+}
+
+.device-body[hidden] {
+	display: none;
+}
+
+.device.collapsed {
+	padding: 10px 0;
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--panel);
+}
+
+.device-rail-label {
+	writing-mode: vertical-rl;
+	color: var(--ink-muted);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
 }
 
 .device .hint {

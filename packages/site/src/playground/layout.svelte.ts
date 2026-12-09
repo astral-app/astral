@@ -5,7 +5,7 @@ const MIN_PANEL = 120;
 const MIN_TOP = 240;
 const DEFAULT_PANEL = 240;
 
-type Stored = { editorWidth?: number; panelHeight?: number; panelHidden?: boolean; panelClosed?: boolean };
+type Stored = { editorWidth?: number; panelHeight?: number; panelHidden?: boolean; panelClosed?: boolean; deviceHidden?: boolean };
 
 function readStored(): Stored {
 	try {
@@ -24,6 +24,7 @@ export class Layout {
 	panelHeight = $state(DEFAULT_PANEL);
 	panelHidden = $state(false);
 	panelClosed = $state(false);
+	deviceHidden = $state(false);
 	resizing = $state(false);
 
 	constructor() {
@@ -32,11 +33,12 @@ export class Layout {
 		this.panelHeight = stored.panelHeight ?? DEFAULT_PANEL;
 		this.panelHidden = stored.panelHidden ?? false;
 		this.panelClosed = stored.panelClosed ?? false;
+		this.deviceHidden = stored.deviceHidden ?? false;
 	}
 
 	save() {
 		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify({ editorWidth: this.editorWidth, panelHeight: this.panelHeight, panelHidden: this.panelHidden, panelClosed: this.panelClosed }));
+			localStorage.setItem(STORAGE_KEY, JSON.stringify({ editorWidth: this.editorWidth, panelHeight: this.panelHeight, panelHidden: this.panelHidden, panelClosed: this.panelClosed, deviceHidden: this.deviceHidden }));
 		} catch {
 			return;
 		}
@@ -44,6 +46,12 @@ export class Layout {
 
 	resizeEditor(pointerX: number, bounds: DOMRect, start = bounds.left) {
 		this.editorWidth = Math.round(clamp(pointerX - start, MIN_EDITOR, bounds.right - start - MIN_DEVICE));
+		this.deviceHidden = false;
+	}
+
+	toggleDevice() {
+		this.deviceHidden = !this.deviceHidden;
+		this.save();
 	}
 
 	resetEditor() {
@@ -75,20 +83,37 @@ export class Layout {
 	}
 }
 
-export function dragHandle(onMove: (event: PointerEvent) => void, onEnd: () => void, onActive: (active: boolean) => void) {
+export type Drag<T> = { start: () => T | undefined; move: (event: PointerEvent, measured: T) => void; end: () => void; active: (active: boolean) => void };
+
+export function dragHandle<T>({ start, move, end, active }: Drag<T>) {
 	return (handle: HTMLElement) => {
 		function down(event: PointerEvent) {
+			const measured = start();
+			if (measured === undefined) return;
 			event.preventDefault();
 			handle.setPointerCapture(event.pointerId);
-			onActive(true);
+			active(true);
+			let latest: PointerEvent | undefined;
+			let frame = 0;
+			const flush = () => {
+				frame = 0;
+				if (latest) move(latest, measured);
+				latest = undefined;
+			};
+			const track = (next: PointerEvent) => {
+				latest = next;
+				if (!frame) frame = requestAnimationFrame(flush);
+			};
 			const stop = () => {
-				handle.removeEventListener("pointermove", onMove);
+				if (frame) cancelAnimationFrame(frame);
+				flush();
+				handle.removeEventListener("pointermove", track);
 				handle.removeEventListener("pointerup", stop);
 				handle.removeEventListener("pointercancel", stop);
-				onActive(false);
-				onEnd();
+				active(false);
+				end();
 			};
-			handle.addEventListener("pointermove", onMove);
+			handle.addEventListener("pointermove", track);
 			handle.addEventListener("pointerup", stop);
 			handle.addEventListener("pointercancel", stop);
 		}

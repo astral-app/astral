@@ -42,6 +42,7 @@
 	$effect(() => {
 		document.body.dataset.mode = studio.mode;
 		document.body.dataset.view = studio.currentView;
+		document.body.dataset.device = layout.deviceHidden ? "hidden" : "shown";
 		document.body.dataset.panel = layout.panelClosed ? "closed" : layout.panelHidden ? "hidden" : "shown";
 		document.body.dataset.sidebar = studio.mode !== "plugin" ? "hidden" : workspace.sidebar ? "shown" : "collapsed";
 		document.body.classList.toggle("resizing", layout.resizing);
@@ -99,6 +100,9 @@
 		if (key === "j") {
 			event.preventDefault();
 			layout.togglePanel();
+		} else if (key === "b" && event.altKey) {
+			event.preventDefault();
+			layout.toggleDevice();
 		} else if (key === "b" && studio.mode === "plugin") {
 			event.preventDefault();
 			workspace.toggleSidebar();
@@ -108,17 +112,19 @@
 		}
 	}
 
-	const editorDrag = dragHandle(
-		(event) => top && layout.resizeEditor(event.clientX, top.getBoundingClientRect(), editorPanel?.getBoundingClientRect().left),
-		() => layout.save(),
-		(active) => (layout.resizing = active),
-	);
+	const editorDrag = dragHandle({
+		start: () => top && { bounds: top.getBoundingClientRect(), left: editorPanel?.getBoundingClientRect().left },
+		move: (event, { bounds, left }) => layout.resizeEditor(event.clientX, bounds, left),
+		end: () => layout.save(),
+		active: (active) => (layout.resizing = active),
+	});
 
-	const panelDrag = dragHandle(
-		(event) => workspaceElement && layout.resizePanel(event.clientY, workspaceElement.getBoundingClientRect()),
-		() => layout.save(),
-		(active) => (layout.resizing = active),
-	);
+	const panelDrag = dragHandle({
+		start: () => workspaceElement?.getBoundingClientRect(),
+		move: (event, bounds) => layout.resizePanel(event.clientY, bounds),
+		end: () => layout.save(),
+		active: (active) => (layout.resizing = active),
+	});
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -186,16 +192,26 @@
 			ondblclick={() => layout.resetEditor()}
 			{@attach editorDrag}
 		></div>
-		<section class="device">
-			<Segmented
-				label="Screen"
-				size="small"
-				items={studio.mode === "icon-pack" ? [...SCREENS, { value: "icons", label: "Icons" }] : SCREENS}
-				value={session.route.split("/")[0]}
-				select={(route) => session.navigate(route)}
-			/>
-			<Phone {session} {studio} />
-			<p class="hint">{HINTS[studio.mode]}</p>
+		<section class="device" class:collapsed={layout.deviceHidden}>
+			{#if layout.deviceHidden}
+				<button class="sidebar-icon device-toggle" type="button" title="Show phone (⌘⌥B)" aria-label="Show phone" aria-expanded="false" onclick={() => layout.toggleDevice()}>«</button>
+				<span class="device-rail-label">Phone</span>
+			{:else}
+				<div class="device-head">
+					<Segmented
+						label="Screen"
+						size="small"
+						items={studio.mode === "icon-pack" ? [...SCREENS, { value: "icons", label: "Icons" }] : SCREENS}
+						value={session.route.split("/")[0]}
+						select={(route) => session.navigate(route)}
+					/>
+					<button class="sidebar-icon device-toggle" type="button" title="Hide phone (⌘⌥B)" aria-label="Hide phone" aria-expanded="true" onclick={() => layout.toggleDevice()}>»</button>
+				</div>
+			{/if}
+			<div class="device-body" hidden={layout.deviceHidden}>
+				<Phone {session} {studio} />
+				<p class="hint">{HINTS[studio.mode]}</p>
+			</div>
 		</section>
 	</div>
 	{#if layout.panelClosed}
