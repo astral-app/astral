@@ -18,9 +18,11 @@ impl Hasher for IdHasher {
 
     fn write(&mut self, bytes: &[u8]) {
         let (chunks, rest) = bytes.as_chunks::<8>();
+
         for chunk in chunks {
             self.mix(u64::from_le_bytes(*chunk));
         }
+
         let mut tail = [0u8; 8];
         tail[..rest.len()].copy_from_slice(rest);
         self.mix(u64::from_le_bytes(tail) ^ ((bytes.len() as u64) << 56));

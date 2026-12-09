@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use astral_support::bridge::{AstralRustString, bytes};
 
-const EMPTY_RESPONSE: &[u8] = b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const EMPTY_RESPONSE: &[u8] =
+    b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
 const RESPONSE_LIMIT: usize = 64;
 
 static PORT: AtomicU16 = AtomicU16::new(0);
@@ -21,7 +23,11 @@ fn registered_response(request: &[u8]) -> Option<Vec<u8>> {
     let start = text.find(" /r/")? + 4;
     let rest = &text[start..];
     let token = &rest[..rest.find([' ', '?']).unwrap_or(rest.len())];
-    RESPONSES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(token)
+
+    RESPONSES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(token)
 }
 
 fn answer(mut client: TcpStream) {
@@ -40,7 +46,11 @@ fn listen_on_loopback() {
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else {
         return;
     };
-    let Ok(address) = listener.local_addr() else { return };
+
+    let Ok(address) = listener.local_addr() else {
+        return;
+    };
+
     PORT.store(address.port(), Ordering::Relaxed);
     std::thread::spawn(move || {
         for client in listener.incoming().flatten() {
@@ -51,6 +61,7 @@ fn listen_on_loopback() {
 
 pub fn start() -> u16 {
     STARTED.call_once(listen_on_loopback);
+
     PORT.load(Ordering::Relaxed)
 }
 
@@ -63,36 +74,50 @@ pub fn url() -> String {
 
 pub fn respond_with(status: i32, headers: &[(Vec<u8>, Vec<u8>)], body: &[u8]) -> Vec<u8> {
     let base = url();
+
     if base.is_empty() {
         return Vec::new();
     }
+
     let mut response = format!(
         "HTTP/1.1 {status} astral\r\nContent-Length: {}\r\nConnection: close\r\n",
         body.len()
     )
     .into_bytes();
     let mut typed = false;
+
     for (name, value) in headers {
-        if matches!(name.as_slice(), b"content-length" | b"connection" | b"content-encoding") {
+        if matches!(
+            name.as_slice(),
+            b"content-length" | b"connection" | b"content-encoding"
+        ) {
             continue;
         }
+
         typed |= name == b"content-type";
         response.extend_from_slice(name);
         response.extend_from_slice(b": ");
         response.extend_from_slice(value);
         response.extend_from_slice(b"\r\n");
     }
+
     if !typed && !body.is_empty() {
         response.extend_from_slice(b"content-type: application/json\r\n");
     }
+
     response.extend_from_slice(b"\r\n");
     response.extend_from_slice(body);
     let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed).to_string();
-    let mut responses = RESPONSES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut responses = RESPONSES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     if responses.len() > RESPONSE_LIMIT {
         responses.pop_first();
     }
+
     responses.insert(token.clone(), response);
+
     format!("{base}r/{token}").into_bytes()
 }
 
@@ -116,8 +141,10 @@ pub unsafe extern "C" fn astral_sink_respond_with(
 ) -> AstralRustString {
     let mut parts = bytes(headers, headers_length).split(|byte| *byte == 0);
     let mut pairs = Vec::new();
+
     while let (Some(name), Some(value)) = (parts.next(), parts.next()) {
         pairs.push((name.to_vec(), value.to_vec()));
     }
+
     AstralRustString::new(respond_with(status, &pairs, bytes(body, body_length)))
 }

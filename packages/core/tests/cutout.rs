@@ -1,9 +1,16 @@
-use astral_core::render::cutout::{AstralCutoutFrame, Kind, corner_radius, kind, logo_frame, overlay_allowed};
+use astral_core::render::cutout::{
+    AstralCutoutFrame, Kind, corner_radius, kind, logo_frame, overlay_allowed,
+};
 
 const TOLERANCE: f64 = 0.001;
 
 fn frame(x: f64, y: f64, width: f64, height: f64) -> AstralCutoutFrame {
-    AstralCutoutFrame { x, y, width, height }
+    AstralCutoutFrame {
+        x,
+        y,
+        width,
+        height,
+    }
 }
 
 #[test]

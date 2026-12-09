@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use astral_core::wire::children::wire_expand_child_edits;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
-use astral_core::wire::message_text::{astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts};
+use astral_core::wire::message_text::{
+    astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts,
+};
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::properties::current;
 use astral_core::wire::rewrite::astral_wire_buffer_free;
@@ -15,7 +17,13 @@ const TEXT_NODE: i32 = 11;
 
 static REVISION: AtomicU32 = AtomicU32::new(0);
 
-unsafe extern "C" fn provide(message: u64, text: *mut c_char, capacity: usize, _: *mut c_char, _: usize) -> c_int {
+unsafe extern "C" fn provide(
+    message: u64,
+    text: *mut c_char,
+    capacity: usize,
+    _: *mut c_char,
+    _: usize,
+) -> c_int {
     if message != OVERRIDDEN {
         return 0;
     }
@@ -36,7 +44,10 @@ fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
     out.put16(4);
     out.put(b"view");
     out.put16(1);
-    out.prop_string(properties.accessibility_id, format!("message.content:{message}").as_bytes());
+    out.prop_string(
+        properties.accessibility_id,
+        format!("message.content:{message}").as_bytes(),
+    );
     out.put8(1);
     out.put(&TEXT_NODE.to_le_bytes());
     out.put16(4);
@@ -63,7 +74,10 @@ fn recycle_batch(view: i32, message: u64, text: Option<&[u8]>) -> Vec<u8> {
     out.put8(2);
     out.put(&view.to_le_bytes());
     out.put16(1);
-    out.prop_string(properties.accessibility_id, format!("message.content:{message}").as_bytes());
+    out.prop_string(
+        properties.accessibility_id,
+        format!("message.content:{message}").as_bytes(),
+    );
     if let Some(text) = text {
         out.put8(2);
         out.put(&TEXT_NODE.to_le_bytes());
@@ -83,13 +97,33 @@ fn recycle_batch(view: i32, message: u64, text: Option<&[u8]>) -> Vec<u8> {
 fn track(bytes: &[u8]) {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;
-    assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
     let mut expanded_length = 0;
-    let expanded = unsafe { wire_expand_child_edits(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut expanded_length) };
+    let expanded = unsafe {
+        wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut expanded_length,
+        )
+    };
     assert!(expanded.is_null());
     let mut out = Out::default();
     let mut changed = 0;
-    unsafe { wire_message_texts(bytes.as_ptr(), spans.as_ptr(), count, &mut out, &mut changed, bytes.len()) };
+    unsafe {
+        wire_message_texts(
+            bytes.as_ptr(),
+            spans.as_ptr(),
+            count,
+            &mut out,
+            &mut changed,
+            bytes.len(),
+        )
+    };
     out.discard();
 }
 
@@ -107,7 +141,9 @@ fn refreshed() -> Vec<u8> {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 #[test]

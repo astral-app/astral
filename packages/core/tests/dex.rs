@@ -21,5 +21,9 @@ fn finds_anchored_classes_in_a_pulled_apk() {
     ];
     let started = std::time::Instant::now();
     let found = anchored_classes(&apk, &anchors);
-    println!("{} in {:?}", serde_json::to_string_pretty(&found).unwrap(), started.elapsed());
+    println!(
+        "{} in {:?}",
+        serde_json::to_string_pretty(&found).unwrap(),
+        started.elapsed()
+    );
 }

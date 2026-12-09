@@ -9,12 +9,15 @@ const DECODER_PREFIXES: [&str; 3] = ["parse", "from_", "decode"];
 static STRING_LITERAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#""(?:[^"\\]|\\.)*"|b'(?:[^'\\]|\\.)'|'(?:[^'\\]|\\.)'"#).expect("string pattern")
 });
+
 static FUNCTION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bfn (\w+)").expect("function pattern"));
+
 static COMPARISON: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:^|[^\w.])[=!]=\s*-?(?:0x[0-9a-fA-F_]+|[3-9]|\d{2,})\b")
         .expect("comparison pattern")
 });
+
 static MATCH_ARM: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\s+-?(?:0x[0-9a-fA-F_]+|[3-9]|\d{2,})(?:\s*\|\s*-?(?:0x[0-9a-fA-F_]+|\d+))*(?:\s+if .*)?\s*=>")
         .expect("arm pattern")
@@ -31,6 +34,7 @@ fn without_strings(line: &str) -> String {
 
 fn is_declaration(code: &str) -> bool {
     let trimmed = code.trim_start();
+
     [
         "const ",
         "static ",
@@ -45,23 +49,29 @@ fn is_declaration(code: &str) -> bool {
 pub fn findings(source: &str) -> Vec<Finding> {
     let mut current = String::new();
     let mut found = Vec::new();
+
     for (index, line) in source.lines().enumerate() {
         if line.trim_start().starts_with("mod tests") {
             break;
         }
+
         if let Some(name) = FUNCTION.captures(line) {
             current = name[1].to_owned();
         }
+
         if DECODER_PREFIXES
             .iter()
             .any(|prefix| current.starts_with(prefix))
         {
             continue;
         }
+
         let code = without_strings(line);
+
         if is_declaration(&code) {
             continue;
         }
+
         if COMPARISON.is_match(&code) || MATCH_ARM.is_match(&code) {
             found.push(Finding {
                 line: index + 1,
@@ -69,11 +79,13 @@ pub fn findings(source: &str) -> Vec<Finding> {
             });
         }
     }
+
     found
 }
 
 pub fn check(files: &[String]) -> Result<(), String> {
     let files = files.iter().filter(|file| !file.contains("/tests/"));
+
     problems::check_files("rust magic numbers", files, |source| {
         findings(source)
             .into_iter()

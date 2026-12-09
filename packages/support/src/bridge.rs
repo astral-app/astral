@@ -14,12 +14,15 @@ impl AstralRustString {
         if self.bytes.is_null() {
             return Vec::new();
         }
-        unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(self.bytes, self.length)) }.into_vec()
+
+        unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(self.bytes, self.length)) }
+            .into_vec()
     }
 
     pub fn new(bytes: Vec<u8>) -> Self {
         let boxed = bytes.into_boxed_slice();
         let length = boxed.len();
+
         AstralRustString {
             bytes: Box::into_raw(boxed).cast::<u8>(),
             length,
@@ -28,19 +31,23 @@ impl AstralRustString {
 
     pub fn frames(entries: &[Vec<u8>]) -> Self {
         let mut joined = Vec::new();
+
         for entry in entries {
             joined.extend_from_slice(&(entry.len() as u32).to_le_bytes());
             joined.extend_from_slice(entry);
         }
+
         AstralRustString::new(joined)
     }
 
     pub fn list(entries: &[Vec<u8>]) -> Self {
         let mut joined = Vec::new();
+
         for entry in entries {
             joined.extend_from_slice(entry);
             joined.push(0);
         }
+
         AstralRustString::new(joined)
     }
 }
@@ -54,13 +61,20 @@ pub unsafe extern "C" fn astral_rust_string_free(string: AstralRustString) {
     if string.bytes.is_null() {
         return;
     }
-    drop(unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(string.bytes, string.length)) });
+
+    drop(unsafe {
+        Box::from_raw(core::ptr::slice_from_raw_parts_mut(
+            string.bytes,
+            string.length,
+        ))
+    });
 }
 
 pub fn bytes<'a>(data: *const c_char, length: usize) -> &'a [u8] {
     if data.is_null() || length == 0 {
         return &[];
     }
+
     unsafe { core::slice::from_raw_parts(data.cast::<u8>(), length) }
 }
 
@@ -74,9 +88,11 @@ pub fn text(data: *const c_char, length: usize) -> String {
 
 pub unsafe fn give(found: Option<Vec<u8>>, into: *mut AstralRustString) -> bool {
     let Some(found) = found else { return false };
+
     if let Some(into) = unsafe { into.as_mut() } {
         *into = AstralRustString::new(found);
     }
+
     true
 }
 
@@ -87,7 +103,10 @@ pub fn epoch_ms() -> i64 {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_rust_string_from(data: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_rust_string_from(
+    data: *const c_char,
+    length: usize,
+) -> AstralRustString {
     AstralRustString::new(bytes(data, length).to_vec())
 }
 

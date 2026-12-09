@@ -22,6 +22,7 @@ pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
         archive::text(&info, "CFBundleExecutable")
     ))?;
     let file = macho::parse(&executable)?;
+
     Ok(file
         .loaded_dylibs()
         .iter()
@@ -38,17 +39,20 @@ pub fn host_app(ipa_path: &Path) -> Result<HostApp, String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let info = ipa.info(&app)?;
+
     let host = HostApp {
         identifier: archive::text(&info, "CFBundleIdentifier"),
         version: archive::text(&info, "CFBundleShortVersionString"),
         build: archive::text(&info, "CFBundleVersion"),
     };
+
     if host.identifier.is_empty() || host.version.is_empty() || host.build.is_empty() {
         return Err(
             "the app lacks CFBundleIdentifier, CFBundleShortVersionString or CFBundleVersion"
                 .into(),
         );
     }
+
     Ok(host)
 }
 
@@ -64,9 +68,11 @@ pub const ORIGINAL_BUILD_KEY: &str = "AstralDiscordBuild";
 
 pub fn stamp_build_info(info: &mut plist::Dictionary, suffix: &str) {
     let original = archive::text(info, "CFBundleVersion");
+
     if original.is_empty() || suffix.is_empty() {
         return;
     }
+
     info.insert(ORIGINAL_BUILD_KEY.into(), original.clone().into());
     info.insert(
         "CFBundleVersion".into(),
@@ -78,9 +84,11 @@ pub const ORIGINAL_VERSION_KEY: &str = "AstralDiscordVersion";
 
 pub fn stamp_version_info(info: &mut plist::Dictionary, astral_version: &str) {
     let original = archive::text(info, "CFBundleShortVersionString");
+
     if original.is_empty() || astral_version.is_empty() || original.contains('_') {
         return;
     }
+
     info.insert(ORIGINAL_VERSION_KEY.into(), original.clone().into());
     info.insert(
         "CFBundleShortVersionString".into(),
@@ -98,6 +106,7 @@ pub fn stamp_build(ipa_path: &Path, suffix: &str, astral_version: &str) -> Resul
     stamp_version_info(&mut info, astral_version);
     let encoded = archive::write_plist(info, archive::is_binary_plist(&data))?;
     drop(ipa);
+
     archive::rewrite(
         ipa_path,
         "build-number",
@@ -105,6 +114,7 @@ pub fn stamp_build(ipa_path: &Path, suffix: &str, astral_version: &str) -> Resul
             if name != info_path {
                 return Action::Keep;
             }
+
             let encoded = encoded.clone();
             Action::Patch(Box::new(move |_| Ok(encoded)))
         },
@@ -116,9 +126,11 @@ pub fn bundle_identifier(ipa_path: &Path) -> Result<String, String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let identifier = archive::text(&ipa.info(&app)?, "CFBundleIdentifier");
+
     if identifier.is_empty() {
         return Err("the app has no CFBundleIdentifier".into());
     }
+
     Ok(identifier)
 }
 
@@ -128,11 +140,14 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
     let info_path = format!("{app}Info.plist");
     let data = ipa.read(&info_path)?;
     let mut info = archive::read_plist(&data)?;
+
     if !archive::ensure_url_scheme(&mut info, scheme) {
         return Ok(());
     }
+
     let encoded = archive::write_plist(info, archive::is_binary_plist(&data))?;
     drop(ipa);
+
     archive::rewrite(
         ipa_path,
         "url-scheme",
@@ -140,6 +155,7 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
             if name != info_path {
                 return Action::Keep;
             }
+
             let encoded = encoded.clone();
             Action::Patch(Box::new(move |_| Ok(encoded)))
         },
@@ -158,6 +174,7 @@ fn icon_entry(files: &[String]) -> plist::Value {
         plist::Value::Array(files.iter().cloned().map(plist::Value::String).collect()),
     );
     entry.insert("UIPrerenderedIcon".into(), plist::Value::Boolean(false));
+
     plist::Value::Dictionary(entry)
 }
 
@@ -174,6 +191,7 @@ fn dictionary_at<'a>(
             plist::Value::Dictionary(plist::Dictionary::new()),
         );
     }
+
     parent
         .get_mut(key)
         .and_then(plist::Value::as_dictionary_mut)
@@ -189,6 +207,7 @@ pub fn add_icon_entries(info: &mut plist::Dictionary) {
         else {
             continue;
         };
+
         for name in ALTERNATE_ICONS {
             let files: Vec<String> = stems.iter().map(|stem| format!("{name}{stem}")).collect();
             alternates.insert(name.into(), icon_entry(&files));
@@ -207,6 +226,7 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
     drop(ipa);
     let source = repo::root()?.join("packages/ios/app-icons");
     let mut additions = Vec::new();
+
     for name in ALTERNATE_ICONS {
         for size in PHONE_SIZES.iter().chain(PAD_SIZES.iter()) {
             let file = format!("{name}{size}.png");
@@ -219,6 +239,7 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
             });
         }
     }
+
     archive::rewrite(
         ipa_path,
         "alternate-icons",
@@ -226,6 +247,7 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
             if name != info_path {
                 return Action::Keep;
             }
+
             let encoded = encoded.clone();
             Action::Patch(Box::new(move |_| Ok(encoded)))
         },
@@ -243,6 +265,7 @@ fn extension_source() -> PathBuf {
 
 fn extension_info(host: &HostApp) -> Result<plist::Dictionary, String> {
     let mut info = archive::read_plist_file(&extension_source().join("Info.plist"))?;
+
     for (key, value) in [
         ("CFBundleDevelopmentRegion", "en"),
         ("CFBundleExecutable", EXTENSION_EXECUTABLE),
@@ -255,6 +278,7 @@ fn extension_info(host: &HostApp) -> Result<plist::Dictionary, String> {
     ] {
         info.insert(key.into(), value.into());
     }
+
     info.insert(
         "CFBundleIdentifier".into(),
         format!("{}.{EXTENSION_EXECUTABLE}", host.identifier).into(),
@@ -265,30 +289,36 @@ fn extension_info(host: &HostApp) -> Result<plist::Dictionary, String> {
     );
     info.insert("UIDeviceFamily".into(), plist::Value::Array(vec![1.into()]));
     stamp_extension_info(&mut info, host);
+
     Ok(info)
 }
 
 fn copy_folder(source: &Path, destination: &Path) -> Result<(), String> {
     let entries =
         std::fs::read_dir(source).map_err(|error| format!("{}: {error}", source.display()))?;
+
     for entry in entries.flatten() {
         let path = entry.path();
         let target = destination.join(entry.file_name());
+
         if path.is_dir() {
             copy_folder(&path, &target)?;
         } else {
             files::copy(&path, &target)?;
         }
     }
+
     Ok(())
 }
 
 fn copy_extension_resources(resources: &Path, appex: &Path) -> Result<(), String> {
     let entries = std::fs::read_dir(resources)
         .map_err(|error| format!("{}: {error}", resources.display()))?;
+
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name();
+
         if path.is_dir() && name != EXTENSION_EXPLICIT_FOLDER {
             copy_extension_resources(&path, appex)?;
         } else if path.is_dir() {
@@ -297,6 +327,7 @@ fn copy_extension_resources(resources: &Path, appex: &Path) -> Result<(), String
             files::copy(&path, &appex.join(&name))?;
         }
     }
+
     Ok(())
 }
 
@@ -306,27 +337,33 @@ pub fn extension(arguments: &[String]) -> Result<(), String> {
         .string("bundle-id", "com.hammerandchisel.discord")
         .parse(arguments)?;
     let output = flags.get("output");
+
     if output.is_empty() {
         return Err(
             "usage: astral extension --output <directory> [--bundle-id <host bundle id>]".into(),
         );
     }
+
     let host = HostApp {
         identifier: flags.get("bundle-id"),
         version: "0".into(),
         build: "0".into(),
     };
+
     let built = build_open_in_astral(Path::new(&output), &host)?;
     println!("{}", built.display());
+
     Ok(())
 }
 
 pub fn build_open_in_astral(work: &Path, host: &HostApp) -> Result<PathBuf, String> {
     let source = extension_source();
     let appex = work.join("OpenInAstral-build").join(groups::OPEN_IN_ASTRAL);
+
     if appex.exists() {
         std::fs::remove_dir_all(&appex).map_err(|error| format!("{}: {error}", appex.display()))?;
     }
+
     std::fs::create_dir_all(&appex).map_err(|error| format!("{}: {error}", appex.display()))?;
     let built = crate::ios_package::cross_build(
         "open-in-astral",
@@ -343,6 +380,7 @@ pub fn build_open_in_astral(work: &Path, host: &HostApp) -> Result<PathBuf, Stri
     std::fs::write(appex.join("Info.plist"), info)
         .map_err(|error| format!("{}: {error}", appex.display()))?;
     crate::ios_toolchain::sign_ad_hoc(&appex.join(EXTENSION_EXECUTABLE), None)?;
+
     Ok(appex)
 }
 
@@ -354,12 +392,14 @@ fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let framework = format!("{app}Frameworks/PhoenixFatClient.framework/PhoenixFatClient");
+
     if !ipa.has(&framework) {
         return Err(format!(
             "{} has no PhoenixFatClient.framework; astral needs a Discord build that ships Phoenix (357 or newer, TestFlight first)",
             ipa_path.display()
         ));
     }
+
     archive::rewrite(
         ipa_path,
         "phoenix-access",
@@ -378,6 +418,7 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
     if loads_astral(ipa)? {
         return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
     }
+
     let work = repo::scratch()?;
     let source_entries = archive::entries(ipa)?;
     let bundle = work.0.join("astral.bundle");
@@ -411,6 +452,7 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
     )?;
     files::copy(&built, destination)?;
     println!("created {}", destination.display());
+
     Ok(())
 }
 
@@ -422,16 +464,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("build-suffix", "")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
+
     if ipa.is_empty() {
         return Err(USAGE.into());
     }
+
     if !Path::new(&ipa).exists() {
         return Err(format!("IPA not found: {ipa}"));
     }
+
     let deb = match flags.get("deb") {
         deb if deb.is_empty() => device::newest_deb()?,
         deb => absolute(&deb)?,
     };
+
     build(
         &absolute(&ipa)?,
         &deb,

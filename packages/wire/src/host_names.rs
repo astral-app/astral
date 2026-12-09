@@ -12,10 +12,12 @@ enum Seen {
 
 pub fn install(entries: impl IntoIterator<Item = (String, u16)>) -> usize {
     let mut seen: HashMap<Box<str>, Seen> = HashMap::new();
+
     for (name, number) in entries {
         if name.is_empty() {
             continue;
         }
+
         seen.entry(name.into_boxed_str())
             .and_modify(|current| {
                 if !matches!(current, Seen::Once(first) if *first == number) {
@@ -24,6 +26,7 @@ pub fn install(entries: impl IntoIterator<Item = (String, u16)>) -> usize {
             })
             .or_insert(Seen::Once(number));
     }
+
     let table: HashMap<Box<str>, u16> = seen
         .into_iter()
         .filter_map(|(name, seen)| match seen {
@@ -32,19 +35,29 @@ pub fn install(entries: impl IntoIterator<Item = (String, u16)>) -> usize {
         })
         .collect();
     let count = table.len();
+
     if count > 0 {
         *TABLE.write().unwrap_or_else(PoisonError::into_inner) = Some(table);
         super::client_switch::keep_phoenix();
     }
+
     count
 }
 
 pub fn number(name: &str) -> Option<u16> {
-    TABLE.read().unwrap_or_else(PoisonError::into_inner).as_ref()?.get(name).copied()
+    TABLE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(name)
+        .copied()
 }
 
 pub fn loaded() -> bool {
-    TABLE.read().unwrap_or_else(PoisonError::into_inner).is_some()
+    TABLE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some()
 }
 
 pub fn matching(filter: &str) -> Vec<(String, u16)> {
@@ -56,11 +69,15 @@ pub fn matching(filter: &str) -> Vec<(String, u16)> {
         .map(|(name, number)| (name.to_string(), *number))
         .collect();
     found.sort();
+
     found
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_host_names_resolve_image(view: *const AstralImageView) -> usize {
-    let Some(view) = (unsafe { view.as_ref() }) else { return 0 };
+    let Some(view) = (unsafe { view.as_ref() }) else {
+        return 0;
+    };
+
     install(locate::host_names(view))
 }

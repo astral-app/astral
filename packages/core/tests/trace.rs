@@ -15,5 +15,9 @@ fn records_spans_as_a_chrome_trace() {
     assert_eq!(outer["ph"], "X");
     assert!(outer["dur"].as_u64() >= inner["dur"].as_u64());
     assert!(inner["ts"].as_u64() >= outer["ts"].as_u64());
-    assert!(events.iter().any(|event| event["ph"] == "M" && event["tid"] == outer["tid"]));
+    assert!(
+        events
+            .iter()
+            .any(|event| event["ph"] == "M" && event["tid"] == outer["tid"])
+    );
 }

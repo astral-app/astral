@@ -12,11 +12,14 @@ const PLUGINS: &str = "packages/addons/plugins/";
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^function (astral(?:\.[a-z_]+)+)\(").expect("declaration pattern")
 });
+
 static CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(astral(?:\.[a-z_]+)+)\s*\(").expect("call pattern"));
+
 static MIN_API: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^min_api_version[ \t]*=[ \t]*"([^"]*)"[ \t]*$"#).expect("min api pattern")
 });
+
 static VERSION_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^version\s*=.*$").expect("version pattern"));
 
@@ -42,6 +45,7 @@ fn declared_functions(sdk: &str) -> BTreeSet<String> {
 
 pub fn api_of(source: &str) -> Option<ApiVersion> {
     let capture = API_VERSION.captures(source)?;
+
     Some(ApiVersion::new(
         capture[1].parse().ok()?,
         capture[2].parse().ok()?,
@@ -64,18 +68,21 @@ pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String,
         .map(|name| (name, unreleased))
         .collect();
     let oldest = released.iter().map(|snapshot| snapshot.api).min();
+
     for snapshot in released {
         let floor = if Some(snapshot.api) == oldest {
             ApiVersion::default()
         } else {
             snapshot.api
         };
+
         for name in declared_functions(&snapshot.sdk) {
             if let Some(version) = found.get_mut(&name) {
                 *version = (*version).min(floor);
             }
         }
     }
+
     found
 }
 
@@ -102,6 +109,7 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
     let _ = child.wait();
     let mut objects = Vec::new();
     let mut rest = output.as_slice();
+
     while let Some(newline) = rest.iter().position(|byte| *byte == b'\n') {
         let header = String::from_utf8_lossy(&rest[..newline]).into_owned();
         rest = &rest[newline + 1..];
@@ -109,6 +117,7 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
             .split(' ')
             .nth(2)
             .and_then(|size| size.parse::<usize>().ok());
+
         match size {
             Some(size) if header.split(' ').nth(1) == Some("blob") && rest.len() > size => {
                 objects.push(Some(String::from_utf8_lossy(&rest[..size]).into_owned()));
@@ -117,6 +126,7 @@ fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
             _ => objects.push(None),
         }
     }
+
     Ok(objects)
 }
 
@@ -134,6 +144,7 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
         })
         .collect();
     let objects = batch_objects(&requests)?;
+
     Ok(objects
         .chunks(3)
         .filter_map(|triple| match triple {
@@ -148,6 +159,7 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
 
 fn current_snapshot() -> Result<Snapshot, String> {
     let source = repo::read(&repo::path(&[API_SOURCE]))?;
+
     Ok(Snapshot {
         api: api_of(&source).ok_or_else(|| format!("{API_SOURCE}: no API version"))?,
         sdk: repo::read(&repo::path(&[SDK_PATH]))?,
@@ -182,9 +194,11 @@ pub fn declared(manifest: &str) -> ApiVersion {
 
 pub fn raised(manifest: &str, version: ApiVersion) -> String {
     let line = format!("min_api_version = \"{version}\"");
+
     if MIN_API.is_match(manifest) {
         return MIN_API.replace(manifest, line.as_str()).into_owned();
     }
+
     match VERSION_LINE.find(manifest) {
         Some(found) => format!(
             "{}\n{line}{}",
@@ -197,12 +211,15 @@ pub fn raised(manifest: &str, version: ApiVersion) -> String {
 
 pub fn raised_in_catalog(catalog: &str, identifier: &str, version: ApiVersion) -> String {
     let marker = format!("id = \"{identifier}\"\n");
+
     let Some(start) = catalog.find(&marker) else {
         return catalog.to_owned();
     };
+
     let end = catalog[start..]
         .find("\n\n")
         .map_or(catalog.len(), |offset| start + offset + 1);
+
     format!(
         "{}{}{}",
         &catalog[..start],
@@ -213,6 +230,7 @@ pub fn raised_in_catalog(catalog: &str, identifier: &str, version: ApiVersion) -
 
 fn identifier_of(manifest: &str) -> Option<String> {
     let table: toml::Table = toml::from_str(manifest).ok()?;
+
     Some(table.get("id")?.as_str()?.to_owned())
 }
 
@@ -243,14 +261,18 @@ struct Shortfall {
 fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
     let introduced = introduced(&released_snapshots()?, &current_snapshot()?);
     let mut found = Vec::new();
+
     for folder in plugin_folders(files) {
         let manifest_path = format!("{folder}/manifest.toml");
+
         let Ok(manifest) = repo::read(&repo::path(&[&manifest_path])) else {
             continue;
         };
+
         let Some((needed, call)) = floor(&plugin_sources(&folder)?, &introduced) else {
             continue;
         };
+
         if needed > declared(&manifest) {
             found.push(Shortfall {
                 folder,
@@ -260,6 +282,7 @@ fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
             });
         }
     }
+
     Ok(found)
 }
 
@@ -273,6 +296,7 @@ pub fn check(files: &[String]) -> Result<(), String> {
             )
         })
         .collect();
+
     problems::report("plugin api floor", &problems)
 }
 
@@ -280,18 +304,22 @@ pub fn fix_files(files: &[String]) -> Result<(), String> {
     let catalog_path = repo::path(&[repo::CATALOG]);
     let mut catalog = repo::read(&catalog_path)?;
     let original = catalog.clone();
+
     for shortfall in shortfalls(files)? {
         let path = repo::path(&[&format!("{}/manifest.toml", shortfall.folder)]);
         std::fs::write(&path, raised(&shortfall.manifest, shortfall.needed))
             .map_err(|error| format!("{}: {error}", shortfall.folder))?;
+
         if let Some(identifier) = identifier_of(&shortfall.manifest) {
             catalog = raised_in_catalog(&catalog, &identifier, shortfall.needed);
         }
     }
+
     if catalog != original {
         std::fs::write(&catalog_path, catalog)
             .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
     }
+
     Ok(())
 }
 

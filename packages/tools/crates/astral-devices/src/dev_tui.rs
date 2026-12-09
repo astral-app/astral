@@ -127,6 +127,7 @@ impl App {
 
     pub fn push_log(&mut self, line: String) {
         self.logs.push_back(line);
+
         while self.logs.len() > LOG_CAPACITY {
             self.logs.pop_front();
         }
@@ -140,6 +141,7 @@ impl App {
         if modifiers.contains(KeyModifiers::CONTROL) && code == KeyCode::Char('c') {
             return Action::Quit;
         }
+
         match self.mode {
             Mode::Browse => self.browse_key(code),
             Mode::Eval => self.eval_key(code),
@@ -160,6 +162,7 @@ impl App {
             KeyCode::Char(' ') | KeyCode::Enter => match self.plugins.get_mut(self.selected) {
                 Some(plugin) => {
                     plugin.enabled = !plugin.enabled;
+
                     Action::Toggle {
                         id: plugin.id.clone(),
                         enabled: plugin.enabled,
@@ -184,6 +187,7 @@ impl App {
             }
             KeyCode::Enter => {
                 let code = std::mem::take(&mut self.input);
+
                 match self.selected_plugin() {
                     Some(plugin) if !code.trim().is_empty() => Action::Eval {
                         plugin: plugin.id.clone(),
@@ -211,6 +215,7 @@ fn plugin_item(plugin: &Plugin) -> ListItem<'static> {
     } else {
         ("○", Color::DarkGray)
     };
+
     ListItem::new(Line::from(vec![
         Span::styled(format!("{mark} "), Style::default().fg(color)),
         Span::raw(plugin.name.clone()),
@@ -261,6 +266,7 @@ fn draw(frame: &mut Frame, app: &App) {
         .selected_plugin()
         .map(|plugin| plugin.id.as_str())
         .unwrap_or_default();
+
     let (title, style) = match app.mode {
         Mode::Eval => (
             format!(" Lua in {target} "),
@@ -271,6 +277,7 @@ fn draw(frame: &mut Frame, app: &App) {
             Style::default().fg(Color::DarkGray),
         ),
     };
+
     frame.render_widget(
         Paragraph::new(app.input.as_str())
             .block(Block::bordered().title(title).border_style(style)),
@@ -284,6 +291,7 @@ fn draw(frame: &mut Frame, app: &App) {
 
 fn log_lines(reply: &str, since: &mut i64) -> Vec<String> {
     let entries: Vec<Value> = serde_json::from_str(reply).unwrap_or_default();
+
     entries
         .into_iter()
         .map(|entry| {
@@ -296,9 +304,11 @@ fn log_lines(reply: &str, since: &mut i64) -> Vec<String> {
 fn poll(client: &DevClient, sender: &Sender<Message>) {
     let mut since = 0;
     let mut last_status: Option<Instant> = None;
+
     loop {
         if last_status.is_none_or(|at| at.elapsed() >= STATUS_EVERY) {
             last_status = Some(Instant::now());
+
             let message = match client.request("GET", "/status", None) {
                 Ok(reply) => serde_json::from_str(&reply)
                     .map(Message::Status)
@@ -307,16 +317,20 @@ fn poll(client: &DevClient, sender: &Sender<Message>) {
                     }),
                 Err(error) => Message::Note(format!("Failed to reach the device: {error}")),
             };
+
             if sender.send(message).is_err() {
                 return;
             }
         }
+
         if let Ok(reply) = client.request("GET", &format!("/logs?since={since}"), None) {
             let lines = log_lines(&reply, &mut since);
+
             if !lines.is_empty() && sender.send(Message::Logs(lines)).is_err() {
                 return;
             }
         }
+
         std::thread::sleep(LOGS_EVERY);
     }
 }
@@ -348,9 +362,11 @@ fn perform(client: &DevClient, action: Action, sender: &Sender<Message>) {
                 .map(|_| "restarted plugins in place".to_owned()),
             Action::Nothing | Action::Quit => return,
         };
+
         let _ = sender.send(Message::Note(
             note.unwrap_or_else(|error| format!("Failed: {error}")),
         ));
+
         if let Ok(reply) = client.request("GET", "/status", None)
             && let Ok(status) = serde_json::from_str(&reply)
         {
@@ -375,14 +391,17 @@ fn event_loop(terminal: &mut DefaultTerminal, client: &DevClient) -> Result<(), 
     let polling = sender.clone();
     std::thread::spawn(move || poll(&poller, &polling));
     let mut app = App::default();
+
     loop {
         receive(&mut app, &receiver);
         terminal
             .draw(|frame| draw(frame, &app))
             .map_err(|error| error.to_string())?;
+
         if !event::poll(INPUT_POLL).map_err(|error| error.to_string())? {
             continue;
         }
+
         if let Event::Key(key) = event::read().map_err(|error| error.to_string())?
             && key.kind == KeyEventKind::Press
         {
@@ -399,5 +418,6 @@ pub fn run(client: &DevClient) -> Result<(), String> {
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, client);
     ratatui::restore();
+
     result
 }

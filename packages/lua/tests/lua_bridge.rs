@@ -3,8 +3,8 @@ use std::ffi::CString;
 use astral_lua::api as lua;
 use astral_lua::json::{push_json, push_json_protected, to_json};
 use astral_lua::sandbox::{
-    astral_lua_sandbox_call, astral_lua_sandbox_free, astral_lua_sandbox_load, astral_lua_sandbox_memory, astral_lua_sandbox_new,
-    astral_lua_sandbox_state,
+    astral_lua_sandbox_call, astral_lua_sandbox_free, astral_lua_sandbox_load,
+    astral_lua_sandbox_memory, astral_lua_sandbox_new, astral_lua_sandbox_state,
 };
 use serde_json::{Value, json};
 
@@ -12,7 +12,9 @@ fn taken(string: astral_support::bridge::AstralRustString) -> Option<String> {
     if string.bytes.is_null() {
         return None;
     }
-    let text = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(string.bytes, string.length) }).into_owned();
+    let text =
+        String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(string.bytes, string.length) })
+            .into_owned();
     unsafe { astral_support::bridge::astral_rust_string_free(string) };
     Some(text)
 }
@@ -51,7 +53,11 @@ fn sandbox_hides_unsafe_globals_and_limits_work() {
     assert!(error.contains("instruction budget"), "{error}");
     assert!(unsafe { astral_lua_sandbox_memory(sandbox) } > 0);
     let tight = astral_lua_sandbox_new(64 << 10, 40, 5000);
-    let error = run(tight, "local t = {} for i = 1, 100000 do t[i] = tostring(i) end").expect("memory error");
+    let error = run(
+        tight,
+        "local t = {} for i = 1, 100000 do t[i] = tostring(i) end",
+    )
+    .expect("memory error");
     assert!(error.contains("memory"), "{error}");
     unsafe {
         astral_lua_sandbox_free(sandbox);
@@ -74,7 +80,9 @@ fn json_round_trips_through_lua() {
     assert!(run(sandbox, "return {[true] = 1}").is_none());
     assert!(unsafe { to_json(state, -1, 0) }.is_none());
     unsafe { lua::pop(state, 1) };
-    let deep = CString::new("local t = {} local c = t for i = 1, 40 do c.x = {} c = c.x end return t").unwrap();
+    let deep =
+        CString::new("local t = {} local c = t for i = 1, 40 do c.x = {} c = c.x end return t")
+            .unwrap();
     assert!(run(sandbox, deep.to_str().unwrap()).is_none());
     assert!(unsafe { to_json(state, -1, 0) }.is_none());
     unsafe { astral_lua_sandbox_free(sandbox) };
@@ -91,6 +99,9 @@ fn oversized_json_is_refused_instead_of_aborting() {
     assert!(!unsafe { push_json_protected(state, &Value::Array(rows), 0) });
     assert_eq!(unsafe { lua::lua_gettop(state) }, top);
     assert!(unsafe { push_json_protected(state, &json!({ "small": true }), 0) });
-    assert_eq!(unsafe { to_json(state, -1, 0) }, Some(json!({ "small": true })));
+    assert_eq!(
+        unsafe { to_json(state, -1, 0) },
+        Some(json!({ "small": true }))
+    );
     unsafe { astral_lua_sandbox_free(sandbox) };
 }

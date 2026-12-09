@@ -9,7 +9,10 @@ fn encodes_a_call_frame_like_phoenix_guest() {
     let frame = host_send::encode_call(
         40,
         154,
-        &HostValue::Fields(vec![(7, HostValue::Text("hi".into())), (9, HostValue::Bool(true))]),
+        &HostValue::Fields(vec![
+            (7, HostValue::Text("hi".into())),
+            (9, HostValue::Bool(true)),
+        ]),
         &[],
     );
     assert_eq!(&frame[..12], &[1, 0, 40, 0, 154, 0, 0, 0, 0, 0, 0, 0]);
@@ -35,7 +38,11 @@ fn resolves_names_and_drops_conflicts() {
     assert_eq!(count, 4);
     assert_eq!(host_names::number("doubled"), None);
     assert_eq!(host_names::number("same"), Some(3));
-    let frame = host_send::frame("Clipboard.setString", vec![("text".into(), HostValue::Text("x".into()))]).unwrap();
+    let frame = host_send::frame(
+        "Clipboard.setString",
+        vec![("text".into(), HostValue::Text("x".into()))],
+    )
+    .unwrap();
     assert_eq!(&frame[..6], &[1, 0, 12, 0, 70, 0]);
     assert!(
         host_send::frame("Clipboard.nothing", Vec::new())
@@ -127,7 +134,12 @@ fn reads_host_names_from_a_phoenix_binary() {
         file: 1,
     };
     let names = astral_core::diagnostics::locate::host_names(&view);
-    let find = |wanted: &str| names.iter().find(|(name, _)| name == wanted).map(|(_, number)| *number);
+    let find = |wanted: &str| {
+        names
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .map(|(_, number)| *number)
+    };
     println!("{} entries", names.len());
     for wanted in [
         "Media",

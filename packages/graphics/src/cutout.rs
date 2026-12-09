@@ -8,6 +8,7 @@ const LOGO_ASPECT: f64 = 1.0;
 pub const KIND_ISLAND: c_int = 0;
 pub const KIND_NOTCH: c_int = 1;
 pub const KIND_HOLE: c_int = 2;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct AstralCutoutFrame {
@@ -46,10 +47,16 @@ pub fn kind(frame: AstralCutoutFrame) -> Option<Kind> {
     if frame.width <= 0.0 || frame.height <= 0.0 {
         return None;
     }
+
     if frame.y <= 0.0 {
         return Some(Kind::Notch);
     }
-    Some(if frame.width > frame.height { Kind::Island } else { Kind::Hole })
+
+    Some(if frame.width > frame.height {
+        Kind::Island
+    } else {
+        Kind::Hole
+    })
 }
 
 pub fn corner_radius(kind: Kind, frame: AstralCutoutFrame) -> f64 {
@@ -71,15 +78,24 @@ pub extern "C" fn astral_cutout_corner_radius(kind: c_int, frame: AstralCutoutFr
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_logo_frame(kind: c_int, frame: AstralCutoutFrame) -> AstralCutoutFrame {
+pub extern "C" fn astral_cutout_logo_frame(
+    kind: c_int,
+    frame: AstralCutoutFrame,
+) -> AstralCutoutFrame {
     logo_frame(Kind::from_code(kind), frame)
 }
 
 pub fn logo_frame(kind: Kind, frame: AstralCutoutFrame) -> AstralCutoutFrame {
-    let ratio = if kind == Kind::Hole { HOLE_LOGO_RATIO } else { LOGO_HEIGHT_RATIO };
+    let ratio = if kind == Kind::Hole {
+        HOLE_LOGO_RATIO
+    } else {
+        LOGO_HEIGHT_RATIO
+    };
+
     let height = frame.width.min(frame.height) * ratio;
     let width = (height * LOGO_ASPECT).min(frame.width);
     let fitted_height = width / LOGO_ASPECT;
+
     AstralCutoutFrame {
         x: (frame.width - width) / 2.0,
         y: (frame.height - fitted_height) / 2.0,
@@ -88,6 +104,10 @@ pub fn logo_frame(kind: Kind, frame: AstralCutoutFrame) -> AstralCutoutFrame {
     }
 }
 
-pub const fn overlay_allowed(has_active_occlusion: bool, has_inactive_occlusion: bool, previously_inactive_occlusion: bool) -> bool {
+pub const fn overlay_allowed(
+    has_active_occlusion: bool,
+    has_inactive_occlusion: bool,
+    previously_inactive_occlusion: bool,
+) -> bool {
     has_active_occlusion && !has_inactive_occlusion && !previously_inactive_occlusion
 }

@@ -16,16 +16,28 @@ fn classifies_tinted_own_and_foreign_names() {
             file: "star"
         }
     );
-    assert_eq!(image_assets::classify("astral_logo"), AssetName::Own { file: "logo" });
-    assert_eq!(image_assets::classify("astral_tinted_zz_star"), AssetName::Foreign);
+    assert_eq!(
+        image_assets::classify("astral_logo"),
+        AssetName::Own { file: "logo" }
+    );
+    assert_eq!(
+        image_assets::classify("astral_tinted_zz_star"),
+        AssetName::Foreign
+    );
     assert_eq!(image_assets::classify("astral_../x"), AssetName::Foreign);
     assert_eq!(image_assets::classify("ic_home"), AssetName::Foreign);
 }
 
 #[test]
 fn strips_the_generation_marker() {
-    assert_eq!(image_assets::without_generation("astral_logo#3"), "astral_logo");
-    assert_eq!(image_assets::without_generation("astral_logo"), "astral_logo");
+    assert_eq!(
+        image_assets::without_generation("astral_logo#3"),
+        "astral_logo"
+    );
+    assert_eq!(
+        image_assets::without_generation("astral_logo"),
+        "astral_logo"
+    );
 }
 
 #[test]
@@ -49,12 +61,12 @@ fn tints_every_painted_pixel() {
     .unwrap();
     let image = image_assets::image("astral_tinted_ff0000_dot", &directory, 4, true).unwrap();
     let decoded = resvg::tiny_skia::Pixmap::decode_png(&image.png).unwrap();
-    assert!(
-        decoded
-            .pixels()
-            .iter()
-            .all(|pixel| (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()) == (255, 0, 0, 255))
-    );
+    assert!(decoded.pixels().iter().all(|pixel| (
+        pixel.red(),
+        pixel.green(),
+        pixel.blue(),
+        pixel.alpha()
+    ) == (255, 0, 0, 255)));
     assert!(image.keeps_colors);
     std::fs::remove_dir_all(&directory).unwrap();
 }

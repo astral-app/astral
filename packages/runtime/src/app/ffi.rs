@@ -38,6 +38,7 @@ impl WireBuffer {
         if self.0.bytes.is_null() {
             return &[];
         }
+
         unsafe { core::slice::from_raw_parts(self.0.bytes, self.0.length) }
     }
 }
@@ -52,9 +53,11 @@ const MIN_BATCH: usize = 2;
 
 pub fn append(merged: &mut Vec<u8>, buffer: &WireBuffer) {
     let bytes = buffer.bytes();
+
     if bytes.len() < MIN_BATCH {
         return;
     }
+
     if merged.is_empty() {
         merged.extend_from_slice(bytes);
     } else {
@@ -62,8 +65,12 @@ pub fn append(merged: &mut Vec<u8>, buffer: &WireBuffer) {
     }
 }
 
-pub fn collect(merged: &mut Vec<u8>, produce: impl FnOnce(*mut AstralWireBuffer) -> core::ffi::c_int) {
+pub fn collect(
+    merged: &mut Vec<u8>,
+    produce: impl FnOnce(*mut AstralWireBuffer) -> core::ffi::c_int,
+) {
     let mut buffer = WireBuffer::new();
+
     if produce(buffer.pointer()) != 0 {
         append(merged, &buffer);
     }

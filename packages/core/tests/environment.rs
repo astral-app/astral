@@ -19,7 +19,10 @@ fn names_install_sources() {
         ..base
     };
     assert_eq!(app_source(&sideloaded), "Sideloaded (TestFlight build)");
-    assert_eq!(receipt_kind(Some(b"sandboxReceipt"), true), RECEIPT_TEST_FLIGHT);
+    assert_eq!(
+        receipt_kind(Some(b"sandboxReceipt"), true),
+        RECEIPT_TEST_FLIGHT
+    );
     assert_eq!(receipt_kind(Some(b"receipt"), false), RECEIPT_NONE);
 }
 
@@ -43,7 +46,10 @@ fn describes_signing() {
         team_identifier: Some(b"53Q6R32WPB"),
         ..facts
     };
-    assert_eq!(String::from_utf8(signing_details(&discord)).unwrap(), "Distribution (`53Q6R32WPB`)");
+    assert_eq!(
+        String::from_utf8(signing_details(&discord)).unwrap(),
+        "Distribution (`53Q6R32WPB`)"
+    );
 }
 
 #[test]
@@ -56,7 +62,10 @@ fn reads_jailbreak_markers() {
     );
     assert_eq!(jailbreak_label(b"Dopamine", b"2.4.1"), b"Dopamine 2.4.1");
     assert_eq!(jailbreak_label(b"Dopamine", b"2..1"), b"Dopamine");
-    assert_eq!(bootstrap_root_of_image(b"/var/jb/usr/lib/libellekit.dylib").unwrap(), b"/var/jb");
+    assert_eq!(
+        bootstrap_root_of_image(b"/var/jb/usr/lib/libellekit.dylib").unwrap(),
+        b"/var/jb"
+    );
     assert_eq!(
         bootstrap_root_of_image(b"/private/var/.jbroot-AB/usr/lib/x.dylib").unwrap(),
         b"/private/var/.jbroot-AB"
@@ -83,6 +92,9 @@ fn finds_the_default_gateway() {
     message.extend_from_slice(&gateway);
     let length = message.len() as u16;
     message[0..2].copy_from_slice(&length.to_ne_bytes());
-    assert_eq!(default_ipv4_gateway(&message).as_deref(), Some("192.168.1.1"));
+    assert_eq!(
+        default_ipv4_gateway(&message).as_deref(),
+        Some("192.168.1.1")
+    );
     assert_eq!(default_ipv4_gateway(&message[..50]), None);
 }

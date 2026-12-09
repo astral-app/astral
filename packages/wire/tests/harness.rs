@@ -7,37 +7,42 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering:
 mod batch;
 
 use astral_wire::abi::{
-    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE, LABEL_REPLY, PATCH_BACKGROUND, PATCH_HIDDEN,
-    PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
+    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE,
+    LABEL_REPLY, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
 };
 use astral_wire::children::wire_discord_children;
 use astral_wire::commands::{astral_wire_scroll_to_message, astral_wire_take_commands};
 use astral_wire::composer::{astral_wire_composer_event, astral_wire_set_send_transform};
 use astral_wire::decorate::{
-    AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle, AstralTag, Decorated, astral_wire_set_decorator,
-    astral_wire_set_message_background_decorator, wire_build_tag,
+    AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle,
+    AstralTag, Decorated, astral_wire_set_decorator, astral_wire_set_message_background_decorator,
+    wire_build_tag,
 };
 use astral_wire::ids::astral_wire_current_channel;
 use astral_wire::insert::{
-    AstralInsertNode, INSERT_PLAYER, INSERT_TEXT, INSERT_VIEW, astral_wire_refresh_node_inserts, astral_wire_set_insert_prefixes,
-    astral_wire_set_node_inserter,
+    AstralInsertNode, INSERT_PLAYER, INSERT_TEXT, INSERT_VIEW, astral_wire_refresh_node_inserts,
+    astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
 };
 use astral_wire::labels::astral_wire_set_relabeler;
 use astral_wire::message_menu::{astral_wire_message_for_node, astral_wire_message_for_row};
 use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
 use astral_wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolButtonSpec, AstralToolbarSpec,
-    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
+    AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth, astral_page_pop, astral_page_push,
+    astral_page_refresh, astral_wire_set_category,
 };
 use astral_wire::patch::{
-    astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh, astral_wire_set_node_patcher, astral_wire_set_patch_prefixes,
+    astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh,
+    astral_wire_set_node_patcher, astral_wire_set_patch_prefixes,
 };
 use astral_wire::rewrite::{
-    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_rewrite_failures, astral_wire_unsupported_version,
+    astral_settings_rewrite, astral_wire_buffer_free, astral_wire_rewrite_failures,
+    astral_wire_unsupported_version,
 };
 use astral_wire::theme::{
-    astral_wire_colors_dropped, astral_wire_forget_colors, astral_wire_recolor, astral_wire_set_background_gradient,
-    astral_wire_set_palette, astral_wire_set_scales, astral_wire_set_surface_tint, astral_wire_set_tint, astral_wire_surface_of,
+    astral_wire_colors_dropped, astral_wire_forget_colors, astral_wire_recolor,
+    astral_wire_set_background_gradient, astral_wire_set_palette, astral_wire_set_scales,
+    astral_wire_set_surface_tint, astral_wire_set_tint, astral_wire_surface_of,
 };
 
 use astral_wire::summary::summarise;
@@ -71,7 +76,8 @@ fn taken(call: impl FnOnce(*mut AstralWireBuffer) -> c_int) -> (c_int, Vec<u8>) 
 }
 
 fn rewrite(batch: &Batch) -> Option<Vec<u8>> {
-    let (result, bytes) = taken(|buffer| unsafe { astral_settings_rewrite(batch.0.as_ptr(), batch.0.len(), buffer) });
+    let (result, bytes) =
+        taken(|buffer| unsafe { astral_settings_rewrite(batch.0.as_ptr(), batch.0.len(), buffer) });
     (result != 0).then_some(bytes)
 }
 
@@ -111,7 +117,9 @@ fn popped() -> String {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 fn has_color(bytes: &[u8], color: u32) -> bool {
@@ -239,7 +247,11 @@ fn gradient_batch(id: i32) -> Batch {
     batch
 }
 
-unsafe extern "C" fn tag_owner(context: *const AstralDecorationContext, tags: *mut AstralTag, capacity: usize) -> usize {
+unsafe extern "C" fn tag_owner(
+    context: *const AstralDecorationContext,
+    tags: *mut AstralTag,
+    capacity: usize,
+) -> usize {
     let context = unsafe { &*context };
     if capacity < 1 || context.user_id != OWNER || context.channel_id != CHANNEL {
         return 0;
@@ -256,11 +268,17 @@ static BACKGROUND_ENABLED: AtomicBool = AtomicBool::new(true);
 static BACKGROUND_CALLS: AtomicUsize = AtomicUsize::new(0);
 static BACKGROUND_USER: AtomicU64 = AtomicU64::new(0);
 
-unsafe extern "C" fn message_background(context: *const AstralMessageBackgroundContext, style: *mut AstralMessageBackgroundStyle) -> c_int {
+unsafe extern "C" fn message_background(
+    context: *const AstralMessageBackgroundContext,
+    style: *mut AstralMessageBackgroundStyle,
+) -> c_int {
     let context = unsafe { &*context };
     BACKGROUND_CALLS.fetch_add(1, SeqCst);
     BACKGROUND_USER.store(context.user_id, SeqCst);
-    if !BACKGROUND_ENABLED.load(SeqCst) || context.message_id != MESSAGE || context.channel_id != CHANNEL {
+    if !BACKGROUND_ENABLED.load(SeqCst)
+        || context.message_id != MESSAGE
+        || context.channel_id != CHANNEL
+    {
         return 0;
     }
     let style = unsafe { &mut *style };
@@ -286,7 +304,10 @@ fn message_background_batch() -> Batch {
     batch.create(810, "view", 1);
     batch.string(9, "message.avatar:100000000000000003");
     batch.create(811, "image", 1);
-    batch.string(542, "https://cdn.discordapp.com/avatars/100000000000000001/abc.webp");
+    batch.string(
+        542,
+        "https://cdn.discordapp.com/avatars/100000000000000001/abc.webp",
+    );
     batch.create(812, "view", 0);
     batch.children(812, &[811]);
     batch.children(810, &[812]);
@@ -303,12 +324,18 @@ fn message_background_test() {
     let line = rewritten_line(&message_background_batch());
     assert_eq!(BACKGROUND_CALLS.load(SeqCst), 1);
     assert_eq!(BACKGROUND_USER.load(SeqCst), OWNER);
-    assert!(line.contains("[2,800,[[90,4,2154514152],[388,5,14]]]"), "{line}");
+    assert!(
+        line.contains("[2,800,[[90,4,2154514152],[388,5,14]]]"),
+        "{line}"
+    );
 
     BACKGROUND_ENABLED.store(false, SeqCst);
     let line = rewritten_line(&update(800, 0));
     assert_eq!(BACKGROUND_CALLS.load(SeqCst), 2);
-    assert!(line.contains("[2,800,[[90,4,4279312947],[388,5,3]]]"), "{line}");
+    assert!(
+        line.contains("[2,800,[[90,4,4279312947],[388,5,3]]]"),
+        "{line}"
+    );
     astral_wire_set_message_background_decorator(None);
 }
 
@@ -322,7 +349,10 @@ fn decoration_test() {
     first.create(910, "view", 1);
     first.string(9, "message.avatar:100000000000000003");
     first.create(911, "image", 1);
-    first.string(542, "https://cdn.discordapp.com/avatars/100000000000000001/abc.webp?size=80");
+    first.string(
+        542,
+        "https://cdn.discordapp.com/avatars/100000000000000001/abc.webp?size=80",
+    );
     first.create(912, "stack", 0);
     first.children(910, &[912]);
     first.children(912, &[911]);
@@ -391,7 +421,11 @@ fn card_page_test() {
             authors: c"adrian".as_ptr(),
             description: c"Adds tags.".as_ptr(),
             version: c"v0.0.1".as_ptr(),
-            avatars: [c"https://cdn.discordapp.com/embed/avatars/0.png".as_ptr(), null(), null()],
+            avatars: [
+                c"https://cdn.discordapp.com/embed/avatars/0.png".as_ptr(),
+                null(),
+                null(),
+            ],
             avatar_count: 1,
             has_settings: 1,
             on: 1,
@@ -418,11 +452,23 @@ fn card_page_test() {
     assert!(line.contains("[9,6,\"astral.row.browse\"]"), "{line}");
     assert!(line.contains("[9,6,\"astral.row.options\"]"), "{line}");
     assert!(line.contains("[9,6,\"astral.search.plugins\"]"), "{line}");
-    assert!(line.contains("[9,6,\"astral.row.settings.plugin.dev.astral.tags\"]"), "{line}");
-    assert!(line.contains("[9,6,\"astral.switch.plugin.dev.astral.tags\"]"), "{line}");
+    assert!(
+        line.contains("[9,6,\"astral.row.settings.plugin.dev.astral.tags\"]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[9,6,\"astral.switch.plugin.dev.astral.tags\"]"),
+        "{line}"
+    );
     assert!(line.contains("[322,5,0.5]"), "{line}");
-    assert!(line.contains("[9,6,\"astral.row.more.plugin.dev.astral.broken\"]"), "{line}");
-    assert!(!line.contains("astral.row.settings.plugin.dev.astral.broken"), "{line}");
+    assert!(
+        line.contains("[9,6,\"astral.row.more.plugin.dev.astral.broken\"]"),
+        "{line}"
+    );
+    assert!(
+        !line.contains("astral.row.settings.plugin.dev.astral.broken"),
+        "{line}"
+    );
     let (result, bytes) = taken(|buffer| unsafe { astral_page_refresh(&page, buffer) });
     assert_ne!(result, 0);
     assert!(line_of(&bytes).contains("\"complete\":true"));
@@ -442,8 +488,14 @@ fn card_page_test() {
         ..zeroed()
     };
     let line = pushed(&store);
-    assert!(line.contains("[9,6,\"astral.row.plugin.dev.astral.tags\"]"), "{line}");
-    assert!(!line.contains("astral.switch.plugin.dev.astral.tags"), "{line}");
+    assert!(
+        line.contains("[9,6,\"astral.row.plugin.dev.astral.tags\"]"),
+        "{line}"
+    );
+    assert!(
+        !line.contains("astral.switch.plugin.dev.astral.tags"),
+        "{line}"
+    );
     popped();
 }
 
@@ -454,16 +506,40 @@ fn line_of(bytes: &[u8]) -> String {
 fn category_rows_test() {
     rewritten(&removal(&[10]));
     let rows = [
-        row(c"general", c"General", Some(c"res://ic_mana_settings"), ROW_LINK),
-        row(c"plugins", c"Plugins", Some(c"res://ic_mana_puzzle_piece"), ROW_LINK),
-        row(c"design", c"Design", Some(c"res://ic_mana_paintbrush_thick"), ROW_LINK),
+        row(
+            c"general",
+            c"General",
+            Some(c"res://ic_mana_settings"),
+            ROW_LINK,
+        ),
+        row(
+            c"plugins",
+            c"Plugins",
+            Some(c"res://ic_mana_puzzle_piece"),
+            ROW_LINK,
+        ),
+        row(
+            c"design",
+            c"Design",
+            Some(c"res://ic_mana_paintbrush_thick"),
+            ROW_LINK,
+        ),
     ];
     unsafe { astral_wire_set_category(c"astral".as_ptr(), rows.as_ptr(), rows.len()) };
     let line = line_of(&rewritten(&Batch::overview()));
     assert!(line.contains("\"complete\":true"), "{line}");
-    assert!(line.contains("[9,6,\"settings.row.astral.general\"]"), "{line}");
-    assert!(line.contains("[9,6,\"settings.row.astral.plugins\"]"), "{line}");
-    assert!(line.contains("[9,6,\"settings.row.astral.design\"]"), "{line}");
+    assert!(
+        line.contains("[9,6,\"settings.row.astral.general\"]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[9,6,\"settings.row.astral.plugins\"]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[9,6,\"settings.row.astral.design\"]"),
+        "{line}"
+    );
     assert!(line.contains("[3,10,[11,2046820352,20]]"), "{line}");
 }
 
@@ -499,7 +575,10 @@ fn palette_test() {
     let line = line_of(&rewritten(&batch));
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[90,4,4288375807]"), "{line}");
-    assert!(line.contains("[129,3,-16777216]") || line.contains("[129,3,4278190080]"), "{line}");
+    assert!(
+        line.contains("[129,3,-16777216]") || line.contains("[129,3,4278190080]"),
+        "{line}"
+    );
     clear_palette();
 }
 
@@ -557,7 +636,10 @@ fn relabel_test() {
     let line = line_of(&rewritten(&renamed));
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[499,6,{\"n\":14"), "{line}");
-    assert!(line.contains("[129,3,-15658735]") || line.contains("[129,3,4279308561]"), "{line}");
+    assert!(
+        line.contains("[129,3,-15658735]") || line.contains("[129,3,4279308561]"),
+        "{line}"
+    );
     clear_palette();
 
     let mut channels = batch();
@@ -617,7 +699,11 @@ unsafe extern "C" fn profile_relabeler(
     }
     PROFILE_USER.store(context.target_id, SeqCst);
     let text = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
-    write_reply(out, capacity, &format!("{} (@renamed)", String::from_utf8_lossy(text)))
+    write_reply(
+        out,
+        capacity,
+        &format!("{} (@renamed)", String::from_utf8_lossy(text)),
+    )
 }
 
 fn profile_relabel_test() {
@@ -625,7 +711,10 @@ fn profile_relabel_test() {
     profile.create(700, "scroll", 1);
     profile.string(9, "profile-scroll");
     profile.create(701, "image", 1);
-    profile.string(542, "https://cdn.discordapp.com/avatars/123456789012345678/a.png?size=256");
+    profile.string(
+        542,
+        "https://cdn.discordapp.com/avatars/123456789012345678/a.png?size=256",
+    );
     profile.create(702, "text", 2);
     profile.string(499, "Small");
     profile.number(207, 14.0);
@@ -649,7 +738,11 @@ fn gradient_theme_test() {
 
     set_gradient(&[0xFF00_00AA, 0xFF00_AA00, 0xFFAA_00AA]);
     let bytes = rewritten(&gradient_batch(801));
-    assert!(has_color(&bytes, 0xFF00_0022) && has_color(&bytes, 0xFF44_0044) && !has_color(&bytes, 0xFF11_1111));
+    assert!(
+        has_color(&bytes, 0xFF00_0022)
+            && has_color(&bytes, 0xFF44_0044)
+            && !has_color(&bytes, 0xFF11_1111)
+    );
     if let Some(bytes) = rewrite(&gradient_batch(0x7b00_0010)) {
         assert!(has_color(&bytes, 0xFF11_1111));
     }
@@ -694,7 +787,11 @@ fn live_theme_test() {
     set_gradient(&[0xFF00_00AA, 0xFFAA_00AA]);
     let (result, bytes) = recolored();
     assert_eq!(result, 2);
-    assert!(has_double(&bytes, 28.0) && has_color(&bytes, 0xFF00_0022) && !has_color(&bytes, 0xFF11_1111));
+    assert!(
+        has_double(&bytes, 28.0)
+            && has_color(&bytes, 0xFF00_0022)
+            && !has_color(&bytes, 0xFF11_1111)
+    );
     astral_wire_set_scales(1.0, 1.0);
     clear_gradient();
     let (result, bytes) = recolored();
@@ -755,23 +852,41 @@ fn list_row_test() {
     assert_eq!(astral_wire_message_for_row(1500, 5), message);
     assert_eq!(astral_wire_message_for_row(1500, 9), 0);
 
-    assert_ne!(unsafe { astral_wire_scroll_to_message(message, 1, c"visible".as_ptr()) }, 0);
-    assert_eq!(unsafe { astral_wire_scroll_to_message(message - 1, 1, c"visible".as_ptr()) }, 0);
+    assert_ne!(
+        unsafe { astral_wire_scroll_to_message(message, 1, c"visible".as_ptr()) },
+        0
+    );
+    assert_eq!(
+        unsafe { astral_wire_scroll_to_message(message - 1, 1, c"visible".as_ptr()) },
+        0
+    );
     let (result, commands) = taken(|buffer| unsafe { astral_wire_take_commands(buffer) });
     assert_ne!(result, 0);
     let list = i32::from_le_bytes(commands[2..6].try_into().expect("list"));
     let index_at = 2 + 4 + 1 + 4 + 2 + 1;
     let index = i32::from_le_bytes(commands[index_at..index_at + 4].try_into().expect("index"));
     assert!(commands[0] == 1 && commands[1] == 7 && commands[6] == 8 && list == 1500 && index == 5);
-    assert_eq!(taken(|buffer| unsafe { astral_wire_take_commands(buffer) }).0, 0);
+    assert_eq!(
+        taken(|buffer| unsafe { astral_wire_take_commands(buffer) }).0,
+        0
+    );
 }
 
-unsafe extern "C" fn clean_links(_channel: u64, text: *const c_char, rewritten: *mut c_char, capacity: usize) -> c_int {
+unsafe extern "C" fn clean_links(
+    _channel: u64,
+    text: *const c_char,
+    rewritten: *mut c_char,
+    capacity: usize,
+) -> c_int {
     let text = text_of(text);
     let Some(tracking) = text.windows(6).position(|window| window == b"?utm=1") else {
         return 0;
     };
-    write_reply(rewritten, capacity, &String::from_utf8_lossy(&text[..tracking]));
+    write_reply(
+        rewritten,
+        capacity,
+        &String::from_utf8_lossy(&text[..tracking]),
+    );
     1
 }
 
@@ -809,7 +924,13 @@ fn composer_send_test() {
     astral_wire_set_send_transform(Some(clean_links));
     rewrite(&composer_batch("see https://a.test/x?utm=1"));
     assert_eq!(
-        composer_result(&composer_event(1600, 576, Some("see https://a.test/x?utm=1"), 4)).0,
+        composer_result(&composer_event(
+            1600,
+            576,
+            Some("see https://a.test/x?utm=1"),
+            4
+        ))
+        .0,
         0
     );
     let (result, out) = composer_result(&composer_event(1601, 614, None, 0));
@@ -898,7 +1019,10 @@ fn target_identifier<'a>(target: &AstralPatchTarget) -> &'a [u8] {
     text_of(target.identifier)
 }
 
-unsafe extern "C" fn patch_node(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn patch_node(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     if target_identifier(target) != b"demo.card:42" || text_of(target.kind) != b"view" {
         return 0;
@@ -928,12 +1052,18 @@ fn node_patch_test() {
     batch.byte(4);
     batch.long(0xFF10_1010);
     let line = rewritten_line(&batch);
-    assert!(line.contains("[2,900,[[90,4,4283983346],[388,5,6]]]"), "{line}");
+    assert!(
+        line.contains("[2,900,[[90,4,4283983346],[388,5,6]]]"),
+        "{line}"
+    );
 
     PATCH_MODE.store(2, SeqCst);
     astral_wire_request_node_patch_refresh();
     let line = summary_of(&refreshed_patches().expect("hidden"));
-    assert!(line.contains("[2,900,[[90,4,4279242768],[388,0,null],[322,5,0]"), "{line}");
+    assert!(
+        line.contains("[2,900,[[90,4,4279242768],[388,0,null],[322,5,0]"),
+        "{line}"
+    );
 
     PATCH_MODE.store(0, SeqCst);
     astral_wire_request_node_patch_refresh();
@@ -949,7 +1079,10 @@ fn node_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn scale_sticker(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn scale_sticker(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     let prefix = b"source:https://cdn.example/stickers/";
     if !target_identifier(target).starts_with(prefix) {
@@ -963,7 +1096,10 @@ unsafe extern "C" fn scale_sticker(target: *const AstralPatchTarget, patch: *mut
 }
 
 fn source_size_patch_test() {
-    set_prefixes(&[c"source:https://cdn.example/stickers/"], astral_wire_set_patch_prefixes);
+    set_prefixes(
+        &[c"source:https://cdn.example/stickers/"],
+        astral_wire_set_patch_prefixes,
+    );
     astral_wire_set_node_patcher(Some(scale_sticker));
     let mut batch = batch();
     batch.create(1300, "view", 2);
@@ -975,17 +1111,28 @@ fn source_size_patch_test() {
     batch.number(235, 160.0);
     batch.children(1300, &[1301]);
     let line = rewritten_line(&batch);
-    assert!(line.contains("[2,1301,[[553,5,240],[235,5,240]]]"), "{line}");
-    assert!(line.contains("[2,1300,[[553,5,240],[235,5,240]]]"), "{line}");
+    assert!(
+        line.contains("[2,1301,[[553,5,240],[235,5,240]]]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[2,1300,[[553,5,240],[235,5,240]]]"),
+        "{line}"
+    );
     clear_patcher();
 }
 
 static WITHIN_CALLS: AtomicI32 = AtomicI32::new(0);
 
-unsafe extern "C" fn hide_within_grid(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn hide_within_grid(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     let identifier = target_identifier(target);
-    if !identifier.starts_with(b"within:xp.grid\x1dtext<:") || identifier.get(target.key..) != Some(b"ooF".as_slice()) {
+    if !identifier.starts_with(b"within:xp.grid\x1dtext<:")
+        || identifier.get(target.key..) != Some(b"ooF".as_slice())
+    {
         return 0;
     }
     WITHIN_CALLS.fetch_add(1, SeqCst);
@@ -994,7 +1141,10 @@ unsafe extern "C" fn hide_within_grid(target: *const AstralPatchTarget, patch: *
 }
 
 fn within_patch_test() {
-    set_prefixes(&[c"within:xp.grid\x1dtext<:"], astral_wire_set_patch_prefixes);
+    set_prefixes(
+        &[c"within:xp.grid\x1dtext<:"],
+        astral_wire_set_patch_prefixes,
+    );
     astral_wire_set_node_patcher(Some(hide_within_grid));
     let mut grid = batch();
     grid.create(1400, "view", 1);
@@ -1020,17 +1170,26 @@ fn within_patch_test() {
     attached.children(1401, &[1402, 1404]);
     rewrite(&attached);
     let line = summary_of(&refreshed_patches().expect("attached"));
-    assert!(line.contains("[2,1404,") && WITHIN_CALLS.load(SeqCst) >= 2, "{line}");
+    assert!(
+        line.contains("[2,1404,") && WITHIN_CALLS.load(SeqCst) >= 2,
+        "{line}"
+    );
 
     let mut renamed = update(1404, 1);
     renamed.string(499, "Bar");
     rewrite(&renamed);
     let line = summary_of(&refreshed_patches().expect("renamed"));
-    assert!(line.contains("[2,1404,") && line.contains("[322,5,1]"), "{line}");
+    assert!(
+        line.contains("[2,1404,") && line.contains("[322,5,1]"),
+        "{line}"
+    );
     clear_patcher();
 }
 
-unsafe extern "C" fn hide_late_card(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn hide_late_card(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     if target_identifier(target) != b"late.card:7" || PATCH_MODE.load(SeqCst) == 0 {
         return 0;
@@ -1039,7 +1198,10 @@ unsafe extern "C" fn hide_late_card(target: *const AstralPatchTarget, patch: *mu
     1
 }
 
-unsafe extern "C" fn hide_voice_message(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn hide_voice_message(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     if target_identifier(target) != b"Record Voice Message" {
         return 0;
@@ -1057,19 +1219,27 @@ fn composer_send_patch_test() {
     batch.string(9, "Record Voice Message");
     batch.children(730, &[731]);
     let line = rewritten_line(&batch);
-    assert!(line.contains("[236,2,true]") && line.contains("[2,730,"), "{line}");
+    assert!(
+        line.contains("[236,2,true]") && line.contains("[2,730,"),
+        "{line}"
+    );
 
     let mut send = update(731, 1);
     send.string(9, "send");
     let line = rewritten_line(&send);
     assert!(
-        line.contains("[236,1,false]") && line.contains("[2,730,") && !line.contains("[236,2,true]"),
+        line.contains("[236,1,false]")
+            && line.contains("[2,730,")
+            && !line.contains("[236,2,true]"),
         "{line}"
     );
     clear_patcher();
 }
 
-unsafe extern "C" fn select_bio(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
+unsafe extern "C" fn select_bio(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
     let target = unsafe { &*target };
     if target_identifier(target) != b"bio.scroll" {
         return 0;
@@ -1129,7 +1299,10 @@ fn early_node_patch_test() {
     set_prefixes(&[c"Record Voice Message"], astral_wire_set_patch_prefixes);
     astral_wire_request_node_patch_refresh();
     let line = summary_of(&refreshed_patches().expect("early node"));
-    assert!(line.contains("[2,951,[") && line.contains("[236,2,true]"), "{line}");
+    assert!(
+        line.contains("[2,951,[") && line.contains("[236,2,true]"),
+        "{line}"
+    );
     clear_patcher();
 }
 
@@ -1165,8 +1338,15 @@ unsafe extern "C" fn insert_nodes(
 }
 
 fn inserted_after(line: &str, prefix: &str) -> i32 {
-    let start = line.find(prefix).unwrap_or_else(|| panic!("{prefix} in {line}")) + prefix.len();
-    let id: i32 = line[start..].split(']').next().and_then(|id| id.parse().ok()).expect("inserted id");
+    let start = line
+        .find(prefix)
+        .unwrap_or_else(|| panic!("{prefix} in {line}"))
+        + prefix.len();
+    let id: i32 = line[start..]
+        .split(']')
+        .next()
+        .and_then(|id| id.parse().ok())
+        .expect("inserted id");
     assert!(id > 0);
     id
 }
@@ -1188,7 +1368,10 @@ fn node_insert_test() {
     grown.create(952, "text", 0);
     grown.children(950, &[951, 952]);
     let line = rewritten_line(&grown);
-    assert!(line.contains(&format!("[3,950,[951,952,{inserted}]]")), "{line}");
+    assert!(
+        line.contains(&format!("[3,950,[951,952,{inserted}]]")),
+        "{line}"
+    );
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
     let mut late = batch();
     late.create(953, "view", 0);
@@ -1227,7 +1410,10 @@ unsafe extern "C" fn picker_preview_nodes(
 }
 
 fn picker_preview_insert_test() {
-    set_prefixes(&[c"picker-image:picked://"], astral_wire_set_insert_prefixes);
+    set_prefixes(
+        &[c"picker-image:picked://"],
+        astral_wire_set_insert_prefixes,
+    );
     astral_wire_set_node_inserter(Some(picker_preview_nodes));
     let mut sheet = batch();
     sheet.create(6100, "sheet", 0);
@@ -1246,7 +1432,10 @@ fn picker_preview_insert_test() {
     let player = inserted_after(&line, "[3,6101,[6102,");
 
     let line = rewritten_line(&removal(&[6100, 6101, 6102, 6103]));
-    assert!(line.contains(&format!("[2,{player},[[361,1,false]]]")), "{line}");
+    assert!(
+        line.contains(&format!("[2,{player},[[361,1,false]]]")),
+        "{line}"
+    );
     assert!(line.contains(&format!("[4,[{player}]]")), "{line}");
     astral_wire_set_node_inserter(None);
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
@@ -1291,14 +1480,19 @@ fn settings_overview_test() {
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[3,10,[11,2046820352,20]]"), "{line}");
     assert!(
-        line.contains("[1,2046820355,\"view\",[[9,6,\"settings.row.astral.general\"],[11,6,{\"n\":6"),
+        line.contains(
+            "[1,2046820355,\"view\",[[9,6,\"settings.row.astral.general\"],[11,6,{\"n\":6"
+        ),
         "{line}"
     );
     let clone_at = line.find("[1,2046820355,").expect("clone");
     let next_at = clone_at + 1 + line[clone_at + 1..].find("[1,2046820356,").expect("next");
     let clone = &line[clone_at..next_at];
     assert!(clone.contains("[320,7"), "{clone}");
-    assert!(clone.contains("[389,5,12],[390,5,12],[391,5,12],[392,5,12]"), "{clone}");
+    assert!(
+        clone.contains("[389,5,12],[390,5,12],[391,5,12],[392,5,12]"),
+        "{clone}"
+    );
     assert!(clone.contains("[733,11,{\"words\":2}]"), "{clone}");
     assert!(line.contains("[542,6,"), "{line}");
 
@@ -1330,7 +1524,12 @@ fn settings_pages_test() {
     let developer_rows = [
         AstralRowSpec {
             subtitle: c"Shows a sample".as_ptr(),
-            ..row(c"style-test", c"Text style test", Some(c"res://ic_mana_wrench"), ROW_SWITCH)
+            ..row(
+                c"style-test",
+                c"Text style test",
+                Some(c"res://ic_mana_wrench"),
+                ROW_SWITCH,
+            )
         },
         AstralRowSpec {
             detail: c"Phoenix".as_ptr(),
@@ -1381,7 +1580,10 @@ fn settings_pages_test() {
 
     let line = pushed(&page);
     assert!(line.contains("\"complete\":true"), "{line}");
-    assert!(line.contains("[3,5,[6,100,2046820608,2047082752]]"), "{line}");
+    assert!(
+        line.contains("[3,5,[6,100,2046820608,2047082752]]"),
+        "{line}"
+    );
     assert!(line.contains("[2,5,[[252,3,3]]]"), "{line}");
     assert_eq!(astral_page_depth(), 2);
     let line = popped();
@@ -1433,7 +1635,12 @@ fn settings_pages_test() {
 
 #[test]
 fn wire_harness_scenarios() {
-    let category = [row(c"general", c"astral", Some(c"res://astral_logo"), ROW_LINK)];
+    let category = [row(
+        c"general",
+        c"astral",
+        Some(c"res://astral_logo"),
+        ROW_LINK,
+    )];
     unsafe { astral_wire_set_category(c"astral".as_ptr(), category.as_ptr(), category.len()) };
     child_edits_test();
     message_background_test();

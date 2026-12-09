@@ -1,6 +1,9 @@
 use std::sync::OnceLock;
 
-use resvg::tiny_skia::{Color, FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use resvg::tiny_skia::{
+    Color, FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
+};
+
 use serde_json::Value;
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
@@ -30,6 +33,7 @@ const SANS_FONTS: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
 ];
+
 const MONO_FONTS: &[&str] = &[
     "/System/Library/Fonts/CoreUI/SFUIMono.ttf",
     "/System/Library/Fonts/Core/SFUIMono.ttf",
@@ -40,6 +44,7 @@ const MONO_FONTS: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
 ];
+
 const FALLBACK_FONTS: &[&str] = &[
     "/System/Library/Fonts/Core/PingFang.ttc",
     "/System/Library/Fonts/CoreUI/PingFang.ttc",
@@ -62,6 +67,7 @@ fn first_readable(paths: &[&str]) -> Option<Vec<u8>> {
 
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
+
     FONTS.get_or_init(|| Fonts {
         sans: first_readable(SANS_FONTS),
         mono: first_readable(MONO_FONTS),
@@ -77,6 +83,7 @@ pub(crate) struct SystemFonts {
 
 pub(crate) fn system_fonts() -> SystemFonts {
     let fonts = fonts();
+
     SystemFonts {
         sans: fonts.sans.as_deref(),
         mono: fonts.mono.as_deref(),
@@ -90,6 +97,7 @@ fn color(value: Option<&Value>, fallback: u32) -> Color {
         .and_then(|value| u32::try_from(value & 0xFFFF_FFFF).ok())
         .unwrap_or(fallback);
     let [alpha, red, green, blue] = argb.to_be_bytes();
+
     Color::from_rgba8(red, green, blue, alpha)
 }
 
@@ -108,14 +116,19 @@ fn paint(fill: Color) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color(fill);
     paint.anti_alias = true;
+
     paint
 }
 
 fn rounded_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Option<Path> {
     let radius = radius.clamp(0.0, width.min(height) / 2.0);
+
     if radius <= 0.0 {
-        return Some(PathBuilder::from_rect(Rect::from_xywh(x, y, width, height)?));
+        return Some(PathBuilder::from_rect(Rect::from_xywh(
+            x, y, width, height,
+        )?));
     }
+
     let handle = radius * (1.0 - CUBIC_ARC);
     let (right, bottom) = (x + width, y + height);
     let mut builder = PathBuilder::new();
@@ -123,12 +136,20 @@ fn rounded_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Option<
     builder.line_to(right - radius, y);
     builder.cubic_to(right - handle, y, right, y + handle, right, y + radius);
     builder.line_to(right, bottom - radius);
-    builder.cubic_to(right, bottom - handle, right - handle, bottom, right - radius, bottom);
+    builder.cubic_to(
+        right,
+        bottom - handle,
+        right - handle,
+        bottom,
+        right - radius,
+        bottom,
+    );
     builder.line_to(x + radius, bottom);
     builder.cubic_to(x + handle, bottom, x, bottom - handle, x, bottom - radius);
     builder.line_to(x, y + radius);
     builder.cubic_to(x, y + handle, x + handle, y, x + radius, y);
     builder.close();
+
     builder.finish()
 }
 
@@ -142,22 +163,47 @@ fn draw_rect(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
     ) else {
         return;
     };
-    pixmap.fill_path(&path, &paint(color(item.get("color"), 0)), FillRule::Winding, transform, None);
+
+    pixmap.fill_path(
+        &path,
+        &paint(color(item.get("color"), 0)),
+        FillRule::Winding,
+        transform,
+        None,
+    );
+
     if item.get("border").is_some() {
         let stroke = Stroke {
             width: number(item, "border_width", DEFAULT_BORDER_WIDTH),
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &paint(color(item.get("border"), 0)), &stroke, transform, None);
+
+        pixmap.stroke_path(
+            &path,
+            &paint(color(item.get("border"), 0)),
+            &stroke,
+            transform,
+            None,
+        );
     }
 }
 
 fn draw_circle(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
     let radius = number(item, "r", DEFAULT_CIRCLE_RADIUS);
-    let Some(path) = PathBuilder::from_circle(number(item, "x", 0.0), number(item, "y", 0.0), radius) else {
+
+    let Some(path) =
+        PathBuilder::from_circle(number(item, "x", 0.0), number(item, "y", 0.0), radius)
+    else {
         return;
     };
-    pixmap.fill_path(&path, &paint(color(item.get("color"), WHITE)), FillRule::Winding, transform, None);
+
+    pixmap.fill_path(
+        &path,
+        &paint(color(item.get("color"), WHITE)),
+        FillRule::Winding,
+        transform,
+        None,
+    );
 }
 
 struct Glyphs<'a> {
@@ -169,7 +215,10 @@ struct Glyphs<'a> {
 
 impl Glyphs<'_> {
     fn point(&self, x: f32, y: f32) -> (f32, f32) {
-        (self.origin_x + x * self.scale, self.baseline - y * self.scale)
+        (
+            self.origin_x + x * self.scale,
+            self.baseline - y * self.scale,
+        )
     }
 }
 
@@ -208,18 +257,23 @@ struct Styled<'a> {
 }
 
 fn has_axis(face: &Face, tag: Tag) -> bool {
-    face.variation_axes().into_iter().any(|axis| axis.tag == tag)
+    face.variation_axes()
+        .into_iter()
+        .any(|axis| axis.tag == tag)
 }
 
 fn styled(data: &[u8], weight: f32, size: f32) -> Option<Styled<'_>> {
     let mut face = Face::parse(data, 0).ok()?;
     let variable = has_axis(&face, WEIGHT_AXIS);
+
     if variable {
         face.set_variation(WEIGHT_AXIS, weight);
     }
+
     if has_axis(&face, OPTICAL_SIZE_AXIS) {
         face.set_variation(OPTICAL_SIZE_AXIS, size);
     }
+
     Some(Styled {
         face,
         synthetic_bold: !variable && weight > REGULAR_WEIGHT,
@@ -248,11 +302,16 @@ fn place(faces: &[Styled], character: char, size: f32) -> Option<Placed> {
 }
 
 fn layout(faces: &[Styled], content: &str, size: f32, width: f32) -> Vec<Placed> {
-    let placed: Vec<Placed> = content.chars().filter_map(|character| place(faces, character, size)).collect();
+    let placed: Vec<Placed> = content
+        .chars()
+        .filter_map(|character| place(faces, character, size))
+        .collect();
     let total: f32 = placed.iter().map(|glyph| glyph.advance).sum();
+
     if total <= width {
         return placed;
     }
+
     let ellipsis = place(faces, ELLIPSIS, size);
     let room = width - ellipsis.as_ref().map_or(0.0, |glyph| glyph.advance);
     let mut used = 0.0;
@@ -264,6 +323,7 @@ fn layout(faces: &[Styled], content: &str, size: f32, width: f32) -> Vec<Placed>
         })
         .collect();
     kept.extend(ellipsis);
+
     kept
 }
 
@@ -277,11 +337,13 @@ fn weight_of(item: &Value) -> f32 {
 
 fn faces(mono: bool, weight: f32, size: f32) -> Vec<Styled<'static>> {
     let fonts = fonts();
+
     let primary = if mono {
         fonts.mono.as_ref().or(fonts.sans.as_ref())
     } else {
         fonts.sans.as_ref()
     };
+
     [primary, fonts.fallback.as_ref()]
         .into_iter()
         .flatten()
@@ -298,8 +360,15 @@ pub fn measure(content: &str, size: f32, weight: FontWeight, mono: bool) -> f32 
         FontWeight::Semibold => SEMIBOLD_WEIGHT,
         FontWeight::Regular => REGULAR_WEIGHT,
     };
+
     let faces = faces(mono, weight, size);
-    let estimate = size * if mono { MONO_ADVANCE_ESTIMATE } else { ADVANCE_ESTIMATE };
+    let estimate = size
+        * if mono {
+            MONO_ADVANCE_ESTIMATE
+        } else {
+            ADVANCE_ESTIMATE
+        };
+
     content
         .chars()
         .filter(|character| !character.is_control())
@@ -310,22 +379,31 @@ pub fn measure(content: &str, size: f32, weight: FontWeight, mono: bool) -> f32 
 fn draw_text(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
     let weight = weight_of(item);
     let size = number(item, "size", DEFAULT_TEXT_SIZE);
-    let faces = faces(item.get("mono").and_then(Value::as_bool) == Some(true), weight, size);
+    let faces = faces(
+        item.get("mono").and_then(Value::as_bool) == Some(true),
+        weight,
+        size,
+    );
+
     let Some(main) = faces.first() else {
         return;
     };
+
     let width = number(item, "width", DEFAULT_TEXT_WIDTH);
     let glyphs = layout(&faces, text(item, "text"), size, width);
     let measured: f32 = glyphs.iter().map(|glyph| glyph.advance).sum();
+
     let offset = match TextAlign::parse(text(item, "align")) {
         Some(TextAlign::Right) => width - measured,
         Some(TextAlign::Center) => (width - measured) / 2.0,
         _ => 0.0,
     };
+
     let main_scale = size / f32::from(main.face.units_per_em());
     let baseline = number(item, "y", 0.0) + f32::from(main.face.ascender()) * main_scale;
     let mut builder = PathBuilder::new();
     let mut pen = number(item, "x", 0.0) + offset;
+
     for glyph in &glyphs {
         let mut outline = Glyphs {
             builder: &mut builder,
@@ -333,33 +411,54 @@ fn draw_text(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
             baseline,
             scale: glyph.face_scale,
         };
-        faces[glyph.font].face.outline_glyph(glyph.glyph, &mut outline);
+
+        faces[glyph.font]
+            .face
+            .outline_glyph(glyph.glyph, &mut outline);
         pen += glyph.advance;
     }
+
     let Some(path) = builder.finish() else {
         return;
     };
+
     let fill = paint(color(item.get("color"), WHITE));
     pixmap.fill_path(&path, &fill, FillRule::Winding, transform, None);
+
     if main.synthetic_bold {
         let stroke = Stroke {
             width: size * FAUX_BOLD_RATIO,
             ..Stroke::default()
         };
+
         pixmap.stroke_path(&path, &fill, &stroke, transform, None);
     }
 }
 
 pub fn render(spec: &Value) -> Option<Vec<u8>> {
-    let scale = spec.get("scale").and_then(Value::as_f64).unwrap_or(DEFAULT_SCALE);
+    let scale = spec
+        .get("scale")
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_SCALE);
     let width = spec.get("width").and_then(Value::as_f64)?;
     let height = spec.get("height").and_then(Value::as_f64)?;
-    let mut pixmap = Pixmap::new((width * scale).ceil() as u32, (height * scale).ceil() as u32)?;
+    let mut pixmap = Pixmap::new(
+        (width * scale).ceil() as u32,
+        (height * scale).ceil() as u32,
+    )?;
+
     if spec.get("background").is_some() {
         pixmap.fill(color(spec.get("background"), 0));
     }
+
     let transform = Transform::from_scale(scale as f32, scale as f32);
-    for item in spec.get("items").and_then(Value::as_array).into_iter().flatten() {
+
+    for item in spec
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         match ImageItemType::parse(text(item, "type")) {
             Some(ImageItemType::Rect) => draw_rect(&mut pixmap, item, transform),
             Some(ImageItemType::Circle) => draw_circle(&mut pixmap, item, transform),
@@ -367,5 +466,6 @@ pub fn render(spec: &Value) -> Option<Vec<u8>> {
             None => {}
         }
     }
+
     pixmap.encode_png().ok()
 }

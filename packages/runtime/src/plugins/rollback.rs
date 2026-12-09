@@ -16,19 +16,28 @@ fn kept(root: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
+
     let mut identifiers: Vec<String> = entries
         .flatten()
         .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| kept_identifier(&entry.file_name().to_string_lossy()).map(str::to_owned))
+        .filter_map(|entry| {
+            kept_identifier(&entry.file_name().to_string_lossy()).map(str::to_owned)
+        })
         .collect();
     identifiers.sort();
+
     identifiers
 }
 
-pub fn replace_keeping_previous(root: &Path, identifier: &str, staging: &Path) -> Result<(), String> {
+pub fn replace_keeping_previous(
+    root: &Path,
+    identifier: &str,
+    staging: &Path,
+) -> Result<(), String> {
     let target = root.join(identifier);
     let previous = previous_path(root, identifier);
     let keep_earlier = previous.exists();
+
     let moved = if !target.exists() {
         Ok(())
     } else if keep_earlier {
@@ -36,17 +45,21 @@ pub fn replace_keeping_previous(root: &Path, identifier: &str, staging: &Path) -
     } else {
         std::fs::rename(&target, &previous)
     };
+
     if moved.is_err() {
         let _ = std::fs::remove_dir_all(staging);
         return Err("could not replace the installed package".to_owned());
     }
+
     if std::fs::rename(staging, &target).is_err() {
         if !keep_earlier {
             let _ = std::fs::rename(&previous, &target);
         }
+
         let _ = std::fs::remove_dir_all(staging);
         return Err("could not install the package".to_owned());
     }
+
     Ok(())
 }
 

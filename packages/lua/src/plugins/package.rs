@@ -25,7 +25,11 @@ impl ApiVersion {
     }
 
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
@@ -33,7 +37,12 @@ impl ApiVersion {
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next()?.parse().ok()?;
         let patch = parts.next()?.parse().ok()?;
-        (parts.next().is_none()).then_some(Self { major, minor, patch })
+
+        (parts.next().is_none()).then_some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 }
 
@@ -66,9 +75,13 @@ impl Default for Limits {
 
 fn read_bytecode(source: &Path, limit: usize) -> Vec<u8> {
     let platform = crate::platform_constants::current();
-    read_limited(&crate::platform_constants::bytecode_file(source, platform), limit)
-        .or_else(|| read_limited(&source.with_extension("luac"), limit))
-        .unwrap_or_default()
+
+    read_limited(
+        &crate::platform_constants::bytecode_file(source, platform),
+        limit,
+    )
+    .or_else(|| read_limited(&source.with_extension("luac"), limit))
+    .unwrap_or_default()
 }
 
 pub struct Module {
@@ -87,8 +100,11 @@ impl Module {
     }
 
     fn read(&self) -> Option<(Vec<u8>, Vec<u8>)> {
-        let source = fs::read(&self.path).ok().filter(|source| source.len() as u64 == self.size)?;
+        let source = fs::read(&self.path)
+            .ok()
+            .filter(|source| source.len() as u64 == self.size)?;
         let bytecode = read_bytecode(&self.path, self.limit);
+
         Some((source, bytecode))
     }
 }
@@ -122,21 +138,24 @@ pub struct Package {
 pub fn valid_plugin_identifier(identifier: &str) -> bool {
     (3..=80).contains(&identifier.len())
         && !identifier.contains("..")
-        && identifier
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-')
+        && identifier.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
+        })
 }
 
 fn read_limited(path: &Path, limit: usize) -> Option<Vec<u8>> {
     let size = fs::metadata(path).ok()?.len();
+
     if size > limit as u64 {
         return None;
     }
+
     fs::read(path).ok()
 }
 
 fn read_table(path: &Path) -> Option<toml::Table> {
     let text = String::from_utf8(read_limited(path, TABLE_LIMIT)?).ok()?;
+
     text.parse::<toml::Table>().ok()
 }
 
@@ -144,11 +163,16 @@ fn settings_schema(root: &Path, limit: usize) -> Option<Value> {
     let text = String::from_utf8(read_limited(&root.join("settings.toml"), limit)?).ok()?;
     let table = text.parse::<toml::Table>().ok()?;
     let entries = table.get("setting")?.as_array()?;
+
     serde_json::to_value(entries).ok()
 }
 
 fn string_at(table: &toml::Table, key: &str, fallback: &str) -> String {
-    table.get(key).and_then(toml::Value::as_str).unwrap_or(fallback).to_owned()
+    table
+        .get(key)
+        .and_then(toml::Value::as_str)
+        .unwrap_or(fallback)
+        .to_owned()
 }
 
 fn minimum_api_version(manifest: &toml::Table) -> Option<ApiVersion> {
@@ -180,19 +204,32 @@ fn load_translations(package: &mut Package, preferred: &[String]) {
         .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "toml"))
-        .filter_map(|path| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+        })
+        .filter_map(|path| {
+            path.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
         .collect();
-    let english: Vec<String> = available.iter().filter(|locale| locale.starts_with("en")).cloned().collect();
+    let english: Vec<String> = available
+        .iter()
+        .filter(|locale| locale.starts_with("en"))
+        .cloned()
+        .collect();
+
     if let Some(locale) = best_locale(&available, preferred) {
         package.strings = load_strings(&folder.join(format!("{locale}.toml")));
         package.locale = locale;
     }
+
     let fallback = if english.iter().any(|locale| locale == "en-US") {
         Some("en-US".to_owned())
     } else {
         best_locale(&english, preferred)
     };
+
     if let Some(fallback) = fallback {
         package.fallback_strings = load_strings(&folder.join(format!("{fallback}.toml")));
     }
@@ -208,53 +245,78 @@ fn module_name(relative: &Path) -> String {
 }
 
 fn walk(directory: &Path, relative: &Path, depth: usize, files: &mut Vec<PathBuf>) -> bool {
-    let Ok(entries) = fs::read_dir(directory) else { return false };
+    let Ok(entries) = fs::read_dir(directory) else {
+        return false;
+    };
+
     for entry in entries {
         let Ok(entry) = entry else { return false };
         let name = PathBuf::from(entry.file_name());
         let child = relative.join(&name);
+
         if depth == 0 && name == Path::new("tests") {
             continue;
         }
-        let Ok(kind) = entry.file_type() else { return false };
+
+        let Ok(kind) = entry.file_type() else {
+            return false;
+        };
+
         if kind.is_dir() {
             if depth < MODULE_DEPTH && !walk(&entry.path(), &child, depth + 1, files) {
                 return false;
             }
-        } else if fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_file()) && depth <= MODULE_DEPTH {
+        } else if fs::metadata(entry.path()).is_ok_and(|metadata| metadata.is_file())
+            && depth <= MODULE_DEPTH
+        {
             files.push(child);
         }
     }
+
     true
 }
 
 fn load_modules(package: &mut Package, limit: usize) -> bool {
     let root = PathBuf::from(&package.directory);
     let mut files = Vec::new();
+
     if !walk(&root, Path::new(""), 0, &mut files) {
         return false;
     }
+
     let mut total = 0;
+
     for relative in files {
-        if relative.extension().is_none_or(|extension| extension != "lua") || relative == Path::new(&package.main) {
+        if relative
+            .extension()
+            .is_none_or(|extension| extension != "lua")
+            || relative == Path::new(&package.main)
+        {
             continue;
         }
+
         let path = root.join(&relative);
+
         let Ok(size) = fs::metadata(&path).map(|metadata| metadata.len()) else {
             return false;
         };
+
         total += size;
+
         if total > limit as u64 {
             return false;
         }
+
         let module = Module {
             path,
             size,
             limit,
             code: OnceLock::new(),
         };
+
         package.modules.insert(module_name(&relative), module);
     }
+
     true
 }
 
@@ -262,6 +324,7 @@ fn authors_of(manifest: &toml::Table, limit: usize) -> Vec<(String, String)> {
     let Some(list) = manifest.get("authors").and_then(toml::Value::as_array) else {
         return Vec::new();
     };
+
     list.iter()
         .filter_map(|author| match author {
             toml::Value::String(name) => Some((name.clone(), String::new())),
@@ -279,6 +342,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
     let root = Path::new(directory);
     let manifest = read_table(&root.join("manifest.toml"))?;
     let min_api_version = minimum_api_version(&manifest)?;
+
     let mut package = Package {
         identifier: string_at(&manifest, "id", ""),
         name: string_at(&manifest, "name", ""),
@@ -286,9 +350,14 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
         min_api_version,
         ..Package::default()
     };
-    if !valid_plugin_identifier(&package.identifier) || package.name.is_empty() || package.main.contains('/') {
+
+    if !valid_plugin_identifier(&package.identifier)
+        || package.name.is_empty()
+        || package.main.contains('/')
+    {
         return None;
     }
+
     package.source = read_limited(&root.join(&package.main), limits.source)?;
     package.main_bytecode = read_bytecode(&root.join(&package.main), limits.source * 2);
     package.directory = directory.to_owned();
@@ -297,14 +366,20 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
     package.description = string_at(&manifest, "description", "");
     package.icon = string_at(&manifest, "icon", "");
     let icon_svg = string_at(&manifest, "iconSvg", "");
+
     if icon_svg.len() < limits.icon_svg {
         package.icon_svg = icon_svg;
     }
+
     package.authors = authors_of(&manifest, limits.authors);
     let mut permissions: Vec<String> = manifest
         .get("permissions")
         .and_then(toml::Value::as_array)
-        .map(|list| list.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect())
+        .map(|list| {
+            list.iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     permissions.sort();
     permissions.dedup();
@@ -312,20 +387,30 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
     package.shared_modules = manifest
         .get("shared_modules")
         .and_then(toml::Value::as_array)
-        .map(|list| list.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect())
+        .map(|list| {
+            list.iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     package.depends = manifest
         .get("depends")
         .and_then(toml::Value::as_array)
-        .map(|list| list.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect())
+        .map(|list| {
+            list.iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
         .unwrap_or_default();
     package.library = manifest.get("library").and_then(toml::Value::as_bool) == Some(true);
     package.idle_start = manifest.get("start").and_then(toml::Value::as_str) == Some("idle");
     package.settings_schema = settings_schema(root, limits.source);
     load_translations(&mut package, preferred);
+
     if !load_modules(&mut package, limits.modules) {
         return None;
     }
+
     Some(package)
 }
 
@@ -373,25 +458,30 @@ pub unsafe extern "C" fn astral_plugin_package_load(
     modules_limit: usize,
 ) -> AstralRustString {
     let directory = String::from_utf8_lossy(bytes(directory, directory_length)).into_owned();
+
     let limits = Limits {
         source: source_limit,
         modules: modules_limit,
         ..Limits::default()
     };
+
     let Some(package) = load(&directory, &list_of(preferred, preferred_length), limits) else {
         return none();
     };
+
     let mut frames = vec![
         header(&package).to_string().into_bytes(),
         package.source.clone(),
         package.main_bytecode.clone(),
     ];
+
     for (name, module) in &package.modules {
         let (source, bytecode) = module.code().unwrap_or_default();
         frames.push(name.clone().into_bytes());
         frames.push(source.to_vec());
         frames.push(bytecode.to_vec());
     }
+
     AstralRustString::frames(&frames)
 }
 
@@ -402,8 +492,11 @@ pub unsafe extern "C" fn astral_lua_best_locale(
     preferred: *const c_char,
     preferred_length: usize,
 ) -> AstralRustString {
-    best_locale(&list_of(available, available_length), &list_of(preferred, preferred_length))
-        .map_or_else(none, |locale| AstralRustString::new(locale.into_bytes()))
+    best_locale(
+        &list_of(available, available_length),
+        &list_of(preferred, preferred_length),
+    )
+    .map_or_else(none, |locale| AstralRustString::new(locale.into_bytes()))
 }
 
 #[unsafe(no_mangle)]
@@ -421,25 +514,36 @@ pub unsafe extern "C" fn astral_lua_fill_placeholders(
         .map(|[name, value]| (name.clone(), value.clone()))
         .collect();
     let text = String::from_utf8_lossy(bytes(text, text_length));
+
     AstralRustString::new(fill_placeholders(&text, &values).into_bytes())
 }
 
 fn list_of_frames(data: &[u8]) -> Vec<String> {
     let mut entries = Vec::new();
     let mut at = 0;
+
     while at + 4 <= data.len() {
-        let length = u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
+        let length =
+            u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
         at += 4;
+
         if length > data.len() - at {
             break;
         }
+
         entries.push(String::from_utf8_lossy(&data[at..at + length]).into_owned());
         at += length;
     }
+
     entries
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(identifier: *const c_char, length: usize) -> c_int {
-    c_int::from(valid_plugin_identifier(&String::from_utf8_lossy(bytes(identifier, length))))
+pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(
+    identifier: *const c_char,
+    length: usize,
+) -> c_int {
+    c_int::from(valid_plugin_identifier(&String::from_utf8_lossy(bytes(
+        identifier, length,
+    ))))
 }

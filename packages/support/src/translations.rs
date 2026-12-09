@@ -6,6 +6,7 @@ use crate::locale::{best_locale, fill_placeholders};
 type Table = HashMap<&'static str, &'static str>;
 
 const ENGLISH: &str = "en-US";
+
 const LOCALES: [(&str, &str); 32] = [
     ("bg", include_str!("../i18n/bg.toml")),
     ("cs", include_str!("../i18n/cs.toml")),
@@ -41,12 +42,17 @@ const LOCALES: [(&str, &str); 32] = [
     ("zh-TW", include_str!("../i18n/zh-TW.toml")),
 ];
 
-static ENGLISH_TABLE: LazyLock<&'static Table> = LazyLock::new(|| parse(source_of(ENGLISH).unwrap_or_default()));
+static ENGLISH_TABLE: LazyLock<&'static Table> =
+    LazyLock::new(|| parse(source_of(ENGLISH).unwrap_or_default()));
+
 static PARSED: Mutex<Vec<(&'static str, &'static Table)>> = Mutex::new(Vec::new());
 static CHOSEN: RwLock<Option<&'static Table>> = RwLock::new(None);
 
 fn source_of(locale: &str) -> Option<&'static str> {
-    LOCALES.iter().find(|(name, _)| *name == locale).map(|(_, source)| *source)
+    LOCALES
+        .iter()
+        .find(|(name, _)| *name == locale)
+        .map(|(_, source)| *source)
 }
 
 fn parse(source: &'static str) -> &'static Table {
@@ -58,16 +64,22 @@ fn parse(source: &'static str) -> &'static Table {
             _ => None,
         })
         .collect();
+
     Box::leak(Box::new(table))
 }
 
 fn table_for(locale: &'static str) -> Option<&'static Table> {
-    let mut parsed = PARSED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut parsed = PARSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     if let Some((_, table)) = parsed.iter().find(|(name, _)| *name == locale) {
         return Some(table);
     }
+
     let table = parse(source_of(locale)?);
     parsed.push((locale, table));
+
     Some(table)
 }
 
@@ -77,13 +89,22 @@ pub fn locales() -> Vec<String> {
 
 pub fn choose(preferred: &[String]) -> Option<&'static str> {
     let locale = best_locale(&locales(), preferred)?;
-    let name = LOCALES.iter().map(|(name, _)| *name).find(|name| *name == locale)?;
-    *CHOSEN.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = table_for(name);
+    let name = LOCALES
+        .iter()
+        .map(|(name, _)| *name)
+        .find(|name| *name == locale)?;
+    *CHOSEN
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = table_for(name);
+
     Some(name)
 }
 
 pub fn tr(key: &'static str) -> &'static str {
-    let chosen = *CHOSEN.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let chosen = *CHOSEN
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     chosen
         .and_then(|table| table.get(key))
         .or_else(|| ENGLISH_TABLE.get(key))
@@ -92,6 +113,10 @@ pub fn tr(key: &'static str) -> &'static str {
 }
 
 pub fn tr_with(key: &'static str, values: &[(&str, String)]) -> String {
-    let values: Vec<(String, String)> = values.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect();
+    let values: Vec<(String, String)> = values
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect();
+
     fill_placeholders(tr(key), &values)
 }

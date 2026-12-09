@@ -38,7 +38,10 @@ struct Tween {
 static TWEENS: Mutex<Vec<Tween>> = Mutex::new(Vec::new());
 
 fn start(tween: Tween) {
-    let Ok(mut tweens) = TWEENS.lock() else { return };
+    let Ok(mut tweens) = TWEENS.lock() else {
+        return;
+    };
+
     if tweens.len() < MAX_TWEENS {
         tweens.push(tween);
     }
@@ -52,37 +55,49 @@ fn forget(node: i32) {
 
 fn eased(progress: f64) -> f64 {
     let remaining = 1.0 - progress;
+
     1.0 - remaining * remaining * remaining
 }
 
 fn overshot(progress: f64) -> f64 {
     let remaining = progress - 1.0;
+
     1.0 + (OVERSHOOT + 1.0) * remaining * remaining * remaining + OVERSHOOT * remaining * remaining
 }
 
 fn toast_amount(progress: f64, entering: bool) -> f64 {
-    if entering { overshot(progress) } else { 1.0 - eased(progress) }
+    if entering {
+        overshot(progress)
+    } else {
+        1.0 - eased(progress)
+    }
 }
 
 fn pulse_opacity(elapsed: f64, period: f64, delay: f64) -> f64 {
     let phase = ((elapsed - delay) / period).rem_euclid(1.0);
     let wave = 0.5 - 0.5 * (phase * core::f64::consts::TAU).cos();
+
     PULSE_FLOOR + (1.0 - PULSE_FLOOR) * wave
 }
 
 fn mixed_channel(from: u32, to: u32, shift: u32, amount: f64) -> u32 {
-    let (from, to) = (f64::from((from >> shift) & 0xFF), f64::from((to >> shift) & 0xFF));
+    let (from, to) = (
+        f64::from((from >> shift) & 0xFF),
+        f64::from((to >> shift) & 0xFF),
+    );
+
     ((from + (to - from) * amount).round().clamp(0.0, 255.0) as u32) << shift
 }
 
 fn mixed_color(from: u32, to: u32, amount: f64) -> u32 {
-    [24, 16, 8, 0]
-        .iter()
-        .fold(0, |color, shift| color | mixed_channel(from, to, *shift, amount))
+    [24, 16, 8, 0].iter().fold(0, |color, shift| {
+        color | mixed_channel(from, to, *shift, amount)
+    })
 }
 
 fn put_toast_frame(out: &mut Out, node: i32, offset: f64, shown: f64) {
     let properties = properties::current();
+
     match properties::property_named("translateY") {
         Some(translate_y) => {
             out.update(node, 2);
@@ -101,10 +116,15 @@ fn put_frame(out: &mut Out, tween: &Tween, amount: f64) {
         put_toast_frame(out, tween.node, offset, amount);
         return;
     }
+
     let properties = properties::current();
+
     if let Some(slide) = tween.slide {
         out.update(tween.node, 1);
-        out.prop_number(properties.translate_x, slide.from + (slide.to - slide.from) * amount);
+        out.prop_number(
+            properties.translate_x,
+            slide.from + (slide.to - slide.from) * amount,
+        );
         out.update(slide.track, 1);
         out.prop_long(
             properties.background,
@@ -112,15 +132,20 @@ fn put_frame(out: &mut Out, tween: &Tween, amount: f64) {
         );
         return;
     }
+
     if tween.fade_only {
         out.update(tween.node, 1);
         out.prop_number(properties.opacity, amount);
         return;
     }
+
     out.update(tween.node, 3);
     out.prop_number(properties.opacity, amount);
     out.prop_number(properties.max_width, tween.width * amount);
-    out.prop_quad(properties.margin, [0.0, 0.0, (tween.inset * amount) as f32, 0.0]);
+    out.prop_quad(
+        properties.margin,
+        [0.0, 0.0, (tween.inset * amount) as f32, 0.0],
+    );
 }
 
 #[unsafe(export_name = "wireTweenIn")]
@@ -183,7 +208,10 @@ pub fn wire_tween_pulse(node: i32, period: f64, delay: f64) {
         inset: 0.0,
         started: None,
         fade_only: true,
-        pulse: Some((period.clamp(MIN_PULSE_MS, MAX_PULSE_MS), delay.clamp(0.0, MAX_PULSE_MS))),
+        pulse: Some((
+            period.clamp(MIN_PULSE_MS, MAX_PULSE_MS),
+            delay.clamp(0.0, MAX_PULSE_MS),
+        )),
         slide: None,
         sweep: None,
         toast: None,
@@ -225,6 +253,7 @@ pub fn wire_tween_toast(node: i32, offset: f64, entering: bool) {
 fn sweep_offset(elapsed: f64, distance: f64, band: f64) -> f64 {
     let phase = (elapsed / SWEEP_MS).rem_euclid(1.0);
     let wave = 0.5 - 0.5 * (phase * core::f64::consts::TAU).cos();
+
     -band + (distance + band) * wave
 }
 
@@ -246,36 +275,52 @@ pub extern "C" fn astral_wire_tweens_active() -> c_int {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
-    let Some(buffer) = (unsafe { buffer.as_mut() }) else { return 0 };
+    let Some(buffer) = (unsafe { buffer.as_mut() }) else {
+        return 0;
+    };
+
     *buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
-    let Ok(mut tweens) = TWEENS.lock() else { return 0 };
+
+    let Ok(mut tweens) = TWEENS.lock() else {
+        return 0;
+    };
+
     if tweens.is_empty() {
         return 0;
     }
+
     let mut out = Out::batch();
     tweens.retain_mut(|tween| {
         let started = *tween.started.get_or_insert(now);
+
         if let Some((distance, band)) = tween.sweep {
             out.update(tween.node, 1);
-            out.prop_number(properties::current().translate_x, sweep_offset(now - started, distance, band));
+            out.prop_number(
+                properties::current().translate_x,
+                sweep_offset(now - started, distance, band),
+            );
             return true;
         }
+
         if let Some((period, delay)) = tween.pulse {
             put_frame(&mut out, tween, pulse_opacity(now - started, period, delay));
             return true;
         }
+
         if let Some((_, entering)) = tween.toast {
             let progress = ((now - started) / TOAST_MS).min(1.0);
             put_frame(&mut out, tween, toast_amount(progress, entering));
             return progress < 1.0;
         }
+
         let progress = ((now - started) / TWEEN_MS).min(1.0);
         put_frame(&mut out, tween, eased(progress));
         progress < 1.0
     });
+
     c_int::from(out.finish(buffer))
 }
 
@@ -291,7 +336,11 @@ mod tests {
         forget_pulse(902);
         let tweens = TWEENS.lock().unwrap();
         assert!(!tweens.iter().any(|tween| tween.node == 901));
-        assert!(tweens.iter().any(|tween| tween.node == 902 && tween.pulse.is_none()));
+        assert!(
+            tweens
+                .iter()
+                .any(|tween| tween.node == 902 && tween.pulse.is_none())
+        );
     }
 
     #[test]

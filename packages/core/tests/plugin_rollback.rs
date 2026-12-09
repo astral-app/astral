@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use astral_core::plugins::rollback::{forget, previous_path, replace_keeping_previous, roll_back, settle};
+use astral_core::plugins::rollback::{
+    forget, previous_path, replace_keeping_previous, roll_back, settle,
+};
 
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("astral-rollback-{name}-{}", std::process::id()));

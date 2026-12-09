@@ -5,6 +5,7 @@ use astral_core::diagnostics::locate::{
     AstralImageView, astral_locate_function_referencing, astral_locate_host_call,
     astral_locate_unique_caller, astral_read_property_names, hook_points, host_vtable,
 };
+
 use astral_core::wire::properties::{NAMES, astral_wire_resolve_properties, current};
 
 use crate::compat::Probe;
@@ -35,6 +36,7 @@ fn host_call(image: &[u8], ops_arrived: u64) -> u64 {
 fn property_names(image: &[u8]) -> Vec<String> {
     let mut names = vec![core::ptr::null(); MAX_NAMES];
     let mut storage = vec![0 as core::ffi::c_char; NAME_STORAGE];
+
     let count = unsafe {
         astral_read_property_names(
             &view(image),
@@ -44,6 +46,7 @@ fn property_names(image: &[u8]) -> Vec<String> {
             NAME_STORAGE,
         )
     };
+
     names[..count]
         .iter()
         .map(|name| {
@@ -61,13 +64,16 @@ fn resolve(names: &[String]) -> (usize, Option<String>) {
         .collect();
     let pointers: Vec<*const core::ffi::c_char> = owned.iter().map(|name| name.as_ptr()).collect();
     let mut missing = core::ptr::null();
+
     let resolved =
         unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), &mut missing) };
+
     let missing = (!missing.is_null()).then(|| {
         unsafe { CStr::from_ptr(missing) }
             .to_string_lossy()
             .into_owned()
     });
+
     (resolved, missing)
 }
 
@@ -91,6 +97,7 @@ pub fn probe(image: &[u8]) -> Probe {
             )
         })
         .collect();
+
     Probe {
         ops_arrived,
         host_call,
@@ -135,22 +142,27 @@ pub fn test_locator(image: &[u8]) -> Result<(), String> {
         (577, "colors"),
         (613, "positions"),
     ];
+
     for (index, name) in expected {
         check(
             names.get(index).map(String::as_str) == Some(name),
             &format!("property {index} is not {name}"),
         )?;
     }
+
     let fallback = current();
     let (found, missing) = resolve(&names);
+
     if let Some(missing) = &missing {
         println!("missing {missing}");
     }
+
     check(
         missing.is_none() && found == NAMES.len(),
         "not every property resolved",
     )?;
     let unchanged = (0..NAMES.len()).all(|index| fallback.get(index) == current().get(index));
+
     check(
         unchanged,
         "resolved properties differ from the fallback table",

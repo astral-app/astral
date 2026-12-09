@@ -37,6 +37,7 @@ struct Pool {
 
 fn utf8_length(bytes: &[u8], at: usize) -> (usize, usize) {
     let first = usize::from(bytes[at]);
+
     if first & 0x80 == 0 {
         (first, 1)
     } else {
@@ -46,6 +47,7 @@ fn utf8_length(bytes: &[u8], at: usize) -> (usize, usize) {
 
 fn utf16_length(bytes: &[u8], at: usize) -> Result<(usize, usize), String> {
     let first = usize::from(u16_at(bytes, at)?);
+
     if first & 0x8000 == 0 {
         Ok((first, 2))
     } else {
@@ -66,22 +68,27 @@ fn read_string(data: &[u8], at: usize, utf8: bool) -> Result<String, String> {
             .ok_or("string runs past the pool")?;
         return Ok(String::from_utf8_lossy(slice).into_owned());
     }
+
     let (length, skip) = utf16_length(data, at)?;
     let units = (0..length)
         .map(|index| u16_at(data, at + skip + index * 2))
         .collect::<Result<Vec<u16>, String>>()?;
+
     Ok(String::from_utf16_lossy(&units))
 }
 
 pub fn encode_string(text: &str, utf8: bool) -> Vec<u8> {
     let mut encoded = Vec::new();
+
     if utf8 {
         let push_length = |encoded: &mut Vec<u8>, length: usize| {
             if length > 0x7F {
                 encoded.push(0x80 | ((length >> 8) as u8));
             }
+
             encoded.push((length & 0xFF) as u8);
         };
+
         push_length(&mut encoded, text.chars().count());
         push_length(&mut encoded, text.len());
         encoded.extend_from_slice(text.as_bytes());
@@ -89,11 +96,14 @@ pub fn encode_string(text: &str, utf8: bool) -> Vec<u8> {
     } else {
         let units: Vec<u16> = text.encode_utf16().collect();
         encoded.extend_from_slice(&(units.len() as u16).to_le_bytes());
+
         for unit in units {
             encoded.extend_from_slice(&unit.to_le_bytes());
         }
+
         encoded.extend_from_slice(&0u16.to_le_bytes());
     }
+
     encoded
 }
 
@@ -111,6 +121,7 @@ fn read_pool(chunk: &[u8]) -> Result<Pool, String> {
             )
         })
         .collect::<Result<Vec<String>, String>>()?;
+
     Ok(Pool { strings })
 }
 
@@ -124,31 +135,38 @@ fn append_string(chunk: &[u8], text: &str) -> Result<Vec<u8>, String> {
     let styles_start = u32_at(chunk, 24)? as usize;
     let offsets_end = header + count * 4;
     let style_offsets_end = offsets_end + style_count * 4;
+
     let strings_end = if styles_start == 0 {
         size
     } else {
         styles_start
     };
+
     let mut data = chunk[strings_start..strings_end].to_vec();
     let new_offset = data.len() as u32;
     data.extend(encode_string(text, utf8));
+
     while !data.len().is_multiple_of(4) {
         data.push(0);
     }
+
     let mut rebuilt = chunk[..offsets_end].to_vec();
     rebuilt.extend_from_slice(&new_offset.to_le_bytes());
     rebuilt.extend_from_slice(&chunk[offsets_end..style_offsets_end]);
     let new_strings_start = rebuilt.len();
     rebuilt.extend(data);
     let new_styles_start = if styles_start == 0 { 0 } else { rebuilt.len() };
+
     if styles_start != 0 {
         rebuilt.extend_from_slice(&chunk[styles_start..size]);
     }
+
     let rebuilt_size = rebuilt.len() as u32;
     put_u32(&mut rebuilt, 4, rebuilt_size);
     put_u32(&mut rebuilt, 8, (count + 1) as u32);
     put_u32(&mut rebuilt, 20, new_strings_start as u32);
     put_u32(&mut rebuilt, 24, new_styles_start as u32);
+
     Ok(rebuilt)
 }
 
@@ -169,19 +187,24 @@ fn string_at(pool: &Pool, index: u32) -> Option<String> {
 fn elements(manifest: &[u8], from: usize, pool: &Pool) -> Result<Vec<Element>, String> {
     let mut found = Vec::new();
     let mut at = from;
+
     while at + 8 <= manifest.len() {
         let kind = u16_at(manifest, at)?;
         let size = u32_at(manifest, at + 4)? as usize;
+
         if size < 8 || at + size > manifest.len() {
             return Err(format!("manifest chunk at {at} has a bad size"));
         }
+
         if kind == START_ELEMENT || kind == END_ELEMENT {
             let name =
                 string_at(pool, u32_at(manifest, at + ELEMENT_HEADER + 4)?).unwrap_or_default();
             let mut attributes = Vec::new();
+
             if kind == START_ELEMENT {
                 let attribute_start = usize::from(u16_at(manifest, at + ELEMENT_HEADER + 8)?);
                 let count = usize::from(u16_at(manifest, at + ELEMENT_HEADER + 12)?);
+
                 for index in 0..count {
                     let offset = at + ELEMENT_HEADER + attribute_start + index * ATTRIBUTE_SIZE;
                     let attribute =
@@ -190,6 +213,7 @@ fn elements(manifest: &[u8], from: usize, pool: &Pool) -> Result<Vec<Element>, S
                     attributes.push((attribute, value, offset));
                 }
             }
+
             found.push(Element {
                 start: at,
                 end: at + size,
@@ -198,8 +222,10 @@ fn elements(manifest: &[u8], from: usize, pool: &Pool) -> Result<Vec<Element>, S
                 attributes,
             });
         }
+
         at += size;
     }
+
     Ok(found)
 }
 
@@ -213,16 +239,19 @@ fn value<'a>(element: &'a Element, attribute: &str) -> Option<&'a str> {
 
 fn subtree_end(elements: &[Element], start: usize) -> Option<usize> {
     let mut depth = 0usize;
+
     for (index, element) in elements.iter().enumerate().skip(start) {
         if element.kind == START_ELEMENT {
             depth += 1;
         } else {
             depth -= 1;
+
             if depth == 0 {
                 return Some(index);
             }
         }
     }
+
     None
 }
 
@@ -244,6 +273,7 @@ fn scheme_only_data(manifest: &[u8], data: &Element, scheme_index: u32) -> Optio
     put_u16(&mut chunk, ELEMENT_HEADER + 14, 0);
     put_u16(&mut chunk, ELEMENT_HEADER + 16, 0);
     put_u16(&mut chunk, ELEMENT_HEADER + 18, 0);
+
     Some(chunk)
 }
 
@@ -255,18 +285,21 @@ pub fn add_scheme_filter(
     if u16_at(manifest, 0)? != XML || u16_at(manifest, 8)? != STRING_POOL {
         return Err("not a binary Android manifest".into());
     }
+
     let pool_size = u32_at(manifest, 12)? as usize;
     let pool_chunk = manifest
         .get(8..8 + pool_size)
         .ok_or("string pool runs past the manifest")?;
     let pool = read_pool(pool_chunk)?;
     let listed = elements(manifest, 8 + pool_size, &pool)?;
+
     if listed
         .iter()
         .any(|element| element.name == "data" && value(element, "scheme") == Some(scheme))
     {
         return Ok(None);
     }
+
     let activity_start = listed
         .iter()
         .position(|element| {
@@ -276,6 +309,7 @@ pub fn add_scheme_filter(
         })
         .ok_or_else(|| format!("no {activity} in the manifest"))?;
     let activity_end = subtree_end(&listed, activity_start).ok_or("unclosed activity")?;
+
     let browsable = |range: &[Element]| {
         range
             .iter()
@@ -285,6 +319,7 @@ pub fn add_scheme_filter(
                     && value(element, "scheme").is_some_and(|scheme| !scheme.starts_with("http"))
             })
     };
+
     let (filter_start, filter_end) = (activity_start..activity_end)
         .filter(|index| {
             listed[*index].kind == START_ELEMENT && listed[*index].name == "intent-filter"
@@ -307,11 +342,13 @@ pub fn add_scheme_filter(
         + 1];
     let mut filter = Vec::new();
     filter.extend_from_slice(&manifest[template[0].start..template[0].end]);
+
     for element in &template[1..template.len() - 1] {
         if element.name != "data" {
             filter.extend_from_slice(&manifest[element.start..element.end]);
         }
     }
+
     filter.extend(scheme_only_data(manifest, data, scheme_index).ok_or("data has no scheme")?);
     filter.extend_from_slice(&manifest[data_end.start..data_end.end]);
     let closing = &template[template.len() - 1];
@@ -324,6 +361,7 @@ pub fn add_scheme_filter(
     patched.extend_from_slice(&manifest[insert_at..]);
     let total = patched.len() as u32;
     put_u32(&mut patched, 4, total);
+
     Ok(Some(patched))
 }
 
@@ -340,12 +378,14 @@ fn parse(manifest: &[u8]) -> Result<Parsed<'_>, String> {
     if u16_at(manifest, 0)? != XML || u16_at(manifest, 8)? != STRING_POOL {
         return Err("not a binary Android manifest".into());
     }
+
     let pool_size = u32_at(manifest, 12)? as usize;
     let pool_chunk = manifest
         .get(8..8 + pool_size)
         .ok_or("string pool runs past the manifest")?;
     let pool = read_pool(pool_chunk)?;
     let elements = elements(manifest, 8 + pool_size, &pool)?;
+
     Ok(Parsed {
         pool_chunk,
         pool,
@@ -360,6 +400,7 @@ fn assemble(manifest: &[u8], pool_chunk: &[u8], body: &[u8]) -> Vec<u8> {
     assembled.extend_from_slice(body);
     let total = assembled.len() as u32;
     put_u32(&mut assembled, 4, total);
+
     assembled
 }
 
@@ -389,13 +430,17 @@ pub fn raise_min_sdk(manifest: &[u8], minimum: u32) -> Result<Vec<u8>, String> {
     let (_, sdk) =
         start_element(&parsed.elements, "uses-sdk").ok_or("the manifest has no uses-sdk")?;
     let offset = attribute_offset(sdk, "minSdkVersion").ok_or("uses-sdk has no minSdkVersion")?;
+
     if manifest[offset + 15] != INT_TYPE {
         return Err("minSdkVersion is not an integer".into());
     }
+
     let mut patched = manifest.to_vec();
+
     if u32_at(manifest, offset + 16)? < minimum {
         put_u32(&mut patched, offset + 16, minimum);
     }
+
     Ok(patched)
 }
 
@@ -420,6 +465,7 @@ pub fn replace_attribute(
     let mut body = manifest[parsed.body_start..].to_vec();
     let relative = offset - parsed.body_start;
     set_string_value(&mut body[relative..relative + ATTRIBUTE_SIZE], index);
+
     Ok((assemble(manifest, &pool_chunk, &body), previous))
 }
 
@@ -446,15 +492,18 @@ pub fn add_meta_data(manifest: &[u8], name: &str, value: &str) -> Result<Vec<u8>
     let name_index = parsed.pool.strings.len() as u32;
     let pool_chunk = append_string(&append_string(parsed.pool_chunk, name)?, value)?;
     let mut element = manifest[template.start..template.end].to_vec();
+
     for (attribute, index) in [("name", name_index), ("value", name_index + 1)] {
         let offset = attribute_offset(template, attribute).ok_or("meta-data lost an attribute")?
             - template.start;
         set_string_value(&mut element[offset..offset + ATTRIBUTE_SIZE], index);
     }
+
     element.extend_from_slice(&manifest[template_end.start..template_end.end]);
     let insert_at = parsed.elements[application_end].start - parsed.body_start;
     let mut body = manifest[parsed.body_start..].to_vec();
     body.splice(insert_at..insert_at, element);
+
     Ok(assemble(manifest, &pool_chunk, &body))
 }
 
@@ -477,9 +526,11 @@ pub fn integer_attribute(
     attribute: &str,
 ) -> Result<Option<u32>, String> {
     let parsed = parse(manifest)?;
+
     let Some((_, found)) = start_element(&parsed.elements, element) else {
         return Ok(None);
     };
+
     match attribute_offset(found, attribute) {
         Some(offset) if manifest[offset + 15] == INT_TYPE => {
             u32_at(manifest, offset + 16).map(Some)

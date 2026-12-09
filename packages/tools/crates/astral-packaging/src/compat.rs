@@ -44,12 +44,14 @@ pub struct CompatResult {
 
 pub fn pattern_matches(phoenix: &[u8]) -> BTreeMap<String, usize> {
     use astral_core::diagnostics::locate::{AstralImageView, PATTERNS, pattern_sites_in};
+
     let view = AstralImageView {
         image: phoenix.as_ptr(),
         length: phoenix.len(),
         slide: 0,
         file: 1,
     };
+
     PATTERNS
         .iter()
         .map(|pattern| {
@@ -79,6 +81,7 @@ fn extract(ipa_path: &Path) -> Result<Extracted, String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let info = ipa.info(&app)?;
+
     Ok(Extracted {
         version: archive::text(&info, "CFBundleShortVersionString"),
         build: archive::text(&info, "CFBundleVersion"),
@@ -103,6 +106,7 @@ pub fn image_uuid(data: &[u8]) -> Result<String, String> {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
+
     Ok(format!(
         "{}-{}-{}-{}-{}",
         &text[0..8],
@@ -117,6 +121,7 @@ fn read_baseline(path: &str) -> Option<CompatResult> {
     if path.is_empty() {
         return None;
     }
+
     toml::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
@@ -138,13 +143,17 @@ fn names(properties: &BTreeMap<String, u16>, other: &BTreeMap<String, u16>) -> V
 pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
     let mut changes = Vec::new();
     let added = names(&result.probe.properties, &baseline.probe.properties);
+
     if !added.is_empty() {
         changes.push(format!("View properties added: {}", added.join(", ")));
     }
+
     let removed = names(&baseline.probe.properties, &result.probe.properties);
+
     if !removed.is_empty() {
         changes.push(format!("View properties removed: {}", removed.join(", ")));
     }
+
     for (seam, before, now) in [
         (
             "`opsArrived`",
@@ -169,21 +178,26 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
             ));
         }
     }
+
     for (name, count) in &result.patterns {
         let before = baseline.patterns.get(name).copied().unwrap_or(1);
+
         if before != *count {
             changes.push(format!("Pattern {name} {before} → {count} matches"));
         }
     }
+
     if baseline.access_gate != result.access_gate {
         changes.push(format!(
             "Access gate evaluators {} → {}",
             baseline.access_gate, result.access_gate
         ));
     }
+
     if changes.is_empty() {
         return String::new();
     }
+
     format!(
         "\nSeams that changed since Discord {} ({}):\n\n- {}\n",
         baseline.version,
@@ -198,6 +212,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
     } else {
         "**not supported**"
     };
+
     let missing = result
         .probe
         .missing
@@ -216,12 +231,15 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         result.probe.resolved,
         access_gate_text(result.access_gate),
     );
+
     for (name, count) in &result.patterns {
         report.push_str(&format!("| Pattern {name} | {} |\n", pattern_text(*count)));
     }
+
     let Some(baseline) = baseline else {
         return report;
     };
+
     report.push_str(&seam_diff(result, baseline));
     let changes: Vec<String> = result
         .probe
@@ -236,6 +254,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
                 .map(|before| format!("`{name}` {before} → {id}"))
         })
         .collect();
+
     if !changes.is_empty() {
         report.push_str(&format!(
             "\nProperty IDs that moved since Discord {} ({}), resolved at launch:\n\n- {}\n",
@@ -249,6 +268,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
             baseline.version, baseline.build
         ));
     }
+
     report
 }
 
@@ -261,11 +281,14 @@ pub fn write_results<T: Serialize>(
     let encoded = toml::to_string_pretty(result).map_err(|error| error.to_string())?;
     std::fs::write(results, encoded)
         .map_err(|error| format!("Failed to write {results}: {error}"))?;
+
     if !report_path.is_empty() {
         std::fs::write(report_path, report)
             .map_err(|error| format!("Failed to write {report_path}: {error}"))?;
     }
+
     print!("{report}");
+
     Ok(())
 }
 
@@ -278,16 +301,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("report", "")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
+
     if ipa.is_empty() {
         return Err(USAGE.into());
     }
+
     let extracted = extract(Path::new(&ipa))?;
+
     let mut result = CompatResult {
         channel: flags.get("channel"),
         version: extracted.version,
         build: extracted.build,
         ..CompatResult::default()
     };
+
     let Some(phoenix) = extracted.phoenix else {
         let report = format!(
             "## astral on Discord {} ({}, {})\n\nThis build ships no Phoenix engine, so astral has nothing to run on.\n",
@@ -301,6 +328,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         )?;
         return Err(NO_PHOENIX.into());
     };
+
     result.phoenix = true;
     result.phoenix_uuid = image_uuid(&phoenix)?;
     result.probe = crate::wire_probe::probe(&phoenix);
@@ -317,8 +345,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &flags.get("report"),
         &report,
     )?;
+
     if !result.supported {
         return Err("this Discord build is not supported".into());
     }
+
     Ok(())
 }

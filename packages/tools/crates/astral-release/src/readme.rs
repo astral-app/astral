@@ -36,21 +36,26 @@ fn icons_directory() -> PathBuf {
 
 pub fn read_plugins() -> Result<Vec<ReadmePlugin>, String> {
     let mut plugins = Vec::new();
+
     for entry in std::fs::read_dir(plugins_directory())
         .map_err(|error| error.to_string())?
         .flatten()
     {
         let manifest = entry.path().join("manifest.toml");
+
         if !entry.path().is_dir() || !manifest.is_file() {
             continue;
         }
+
         let folder = entry.file_name().to_string_lossy().into_owned();
         let mut plugin: ReadmePlugin = toml::from_str(&repo::read(&manifest)?)
             .map_err(|error| format!("{folder}/manifest.toml: {error}"))?;
         plugin.folder = folder;
         plugins.push(plugin);
     }
+
     plugins.sort_by_key(|plugin| plugin.name.to_lowercase());
+
     Ok(plugins)
 }
 
@@ -58,11 +63,13 @@ fn icon_file(plugin: &ReadmePlugin) -> String {
     if !plugin.icon_svg.is_empty() {
         return format!("{}.svg", plugin.folder);
     }
+
     let word = Regex::new(r"([a-z0-9])([A-Z])").expect("pattern");
     let acronym = Regex::new(r"([A-Z])([A-Z][a-z])").expect("pattern");
     let name = acronym
         .replace_all(&word.replace_all(&plugin.icon, "$1-$2"), "$1-$2")
         .into_owned();
+
     format!("{}.svg", name.replace('_', "-").to_lowercase())
 }
 
@@ -73,6 +80,7 @@ fn icon(plugin: &ReadmePlugin) -> Result<String, String> {
             plugin.icon_svg.trim().replace("currentColor", GREY)
         ));
     }
+
     let png = std::fs::read(repo::path(&[
         "packages",
         "assets",
@@ -85,6 +93,7 @@ fn icon(plugin: &ReadmePlugin) -> Result<String, String> {
             plugin.icon, plugin.folder
         )
     })?;
+
     Ok([
         format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{ICON_SIZE}" height="{ICON_SIZE}" viewBox="0 0 24 24">"#),
         r#"<filter id="grey"><feColorMatrix values="0 0 0 0 0.55 0 0 0 0 0.55 0 0 0 0 0.58 0 0 0 1 0"/></filter>"#.to_owned(),
@@ -114,6 +123,7 @@ fn render() -> Result<BTreeMap<PathBuf, String>, String> {
             .to_owned(),
         String::new(),
     ];
+
     for plugin in &plugins {
         let file = icon_file(plugin);
         files.insert(icons_directory().join(&file), icon(plugin)?);
@@ -124,8 +134,10 @@ fn render() -> Result<BTreeMap<PathBuf, String>, String> {
             one_line(&plugin.description)
         ));
     }
+
     lines.push(String::new());
     files.insert(plugins_directory().join("README.md"), lines.join("\n"));
+
     Ok(files)
 }
 
@@ -133,12 +145,14 @@ fn stale_icons(files: &BTreeMap<PathBuf, String>) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(icons_directory()) else {
         return Vec::new();
     };
+
     let mut stale: Vec<PathBuf> = entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| !files.contains_key(path))
         .collect();
     stale.sort();
+
     stale
 }
 
@@ -148,14 +162,17 @@ fn unchanged(path: &Path, contents: &str) -> bool {
 
 fn write(files: &BTreeMap<PathBuf, String>) -> Result<(), String> {
     std::fs::create_dir_all(icons_directory()).map_err(|error| error.to_string())?;
+
     for (path, contents) in files {
         if !unchanged(path, contents) {
             std::fs::write(path, contents).map_err(|error| error.to_string())?;
         }
     }
+
     for path in stale_icons(files) {
         std::fs::remove_file(path).map_err(|error| error.to_string())?;
     }
+
     Ok(())
 }
 
@@ -166,10 +183,13 @@ fn check(files: &BTreeMap<PathBuf, String>) -> Result<(), String> {
         .map(|(path, _)| repo::relative(path))
         .collect();
     outdated.extend(stale_icons(files).iter().map(|path| repo::relative(path)));
+
     if outdated.is_empty() {
         return Ok(());
     }
+
     outdated.sort();
+
     Err(format!(
         "the plugin README is out of date; run astral readme ({})",
         outdated.join(", ")
@@ -187,6 +207,7 @@ pub fn test() -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("readme").boolean("check").parse(arguments)?;
     let files = render()?;
+
     if flags.flag("check") {
         check(&files)
     } else {

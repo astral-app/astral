@@ -24,7 +24,9 @@ const CATEGORIES: [&str; 12] = [
     "debugger",
 ];
 
-pub type LogCallback = unsafe extern "C" fn(*mut c_void, c_int, *const c_char, usize, *const c_char, usize);
+pub type LogCallback =
+    unsafe extern "C" fn(*mut c_void, c_int, *const c_char, usize, *const c_char, usize);
+
 pub type SystemLogCallback = unsafe extern "C" fn(*mut c_void, c_int, *const c_char, usize);
 pub type Release = unsafe extern "C" fn(*mut c_void);
 
@@ -35,6 +37,7 @@ struct Sink<F> {
 }
 
 unsafe impl<F> Send for Sink<F> {}
+
 unsafe impl<F> Sync for Sink<F> {}
 
 impl<F> Drop for Sink<F> {
@@ -60,7 +63,9 @@ pub fn write_host(line: &str) {
 }
 
 fn current<F>(slot: &Mutex<Option<Arc<Sink<F>>>>) -> Option<Arc<Sink<F>>> {
-    slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    slot.lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 fn replace<F>(slot: &Mutex<Option<Arc<Sink<F>>>>, sink: Option<Sink<F>>) {
@@ -74,6 +79,7 @@ fn replace<F>(slot: &Mutex<Option<Arc<Sink<F>>>>, sink: Option<Sink<F>>) {
 pub fn log(level: c_int, category: &str, message: &str) {
     if let Some(sink) = current(&SINK) {
         let message = crate::secret_mask::mask(message);
+
         unsafe {
             (sink.callback)(
                 sink.context,
@@ -99,7 +105,11 @@ pub fn is_category(category: &[u8]) -> bool {
 }
 
 pub fn level_from_index(index: c_int) -> c_int {
-    if matches!(index, DEBUG | WARNING | ERROR) { index } else { INFO }
+    if matches!(index, DEBUG | WARNING | ERROR) {
+        index
+    } else {
+        INFO
+    }
 }
 
 pub fn format_line(category: &[u8], message: &[u8]) -> Vec<u8> {
@@ -108,11 +118,16 @@ pub fn format_line(category: &[u8], message: &[u8]) -> Vec<u8> {
     line.extend_from_slice(category);
     line.extend_from_slice(b"] ");
     line.extend_from_slice(message);
+
     line
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_set_log_sink(callback: Option<LogCallback>, context: *mut c_void, release: Option<Release>) {
+pub unsafe extern "C" fn astral_set_log_sink(
+    callback: Option<LogCallback>,
+    context: *mut c_void,
+    release: Option<Release>,
+) {
     replace(
         &SINK,
         callback.map(|callback| Sink {
@@ -124,7 +139,11 @@ pub unsafe extern "C" fn astral_set_log_sink(callback: Option<LogCallback>, cont
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_set_system_log_sink(callback: Option<SystemLogCallback>, context: *mut c_void, release: Option<Release>) {
+pub unsafe extern "C" fn astral_set_system_log_sink(
+    callback: Option<SystemLogCallback>,
+    context: *mut c_void,
+    release: Option<Release>,
+) {
     replace(
         &SYSTEM_SINK,
         callback.map(|callback| Sink {
@@ -150,6 +169,7 @@ pub unsafe extern "C" fn astral_log(
 ) {
     if let Some(sink) = current(&SINK) {
         let message = crate::secret_mask::mask_bytes(bytes(message, message_length));
+
         unsafe {
             (sink.callback)(
                 sink.context,
@@ -180,7 +200,10 @@ pub unsafe extern "C" fn astral_format_log_line(
     message: *const c_char,
     message_length: usize,
 ) -> AstralRustString {
-    AstralRustString::new(format_line(bytes(category, category_length), bytes(message, message_length)))
+    AstralRustString::new(format_line(
+        bytes(category, category_length),
+        bytes(message, message_length),
+    ))
 }
 
 #[unsafe(no_mangle)]
@@ -194,6 +217,7 @@ pub unsafe extern "C" fn astral_log_from_platform(
     let category = bytes(category, category_length);
     let message = bytes(message, message_length);
     let level = level_from_index(level);
+
     if is_category(category) {
         unsafe {
             astral_log(
@@ -204,9 +228,12 @@ pub unsafe extern "C" fn astral_log_from_platform(
                 message.len(),
             )
         };
+
         return;
     }
+
     let line = format_line(category, message);
+
     unsafe {
         astral_log(
             level,

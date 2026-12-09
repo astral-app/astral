@@ -1,4 +1,6 @@
-use astral_core::wire::children::{removed_descendants, wire_discord_parent, wire_expand_child_edits, wire_reset_child_lists};
+use astral_core::wire::children::{
+    removed_descendants, wire_discord_parent, wire_expand_child_edits, wire_reset_child_lists,
+};
 use astral_core::wire::format::{BATCH_VERSION, Span, scan};
 use astral_core::wire::tag::Op;
 
@@ -23,7 +25,15 @@ fn apply(bytes: &[u8]) {
     let mut spans = vec![Span::default(); 16];
     let mut count = scan(bytes, &mut spans).expect("scan");
     let mut length = 0;
-    let expanded = unsafe { wire_expand_child_edits(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut length) };
+    let expanded = unsafe {
+        wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut length,
+        )
+    };
     assert!(expanded.is_null());
 }
 

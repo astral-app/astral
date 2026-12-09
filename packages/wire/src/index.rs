@@ -26,6 +26,7 @@ impl BatchIndex {
 
     fn fill(&mut self, bytes: &[u8], spans: &[Span]) {
         let index = self;
+
         for (position, span) in spans.iter().enumerate() {
             match Op::parse(span.op) {
                 Some(Op::Create) => {
@@ -35,6 +36,7 @@ impl BatchIndex {
                 Some(Op::Update) => index.writes.push((span.id, position)),
                 Some(Op::SetChildren) => {
                     index.child_lists.insert(span.id, position);
+
                     for slot in 0..span.child_count {
                         index.parents.insert(child(bytes, span, slot), span.id);
                     }
@@ -42,6 +44,7 @@ impl BatchIndex {
                 _ => {}
             }
         }
+
         index.writes.sort_unstable();
     }
 
@@ -56,7 +59,10 @@ impl BatchIndex {
     pub fn writes(&self, id: i32) -> impl DoubleEndedIterator<Item = usize> + '_ {
         let start = self.writes.partition_point(|(written, _)| *written < id);
         let end = self.writes.partition_point(|(written, _)| *written <= id);
-        self.writes[start..end].iter().map(|(_, position)| *position)
+
+        self.writes[start..end]
+            .iter()
+            .map(|(_, position)| *position)
     }
 
     pub fn parent(&self, id: i32) -> i32 {
@@ -73,12 +79,19 @@ struct Remembered {
 static BATCHES: Mutex<Vec<Remembered>> = Mutex::new(Vec::new());
 
 pub fn remember(spans: *const Span, count: usize, bytes: &[u8], scanned: &[Span]) {
-    let Ok(mut batches) = BATCHES.lock() else { return };
+    let Ok(mut batches) = BATCHES.lock() else {
+        return;
+    };
+
     if count < INDEXED_SPANS {
         batches.retain(|batch| batch.spans != spans as usize);
         return;
     }
-    let position = batches.iter().position(|batch| batch.spans == spans as usize);
+
+    let position = batches
+        .iter()
+        .position(|batch| batch.spans == spans as usize);
+
     let mut entry = match position {
         Some(position) => batches.remove(position),
         None if batches.len() == REMEMBERED_BATCHES => batches.remove(0),
@@ -88,6 +101,7 @@ pub fn remember(spans: *const Span, count: usize, bytes: &[u8], scanned: &[Span]
             index: BatchIndex::default(),
         },
     };
+
     entry.spans = spans as usize;
     entry.count = count;
     entry.index.clear();
@@ -101,8 +115,13 @@ pub fn forget(spans: *const Span) {
     }
 }
 
-pub fn with_index<T>(spans: *const Span, count: usize, lookup: impl FnOnce(&BatchIndex) -> T) -> Option<T> {
+pub fn with_index<T>(
+    spans: *const Span,
+    count: usize,
+    lookup: impl FnOnce(&BatchIndex) -> T,
+) -> Option<T> {
     let batches = BATCHES.lock().ok()?;
+
     batches
         .iter()
         .find(|batch| batch.spans == spans as usize && batch.count == count)

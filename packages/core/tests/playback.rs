@@ -28,7 +28,12 @@ fn start(id: &str) -> Vec<u8> {
         &HostValue::Fields(vec![
             (417, HostValue::Text(id.to_owned())),
             (476, HostValue::Text("Voice Message".to_owned())),
-            (579, HostValue::Text(format!("https://cdn.discordapp.com/attachments/1/{id}/a.ogg"))),
+            (
+                579,
+                HostValue::Text(format!(
+                    "https://cdn.discordapp.com/attachments/1/{id}/a.ogg"
+                )),
+            ),
         ]),
     )
 }

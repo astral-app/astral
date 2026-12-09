@@ -56,7 +56,10 @@ fn fixture(indexed: bool) -> (Vec<u8>, Vec<u64>) {
 fn follows_the_experiment_descriptor_instead_of_the_most_frequent_helper() {
     for indexed in [false, true] {
         let (text, starts) = fixture(indexed);
-        assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE, BASE + 0x100]);
+        assert_eq!(
+            evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+            [BASE, BASE + 0x100]
+        );
     }
 }
 
@@ -81,11 +84,17 @@ fn recognizes_register_offset_byte_loads_in_android_guards() {
     for offset in [0, 0x100] {
         write_words(&mut text, offset, &guard);
     }
-    assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE, BASE + 0x100]);
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+        [BASE, BASE + 0x100]
+    );
     for offset in [0, 0x100] {
         text[offset..offset + 8].copy_from_slice(&RETURN_TRUE);
     }
-    assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE, BASE + 0x100]);
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+        [BASE, BASE + 0x100]
+    );
 }
 
 #[test]
@@ -94,7 +103,10 @@ fn recognizes_both_evaluators_after_their_entries_have_been_patched() {
     for offset in [0, 0x100] {
         text[offset..offset + 8].copy_from_slice(&RETURN_TRUE);
     }
-    assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE, BASE + 0x100]);
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+        [BASE, BASE + 0x100]
+    );
 }
 
 #[test]
@@ -114,7 +126,11 @@ fn refuses_unanchored_incomplete_and_ambiguous_pairs() {
 fn follows_new_experiment_dates_without_matching_other_phoenix_experiments() {
     let bytes = b"2026-11-phoenix-app-access2027-06-phoenix-app-access2027-06-phoenix-rollout";
     assert_eq!(experiment_offsets(bytes).collect::<Vec<_>>(), vec![0, 26]);
-    assert!(experiment_offsets(b"garbage-phoenix-app-access").next().is_none());
+    assert!(
+        experiment_offsets(b"garbage-phoenix-app-access")
+            .next()
+            .is_none()
+    );
 }
 
 const EARLY_RETURN_GUARD: [u32; 22] = [
@@ -147,9 +163,15 @@ fn recognizes_a_single_evaluator_with_early_return_guards() {
     let mut text = vec![0; 0x200];
     write_words(&mut text, 0, &EARLY_RETURN_GUARD);
     let starts = [BASE, BASE + 0x100];
-    assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE]);
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+        [BASE]
+    );
     text[..8].copy_from_slice(&RETURN_TRUE);
-    assert_eq!(evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(), [BASE]);
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
+        [BASE]
+    );
 }
 
 #[test]

@@ -32,6 +32,7 @@ pub fn sign_ad_hoc(data: &[u8], entitlements: Option<&Dictionary>) -> Result<Vec
         entitlements,
         keep_existing: true,
     };
+
     crate::adhoc_sign::sign(data, &options)
 }
 
@@ -44,6 +45,7 @@ fn bundle_executable(ipa: &mut Ipa, info_path: &str) -> Option<String> {
     let folder = info_path.strip_suffix("Info.plist")?;
     let info = archive::read_plist(&ipa.read(info_path).ok()?).ok()?;
     let executable = archive::text(&info, "CFBundleExecutable");
+
     (!executable.is_empty()).then(|| format!("{folder}{executable}"))
 }
 
@@ -57,13 +59,17 @@ fn layout(ipa: &mut Ipa, dylibs: &[String]) -> Result<Layout, String> {
     let app = ipa.app()?;
     let info = format!("{app}Info.plist");
     let executable = archive::text(&ipa.info(&app)?, "CFBundleExecutable");
+
     if executable.is_empty() {
         return Err("the app has no CFBundleExecutable".into());
     }
+
     let main = format!("{app}{executable}");
+
     if macho::is_encrypted(&ipa.read(&main)?) {
         return Err(format!("{main} is encrypted; use a decrypted IPA"));
     }
+
     let mut dropped: Vec<String> = WATCH_FOLDERS
         .iter()
         .map(|folder| format!("{app}{folder}"))
@@ -76,6 +82,7 @@ fn layout(ipa: &mut Ipa, dylibs: &[String]) -> Result<Layout, String> {
     dropped.push(format!("{app}{BUNDLE_FOLDER}/"));
     let names = ipa.ordered_names()?;
     let mut binaries = BTreeSet::new();
+
     for info_path in names.iter().filter(|name| {
         name.starts_with(&app)
             && (name.ends_with(".appex/Info.plist") || name.ends_with(".framework/Info.plist"))
@@ -83,7 +90,9 @@ fn layout(ipa: &mut Ipa, dylibs: &[String]) -> Result<Layout, String> {
         let Some(binary) = bundle_executable(ipa, info_path) else {
             continue;
         };
+
         let folder = info_path.trim_end_matches("Info.plist").to_owned();
+
         if is_top_extension(&app, &folder)
             && ipa
                 .read(&binary)
@@ -95,12 +104,14 @@ fn layout(ipa: &mut Ipa, dylibs: &[String]) -> Result<Layout, String> {
             binaries.insert(binary);
         }
     }
+
     binaries.extend(
         names
             .into_iter()
             .filter(|name| name.starts_with(&app) && name.ends_with(".dylib")),
     );
     binaries.retain(|binary| !is_dropped(&dropped, binary));
+
     Ok(Layout {
         app,
         info,
@@ -126,14 +137,17 @@ pub fn tweak_info(info: &mut Dictionary) {
 fn patch_info(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut info = archive::read_plist(data)?;
     tweak_info(&mut info);
+
     archive::write_plist(info, archive::is_binary_plist(data))
 }
 
 pub fn wire_main(data: &[u8], dylibs: &[String]) -> Result<Vec<u8>, String> {
     let mut patched = macho::add_rpath(&macho::thin_arm64(data), FRAMEWORKS_RPATH)?;
+
     for dylib in dylibs {
         patched = macho::add_weak_dylib(&patched, &format!("@rpath/{dylib}"))?;
     }
+
     Ok(patched)
 }
 
@@ -146,9 +160,11 @@ fn deb_dylibs(deb: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
             Some((name, file.data))
         })
         .collect();
+
     if dylibs.is_empty() {
         return Err("the package carries no dylib to inject".into());
     }
+
     Ok(dylibs)
 }
 
@@ -174,6 +190,7 @@ pub fn inject(ipa_path: &Path, deb: &[u8], bundle: &Path, sign: Signer) -> Resul
     let entitlements = macho::entitlement_dictionary(&ipa.read(&layout.main)?);
     drop(ipa);
     let mut additions = Vec::new();
+
     for (name, data) in &dylibs {
         additions.push(Addition {
             name: format!("{}Frameworks/{name}", layout.app),
@@ -181,7 +198,9 @@ pub fn inject(ipa_path: &Path, deb: &[u8], bundle: &Path, sign: Signer) -> Resul
             data: sign(&macho::thin_arm64(data), None)?,
         });
     }
+
     additions.extend(bundle_additions(&layout.app, bundle)?);
+
     archive::rewrite(
         ipa_path,
         "inject",
@@ -189,9 +208,11 @@ pub fn inject(ipa_path: &Path, deb: &[u8], bundle: &Path, sign: Signer) -> Resul
             if is_hidden(&layout.app, name) || is_dropped(&layout.dropped, name) {
                 return Action::Drop;
             }
+
             if name == layout.info {
                 return Action::Patch(Box::new(|data| patch_info(&data)));
             }
+
             if name == layout.main {
                 let names = names.clone();
                 let entitlements = entitlements.clone();
@@ -199,9 +220,11 @@ pub fn inject(ipa_path: &Path, deb: &[u8], bundle: &Path, sign: Signer) -> Resul
                     sign(&wire_main(&data, &names)?, entitlements.as_ref())
                 }));
             }
+
             if layout.binaries.contains(name) {
                 return Action::Patch(Box::new(move |data| sign(&macho::thin_arm64(&data), None)));
             }
+
             Action::Keep
         },
         additions,

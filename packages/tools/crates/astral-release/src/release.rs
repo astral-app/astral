@@ -21,6 +21,7 @@ pub fn last_release() -> Option<String> {
 
 fn breaking_or_feature(subject: &str) -> bool {
     let head = subject.split_once(": ").map_or("", |(head, _)| head);
+
     head.ends_with('!') || release_notes::parse(subject).is_some_and(|change| change.kind == "feat")
 }
 
@@ -49,6 +50,7 @@ fn set_value(parts: &[&str], from_section: &str, key: &str, version: &str) -> Re
         .ok_or_else(|| format!("{}: no {from_section}", path.display()))?;
     let updated = replace_first_value(&text, from, key, version)
         .ok_or_else(|| format!("{}: no {key} after {from_section}", path.display()))?;
+
     std::fs::write(&path, &updated[1..]).map_err(|error| format!("{}: {error}", path.display()))
 }
 
@@ -65,6 +67,7 @@ fn set_control_version(version: &str) -> Result<(), String> {
             }
         })
         .collect();
+
     std::fs::write(&path, updated.join("\n") + "\n")
         .map_err(|error| format!("{}: {error}", path.display()))
 }
@@ -74,9 +77,11 @@ fn write_version(version: &str) -> Result<(), String> {
         .map_err(|error| format!("version.txt: {error}"))?;
     set_value(&[repo::CATALOG], "\n[astral]", "version", version)?;
     set_control_version(version)?;
+
     for parts in CRATES {
         set_value(parts, "\n[package]", "version", version)?;
     }
+
     repo::output(
         &repo::path(&[]),
         "cargo",
@@ -93,28 +98,34 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .parse(arguments)?;
     let current = repo::read(&repo::path(&["version.txt"]))?.trim().to_owned();
     let previous = last_release();
+
     let subjects = match &previous {
         Some(tag) => subjects_since(tag)?,
         None => Vec::new(),
     };
+
     let level = match Level::from_flags(flags.flag("minor"), flags.flag("patch"))? {
         Some(level) => level,
         None if previous.is_none() => Level::Minor,
         None => level_for(&subjects),
     };
+
     let version = next(&current, level)?;
     println!(
         "astral {current} -> {version} ({level:?}, since {})",
         previous.as_deref().unwrap_or("the start")
     );
     println!("\n{}", release_notes::notes(&subjects));
+
     if flags.flag("dry-run") {
         return Ok(());
     }
+
     write_version(&version)?;
     crate::signing::run(&[])?;
     println!(
         "\nmerge the version change, then tag it: git tag v{version} <merge commit> && git push origin v{version}"
     );
+
     Ok(())
 }

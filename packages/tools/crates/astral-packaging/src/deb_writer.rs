@@ -28,6 +28,7 @@ fn split_name(path: &str) -> Result<(&str, &str), String> {
     if path.len() <= TAR_NAME {
         return Ok(("", path));
     }
+
     path.char_indices()
         .filter(|(_, character)| *character == '/')
         .map(|(index, _)| (&path[..index], &path[index + 1..]))
@@ -38,6 +39,7 @@ fn split_name(path: &str) -> Result<(&str, &str), String> {
 fn tar_header(entry: &Entry, modified: u64) -> Result<[u8; TAR_BLOCK], String> {
     let directory = entry.contents.is_none();
     let trimmed = entry.path.trim_matches('/').trim_start_matches('.');
+
     let path = if directory && trimmed.is_empty() {
         "./".to_owned()
     } else if directory {
@@ -45,12 +47,15 @@ fn tar_header(entry: &Entry, modified: u64) -> Result<[u8; TAR_BLOCK], String> {
     } else {
         format!("./{}", entry.path)
     };
+
     let (prefix, name) = split_name(&path)?;
+
     let mode = match (directory, entry.executable) {
         (true, _) => DIRECTORY_MODE,
         (false, true) => EXECUTABLE_MODE,
         (false, false) => FILE_MODE,
     };
+
     let size = entry.contents.as_ref().map_or(0, Vec::len) as u64;
     let mut header = [0u8; TAR_BLOCK];
     header[..name.len()].copy_from_slice(name.as_bytes());
@@ -69,20 +74,25 @@ fn tar_header(entry: &Entry, modified: u64) -> Result<[u8; TAR_BLOCK], String> {
     let checksum: u64 = header.iter().map(|byte| u64::from(*byte)).sum();
     let text = format!("{checksum:06o}\0 ");
     header[148..156].copy_from_slice(text.as_bytes());
+
     Ok(header)
 }
 
 pub fn tar_gz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+
     let root = Entry {
         path: ".".into(),
         contents: None,
         executable: false,
     };
+
     let mut write = |bytes: &[u8]| encoder.write_all(bytes).map_err(|error| error.to_string());
     write(&tar_header(&root, modified)?)?;
+
     for entry in entries {
         write(&tar_header(entry, modified)?)?;
+
         if let Some(contents) = &entry.contents {
             write(contents)?;
             write(&vec![
@@ -92,7 +102,9 @@ pub fn tar_gz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
             ])?;
         }
     }
+
     write(&[0u8; TAR_BLOCK * 2])?;
+
     encoder.finish().map_err(|error| error.to_string())
 }
 
@@ -106,6 +118,7 @@ fn ar_member(archive: &mut Vec<u8>, name: &str, contents: &[u8], modified: u64) 
     );
     archive.extend_from_slice(header.as_bytes());
     archive.extend_from_slice(contents);
+
     if contents.len() % 2 == 1 {
         archive.push(b'\n');
     }
@@ -126,6 +139,7 @@ pub fn deb(control: &[Entry], data: &[Entry], modified: u64) -> Result<Vec<u8>, 
         &tar_gz(data, modified)?,
         modified,
     );
+
     Ok(archive)
 }
 
@@ -136,12 +150,14 @@ fn walk(root: &Path, directory: &Path, entries: &mut Vec<Entry>) -> Result<(), S
         .map(|entry| entry.path())
         .collect();
     children.sort();
+
     for child in children {
         let relative = child
             .strip_prefix(root)
             .map_err(|error| error.to_string())?
             .to_string_lossy()
             .into_owned();
+
         if child.is_dir() {
             entries.push(Entry {
                 path: relative,
@@ -160,12 +176,14 @@ fn walk(root: &Path, directory: &Path, entries: &mut Vec<Entry>) -> Result<(), S
             });
         }
     }
+
     Ok(())
 }
 
 #[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
+
     std::fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0)
 }
 
@@ -177,6 +195,7 @@ fn is_executable(_: &Path) -> bool {
 pub fn tree(root: &Path) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     walk(root, root, &mut entries)?;
+
     Ok(entries)
 }
 
@@ -187,6 +206,7 @@ pub fn with_prefix(prefix: &str, entries: Vec<Entry>) -> Vec<Entry> {
         .filter(|part| !part.is_empty())
         .map(|part| {
             parts.push(part);
+
             Entry {
                 path: parts.join("/"),
                 contents: None,
@@ -203,5 +223,6 @@ pub fn with_prefix(prefix: &str, entries: Vec<Entry>) -> Vec<Entry> {
         },
         ..entry
     }));
+
     prefixed
 }

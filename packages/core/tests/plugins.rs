@@ -3,13 +3,16 @@ use crate::support;
 use std::path::Path;
 
 use astral_core::plugins::packs::{
-    AstralPacksHandle, astral_packs_emoji_url, astral_packs_font_faces, astral_packs_icon_path, astral_packs_list, astral_packs_open,
-    astral_packs_select,
+    AstralPacksHandle, astral_packs_emoji_url, astral_packs_font_faces, astral_packs_icon_path,
+    astral_packs_list, astral_packs_open, astral_packs_select,
 };
 use astral_core::plugins::signatures::{signed_files, verify, verify_directory};
-use astral_core::plugins::themes::{astral_themes_import_unbound, astral_themes_list, astral_themes_select};
+use astral_core::plugins::themes::{
+    astral_themes_import_unbound, astral_themes_list, astral_themes_select,
+};
 use astral_core::plugins::trace::{
-    AstralPreviousSession, astral_trace_close, astral_trace_enter, astral_trace_leave, astral_trace_open, astral_trace_set_running,
+    AstralPreviousSession, astral_trace_close, astral_trace_enter, astral_trace_leave,
+    astral_trace_open, astral_trace_set_running,
 };
 use astral_core::settings::store::AstralSettingsHandle;
 use astral_core::support::bridge::{AstralRustString, take};
@@ -36,8 +39,19 @@ struct Packs(*mut AstralPacksHandle);
 
 impl Packs {
     fn open(settings: *const AstralSettingsHandle, local: &Path, bundled: &Path) -> Packs {
-        let (local, bundled) = (local.to_string_lossy().into_owned(), bundled.to_string_lossy().into_owned());
-        Packs(unsafe { astral_packs_open(settings, local.as_ptr().cast(), local.len(), bundled.as_ptr().cast(), bundled.len()) })
+        let (local, bundled) = (
+            local.to_string_lossy().into_owned(),
+            bundled.to_string_lossy().into_owned(),
+        );
+        Packs(unsafe {
+            astral_packs_open(
+                settings,
+                local.as_ptr().cast(),
+                local.len(),
+                bundled.as_ptr().cast(),
+                bundled.len(),
+            )
+        })
     }
 
     fn list(&self, kind: core::ffi::c_int) -> Value {
@@ -45,11 +59,15 @@ impl Packs {
     }
 
     fn select(&self, kind: core::ffi::c_int, identifier: &str) -> bool {
-        unsafe { astral_packs_select(self.0, kind, identifier.as_ptr().cast(), identifier.len()) != 0 }
+        unsafe {
+            astral_packs_select(self.0, kind, identifier.as_ptr().cast(), identifier.len()) != 0
+        }
     }
 
     fn emoji(&self, codepoints: &str) -> String {
-        text(unsafe { astral_packs_emoji_url(self.0, codepoints.as_ptr().cast(), codepoints.len()) })
+        text(unsafe {
+            astral_packs_emoji_url(self.0, codepoints.as_ptr().cast(), codepoints.len())
+        })
     }
 
     fn fonts(&self) -> Value {
@@ -119,7 +137,12 @@ impl Themes {
 }
 
 fn colors(style: &Value, key: &str) -> Vec<u64> {
-    style[key].as_array().into_iter().flatten().filter_map(Value::as_u64).collect()
+    style[key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .collect()
 }
 
 fn shared_packs(work: &Path) {
@@ -132,13 +155,19 @@ fn shared_packs(work: &Path) {
         &local.join("emoji-packs/sample/manifest.toml"),
         "id = 'sample'\nname = 'Local'\nstatic = 'https://example.com/static/{codepoints}.png'\nanimated = 'https://example.com/animated/{codepoints}.gif'\n",
     );
-    write(&local.join("emoji-packs/sample/coverage.txt"), "1f600\r\n1f469+1f4bb\n2764!\n");
+    write(
+        &local.join("emoji-packs/sample/coverage.txt"),
+        "1f600\r\n1f469+1f4bb\n2764!\n",
+    );
     write(&local.join("emoji-packs/sample/animated.txt"), "1f600\n");
     write(
         &bundled.join("icon-packs/sample/manifest.toml"),
         "id = 'sample'\nname = 'Icons'\n[aliases]\nic_alias = 'ic_test'\nic_escape = '../secret'\n",
     );
-    write(&bundled.join("icon-packs/sample/icons/ic_test@2x.png"), "two");
+    write(
+        &bundled.join("icon-packs/sample/icons/ic_test@2x.png"),
+        "two",
+    );
     let handle = settings(&local);
     let packs = Packs::open(handle, &local, &bundled);
     let emoji = packs.list(PACK_EMOJI);
@@ -147,16 +176,27 @@ fn shared_packs(work: &Path) {
     assert!(packs.emoji("1f600").is_empty());
     assert!(!packs.select(PACK_EMOJI, "missing"));
     assert!(packs.select(PACK_EMOJI, "sample") && packs.select(PACK_EMOJI, "sample"));
-    assert_eq!(packs.emoji("1F600"), "https://example.com/animated/1f600.gif");
+    assert_eq!(
+        packs.emoji("1F600"),
+        "https://example.com/animated/1f600.gif"
+    );
     support::set_setting(handle, "astral", "emoji-animated", json!(false));
     assert_eq!(packs.emoji("1f600"), "https://example.com/static/1f600.png");
-    assert_eq!(packs.emoji("1f469-200d-1f4bb"), "https://example.com/static/1f469-200d-1f4bb.png");
-    assert_eq!(packs.emoji("2764-fe0f"), "https://example.com/static/2764-fe0f.png");
+    assert_eq!(
+        packs.emoji("1f469-200d-1f4bb"),
+        "https://example.com/static/1f469-200d-1f4bb.png"
+    );
+    assert_eq!(
+        packs.emoji("2764-fe0f"),
+        "https://example.com/static/2764-fe0f.png"
+    );
     assert!(packs.emoji("1f601").is_empty() && packs.emoji("../../secret").is_empty());
     assert!(packs.select(PACK_ICONS, "sample"));
     assert_eq!(
         packs.icon("ic_test"),
-        bundled.join("icon-packs/sample/icons/ic_test@2x.png").to_string_lossy()
+        bundled
+            .join("icon-packs/sample/icons/ic_test@2x.png")
+            .to_string_lossy()
     );
     assert_eq!(packs.icon("ic_alias"), packs.icon("ic_test"));
     assert!(packs.icon("ic_escape").is_empty());
@@ -167,14 +207,21 @@ fn shared_packs(work: &Path) {
         &local.join("font-packs/sans/manifest.toml"),
         "id = 'sans'\nname = 'Sans'\n[faces]\nnormal = 'Sans-Regular.ttf'\nbold = 'System-Bold'\nmedium = '../escape.ttf'\n",
     );
-    write(&local.join("font-packs/sans/fonts/Sans-Regular.ttf"), "font");
+    write(
+        &local.join("font-packs/sans/fonts/Sans-Regular.ttf"),
+        "font",
+    );
     assert!(packs.fonts()["faces"].is_null());
     assert_eq!(packs.list(PACK_FONTS).as_array().map(Vec::len), Some(2));
     assert!(packs.select(PACK_FONTS, "sans"));
     let fonts = packs.fonts();
     assert_eq!(
         fonts["faces"]["normal"]["file"],
-        json!(local.join("font-packs/sans/fonts/Sans-Regular.ttf").to_string_lossy())
+        json!(
+            local
+                .join("font-packs/sans/fonts/Sans-Regular.ttf")
+                .to_string_lossy()
+        )
     );
     assert_eq!(fonts["faces"]["bold"]["name"], "System-Bold");
     assert!(fonts["faces"]["medium"].is_null());
@@ -207,7 +254,10 @@ fn theme_parity(work: &Path) {
     assert_eq!(colors(&style, "from"), vec![0xFF20_2020, 0xFFEE_EEEE]);
     assert_eq!(colors(&style, "to"), vec![0xFF30_2040, 0xFF30_2040]);
     assert_eq!(style["tint"].as_u64(), Some(0xFF8B_5CF6));
-    assert_eq!(style["surfaces"][SURFACE_TEXT]["color"].as_u64(), Some(0xFFEE_EEFF));
+    assert_eq!(
+        style["surfaces"][SURFACE_TEXT]["color"].as_u64(),
+        Some(0xFFEE_EEFF)
+    );
     assert_eq!(colors(&style, "gradient"), vec![0xFF11_2233, 0xFF44_5566]);
     assert_eq!(style["animation"].as_str(), Some("https://example.com/waves.json"));
     assert_eq!(themes.active(), "sample");
@@ -223,14 +273,20 @@ fn theme_parity(work: &Path) {
             .import(r##"{"name":"My theme","semanticColors":{"background":["#AABBCC"]}}"##)
             .is_none()
     );
-    assert_eq!(colors(&themes.select(&themes.active()), "to")[0], 0xFFAA_BBCC);
+    assert_eq!(
+        colors(&themes.select(&themes.active()), "to")[0],
+        0xFFAA_BBCC
+    );
     assert!(
         themes
             .import(r##"{"name":"Pictured","semanticColors":{"background":["#AABBCC"]},"background":{"url":"https://example.com/sky.png","opacity":0.4}}"##)
             .is_none()
     );
     let pictured = themes.select(&themes.active());
-    assert_eq!(pictured["image"].as_str(), Some("https://example.com/sky.png"));
+    assert_eq!(
+        pictured["image"].as_str(),
+        Some("https://example.com/sky.png")
+    );
     assert_eq!(pictured["imageOpacity"].as_f64(), Some(0.4));
     assert_eq!(pictured["animation"].as_str(), Some(""));
     assert_eq!(style["image"].as_str(), Some(""));
@@ -254,13 +310,17 @@ fn theme_parity(work: &Path) {
 
 fn singleton_page_collections() {
     let row = json!({"key": "theme-note", "title": "Theme note", "kind": ROW_INFO});
-    let mut model = json!({"title": "Design", "sections": {"title": "How themes apply", "rows": row}});
+    let mut model =
+        json!({"title": "Design", "sections": {"title": "How themes apply", "rows": row}});
     let mut converted = false;
     astral_core::settings::navigator::with_spec(&model, |spec| {
         let section = unsafe { &*spec.sections };
         let first = unsafe { &*section.rows };
         assert_eq!((spec.count, section.count), (1, 1));
-        assert_eq!(unsafe { core::ffi::CStr::from_ptr(first.title) }.to_str(), Ok("Theme note"));
+        assert_eq!(
+            unsafe { core::ffi::CStr::from_ptr(first.title) }.to_str(),
+            Ok("Theme note")
+        );
         converted = true;
     });
     assert!(converted);
@@ -288,14 +348,17 @@ fn catalog_updates(work: &Path) {
         "catalog",
         |_, _| json!({"astral": {"version": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
     );
-    on_page("themes", |_, _| json!([{"id": "astral.theme", "version": "1.0"}]));
+    on_page(
+        "themes",
+        |_, _| json!([{"id": "astral.theme", "version": "1.0"}]),
+    );
     let installed = installs.clone();
     on_page("installPackage", move |arguments, _| {
         let package = arguments[0]["id"].as_str().unwrap_or_default();
-        installed
-            .lock()
-            .expect("installs")
-            .push(format!("{}:{package}", arguments[1].as_str().unwrap_or_default()));
+        installed.lock().expect("installs").push(format!(
+            "{}:{package}",
+            arguments[1].as_str().unwrap_or_default()
+        ));
         Value::Null
     });
     let refreshed = refreshes.clone();
@@ -317,19 +380,43 @@ fn catalog_updates(work: &Path) {
     configure_pages(handle, "0.0.1");
     let changes = support::recorder::<()>();
     let counted = changes.clone();
-    let changed: astral_core::support::host_callback::Changed = std::sync::Arc::new(move || counted.lock().expect("changes").push(()));
+    let changed: astral_core::support::host_callback::Changed =
+        std::sync::Arc::new(move || counted.lock().expect("changes").push(()));
     refresh_catalog_if_due(10_000, true, changed.clone());
-    assert_eq!((support::recorded(&refreshes).len(), support::recorded(&changes).len()), (1, 1));
-    assert_eq!(support::recorded(&installs), vec!["theme:astral.theme".to_owned()]);
-    assert_eq!(support::recorded(&notices), vec!["astral 0.0.2 is available".to_owned()]);
+    assert_eq!(
+        (
+            support::recorded(&refreshes).len(),
+            support::recorded(&changes).len()
+        ),
+        (1, 1)
+    );
+    assert_eq!(
+        support::recorded(&installs),
+        vec!["theme:astral.theme".to_owned()]
+    );
+    assert_eq!(
+        support::recorded(&notices),
+        vec!["astral 0.0.2 is available".to_owned()]
+    );
     refresh_catalog_if_due(10_060, false, changed.clone());
     assert_eq!(support::recorded(&refreshes).len(), 1);
     refresh_catalog_if_due(10_000 + SIX_HOURS, false, changed.clone());
-    assert_eq!((support::recorded(&refreshes).len(), support::recorded(&notices).len()), (2, 1));
+    assert_eq!(
+        (
+            support::recorded(&refreshes).len(),
+            support::recorded(&notices).len()
+        ),
+        (2, 1)
+    );
     action("updates", "switch.auto-update", support::changed());
     assert!(!setting_flag(handle, "astral", "auto-update", true));
     action("updates", "switch.update-notifications", support::changed());
-    assert!(!setting_flag(handle, "astral", "update-notifications", true));
+    assert!(!setting_flag(
+        handle,
+        "astral",
+        "update-notifications",
+        true
+    ));
     let before = support::recorded(&installs).len();
     refresh_catalog_if_due(0, true, changed);
     assert_eq!(support::recorded(&installs).len(), before);
@@ -355,7 +442,8 @@ fn signatures_cover_catalog_and_plugins() {
     let key = std::fs::read_to_string(repository.join("keys/plugin-signing.pub")).expect("key");
     let key = key.trim().as_bytes();
     let catalog = std::fs::read(repository.join("packages/catalog/index.toml")).expect("catalog");
-    let signature = std::fs::read_to_string(repository.join("packages/catalog/index.toml.sig")).expect("signature");
+    let signature = std::fs::read_to_string(repository.join("packages/catalog/index.toml.sig"))
+        .expect("signature");
     assert!(verify(key, &catalog, signature.trim().as_bytes()));
     assert!(!verify(
         key,
@@ -373,20 +461,47 @@ fn signatures_cover_catalog_and_plugins() {
     let folder = directory.to_string_lossy().into_owned();
     assert!(verify_directory(key, folder.as_bytes(), "main.lua", digest));
     write(&directory.join("unsigned.lua"), "return true");
-    assert!(!verify_directory(key, folder.as_bytes(), "main.lua", digest));
+    assert!(!verify_directory(
+        key,
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
     std::fs::remove_file(directory.join("unsigned.lua")).expect("remove");
     let main = std::fs::read(directory.join("main.lua")).expect("main");
     write(&directory.join("main.lua"), "return true");
-    assert!(!verify_directory(key, folder.as_bytes(), "main.lua", digest));
+    assert!(!verify_directory(
+        key,
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
     std::fs::write(directory.join("main.lua"), main).expect("restore");
     let forged = std::fs::read_to_string(plugin.join("signature")).expect("signature");
-    assert!(signed_files(key, format!("{forged}\n[files.bad]\nvalue = 'x'\n").as_bytes()).is_none());
+    assert!(
+        signed_files(
+            key,
+            format!("{forged}\n[files.bad]\nvalue = 'x'\n").as_bytes()
+        )
+        .is_none()
+    );
     write(&directory.join("signature"), &"x".repeat((128 << 10) + 1));
-    assert!(!verify_directory(key, folder.as_bytes(), "main.lua", digest));
+    assert!(!verify_directory(
+        key,
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
     std::fs::remove_file(directory.join("signature")).expect("remove");
-    let fifo = std::ffi::CString::new(directory.join("signature").to_string_lossy().as_bytes()).expect("path");
+    let fifo = std::ffi::CString::new(directory.join("signature").to_string_lossy().as_bytes())
+        .expect("path");
     assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
-    assert!(!verify_directory(key, folder.as_bytes(), "main.lua", digest));
+    assert!(!verify_directory(
+        key,
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
 }
 
 fn walk(directory: &Path) -> Vec<std::path::PathBuf> {
@@ -417,8 +532,14 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)
         last: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
     };
-    let found = unsafe { astral_trace_open(root.as_ptr().cast(), root.len(), now, &raw mut session) } != 0;
-    let opened = (session.started, text(session.active), text(session.last), names(session.running));
+    let found =
+        unsafe { astral_trace_open(root.as_ptr().cast(), root.len(), now, &raw mut session) } != 0;
+    let opened = (
+        session.started,
+        text(session.active),
+        text(session.last),
+        names(session.running),
+    );
     found.then_some(opened)
 }
 
@@ -446,6 +567,9 @@ fn plugin_trace_names_the_plugin_that_was_running() {
     astral_trace_leave();
     astral_trace_close();
     let clean = open_trace(&root, 300).expect("clean");
-    assert_eq!(clean, (200, String::new(), "astral.one".to_owned(), Vec::new()));
+    assert_eq!(
+        clean,
+        (200, String::new(), "astral.one".to_owned(), Vec::new())
+    );
     astral_trace_close();
 }

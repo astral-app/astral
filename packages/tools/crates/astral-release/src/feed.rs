@@ -40,6 +40,7 @@ pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
         .filter(|(key, _)| key.ends_with(PRIVACY_SUFFIX))
         .filter_map(|(key, value)| value.as_string().map(|text| (key.clone(), text.to_owned())))
         .collect();
+
     Ok(IpaFacts {
         version: text(&info, "CFBundleShortVersionString"),
         build: text(&info, "CFBundleVersion"),
@@ -68,6 +69,7 @@ fn merged_permissions(current: Option<&Value>, facts: &IpaFacts) -> Value {
         .filter_map(|(key, value)| value.as_str().map(|text| (key.clone(), text.to_owned())))
         .collect();
     privacy.extend(facts.privacy.clone());
+
     json!({ "entitlements": entitlements, "privacy": privacy })
 }
 
@@ -92,6 +94,7 @@ pub fn add_version(
             facts.version
         ));
     }
+
     let app = source
         .get_mut("apps")
         .and_then(Value::as_array_mut)
@@ -105,12 +108,15 @@ pub fn add_version(
     entry.insert("size".into(), json!(facts.size));
     entry.insert("downloadURL".into(), json!(url));
     entry.insert("localizedDescription".into(), json!(description));
+
     if !facts.minimum_os.is_empty() {
         entry.insert("minOSVersion".into(), json!(facts.minimum_os));
     }
+
     let permissions = merged_permissions(app.get("appPermissions"), facts);
     app.insert("appPermissions".into(), permissions);
     app.insert("versions".into(), json!([Value::Object(entry)]));
+
     Ok(())
 }
 
@@ -120,12 +126,14 @@ pub fn sync_metadata(source: &mut Value, template: &Value) -> Result<(), String>
     else {
         return Err("the source and template must be JSON objects".into());
     };
+
     for (key, value) in template_object
         .iter()
         .filter(|(key, _)| !SOURCE_OWN_KEYS.contains(&key.as_str()))
     {
         source_object.insert(key.clone(), value.clone());
     }
+
     let template_app = template
         .get("apps")
         .and_then(Value::as_array)
@@ -138,23 +146,27 @@ pub fn sync_metadata(source: &mut Value, template: &Value) -> Result<(), String>
         .and_then(|apps| apps.first_mut())
         .and_then(Value::as_object_mut)
         .ok_or("the source has no apps")?;
+
     for (key, value) in template_app
         .iter()
         .filter(|(key, _)| !APP_OWN_KEYS.contains(&key.as_str()))
     {
         app.insert(key.clone(), value.clone());
     }
+
     Ok(())
 }
 
 fn read_json(path: &str) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+
     serde_json::from_str(&text).map_err(|error| format!("{path}: {error}"))
 }
 
 fn read_template(path: &str) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     let table: toml::Table = toml::from_str(&text).map_err(|error| format!("{path}: {error}"))?;
+
     serde_json::to_value(table).map_err(|error| format!("{path}: {error}"))
 }
 
@@ -162,9 +174,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let [command, rest @ ..] = arguments else {
         return Err(USAGE.into());
     };
+
     if command != "app-source" {
         return Err(USAGE.into());
     }
+
     let flags = Flags::new("feed app-source")
         .string("source", "")
         .string("template", "")
@@ -179,30 +193,37 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         flags.get("ipa"),
         flags.get("url"),
     );
+
     if source_path.is_empty()
         || (template.is_empty() && ipa.is_empty())
         || ipa.is_empty() != url.is_empty()
     {
         return Err(USAGE.into());
     }
+
     let template = (!template.is_empty())
         .then(|| read_template(&template).map(|value| (template, value)))
         .transpose()?;
+
     let mut source = match (&template, Path::new(&source_path).exists()) {
         (Some((_, value)), false) => value.clone(),
         _ => read_json(&source_path)?,
     };
+
     if let Some((template, value)) = &template {
         sync_metadata(&mut source, value)?;
         println!("synced metadata from {template} into {source_path}");
     }
+
     if !ipa.is_empty() {
         let (date, description) = (flags.get("date"), flags.get("description"));
         let facts = ipa_facts(Path::new(&ipa))?;
         add_version(&mut source, &facts, &url, &date, &description)?;
         println!("added {} ({}) to {source_path}", facts.version, facts.build);
     }
+
     let rendered = serde_json::to_string_pretty(&source).map_err(|error| error.to_string())?;
+
     std::fs::write(&source_path, rendered + "\n").map_err(|error| format!("{source_path}: {error}"))
 }
 

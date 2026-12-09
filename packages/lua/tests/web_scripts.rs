@@ -8,7 +8,9 @@ fn document_scripts_run_only_on_their_hosts() {
         script: "window.ran = true;".into(),
     }]);
     assert!(script.starts_with("(function(){var host=location.hostname;"));
-    assert!(script.contains(r#"if(on("youtube.com")||on("youtube-nocookie.com")){try{(function(){"#));
+    assert!(
+        script.contains(r#"if(on("youtube.com")||on("youtube-nocookie.com")){try{(function(){"#)
+    );
     assert!(script.contains("window.ran = true;"));
     assert!(script.ends_with("})();"));
     assert!(valid_host("youtube.com"));

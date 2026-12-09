@@ -11,23 +11,29 @@ pub fn text(bucket: &str, key: &str) -> String {
 }
 
 pub fn flag(bucket: &str, key: &str) -> bool {
-    get(bucket, key).and_then(|value| value.as_bool()).unwrap_or(false)
+    get(bucket, key)
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
 }
 
 pub fn number(bucket: &str, key: &str) -> u64 {
-    get(bucket, key).and_then(|value| value.as_u64()).unwrap_or(0)
+    get(bucket, key)
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0)
 }
 
 pub fn put(bucket: &str, key: &str, value: Option<Value>) {
     let Some(mut settings) = app().and_then(|current| current.settings()) else {
         return;
     };
+
     match value {
         Some(value) => {
             settings.set(bucket, key, value);
         }
         None => settings.remove(bucket, key),
     }
+
     settings.save();
 }
 

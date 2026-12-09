@@ -6,12 +6,14 @@ pub const CATALOG: &str = "packages/catalog/index.toml";
 
 pub fn root() -> Result<PathBuf, String> {
     let mut directory = std::env::current_dir().map_err(|error| error.to_string())?;
+
     loop {
         if directory.join("packages/core/Cargo.toml").is_file()
             && directory.join("packages/ios").is_dir()
         {
             return Ok(directory);
         }
+
         if !directory.pop() {
             return Err("not inside the astral repository".into());
         }
@@ -23,9 +25,11 @@ pub fn path(parts: &[&str]) -> PathBuf {
         eprintln!("{error}");
         std::process::exit(1)
     });
+
     for part in parts {
         path.push(part);
     }
+
     path
 }
 
@@ -35,6 +39,7 @@ pub fn text(path: &Path) -> String {
 
 fn describe(name: &str, arguments: &[String]) -> String {
     let text = format!("{name} {}", arguments.join(" "));
+
     if text.chars().count() > 160 {
         format!("{}…", text.chars().take(160).collect::<String>())
     } else {
@@ -96,6 +101,7 @@ pub fn run_with_env(
         .envs(environment.iter().copied())
         .status()
         .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+
     if status.success() {
         Ok(())
     } else {
@@ -111,6 +117,7 @@ pub fn output(directory: &Path, name: &str, arguments: &[String]) -> Result<Stri
         .output()
         .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
     let stdout = String::from_utf8_lossy(&result.stdout).into_owned();
+
     if result.status.success() {
         Ok(stdout)
     } else {
@@ -132,6 +139,7 @@ pub fn tracked_files(patterns: &[&str]) -> Result<Vec<String>, String> {
         "--",
     ]);
     arguments.extend(strings(patterns));
+
     Ok(output(&path(&[]), "git", &arguments)?
         .split_whitespace()
         .map(str::to_owned)
@@ -149,6 +157,7 @@ pub fn internal_plugin_folders() -> Result<Vec<PathBuf>, String> {
 pub fn all_plugin_folders() -> Result<Vec<PathBuf>, String> {
     let mut folders = plugin_folders()?;
     folders.extend(internal_plugin_folders()?);
+
     Ok(folders)
 }
 
@@ -160,15 +169,19 @@ fn folders_with_manifest(directory: &Path) -> Result<Vec<PathBuf>, String> {
         .filter(|folder| folder.join("manifest.toml").is_file())
         .collect();
     folders.sort();
+
     Ok(folders)
 }
 
 pub fn pack_folders() -> Result<Vec<PathBuf>, String> {
     let mut folders = Vec::new();
+
     for kind in PACK_KINDS {
         folders.extend(folders_with_manifest(&path(&["packages", "addons", kind]))?);
     }
+
     folders.sort();
+
     Ok(folders)
 }
 
@@ -197,6 +210,7 @@ pub fn scratch() -> Result<Scratch, String> {
             .map_or(0, |elapsed| elapsed.as_nanos())
     ));
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+
     Ok(Scratch(directory))
 }
 
@@ -227,6 +241,7 @@ pub fn output_bytes(directory: &Path, name: &str, arguments: &[String]) -> Resul
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("{}: {error}", describe(name, arguments)))?;
+
     if result.status.success() {
         Ok(result.stdout)
     } else {

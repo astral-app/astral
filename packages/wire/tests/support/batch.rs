@@ -78,7 +78,9 @@ impl Batch {
         self.create(50, "navigator", 0);
         self.create(51, "view", 0);
         self.create(6, "view", 0);
-        for id in [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 115, 116] {
+        for id in [
+            100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 115, 116,
+        ] {
             self.create(id, "view", 0);
         }
         self.create(111, "view", 2);
@@ -177,7 +179,10 @@ impl Batch {
             batch.int(-1);
             batch.int(0);
             batch.create(base + 2, "image", 1);
-            batch.string(SOURCE, &format!("https://cdn.discordapp.com/avatars/{}/a.png", 500_000 + row));
+            batch.string(
+                SOURCE,
+                &format!("https://cdn.discordapp.com/avatars/{}/a.png", 500_000 + row),
+            );
             batch.create(base + 3, "view", 0);
             batch.children(base, &[base + 1, base + 2, base + 3]);
         }

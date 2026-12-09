@@ -2,8 +2,8 @@ mod expression;
 
 use super::lexer::{Kind, Token, tokenize};
 use super::tree::{
-    Binding, Block, Branch, Comment, Expression, Function, FunctionName,
-    Parameter, Statement, StatementKind,
+    Binding, Block, Branch, Comment, Expression, Function, FunctionName, Parameter, Statement,
+    StatementKind,
 };
 
 const BLOCK_ENDS: [&str; 4] = ["end", "else", "elseif", "until"];

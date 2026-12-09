@@ -10,8 +10,12 @@ fn scratch(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn crash_record_round_trips() {
-    let mut text = String::from_utf8(header(1_700_000_000, libc::SIGSEGV, 0x10).bytes().to_vec()).unwrap();
-    text.push_str(std::str::from_utf8(frame_line(0, 0x1_2345, Some((b"libdiscord.so", 0x1_0000))).bytes()).unwrap());
+    let mut text =
+        String::from_utf8(header(1_700_000_000, libc::SIGSEGV, 0x10).bytes().to_vec()).unwrap();
+    text.push_str(
+        std::str::from_utf8(frame_line(0, 0x1_2345, Some((b"libdiscord.so", 0x1_0000))).bytes())
+            .unwrap(),
+    );
     text.push_str(std::str::from_utf8(frame_line(11, 0xdead, None).bytes()).unwrap());
     let crash = parse_crash(&text).unwrap();
     assert_eq!(crash.time, 1_700_000_000);
@@ -53,7 +57,11 @@ fn segfault_writes_the_exit_record() {
     let previous = take(&root);
     assert_eq!(previous.kind, EXIT_CRASHED);
     let crash = previous.crash.unwrap();
-    assert!(crash.description.ends_with(" at 0x8"), "{}", crash.description);
+    assert!(
+        crash.description.ends_with(" at 0x8"),
+        "{}",
+        crash.description
+    );
     assert!(crash.trace.starts_with("#00 "), "{}", crash.trace);
     std::fs::remove_dir_all(root).unwrap();
 }

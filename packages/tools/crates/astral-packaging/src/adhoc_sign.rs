@@ -86,6 +86,7 @@ fn segment_name(data: &[u8], command: usize) -> &[u8] {
         .iter()
         .position(|byte| *byte == 0)
         .unwrap_or(name.len());
+
     &name[..end]
 }
 
@@ -93,8 +94,10 @@ fn layout(data: &[u8]) -> Result<Layout, String> {
     if read_le(data, 0)? != MAGIC_64 {
         return Err("only 64-bit little-endian Mach-O slices can be signed".into());
     }
+
     let command_count = read_le(data, 16)?;
     let commands_size = read_le(data, 20)? as usize;
+
     let mut layout = Layout {
         command_count,
         commands_size,
@@ -104,36 +107,48 @@ fn layout(data: &[u8]) -> Result<Layout, String> {
         linkedit: 0,
         signature: None,
     };
+
     let mut offset = HEADER_64;
+
     for _ in 0..command_count {
         let kind = read_le(data, offset)?;
         let size = read_le(data, offset + 4)? as usize;
+
         if size < 8 || offset + size > HEADER_64 + commands_size {
             return Err("invalid load command size".into());
         }
+
         if kind == SEGMENT_64 {
             let name = segment_name(data, offset);
+
             if name == TEXT_SEGMENT {
                 layout.text = (read_le64(data, offset + 40)?, read_le64(data, offset + 48)?);
             }
+
             if name == LINKEDIT_SEGMENT {
                 layout.linkedit = offset;
             }
+
             for index in 0..read_le(data, offset + 64)? as usize {
                 let section_offset = read_le(data, offset + 72 + index * 80 + 48)? as usize;
+
                 if section_offset != 0 {
                     layout.first_section = layout.first_section.min(section_offset);
                 }
             }
         }
+
         if kind == CODE_SIGNATURE {
             layout.signature = Some(offset);
         }
+
         offset += size;
     }
+
     if layout.linkedit == 0 {
         return Err("Mach-O has no __LINKEDIT segment".into());
     }
+
     Ok(layout)
 }
 
@@ -142,6 +157,7 @@ fn blob(magic: u32, payload: &[u8]) -> Vec<u8> {
     bytes.extend_from_slice(&magic.to_be_bytes());
     bytes.extend_from_slice(&((payload.len() + 8) as u32).to_be_bytes());
     bytes.extend_from_slice(payload);
+
     bytes
 }
 
@@ -149,11 +165,13 @@ fn der_length(length: usize) -> Vec<u8> {
     if length < 0x80 {
         return vec![length as u8];
     }
+
     let bytes: Vec<u8> = length
         .to_be_bytes()
         .into_iter()
         .skip_while(|byte| *byte == 0)
         .collect();
+
     std::iter::once(0x80 | bytes.len() as u8)
         .chain(bytes)
         .collect()
@@ -163,18 +181,21 @@ fn der(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut bytes = vec![tag];
     bytes.extend(der_length(content.len()));
     bytes.extend_from_slice(content);
+
     bytes
 }
 
 fn der_integer(value: i64) -> Vec<u8> {
     let bytes = value.to_be_bytes();
     let mut start = 0;
+
     while start < 7
         && ((bytes[start] == 0 && bytes[start + 1] & SIGN_BIT == 0)
             || (bytes[start] == NEGATIVE_PADDING && bytes[start + 1] & SIGN_BIT != 0))
     {
         start += 1;
     }
+
     der(0x02, &bytes[start..])
 }
 
@@ -182,11 +203,13 @@ fn der_dictionary(dictionary: &Dictionary) -> Result<Vec<u8>, String> {
     let mut entries: Vec<(&String, &Value)> = dictionary.iter().collect();
     entries.sort_by(|left, right| left.0.cmp(right.0));
     let mut content = Vec::new();
+
     for (key, value) in entries {
         let mut pair = der(0x0c, key.as_bytes());
         pair.extend(der_value(value)?);
         content.extend(der(0x30, &pair));
     }
+
     Ok(der(0xb0, &content))
 }
 
@@ -213,6 +236,7 @@ fn der_value(value: &Value) -> Result<Vec<u8>, String> {
 pub fn der_entitlements(entitlements: &Dictionary) -> Result<Vec<u8>, String> {
     let mut content = der_integer(1);
     content.extend(der_dictionary(entitlements)?);
+
     Ok(der(0x70, &content))
 }
 
@@ -221,17 +245,21 @@ fn xml_entitlements(entitlements: &Dictionary) -> Result<Vec<u8>, String> {
     Value::Dictionary(entitlements.clone())
         .to_writer_xml(&mut bytes)
         .map_err(|error| format!("Failed to write entitlements: {error}"))?;
+
     Ok(bytes)
 }
 
 fn existing_identifier(data: &[u8]) -> Option<String> {
     let signature = crate::macho::code_signature_blob(data)?;
     let count = read_be(signature, 8)? as usize;
+
     (0..count).find_map(|index| {
         let entry = 12 + index * 8;
+
         if read_be(signature, entry)? != SLOT_CODE_DIRECTORY {
             return None;
         }
+
         let directory = signature.get(read_be(signature, entry + 4)? as usize..)?;
         let name = directory.get(read_be(directory, 20)? as usize..)?;
         let end = name.iter().position(|byte| *byte == 0)?;
@@ -245,9 +273,11 @@ fn final_entitlements(data: &[u8], options: &SignOptions) -> Option<Dictionary> 
     } else {
         Dictionary::new()
     };
+
     for (key, value) in options.entitlements.into_iter().flatten() {
         merged.insert(key.clone(), value.clone());
     }
+
     (!merged.is_empty()).then_some(merged)
 }
 
@@ -258,11 +288,13 @@ struct Blobs {
 
 fn special_blobs(entitlements: Option<&Dictionary>, file_type: u32) -> Result<Blobs, String> {
     let mut special = vec![(SLOT_REQUIREMENTS, blob(REQUIREMENTS, &0u32.to_be_bytes()))];
+
     let mut exec_flags = if file_type == FILE_TYPE_EXECUTE {
         EXEC_SEGMENT_MAIN_BINARY
     } else {
         0
     };
+
     if let Some(values) = entitlements {
         special.push((
             SLOT_ENTITLEMENTS,
@@ -272,10 +304,12 @@ fn special_blobs(entitlements: Option<&Dictionary>, file_type: u32) -> Result<Bl
             SLOT_DER_ENTITLEMENTS,
             blob(DER_ENTITLEMENTS, &der_entitlements(values)?),
         ));
+
         if values.get(GET_TASK_ALLOW).and_then(Value::as_boolean) == Some(true) {
             exec_flags |= EXEC_SEGMENT_ALLOW_UNSIGNED;
         }
     }
+
     Ok(Blobs {
         special,
         exec_flags,
@@ -295,6 +329,7 @@ fn signature_size(identifier: &str, blobs: &Blobs, code_slots: usize) -> usize {
         .unwrap_or(0);
     let index = 12 + (blobs.special.len() + 2) * 8;
     let special: usize = blobs.special.iter().map(|(_, bytes)| bytes.len()).sum();
+
     index + code_directory_size(identifier, special_slots, code_slots) + special + 8
 }
 
@@ -318,6 +353,7 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
         identifier_offset + directory.identifier.len() + 1 + special_slots * HASH_SIZE;
     let length = code_directory_size(directory.identifier, special_slots, code_slots);
     let mut bytes = Vec::with_capacity(length);
+
     for value in [
         CODE_DIRECTORY,
         length as u32,
@@ -331,6 +367,7 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
     ] {
         bytes.extend_from_slice(&value.to_be_bytes());
     }
+
     bytes.extend_from_slice(&[HASH_SIZE as u8, HASH_SHA256, 0, PAGE_SHIFT]);
     bytes.extend_from_slice(&[0u8; 16]);
     bytes.extend_from_slice(&0u64.to_be_bytes());
@@ -339,6 +376,7 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
     bytes.extend_from_slice(&directory.exec_flags.to_be_bytes());
     bytes.extend_from_slice(directory.identifier.as_bytes());
     bytes.push(0);
+
     for slot in (1..=special_slots).rev() {
         match blobs
             .special
@@ -349,9 +387,11 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
             None => bytes.extend_from_slice(&[0u8; HASH_SIZE]),
         }
     }
+
     for page in data[..directory.code_limit].chunks(PAGE_SIZE) {
         bytes.extend_from_slice(&Sha256::digest(page));
     }
+
     bytes
 }
 
@@ -362,23 +402,29 @@ fn super_blob(directory: Vec<u8>, blobs: &Blobs) -> Vec<u8> {
     let index_size = 12 + entries.len() * 8;
     let total = index_size + entries.iter().map(|(_, bytes)| bytes.len()).sum::<usize>();
     let mut bytes = Vec::with_capacity(total);
+
     for value in [SUPER_BLOB, total as u32, entries.len() as u32] {
         bytes.extend_from_slice(&value.to_be_bytes());
     }
+
     let mut offset = index_size;
+
     for (slot, entry) in &entries {
         bytes.extend_from_slice(&slot.to_be_bytes());
         bytes.extend_from_slice(&(offset as u32).to_be_bytes());
         offset += entry.len();
     }
+
     for (_, entry) in entries {
         bytes.extend(entry);
     }
+
     bytes
 }
 
 fn add_signature_command(data: &mut [u8], layout: &Layout) -> Result<usize, String> {
     let at = HEADER_64 + layout.commands_size;
+
     if at + CODE_SIGNATURE_COMMAND > layout.first_section
         || data[at..at + CODE_SIGNATURE_COMMAND]
             .iter()
@@ -386,6 +432,7 @@ fn add_signature_command(data: &mut [u8], layout: &Layout) -> Result<usize, Stri
     {
         return Err("Mach-O has no room for a code signature load command".into());
     }
+
     write_le(data, at, CODE_SIGNATURE);
     write_le(data, at + 4, CODE_SIGNATURE_COMMAND as u32);
     write_le(data, 16, layout.command_count + 1);
@@ -394,6 +441,7 @@ fn add_signature_command(data: &mut [u8], layout: &Layout) -> Result<usize, Stri
         20,
         (layout.commands_size + CODE_SIGNATURE_COMMAND) as u32,
     );
+
     Ok(at)
 }
 
@@ -404,6 +452,7 @@ fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
     let blobs = special_blobs(entitlements.as_ref(), layout.file_type)?;
     let linkedit_offset = read_le64(data, layout.linkedit + 40)? as usize;
     let mut signed = data.to_vec();
+
     let (command, code_limit) = match layout.signature {
         Some(command) => (command, read_le(data, command + 8)? as usize),
         None => {
@@ -411,6 +460,7 @@ fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
             (add_signature_command(&mut signed, &layout)?, align(end, 16))
         }
     };
+
     signed.resize(code_limit, 0);
     let size = align(
         signature_size(&identifier, &blobs, code_limit.div_ceil(PAGE_SIZE)),
@@ -423,15 +473,18 @@ fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
     let virtual_size = read_le64(data, layout.linkedit + 32)?
         .max(linkedit_size.div_ceil(SEGMENT_ALIGNMENT) * SEGMENT_ALIGNMENT);
     write_le64(&mut signed, layout.linkedit + 32, virtual_size);
+
     let directory = Directory {
         identifier: &identifier,
         code_limit,
         text: layout.text,
         exec_flags: blobs.exec_flags,
     };
+
     let mut signature = super_blob(code_directory(&signed, &directory, &blobs), &blobs);
     signature.resize(size, 0);
     signed.extend(signature);
+
     Ok(signed)
 }
 
@@ -439,7 +492,9 @@ fn fat_entries(data: &[u8]) -> Option<Vec<[u32; 5]>> {
     if read_be(data, 0)? != FAT_MAGIC {
         return None;
     }
+
     let count = read_be(data, 4)? as usize;
+
     (0..count)
         .map(|index| {
             let entry = 8 + index * 20;
@@ -470,8 +525,10 @@ fn sign_fat(data: &[u8], entries: &[[u32; 5]], options: &SignOptions) -> Result<
     output.extend_from_slice(&(entries.len() as u32).to_be_bytes());
     let mut offset = 8 + entries.len() * 20;
     let mut placed = Vec::new();
+
     for ([cpu, subtype, _, _, alignment], slice) in entries.iter().zip(&slices) {
         offset = align(offset, 1 << alignment);
+
         for value in [
             *cpu,
             *subtype,
@@ -481,13 +538,16 @@ fn sign_fat(data: &[u8], entries: &[[u32; 5]], options: &SignOptions) -> Result<
         ] {
             output.extend_from_slice(&value.to_be_bytes());
         }
+
         placed.push(offset);
         offset += slice.len();
     }
+
     for (start, slice) in placed.into_iter().zip(slices) {
         output.resize(start, 0);
         output.extend(slice);
     }
+
     Ok(output)
 }
 

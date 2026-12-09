@@ -15,6 +15,7 @@ const KEYWORDS: [&str; 4] = ["loop", "type", "move", "match"];
 
 fn snake_case(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
+
     for character in name.chars() {
         if character.is_ascii_uppercase() {
             out.push('_');
@@ -23,9 +24,11 @@ fn snake_case(name: &str) -> String {
             out.push(character);
         }
     }
+
     if KEYWORDS.contains(&out.as_str()) {
         out.insert_str(0, "r#");
     }
+
     out
 }
 
@@ -38,17 +41,23 @@ fn generated(properties: &[(String, u16)]) -> String {
         .iter()
         .map(|(name, fallback)| format!("    {}: {fallback},\n", snake_case(name)))
         .collect();
-    let names: String = properties.iter().map(|(name, _)| format!("    \"{name}\",\n")).collect();
+    let names: String = properties
+        .iter()
+        .map(|(name, _)| format!("    \"{name}\",\n"))
+        .collect();
     let setters: String = properties
         .iter()
         .enumerate()
-        .map(|(index, (name, _))| format!("        {index} => self.{} = value,\n", snake_case(name)))
+        .map(|(index, (name, _))| {
+            format!("        {index} => self.{} = value,\n", snake_case(name))
+        })
         .collect();
     let getters: String = properties
         .iter()
         .enumerate()
         .map(|(index, (name, _))| format!("        {index} => Some(self.{}),\n", snake_case(name)))
         .collect();
+
     format!(
         "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct AstralWireProperties {{\n{fields}}}\n\n\
          pub const FALLBACK: AstralWireProperties = AstralWireProperties {{\n{fallbacks}}};\n\n\
@@ -63,7 +72,10 @@ fn main() {
     println!("cargo:rerun-if-changed={}", list.display());
     let text = fs::read_to_string(&list).expect("properties.toml");
     let properties = properties(&text);
-    assert!(!properties.is_empty(), "no ViewWire properties in properties.toml");
+    assert!(
+        !properties.is_empty(),
+        "no ViewWire properties in properties.toml"
+    );
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR")).join("properties.rs");
     fs::write(output, generated(&properties)).expect("write properties.rs");
 }

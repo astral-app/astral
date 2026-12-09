@@ -7,7 +7,11 @@ use astral_wire::labels::astral_wire_set_relabeler;
 use astral_wire::pages::{AstralRowSpec, astral_wire_set_category};
 use astral_wire::theme::{astral_wire_set_palette, astral_wire_set_scales};
 
-unsafe extern "C" fn moderator_tag(_context: *const AstralDecorationContext, tags: *mut AstralTag, capacity: usize) -> usize {
+unsafe extern "C" fn moderator_tag(
+    _context: *const AstralDecorationContext,
+    tags: *mut AstralTag,
+    capacity: usize,
+) -> usize {
     if capacity == 0 {
         return 0;
     }
@@ -40,7 +44,11 @@ unsafe extern "C" fn user_label(
     c_int::try_from(label.len()).unwrap_or(0)
 }
 
-fn row(key: &core::ffi::CStr, title: &core::ffi::CStr, icon: Option<&core::ffi::CStr>) -> AstralRowSpec {
+fn row(
+    key: &core::ffi::CStr,
+    title: &core::ffi::CStr,
+    icon: Option<&core::ffi::CStr>,
+) -> AstralRowSpec {
     AstralRowSpec {
         key: key.as_ptr(),
         title: title.as_ptr(),

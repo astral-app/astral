@@ -19,14 +19,18 @@ fn little64(data: &[u8], offset: usize) -> Option<u64> {
 
 fn text_segment(data: &[u8]) -> Option<(u64, u64)> {
     let mut cursor = 32;
+
     for _ in 0..little32(data, 16)? {
         let command = little32(data, cursor)?;
         let size = little32(data, cursor + 4)? as usize;
+
         if command == LC_SEGMENT_64 && &data.get(cursor + 8..cursor + 14)? == b"__TEXT" {
             return Some((little64(data, cursor + 24)?, little64(data, cursor + 40)?));
         }
+
         cursor = cursor.checked_add(size)?;
     }
+
     None
 }
 
@@ -37,12 +41,16 @@ fn evaluators(data: &[u8]) -> Result<Vec<u64>, String> {
         slide: 0,
         file: 1,
     };
+
     let mut found = [0u64; MAX_EVALUATORS];
+
     let count =
         unsafe { astral_locate_phoenix_access_gate(&view, found.as_mut_ptr(), found.len()) };
+
     if count == 0 {
         return Err("the Phoenix access gate did not resolve to a validated evaluator".into());
     }
+
     Ok(found[..count].to_vec())
 }
 
@@ -52,7 +60,9 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
             "PhoenixFatClient is not a thin arm64 Mach-O; cannot open the access gate".into(),
         );
     }
+
     let (_vmaddr, fileoff) = text_segment(&data).ok_or("PhoenixFatClient has no __TEXT segment")?;
+
     for evaluator in evaluators(&data)? {
         let offset = usize::try_from(fileoff + evaluator).map_err(|error| error.to_string())?;
         let slot = data
@@ -60,6 +70,7 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
             .ok_or_else(|| format!("access gate evaluator at {offset:#x} runs past the file"))?;
         slot.copy_from_slice(&RETURN_TRUE);
     }
+
     Ok(data)
 }
 
@@ -67,6 +78,7 @@ pub fn access_gate_evaluators(data: &[u8]) -> usize {
     if little32(data, 0) != Some(MH_MAGIC_64) {
         return 0;
     }
+
     evaluators(data).map_or(0, |evaluators| evaluators.len())
 }
 
@@ -89,13 +101,16 @@ pub fn android_access_gate_entry(
     archive: &mut crate::ipa_archive::Ipa,
 ) -> Result<Option<String>, String> {
     let names = archive.names();
+
     for library in astral_core::diagnostics::phoenix_elf::LIBRARIES {
         let suffix = format!("lib/arm64-v8a/{library}");
+
         for name in names.iter().filter(|name| name.ends_with(&suffix)) {
             if opens_android_access_gate(&archive.read(name)?) {
                 return Ok(Some(name.clone()));
             }
         }
     }
+
     Ok(None)
 }

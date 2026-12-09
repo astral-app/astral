@@ -43,7 +43,11 @@ fn every_declared_page_uses_only_names_pages_rs_provides() {
     for route in pages().keys() {
         render(route, &source).expect(route);
     }
-    let known = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect::<BTreeSet<_>>();
+    let known = |list: &[&str]| {
+        list.iter()
+            .map(|name| (*name).to_owned())
+            .collect::<BTreeSet<_>>()
+    };
     assert_eq!(*source.values.borrow(), known(&LAYOUT_VALUES));
     assert_eq!(*source.rows.borrow(), known(&LAYOUT_ROWS));
     assert_eq!(*source.sections.borrow(), known(&LAYOUT_SECTIONS));
@@ -78,7 +82,10 @@ fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
     assert_eq!(preferences[0]["kind"], 1);
     assert_eq!(preferences[0]["on"], false);
     assert_eq!(preferences[1]["subtitle"], "<developer-subtitle>");
-    assert_eq!(page["sections"][0]["rows"][0]["icon"], "res://ic_mana_circle_information");
+    assert_eq!(
+        page["sections"][0]["rows"][0]["icon"],
+        "res://ic_mana_circle_information"
+    );
     let diagnostics = |developer| {
         let page = render(
             "general",

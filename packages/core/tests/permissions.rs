@@ -9,7 +9,10 @@ fn every_capability_round_trips_and_is_described() {
             capability.description_key(),
             "{capability:?} has no description"
         );
-        assert!(capability.icon().starts_with("res://"), "{capability:?} has no icon");
+        assert!(
+            capability.icon().starts_with("res://"),
+            "{capability:?} has no icon"
+        );
     }
 }
 

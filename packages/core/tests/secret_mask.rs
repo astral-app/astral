@@ -22,7 +22,10 @@ fn masks_remembered_values_everywhere() {
 fn masks_the_longest_secret_first() {
     remember("hunter22");
     remember("hunter22-extended");
-    assert_eq!(mask("hunter22-extended and hunter22"), "[secret] and [secret]");
+    assert_eq!(
+        mask("hunter22-extended and hunter22"),
+        "[secret] and [secret]"
+    );
     forget("hunter22");
     forget("hunter22-extended");
 }

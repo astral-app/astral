@@ -1,6 +1,8 @@
 use astral_core::diagnostics::privacy::sanitize;
 use astral_core::support::crypto::{hex, sha256};
-use astral_core::support::files::{is_contained_relative, join_path, list_directory, resolve_inside, write_atomically};
+use astral_core::support::files::{
+    is_contained_relative, join_path, list_directory, resolve_inside, write_atomically,
+};
 use astral_core::support::toml_json::parse;
 
 #[test]
@@ -27,8 +29,14 @@ fn paths_stay_inside() {
     assert!(!is_contained_relative(b"/a"));
     let directory = std::env::temp_dir().join(format!("astral-files-{}", std::process::id()));
     let root = directory.to_string_lossy().into_owned();
-    assert!(write_atomically(&directory.join("nested/file.txt"), b"hello"));
-    assert_eq!(std::fs::read(directory.join("nested/file.txt")).unwrap(), b"hello");
+    assert!(write_atomically(
+        &directory.join("nested/file.txt"),
+        b"hello"
+    ));
+    assert_eq!(
+        std::fs::read(directory.join("nested/file.txt")).unwrap(),
+        b"hello"
+    );
     assert_eq!(list_directory(&directory), vec![b"nested".to_vec()]);
     assert!(resolve_inside(root.as_bytes(), b"nested/file.txt").is_some());
     assert!(resolve_inside(root.as_bytes(), b"nested/../../escape").is_none());
@@ -39,13 +47,19 @@ fn paths_stay_inside() {
 #[test]
 fn diagnostics_drop_secrets() {
     let cleaned = sanitize(b"token: abc123 at /var/mobile/Containers/x https://a.b/c?d=e");
-    assert_eq!(cleaned, "token: [redacted] at [private path] https://a.b/c?[redacted]");
+    assert_eq!(
+        cleaned,
+        "token: [redacted] at [private path] https://a.b/c?[redacted]"
+    );
 }
 
 #[test]
 fn toml_becomes_json() {
     let value = parse("name = \"x\"\n[table]\ncount = 3\nratio = 1.5\nlist = [true]\n").unwrap();
-    assert_eq!(value.to_string(), r#"{"name":"x","table":{"count":3,"list":[true],"ratio":1.5}}"#);
+    assert_eq!(
+        value.to_string(),
+        r#"{"name":"x","table":{"count":3,"list":[true],"ratio":1.5}}"#
+    );
     assert!(parse("= broken").is_none());
 }
 

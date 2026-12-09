@@ -20,23 +20,31 @@ pub fn begin() {
 }
 
 pub fn finish(request: u64, data: Option<&[u8]>, error: Option<&str>) -> bool {
-    if request == 0 || PENDING.compare_exchange(request, 0, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+    if request == 0
+        || PENDING
+            .compare_exchange(request, 0, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+    {
         return false;
     }
+
     match (data, error) {
         (Some(data), _) => import(&String::from_utf8_lossy(data)),
         (None, Some(error)) => host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), error),
         (None, None) => {}
     }
+
     true
 }
 
 fn import(source: &str) {
     let Some(current) = app() else { return };
+
     if let Some(error) = theme::import_unbound(current, source, IMPORTED_THEME) {
         host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), &error);
         return;
     }
+
     theme::apply(current, &theme::active(current));
     super::refresh_settings();
     host::toast(tr("ASTRAL_THEME_IMPORTED"), "");

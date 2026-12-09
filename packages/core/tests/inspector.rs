@@ -7,7 +7,13 @@ fn credentials_are_masked_in_headers_queries_and_bodies() {
         ("Authorization".into(), "secret".into()),
         ("Content-Type".into(), "application/json".into()),
     ]);
-    assert_eq!(headers, json!([["Authorization", "•••"], ["Content-Type", "application/json"]]));
+    assert_eq!(
+        headers,
+        json!([
+            ["Authorization", "•••"],
+            ["Content-Type", "application/json"]
+        ])
+    );
     assert_eq!(
         mask_url("https://discord.com/api/v9/x?token=abc&limit=50"),
         "https://discord.com/api/v9/x?token=•••&limit=50"
@@ -22,7 +28,10 @@ fn credentials_are_masked_in_headers_queries_and_bodies() {
 
 #[test]
 fn large_and_binary_bodies_are_summarised() {
-    assert_eq!(preview(&[0xff, 0xfe, 0x00]), json!("3 bytes of binary data"));
+    assert_eq!(
+        preview(&[0xff, 0xfe, 0x00]),
+        json!("3 bytes of binary data")
+    );
     let long = "é".repeat(5000);
     let shown = preview(long.as_bytes());
     assert!(shown.as_str().unwrap().ends_with('…') && shown.as_str().unwrap().len() < 4200);

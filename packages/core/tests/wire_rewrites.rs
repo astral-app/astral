@@ -11,9 +11,16 @@ unsafe extern "C" {
     fn free(pointer: *mut core::ffi::c_void);
 }
 
-unsafe extern "C" fn twemoji(codepoints: *const c_char, url: *mut c_char, capacity: usize) -> c_int {
+unsafe extern "C" fn twemoji(
+    codepoints: *const c_char,
+    url: *mut c_char,
+    capacity: usize,
+) -> c_int {
     let points = unsafe { core::ffi::CStr::from_ptr(codepoints) }.to_bytes();
-    let resolved = format!("https://emoji.example/{}.png\0", core::str::from_utf8(points).unwrap());
+    let resolved = format!(
+        "https://emoji.example/{}.png\0",
+        core::str::from_utf8(points).unwrap()
+    );
     if resolved.len() > capacity {
         return 0;
     }
@@ -30,12 +37,17 @@ fn bytes_of(out: Out) -> Vec<u8> {
 fn scanned(bytes: &[u8]) -> (Vec<Span>, usize) {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;
-    assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
     (spans, count)
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 #[test]
@@ -59,7 +71,15 @@ fn replaces_emoji_uris_with_resolved_images() {
     let bytes = bytes_of(out);
     let (mut spans, mut count) = scanned(&bytes);
     let mut length = 0;
-    let rewritten = unsafe { wire_emoji_batch(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut length) };
+    let rewritten = unsafe {
+        wire_emoji_batch(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut length,
+        )
+    };
     assert!(!rewritten.is_null());
     let result = unsafe { core::slice::from_raw_parts(rewritten, length) }.to_vec();
     unsafe { free(rewritten.cast()) };
@@ -86,18 +106,37 @@ fn expands_child_edits_against_remembered_lists() {
     let bytes = bytes_of(out);
     let (mut spans, mut count) = scanned(&bytes);
     let mut length = 0;
-    let rewritten = unsafe { wire_expand_child_edits(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut length) };
+    let rewritten = unsafe {
+        wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut length,
+        )
+    };
     assert!(!rewritten.is_null());
     unsafe { free(rewritten.cast()) };
     let mut children: *const i32 = core::ptr::null();
     let total = unsafe { wire_discord_children(91, &mut children) };
-    assert_eq!(unsafe { core::slice::from_raw_parts(children, total as usize) }, &[1, 9, 3]);
+    assert_eq!(
+        unsafe { core::slice::from_raw_parts(children, total as usize) },
+        &[1, 9, 3]
+    );
 }
 
 fn note_batch(bytes: &[u8]) {
     let (mut spans, mut count) = scanned(bytes);
     let mut length = 0;
-    let rewritten = unsafe { wire_expand_child_edits(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count, &mut length) };
+    let rewritten = unsafe {
+        wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut length,
+        )
+    };
     if !rewritten.is_null() {
         unsafe { free(rewritten.cast()) };
     }
@@ -125,7 +164,10 @@ fn mirrors_the_view_tree_with_identifiers_labels_and_texts() {
     assert_eq!(row["identifier"], "composer-row");
     assert_eq!(row["children"], serde_json::json!([502, 503]));
     let text = view_tree::node(503).expect("text");
-    assert_eq!((text["parent"].as_i64(), text["text"].as_str()), (Some(501), Some("hello again")));
+    assert_eq!(
+        (text["parent"].as_i64(), text["text"].as_str()),
+        (Some(501), Some("hello again"))
+    );
     let dumped = view_tree::dump(Some(501)).expect("dump");
     assert_eq!(dumped["children"][0]["label"], "Attach");
 

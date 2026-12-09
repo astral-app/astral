@@ -9,6 +9,7 @@ const USAGE: &str = "usage: astral bump [--minor] <addon folder> ...";
 fn addon_folder(name: &str) -> Result<PathBuf, String> {
     let mut folders = repo::plugin_folders()?;
     folders.extend(repo::pack_folders()?);
+
     folders
         .into_iter()
         .find(|folder| folder.file_name().is_some_and(|file| file == name))
@@ -32,25 +33,32 @@ fn bump_addon(catalog: &str, name: &str, level: Level) -> Result<String, String>
     let updated = replace_first_value(catalog, entry + 1, "version", &version)
         .ok_or_else(|| format!("{id}: catalog entry has no version"))?;
     println!("{id} {current} -> {version}");
+
     Ok(updated)
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("bump").boolean("minor").parse(arguments)?;
+
     if flags.rest.is_empty() {
         return Err(USAGE.into());
     }
+
     let level = if flags.flag("minor") {
         Level::Minor
     } else {
         Level::Patch
     };
+
     let catalog_path = repo::path(&[repo::CATALOG]);
     let mut catalog = repo::read(&catalog_path)?;
+
     for name in &flags.rest {
         catalog = bump_addon(&catalog, name, level)?;
     }
+
     std::fs::write(&catalog_path, catalog)
         .map_err(|error| format!("{}: {error}", catalog_path.display()))?;
+
     crate::signing::run(&[])
 }

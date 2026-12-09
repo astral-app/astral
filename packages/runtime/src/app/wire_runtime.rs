@@ -16,6 +16,7 @@ impl Runtime for AppRuntime {
 
     fn choose_saved_media(&self, url: &str, kind: MediaKind) -> SavedMedia {
         let choice = super::network::choose_saved_media(url, kind);
+
         SavedMedia {
             url: choice.url,
             album: choice.album,
@@ -47,9 +48,11 @@ impl Runtime for AppRuntime {
             super::toasts::root_children_replaced();
             return true;
         }
+
         if super::overlays::hosts_in_use().contains(&parent) {
             super::overlays::host_children_replaced(parent);
         }
+
         false
     }
 }

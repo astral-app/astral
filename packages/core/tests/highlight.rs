@@ -26,7 +26,12 @@ fn highlights_lua_with_a_vscode_theme() {
             .iter()
             .any(|run| run[0] == "hi" && run[1] == 0xFFCE_9178_u32)
     );
-    let text: String = lines[1].as_array().unwrap().iter().map(|run| run[0].as_str().unwrap()).collect();
+    let text: String = lines[1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run[0].as_str().unwrap())
+        .collect();
     assert_eq!(text, "for i = 1, 3 do print(greeting, i) end");
 }
 

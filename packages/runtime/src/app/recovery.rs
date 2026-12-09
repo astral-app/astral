@@ -20,6 +20,7 @@ pub fn request_safe_start() {
     if SAFE_START.swap(true, Ordering::AcqRel) || !super::started() {
         return;
     }
+
     lua_host::pause();
     super::refresh_settings();
     prompt_safe_start();
@@ -28,7 +29,10 @@ pub fn request_safe_start() {
 pub fn prompt_recovery() {
     prompt(tr_with(
         "ASTRAL_LAUNCH_RECOVERY",
-        &[("count", crate::diagnostics::launch_guard::RECOVERY_AFTER.to_string())],
+        &[(
+            "count",
+            crate::diagnostics::launch_guard::RECOVERY_AFTER.to_string(),
+        )],
     ));
 }
 
@@ -55,7 +59,9 @@ pub fn answered(resume: bool) {
     if !resume {
         return;
     }
+
     let safe_start = SAFE_START.swap(false, Ordering::AcqRel);
+
     if app().is_some_and(|current| current.end_recovery()) || safe_start {
         lua_host::resume();
         super::refresh_settings();
@@ -63,11 +69,17 @@ pub fn answered(resume: bool) {
 }
 
 pub fn announce_roll_back(failures: core::ffi::c_int, plugins: &[String]) {
-    let message = tr_with("ASTRAL_LAUNCH_ROLLED_BACK", &[("count", failures.to_string())]);
+    let message = tr_with(
+        "ASTRAL_LAUNCH_ROLLED_BACK",
+        &[("count", failures.to_string())],
+    );
     crate::support::log::log(
         crate::support::log::WARNING,
         "default",
-        &format!("Rolled back plugin updates after failed launches: {}", plugins.join(", ")),
+        &format!(
+            "Rolled back plugin updates after failed launches: {}",
+            plugins.join(", ")
+        ),
     );
     let names = plugins.join(", ");
     crate::support::executor::after(SETTLE, move || {

@@ -10,7 +10,10 @@ fn message_identifiers_name_their_message() {
         message_of_identifier(b"message.timestamp:1447001234567890123"),
         1_447_001_234_567_890_123
     );
-    assert_eq!(message_of_identifier(b"message.reply:1447001234567890123"), 0);
+    assert_eq!(
+        message_of_identifier(b"message.reply:1447001234567890123"),
+        0
+    );
     assert_eq!(message_of_identifier(b"message.content:"), 0);
 }
 

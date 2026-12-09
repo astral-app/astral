@@ -30,7 +30,10 @@ pub struct AstralTooltipPlacement {
 }
 
 pub fn body_size(text_width: f64, text_height: f64) -> (f64, f64) {
-    (text_width.ceil() + PADDING_X * 2.0, text_height.ceil() + PADDING_Y * 2.0)
+    (
+        text_width.ceil() + PADDING_X * 2.0,
+        text_height.ceil() + PADDING_Y * 2.0,
+    )
 }
 
 pub fn touch_anchor(x: f64, y: f64) -> AstralTooltipRect {
@@ -42,16 +45,29 @@ pub fn touch_anchor(x: f64, y: f64) -> AstralTooltipRect {
     }
 }
 
-pub fn place(anchor: AstralTooltipRect, body_width: f64, body_height: f64, bounds_width: f64, safe_top: f64) -> AstralTooltipPlacement {
+pub fn place(
+    anchor: AstralTooltipRect,
+    body_width: f64,
+    body_height: f64,
+    bounds_width: f64,
+    safe_top: f64,
+) -> AstralTooltipPlacement {
     let height = body_height + ARROW_HEIGHT;
     let middle = anchor.x + anchor.width / 2.0;
     let right = (bounds_width - body_width - EDGE_INSET).max(EDGE_INSET);
     let x = (middle - body_width / 2.0).clamp(EDGE_INSET, right);
     let above = anchor.y - height - ANCHOR_GAP;
     let below = above < safe_top + EDGE_INSET;
-    let y = if below { anchor.y + anchor.height + ANCHOR_GAP } else { above };
+
+    let y = if below {
+        anchor.y + anchor.height + ANCHOR_GAP
+    } else {
+        above
+    };
+
     let arrow_low = RADIUS + ARROW_HALF_WIDTH;
     let arrow_high = (body_width - RADIUS - ARROW_HALF_WIDTH).max(arrow_low);
+
     AstralTooltipPlacement {
         x,
         y,
@@ -71,5 +87,6 @@ pub extern "C" fn astral_tooltip_place(
     safe_top: f64,
 ) -> AstralTooltipPlacement {
     let (width, height) = body_size(text_width, text_height);
+
     place(anchor, width, height, bounds_width, safe_top)
 }

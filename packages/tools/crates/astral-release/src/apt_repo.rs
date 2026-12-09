@@ -4,6 +4,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256, Sha512};
 
 const DEBS: &str = "debs";
+
 const RELEASE_FIELDS: [(&str, &str); 7] = [
     ("Origin", "astral"),
     ("Label", "astral"),
@@ -32,17 +33,21 @@ pub fn release(files: &[(&str, &[u8])]) -> String {
         .iter()
         .map(|(key, value)| format!("{key}: {value}\n"))
         .collect();
+
     for (title, digest) in [("SHA256", 0), ("SHA512", 1)] {
         out.push_str(&format!("{title}:\n"));
+
         for (name, contents) in files {
             let sum = if digest == 0 {
                 hex(&Sha256::digest(contents))
             } else {
                 hex(&Sha512::digest(contents))
             };
+
             out.push_str(&format!(" {sum} {} {name}\n", contents.len()));
         }
     }
+
     out
 }
 
@@ -55,11 +60,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("base", crate::apt_site::DEFAULT_BASE)
         .parse(arguments)?;
     let base = flags.get("base");
+
     let [directory] = flags.rest.as_slice() else {
         return Err(
             "usage: astral apt-repo [--base <repo URL>] <repo directory with debs/>".into(),
         );
     };
+
     let root = Path::new(directory);
     let mut debs: Vec<_> = std::fs::read_dir(root.join(DEBS))
         .map_err(|error| format!("{}: {error}", root.join(DEBS).display()))?
@@ -69,6 +76,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .collect();
     debs.sort();
     let mut packages = String::new();
+
     for path in &debs {
         let deb = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -78,6 +86,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         packages.push_str(&package_entry(&control, &format!("{DEBS}/{name}"), &deb));
         packages.push('\n');
     }
+
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
     gzip.write_all(packages.as_bytes())
         .map_err(|error| error.to_string())?;
@@ -94,5 +103,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     )?;
     crate::apt_site::write_site(root, &base, &packages)?;
     println!("indexed {} packages in {}", debs.len(), root.display());
+
     Ok(())
 }

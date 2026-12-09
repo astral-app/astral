@@ -22,16 +22,21 @@ impl Slot {
 
     pub fn rewrite(&self, uri: &[u8]) -> Option<Vec<u8>> {
         let rewriter = self.get()?;
+
         if uri.len() >= MAX_URI {
             return None;
         }
+
         let original = CString::new(uri).ok()?;
         let mut rewritten = [0 as c_char; MAX_URI];
+
         if unsafe { rewriter(original.as_ptr(), rewritten.as_mut_ptr(), MAX_URI) } == 0 {
             return None;
         }
+
         rewritten[MAX_URI - 1] = 0;
         let result = unsafe { CStr::from_ptr(rewritten.as_ptr()) }.to_bytes();
+
         (result != uri).then(|| result.to_vec())
     }
 }

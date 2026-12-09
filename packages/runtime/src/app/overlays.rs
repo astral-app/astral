@@ -49,6 +49,7 @@ fn launch_pad_host() -> Option<i32> {
     let pad = crate::wire::identifiers::launch_pad();
     let parent = crate::wire::children::wire_discord_parent(pad);
     let host = crate::wire::children::wire_discord_parent(parent);
+
     (pad > 0 && parent > 0 && host > 0).then_some(host)
 }
 
@@ -61,15 +62,23 @@ pub fn overlay_host() -> Option<i32> {
 fn styled(node: Node) -> Node {
     let properties = crate::wire::properties::current();
     let style = crate::lua::host::sheet_style::style().unwrap_or_default();
-    let node = node.with(properties.background, Prop::Long(style.background.unwrap_or(SHEET_BACKGROUND)));
+    let node = node.with(
+        properties.background,
+        Prop::Long(style.background.unwrap_or(SHEET_BACKGROUND)),
+    );
+
     match style.gradient {
-        Some((angle, colors)) => node.with(properties.background_gradient, Prop::Gradient(angle, colors)),
+        Some((angle, colors)) => node.with(
+            properties.background_gradient,
+            Prop::Gradient(angle, colors),
+        ),
         None => node,
     }
 }
 
 fn sheet(id: u64, options: &SheetOptions) -> Node {
     let properties = crate::wire::properties::current();
+
     styled(Node::new(b"sheet").with(
         properties.accessibility_id,
         Prop::Text(format!("{IDENTIFIER_PREFIX}{id}").into_bytes()),
@@ -84,27 +93,44 @@ fn sheet(id: u64, options: &SheetOptions) -> Node {
     .with_named("mana", Prop::Flag(true))
     .with_named("scrollable", Prop::Flag(true))
     .with_named("dismissLabel", Prop::Text(b"Dismiss".to_vec()))
-    .with_named("scrimColor", Prop::Long(if options.scrim { SCRIM_COLOR } else { 0 }))
-    .with_named("on", Prop::Events(if options.dismissable { SHEET_EVENTS } else { &["opened"] }))
+    .with_named(
+        "scrimColor",
+        Prop::Long(if options.scrim { SCRIM_COLOR } else { 0 }),
+    )
+    .with_named(
+        "on",
+        Prop::Events(if options.dismissable {
+            SHEET_EVENTS
+        } else {
+            &["opened"]
+        }),
+    )
 }
 
 pub fn expand_sheet(id: u64) -> bool {
     let Some(property) = crate::wire::properties::property_named("expandSeq") else {
         return false;
     };
+
     let mut presented = presented();
-    let Some(shown) = presented.get_mut(&id) else { return false };
+
+    let Some(shown) = presented.get_mut(&id) else {
+        return false;
+    };
+
     shown.expansions += 1;
     let mut out = Out::batch();
     out.update(shown.sheet, 1);
     out.prop_int(property, shown.expansions);
     drop(presented);
     deliver(out);
+
     true
 }
 
 fn filled(kind: &'static [u8]) -> Node {
     let properties = crate::wire::properties::current();
+
     Node::new(kind)
         .with(properties.width, Prop::Text(FILL.to_vec()))
         .with(properties.height, Prop::Text(FILL.to_vec()))
@@ -125,21 +151,33 @@ fn detach(out: &mut Out, shown: &Presented) {
         .iter()
         .filter(|(owner, _)| *owner == shown.host)
         .position(|(_, wrapper)| *wrapper == shown.wrapper);
+
     if let Some(position) = position {
         edit_children(out, shown.host, discord + position, 1, &[]);
         attached.retain(|entry| *entry != (shown.host, shown.wrapper));
     }
+
     out.remove(&shown.nodes);
 }
 
-pub fn present_sheet(id: u64, content: Node, options: &SheetOptions, on_close: CloseHandler) -> bool {
-    let Some(host) = overlay_host() else { return false };
+pub fn present_sheet(
+    id: u64,
+    content: Node,
+    options: &SheetOptions,
+    on_close: CloseHandler,
+) -> bool {
+    let Some(host) = overlay_host() else {
+        return false;
+    };
+
     let properties = crate::wire::properties::current();
     let mut out = Out::batch();
     let mut presented = presented();
+
     if let Some(previous) = presented.remove(&id) {
         detach(&mut out, &previous);
     }
+
     let stack = filled(b"stack").child(content);
     let tree = filled(b"view")
         .with(properties.absolute, Prop::Flag(true))
@@ -165,12 +203,17 @@ pub fn present_sheet(id: u64, content: Node, options: &SheetOptions, on_close: C
     );
     drop(presented);
     deliver(out);
+
     true
 }
 
 pub fn update_sheet(id: u64, content: &Node) -> bool {
     let mut presented = presented();
-    let Some(shown) = presented.get_mut(&id) else { return false };
+
+    let Some(shown) = presented.get_mut(&id) else {
+        return false;
+    };
+
     let mut out = Out::batch();
     let mut created = Vec::new();
     let root = emit(&mut out, content, &mut created);
@@ -181,40 +224,58 @@ pub fn update_sheet(id: u64, content: &Node) -> bool {
     shown.content = created;
     drop(presented);
     deliver(out);
+
     true
 }
 
 pub fn dismiss(id: u64) -> bool {
-    let Some(shown) = presented().remove(&id) else { return false };
+    let Some(shown) = presented().remove(&id) else {
+        return false;
+    };
+
     let mut out = Out::batch();
     detach(&mut out, &shown);
     deliver(out);
+
     true
 }
 
 pub fn owns(node: i32) -> bool {
-    presented().values().any(|shown| shown.nodes.contains(&node))
+    presented()
+        .values()
+        .any(|shown| shown.nodes.contains(&node))
 }
 
 pub fn dismissed(node: i32) -> bool {
-    let id = presented().iter().find(|(_, shown)| shown.sheet == node).map(|(id, _)| *id);
+    let id = presented()
+        .iter()
+        .find(|(_, shown)| shown.sheet == node)
+        .map(|(id, _)| *id);
+
     let Some(shown) = id.and_then(|id| presented().remove(&id)) else {
         return false;
     };
+
     let mut out = Out::batch();
     detach(&mut out, &shown);
     deliver(out);
     (shown.on_close)();
+
     true
 }
 
 pub fn dismissed_identifier(identifier: &str) -> bool {
-    let Some(id) = identifier.strip_prefix(IDENTIFIER_PREFIX).and_then(|id| id.parse::<u64>().ok()) else {
+    let Some(id) = identifier
+        .strip_prefix(IDENTIFIER_PREFIX)
+        .and_then(|id| id.parse::<u64>().ok())
+    else {
         return false;
     };
+
     let Some(sheet) = presented().get(&id).map(|shown| shown.sheet) else {
         return false;
     };
+
     dismissed(sheet)
 }
 
@@ -230,9 +291,13 @@ pub fn host_children_replaced(host: i32) {
             .filter(|(_, shown)| shown.host == host)
             .map(|(id, _)| *id)
             .collect();
-        ids.into_iter().filter_map(|id| presented.remove(&id)).collect()
+        ids.into_iter()
+            .filter_map(|id| presented.remove(&id))
+            .collect()
     };
+
     attached().retain(|(owner, _)| *owner != host);
+
     for shown in closed {
         (shown.on_close)();
     }

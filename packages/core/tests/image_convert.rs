@@ -58,7 +58,8 @@ fn refuses_what_it_cannot_read() {
 }
 
 fn encoded(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
-    let picture = image::RgbaImage::from_pixel(width, height, image::Rgba([0xFF, 0x00, 0x80, 0xFF]));
+    let picture =
+        image::RgbaImage::from_pixel(width, height, image::Rgba([0xFF, 0x00, 0x80, 0xFF]));
     let mut bytes = Vec::new();
     image::DynamicImage::ImageRgba8(picture)
         .to_rgb8()

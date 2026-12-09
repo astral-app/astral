@@ -8,8 +8,8 @@ use crate::host::install::{decode_base64, encode_base64};
 use crate::host::nodes;
 use crate::host::ui;
 use crate::host::{self as host, Config, PlatformCall};
-use crate::support::settings_store::AstralSettingsHandle;
 use crate::support::bridge::{AstralRustString, bytes, optional, text};
+use crate::support::settings_store::AstralSettingsHandle;
 
 fn json_text(value: &Value) -> AstralRustString {
     AstralRustString::new(value.to_string().into_bytes())
@@ -38,19 +38,41 @@ fn headers_from(value: &Value) -> Vec<(String, String)> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|pair| Some((pair.get(0)?.as_str()?.to_owned(), pair.get(1)?.as_str()?.to_owned())))
+        .filter_map(|pair| {
+            Some((
+                pair.get(0)?.as_str()?.to_owned(),
+                pair.get(1)?.as_str()?.to_owned(),
+            ))
+        })
         .collect()
 }
 
 fn headers_json(headers: &[(String, String)]) -> Value {
-    Value::Array(headers.iter().map(|(name, value)| json!([name, value])).collect())
+    Value::Array(
+        headers
+            .iter()
+            .map(|(name, value)| json!([name, value]))
+            .collect(),
+    )
 }
 
 fn request_from(value: &Value) -> HttpRequest {
     HttpRequest {
-        method: value.get("method").and_then(Value::as_str).unwrap_or_default().to_owned(),
-        url: value.get("url").and_then(Value::as_str).unwrap_or_default().to_owned(),
-        path: value.get("path").and_then(Value::as_str).unwrap_or_default().to_owned(),
+        method: value
+            .get("method")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        url: value
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        path: value
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
         headers: headers_from(value.get("headers").unwrap_or(&Value::Null)),
         body: value
             .get("body_base64")
@@ -92,16 +114,33 @@ pub unsafe extern "C" fn astral_lua_host_start(
     start_enabled: c_int,
 ) {
     let configuration = parsed(configuration, configuration_length);
-    let field = |name: &str| configuration.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
+
+    let field = |name: &str| {
+        configuration
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+
     let config = Config {
-        preferred_languages: strings(configuration.get("preferredLanguages").unwrap_or(&Value::Null)),
+        preferred_languages: strings(
+            configuration
+                .get("preferredLanguages")
+                .unwrap_or(&Value::Null),
+        ),
         storage_path: field("storagePath"),
         discord_directory: field("discordDirectory"),
-        internal_plugins: configuration.get("internalPlugins").and_then(Value::as_bool).unwrap_or(false),
+        internal_plugins: configuration
+            .get("internalPlugins")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     };
+
     if !host::host().started {
         host::set_platform(platform);
     }
+
     host::start(
         strings(configuration.get("directories").unwrap_or(&Value::Null)),
         settings,
@@ -131,7 +170,11 @@ pub unsafe extern "C" fn astral_lua_host_remove_storage(identifier: *const c_cha
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_set_enabled(identifier: *const c_char, length: usize, enabled: c_int) {
+pub unsafe extern "C" fn astral_lua_host_set_enabled(
+    identifier: *const c_char,
+    length: usize,
+    enabled: c_int,
+) {
     host::set_enabled(&text(identifier, length), enabled != 0);
 }
 
@@ -155,7 +198,11 @@ pub unsafe extern "C" fn astral_lua_host_set_choice(
     value: *const c_char,
     value_length: usize,
 ) {
-    ui::set_choice(&text(identifier, length), &text(key, key_length), &text(value, value_length));
+    ui::set_choice(
+        &text(identifier, length),
+        &text(key, key_length),
+        &text(value, value_length),
+    );
 }
 
 #[unsafe(no_mangle)]
@@ -178,7 +225,11 @@ pub unsafe extern "C" fn astral_lua_host_set_text(
     value: *const c_char,
     value_length: usize,
 ) {
-    ui::set_text(&text(identifier, length), &text(key, key_length), &text(value, value_length));
+    ui::set_text(
+        &text(identifier, length),
+        &text(key, key_length),
+        &text(value, value_length),
+    );
 }
 
 #[unsafe(no_mangle)]
@@ -197,7 +248,11 @@ pub unsafe extern "C" fn astral_lua_host_reset_settings(identifier: *const c_cha
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_complete_network_request(request: u64, response: *const c_char, length: usize) {
+pub unsafe extern "C" fn astral_lua_host_complete_network_request(
+    request: u64,
+    response: *const c_char,
+    length: usize,
+) {
     host::complete_network_request(request, &parsed(response, length));
 }
 
@@ -225,7 +280,12 @@ pub unsafe extern "C" fn astral_lua_host_sheet_event(
     value_length: usize,
     closed: c_int,
 ) {
-    host::sheet_event(sheet, &text(action, action_length), &text(value, value_length), closed != 0);
+    host::sheet_event(
+        sheet,
+        &text(action, action_length),
+        &text(value, value_length),
+        closed != 0,
+    );
 }
 
 #[unsafe(no_mangle)]
@@ -241,7 +301,9 @@ pub unsafe extern "C" fn astral_lua_host_complete_web_auth(
     error_length: usize,
     has_error: c_int,
 ) {
-    let lossy = |value: Option<Vec<u8>>| value.map(|value| String::from_utf8_lossy(&value).into_owned());
+    let lossy =
+        |value: Option<Vec<u8>>| value.map(|value| String::from_utf8_lossy(&value).into_owned());
+
     host::complete_web_auth(
         request,
         lossy(present(url, url_length, has_url)),
@@ -263,7 +325,8 @@ pub unsafe extern "C" fn astral_lua_host_complete_file_pick(
     error_length: usize,
     has_error: c_int,
 ) {
-    let error = present(error, error_length, has_error).map(|error| String::from_utf8_lossy(&error).into_owned());
+    let error = present(error, error_length, has_error)
+        .map(|error| String::from_utf8_lossy(&error).into_owned());
     host::complete_file_pick(
         request,
         present(name, name_length, has_name).as_deref(),
@@ -278,7 +341,10 @@ pub unsafe extern "C" fn astral_lua_host_emit_event(event: *const c_char, length
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_process_gateway_message(message: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_lua_host_process_gateway_message(
+    message: *const c_char,
+    length: usize,
+) -> AstralRustString {
     optional(events::process_gateway_message(bytes(message, length)).map(String::into_bytes))
 }
 
@@ -304,9 +370,13 @@ pub unsafe extern "C" fn astral_lua_host_wants_http(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_intercept_request(request: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_lua_host_intercept_request(
+    request: *const c_char,
+    length: usize,
+) -> AstralRustString {
     let mut request = request_from(&parsed(request, length));
     let decision = http::intercept_request(&mut request);
+
     json_text(&json!({
         "changed": decision.changed,
         "request": request_json(&request),
@@ -323,19 +393,27 @@ pub unsafe extern "C" fn astral_lua_host_intercept_response(
 ) -> AstralRustString {
     let request = request_from(&parsed(request, request_length));
     let mut response = response_from(&parsed(response, response_length));
+
     if !http::intercept_response(&request, &mut response) {
         return optional(None);
     }
+
     json_text(&response_json(&response))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_press_message_action(identifier: *const c_char, length: usize) -> c_int {
+pub unsafe extern "C" fn astral_lua_host_press_message_action(
+    identifier: *const c_char,
+    length: usize,
+) -> c_int {
     c_int::from(nodes::press_message_action(&text(identifier, length)))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_press_inserted_node(identifier: *const c_char, length: usize) -> c_int {
+pub unsafe extern "C" fn astral_lua_host_press_inserted_node(
+    identifier: *const c_char,
+    length: usize,
+) -> c_int {
     c_int::from(nodes::press_inserted_node(&text(identifier, length)))
 }
 
@@ -374,7 +452,10 @@ pub unsafe extern "C" fn astral_lua_host_transform_outgoing_message(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_host_composer_styles(text_bytes: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_lua_host_composer_styles(
+    text_bytes: *const c_char,
+    length: usize,
+) -> AstralRustString {
     json_text(&events::composer_styles(bytes(text_bytes, length)))
 }
 
@@ -385,7 +466,9 @@ pub unsafe extern "C" fn astral_lua_host_eval(
     code: *const c_char,
     code_length: usize,
 ) -> AstralRustString {
-    AstralRustString::new(host::eval(&text(identifier, length), &text(code, code_length)).into_bytes())
+    AstralRustString::new(
+        host::eval(&text(identifier, length), &text(code, code_length)).into_bytes(),
+    )
 }
 
 #[unsafe(no_mangle)]

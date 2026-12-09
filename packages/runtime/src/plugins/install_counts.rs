@@ -18,7 +18,9 @@ struct Counted {
 static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
 fn counts() -> std::sync::MutexGuard<'static, BTreeMap<String, u64>> {
-    COUNTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    COUNTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 pub fn installs(identifier: &str) -> u64 {
@@ -33,6 +35,7 @@ pub fn refresh(done: impl FnOnce() + Send + 'static) {
     crate::support::executor::spawn(move || {
         let fetched = crate::network::http::fetch_https(COUNTS_URL, MAX_COUNTS_BYTES)
             .and_then(|body| serde_json::from_slice::<BTreeMap<String, u64>>(&body).ok());
+
         if let Some(fetched) = fetched {
             remember(fetched);
             done();
@@ -47,7 +50,10 @@ pub fn count(identifier: &str) {
             "url": format!("{COUNT_URL_PREFIX}{identifier}/installs"),
             "method": "POST",
         }));
-        let counted = reply["body"].as_str().and_then(|body| serde_json::from_str::<Counted>(body).ok());
+        let counted = reply["body"]
+            .as_str()
+            .and_then(|body| serde_json::from_str::<Counted>(body).ok());
+
         if let Some(counted) = counted {
             counts().insert(identifier, counted.installs);
         }
@@ -56,6 +62,7 @@ pub fn count(identifier: &str) {
 
 fn with_unit(count: u64, size: u64, suffix: char) -> String {
     let tenths = count * 10 / size;
+
     if tenths.is_multiple_of(10) {
         format!("{}{suffix}", tenths / 10)
     } else {

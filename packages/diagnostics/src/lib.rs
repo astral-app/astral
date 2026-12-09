@@ -3,8 +3,10 @@
 use workspace_hack as _;
 
 pub mod apple;
+
 #[cfg(unix)]
 pub mod crash_capture;
+
 pub mod disk_full;
 pub mod env_report;
 pub mod environment;

@@ -24,12 +24,14 @@ impl Client {
             .filter(|address| !address.is_empty())
             .unwrap_or_else(|| "127.0.0.1:8765".into());
         let mut token = environment("VPHONE_API_TOKEN");
+
         if token.is_empty() {
             token = std::fs::read_to_string(token_path())
                 .map_err(|_| "no vphone API token; run astral vphone boot")?
                 .trim()
                 .to_owned();
         }
+
         Ok(Client { address, token })
     }
 
@@ -51,20 +53,26 @@ impl Client {
                 json!({"type": "request", "id": 1, "method": method, "params": params}).to_string(),
             ))
             .map_err(|error| error.to_string())?;
+
         loop {
             let message = socket.read().map_err(|error| error.to_string())?;
+
             let Message::Text(text) = message else {
                 continue;
             };
+
             let Ok(response) = serde_json::from_str::<Value>(&text) else {
                 continue;
             };
+
             if response.get("type").and_then(Value::as_str) != Some("response")
                 || response.get("id").and_then(Value::as_i64) != Some(1)
             {
                 continue;
             }
+
             let _ = socket.close(None);
+
             if let Some(error) = response.get("error").filter(|error| !error.is_null()) {
                 let mut message = format!(
                     "{method}: {}",
@@ -73,6 +81,7 @@ impl Client {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                 );
+
                 if let Some(hint) = error
                     .get("hint")
                     .and_then(Value::as_str)
@@ -80,8 +89,10 @@ impl Client {
                 {
                     message.push_str(&format!(" ({hint})"));
                 }
+
                 return Err(message);
             }
+
             return Ok(response.get("result").cloned().unwrap_or(Value::Null));
         }
     }
@@ -101,6 +112,7 @@ impl Client {
                 }
             })
             .collect();
+
         format!("http://{}/v1/files/content?path={encoded}", self.address)
     }
 
@@ -113,6 +125,7 @@ impl Client {
     pub fn push(&self, local: &std::path::Path, remote: &str) -> Result<(), String> {
         let file =
             std::fs::File::open(local).map_err(|error| format!("{}: {error}", local.display()))?;
+
         match self
             .agent()
             .put(&self.content_url(remote))
@@ -156,11 +169,13 @@ impl Client {
         self.push(ipa, remote)?;
         let result = self.call("apps.install", json!({"path": remote}));
         self.try_call("files.remove", json!({"path": remote}));
+
         result.map(|_| ())
     }
 
     pub fn list(&self, directory: &str) -> Result<Vec<Value>, String> {
         let listing = self.call("files.list", json!({"path": directory, "limit": 1000}))?;
+
         Ok(listing
             .get("entries")
             .and_then(Value::as_array)
@@ -191,6 +206,7 @@ impl Client {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
+
         if data.is_empty() {
             Err("Discord has no data container on the vphone".into())
         } else {
@@ -214,23 +230,30 @@ impl Client {
             if !self.discord_running() {
                 break;
             }
+
             std::thread::sleep(Duration::from_millis(150));
         }
+
         self.try_call("screen.unlock", json!({"timeout_ms": 10000}));
         let mut last = Ok(Value::Null);
+
         for _ in 0..10 {
             last = self.call("apps.launch", json!({"bundle_id": DISCORD_BUNDLE_ID}));
             std::thread::sleep(Duration::from_millis(700));
+
             if last.is_ok() && self.discord_running() {
                 return Ok(());
             }
         }
+
         last?;
+
         Err("Discord did not stay running; read the newest Discord report in /var/mobile/Library/Logs/CrashReporter".into())
     }
 
     pub fn restart_discord(&self) -> Result<(), String> {
         self.try_call("apps.terminate", json!({"bundle_id": DISCORD_BUNDLE_ID}));
+
         self.launch_when_stopped()
     }
 }

@@ -18,19 +18,23 @@ pub struct ApiChanges {
 fn function_name(line: &str) -> Option<String> {
     let rest = line.strip_prefix("function ")?;
     let name = &rest[..rest.find('(')?];
+
     Some(format!("function {name}"))
 }
 
 fn enum_members(library: &str) -> Vec<String> {
     let mut members = Vec::new();
     let mut current: Option<&str> = None;
+
     for line in library.lines() {
         if let Some(name) = line.strip_prefix("---@enum ") {
             current = Some(name.trim());
             continue;
         }
+
         let Some(name) = current else { continue };
         let trimmed = line.trim();
+
         if trimmed.starts_with('}') {
             current = None;
         } else if let Some((member, _)) = trimmed.split_once(" = ")
@@ -39,6 +43,7 @@ fn enum_members(library: &str) -> Vec<String> {
             members.push(format!("enum {name}.{member}"));
         }
     }
+
     members
 }
 
@@ -66,6 +71,7 @@ pub fn api_version(source: &str) -> Option<String> {
     let start = source.find(VERSION_MARKER)? + VERSION_MARKER.len();
     let arguments = &source[start..start + source[start..].find(')')?];
     let parts: Vec<&str> = arguments.split(',').map(str::trim).collect();
+
     (parts.len() == SEMVER_PARTS).then(|| parts.join("."))
 }
 
@@ -80,6 +86,7 @@ pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> 
     if base_version != head_version || (changes.removed.is_empty() && changes.added.is_empty()) {
         return Ok(());
     }
+
     let listed = changes
         .removed
         .iter()
@@ -87,6 +94,7 @@ pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> 
         .chain(changes.added.iter().map(|item| format!("  + {item}")))
         .collect::<Vec<_>>()
         .join("\n");
+
     Err(format!(
         "the SDK changed since the base but API_VERSION is still {head_version}; bump it in {VERSION_SOURCE}:\n{listed}"
     ))
@@ -101,6 +109,7 @@ fn release_version(tag: &str) -> Option<Vec<u32>> {
 
 fn latest_release() -> Result<String, String> {
     let listed = repo::git(&["ls-remote", "--tags", "--refs", "origin", "v*"])?;
+
     listed
         .lines()
         .filter_map(|line| line.split_once("refs/tags/").map(|(_, tag)| tag.trim()))
@@ -121,6 +130,7 @@ fn ensure_available(reference: &str) -> Result<(), String> {
     {
         return Ok(());
     }
+
     repo::git(&["fetch", "--quiet", "--depth=1", "origin", "tag", reference]).map(|_| ())
 }
 
@@ -134,14 +144,17 @@ fn version_of(source: &str, label: &str) -> Result<String, String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("api diff").string("base", "").parse(arguments)?;
+
     match arguments.first().map(String::as_str) {
         Some("diff") => {}
         _ => return Err("usage: api diff [--base <ref>]".into()),
     }
+
     let base = match flags.get("base") {
         reference if !reference.is_empty() => reference,
         _ => latest_release()?,
     };
+
     ensure_available(&base)?;
     let base_surface = surface(&file_at(&base, LIBRARY)?, &file_at(&base, PERMISSIONS)?);
     let head_surface = surface(
@@ -160,5 +173,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         found.removed.len(),
         found.added.len()
     );
+
     Ok(())
 }

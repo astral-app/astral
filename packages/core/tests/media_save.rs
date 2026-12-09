@@ -14,8 +14,16 @@ fn save_frame(url: &str) -> Vec<u8> {
 #[test]
 fn replaces_one_text_field_and_keeps_the_rest() {
     let original = save_frame("https://cdn.discordapp.com/stickers/1.png");
-    let rewritten = with_text_field(&original, 422, "https://cdn.discordapp.com/embed/avatars/1.gif").unwrap();
-    assert_eq!(rewritten, save_frame("https://cdn.discordapp.com/embed/avatars/1.gif"));
+    let rewritten = with_text_field(
+        &original,
+        422,
+        "https://cdn.discordapp.com/embed/avatars/1.gif",
+    )
+    .unwrap();
+    assert_eq!(
+        rewritten,
+        save_frame("https://cdn.discordapp.com/embed/avatars/1.gif")
+    );
 }
 
 #[test]

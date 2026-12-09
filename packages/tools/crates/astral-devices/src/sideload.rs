@@ -90,12 +90,14 @@ impl Profile {
         let Some(team) = self.team.first() else {
             return false;
         };
+
         if self
             .expiration
             .is_none_or(|expiration| SystemTime::now() > expiration)
         {
             return false;
         }
+
         let identifier = self.application_identifier();
         let pattern = identifier
             .strip_prefix(&format!("{team}."))
@@ -104,6 +106,7 @@ impl Profile {
             || pattern
                 .strip_suffix('*')
                 .is_some_and(|prefix| bundle_id.starts_with(prefix));
+
         matches
             && self
                 .devices
@@ -122,6 +125,7 @@ pub fn read_profile(path: &Path) -> Result<Profile, String> {
         "security",
         &strings(&["cms", "-D", "-i", &repo::text(path)]),
     )?;
+
     Ok(Profile::from_plist(
         path.to_owned(),
         &archive::read_plist(decoded.as_bytes())?,
@@ -139,12 +143,15 @@ fn find_profile(bundle_id: &str, device: &str) -> Result<Profile, String> {
     .filter_map(|candidate| read_profile(&candidate).ok())
     .filter(|profile| profile.covers(bundle_id, device))
     .collect();
+
     if matching.is_empty() {
         return Err(format!(
             "no provisioning profile covers {bundle_id} on {device}; pass --profile"
         ));
     }
+
     matching.sort_by_key(|profile| profile.application_identifier().contains('*'));
+
     Ok(matching.swap_remove(0))
 }
 
@@ -160,6 +167,7 @@ fn signing_identity(profile: &Profile) -> Result<String, String> {
         .filter(|line| !line.contains("CSSMERR"))
         .filter_map(|line| pattern.captures(line).map(|found| found[1].to_owned()))
         .collect();
+
     profile
         .certificates
         .iter()
@@ -190,6 +198,7 @@ pub fn entitlements_for(
         "application-identifier".into(),
         Value::String(identifier.clone()),
     );
+
     if let Some(Value::Array(groups)) = entitlements.get_mut("keychain-access-groups") {
         for group in groups.iter_mut() {
             if group.as_string().is_some_and(|text| text.ends_with('*')) {
@@ -197,9 +206,11 @@ pub fn entitlements_for(
             }
         }
     }
+
     let path = directory.join("entitlements.plist");
     std::fs::write(&path, archive::write_plist(entitlements, false)?)
         .map_err(|error| error.to_string())?;
+
     Ok(path)
 }
 
@@ -208,6 +219,7 @@ fn edit_info(bundle: &Path, edit: impl FnOnce(&mut Dictionary)) -> Result<(), St
     let data = std::fs::read(&path).map_err(|error| error.to_string())?;
     let mut values = archive::read_plist(&data)?;
     edit(&mut values);
+
     std::fs::write(
         &path,
         archive::write_plist(values, archive::is_binary_plist(&data))?,
@@ -228,12 +240,14 @@ fn bundle_identifier(bundle: &Path) -> Result<String, String> {
         &archive::read_plist_file(&bundle.join("Info.plist"))?,
         "CFBundleIdentifier",
     );
+
     if identifier.is_empty() {
         return Err(format!(
             "bundle has no CFBundleIdentifier: {}",
             bundle.display()
         ));
     }
+
     Ok(identifier)
 }
 
@@ -270,16 +284,21 @@ fn check_extension_profile(
             "provisioning profile for extension {target} must use the app's team"
         ));
     }
+
     if own {
         return Ok(());
     }
+
     let app_group = profile.first_application_group();
+
     if extension.first_application_group() != app_group {
         return Err(format!(
             "provisioning profile for extension {target} must use the app's application group {app_group:?}"
         ));
     }
+
     let app_groups = profile.application_groups();
+
     for group in extension.application_groups() {
         if !app_groups.contains(&group) {
             return Err(format!(
@@ -287,6 +306,7 @@ fn check_extension_profile(
             ));
         }
     }
+
     Ok(())
 }
 
@@ -304,9 +324,11 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
     let needs_group = bundles
         .iter()
         .any(|bundle| !groups::is_own_extension(&base_name(bundle)));
+
     if needs_group && signing.profile.first_application_group().is_empty() {
         return Err("the app provisioning profile has no application group entitlement for Discord's extensions".into());
     }
+
     for bundle in bundles {
         let name = base_name(&bundle);
         let target = extension_bundle_id(
@@ -314,11 +336,13 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
             signing.bundle_id,
             &bundle_identifier(&bundle)?,
         )?;
+
         let profile = if signing.profile.covers(&target, signing.device) {
             signing.profile.clone()
         } else {
             find_profile(&target, signing.device)?
         };
+
         check_extension_profile(
             signing.profile,
             &profile,
@@ -335,6 +359,7 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
         let entitlements = entitlements_for(&profile, &target, &directory)?;
         files::sign_bundle(&bundle, &identity, &entitlements)?;
     }
+
     Ok(())
 }
 
@@ -349,12 +374,15 @@ fn wire(
     files::copy(source, &wired)?;
     groups::add_extension_manifest(&wired, source_entries, &REQUIRED_EXTENSIONS)
         .map_err(|error| format!("recording signed app extension requirements failed: {error}"))?;
+
     if injected {
         let extension = ipa::build_open_in_astral(work, &ipa::host_app(&wired)?)?;
         groups::add_open_in_astral(&wired, &extension)?;
     }
+
     groups::add_group_remap(&wired, &remap)?;
     groups::validate_ipa_group_wiring(&wired)?;
+
     Ok(wired)
 }
 
@@ -371,27 +399,33 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         flags.get("profile"),
     );
     let ipa_path = PathBuf::from(flags.get("ipa"));
+
     if ipa_path.as_os_str().is_empty() || bundle_id.is_empty() {
         return Err(USAGE.into());
     }
+
     if device.is_empty() {
         return Err("set --device or DEVICE to the test device UDID".into());
     }
+
     let profile = if profile_path.is_empty() {
         find_profile(&bundle_id, &device)?
     } else {
         read_profile(Path::new(&profile_path))?
     };
+
     if !profile.covers(&bundle_id, &device) {
         return Err(format!(
             "provisioning profile {} does not cover {bundle_id} on {device}",
             profile.name
         ));
     }
+
     let identity = signing_identity(&profile)?;
     let work = repo::scratch()?;
     let injected = ipa::loads_astral(&ipa_path)?;
     let source_entries = archive::entries(&ipa_path)?;
+
     let source = if injected {
         ipa_path
     } else {
@@ -404,16 +438,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         )?;
         built
     };
+
     let wired = wire(&source, injected, &source_entries, &work.0)?;
     let extracted = work.0.join("extracted");
     files::unzip(&wired, &extracted)?;
     let apps = files::glob(&extracted.join("Payload/*.app"));
+
     let [app] = apps.as_slice() else {
         return Err("the IPA has no single Payload/*.app".into());
     };
+
     for folder in ["Watch", "Extensions"] {
         let _ = std::fs::remove_dir_all(app.join(folder));
     }
+
     let original_app_id = bundle_identifier(app)?;
     set_app_bundle_id(app, &bundle_id)?;
     sign_extensions(&Signing {
@@ -446,5 +484,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "installed {bundle_id} on {device}, signed with {}",
         profile.name
     );
+
     Ok(())
 }

@@ -24,21 +24,31 @@ pub struct Sandbox {
     remaining: c_int,
 }
 
-unsafe extern "C" fn allocate(user: *mut c_void, pointer: *mut c_void, old: usize, size: usize) -> *mut c_void {
+unsafe extern "C" fn allocate(
+    user: *mut c_void,
+    pointer: *mut c_void,
+    old: usize,
+    size: usize,
+) -> *mut c_void {
     let sandbox = unsafe { &mut *user.cast::<Sandbox>() };
     let previous = if pointer.is_null() { 0 } else { old };
+
     if size == 0 {
         sandbox.used -= previous;
         unsafe { libc::free(pointer) };
         return core::ptr::null_mut();
     }
+
     if sandbox.used - previous + size > sandbox.memory_limit {
         return core::ptr::null_mut();
     }
+
     let grown = unsafe { libc::realloc(pointer, size) };
+
     if !grown.is_null() {
         sandbox.used = sandbox.used - previous + size;
     }
+
     grown
 }
 
@@ -47,6 +57,7 @@ unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
         unsafe { crate::debugger::on_line(state, debug) };
         return;
     }
+
     unsafe { spend_budget(state) };
 }
 
@@ -54,13 +65,16 @@ unsafe fn spend_budget(state: *mut LuaState) {
     let mut user: *mut c_void = core::ptr::null_mut();
     unsafe { lua::lua_getallocf(state, &mut user) };
     let sandbox = user.cast::<Sandbox>();
+
     if sandbox.is_null() {
         return;
     }
+
     let remaining = unsafe {
         (*sandbox).remaining -= 1;
         (*sandbox).remaining
     };
+
     if remaining <= 0 {
         unsafe { lua::luaL_error(state, BUDGET_MESSAGE.as_ptr().cast()) };
     }
@@ -89,14 +103,23 @@ unsafe fn open_safe_libraries(state: *mut LuaState) {
         ("utf8", lua::luaopen_utf8),
         ("coroutine", lua::luaopen_coroutine),
     ];
+
     for (name, open) in libraries.into_iter().chain(PLUTO_LIBRARIES) {
         let name = std::ffi::CString::new(name).unwrap_or_default();
+
         unsafe {
             lua::luaL_requiref(state, name.as_ptr(), open, 1);
             lua::pop(state, 1);
         }
     }
-    for name in [&b"dofile\0"[..], b"loadfile\0", b"load\0", b"require\0", b"collectgarbage\0"] {
+
+    for name in [
+        &b"dofile\0"[..],
+        b"loadfile\0",
+        b"load\0",
+        b"require\0",
+        b"collectgarbage\0",
+    ] {
         unsafe {
             lua::lua_pushnil(state);
             lua::lua_setglobal(state, name.as_ptr().cast());
@@ -106,8 +129,10 @@ unsafe fn open_safe_libraries(state: *mut LuaState) {
 
 impl Sandbox {
     unsafe fn pop_error(&mut self) -> Vec<u8> {
-        let message = unsafe { lua::to_bytes(self.state, -1) }.map_or_else(|| b"unknown error".to_vec(), <[u8]>::to_vec);
+        let message = unsafe { lua::to_bytes(self.state, -1) }
+            .map_or_else(|| b"unknown error".to_vec(), <[u8]>::to_vec);
         unsafe { lua::pop(self.state, 1) };
+
         message
     }
 
@@ -115,9 +140,11 @@ impl Sandbox {
         if self.state.is_null() {
             return Some(b"out of memory".to_vec());
         }
+
         let mut name = b"=".to_vec();
         name.extend_from_slice(chunk);
         let name = CString::new(name).unwrap_or_default();
+
         let status = unsafe {
             lua::luaL_loadbufferx(
                 self.state,
@@ -127,12 +154,15 @@ impl Sandbox {
                 mode.as_ptr().cast(),
             )
         };
+
         if status != lua::OK {
             return Some(unsafe { self.pop_error() });
         }
+
         if mode.starts_with(b"b") {
             unsafe { crate::stripped_lines::name_stripped(self.state, &name) };
         }
+
         None
     }
 
@@ -140,14 +170,27 @@ impl Sandbox {
         if self.state.is_null() {
             return Some(b"out of memory".to_vec());
         }
+
         self.remaining = self.budget_slices;
+
         let status = unsafe {
-            let mask = lua::MASKCOUNT | if crate::debugger::active() { lua::MASKLINE } else { 0 };
-            lua::lua_sethook(self.state, Some(sandbox_hook), mask, self.slice_instructions);
+            let mask = lua::MASKCOUNT
+                | if crate::debugger::active() {
+                    lua::MASKLINE
+                } else {
+                    0
+                };
+            lua::lua_sethook(
+                self.state,
+                Some(sandbox_hook),
+                mask,
+                self.slice_instructions,
+            );
             let status = lua::pcall(self.state, arguments, results);
             lua::lua_sethook(self.state, None, 0, 0);
             status
         };
+
         (status != lua::OK).then(|| unsafe { self.pop_error() })
     }
 }
@@ -163,7 +206,11 @@ fn outcome(error: Option<Vec<u8>>) -> AstralRustString {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn astral_lua_sandbox_new(memory: usize, budget_slices: c_int, slice_instructions: c_int) -> *mut Sandbox {
+pub extern "C" fn astral_lua_sandbox_new(
+    memory: usize,
+    budget_slices: c_int,
+    slice_instructions: c_int,
+) -> *mut Sandbox {
     let sandbox = Box::into_raw(Box::new(Sandbox {
         state: core::ptr::null_mut(),
         used: 0,
@@ -172,13 +219,16 @@ pub extern "C" fn astral_lua_sandbox_new(memory: usize, budget_slices: c_int, sl
         slice_instructions,
         remaining: 0,
     }));
+
     unsafe {
         let state = lua::lua_newstate(allocate, sandbox.cast(), hash_seed(sandbox as usize));
         (*sandbox).state = state;
+
         if !state.is_null() {
             open_safe_libraries(state);
         }
     }
+
     sandbox
 }
 
@@ -187,10 +237,12 @@ pub unsafe extern "C" fn astral_lua_sandbox_free(sandbox: *mut Sandbox) {
     if sandbox.is_null() {
         return;
     }
+
     unsafe {
         if !(*sandbox).state.is_null() {
             lua::lua_close((*sandbox).state);
         }
+
         drop(Box::from_raw(sandbox));
     }
 }
@@ -217,14 +269,21 @@ pub unsafe extern "C" fn astral_lua_sandbox_load(
     let Some(sandbox) = (unsafe { sandbox.as_mut() }) else {
         return outcome(Some(b"out of memory".to_vec()));
     };
+
     let mode: &[u8] = if bytecode != 0 { b"b\0" } else { b"t\0" };
+
     outcome(unsafe { sandbox.load(bytes(source, length), bytes(chunk, chunk_length), mode) })
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_call(sandbox: *mut Sandbox, arguments: c_int, results: c_int) -> AstralRustString {
+pub unsafe extern "C" fn astral_lua_sandbox_call(
+    sandbox: *mut Sandbox,
+    arguments: c_int,
+    results: c_int,
+) -> AstralRustString {
     let Some(sandbox) = (unsafe { sandbox.as_mut() }) else {
         return outcome(Some(b"out of memory".to_vec()));
     };
+
     outcome(unsafe { sandbox.call(arguments, results) })
 }

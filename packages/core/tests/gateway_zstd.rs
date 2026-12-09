@@ -25,14 +25,18 @@ fn transcodes_a_zstd_stream_message_by_message() {
                 text.replace("hello", "bye")
             })
             .expect("transcode");
-        let received = String::from_utf8(client.decode(&forwarded).expect("client decode")).expect("utf8");
+        let received =
+            String::from_utf8(client.decode(&forwarded).expect("client decode")).expect("utf8");
         assert_eq!(received, message.replace("hello", "bye"));
     }
 }
 
 #[test]
 fn decodes_frames_larger_than_one_chunk() {
-    let large = format!(r#"{{"op":0,"t":"READY","d":{{"blob":"{}"}}}}"#, "x".repeat(300_000));
+    let large = format!(
+        r#"{{"op":0,"t":"READY","d":{{"blob":"{}"}}}}"#,
+        "x".repeat(300_000)
+    );
     let frames = server_stream(&[&large]);
     let mut proxy = GatewayTranscoder::new().expect("proxy");
     assert_eq!(proxy.decode(&frames[0]).expect("decode").len(), large.len());

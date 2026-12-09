@@ -18,7 +18,9 @@ fn position(names: &[*const c_char], wanted: &str) -> Option<u16> {
     names
         .iter()
         .take(usize::from(u16::MAX) + 1)
-        .position(|name| !name.is_null() && unsafe { CStr::from_ptr(*name) }.to_bytes() == wanted.as_bytes())
+        .position(|name| {
+            !name.is_null() && unsafe { CStr::from_ptr(*name) }.to_bytes() == wanted.as_bytes()
+        })
         .map(|index| index as u16)
 }
 
@@ -28,16 +30,22 @@ pub extern "C" fn astral_wire_reset_properties() {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_resolve_properties(names: *const *const c_char, count: usize, missing: *mut *const c_char) -> usize {
+pub unsafe extern "C" fn astral_wire_resolve_properties(
+    names: *const *const c_char,
+    count: usize,
+    missing: *mut *const c_char,
+) -> usize {
     let names = if names.is_null() || count == 0 {
         &[][..]
     } else {
         unsafe { core::slice::from_raw_parts(names, count) }
     };
+
     remember_all_names(names);
     let mut resolved = FALLBACK;
     let mut found = 0;
     let mut first_missing: Option<&'static str> = None;
+
     for (index, name) in NAMES.iter().enumerate() {
         match position(names, name) {
             Some(value) => {
@@ -47,23 +55,29 @@ pub unsafe extern "C" fn astral_wire_resolve_properties(names: *const *const c_c
             None => first_missing = first_missing.or(Some(name)),
         }
     }
+
     if missing.is_null() {
         replace(resolved);
         return found;
     }
+
     if let Some(name) = first_missing
         && unsafe { (*missing).is_null() }
     {
         unsafe { *missing = missing_name(name) };
     }
+
     if unsafe { !(*missing).is_null() } {
         return found;
     }
+
     replace(resolved);
+
     found
 }
 
-static ALL_NAMES: std::sync::RwLock<Option<std::collections::HashMap<String, u16>>> = std::sync::RwLock::new(None);
+static ALL_NAMES: std::sync::RwLock<Option<std::collections::HashMap<String, u16>>> =
+    std::sync::RwLock::new(None);
 
 fn remember_all_names(names: &[*const c_char]) {
     let table = names
@@ -71,9 +85,18 @@ fn remember_all_names(names: &[*const c_char]) {
         .take(usize::from(u16::MAX) + 1)
         .enumerate()
         .filter(|(_, name)| !name.is_null())
-        .map(|(index, name)| (unsafe { CStr::from_ptr(*name) }.to_string_lossy().into_owned(), index as u16))
+        .map(|(index, name)| {
+            (
+                unsafe { CStr::from_ptr(*name) }
+                    .to_string_lossy()
+                    .into_owned(),
+                index as u16,
+            )
+        })
         .collect();
-    *ALL_NAMES.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(table);
+    *ALL_NAMES
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(table);
 }
 
 pub fn resolve_names(names: &[Option<String>]) -> usize {
@@ -90,6 +113,7 @@ pub fn resolve_names(names: &[Option<String>]) -> usize {
 
 pub fn name_of(id: u16) -> Option<&'static str> {
     let properties = current();
+
     NAMES
         .iter()
         .enumerate()
@@ -129,6 +153,7 @@ fn missing_name(name: &'static str) -> *const c_char {
             .map(|name| std::ffi::CString::new(*name).expect("property name"))
             .collect()
     });
+
     NAMES
         .iter()
         .position(|candidate| *candidate == name)

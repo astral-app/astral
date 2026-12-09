@@ -19,20 +19,29 @@ fn write(path: &Path, table: &Table) -> bool {
 }
 
 fn section<'a>(table: &'a mut Table, name: &str) -> &'a mut Table {
-    let entry = table.entry(name).or_insert_with(|| Value::Table(Table::new()));
+    let entry = table
+        .entry(name)
+        .or_insert_with(|| Value::Table(Table::new()));
+
     if !entry.is_table() {
         *entry = Value::Table(Table::new());
     }
+
     entry.as_table_mut().expect("section is a table")
 }
 
 fn address(entry: &Value, field: &str) -> Option<u64> {
-    entry.get(field)?.as_integer().map(|value| value as u64).filter(|value| *value != 0)
+    entry
+        .get(field)?
+        .as_integer()
+        .map(|value| value as u64)
+        .filter(|value| *value != 0)
 }
 
 pub fn hook_points(path: &Path, build: &str) -> Option<(u64, u64)> {
     let table = read(path);
     let entry = table.get(POINTS)?.get(build)?;
+
     Some((address(entry, OPS_ARRIVED)?, address(entry, HOST_CALL)?))
 }
 
@@ -42,6 +51,7 @@ pub fn remember_hook_points(path: &Path, build: &str, ops_arrived: u64, host_cal
     entry.insert(OPS_ARRIVED.into(), Value::Integer(ops_arrived as i64));
     entry.insert(HOST_CALL.into(), Value::Integer(host_call as i64));
     section(&mut table, POINTS).insert(build.into(), Value::Table(entry));
+
     write(path, &table)
 }
 
@@ -56,5 +66,6 @@ pub fn flag(path: &Path, key: &str) -> bool {
 pub fn set_flag(path: &Path, key: &str) -> bool {
     let mut table = read(path);
     section(&mut table, FLAGS).insert(key.into(), Value::Boolean(true));
+
     write(path, &table)
 }

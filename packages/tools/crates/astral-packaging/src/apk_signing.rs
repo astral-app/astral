@@ -47,6 +47,7 @@ pub struct DebugKey {
 fn der(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut encoded = vec![tag];
     let length = content.len();
+
     if length < 0x80 {
         encoded.push(length as u8);
     } else {
@@ -58,7 +59,9 @@ fn der(tag: u8, content: &[u8]) -> Vec<u8> {
         encoded.push(0x80 | bytes.len() as u8);
         encoded.extend(bytes);
     }
+
     encoded.extend_from_slice(content);
+
     encoded
 }
 
@@ -75,6 +78,7 @@ fn name() -> Vec<u8> {
         COMMON_NAME_OID,
         &der(UTF8_STRING, CERTIFICATE_NAME.as_bytes()),
     ]);
+
     sequence(&[&der(SET, &attribute)])
 }
 
@@ -91,6 +95,7 @@ fn serial_number(random: &SystemRandom) -> Result<Vec<u8>, String> {
         .fill(&mut serial)
         .map_err(|_| "Failed to draw a certificate serial number".to_owned())?;
     serial[0] = (serial[0] & 0x7f) | 0x01;
+
     Ok(der(INTEGER, &serial))
 }
 
@@ -113,6 +118,7 @@ fn self_signed_certificate(pair: &EcdsaKeyPair, random: &SystemRandom) -> Result
     let signature = pair
         .sign(random, &to_be_signed)
         .map_err(|_| "Failed to sign the debug certificate".to_owned())?;
+
     Ok(sequence(&[
         &to_be_signed,
         &algorithm,
@@ -131,12 +137,16 @@ fn read_or_create(
     if let Ok(bytes) = std::fs::read(path) {
         return Ok(bytes);
     }
+
     let bytes = create()?;
+
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
+
     std::fs::write(path, &bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+
     Ok(bytes)
 }
 
@@ -157,6 +167,7 @@ pub fn debug_key_in(directory: &Path) -> Result<DebugKey, String> {
         self_signed_certificate(&pair, &random)
     })?;
     let public_key_info = public_key_info(pair.public_key().as_ref());
+
     Ok(DebugKey {
         pair: Pair::Ecdsa(pair),
         certificate,
@@ -167,6 +178,7 @@ pub fn debug_key_in(directory: &Path) -> Result<DebugKey, String> {
 fn prefixed(bytes: &[u8]) -> Vec<u8> {
     let mut encoded = (bytes.len() as u32).to_le_bytes().to_vec();
     encoded.extend_from_slice(bytes);
+
     encoded
 }
 
@@ -177,6 +189,7 @@ fn little_u32(bytes: &[u8], at: usize) -> usize {
 fn end_of_directory(apk: &[u8]) -> Option<usize> {
     let last = apk.len().checked_sub(END_OF_DIRECTORY_SIZE)?;
     let first = last.saturating_sub(COMMENT_LIMIT);
+
     (first..=last).rev().find(|&at| {
         apk[at..at + 4] == END_OF_DIRECTORY
             && at
@@ -197,6 +210,7 @@ fn signer(key: &DebugKey, digest: &[u8]) -> Result<Vec<u8>, String> {
     .concat();
     let signature = key.sign(&signed_data)?;
     let signature_entry = [&algorithm.to_le_bytes()[..], &prefixed(&signature)].concat();
+
     Ok([
         prefixed(&signed_data),
         prefixed(&prefixed(&signature_entry)),
@@ -214,6 +228,7 @@ fn signing_block(value: &[u8]) -> Vec<u8> {
     ]
     .concat();
     let size = (pairs.len() + 8 + BLOCK_MAGIC.len()) as u64;
+
     [
         &size.to_le_bytes()[..],
         &pairs,
@@ -226,9 +241,11 @@ fn signing_block(value: &[u8]) -> Vec<u8> {
 pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
     let end = end_of_directory(apk).ok_or("the APK has no end of central directory record")?;
     let directory_offset = little_u32(apk, end + DIRECTORY_OFFSET_FIELD);
+
     if directory_offset + little_u32(apk, end + DIRECTORY_SIZE_FIELD) != end {
         return Err("the APK's central directory does not end at its end record".into());
     }
+
     let (entries, rest) = apk.split_at(directory_offset);
     let (directory, end_record) = rest.split_at(end - directory_offset);
     let digest = chunked_digest::<Sha256>(&[entries, directory, end_record]);
@@ -236,6 +253,7 @@ pub fn sign_v2(apk: &[u8], key: &DebugKey) -> Result<Vec<u8>, String> {
     let mut moved_end = end_record.to_vec();
     moved_end[DIRECTORY_OFFSET_FIELD..DIRECTORY_OFFSET_FIELD + 4]
         .copy_from_slice(&((directory_offset + block.len()) as u32).to_le_bytes());
+
     Ok([entries, &block, directory, &moved_end].concat())
 }
 
@@ -260,27 +278,33 @@ impl<'a> Reader<'a> {
         if self.bytes.len() < count {
             return Err("the APK signature block is truncated".into());
         }
+
         let (taken, rest) = self.bytes.split_at(count);
         self.bytes = rest;
+
         Ok(taken)
     }
 
     fn u32(&mut self) -> Result<u32, String> {
         let bytes = self.take(4)?;
+
         Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
     fn prefixed(&mut self) -> Result<&'a [u8], String> {
         let length = self.u32()? as usize;
+
         self.take(length)
     }
 
     fn items(&mut self) -> Result<Vec<&'a [u8]>, String> {
         let mut list = Reader::new(self.prefixed()?);
         let mut items = Vec::new();
+
         while !list.bytes.is_empty() {
             items.push(list.prefixed()?);
         }
+
         Ok(items)
     }
 }
@@ -310,6 +334,7 @@ fn verification(algorithm: u32) -> Option<&'static dyn ring::signature::Verifica
         RSA_PKCS1_1024_8192_SHA512_FOR_LEGACY_USE_ONLY, RSA_PSS_2048_8192_SHA256,
         RSA_PSS_2048_8192_SHA512,
     };
+
     Some(match algorithm {
         RSA_PSS_SHA256 => &RSA_PSS_2048_8192_SHA256,
         RSA_PSS_SHA512 => &RSA_PSS_2048_8192_SHA512,
@@ -323,6 +348,7 @@ fn verification(algorithm: u32) -> Option<&'static dyn ring::signature::Verifica
 fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     let tag = *bytes.first()?;
     let first = *bytes.get(1)?;
+
     let (length, header) = if first < 0x80 {
         (usize::from(first), 2)
     } else {
@@ -333,7 +359,9 @@ fn der_element(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
             .fold(0usize, |length, byte| (length << 8) | usize::from(*byte));
         (length, 2 + count)
     };
+
     let content = bytes.get(header..header + length)?;
+
     Some((tag, content, &bytes[header + length..]))
 }
 
@@ -341,6 +369,7 @@ fn subject_public_key(info: &[u8]) -> Option<&[u8]> {
     let (_, body, _) = der_element(info).filter(|(tag, _, _)| *tag == SEQUENCE)?;
     let (_, _, rest) = der_element(body)?;
     let (tag, key, _) = der_element(rest)?;
+
     (tag == BIT_STRING).then(|| key.get(1..)).flatten()
 }
 
@@ -352,6 +381,7 @@ fn chunked_digest<D: Digest>(sections: &[&[u8]]) -> Vec<u8> {
     let mut top = D::new();
     top.update([0x5a]);
     top.update((chunks.len() as u32).to_le_bytes());
+
     for chunk in chunks {
         let mut digest = D::new();
         digest.update([0xa5]);
@@ -359,6 +389,7 @@ fn chunked_digest<D: Digest>(sections: &[&[u8]]) -> Vec<u8> {
         digest.update(chunk);
         top.update(digest.finalize());
     }
+
     top.finalize().to_vec()
 }
 
@@ -372,26 +403,33 @@ struct Layout<'a> {
 fn layout(apk: &[u8]) -> Result<Layout<'_>, String> {
     let end = end_of_directory(apk).ok_or("the APK has no end of central directory record")?;
     let directory_offset = little_u32(apk, end + DIRECTORY_OFFSET_FIELD);
+
     if directory_offset + little_u32(apk, end + DIRECTORY_SIZE_FIELD) != end
         || directory_offset < BLOCK_FOOTER
     {
         return Err("the APK's central directory is malformed".into());
     }
+
     let footer = &apk[directory_offset - BLOCK_FOOTER..directory_offset];
+
     if &footer[8..] != BLOCK_MAGIC {
         return Err("the APK has no v2 or v3 signature".into());
     }
+
     let size = u64::from_le_bytes(footer[..8].try_into().unwrap_or_default()) as usize;
     let start = directory_offset
         .checked_sub(size + 8)
         .ok_or("the APK signature block is larger than the APK")?;
     let leading = u64::from_le_bytes(apk[start..start + 8].try_into().unwrap_or_default()) as usize;
+
     if leading != size {
         return Err("the APK signature block sizes disagree".into());
     }
+
     let mut end_record = apk[end..].to_vec();
     end_record[DIRECTORY_OFFSET_FIELD..DIRECTORY_OFFSET_FIELD + 4]
         .copy_from_slice(&(start as u32).to_le_bytes());
+
     Ok(Layout {
         entries: &apk[..start],
         directory: &apk[directory_offset..end],
@@ -403,23 +441,28 @@ fn layout(apk: &[u8]) -> Result<Layout<'_>, String> {
 fn scheme_value(block: &[u8]) -> Result<(u32, &[u8]), String> {
     let mut pairs = Reader::new(block);
     let mut found: Option<(u32, &[u8])> = None;
+
     while !pairs.bytes.is_empty() {
         let length = u64::from_le_bytes(pairs.take(8)?.try_into().unwrap_or_default()) as usize;
         let mut pair = Reader::new(pairs.take(length)?);
         let id = pair.u32()?;
+
         if id == SIGNATURE_V3 || (id == SIGNATURE_V2 && found.is_none()) {
             found = Some((id, pair.bytes));
         }
     }
+
     found.ok_or_else(|| "the APK has no v2 or v3 signature".into())
 }
 
 fn verify_signer(signer: &[u8], scheme: u32, layout: &Layout) -> Result<String, String> {
     let mut reader = Reader::new(signer);
     let signed_data = reader.prefixed()?;
+
     if scheme == SIGNATURE_V3 {
         reader.take(8)?;
     }
+
     let signatures = reader.items()?;
     let public_key = reader.prefixed()?;
     let (algorithm, signature) = signatures
@@ -453,21 +496,26 @@ fn verify_signer(signer: &[u8], scheme: u32, layout: &Layout) -> Result<String, 
         .into_iter()
         .next()
         .ok_or("the APK signer has no certificate")?;
+
     if !certificate
         .windows(public_key.len())
         .any(|window| window == public_key)
     {
         return Err("the APK signer's certificate does not hold its public key".into());
     }
+
     let sections = [layout.entries, layout.directory, &layout.end_record[..]];
+
     let actual = if uses_sha512(algorithm) {
         chunked_digest::<sha2::Sha512>(&sections)
     } else {
         chunked_digest::<Sha256>(&sections)
     };
+
     if actual != expected {
         return Err("the APK contents do not match their signed digest".into());
     }
+
     Ok(format!("{:x}", Sha256::digest(certificate)))
 }
 
@@ -475,9 +523,11 @@ pub fn verify(apk: &[u8]) -> Result<Vec<String>, String> {
     let layout = layout(apk)?;
     let (scheme, value) = scheme_value(layout.block)?;
     let signers = Reader::new(value).items()?;
+
     if signers.is_empty() {
         return Err("the APK signature has no signers".into());
     }
+
     signers
         .iter()
         .map(|signer| verify_signer(signer, scheme, &layout))
@@ -491,6 +541,7 @@ impl DebugKey {
         let public_key_info = certificate_public_key_info(&certificate)
             .ok_or("the signing certificate has no public key")?
             .to_vec();
+
         Ok(DebugKey {
             pair: Pair::Rsa(pair),
             certificate,
@@ -511,6 +562,7 @@ impl DebugKey {
 
     fn sign(&self, data: &[u8]) -> Result<Vec<u8>, String> {
         let random = SystemRandom::new();
+
         match &self.pair {
             Pair::Ecdsa(pair) => pair
                 .sign(&random, data)
@@ -535,13 +587,17 @@ fn certificate_public_key_info(certificate: &[u8]) -> Option<&[u8]> {
     let (_, body, _) = der_element(certificate)?;
     let (_, to_be_signed, _) = der_element(body)?;
     let mut rest = to_be_signed;
+
     if rest.first() == Some(&EXPLICIT_VERSION) {
         rest = der_element(rest)?.2;
     }
+
     for _ in 0..5 {
         rest = der_element(rest)?.2;
     }
+
     let (_, _, after) = der_element(rest)?;
+
     rest.get(..rest.len() - after.len())
 }
 
@@ -556,6 +612,7 @@ pub fn signer_certificate(apk: &[u8]) -> Result<Vec<u8>, String> {
     let mut reader = Reader::new(signer);
     let mut data = Reader::new(reader.prefixed()?);
     data.items()?;
+
     data.items()?
         .into_iter()
         .next()

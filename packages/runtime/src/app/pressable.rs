@@ -19,7 +19,9 @@ pub enum Pressable {
 pub fn pressable(identifier: &str) -> Pressable {
     if identifier.starts_with(crate::wire::profile_tabs::TAB_PREFIX) {
         Pressable::Inserted
-    } else if identifier.starts_with(SLIDER_PREFIX) || identifier.starts_with(INSERTED_SLIDER_PREFIX) {
+    } else if identifier.starts_with(SLIDER_PREFIX)
+        || identifier.starts_with(INSERTED_SLIDER_PREFIX)
+    {
         Pressable::Slider
     } else if identifier.starts_with(INSERTED_PREFIX)
         || identifier.starts_with(TAG_PREFIX)
@@ -44,12 +46,24 @@ pub fn press(identifier: &str) -> bool {
             navigator::tap(identifier);
             true
         }
-        Pressable::Inserted if identifier.starts_with(crate::wire::profile_tabs::TAB_PREFIX) => press_profile_tab(identifier),
-        Pressable::Inserted if identifier.starts_with(super::toasts::PREFIX) => super::toasts::press(identifier),
-        Pressable::Inserted if identifier.starts_with(super::phoenix_sheets::PREFIX) => super::phoenix_sheets::press(identifier),
-        Pressable::Inserted if identifier.starts_with(super::reply_jump::PREFIX) => super::reply_jump::press(identifier),
-        Pressable::Inserted if identifier.starts_with(TAG_PREFIX) => crate::lua::host::nodes::press_decoration(identifier),
-        Pressable::Inserted if identifier.starts_with(OVERLAY_ACTION_PREFIX) => crate::lua::host::nodes::press_message_action(identifier),
+        Pressable::Inserted if identifier.starts_with(crate::wire::profile_tabs::TAB_PREFIX) => {
+            press_profile_tab(identifier)
+        }
+        Pressable::Inserted if identifier.starts_with(super::toasts::PREFIX) => {
+            super::toasts::press(identifier)
+        }
+        Pressable::Inserted if identifier.starts_with(super::phoenix_sheets::PREFIX) => {
+            super::phoenix_sheets::press(identifier)
+        }
+        Pressable::Inserted if identifier.starts_with(super::reply_jump::PREFIX) => {
+            super::reply_jump::press(identifier)
+        }
+        Pressable::Inserted if identifier.starts_with(TAG_PREFIX) => {
+            crate::lua::host::nodes::press_decoration(identifier)
+        }
+        Pressable::Inserted if identifier.starts_with(OVERLAY_ACTION_PREFIX) => {
+            crate::lua::host::nodes::press_message_action(identifier)
+        }
         Pressable::Inserted => crate::lua::host::nodes::press_inserted_node(identifier),
         Pressable::MessageAction => crate::lua::host::nodes::press_message_action(identifier),
         Pressable::Slider => true,
@@ -59,8 +73,10 @@ pub fn press(identifier: &str) -> bool {
 
 fn press_profile_tab(identifier: &str) -> bool {
     let pressed = crate::wire::profile_tabs::press(identifier);
+
     if pressed {
         crate::lua::host::platform("refreshDecorations", &serde_json::json!([]));
     }
+
     pressed
 }

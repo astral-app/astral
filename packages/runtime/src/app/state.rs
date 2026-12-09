@@ -58,6 +58,7 @@ pub struct App {
 }
 
 unsafe impl Send for App {}
+
 unsafe impl Sync for App {}
 
 static APP: OnceLock<App> = OnceLock::new();
@@ -99,6 +100,7 @@ pub fn wire() -> WireGuard {
         unsafe { lock() };
         return WireGuard::External(*unlock);
     }
+
     WireGuard::Internal(WIRE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
 }
 
@@ -120,9 +122,17 @@ pub fn install(setup: Setup) -> &'static App {
         let (path, length) = raw(&setup.state);
         let settings_path = format!("{}/settings.toml", setup.state);
         let (settings_file, settings_length) = raw(&settings_path);
-        let settings = unsafe { settings::astral_settings_open(settings_file, settings_length, SETTINGS_RECHECK_MS) };
+
+        let settings = unsafe {
+            settings::astral_settings_open(settings_file, settings_length, SETTINGS_RECHECK_MS)
+        };
+
         let (resources, resources_length) = raw(&setup.resources);
-        let packs = unsafe { packs::astral_packs_open(settings, path, length, resources, resources_length) };
+
+        let packs = unsafe {
+            packs::astral_packs_open(settings, path, length, resources, resources_length)
+        };
+
         App {
             platform: setup.platform,
             version: setup.version,
@@ -158,8 +168,9 @@ impl App {
     }
 
     pub fn flag(&self, store: &str, key: &str, fallback: bool) -> bool {
-        self.settings()
-            .map_or(fallback, |mut settings| settings.get_boolean(store, key, fallback))
+        self.settings().map_or(fallback, |mut settings| {
+            settings.get_boolean(store, key, fallback)
+        })
     }
 
     pub fn text(&self, store: &str, key: &str, fallback: &str) -> String {
@@ -185,7 +196,10 @@ impl App {
 
     pub fn select_pack(&self, kind: PackKind, identifier: &str) -> bool {
         let (pointer, length) = raw(identifier);
-        unsafe { packs::astral_packs_select(self.packs_handle(), kind.code(), pointer, length) != 0 }
+
+        unsafe {
+            packs::astral_packs_select(self.packs_handle(), kind.code(), pointer, length) != 0
+        }
     }
 
     pub fn font_faces(&self) -> Value {
@@ -202,11 +216,13 @@ impl App {
 
     pub fn icon_path(&self, name: &str) -> String {
         let (pointer, length) = raw(name);
+
         take(unsafe { packs::astral_packs_icon_path(self.packs_handle(), pointer, length) })
     }
 
     pub fn emoji_url(&self, codepoints: &str) -> String {
         let (pointer, length) = raw(codepoints);
+
         take(unsafe { packs::astral_packs_emoji_url(self.packs_handle(), pointer, length) })
     }
 

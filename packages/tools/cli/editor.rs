@@ -24,6 +24,7 @@ pub fn pushes_on_save(file: &Path) -> bool {
     let in_tests = file
         .components()
         .any(|component| component.as_os_str() == "tests");
+
     pushed_kind && !in_tests
 }
 
@@ -31,6 +32,7 @@ fn module_of<'a>(chunk: &'a str, id: &str, main: &'a str) -> &'a str {
     if chunk == id {
         return main;
     }
+
     chunk
         .strip_prefix(id)
         .and_then(|rest| rest.strip_prefix('/'))
@@ -39,6 +41,7 @@ fn module_of<'a>(chunk: &'a str, id: &str, main: &'a str) -> &'a str {
 
 pub fn error_locations(error: &str, folder: &Path, id: &str, main: &str) -> Vec<Value> {
     let pattern = Regex::new(ERROR_LOCATION).expect("pattern");
+
     pattern
         .captures_iter(error)
         .filter_map(|found| {
@@ -59,6 +62,7 @@ fn device_error(id: &str) -> Result<String, String> {
     device.forward()?;
     let status: Value = serde_json::from_str(&device.request("GET", "/status", None)?)
         .map_err(|error| format!("Failed to read the device status: {error}"))?;
+
     Ok(status["plugins"]
         .as_array()
         .into_iter()
@@ -82,12 +86,14 @@ fn errors(file: &str) -> Result<(), String> {
             &manifest.main
         ))
     );
+
     Ok(())
 }
 
 fn eval(file: &str, code: &str) -> Result<(), String> {
     let folder = folder_of(file)?;
     let id = signing::read_manifest(&folder)?.id;
+
     dev::run(&["eval".to_owned(), id, code.to_owned()])
 }
 
@@ -97,6 +103,7 @@ fn folder_of(file: &str) -> Result<PathBuf, String> {
 
 fn on_folder(command: &str, file: &str) -> Result<(), String> {
     let folder = repo::text(&folder_of(file)?);
+
     match command {
         "test" => {
             let count = plugin_tests::run_folder(Path::new(&folder))?;
@@ -112,6 +119,7 @@ fn save(file: &str) -> Result<(), String> {
     if !pushes_on_save(Path::new(file)) {
         return Ok(());
     }
+
     match plugin_folder(Path::new(file)) {
         Some(folder) => dev::run(&["push".to_owned(), repo::text(&folder)]),
         None => Ok(()),

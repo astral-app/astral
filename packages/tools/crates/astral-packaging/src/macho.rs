@@ -49,23 +49,30 @@ pub fn parse(data: &[u8]) -> Result<MachO<'_>, String> {
         Some(MAGIC_32) => HEADER_32,
         _ => return Err("not a little-endian thin Mach-O".into()),
     };
+
     let field = |offset| little(data, offset).ok_or("truncated Mach-O header");
     let command_count = field(16)?;
     let commands_size = field(20)?;
     let end = header + commands_size as usize;
+
     if end > data.len() {
         return Err("Mach-O load commands run past the file".into());
     }
+
     let mut loads = Vec::new();
     let mut offset = header;
+
     for _ in 0..command_count {
         let size = little(data, offset + 4).ok_or("truncated load command")? as usize;
+
         if size < 8 || offset + size > end {
             return Err("invalid load command size".into());
         }
+
         loads.push(&data[offset..offset + size]);
         offset += size;
     }
+
     Ok(MachO {
         data,
         is_64: header == HEADER_64,
@@ -85,11 +92,13 @@ fn dylib_name(raw: &[u8], kinds: &[u32]) -> Option<String> {
     if raw.len() < DYLIB_COMMAND || !kinds.contains(&command(raw)) {
         return None;
     }
+
     let name = raw.get(little(raw, 8)? as usize..)?;
     let end = name
         .iter()
         .position(|byte| *byte == 0)
         .unwrap_or(name.len());
+
     Some(String::from_utf8_lossy(&name[..end]).into_owned())
 }
 
@@ -131,8 +140,10 @@ impl<'a> MachO<'a> {
 
     fn first_section_offset(&self) -> u32 {
         let mut first = u32::MAX;
+
         for raw in self.loads.iter().filter(|raw| command(raw) == SEGMENT_64) {
             let count = little(raw, 64).unwrap_or(0) as usize;
+
             for index in 0..count {
                 if let Some(offset) = little(raw, 72 + index * 80 + 48)
                     && offset != 0
@@ -142,6 +153,7 @@ impl<'a> MachO<'a> {
                 }
             }
         }
+
         first
     }
 
@@ -152,6 +164,7 @@ impl<'a> MachO<'a> {
             .find(|raw| raw.len() >= 16 && command(raw) == CODE_SIGNATURE)?;
         let offset = little(raw, 8)? as usize;
         let size = little(raw, 12)? as usize;
+
         self.data.get(offset..offset.checked_add(size)?)
     }
 }
@@ -167,6 +180,7 @@ pub fn loads_dylib(data: &[u8], name: &str) -> bool {
 fn weak_dylib_command(name: &str) -> Vec<u8> {
     let size = (DYLIB_COMMAND + name.len() + 1 + 7) & !7;
     let mut command = vec![0u8; size];
+
     for (index, value) in [
         LOAD_WEAK_DYLIB,
         size as u32,
@@ -180,87 +194,111 @@ fn weak_dylib_command(name: &str) -> Vec<u8> {
     {
         command[index * 4..index * 4 + 4].copy_from_slice(&value.to_le_bytes());
     }
+
     command[DYLIB_COMMAND..DYLIB_COMMAND + name.len()].copy_from_slice(name.as_bytes());
+
     command
 }
 
 fn rpath_command(path: &str) -> Vec<u8> {
     let size = (RPATH_COMMAND + path.len() + 1 + 7) & !7;
     let mut command = vec![0u8; size];
+
     for (index, value) in [RPATH, size as u32, RPATH_COMMAND as u32]
         .into_iter()
         .enumerate()
     {
         command[index * 4..index * 4 + 4].copy_from_slice(&value.to_le_bytes());
     }
+
     command[RPATH_COMMAND..RPATH_COMMAND + path.len()].copy_from_slice(path.as_bytes());
+
     command
 }
 
 fn thin_64(data: &[u8]) -> Result<MachO<'_>, String> {
     let file = parse(data).map_err(|error| format!("binary is not a thin Mach-O: {error}"))?;
+
     if !file.is_64 {
         return Err("binary is not a little-endian 64-bit Mach-O".into());
     }
+
     Ok(file)
 }
 
 pub fn add_weak_dylib(data: &[u8], name: &str) -> Result<Vec<u8>, String> {
     let file = thin_64(data)?;
+
     if file.loads_dylib(name) {
         return Ok(data.to_vec());
     }
+
     insert_command(data, &file, &weak_dylib_command(name))
 }
 
 pub fn add_rpath(data: &[u8], path: &str) -> Result<Vec<u8>, String> {
     let file = thin_64(data)?;
+
     if file.rpaths().iter().any(|existing| existing == path) {
         return Ok(data.to_vec());
     }
+
     insert_command(data, &file, &rpath_command(path))
 }
 
 fn insert_command(data: &[u8], file: &MachO, command: &[u8]) -> Result<Vec<u8>, String> {
     let end = HEADER_64 + file.commands_size as usize;
     let command_end = end + command.len();
+
     if command_end > file.first_section_offset() as usize || command_end > data.len() {
         return Err("binary has no room for another load command".into());
     }
+
     if data[end..command_end].iter().any(|byte| *byte != 0) {
         return Err("binary has data after its load commands".into());
     }
+
     let mut patched = data.to_vec();
     patched[end..command_end].copy_from_slice(command);
     patched[16..20].copy_from_slice(&(file.command_count + 1).to_le_bytes());
     patched[20..24].copy_from_slice(&(file.commands_size + command.len() as u32).to_le_bytes());
+
     Ok(patched)
 }
 
 fn entitlements(signature: &[u8], offset: usize) -> Option<&[u8]> {
     let blob = signature.get(offset..)?;
+
     if big(blob, 0)? != ENTITLEMENTS_BLOB {
         return None;
     }
+
     let length = big(blob, 4)? as usize;
+
     if length < 8 {
         return None;
     }
+
     blob.get(8..length)
 }
 
 pub fn entitlement_dictionary(data: &[u8]) -> Option<plist::Dictionary> {
     let file = parse(data).ok()?;
     let signature = file.code_signature()?;
+
     if big(signature, 0) != Some(SUPER_BLOB) {
         return None;
     }
+
     let count = big(signature, 8).unwrap_or(0) as usize;
+
     for index in 0..count {
         let entry = 12 + index * 8;
+
         if big(signature, entry)? != ENTITLEMENTS_SLOT {
             continue;
         }
+
         let blob = big(signature, entry + 4)
             .and_then(|offset| entitlements(signature, offset as usize))?;
         return match plist::Value::from_reader(std::io::Cursor::new(blob)) {
@@ -268,6 +306,7 @@ pub fn entitlement_dictionary(data: &[u8]) -> Option<plist::Dictionary> {
             _ => None,
         };
     }
+
     None
 }
 
@@ -300,13 +339,16 @@ fn fat_slices(data: &[u8]) -> Option<Vec<(u32, u32, usize, usize)>> {
         FAT_MAGIC_64 => true,
         _ => return None,
     };
+
     let count = big(data, 4)? as usize;
     let stride = if wide { 32 } else { 20 };
+
     (0..count)
         .map(|index| {
             let entry = 8 + index * stride;
             let cpu = big(data, entry)?;
             let subtype = big(data, entry + 4)? & CPU_SUBTYPE_MASK;
+
             let (offset, size) = if wide {
                 (
                     u64::from(big(data, entry + 8)?) << 32 | u64::from(big(data, entry + 12)?),
@@ -318,6 +360,7 @@ fn fat_slices(data: &[u8]) -> Option<Vec<(u32, u32, usize, usize)>> {
                     u64::from(big(data, entry + 12)?),
                 )
             };
+
             Some((
                 cpu,
                 subtype,
@@ -332,6 +375,7 @@ pub fn thin_arm64(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     let Some(slices) = fat_slices(data) else {
         return std::borrow::Cow::Borrowed(data);
     };
+
     slices
         .into_iter()
         .filter(|(cpu, subtype, _, _)| *cpu == CPU_ARM64 && *subtype == CPU_SUBTYPE_ARM64_ALL)

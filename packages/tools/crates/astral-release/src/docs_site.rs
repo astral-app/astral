@@ -10,8 +10,10 @@ const LIBRARY_PREFIX: &str = "library/";
 const EXAMPLES_PER_FUNCTION: usize = 2;
 const EXAMPLE_LINES: usize = 6;
 const SDK_TITLE: &str = "astral SDK";
+
 const INDEX_DESCRIPTION: &str =
     "Every function and type an astral plugin can use, with examples from the marketplace plugins.";
+
 const STYLE: &str = "body{font:15px/1.55 -apple-system,system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}\
 a{color:#6b4fd8}code,pre{font:13px ui-monospace,Menlo,monospace}pre{background:#f5f5f7;padding:.75rem;border-radius:8px;overflow:auto}\
 h2{margin-top:2.2rem;border-top:1px solid #e5e5ea;padding-top:1rem}.muted{color:#6e6e73}table{border-collapse:collapse;width:100%}\
@@ -50,6 +52,7 @@ struct Example {
 
 fn split_first_word(text: &str) -> (String, String) {
     let text = text.trim();
+
     match text.split_once(char::is_whitespace) {
         Some((head, rest)) => (head.to_owned(), rest.trim().to_owned()),
         None => (text.to_owned(), String::new()),
@@ -58,6 +61,7 @@ fn split_first_word(text: &str) -> (String, String) {
 
 fn read_doc(block: &[String]) -> Doc {
     let mut doc = Doc::default();
+
     for line in block {
         if let Some(param) = line.strip_prefix("@param ") {
             doc.params.push(split_first_word(param));
@@ -67,6 +71,7 @@ fn read_doc(block: &[String]) -> Doc {
             doc.description.push(line.trim().to_owned());
         }
     }
+
     doc
 }
 
@@ -82,6 +87,7 @@ fn parse_function(line: &str, block: &[String]) -> Option<Function> {
         .strip_suffix("end")?
         .trim();
     let (name, arguments) = declaration.split_once('(')?;
+
     Some(Function {
         name: name.trim().to_owned(),
         arguments: arguments.trim_end_matches(')').to_owned(),
@@ -92,6 +98,7 @@ fn parse_function(line: &str, block: &[String]) -> Option<Function> {
 fn parse(source: &str, reference: &mut Reference) {
     let mut block: Vec<String> = Vec::new();
     let mut class: Option<Class> = None;
+
     for line in source.lines() {
         if let Some(comment) = line.strip_prefix("---") {
             if let Some(name) = comment.strip_prefix("@class ") {
@@ -110,9 +117,12 @@ fn parse(source: &str, reference: &mut Reference) {
             } else if !comment.starts_with("@meta") {
                 block.push(comment.trim_start_matches(' ').to_owned());
             }
+
             continue;
         }
+
         reference.classes.extend(class.take());
+
         if let Some(function) = parse_function(line, &block) {
             reference
                 .functions
@@ -120,8 +130,10 @@ fn parse(source: &str, reference: &mut Reference) {
                 .or_default()
                 .push(function);
         }
+
         block.clear();
     }
+
     reference.classes.extend(class);
 }
 
@@ -146,45 +158,55 @@ fn lua_sources(folder: &Path) -> Vec<PathBuf> {
         }
     });
     sources.sort();
+
     sources
 }
 
 fn plugin_sources() -> Result<Vec<(String, String)>, String> {
     let mut sources = Vec::new();
+
     for folder in repo::plugin_folders()? {
         let plugin = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
+
         for path in lua_sources(&folder) {
             if let Ok(text) = std::fs::read_to_string(&path) {
                 sources.push((plugin.clone(), text));
             }
         }
     }
+
     Ok(sources)
 }
 
 fn examples_of(name: &str, sources: &[(String, String)]) -> Vec<Example> {
     let call = format!("{name}(");
     let mut examples: Vec<Example> = Vec::new();
+
     for (plugin, text) in sources {
         if examples.len() == EXAMPLES_PER_FUNCTION {
             break;
         }
+
         if examples.iter().any(|example| &example.plugin == plugin) {
             continue;
         }
+
         let lines: Vec<&str> = text.lines().collect();
+
         let Some(start) = lines.iter().position(|line| line.contains(&call)) else {
             continue;
         };
+
         let snippet = lines[start..lines.len().min(start + EXAMPLE_LINES)].join("\n");
         examples.push(Example {
             plugin: plugin.clone(),
             snippet: dedent(&snippet),
         });
     }
+
     examples
 }
 
@@ -193,6 +215,7 @@ fn dedent(snippet: &str) -> String {
         .lines()
         .next()
         .map_or(0, |line| line.len() - line.trim_start().len());
+
     snippet
         .lines()
         .map(|line| {
@@ -209,6 +232,7 @@ fn page(title: &str, description: &str, body: &str) -> String {
     } else {
         format!("{title} · {SDK_TITLE}")
     };
+
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>{}</title><meta name=\"description\" content=\"{}\"><style>{STYLE}</style></head><body><p><a href=\"index.html\">{SDK_TITLE}</a></p>{body}</body></html>\n",
@@ -222,6 +246,7 @@ fn namespace_description(namespace: &str, functions: &[Function]) -> String {
         .iter()
         .map(|function| function.name.as_str())
         .collect();
+
     format!(
         "{namespace} in the astral plugin API: {}.",
         names.join(", ")
@@ -235,11 +260,14 @@ fn function_section(function: &Function, sources: &[(String, String)]) -> String
         escape(&function.name),
         escape(&function.arguments)
     );
+
     for line in &function.doc.description {
         let _ = write!(html, "<p>{}</p>", escape(line));
     }
+
     if !function.doc.params.is_empty() {
         html.push_str("<table>");
+
         for (name, kind) in &function.doc.params {
             let _ = write!(
                 html,
@@ -248,8 +276,10 @@ fn function_section(function: &Function, sources: &[(String, String)]) -> String
                 escape(kind)
             );
         }
+
         html.push_str("</table>");
     }
+
     for returned in &function.doc.returns {
         let _ = write!(
             html,
@@ -257,6 +287,7 @@ fn function_section(function: &Function, sources: &[(String, String)]) -> String
             escape(returned)
         );
     }
+
     for example in examples_of(&function.name, sources) {
         let _ = write!(
             html,
@@ -265,11 +296,13 @@ fn function_section(function: &Function, sources: &[(String, String)]) -> String
             escape(&example.snippet)
         );
     }
+
     html
 }
 
 fn namespace_page(namespace: &str, functions: &[Function], sources: &[(String, String)]) -> String {
     let mut body = format!("<h1><code>{}</code></h1><ul>", escape(namespace));
+
     for function in functions {
         let _ = write!(
             body,
@@ -277,10 +310,13 @@ fn namespace_page(namespace: &str, functions: &[Function], sources: &[(String, S
             escape(&function.name)
         );
     }
+
     body.push_str("</ul>");
+
     for function in functions {
         body.push_str(&function_section(function, sources));
     }
+
     page(
         namespace,
         &namespace_description(namespace, functions),
@@ -290,19 +326,24 @@ fn namespace_page(namespace: &str, functions: &[Function], sources: &[(String, S
 
 fn types_page(classes: &[Class]) -> String {
     let mut body = "<h1>Types</h1>".to_owned();
+
     for class in classes {
         let _ = write!(
             body,
             "<h2 id=\"{0}\"><code>{0}</code></h2>",
             escape(&class.name)
         );
+
         for line in &class.description {
             let _ = write!(body, "<p>{}</p>", escape(line));
         }
+
         if class.fields.is_empty() {
             continue;
         }
+
         body.push_str("<table>");
+
         for (name, detail) in &class.fields {
             let _ = write!(
                 body,
@@ -311,8 +352,10 @@ fn types_page(classes: &[Class]) -> String {
                 escape(detail)
             );
         }
+
         body.push_str("</table>");
     }
+
     page(
         "Types",
         "Every type the astral plugin API takes and returns, with its fields.",
@@ -322,6 +365,7 @@ fn types_page(classes: &[Class]) -> String {
 
 fn index_page(reference: &Reference) -> String {
     let mut body = "<h1>astral SDK</h1><p>Every function and type a plugin can use, generated from the SDK annotations, with examples taken from the marketplace plugins.</p><h2>Namespaces</h2><ul>".to_owned();
+
     for (namespace, functions) in &reference.functions {
         let _ = write!(
             body,
@@ -331,24 +375,29 @@ fn index_page(reference: &Reference) -> String {
             functions.len()
         );
     }
+
     let _ = write!(
         body,
         "</ul><h2><a href=\"types.html\">Types</a></h2><p class=\"muted\">{} classes</p>",
         reference.classes.len()
     );
+
     page(SDK_TITLE, INDEX_DESCRIPTION, &body)
 }
 
 fn reference() -> Reference {
     let mut reference = Reference::default();
+
     for (path, source) in sdk_files::FILES {
         if path.starts_with(LIBRARY_PREFIX) {
             parse(source, &mut reference);
         }
     }
+
     reference
         .classes
         .sort_by(|left, right| left.name.cmp(&right.name));
+
     reference
 }
 
@@ -362,12 +411,14 @@ pub fn build(output: &Path) -> Result<usize, String> {
     std::fs::create_dir_all(output).map_err(|error| format!("{}: {error}", output.display()))?;
     write(&output.join("index.html"), &index_page(&reference))?;
     write(&output.join("types.html"), &types_page(&reference.classes))?;
+
     for (namespace, functions) in &reference.functions {
         write(
             &output.join(format!("{}.html", slug(namespace))),
             &namespace_page(namespace, functions, &sources),
         )?;
     }
+
     Ok(reference.functions.values().map(Vec::len).sum())
 }
 
@@ -375,7 +426,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let [output] = arguments else {
         return Err("usage: astral docs-site <output directory>".into());
     };
+
     let count = build(Path::new(output))?;
     println!("wrote {count} functions to {output}");
+
     Ok(())
 }

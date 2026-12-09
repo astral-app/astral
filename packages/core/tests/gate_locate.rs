@@ -1,5 +1,6 @@
 use astral_core::diagnostics::locate::{
-    AstralImageView, astral_locate_callers, astral_locate_const_referencing, astral_locate_phoenix_access_gate,
+    AstralImageView, astral_locate_callers, astral_locate_const_referencing,
+    astral_locate_phoenix_access_gate,
 };
 use std::ffi::CString;
 
@@ -19,9 +20,13 @@ fn locates_phoenix_access_gate() {
     let helper = unsafe { astral_locate_const_referencing(&view, needle.as_ptr()) };
     let mut evaluators = [0u64; 4];
     let count = unsafe { astral_locate_phoenix_access_gate(&view, evaluators.as_mut_ptr(), 4) };
-    assert!((1..=2).contains(&count), "gate must resolve to one or two evaluators");
+    assert!(
+        (1..=2).contains(&count),
+        "gate must resolve to one or two evaluators"
+    );
     let mut helper_callers = [0u64; 4];
-    let helper_count = unsafe { astral_locate_callers(&view, helper, helper_callers.as_mut_ptr(), 4) };
+    let helper_count =
+        unsafe { astral_locate_callers(&view, helper, helper_callers.as_mut_ptr(), 4) };
     assert!(
         evaluators[..count]
             .iter()

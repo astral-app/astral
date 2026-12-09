@@ -50,6 +50,7 @@ pub fn plan_flags(method: &str, url: &str, json_body: bool) -> u32 {
         headers: "",
         json_body,
     });
+
     [
         (plan.block, BLOCK),
         (plan.mark_staff, MARK_STAFF),
@@ -57,7 +58,9 @@ pub fn plan_flags(method: &str, url: &str, json_body: bool) -> u32 {
         (plan.transform_message, TRANSFORM_MESSAGE),
         (plan.rewrite_image, REWRITE_IMAGE),
         (
-            is_gateway(&host) && network::wants_uncompressed_gateway() && !gateway_url::is_zstd_stream(url),
+            is_gateway(&host)
+                && network::wants_uncompressed_gateway()
+                && !gateway_url::is_zstd_stream(url),
             PLAIN_GATEWAY,
         ),
     ]
@@ -71,19 +74,24 @@ fn without_headers(headers: &mut Vec<(String, String)>, names: &[&str]) {
 }
 
 fn has_json_body(request: &HttpRequest) -> bool {
-    request
-        .headers
-        .iter()
-        .any(|(name, value)| name.eq_ignore_ascii_case(CONTENT_TYPE) && value.to_ascii_lowercase().contains(JSON_TYPE))
+    request.headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case(CONTENT_TYPE) && value.to_ascii_lowercase().contains(JSON_TYPE)
+    })
 }
 
 fn remember(pending: Pending) -> u64 {
     let id = NEXT_EXCHANGE.fetch_add(1, Ordering::Relaxed);
-    let Ok(mut table) = PENDING.lock() else { return 0 };
+
+    let Ok(mut table) = PENDING.lock() else {
+        return 0;
+    };
+
     while table.len() >= PENDING_CAPACITY {
         table.pop_first();
     }
+
     table.insert(id, pending);
+
     id
 }
 
@@ -104,49 +112,64 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
     if request.path.is_empty() {
         request.path = path_of(&request.url);
     }
+
     let host = host_of(&request.url);
     let flags = plan_flags(&request.method, &request.url, has_json_body(&request)) & stages;
     let inspect = super::inspector::recording() && crate::network::policy::is_discord_host(&host);
+
     if flags & BLOCK != 0 {
         if inspect {
             super::inspector::begin(&request, "blocked");
         }
+
         super::note_blocked_request();
         return Decision::Block;
     }
+
     let mut changed = false;
+
     if flags & REWRITE_IMAGE != 0
         && let Some(url) = network::rewrite_image(&request.method, &host, &request.url)
     {
         request.url = url;
         changed = true;
     }
+
     if flags & TRANSFORM_MESSAGE != 0
-        && let Some(body) = network::transform_outgoing(&request.method, &host, &request.path, &request.body)
+        && let Some(body) =
+            network::transform_outgoing(&request.method, &host, &request.path, &request.body)
     {
         request.body = body;
         without_headers(&mut request.headers, &STALE_REQUEST_HEADERS);
         changed = true;
     }
+
     let intercepted = flags & INTERCEPT != 0;
+
     if intercepted {
         let decision = super::intercept_http_request(&mut request);
+
         if let Some(response) = decision.response {
             if inspect {
                 let answered = super::inspector::begin(&request, "answered by a plugin");
                 super::inspector::finish(answered, &response);
             }
+
             return Decision::Respond(response);
         }
+
         changed |= decision.changed;
     }
+
     let forwarded = changed.then(|| request.clone());
     let mark_staff = flags & MARK_STAFF != 0;
+
     let inspected = if inspect {
         super::inspector::begin(&request, if changed { "changed" } else { "sent" })
     } else {
         0
     };
+
     let exchange = (mark_staff || intercepted || inspected != 0).then(|| {
         remember(Pending {
             request,
@@ -155,6 +178,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
             inspected,
         })
     });
+
     Decision::Forward {
         request: forwarded,
         exchange,
@@ -163,6 +187,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
 
 pub fn begin(request: &str, stages: u32) -> Value {
     let parsed: Value = serde_json::from_str(request).unwrap_or(Value::Null);
+
     match begin_request(network::request_of(&parsed), stages) {
         Decision::Block => json!({ "block": true }),
         Decision::Respond(response) => json!({ "respond": network::response_json(&response) }),
@@ -176,6 +201,7 @@ pub fn begin(request: &str, stages: u32) -> Value {
 pub fn finish_response(exchange: u64, mut response: HttpResponse) -> Option<HttpResponse> {
     let pending = take(exchange)?;
     let mut changed = false;
+
     if pending.mark_staff
         && response.status == OK
         && let Some(body) = network::mark_staff_user(&response.body)
@@ -184,16 +210,20 @@ pub fn finish_response(exchange: u64, mut response: HttpResponse) -> Option<Http
         without_headers(&mut response.headers, &STALE_RESPONSE_HEADERS);
         changed = true;
     }
+
     if pending.intercepted && super::intercept_http_response(&pending.request, &mut response) {
         without_headers(&mut response.headers, &STALE_RESPONSE_HEADERS);
         changed = true;
     }
+
     super::inspector::finish(pending.inspected, &response);
+
     changed.then_some(response)
 }
 
 pub fn finish(exchange: u64, response: &str) -> Option<Value> {
     let response = network::response_of(&serde_json::from_str(response).unwrap_or(Value::Null));
+
     finish_response(exchange, response).map(|response| network::response_json(&response))
 }
 
@@ -215,6 +245,7 @@ mod tests {
                 inspected: 0,
             });
         }
+
         assert!(PENDING.lock().unwrap().len() <= PENDING_CAPACITY);
     }
 

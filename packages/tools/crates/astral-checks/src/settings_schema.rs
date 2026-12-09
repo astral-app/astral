@@ -37,6 +37,7 @@ fn entry(table: &toml::Table) -> Entry {
                 .filter_map(|field| text_of(choice, field))
         }))
         .collect();
+
     Entry {
         key: text_of(table, "key").unwrap_or_default(),
         kind: text_of(table, "type").unwrap_or_default(),
@@ -51,6 +52,7 @@ fn entry(table: &toml::Table) -> Entry {
 
 pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
     let table: toml::Table = text.parse().map_err(|error| format!("{FILE}: {error}"))?;
+
     Ok(table
         .get("setting")
         .and_then(toml::Value::as_array)
@@ -65,14 +67,17 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
 
 pub fn read(folder: &Path) -> Result<Option<Vec<Entry>>, String> {
     let path = folder.join(FILE);
+
     if !path.is_file() {
         return Ok(None);
     }
+
     parse(&repo::read(&path)?).map(Some)
 }
 
 fn default_problem(entry: &Entry) -> Option<String> {
     let default = entry.default.as_ref()?;
+
     let fits = match entry.kind.as_str() {
         "switch" => default.is_bool(),
         "number" => default.is_integer() || default.is_float(),
@@ -82,6 +87,7 @@ fn default_problem(entry: &Entry) -> Option<String> {
         "text" | "color" => default.is_str(),
         _ => false,
     };
+
     (!fits).then(|| {
         format!(
             "setting '{}' has a default that does not fit a {}",
@@ -93,12 +99,14 @@ fn default_problem(entry: &Entry) -> Option<String> {
 pub fn problems(entries: &[Entry], strings: &BTreeSet<String>) -> Vec<String> {
     let mut problems = Vec::new();
     let mut keys = BTreeSet::new();
+
     for entry in entries {
         if entry.key.is_empty() {
             problems.push("a setting has no key".to_owned());
         } else if !keys.insert(entry.key.clone()) {
             problems.push(format!("setting '{}' is declared twice", entry.key));
         }
+
         if !KINDS.contains(&entry.kind.as_str()) {
             problems.push(format!(
                 "setting '{}' has type '{}'; use one of {}",
@@ -107,10 +115,13 @@ pub fn problems(entries: &[Entry], strings: &BTreeSet<String>) -> Vec<String> {
                 KINDS.join(", ")
             ));
         }
+
         if entry.kind == "choice" && entry.choices.is_empty() {
             problems.push(format!("choice setting '{}' has no choices", entry.key));
         }
+
         problems.extend(default_problem(entry));
+
         for text in &entry.texts {
             if !strings.contains(text) {
                 problems.push(format!(
@@ -120,6 +131,7 @@ pub fn problems(entries: &[Entry], strings: &BTreeSet<String>) -> Vec<String> {
             }
         }
     }
+
     problems
 }
 

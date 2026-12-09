@@ -33,20 +33,24 @@ pub fn build_group_remap(work: &Path) -> Result<PathBuf, String> {
     )
     .map_err(|error| format!("building AstralGroups.dylib failed: {error}"))?;
     std::fs::copy(&built, &output).map_err(|error| format!("{}: {error}", output.display()))?;
+
     Ok(output)
 }
 
 pub fn validate_group_remap_library(data: &[u8]) -> Result<(), String> {
     let file =
         macho::parse(data).map_err(|error| format!("AstralGroups.dylib is not Mach-O: {error}"))?;
+
     if !file.is_64 || file.cpu != macho::CPU_ARM64 || file.file_type != macho::TYPE_DYLIB {
         return Err("AstralGroups.dylib must be an arm64 dylib".into());
     }
+
     if !file.loads_dylib(GROUP_REMAP_INSTALL) {
         return Err(format!(
             "AstralGroups.dylib has no install name {GROUP_REMAP_INSTALL}"
         ));
     }
+
     Ok(())
 }
 
@@ -68,6 +72,7 @@ pub fn extensions(ipa: &mut Ipa, app: &str) -> Result<Vec<Extension>, String> {
         .collect();
     paths.sort();
     let mut found = Vec::new();
+
     for path in paths {
         let info = archive::read_plist(&ipa.read(&path)?)?;
         let name = path[prefix.len()..]
@@ -76,17 +81,20 @@ pub fn extensions(ipa: &mut Ipa, app: &str) -> Result<Vec<Extension>, String> {
             .unwrap_or_default()
             .to_owned();
         let executable = archive::text(&info, "CFBundleExecutable");
+
         if !valid_executable(&executable) {
             return Err(format!(
                 "extension has an invalid CFBundleExecutable: {name}"
             ));
         }
+
         found.push(Extension {
             executable: format!("{prefix}{name}/{executable}"),
             bundle_id: archive::text(&info, "CFBundleIdentifier"),
             name,
         });
     }
+
     Ok(found)
 }
 
@@ -102,6 +110,7 @@ pub fn add_group_remap(ipa_path: &Path, library: &Path) -> Result<(), String> {
         .collect();
     drop(ipa);
     let framework = format!("{app}{GROUP_REMAP_FRAMEWORK}");
+
     archive::rewrite(
         ipa_path,
         "groups",
@@ -109,6 +118,7 @@ pub fn add_group_remap(ipa_path: &Path, library: &Path) -> Result<(), String> {
             if name == framework {
                 return Action::Drop;
             }
+
             match patched.get(name) {
                 Some(extension) => {
                     let extension = extension.clone();
@@ -133,6 +143,7 @@ fn check_extension_groups(name: &str, data: &[u8], app_groups: &[String]) -> Res
     if !macho::loads_dylib(data, GROUP_REMAP_INSTALL) {
         return Err(format!("{name} does not load AstralGroups.dylib"));
     }
+
     for group in macho::app_groups(data) {
         if !app_groups.contains(&group) {
             return Err(format!(
@@ -140,6 +151,7 @@ fn check_extension_groups(name: &str, data: &[u8], app_groups: &[String]) -> Res
             ));
         }
     }
+
     Ok(())
 }
 
@@ -147,9 +159,11 @@ fn require_found(found_share: bool, found_astral: bool, subject: &str) -> Result
     if !found_share {
         return Err(format!("{subject} has no Discord Share.appex"));
     }
+
     if !found_astral {
         return Err(format!("{subject} has no OpenInAstral.appex"));
     }
+
     Ok(())
 }
 
@@ -174,17 +188,22 @@ pub fn validate_ipa_group_wiring(ipa_path: &Path) -> Result<(), String> {
     validate_group_remap_library(&library)?;
     let info = ipa.info(&app)?;
     let app_id = archive::text(&info, "CFBundleIdentifier");
+
     if app_id.is_empty() {
         return Err("the app has no CFBundleIdentifier".into());
     }
+
     let executable = archive::text(&info, "CFBundleExecutable");
     let executable_path = format!("{app}{executable}");
+
     let app_groups = if !executable.is_empty() && ipa.has(&executable_path) {
         macho::app_groups(&ipa.read(&executable_path)?)
     } else {
         Vec::new()
     };
+
     let (mut found_share, mut found_astral) = (false, false);
+
     for extension in found {
         if !extension.bundle_id.starts_with(&format!("{app_id}.")) {
             return Err(format!(
@@ -192,22 +211,27 @@ pub fn validate_ipa_group_wiring(ipa_path: &Path) -> Result<(), String> {
                 extension.name, extension.bundle_id
             ));
         }
+
         if is_own_extension(&extension.name) {
             found_astral = true;
             let manifest = ipa
                 .read(&format!("{app}PlugIns/{}/manifest.json", extension.name))
                 .map_err(|_| format!("{} has no Safari Web Extension manifest", extension.name))?;
+
             if !valid_manifest(&manifest) {
                 return Err(format!(
                     "{} has an invalid Safari Web Extension manifest",
                     extension.name
                 ));
             }
+
             continue;
         }
+
         if extension.name == "Share.appex" {
             found_share = true;
         }
+
         let data = ipa.read(&extension.executable).map_err(|_| {
             format!(
                 "{} has no executable at {}",
@@ -216,6 +240,7 @@ pub fn validate_ipa_group_wiring(ipa_path: &Path) -> Result<(), String> {
         })?;
         check_extension_groups(&extension.name, &data, &app_groups)?;
     }
+
     require_found(found_share, found_astral, "final IPA")
 }
 
@@ -225,12 +250,14 @@ pub fn extension_bundles(app: &Path) -> Result<Vec<PathBuf>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.to_string()),
     };
+
     let mut bundles: Vec<PathBuf> = entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.is_dir() && repo::text(path).ends_with(".appex"))
         .collect();
     bundles.sort();
+
     Ok(bundles)
 }
 
@@ -244,40 +271,50 @@ pub fn validate_signed_group_wiring(app: &Path) -> Result<(), String> {
     let info = archive::read_plist_file(&app.join("Info.plist"))?;
     let app_id = archive::text(&info, "CFBundleIdentifier");
     let executable = archive::text(&info, "CFBundleExecutable");
+
     if app_id.is_empty() || !valid_executable(&executable) {
         return Err("signed app has invalid bundle identity".into());
     }
+
     let app_binary = std::fs::read(app.join(&executable)).map_err(|error| error.to_string())?;
     let app_groups = macho::app_groups(&app_binary);
     let library = std::fs::read(app.join(GROUP_REMAP_FRAMEWORK))
         .map_err(|error| format!("signed app has no {GROUP_REMAP_FRAMEWORK}: {error}"))?;
     validate_group_remap_library(&library)?;
     let (mut found_share, mut found_astral) = (false, false);
+
     for bundle in extension_bundles(app)? {
         let name = base_name(&bundle);
         let info = archive::read_plist_file(&bundle.join("Info.plist"))
             .map_err(|error| format!("{name} has no readable Info.plist: {error}"))?;
         let identifier = archive::text(&info, "CFBundleIdentifier");
+
         if !identifier.starts_with(&format!("{app_id}.")) {
             return Err(format!(
                 "{name} has bundle identifier {identifier:?} outside {app_id}"
             ));
         }
+
         if name == "Share.appex" {
             found_share = true;
         }
+
         if is_own_extension(&name) {
             found_astral = true;
             continue;
         }
+
         let executable = archive::text(&info, "CFBundleExecutable");
+
         if !valid_executable(&executable) {
             return Err(format!("{name} has an invalid executable name"));
         }
+
         let data = std::fs::read(bundle.join(&executable))
             .map_err(|error| format!("{name} has no readable executable: {error}"))?;
         check_extension_groups(&name, &data, &app_groups)?;
     }
+
     require_found(found_share, found_astral, "signed app")
 }
 
@@ -286,9 +323,11 @@ pub fn extension_names(entries: &[String]) -> BTreeSet<String> {
         .iter()
         .filter_map(|entry| {
             let parts: Vec<&str> = entry.split('/').collect();
+
             let ["Payload", app, "PlugIns", appex, "Info.plist"] = parts.as_slice() else {
                 return None;
             };
+
             (app.ends_with(".app") && appex.ends_with(".appex")).then(|| (*appex).to_owned())
         })
         .collect()
@@ -300,6 +339,7 @@ pub fn validate_ipa_extensions(
     required: &[&str],
 ) -> Result<(), String> {
     let final_names = extension_names(last);
+
     for extension in extension_names(source) {
         if !final_names.contains(&extension) {
             return Err(format!(
@@ -307,11 +347,13 @@ pub fn validate_ipa_extensions(
             ));
         }
     }
+
     for extension in required {
         if !final_names.contains(*extension) {
             return Err(format!("IPA build omitted astral's extension {extension}"));
         }
     }
+
     Ok(())
 }
 
@@ -321,15 +363,19 @@ pub fn valid_extension_name(name: &str) -> bool {
 
 pub fn extension_manifest(source: &[String], required: &[&str]) -> Result<Vec<u8>, String> {
     let mut expected = extension_names(source);
+
     for extension in required {
         if !valid_extension_name(extension) {
             return Err(format!("invalid required extension name: {extension}"));
         }
+
         expected.insert((*extension).to_owned());
     }
+
     if expected.is_empty() {
         return Err("the source IPA contains no app extensions".into());
     }
+
     serde_json::to_vec(&serde_json::json!({ "extensions": expected }))
         .map_err(|error| error.to_string())
 }
@@ -342,6 +388,7 @@ pub fn add_extension_manifest(
     let manifest = extension_manifest(source, required)?;
     let app = Ipa::open(ipa_path)?.app()?;
     let path = format!("{app}{MANIFEST}");
+
     archive::rewrite(
         ipa_path,
         "extension-manifest",
@@ -370,17 +417,21 @@ pub fn validate_signed_extensions(app: &Path) -> Result<(), String> {
         .filter(|listed: &Vec<String>| !listed.is_empty())
         .ok_or("signed app extension manifest is invalid")?;
     let mut expected = BTreeSet::new();
+
     for extension in listed {
         if !valid_extension_name(&extension) || !expected.insert(extension) {
             return Err("signed app extension manifest contains an invalid entry".into());
         }
     }
+
     for bundle in extension_bundles(app)? {
         expected.remove(&base_name(&bundle));
     }
+
     if expected.is_empty() {
         return Ok(());
     }
+
     Err(format!(
         "signed app is missing required extensions: {}",
         expected.into_iter().collect::<Vec<_>>().join(", ")
@@ -396,20 +447,24 @@ pub fn add_open_in_astral(ipa_path: &Path, extension: &Path) -> Result<(), Strin
         if failure.is_some() || path.is_dir() {
             return;
         }
+
         let metadata = match std::fs::symlink_metadata(path) {
             Ok(metadata) => metadata,
             Err(error) => return failure = Some(error.to_string()),
         };
+
         if !metadata.file_type().is_file() {
             return failure = Some(format!(
                 "OpenInAstral.appex contains a non-regular file: {}",
                 path.display()
             ));
         }
+
         let relative = path
             .strip_prefix(extension)
             .map(repo::text)
             .unwrap_or_default();
+
         match std::fs::read(path) {
             Ok(data) => additions.push(Addition {
                 name: format!("{prefix}{relative}"),
@@ -419,9 +474,11 @@ pub fn add_open_in_astral(ipa_path: &Path, extension: &Path) -> Result<(), Strin
             Err(error) => failure = Some(error.to_string()),
         }
     });
+
     if let Some(error) = failure {
         return Err(error);
     }
+
     archive::rewrite(
         ipa_path,
         "extension",

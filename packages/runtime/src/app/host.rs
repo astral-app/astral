@@ -233,7 +233,10 @@ pub fn request(request: Request) -> Reply {
 }
 
 pub fn toast(title: &str, content: &str) {
-    super::toasts::show(0, &serde_json::json!({ "title": title, "content": content }));
+    super::toasts::show(
+        0,
+        &serde_json::json!({ "title": title, "content": content }),
+    );
 }
 
 pub fn deliver(bytes: &[u8]) {

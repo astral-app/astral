@@ -12,11 +12,13 @@ pub struct Finding {
 
 fn boxed_expression(source: &str, start: usize) -> Option<&str> {
     let mut depth = 1usize;
+
     for (offset, character) in source[start..].char_indices() {
         match character {
             '(' => depth += 1,
             ')' => {
                 depth -= 1;
+
                 if depth == 0 {
                     return Some(&source[start..start + offset]);
                 }
@@ -24,11 +26,13 @@ fn boxed_expression(source: &str, start: usize) -> Option<&str> {
             _ => {}
         }
     }
+
     None
 }
 
 fn top_level(expression: &str) -> String {
     let mut depth = 0usize;
+
     expression
         .chars()
         .map(|character| {
@@ -37,6 +41,7 @@ fn top_level(expression: &str) -> String {
                 ')' | ']' => depth = depth.saturating_sub(1),
                 _ => {}
             }
+
             if depth == 0 { character } else { ' ' }
         })
         .collect()
@@ -44,13 +49,17 @@ fn top_level(expression: &str) -> String {
 
 fn is_boolean(expression: &str) -> bool {
     let trimmed = expression.trim();
+
     if trimmed.starts_with(BOOL_CAST) {
         return false;
     }
+
     let outer = top_level(trimmed);
+
     if outer.contains('?') {
         return false;
     }
+
     COMPARISONS.iter().any(|operator| outer.contains(operator))
         || outer.contains(" < ")
         || outer.contains(" > ")

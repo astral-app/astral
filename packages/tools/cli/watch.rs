@@ -6,6 +6,7 @@ use crate::flags::environment;
 use crate::repo::{self, strings};
 
 const PLUGINS: &str = "packages/addons/plugins/";
+
 const SHARED_NATIVE: [&str; 11] = [
     "packages/core/",
     "packages/lua/",
@@ -19,6 +20,7 @@ const SHARED_NATIVE: [&str; 11] = [
     "packages/graphics/",
     "vendor/",
 ];
+
 const IOS_NATIVE: &str = "packages/ios/";
 const ANDROID_NATIVE: &str = "packages/android/";
 const POLL: Duration = Duration::from_millis(400);
@@ -48,6 +50,7 @@ fn plugin_folder(file: &str) -> Option<String> {
     let name = file.strip_prefix(PLUGINS)?.split('/').next()?;
     let inside = file.len() > PLUGINS.len() + name.len() + 1;
     let tests = file.contains("/tests/");
+
     (inside && !name.is_empty() && !tests).then(|| format!("{PLUGINS}{name}"))
 }
 
@@ -59,15 +62,18 @@ fn reaches_device(file: &str, device: Device) -> bool {
     if !is_native_source(file) {
         return false;
     }
+
     let own = match device {
         Device::Ios => IOS_NATIVE,
         Device::Android => ANDROID_NATIVE,
     };
+
     file.starts_with(own) || SHARED_NATIVE.iter().any(|shared| file.starts_with(shared))
 }
 
 pub fn actions(files: &[String], device: Device) -> Vec<Action> {
     let mut planned = BTreeSet::new();
+
     for file in files {
         if let Some(folder) = plugin_folder(file) {
             planned.insert(Action::PushPlugin(folder));
@@ -75,6 +81,7 @@ pub fn actions(files: &[String], device: Device) -> Vec<Action> {
             planned.insert(Action::Deploy(device));
         }
     }
+
     planned.into_iter().collect()
 }
 
@@ -85,6 +92,7 @@ fn changed_files(root: &Path) -> Vec<String> {
         &strings(&["status", "--porcelain", "--untracked-files=all"]),
     )
     .unwrap_or_default();
+
     listed
         .lines()
         .filter_map(|line| line.get(3..))
@@ -116,6 +124,7 @@ pub fn touched_files(
         .keys()
         .filter(|file| !current.contains_key(*file))
         .cloned();
+
     edited.chain(restored).collect()
 }
 
@@ -138,6 +147,7 @@ fn perform(action: &Action) {
                 .status()
                 .map_err(|error| error.to_string())
         });
+
     match status {
         Ok(status) if status.success() => {}
         Ok(status) => eprintln!("watch: astral {} exited with {status}", command.join(" ")),
@@ -149,22 +159,28 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     if !arguments.is_empty() {
         return Err("usage: astral watch (DEVICE=android deploys to the emulator)".into());
     }
+
     let root = repo::path(&[]);
     let device = device_from(&environment("DEVICE"));
     eprintln!("watch: {device:?}; plugin edits push, native edits deploy");
     let mut seen = modified(&root, &changed_files(&root));
+
     loop {
         std::thread::sleep(POLL);
         let current = modified(&root, &changed_files(&root));
         let touched = touched_files(&seen, &current);
+
         if touched.is_empty() {
             seen = current;
             continue;
         }
+
         std::thread::sleep(SETTLE);
+
         for action in actions(&touched, device) {
             perform(&action);
         }
+
         seen = modified(&root, &changed_files(&root));
     }
 }

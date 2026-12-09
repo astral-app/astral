@@ -14,6 +14,7 @@ pub fn check_files<'a>(
     findings: impl Fn(&str) -> Vec<(usize, String)>,
 ) -> Result<(), String> {
     let mut problems = Vec::new();
+
     for file in files {
         let source = repo::read(&repo::path(&[file]))?;
         problems.extend(
@@ -22,6 +23,7 @@ pub fn check_files<'a>(
                 .map(|(line, message)| format!("{file}:{line}: {message}")),
         );
     }
+
     report(label, &problems)
 }
 
@@ -30,9 +32,11 @@ pub fn rewrite_files(files: &[String], fix: impl Fn(&str) -> String) -> Result<(
         let path = repo::path(&[file]);
         let source = repo::read(&path)?;
         let fixed = fix(&source);
+
         if fixed != source {
             std::fs::write(&path, fixed).map_err(|error| format!("{file}: {error}"))?;
         }
     }
+
     Ok(())
 }

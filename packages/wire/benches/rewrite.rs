@@ -6,6 +6,7 @@ use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
 #[allow(dead_code)]
 #[path = "../tests/support/batch.rs"]
 mod batch;
+
 #[path = "../tests/support/rewriter_setup.rs"]
 mod rewriter_setup;
 
@@ -20,6 +21,7 @@ fn rewrite(bytes: &[u8]) {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     if unsafe { astral_settings_rewrite(bytes.as_ptr(), bytes.len(), &mut buffer) } != 0 {
         unsafe { astral_wire_buffer_free(&mut buffer) };
     }

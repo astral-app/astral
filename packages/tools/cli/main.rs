@@ -207,17 +207,21 @@ fn usage() -> ExitCode {
     let mut lines = vec!["usage: astral <command>".to_owned()];
     lines.extend(COMMANDS.iter().map(|(_, usage, _)| format!("  {usage}")));
     eprintln!("{}", lines.join("\n"));
+
     ExitCode::from(2)
 }
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+
     let Some(name) = arguments.first() else {
         return usage();
     };
+
     let Some((_, _, run)) = COMMANDS.iter().find(|(command, _, _)| command == name) else {
         return usage();
     };
+
     match run(&arguments[1..]) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

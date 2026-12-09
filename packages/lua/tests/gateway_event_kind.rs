@@ -18,7 +18,10 @@ fn member_list_body(members: usize) -> String {
             format!(r#"{{"member":{{"user":{{"id":"{index}","username":"user{index}","avatar":null}},"roles":["1","2"],"presence":{{"status":"online","activities":[]}}}}}}"#)
         })
         .collect();
-    format!(r#"{{"guild_id":"1","ops":[{{"op":"SYNC","items":[{}]}}]}}"#, items.join(","))
+    format!(
+        r#"{{"guild_id":"1","ops":[{{"op":"SYNC","items":[{}]}}]}}"#,
+        items.join(",")
+    )
 }
 
 #[test]
@@ -59,7 +62,12 @@ fn compare(label: &str, frame: &[u8]) {
     let rounds = 200;
     let started = Instant::now();
     for _ in 0..rounds {
-        assert!(serde_json::from_slice::<SerdeKind>(frame).expect("serde").kind.is_some());
+        assert!(
+            serde_json::from_slice::<SerdeKind>(frame)
+                .expect("serde")
+                .kind
+                .is_some()
+        );
     }
     let serde = started.elapsed();
     let started = Instant::now();

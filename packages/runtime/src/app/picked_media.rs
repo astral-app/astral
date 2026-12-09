@@ -54,6 +54,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     let mut guard = STATE.lock().ok()?;
+
     Some(work(guard.get_or_insert_with(State::default)))
 }
 
@@ -63,8 +64,11 @@ fn fetch_limit(count: u64, slot: u64) -> u64 {
 
 fn needs_fetch(state: &State, slot: u64, now: Instant) -> bool {
     let count = state.entries.len() as u64;
-    let stale = state.fetched_at.is_none_or(|fetched| now.duration_since(fetched) > FRESH);
+    let stale = state
+        .fetched_at
+        .is_none_or(|fetched| now.duration_since(fetched) > FRESH);
     let past_batch = slot >= count && count.is_multiple_of(FETCH_BATCH);
+
     (stale || past_batch) && !state.fetching
 }
 
@@ -75,13 +79,17 @@ pub fn entry(slot: u64, fetch: impl FnOnce(u64)) -> Option<Entry> {
             fetch_limit(state.entries.len() as u64, slot)
         });
         (
-            usize::try_from(slot).ok().and_then(|index| state.entries.get(index).cloned()),
+            usize::try_from(slot)
+                .ok()
+                .and_then(|index| state.entries.get(index).cloned()),
             wanted,
         )
     })?;
+
     if let Some(limit) = limit {
         fetch(limit);
     }
+
     entry
 }
 
@@ -91,8 +99,12 @@ pub fn describe(entry: &Entry) -> Value {
 
 pub fn fetched(entries: &str) -> bool {
     let parsed: Vec<Entry> = serde_json::from_str(entries).unwrap_or_default();
+
     with_state(|state| {
-        let changed = parsed.iter().map(Entry::shape).ne(state.entries.iter().map(Entry::shape));
+        let changed = parsed
+            .iter()
+            .map(Entry::shape)
+            .ne(state.entries.iter().map(Entry::shape));
         state.entries = parsed;
         state.fetched_at = Some(Instant::now());
         state.fetching = false;
@@ -102,33 +114,45 @@ pub fn fetched(entries: &str) -> bool {
 }
 
 fn token(source: &str) -> String {
-    let hash = source
-        .bytes()
-        .fold(FNV_OFFSET, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME));
+    let hash = source.bytes().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+    });
+
     format!("{hash:016x}")
 }
 
 pub fn video_url(slot: u64) -> Option<String> {
     with_state(|state| {
         let entry = state.entries.get(usize::try_from(slot).ok()?)?.clone();
+
         if entry.kind != VIDEO {
             return None;
         }
+
         if let Some(url) = entry.url {
             return Some(url);
         }
+
         let token = token(&entry.source);
+
         if state.tokens.len() >= TOKEN_LIMIT {
             state.tokens.clear();
         }
+
         state.tokens.insert(token.clone(), entry.source);
-        Some(format!("https://{VIDEO_HOST}{VIDEO_PATH}{token}{VIDEO_EXTENSION}"))
+        Some(format!(
+            "https://{VIDEO_HOST}{VIDEO_PATH}{token}{VIDEO_EXTENSION}"
+        ))
     })?
 }
 
 fn token_of(url: &str) -> Option<&str> {
-    let rest = url.strip_prefix("https://")?.strip_prefix(VIDEO_HOST)?.strip_prefix(VIDEO_PATH)?;
+    let rest = url
+        .strip_prefix("https://")?
+        .strip_prefix(VIDEO_HOST)?
+        .strip_prefix(VIDEO_PATH)?;
     let name = rest.split(['?', '#']).next()?;
+
     Some(name.strip_suffix(VIDEO_EXTENSION).unwrap_or(name))
 }
 
@@ -143,15 +167,21 @@ pub enum VideoFile {
 }
 
 pub fn video_file(url: &str) -> VideoFile {
-    let Some(token) = token_of(url) else { return VideoFile::Unknown };
+    let Some(token) = token_of(url) else {
+        return VideoFile::Unknown;
+    };
+
     with_state(|state| {
         if let Some(file) = state.files.get(token) {
             return VideoFile::Cached(file.clone());
         }
+
         state
             .tokens
             .get(token)
-            .map_or(VideoFile::Unknown, |source| VideoFile::Source(source.clone()))
+            .map_or(VideoFile::Unknown, |source| {
+                VideoFile::Source(source.clone())
+            })
     })
     .unwrap_or(VideoFile::Unknown)
 }
@@ -162,26 +192,40 @@ pub fn remember_video_file(url: &str, file: &str) {
         if state.files.len() >= FILE_LIMIT {
             state.files.clear();
         }
+
         state.files.insert(token.to_owned(), file.to_owned());
     });
 }
 
 pub fn byte_range(header: &str, length: u64) -> Option<(u64, u64)> {
     let bounds = header.strip_prefix(RANGE_PREFIX)?;
+
     if length == 0 {
         return None;
     }
+
     let (first, last) = bounds.split_once('-')?;
     let number = |text: &str| text.trim().parse::<u64>().ok();
+
     let (start, end) = match (first.is_empty(), last.is_empty()) {
         (true, false) => (length - number(last)?.min(length), length - 1),
-        (false, _) => (number(first)?, if last.is_empty() { length - 1 } else { number(last)? }),
+        (false, _) => (
+            number(first)?,
+            if last.is_empty() {
+                length - 1
+            } else {
+                number(last)?
+            },
+        ),
         (true, true) => return None,
     };
+
     if start >= length || end < start {
         return None;
     }
+
     let end = end.min(length - 1);
+
     Some((start, end - start + 1))
 }
 
@@ -227,8 +271,13 @@ mod tests {
     fn video_tokens_are_stable_and_recognised() {
         assert_eq!(token("abc"), token("abc"));
         assert_ne!(token("abc"), token("abd"));
-        let url = format!("https://{VIDEO_HOST}{VIDEO_PATH}{}{VIDEO_EXTENSION}", token("abc"));
+        let url = format!(
+            "https://{VIDEO_HOST}{VIDEO_PATH}{}{VIDEO_EXTENSION}",
+            token("abc")
+        );
         assert!(is_video_url(&url));
-        assert!(!is_video_url("https://media.discordapp.net/attachments/1.mp4"));
+        assert!(!is_video_url(
+            "https://media.discordapp.net/attachments/1.mp4"
+        ));
     }
 }

@@ -18,6 +18,7 @@ const COMPLETION_MODULE: u8 = 9;
 const COMPLETION_ENUM: u8 = 13;
 const COMPLETION_VALUE: u8 = 12;
 const ERROR_METHOD_NOT_FOUND: i64 = -32601;
+
 const USAGE: &str = "usage: astral lsp                 language server on stdin and stdout
        astral lsp --check <files>   print the diagnostics the server would show";
 
@@ -31,22 +32,28 @@ pub struct ApiEntry {
 
 fn doc_before(lines: &[&str], index: usize) -> String {
     let mut notes = Vec::new();
+
     for line in lines[..index].iter().rev() {
         let Some(text) = line.strip_prefix("---") else {
             break;
         };
+
         let text = text.trim();
+
         if !text.starts_with('@') {
             notes.push(text);
         }
     }
+
     notes.reverse();
+
     notes.join(" ")
 }
 
 fn enum_members(sdk: &str) -> BTreeMap<String, Vec<String>> {
     let block = Regex::new(r"(?m)^local (\w+) = \{\n((?s:.*?))\n\}").expect("enum pattern");
     let member = Regex::new(r"(?m)^\s*(\w+)\s*=").expect("member pattern");
+
     block
         .captures_iter(sdk)
         .map(|found| {
@@ -62,6 +69,7 @@ fn enum_members(sdk: &str) -> BTreeMap<String, Vec<String>> {
 fn local_methods(sdk: &str, name: &str) -> Vec<(String, String)> {
     let pattern =
         Regex::new(&format!(r"(?m)^function {name}[.:](\w+)\(([^)]*)\)")).expect("method pattern");
+
     pattern
         .captures_iter(sdk)
         .map(|found| (found[1].to_owned(), found[2].to_owned()))
@@ -72,6 +80,7 @@ fn local_fields(sdk: &str, name: &str) -> Vec<String> {
     let pattern = Regex::new(&format!(r"(?m)((?:^---.*\n)+)local {name} = \{{\}}$"))
         .expect("field block pattern");
     let field = Regex::new(r"(?m)^---@field (\w+)").expect("field pattern");
+
     pattern
         .captures(sdk)
         .map(|found| {
@@ -85,6 +94,7 @@ fn local_fields(sdk: &str, name: &str) -> Vec<String> {
 
 pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
     let mut entries = BTreeMap::new();
+
     let mut add = |path: String, kind: &'static str, detail: String, doc: String| {
         entries.insert(
             path.clone(),
@@ -96,6 +106,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
             },
         );
     };
+
     let method =
         Regex::new(r"^function (astral(?:\.\w+)*)[.:](\w+)\(([^)]*)\)").expect("method pattern");
     let alias = Regex::new(r"^(astral(?:\.\w+)+) = (\w+)$").expect("alias pattern");
@@ -103,6 +114,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
     let field = Regex::new(r"^(astral(?:\.\w+)+) = ").expect("field pattern");
     let enums = enum_members(sdk);
     let lines: Vec<&str> = sdk.split('\n').collect();
+
     for (index, line) in lines.iter().enumerate() {
         if let Some(found) = method.captures(line) {
             add(
@@ -120,6 +132,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
                 String::new(),
                 doc_before(&lines, index),
             );
+
             for member in members.into_iter().flatten() {
                 add(
                     format!("{path}.{member}"),
@@ -128,6 +141,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
                     String::new(),
                 );
             }
+
             for (name, params) in local_methods(sdk, local) {
                 add(
                     format!("{path}.{name}"),
@@ -136,6 +150,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
                     String::new(),
                 );
             }
+
             for name in local_fields(sdk, local) {
                 add(
                     format!("{path}.{name}"),
@@ -160,10 +175,13 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
             );
         }
     }
+
     add("astral".to_owned(), "table", String::new(), String::new());
     let paths: Vec<String> = entries.keys().cloned().collect();
+
     for path in paths {
         let parts: Vec<&str> = path.split('.').collect();
+
         for size in 1..parts.len() {
             let parent = parts[..size].join(".");
             entries.entry(parent.clone()).or_insert_with(|| ApiEntry {
@@ -174,6 +192,7 @@ pub fn api_entries(sdk: &str) -> BTreeMap<String, ApiEntry> {
             });
         }
     }
+
     entries
 }
 
@@ -190,6 +209,7 @@ pub fn syntax_error(source: &str) -> Option<String> {
     let error = unsafe { pointer.as_mut() }
         .and_then(|sandbox| unsafe { sandbox.load(source.as_bytes(), CHUNK, b"t\0") });
     unsafe { astral_core::lua::sandbox::astral_lua_sandbox_free(pointer) };
+
     error.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -203,6 +223,7 @@ fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
 
 pub fn diagnostics(source: &str, entries: &ApiEntries) -> Vec<Problem> {
     let error = syntax_error(source);
+
     astral_lint::lint::lint(&LintInput {
         source,
         entries: Some(entries),
@@ -226,6 +247,7 @@ fn diagnostic_json(problem: &Problem, source: &str) -> Value {
         .split('\n')
         .nth(line)
         .map_or(0, |text| text.encode_utf16().count());
+
     json!({
         "range": { "start": { "line": line, "character": 0 }, "end": { "line": line, "character": length } },
         "severity": severity_number(problem.severity),
@@ -246,19 +268,25 @@ fn completion_kind(kind: &str) -> u8 {
 
 fn position_offset(text: &str, line: usize, character: usize) -> usize {
     let mut offset = 0;
+
     for (index, row) in text.split('\n').enumerate() {
         if index == line {
             let mut units = 0;
+
             for (byte, symbol) in row.char_indices() {
                 if units >= character {
                     return offset + byte;
                 }
+
                 units += symbol.len_utf16();
             }
+
             return offset + row.len();
         }
+
         offset += row.len() + 1;
     }
+
     text.len()
 }
 
@@ -272,6 +300,7 @@ pub fn path_before(text: &str, offset: usize) -> &str {
         })
         .last()
         .map_or(offset, |(index, _)| index);
+
     &before[start..]
 }
 
@@ -281,6 +310,7 @@ fn path_at(text: &str, offset: usize) -> String {
         .char_indices()
         .find(|(_, symbol)| !(symbol.is_ascii_alphanumeric() || *symbol == '_'))
         .map_or(rest.len(), |(index, _)| index);
+
     format!("{}{}", path_before(text, offset), &rest[..end])
 }
 
@@ -292,6 +322,7 @@ pub fn completions<'a>(entries: &'a BTreeMap<String, ApiEntry>, prefix: &str) ->
             .into_iter()
             .collect();
     };
+
     entries
         .values()
         .filter(|entry| {
@@ -324,6 +355,7 @@ impl Server {
                 .values()
                 .map(|entry| (entry.path.clone(), entry.kind.to_owned())),
         );
+
         Self {
             documents: BTreeMap::new(),
             entries,
@@ -336,6 +368,7 @@ impl Server {
         let Some(text) = self.documents.get(uri) else {
             return;
         };
+
         let items: Vec<Value> = diagnostics(text, &self.lint_entries)
             .iter()
             .map(|problem| diagnostic_json(problem, text))
@@ -352,6 +385,7 @@ impl Server {
             .get(params["textDocument"]["uri"].as_str()?)?;
         let line = usize::try_from(params["position"]["line"].as_u64()?).ok()?;
         let character = usize::try_from(params["position"]["character"].as_u64()?).ok()?;
+
         Some((text, position_offset(text, line, character)))
     }
 
@@ -359,6 +393,7 @@ impl Server {
         let Some((text, offset)) = self.offset(params) else {
             return json!([]);
         };
+
         let items: Vec<Value> = completions(&self.entries, path_before(text, offset))
             .into_iter()
             .map(|entry| {
@@ -366,6 +401,7 @@ impl Server {
                 json!({ "label": label, "kind": completion_kind(entry.kind), "detail": entry.detail, "documentation": entry.doc })
             })
             .collect();
+
         json!(items)
     }
 
@@ -373,15 +409,19 @@ impl Server {
         let Some((text, offset)) = self.offset(params) else {
             return Value::Null;
         };
+
         let Some(entry) = self.entries.get(&path_at(text, offset)) else {
             return Value::Null;
         };
+
         let signature = format!("```pluto\n{}{}\n```", entry.path, entry.detail);
+
         let value = if entry.doc.is_empty() {
             signature
         } else {
             format!("{signature}\n\n{}", entry.doc)
         };
+
         json!({ "contents": { "kind": "markdown", "value": value } })
     }
 
@@ -392,11 +432,15 @@ impl Server {
         else {
             return json!([]);
         };
+
         let formatted = astral_lint::format::format(text);
+
         if formatted == *text {
             return json!([]);
         }
+
         let lines = text.split('\n').count();
+
         json!([{ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": lines, "character": 0 } }, "newText": formatted }])
     }
 
@@ -419,6 +463,7 @@ impl Server {
             .as_str()
             .unwrap_or_default()
             .to_owned();
+
         let result = match method {
             "initialize" => Some(self.capabilities()),
             "shutdown" => Some(Value::Null),
@@ -442,6 +487,7 @@ impl Server {
                 {
                     self.documents.insert(uri.clone(), text.to_owned());
                 }
+
                 self.publish(output, &uri);
                 None
             }
@@ -458,16 +504,20 @@ impl Server {
             "textDocument/formatting" => Some(self.formatting(params)),
             _ => None,
         };
+
         let Some(id) = message.get("id").filter(|id| !id.is_null()) else {
             return true;
         };
+
         let reply = match result {
             Some(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
             None => {
                 json!({ "jsonrpc": "2.0", "id": id, "error": { "code": ERROR_METHOD_NOT_FOUND, "message": format!("{method} is not supported") } })
             }
         };
+
         send(output, &reply);
+
         true
     }
 }
@@ -477,19 +527,23 @@ fn serve(version: &'static str) -> Result<(), String> {
         version,
         ..Server::new()
     };
+
     let mut input = BufReader::new(std::io::stdin().lock());
     let mut output = std::io::stdout().lock();
+
     while let Some(message) = read_message(&mut input) {
         if !server.handle(&message, &mut output) {
             break;
         }
     }
+
     Ok(())
 }
 
 fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
     let server = Server::new();
     let mut found = Vec::new();
+
     for file in files {
         let path = astral_tools_support::repo::path(&[file.as_str()]);
         let text = std::fs::read_to_string(&path)
@@ -500,6 +554,7 @@ fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
                 .map(|problem| (file.clone(), problem)),
         );
     }
+
     Ok(found)
 }
 
@@ -509,9 +564,11 @@ fn failures(found: &[(String, Problem)]) -> Result<(), String> {
         .filter(|(_, problem)| problem.severity == Severity::Error)
         .map(|(file, problem)| format!("{file}:{}: {}", problem.line, problem.message))
         .collect();
+
     if errors.is_empty() {
         return Ok(());
     }
+
     Err(errors.join("\n"))
 }
 
@@ -521,12 +578,14 @@ pub fn check_errors(files: &[String]) -> Result<(), String> {
 
 pub fn check_files(files: &[String]) -> Result<(), String> {
     let found = file_problems(files)?;
+
     for (file, problem) in found
         .iter()
         .filter(|(_, problem)| problem.severity != Severity::Error)
     {
         println!("{file}:{}: {}", problem.line, problem.message);
     }
+
     failures(&found)
 }
 

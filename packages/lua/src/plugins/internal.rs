@@ -9,7 +9,10 @@ struct InternalPlugin {
 
 macro_rules! internal_file {
     ($plugin:literal, $name:literal) => {
-        ($name, include_bytes!(concat!("../../../addons/internal/", $plugin, "/", $name)))
+        (
+            $name,
+            include_bytes!(concat!("../../../addons/internal/", $plugin, "/", $name)),
+        )
     };
 }
 
@@ -89,7 +92,9 @@ const PLUGINS: &[InternalPlugin] = &[
 ];
 
 pub fn root_beside(plugins: &str) -> Option<PathBuf> {
-    Path::new(plugins).parent().map(|parent| parent.join(FOLDER))
+    Path::new(plugins)
+        .parent()
+        .map(|parent| parent.join(FOLDER))
 }
 
 pub fn extract(root: &Path) -> Vec<String> {
@@ -110,7 +115,10 @@ fn write_if_changed(path: &Path, contents: &[u8]) -> bool {
     if std::fs::read(path).is_ok_and(|existing| existing == contents) {
         return true;
     }
-    path.parent().is_some_and(|parent| std::fs::create_dir_all(parent).is_ok()) && std::fs::write(path, contents).is_ok()
+
+    path.parent()
+        .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
+        && std::fs::write(path, contents).is_ok()
 }
 
 #[cfg(test)]

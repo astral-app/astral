@@ -19,15 +19,18 @@ fn get(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("toml get")
         .string("default", "")
         .parse(arguments)?;
+
     let [file, key] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
+
     let found = std::fs::read_to_string(file)
         .ok()
         .and_then(|source| source.parse::<toml::Table>().ok())
         .map(toml::Value::Table)
         .and_then(|document| lookup(&document, key).map(text));
     println!("{}", found.unwrap_or_else(|| flags.get("default")));
+
     Ok(())
 }
 

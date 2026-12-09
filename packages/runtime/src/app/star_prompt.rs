@@ -25,7 +25,9 @@ fn valid_login(login: &str) -> bool {
     !login.is_empty()
         && login.len() <= MAX_LOGIN_LENGTH
         && !login.starts_with('-')
-        && login.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
+        && login
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
 pub fn github_login(accounts: &[Value]) -> Option<String> {
@@ -48,46 +50,63 @@ pub fn starred_in(page: &[Value]) -> bool {
 
 fn has_starred(login: &str) -> Option<bool> {
     for page in 1..=STARRED_PAGES {
-        let url = format!("https://api.github.com/users/{login}/starred?per_page={PAGE_SIZE}&page={page}");
+        let url = format!(
+            "https://api.github.com/users/{login}/starred?per_page={PAGE_SIZE}&page={page}"
+        );
         let (status, body) = crate::network::http::fetch(&url);
+
         if status != HTTP_OK {
             return None;
         }
+
         let repositories: Vec<Value> = serde_json::from_slice(&body).ok()?;
+
         if starred_in(&repositories) {
             return Some(true);
         }
+
         if repositories.len() < PAGE_SIZE {
             return Some(false);
         }
     }
+
     None
 }
 
 fn star_count() -> Option<u64> {
-    let (status, body) = crate::network::http::fetch(&format!("https://api.github.com/repos/{REPOSITORY}"));
+    let (status, body) =
+        crate::network::http::fetch(&format!("https://api.github.com/repos/{REPOSITORY}"));
+
     if status != HTTP_OK {
         return None;
     }
-    serde_json::from_slice::<Value>(&body).ok()?.get("stargazers_count")?.as_u64()
+
+    serde_json::from_slice::<Value>(&body)
+        .ok()?
+        .get("stargazers_count")?
+        .as_u64()
 }
 
 fn shown() -> bool {
-    crate::settings::pages::stored_value(SHOWN_SETTING).and_then(|value| value.as_bool()) == Some(true)
+    crate::settings::pages::stored_value(SHOWN_SETTING).and_then(|value| value.as_bool())
+        == Some(true)
 }
 
 pub fn note_accounts(accounts: &[Value]) {
     if shown() || CHECKED.swap(true, Ordering::AcqRel) {
         return;
     }
+
     let Some(login) = github_login(accounts) else {
         return;
     };
+
     crate::support::executor::spawn(move || {
         if has_starred(&login) == Some(false) {
             if let Some(count) = star_count() {
                 let _ = STARS.set(count);
             }
+
             WAITING.store(true, Ordering::Release);
             show_when_free();
         }
@@ -100,6 +119,7 @@ pub fn spec(stars: Option<u64>) -> Value {
         json!({ "type": "text", "text": tr("ASTRAL_STAR_TITLE"), "size": 22, "bold": true, "align": "center" }),
         json!({ "type": "text", "text": tr("ASTRAL_STAR_BODY"), "color": "muted", "align": "center" }),
     ];
+
     if let Some(count) = stars.filter(|count| *count > 0) {
         items.push(json!({
             "type": "text",
@@ -110,6 +130,7 @@ pub fn spec(stars: Option<u64>) -> Value {
             "align": "center",
         }));
     }
+
     json!({
         "compact": true,
         "items": items,
@@ -121,14 +142,20 @@ pub fn spec(stars: Option<u64>) -> Value {
 }
 
 pub fn show_when_free() {
-    if super::app().is_none() || super::changelog::showing() || !WAITING.swap(false, Ordering::AcqRel) {
+    if super::app().is_none()
+        || super::changelog::showing()
+        || !WAITING.swap(false, Ordering::AcqRel)
+    {
         return;
     }
-    let events: super::phoenix_sheets::EventHandler = std::sync::Arc::new(|action: &str, _: &str, ended: bool| {
-        if !ended {
-            handle_event(action);
-        }
-    });
+
+    let events: super::phoenix_sheets::EventHandler =
+        std::sync::Arc::new(|action: &str, _: &str, ended: bool| {
+            if !ended {
+                handle_event(action);
+            }
+        });
+
     if super::phoenix_sheets::open(SHEET, &spec(STARS.get().copied()), events) {
         crate::settings::pages::store_value(SHOWN_SETTING, json!(true));
     } else {
@@ -138,8 +165,11 @@ pub fn show_when_free() {
 
 pub fn handle_event(action: &str) {
     if action == STAR_ACTION {
-        host::request(Request::OpenUrl { url: REPOSITORY_URL });
+        host::request(Request::OpenUrl {
+            url: REPOSITORY_URL,
+        });
     }
+
     if action == STAR_ACTION || action == CLOSE_ACTION {
         super::phoenix_sheets::close(SHEET);
     }

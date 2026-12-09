@@ -59,7 +59,10 @@ pub trait Source {
 
 pub fn pages() -> &'static HashMap<String, Page> {
     static PAGES: OnceLock<HashMap<String, Page>> = OnceLock::new();
-    PAGES.get_or_init(|| toml::from_str(SOURCE).unwrap_or_else(|error| panic!("settings/pages.toml: {error}")))
+
+    PAGES.get_or_init(|| {
+        toml::from_str(SOURCE).unwrap_or_else(|error| panic!("settings/pages.toml: {error}"))
+    })
 }
 
 pub fn kind_number(kind: &str) -> Option<i64> {
@@ -79,9 +82,11 @@ fn text(source: &dyn Source, raw: &'static str) -> Value {
     if let Some(name) = raw.strip_prefix(PROVIDED_PREFIX) {
         return source.value(name);
     }
+
     if raw.starts_with(TRANSLATED_PREFIX) {
         return json!(tr(raw));
     }
+
     json!(raw)
 }
 
@@ -96,12 +101,15 @@ fn icon(raw: &str) -> String {
 fn declared_row(source: &dyn Source, row: &'static Row) -> Value {
     let kind = kind_number(&row.kind).unwrap_or(0);
     let mut built = json!({"key": row.key, "title": text(source, &row.title), "icon": icon(&row.icon), "kind": kind});
+
     if !row.subtitle.is_empty() {
         built["subtitle"] = text(source, &row.subtitle);
     }
+
     if !row.detail.is_empty() {
         built["detail"] = text(source, &row.detail);
     }
+
     if row.kind == "switch" {
         built["on"] = if row.on.is_empty() {
             json!(source.setting(&row.key))
@@ -109,6 +117,7 @@ fn declared_row(source: &dyn Source, row: &'static Row) -> Value {
             text(source, &row.on)
         };
     }
+
     built
 }
 
@@ -136,10 +145,17 @@ pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
             if !section.insert.is_empty() {
                 return source.section(&section.insert);
             }
+
             let built = rows(source, &section.rows);
-            (!built.is_empty()).then(|| json!({"title": text(source, &section.title), "rows": built}))
+            (!built.is_empty())
+                .then(|| json!({"title": text(source, &section.title), "rows": built}))
         })
-        .filter(|section| section["rows"].as_array().is_some_and(|rows| !rows.is_empty()))
+        .filter(|section| {
+            section["rows"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty())
+        })
         .collect();
+
     Some(json!({"title": text(source, &page.title), "sections": sections}))
 }

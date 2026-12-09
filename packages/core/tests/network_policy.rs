@@ -1,5 +1,6 @@
 use astral_core::network::policy::{
-    is_current_user_request, is_telemetry_request, outgoing_message_target, transform_message_body, with_staff_ready, with_staff_user,
+    is_current_user_request, is_telemetry_request, outgoing_message_target, transform_message_body,
+    with_staff_ready, with_staff_user,
 };
 use serde_json::Value;
 
@@ -36,7 +37,11 @@ fn finds_outgoing_message_targets() {
         Some(("123".to_owned(), "create"))
     );
     assert_eq!(
-        outgoing_message_target("discordapp.com", "/api/v9/channels/123/messages/456", "PATCH"),
+        outgoing_message_target(
+            "discordapp.com",
+            "/api/v9/channels/123/messages/456",
+            "PATCH"
+        ),
         Some(("123".to_owned(), "edit"))
     );
     for (host, path, method) in [
@@ -44,9 +49,16 @@ fn finds_outgoing_message_targets() {
         ("discord.com", "/api/v10/channels/123/messages", "GET"),
         ("discord.com", "/api/v10/channels/123/messages/456", "POST"),
         ("discord.com", "/api/v10/channels/nope/messages", "POST"),
-        ("discord.com", "/api/v10/channels/123/messages/456/reactions", "PATCH"),
+        (
+            "discord.com",
+            "/api/v10/channels/123/messages/456/reactions",
+            "PATCH",
+        ),
     ] {
-        assert!(outgoing_message_target(host, path, method).is_none(), "{method} {host}{path}");
+        assert!(
+            outgoing_message_target(host, path, method).is_none(),
+            "{method} {host}{path}"
+        );
     }
 }
 
@@ -70,18 +82,38 @@ fn transforms_only_the_message_content() {
     assert_eq!(parsed["message_reference"]["message_id"], "789");
     assert_eq!(parsed["attachments"][0]["filename"], "a.png");
     assert_eq!(parsed["flags"], 4);
-    assert!(transform_message_body("discord.com", "/api/v10/channels/123/messages", "POST", source, |_, _, _| None).is_none());
+    assert!(
+        transform_message_body(
+            "discord.com",
+            "/api/v10/channels/123/messages",
+            "POST",
+            source,
+            |_, _, _| None
+        )
+        .is_none()
+    );
 }
 
 #[test]
 fn marks_the_current_user_as_staff() {
     assert!(is_current_user_request("discord.com", "/api/v9/users/@me"));
-    assert!(!is_current_user_request("discord.com", "/api/v9/users/@me/settings"));
-    let user: Value = serde_json::from_slice(&with_staff_user(br#"{"id":"1","flags":64}"#).expect("user")).expect("json");
-    assert_eq!((user["flags"].as_i64(), user["public_flags"].as_i64()), (Some(65), Some(1)));
+    assert!(!is_current_user_request(
+        "discord.com",
+        "/api/v9/users/@me/settings"
+    ));
+    let user: Value =
+        serde_json::from_slice(&with_staff_user(br#"{"id":"1","flags":64}"#).expect("user"))
+            .expect("json");
+    assert_eq!(
+        (user["flags"].as_i64(), user["public_flags"].as_i64()),
+        (Some(65), Some(1))
+    );
     assert!(with_staff_user(b"[1]").is_none());
-    let ready = with_staff_ready(br#"{"op":0,"t":"READY","d":{"user":{"id":"1","flags":0}}}"#).expect("ready");
+    let ready = with_staff_ready(br#"{"op":0,"t":"READY","d":{"user":{"id":"1","flags":0}}}"#)
+        .expect("ready");
     let ready: Value = serde_json::from_slice(&ready).expect("json");
     assert_eq!(ready["d"]["user"]["flags"], 1);
-    assert!(with_staff_ready(br#"{"op":0,"t":"MESSAGE_CREATE","d":{"content":"READY"}}"#).is_none());
+    assert!(
+        with_staff_ready(br#"{"op":0,"t":"MESSAGE_CREATE","d":{"content":"READY"}}"#).is_none()
+    );
 }

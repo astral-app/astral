@@ -52,8 +52,15 @@ pub fn set_setting(handle: *const AstralSettingsHandle, store_name: &str, key: &
     guard.save();
 }
 
-pub fn setting_flag(handle: *const AstralSettingsHandle, store_name: &str, key: &str, fallback: bool) -> bool {
-    unsafe { store(handle) }.expect("settings").get_boolean(store_name, key, fallback)
+pub fn setting_flag(
+    handle: *const AstralSettingsHandle,
+    store_name: &str,
+    key: &str,
+    fallback: bool,
+) -> bool {
+    unsafe { store(handle) }
+        .expect("settings")
+        .get_boolean(store_name, key, fallback)
 }
 
 pub fn developer_settings(root: &Path) -> *const AstralSettingsHandle {
@@ -74,7 +81,10 @@ pub fn on(method: &str, handler: impl Fn(&Value) -> Value + Send + Sync + 'stati
 }
 
 pub fn clear_platform() {
-    PLATFORM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+    PLATFORM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
 }
 
 fn reply(value: &Value) -> AstralRustString {
@@ -92,11 +102,17 @@ unsafe extern "C" fn platform_call(
     length: usize,
 ) -> AstralRustString {
     let name = String::from_utf8_lossy(bytes(method, method_length)).into_owned();
-    let arguments = astral_core::support::platform_codec::decode_arguments(bytes(arguments, length));
-    let handlers = PLATFORM.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let arguments =
+        astral_core::support::platform_codec::decode_arguments(bytes(arguments, length));
+    let handlers = PLATFORM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
     if name == "has" {
         let wanted = arguments[0].as_str().unwrap_or_default();
-        return reply(&json!({ "value": ADVERTISED.contains(&wanted) && handlers.contains_key(wanted) }));
+        return reply(
+            &json!({ "value": ADVERTISED.contains(&wanted) && handlers.contains_key(wanted) }),
+        );
     }
     match handlers.get(&name) {
         Some(handler) => reply(&json!({ "value": handler(&arguments) })),
@@ -108,7 +124,12 @@ pub fn start_host(root: &Path, handle: *const AstralSettingsHandle, discord: Opt
     start_host_with(root, handle, discord, false);
 }
 
-pub fn start_host_with(root: &Path, handle: *const AstralSettingsHandle, discord: Option<&Path>, internal_plugins: bool) {
+pub fn start_host_with(
+    root: &Path,
+    handle: *const AstralSettingsHandle,
+    discord: Option<&Path>,
+    internal_plugins: bool,
+) {
     lua_host::set_platform(Some(platform_call));
     lua_host::start(
         vec![root.join("plugins").to_string_lossy().into_owned()],
@@ -116,7 +137,9 @@ pub fn start_host_with(root: &Path, handle: *const AstralSettingsHandle, discord
         true,
         Config {
             storage_path: root.join("storage.sqlite").to_string_lossy().into_owned(),
-            discord_directory: discord.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default(),
+            discord_directory: discord
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             internal_plugins,
             ..Config::default()
         },
@@ -137,14 +160,20 @@ pub fn recorder<T: Send + 'static>() -> Arc<Mutex<Vec<T>>> {
 }
 
 pub fn recorded<T: Clone>(record: &Arc<Mutex<Vec<T>>>) -> Vec<T> {
-    record.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    record
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 pub type PageHandler = Box<dyn Fn(&Value, Option<Reply>) -> Value + Send + Sync>;
 
 static PAGES: Mutex<BTreeMap<String, Arc<PageHandler>>> = Mutex::new(BTreeMap::new());
 
-pub fn on_page(method: &str, handler: impl Fn(&Value, Option<Reply>) -> Value + Send + Sync + 'static) {
+pub fn on_page(
+    method: &str,
+    handler: impl Fn(&Value, Option<Reply>) -> Value + Send + Sync + 'static,
+) {
     PAGES
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -161,9 +190,15 @@ unsafe extern "C" fn pages_call(
     let reply_to = adopt_reply(callback);
     let name = String::from_utf8_lossy(bytes(method, method_length)).into_owned();
     let arguments: Value = serde_json::from_slice(bytes(arguments, length)).unwrap_or(Value::Null);
-    let handlers = PAGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let handlers = PAGES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
     if name == "capabilities" {
-        let capabilities: serde_json::Map<String, Value> = handlers.keys().map(|key| (key.clone(), json!(true))).collect();
+        let capabilities: serde_json::Map<String, Value> = handlers
+            .keys()
+            .map(|key| (key.clone(), json!(true)))
+            .collect();
         return json_reply(&Value::Object(capabilities));
     }
     let result = match handlers.get(&name) {
@@ -204,16 +239,18 @@ pub fn configure_pages(handle: *const AstralSettingsHandle, version: &str) {
 
 pub fn configure_category() {
     let category = astral_core::settings::pages::category();
-    let title = std::ffi::CString::new(category["title"].as_str().unwrap_or("astral")).expect("category title");
+    let title = std::ffi::CString::new(category["title"].as_str().unwrap_or("astral"))
+        .expect("category title");
     let mut strings = Vec::new();
     let mut rows = Vec::new();
     if let Some(category_rows) = category["rows"].as_array() {
         for row in category_rows {
-            let keep = |value: &serde_json::Value, field: &str, strings: &mut Vec<std::ffi::CString>| {
-                let value = value[field].as_str().unwrap_or_default();
-                strings.push(std::ffi::CString::new(value).expect("category row text"));
-                strings.last().expect("category row text").as_ptr()
-            };
+            let keep =
+                |value: &serde_json::Value, field: &str, strings: &mut Vec<std::ffi::CString>| {
+                    let value = value[field].as_str().unwrap_or_default();
+                    strings.push(std::ffi::CString::new(value).expect("category row text"));
+                    strings.last().expect("category row text").as_ptr()
+                };
             let key = keep(row, "key", &mut strings);
             let row_title = keep(row, "title", &mut strings);
             let icon = keep(row, "icon", &mut strings);
@@ -233,11 +270,20 @@ pub fn configure_category() {
             });
         }
     }
-    unsafe { astral_core::wire::pages::astral_wire_set_category(title.as_ptr(), rows.as_ptr(), rows.len()) };
+    unsafe {
+        astral_core::wire::pages::astral_wire_set_category(
+            title.as_ptr(),
+            rows.as_ptr(),
+            rows.len(),
+        )
+    };
 }
 
 pub fn reset_pages() {
-    PAGES.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+    PAGES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
     astral_core::settings::pages::configure(None, core::ptr::null(), String::new());
 }
 

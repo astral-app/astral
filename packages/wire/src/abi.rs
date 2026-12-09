@@ -19,6 +19,7 @@ impl Callback {
     pub fn get<F: Copy>(&self) -> Option<F> {
         assert_eq!(core::mem::size_of::<F>(), core::mem::size_of::<*mut ()>());
         let raw = self.0.load(Ordering::Acquire);
+
         (!raw.is_null()).then(|| unsafe { core::mem::transmute_copy::<*mut (), F>(&raw) })
     }
 }
@@ -66,6 +67,7 @@ impl AstralMentionDecoration {
         let mut image = self.image;
         image[511] = 0;
         let length = image.iter().position(|byte| *byte == 0).unwrap_or(0);
+
         unsafe { core::slice::from_raw_parts(self.image.as_ptr().cast::<u8>(), length) }
     }
 }

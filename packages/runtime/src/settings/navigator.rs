@@ -11,11 +11,16 @@ use crate::support::bridge::text;
 use crate::support::translations::tr;
 use crate::wire::identifiers::astral_wire_note_identifiers;
 use crate::wire::out::AstralWireBuffer;
+
 use crate::wire::pages::{
-    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolButtonSpec, AstralToolbarSpec,
-    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
+    AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
+    AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth, astral_page_pop, astral_page_push,
+    astral_page_refresh,
 };
-use crate::wire::rewrite::{astral_wire_buffer_free, astral_wire_theme_page, astral_wire_unsupported_version};
+
+use crate::wire::rewrite::{
+    astral_wire_buffer_free, astral_wire_theme_page, astral_wire_unsupported_version,
+};
 
 const OVERVIEW_ROW: &str = "settings.row.astral";
 const OVERVIEW_ROW_PREFIX: &str = "settings.row.astral.";
@@ -61,14 +66,20 @@ fn enter<T>(fallback: T, work: impl FnOnce(&mut Navigator) -> T) -> T {
     if INSIDE.get() {
         return fallback;
     }
-    let mut navigator = NAVIGATOR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    let mut navigator = NAVIGATOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     INSIDE.set(true);
     navigator.synchronize();
     let result = work(&mut navigator);
+
     while PENDING_REFRESH.replace(false) {
         navigator.refresh_top();
     }
+
     INSIDE.set(false);
+
     result
 }
 
@@ -91,7 +102,10 @@ fn optional_text(object: &Value, key: &str) -> Option<CString> {
 }
 
 fn any_text(object: &Value, key: &str) -> Option<CString> {
-    object.get(key).and_then(Value::as_str).and_then(|text| CString::new(text).ok())
+    object
+        .get(key)
+        .and_then(Value::as_str)
+        .and_then(|text| CString::new(text).ok())
 }
 
 fn objects(value: Option<&Value>) -> Vec<&Value> {
@@ -103,7 +117,8 @@ fn objects(value: Option<&Value>) -> Vec<&Value> {
 }
 
 fn pointer(text: &Option<CString>) -> *const c_char {
-    text.as_ref().map_or(core::ptr::null(), |text| text.as_ptr())
+    text.as_ref()
+        .map_or(core::ptr::null(), |text| text.as_ptr())
 }
 
 fn integer(object: &Value, key: &str) -> i64 {
@@ -118,24 +133,33 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
     if !model.is_object() {
         return;
     }
+
     let empty = CString::default();
     let mut texts: Vec<Option<CString>> = Vec::new();
+
     let mut keep = |text: Option<CString>| -> *const c_char {
         texts.push(text);
         pointer(texts.last().unwrap_or(&None))
     };
+
     let sections = objects(model.get("sections"));
     let mut rows: Vec<Vec<AstralRowSpec>> = Vec::new();
     let mut section_titles = Vec::new();
+
     for section in &sections {
         let mut section_rows = Vec::new();
+
         for entry in objects(section.get("rows")) {
             let key = keep(optional_text(entry, "key"));
             let title = keep(optional_text(entry, "title"));
             let button = entry.get("button").filter(|button| button.is_object());
             section_rows.push(AstralRowSpec {
                 key: if key.is_null() { empty.as_ptr() } else { key },
-                title: if title.is_null() { empty.as_ptr() } else { title },
+                title: if title.is_null() {
+                    empty.as_ptr()
+                } else {
+                    title
+                },
                 subtitle: keep(optional_text(entry, "subtitle")),
                 detail: keep(optional_text(entry, "detail")),
                 icon: keep(any_text(entry, "icon")),
@@ -148,11 +172,19 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
                 button_destructive: button.map_or(0, |button| boolean(button, "destructive")),
             });
         }
+
         rows.push(section_rows);
         section_titles.push(keep(Some(
-            CString::new(section.get("title").and_then(Value::as_str).unwrap_or_default()).unwrap_or_default(),
+            CString::new(
+                section
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+            .unwrap_or_default(),
         )));
     }
+
     let specs: Vec<AstralSectionSpec> = rows
         .iter()
         .zip(&section_titles)
@@ -163,26 +195,33 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
         })
         .collect();
     let toolbar_model = model.get("toolbar").filter(|toolbar| toolbar.is_object());
-    let chips: Vec<AstralChipSpec> = objects(toolbar_model.and_then(|toolbar| toolbar.get("chips")))
-        .into_iter()
-        .map(|chip| {
-            let key = keep(optional_text(chip, "key"));
-            let title = keep(optional_text(chip, "title"));
-            AstralChipSpec {
-                key: if key.is_null() { empty.as_ptr() } else { key },
-                title: if title.is_null() { empty.as_ptr() } else { title },
-                selected: boolean(chip, "selected"),
-            }
-        })
-        .collect();
-    let buttons: Vec<AstralToolButtonSpec> = objects(toolbar_model.and_then(|toolbar| toolbar.get("buttons")))
-        .into_iter()
-        .map(|button| AstralToolButtonSpec {
-            key: keep(optional_text(button, "key")),
-            icon: keep(optional_text(button, "icon")),
-        })
-        .filter(|button| !button.key.is_null())
-        .collect();
+    let chips: Vec<AstralChipSpec> =
+        objects(toolbar_model.and_then(|toolbar| toolbar.get("chips")))
+            .into_iter()
+            .map(|chip| {
+                let key = keep(optional_text(chip, "key"));
+                let title = keep(optional_text(chip, "title"));
+
+                AstralChipSpec {
+                    key: if key.is_null() { empty.as_ptr() } else { key },
+                    title: if title.is_null() {
+                        empty.as_ptr()
+                    } else {
+                        title
+                    },
+                    selected: boolean(chip, "selected"),
+                }
+            })
+            .collect();
+    let buttons: Vec<AstralToolButtonSpec> =
+        objects(toolbar_model.and_then(|toolbar| toolbar.get("buttons")))
+            .into_iter()
+            .map(|button| AstralToolButtonSpec {
+                key: keep(optional_text(button, "key")),
+                icon: keep(optional_text(button, "icon")),
+            })
+            .filter(|button| !button.key.is_null())
+            .collect();
     let search = toolbar_model
         .and_then(|toolbar| toolbar.get("search"))
         .filter(|search| search.is_object());
@@ -202,6 +241,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             let title = keep(optional_text(card, "title"));
             let mut avatars = [core::ptr::null(); 3];
             let mut avatar_count = 0;
+
             for avatar in card
                 .get("avatars")
                 .and_then(Value::as_array)
@@ -214,9 +254,14 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
                     avatar_count += 1;
                 }
             }
+
             AstralCardSpec {
                 key: if key.is_null() { empty.as_ptr() } else { key },
-                title: if title.is_null() { empty.as_ptr() } else { title },
+                title: if title.is_null() {
+                    empty.as_ptr()
+                } else {
+                    title
+                },
                 authors: keep(optional_text(card, "authors")),
                 description: keep(optional_text(card, "description")),
                 version: keep(optional_text(card, "version")),
@@ -234,18 +279,32 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             }
         })
         .collect();
-    let title = CString::new(model.get("title").and_then(Value::as_str).unwrap_or_default()).unwrap_or_default();
+    let title = CString::new(
+        model
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    )
+    .unwrap_or_default();
+
     let spec = AstralPageSpec {
         title: title.as_ptr(),
         sections: specs.as_ptr(),
         count: specs.len(),
         toolbar: toolbar
             .as_ref()
-            .filter(|_| toolbar_model.is_some_and(|toolbar| toolbar.as_object().is_some_and(|object| !object.is_empty())))
-            .map_or(core::ptr::null(), |toolbar| toolbar as *const AstralToolbarSpec),
+            .filter(|_| {
+                toolbar_model.is_some_and(|toolbar| {
+                    toolbar.as_object().is_some_and(|object| !object.is_empty())
+                })
+            })
+            .map_or(core::ptr::null(), |toolbar| {
+                toolbar as *const AstralToolbarSpec
+            }),
         cards: cards.as_ptr(),
         card_count: cards.len(),
     };
+
     body(&spec);
 }
 
@@ -265,7 +324,9 @@ impl Navigator {
             bytes: core::ptr::null_mut(),
             length: 0,
         };
+
         let mut made = 0;
+
         if delivery == Delivery::Pop {
             made = unsafe { astral_page_pop(&mut buffer) };
         } else {
@@ -278,19 +339,24 @@ impl Navigator {
                     }
                 };
             });
+
             if made != 0 && astral_wire_unsupported_version() == 0 {
                 unsafe { astral_wire_theme_page(&mut buffer) };
             }
         }
+
         if made != 0 && !buffer.bytes.is_null() && buffer.length > 1 {
             let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) };
+
             if merged.is_empty() {
                 merged.extend_from_slice(bytes);
             } else {
                 merged.extend_from_slice(&bytes[1..]);
             }
         }
+
         unsafe { astral_wire_buffer_free(&mut buffer) };
+
         made != 0
     }
 
@@ -298,6 +364,7 @@ impl Navigator {
         let Some(deliver) = self.deliver.filter(|_| !bytes.is_empty()) else {
             return;
         };
+
         unsafe {
             astral_wire_note_identifiers(bytes.as_ptr(), bytes.len());
             deliver(bytes.as_ptr(), bytes.len());
@@ -320,12 +387,15 @@ impl Navigator {
         let mut merged = Vec::new();
         let mut built = false;
         self.with_wire(|| built = Self::build(Delivery::Push, route, &mut merged));
+
         if !built && self.routes.len() == depth {
             self.routes.pop();
         }
+
         if !built {
             report_unopened(route);
         }
+
         self.deliver(&merged);
     }
 
@@ -339,8 +409,12 @@ impl Navigator {
         if self.routes.pop().is_none() {
             return;
         }
+
         match self.routes.last() {
-            Some(route) => self.run(&[(Delivery::Pop, String::new()), (Delivery::Refresh, route.clone())]),
+            Some(route) => self.run(&[
+                (Delivery::Pop, String::new()),
+                (Delivery::Refresh, route.clone()),
+            ]),
             None => self.run(&[(Delivery::Pop, String::new())]),
         }
     }
@@ -352,7 +426,10 @@ impl Navigator {
     }
 
     fn act(&mut self, key: &str) {
-        let Some(route) = self.routes.last().cloned() else { return };
+        let Some(route) = self.routes.last().cloned() else {
+            return;
+        };
+
         match settings_pages::action(&route, key, Arc::new(refresh)).as_deref() {
             Some("..") => self.pop(),
             Some(next) if !next.is_empty() => self.push(next),
@@ -362,7 +439,8 @@ impl Navigator {
 }
 
 fn report_unopened(route: &str) {
-    let reason = crate::wire::pages::push_blocker().unwrap_or_else(|| "the page could not be built".to_string());
+    let reason = crate::wire::pages::push_blocker()
+        .unwrap_or_else(|| "the page could not be built".to_string());
     crate::support::log::log(
         crate::support::log::WARNING,
         "settings",
@@ -372,13 +450,16 @@ fn report_unopened(route: &str) {
 }
 
 pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
-    let mut navigator = NAVIGATOR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut navigator = NAVIGATOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     navigator.deliver = deliver;
     navigator.with_wire = with_wire;
 }
 
 fn is_switch_row(route: &str, key: &str) -> bool {
     let model = settings_pages::model(route);
+
     model
         .get("sections")
         .and_then(Value::as_array)
@@ -386,18 +467,25 @@ fn is_switch_row(route: &str, key: &str) -> bool {
         .flatten()
         .filter_map(|section| section.get("rows").and_then(Value::as_array))
         .flatten()
-        .any(|row| row.get("key").and_then(Value::as_str) == Some(key) && row.get("kind").and_then(Value::as_i64) == Some(SWITCH_ROW_KIND))
+        .any(|row| {
+            row.get("key").and_then(Value::as_str) == Some(key)
+                && row.get("kind").and_then(Value::as_i64) == Some(SWITCH_ROW_KIND)
+        })
 }
 
 fn toggled_recently(key: &str) -> bool {
-    let mut last = LAST_SWITCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut last = LAST_SWITCH
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let now = Instant::now();
     let recent = last
         .as_ref()
         .is_some_and(|(previous, at)| previous == key && now.duration_since(*at) < SWITCH_DEBOUNCE);
+
     if !recent {
         *last = Some((key.to_owned(), now));
     }
+
     recent
 }
 
@@ -405,6 +493,7 @@ fn toggle_switch(navigator: &mut Navigator, key: &str) {
     if toggled_recently(key) {
         return;
     }
+
     crate::wire::pages::animate_switch(key.as_bytes());
     navigator.act(&format!("switch.{key}"));
 }
@@ -425,14 +514,22 @@ pub fn tap(identifier: &str) {
     enter((), |navigator| {
         if is_overview_row(identifier) {
             if navigator.routes.is_empty() {
-                navigator.push(identifier.strip_prefix(OVERVIEW_ROW_PREFIX).unwrap_or_default());
+                navigator.push(
+                    identifier
+                        .strip_prefix(OVERVIEW_ROW_PREFIX)
+                        .unwrap_or_default(),
+                );
             }
         } else if identifier == BACK {
             navigator.pop();
         } else if let Some(rest) = identifier.strip_prefix(SWITCH_PREFIX) {
             toggle_switch(navigator, rest);
         } else if let Some(rest) = identifier.strip_prefix(ROW_PREFIX) {
-            if navigator.routes.last().is_some_and(|route| is_switch_row(route, rest)) {
+            if navigator
+                .routes
+                .last()
+                .is_some_and(|route| is_switch_row(route, rest))
+            {
                 toggle_switch(navigator, rest);
             } else {
                 navigator.act(rest);
@@ -444,10 +541,13 @@ pub fn tap(identifier: &str) {
 fn slider_parts(identifier: &str) -> Option<(i32, &str)> {
     let rest = identifier.strip_prefix(SLIDER_PREFIX)?;
     let (steps, key) = rest.split_once('.')?;
+
     if steps.is_empty() || !steps.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
+
     let steps: i32 = steps.parse().ok().filter(|steps: &i32| *steps > 0)?;
+
     Some((steps, key))
 }
 
@@ -456,15 +556,24 @@ pub fn slide(identifier: &str, fraction: f64) {
         if fraction.is_finite() {
             crate::lua::host::nodes::slide_inserted_node(identifier, fraction.clamp(0.0, 1.0));
         }
+
         return;
     }
+
     enter((), |navigator| {
         let Some((steps, key)) = slider_parts(identifier).filter(|(_, key)| !key.is_empty()) else {
             return;
         };
-        let Some(route) = navigator.routes.last().cloned().filter(|_| fraction.is_finite()) else {
+
+        let Some(route) = navigator
+            .routes
+            .last()
+            .cloned()
+            .filter(|_| fraction.is_finite())
+        else {
             return;
         };
+
         let position = (fraction.clamp(0.0, 1.0) * f64::from(steps)).round() as i64;
         settings_pages::action(&route, &format!("{key}={position}"), Arc::new(|| {}));
         navigator.refresh_top();
@@ -475,6 +584,7 @@ pub fn slide_position(identifier: &str, position: f64) {
     if !position.is_finite() {
         return;
     }
+
     if let Some((steps, _)) = slider_parts(identifier) {
         slide(identifier, position / f64::from(steps));
     }
@@ -485,6 +595,7 @@ pub fn back() -> bool {
         if navigator.routes.is_empty() {
             return false;
         }
+
         navigator.pop();
         true
     })
@@ -494,11 +605,13 @@ pub fn search(identifier: &str, text: &str) -> bool {
     let Some(key) = identifier.strip_prefix(SEARCH_PREFIX) else {
         return false;
     };
+
     enter((), |navigator| {
         if settings_pages::search(key, text) {
             navigator.refresh_top();
         }
     });
+
     true
 }
 
@@ -507,6 +620,7 @@ pub fn refresh() {
         PENDING_REFRESH.set(true);
         return;
     }
+
     enter((), |navigator| navigator.refresh_top());
 }
 
@@ -524,24 +638,33 @@ pub fn open_routes(routes: &[String]) -> bool {
         while !navigator.routes.is_empty() {
             navigator.pop();
         }
+
         for route in routes {
             let depth = navigator.routes.len();
             navigator.push(route);
+
             if navigator.routes.len() == depth {
                 break;
             }
         }
+
         !navigator.routes.is_empty()
     })
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn astral_navigator_configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
+pub extern "C" fn astral_navigator_configure(
+    deliver: Option<Deliver>,
+    with_wire: Option<WithWire>,
+) {
     configure(deliver, with_wire);
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_navigator_handles(identifier: *const c_char, length: usize) -> c_int {
+pub unsafe extern "C" fn astral_navigator_handles(
+    identifier: *const c_char,
+    length: usize,
+) -> c_int {
     c_int::from(handles(&text(identifier, length)))
 }
 
@@ -551,12 +674,20 @@ pub unsafe extern "C" fn astral_navigator_tap(identifier: *const c_char, length:
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_navigator_slide(identifier: *const c_char, length: usize, fraction: f64) {
+pub unsafe extern "C" fn astral_navigator_slide(
+    identifier: *const c_char,
+    length: usize,
+    fraction: f64,
+) {
     slide(&text(identifier, length), fraction);
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_navigator_slide_position(identifier: *const c_char, length: usize, position: f64) {
+pub unsafe extern "C" fn astral_navigator_slide_position(
+    identifier: *const c_char,
+    length: usize,
+    position: f64,
+) {
     slide_position(&text(identifier, length), position);
 }
 
@@ -585,8 +716,11 @@ pub unsafe extern "C" fn astral_settings_pages_with_spec(
     context: *mut c_void,
 ) {
     let Some(body) = body else { return };
-    let Ok(model) = serde_json::from_slice::<Value>(crate::support::bridge::bytes(model, length)) else {
+
+    let Ok(model) = serde_json::from_slice::<Value>(crate::support::bridge::bytes(model, length))
+    else {
         return;
     };
+
     with_spec(&model, |spec| unsafe { body(context, spec) });
 }

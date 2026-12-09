@@ -29,16 +29,19 @@ pub fn parse(source: &str) -> Result<(Vec<String>, BTreeMap<usize, Entry>), Stri
     let mut entries = BTreeMap::new();
     let mut current = Entry::new();
     let (mut theme, mut register) = (String::new(), String::new());
+
     for line in source[start + found.end()..].split('\n').map(str::trim) {
         if let Some(captures) = entry_pattern.captures(line) {
             current = Entry::new();
             register = captures[1].to_owned();
             continue;
         }
+
         if let Some(captures) = theme_pattern.captures(line) {
             theme = captures[1].to_lowercase();
             continue;
         }
+
         if let Some(captures) = raw_pattern.captures(line)
             && !theme.is_empty()
         {
@@ -48,24 +51,30 @@ pub fn parse(source: &str) -> Result<(Vec<String>, BTreeMap<usize, Entry>), Stri
             );
             continue;
         }
+
         if let Some(captures) = index_pattern.captures(line)
             && captures[3] == register
             && captures[1] != register
             && !current.is_empty()
         {
             let index: usize = captures[2].parse().unwrap_or(usize::MAX);
+
             if index >= keys.len() {
                 break;
             }
+
             entries.insert(index, std::mem::take(&mut current));
+
             if entries.len() == keys.len() {
                 break;
             }
         }
     }
+
     if entries.is_empty() {
         return Err("no semantic colour entries found".into());
     }
+
     Ok((keys, entries))
 }
 
@@ -73,20 +82,25 @@ pub fn render(keys: &[String], entries: &BTreeMap<usize, Entry>, origin: &str) -
     let mut output = format!("name = \"Discord semantic colours\"\nsource = {origin:?}\n");
     let mut indices: Vec<&usize> = entries.keys().collect();
     indices.sort_by_key(|index| &keys[**index]);
+
     for index in indices {
         output.push_str(&format!("\n[colors.{}]\n", keys[*index]));
+
         for (theme, (raw, opacity)) in &entries[index] {
             output.push_str(&format!("{theme} = [{raw:?}, {opacity}]\n"));
         }
     }
+
     output
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let usage = "usage: astral palette semantic --source <generated-definitions.tsx> --origin <description> [--output <toml>]";
+
     if arguments.first().map(String::as_str) != Some("semantic") {
         return Err(usage.into());
     }
+
     let default = repo::text(&repo::path(&[
         "docs",
         "themes",
@@ -98,9 +112,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("origin", "")
         .string("output", &default)
         .parse(&arguments[1..])?;
+
     if flags.get("source").is_empty() || flags.get("origin").is_empty() {
         return Err(usage.into());
     }
+
     let (keys, entries) = parse(&repo::read(std::path::Path::new(&flags.get("source")))?)?;
     std::fs::write(
         flags.get("output"),
@@ -113,5 +129,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         keys.len(),
         flags.get("output")
     );
+
     Ok(())
 }

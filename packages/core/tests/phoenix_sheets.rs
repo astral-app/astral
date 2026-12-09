@@ -35,7 +35,8 @@ fn image(node: &Node) -> &Node {
 #[test]
 fn sizes_images_by_size_and_rounds_them_into_circles() {
     let keys = properties::current();
-    let rendered = sheet(&json!([{ "type": "image", "url": "https://cdn/a.png", "size": 32, "round": true }]));
+    let rendered =
+        sheet(&json!([{ "type": "image", "url": "https://cdn/a.png", "size": 32, "round": true }]));
     let picture = image(&rendered);
     assert_eq!(number(picture, keys.width), Some(32.0));
     assert_eq!(number(picture, keys.height), Some(32.0));
@@ -55,7 +56,9 @@ fn gives_unsized_images_the_default_avatar_size() {
 #[test]
 fn keeps_explicit_image_sizes() {
     let keys = properties::current();
-    let rendered = sheet(&json!([{ "type": "image", "url": "https://cdn/a.png", "size": 40, "width": 240, "height": 160 }]));
+    let rendered = sheet(
+        &json!([{ "type": "image", "url": "https://cdn/a.png", "size": 40, "width": 240, "height": 160 }]),
+    );
     let picture = image(&rendered);
     assert_eq!(number(picture, keys.width), Some(240.0));
     assert_eq!(number(picture, keys.height), Some(160.0));
@@ -73,11 +76,18 @@ fn lets_a_column_take_the_room_left_in_a_row() {
             { "type": "column", "items": [{ "type": "text", "text": "a review" }] },
         ],
     }]));
-    let column = find(&rendered, &|node| text(node, keys.direction).as_deref() == Some("column")).expect("the column");
+    let column = find(&rendered, &|node| {
+        text(node, keys.direction).as_deref() == Some("column")
+    })
+    .expect("the column");
     assert_eq!(number(column, keys.flex), Some(1.0));
     assert_eq!(number(image(&rendered), keys.flex), None);
-    let stacked = sheet(&json!([{ "type": "column", "items": [{ "type": "column", "items": [] }] }]));
-    let inner = find(&stacked, &|node| text(node, keys.direction).as_deref() == Some("column")).expect("a column");
+    let stacked =
+        sheet(&json!([{ "type": "column", "items": [{ "type": "column", "items": [] }] }]));
+    let inner = find(&stacked, &|node| {
+        text(node, keys.direction).as_deref() == Some("column")
+    })
+    .expect("a column");
     assert_eq!(number(inner, keys.flex), None);
 }
 
@@ -109,7 +119,10 @@ fn draws_every_documented_icon_name_with_an_image_discord_has() {
         );
     }
     let rendered = sheet(&json!([{ "type": "icon", "name": "circle_check" }]));
-    assert_eq!(text(image(&rendered), keys.uri).as_deref(), Some("res://ic_mana_circle_check"));
+    assert_eq!(
+        text(image(&rendered), keys.uri).as_deref(),
+        Some("res://ic_mana_circle_check")
+    );
 }
 
 #[test]

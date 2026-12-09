@@ -17,6 +17,7 @@ static CHANGE_LISTENER: OnceLock<fn(&[Value])> = OnceLock::new();
 pub fn on_change(listener: fn(&[Value])) {
     let _ = CHANGE_LISTENER.set(listener);
 }
+
 const CORRUPT_BACKUPS_KEPT: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -41,6 +42,7 @@ pub struct Store {
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut joined = path.as_os_str().to_owned();
     joined.push(suffix);
+
     PathBuf::from(joined)
 }
 
@@ -49,19 +51,26 @@ fn key_path(key: &str) -> Vec<&str> {
 }
 
 fn remove_path(object: &mut Map<String, Value>, parts: &[&str]) -> bool {
-    let Some((first, rest)) = parts.split_first() else { return false };
+    let Some((first, rest)) = parts.split_first() else {
+        return false;
+    };
+
     if rest.is_empty() {
         return object.remove(*first).is_some();
     }
+
     let Some(Value::Object(child)) = object.get_mut(*first) else {
         return false;
     };
+
     if !remove_path(child, rest) {
         return false;
     }
+
     if child.is_empty() {
         object.remove(*first);
     }
+
     true
 }
 
@@ -98,7 +107,9 @@ impl Store {
         else {
             return false;
         };
+
         self.data = members;
+
         true
     }
 
@@ -106,50 +117,77 @@ impl Store {
         if self.dirty {
             return;
         }
+
         let now = Instant::now();
-        if !before_write && self.checked_at.is_some_and(|checked| now.duration_since(checked) < self.recheck) {
+
+        if !before_write
+            && self
+                .checked_at
+                .is_some_and(|checked| now.duration_since(checked) < self.recheck)
+        {
             return;
         }
+
         self.checked_at = Some(now);
         let current = self.stamp_on_disk();
+
         if current == self.stamp || !current.exists {
             return;
         }
+
         if let Some(contents) = read_text(&self.path) {
             self.adopt(&contents);
         }
+
         self.stamp = current;
     }
 
     fn find(&mut self, store: &str, key: &str) -> Option<&Value> {
         self.refresh_locked(false);
         let mut current = self.data.get(store).filter(|value| value.is_object())?;
+
         if key.is_empty() {
             return Some(current);
         }
+
         for part in key_path(key) {
             current = current.as_object()?.get(part)?;
         }
+
         (!current.is_null()).then_some(current)
     }
 
     fn set_locked(&mut self, store: &str, key: &str, value: Value) {
         self.dirty = true;
-        self.journal.push(json!({"store": store, "key": key, "value": value}));
-        let payload = self.data.entry(store.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+        self.journal
+            .push(json!({"store": store, "key": key, "value": value}));
+        let payload = self
+            .data
+            .entry(store.to_owned())
+            .or_insert_with(|| Value::Object(Map::new()));
+
         if !payload.is_object() {
             *payload = Value::Object(Map::new());
         }
+
         let parts = key_path(key);
         let mut current = payload;
+
         for part in &parts[..parts.len() - 1] {
-            let object = current.as_object_mut().expect("settings path holds objects");
-            let next = object.entry(part.to_string()).or_insert_with(|| Value::Object(Map::new()));
+            let object = current
+                .as_object_mut()
+                .expect("settings path holds objects");
+            let next = object
+                .entry(part.to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+
             if !next.is_object() {
                 *next = Value::Object(Map::new());
             }
+
             current = next;
         }
+
         if let Some(object) = current.as_object_mut() {
             object.insert(parts[parts.len() - 1].to_owned(), value);
         }
@@ -159,12 +197,16 @@ impl Store {
         let Some(Value::Object(payload)) = self.data.get_mut(store) else {
             return;
         };
+
         if !remove_path(payload, &key_path(key)) {
             return;
         }
+
         let empty = payload.is_empty();
         self.dirty = true;
-        self.journal.push(json!({"store": store, "key": key, "remove": true}));
+        self.journal
+            .push(json!({"store": store, "key": key, "remove": true}));
+
         if empty {
             self.data.remove(store);
         }
@@ -175,21 +217,30 @@ impl Store {
             let Some(store) = change.get("store").and_then(Value::as_str) else {
                 continue;
             };
+
             if change.get("clear").and_then(Value::as_bool) == Some(true) {
                 let erased = self.data.remove(store).is_some();
+
                 if erased {
                     self.dirty = true;
                     self.journal.push(json!({"store": store, "clear": true}));
                 }
+
                 continue;
             }
+
             let Some(key) = change.get("key").and_then(Value::as_str) else {
                 continue;
             };
+
             if change.get("remove").and_then(Value::as_bool) == Some(true) {
                 self.remove_locked(store, key);
             } else {
-                self.set_locked(store, key, change.get("value").cloned().unwrap_or(Value::Null));
+                self.set_locked(
+                    store,
+                    key,
+                    change.get("value").cloned().unwrap_or(Value::Null),
+                );
             }
         }
     }
@@ -198,14 +249,20 @@ impl Store {
         let Some(Value::Object(stores)) = without_nulls(&Value::Object(self.data.clone())) else {
             return String::new();
         };
+
         toml::to_string(&stores).unwrap_or_else(|error| {
-            log(ERROR, CATEGORY, &format!("Failed to encode settings as TOML: {error}"));
+            log(
+                ERROR,
+                CATEGORY,
+                &format!("Failed to encode settings as TOML: {error}"),
+            );
             String::new()
         })
     }
 
     fn reset(&mut self) {
         self.data = Map::new();
+
         if !self.unreadable {
             write_atomically(&self.path, b"{}");
         }
@@ -222,7 +279,10 @@ impl Store {
     }
 
     fn prune_corrupt_backups(&self) {
-        let Some(directory) = self.path.parent() else { return };
+        let Some(directory) = self.path.parent() else {
+            return;
+        };
+
         let prefix = self.corrupt_prefix();
         let mut backups: Vec<(i64, Vec<u8>)> = list_directory(directory)
             .into_iter()
@@ -234,8 +294,11 @@ impl Store {
             .collect();
         backups.sort();
         let excess = backups.len().saturating_sub(CORRUPT_BACKUPS_KEPT);
+
         for (_, name) in &backups[..excess] {
-            remove(&directory.join(std::ffi::OsStr::new(std::str::from_utf8(name).unwrap_or_default())));
+            remove(&directory.join(std::ffi::OsStr::new(
+                std::str::from_utf8(name).unwrap_or_default(),
+            )));
         }
     }
 
@@ -244,11 +307,17 @@ impl Store {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
         let backup = with_suffix(&self.path, &format!(".corrupt-{seconds}"));
+
         if std::fs::copy(&self.path, &backup).is_err() {
             log(ERROR, CATEGORY, "Failed to back up corrupt settings.toml.");
             return;
         }
-        log(ERROR, CATEGORY, &format!("Backed up corrupt settings.toml to {}", backup.display()));
+
+        log(
+            ERROR,
+            CATEGORY,
+            &format!("Backed up corrupt settings.toml to {}", backup.display()),
+        );
         self.prune_corrupt_backups();
     }
 
@@ -260,25 +329,41 @@ impl Store {
         if contents.len() <= 2 || read_text(&self.last_good()).as_deref() == Some(contents) {
             return;
         }
+
         if !write_atomically(&self.last_good(), contents) {
-            log(WARNING, CATEGORY, "Failed to save the last good settings.toml.");
+            log(
+                WARNING,
+                CATEGORY,
+                "Failed to save the last good settings.toml.",
+            );
         }
     }
 
     fn restore_last_good(&mut self) -> bool {
         remove(&with_suffix(&self.path, ".bin"));
-        let Some(good) = read_text(&self.last_good()) else { return false };
+
+        let Some(good) = read_text(&self.last_good()) else {
+            return false;
+        };
+
         if !self.adopt(&good) || !write_atomically(&self.path, &good) {
             return false;
         }
-        log(ERROR, CATEGORY, "settings.toml was corrupt; restored the last good copy.");
+
+        log(
+            ERROR,
+            CATEGORY,
+            "settings.toml was corrupt; restored the last good copy.",
+        );
         log(WARNING, "astral", "restored");
+
         true
     }
 
     pub fn load(&mut self) {
         let contents = read_text(&self.path);
         self.unreadable = contents.is_none() && self.path.exists();
+
         if self.unreadable {
             log(
                 WARNING,
@@ -286,21 +371,29 @@ impl Store {
                 "settings.toml exists but cannot be read, as before the first unlock; leaving it untouched.",
             );
         }
+
         let Some(contents) = contents else {
             self.reset();
             return;
         };
+
         if self.adopt(&contents) {
             self.keep_last_good(&contents);
         } else {
             self.backup_corrupt();
+
             if !self.restore_last_good() {
-                log(ERROR, CATEGORY, "settings.toml is corrupt and has no last good copy; resetting it.");
+                log(
+                    ERROR,
+                    CATEGORY,
+                    "settings.toml is corrupt and has no last good copy; resetting it.",
+                );
                 log(WARNING, "astral", "reset");
                 self.reset();
                 return;
             }
         }
+
         self.stamp = self.stamp_on_disk();
         self.dirty = false;
         self.replaced = false;
@@ -311,14 +404,21 @@ impl Store {
         if self.replaced || !self.stamp.exists {
             return;
         }
+
         let current = self.stamp_on_disk();
+
         if !current.exists || current == self.stamp {
             return;
         }
-        let Some(contents) = read_text(&self.path) else { return };
+
+        let Some(contents) = read_text(&self.path) else {
+            return;
+        };
+
         if !self.adopt(&contents) {
             return;
         }
+
         let journal = std::mem::take(&mut self.journal);
         self.apply_locked(&journal);
         self.stamp = current;
@@ -333,19 +433,25 @@ impl Store {
         if self.unreadable {
             return false;
         }
+
         self.merge_external();
+
         if !write_atomically(&self.path, self.dump().as_bytes()) {
             return false;
         }
+
         self.stamp = self.stamp_on_disk();
         self.dirty = false;
         self.replaced = false;
+
         if let Some(listener) = CHANGE_LISTENER.get()
             && !self.journal.is_empty()
         {
             listener(&self.journal);
         }
+
         self.journal.clear();
+
         true
     }
 
@@ -353,6 +459,7 @@ impl Store {
         if !self.dirty && self.stamp.exists && self.stamp_on_disk() == self.stamp {
             return;
         }
+
         self.load();
     }
 
@@ -361,14 +468,17 @@ impl Store {
             self.merge_external();
             return;
         }
+
         if self.stamp.exists && self.stamp_on_disk() == self.stamp {
             return;
         }
+
         self.load();
     }
 
     pub fn snapshot(&mut self) -> Value {
         self.refresh_locked(false);
+
         Value::Object(self.data.clone())
     }
 
@@ -376,10 +486,12 @@ impl Store {
         let Ok(Value::Object(parsed)) = serde_json::from_slice::<Value>(json) else {
             return false;
         };
+
         self.data = parsed;
         self.dirty = true;
         self.replaced = true;
         self.journal.clear();
+
         true
     }
 
@@ -397,15 +509,20 @@ impl Store {
     }
 
     pub fn get_string(&mut self, store: &str, key: &str) -> Option<String> {
-        self.find(store, key).and_then(Value::as_str).map(str::to_owned)
+        self.find(store, key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
     }
 
     pub fn set(&mut self, store: &str, key: &str, value: Value) -> bool {
         self.refresh_locked(true);
+
         if self.find(store, key) == Some(&value) {
             return false;
         }
+
         self.set_locked(store, key, value);
+
         true
     }
 
@@ -418,8 +535,10 @@ impl Store {
         let Ok(Value::Array(changes)) = serde_json::from_slice::<Value>(changes) else {
             return false;
         };
+
         self.refresh_locked(true);
         self.apply_locked(&changes);
+
         true
     }
 }
@@ -428,7 +547,13 @@ pub struct AstralSettingsHandle(Mutex<Store>);
 
 fn lock(handle: *const AstralSettingsHandle) -> Option<MutexGuard<'static, Store>> {
     let handle = unsafe { handle.as_ref() }?;
-    Some(handle.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+
+    Some(
+        handle
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
 }
 
 pub unsafe fn store(handle: *const AstralSettingsHandle) -> Option<MutexGuard<'static, Store>> {
@@ -440,8 +565,16 @@ fn text<'a>(data: *const c_char, length: usize) -> &'a str {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_open(file: *const c_char, length: usize, recheck_ms: u64) -> *mut AstralSettingsHandle {
-    let store = Store::new(path(file, length).to_path_buf(), Duration::from_millis(recheck_ms));
+pub unsafe extern "C" fn astral_settings_open(
+    file: *const c_char,
+    length: usize,
+    recheck_ms: u64,
+) -> *mut AstralSettingsHandle {
+    let store = Store::new(
+        path(file, length).to_path_buf(),
+        Duration::from_millis(recheck_ms),
+    );
+
     Box::into_raw(Box::new(AstralSettingsHandle(Mutex::new(store))))
 }
 
@@ -489,22 +622,34 @@ pub unsafe extern "C" fn astral_settings_flush(handle: *const AstralSettingsHand
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_snapshot(handle: *const AstralSettingsHandle, pretty: c_int) -> AstralRustString {
+pub unsafe extern "C" fn astral_settings_snapshot(
+    handle: *const AstralSettingsHandle,
+    pretty: c_int,
+) -> AstralRustString {
     let Some(mut store) = lock(handle) else {
         return AstralRustString::new(b"{}".to_vec());
     };
+
     let snapshot = store.snapshot();
+
     let text = if pretty != 0 {
         serde_json::to_string_pretty(&snapshot)
     } else {
         serde_json::to_string(&snapshot)
     };
+
     AstralRustString::new(text.unwrap_or_else(|_| "{}".to_owned()).into_bytes())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_replace(handle: *const AstralSettingsHandle, json: *const c_char, length: usize) -> c_int {
-    lock(handle).map_or(0, |mut store| c_int::from(store.replace(bytes(json, length))))
+pub unsafe extern "C" fn astral_settings_replace(
+    handle: *const AstralSettingsHandle,
+    json: *const c_char,
+    length: usize,
+) -> c_int {
+    lock(handle).map_or(0, |mut store| {
+        c_int::from(store.replace(bytes(json, length)))
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -516,13 +661,18 @@ pub unsafe extern "C" fn astral_settings_get(
     key_length: usize,
     into: *mut AstralRustString,
 ) -> c_int {
-    let Some(mut settings) = lock(handle) else { return 0 };
+    let Some(mut settings) = lock(handle) else {
+        return 0;
+    };
+
     let Some(value) = settings.get(text(store, store_length), text(key, key_length)) else {
         return 0;
     };
+
     if let Some(into) = unsafe { into.as_mut() } {
         *into = AstralRustString::new(value.to_string().into_bytes());
     }
+
     1
 }
 
@@ -536,7 +686,11 @@ pub unsafe extern "C" fn astral_settings_get_boolean(
     fallback: c_int,
 ) -> c_int {
     lock(handle).map_or(fallback, |mut settings| {
-        c_int::from(settings.get_boolean(text(store, store_length), text(key, key_length), fallback != 0))
+        c_int::from(settings.get_boolean(
+            text(store, store_length),
+            text(key, key_length),
+            fallback != 0,
+        ))
     })
 }
 
@@ -549,13 +703,18 @@ pub unsafe extern "C" fn astral_settings_get_string(
     key_length: usize,
     into: *mut AstralRustString,
 ) -> c_int {
-    let Some(mut settings) = lock(handle) else { return 0 };
+    let Some(mut settings) = lock(handle) else {
+        return 0;
+    };
+
     let Some(value) = settings.get_string(text(store, store_length), text(key, key_length)) else {
         return 0;
     };
+
     if let Some(into) = unsafe { into.as_mut() } {
         *into = AstralRustString::new(value.into_bytes());
     }
+
     1
 }
 
@@ -572,6 +731,7 @@ pub unsafe extern "C" fn astral_settings_set(
     let Ok(value) = serde_json::from_slice::<Value>(bytes(json, json_length)) else {
         return 0;
     };
+
     lock(handle).map_or(0, |mut settings| {
         c_int::from(settings.set(text(store, store_length), text(key, key_length), value))
     })
@@ -591,6 +751,12 @@ pub unsafe extern "C" fn astral_settings_remove(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_stage(handle: *const AstralSettingsHandle, changes: *const c_char, length: usize) -> c_int {
-    lock(handle).map_or(0, |mut settings| c_int::from(settings.stage(bytes(changes, length))))
+pub unsafe extern "C" fn astral_settings_stage(
+    handle: *const AstralSettingsHandle,
+    changes: *const c_char,
+    length: usize,
+) -> c_int {
+    lock(handle).map_or(0, |mut settings| {
+        c_int::from(settings.stage(bytes(changes, length)))
+    })
 }

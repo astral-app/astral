@@ -43,13 +43,21 @@ fn parses_a_host_request() {
     let request = parse(&bytes).expect("request");
     assert_eq!(request.method, "POST");
     assert_eq!(request.path, "/api/v9/channels/1/messages");
-    assert_eq!(request.headers, vec![("content-type".to_owned(), "application/json".to_owned())]);
+    assert_eq!(
+        request.headers,
+        vec![("content-type".to_owned(), "application/json".to_owned())]
+    );
     assert_eq!(request.body, b"{}");
 }
 
 #[test]
 fn rebuilds_with_changes_and_keeps_other_arguments() {
-    let bytes = frame("POST", "https://discord.com/api/v9/x", &[("a", "1")], b"old");
+    let bytes = frame(
+        "POST",
+        "https://discord.com/api/v9/x",
+        &[("a", "1")],
+        b"old",
+    );
     let changed = Request {
         method: "PATCH".into(),
         url: "https://discord.com/api/v9/y".into(),

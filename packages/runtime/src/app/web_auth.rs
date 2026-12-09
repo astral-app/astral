@@ -21,6 +21,7 @@ static SESSIONS: Mutex<Option<HashMap<u64, Session>>> = Mutex::new(None);
 
 fn with_sessions<T>(work: impl FnOnce(&mut HashMap<u64, Session>) -> T) -> Option<T> {
     let mut guard = SESSIONS.lock().ok()?;
+
     Some(work(guard.get_or_insert_with(HashMap::new)))
 }
 
@@ -37,17 +38,23 @@ fn address(url: &str) -> Option<Address<'_>> {
     let scheme = scheme.to_ascii_lowercase();
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = rest[..end].rsplit('@').next().unwrap_or_default();
+
     let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !host.ends_with(']') || authority.starts_with('[') => (host, Some(port.parse().ok()?)),
+        Some((host, port)) if !host.ends_with(']') || authority.starts_with('[') => {
+            (host, Some(port.parse().ok()?))
+        }
         _ => (authority, None),
     };
+
     let tail = &rest[end..];
     let path_end = tail.find(['?', '#']).unwrap_or(tail.len());
+
     let default = match scheme.as_str() {
         "https" => Some(HTTPS_PORT),
         "http" => Some(HTTP_PORT),
         _ => None,
     };
+
     Some(Address {
         port: port.or(default),
         scheme,
@@ -57,7 +64,14 @@ fn address(url: &str) -> Option<Address<'_>> {
 }
 
 fn same_path(left: &str, right: &str) -> bool {
-    let normal = |path: &str| if path.is_empty() { ROOT.to_owned() } else { path.to_owned() };
+    let normal = |path: &str| {
+        if path.is_empty() {
+            ROOT.to_owned()
+        } else {
+            path.to_owned()
+        }
+    };
+
     normal(left) == normal(right)
 }
 
@@ -65,6 +79,7 @@ pub fn matches_callback(url: &str, callback: &str) -> bool {
     let (Some(actual), Some(expected)) = (address(url), address(callback)) else {
         return false;
     };
+
     actual.scheme == expected.scheme
         && actual.host == expected.host
         && actual.port == expected.port
@@ -113,6 +128,7 @@ pub fn new_cookies(request: u64, header: &str) -> String {
         let Some(session) = sessions.get(&request) else {
             return String::new();
         };
+
         header_values(header)
             .filter(|value| !session.initial.contains(value))
             .collect::<Vec<_>>()
@@ -137,17 +153,42 @@ pub struct Cookie {
 
 fn path_matches(path: &str, cookie_path: &str) -> bool {
     path == cookie_path
-        || (path.starts_with(cookie_path) && (cookie_path.ends_with('/') || path.as_bytes().get(cookie_path.len()) == Some(&b'/')))
+        || (path.starts_with(cookie_path)
+            && (cookie_path.ends_with('/')
+                || path.as_bytes().get(cookie_path.len()) == Some(&b'/')))
 }
 
 pub fn cookie_header(cookies: &str, url: &str) -> String {
-    let Some(target) = address(url) else { return String::new() };
-    let path = if target.path.is_empty() { ROOT } else { target.path };
+    let Some(target) = address(url) else {
+        return String::new();
+    };
+
+    let path = if target.path.is_empty() {
+        ROOT
+    } else {
+        target.path
+    };
+
     let parsed: Vec<Cookie> = serde_json::from_str(cookies).unwrap_or_default();
+
     parsed
         .iter()
-        .filter(|cookie| cookie.domain.trim_matches('.').eq_ignore_ascii_case(&target.host))
-        .filter(|cookie| path_matches(path, if cookie.path.is_empty() { ROOT } else { &cookie.path }))
+        .filter(|cookie| {
+            cookie
+                .domain
+                .trim_matches('.')
+                .eq_ignore_ascii_case(&target.host)
+        })
+        .filter(|cookie| {
+            path_matches(
+                path,
+                if cookie.path.is_empty() {
+                    ROOT
+                } else {
+                    &cookie.path
+                },
+            )
+        })
         .map(|cookie| format!("{}={}", cookie.name, cookie.value))
         .collect::<Vec<_>>()
         .join(COOKIE_SEPARATOR)
@@ -155,10 +196,13 @@ pub fn cookie_header(cookies: &str, url: &str) -> String {
 
 pub fn browser_login_url() -> String {
     let mut bytes = [0u8; STATE_BYTES];
+
     if let Ok(mut random) = std::fs::File::open(RANDOM_SOURCE) {
         let _ = random.read_exact(&mut bytes);
     }
+
     let state: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+
     format!("{BROWSER_LOGIN}{state}")
 }
 
@@ -168,13 +212,34 @@ mod tests {
 
     #[test]
     fn matches_callbacks_by_origin_and_path() {
-        assert!(matches_callback("https://example.com/cb?code=1", "https://example.com/cb"));
-        assert!(matches_callback("https://EXAMPLE.com:443/cb", "https://example.com/cb"));
-        assert!(matches_callback("https://example.com?x", "https://example.com/"));
-        assert!(!matches_callback("https://example.com/cb2", "https://example.com/cb"));
-        assert!(!matches_callback("http://example.com/cb", "https://example.com/cb"));
-        assert!(!matches_callback("https://evil.com/cb", "https://example.com/cb"));
-        assert!(!matches_callback("https://example.com:8443/cb", "https://example.com/cb"));
+        assert!(matches_callback(
+            "https://example.com/cb?code=1",
+            "https://example.com/cb"
+        ));
+        assert!(matches_callback(
+            "https://EXAMPLE.com:443/cb",
+            "https://example.com/cb"
+        ));
+        assert!(matches_callback(
+            "https://example.com?x",
+            "https://example.com/"
+        ));
+        assert!(!matches_callback(
+            "https://example.com/cb2",
+            "https://example.com/cb"
+        ));
+        assert!(!matches_callback(
+            "http://example.com/cb",
+            "https://example.com/cb"
+        ));
+        assert!(!matches_callback(
+            "https://evil.com/cb",
+            "https://example.com/cb"
+        ));
+        assert!(!matches_callback(
+            "https://example.com:8443/cb",
+            "https://example.com/cb"
+        ));
         assert!(matches_callback("myapp://auth/done", "myapp://auth/done"));
     }
 
@@ -191,7 +256,10 @@ mod tests {
     #[test]
     fn selects_cookies_for_a_url() {
         let cookies = r#"[{"name":"a","value":"1","domain":".example.com","path":"/"},{"name":"b","value":"2","domain":"example.com","path":"/api"},{"name":"c","value":"3","domain":"other.com","path":"/"}]"#;
-        assert_eq!(cookie_header(cookies, "https://example.com/api/v1"), "a=1; b=2");
+        assert_eq!(
+            cookie_header(cookies, "https://example.com/api/v1"),
+            "a=1; b=2"
+        );
         assert_eq!(cookie_header(cookies, "https://example.com/apiv"), "a=1");
     }
 

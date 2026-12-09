@@ -32,6 +32,7 @@ impl Ipa {
     pub fn open(path: &Path) -> Result<Ipa, String> {
         let file = File::open(path)
             .map_err(|error| format!("Failed to open {}: {error}", path.display()))?;
+
         Ok(Ipa {
             archive: ZipArchive::new(file).map_err(failure)?,
         })
@@ -69,12 +70,14 @@ impl Ipa {
             .map_err(|_| format!("{name} is not in the IPA"))?;
         let mut data = Vec::new();
         entry.read_to_end(&mut data).map_err(failure)?;
+
         Ok(data)
     }
 
     pub fn app(&mut self) -> Result<String, String> {
         for name in self.ordered_names()? {
             let parts: Vec<&str> = name.split('/').collect();
+
             if parts.len() >= 3
                 && parts[0] == "Payload"
                 && parts[1].ends_with(".app")
@@ -83,6 +86,7 @@ impl Ipa {
                 return Ok(format!("Payload/{}/", parts[1]));
             }
         }
+
         Err("the IPA has no Payload/*.app/Info.plist".into())
     }
 
@@ -104,6 +108,7 @@ fn options(name: &str, mode: u32) -> SimpleFileOptions {
     } else {
         CompressionMethod::Deflated
     };
+
     SimpleFileOptions::default()
         .compression_method(method)
         .unix_permissions(mode & 0o7777)
@@ -122,6 +127,7 @@ fn copy_entries(
             .name()
             .map_err(failure)?
             .into_owned();
+
         match decide(&name) {
             Action::Drop => {}
             Action::Keep => {
@@ -142,6 +148,7 @@ fn copy_entries(
             }
         }
     }
+
     Ok(())
 }
 
@@ -156,19 +163,23 @@ pub fn rewrite(
     let result = (|| {
         let mut writer = ZipWriter::new(File::create(&temporary).map_err(failure)?);
         copy_entries(&mut ipa, &mut writer, &mut decide)?;
+
         for addition in additions {
             writer
                 .start_file(&addition.name, options(&addition.name, addition.mode))
                 .map_err(failure)?;
             writer.write_all(&addition.data).map_err(failure)?;
         }
+
         writer.finish().map_err(failure)?;
         Ok(())
     })();
+
     if let Err(error) = result {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
+
     std::fs::rename(&temporary, path).map_err(failure)
 }
 
@@ -189,11 +200,13 @@ pub fn read_plist_file(path: &Path) -> Result<Dictionary, String> {
 pub fn write_plist(dictionary: Dictionary, binary: bool) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let value = Value::Dictionary(dictionary);
+
     if binary {
         value.to_writer_binary(&mut out).map_err(failure)?;
     } else {
         value.to_writer_xml(&mut out).map_err(failure)?;
     }
+
     Ok(out)
 }
 
@@ -225,9 +238,11 @@ pub fn ensure_url_scheme(info: &mut Dictionary, scheme: &str) -> bool {
                     })
             })
         });
+
     if present {
         return false;
     }
+
     let mut entry = Dictionary::new();
     entry.insert(
         "CFBundleURLName".into(),
@@ -244,5 +259,6 @@ pub fn ensure_url_scheme(info: &mut Dictionary, scheme: &str) -> bool {
         .unwrap_or_default();
     types.push(Value::Dictionary(entry));
     info.insert("CFBundleURLTypes".into(), Value::Array(types));
+
     true
 }

@@ -13,6 +13,7 @@ const CONFIG_FILE: &str = "wrangler.toml";
 const BUILD_DIRECTORY: &str = "build";
 const MAIN_MODULE: &str = "index.js";
 const BOUNDARY: &str = "astral-worker-upload-7d3f1c";
+
 const USAGE: &str = "usage: astral worker <command> <worker directory>
   deploy [--dry-run] [--skip-build] <directory>   build with worker-build and upload the script, crons and custom domains
   secret <directory> <NAME>                       read a secret from stdin and store it on the worker";
@@ -91,6 +92,7 @@ pub fn bindings(config: &WorkerConfig) -> Vec<Value> {
             "simple": { "limit": limit.simple.limit, "period": limit.simple.period },
         })
     });
+
     kv.chain(d1).chain(limits).collect()
 }
 
@@ -117,6 +119,7 @@ pub fn multipart(metadata: &Value, modules: &[(String, Vec<u8>)]) -> Vec<u8> {
         body,
         "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"metadata\"; filename=\"metadata.json\"\r\nContent-Type: application/json\r\n\r\n{metadata}\r\n"
     );
+
     for (name, bytes) in modules {
         let _ = write!(
             body,
@@ -126,7 +129,9 @@ pub fn multipart(metadata: &Value, modules: &[(String, Vec<u8>)]) -> Vec<u8> {
         body.extend_from_slice(bytes);
         body.extend_from_slice(b"\r\n");
     }
+
     let _ = write!(body, "--{BOUNDARY}--\r\n");
+
     body
 }
 
@@ -144,6 +149,7 @@ pub fn modules(build: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
         })
         .collect();
     paths.sort();
+
     if !paths
         .iter()
         .any(|path| path.file_name().is_some_and(|name| name == MAIN_MODULE))
@@ -153,6 +159,7 @@ pub fn modules(build: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
             build.display()
         ));
     }
+
     paths
         .into_iter()
         .map(|path| {
@@ -184,11 +191,13 @@ fn checked(response: Result<ureq::Response, ureq::Error>, action: &str) -> Resul
         }
         Err(error) => return Err(format!("Failed to {action}: {error}")),
     };
+
     let text = response
         .into_string()
         .map_err(|error| format!("Failed to {action}: {error}"))?;
     let value: Value =
         serde_json::from_str(&text).map_err(|error| format!("Failed to {action}: {error}"))?;
+
     if value["success"] == Value::Bool(true) {
         Ok(value["result"].clone())
     } else {
@@ -206,6 +215,7 @@ fn zone_id(token: &str, hostname: &str) -> Result<String, String> {
             .call(),
         &format!("look up the zone of {hostname}"),
     )?;
+
     result[0]["id"]
         .as_str()
         .map(str::to_owned)
@@ -220,6 +230,7 @@ fn build_worker(directory: &Path) -> Result<(), String> {
         .map_err(|error| {
             format!("Failed to run worker-build (cargo install worker-build): {error}")
         })?;
+
     status
         .success()
         .then_some(())
@@ -230,6 +241,7 @@ fn load(directory: &Path) -> Result<WorkerConfig, String> {
     let path = directory.join(CONFIG_FILE);
     let text = std::fs::read_to_string(&path)
         .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
+
     read_config(&text)
 }
 
@@ -238,16 +250,21 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         .boolean("dry-run")
         .boolean("skip-build")
         .parse(arguments)?;
+
     let [directory] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
+
     let directory = Path::new(directory);
     let config = load(directory)?;
+
     if !flags.flag("skip-build") {
         build_worker(directory)?;
     }
+
     let modules = modules(&directory.join(BUILD_DIRECTORY))?;
     let metadata = metadata(&config);
+
     if flags.flag("dry-run") {
         let names: Vec<&str> = modules.iter().map(|(name, _)| name.as_str()).collect();
         println!(
@@ -259,6 +276,7 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         );
         return Ok(());
     }
+
     let token = token()?;
     let authorization = format!("Bearer {token}");
     let account = format!("{API}/accounts/{}", config.account_id);
@@ -289,6 +307,7 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         .send_string(&Value::Array(crons).to_string()),
         &format!("set the cron triggers of {}", config.name),
     )?;
+
     for route in config.routes.iter().filter(|route| route.custom_domain) {
         let zone = zone_id(&token, &route.pattern)?;
         checked(
@@ -300,6 +319,7 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         )?;
         println!("serving {}", route.pattern);
     }
+
     Ok(())
 }
 
@@ -307,6 +327,7 @@ fn secret(arguments: &[String]) -> Result<(), String> {
     let [directory, name] = arguments else {
         return Err(USAGE.into());
     };
+
     let config = load(Path::new(directory))?;
     let mut value = String::new();
     std::io::stdin()
@@ -327,6 +348,7 @@ fn secret(arguments: &[String]) -> Result<(), String> {
         &format!("store secret {name} on {}", config.name),
     )?;
     println!("stored {name} on {}", config.name);
+
     Ok(())
 }
 

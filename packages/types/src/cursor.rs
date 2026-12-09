@@ -42,8 +42,10 @@ impl<'a> Cursor<'a> {
             self.failed = true;
             return None;
         }
+
         let taken = &self.bytes[self.offset..self.offset + count];
         self.offset += count;
+
         Some(taken)
     }
 
@@ -56,12 +58,14 @@ impl<'a> Cursor<'a> {
     }
 
     pub fn read16(&mut self) -> u16 {
-        self.take(2).map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+        self.take(2)
+            .map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
     }
 
     pub fn read32(&mut self) -> u32 {
-        self.take(4)
-            .map_or(0, |bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+        self.take(4).map_or(0, |bytes| {
+            u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+        })
     }
 
     pub fn skip_value(&mut self, tag: u8, depth: u32) {
@@ -69,6 +73,7 @@ impl<'a> Cursor<'a> {
             self.failed = true;
             return;
         }
+
         match Tag::parse(tag) {
             Some(Tag::Null | Tag::False | Tag::True) => {}
             Some(Tag::Int) => self.skip(4),
@@ -79,19 +84,23 @@ impl<'a> Cursor<'a> {
             }
             Some(Tag::Array) => {
                 let count = self.read32();
+
                 for _ in 0..count {
                     if self.failed {
                         break;
                     }
+
                     self.skip_tagged(depth + 1);
                 }
             }
             Some(Tag::Map) => {
                 let count = self.read32();
+
                 for _ in 0..count {
                     if self.failed {
                         break;
                     }
+
                     self.skip(2);
                     self.skip_tagged(depth + 1);
                 }
@@ -99,10 +108,12 @@ impl<'a> Cursor<'a> {
             Some(Tag::Quad) => self.skip(16),
             Some(Tag::Object) => {
                 let count = self.read32();
+
                 for _ in 0..count {
                     if self.failed {
                         break;
                     }
+
                     let length = self.read32() as usize;
                     self.skip(length);
                     self.skip_tagged(depth + 1);
@@ -128,10 +139,12 @@ impl<'a> Cursor<'a> {
 
     pub fn skip_properties(&mut self) {
         let count = self.read16();
+
         for _ in 0..count {
             if self.failed {
                 break;
             }
+
             self.skip(2);
             self.skip_tagged(0);
         }

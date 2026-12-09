@@ -42,13 +42,16 @@ fn thread_number() -> u64 {
         if cell.get() == 0 {
             let number = NEXT_THREAD.fetch_add(1, Ordering::Relaxed);
             let current = std::thread::current();
-            let name = current.name().map_or_else(|| format!("thread {number}"), str::to_owned);
+            let name = current
+                .name()
+                .map_or_else(|| format!("thread {number}"), str::to_owned);
             THREAD_NAMES
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push((number, name));
             cell.set(number);
         }
+
         cell.get()
     })
 }
@@ -74,13 +77,18 @@ pub fn span_with(name: &str, detail: &str) -> Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         let Some(name) = self.name.take() else { return };
+
         let span = Span {
             name,
             start: self.started.saturating_duration_since(origin()),
             duration: self.started.elapsed(),
             thread: thread_number(),
         };
-        let mut spans = SPANS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        let mut spans = SPANS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
         if spans.len() < CAPACITY {
             spans.push(span);
         }
@@ -92,8 +100,12 @@ fn micros(duration: Duration) -> u64 {
 }
 
 pub fn chrome_trace() -> Value {
-    let spans = SPANS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let names = THREAD_NAMES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let spans = SPANS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let names = THREAD_NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut events: Vec<Value> = names
         .iter()
         .map(|(thread, name)| json!({"name": "thread_name", "ph": "M", "pid": 1, "tid": thread, "args": {"name": name}}))
@@ -109,5 +121,6 @@ pub fn chrome_trace() -> Value {
             "tid": span.thread,
         })
     }));
+
     json!({"traceEvents": events, "displayTimeUnit": "ms"})
 }

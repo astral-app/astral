@@ -10,6 +10,7 @@ fn git(directory: &Path, arguments: &[&str]) -> Result<String, String> {
 
 fn release_tags(pluto: &Path) -> Result<Vec<String>, String> {
     let listed = git(pluto, &["tag", "--list", "--sort=-v:refname"])?;
+
     Ok(listed
         .lines()
         .map(str::trim)
@@ -22,6 +23,7 @@ const SEMVER_PARTS: usize = 3;
 
 pub fn is_release(tag: &str) -> bool {
     let parts: Vec<&str> = tag.trim_start_matches('v').split('.').collect();
+
     parts.len() == SEMVER_PARTS
         && parts
             .iter()
@@ -37,6 +39,7 @@ fn verify() -> Result<(), String> {
     crate::test::test_lua(&work.0)?;
     let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
     println!("stand-in Phoenix: {running} plugins ran without errors");
+
     crate::lint::check_pluto(&crate::lint::pluto_files()?)
 }
 
@@ -47,6 +50,7 @@ fn update(arguments: &[String]) -> Result<(), String> {
         .parse(arguments)?;
     let pluto = repo::path(&SUBMODULE);
     git(&pluto, &["fetch", "--tags", "--quiet", "origin"])?;
+
     let wanted = match flags.get("tag") {
         tag if !tag.is_empty() => tag,
         _ => release_tags(&pluto)?
@@ -54,7 +58,9 @@ fn update(arguments: &[String]) -> Result<(), String> {
             .next()
             .ok_or("Pluto has no release tags")?,
     };
+
     let before = current_tag(&pluto);
+
     if before == wanted {
         println!("Pluto is already on {wanted}");
     } else if flags.flag("check") {
@@ -65,14 +71,18 @@ fn update(arguments: &[String]) -> Result<(), String> {
         git(&pluto, &["checkout", "--quiet", &wanted])?;
         println!("Pluto {before} -> {wanted}");
     }
+
     if flags.flag("check") {
         return Ok(());
     }
+
     verify()?;
     println!("Pluto {wanted} passes every plugin test, the stand-in and the compile check");
+
     if before != wanted {
         crate::playground::build(false)?;
     }
+
     Ok(())
 }
 

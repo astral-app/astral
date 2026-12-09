@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use crate::bridge::bytes;
 
-pub type Invoke = unsafe extern "C" fn(context: *mut c_void, value: *const c_char, length: usize, present: c_int);
+pub type Invoke =
+    unsafe extern "C" fn(context: *mut c_void, value: *const c_char, length: usize, present: c_int);
+
 pub type Release = unsafe extern "C" fn(context: *mut c_void);
 
 #[repr(C)]
@@ -38,10 +40,16 @@ impl AstralCallback {
     }
 }
 
-unsafe extern "C" fn invoke_reply(context: *mut c_void, value: *const c_char, length: usize, present: c_int) {
+unsafe extern "C" fn invoke_reply(
+    context: *mut c_void,
+    value: *const c_char,
+    length: usize,
+    present: c_int,
+) {
     let Some(reply) = (unsafe { context.cast::<Reply>().as_ref() }) else {
         return;
     };
+
     let value = (present != 0).then(|| String::from_utf8_lossy(bytes(value, length)).into_owned());
     reply(value);
 }
@@ -55,12 +63,15 @@ unsafe extern "C" fn release_reply(context: *mut c_void) {
 struct Foreign(AstralCallback);
 
 unsafe impl Send for Foreign {}
+
 unsafe impl Sync for Foreign {}
 
 impl Foreign {
     fn call(&self, value: Option<&str>) {
         let Some(invoke) = self.0.invoke else { return };
-        let (data, length) = value.map_or((core::ptr::null(), 0), |value| (value.as_ptr().cast(), value.len()));
+        let (data, length) = value.map_or((core::ptr::null(), 0), |value| {
+            (value.as_ptr().cast(), value.len())
+        });
         unsafe { invoke(self.0.context, data, length, c_int::from(value.is_some())) };
     }
 }
@@ -77,7 +88,10 @@ pub fn adopt_reply(callback: AstralCallback) -> Option<Reply> {
     let foreign = Foreign(callback);
     foreign.0.invoke?;
     let foreign = Arc::new(foreign);
-    Some(Arc::new(move |value: Option<String>| foreign.call(value.as_deref())))
+
+    Some(Arc::new(move |value: Option<String>| {
+        foreign.call(value.as_deref())
+    }))
 }
 
 pub fn adopt_changed(callback: AstralCallback) -> Changed {

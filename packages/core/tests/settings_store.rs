@@ -5,7 +5,8 @@ use astral_core::settings::store::Store;
 use serde_json::{Value, json};
 
 fn directory(name: &str) -> PathBuf {
-    let directory = std::env::temp_dir().join(format!("astral-settings-{name}-{}", std::process::id()));
+    let directory =
+        std::env::temp_dir().join(format!("astral-settings-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     directory
@@ -39,14 +40,20 @@ fn nested_keys_set_remove_and_prune() {
 fn untouched_stores_survive_a_save() {
     let root = directory("lazy");
     let file = root.join("settings.toml");
-    write(&file, &json!({"a":{"x":[1,2,{"y":"z"}]},"b":{"flag":"yes"}}));
+    write(
+        &file,
+        &json!({"a":{"x":[1,2,{"y":"z"}]},"b":{"flag":"yes"}}),
+    );
     let mut store = Store::new(file.clone(), Duration::ZERO);
     store.load();
     assert!(store.get_boolean("b", "flag", false));
     assert_eq!(store.get_string("b", "missing"), None);
     store.set("b", "other", json!(2));
     assert!(store.save());
-    assert_eq!(read(&file), json!({"a":{"x":[1,2,{"y":"z"}]},"b":{"flag":"yes","other":2}}));
+    assert_eq!(
+        read(&file),
+        json!({"a":{"x":[1,2,{"y":"z"}]},"b":{"flag":"yes","other":2}})
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -60,7 +67,10 @@ fn corrupt_file_restores_last_good_copy() {
     std::fs::write(&file, b"{broken").unwrap();
     let mut reopened = Store::new(file.clone(), Duration::ZERO);
     reopened.load();
-    assert_eq!(reopened.get_string("astral", "theme").as_deref(), Some("dark"));
+    assert_eq!(
+        reopened.get_string("astral", "theme").as_deref(),
+        Some("dark")
+    );
     assert_eq!(read(&file), json!({"astral":{"theme":"dark"}}));
     let backups = std::fs::read_dir(&root)
         .unwrap()
@@ -82,7 +92,10 @@ fn pending_changes_merge_with_external_edits() {
     std::thread::sleep(Duration::from_millis(20));
     write(&file, &json!({"a":{"one":1,"three":3},"b":{"kept":true}}));
     assert!(store.save());
-    assert_eq!(read(&file), json!({"a":{"one":1,"three":3,"two":2},"b":{"kept":true}}));
+    assert_eq!(
+        read(&file),
+        json!({"a":{"one":1,"three":3,"two":2},"b":{"kept":true}})
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 

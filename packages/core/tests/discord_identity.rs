@@ -20,8 +20,14 @@ fn own_author_snapshots_take_the_current_tag() {
     assert!(identity::refresh_own_snapshots(&mut stale));
     assert_eq!(stale["messages"][0]["author"]["primary_guild"]["tag"], "KR");
     assert_eq!(stale["messages"][0]["author"]["clan"]["tag"], "KR");
-    assert_eq!(stale["messages"][0]["author"]["avatar_decoration_data"]["asset"], "new");
-    assert_eq!(stale["messages"][1]["author"]["primary_guild"]["tag"], "APPL");
+    assert_eq!(
+        stale["messages"][0]["author"]["avatar_decoration_data"]["asset"],
+        "new"
+    );
+    assert_eq!(
+        stale["messages"][1]["author"]["primary_guild"]["tag"],
+        "APPL"
+    );
     assert!(!identity::refresh_own_snapshots(&mut stale));
 
     identity::update_current_user(&json!({"id": ME, "primary_guild": null, "clan": null}));
@@ -30,8 +36,11 @@ fn own_author_snapshots_take_the_current_tag() {
     identity::update_current_user(&json!({"id": OTHER, "primary_guild": tag("X")}));
     assert!(!identity::refresh_own_snapshots(&mut stale));
 
-    let mut history = json!([{"id": "3", "author": {"id": ME, "username": "old", "primary_guild": tag("OLD")}}]);
-    identity::update_current_user(&json!({"id": ME, "username": "new", "primary_guild": tag("NEW")}));
+    let mut history =
+        json!([{"id": "3", "author": {"id": ME, "username": "old", "primary_guild": tag("OLD")}}]);
+    identity::update_current_user(
+        &json!({"id": ME, "username": "new", "primary_guild": tag("NEW")}),
+    );
     assert!(identity::refresh_own_snapshots(&mut history));
     assert_eq!(history[0]["author"]["username"], "new");
     assert_eq!(history[0]["author"]["primary_guild"]["tag"], "NEW");

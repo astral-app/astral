@@ -30,14 +30,17 @@ pub fn valid_key(key: &str) -> bool {
 
 pub fn fingerprint(key: &str) -> String {
     let digest = hex(&sha256(key.trim().as_bytes()));
+
     digest.chars().take(FINGERPRINT_LENGTH).collect()
 }
 
 fn clean_name(name: &str, url: &str) -> String {
     let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
+
     if !trimmed.is_empty() {
         return trimmed;
     }
+
     url.split("://")
         .nth(1)
         .and_then(|rest| rest.split('/').next())
@@ -58,7 +61,13 @@ pub fn parse(value: Option<&Value>) -> Vec<Repository> {
             (valid_url(url) && valid_key(key)).then(|| Repository {
                 url: url.to_owned(),
                 key: key.trim().to_owned(),
-                name: clean_name(entry.get("name").and_then(Value::as_str).unwrap_or_default(), url),
+                name: clean_name(
+                    entry
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default(),
+                    url,
+                ),
             })
         })
         .take(MAX_REPOSITORIES)
@@ -74,24 +83,34 @@ pub fn encode(repositories: &[Repository]) -> Value {
     )
 }
 
-pub fn added(mut repositories: Vec<Repository>, url: &str, key: &str, name: &str) -> Option<Vec<Repository>> {
+pub fn added(
+    mut repositories: Vec<Repository>,
+    url: &str,
+    key: &str,
+    name: &str,
+) -> Option<Vec<Repository>> {
     if !valid_url(url) || !valid_key(key) {
         return None;
     }
+
     repositories.retain(|repository| repository.url != url);
+
     if repositories.len() >= MAX_REPOSITORIES {
         return None;
     }
+
     repositories.push(Repository {
         url: url.to_owned(),
         key: key.trim().to_owned(),
         name: clean_name(name, url),
     });
+
     Some(repositories)
 }
 
 pub fn removed(mut repositories: Vec<Repository>, url: &str) -> Vec<Repository> {
     repositories.retain(|repository| repository.url != url);
+
     repositories
 }
 
@@ -100,5 +119,8 @@ pub fn trusted() -> Vec<Repository> {
 }
 
 pub fn trusted_keys() -> Vec<String> {
-    trusted().into_iter().map(|repository| repository.key).collect()
+    trusted()
+        .into_iter()
+        .map(|repository| repository.key)
+        .collect()
 }

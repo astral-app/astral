@@ -44,7 +44,11 @@ use serde_json::{Value, json};
 
 use self::ffi::{collect, raw};
 use self::host::Request;
-use self::state::{App, BLOCKED_REQUESTS, PackKind, Platform, REFRESH_DECORATIONS, Setup, app, wire};
+
+use self::state::{
+    App, BLOCKED_REQUESTS, PackKind, Platform, REFRESH_DECORATIONS, Setup, app, wire,
+};
+
 use crate::lua::enums::Event;
 use crate::lua::host::http::{HttpDecision, HttpRequest, HttpResponse};
 use crate::lua::host::{self as lua_host, Config};
@@ -77,25 +81,41 @@ pub struct Launch {
 }
 
 fn now_seconds() -> i64 {
-    std::time::UNIX_EPOCH
-        .elapsed()
-        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+    std::time::UNIX_EPOCH.elapsed().map_or(0, |elapsed| {
+        i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+    })
 }
 
 fn resolve_properties(names: &[String]) -> usize {
     let _span = trace::span("resolve properties");
     guest_event::remember(names);
+
     if names.is_empty() {
         return 0;
     }
-    let owned: Vec<CString> = names.iter().filter_map(|name| CString::new(name.as_str()).ok()).collect();
+
+    let owned: Vec<CString> = names
+        .iter()
+        .filter_map(|name| CString::new(name.as_str()).ok())
+        .collect();
     let pointers: Vec<*const c_char> = owned.iter().map(|name| name.as_ptr()).collect();
     let mut missing: *const c_char = core::ptr::null();
-    let resolved = unsafe { crate::wire::properties::astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), &raw mut missing) };
+
+    let resolved = unsafe {
+        crate::wire::properties::astral_wire_resolve_properties(
+            pointers.as_ptr(),
+            pointers.len(),
+            &raw mut missing,
+        )
+    };
+
     if !missing.is_null() {
         let name = unsafe { core::ffi::CStr::from_ptr(missing) }.to_string_lossy();
-        host::log(&format!("Phoenix has no property {name}; astral keeps its defaults"));
+        host::log(&format!(
+            "Phoenix has no property {name}; astral keeps its defaults"
+        ));
     }
+
     resolved
 }
 
@@ -103,11 +123,22 @@ static CATEGORY_STRINGS: std::sync::Mutex<Vec<CString>> = std::sync::Mutex::new(
 
 fn install_category() {
     let category = crate::settings::pages::category();
-    let rows = category.get("rows").and_then(Value::as_array).cloned().unwrap_or_default();
-    let field = |row: &Value, key: &str| CString::new(row.get(key).and_then(Value::as_str).unwrap_or_default()).unwrap_or_default();
-    let mut strings = CATEGORY_STRINGS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let rows = category
+        .get("rows")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    let field = |row: &Value, key: &str| {
+        CString::new(row.get(key).and_then(Value::as_str).unwrap_or_default()).unwrap_or_default()
+    };
+
+    let mut strings = CATEGORY_STRINGS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     strings.clear();
     let mut specs = Vec::with_capacity(rows.len());
+
     for row in &rows {
         let key = field(row, "key");
         let title = field(row, "title");
@@ -128,8 +159,19 @@ fn install_category() {
         });
         strings.extend([key, title, icon]);
     }
-    let title = CString::new(category.get("title").and_then(Value::as_str).unwrap_or("astral")).unwrap_or_default();
-    unsafe { crate::wire::pages::astral_wire_set_category(title.as_ptr(), specs.as_ptr(), specs.len()) };
+
+    let title = CString::new(
+        category
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("astral"),
+    )
+    .unwrap_or_default();
+
+    unsafe {
+        crate::wire::pages::astral_wire_set_category(title.as_ptr(), specs.as_ptr(), specs.len())
+    };
+
     strings.push(title);
 }
 
@@ -137,14 +179,19 @@ unsafe extern "C" fn open_link(url: *const u8, length: usize) -> core::ffi::c_in
     if url.is_null() || length == 0 {
         return 0;
     }
-    let url = String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(url, length) }).into_owned();
+
+    let url =
+        String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(url, length) }).into_owned();
+
     core::ffi::c_int::from(crate::lua::host::events::open_link(&url))
 }
 
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
-    wire::decorate::astral_wire_set_message_background_decorator(Some(nodes::astral_lua_message_background));
+    wire::decorate::astral_wire_set_message_background_decorator(Some(
+        nodes::astral_lua_message_background,
+    ));
     wire::code_blocks::astral_wire_set_code_block_decorator(Some(nodes::astral_lua_code_block));
     wire::patch::astral_wire_set_node_patcher(Some(nodes::astral_lua_patch_node));
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
@@ -158,7 +205,9 @@ pub fn install_decorators() {
     wire::composer::astral_wire_set_send_transform(Some(nodes::astral_lua_send_transform));
     wire::labels::astral_wire_set_relabeler(Some(hooks::astral_lua_relabel));
     wire::mentions::astral_wire_set_mention_decorator(Some(hooks::astral_lua_mention));
-    wire::mentions::astral_wire_set_message_text_colorizer(Some(hooks::astral_lua_message_text_color));
+    wire::mentions::astral_wire_set_message_text_colorizer(Some(
+        hooks::astral_lua_message_text_color,
+    ));
     wire::names::astral_wire_set_name_colorizer(Some(nodes::astral_lua_name_color));
     wire::names::astral_wire_set_typing_decorator(Some(nodes::astral_lua_typing));
 }
@@ -168,20 +217,29 @@ pub fn prepare_wire_tracking() {
     crate::wire::decorate::set_tracking(true);
 }
 
-unsafe extern "C" fn resolve_emoji(codepoints: *const c_char, url: *mut c_char, capacity: usize) -> core::ffi::c_int {
+unsafe extern "C" fn resolve_emoji(
+    codepoints: *const c_char,
+    url: *mut c_char,
+    capacity: usize,
+) -> core::ffi::c_int {
     let Some(current) = app() else { return 0 };
+
     if codepoints.is_null() || url.is_null() {
         return 0;
     }
+
     let codepoints = unsafe { core::ffi::CStr::from_ptr(codepoints) }.to_string_lossy();
     let resolved = current.emoji_url(&codepoints);
+
     if resolved.is_empty() || resolved.len() >= capacity {
         return 0;
     }
+
     unsafe {
         core::ptr::copy_nonoverlapping(resolved.as_ptr(), url.cast::<u8>(), resolved.len());
         *url.add(resolved.len()) = 0;
     }
+
     1
 }
 
@@ -191,20 +249,26 @@ fn launch_environment(launch: &Launch) -> Value {
     } else {
         json!({})
     };
+
     environment["astral"] = json!(launch.version);
     environment["discord"] = json!(launch.discord_version);
-    environment
-        .as_object_mut()
-        .map(|fields| fields.entry("phoenix").or_insert(json!(launch.discord_version)));
+    environment.as_object_mut().map(|fields| {
+        fields
+            .entry("phoenix")
+            .or_insert(json!(launch.discord_version))
+    });
     environment["engine"] = json!("Phoenix");
+
     environment
 }
 
 pub fn prepare(launch: Launch) -> &'static App {
     runtime::install();
+
     if let Some(current) = app() {
         return current;
     }
+
     let _span = trace::span("prepare");
     install_hooks();
     install_category();
@@ -221,15 +285,19 @@ pub fn prepare(launch: Launch) -> &'static App {
     #[cfg(unix)]
     crate::diagnostics::crash_capture::install(std::path::Path::new(&state));
     let previous_session = reports::open_trace(&state, now_seconds());
-    let verdict = crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);
+    let verdict =
+        crate::diagnostics::launch_guard::begin(std::path::Path::new(&state), previous_exit);
+
     let rolled_back = if verdict.roll_back != 0 {
         crate::plugins::rollback::roll_back(&std::path::Path::new(&state).join("plugins"))
     } else {
         Vec::new()
     };
+
     if !launch.discord_directory.is_empty() {
         crate::discord::cache::set_data_directory(&launch.discord_directory);
     }
+
     crate::support::translations::choose(&launch.languages);
     let current = state::install(Setup {
         platform: launch.platform,
@@ -243,18 +311,31 @@ pub fn prepare(launch: Launch) -> &'static App {
         recovering: verdict.enter_recovery != 0,
         environment,
     });
-    if current.platform == Platform::Ios && previous_exit == crate::diagnostics::exit_record::EXIT_UNKNOWN {
+
+    if current.platform == Platform::Ios
+        && previous_exit == crate::diagnostics::exit_record::EXIT_UNKNOWN
+    {
         reports::record_unexpected_exit(previous_session);
     }
+
     if let Some(crash) = previous.crash {
-        reports::record_process_exit("crash", crash.time, crash.signal, &crash.description, &crash.trace);
+        reports::record_process_exit(
+            "crash",
+            crash.time,
+            crash.signal,
+            &crash.description,
+            &crash.trace,
+        );
     }
+
     if !rolled_back.is_empty() {
         recovery::announce_roll_back(verdict.failures, &rolled_back);
     }
+
     theme::configure_marketplace(current);
     theme::apply(current, &theme::active(current));
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
+
     current
 }
 
@@ -264,6 +345,7 @@ pub fn started() -> bool {
 
 pub fn start() -> usize {
     let Some(current) = app() else { return 0 };
+
     if !STARTED.swap(true, Ordering::AcqRel) {
         let _span = trace::span("start");
         let safe_mode = current.flag("astral", "safe-mode", false);
@@ -280,22 +362,27 @@ pub fn start() -> usize {
                 internal_plugins: true,
             },
         );
+
         {
             let _span = trace::span("configure pages");
             install_decorators();
             pages::configure(current);
         }
+
         dev::start(current);
         crate::settings::store::on_change(cloud::settings_changed);
         cloud::foreground();
+
         if current.recovering() && !safe_mode {
             recovery::prompt_recovery();
         } else if safe_start && !safe_mode {
             recovery::prompt_safe_start();
         }
+
         links::open_early();
         crate::wire::client_switch::keep_phoenix();
     }
+
     lua_host::plugins().len()
 }
 
@@ -305,6 +392,7 @@ pub fn initialize(launch: Launch) -> usize {
     let current = prepare(launch);
     let plugins = start();
     log_start(&current.version, resolved, plugins);
+
     resolved
 }
 
@@ -313,14 +401,20 @@ pub fn initialize_in_background(launch: Launch) -> usize {
     let resolved = resolve_properties(&launch.property_names);
     let version = prepare(launch).version.clone();
     install_decorators();
-    let spawned = std::thread::Builder::new().name("astral-start".into()).spawn(move || {
-        let plugins = start();
-        log_start(&version, resolved, plugins);
-        lua_host::refresh_decorations();
-    });
+    let spawned = std::thread::Builder::new()
+        .name("astral-start".into())
+        .spawn(move || {
+            let plugins = start();
+            log_start(&version, resolved, plugins);
+            lua_host::refresh_decorations();
+        });
+
     if let Err(error) = spawned {
-        host::log(&format!("Failed to start plugins in the background: {error}"));
+        host::log(&format!(
+            "Failed to start plugins in the background: {error}"
+        ));
     }
+
     resolved
 }
 
@@ -339,6 +433,7 @@ fn guard_file(update: unsafe extern "C" fn(*const c_char, usize) -> core::ffi::c
 
 pub fn mark_visible() {
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
+
     if STARTED.load(Ordering::Acquire) {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
         cloud::foreground();
@@ -351,25 +446,36 @@ pub fn mark_hidden() {
 }
 
 pub fn mark_ready() {
-    if crate::settings::pages::stored_value("fps-overlay").and_then(|value| value.as_bool()) == Some(true) {
+    if crate::settings::pages::stored_value("fps-overlay").and_then(|value| value.as_bool())
+        == Some(true)
+    {
         pages::show_fps_overlay(true);
     }
+
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_succeed);
+
     if let Some(current) = app() {
         crate::plugins::rollback::settle(&std::path::Path::new(&current.state).join("plugins"));
     }
+
     guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
 }
 
 pub fn rewrite(ops: &[u8]) -> Option<Vec<u8>> {
     let _held = wire();
     let mut buffer = ffi::WireBuffer::new();
-    if unsafe { crate::wire::rewrite::astral_settings_rewrite(ops.as_ptr(), ops.len(), buffer.pointer()) } == 0 {
+
+    if unsafe {
+        crate::wire::rewrite::astral_settings_rewrite(ops.as_ptr(), ops.len(), buffer.pointer())
+    } == 0
+    {
         unsafe { crate::wire::identifiers::astral_wire_note_identifiers(ops.as_ptr(), ops.len()) };
         return None;
     }
+
     let bytes = buffer.bytes().to_vec();
     unsafe { crate::wire::identifiers::astral_wire_note_identifiers(bytes.as_ptr(), bytes.len()) };
+
     Some(bytes)
 }
 
@@ -388,11 +494,24 @@ pub fn eval(identifier: &str, code: &str) -> String {
 fn identifier_of(node: i32) -> Option<String> {
     let mut buffer = [0u8; IDENTIFIER_CAPACITY];
     let _held = wire();
-    let found = unsafe { crate::wire::identifiers::astral_wire_identifier(node, buffer.as_mut_ptr().cast(), buffer.len()) };
+
+    let found = unsafe {
+        crate::wire::identifiers::astral_wire_identifier(
+            node,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+        )
+    };
+
     if found == 0 {
         return None;
     }
-    let end = buffer.iter().position(|byte| *byte == 0).unwrap_or(buffer.len());
+
+    let end = buffer
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(buffer.len());
+
     Some(String::from_utf8_lossy(&buffer[..end]).into_owned())
 }
 
@@ -401,9 +520,11 @@ pub use crate::wire::ids::{last_press, log_press, presses_after, remember_press}
 
 pub fn press(node: i32) -> Option<pressable::Pressable> {
     let identifier = identifier_of(node)?;
+
     if crate::lua::host::events::pick_expression(&identifier) {
         return Some(pressable::Pressable::Inserted);
     }
+
     pressable::press(&identifier).then(|| pressable::pressable(&identifier))
 }
 
@@ -411,49 +532,74 @@ pub fn composer_event(event: &[u8]) -> Option<Vec<u8>> {
     if event.is_empty() || event.len() > COMPOSER_EVENT_LIMIT {
         return None;
     }
+
     let _held = wire();
     let mut before = ffi::WireBuffer::new();
-    (unsafe { crate::wire::composer::astral_wire_composer_event(event.as_ptr(), event.len(), before.pointer()) } != 0)
+
+    (unsafe {
+        crate::wire::composer::astral_wire_composer_event(
+            event.as_ptr(),
+            event.len(),
+            before.pointer(),
+        )
+    } != 0)
         .then(|| before.bytes().to_vec())
 }
 
 pub fn touch_message(node: i32, row: i64) {
     let (message, channel) = {
         let _held = wire();
+
         let message = if row >= 0 {
             crate::wire::message_menu::astral_wire_message_for_row(node, row)
         } else {
             crate::wire::message_menu::astral_wire_message_for_node(node)
         };
+
         (message, crate::wire::ids::astral_wire_current_channel())
     };
+
     if message != 0 {
-        crate::lua::host::nodes::set_menu_message(channel_of_message(message).unwrap_or(channel), message);
+        crate::lua::host::nodes::set_menu_message(
+            channel_of_message(message).unwrap_or(channel),
+            message,
+        );
     }
 }
 
 fn channel_of_message(message: u64) -> Option<u64> {
-    crate::discord::cache::message_channel(&message.to_string())?.parse().ok()
+    crate::discord::cache::message_channel(&message.to_string())?
+        .parse()
+        .ok()
 }
 
 pub fn pending_updates() -> Vec<u8> {
     use crate::wire;
     let _held = self::wire();
     let mut merged = Vec::new();
-    collect(&mut merged, |buffer| unsafe { wire::commands::astral_wire_take_commands(buffer) });
-    collect(&mut merged, |buffer| unsafe { wire::mentions::astral_wire_retry_mentions(buffer) });
+    collect(&mut merged, |buffer| unsafe {
+        wire::commands::astral_wire_take_commands(buffer)
+    });
+    collect(&mut merged, |buffer| unsafe {
+        wire::mentions::astral_wire_retry_mentions(buffer)
+    });
     collect(&mut merged, |buffer| unsafe {
         wire::profile_tabs::astral_wire_refresh_profile_tabs(buffer)
     });
     let authors_learned = wire::decorate::take_authors_learned();
-    if REFRESH_DECORATIONS.swap(false, Ordering::AcqRel) || wire::patch::astral_wire_take_refresh_busy() != 0 {
+
+    if REFRESH_DECORATIONS.swap(false, Ordering::AcqRel)
+        || wire::patch::astral_wire_take_refresh_busy() != 0
+    {
         collect(&mut merged, |buffer| unsafe {
             wire::message_text::astral_wire_refresh_message_texts(buffer)
         });
         collect(&mut merged, |buffer| unsafe {
             wire::decorate::astral_wire_refresh_author_tags(buffer)
         });
-        collect(&mut merged, |buffer| unsafe { wire::labels::astral_wire_refresh_labels(buffer) });
+        collect(&mut merged, |buffer| unsafe {
+            wire::labels::astral_wire_refresh_labels(buffer)
+        });
         collect(&mut merged, |buffer| unsafe {
             wire::decorate::astral_wire_refresh_message_backgrounds(buffer)
         });
@@ -466,6 +612,7 @@ pub fn pending_updates() -> Vec<u8> {
         collect(&mut merged, |buffer| unsafe {
             wire::insert::astral_wire_refresh_node_inserts(buffer)
         });
+
         if wire::patch::astral_wire_take_refresh_busy() != 0 {
             REFRESH_DECORATIONS.store(true, Ordering::Release);
         }
@@ -474,12 +621,15 @@ pub fn pending_updates() -> Vec<u8> {
             wire::decorate::astral_wire_refresh_author_tags(buffer)
         });
     }
+
     unsafe { wire::identifiers::astral_wire_note_identifiers(merged.as_ptr(), merged.len()) };
+
     merged
 }
 
 pub fn tweens_active() -> bool {
     let _held = wire();
+
     crate::wire::tween::astral_wire_tweens_active() != 0
 }
 
@@ -489,6 +639,7 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::tween::astral_wire_tween_frame(buffer, now_ms)
     });
+
     bytes
 }
 
@@ -496,26 +647,46 @@ pub fn slide(node: i32, payload: &[u8]) -> bool {
     if payload.is_empty() || payload.len() > SLIDE_PAYLOAD_LIMIT {
         return false;
     }
-    let Some(identifier) = identifier_of(node) else { return false };
+
+    let Some(identifier) = identifier_of(node) else {
+        return false;
+    };
+
     let mut position = 0.0;
+
     let decoded = {
         let _held = wire();
-        unsafe { crate::wire::events::astral_wire_event_value(payload.as_ptr(), payload.len(), &raw mut position) }
+
+        unsafe {
+            crate::wire::events::astral_wire_event_value(
+                payload.as_ptr(),
+                payload.len(),
+                &raw mut position,
+            )
+        }
     };
+
     if decoded == 0 {
         return false;
     }
+
     if identifier.starts_with(pressable::INSERTED_SLIDER_PREFIX) {
         let fraction = {
             let _held = wire();
             crate::wire::insert::slider_fraction(node, position)
         };
-        return fraction.is_some_and(|fraction| crate::lua::host::nodes::slide_inserted_node(&identifier, fraction));
+
+        return fraction.is_some_and(|fraction| {
+            crate::lua::host::nodes::slide_inserted_node(&identifier, fraction)
+        });
     }
+
     if pressable::pressable(&identifier) != pressable::Pressable::Slider {
         return false;
     }
+
     crate::settings::navigator::slide_position(&identifier, position);
+
     true
 }
 
@@ -565,26 +736,32 @@ pub fn complete_request(completed: CompletedRequest) {
     if completed.request == 0 {
         return;
     }
+
     let mut response = json!({
         "status": completed.status.clamp(0, MAX_STATUS),
         "ok": completed.ok,
         "url": completed.url,
         "body": completed.body,
     });
+
     if let Some(encoded) = completed.body_base64 {
         response["body_base64"] = json!(encoded);
     }
+
     if completed.headers.len() <= HEADER_LIMIT
         && let Ok(headers @ Value::Object(_)) = serde_json::from_str::<Value>(&completed.headers)
     {
         response["headers"] = headers;
     }
+
     if let Some(error) = completed.error {
         response["error"] = json!(error);
     }
+
     if completed.request == cloud::account::AUTHORIZE {
         return cloud::account::authorized(&response);
     }
+
     lua_host::complete_network_request(completed.request, &response);
 }
 
@@ -592,6 +769,7 @@ pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
     if sheet == 0 {
         return;
     }
+
     crate::support::executor::spawn(move || lua_host::sheet_event(sheet, &action, &value, closed));
 }
 
@@ -621,8 +799,14 @@ pub fn complete_date(request: u64, picked: Option<i64>) {
     }
 }
 
-pub fn complete_web_auth(request: u64, url: Option<String>, cookies: Option<String>, error: Option<String>) {
+pub fn complete_web_auth(
+    request: u64,
+    url: Option<String>,
+    cookies: Option<String>,
+    error: Option<String>,
+) {
     web_auth::end(request);
+
     if request != 0 {
         lua_host::complete_web_auth(request, url, cookies, error);
     }
@@ -634,10 +818,16 @@ pub const FILE_UNREADABLE: &str = "file could not be read";
 
 pub fn read_picked_file(file: impl std::io::Read) -> Result<Vec<u8>, &'static str> {
     let mut contents = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(file, FILE_PICK_LIMIT as u64 + 1), &mut contents).map_err(|_| FILE_UNREADABLE)?;
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(file, FILE_PICK_LIMIT as u64 + 1),
+        &mut contents,
+    )
+    .map_err(|_| FILE_UNREADABLE)?;
+
     if contents.len() > FILE_PICK_LIMIT {
         return Err(FILE_TOO_LARGE);
     }
+
     Ok(contents)
 }
 
@@ -655,10 +845,16 @@ pub fn complete_file_pick_at(request: u64, name: &str, path: &str) {
     }
 }
 
-pub fn complete_file_pick(request: u64, name: Option<&[u8]>, data: Option<&[u8]>, error: Option<&str>) {
+pub fn complete_file_pick(
+    request: u64,
+    name: Option<&[u8]>,
+    data: Option<&[u8]>,
+    error: Option<&str>,
+) {
     if theme_import::finish(request, data, error) {
         return;
     }
+
     if request != 0 {
         lua_host::complete_file_pick(request, name, data, error);
     }
@@ -672,11 +868,15 @@ pub fn notification_reply(plugin: String, channel: String, message: String, text
     if plugin.is_empty() || channel.is_empty() || text.trim().is_empty() {
         return;
     }
-    crate::support::executor::spawn(move || crate::lua::host::events::emit_notification_reply(&plugin, &channel, &message, &text));
+
+    crate::support::executor::spawn(move || {
+        crate::lua::host::events::emit_notification_reply(&plugin, &channel, &message, &text)
+    });
 }
 
 pub fn emit_event(name: &str) {
     lua_host::emit_event(name);
+
     if Event::parse(name) == Some(Event::AppForeground) {
         pages::refresh_catalog_if_due(false);
         changelog::open_if_new();
@@ -689,7 +889,10 @@ pub fn record_exit_report(kind: &str, timestamp: i64, reason: i64, description: 
 }
 
 pub fn export_backup() -> String {
-    let Some(current) = app() else { return String::new() };
+    let Some(current) = app() else {
+        return String::new();
+    };
+
     theme::export_backup(current)
 }
 
@@ -697,6 +900,7 @@ pub fn apply_backup(contents: &str) -> Option<String> {
     let Some(current) = app() else {
         return Some("astral is not ready".to_owned());
     };
+
     theme::apply_backup(current, contents)
 }
 
@@ -714,6 +918,7 @@ pub fn intercept_http_response(request: &HttpRequest, response: &mut HttpRespons
 
 fn parsed_host_request(frame: &[u8]) -> Option<HttpRequest> {
     let parsed = crate::network::host_requests::parse(frame)?;
+
     Some(HttpRequest {
         method: parsed.method,
         url: parsed.url,
@@ -760,15 +965,18 @@ fn sink_answer(response: &HttpResponse) -> Option<String> {
         &response.body,
     ))
     .into_owned();
+
     (!sink.is_empty()).then_some(sink)
 }
 
 pub fn answered_get_url(url: &str) -> Option<String> {
     let host = crate::network::host_requests::host_of(url);
     let path = crate::network::host_requests::path_of(url);
+
     if !crate::lua::host::http::wants_http("GET", &host, &path) {
         return None;
     }
+
     let mut request = HttpRequest {
         method: "GET".to_owned(),
         url: url.to_owned(),
@@ -776,7 +984,9 @@ pub fn answered_get_url(url: &str) -> Option<String> {
         headers: Vec::new(),
         body: Vec::new(),
     };
+
     let decision = crate::lua::host::http::intercept_request(&mut request);
+
     match decision.response {
         Some(response) => sink_answer(&response),
         None => decision.changed.then_some(request.url),
@@ -787,8 +997,10 @@ pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
     let parsed = parsed_host_request(frame)?;
     let mut request = parsed.clone();
     let decision = crate::lua::host::http::intercept_request(&mut request);
+
     if let Some(response) = decision.response {
         let sink = sink_answer(&response)?;
+
         let answered = HttpRequest {
             method: "GET".to_owned(),
             path: crate::network::host_requests::path_of(&sink),
@@ -800,14 +1012,25 @@ pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
                 .filter(|(name, _)| !SINK_DROPPED_HEADERS.contains(&name.as_str()))
                 .collect(),
         };
+
         return Some(rebuilt_host_request(frame, &answered));
     }
-    decision.changed.then(|| rebuilt_host_request(frame, &request))
+
+    decision
+        .changed
+        .then(|| rebuilt_host_request(frame, &request))
 }
 
 pub fn rewrite_host_call(frame: &[u8]) -> Option<Vec<u8>> {
     let mut buffer = ffi::WireBuffer::new();
-    (unsafe { crate::wire::host_calls::astral_host_call_rewrite(frame.as_ptr(), frame.len(), buffer.pointer()) } != 0)
+
+    (unsafe {
+        crate::wire::host_calls::astral_host_call_rewrite(
+            frame.as_ptr(),
+            frame.len(),
+            buffer.pointer(),
+        )
+    } != 0)
         .then(|| buffer.bytes().to_vec())
 }
 
@@ -859,10 +1082,14 @@ pub fn sink_url() -> String {
 
 pub fn icon_path(name: &str) -> String {
     let path = theme::plugin_icon_path(name);
+
     if !path.is_empty() {
         return path;
     }
-    app().map(|current| current.icon_path(name)).unwrap_or_default()
+
+    app()
+        .map(|current| current.icon_path(name))
+        .unwrap_or_default()
 }
 
 pub fn font_faces() -> String {
@@ -877,7 +1104,9 @@ pub fn font_faces() -> String {
 }
 
 pub fn emoji_url(codepoints: &str) -> String {
-    app().map(|current| current.emoji_url(codepoints)).unwrap_or_default()
+    app()
+        .map(|current| current.emoji_url(codepoints))
+        .unwrap_or_default()
 }
 
 pub fn composer_styles(value: &str) -> String {
@@ -893,6 +1122,7 @@ fn refresh_emoji() {
         });
         bytes
     };
+
     host::deliver(&bytes);
     host::request(Request::RefreshEmoji);
 }
@@ -902,6 +1132,7 @@ fn refresh_images(current: &App) {
     state::PACK_ICONS_SHOWN.store(pack_shown, Ordering::Release);
     let next = state::IMAGE_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     let generation = if pack_shown { next } else { 0 };
+
     let bytes = {
         let _held = wire();
         let mut bytes = Vec::new();
@@ -910,6 +1141,7 @@ fn refresh_images(current: &App) {
         });
         bytes
     };
+
     host::deliver(&bytes);
 }
 
@@ -924,6 +1156,7 @@ pub(crate) fn soft_restart_without_reload(current: &App) {
 pub(crate) fn soft_restart(current: &App) -> usize {
     let plugins = reload_enabled_plugins();
     soft_restart_without_reload(current);
+
     plugins
 }
 
@@ -937,6 +1170,7 @@ fn reload_enabled_plugins() -> usize {
         .filter_map(|plugin| plugin.get("id").and_then(Value::as_str).map(str::to_owned))
         .collect();
     lua_host::reload_all(&enabled);
+
     enabled.len()
 }
 
@@ -944,6 +1178,7 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
     if !current.select_pack(kind, identifier) {
         return false;
     }
+
     match kind {
         PackKind::Icons => {
             refresh_images(current);
@@ -954,6 +1189,7 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
             host::request(Request::RefreshSettings);
         }
     }
+
     true
 }
 
@@ -984,14 +1220,19 @@ pub fn refresh_catalog(force: bool) {
 
 pub fn stop_list_reason(phoenix: &str) -> Option<String> {
     let (pointer, length) = raw(phoenix);
-    ffi::take_optional(unsafe { crate::plugins::marketplace::astral_marketplace_stop_list_reason(pointer, length) })
+
+    ffi::take_optional(unsafe {
+        crate::plugins::marketplace::astral_marketplace_stop_list_reason(pointer, length)
+    })
 }
 
 pub fn complete_network_request(request: u64, response: &str) {
     if request == 0 {
         return;
     }
-    let parsed: Value = serde_json::from_str(response).unwrap_or_else(|_| json!({ "error": "unreadable response" }));
+
+    let parsed: Value = serde_json::from_str(response)
+        .unwrap_or_else(|_| json!({ "error": "unreadable response" }));
     lua_host::complete_network_request(request, &parsed);
 }
 
@@ -1002,6 +1243,7 @@ pub fn set_menu_message(channel: u64, message: u64) {
         } else {
             channel
         };
+
         crate::lua::host::nodes::set_menu_message(channel, message);
     }
 }
@@ -1027,7 +1269,15 @@ pub fn custom_emoji_pack() -> bool {
 
 pub fn record_diagnostics(payload: &str, images: &str) -> usize {
     let images: Value = serde_json::from_str(images).unwrap_or(Value::Null);
-    let text = |key: &str| images.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+
+    let text = |key: &str| {
+        images
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+
     crate::diagnostics::metrickit::set_app_images(crate::diagnostics::metrickit::AppImages {
         loaded: images
             .get("loaded")
@@ -1040,11 +1290,14 @@ pub fn record_diagnostics(payload: &str, images: &str) -> usize {
         executable: text("executable"),
         frameworks: text("frameworks"),
     });
+
     reports::record_diagnostics(&serde_json::from_str(payload).unwrap_or(Value::Null))
 }
 
 pub fn record_https_check(check: &str) {
-    crate::diagnostics::env_report::record_https_check(serde_json::from_str(check).unwrap_or(Value::Null));
+    crate::diagnostics::env_report::record_https_check(
+        serde_json::from_str(check).unwrap_or(Value::Null),
+    );
 }
 
 pub fn overlay_view_gone(identifier: &str) {
@@ -1062,11 +1315,14 @@ pub fn sheet_input_changed(identifier: &str, text: &str) {
 
 pub fn confirm(request: u64, spec: &str) -> bool {
     let parsed: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
-    let answered: std::sync::Arc<dyn Fn(u64, bool) + Send + Sync> = std::sync::Arc::new(|request, accepted| {
-        crate::support::executor::spawn(move || complete_confirm(request, accepted));
-    });
+    let answered: std::sync::Arc<dyn Fn(u64, bool) + Send + Sync> =
+        std::sync::Arc::new(|request, accepted| {
+            crate::support::executor::spawn(move || complete_confirm(request, accepted));
+        });
+
     if phoenix_sheets::confirm(request, &parsed, answered) {
         return true;
     }
+
     host::request(host::Request::Confirm { request, spec }).flag()
 }

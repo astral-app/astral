@@ -19,6 +19,7 @@ pub struct Device {
 
 pub fn binary() -> String {
     let candidate = crate::avd::sdk().join("platform-tools/adb");
+
     if candidate.exists() {
         repo::text(&candidate)
     } else {
@@ -43,14 +44,18 @@ pub fn open(serial: &str) -> Result<Device, String> {
     } else {
         serial.to_owned()
     };
+
     let mut server = server();
+
     let found = if serial.is_empty() {
         server.get_device()
     } else {
         server.get_device_by_name(&serial)
     };
+
     let inner =
         found.map_err(|error| format!("Failed to reach the Android device {serial}: {error}"))?;
+
     Ok(Device { inner, serial })
 }
 
@@ -62,6 +67,7 @@ impl Device {
             .inner
             .shell_command(command, Some(&mut output), Some(&mut errors))
             .map_err(|error| format!("Failed to run {command}: {error}"))?;
+
         match status {
             Some(code) if code != 0 => Err(format!(
                 "{command} exited with {code}: {}",
@@ -107,6 +113,7 @@ impl Device {
     pub fn push(&self, local: &Path, remote: &str) -> Result<(), String> {
         let mut file = File::open(local)
             .map_err(|error| format!("Failed to open {}: {error}", local.display()))?;
+
         self.inner
             .push(&mut file, remote)
             .map_err(|error| format!("Failed to push {}: {error}", local.display()))
@@ -116,11 +123,14 @@ impl Device {
         let staged: Vec<String> = (0..apks.len())
             .map(|index| format!("{STAGING}/astral-split-{index}.apk"))
             .collect();
+
         for (apk, remote) in apks.iter().zip(&staged) {
             self.push(apk, remote)?;
         }
+
         let installed = self.commit_session(apks, &staged, options);
         let _ = self.shell(&format!("rm -f {}", staged.join(" ")));
+
         installed
     }
 
@@ -137,6 +147,7 @@ impl Device {
             .filter(|id| id.bytes().all(|byte| byte.is_ascii_digit()))
             .ok_or_else(|| format!("Failed to create an install session: {}", created.trim()))?
             .to_owned();
+
         for (index, (apk, remote)) in apks.iter().zip(staged).enumerate() {
             let size = std::fs::metadata(apk)
                 .map_err(|error| format!("Failed to read {}: {error}", apk.display()))?
@@ -145,7 +156,9 @@ impl Device {
                 "pm install-write -S {size} {session} {index} {remote}"
             ))?;
         }
+
         let committed = self.shell(&format!("pm install-commit {session}"))?;
+
         if committed.contains("Success") {
             Ok(())
         } else {
@@ -158,6 +171,7 @@ impl Device {
 
     pub fn forward(&self, port: &str) -> Result<(), String> {
         let address = format!("tcp:{port}");
+
         self.inner
             .forward(address.clone(), address)
             .map(|_| ())
@@ -176,6 +190,7 @@ impl Device {
         if !self.serial.is_empty() {
             return Ok(self.serial.clone());
         }
+
         server()
             .devices()
             .map_err(|error| format!("Failed to list Android devices: {error}"))?

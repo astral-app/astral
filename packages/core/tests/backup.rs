@@ -23,28 +23,54 @@ fn backups_round_trip_settings_and_plugin_values() {
     ]);
     let themes = json!([{"id": "discord", "bundled": true}, {"id": "mana"}]);
     let source_storage = Storage::open(&root.join("source.sqlite").to_string_lossy(), 1 << 20);
-    source_storage.set("astral.bubbles", "pinned", &json!({"ids": ["1", "2"], "count": 2}));
+    source_storage.set(
+        "astral.bubbles",
+        "pinned",
+        &json!({"ids": ["1", "2"], "count": 2}),
+    );
     let text = export(&mut source, &source_storage, "0.0.1", &plugins, &themes);
     assert!(text.contains("[plugins.\"astral.bubbles\".storage"));
     assert!(!text.contains("enabledPlugin"));
     let mut target = Store::new(root.join("target.toml"), Duration::ZERO);
     target.load();
     let target_storage = Storage::open(&root.join("target.sqlite").to_string_lossy(), 1 << 20);
-    let installs = import(&mut target, &target_storage, text.as_bytes(), &json!([]), &json!([])).unwrap();
+    let installs = import(
+        &mut target,
+        &target_storage,
+        text.as_bytes(),
+        &json!([]),
+        &json!([]),
+    )
+    .unwrap();
     assert_eq!(
         target_storage.get("astral.bubbles", "pinned"),
         Some(json!({"ids": ["1", "2"], "count": 2}))
     );
     assert_eq!(installs, json!([]));
-    assert_eq!(target.get_string("astral", "theme").as_deref(), Some("mana"));
+    assert_eq!(
+        target.get_string("astral", "theme").as_deref(),
+        Some("mana")
+    );
     assert_eq!(target.get("astral", "scale"), Some(json!(1.25)));
     assert_eq!(target.get("astral", "enabledPlugin"), None);
-    assert_eq!(target.get("plugins", "astral.bubbles.setting.color"), Some(json!("#112233")));
-    assert_eq!(target.get("plugins", "astral.bubbles.setting.radius"), Some(json!(16)));
+    assert_eq!(
+        target.get("plugins", "astral.bubbles.setting.color"),
+        Some(json!("#112233"))
+    );
+    assert_eq!(
+        target.get("plugins", "astral.bubbles.setting.radius"),
+        Some(json!(16))
+    );
     assert!(target.get_boolean("plugins", "astral.bubbles.enabled", false));
     assert!(!target.get_boolean("plugins", "astral.local.enabled", true));
     assert_eq!(
-        import(&mut target, &target_storage, b"format = 2", &json!([]), &json!([])),
+        import(
+            &mut target,
+            &target_storage,
+            b"format = 2",
+            &json!([]),
+            &json!([])
+        ),
         Err("not an astral backup")
     );
     std::fs::remove_dir_all(root).unwrap();

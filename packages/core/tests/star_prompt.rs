@@ -8,13 +8,20 @@ fn reads_the_github_login_from_connected_accounts() {
         json!({ "type": "github", "name": "octo-cat" }),
     ];
     assert_eq!(github_login(&accounts).as_deref(), Some("octo-cat"));
-    assert_eq!(github_login(&[json!({ "type": "steam", "name": "someone" })]), None);
+    assert_eq!(
+        github_login(&[json!({ "type": "steam", "name": "someone" })]),
+        None
+    );
 }
 
 #[test]
 fn rejects_logins_that_could_escape_the_api_path() {
     for name in ["../repos", "a/b", "-dash", "", "name?page=2"] {
-        assert_eq!(github_login(&[json!({ "type": "github", "name": name })]), None, "{name}");
+        assert_eq!(
+            github_login(&[json!({ "type": "github", "name": name })]),
+            None,
+            "{name}"
+        );
     }
 }
 

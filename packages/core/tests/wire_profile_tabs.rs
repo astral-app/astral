@@ -3,7 +3,8 @@ use core::ffi::c_int;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::profile_tabs::{
-    Registered, astral_wire_refresh_profile_tabs, native_pressed, press, set_registered, wire_profile_tabs,
+    Registered, astral_wire_refresh_profile_tabs, native_pressed, press, set_registered,
+    wire_profile_tabs,
 };
 use astral_core::wire::properties::current;
 
@@ -21,7 +22,9 @@ fn bytes_of(out: Out) -> Vec<u8> {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 fn profile_batch() -> Vec<u8> {
@@ -48,11 +51,24 @@ fn profile_batch() -> Vec<u8> {
 fn rewritten(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;
-    assert_eq!(unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) }, 0);
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
     let mut out = Out::default();
     let mut changed: c_int = 0;
-    unsafe { wire_profile_tabs(bytes.as_ptr(), spans.as_ptr(), count, &mut out, &mut changed, bytes.len()) };
-    let result = (changed != 0).then(|| unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec());
+    unsafe {
+        wire_profile_tabs(
+            bytes.as_ptr(),
+            spans.as_ptr(),
+            count,
+            &mut out,
+            &mut changed,
+            bytes.len(),
+        )
+    };
+    let result = (changed != 0)
+        .then(|| unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec());
     out.discard();
     result
 }

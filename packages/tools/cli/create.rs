@@ -48,6 +48,7 @@ pub fn files(
     author: &str,
 ) -> Vec<(String, String)> {
     let fill = |text: &str| text.replace("SLUG", slug).replace("NAME", name);
+
     vec![
         (
             "manifest.toml".to_owned(),
@@ -96,14 +97,18 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .parse(arguments)?;
     let chosen = template(&flags.get("template")).ok_or(USAGE)?;
     let pattern = Regex::new(r"^[a-z0-9]+(\.[a-z0-9-]+)+$").expect("pattern");
+
     let [id] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
+
     if !pattern.is_match(id) {
         return Err(USAGE.into());
     }
+
     let slug = id.rsplit('.').next().unwrap_or(id);
     let mut name = flags.get("name");
+
     if name.is_empty() {
         name = slug
             .split('-')
@@ -117,25 +122,33 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             .collect::<Vec<String>>()
             .join(" ");
     }
+
     let in_repository = flags.get("dir").is_empty();
+
     let folder = if in_repository {
         repo::path(&["packages", "addons", "plugins", slug])
     } else {
         PathBuf::from(flags.get("dir"))
     };
+
     if folder.exists() {
         return Err(format!("{} already exists", folder.display()));
     }
+
     let created = files(chosen, id, slug, &name, &flags.get("author"));
+
     for (path, contents) in created {
         let target = folder.join(path);
         std::fs::create_dir_all(target.parent().unwrap_or(Path::new("/")))
             .map_err(|error| error.to_string())?;
         std::fs::write(target, contents).map_err(|error| error.to_string())?;
     }
+
     println!("created {}", folder.display());
+
     if in_repository {
         println!("next: astral test, then astral sign");
     }
+
     Ok(())
 }

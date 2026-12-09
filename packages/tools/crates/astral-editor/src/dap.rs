@@ -24,6 +24,7 @@ pub struct Plugin {
 impl Plugin {
     pub fn open(folder: &Path) -> Result<Plugin, String> {
         let manifest = signing::read_manifest(folder)?;
+
         Ok(Plugin {
             folder: folder.to_path_buf(),
             id: manifest.id,
@@ -33,14 +34,17 @@ impl Plugin {
 
     pub fn chunk_for(&self, file: &Path) -> Option<String> {
         let relative = file.strip_prefix(&self.folder).ok()?;
+
         if relative == Path::new(&self.main) {
             return Some(self.id.clone());
         }
+
         let module: Vec<String> = relative
             .with_extension("")
             .components()
             .map(|part| part.as_os_str().to_string_lossy().into_owned())
             .collect();
+
         Some(format!("{}/{}", self.id, module.join(".")))
     }
 
@@ -48,8 +52,10 @@ impl Plugin {
         if chunk == self.id {
             return Some(self.folder.join(&self.main));
         }
+
         let module = chunk.strip_prefix(&format!("{}/", self.id))?;
         let base = self.folder.join(module.replace('.', "/"));
+
         SOURCE_EXTENSIONS
             .iter()
             .map(|extension| base.with_extension(extension))
@@ -85,10 +91,12 @@ impl Output {
             "command": request["command"],
             "success": result.is_ok(),
         });
+
         match result {
             Ok(body) => response["body"] = body,
             Err(message) => response["message"] = json!(message),
         }
+
         self.send(response);
     }
 }
@@ -97,6 +105,7 @@ fn debug(client: &DevClient, request: &Value) -> Result<Value, String> {
     let reply = client.json("POST", "/debug", request)?;
     let parsed: Value = serde_json::from_str(&reply)
         .map_err(|error| format!("Failed to read the debugger reply: {error}"))?;
+
     match parsed["error"].as_str() {
         Some(error) => Err(error.to_owned()),
         None => Ok(parsed),
@@ -105,11 +114,13 @@ fn debug(client: &DevClient, request: &Value) -> Result<Value, String> {
 
 fn watch_state(client: &DevClient, output: &Output, running: &AtomicBool) {
     let mut seen: Option<u64> = None;
+
     while running.load(Ordering::Relaxed) {
         if let Ok(state) = debug(client, &json!({ "command": "state" })) {
             let pause = state["pause"]
                 .as_u64()
                 .filter(|_| state["paused"] == json!(true));
+
             match (seen, pause) {
                 (_, Some(number)) if seen != Some(number) => output.event(
                     "stopped",
@@ -121,17 +132,21 @@ fn watch_state(client: &DevClient, output: &Output, running: &AtomicBool) {
                 ),
                 _ => {}
             }
+
             seen = pause;
         }
+
         std::thread::sleep(STATE_EVERY);
     }
 }
 
 fn watch_logs(client: &DevClient, output: &Output, running: &AtomicBool) {
     let mut since = 0;
+
     while running.load(Ordering::Relaxed) {
         if let Ok(reply) = client.request("GET", &format!("/logs?since={since}"), None) {
             let entries: Vec<Value> = serde_json::from_str(&reply).unwrap_or_default();
+
             for entry in entries {
                 since = entry["id"].as_i64().unwrap_or(since);
                 let line = entry["line"].as_str().unwrap_or_default();
@@ -141,6 +156,7 @@ fn watch_logs(client: &DevClient, output: &Output, running: &AtomicBool) {
                 );
             }
         }
+
         std::thread::sleep(LOGS_EVERY);
     }
 }
@@ -175,10 +191,13 @@ impl Session {
         let mut device = Dev::new();
         device.forward()?;
         let client = device.client();
+
         if push && arguments["push"].as_bool() != Some(false) {
             device.upload(&plugin.folder)?;
         }
+
         debug(&client, &json!({ "command": "attach" }))?;
+
         for watcher in [watch_state, watch_logs] {
             let (client, output, running) = (
                 client.clone(),
@@ -187,9 +206,11 @@ impl Session {
             );
             std::thread::spawn(move || watcher(&client, &output, &running));
         }
+
         self.plugin = Some(plugin);
         self.client = Some(client);
         self.device = Some(device);
+
         Ok(json!({}))
     }
 
@@ -202,6 +223,7 @@ impl Session {
             .filter_map(|breakpoint| breakpoint["line"].as_i64())
             .collect();
         let chunk = self.plugin()?.chunk_for(Path::new(path));
+
         let verified = match &chunk {
             Some(chunk) => {
                 debug(
@@ -212,10 +234,12 @@ impl Session {
             }
             None => false,
         };
+
         let breakpoints: Vec<Value> = lines
             .iter()
             .map(|line| json!({ "verified": verified, "line": line }))
             .collect();
+
         Ok(json!({ "breakpoints": breakpoints }))
     }
 
@@ -239,6 +263,7 @@ impl Session {
                 })
             })
             .collect();
+
         Ok(json!({ "stackFrames": frames, "totalFrames": frames.len() }))
     }
 
@@ -249,6 +274,7 @@ impl Session {
             .flatten()
             .map(|scope| json!({ "name": scope["name"], "variablesReference": scope["reference"], "expensive": false }))
             .collect();
+
         Ok(json!({ "scopes": scopes }))
     }
 
@@ -268,6 +294,7 @@ impl Session {
                 })
             })
             .collect();
+
         Ok(json!({ "variables": variables }))
     }
 
@@ -278,6 +305,7 @@ impl Session {
             "expression": arguments["expression"],
         });
         let reply = debug(self.client()?, &request)?;
+
         Ok(
             json!({ "result": reply["value"], "type": reply["type"], "variablesReference": reply["reference"] }),
         )
@@ -285,6 +313,7 @@ impl Session {
 
     fn control(&self, command: &str) -> Result<Value, String> {
         debug(self.client()?, &json!({ "command": command }))?;
+
         Ok(if command == "continue" {
             json!({ "allThreadsContinued": true })
         } else {
@@ -294,15 +323,19 @@ impl Session {
 
     fn disconnect(&mut self) -> Result<Value, String> {
         self.running.store(false, Ordering::Relaxed);
+
         if let Some(client) = &self.client {
             debug(client, &json!({ "command": "detach" }))?;
         }
+
         self.device = None;
+
         Ok(json!({}))
     }
 
     fn handle(&mut self, request: &Value) -> Option<Result<Value, String>> {
         let arguments = &request["arguments"];
+
         Some(match request["command"].as_str().unwrap_or_default() {
             "initialize" => Ok(json!({
                 "supportsConfigurationDoneRequest": true,
@@ -331,6 +364,7 @@ pub fn run() -> Result<(), String> {
         sequence: Arc::new(AtomicI64::new(1)),
         stream: Arc::new(Mutex::new(std::io::stdout())),
     };
+
     let mut session = Session {
         output: output.clone(),
         plugin: None,
@@ -338,20 +372,27 @@ pub fn run() -> Result<(), String> {
         device: None,
         running: Arc::new(AtomicBool::new(true)),
     };
+
     let mut input = BufReader::new(std::io::stdin());
+
     while let Some(request) = read_message(&mut input) {
         let command = request["command"].as_str().unwrap_or_default().to_owned();
+
         let Some(result) = session.handle(&request) else {
             continue;
         };
+
         let started = result.is_ok() && (command == "launch" || command == "attach");
         output.respond(&request, result);
+
         if started {
             output.event("initialized", &json!({}));
         }
+
         if command == "disconnect" || command == "terminate" {
             break;
         }
     }
+
     Ok(())
 }

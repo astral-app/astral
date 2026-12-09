@@ -32,6 +32,7 @@ static LAUNCH: Mutex<Option<Launch>> = Mutex::new(None);
 
 fn with_launch<T>(work: impl FnOnce(&mut Launch) -> T) -> Option<T> {
     let mut guard = LAUNCH.lock().ok()?;
+
     Some(work(guard.get_or_insert_with(|| Launch {
         run_id: run_id(),
         ..Launch::default()
@@ -40,9 +41,11 @@ fn with_launch<T>(work: impl FnOnce(&mut Launch) -> T) -> Option<T> {
 
 fn run_id() -> String {
     let mut bytes = [0u8; RUN_ID_BYTES];
+
     if let Ok(mut random) = std::fs::File::open(RANDOM_SOURCE) {
         let _ = random.read_exact(&mut bytes);
     }
+
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -55,11 +58,16 @@ fn plugin_summaries() -> Value {
         .map(|plugin| {
             let summary: Map<String, Value> = PLUGIN_SUMMARY_KEYS
                 .iter()
-                .filter_map(|key| plugin.get(*key).map(|value| ((*key).to_owned(), value.clone())))
+                .filter_map(|key| {
+                    plugin
+                        .get(*key)
+                        .map(|value| ((*key).to_owned(), value.clone()))
+                })
                 .collect();
             Value::Object(summary)
         })
         .collect();
+
     Value::Array(summaries)
 }
 
@@ -70,12 +78,15 @@ pub fn status_report(stage: &str, facts: &Value) -> Value {
     })
     .unwrap_or_default();
     let mut report = Map::new();
+
     if let Some(facts) = facts.as_object() {
         report.extend(facts.clone());
     }
+
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_secs_f64());
+
     for (key, value) in [
         ("schema", json!(STATUS_SCHEMA)),
         ("runID", json!(run_id)),
@@ -89,24 +100,31 @@ pub fn status_report(stage: &str, facts: &Value) -> Value {
                 compatibility.as_str()
             }),
         ),
-        ("recovering", json!(super::state::app().is_some_and(|current| current.recovering()))),
+        (
+            "recovering",
+            json!(super::state::app().is_some_and(|current| current.recovering())),
+        ),
         ("time", json!(time)),
         ("plugins", plugin_summaries()),
     ] {
         report.insert(key.to_owned(), value);
     }
+
     Value::Object(report)
 }
 
 pub fn write_status(stage: &str, facts: &str) {
     let report = status_report(stage, &serde_json::from_str(facts).unwrap_or(Value::Null));
+
     let Some(directory) = super::state::app().map(|current| current.state.clone()) else {
         return;
     };
+
     let path = std::path::Path::new(&directory).join(STATUS_FILE);
     let text = crate::settings::store::without_nulls(&report)
         .and_then(|report| toml::to_string(&report).ok())
         .unwrap_or_default();
+
     if !crate::support::files::write_atomically(&path, text.as_bytes()) {
         super::host::log(&format!("Failed to write {STATUS_FILE} {}", path.display()));
     }
@@ -129,6 +147,7 @@ pub fn foregrounded() -> bool {
         if launch.retry_scheduled {
             return false;
         }
+
         launch.attempts = 0;
         true
     })
@@ -145,17 +164,24 @@ pub fn check_readiness(compatibility: &str) -> Readiness {
         launch.retry_scheduled = false;
         launch.attempts += 1;
         launch.compatibility = compatibility.to_owned();
+
         if compatibility == READY {
             return Readiness {
                 action: READINESS_START,
                 report: false,
             };
         }
+
         let report = launch.attempts == 1 || launch.attempts == READINESS_ATTEMPTS;
         let retry = launch.attempts < READINESS_ATTEMPTS && RETRYABLE.contains(&compatibility);
         launch.retry_scheduled = retry;
+
         Readiness {
-            action: if retry { READINESS_RETRY } else { READINESS_WAIT },
+            action: if retry {
+                READINESS_RETRY
+            } else {
+                READINESS_WAIT
+            },
             report,
         }
     })
@@ -185,9 +211,11 @@ mod tests {
         let first = check_readiness("phoenix-root-inactive");
         assert_eq!((first.action, first.report), (READINESS_RETRY, true));
         assert!(!foregrounded());
+
         for _ in 2..READINESS_ATTEMPTS {
             assert!(!check_readiness("phoenix-root-inactive").report);
         }
+
         let last = check_readiness("phoenix-root-inactive");
         assert_eq!((last.action, last.report), (READINESS_WAIT, true));
         assert!(foregrounded());

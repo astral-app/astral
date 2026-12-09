@@ -36,13 +36,16 @@ fn clear(record: &Path) -> bool {
 
 pub fn parse_crash(text: &str) -> Option<CapturedCrash> {
     let mut lines = text.lines();
+
     if lines.next()? != CRASHED {
         return None;
     }
+
     let time = lines.next()?.trim().parse().ok()?;
     let signal = lines.next()?.trim().parse().ok()?;
     let description = lines.next().unwrap_or_default().to_owned();
     let trace = lines.collect::<Vec<_>>().join("\n");
+
     Some(CapturedCrash {
         time,
         signal,
@@ -57,6 +60,7 @@ pub fn take(state: &Path) -> PreviousExit {
         .ok()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     clear(&record);
+
     match text {
         None => PreviousExit {
             kind: EXIT_UNKNOWN,
@@ -74,17 +78,32 @@ pub fn take(state: &Path) -> PreviousExit {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_mark_ended(directory: *const c_char, length: usize) -> c_int {
+pub unsafe extern "C" fn astral_exit_record_mark_ended(
+    directory: *const c_char,
+    length: usize,
+) -> c_int {
     c_int::from(write_atomically(&record(directory, length), b"ended"))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_clear(directory: *const c_char, length: usize) -> c_int {
+pub unsafe extern "C" fn astral_exit_record_clear(
+    directory: *const c_char,
+    length: usize,
+) -> c_int {
     c_int::from(clear(&record(directory, length)))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_take(directory: *const c_char, length: usize, native_crash: c_int) -> c_int {
+pub unsafe extern "C" fn astral_exit_record_take(
+    directory: *const c_char,
+    length: usize,
+    native_crash: c_int,
+) -> c_int {
     let previous = take(path(directory, length));
-    if native_crash != 0 { EXIT_CRASHED } else { previous.kind }
+
+    if native_crash != 0 {
+        EXIT_CRASHED
+    } else {
+        previous.kind
+    }
 }

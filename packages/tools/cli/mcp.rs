@@ -107,6 +107,7 @@ const TOOLS: &[Tool] = &[
             } else {
                 "disable"
             };
+
             Ok(vec![
                 "dev".into(),
                 action.into(),
@@ -235,9 +236,11 @@ const TOOLS: &[Tool] = &[
         required: &[],
         arguments: |arguments| {
             let mut command = strings(&["stand-in"]);
+
             if let Some(plugin) = optional(arguments, "plugin") {
                 command.extend(["--plugin".to_owned(), plugin]);
             }
+
             Ok(command)
         },
     },
@@ -255,9 +258,11 @@ const TOOLS: &[Tool] = &[
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect();
+
             if list.first().is_some_and(|first| first == "mcp") || list.is_empty() {
                 return Err("give a command other than mcp".into());
             }
+
             Ok(list)
         },
     },
@@ -289,6 +294,7 @@ fn tool_list() -> Value {
         "description": "Render a sheet or toast spec, as a plugin passes to astral.ui.sheet or astral.toasts.show, to a PNG the way Phoenix draws it, without a device.",
         "inputSchema": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["sheet", "toast"]}, "spec": {"type": "object"}}, "required": ["kind", "spec"]},
     }));
+
     json!({ "tools": tools })
 }
 
@@ -300,10 +306,13 @@ fn trimmed(output: &str) -> String {
     if output.len() <= OUTPUT_LIMIT {
         return output.to_owned();
     }
+
     let mut start = output.len() - OUTPUT_LIMIT;
+
     while !output.is_char_boundary(start) {
         start += 1;
     }
+
     format!("…{}", &output[start..])
 }
 
@@ -311,6 +320,7 @@ fn run_astral(arguments: &[String]) -> (bool, String) {
     let Ok(binary) = executable() else {
         return (false, "Failed to find the astral binary".into());
     };
+
     match Command::new(binary).args(arguments).output() {
         Ok(output) => {
             let combined = format!(
@@ -337,6 +347,7 @@ fn screenshot(arguments: &Value) -> Value {
         Ok(device) => device,
         Err(error) => return failure(&error),
     };
+
     let extension = if device == "avd" { "png" } else { "jpg" };
     let path = std::env::temp_dir().join(format!("astral-mcp-{}.{extension}", std::process::id()));
     let (ok, output) = run_astral(&[
@@ -346,6 +357,7 @@ fn screenshot(arguments: &Value) -> Value {
     ]);
     let bytes = std::fs::read(&path);
     let _ = std::fs::remove_file(&path);
+
     match bytes {
         Ok(bytes) if ok => json!({
             "content": [{"type": "image", "data": STANDARD.encode(bytes), "mimeType": if device == "avd" { "image/png" } else { "image/jpeg" }}],
@@ -359,6 +371,7 @@ fn test_plugin(arguments: &Value) -> Value {
         Ok(folder) => folder,
         Err(error) => return failure(&error),
     };
+
     match crate::plugin_tests::run_folder(Path::new(&folder)) {
         Ok(count) => {
             json!({"content": [{"type": "text", "text": format!("{folder}: {count} test files passed")}]})
@@ -371,6 +384,7 @@ fn render_image(arguments: &Value) -> Result<Vec<u8>, String> {
     let kind = text(arguments, "kind")?;
     let spec = arguments.get("spec").ok_or("missing `spec`")?;
     let fonts = crate::render::Fonts::load("", "")?;
+
     crate::render::png(&kind, spec, 390.0, 2.0, &fonts, false)
 }
 
@@ -396,25 +410,31 @@ fn call(params: &Value) -> Value {
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
+
     match name {
         "screenshot" => return screenshot(&arguments),
         "test_plugin" => return test_plugin(&arguments),
         "render" => return render(&arguments),
         _ => {}
     }
+
     let Some(tool) = TOOLS.iter().find(|tool| tool.name == name) else {
         return failure(&format!("no tool named {name}"));
     };
+
     let command = match (tool.arguments)(&arguments) {
         Ok(command) => command,
         Err(error) => return failure(&error),
     };
+
     let (ok, output) = run_astral(&command);
+
     let shown = if output.is_empty() {
         "done".to_owned()
     } else {
         output
     };
+
     json!({"content": [{"type": "text", "text": shown}], "isError": !ok})
 }
 
@@ -425,6 +445,7 @@ pub fn respond(message: &Value) -> Option<Value> {
         .and_then(Value::as_str)
         .unwrap_or_default();
     let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
+
     let result = match method {
         "initialize" => json!({
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION),
@@ -440,23 +461,28 @@ pub fn respond(message: &Value) -> Option<Value> {
             );
         }
     };
+
     Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
 
 pub fn run(_arguments: &[String]) -> Result<(), String> {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
+
     for line in stdin.lock().lines() {
         let line = line.map_err(|error| format!("Failed to read the MCP request: {error}"))?;
+
         if line.trim().is_empty() {
             continue;
         }
+
         let reply = match serde_json::from_str::<Value>(&line) {
             Ok(message) => respond(&message),
             Err(error) => Some(
                 json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": error.to_string()}}),
             ),
         };
+
         if let Some(reply) = reply {
             writeln!(stdout, "{reply}")
                 .map_err(|error| format!("Failed to write the MCP reply: {error}"))?;
@@ -465,5 +491,6 @@ pub fn run(_arguments: &[String]) -> Result<(), String> {
                 .map_err(|error| format!("Failed to flush the MCP reply: {error}"))?;
         }
     }
+
     Ok(())
 }

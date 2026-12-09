@@ -32,6 +32,7 @@ fn end_of_directory(archive: &[u8]) -> Result<usize, String> {
         .len()
         .checked_sub(END_FIXED)
         .ok_or("the archive is too short")?;
+
     (last.saturating_sub(usize::from(u16::MAX))..=last)
         .rev()
         .find(|&at| u32_at(archive, at).is_ok_and(|signature| signature == END_OF_DIRECTORY))
@@ -49,15 +50,19 @@ pub fn alignment_for(name: &str) -> usize {
 fn without_alignment_field(extra: &[u8]) -> Vec<u8> {
     let mut kept = Vec::new();
     let mut at = 0;
+
     while at + 4 <= extra.len() {
         let id = u16::from_le_bytes([extra[at], extra[at + 1]]);
         let size = usize::from(u16::from_le_bytes([extra[at + 2], extra[at + 3]]));
         let end = (at + 4 + size).min(extra.len());
+
         if id != ALIGNMENT_FIELD {
             kept.extend_from_slice(&extra[at..end]);
         }
+
         at = end;
     }
+
     kept
 }
 
@@ -68,6 +73,7 @@ fn alignment_field(offset: usize, alignment: usize) -> Vec<u8> {
     field.extend_from_slice(&u16::try_from(2 + padding).unwrap_or(u16::MAX).to_le_bytes());
     field.extend_from_slice(&u16::try_from(alignment).unwrap_or(u16::MAX).to_le_bytes());
     field.resize(ALIGNMENT_FIELD_HEADER + padding, 0);
+
     field
 }
 
@@ -87,12 +93,15 @@ fn copy_entry(
 ) -> Result<(usize, usize), String> {
     let local = u32_at(central, 42)? as usize;
     let compressed = u32_at(central, 20)?;
+
     if compressed == ZIP64_MARKER || local == ZIP64_MARKER as usize {
         return Err("zip64 archives are not supported".into());
     }
+
     if u32_at(archive, local)? != LOCAL_HEADER {
         return Err(format!("no local header at byte {local}"));
     }
+
     let flags = u16_at(archive, local + 6)?;
     let method = u16_at(archive, local + 8)?;
     let name_length = usize::from(u16_at(archive, local + 26)?);
@@ -100,9 +109,11 @@ fn copy_entry(
     let name_end = local + LOCAL_FIXED + name_length;
     let data_start = name_end + extra_length;
     let mut data_end = data_start + compressed as usize;
+
     if flags & DESCRIPTOR_FLAG != 0 {
         data_end += descriptor_length(archive, data_end);
     }
+
     let name = String::from_utf8_lossy(
         archive
             .get(local + LOCAL_FIXED..name_end)
@@ -115,6 +126,7 @@ fn copy_entry(
             .ok_or("truncated extra field")?,
     );
     let new_offset = output.len();
+
     if method == STORED {
         let base = new_offset + LOCAL_FIXED + name_length + extra.len();
         extra.extend(alignment_field(
@@ -122,6 +134,7 @@ fn copy_entry(
             alignment.unwrap_or_else(|| alignment_for(&name)),
         ));
     }
+
     output.extend_from_slice(&archive[local..local + 28]);
     output.extend_from_slice(
         &u16::try_from(extra.len())
@@ -136,6 +149,7 @@ fn copy_entry(
             .get(data_start..data_end)
             .ok_or_else(|| format!("{name} runs past the archive"))?,
     );
+
     Ok((new_offset, new_data))
 }
 
@@ -144,10 +158,12 @@ fn central_records(archive: &[u8]) -> Result<(Vec<&[u8]>, usize), String> {
     let count = usize::from(u16_at(archive, end + 10)?);
     let mut at = u32_at(archive, end + 16)? as usize;
     let mut records = Vec::with_capacity(count);
+
     for _ in 0..count {
         if u32_at(archive, at)? != CENTRAL_HEADER {
             return Err(format!("no central directory header at byte {at}"));
         }
+
         let size = CENTRAL_FIXED
             + usize::from(u16_at(archive, at + 28)?)
             + usize::from(u16_at(archive, at + 30)?)
@@ -159,11 +175,13 @@ fn central_records(archive: &[u8]) -> Result<(Vec<&[u8]>, usize), String> {
         );
         at += size;
     }
+
     Ok((records, end))
 }
 
 fn record_name(record: &[u8]) -> String {
     let length = usize::from(u16::from_le_bytes([record[28], record[29]]));
+
     String::from_utf8_lossy(&record[CENTRAL_FIXED..CENTRAL_FIXED + length]).into_owned()
 }
 
@@ -182,6 +200,7 @@ fn stored_data(archive: &[u8], record: &[u8]) -> Result<std::ops::Range<usize>, 
         + usize::from(u16_at(archive, local + 26)?)
         + usize::from(u16_at(archive, local + 28)?);
     let size = u32_at(record, 20)? as usize;
+
     Ok(start..start + size)
 }
 
@@ -194,13 +213,16 @@ fn nested_links(
         .iter()
         .find(|record| record_name(record) == nested)
         .ok_or_else(|| format!("the archive has no {nested}"))?;
+
     if u16_at(record, 10)? != STORED {
         return Err(format!("{nested} must be stored to link into it"));
     }
+
     let inner = archive
         .get(stored_data(archive, record)?)
         .ok_or("the nested archive runs past the file")?;
     let (inner_records, _) = central_records(inner)?;
+
     Ok(inner_records
         .into_iter()
         .map(|inner_record| (record_name(inner_record), inner_record.to_vec()))
@@ -213,6 +235,7 @@ fn set_offset(record: &mut [u8], offset: usize) -> Result<(), String> {
             .map_err(|_| "archive too large")?
             .to_le_bytes(),
     );
+
     Ok(())
 }
 
@@ -222,19 +245,23 @@ pub fn align(archive: &[u8]) -> Result<Vec<u8>, String> {
 
 pub fn align_linked(archive: &[u8], nested: Option<&str>) -> Result<Vec<u8>, String> {
     let (records, end) = central_records(archive)?;
+
     let links = match nested {
         Some(nested) => nested_links(archive, &records, nested)?,
         None => std::collections::HashMap::new(),
     };
+
     let mut output = Vec::with_capacity(archive.len());
     let mut directory: Vec<Vec<u8>> = Vec::with_capacity(records.len());
     let mut linked: Vec<(usize, usize)> = Vec::new();
     let mut nested_start = None;
+
     for record in &records {
         let name = record_name(record);
         let link = links.get(&name).filter(|inner| {
             record_identity(inner) == record_identity(record) && Some(name.as_str()) != nested
         });
+
         if let Some(inner) = link {
             linked.push((directory.len(), record_offset(inner)));
             directory.push(inner.clone());
@@ -247,17 +274,21 @@ pub fn align_linked(archive: &[u8], nested: Option<&str>) -> Result<Vec<u8>, Str
                 is_nested.then_some(LIBRARY_ALIGNMENT),
                 &mut output,
             )?;
+
             if is_nested {
                 nested_start = Some(data);
             }
+
             set_offset(&mut entry, offset)?;
             directory.push(entry);
         }
     }
+
     for (index, inner_offset) in linked {
         let start = nested_start.ok_or("the nested archive was not written")?;
         set_offset(&mut directory[index], start + inner_offset)?;
     }
+
     let directory = directory.concat();
     let new_directory = output.len();
     output.extend_from_slice(&directory);
@@ -273,5 +304,6 @@ pub fn align_linked(archive: &[u8], nested: Option<&str>) -> Result<Vec<u8>, Str
             .to_le_bytes(),
     );
     output.extend(end_record);
+
     Ok(output)
 }

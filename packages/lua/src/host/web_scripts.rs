@@ -16,9 +16,9 @@ pub fn valid_host(host: &str) -> bool {
         && host.len() <= MAX_HOST_BYTES
         && !host.starts_with('.')
         && !host.ends_with('.')
-        && host
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-')
+        && host.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.' || byte == b'-'
+        })
 }
 
 fn host_check(hosts: &[String]) -> String {
@@ -33,8 +33,11 @@ pub fn document_script(scripts: &[WebScript]) -> String {
     if scripts.is_empty() {
         return String::new();
     }
-    let mut body =
-        String::from("(function(){var host=location.hostname;function on(domain){return host===domain||host.endsWith('.'+domain);}\n");
+
+    let mut body = String::from(
+        "(function(){var host=location.hostname;function on(domain){return host===domain||host.endsWith('.'+domain);}\n",
+    );
+
     for script in scripts {
         body.push_str(&format!(
             "if({}){{try{{(function(){{\n{}\n}})();}}catch(error){{}}}}\n",
@@ -42,7 +45,9 @@ pub fn document_script(scripts: &[WebScript]) -> String {
             script.script
         ));
     }
+
     body.push_str("})();");
+
     body
 }
 
@@ -53,5 +58,6 @@ pub fn running_document_script() -> String {
         .filter(|plugin| unsafe { (**plugin).running() })
         .flat_map(|plugin| unsafe { (*plugin).web_scripts.clone() })
         .collect();
+
     document_script(&scripts)
 }

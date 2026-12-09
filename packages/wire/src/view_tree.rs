@@ -18,16 +18,20 @@ fn described(id: i32, record: &NodeRecord) -> Map<String, Value> {
     put_text(&mut fields, "identifier", &record.identifier);
     put_text(&mut fields, "label", &record.label);
     put_text(&mut fields, "text", &record.text);
+
     fields
 }
 
 pub fn node(id: i32) -> Option<Value> {
     let record = node_record(id)?;
     let mut fields = described(id, &record);
+
     if let Some(parent) = discord_parent(id) {
         fields.insert("parent".to_owned(), json!(parent));
     }
+
     fields.insert("children".to_owned(), json!(discord_children(id)));
+
     Some(Value::Object(fields))
 }
 
@@ -36,22 +40,28 @@ fn dump_into(id: i32, depth: usize, budget: &mut usize) -> Value {
     let record = node_record(id).unwrap_or_default();
     let mut fields = described(id, &record);
     let children = discord_children(id);
+
     if depth < MAX_DUMP_DEPTH && !children.is_empty() {
         let mut listed = Vec::with_capacity(children.len());
+
         for child in children {
             if *budget == 0 {
                 fields.insert("truncated".to_owned(), json!(true));
                 break;
             }
+
             listed.push(dump_into(child, depth + 1, budget));
         }
+
         fields.insert("children".to_owned(), Value::Array(listed));
     }
+
     Value::Object(fields)
 }
 
 pub fn dump(root: Option<i32>) -> Option<Value> {
     let root = root.or_else(topmost_known)?;
     let mut budget = MAX_DUMP_NODES;
+
     Some(dump_into(root, 0, &mut budget))
 }

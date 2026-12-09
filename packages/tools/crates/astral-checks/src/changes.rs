@@ -14,6 +14,7 @@ const WHOLE_WORKSPACE: [&str; 8] = [
     ".config/hakari.toml",
     "packages/workspace-hack/",
 ];
+
 const MANIFESTS: [&str; 3] = ["Cargo.toml", "Cargo.lock", ".config/hakari.toml"];
 
 fn git_lines(arguments: &[&str]) -> Option<Vec<String>> {
@@ -32,6 +33,7 @@ fn base_commit() -> Option<String> {
     {
         return Some(base.trim().to_owned());
     }
+
     git_lines(&["merge-base", "HEAD", "origin/main"])?
         .into_iter()
         .next()
@@ -41,11 +43,13 @@ pub fn changed_files() -> Option<Vec<String>> {
     if std::env::var("ASTRAL_FULL").as_deref() == Ok("1") {
         return None;
     }
+
     let base = base_commit()?;
     let mut files: BTreeSet<String> = git_lines(&["diff", "--name-only", &base])?
         .into_iter()
         .collect();
     files.extend(git_lines(&["ls-files", "--others", "--exclude-standard"])?);
+
     Some(files.into_iter().collect())
 }
 
@@ -82,10 +86,12 @@ fn members() -> Result<BTreeMap<String, Member>, String> {
         serde_json::from_str(&text).map_err(|error| format!("cargo metadata: {error}"))?;
     let root_text = format!("{}/", repo::text(&root));
     let mut members = BTreeMap::new();
+
     for package in metadata["packages"].as_array().into_iter().flatten() {
         let Some(name) = package["name"].as_str() else {
             continue;
         };
+
         let manifest = package["manifest_path"].as_str().unwrap_or_default();
         let folder = manifest
             .strip_prefix(&root_text)
@@ -107,6 +113,7 @@ fn members() -> Result<BTreeMap<String, Member>, String> {
             },
         );
     }
+
     Ok(members)
 }
 
@@ -115,6 +122,7 @@ fn with_dependents(
     members: &BTreeMap<String, Member>,
 ) -> BTreeSet<String> {
     let mut selected = changed;
+
     loop {
         let before = selected.len();
         let dependents: Vec<String> = members
@@ -128,6 +136,7 @@ fn with_dependents(
             .map(|(name, _)| name.clone())
             .collect();
         selected.extend(dependents);
+
         if selected.len() == before {
             return selected;
         }
@@ -138,6 +147,7 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
     if touches_whole_workspace(files) {
         return Ok(None);
     }
+
     let members = members()?;
     let changed: BTreeSet<String> = members
         .iter()
@@ -146,6 +156,7 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
         })
         .map(|(name, _)| name.clone())
         .collect();
+
     Ok(Some(
         with_dependents(changed, &members).into_iter().collect(),
     ))
@@ -161,6 +172,7 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
     let Some(mut packages) = affected_packages(files)? else {
         return Ok(None);
     };
+
     let members = members()?;
     let outside_crates = files.iter().any(|file| {
         reaches_repository_tests(file)
@@ -168,10 +180,12 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
                 .values()
                 .any(|member| !member.folder.is_empty() && file.starts_with(&member.folder))
     });
+
     if outside_crates && !packages.iter().any(|name| name == REPOSITORY_READER) {
         packages.push(REPOSITORY_READER.to_owned());
         packages.sort();
     }
+
     Ok(Some(packages))
 }
 

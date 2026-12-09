@@ -39,7 +39,11 @@ fn safe_name(name: &str) -> bool {
 }
 
 fn text(object: &Value, key: &str) -> String {
-    object.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
+    object
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
 }
 
 fn lines(directory: &str, name: &str) -> HashSet<String> {
@@ -69,13 +73,19 @@ fn icon_file(directory: &str, name: &str) -> Option<String> {
     [3, 2, 1]
         .into_iter()
         .filter(|_| !directory.is_empty())
-        .filter_map(|scale| resolve_inside(directory.as_bytes(), format!("icons/{name}@{scale}x.png").as_bytes()))
+        .filter_map(|scale| {
+            resolve_inside(
+                directory.as_bytes(),
+                format!("icons/{name}@{scale}x.png").as_bytes(),
+            )
+        })
         .map(|file| String::from_utf8_lossy(&file).into_owned())
         .find(|file| std::path::Path::new(file).exists())
 }
 
 fn coverage_key(codepoints: &str) -> String {
     let mut key = String::new();
+
     for point in codepoints.split('-') {
         match point {
             "200d" => key.push('+'),
@@ -84,10 +94,12 @@ fn coverage_key(codepoints: &str) -> String {
                 if !key.is_empty() && !key.ends_with('+') {
                     key.push('-');
                 }
+
                 key.push_str(point);
             }
         }
     }
+
     key
 }
 
@@ -100,65 +112,98 @@ impl AstralPacksHandle {
 
     fn list(&self, kind: &str) -> Vec<Value> {
         let emoji = kind == EMOJI_PACKS;
+
         let description = match kind {
             EMOJI_PACKS => "Discord's own emoji",
             FONT_PACKS => "Discord's own font",
             _ => "Discord's own icons",
         };
-        let mut result = vec![json!({"id": "discord", "name": "Discord", "description": description, "bundled": true})];
+
+        let mut result = vec![
+            json!({"id": "discord", "name": "Discord", "description": description, "bundled": true}),
+        ];
         let mut seen = HashSet::from(["discord".to_owned()]);
+
         for root in [&self.state, &self.resources] {
             let directory = join_path(root, kind.as_bytes());
+
             for entry in list_directory(path(directory.as_ptr().cast(), directory.len())) {
-                let Some(pack) = resolve_inside(&directory, &entry) else { continue };
+                let Some(pack) = resolve_inside(&directory, &entry) else {
+                    continue;
+                };
+
                 let Some(manifest_path) = resolve_inside(&pack, b"manifest.toml") else {
                     continue;
                 };
+
                 let manifest = read_text(path(manifest_path.as_ptr().cast(), manifest_path.len()))
                     .and_then(|contents| String::from_utf8(contents).ok())
                     .and_then(|contents| toml_json::parse(&contents));
+
                 let Some(mut manifest) = manifest.filter(Value::is_object) else {
                     continue;
                 };
+
                 let id = text(&manifest, "id");
+
                 if !safe_name(&id) || text(&manifest, "name").is_empty() || seen.contains(&id) {
                     continue;
                 }
+
                 if emoji && !text(&manifest, "static").starts_with("https://") {
                     continue;
                 }
+
                 let pack_text = String::from_utf8_lossy(&pack).into_owned();
+
                 if kind == ICON_PACKS {
                     let icons = join_path(&pack, b"icons");
-                    manifest["count"] = json!(list_directory(path(icons.as_ptr().cast(), icons.len())).len());
+                    manifest["count"] =
+                        json!(list_directory(path(icons.as_ptr().cast(), icons.len())).len());
                 }
+
                 manifest["directory"] = json!(pack_text);
                 manifest["bundled"] = json!(*root == self.resources);
                 seen.insert(id);
                 result.push(manifest);
             }
         }
+
         result
     }
 
     fn select(&self, kind: &str, key: &str, identifier: &str) -> bool {
-        if !self.list(kind).iter().any(|pack| text(pack, "id") == identifier) {
+        if !self
+            .list(kind)
+            .iter()
+            .any(|pack| text(pack, "id") == identifier)
+        {
             return false;
         }
-        let Some(mut store) = (unsafe { settings_store(self.settings as *const AstralSettingsHandle) }) else {
+
+        let Some(mut store) =
+            (unsafe { settings_store(self.settings as *const AstralSettingsHandle) })
+        else {
             return false;
         };
+
         store.set("astral", key, json!(identifier));
+
         if !store.save() {
             return false;
         }
+
         drop(store);
         self.invalidate();
+
         true
     }
 
     fn invalidate(&self) {
-        *self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Cache::default();
+        *self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Cache::default();
     }
 
     fn animated(&self) -> bool {
@@ -170,50 +215,84 @@ impl AstralPacksHandle {
         if !(name.starts_with("ic_") || name.starts_with("astral_")) || !safe_name(name) {
             return String::new();
         }
+
         let active = self.setting_string("icon-pack", "discord");
+
         if active == "discord" {
             return String::new();
         }
+
         let directory = {
-            let cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            (cache.loaded_icons.as_deref() == Some(active.as_str())).then(|| cache.icon_directory.clone())
+            let cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            (cache.loaded_icons.as_deref() == Some(active.as_str()))
+                .then(|| cache.icon_directory.clone())
         };
+
         let directory = directory.unwrap_or_else(|| {
-            let pack = self.list(ICON_PACKS).into_iter().rev().find(|pack| text(pack, "id") == active);
-            let found = pack.as_ref().map(|pack| text(pack, "directory")).unwrap_or_default();
+            let pack = self
+                .list(ICON_PACKS)
+                .into_iter()
+                .rev()
+                .find(|pack| text(pack, "id") == active);
+            let found = pack
+                .as_ref()
+                .map(|pack| text(pack, "directory"))
+                .unwrap_or_default();
             let aliases = pack.as_ref().map(icon_aliases).unwrap_or_default();
-            let mut cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             cache.loaded_icons = Some(active.clone());
             cache.icon_directory = found.clone();
             cache.icon_aliases = aliases;
             cache.icon_paths.clear();
             found
         });
-        let mut cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
         if let Some(cached) = cache.icon_paths.get(name) {
             return cached.clone();
         }
+
         if cache.icon_paths.len() >= ICON_CACHE_LIMIT {
             cache.icon_paths.clear();
         }
+
         let alias = cache.icon_aliases.get(name).map(String::as_str);
         let found = icon_file(&directory, name)
             .or_else(|| alias.and_then(|alias| icon_file(&directory, alias)))
             .unwrap_or_default();
         cache.icon_paths.insert(name.to_owned(), found.clone());
+
         found
     }
 
     fn font_faces(&self) -> Value {
         let active = self.setting_string("font-pack", "discord");
+
         if active == "discord" || !safe_name(&active) {
             return json!({});
         }
-        let Some(pack) = self.list(FONT_PACKS).into_iter().rev().find(|pack| text(pack, "id") == active) else {
+
+        let Some(pack) = self
+            .list(FONT_PACKS)
+            .into_iter()
+            .rev()
+            .find(|pack| text(pack, "id") == active)
+        else {
             return json!({});
         };
+
         let directory = text(&pack, "directory");
         let mut faces = serde_json::Map::new();
+
         for face in FONT_FACES {
             let Some(value) = pack
                 .get("faces")
@@ -223,6 +302,7 @@ impl AstralPacksHandle {
             else {
                 continue;
             };
+
             let file = resolve_inside(directory.as_bytes(), format!("fonts/{value}").as_bytes())
                 .map(|file| String::from_utf8_lossy(&file).into_owned())
                 .filter(|file| std::path::Path::new(file).is_file());
@@ -231,6 +311,7 @@ impl AstralPacksHandle {
                 file.map_or_else(|| json!({"name": value}), |file| json!({"file": file})),
             );
         }
+
         json!({"id": active, "faces": faces})
     }
 
@@ -238,14 +319,22 @@ impl AstralPacksHandle {
         if codepoints.is_empty() || codepoints.len() > 96 {
             return String::new();
         }
+
         let lower = codepoints.to_ascii_lowercase();
-        if !lower.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') {
+
+        if !lower
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        {
             return String::new();
         }
+
         let active = self.setting_string("emoji-pack", "discord");
+
         if active == "discord" {
             return String::new();
         }
+
         let animate = self.animated();
         let loaded = self
             .cache
@@ -254,9 +343,16 @@ impl AstralPacksHandle {
             .loaded_emoji
             .as_deref()
             == Some(active.as_str());
+
         if !loaded {
-            let pack = self.list(EMOJI_PACKS).into_iter().find(|pack| text(pack, "id") == active);
-            let mut cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let pack = self
+                .list(EMOJI_PACKS)
+                .into_iter()
+                .find(|pack| text(pack, "id") == active);
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             cache.loaded_emoji = Some(active.clone());
             cache.coverage = pack
                 .as_ref()
@@ -268,17 +364,32 @@ impl AstralPacksHandle {
                 .unwrap_or_default();
             cache.manifest = pack;
         }
-        let cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        let cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let key = coverage_key(&lower);
-        let Some(manifest) = cache.manifest.as_ref().filter(|_| cache.coverage.contains(&key)) else {
+
+        let Some(manifest) = cache
+            .manifest
+            .as_ref()
+            .filter(|_| cache.coverage.contains(&key))
+        else {
             return String::new();
         };
+
         let animated = text(manifest, "animated");
-        let pattern = if animate && cache.animated_coverage.contains(&key) && animated.starts_with("https://") {
+
+        let pattern = if animate
+            && cache.animated_coverage.contains(&key)
+            && animated.starts_with("https://")
+        {
             animated
         } else {
             text(manifest, "static")
         };
+
         pattern.replace("{codepoints}", &lower)
     }
 }
@@ -323,14 +434,25 @@ fn pack_kind(code: c_int) -> (&'static str, &'static str) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_font_faces(packs: *const AstralPacksHandle) -> AstralRustString {
-    let faces = handle(packs).map(AstralPacksHandle::font_faces).unwrap_or_else(|| json!({}));
+pub unsafe extern "C" fn astral_packs_font_faces(
+    packs: *const AstralPacksHandle,
+) -> AstralRustString {
+    let faces = handle(packs)
+        .map(AstralPacksHandle::font_faces)
+        .unwrap_or_else(|| json!({}));
+
     AstralRustString::new(faces.to_string().into_bytes())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_list(packs: *const AstralPacksHandle, kind: c_int) -> AstralRustString {
-    let list = handle(packs).map(|packs| packs.list(pack_kind(kind).0)).unwrap_or_default();
+pub unsafe extern "C" fn astral_packs_list(
+    packs: *const AstralPacksHandle,
+    kind: c_int,
+) -> AstralRustString {
+    let list = handle(packs)
+        .map(|packs| packs.list(pack_kind(kind).0))
+        .unwrap_or_default();
+
     AstralRustString::new(Value::Array(list).to_string().into_bytes())
 }
 
@@ -342,7 +464,10 @@ pub unsafe extern "C" fn astral_packs_select(
     length: usize,
 ) -> c_int {
     let (kind, key) = pack_kind(kind);
-    c_int::from(handle(packs).is_some_and(|packs| packs.select(kind, key, string_of(identifier, length))))
+
+    c_int::from(
+        handle(packs).is_some_and(|packs| packs.select(kind, key, string_of(identifier, length))),
+    )
 }
 
 #[unsafe(no_mangle)]
@@ -353,7 +478,11 @@ pub unsafe extern "C" fn astral_packs_invalidate(packs: *const AstralPacksHandle
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_icon_path(packs: *const AstralPacksHandle, name: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_packs_icon_path(
+    packs: *const AstralPacksHandle,
+    name: *const c_char,
+    length: usize,
+) -> AstralRustString {
     AstralRustString::new(
         handle(packs)
             .map(|packs| packs.icon_path(string_of(name, length)))

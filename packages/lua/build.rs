@@ -7,11 +7,19 @@ fn main() {
     link_lua_for_host();
 }
 
-const PLUTO_FLAGS: [&str; 6] = ["-std=c++17", "-O1", "-w", "-DLUA_USE_POSIX", "-DLUA_USE_LONGJMP", "-fPIC"];
+const PLUTO_FLAGS: [&str; 6] = [
+    "-std=c++17",
+    "-O1",
+    "-w",
+    "-DLUA_USE_POSIX",
+    "-DLUA_USE_LONGJMP",
+    "-fPIC",
+];
 
 fn pluto_sources(root: &Path) -> Vec<PathBuf> {
     let list = root.join("packages/lua/src/pluto/sources.txt");
     println!("cargo:rerun-if-changed={}", list.display());
+
     fs::read_to_string(&list)
         .expect("pluto sources.txt")
         .lines()
@@ -23,6 +31,7 @@ fn pluto_sources(root: &Path) -> Vec<PathBuf> {
 
 fn start_pluto(source: &Path, object: &Path, include: &Path) -> std::process::Child {
     println!("cargo:rerun-if-changed={}", source.display());
+
     Command::new("c++")
         .args(PLUTO_FLAGS)
         .arg("-I")
@@ -39,6 +48,7 @@ fn link_lua_for_host() {
     if env::var("TARGET").ok() != env::var("HOST").ok() {
         return;
     }
+
     let root = PathBuf::from("../..");
     let include = root.join("vendor/pluto/src");
     let directory = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
@@ -53,10 +63,12 @@ fn link_lua_for_host() {
         .zip(&objects)
         .map(|(source, object)| (source, start_pluto(source, object, &include)))
         .collect();
+
     for (source, mut compile) in compiles {
         let status = compile.wait().expect("c++ for Pluto");
         assert!(status.success(), "could not compile {}", source.display());
     }
+
     let archive = directory.join("liblua_host.a");
     let _ = fs::remove_file(&archive);
     let status = Command::new("ar")
@@ -68,10 +80,12 @@ fn link_lua_for_host() {
     assert!(status.success(), "could not archive Pluto");
     println!("cargo:rustc-link-search=native={}", directory.display());
     println!("cargo:rustc-link-lib=static=lua_host");
+
     let runtime = if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         "c++"
     } else {
         "stdc++"
     };
+
     println!("cargo:rustc-link-lib={runtime}");
 }

@@ -27,6 +27,7 @@ fn member_chunk(index: usize) -> String {
             )
         })
         .collect();
+
     format!(
         r#"{{"t":"GUILD_MEMBERS_CHUNK","s":{index},"op":0,"d":{{"guild_id":"709062739581992968","chunk_index":{index},"chunk_count":4,"members":[{}]}}}}"#,
         members.join(",")
@@ -35,6 +36,7 @@ fn member_chunk(index: usize) -> String {
 
 fn stream(frames: &[String]) -> Vec<Vec<u8>> {
     let mut server = GatewayTranscoder::new().expect("server");
+
     frames
         .iter()
         .map(|frame| server.encode(frame.as_bytes()).expect("encode"))
@@ -43,9 +45,15 @@ fn stream(frames: &[String]) -> Vec<Vec<u8>> {
 
 fn transcode_all(level: i32, frames: &[Vec<u8>]) -> usize {
     let mut proxy = GatewayTranscoder::with_level(level).expect("proxy");
+
     frames
         .iter()
-        .map(|frame| proxy.transcode(frame, |text| text).expect("transcode").len())
+        .map(|frame| {
+            proxy
+                .transcode(frame, |text| text)
+                .expect("transcode")
+                .len()
+        })
         .sum()
 }
 
@@ -64,11 +72,16 @@ fn member_chunks(bencher: divan::Bencher, level: i32) {
 #[divan::bench]
 fn unwanted_member_chunk(bencher: divan::Bencher) {
     let frame = member_chunk(0);
-    bencher.bench(|| astral_core::lua::host::events::process_gateway_message(divan::black_box(frame.as_bytes())));
+    bencher.bench(|| {
+        astral_core::lua::host::events::process_gateway_message(divan::black_box(frame.as_bytes()))
+    });
 }
 
 #[divan::bench]
 fn parsed_member_chunk(bencher: divan::Bencher) {
     let frame = member_chunk(0);
-    bencher.bench(|| serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes())).map(|value| value.is_object()));
+    bencher.bench(|| {
+        serde_json::from_slice::<serde_json::Value>(divan::black_box(frame.as_bytes()))
+            .map(|value| value.is_object())
+    });
 }

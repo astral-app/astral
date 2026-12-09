@@ -26,23 +26,33 @@ enum Outcome {
 
 fn remember_presence(presence: &Value) {
     if presence.is_object() {
-        *LAST_PRESENCE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(presence.clone());
+        *LAST_PRESENCE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(presence.clone());
     }
 }
 
 pub fn last_presence() -> Option<Value> {
-    LAST_PRESENCE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    LAST_PRESENCE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 fn wanted_by(plugin: *mut Plugin, op: &str) -> Vec<i32> {
     let plugin = unsafe { &*plugin };
+
     if !plugin.running() {
         return Vec::new();
     }
+
     plugin
         .event_callbacks
         .values()
-        .filter(|callback| callback.event == Event::GatewaySend && (callback.types.is_empty() || callback.types.contains(op)))
+        .filter(|callback| {
+            callback.event == Event::GatewaySend
+                && (callback.types.is_empty() || callback.types.contains(op))
+        })
         .map(|callback| callback.reference)
         .collect()
 }
@@ -52,10 +62,12 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
     let mut current = data;
     let mut changed = false;
     let _held = host::lock();
+
     for plugin in host::plugins() {
         for reference in wanted_by(plugin, &name) {
             let state = unsafe { (*plugin).state() };
             let top = unsafe { lua::lua_gettop(state) };
+
             let pushed = unsafe {
                 lua::push_reference(state, reference);
                 lua::lua_createtable(state, 0, 2);
@@ -63,36 +75,54 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
                 lua::set_field(state, -2, "op");
                 push_json_protected(state, &current, 0)
             };
+
             if !pushed {
                 unsafe { lua::lua_settop(state, top) };
                 continue;
             }
+
             unsafe { lua::set_field(state, -2, "data") };
+
             if !host::call_or_stop(plugin, 1, 1, Event::GatewaySend.value()) {
                 break;
             }
-            if unsafe { lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) == 0 } {
+
+            if unsafe {
+                lua::lua_type(state, -1) == lua::TBOOLEAN && lua::lua_toboolean(state, -1) == 0
+            } {
                 unsafe { lua::lua_settop(state, top) };
                 return Outcome::Drop;
             }
+
             if unsafe { lua::is_table(state, -1) }
                 && let Some(replaced) = unsafe { to_json(state, -1, 0) }
             {
                 current = replaced;
                 changed = true;
             }
+
             unsafe { lua::lua_settop(state, top) };
         }
     }
-    if changed { Outcome::Replace(current) } else { Outcome::Keep }
+
+    if changed {
+        Outcome::Replace(current)
+    } else {
+        Outcome::Keep
+    }
 }
 
 fn sent_by_plugin(message: &[u8]) -> bool {
-    let mut sent = SENT_BY_PLUGINS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut sent = SENT_BY_PLUGINS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     let Some(position) = sent.iter().position(|frame| frame.as_bytes() == message) else {
         return false;
     };
+
     sent.remove(position);
+
     true
 }
 
@@ -100,24 +130,32 @@ pub fn process_outgoing_gateway(message: &[u8]) -> Option<String> {
     if sent_by_plugin(message) {
         return None;
     }
-    let mut frame: Value = serde_json::from_slice(message).ok().filter(Value::is_object)?;
+
+    let mut frame: Value = serde_json::from_slice(message)
+        .ok()
+        .filter(Value::is_object)?;
     let op = frame.get("op").and_then(Value::as_i64)?;
+
     match op {
         RESUME => None,
         IDENTIFY => {
             let presence = frame.pointer("/d/presence")?.clone();
             remember_presence(&presence);
+
             let Outcome::Replace(replaced) = run_subscribers(PRESENCE, presence) else {
                 return None;
             };
+
             frame["d"]["presence"] = replaced;
             Some(frame.to_string())
         }
         _ => {
             let data = frame.get("d").cloned().unwrap_or(Value::Null);
+
             if op == PRESENCE {
                 remember_presence(&data);
             }
+
             match run_subscribers(op, data) {
                 Outcome::Keep => None,
                 Outcome::Drop => Some(String::new()),
@@ -134,26 +172,35 @@ pub fn resend_presence() -> bool {
     let Some(presence) = last_presence() else {
         return false;
     };
+
     let frame = json!({"op": PRESENCE, "d": presence}).to_string();
+
     host::platform_flag("sendGateway", &json!([frame]))
 }
 
 pub fn send(op: i64, data: &Value) -> Result<bool, String> {
     if matches!(op, HEARTBEAT | IDENTIFY | RESUME) {
-        return Err(format!("astral.gateway.send: op {op} belongs to Discord's connection"));
+        return Err(format!(
+            "astral.gateway.send: op {op} belongs to Discord's connection"
+        ));
     }
+
     let frame = json!({"op": op, "d": data}).to_string();
+
     if frame.len() > MAX_FRAME_BYTES {
         return Err("astral.gateway.send: frames are at most 15 KiB".into());
     }
+
     SENT_BY_PLUGINS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push(frame.clone());
     let sent = host::platform_flag("sendGateway", &json!([frame]));
+
     if !sent {
         sent_by_plugin(frame.as_bytes());
     }
+
     Ok(sent)
 }
 
@@ -188,7 +235,10 @@ mod tests {
 
     #[test]
     fn resume_and_garbage_pass_through() {
-        assert_eq!(process_outgoing_gateway(br#"{"op":6,"d":{"token":"secret"}}"#), None);
+        assert_eq!(
+            process_outgoing_gateway(br#"{"op":6,"d":{"token":"secret"}}"#),
+            None
+        );
         assert_eq!(process_outgoing_gateway(b"not json"), None);
         assert_eq!(process_outgoing_gateway(br#"{"op":1,"d":42}"#), None);
     }

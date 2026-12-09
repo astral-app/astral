@@ -81,13 +81,16 @@ impl EditKind {
 fn from_c(change: &CChange) -> Change {
     let edit = match EditKind::from_c(change.edit) {
         EditKind::Drop => Edit::Drop,
-        EditKind::Text if !change.text.is_null() => Edit::Text(unsafe { CStr::from_ptr(change.text) }.to_bytes().to_vec()),
+        EditKind::Text if !change.text.is_null() => {
+            Edit::Text(unsafe { CStr::from_ptr(change.text) }.to_bytes().to_vec())
+        }
         EditKind::Text => Edit::Text(Vec::new()),
         EditKind::Number => Edit::Number(change.number),
         EditKind::Integer => Edit::Integer(change.number as i32),
         EditKind::Flag => Edit::Flag(change.number != 0.0),
         EditKind::Keep => Edit::Keep,
     };
+
     Change {
         property: change.property,
         edit,
@@ -118,10 +121,12 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
     let type_length = cursor.read16() as usize;
     let type_name = cursor.take(type_length);
     let count = cursor.read16();
+
     let Some(type_name) = type_name.filter(|_| !cursor.failed()) else {
         out.failed = 1;
         return;
     };
+
     out.put_op(Op::Create);
     out.put(&id.to_le_bytes());
     out.put16(type_length as u16);
@@ -130,20 +135,26 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
     out.put16(0);
     let mut written: u16 = 0;
     let mut seen = vec![false; changes.len().min(MAX_PROPS)];
+
     for _ in 0..count {
         if cursor.failed() {
             break;
         }
+
         let start = cursor.offset();
         let property = cursor.read16();
         let tag = cursor.read8();
         cursor.skip_value(tag, 0);
-        let change = changes.iter().position(|change| change.property == property);
+        let change = changes
+            .iter()
+            .position(|change| change.property == property);
+
         if let Some(index) = change
             && index < seen.len()
         {
             seen[index] = true;
         }
+
         match change.map(|index| &changes[index].edit) {
             Some(Edit::Drop) => continue,
             None if tag == Tag::WordRef => continue,
@@ -153,21 +164,32 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
             }
             _ => out.put(&bytes[start..cursor.offset().min(bytes.len())]),
         }
+
         written += 1;
     }
+
     for (index, change) in changes.iter().enumerate().take(MAX_PROPS) {
         if seen[index] || matches!(change.edit, Edit::Drop | Edit::Keep) {
             continue;
         }
+
         out.put16(change.property);
         put_value(out, &change.edit);
         written += 1;
     }
+
     if cursor.failed() {
         out.failed = 1;
     }
+
     if out.failed == 0 {
-        unsafe { core::ptr::copy_nonoverlapping(written.to_le_bytes().as_ptr(), out.bytes.add(count_at), 2) };
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                written.to_le_bytes().as_ptr(),
+                out.bytes.add(count_at),
+                2,
+            )
+        };
     }
 }
 
@@ -183,10 +205,21 @@ pub unsafe extern "C" fn wire_clone_creation(
     let (Some(out), Some(span)) = (unsafe { out.as_mut() }, unsafe { span.as_ref() }) else {
         return;
     };
+
     let changes: Vec<Change> = if changes.is_null() || count == 0 {
         Vec::new()
     } else {
-        unsafe { core::slice::from_raw_parts(changes, count) }.iter().map(from_c).collect()
+        unsafe { core::slice::from_raw_parts(changes, count) }
+            .iter()
+            .map(from_c)
+            .collect()
     };
-    clone_creation(out, super::format::batch_of(bytes, span), span, id, &changes);
+
+    clone_creation(
+        out,
+        super::format::batch_of(bytes, span),
+        span,
+        id,
+        &changes,
+    );
 }

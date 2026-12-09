@@ -22,5 +22,8 @@ fn finds_parents_of_children_added_by_edit_children() {
     assert_eq!(edited_children(&bytes, &spans[0]), vec![1200, 1201]);
     let parent = edited_parent_of(bytes.as_ptr(), spans.as_ptr(), count, 1201);
     assert_eq!(parent, 943);
-    assert_eq!(edited_parent_of(bytes.as_ptr(), spans.as_ptr(), count, 5), 0);
+    assert_eq!(
+        edited_parent_of(bytes.as_ptr(), spans.as_ptr(), count, 5),
+        0
+    );
 }

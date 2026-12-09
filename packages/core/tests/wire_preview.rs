@@ -41,11 +41,8 @@ fn decoration_previews_put_pills_after_the_author() {
     assert_eq!(found, ["adrian", "DEV", "OP"]);
     let gradient = properties::current().background_gradient;
     let op = &root.children()[2];
-    assert!(
-        op.props()
-            .iter()
-            .any(|(id, value)| *id == gradient && matches!(value, Prop::Gradient(_, colors) if colors.len() == 2))
-    );
+    assert!(op.props().iter().any(|(id, value)| *id == gradient
+        && matches!(value, Prop::Gradient(_, colors) if colors.len() == 2)));
 }
 
 #[test]

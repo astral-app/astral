@@ -4,11 +4,17 @@ use std::time::{Duration, Instant};
 #[test]
 fn patterns_take_javascript_form() {
     let weights = compile("/(\\d+)kg/g").unwrap();
-    assert_eq!(substitute(&weights, "5kg and 10kg", "$1 kilos", true), "5 kilos and 10 kilos");
+    assert_eq!(
+        substitute(&weights, "5kg and 10kg", "$1 kilos", true),
+        "5 kilos and 10 kilos"
+    );
     let first = compile("/o+/").unwrap();
     assert_eq!(substitute(&first, "foo boo", "0", true), "f0 boo");
     let shout = compile("/HELLO/gi").unwrap();
-    assert_eq!(substitute(&shout, "hello Hello", "<$&>", true), "<hello> <Hello>");
+    assert_eq!(
+        substitute(&shout, "hello Hello", "<$&>", true),
+        "<hello> <Hello>"
+    );
     let bare = compile("cat").unwrap();
     assert_eq!(substitute(&bare, "cat cat", "dog", false), "dog cat");
     let named = compile("/(?<unit>kg)/g").unwrap();
@@ -24,7 +30,10 @@ fn literal_replacements_keep_dollars() {
 
 #[test]
 fn expansions_brace_every_group() {
-    assert_eq!(expansion("$1$2a $& $$ $<name> $"), "${1}${2}a ${0} $$ ${name} $$");
+    assert_eq!(
+        expansion("$1$2a $& $$ $<name> $"),
+        "${1}${2}a ${0} $$ ${name} $$"
+    );
 }
 
 #[test]

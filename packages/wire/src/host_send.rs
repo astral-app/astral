@@ -103,6 +103,7 @@ pub fn encode_value(out: &mut Vec<u8>, value: &HostValue) {
         HostValue::List(items) => {
             out.push(Tag::Array as u8);
             put_length(out, items.len());
+
             for item in items {
                 encode_value(out, item);
             }
@@ -110,6 +111,7 @@ pub fn encode_value(out: &mut Vec<u8>, value: &HostValue) {
         HostValue::Fields(fields) => {
             out.push(Tag::Map as u8);
             put_length(out, fields.len());
+
             for (key, item) in fields {
                 out.extend_from_slice(&key.to_le_bytes());
                 encode_value(out, item);
@@ -129,6 +131,7 @@ pub fn encode_call(module: u16, method: u16, arguments: &HostValue, body: &[u8])
     put_length(&mut frame, encoded.len());
     frame.extend_from_slice(&encoded);
     frame.extend_from_slice(body);
+
     frame
 }
 
@@ -148,8 +151,17 @@ fn method_frame(method: &str, arguments: &HostValue, body: &[u8]) -> Result<Vec<
     if !host_names::loaded() {
         return Err("Phoenix's host names are not resolved yet".into());
     }
-    let (module, _) = method.split_once('.').ok_or_else(|| format!("{method} is not Module.method"))?;
-    Ok(encode_call(number_of(module)?, number_of(method)?, arguments, body))
+
+    let (module, _) = method
+        .split_once('.')
+        .ok_or_else(|| format!("{method} is not Module.method"))?;
+
+    Ok(encode_call(
+        number_of(module)?,
+        number_of(method)?,
+        arguments,
+        body,
+    ))
 }
 
 pub fn frame(method: &str, fields: Vec<(String, HostValue)>) -> Result<Vec<u8>, String> {
@@ -159,9 +171,11 @@ pub fn frame(method: &str, fields: Vec<(String, HostValue)>) -> Result<Vec<u8>, 
 pub fn send_frame(method: &str, frame: &[u8]) -> Result<(), String> {
     super::host_log::record(frame, "astral");
     let invoke = invoker().ok_or_else(|| "Phoenix's host bridge is not up yet".to_owned())?;
+
     if unsafe { invoke(frame.as_ptr(), frame.len()) } == 0 {
         return Err(format!("Phoenix did not take the {method} call"));
     }
+
     Ok(())
 }
 
@@ -182,7 +196,9 @@ pub fn from_json(value: &serde_json::Value) -> Result<HostValue, String> {
             None => HostValue::Double(number.as_f64().unwrap_or_default()),
         },
         serde_json::Value::String(text) => HostValue::Text(text.clone()),
-        serde_json::Value::Array(items) => HostValue::List(items.iter().map(from_json).collect::<Result<_, _>>()?),
+        serde_json::Value::Array(items) => {
+            HostValue::List(items.iter().map(from_json).collect::<Result<_, _>>()?)
+        }
         serde_json::Value::Object(fields) => named_fields(
             fields
                 .iter()

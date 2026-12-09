@@ -7,6 +7,7 @@ const REPORT: &str = "docs/benchmarks/lua-runtimes.md";
 
 fn milliseconds(program: &str, arguments: &[String]) -> Result<f64, String> {
     let text = repo::output(&repo::path(&[]), program, arguments)?;
+
     text.trim()
         .parse::<f64>()
         .map_err(|error| format!("{program} printed {text:?}: {error}"))
@@ -14,14 +15,17 @@ fn milliseconds(program: &str, arguments: &[String]) -> Result<f64, String> {
 
 fn median(mut samples: Vec<f64>) -> f64 {
     samples.sort_by(f64::total_cmp);
+
     samples[samples.len() / 2]
 }
 
 fn sample(program: &str, arguments: &[String], runs: usize) -> Result<f64, String> {
     let mut samples = Vec::with_capacity(runs);
+
     for _ in 0..runs {
         samples.push(milliseconds(program, arguments)?);
     }
+
     Ok(median(samples))
 }
 
@@ -43,6 +47,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .max(1);
     let pluto = crate::test::build_pluto(OPTIMIZATION)?;
     let mut rows = Vec::new();
+
     for workload in WORKLOADS {
         let script = repo::text(&repo::path(&[
             "packages",
@@ -58,6 +63,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             pluto_ms / luau_ms
         ));
     }
+
     let report = format!(
         "# Lua runtimes\n\nMedian of {runs} runs per workload, in milliseconds, from `astral bench-lua` on the build machine. {} is built with `{OPTIMIZATION}` as in the app; Luau runs with `luau -O2`. The ratio is Pluto time over Luau time, so below 1 means Pluto is faster.\n\n| workload | Pluto | Luau | ratio |\n| --- | --- | --- | --- |\n{}\n",
         version(&pluto, &["-v"])
@@ -67,12 +73,16 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         rows.join("\n")
     );
     print!("{report}");
+
     if flags.flag("write") {
         let path = repo::path(&[REPORT]);
+
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
+
         std::fs::write(&path, report).map_err(|error| format!("{REPORT}: {error}"))?;
     }
+
     Ok(())
 }

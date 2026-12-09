@@ -5,6 +5,7 @@ use astral_tools_support::flags::{Flags, environment};
 use astral_tools_support::repo::{self, strings};
 
 const TOOLCHAIN_RELEASE: &str = "main-update_3-eabca92";
+
 const TOOLCHAIN_DIGESTS: [(&str, &str); 2] = [
     (
         "x86_64",
@@ -39,9 +40,11 @@ fn download_verified(url: &str, digest: &str, destination: &Path) -> Result<(), 
         &strings(&["-fsSL", "--retry", "3", "-o", &repo::text(destination), url]),
     )?;
     let sum = repo::output(&repo::path(&[]), "sha256sum", &[repo::text(destination)])?;
+
     if sum.split_whitespace().next() != Some(digest) {
         return Err(format!("{url} does not match its pinned SHA-256"));
     }
+
     Ok(())
 }
 
@@ -49,11 +52,13 @@ fn install_linux_toolchain(directory: &Path) -> Result<(), String> {
     let toolchain = directory.join("toolchain");
     let stamp = toolchain.join(".astral-release");
     let clang = toolchain.join("linux/iphone/bin/clang");
+
     if clang.exists()
         && std::fs::read_to_string(&stamp).is_ok_and(|text| text.trim() == TOOLCHAIN_RELEASE)
     {
         return Ok(());
     }
+
     let work = repo::scratch()?;
     let archive = work.0.join("iOSToolchain.tar.xz");
     let url = format!(
@@ -68,12 +73,14 @@ fn install_linux_toolchain(directory: &Path) -> Result<(), String> {
         "tar",
         &strings(&["-xJf", &repo::text(&archive), "-C", &repo::text(&toolchain)]),
     )?;
+
     if !clang.exists() {
         return Err(format!(
             "the iOS toolchain did not unpack to {}",
             clang.display()
         ));
     }
+
     std::fs::write(stamp, format!("{TOOLCHAIN_RELEASE}\n")).map_err(|error| error.to_string())
 }
 
@@ -88,18 +95,23 @@ const LINKED_STUB_ARCHITECTURE: &str = "arm64-ios";
 fn declare_arm64_stubs(directory: &Path) -> Result<(), String> {
     let entries = std::fs::read_dir(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
+
     for entry in entries.flatten() {
         let path = entry.path();
         let kind = entry.file_type().map_err(|error| error.to_string())?;
+
         if kind.is_dir() {
             declare_arm64_stubs(&path)?;
             continue;
         }
+
         if !kind.is_file() || path.extension().is_none_or(|extension| extension != "tbd") {
             continue;
         }
+
         let text = std::fs::read_to_string(&path)
             .map_err(|error| format!("{}: {error}", path.display()))?;
+
         if text.contains(UNREADABLE_STUB_ARCHITECTURE) {
             std::fs::write(
                 &path,
@@ -108,6 +120,7 @@ fn declare_arm64_stubs(directory: &Path) -> Result<(), String> {
             .map_err(|error| format!("{}: {error}", path.display()))?;
         }
     }
+
     Ok(())
 }
 
@@ -115,12 +128,15 @@ fn install_ios_sdk(directory: &Path) -> Result<(), String> {
     let sdks = directory.join("sdks");
     let revision = sdks.join(".revision");
     let pinned = format!("{IOS_SDK_COMMIT} {IOS_SDK} {STUB_ARCHITECTURE_REVISION}");
+
     if std::fs::read_to_string(&revision).is_ok_and(|text| text.trim() == pinned) {
         return Ok(());
     }
+
     let work = repo::scratch()?;
     let clone = work.0.join("ios-sdks");
     std::fs::create_dir_all(&clone).map_err(|error| error.to_string())?;
+
     for step in [
         vec!["init", "--quiet"],
         vec!["remote", "add", "origin", IOS_SDK_REPOSITORY],
@@ -143,12 +159,16 @@ fn install_ios_sdk(directory: &Path) -> Result<(), String> {
     ] {
         repo::run(&clone, "git", &strings(&step))?;
     }
+
     std::fs::create_dir_all(&sdks).map_err(|error| error.to_string())?;
+
     for sdk in files::glob(&sdks.join("*.sdk")) {
         std::fs::remove_dir_all(&sdk).map_err(|error| error.to_string())?;
     }
+
     std::fs::rename(clone.join(IOS_SDK), sdks.join(IOS_SDK)).map_err(|error| error.to_string())?;
     declare_arm64_stubs(&sdks.join(IOS_SDK))?;
+
     std::fs::write(revision, format!("{pinned}\n")).map_err(|error| error.to_string())
 }
 
@@ -156,19 +176,24 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("prepare-ios")
         .string("directory", &environment("IOS_TOOLCHAIN"))
         .parse(arguments)?;
+
     if cfg!(target_os = "macos") {
         println!("Xcode provides the iOS SDK and toolchain on macOS");
         return Ok(());
     }
+
     let directory = flags.get("directory");
+
     if directory.is_empty() {
         return Err(
             "set --directory or IOS_TOOLCHAIN to where the iOS SDK and toolchain go".into(),
         );
     }
+
     let directory = Path::new(&directory);
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
     install_linux_toolchain(directory)?;
+
     install_ios_sdk(directory)
 }

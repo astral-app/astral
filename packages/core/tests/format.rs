@@ -1,7 +1,8 @@
 use core::ffi::CStr;
 
 use astral_core::wire::format::{
-    MAX_SPANS, Span, scan, type_is, wire_child, wire_color_property, wire_parent_of, wire_string_property, wire_string_property_prefix,
+    MAX_SPANS, Span, scan, type_is, wire_child, wire_color_property, wire_parent_of,
+    wire_string_property, wire_string_property_prefix,
 };
 use astral_core::wire::out::{Out, wire_prop_int, wire_prop_string, wire_put_children, wire_put8};
 
@@ -40,7 +41,9 @@ fn create(out: &mut Out, id: i32, kind: &str, properties: impl FnOnce(&mut Out) 
     let count_at = out.length;
     out.put16(0);
     let count = properties(out);
-    unsafe { core::ptr::copy_nonoverlapping(count.to_le_bytes().as_ptr(), out.bytes.add(count_at), 2) };
+    unsafe {
+        core::ptr::copy_nonoverlapping(count.to_le_bytes().as_ptr(), out.bytes.add(count_at), 2)
+    };
 }
 
 fn spans(bytes: &[u8]) -> Vec<Span> {
@@ -76,15 +79,33 @@ fn scans_creations_children_and_properties() {
     let spans = spans(&bytes);
     assert_eq!(spans.len(), 3);
     assert!(type_is(&bytes, &spans[0], b"text"));
-    assert!(has_string(&bytes, &spans[0], 9, c"message.content:42", false));
+    assert!(has_string(
+        &bytes,
+        &spans[0],
+        9,
+        c"message.content:42",
+        false
+    ));
     assert!(has_string(&bytes, &spans[0], 9, c"message.content:", true));
-    assert!(!has_string(&bytes, &spans[0], 9, c"message.content:4", false));
+    assert!(!has_string(
+        &bytes,
+        &spans[0],
+        9,
+        c"message.content:4",
+        false
+    ));
     let mut color = 0;
-    assert_eq!(unsafe { wire_color_property(bytes.as_ptr(), &spans[0], 90, &mut color) }, 1);
+    assert_eq!(
+        unsafe { wire_color_property(bytes.as_ptr(), &spans[0], 90, &mut color) },
+        1
+    );
     assert_eq!(color, 0x0000_ff00);
     assert_eq!(unsafe { wire_child(bytes.as_ptr(), &spans[2], 1) }, 9);
     assert_eq!(unsafe { wire_child(bytes.as_ptr(), &spans[2], 2) }, 0);
-    assert_eq!(unsafe { wire_parent_of(bytes.as_ptr(), spans.as_ptr(), spans.len(), 9) }, 8);
+    assert_eq!(
+        unsafe { wire_parent_of(bytes.as_ptr(), spans.as_ptr(), spans.len(), 9) },
+        8
+    );
 }
 
 #[test]
@@ -117,11 +138,16 @@ fn bounds_deep_nesting() {
 #[test]
 fn writes_gradients() {
     let colors = [0xFF00_0000_u32, 0xFFFF_FFFF];
-    let bytes = batch(|out| unsafe { astral_core::wire::out::wire_prop_gradient(out, 91, 90.0, colors.as_ptr(), 2) });
+    let bytes = batch(|out| unsafe {
+        astral_core::wire::out::wire_prop_gradient(out, 91, 90.0, colors.as_ptr(), 2)
+    });
     assert_eq!(bytes[0], 1);
     assert_eq!(u16::from_le_bytes([bytes[1], bytes[2]]), 91);
     assert_eq!(bytes[3], 8);
-    assert_eq!(u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]), 3);
+    assert_eq!(
+        u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+        3
+    );
 }
 
 #[test]

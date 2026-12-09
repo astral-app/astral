@@ -40,6 +40,7 @@ fn roothide_deb() -> Result<PathBuf, String> {
 
 fn hash(file: &Path) -> Result<String, String> {
     let data = std::fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
+
     Ok(Sha256::digest(&data)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -60,6 +61,7 @@ fn remember_installed(digest: &str) {
     if let Some(parent) = installed_path().parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+
     let _ = std::fs::write(installed_path(), digest);
 }
 
@@ -71,6 +73,7 @@ fn discord_bundle(client: &Client) -> Result<String, String> {
     let info = client
         .app_info(DISCORD_BUNDLE_ID)
         .map_err(|error| format!("Discord is not installed on the vphone; run astral vphone discord --ipa <decrypted Discord.ipa>: {error}"))?;
+
     Ok(strip_private(
         info.get("bundle_path")
             .and_then(Value::as_str)
@@ -84,6 +87,7 @@ fn install_deb(root: &str, deb: &Path) -> Result<(), String> {
         "{} -i {REMOTE_DEB}; status=$?; rm -f {REMOTE_DEB}; exit $status",
         vphone_ssh::shell_quote(&format!("{root}/usr/bin/dpkg"))
     );
+
     vphone_ssh::run(VPHONE, &command, true).map(|_| ())
 }
 
@@ -91,31 +95,38 @@ pub fn deploy(client: &Client) -> Result<(), String> {
     let started = Instant::now();
     let root = jailbreak_root(client)?;
     let bundle = discord_bundle(client)?;
+
     if client.exists(&format!("{bundle}/Frameworks"), "astral.dylib") {
         return Err(
             "Discord on the vphone is a sideloaded astral build; install stock Discord with astral vphone discord --ipa <decrypted Discord.ipa> so the deb is the only astral"
                 .into(),
         );
     }
+
     if !client.exists(&format!("{root}/usr/lib"), "TweakLoader.dylib") {
         return Err(
             "ElleKit is not installed on the vphone; see the vphone section of the vphone skill"
                 .into(),
         );
     }
+
     device::build_package()?;
     let deb = roothide_deb()?;
     let digest = hash(&deb)?;
     let seconds = || started.elapsed().as_secs_f64();
+
     if last_installed().as_deref() == Some(digest.as_str()) && client.discord_running() {
         println!("nothing changed; Discord keeps running ({:.1}s)", seconds());
         return Ok(());
     }
+
     install_deb(&root, &deb)?;
     remember_installed(&digest);
+
     if vphone_session::save(client).is_ok() {
         println!("refreshed the saved login");
     }
+
     client.try_call(
         "apps.terminate",
         serde_json::json!({"bundle_id": DISCORD_BUNDLE_ID}),
@@ -128,6 +139,7 @@ pub fn deploy(client: &Client) -> Result<(), String> {
             .unwrap_or_default(),
         seconds()
     );
+
     Ok(())
 }
 

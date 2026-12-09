@@ -85,17 +85,24 @@ const INITIAL_STATE: [u32; 8] = [
 
 fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut words = [0u32; 64];
+
     for (word, chunk) in words.iter_mut().zip(block.as_chunks::<4>().0) {
         *word = u32::from_be_bytes(*chunk);
     }
+
     for index in 16..64 {
-        let low = words[index - 15].rotate_right(7) ^ words[index - 15].rotate_right(18) ^ (words[index - 15] >> 3);
-        let high = words[index - 2].rotate_right(17) ^ words[index - 2].rotate_right(19) ^ (words[index - 2] >> 10);
+        let low = words[index - 15].rotate_right(7)
+            ^ words[index - 15].rotate_right(18)
+            ^ (words[index - 15] >> 3);
+        let high = words[index - 2].rotate_right(17)
+            ^ words[index - 2].rotate_right(19)
+            ^ (words[index - 2] >> 10);
         words[index] = words[index - 16]
             .wrapping_add(low)
             .wrapping_add(words[index - 7])
             .wrapping_add(high);
     }
+
     let [
         mut word_a,
         mut word_b,
@@ -106,6 +113,7 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
         mut word_g,
         mut word_h,
     ] = *state;
+
     for index in 0..64 {
         let choice = (word_e & word_f) ^ (!word_e & word_g);
         let sum = word_e.rotate_right(6) ^ word_e.rotate_right(11) ^ word_e.rotate_right(25);
@@ -115,7 +123,8 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
             .wrapping_add(ROUND_CONSTANTS[index])
             .wrapping_add(words[index]);
         let majority = (word_a & word_b) ^ (word_a & word_c) ^ (word_b & word_c);
-        let second = (word_a.rotate_right(2) ^ word_a.rotate_right(13) ^ word_a.rotate_right(22)).wrapping_add(majority);
+        let second = (word_a.rotate_right(2) ^ word_a.rotate_right(13) ^ word_a.rotate_right(22))
+            .wrapping_add(majority);
         word_h = word_g;
         word_g = word_f;
         word_f = word_e;
@@ -125,10 +134,10 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
         word_b = word_a;
         word_a = first.wrapping_add(second);
     }
-    for (slot, value) in state
-        .iter_mut()
-        .zip([word_a, word_b, word_c, word_d, word_e, word_f, word_g, word_h])
-    {
+
+    for (slot, value) in state.iter_mut().zip([
+        word_a, word_b, word_c, word_d, word_e, word_f, word_g, word_h,
+    ]) {
         *slot = slot.wrapping_add(value);
     }
 }
@@ -137,27 +146,35 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     let mut state = INITIAL_STATE;
     let mut padded = data.to_vec();
     padded.push(0x80);
+
     while padded.len() % BLOCK_BYTES != LENGTH_OFFSET {
         padded.push(0);
     }
+
     padded.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_be_bytes());
+
     for block in padded.as_chunks::<64>().0 {
         compress(&mut state, block);
     }
+
     let mut digest = [0u8; 32];
+
     for (chunk, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(state) {
         *chunk = word.to_be_bytes();
     }
+
     digest
 }
 
 pub fn hex(data: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut text = String::with_capacity(data.len() * 2);
+
     for byte in data {
         text.push(DIGITS[usize::from(byte >> 4)] as char);
         text.push(DIGITS[usize::from(byte & 15)] as char);
     }
+
     text
 }
 

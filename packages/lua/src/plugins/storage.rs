@@ -25,12 +25,17 @@ impl Storage {
             );
             Mutex::new(database)
         });
+
         Storage { database, limit }
     }
 
     fn with<T>(&self, fallback: T, work: impl FnOnce(&Database) -> T) -> T {
         match &self.database {
-            Some(database) => work(&database.lock().unwrap_or_else(|poisoned| poisoned.into_inner())),
+            Some(database) => work(
+                &database
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            ),
             None => fallback,
         }
     }
@@ -45,9 +50,11 @@ impl Storage {
                 "SELECT value FROM storage WHERE plugin = ? AND key = ?",
                 &[plugin.as_bytes(), key.as_bytes()],
             );
+
             if statement.step() != sqlite::ROW {
                 return None;
             }
+
             serde_json::from_slice(&statement.text(0)).ok()
         })
     }
@@ -57,6 +64,7 @@ impl Storage {
             "SELECT COALESCE(SUM(LENGTH(key) + LENGTH(value)), 0) FROM storage WHERE plugin = ? AND key != ?",
             &[plugin.as_bytes(), key.as_bytes()],
         );
+
         if statement.step() == sqlite::ROW {
             statement.integer(0).max(0) as usize
         } else {
@@ -68,14 +76,22 @@ impl Storage {
         if self.database.is_none() {
             return UNAVAILABLE;
         }
+
         if value.is_null() {
-            return if self.remove(plugin, key) { REMOVED } else { FAILED };
+            return if self.remove(plugin, key) {
+                REMOVED
+            } else {
+                FAILED
+            };
         }
+
         let text = value.to_string();
+
         self.with(FAILED, |database| {
             if Self::bytes_except(database, plugin, key) + key.len() + text.len() > self.limit {
                 return OVER_LIMIT;
             }
+
             let mut statement = database.prepare(
                 "INSERT INTO storage (plugin, key, value) VALUES (?, ?, ?) ON CONFLICT (plugin, key) DO UPDATE SET value = excluded.value",
                 &[plugin.as_bytes(), key.as_bytes(), text.as_bytes()],
@@ -98,11 +114,16 @@ impl Storage {
 
     pub fn keys(&self, plugin: &str) -> Vec<String> {
         self.with(Vec::new(), |database| {
-            let mut statement = database.prepare("SELECT key FROM storage WHERE plugin = ? ORDER BY key", &[plugin.as_bytes()]);
+            let mut statement = database.prepare(
+                "SELECT key FROM storage WHERE plugin = ? ORDER BY key",
+                &[plugin.as_bytes()],
+            );
             let mut keys = Vec::new();
+
             while statement.step() == sqlite::ROW {
                 keys.push(String::from_utf8_lossy(&statement.text(0)).into_owned());
             }
+
             keys
         })
     }
@@ -130,7 +151,11 @@ fn storage<'a>(handle: *const Storage) -> Option<&'a Storage> {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_plugin_storage_open(path: *const c_char, length: usize, limit: usize) -> *mut Storage {
+pub unsafe extern "C" fn astral_plugin_storage_open(
+    path: *const c_char,
+    length: usize,
+    limit: usize,
+) -> *mut Storage {
     Box::into_raw(Box::new(Storage::open(&text(path, length), limit)))
 }
 
@@ -154,7 +179,9 @@ pub unsafe extern "C" fn astral_plugin_storage_get(
     key: *const c_char,
     key_length: usize,
 ) -> AstralRustString {
-    match storage(handle).and_then(|storage| storage.get(&text(plugin, plugin_length), &text(key, key_length))) {
+    match storage(handle)
+        .and_then(|storage| storage.get(&text(plugin, plugin_length), &text(key, key_length)))
+    {
         Some(value) => AstralRustString::new(value.to_string().into_bytes()),
         None => AstralRustString {
             bytes: core::ptr::null_mut(),
@@ -173,8 +200,12 @@ pub unsafe extern "C" fn astral_plugin_storage_set(
     value: *const c_char,
     value_length: usize,
 ) -> c_int {
-    let Some(storage) = storage(handle) else { return UNAVAILABLE };
+    let Some(storage) = storage(handle) else {
+        return UNAVAILABLE;
+    };
+
     let value: Value = serde_json::from_slice(bytes(value, value_length)).unwrap_or(Value::Null);
+
     storage.set(&text(plugin, plugin_length), &text(key, key_length), &value)
 }
 
@@ -186,7 +217,9 @@ pub unsafe extern "C" fn astral_plugin_storage_remove(
     key: *const c_char,
     key_length: usize,
 ) -> c_int {
-    c_int::from(storage(handle).is_some_and(|storage| storage.remove(&text(plugin, plugin_length), &text(key, key_length))))
+    c_int::from(storage(handle).is_some_and(|storage| {
+        storage.remove(&text(plugin, plugin_length), &text(key, key_length))
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -198,10 +231,17 @@ pub unsafe extern "C" fn astral_plugin_storage_keys(
     let keys = storage(handle)
         .map(|storage| storage.keys(&text(plugin, plugin_length)))
         .unwrap_or_default();
+
     AstralRustString::list(&keys.into_iter().map(String::into_bytes).collect::<Vec<_>>())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_plugin_storage_remove_all(handle: *const Storage, plugin: *const c_char, plugin_length: usize) -> c_int {
-    c_int::from(storage(handle).is_some_and(|storage| storage.remove_all(&text(plugin, plugin_length))))
+pub unsafe extern "C" fn astral_plugin_storage_remove_all(
+    handle: *const Storage,
+    plugin: *const c_char,
+    plugin_length: usize,
+) -> c_int {
+    c_int::from(
+        storage(handle).is_some_and(|storage| storage.remove_all(&text(plugin, plugin_length))),
+    )
 }

@@ -36,7 +36,9 @@ fn value(argument: Argument) -> Value {
         Argument::Null => Value::Null,
         Argument::Flag(flag) => Value::Bool(flag),
         Argument::Integer(integer) => Value::from(integer),
-        Argument::Number(number) => serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number),
+        Argument::Number(number) => {
+            serde_json::Number::from_f64(number).map_or(Value::Null, Value::Number)
+        }
         Argument::Text(text) => Value::String(text),
         Argument::Json(text) => serde_json::from_str(&text).unwrap_or(Value::Null),
     }
@@ -47,11 +49,13 @@ pub fn encode_arguments(arguments: &Value) -> Vec<u8> {
         Value::Array(items) => items.iter().map(argument).collect(),
         other => vec![argument(other)],
     };
+
     postcard::to_stdvec(&list).unwrap_or_default()
 }
 
 pub fn decode_arguments(bytes: &[u8]) -> Value {
     let list: Vec<Argument> = postcard::from_bytes(bytes).unwrap_or_default();
+
     Value::Array(list.into_iter().map(value).collect())
 }
 
@@ -63,6 +67,7 @@ pub fn encode_reply(reply: &Value) -> Vec<u8> {
     } else {
         Reply::Value(argument(reply.get("value").unwrap_or(&Value::Null)))
     };
+
     postcard::to_stdvec(&reply).unwrap_or_default()
 }
 

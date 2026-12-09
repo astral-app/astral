@@ -5,6 +5,7 @@ pub const DEFAULT_BASE: &str = "https://astral.llc/repo/";
 const DEPICTIONS: &str = "depictions";
 const REPO_NAME: &str = "astral";
 const REPO_DESCRIPTION: &str = "The APT repository for astral, a native client mod for Discord with Lua plugins. Add it to your package manager to install and update astral on a jailbroken device.";
+
 const STYLE: &str = ":root { color-scheme: light dark; --accent: #8b7cf6; }
 body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
 main { max-width: 44rem; margin: 0 auto; padding: 2rem; }
@@ -48,13 +49,16 @@ pub fn with_depiction(control: &str, base: &str) -> String {
     if control.lines().any(|line| line.starts_with("Depiction:")) {
         return control.to_owned();
     }
+
     let package = control
         .lines()
         .find_map(|line| line.strip_prefix("Package: "))
         .unwrap_or_default();
+
     if package.is_empty() {
         return control.to_owned();
     }
+
     format!("{control}\nDepiction: {}", depiction_url(base, package))
 }
 
@@ -97,12 +101,14 @@ pub fn manager_links(base: &str) -> Vec<(&'static str, String)> {
 
 pub fn grouped(stanzas: &[Stanza]) -> BTreeMap<String, Vec<&Stanza>> {
     let mut groups: BTreeMap<String, Vec<&Stanza>> = BTreeMap::new();
+
     for stanza in stanzas {
         groups
             .entry(field(stanza, "Package").to_owned())
             .or_default()
             .push(stanza);
     }
+
     groups
 }
 
@@ -129,6 +135,7 @@ pub fn landing(base: &str, stanzas: &[Stanza]) -> String {
         "<header>\n<img src=\"CydiaIcon.png\" alt=\"\">\n<h1>{REPO_NAME}</h1>\n<p class=\"muted\">{REPO_DESCRIPTION}</p>\n</header>\n<div class=\"managers\">\n{managers}</div>\n<p class=\"muted\">Or add <code>{}</code> as a source by hand.</p>\n<h2>Packages</h2>\n<div class=\"cards\">\n{cards}</div>",
         escape(base)
     );
+
     document(
         &format!("{REPO_NAME} APT repository"),
         REPO_DESCRIPTION,
@@ -148,6 +155,7 @@ pub fn depiction(base: &str, versions: &[&Stanza]) -> String {
     let Some(newest) = versions.first() else {
         return String::new();
     };
+
     let details: String = [
         ("Version", field(newest, "Version").to_owned()),
         ("Package", field(newest, "Package").to_owned()),
@@ -178,6 +186,7 @@ pub fn depiction(base: &str, versions: &[&Stanza]) -> String {
         escape(display_name(newest)),
         escape(field(newest, "Description"))
     );
+
     document(
         display_name(newest),
         field(newest, "Description"),
@@ -197,11 +206,13 @@ pub fn write_site(root: &Path, base: &str, packages: &str) -> Result<(), String>
     let directory = root.join(DEPICTIONS);
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("Failed to create {}: {error}", directory.display()))?;
+
     for (package, versions) in grouped(&stanzas) {
         write(
             &directory.join(format!("{package}.html")),
             &depiction(base, &versions),
         )?;
     }
+
     Ok(())
 }

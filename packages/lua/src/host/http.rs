@@ -55,7 +55,9 @@ static HOLDS: Mutex<BTreeMap<u64, Arc<Hold>>> = Mutex::new(BTreeMap::new());
 static PENDING_INTERACTIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 fn holds() -> std::sync::MutexGuard<'static, BTreeMap<u64, Arc<Hold>>> {
-    HOLDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    HOLDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn hidden_header(name: &str) -> bool {
@@ -63,12 +65,20 @@ fn hidden_header(name: &str) -> bool {
 }
 
 pub fn contains_control(value: &str) -> bool {
-    value.bytes().any(|byte| byte.is_ascii_control() || byte == b' ')
+    value
+        .bytes()
+        .any(|byte| byte.is_ascii_control() || byte == b' ')
 }
 
 pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) {
-    let Some(hold) = holds().remove(&exchange) else { return };
-    let mut state = hold.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(hold) = holds().remove(&exchange) else {
+        return;
+    };
+
+    let mut state = hold
+        .state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     state.response = response;
     state.changes = changes;
     state.done = true;
@@ -78,17 +88,20 @@ pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Optio
 pub(crate) fn release_hooks(plugin: *mut Plugin) {
     let plugin_ref = unsafe { &mut *plugin };
     let state = plugin_ref.state();
+
     for hook in core::mem::take(&mut plugin_ref.http_hooks) {
         unsafe {
             lua::release(state, hook.request);
             lua::release(state, hook.response);
         }
     }
+
     let owned: Vec<u64> = holds()
         .iter()
         .filter(|(_, hold)| hold.owner == plugin as usize)
         .map(|(exchange, _)| *exchange)
         .collect();
+
     for exchange in owned {
         finish_hold(exchange, None, None);
     }
@@ -98,10 +111,12 @@ fn pattern_matches(state: *mut LuaState, text: &str, pattern: &str) -> bool {
     unsafe {
         let top = lua::lua_gettop(state);
         lua::lua_getglobal(state, c"string".as_ptr());
+
         if !lua::is_table(state, -1) {
             lua::lua_settop(state, top);
             return false;
         }
+
         lua::get_field(state, -1, "find");
         lua::push_str(state, text);
         lua::push_str(state, pattern);
@@ -111,22 +126,32 @@ fn pattern_matches(state: *mut LuaState, text: &str, pattern: &str) -> bool {
     }
 }
 
-fn hook_matches(plugin: *mut Plugin, hook: &crate::host::HttpHook, method: &str, path: &str) -> bool {
+fn hook_matches(
+    plugin: *mut Plugin,
+    hook: &crate::host::HttpHook,
+    method: &str,
+    path: &str,
+) -> bool {
     if !hook.method.is_empty() && hook.method != method {
         return false;
     }
+
     pattern_matches(unsafe { (*plugin).state() }, path, &hook.pattern)
 }
 
 unsafe fn push_headers(state: *mut LuaState, headers: &[(String, String)]) {
     unsafe { lua::lua_createtable(state, 0, headers.len() as c_int) };
+
     for (name, value) in headers.iter().filter(|(name, _)| !hidden_header(name)) {
         unsafe {
             lua::get_field(state, -1, name);
-            let joined = match lua::to_bytes(state, -1).filter(|_| lua::lua_isstring(state, -1) != 0) {
-                Some(previous) => format!("{}, {value}", String::from_utf8_lossy(previous)),
-                None => value.clone(),
-            };
+
+            let joined =
+                match lua::to_bytes(state, -1).filter(|_| lua::lua_isstring(state, -1) != 0) {
+                    Some(previous) => format!("{}, {value}", String::from_utf8_lossy(previous)),
+                    None => value.clone(),
+                };
+
             lua::pop(state, 1);
             lua::push_str(state, &joined);
             lua::set_field(state, -2, name);
@@ -153,15 +178,26 @@ unsafe fn push_request(state: *mut LuaState, exchange: u64, request: &HttpReques
 }
 
 fn headers_from_json(value: &Value, previous: &[(String, String)]) -> Vec<(String, String)> {
-    let mut headers: Vec<(String, String)> = previous.iter().filter(|(name, _)| hidden_header(name)).cloned().collect();
+    let mut headers: Vec<(String, String)> = previous
+        .iter()
+        .filter(|(name, _)| hidden_header(name))
+        .cloned()
+        .collect();
+
     for (name, header) in value.as_object().into_iter().flatten() {
         let lower = name.to_ascii_lowercase();
-        let Some(text) = header.as_str() else { continue };
+
+        let Some(text) = header.as_str() else {
+            continue;
+        };
+
         if hidden_header(&lower) || contains_control(&lower) || contains_control(text) {
             continue;
         }
+
         headers.push((lower, text.to_owned()));
     }
+
     headers
 }
 
@@ -169,8 +205,10 @@ pub fn url_host(url: &str) -> String {
     let Some(start) = url.find("://").map(|start| start + 3) else {
         return String::new();
     };
+
     let rest = &url[start..];
     let end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
+
     rest[..end].to_ascii_lowercase()
 }
 
@@ -182,7 +220,9 @@ pub fn url_path(url: &str) -> String {
         },
         None => 0,
     };
+
     let rest = &url[start..];
+
     rest[..rest.find(['?', '#']).unwrap_or(rest.len())].to_owned()
 }
 
@@ -190,6 +230,7 @@ fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
     if let Some(method) = changes.get("method").and_then(Value::as_str) {
         request.method = method.to_owned();
     }
+
     if let Some(url) = changes.get("url").and_then(Value::as_str)
         && url.starts_with("https://")
         && crate::network::policy::is_discord_host(&url_host(url))
@@ -197,9 +238,11 @@ fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
         request.url = url.to_owned();
         request.path = url_path(url);
     }
+
     if let Some(headers) = changes.get("headers").filter(|headers| headers.is_object()) {
         request.headers = headers_from_json(headers, &request.headers);
     }
+
     if let Some(body) = changes
         .get("body")
         .and_then(Value::as_str)
@@ -213,14 +256,20 @@ fn changed_body(value: &Value) -> Option<Vec<u8>> {
     if let Some(encoded) = value.get("body_base64").and_then(Value::as_str) {
         return crate::host::install::decode_base64(encoded);
     }
-    value.get("body").and_then(Value::as_str).map(|body| body.as_bytes().to_vec())
+
+    value
+        .get("body")
+        .and_then(Value::as_str)
+        .map(|body| body.as_bytes().to_vec())
 }
 
 fn response_from_json(value: &Value) -> HttpResponse {
     let mut status = value.get("status").and_then(Value::as_i64).unwrap_or(200);
+
     if !(100..=599).contains(&status) {
         status = 200;
     }
+
     HttpResponse {
         status,
         headers: value
@@ -234,6 +283,7 @@ fn response_from_json(value: &Value) -> HttpResponse {
 
 pub unsafe fn exchange_argument(state: *mut LuaState, index: c_int) -> Result<u64, String> {
     let text = unsafe { crate::host::api::check_text(state, index) }?;
+
     match text.parse::<u64>() {
         Ok(parsed) if parsed != 0 => Ok(parsed),
         _ => Err(format!("astral.net: '{text}' is not a held request")),
@@ -244,23 +294,33 @@ pub unsafe fn register_intercept(state: *mut LuaState) -> crate::host::api::Outc
     let plugin = host::plugin_of(state);
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     unsafe { crate::host::api::check_type(state, 1, lua::TTABLE) }?;
+
     if unsafe { (*plugin).http_hooks.len() } >= 16 {
         return Err("astral.net.intercept: at most 16 intercepts per plugin".into());
     }
+
     unsafe { lua::get_field(state, 1, "path") };
+
     if unsafe { lua::lua_isstring(state, -1) } == 0 {
         return Err("astral.net.intercept: path must be a Lua pattern".into());
     }
-    let pattern = String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default()).into_owned();
+
+    let pattern = String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
+        .into_owned();
     unsafe { lua::get_field(state, 1, "method") };
+
     let method = if unsafe { lua::lua_isstring(state, -1) } != 0 {
-        String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default()).into_owned()
+        String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
+            .into_owned()
     } else {
         String::new()
     };
+
     unsafe { lua::pop(state, 2) };
+
     let reference_of = |field: &str| unsafe {
         lua::get_field(state, 1, field);
+
         if lua::is_function(state, -1) {
             lua::reference(state)
         } else {
@@ -268,11 +328,14 @@ pub unsafe fn register_intercept(state: *mut LuaState) -> crate::host::api::Outc
             NOREF
         }
     };
+
     let request = reference_of("request");
     let response = reference_of("response");
+
     if request == NOREF && response == NOREF {
         return Err("astral.net.intercept: give a request or response function".into());
     }
+
     unsafe {
         (*plugin).http_hooks.push(crate::host::HttpHook {
             method,
@@ -281,28 +344,35 @@ pub unsafe fn register_intercept(state: *mut LuaState) -> crate::host::api::Outc
             response,
         })
     };
+
     Ok(0)
 }
 
 pub unsafe fn release_held(state: *mut LuaState) -> crate::host::api::Outcome {
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     let exchange = unsafe { exchange_argument(state, 1) }?;
+
     let changes = if unsafe { lua::is_table(state, 2) } {
         unsafe { to_json(state, 2, 0) }.filter(Value::is_object)
     } else {
         None
     };
+
     finish_hold(exchange, None, changes);
+
     Ok(0)
 }
 
 pub unsafe fn respond_held(state: *mut LuaState) -> crate::host::api::Outcome {
     unsafe { crate::host::api::require_permission(state, Capability::NetDiscord) }?;
     let exchange = unsafe { exchange_argument(state, 1) }?;
+
     let Some(value) = (unsafe { to_json(state, 2, 0) }).filter(Value::is_object) else {
         return Err("astral.net.respond: give a response table".into());
     };
+
     finish_hold(exchange, Some(response_from_json(&value)), None);
+
     Ok(0)
 }
 
@@ -311,14 +381,19 @@ const MAX_ATTACHMENT_DESCRIPTION: usize = 1024;
 
 fn command_id(plugin: &str, name: &str) -> String {
     let mut hash: u64 = 1_469_598_103_934_665_603;
+
     for byte in format!("{plugin}/{name}").bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211);
     }
+
     ((hash >> 2) | (1 << 60)).to_string()
 }
 
 pub(super) fn has_commands() -> bool {
-    !NATIVE_COMMANDS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty()
+    !NATIVE_COMMANDS
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_empty()
         || host::plugins()
             .into_iter()
             .any(|plugin| unsafe { (*plugin).running() && !(*plugin).commands.is_empty() })
@@ -326,6 +401,7 @@ pub(super) fn has_commands() -> bool {
 
 fn is_command_index(method: &str, path: &str) -> bool {
     const SUFFIX: &str = "/application-command-index";
+
     method == "GET" && path.len() > SUFFIX.len() && path.ends_with(SUFFIX)
 }
 
@@ -340,13 +416,17 @@ fn refresh_own_messages(request: &HttpRequest, response: &mut HttpResponse) -> b
     {
         return false;
     }
+
     let Ok(mut messages) = serde_json::from_slice::<Value>(&response.body) else {
         return false;
     };
+
     if !crate::discord::identity::refresh_own_snapshots(&mut messages) {
         return false;
     }
+
     response.body = messages.to_string().into_bytes();
+
     true
 }
 
@@ -356,9 +436,13 @@ fn is_current_user(method: &str, host_name: &str, path: &str) -> bool {
 
 fn learn_current_user(request: &HttpRequest, response: &HttpResponse) {
     let host_name = crate::network::host_requests::host_of(&request.url);
-    if !is_current_user(&request.method, &host_name, &request.path) || response.status != crate::network::status::OK {
+
+    if !is_current_user(&request.method, &host_name, &request.path)
+        || response.status != crate::network::status::OK
+    {
         return;
     }
+
     if let Ok(user) = serde_json::from_slice::<Value>(&response.body) {
         crate::discord::identity::remember_current_user(&user);
     }
@@ -372,21 +456,29 @@ fn inject_commands(body: &mut Vec<u8>) -> bool {
     let Ok(mut index) = serde_json::from_slice::<Value>(body) else {
         return false;
     };
+
     if !index.is_object() {
         return false;
     }
+
     if !index.get("applications").is_some_and(Value::is_array) {
         index["applications"] = json!([]);
     }
-    if !index.get("application_commands").is_some_and(Value::is_array) {
+
+    if !index
+        .get("application_commands")
+        .is_some_and(Value::is_array)
+    {
         index["application_commands"] = json!([]);
     }
+
     if let Some(applications) = index["applications"].as_array_mut() {
         applications.push(json!({
             "id": COMMAND_APPLICATION, "name": "astral", "description": "Commands from astral plugins",
             "icon": COMMAND_APPLICATION_ICON, "bot_id": COMMAND_APPLICATION, "flags": "0",
         }));
     }
+
     for (name, description, options, _) in native_commands() {
         if let Some(commands) = index["application_commands"].as_array_mut() {
             commands.push(json!({
@@ -396,11 +488,14 @@ fn inject_commands(body: &mut Vec<u8>) -> bool {
             }));
         }
     }
+
     for plugin in host::plugins() {
         let plugin = unsafe { &*plugin };
+
         if !plugin.running() {
             continue;
         }
+
         for command in &plugin.commands {
             if let Some(commands) = index["application_commands"].as_array_mut() {
                 commands.push(json!({
@@ -411,7 +506,9 @@ fn inject_commands(body: &mut Vec<u8>) -> bool {
             }
         }
     }
+
     *body = index.to_string().into_bytes();
+
     true
 }
 
@@ -419,6 +516,7 @@ fn find_bytes(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if from > haystack.len() {
         return None;
     }
+
     crate::support::bytes::find(&haystack[from..], needle).map(|index| index + from)
 }
 
@@ -430,12 +528,17 @@ fn interaction_payload(request: &HttpRequest) -> Option<Value> {
         .map(|(_, value)| value.as_str())
         .next_back()
         .unwrap_or("");
+
     if !content_type.contains("multipart/form-data") {
-        return serde_json::from_slice::<Value>(&request.body).ok().filter(Value::is_object);
+        return serde_json::from_slice::<Value>(&request.body)
+            .ok()
+            .filter(Value::is_object);
     }
+
     let field = find_bytes(&request.body, b"name=\"payload_json\"", 0)?;
     let start = find_bytes(&request.body, b"\r\n\r\n", field)? + 4;
     let end = find_bytes(&request.body, b"\r\n--", start).unwrap_or(request.body.len());
+
     serde_json::from_slice::<Value>(&request.body[start..end])
         .ok()
         .filter(Value::is_object)
@@ -443,10 +546,12 @@ fn interaction_payload(request: &HttpRequest) -> Option<Value> {
 
 unsafe fn push_option_values(state: *mut LuaState, options: &Value) {
     unsafe { lua::lua_createtable(state, 0, 4) };
+
     for option in options.as_array().into_iter().flatten() {
         let Some(name) = option.get("name").and_then(Value::as_str) else {
             continue;
         };
+
         unsafe {
             push_json(state, option.get("value").unwrap_or(&Value::Null), 0);
             lua::set_field(state, -2, name);
@@ -462,12 +567,17 @@ fn remember_pending_interaction(nonce: &str, interaction: &str) {
     if nonce.is_empty() {
         return;
     }
-    let mut pending = PENDING_INTERACTIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    let mut pending = PENDING_INTERACTIONS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     if pending.len() >= 256
         && let Some(oldest) = pending.keys().next().cloned()
     {
         pending.remove(&oldest);
     }
+
     pending.insert(nonce.to_owned(), interaction.to_owned());
 }
 
@@ -475,15 +585,22 @@ fn complete_pending_interaction(request: &HttpRequest) {
     if request.method != "POST" || !request.path.ends_with("/messages") {
         return;
     }
-    let Some(nonce) = interaction_payload(request).and_then(|payload| payload.get("nonce")?.as_str().map(str::to_owned)) else {
+
+    let Some(nonce) = interaction_payload(request)
+        .and_then(|payload| payload.get("nonce")?.as_str().map(str::to_owned))
+    else {
         return;
     };
+
     let interaction = PENDING_INTERACTIONS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(&nonce);
+
     if let Some(interaction) = interaction {
-        dispatch_gateway(&json!({"op": 0, "t": "INTERACTION_SUCCESS", "s": null, "d": {"id": interaction, "nonce": nonce}}));
+        dispatch_gateway(
+            &json!({"op": 0, "t": "INTERACTION_SUCCESS", "s": null, "d": {"id": interaction, "nonce": nonce}}),
+        );
     }
 }
 
@@ -497,7 +614,10 @@ pub struct Attachment {
 pub enum CommandReply {
     Silent,
     Local(Value),
-    Send { message: Value, attachments: Vec<Attachment> },
+    Send {
+        message: Value,
+        attachments: Vec<Attachment>,
+    },
 }
 
 pub struct CommandContext {
@@ -517,7 +637,9 @@ pub struct NativeCommand {
 static NATIVE_COMMANDS: std::sync::RwLock<Vec<NativeCommand>> = std::sync::RwLock::new(Vec::new());
 
 pub fn register_native(command: NativeCommand) {
-    let mut commands = NATIVE_COMMANDS.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut commands = NATIVE_COMMANDS
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     commands.retain(|existing| existing.name != command.name);
     commands.push(command);
 }
@@ -550,6 +672,7 @@ fn option_values(options: &Value) -> Value {
             ))
         })
         .collect();
+
     Value::Object(values)
 }
 
@@ -559,39 +682,72 @@ fn attachment_data(file: &Value) -> Option<Vec<u8>> {
     if let Some(encoded) = file.get("data_base64").and_then(Value::as_str) {
         return crate::host::install::decode_base64(encoded);
     }
-    file.get("data").and_then(Value::as_str).map(|data| data.as_bytes().to_vec())
+
+    file.get("data")
+        .and_then(Value::as_str)
+        .map(|data| data.as_bytes().to_vec())
 }
 
 fn command_attachment(file: &Value) -> Option<Attachment> {
     let data = attachment_data(file)?;
+
     Some(Attachment {
-        name: file.get("name").and_then(Value::as_str).unwrap_or("file.png").to_owned(),
-        content_type: file.get("content_type").and_then(Value::as_str).unwrap_or("image/png").to_owned(),
-        description: file.get("description").and_then(Value::as_str).map(str::to_owned),
+        name: file
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("file.png")
+            .to_owned(),
+        content_type: file
+            .get("content_type")
+            .and_then(Value::as_str)
+            .unwrap_or("image/png")
+            .to_owned(),
+        description: file
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         data,
     })
 }
 
 fn lua_reply(reply: Option<Value>) -> CommandReply {
-    let Some(mut reply) = reply else { return CommandReply::Silent };
+    let Some(mut reply) = reply else {
+        return CommandReply::Silent;
+    };
+
     if reply.is_string() {
         reply = json!({"content": reply});
     }
+
     let Some(mut message) = reply.get("send").filter(|send| send.is_object()).cloned() else {
         return CommandReply::Local(reply);
     };
+
     let object = message.as_object_mut();
-    let single = object.as_ref().and_then(|object| object.get("file")).cloned();
+    let single = object
+        .as_ref()
+        .and_then(|object| object.get("file"))
+        .cloned();
     let listed = object.and_then(|object| {
         object.remove("file");
         object.remove("files")
     });
+
     let files: Vec<Value> = match listed {
         Some(Value::Array(files)) => files,
         _ => single.into_iter().collect(),
     };
-    let attachments = files.iter().take(MAX_COMMAND_FILES).filter_map(command_attachment).collect();
-    CommandReply::Send { message, attachments }
+
+    let attachments = files
+        .iter()
+        .take(MAX_COMMAND_FILES)
+        .filter_map(command_attachment)
+        .collect();
+
+    CommandReply::Send {
+        message,
+        attachments,
+    }
 }
 
 pub fn run_command(name: &str, options: &Value, context: &CommandContext) -> Option<CommandReply> {
@@ -626,6 +782,7 @@ fn command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
         if !unsafe { (*plugin).running() } {
             return None;
         }
+
         (unsafe { &*plugin })
             .commands
             .iter()
@@ -634,55 +791,78 @@ fn command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
     })
 }
 
-fn call_plugin_command(name: &str, data: &Value, context: &CommandContext, caller: *mut Plugin) -> Called {
+fn call_plugin_command(
+    name: &str,
+    data: &Value,
+    context: &CommandContext,
+    caller: *mut Plugin,
+) -> Called {
     let Some((plugin, reference)) = command_owner(name) else {
         return Called::Unknown;
     };
+
     if plugin == caller {
         return Called::Unknown;
     }
+
     let state = unsafe { (*plugin).state() };
     let top = unsafe { lua::lua_gettop(state) };
+
     unsafe {
         lua::push_reference(state, reference);
         push_option_values(state, data.get("options").unwrap_or(&json!([])));
         lua::lua_createtable(state, 0, 2);
         lua::push_str(state, &context.channel_id);
         lua::set_field(state, -2, "channel_id");
+
         if let Some(guild) = &context.guild_id {
             lua::push_str(state, guild);
             lua::set_field(state, -2, "guild_id");
         }
     }
+
     if !host::call(plugin, 2, 1, "command") {
         unsafe { lua::lua_settop(state, top) };
         host::fail_and_stop(plugin);
         return Called::Failed;
     }
+
     let reply = if unsafe { lua::lua_type(state, -1) } != lua::TNIL {
         unsafe { to_json(state, -1, 0) }
     } else {
         None
     };
+
     unsafe { lua::lua_settop(state, top) };
+
     Called::Returned(reply)
 }
 
-pub fn execute_for(caller: *mut Plugin, name: &str, options: &Value, context: &CommandContext) -> Result<Option<Value>, String> {
+pub fn execute_for(
+    caller: *mut Plugin,
+    name: &str,
+    options: &Value,
+    context: &CommandContext,
+) -> Result<Option<Value>, String> {
     match call_plugin_command(name, &json!({ "options": options }), context, caller) {
         Called::Returned(reply) => Ok(reply),
         Called::Failed => Err(format!("astral.commands.execute: /{name} failed")),
-        Called::Unknown => Err(format!("astral.commands.execute: no other plugin registered /{name}")),
+        Called::Unknown => Err(format!(
+            "astral.commands.execute: no other plugin registered /{name}"
+        )),
     }
 }
 
 pub fn command_list() -> Value {
     let mut listed = Vec::new();
+
     for plugin in host::plugins() {
         let plugin = unsafe { &*plugin };
+
         if !plugin.running() {
             continue;
         }
+
         for command in &plugin.commands {
             listed.push(json!({
                 "name": command.name, "description": command.description,
@@ -690,14 +870,22 @@ pub fn command_list() -> Value {
             }));
         }
     }
+
     Value::Array(listed)
 }
 
 fn attachment_payload(index: usize, attachment: &Attachment) -> Value {
     let mut payload = json!({"id": index, "filename": attachment.name});
+
     if let Some(description) = &attachment.description {
-        payload["description"] = json!(description.chars().take(MAX_ATTACHMENT_DESCRIPTION).collect::<String>());
+        payload["description"] = json!(
+            description
+                .chars()
+                .take(MAX_ATTACHMENT_DESCRIPTION)
+                .collect::<String>()
+        );
     }
+
     payload
 }
 
@@ -710,6 +898,7 @@ fn multipart_message(payload: &Value, attachments: &[Attachment]) -> (Vec<u8>, S
         "--{boundary}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{payload}\r\n"
     )
     .into_bytes();
+
     for (index, attachment) in attachments.iter().enumerate() {
         body.extend_from_slice(
             format!(
@@ -721,14 +910,23 @@ fn multipart_message(payload: &Value, attachments: &[Attachment]) -> (Vec<u8>, S
         body.extend_from_slice(&attachment.data);
         body.extend_from_slice(b"\r\n");
     }
+
     body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+
     (body, boundary)
 }
 
-fn send_from_interaction(request: &mut HttpRequest, channel: &str, nonce: &str, mut message: Value, attachments: &[Attachment]) {
+fn send_from_interaction(
+    request: &mut HttpRequest,
+    channel: &str,
+    nonce: &str,
+    mut message: Value,
+    attachments: &[Attachment],
+) {
     if !nonce.is_empty() {
         message["nonce"] = json!(nonce);
     }
+
     request.method = "POST".into();
     request.url = format!("https://discord.com/api/v9/channels/{channel}/messages");
     request.path = url_path(&request.url);
@@ -738,6 +936,7 @@ fn send_from_interaction(request: &mut HttpRequest, channel: &str, nonce: &str, 
         .filter(|(header, _)| header != "content-type" && header != "content-length")
         .cloned()
         .collect();
+
     if attachments.is_empty() {
         request.body = message.to_string().into_bytes();
         headers.push(("content-type".into(), "application/json".into()));
@@ -751,23 +950,43 @@ fn send_from_interaction(request: &mut HttpRequest, channel: &str, nonce: &str, 
         );
         let (body, boundary) = multipart_message(&message, attachments);
         request.body = body;
-        headers.push(("content-type".into(), format!("multipart/form-data; boundary={boundary}")));
+        headers.push((
+            "content-type".into(),
+            format!("multipart/form-data; boundary={boundary}"),
+        ));
     }
+
     request.headers = headers;
 }
 
 fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     let payload = interaction_payload(request)?;
+
     if payload.get("application_id").and_then(Value::as_str) != Some(COMMAND_APPLICATION) {
         return None;
     }
+
     let data = payload.get("data").cloned().unwrap_or_else(|| json!({}));
-    let name = data.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let name = data
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+
     let context = CommandContext {
-        channel_id: payload.get("channel_id").and_then(Value::as_str).unwrap_or_default().to_owned(),
-        guild_id: payload.get("guild_id").and_then(Value::as_str).map(str::to_owned),
+        channel_id: payload
+            .get("channel_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        guild_id: payload
+            .get("guild_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
     };
+
     let channel = context.channel_id.clone();
+
     let mut decision = HttpDecision {
         changed: false,
         response: Some(HttpResponse {
@@ -776,10 +995,12 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
             body: Vec::new(),
         }),
     };
+
     let native = native_commands()
         .into_iter()
         .find(|(command, ..)| *command == name)
         .map(|(.., execute)| execute);
+
     let reply = match native {
         Some(execute) => {
             let options = option_values(data.get("options").unwrap_or(&Value::Null));
@@ -790,25 +1011,45 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
             Outcome::Unknown | Outcome::Failed => return Some(decision),
         },
     };
-    let nonce = payload.get("nonce").and_then(Value::as_str).unwrap_or_default().to_owned();
+
+    let nonce = payload
+        .get("nonce")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let interaction = command_id(
         "interaction",
-        &host::NEXT_REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string(),
+        &host::NEXT_REQUEST
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .to_string(),
     );
     let snowflake = crate::host::ui::snowflake_text(&channel);
     let sends = matches!(reply, CommandReply::Send { .. }) && snowflake;
+
     if host::platform_has("dispatchGateway") {
-        dispatch_gateway(&json!({"op": 0, "t": "INTERACTION_CREATE", "s": null, "d": {"id": interaction, "nonce": nonce}}));
+        dispatch_gateway(
+            &json!({"op": 0, "t": "INTERACTION_CREATE", "s": null, "d": {"id": interaction, "nonce": nonce}}),
+        );
+
         if !sends || nonce.is_empty() {
-            dispatch_gateway(&json!({"op": 0, "t": "INTERACTION_SUCCESS", "s": null, "d": {"id": interaction, "nonce": nonce}}));
+            dispatch_gateway(
+                &json!({"op": 0, "t": "INTERACTION_SUCCESS", "s": null, "d": {"id": interaction, "nonce": nonce}}),
+            );
         }
     }
+
     if (matches!(reply, CommandReply::Silent) || sends) && !nonce.is_empty() {
-        dispatch_gateway(&json!({"op": 0, "t": "MESSAGE_DELETE", "s": null, "d": {"id": nonce, "channel_id": channel}}));
+        dispatch_gateway(
+            &json!({"op": 0, "t": "MESSAGE_DELETE", "s": null, "d": {"id": nonce, "channel_id": channel}}),
+        );
     }
+
     let local = match reply {
         CommandReply::Silent => return Some(decision),
-        CommandReply::Send { message, attachments } if sends => {
+        CommandReply::Send {
+            message,
+            attachments,
+        } if sends => {
             remember_pending_interaction(&nonce, &interaction);
             send_from_interaction(request, &channel, &nonce, message, &attachments);
             decision.response = None;
@@ -818,6 +1059,7 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
         CommandReply::Send { message, .. } => message,
         CommandReply::Local(local) => local,
     };
+
     if local.is_object() && snowflake {
         let mut local = local;
         local["nonce"] = json!(nonce);
@@ -825,14 +1067,18 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
         local["application_id"] = json!(COMMAND_APPLICATION);
         let current = host::host().current_user_id.clone();
         let mut user = json!({"id": current});
+
         if !current.is_empty()
             && let Some(cached) = crate::discord::cache::user(&current).filter(Value::is_object)
         {
             user = cached;
         }
-        local["interaction_metadata"] = json!({"id": interaction, "type": 2, "name": name, "user": user});
+
+        local["interaction_metadata"] =
+            json!({"id": interaction, "type": 2, "name": name, "user": user});
         crate::host::ui::send_local_message_json(&channel, &local);
     }
+
     Some(decision)
 }
 
@@ -840,7 +1086,9 @@ fn gif_results(method: &str, path: &str) -> bool {
     if method != "GET" {
         return false;
     }
+
     let mut parts = path.split('/');
+
     matches!(
         (parts.next(), parts.next(), parts.next(), parts.next(), parts.next(), parts.next()),
         (Some(""), Some("api"), Some(version), Some("gifs"), Some("search" | "trending-gifs" | "favorites"), None)
@@ -849,7 +1097,8 @@ fn gif_results(method: &str, path: &str) -> bool {
 }
 
 fn cache_gif_results(request: &HttpRequest, response: &HttpResponse) {
-    if response.status == crate::network::status::OK && gif_results(&request.method, &request.path) {
+    if response.status == crate::network::status::OK && gif_results(&request.method, &request.path)
+    {
         crate::wire::insert::remember_gif_results(&response.body);
     }
 }
@@ -858,33 +1107,50 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
     if !crate::network::policy::is_discord_host(host_name) {
         return false;
     }
+
     crate::wire::insert::note_profile_request(method, path);
+
     if gif_results(method, path)
         || is_current_user(method, host_name, path)
         || (is_message_history(method, path) && crate::discord::identity::known())
     {
         return true;
     }
+
     let _held = host::lock();
+
     if (is_command_index(method, path) || is_interaction(method, path)) && has_commands() {
         return true;
     }
-    host::plugins()
-        .into_iter()
-        .any(|plugin| unsafe { (*plugin).running() && (*plugin).http_hooks.iter().any(|hook| hook_matches(plugin, hook, method, path)) })
+
+    host::plugins().into_iter().any(|plugin| unsafe {
+        (*plugin).running()
+            && (*plugin)
+                .http_hooks
+                .iter()
+                .any(|hook| hook_matches(plugin, hook, method, path))
+    })
 }
 
 fn note_skipped_hooks(answered_by: *mut Plugin, request: &HttpRequest) {
     let answerer = unsafe { (*answered_by).identifier() }.to_owned();
+
     for plugin in host::plugins() {
         if plugin == answered_by || !unsafe { (*plugin).running() } {
             continue;
         }
-        let skipped = unsafe { &(*plugin).http_hooks }
-            .iter()
-            .find(|hook| hook.request != NOREF && hook_matches(plugin, hook, &request.method, &request.path));
+
+        let skipped = unsafe { &(*plugin).http_hooks }.iter().find(|hook| {
+            hook.request != NOREF && hook_matches(plugin, hook, &request.method, &request.path)
+        });
+
         if let Some(hook) = skipped {
-            let method = if hook.method.is_empty() { "*" } else { hook.method.as_str() };
+            let method = if hook.method.is_empty() {
+                "*"
+            } else {
+                hook.method.as_str()
+            };
+
             let target = format!("net.intercept {method} {}", hook.pattern);
             crate::host::conflicts::record(&answerer, unsafe { (*plugin).identifier() }, &target);
         }
@@ -893,54 +1159,76 @@ fn note_skipped_hooks(answered_by: *mut Plugin, request: &HttpRequest) {
 
 pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
     let mut decision = HttpDecision::default();
+
     if request.body.len() > MAXIMUM_HTTP_BODY {
         return decision;
     }
+
     let _held = host::lock();
+
     if is_interaction(&request.method, &request.path)
         && has_commands()
         && let Some(handled) = handle_interaction(request)
     {
         return handled;
     }
+
     let generation = host::plugin_generation();
+
     for plugin in host::plugins() {
         let hooks = unsafe { (*plugin).http_hooks.len() };
+
         for index in 0..hooks {
             let (running, count) = unsafe { ((*plugin).running(), (*plugin).http_hooks.len()) };
+
             if !running || index >= count {
                 break;
             }
+
             let (request_reference, method, pattern) = unsafe {
                 let hook = &(&(*plugin).http_hooks)[index];
                 (hook.request, hook.method.clone(), hook.pattern.clone())
             };
+
             let hook = crate::host::HttpHook {
                 method,
                 pattern,
                 request: request_reference,
                 response: NOREF,
             };
-            if request_reference == NOREF || !hook_matches(plugin, &hook, &request.method, &request.path) {
+
+            if request_reference == NOREF
+                || !hook_matches(plugin, &hook, &request.method, &request.path)
+            {
                 continue;
             }
+
             let exchange = host::NEXT_REQUEST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let state = unsafe { (*plugin).state() };
+
             unsafe {
                 lua::push_reference(state, request_reference);
                 push_request(state, exchange, request);
             }
+
             if !host::call(plugin, 1, 1, "net.intercept request") {
                 host::fail_and_stop(plugin);
                 break;
             }
-            let hold = unsafe { lua::lua_type(state, -1) == lua::TSTRING && lua::to_bytes(state, -1) == Some(HOLD_REQUEST.as_bytes()) };
+
+            let hold = unsafe {
+                lua::lua_type(state, -1) == lua::TSTRING
+                    && lua::to_bytes(state, -1) == Some(HOLD_REQUEST.as_bytes())
+            };
+
             let mut changes = if unsafe { lua::is_table(state, -1) } {
                 unsafe { to_json(state, -1, 0) }.filter(Value::is_object)
             } else {
                 None
             };
+
             unsafe { lua::pop(state, 1) };
+
             if hold {
                 let pending = Arc::new(Hold {
                     owner: plugin as usize,
@@ -949,23 +1237,34 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
                 });
                 holds().insert(exchange, pending.clone());
                 let outcome = host::while_unlocked(|| {
-                    let guard = pending.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let guard = pending
+                        .state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     let (guard, timeout) = pending
                         .ready
                         .wait_timeout_while(guard, MAXIMUM_HOLD, |state| !state.done)
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
                     let timed_out = timeout.timed_out() && !guard.done;
                     drop(guard);
+
                     if timed_out {
                         finish_hold(exchange, None, None);
                     }
-                    let guard = pending.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+                    let guard = pending
+                        .state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                     (guard.changes.clone(), guard.response.clone())
                 });
+
                 if generation != host::plugin_generation() {
                     return decision;
                 }
+
                 changes = outcome.0;
+
                 if let Some(response) = outcome.1 {
                     note_skipped_hooks(plugin, request);
                     cache_gif_results(request, &response);
@@ -973,7 +1272,9 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
                     return decision;
                 }
             }
+
             let Some(changes) = changes else { continue };
+
             if changes.get("status").is_some() {
                 note_skipped_hooks(plugin, request);
                 let response = response_from_json(&changes);
@@ -981,10 +1282,12 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
                 decision.response = Some(response);
                 return decision;
             }
+
             apply_request_changes(request, &changes);
             decision.changed = true;
         }
     }
+
     decision
 }
 
@@ -992,35 +1295,50 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     if response.body.len() > MAXIMUM_HTTP_BODY {
         return false;
     }
+
     cache_gif_results(request, response);
     let _held = host::lock();
     complete_pending_interaction(request);
     learn_current_user(request, response);
     let mut changed = refresh_own_messages(request, response);
-    if is_command_index(&request.method, &request.path) && response.status == crate::network::status::OK && has_commands() {
+
+    if is_command_index(&request.method, &request.path)
+        && response.status == crate::network::status::OK
+        && has_commands()
+    {
         changed = inject_commands(&mut response.body);
     }
+
     for plugin in host::plugins() {
         let mut index = 0;
+
         while index < unsafe { (*plugin).http_hooks.len() } {
             if !unsafe { (*plugin).running() } {
                 break;
             }
+
             let (response_reference, method, pattern) = unsafe {
                 let hook = &(&(*plugin).http_hooks)[index];
                 (hook.response, hook.method.clone(), hook.pattern.clone())
             };
+
             index += 1;
+
             let hook = crate::host::HttpHook {
                 method,
                 pattern,
                 request: NOREF,
                 response: response_reference,
             };
-            if response_reference == NOREF || !hook_matches(plugin, &hook, &request.method, &request.path) {
+
+            if response_reference == NOREF
+                || !hook_matches(plugin, &hook, &request.method, &request.path)
+            {
                 continue;
             }
+
             let state = unsafe { (*plugin).state() };
+
             unsafe {
                 lua::push_reference(state, response_reference);
                 push_request(state, 0, request);
@@ -1032,10 +1350,12 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 lua::push_bytes(state, &response.body);
                 lua::set_field(state, -2, "body");
             }
+
             if !host::call(plugin, 2, 1, "net.intercept response") {
                 host::fail_and_stop(plugin);
                 break;
             }
+
             if unsafe { lua::is_table(state, -1) }
                 && let Some(value) = unsafe { to_json(state, -1, 0) }.filter(Value::is_object)
             {
@@ -1046,16 +1366,21 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
                 {
                     response.status = status;
                 }
+
                 if let Some(headers) = value.get("headers").filter(|headers| headers.is_object()) {
                     response.headers = headers_from_json(headers, &response.headers);
                 }
+
                 if let Some(body) = changed_body(&value) {
                     response.body = body;
                 }
+
                 changed = true;
             }
+
             unsafe { lua::pop(state, 1) };
         }
     }
+
     changed
 }

@@ -17,6 +17,7 @@ const JAILBREAK_MARKERS: [&str; 8] = [
     ".xia0o0o0o_jb_installed",
     "basebins",
 ];
+
 const DYNAMIC_ISLAND_SUBTYPES: [i64; 4] = [2556, 2622, 2796, 2868];
 const FIRST_ISLAND_MAJOR: i64 = 15;
 const ISLAND_MACHINE: &str = "iPhone14,6";
@@ -28,7 +29,12 @@ const TROLL_STORE_LITE: &str = "../_TrollStoreLite";
 const TROLL_FOOLS_SUFFIX: &str = ".troll-fools.bak";
 const LIVE_PROCESS: &str = "LiveProcess";
 const SYSTEM_IMAGES: [&str; 2] = ["/System/", "/usr/lib/system/"];
-const DPKG_STATUSES: [&str; 3] = ["/var/jb/Library/dpkg/status", "/var/jb/var/lib/dpkg/status", "/Library/dpkg/status"];
+
+const DPKG_STATUSES: [&str; 3] = [
+    "/var/jb/Library/dpkg/status",
+    "/var/jb/var/lib/dpkg/status",
+    "/Library/dpkg/status",
+];
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -90,17 +96,23 @@ fn exists(path: impl AsRef<Path>) -> bool {
 }
 
 fn resolved(path: &str) -> String {
-    std::fs::canonicalize(path).map_or_else(|_| path.to_owned(), |resolved| resolved.to_string_lossy().into_owned())
+    std::fs::canonicalize(path).map_or_else(
+        |_| path.to_owned(),
+        |resolved| resolved.to_string_lossy().into_owned(),
+    )
 }
 
 fn trimmed_file(path: impl AsRef<Path>) -> String {
-    std::fs::read_to_string(path).map(|text| text.trim().to_owned()).unwrap_or_default()
+    std::fs::read_to_string(path)
+        .map(|text| text.trim().to_owned())
+        .unwrap_or_default()
 }
 
 fn bootstrap_root(facts: &Facts) -> Option<String> {
     if !facts.bootstrap_root.is_empty() {
         return Some(resolved(&facts.bootstrap_root));
     }
+
     std::iter::once(&facts.image_path)
         .chain(&facts.images)
         .find_map(|image| environment::bootstrap_root_of_image(resolved(image).as_bytes()))
@@ -108,34 +120,55 @@ fn bootstrap_root(facts: &Facts) -> Option<String> {
 }
 
 fn jailbreak(facts: &Facts) -> String {
-    let Some(root) = bootstrap_root(facts) else { return String::new() };
+    let Some(root) = bootstrap_root(facts) else {
+        return String::new();
+    };
+
     let markers: Vec<Vec<u8>> = JAILBREAK_MARKERS
         .iter()
         .filter(|marker| exists(Path::new(&root).join(marker)))
         .map(|marker| marker.as_bytes().to_vec())
         .collect();
-    let images: Vec<Vec<u8>> = facts.images.iter().map(|image| resolved(image).into_bytes()).collect();
+    let images: Vec<Vec<u8>> = facts
+        .images
+        .iter()
+        .map(|image| resolved(image).into_bytes())
+        .collect();
     let name = environment::jailbreak_name(root.as_bytes(), &markers, &images, facts.roothide);
     let version = trimmed_file(Path::new(&root).join("basebin/.version"));
-    String::from_utf8_lossy(&environment::jailbreak_label(name.as_bytes(), version.as_bytes())).into_owned()
+
+    String::from_utf8_lossy(&environment::jailbreak_label(
+        name.as_bytes(),
+        version.as_bytes(),
+    ))
+    .into_owned()
 }
 
 fn model_edit(facts: &Facts) -> String {
     let Some(model) = facts.machine.strip_prefix(IPHONE) else {
         return String::new();
     };
+
     if !DYNAMIC_ISLAND_SUBTYPES.contains(&facts.artwork_subtype) {
         return String::new();
     }
-    let major: i64 = model.split(',').next().and_then(|major| major.parse().ok()).unwrap_or(0);
+
+    let major: i64 = model
+        .split(',')
+        .next()
+        .and_then(|major| major.parse().ok())
+        .unwrap_or(0);
+
     if major >= FIRST_ISLAND_MAJOR && facts.machine != ISLAND_MACHINE {
         return String::new();
     }
+
     "Dynamic Island added by a MobileGestalt edit".to_owned()
 }
 
 fn rootless_dopamine_version() -> String {
     let version = trimmed_file(Path::new(ROOTLESS).join("basebin/.version"));
+
     if exists(Path::new(ROOTLESS).join(".installed_dopamine")) && !version.is_empty() {
         format!("Dopamine {version}")
     } else {
@@ -152,7 +185,9 @@ fn bundle_contains_suffix(bundle: &str, suffix: &str) -> bool {
 }
 
 fn has_app_sync() -> bool {
-    ["", ROOTLESS].iter().any(|root| exists(format!("{root}{APP_SYNC}")))
+    ["", ROOTLESS]
+        .iter()
+        .any(|root| exists(format!("{root}{APP_SYNC}")))
 }
 
 fn apple_facts(facts: &Facts, jailbroken: bool) -> AppleFacts {
@@ -172,7 +207,10 @@ fn apple_facts(facts: &Facts, jailbroken: bool) -> AppleFacts {
         lockdown_mode: facts.lockdown_mode,
         iphone_app_on_ipad: facts.iphone_app_on_ipad,
         ios_app_on_mac: facts.ios_app_on_mac,
-        play_cover: facts.images.iter().any(|image| image.contains("/PlayTools.framework/")),
+        play_cover: facts
+            .images
+            .iter()
+            .any(|image| image.contains("/PlayTools.framework/")),
         managed_app: facts.managed_app,
         jit_enabled: !jailbroken && facts.code_signing_debugged,
         debugger_attached: facts.debugger_attached,
@@ -190,10 +228,15 @@ fn entitlements_plist(plist: &[u8]) -> Option<plist::Dictionary> {
 }
 
 fn signature(facts: &Facts) -> Option<Signature> {
-    let kernel = astral_support::base64::decode_base64(&facts.kernel_entitlements).unwrap_or_default();
-    if let Some(entitlements) = super::macho::entitlements_from_blob(&kernel).and_then(|plist| entitlements_plist(&plist)) {
+    let kernel =
+        astral_support::base64::decode_base64(&facts.kernel_entitlements).unwrap_or_default();
+
+    if let Some(entitlements) =
+        super::macho::entitlements_from_blob(&kernel).and_then(|plist| entitlements_plist(&plist))
+    {
         return Some(Signature { entitlements });
     }
+
     super::macho::entitlement_blobs(Path::new(&facts.executable_path))
         .iter()
         .find_map(|blob| entitlements_plist(blob))
@@ -218,7 +261,10 @@ struct Profile {
 fn profile(bundle: &str) -> Option<Profile> {
     let data = std::fs::read(Path::new(bundle).join("embedded.mobileprovision")).ok()?;
     let plist = environment::provisioning_profile_plist(&data)?;
-    let profile = plist::Value::from_reader_xml(plist.as_slice()).ok()?.into_dictionary()?;
+    let profile = plist::Value::from_reader_xml(plist.as_slice())
+        .ok()?
+        .into_dictionary()?;
+
     Some(Profile {
         provisions_all_devices: profile
             .get("ProvisionsAllDevices")
@@ -228,16 +274,27 @@ fn profile(bundle: &str) -> Option<Profile> {
             .get("ProvisionedDevices")
             .and_then(plist::Value::as_array)
             .is_some_and(|devices| !devices.is_empty()),
-        team_name: profile.get("TeamName").and_then(plist::Value::as_string).map(str::to_owned),
+        team_name: profile
+            .get("TeamName")
+            .and_then(plist::Value::as_string)
+            .map(str::to_owned),
         expiry: profile
             .get("ExpirationDate")
             .and_then(plist::Value::as_date)
-            .map(|date| date.to_xml_format().chars().take("YYYY-MM-DD".len()).collect()),
+            .map(|date| {
+                date.to_xml_format()
+                    .chars()
+                    .take("YYYY-MM-DD".len())
+                    .collect()
+            }),
     })
 }
 
 fn strings(values: &[String]) -> Vec<Vec<u8>> {
-    values.iter().map(|value| value.clone().into_bytes()).collect()
+    values
+        .iter()
+        .map(|value| value.clone().into_bytes())
+        .collect()
 }
 
 fn install_details(facts: &Facts, signature: Option<&Signature>) -> String {
@@ -258,12 +315,23 @@ fn install_details(facts: &Facts, signature: Option<&Signature>) -> String {
         team_identifier: team.as_deref().map(str::as_bytes),
         get_task_allow,
         has_profile: profile.is_some(),
-        provisions_all_devices: profile.as_ref().is_some_and(|profile| profile.provisions_all_devices),
-        lists_devices: profile.as_ref().is_some_and(|profile| profile.lists_devices),
-        profile_expiry: profile.as_ref().and_then(|profile| profile.expiry.as_deref()).map(str::as_bytes),
-        team_name: profile.as_ref().and_then(|profile| profile.team_name.as_deref()).map(str::as_bytes),
+        provisions_all_devices: profile
+            .as_ref()
+            .is_some_and(|profile| profile.provisions_all_devices),
+        lists_devices: profile
+            .as_ref()
+            .is_some_and(|profile| profile.lists_devices),
+        profile_expiry: profile
+            .as_ref()
+            .and_then(|profile| profile.expiry.as_deref())
+            .map(str::as_bytes),
+        team_name: profile
+            .as_ref()
+            .and_then(|profile| profile.team_name.as_deref())
+            .map(str::as_bytes),
         sideloader: sideloader.as_bytes(),
     });
+
     String::from_utf8_lossy(&details).into_owned()
 }
 
@@ -271,13 +339,19 @@ fn live_container(facts: &Facts) -> bool {
     if facts.live_container_classes {
         return true;
     }
-    let (executable, bundle) = (resolved(&facts.executable_path), resolved(&facts.bundle_path));
+
+    let (executable, bundle) = (
+        resolved(&facts.executable_path),
+        resolved(&facts.bundle_path),
+    );
+
     !bundle.is_empty() && !executable.is_empty() && !executable.starts_with(&format!("{bundle}/"))
 }
 
 fn app_source(facts: &Facts, signature: Option<&Signature>, jailbroken: bool) -> &'static str {
     let bundle = Path::new(&facts.bundle_path);
     let team = team_identifier(signature);
+
     environment::app_source(&InstallFacts {
         simulator: facts.simulator,
         receipt: facts.receipt_name.as_deref().map_or(RECEIPT_NONE, |name| {
@@ -287,15 +361,18 @@ fn app_source(facts: &Facts, signature: Option<&Signature>, jailbroken: bool) ->
         troll_store_lite: exists(bundle.join(TROLL_STORE_LITE)),
         live_container: live_container(facts),
         jit: jailbroken || facts.code_signing_debugged,
-        discord_signed: team.map(|team| environment::is_discord_production_team(Some(team.as_bytes()))),
+        discord_signed: team
+            .map(|team| environment::is_discord_production_team(Some(team.as_bytes()))),
     })
 }
 
 fn hook_framework_version(package: &str, image: &str, root: Option<&str>) -> String {
     let mut statuses: Vec<PathBuf> = DPKG_STATUSES.iter().map(PathBuf::from).collect();
+
     if let Some(root) = root {
         statuses.insert(0, Path::new(root).join("var/lib/dpkg/status"));
     }
+
     for status in statuses {
         if let Ok(text) = std::fs::read(&status)
             && let Some(version) = environment::dpkg_package_version(&text, package.as_bytes())
@@ -303,7 +380,11 @@ fn hook_framework_version(package: &str, image: &str, root: Option<&str>) -> Str
             return String::from_utf8_lossy(&version).into_owned();
         }
     }
-    let info = Path::new(image).parent().map(|folder| folder.join("Info.plist"));
+
+    let info = Path::new(image)
+        .parent()
+        .map(|folder| folder.join("Info.plist"));
+
     info.and_then(|info| plist::Value::from_file(info).ok())
         .and_then(plist::Value::into_dictionary)
         .and_then(|info| {
@@ -316,21 +397,32 @@ fn hook_framework_version(package: &str, image: &str, root: Option<&str>) -> Str
 
 fn framework_label(image: &str, libhooker: bool, root: Option<&str>) -> String {
     let path = resolved(image);
-    let Some((name, package)) = environment::hook_framework_for_image(path.as_bytes(), libhooker) else {
+
+    let Some((name, package)) = environment::hook_framework_for_image(path.as_bytes(), libhooker)
+    else {
         return String::new();
     };
+
     let version = hook_framework_version(package, &path, root);
-    String::from_utf8_lossy(&environment::framework_label(name.as_bytes(), version.as_bytes())).into_owned()
+
+    String::from_utf8_lossy(&environment::framework_label(
+        name.as_bytes(),
+        version.as_bytes(),
+    ))
+    .into_owned()
 }
 
 fn injection_framework(facts: &Facts) -> String {
     let root = bootstrap_root(facts);
+
     if let Some(provider) = &facts.hook_provider {
         let label = framework_label(&provider.path, provider.libhooker, root.as_deref());
+
         if !label.is_empty() {
             return label;
         }
     }
+
     facts
         .images
         .iter()
@@ -344,41 +436,57 @@ fn static_report(facts: &Facts) -> Map<String, Value> {
     let mut report = Map::new();
     let signature = signature(facts);
     let jailbreak = jailbreak(facts);
+
     if let Some(anatomy) = super::macho::read_anatomy(Path::new(&facts.executable_path)) {
         report.insert(
             "binary".into(),
-            json!(super::macho::anatomy_line(&anatomy, facts.bundle_path.as_bytes())),
+            json!(super::macho::anatomy_line(
+                &anatomy,
+                facts.bundle_path.as_bytes()
+            )),
         );
+
         if let Some(signer) = super::macho::signer(&anatomy.signature) {
             report.insert("signer".into(), json!(super::macho::signer_line(&signer)));
         }
     }
+
     if !facts.os_build.is_empty() {
         report.insert("os_build".into(), json!(facts.os_build));
     }
+
     if env_report::is_beta_build(&facts.os_build) {
         report.insert("os_beta".into(), json!(facts.os_build));
     }
+
     let device = if facts.device_name.is_empty() {
         &facts.machine
     } else {
         &facts.device_name
     };
+
     report.insert("device_name".into(), json!(device));
-    report.insert("source".into(), json!(app_source(facts, signature.as_ref(), !jailbreak.is_empty())));
+    report.insert(
+        "source".into(),
+        json!(app_source(facts, signature.as_ref(), !jailbreak.is_empty())),
+    );
     let install = install_details(facts, signature.as_ref());
+
     if !install.is_empty() {
         report.insert("install".into(), json!(install));
     }
+
     let image = Path::new(&facts.image_path)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
     report.insert("image".into(), json!(image.unwrap_or_default()));
     report.insert("framework".into(), json!(injection_framework(facts)));
     report.insert("jailbreak".into(), json!(jailbreak));
+
     if let Some(channel) = &facts.release_channel {
         report.insert("discord_channel".into(), json!(channel));
     }
+
     report
 }
 
@@ -387,7 +495,9 @@ const PASSED_THROUGH: [&str; 2] = ["compatibility", "phoenix"];
 pub fn report(facts: &Value) -> Value {
     let facts_value = facts;
     let facts: Facts = Facts::deserialize(facts).unwrap_or_else(|error| {
-        astral_support::log::write_host(&format!("Failed to read the iOS environment facts: {error}"));
+        astral_support::log::write_host(&format!(
+            "Failed to read the iOS environment facts: {error}"
+        ));
         Facts::default()
     });
     let mut environment = STATIC_REPORT.get_or_init(|| static_report(&facts)).clone();
@@ -397,22 +507,31 @@ pub fn report(facts: &Value) -> Value {
         .is_some_and(|name| !name.is_empty());
     let mut markers = env_report::apple_markers(&apple_facts(&facts, jailbroken));
     let stack = super::stack::marker(&super::stack::interface_addresses());
+
     if !stack.is_empty() {
         markers.push(stack.to_owned());
     }
+
     let leftover = super::leftover_mods::marker(Path::new(&facts.documents_path));
+
     if !leftover.is_empty() {
         markers.push(leftover);
     }
+
     environment.insert("markers".into(), json!(markers));
+
     for key in PASSED_THROUGH {
         if let Some(value) = facts_value.get(key) {
             environment.insert(key.into(), value.clone());
         }
     }
-    let https: HttpsCheck = HttpsCheck::deserialize(env_report::current_https_check()).unwrap_or_default();
+
+    let https: HttpsCheck =
+        HttpsCheck::deserialize(env_report::current_https_check()).unwrap_or_default();
+
     if https.completed || !https.failure.is_empty() {
         environment.insert("https".into(), env_report::https_verdict(&https));
     }
+
     Value::Object(environment)
 }

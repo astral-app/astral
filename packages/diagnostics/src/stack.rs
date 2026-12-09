@@ -20,16 +20,26 @@ fn is_translated_ipv4(entry: &InterfaceAddress) -> bool {
 }
 
 fn is_global_ipv6(entry: &InterfaceAddress) -> bool {
-    entry.ipv6 && !entry.address.starts_with("fe80") && !entry.address.starts_with("fd") && !entry.address.starts_with("fc")
+    entry.ipv6
+        && !entry.address.starts_with("fe80")
+        && !entry.address.starts_with("fd")
+        && !entry.address.starts_with("fc")
 }
 
 pub fn marker(addresses: &[InterfaceAddress]) -> &'static str {
-    let external: Vec<&InterfaceAddress> = addresses.iter().filter(|entry| !is_loopback(entry)).collect();
-    let native_ipv4 = external.iter().any(|entry| !entry.ipv6 && !is_translated_ipv4(entry));
+    let external: Vec<&InterfaceAddress> = addresses
+        .iter()
+        .filter(|entry| !is_loopback(entry))
+        .collect();
+    let native_ipv4 = external
+        .iter()
+        .any(|entry| !entry.ipv6 && !is_translated_ipv4(entry));
     let global_ipv6 = external.iter().any(|entry| is_global_ipv6(entry));
+
     if native_ipv4 || !global_ipv6 {
         return "";
     }
+
     if external.iter().any(|entry| is_translated_ipv4(entry)) {
         "IPv6-only network (464XLAT)"
     } else {
@@ -42,7 +52,10 @@ fn address_text(address: &libc::sockaddr) -> Option<(String, bool)> {
     match i32::from(address.sa_family) {
         libc::AF_INET => {
             let ipv4 = unsafe { &*(address as *const libc::sockaddr).cast::<libc::sockaddr_in>() };
-            Some((Ipv4Addr::from(u32::from_be(ipv4.sin_addr.s_addr)).to_string(), false))
+            Some((
+                Ipv4Addr::from(u32::from_be(ipv4.sin_addr.s_addr)).to_string(),
+                false,
+            ))
         }
         libc::AF_INET6 => {
             let ipv6 = unsafe { &*(address as *const libc::sockaddr).cast::<libc::sockaddr_in6>() };
@@ -61,33 +74,47 @@ pub fn interface_addresses() -> Vec<InterfaceAddress> {
 pub fn interface_addresses() -> Vec<InterfaceAddress> {
     let mut addresses = Vec::new();
     let mut list: *mut libc::ifaddrs = core::ptr::null_mut();
+
     if unsafe { libc::getifaddrs(&mut list) } != 0 {
         return addresses;
     }
+
     let mut entry = list;
+
     while let Some(current) = unsafe { entry.as_ref() } {
         entry = current.ifa_next;
         let flags = current.ifa_flags as i32;
         let up = flags & libc::IFF_UP != 0 && flags & libc::IFF_RUNNING != 0;
+
         let Some(address) = (unsafe { current.ifa_addr.as_ref() }) else {
             continue;
         };
+
         if !up {
             continue;
         }
-        let Some((text, ipv6)) = address_text(address) else { continue };
+
+        let Some((text, ipv6)) = address_text(address) else {
+            continue;
+        };
+
         let interface = if current.ifa_name.is_null() {
             String::new()
         } else {
-            unsafe { CStr::from_ptr(current.ifa_name) }.to_string_lossy().into_owned()
+            unsafe { CStr::from_ptr(current.ifa_name) }
+                .to_string_lossy()
+                .into_owned()
         };
+
         addresses.push(InterfaceAddress {
             interface,
             address: text,
             ipv6,
         });
     }
+
     unsafe { libc::freeifaddrs(list) };
+
     addresses
 }
 

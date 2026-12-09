@@ -3,7 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const KINDS: [&str; 5] = ["plugins", "themes", "icon-packs", "emoji-packs", "font-packs"];
+pub const KINDS: [&str; 5] = [
+    "plugins",
+    "themes",
+    "icon-packs",
+    "emoji-packs",
+    "font-packs",
+];
 
 pub type Bucket = Map<String, Value>;
 
@@ -33,7 +39,10 @@ pub struct Document {
 impl Document {
     pub fn empty() -> Document {
         Document {
-            addons: KINDS.iter().map(|kind| ((*kind).to_owned(), KindDocument::default())).collect(),
+            addons: KINDS
+                .iter()
+                .map(|kind| ((*kind).to_owned(), KindDocument::default()))
+                .collect(),
             settings: BTreeMap::new(),
         }
     }
@@ -49,11 +58,28 @@ impl Document {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Install { kind: String, install: Install },
-    Delete { kind: String, id: String },
-    SetEnabled { kind: String, id: String, enabled: bool },
-    Apply { kind: String, id: Option<String> },
-    SetSetting { store: String, key: String, value: Option<Value> },
+    Install {
+        kind: String,
+        install: Install,
+    },
+    Delete {
+        kind: String,
+        id: String,
+    },
+    SetEnabled {
+        kind: String,
+        id: String,
+        enabled: bool,
+    },
+    Apply {
+        kind: String,
+        id: Option<String>,
+    },
+    SetSetting {
+        store: String,
+        key: String,
+        value: Option<Value>,
+    },
 }
 
 impl Action {
@@ -93,6 +119,7 @@ fn merge_value<T: PartialEq + Clone>(base: &T, local: &T, remote: &T) -> MergedV
             pull: false,
         };
     }
+
     MergedValue {
         value: remote.clone(),
         pull: remote != local,
@@ -100,11 +127,15 @@ fn merge_value<T: PartialEq + Clone>(base: &T, local: &T, remote: &T) -> MergedV
 }
 
 fn by_id(installs: &[Install]) -> BTreeMap<&str, &Install> {
-    installs.iter().map(|install| (install.id.as_str(), install)).collect()
+    installs
+        .iter()
+        .map(|install| (install.id.as_str(), install))
+        .collect()
 }
 
 fn ordered_ids<'a>(local: &'a [Install], remote: &'a [Install]) -> Vec<&'a str> {
     let mut seen = BTreeSet::new();
+
     local
         .iter()
         .chain(remote)
@@ -113,11 +144,24 @@ fn ordered_ids<'a>(local: &'a [Install], remote: &'a [Install]) -> Vec<&'a str> 
         .collect()
 }
 
-fn merge_kind(kind: &str, base: &KindDocument, local: &KindDocument, remote: &KindDocument, actions: &mut Vec<Action>) -> KindDocument {
-    let (previous_ids, local_ids, remote_ids) = (by_id(&base.installs), by_id(&local.installs), by_id(&remote.installs));
+fn merge_kind(
+    kind: &str,
+    base: &KindDocument,
+    local: &KindDocument,
+    remote: &KindDocument,
+    actions: &mut Vec<Action>,
+) -> KindDocument {
+    let (previous_ids, local_ids, remote_ids) = (
+        by_id(&base.installs),
+        by_id(&local.installs),
+        by_id(&remote.installs),
+    );
     let mut installs = Vec::new();
+
     for id in ordered_ids(&local.installs, &remote.installs) {
-        let (previous, mine, theirs) = (previous_ids.get(id), local_ids.get(id), remote_ids.get(id));
+        let (previous, mine, theirs) =
+            (previous_ids.get(id), local_ids.get(id), remote_ids.get(id));
+
         match (mine, theirs) {
             (Some(mine), Some(theirs)) => {
                 let url = merge_value(
@@ -125,15 +169,22 @@ fn merge_kind(kind: &str, base: &KindDocument, local: &KindDocument, remote: &Ki
                     &Some(mine.url.clone()),
                     &Some(theirs.url.clone()),
                 );
-                let enabled = merge_value(&previous.map(|install| install.enabled), &Some(mine.enabled), &Some(theirs.enabled));
+                let enabled = merge_value(
+                    &previous.map(|install| install.enabled),
+                    &Some(mine.enabled),
+                    &Some(theirs.enabled),
+                );
+
                 if url.pull {
                     actions.push(Action::Install {
                         kind: kind.to_owned(),
                         install: (*theirs).clone(),
                     });
                 }
+
                 let pull_enabled = enabled.pull;
                 let enabled = enabled.value.unwrap_or(false);
+
                 if pull_enabled {
                     actions.push(Action::SetEnabled {
                         kind: kind.to_owned(),
@@ -141,6 +192,7 @@ fn merge_kind(kind: &str, base: &KindDocument, local: &KindDocument, remote: &Ki
                         enabled,
                     });
                 }
+
                 installs.push(Install {
                     id: id.to_owned(),
                     url: url.value.unwrap_or_else(|| mine.url.clone()),
@@ -162,26 +214,49 @@ fn merge_kind(kind: &str, base: &KindDocument, local: &KindDocument, remote: &Ki
             _ => {}
         }
     }
+
     let applied = merge_value(&base.applied, &local.applied, &remote.applied);
+
     if applied.pull {
         actions.push(Action::Apply {
             kind: kind.to_owned(),
             id: applied.value.clone(),
         });
     }
+
     KindDocument {
         installs,
         applied: applied.value,
     }
 }
 
-fn merge_store(name: &str, base: Option<&Bucket>, local: Option<&Bucket>, remote: Option<&Bucket>, actions: &mut Vec<Action>) -> Bucket {
+fn merge_store(
+    name: &str,
+    base: Option<&Bucket>,
+    local: Option<&Bucket>,
+    remote: Option<&Bucket>,
+    actions: &mut Vec<Action>,
+) -> Bucket {
     let empty = Bucket::new();
-    let (base, local, remote) = (base.unwrap_or(&empty), local.unwrap_or(&empty), remote.unwrap_or(&empty));
-    let keys: BTreeSet<&String> = base.keys().chain(local.keys()).chain(remote.keys()).collect();
+    let (base, local, remote) = (
+        base.unwrap_or(&empty),
+        local.unwrap_or(&empty),
+        remote.unwrap_or(&empty),
+    );
+    let keys: BTreeSet<&String> = base
+        .keys()
+        .chain(local.keys())
+        .chain(remote.keys())
+        .collect();
     let mut store = Bucket::new();
+
     for key in keys {
-        let merged = merge_value(&base.get(key).cloned(), &local.get(key).cloned(), &remote.get(key).cloned());
+        let merged = merge_value(
+            &base.get(key).cloned(),
+            &local.get(key).cloned(),
+            &remote.get(key).cloned(),
+        );
+
         if merged.pull {
             actions.push(Action::SetSetting {
                 store: name.to_owned(),
@@ -189,10 +264,12 @@ fn merge_store(name: &str, base: Option<&Bucket>, local: Option<&Bucket>, remote
                 value: merged.value.clone(),
             });
         }
+
         if let Some(value) = merged.value {
             store.insert(key.clone(), value);
         }
     }
+
     store
 }
 
@@ -203,7 +280,13 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         .map(|kind| {
             (
                 (*kind).to_owned(),
-                merge_kind(kind, &base.kind(kind), &local.kind(kind), &remote.kind(kind), &mut actions),
+                merge_kind(
+                    kind,
+                    &base.kind(kind),
+                    &local.kind(kind),
+                    &remote.kind(kind),
+                    &mut actions,
+                ),
             )
         })
         .collect();
@@ -214,6 +297,7 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         .chain(remote.settings.keys())
         .collect();
     let mut settings = BTreeMap::new();
+
     for name in names {
         let store = merge_store(
             name,
@@ -222,10 +306,12 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
             remote.settings.get(name),
             &mut actions,
         );
+
         if !store.is_empty() {
             settings.insert(name.clone(), store);
         }
     }
+
     Merged {
         document: Document { addons, settings },
         actions,
@@ -245,16 +331,26 @@ pub fn plan(strategy: Strategy, base: &Document, local: &Document, remote: &Docu
 
 pub fn reconcile_base(document: &Document, previous: &Document, failed: &[Action]) -> Document {
     let mut result = document.clone();
+
     for action in failed {
         match action {
-            Action::Install { kind, install } => result.kind_mut(kind).installs.retain(|kept| kept.id != install.id),
+            Action::Install { kind, install } => result
+                .kind_mut(kind)
+                .installs
+                .retain(|kept| kept.id != install.id),
             Action::Delete { kind, id } => {
-                if let Some(install) = previous.kind(kind).installs.into_iter().find(|install| &install.id == id) {
+                if let Some(install) = previous
+                    .kind(kind)
+                    .installs
+                    .into_iter()
+                    .find(|install| &install.id == id)
+                {
                     result.kind_mut(kind).installs.push(install);
                 }
             }
             _ => {}
         }
     }
+
     result
 }

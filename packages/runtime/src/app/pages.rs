@@ -150,7 +150,10 @@ impl Arguments<'_> {
     }
 
     fn count(&self, index: usize) -> usize {
-        self.at(index).as_u64().and_then(|count| usize::try_from(count).ok()).unwrap_or(0)
+        self.at(index)
+            .as_u64()
+            .and_then(|count| usize::try_from(count).ok())
+            .unwrap_or(0)
     }
 }
 
@@ -169,9 +172,11 @@ fn changed_from(reply: Option<Reply>) -> Changed {
 fn edit_text(title: &str, value: &str, maximum: usize, reply: Option<Reply>) {
     let Some(reply) = reply else { return };
     let mut request = NEXT_TEXT_EDIT.fetch_add(1, Ordering::Relaxed);
+
     if request == 0 {
         request = NEXT_TEXT_EDIT.fetch_add(1, Ordering::Relaxed);
     }
+
     TEXT_EDITS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -184,8 +189,12 @@ fn edit_text(title: &str, value: &str, maximum: usize, reply: Option<Reply>) {
         maximum,
     })
     .flag();
+
     if !opened {
-        TEXT_EDITS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&request);
+        TEXT_EDITS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&request);
         reply(None);
     }
 }
@@ -194,7 +203,12 @@ pub fn complete_text_edit(request: u64, value: Option<String>) {
     if request == 0 {
         return;
     }
-    let reply = TEXT_EDITS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&request);
+
+    let reply = TEXT_EDITS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(&request);
+
     if let Some(reply) = reply {
         reply(value);
     }
@@ -220,15 +234,27 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             Value::Null
         }
         Method::SetSwitch => {
-            crate::lua::host::ui::set_switch(arguments.text(0), arguments.text(1), arguments.flag(2));
+            crate::lua::host::ui::set_switch(
+                arguments.text(0),
+                arguments.text(1),
+                arguments.flag(2),
+            );
             Value::Null
         }
         Method::SetChoice => {
-            crate::lua::host::ui::set_choice(arguments.text(0), arguments.text(1), arguments.text(2));
+            crate::lua::host::ui::set_choice(
+                arguments.text(0),
+                arguments.text(1),
+                arguments.text(2),
+            );
             Value::Null
         }
         Method::SetNumber => {
-            crate::lua::host::ui::set_number(arguments.text(0), arguments.text(1), arguments.at(2).as_f64().unwrap_or(0.0));
+            crate::lua::host::ui::set_number(
+                arguments.text(0),
+                arguments.text(1),
+                arguments.at(2).as_f64().unwrap_or(0.0),
+            );
             Value::Null
         }
         Method::SetText => {
@@ -280,8 +306,12 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::ActiveEmojiPack => json!(current.active_pack(PackKind::Emoji)),
         Method::EmojiAnimated => json!(current.emoji_animated()),
         Method::Catalog => crate::plugins::marketplace::current_catalog(),
-        Method::CatalogState => marketplace_text(crate::plugins::marketplace::astral_marketplace_state),
-        Method::CatalogError => marketplace_text(crate::plugins::marketplace::astral_marketplace_error),
+        Method::CatalogState => {
+            marketplace_text(crate::plugins::marketplace::astral_marketplace_state)
+        }
+        Method::CatalogError => {
+            marketplace_text(crate::plugins::marketplace::astral_marketplace_error)
+        }
         Method::CatalogUrl => marketplace_text(crate::plugins::marketplace::astral_marketplace_url),
         Method::ApplyTheme => {
             theme::apply(current, arguments.text(0));
@@ -306,11 +336,17 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         }
         Method::InstallStatus => {
             let (pointer, length) = super::ffi::raw(arguments.text(0));
-            super::ffi::take_optional(unsafe { crate::plugins::marketplace::astral_marketplace_install_status(pointer, length) })
-                .map_or(Value::Null, Value::String)
+            super::ffi::take_optional(unsafe {
+                crate::plugins::marketplace::astral_marketplace_install_status(pointer, length)
+            })
+            .map_or(Value::Null, Value::String)
         }
         Method::InstallPackage => {
-            theme::marketplace_install(arguments.at(0), theme::PackageKind::parse(arguments.text(1)), changed_from(reply));
+            theme::marketplace_install(
+                arguments.at(0),
+                theme::PackageKind::parse(arguments.text(1)),
+                changed_from(reply),
+            );
             Value::Null
         }
         Method::RefreshCatalog => {
@@ -318,9 +354,16 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             Value::Null
         }
         Method::AuthorAvatar => json!(theme::author_avatar(arguments.text(0), arguments.count(1))),
-        Method::PluginIconSvg => theme::plugin_icon_uri(arguments.at(0)).map_or(Value::Null, Value::String),
+        Method::PluginIconSvg => {
+            theme::plugin_icon_uri(arguments.at(0)).map_or(Value::Null, Value::String)
+        }
         Method::EditText => {
-            edit_text(arguments.text(0), arguments.text(1), arguments.count(2), reply);
+            edit_text(
+                arguments.text(0),
+                arguments.text(1),
+                arguments.count(2),
+                reply,
+            );
             Value::Null
         }
         Method::ExportBackup => {
@@ -364,18 +407,25 @@ unsafe extern "C" fn pages_host_call(
     callback: AstralCallback,
 ) -> AstralRustString {
     let reply = adopt_reply(callback);
+
     let Some(current) = app() else {
         return AstralRustString::new(Vec::new());
     };
+
     let name = String::from_utf8_lossy(bytes(method, method_length)).into_owned();
-    let parsed: Value = serde_json::from_slice(bytes(arguments, arguments_length)).unwrap_or(Value::Null);
-    let result = Method::parse(&name).map_or(Value::Null, |method| dispatch(current, method, &Arguments(&parsed), reply));
+    let parsed: Value =
+        serde_json::from_slice(bytes(arguments, arguments_length)).unwrap_or(Value::Null);
+    let result = Method::parse(&name).map_or(Value::Null, |method| {
+        dispatch(current, method, &Arguments(&parsed), reply)
+    });
+
     if result.is_null() {
         return AstralRustString {
             bytes: core::ptr::null_mut(),
             length: 0,
         };
     }
+
     AstralRustString::new(host::json_text(&result).into_bytes())
 }
 
@@ -383,6 +433,7 @@ unsafe extern "C" fn deliver_navigator(bytes: *const u8, length: usize) {
     if bytes.is_null() || length == 0 {
         return;
     }
+
     host::deliver(unsafe { core::slice::from_raw_parts(bytes, length) });
 }
 
@@ -392,13 +443,21 @@ unsafe extern "C" fn with_wire(work: Work, context: *mut c_void) {
 }
 
 pub fn configure(current: &App) {
-    crate::settings::pages::configure(Some(pages_host_call), current.settings_handle(), current.version.clone());
+    crate::settings::pages::configure(
+        Some(pages_host_call),
+        current.settings_handle(),
+        current.version.clone(),
+    );
     crate::settings::navigator::configure(Some(deliver_navigator), Some(with_wire));
     refresh_catalog_if_due(true);
 }
 
 pub fn refresh_catalog_if_due(force: bool) {
-    crate::settings::pages::refresh_catalog_if_due(super::now_seconds(), force, std::sync::Arc::new(super::refresh_settings));
+    crate::settings::pages::refresh_catalog_if_due(
+        super::now_seconds(),
+        force,
+        std::sync::Arc::new(super::refresh_settings),
+    );
 }
 
 pub fn show_fps_overlay(on: bool) -> bool {

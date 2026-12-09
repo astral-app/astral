@@ -7,10 +7,12 @@ use astral_core::app::phoenix_nodes::{Node, Prop, SpanRun};
 use astral_core::app::{phoenix_sheets, toasts};
 use astral_core::wire::preview;
 use astral_core::wire::properties;
+
 use resvg::tiny_skia::{
     Color, FillRule, GradientStop, IntSize, LinearGradient, Mask, Paint, PathBuilder, Pixmap,
     PixmapPaint, Point, Rect, SpreadMode, Stroke, Transform,
 };
+
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
 use astral_tools_support::flags::Flags;
@@ -23,17 +25,20 @@ const PLACEHOLDER: u32 = 0x33FF_FFFF;
 const DEFAULT_TEXT: u32 = 0xFFF2_F3F5;
 const DEFAULT_SIZE: f32 = 15.0;
 const LINE_HEIGHT: f32 = 1.25;
+
 const FONT_CANDIDATES: [&str; 4] = [
     "/Library/Fonts/SF-Pro.ttf",
     "/System/Library/Fonts/SFNS.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ];
+
 const MONO_CANDIDATES: [&str; 3] = [
     "/System/Library/Fonts/SFNSMono.ttf",
     "/System/Library/Fonts/Supplemental/Courier New.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
 ];
+
 const SYNTHETIC_BOLD: f32 = 0.035;
 const ELLIPSIS: char = '\u{2026}';
 
@@ -54,6 +59,7 @@ impl Fonts {
         let data = if monospace { &self.mono } else { &self.regular };
         let mut face = Face::parse(data, 0).ok()?;
         face.set_variation(Tag::from_bytes(b"wght"), weight);
+
         Some(face)
     }
 }
@@ -68,16 +74,20 @@ fn outlines(data: &[u8]) -> bool {
     let Ok(face) = Face::parse(data, 0) else {
         return false;
     };
+
     let Some(glyph) = face.glyph_index('A') else {
         return false;
     };
+
     let mut builder = PathBuilder::new();
+
     let mut outline = Outline {
         builder: &mut builder,
         scale: 1.0,
         left: 0.0,
         baseline: 0.0,
     };
+
     face.outline_glyph(glyph, &mut outline).is_some()
 }
 
@@ -86,6 +96,7 @@ fn usable_font(chosen: &str, candidates: &[&str]) -> Result<Vec<u8>, String> {
         return std::fs::read(chosen)
             .map_err(|error| format!("Failed to read font {chosen}: {error}"));
     }
+
     candidates
         .iter()
         .filter_map(|path| std::fs::read(path).ok())
@@ -244,12 +255,15 @@ fn span_run(span: &SpanRun, weight: f32) -> Run {
 
 fn runs_of(node: &Node) -> Vec<Run> {
     let weight = number(node, "fontWeight").unwrap_or(400.0);
+
     if let Some(Prop::Spans(spans)) = prop(node, "spans") {
         return spans.iter().map(|span| span_run(span, weight)).collect();
     }
+
     let text = text_prop(node, "text")
         .or_else(|| text_prop(node, "value"))
         .unwrap_or_default();
+
     vec![Run {
         text,
         color: color(node, "color").unwrap_or(DEFAULT_TEXT),
@@ -261,6 +275,7 @@ fn runs_of(node: &Node) -> Vec<Run> {
 
 fn element(node: &Node) -> Element {
     let kind = String::from_utf8_lossy(node.kind()).into_owned();
+
     let content = match kind.as_str() {
         "text" | "input" => Content::Text(runs_of(node)),
         "image" | "player" => Content::Picture(
@@ -270,6 +285,7 @@ fn element(node: &Node) -> Element {
         ),
         _ => Content::Container,
     };
+
     Element {
         kind,
         style: style_of(node),
@@ -292,7 +308,9 @@ impl Layout<'_> {
         let Some(face) = self.fonts.face(run.monospace, run.weight) else {
             return text.chars().count() as f32 * size * 0.5;
         };
+
         let scale = size / f32::from(face.units_per_em());
+
         text.chars()
             .map(|character| {
                 face.glyph_index(character)
@@ -307,6 +325,7 @@ impl Layout<'_> {
             pieces: Vec::new(),
             width: 0.0,
         }];
+
         for run in runs {
             for (index, paragraph) in run.text.split('\n').enumerate() {
                 if index > 0 {
@@ -315,33 +334,41 @@ impl Layout<'_> {
                         width: 0.0,
                     });
                 }
+
                 for word in paragraph.split_inclusive(' ') {
                     let width = self.advance(run, word, size);
                     let trimmed = self.advance(run, word.trim_end(), size);
                     let current = lines.last_mut().expect("at least one line");
+
                     if current.width + trimmed > max_width && current.width > 0.0 {
                         lines.push(Line {
                             pieces: Vec::new(),
                             width: 0.0,
                         });
                     }
+
                     let current = lines.last_mut().expect("at least one line");
+
                     let piece = Run {
                         text: word.to_owned(),
                         ..run.clone()
                     };
+
                     current.pieces.push((piece, width));
                     current.width += width;
                 }
             }
         }
+
         if max_lines > 0 && lines.len() > max_lines {
             lines.truncate(max_lines);
+
             if let Some((piece, width)) = lines.last_mut().and_then(|line| line.pieces.last_mut()) {
                 piece.text = format!("{}{ELLIPSIS}", piece.text.trim_end());
                 *width = self.advance(piece, &piece.text.clone(), size);
             }
         }
+
         lines
     }
 
@@ -349,9 +376,11 @@ impl Layout<'_> {
         let Content::Text(runs) = &element.content else {
             return (0.0, 0.0);
         };
+
         let size = element.style.font_size;
         let lines = self.lines(runs, size, max_width.max(1.0), element.style.max_lines);
         let width = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+
         (
             width.min(max_width),
             lines.len() as f32 * size * LINE_HEIGHT,
@@ -372,6 +401,7 @@ impl Layout<'_> {
         let outer = available - style.margin[0] - style.margin[2];
         let width = Self::fixed(style.width, outer);
         let inner = width.unwrap_or(outer) - horizontal;
+
         let (content_width, content_height) = match &element.content {
             Content::Text(_) => self.text_size(element, inner),
             Content::Picture(_) => {
@@ -380,20 +410,26 @@ impl Layout<'_> {
             }
             Content::Container => self.children_size(element, inner),
         };
+
         let measured_width = width.unwrap_or(content_width + horizontal);
+
         let measured_height = match style.height {
             Some(Length::Points(points)) => points,
             _ => content_height + vertical,
         };
+
         (measured_width, measured_height)
     }
 
     fn children_size(&self, element: &Element, inner: f32) -> (f32, f32) {
         let children = &element.children;
+
         if children.is_empty() {
             return (0.0, 0.0);
         }
+
         let gaps = element.style.gap * (children.len() - 1) as f32;
+
         if element.kind == "stack" {
             return children
                 .iter()
@@ -405,6 +441,7 @@ impl Layout<'_> {
                     },
                 );
         }
+
         if !element.style.direction_row {
             let sizes: Vec<_> = children
                 .iter()
@@ -413,18 +450,21 @@ impl Layout<'_> {
             let width = sizes.iter().map(|size| size.0).fold(0.0, f32::max);
             return (width, sizes.iter().map(|size| size.1).sum::<f32>() + gaps);
         }
+
         let widths = self.row_widths(element, inner);
         let height = children
             .iter()
             .zip(&widths)
             .map(|(child, width)| self.outer(child, *width).1)
             .fold(0.0, f32::max);
+
         (widths.iter().sum::<f32>() + gaps, height)
     }
 
     fn outer(&self, element: &Element, available: f32) -> (f32, f32) {
         let (width, height) = self.measure(element, available);
         let margin = element.style.margin;
+
         (
             width + margin[0] + margin[2],
             height + margin[1] + margin[3],
@@ -446,14 +486,17 @@ impl Layout<'_> {
             .collect();
         let used: f32 = widths.iter().sum::<f32>() + gaps;
         let flex: f32 = children.iter().map(|child| child.style.flex).sum();
+
         if flex > 0.0 {
             let share = (inner - used).max(0.0) / flex;
+
             for (width, child) in widths.iter_mut().zip(children) {
                 if child.style.flex > 0.0 {
                     *width = share * child.style.flex;
                 }
             }
         }
+
         widths
     }
 
@@ -471,9 +514,11 @@ impl Layout<'_> {
         let inner_height = frame.height - style.padding[1] - style.padding[3];
         out.push((frame, element, inherited));
         let inherited = inherited * style.opacity;
+
         if element.children.is_empty() {
             return;
         }
+
         if element.kind == "stack" {
             for child in &element.children {
                 self.place(
@@ -488,9 +533,12 @@ impl Layout<'_> {
                     out,
                 );
             }
+
             return;
         }
+
         let row = style.direction_row;
+
         let main_sizes: Vec<f32> = if row {
             self.row_widths(element, inner_width)
         } else {
@@ -500,17 +548,21 @@ impl Layout<'_> {
                 .map(|child| self.outer(child, inner_width).1)
                 .collect()
         };
+
         let mut main_sizes = main_sizes;
         let available_main = if row { inner_width } else { inner_height };
         let gaps = style.gap * (element.children.len() - 1) as f32;
         let mut free = available_main - main_sizes.iter().sum::<f32>() - gaps;
         let flex: f32 = element.children.iter().map(|child| child.style.flex).sum();
+
         if !row && flex > 0.0 && free > 0.0 {
             for (size, child) in main_sizes.iter_mut().zip(&element.children) {
                 *size += free * child.style.flex / flex;
             }
+
             free = 0.0;
         }
+
         let (mut cursor, spacing) = match style.justify.as_str() {
             "center" => (free.max(0.0) / 2.0, style.gap),
             "end" => (free.max(0.0), style.gap),
@@ -520,20 +572,25 @@ impl Layout<'_> {
             ),
             _ => (0.0, style.gap),
         };
+
         for (child, main) in element.children.iter().zip(main_sizes) {
             let margin = child.style.margin;
             let cross_available = if row { inner_height } else { inner_width };
+
             let natural = if row {
                 self.outer(child, main).1
             } else {
                 self.outer(child, inner_width).0
             };
+
             let stretch = style.align.is_empty() || style.align == "stretch";
+
             let explicit = if row {
                 child.style.height
             } else {
                 child.style.width
             };
+
             let cross = match explicit {
                 Some(Length::Points(points)) => {
                     points
@@ -547,11 +604,13 @@ impl Layout<'_> {
                 None if stretch => cross_available,
                 None => natural.min(cross_available),
             };
+
             let offset = match style.align.as_str() {
                 "center" => (cross_available - cross) / 2.0,
                 "end" => cross_available - cross,
                 _ => 0.0,
             };
+
             let child_frame = if row {
                 Frame {
                     left: inner_left + cursor + margin[0],
@@ -567,6 +626,7 @@ impl Layout<'_> {
                     height: main - margin[1] - margin[3],
                 }
             };
+
             self.place(child, child_frame, inherited, out);
             cursor += main + spacing;
         }
@@ -647,6 +707,7 @@ fn gradient_paint(frame: &Frame, colors: &[u32], opacity: f32) -> Option<Paint<'
         SpreadMode::Pad,
         Transform::identity(),
     )?;
+
     Some(Paint {
         shader,
         anti_alias: true,
@@ -664,6 +725,7 @@ fn paint(argb: u32, opacity: f32) -> Paint<'static> {
         (f32::from(alpha) * opacity).round() as u8,
     ));
     paint.anti_alias = true;
+
     paint
 }
 
@@ -672,6 +734,7 @@ fn rounded(frame: &Frame, radius: f32) -> Option<resvg::tiny_skia::Path> {
         .min(frame.width / 2.0)
         .min(frame.height / 2.0)
         .max(0.0);
+
     if radius <= 0.0 {
         return Some(PathBuilder::from_rect(Rect::from_xywh(
             frame.left,
@@ -680,6 +743,7 @@ fn rounded(frame: &Frame, radius: f32) -> Option<resvg::tiny_skia::Path> {
             frame.height,
         )?));
     }
+
     let kappa = 0.552_284_8 * radius;
     let (left, top, right, bottom) = (
         frame.left,
@@ -726,6 +790,7 @@ fn rounded(frame: &Frame, radius: f32) -> Option<resvg::tiny_skia::Path> {
         top,
     );
     builder.close();
+
     builder.finish()
 }
 
@@ -753,18 +818,22 @@ impl Painter<'_> {
         let Some(argb) = style.border_color.filter(|_| style.border_width > 0.0) else {
             return;
         };
+
         let half = style.border_width / 2.0;
+
         let inset = Frame {
             left: frame.left + half,
             top: frame.top + half,
             width: frame.width - style.border_width,
             height: frame.height - style.border_width,
         };
+
         if let Some(path) = rounded(&inset, style.radius - half) {
             let stroke = Stroke {
                 width: style.border_width,
                 ..Stroke::default()
             };
+
             self.pixmap
                 .stroke_path(&path, &paint(argb, opacity), &stroke, self.transform, None);
         }
@@ -774,34 +843,41 @@ impl Painter<'_> {
         let Some(face) = self.layout.fonts.face(run.monospace, run.weight) else {
             return;
         };
+
         let scale = size / f32::from(face.units_per_em());
         let mut builder = PathBuilder::new();
         let mut cursor = left;
+
         for character in run.text.chars() {
             let Some(glyph) = face.glyph_index(character) else {
                 cursor += size * 0.5;
                 continue;
             };
+
             let mut outline = Outline {
                 builder: &mut builder,
                 scale,
                 left: cursor,
                 baseline,
             };
+
             face.outline_glyph(glyph, &mut outline);
             cursor += face
                 .glyph_hor_advance(glyph)
                 .map_or(size * 0.5, |advance| f32::from(advance) * scale);
         }
+
         let Some(path) = builder.finish() else { return };
         let paint = paint(run.color, opacity);
         self.pixmap
             .fill_path(&path, &paint, FillRule::Winding, self.transform, None);
+
         if run.weight >= 600.0 && !has_weight_axis(&face) {
             let stroke = Stroke {
                 width: size * SYNTHETIC_BOLD,
                 ..Stroke::default()
             };
+
             self.pixmap
                 .stroke_path(&path, &paint, &stroke, self.transform, None);
         }
@@ -811,27 +887,33 @@ impl Painter<'_> {
         let Content::Text(runs) = &element.content else {
             return;
         };
+
         let style = &element.style;
         let size = style.font_size;
+
         let inner = Frame {
             left: frame.left + style.padding[0],
             top: frame.top + style.padding[1],
             width: frame.width - style.padding[0] - style.padding[2],
             height: frame.height - style.padding[1] - style.padding[3],
         };
+
         let lines = self
             .layout
             .lines(runs, size, inner.width.max(1.0), style.max_lines);
         let line_height = size * LINE_HEIGHT;
         let block = lines.len() as f32 * line_height;
+
         let mut top = if element.kind == "input" {
             inner.top + (inner.height - block).max(0.0) / 2.0
         } else {
             inner.top
         };
+
         for line in lines {
             let mut left = inner.left;
             let baseline = top + size * 0.95 + (line_height - size) / 2.0;
+
             for (run, width) in line.pieces {
                 if let Some(background) = run.background {
                     let highlight = Frame {
@@ -840,11 +922,14 @@ impl Painter<'_> {
                         width,
                         height: line_height,
                     };
+
                     self.fill(&highlight, 4.0, background, opacity);
                 }
+
                 self.glyphs(&run, size, left, baseline, opacity);
                 left += width;
             }
+
             top += line_height;
         }
     }
@@ -853,6 +938,7 @@ impl Painter<'_> {
         if let Some(cached) = self.images.get(uri) {
             return cached.clone();
         }
+
         let loaded = if uri.starts_with("https://") && !self.offline {
             ureq::get(uri)
                 .timeout(Duration::from_secs(5))
@@ -868,7 +954,9 @@ impl Painter<'_> {
         } else {
             None
         };
+
         self.images.insert(uri.to_owned(), loaded.clone());
+
         loaded
     }
 
@@ -876,7 +964,9 @@ impl Painter<'_> {
         let Content::Picture(uri) = &element.content else {
             return;
         };
+
         let style = &element.style;
+
         let Some(image) = self.fetch(uri) else {
             self.fill(
                 frame,
@@ -890,14 +980,18 @@ impl Painter<'_> {
             );
             return;
         };
+
         let Some(path) = rounded(frame, style.radius) else {
             return;
         };
+
         let size = IntSize::from_wh(self.pixmap.width(), self.pixmap.height());
         let mut mask = size.and_then(|size| Mask::new(size.width(), size.height()));
+
         if let Some(mask) = mask.as_mut() {
             mask.fill_path(&path, FillRule::Winding, true, self.transform);
         }
+
         let scale = (frame.width / image.width() as f32).max(frame.height / image.height() as f32);
         let left = frame.left + (frame.width - image.width() as f32 * scale) / 2.0;
         let top = frame.top + (frame.height - image.height() as f32 * scale) / 2.0;
@@ -905,22 +999,27 @@ impl Painter<'_> {
             .transform
             .pre_translate(left, top)
             .pre_scale(scale, scale);
+
         let paint = PixmapPaint {
             opacity,
             ..PixmapPaint::default()
         };
+
         self.pixmap
             .draw_pixmap(0, 0, image.as_ref(), &paint, placement, mask.as_ref());
     }
 
     fn draw(&mut self, element: &Element, frame: &Frame, parent_opacity: f32) {
         let opacity = parent_opacity * element.style.opacity;
+
         if let Some(gradient) = gradient_paint(frame, &element.style.gradient, opacity) {
             self.fill_with(frame, element.style.radius, &gradient);
         } else if let Some(background) = element.style.background {
             self.fill(frame, element.style.radius, background, opacity);
         }
+
         self.border(frame, &element.style, opacity);
+
         match element.content {
             Content::Text(_) => self.text(element, frame, opacity),
             Content::Picture(_) => self.picture(element, frame, opacity),
@@ -931,11 +1030,13 @@ impl Painter<'_> {
 
 fn toml_spec(text: &str) -> Result<serde_json::Value, String> {
     let table: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+
     serde_json::to_value(table).map_err(|error| error.to_string())
 }
 
 pub fn parse_spec(kind: &str, text: &str) -> Result<serde_json::Value, String> {
     let spec = serde_json::from_str(text).or_else(|_| toml_spec(text))?;
+
     match spec {
         serde_json::Value::Object(mut table) if kind == "insert" && table.contains_key("nodes") => {
             Ok(table.remove("nodes").unwrap_or_default())
@@ -951,6 +1052,7 @@ fn read_spec(kind: &str, source: &str) -> Result<serde_json::Value, String> {
         std::fs::read_to_string(source)
             .map_err(|error| format!("Failed to read {source}: {error}"))?
     };
+
     parse_spec(kind, &text).map_err(|error| format!("Failed to parse {source}: {error}"))
 }
 
@@ -973,23 +1075,27 @@ pub fn png(
         "decoration" => (decoded(&preview::decoration(spec))?, CHAT_BACKGROUND),
         other => return Err(format!("unknown kind {other}\n{USAGE}")),
     };
+
     let root = element(&node);
     let layout = Layout { fonts };
     let (_, height) = layout.outer(&root, width);
     let mut frames = Vec::new();
     let margin = root.style.margin;
+
     let root_frame = Frame {
         left: margin[0],
         top: margin[1],
         width: width - margin[0] - margin[2],
         height: height - margin[1] - margin[3],
     };
+
     layout.place(&root, root_frame, 1.0, &mut frames);
     let pixel_width = (width * scale).ceil() as u32;
     let pixel_height = (height.max(1.0) * scale).ceil() as u32;
     let mut pixmap = Pixmap::new(pixel_width, pixel_height).ok_or("the render is empty")?;
     let [alpha, red, green, blue] = background.to_be_bytes();
     pixmap.fill(Color::from_rgba8(red, green, blue, alpha));
+
     let mut painter = Painter {
         pixmap,
         transform: Transform::from_scale(scale, scale),
@@ -997,9 +1103,11 @@ pub fn png(
         images: HashMap::new(),
         offline,
     };
+
     for (frame, element, inherited) in &frames {
         painter.draw(element, frame, *inherited);
     }
+
     painter
         .pixmap
         .encode_png()
@@ -1015,9 +1123,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("mono", "")
         .boolean("offline")
         .parse(arguments)?;
+
     let [kind, source] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
+
     let spec = read_spec(kind, source)?;
     let width: f32 = flags
         .get("width")
@@ -1029,6 +1139,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .map_err(|_| "--scale must be a number")?;
     let fonts = Fonts::load(&flags.get("font"), &flags.get("mono"))?;
     let bytes = png(kind, &spec, width, scale, &fonts, flags.flag("offline"))?;
+
     let output = match flags.get("output") {
         path if path.is_empty() => format!(
             "{}.png",
@@ -1040,7 +1151,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ),
         path => path,
     };
+
     std::fs::write(&output, bytes).map_err(|error| format!("Failed to write {output}: {error}"))?;
     println!("{output}");
+
     Ok(())
 }

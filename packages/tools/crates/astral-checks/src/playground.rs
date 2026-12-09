@@ -9,6 +9,7 @@ use astral_tools_support::repo::{self, strings};
 
 const WASI_SDK_VERSION: &str = "34.0";
 const WASI_SDK_TAG: &str = "wasi-sdk-34";
+
 const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
     (
         "arm64-macos",
@@ -27,6 +28,7 @@ const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
         "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4",
     ),
 ];
+
 const TARGET: &str = "wasm32-wasip1";
 const ENGINE: [&str; 3] = ["packages", "playground", "engine"];
 const OUTPUT: [&str; 3] = ["packages", "playground", "pluto.wasm"];
@@ -39,11 +41,13 @@ pub fn host() -> String {
     } else {
         "x86_64"
     };
+
     let system = if cfg!(target_os = "macos") {
         "macos"
     } else {
         "linux"
     };
+
     format!("{architecture}-{system}")
 }
 
@@ -70,13 +74,16 @@ fn sha256_file(path: &Path) -> Result<String, String> {
     let mut reader = BufReader::new(file);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 20];
+
     loop {
         let read = reader
             .read(&mut buffer)
             .map_err(|error| format!("{}: {error}", path.display()))?;
+
         if read == 0 {
             return Ok(format!("{:x}", hasher.finalize()));
         }
+
         hasher.update(&buffer[..read]);
     }
 }
@@ -90,29 +97,36 @@ fn download(url: &str, destination: &Path) -> Result<(), String> {
         .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
     std::io::copy(&mut response.into_reader(), &mut file)
         .map_err(|error| format!("Failed to download {url}: {error}"))?;
+
     Ok(())
 }
 
 pub fn wasi_sdk() -> Result<PathBuf, String> {
     let explicit = astral_tools_support::flags::environment("WASI_SDK_PATH");
+
     if !explicit.is_empty() {
         return Ok(PathBuf::from(explicit));
     }
+
     let host = host();
     let tools = tools_cache();
     let directory = tools.join(wasi_sdk_name(&host));
+
     if directory.join("bin/clang++").is_file() {
         return Ok(directory);
     }
+
     let digest = wasi_sdk_digest(&host).ok_or_else(|| format!("no wasi-sdk build for {host}"))?;
     std::fs::create_dir_all(&tools).map_err(|error| error.to_string())?;
     let archive = tools.join(format!("{}.tar.gz", wasi_sdk_name(&host)));
     let url = wasi_sdk_url(&host);
     download(&url, &archive)?;
+
     if sha256_file(&archive)? != digest {
         let _ = std::fs::remove_file(&archive);
         return Err(format!("{url} does not match its pinned SHA-256"));
     }
+
     let unpacked = repo::run(
         &tools,
         "tar",
@@ -120,12 +134,14 @@ pub fn wasi_sdk() -> Result<PathBuf, String> {
     );
     let _ = std::fs::remove_file(&archive);
     unpacked?;
+
     if !directory.join("bin/clang++").is_file() {
         return Err(format!(
             "wasi-sdk did not unpack to {}",
             directory.display()
         ));
     }
+
     Ok(directory)
 }
 
@@ -142,12 +158,14 @@ pub fn build(preview: bool) -> Result<(), String> {
         .env("WASI_SDK_PATH", &sdk)
         .status()
         .map_err(|error| format!("Failed to run cargo in {}: {error}", engine.display()))?;
+
     if !status.success() {
         return Err(format!(
             "Failed to build the playground engine in {}",
             engine.display()
         ));
     }
+
     let built = engine
         .join(if preview { "target/preview" } else { "target" })
         .join(TARGET)
@@ -157,6 +175,7 @@ pub fn build(preview: bool) -> Result<(), String> {
     std::fs::copy(&built, &output)
         .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
     println!("wrote {}", repo::relative(&output));
+
     Ok(())
 }
 

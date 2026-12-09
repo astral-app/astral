@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use astral_core::plugins::package::{Limits, best_locale, fill_placeholders, load, valid_plugin_identifier};
+use astral_core::plugins::package::{
+    Limits, best_locale, fill_placeholders, load, valid_plugin_identifier,
+};
 
 fn plugin_directory(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("astral-package-{name}-{}", std::process::id()));
@@ -24,7 +26,11 @@ authors = ["solo", { name = "adrian", id = "224617799434108928" }]
     fs::write(root.join("lib/util.lua"), "return 2").unwrap();
     fs::write(root.join("lib/deep/inner.lua"), "return 3").unwrap();
     fs::write(root.join("tests/skip-test.lua"), "error()").unwrap();
-    fs::write(root.join("i18n/en-US.toml"), "HELLO = \"Hello {name}\"\nONLY = \"english\"\n").unwrap();
+    fs::write(
+        root.join("i18n/en-US.toml"),
+        "HELLO = \"Hello {name}\"\nONLY = \"english\"\n",
+    )
+    .unwrap();
     fs::write(root.join("i18n/de.toml"), "HELLO = \"Hallo {name}\"\n").unwrap();
     root
 }
@@ -32,18 +38,32 @@ authors = ["solo", { name = "adrian", id = "224617799434108928" }]
 #[test]
 fn loads_a_plugin_package() {
     let root = plugin_directory("load");
-    let package = load(root.to_str().unwrap(), &["de-AT".to_owned()], Limits::default()).expect("package");
+    let package = load(
+        root.to_str().unwrap(),
+        &["de-AT".to_owned()],
+        Limits::default(),
+    )
+    .expect("package");
     assert_eq!(package.identifier, "astral.sample");
     assert_eq!(package.min_api_version.to_string(), "0.0.0");
     assert_eq!(package.permissions, vec!["network", "storage"]);
     assert_eq!(
         package.authors,
-        vec![("solo".into(), "".into()), ("adrian".into(), "224617799434108928".into())]
+        vec![
+            ("solo".into(), "".into()),
+            ("adrian".into(), "224617799434108928".into())
+        ]
     );
     assert_eq!(package.main_bytecode, vec![0, 1, 2]);
     assert_eq!(package.locale, "de");
-    assert_eq!(package.strings.get("HELLO").map(String::as_str), Some("Hallo {name}"));
-    assert_eq!(package.fallback_strings.get("ONLY").map(String::as_str), Some("english"));
+    assert_eq!(
+        package.strings.get("HELLO").map(String::as_str),
+        Some("Hallo {name}")
+    );
+    assert_eq!(
+        package.fallback_strings.get("ONLY").map(String::as_str),
+        Some("english")
+    );
     let names: Vec<&String> = package.modules.keys().collect();
     assert_eq!(names, vec!["lib.deep.inner", "lib.util"]);
     fs::write(root.join("lib/deep/inner.lua"), "return 33").unwrap();
@@ -60,10 +80,18 @@ fn loads_a_plugin_package() {
 fn reads_minimum_api_version() {
     let root = plugin_directory("api-version");
     let manifest = fs::read_to_string(root.join("manifest.toml")).unwrap();
-    fs::write(root.join("manifest.toml"), format!("{manifest}min_api_version = \"0.1.0\"\n")).unwrap();
+    fs::write(
+        root.join("manifest.toml"),
+        format!("{manifest}min_api_version = \"0.1.0\"\n"),
+    )
+    .unwrap();
     let package = load(root.to_str().unwrap(), &[], Limits::default()).expect("package");
     assert_eq!(package.min_api_version.to_string(), "0.1.0");
-    fs::write(root.join("manifest.toml"), format!("{manifest}min_api_version = \"1.0\"\n")).unwrap();
+    fs::write(
+        root.join("manifest.toml"),
+        format!("{manifest}min_api_version = \"1.0\"\n"),
+    )
+    .unwrap();
     assert!(load(root.to_str().unwrap(), &[], Limits::default()).is_none());
     let _ = fs::remove_dir_all(root);
 }
@@ -76,24 +104,45 @@ fn rejects_bad_packages() {
         ..Limits::default()
     };
     assert!(load(root.to_str().unwrap(), &[], tiny).is_none());
-    fs::write(root.join("manifest.toml"), "id = \"Bad ID\"\nname = \"x\"\n").unwrap();
+    fs::write(
+        root.join("manifest.toml"),
+        "id = \"Bad ID\"\nname = \"x\"\n",
+    )
+    .unwrap();
     assert!(load(root.to_str().unwrap(), &[], Limits::default()).is_none());
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn locale_helpers() {
-    let list = |items: &[&str]| items.iter().map(|item| item.to_string()).collect::<Vec<_>>();
-    assert_eq!(best_locale(&list(&["en-US", "de"]), &list(&["de-AT"])).as_deref(), Some("de"));
-    assert_eq!(best_locale(&list(&["en-GB", "fr"]), &list(&["ja"])).as_deref(), Some("en-GB"));
+    let list = |items: &[&str]| {
+        items
+            .iter()
+            .map(|item| item.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        best_locale(&list(&["en-US", "de"]), &list(&["de-AT"])).as_deref(),
+        Some("de")
+    );
+    assert_eq!(
+        best_locale(&list(&["en-GB", "fr"]), &list(&["ja"])).as_deref(),
+        Some("en-GB")
+    );
     assert_eq!(best_locale(&list(&["fr"]), &list(&["ja"])), None);
     assert_eq!(
         fill_placeholders("{a} and {a}", &[("a".into(), "{a}{a}".into())]),
         "{a}{a} and {a}{a}"
     );
     let files = "{count, plural, one {# file} other {# files}}";
-    assert_eq!(fill_placeholders(files, &[("count".into(), "1".into())]), "1 file");
-    assert_eq!(fill_placeholders(files, &[("count".into(), "12".into())]), "12 files");
+    assert_eq!(
+        fill_placeholders(files, &[("count".into(), "1".into())]),
+        "1 file"
+    );
+    assert_eq!(
+        fill_placeholders(files, &[("count".into(), "12".into())]),
+        "12 files"
+    );
     assert_eq!(
         fill_placeholders(
             "{n, plural, =0 {none} other {# of {total}}}",

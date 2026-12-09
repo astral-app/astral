@@ -44,6 +44,7 @@ impl Bridge for StandInBridge {
             .requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) += 1;
+
         Reply::Unsupported
     }
 
@@ -83,6 +84,7 @@ unsafe extern "C" fn platform_call(
     let arguments =
         astral_core::support::platform_codec::decode_arguments(bytes(arguments, length));
     let reply = json!({ "value": platform_answer(&name, &arguments) });
+
     AstralRustString::new(astral_core::support::platform_codec::encode_reply(&reply))
 }
 
@@ -111,6 +113,7 @@ fn message(id: &str, channel: &str, author: &str, content: &str) -> Value {
 fn dispatch(sequence: u64, kind: &str, data: Value) -> String {
     let mut frame = json!({ "op": 0, "s": sequence, "t": kind });
     frame["d"] = data;
+
     frame.to_string()
 }
 
@@ -125,6 +128,7 @@ fn gateway_script() -> Vec<String> {
         "emojis": [],
         "stickers": [],
     });
+
     vec![
         json!({ "op": 10, "d": { "heartbeat_interval": 41250 } }).to_string(),
         dispatch(
@@ -195,6 +199,7 @@ fn gateway_script() -> Vec<String> {
 
 fn history_exchange() -> (HttpRequest, HttpResponse) {
     let path = format!("/api/v9/channels/{CHANNEL}/messages");
+
     let request = HttpRequest {
         method: "GET".into(),
         url: format!("https://discord.com{path}?limit=50"),
@@ -202,6 +207,7 @@ fn history_exchange() -> (HttpRequest, HttpResponse) {
         headers: vec![("accept".into(), "application/json".into())],
         body: Vec::new(),
     };
+
     let messages = json!([
         message("400000000000000003", CHANNEL, ME, "my own message"),
         message(
@@ -211,35 +217,43 @@ fn history_exchange() -> (HttpRequest, HttpResponse) {
             "hello from the stand-in"
         ),
     ]);
+
     let response = HttpResponse {
         status: 200,
         headers: vec![("content-type".into(), "application/json".into())],
         body: messages.to_string().into_bytes(),
     };
+
     (request, response)
 }
 
 fn settings(root: &Path) -> *const AstralSettingsHandle {
     let path = repo::text(&root.join("settings.toml"));
+
     let handle =
         unsafe { astral_settings_open(path.as_ptr().cast(), path.len(), SETTINGS_RECHECK_MS) };
+
     if let Some(mut guard) = unsafe { store(handle) } {
         guard.set("astral", "developer-mode", json!(true));
         guard.save();
     }
+
     handle
 }
 
 fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
     let mut copied = 0;
+
     for folder in repo::plugin_folders()? {
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
+
         if !only.is_empty() && name != only {
             continue;
         }
+
         let mut failure = None;
         files::walk(
             &folder,
@@ -248,6 +262,7 @@ fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
                 let Ok(relative) = path.strip_prefix(&folder) else {
                     return;
                 };
+
                 if path.is_file()
                     && let Err(error) = files::copy(path, &destination.join(&name).join(relative))
                 {
@@ -255,11 +270,14 @@ fn copy_plugins(destination: &Path, only: &str) -> Result<usize, String> {
                 }
             },
         );
+
         if let Some(error) = failure {
             return Err(error);
         }
+
         copied += 1;
     }
+
     Ok(copied)
 }
 
@@ -272,6 +290,7 @@ fn plugins() -> Vec<Value> {
 
 fn wait_for_start(expected: usize) {
     let deadline = Instant::now() + START_TIMEOUT;
+
     while Instant::now() < deadline {
         let listed = plugins();
         let settled = listed.len() >= expected
@@ -279,9 +298,11 @@ fn wait_for_start(expected: usize) {
                 plugin["running"].as_bool() == Some(true)
                     || !plugin["error"].as_str().unwrap_or_default().is_empty()
             });
+
         if settled {
             return;
         }
+
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -290,6 +311,7 @@ fn drive() {
     for message in gateway_script() {
         let _ = astral_core::lua::host::events::process_gateway_message(message.as_bytes());
     }
+
     let (request, mut response) = history_exchange();
     let mut outgoing = request.clone();
     let _ = lua_host::http::intercept_request(&mut outgoing);
@@ -315,9 +337,11 @@ fn failing_lines(logs: &[String]) -> Vec<String> {
 fn outcome(bridge: &StandInBridge) -> Outcome {
     let mut failures = Vec::new();
     let mut running = 0;
+
     for plugin in plugins() {
         let id = plugin["id"].as_str().unwrap_or_default();
         let error = plugin["error"].as_str().unwrap_or_default();
+
         if plugin["running"].as_bool() == Some(true) && error.is_empty() {
             running += 1;
         } else {
@@ -331,21 +355,25 @@ fn outcome(bridge: &StandInBridge) -> Outcome {
             ));
         }
     }
+
     let logs = bridge
         .logs
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     failures.extend(failing_lines(&logs));
+
     Outcome { failures, running }
 }
 
 pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
     let plugins_directory = work.join("plugins");
     let expected = copy_plugins(&plugins_directory, only)?;
+
     if expected == 0 {
         return Err(format!("no plugin folder named {only}"));
     }
+
     let bridge = Arc::new(StandInBridge::default());
     astral_core::app::host::set_bridge(bridge.clone());
     astral_core::app::runtime::install();
@@ -363,15 +391,18 @@ pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
     drive();
     let result = outcome(&bridge);
     lua_host::stop();
+
     for failure in &result.failures {
         eprintln!("  {failure}");
     }
+
     if !result.failures.is_empty() {
         return Err(format!(
             "{} problems in the stand-in Phoenix run",
             result.failures.len()
         ));
     }
+
     Ok(result.running)
 }
 
@@ -383,5 +414,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let directory: PathBuf = work.0.join("stand-in");
     let running = run_stand_in(&directory, &flags.get("plugin"))?;
     println!("{running} plugins ran against the stand-in Phoenix without errors");
+
     Ok(())
 }

@@ -36,9 +36,11 @@ pub fn read_manifest(folder: &Path) -> Result<Manifest, String> {
     let text = repo::read(&folder.join("manifest.toml"))?;
     let mut manifest: Manifest = toml::from_str(&text)
         .map_err(|error| format!("{}/manifest.toml: {error}", name_of(folder)))?;
+
     if manifest.main.is_empty() {
         manifest.main = "main.lua".into();
     }
+
     Ok(manifest)
 }
 
@@ -57,12 +59,14 @@ pub fn plugin_modules(folder: &Path) -> Result<Vec<String>, String> {
             .map(|entry| entry.path())
             .collect();
         entries.sort();
+
         for entry in entries {
             let relative = entry
                 .strip_prefix(root)
                 .map_err(|error| error.to_string())?
                 .to_string_lossy()
                 .replace('\\', "/");
+
             if entry.is_dir() {
                 if relative != "tests" {
                     walk(root, &entry, modules)?;
@@ -74,10 +78,13 @@ pub fn plugin_modules(folder: &Path) -> Result<Vec<String>, String> {
                 modules.push(relative);
             }
         }
+
         Ok(())
     }
+
     let mut modules = Vec::new();
     walk(folder, folder, &mut modules)?;
+
     Ok(modules)
 }
 
@@ -100,6 +107,7 @@ fn compiled_variants(
     if !platform_constants::uses_constants(bytes) {
         return Ok(vec![(bytecode_path(source), compile_lua(chunk, bytes)?)]);
     }
+
     platform_constants::PLATFORMS
         .iter()
         .map(|platform| {
@@ -119,6 +127,7 @@ fn module_variants(
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let source = folder.join(module);
     let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
+
     compiled_variants(chunk, module, &bytes).map_err(|error| format!("{module}: {error}"))
 }
 
@@ -130,9 +139,11 @@ pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
         .collect();
     paths.insert("manifest.toml".to_owned());
     paths.insert(manifest.main.clone());
+
     for module in plugin_modules(folder)? {
         let bytes =
             std::fs::read(folder.join(&module)).map_err(|error| format!("{module}: {error}"))?;
+
         if platform_constants::uses_constants(&bytes) {
             for platform in platform_constants::PLATFORMS {
                 paths.insert(platform_bytecode_path(&module, platform));
@@ -140,13 +151,16 @@ pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
         } else {
             paths.insert(bytecode_path(&module));
         }
+
         paths.insert(module);
     }
+
     Ok(paths.into_iter().collect())
 }
 
 fn digest(path: &Path) -> Result<String, String> {
     let data = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+
     Ok(Sha256::digest(&data)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -155,9 +169,11 @@ fn digest(path: &Path) -> Result<String, String> {
 
 pub fn signature_message(files: &BTreeMap<String, String>) -> Vec<u8> {
     let mut message = format!("{SIGNATURE_VERSION}\n");
+
     for (path, sum) in files {
         message.push_str(&format!("{path} {sum}\n"));
     }
+
     message.into_bytes()
 }
 
@@ -169,6 +185,7 @@ pub fn public_key() -> Result<VerifyingKey, String> {
     let bytes: [u8; 32] = bytes
         .try_into()
         .map_err(|_| "keys/plugin-signing.pub is not a base64 Ed25519 public key")?;
+
     VerifyingKey::from_bytes(&bytes)
         .map_err(|_| "keys/plugin-signing.pub is not a base64 Ed25519 public key".into())
 }
@@ -176,6 +193,7 @@ pub fn public_key() -> Result<VerifyingKey, String> {
 fn private_key(path: &str) -> Result<SigningKey, String> {
     let text =
         std::fs::read_to_string(path).map_err(|error| format!("signing key not found: {error}"))?;
+
     SigningKey::from_pkcs8_pem(&text)
         .map_err(|error| format!("signing key is not an Ed25519 PKCS#8 PEM: {error}"))
 }
@@ -187,27 +205,34 @@ pub fn pack_paths(folder: &Path) -> Result<Vec<String>, String> {
             .flatten()
         {
             let entry = entry.path();
+
             if name_of(&entry).starts_with('.') {
                 continue;
             }
+
             if entry.is_dir() {
                 walk(root, &entry, paths)?;
                 continue;
             }
+
             let relative = entry
                 .strip_prefix(root)
                 .map_err(|error| error.to_string())?
                 .to_string_lossy()
                 .replace('\\', "/");
+
             if relative != "signature" {
                 paths.push(relative);
             }
         }
+
         Ok(())
     }
+
     let mut paths = Vec::new();
     walk(folder, folder, &mut paths)?;
     paths.sort();
+
     Ok(paths)
 }
 
@@ -233,20 +258,25 @@ unsafe extern "C" fn collect(
     into: *mut core::ffi::c_void,
 ) -> core::ffi::c_int {
     let into = unsafe { &mut *into.cast::<Vec<u8>>() };
+
     if !data.is_null() && size > 0 {
         into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
     }
+
     0
 }
 
 pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
     use astral_core::lua::api as lua;
     let state = unsafe { lua::luaL_newstate() };
+
     if state.is_null() {
         return Err("out of memory".into());
     }
+
     let chunk = std::ffi::CString::new(chunk).map_err(|error| error.to_string())?;
     let mut bytecode = Vec::new();
+
     let status = unsafe {
         lua::luaL_loadbufferx(
             state,
@@ -256,6 +286,7 @@ pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
             c"t".as_ptr(),
         )
     };
+
     let result = if status == lua::OK {
         unsafe { lua::lua_dump(state, collect, (&mut bytecode as *mut Vec<u8>).cast(), 1) };
         Ok(bytecode)
@@ -265,7 +296,9 @@ pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
                 .into_owned(),
         )
     };
+
     unsafe { lua::lua_close(state) };
+
     result
 }
 
@@ -273,6 +306,7 @@ fn module_chunk(identifier: &str, main: &str, module: &str) -> String {
     if module == main {
         return format!("={identifier}");
     }
+
     format!(
         "={identifier}/{}",
         module
@@ -285,6 +319,7 @@ fn module_chunk(identifier: &str, main: &str, module: &str) -> String {
 pub fn compile_plugin(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
     let mut stale = Vec::new();
+
     for directory in std::iter::once(folder.to_path_buf()).chain(
         std::fs::read_dir(folder)
             .map_err(|error| error.to_string())?
@@ -305,9 +340,11 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
             }
         }
     }
+
     for path in stale {
         std::fs::remove_file(&path).map_err(|error| error.to_string())?;
     }
+
     for module in plugin_modules(folder)? {
         for (path, bytecode) in module_variants(
             folder,
@@ -318,11 +355,13 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
                 .map_err(|error| format!("{path}: {error}"))?;
         }
     }
+
     Ok(())
 }
 
 pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
+
     for module in plugin_modules(folder)? {
         for (path, rebuilt) in module_variants(
             folder,
@@ -337,11 +376,13 @@ pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
             }
         }
     }
+
     Ok(())
 }
 
 pub fn write_plugin_signature(folder: &Path, key: &SigningKey) -> Result<(), String> {
     compile_plugin(folder)?;
+
     write_signature(folder, &plugin_files(folder)?, key)
 }
 
@@ -356,9 +397,11 @@ fn write_signature(
 ) -> Result<(), String> {
     let signature = STANDARD.encode(key.sign(&signature_message(files)).to_bytes());
     let mut document = format!("signature = \"{signature}\"\n\n[files]\n");
+
     for (path, sum) in files {
         document.push_str(&format!("\"{path}\" = \"{sum}\"\n"));
     }
+
     std::fs::write(folder.join("signature"), document).map_err(|error| error.to_string())
 }
 
@@ -370,9 +413,11 @@ fn verify(key: &VerifyingKey, message: &[u8], encoded: &str) -> bool {
     let Ok(raw) = STANDARD.decode(encoded.trim()) else {
         return false;
     };
+
     let Ok(signature) = Signature::from_slice(&raw) else {
         return false;
     };
+
     key.verify(message, &signature).is_ok()
 }
 
@@ -392,11 +437,13 @@ fn verify_files(
     let name = name_of(folder);
     let signature = read_plugin_signature(folder).map_err(|error| format!("{name}: {error}"))?;
     let current = current.map_err(|error| format!("{name}: {error}"))?;
+
     if current.len() != signature.files.len() {
         return Err(format!(
             "{name}: signature lists different files from the folder (run astral sign)"
         ));
     }
+
     for (path, sum) in &current {
         if signature.files.get(path) != Some(sum) {
             return Err(format!(
@@ -404,6 +451,7 @@ fn verify_files(
             ));
         }
     }
+
     if !verify(
         key,
         &signature_message(&signature.files),
@@ -411,12 +459,14 @@ fn verify_files(
     ) {
         return Err(format!("{name}: invalid signature (run astral sign)"));
     }
+
     Ok(())
 }
 
 pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
     let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = repo::read(&repo::path(&["packages", "catalog", "index.toml.sig"]))?;
+
     if verify(key, &index, &signature) {
         Ok(())
     } else {
@@ -426,9 +476,11 @@ pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
 
 fn default_signing_key() -> String {
     let configured = environment("ASTRAL_SIGNING_KEY_FILE");
+
     if !configured.is_empty() {
         return configured;
     }
+
     format!(
         "{}/Library/Mobile Documents/com~apple~CloudDocs/astral-plugin-signing/astral-plugin-signing.pem",
         environment("HOME")
@@ -440,20 +492,25 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("key", &default_signing_key())
         .parse(arguments)?;
     let key = private_key(&flags.get("key"))?;
+
     for folder in repo::plugin_folders()? {
         write_plugin_signature(&folder, &key)
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
+
     for folder in repo::pack_folders()? {
         write_pack_signature(&folder, &key)
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
+
     for folder in repo::internal_plugin_folders()? {
         compile_plugin(&folder).map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
+
     crate::readme::regenerate()?;
     let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = STANDARD.encode(key.sign(&index).to_bytes());
+
     std::fs::write(
         repo::path(&["packages", "catalog", "index.toml.sig"]),
         signature,

@@ -102,10 +102,7 @@ pub fn fix(source: &str) -> String {
         .filter(|word| !is_table_key(bytes, word))
         .map(|word| (word.start, word.end, RENAMED_IDENTIFIER))
         .collect();
-    replacements.extend(
-        long.into_iter()
-            .map(|word| (word.start, word.end, KEYWORD)),
-    );
+    replacements.extend(long.into_iter().map(|word| (word.start, word.end, KEYWORD)));
     replacements.sort_by_key(|(start, _, _)| *start);
     let mut fixed = String::with_capacity(source.len());
     let mut copied = 0;
