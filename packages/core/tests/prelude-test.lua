@@ -206,4 +206,42 @@ timers[1].run()
 timers[2].run()
 assert(felt[2] == "medium" and felt[3] == "heavy")
 
+
+local group_timers, cancelled_timers, net_cancelled = {}, {}, {}
+astral.time.after = fn(_, callback)
+	group_timers[#group_timers + 1] = callback
+	return #group_timers
+end
+astral.time.every = astral.time.after
+astral.time.cancel = fn(timer)
+	cancelled_timers[#cancelled_timers + 1] = timer
+	return true
+end
+astral.net = {
+	request = fn(_, callback)
+		group_timers[#group_timers + 1] = callback
+		return 100 + #group_timers
+	end,
+	cancel = fn(request)
+		net_cancelled[#net_cancelled + 1] = request
+		return true
+	end,
+}
+local fired = 0
+local group = astral.task.group()
+local first = group:after(10, fn() fired += 1 end)
+local second = group:every(10, fn() fired += 1 end)
+local request = group:request({ url = "https://example.com" }, fn() fired += 1 end)
+group_timers[first]()
+assert(fired == 1, "callbacks run before the group is cancelled")
+group:cancel()
+assert(group.cancelled)
+assert(#cancelled_timers == 2 and cancelled_timers[1] == second and cancelled_timers[2] == first, "every timer is cancelled, newest first")
+assert(net_cancelled[1] == request, "requests are cancelled")
+group_timers[second]()
+assert(fired == 1, "callbacks after cancel are skipped")
+local late = false
+group:add(fn() late = true end)
+assert(late, "adding to a cancelled group cancels at once")
+
 print("prelude ok")

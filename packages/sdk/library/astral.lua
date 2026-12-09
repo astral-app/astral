@@ -725,6 +725,33 @@ function astral.audio.stop() end
 ---@return boolean started
 function astral.audio.stream(url, options) end
 
+---@class astral.TaskGroup
+---@field cancelled boolean
+---@field add fun(self: astral.TaskGroup, cancel: fun()): fun() runs `cancel` when the group is cancelled, or now if it already was
+---@field after fun(self: astral.TaskGroup, delay_ms: integer, callback: fun()): integer
+---@field every fun(self: astral.TaskGroup, interval_ms: integer, callback: fun()): integer
+---@field request fun(self: astral.TaskGroup, options: table, callback: fun(response: table)): integer `astral.net.request`, cancelled with the group
+---@field discord fun(self: astral.TaskGroup, options: astral.DiscordApiRequest, callback: fun(response: table)): integer `astral.discord.request`, whose callback is skipped once the group is cancelled
+---@field cancel fun(self: astral.TaskGroup)
+astral.task = {}
+---One handle for a batch of timers and requests: `group:cancel()` stops every timer, cancels every request and skips every callback still to come, such as when a feature is switched off. API 0.1.54.
+---@return astral.TaskGroup
+function astral.task.group() end
+
+astral.bus = {}
+---Listens for messages other plugins, or this one, send on `topic`. The callback gets the payload and the sender's plugin id. At most 32 per plugin; API 0.1.54.
+---@param topic string
+---@param callback fun(payload: any, sender: string)
+---@return integer subscription
+function astral.bus.on(topic, callback) end
+---@param subscription integer
+---@return boolean
+function astral.bus.off(subscription) end
+---Sends a JSON-compatible payload of at most 64 KiB to every plugin listening on `topic`, after the current callback returns. API 0.1.54.
+---@param topic string
+---@param payload? any
+function astral.bus.emit(topic, payload) end
+
 astral.time = {}
 ---Milliseconds since the Unix epoch.
 ---@return integer

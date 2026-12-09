@@ -1,4 +1,5 @@
 pub mod api;
+pub mod bus;
 pub mod client;
 pub mod conflicts;
 pub mod events;
@@ -314,6 +315,7 @@ pub struct Plugin {
     pub file_shares: BTreeMap<u64, c_int>,
     pub image_conversions: BTreeMap<u64, c_int>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
+    pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
     pub http_hooks: Vec<HttpHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
@@ -722,6 +724,12 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
         core::mem::take(&mut plugin_ref.event_callbacks)
             .into_values()
             .map(|callback| callback.reference),
+    );
+    release_all(
+        state,
+        core::mem::take(&mut plugin_ref.bus_subscriptions)
+            .into_values()
+            .map(|subscription| subscription.reference),
     );
     release_all(
         state,

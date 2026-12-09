@@ -169,6 +169,9 @@ entries! {
     pick_file => ui::pick_file,
     cancel_file_pick => ui::cancel_file_pick,
     subscribe => ui::subscribe_event,
+    bus_on => super::bus::subscribe,
+    bus_off => super::bus::unsubscribe,
+    bus_emit => super::bus::emit,
     unsubscribe => ui::unsubscribe_event,
     gateway_dispatch => ui::dispatch_gateway_event,
     gateway_resend => ui::resend_gateway_presence,
@@ -406,6 +409,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ],
         );
         group(state, plugin, "events", &[("on", subscribe), ("off", unsubscribe)]);
+        group(state, plugin, "bus", &[("on", bus_on), ("off", bus_off), ("emit", bus_emit)]);
         group(
             state,
             plugin,

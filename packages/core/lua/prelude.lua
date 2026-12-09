@@ -402,6 +402,62 @@ fn astral.async(func, ...)
 	return task
 end
 
+astral.task = {}
+
+fn astral.task.group()
+	local group = { cancelled = false }
+	local cancels = {}
+
+	local fn guarded(callback)
+		return fn(...)
+			if not group.cancelled then
+				return callback(...)
+			end
+		end
+	end
+
+	fn group:add(cancel)
+		if self.cancelled then
+			cancel()
+		else
+			cancels[#cancels + 1] = cancel
+		end
+		return cancel
+	end
+
+	fn group:after(delay_ms, callback)
+		local timer = astral.time.after(delay_ms, guarded(callback))
+		self:add(|| -> astral.time.cancel(timer))
+		return timer
+	end
+
+	fn group:every(interval_ms, callback)
+		local timer = astral.time.every(interval_ms, guarded(callback))
+		self:add(|| -> astral.time.cancel(timer))
+		return timer
+	end
+
+	fn group:request(options, callback)
+		local request = astral.net.request(options, guarded(callback))
+		self:add(|| -> astral.net.cancel(request))
+		return request
+	end
+
+	fn group:discord(options, callback)
+		return astral.discord.request(options, guarded(callback))
+	end
+
+	fn group:cancel()
+		self.cancelled = true
+		for index = #cancels, 1, -1 do
+			pcall(cancels[index])
+		end
+		cancels = {}
+	end
+
+	return group
+end
+
 fn astral.await(start, ...)
 	local task, main = coroutine.running()
 	if main then
