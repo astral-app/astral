@@ -1,4 +1,3 @@
-import { EMPTY_LAYOUT, type Layout } from "../blueprint/engine.ts";
 import { download, slug } from "../export.ts";
 import { examples } from "../examples.ts";
 import type { Session } from "../session.svelte.ts";
@@ -10,10 +9,6 @@ import { Dialogs } from "./dialogs.svelte.ts";
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
 const SIDEBAR_KEY = "astral.playground.sidebar";
-
-function sameLayout(left: Layout, right: Layout): boolean {
-	return JSON.stringify(left.positions) === JSON.stringify(right.positions);
-}
 
 function readSidebar(): boolean {
 	try {
@@ -34,7 +29,7 @@ export class Workspace {
 
 	get dirty(): boolean {
 		const current = this.collections.current;
-		if (current) return this.session.source !== current.source || !sameLayout(this.session.layout, current.layout);
+		if (current) return this.session.source !== current.source;
 		return this.baseline !== null && this.session.source !== this.baseline.source;
 	}
 
@@ -51,9 +46,9 @@ export class Workspace {
 		const current = this.collections.current;
 		if (shared) {
 			this.collections.select(null);
-			this.session.open(shared.source, shared.layout ?? EMPTY_LAYOUT);
+			this.session.open(shared.source);
 			this.baseline = { title: shared.title || "Shared plugin", source: shared.source };
-		} else if (current) this.session.open(current.source, current.layout);
+		} else if (current) this.session.open(current.source);
 		else {
 			this.collections.select(null);
 			this.baseline = { title: Object.keys(examples)[0], source: this.session.source };
@@ -103,7 +98,7 @@ export class Workspace {
 	async save(): Promise<boolean> {
 		const open = this.collections.open;
 		if (!open) return this.saveAs();
-		this.collections.save(open, this.session.source, $state.snapshot(this.session.layout));
+		this.collections.save(open, this.session.source);
 		return true;
 	}
 
@@ -112,7 +107,7 @@ export class Workspace {
 		if (options.length === 0) options.push({ id: this.collections.createCollection("My plugins").id, name: "My plugins" });
 		const answer = await this.dialogs.askName({ title: "Save plugin", confirm: "Save", value: this.title, collections: options, collection: this.collections.open?.collection });
 		if (!answer) return false;
-		const plugin = this.collections.addPlugin(answer.collection, answer.name, this.session.source, $state.snapshot(this.session.layout));
+		const plugin = this.collections.addPlugin(answer.collection, answer.name, this.session.source);
 		if (!plugin) return false;
 		this.collections.select({ collection: answer.collection, plugin: plugin.id });
 		this.baseline = null;
@@ -125,7 +120,7 @@ export class Workspace {
 		if (!plugin) return;
 		this.collections.select(open);
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.layout);
+		this.session.open(plugin.source);
 	}
 
 	async openExample(name: string) {
@@ -142,7 +137,7 @@ export class Workspace {
 		if (!plugin) return;
 		this.collections.select({ collection, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.layout);
+		this.session.open(plugin.source);
 	}
 
 	async newCollection() {

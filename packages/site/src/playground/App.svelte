@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Console from "./Console.svelte";
-	import Blueprint from "./blueprint/Blueprint.svelte";
+	import Flow from "./flow/Flow.svelte";
 	import Phone from "./Phone.svelte";
 	import Toolbar from "./Toolbar.svelte";
 	import CodeEditor from "./editor/CodeEditor.svelte";
@@ -158,7 +158,7 @@
 					/>
 				</div>
 			{:else if studio.currentView === "blueprint"}
-				<div class="pane"><Blueprint {session} /></div>
+				<div class="pane"><Flow {session} /></div>
 			{:else if studio.currentView === "toml"}
 				<div class="pane">
 					<textarea class="toml-source" class:invalid={studio.themeInvalid} spellcheck="false" aria-label="Theme TOML" value={studio.themeText} oninput={(event) => studio.editThemeText(event.currentTarget.value)}></textarea>

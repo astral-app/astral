@@ -1,8 +1,7 @@
-import { EMPTY_LAYOUT, type Layout } from "../blueprint/engine.ts";
 
 const STORAGE_KEY = "astral.playground.collections";
 
-export type SavedPlugin = { id: string; name: string; source: string; layout: Layout; updated: number };
+export type SavedPlugin = { id: string; name: string; source: string; updated: number };
 export type Collection = { id: string; name: string; plugins: SavedPlugin[]; expanded: boolean; updated: number };
 export type OpenPlugin = { collection: string; plugin: string };
 
@@ -114,10 +113,10 @@ export class Collections {
 		this.store();
 	}
 
-	addPlugin(collectionId: string, name: string, source: string, layout: Layout = EMPTY_LAYOUT): SavedPlugin | undefined {
+	addPlugin(collectionId: string, name: string, source: string): SavedPlugin | undefined {
 		const collection = this.collection(collectionId);
 		if (!collection) return undefined;
-		const plugin: SavedPlugin = { id: newId(), name: uniqueName(name, collection.plugins.map((entry) => entry.name)), source, layout, updated: Date.now() };
+		const plugin: SavedPlugin = { id: newId(), name: uniqueName(name, collection.plugins.map((entry) => entry.name)), source, updated: Date.now() };
 		collection.plugins.push(plugin);
 		collection.expanded = true;
 		collection.updated = Date.now();
@@ -125,11 +124,10 @@ export class Collections {
 		return plugin;
 	}
 
-	save(open: OpenPlugin, source: string, layout: Layout) {
+	save(open: OpenPlugin, source: string) {
 		const plugin = this.find(open);
 		if (!plugin) return;
 		plugin.source = source;
-		plugin.layout = layout;
 		plugin.updated = Date.now();
 		this.persist();
 	}
@@ -144,7 +142,7 @@ export class Collections {
 
 	duplicatePlugin(open: OpenPlugin): SavedPlugin | undefined {
 		const plugin = this.find(open);
-		return plugin ? this.addPlugin(open.collection, `${plugin.name} copy`, plugin.source, plugin.layout) : undefined;
+		return plugin ? this.addPlugin(open.collection, `${plugin.name} copy`, plugin.source) : undefined;
 	}
 
 	removePlugin(open: OpenPlugin) {
@@ -156,9 +154,9 @@ export class Collections {
 		this.persist();
 	}
 
-	importCollection(name: string, plugins: { name: string; source: string; layout?: Layout }[]): Collection {
+	importCollection(name: string, plugins: { name: string; source: string }[]): Collection {
 		const collection = this.createCollection(name);
-		for (const plugin of plugins) this.addPlugin(collection.id, plugin.name, plugin.source, plugin.layout);
+		for (const plugin of plugins) this.addPlugin(collection.id, plugin.name, plugin.source);
 		return collection;
 	}
 

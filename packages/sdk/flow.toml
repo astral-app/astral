@@ -1,0 +1,260 @@
+[categories]
+ui = "Screen"
+toasts = "Screen"
+build = "Screen"
+discord = "Discord"
+messages = "Messages"
+settings = "Settings"
+time = "Time"
+events = "Events"
+gateway = "Events"
+bus = "Events"
+commands = "Commands"
+storage = "Storage"
+files = "Storage"
+secrets = "Storage"
+net = "Network"
+json = "Data"
+toml = "Data"
+list = "Data"
+text = "Data"
+snowflake = "Data"
+permissions = "Data"
+audio = "Media"
+media = "Media"
+image = "Media"
+images = "Media"
+
+[steps."astral.ui.decorate"]
+trigger = "When Discord shows a {target}"
+title = "Decorate"
+[steps."astral.ui.relabel"]
+trigger = "When Discord shows a {target}"
+title = "Rename what Discord shows"
+[steps."astral.ui.message_action"]
+trigger = "When someone taps the message action {label}"
+title = "Add a message action"
+[steps."astral.ui.menu_action"]
+trigger = "When someone taps the menu action {label}"
+title = "Add a menu action"
+[steps."astral.ui.composer_button"]
+trigger = "When someone taps the composer button {key}"
+title = "Add a composer button"
+[steps."astral.ui.composer"]
+trigger = "While someone types a message"
+title = "Style the composer"
+[steps."astral.ui.insert"]
+trigger = "When Discord draws {selector}"
+title = "Insert into the screen"
+[steps."astral.ui.patch"]
+trigger = "When Discord draws {selector}"
+title = "Change part of the screen"
+[steps."astral.ui.profile_tab"]
+trigger = "When someone opens the profile tab {label}"
+title = "Add a profile tab"
+[steps."astral.ui.sheet"]
+title = "Open a sheet"
+[steps."astral.ui.alert"]
+title = "Show an alert"
+[steps."astral.ui.confirm"]
+title = "Ask to confirm"
+value = "the answer to a question"
+[steps."astral.ui.toast"]
+title = "Show a toast"
+[steps."astral.toasts.show"]
+title = "Show a toast"
+[steps."astral.toasts.success"]
+title = "Show a success toast"
+[steps."astral.toasts.info"]
+title = "Show an info toast"
+[steps."astral.toasts.warning"]
+title = "Show a warning toast"
+[steps."astral.toasts.error"]
+title = "Show an error toast"
+[steps."astral.ui.copy"]
+title = "Copy text"
+[steps."astral.ui.paste"]
+title = "Read the clipboard"
+value = "the clipboard text"
+[steps."astral.ui.open"]
+title = "Open a link"
+[steps."astral.ui.open_channel"]
+title = "Open a channel"
+[steps."astral.ui.insert_text"]
+title = "Type into the composer"
+[steps."astral.ui.focus_composer"]
+title = "Focus the composer"
+[steps."astral.ui.composer_text"]
+title = "Read the composer"
+value = "the composer text"
+[steps."astral.ui.haptic"]
+title = "Vibrate"
+[steps."astral.ui.notify"]
+title = "Send a notification"
+[steps."astral.ui.share"]
+title = "Share text"
+[steps."astral.ui.dismiss"]
+title = "Close sheets"
+[steps."astral.ui.refresh"]
+title = "Redraw decorations"
+[steps."astral.ui.announce"]
+title = "Read aloud for VoiceOver"
+[steps."astral.Pill"]
+title = "Pill"
+value = "a pill"
+[steps."astral.Pill:color"]
+title = "colour"
+[steps."astral.Pill:gradient"]
+title = "gradient"
+[steps."astral.Pill:text_colored"]
+title = "text colour"
+[steps."astral.Pill:shaped"]
+title = "shape"
+[steps."astral.Pill:sheen"]
+title = "shine"
+[steps."astral.Pill:joins_badge"]
+title = "joins the badge"
+[steps."astral.Pill:trailing"]
+title = "after the time"
+[steps."astral.Pill:on_press"]
+title = "when pressed"
+[steps."astral.Node:is_bot"]
+value = "{object} is a bot"
+[steps."astral.Node:message"]
+value = "the message"
+[steps."astral.Node:user"]
+value = "the user"
+[steps."astral.Node:member"]
+value = "the member"
+[steps."astral.Node:guild"]
+value = "the server"
+[steps."astral.discord.me"]
+title = "Get my user id"
+value = "my user ID"
+[steps."astral.discord.user"]
+title = "Look up a user"
+value = "the user"
+[steps."astral.discord.member"]
+title = "Look up a member"
+value = "the member"
+[steps."astral.discord.guild"]
+title = "Look up a server"
+value = "the server"
+[steps."astral.discord.message"]
+title = "Look up a message"
+value = "the message"
+[steps."astral.discord.guilds"]
+title = "List my servers"
+value = "my servers"
+[steps."astral.discord.request"]
+title = "Call the Discord API"
+[steps."astral.messages.send_local"]
+title = "Show a message only I see"
+[steps."astral.messages.transform"]
+trigger = "Before a message is sent"
+title = "Change messages before sending"
+[steps."astral.settings.section"]
+title = "Add a settings section"
+value = "a settings section"
+[steps."astral.Section:switch"]
+title = "Add a switch"
+value = "the switch"
+[steps."astral.Section:choice"]
+title = "Add a choice"
+value = "the choice"
+[steps."astral.Section:number"]
+title = "Add a number"
+value = "the number"
+[steps."astral.Section:text"]
+title = "Add a text field"
+value = "the text"
+[steps."astral.Section:color"]
+title = "Add a colour"
+value = "the colour"
+[steps."astral.Section:button"]
+title = "Add a button"
+[steps."astral.Section:notice"]
+title = "Add a notice"
+[steps."astral.settings.switch"]
+title = "Add a switch setting"
+value = "the switch"
+[steps."astral.settings.choice"]
+title = "Add a choice setting"
+value = "the choice"
+[steps."astral.settings.number"]
+title = "Add a number setting"
+value = "the number"
+[steps."astral.settings.text"]
+title = "Add a text setting"
+value = "the text"
+[steps."astral.settings.color"]
+title = "Add a colour setting"
+value = "the colour"
+[steps."astral.settings.button"]
+title = "Add a settings button"
+[steps."astral.settings.notice"]
+title = "Add a settings notice"
+[steps."astral.settings.option"]
+title = "Option"
+value = "an option"
+[steps."astral.settings.get"]
+title = "Read a setting"
+value = "the setting {key}"
+[steps."astral.settings.set"]
+title = "Change a setting"
+[steps."astral.settings.on_change"]
+trigger = "When the setting {key} changes"
+title = "Watch a setting"
+[steps."astral.time.after"]
+trigger = "After {delay_ms} ms"
+title = "Wait, then"
+value = "a timer"
+[steps."astral.time.every"]
+trigger = "Every {interval_ms} ms"
+title = "Repeat every"
+value = "a repeating timer"
+[steps."astral.time.cancel"]
+title = "Stop a timer"
+[steps."astral.time.now_ms"]
+title = "Get the time"
+value = "the time now"
+[steps."astral.sleep"]
+title = "Pause"
+[steps."astral.events.on"]
+trigger = "When {event} happens"
+title = "Listen for an event"
+[steps."astral.events.off"]
+title = "Stop listening"
+[steps."astral.commands.register"]
+trigger = "When someone runs a slash command"
+title = "Add a slash command"
+[steps."astral.commands.unregister"]
+title = "Remove a slash command"
+[steps."astral.storage.get"]
+title = "Load a saved value"
+value = "the saved {key}"
+[steps."astral.storage.set"]
+title = "Save a value"
+[steps."astral.storage.remove"]
+title = "Forget a saved value"
+[steps."astral.net.request"]
+title = "Fetch from the web"
+value = "the response"
+[steps."astral.json.encode"]
+title = "Turn into JSON"
+value = "the JSON text"
+[steps."astral.json.decode"]
+title = "Read JSON"
+value = "the decoded data"
+[steps."astral.audio.speak"]
+title = "Speak text"
+[steps."astral.audio.play"]
+title = "Play a sound"
+[steps."astral.log"]
+title = "Write to the log"
+[steps."print"]
+title = "Write to the log"
+[steps."tostring"]
+value = "{value} as text"
+[steps."tonumber"]
+value = "{value} as a number"

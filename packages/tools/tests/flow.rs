@@ -1,0 +1,228 @@
+use std::path::{Path, PathBuf};
+
+use astral_lint::flow::model::FieldView;
+use astral_lint::flow::{Edit, apply, palette, read};
+use astral_lint::syntax::{parse, print};
+
+fn plugin_sources() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../addons/plugins");
+    let mut found = Vec::new();
+    let mut pending = vec![root];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory).expect("plugin folder") {
+            let path = entry.expect("entry").path();
+            let tests = path.file_name().is_some_and(|name| name == "tests");
+            if path.is_dir() && !tests {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "lua") {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn canonical(source: &str) -> String {
+    print(&parse(source).expect("parse"), None)
+}
+
+fn identity_edits(field: &FieldView, edits: &mut Vec<Edit>) {
+    match field.control {
+        "text" | "number" | "toggle" | "value" | "choice" | "color" => edits.push(Edit::Set {
+            pointer: field.pointer.clone(),
+            lua: field.code.clone(),
+        }),
+        _ => {}
+    }
+    for child in &field.fields {
+        identity_edits(child, edits);
+    }
+}
+
+fn step_edits(steps: &[astral_lint::flow::model::Step], edits: &mut Vec<Edit>) {
+    for step in steps {
+        for field in &step.fields {
+            identity_edits(field, edits);
+        }
+        for branch in &step.branches {
+            if let Some(condition) = &branch.condition {
+                identity_edits(condition, edits);
+            }
+            step_edits(&branch.steps, edits);
+        }
+    }
+}
+
+#[test]
+fn every_plugin_survives_rewriting_every_flow_field_with_its_own_value() {
+    let mut failures = Vec::new();
+    for path in plugin_sources() {
+        let source = std::fs::read_to_string(&path).expect("source");
+        let flow = match read(&source) {
+            Ok(flow) => flow,
+            Err(error) => {
+                failures.push(format!("{}: {error}", path.display()));
+                continue;
+            }
+        };
+        let mut edits = Vec::new();
+        for lane in &flow.lanes {
+            for field in &lane.fields {
+                identity_edits(field, &mut edits);
+            }
+            for branch in &lane.branches {
+                step_edits(&branch.steps, &mut edits);
+            }
+        }
+        match apply(&source, &edits) {
+            Ok(lua) if parse(&lua).is_err() => {
+                let error = parse(&lua).err().unwrap_or_default();
+                let line: usize = error
+                    .rsplit("line ")
+                    .next()
+                    .and_then(|tail| tail.trim().parse().ok())
+                    .unwrap_or(1);
+                let near: Vec<&str> = lua.lines().skip(line.saturating_sub(3)).take(5).collect();
+                failures.push(format!("{}: {error}\n{}", path.display(), near.join("\n")));
+            }
+            Ok(lua) if canonical(&lua) == canonical(&source) => {}
+            Ok(_) => failures.push(format!("{}: differs", path.display())),
+            Err(error) => failures.push(format!("{}: {error}", path.display())),
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_decorator_reads_as_a_trigger_lane_with_plain_steps() {
+    let source = "astral.ui.decorate(astral.Target.MessageAuthor, fn(node)\n\tif node.user_id == astral.discord.me() then\n\t\treturn astral.Pill(\"You\"):color(\"#5865F2\")\n\tend\nend)\n";
+    let flow = read(source).expect("flow");
+    let lane = &flow.lanes[1];
+    assert_eq!(lane.title, "When Discord shows a message author");
+    assert_eq!(lane.fields[0].control, "choice");
+    let check = &lane.branches[0].steps[0];
+    assert_eq!(check.kind, "router");
+    let condition = check.branches[0].condition.as_ref().expect("condition");
+    assert_eq!(condition.text, "node › user ID is my user ID");
+    let finish = &check.branches[0].steps[0];
+    assert_eq!(finish.fields[0].control, "builder");
+    assert!(
+        finish.fields[0]
+            .fields
+            .iter()
+            .any(|field| field.label == "Colour" && field.control == "color")
+    );
+}
+
+#[test]
+fn edits_write_plain_lua() {
+    let source = "astral.ui.toast(\"Hi\")\nlocal a = 1\n";
+    let edited = apply(
+        source,
+        &[
+            Edit::Text {
+                pointer: "/statements/0/call/arguments/0".into(),
+                text: "Hello {a}".into(),
+            },
+            Edit::Insert {
+                block: String::new(),
+                index: 2,
+                lua: "print(a)".into(),
+            },
+            Edit::Move {
+                pointer: "/statements/1".into(),
+                block: String::new(),
+                index: 0,
+            },
+        ],
+    )
+    .expect("edits");
+    assert_eq!(
+        edited,
+        "local a = 1\nastral.ui.toast($\"Hello {a}\")\nprint(a)\n"
+    );
+    let removed = apply(
+        &edited,
+        &[Edit::Remove {
+            pointer: "/statements/2".into(),
+        }],
+    )
+    .expect("remove");
+    assert_eq!(removed, "local a = 1\nastral.ui.toast($\"Hello {a}\")\n");
+}
+
+#[test]
+fn pill_modifiers_unwrap_and_checks_grow_an_otherwise() {
+    let source = "if a then\n\treturn astral.Pill(\"x\"):color(\"#000000\")\nend\n";
+    let edited = apply(
+        source,
+        &[
+            Edit::Unwrap {
+                pointer: "/statements/0/branches/0/body/statements/0/values/0".into(),
+            },
+            Edit::Otherwise {
+                pointer: "/statements/0".into(),
+            },
+            Edit::Insert {
+                block: "/statements/0/otherwise".into(),
+                index: 0,
+                lua: "return nil".into(),
+            },
+        ],
+    )
+    .expect("edits");
+    assert_eq!(
+        edited,
+        "if a then\n\treturn astral.Pill(\"x\")\nelse\n\treturn nil\nend\n"
+    );
+}
+
+#[test]
+fn the_palette_covers_every_astral_function() {
+    let groups = palette();
+    assert_eq!(groups[0].name, "Logic");
+    let count: usize = groups.iter().map(|group| group.items.len()).sum();
+    assert!(count > 150, "{count}");
+    for group in &groups {
+        for item in &group.items {
+            if !item.custom {
+                parse(&item.lua)
+                    .unwrap_or_else(|error| panic!("{}: {} {error}", item.title, item.lua));
+            }
+        }
+    }
+}
+
+#[test]
+fn moving_a_nested_step_out_takes_it_from_where_it_was() {
+    let source = "local a = 1\nif a then\n\tprint(a)\nend\n";
+    let moved = apply(
+        source,
+        &[Edit::Move {
+            pointer: "/statements/1/branches/0/body/statements/0".into(),
+            block: String::new(),
+            index: 1,
+        }],
+    )
+    .unwrap();
+    assert_eq!(moved, "local a = 1\nprint(a)\nif a then\nend\n");
+}
+
+#[test]
+fn moving_a_step_into_a_later_block_finds_that_block() {
+    let source = "print(1)\nlocal a = 1\nif a then\n\tprint(a)\nend\n";
+    let moved = apply(
+        source,
+        &[Edit::Move {
+            pointer: "/statements/0".into(),
+            block: "/statements/2/branches/0/body".into(),
+            index: 1,
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        moved,
+        "local a = 1\nif a then\n\tprint(a)\n\tprint(1)\nend\n"
+    );
+}

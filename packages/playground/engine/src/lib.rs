@@ -1,7 +1,6 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
-use astral_lint::blueprint;
 use astral_lint::enums::{self, EnumLiteral};
 use astral_lint::format;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
@@ -239,10 +238,6 @@ fn print_lua(input: &str) -> Result<Value, String> {
     )))
 }
 
-thread_local! {
-    static BLUEPRINT_API: std::cell::RefCell<blueprint::spec::Api> = std::cell::RefCell::default();
-}
-
 fn read<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, String> {
     serde_json::from_str(input).map_err(|error| error.to_string())
 }
@@ -251,72 +246,15 @@ fn json_value<T: serde::Serialize>(value: &T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
-#[derive(serde::Deserialize)]
-struct GraphRequest {
+#[derive(Deserialize)]
+struct FlowEdits {
     source: String,
-    #[serde(default)]
-    layout: blueprint::layout::Layout,
+    edits: Vec<astral_lint::flow::Edit>,
 }
 
-#[derive(serde::Deserialize)]
-struct LuaRequest {
-    graph: blueprint::graph::Graph,
-    source: String,
-}
-
-#[derive(serde::Deserialize)]
-struct SpecRequest {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    values: serde_json::Map<String, Value>,
-    #[serde(default)]
-    callee_linked: bool,
-}
-
-fn blueprint_tool(name: &str, input: &str) -> Result<Value, String> {
-    let api = BLUEPRINT_API.with(|api| api.borrow().clone());
-    match name {
-        "blueprint_api" => {
-            let next: blueprint::spec::Api = read(input)?;
-            BLUEPRINT_API.with(|api| *api.borrow_mut() = next);
-            Ok(Value::Null)
-        }
-        "blueprint_graph" => {
-            let request: GraphRequest = read(input)?;
-            json_value(&blueprint::to_graph(
-                &request.source,
-                &api,
-                &request.layout,
-            )?)
-        }
-        "blueprint_refresh" => {
-            let request: LuaRequest = read(input)?;
-            json_value(&blueprint::refresh(&request.graph, &request.source, &api)?)
-        }
-        "blueprint_lua" => {
-            let request: LuaRequest = read(input)?;
-            Ok(Value::String(blueprint::to_lua(
-                &request.graph,
-                &request.source,
-            )?))
-        }
-        "blueprint_layout" => {
-            let graph: blueprint::graph::Graph = read(input)?;
-            json_value(&blueprint::layout::layout_of(&graph))
-        }
-        "blueprint_spec" => {
-            let request: SpecRequest = read(input)?;
-            json_value(&blueprint::spec::spec_of(
-                &request.kind,
-                &request.values,
-                request.callee_linked,
-                &api,
-            ))
-        }
-        "blueprint_palette" => json_value(&blueprint::palette::palette(&api)),
-        _ => Err(format!("unknown tool {name}")),
-    }
+fn flow_apply(input: &str) -> Result<Value, String> {
+    let request: FlowEdits = read(input)?;
+    astral_lint::flow::apply(&request.source, &request.edits).map(Value::String)
 }
 
 #[cfg(feature = "preview")]
@@ -937,7 +875,9 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         )),
         "toml_parse" => toml_json::parse(input),
         "toml_stringify" => toml_stringify(input),
-        _ if name.starts_with("blueprint_") => blueprint_tool(name, input),
+        "flow_read" => json_value(&astral_lint::flow::read(input)?),
+        "flow_apply" => flow_apply(input),
+        "flow_palette" => json_value(&astral_lint::flow::palette()),
         _ => Err(format!("unknown tool {name}")),
     }
 }

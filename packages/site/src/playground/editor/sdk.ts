@@ -58,16 +58,6 @@ export function completions(sdk: string): Map<string, ApiEntry> {
 	return entries;
 }
 
-export function blueprintApi(entries: Map<string, ApiEntry>): Record<string, string[]> {
-	const api: Record<string, string[]> = {};
-	for (const entry of entries.values()) {
-		if (entry.kind !== "function") continue;
-		const inner = entry.detail.replace(/^\(|\)$/g, "").trim();
-		api[entry.path] = inner ? inner.split(",").map((name) => name.trim()) : [];
-	}
-	return api;
-}
-
 export function stripDocs(text: string): string {
 	return text
 		.split("\n")

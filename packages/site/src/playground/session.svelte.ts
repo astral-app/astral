@@ -1,5 +1,4 @@
-import { EMPTY_LAYOUT, setApi, type Layout } from "./blueprint/engine.ts";
-import { blueprintApi, completions, stripDocs } from "./editor/sdk.ts";
+import { completions, stripDocs } from "./editor/sdk.ts";
 import { loadPlugins, onHostEvent, onPluginUpdate, type HostEvent, type PluginFile } from "./engine/preview.ts";
 import { Runner } from "./engine/runner.ts";
 import { enumLiterals, format, lint, type ApiEntry, type EnumLiteral, type Problem } from "./engine/tools.ts";
@@ -72,8 +71,6 @@ export class Session {
 	entries = $state<Map<string, ApiEntry>>(new Map());
 	literals: EnumLiteral[] = [];
 	sdkText = $state("");
-	layout = $state<Layout>(EMPTY_LAYOUT);
-	blueprintGeneration = $state(0);
 	happened = $state.raw<Happened[]>([]);
 	deviceNotice = $state<string | null>(null);
 
@@ -121,7 +118,6 @@ export class Session {
 		this.permissions = permissionsMap(permissions);
 		this.entries = completions(sdk);
 		this.literals = enumLiterals(sdk);
-		setApi(blueprintApi(this.entries));
 		this.ready = true;
 		this.execute("run");
 	}
@@ -290,10 +286,8 @@ export class Session {
 		return format(this.source);
 	}
 
-	open(source: string, layout: Layout = EMPTY_LAYOUT) {
+	open(source: string) {
 		this.source = source;
-		this.layout = layout;
-		this.blueprintGeneration += 1;
 		this.settings = {};
 		this.run();
 	}
@@ -316,7 +310,7 @@ export class Session {
 	}
 
 	async share(title: string): Promise<string> {
-		const link = await sharedLink({ title, source: this.source, layout: this.layout });
+		const link = await sharedLink({ title, source: this.source });
 		history.replaceState(null, "", link);
 		await navigator.clipboard?.writeText(link).catch(() => {});
 		return link;

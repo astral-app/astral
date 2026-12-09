@@ -1,6 +1,5 @@
-import type { Layout } from "./blueprint/engine.ts";
 
-export type Shared = { title: string; source: string; layout?: Layout };
+export type Shared = { title: string; source: string };
 
 const PREFIX = "#p=";
 
