@@ -8,6 +8,7 @@ members = [
 	"packages/tools/crates/astral-devices",
 	"packages/tools/crates/astral-editor",
 	"packages/tools/crates/astral-packaging",
+	"packages/tools/crates/astral-render",
 	"packages/tools/crates/astral-release",
 	"packages/tools/crates/astral-tools-support",
 	"packages/ios",

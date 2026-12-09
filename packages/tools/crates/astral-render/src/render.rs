@@ -13,7 +13,7 @@ use resvg::tiny_skia::{
 };
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
-use crate::flags::Flags;
+use astral_tools_support::flags::Flags;
 
 const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
 const SHEET_BACKGROUND: u32 = 0xFF2B_2D31;

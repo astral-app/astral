@@ -37,7 +37,6 @@ pub mod playground;
 pub mod playground_screens;
 pub mod plugin_tests;
 pub mod pluto;
-pub mod render;
 pub mod rust_magic;
 pub mod screen_text;
 pub mod settings_schema;
@@ -66,4 +65,5 @@ pub use astral_release::{
     apt_repo, apt_site, bump, catalog, docs_site, feed, readme, release, release_notes, signing,
     site_meta, third_party, version_bump,
 };
+pub use astral_render::render;
 pub use astral_tools_support::{files, flags, problems, repo, sdk_files};
