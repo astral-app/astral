@@ -49,6 +49,7 @@ title = "ASTRAL_UPDATES"
 title = "astral"
 rows = [
 	{ key = "astral", title = "astral", icon = "ic_mana_settings", kind = "info", detail = "@astral-status", subtitle = "@astral-installed" },
+	{ insert = "astral-update" },
 ]
 
 [[updates.sections]]

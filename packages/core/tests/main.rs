@@ -1,3 +1,4 @@
+mod sideloader_links;
 mod support;
 
 mod arrange;

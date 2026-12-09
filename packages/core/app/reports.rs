@@ -367,6 +367,16 @@ fn device_report(platform: Platform) -> Value {
     environment
 }
 
+pub fn install() -> Value {
+    let Some(current) = app() else { return json!({}) };
+    let device = device_report(current.platform);
+    json!({
+        "android": current.platform == Platform::Android,
+        "jailbreak": text(&device, "jailbreak"),
+        "install": text(&device, "install"),
+    })
+}
+
 pub fn environment() -> Value {
     let Some(current) = app() else { return json!({}) };
     let mut environment = report_environment();
