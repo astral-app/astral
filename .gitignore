@@ -17,3 +17,4 @@ packages/core/fuzz/target/
 packages/playground/engine/target/
 packages/core/fuzz/artifacts/
 packages/core/fuzz/coverage/
+mutants.out*/

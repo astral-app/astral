@@ -72,6 +72,42 @@ jobs:
           MIRIFLAGS: -Zmiri-disable-isolation
         run: cargo +nightly-2026-10-27 miri test -p astral-core --test core -- --exact wire_harness::wire_harness_scenarios
 
+  mutants:
+    name: Find untested core code with cargo-mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+          cargo install cargo-mutants --locked
+
+      - name: Mutate tonight's shard of astral-core
+        run: |
+          shard=$(( 10#$(date -u +%j) % 8 ))
+          cargo mutants -p astral-core --shard "$shard/8" --timeout 300 --jobs 2 --no-shuffle -- --test core || true
+          {
+            echo "### Missed mutants, shard $shard of 8"
+            echo '```'
+            cat mutants.out/missed.txt 2>/dev/null || echo "none"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: astral-mutants
+          path: mutants.out/*.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
   pgo:
     name: Train the PGO profile for releases
     runs-on: ubuntu-latest
