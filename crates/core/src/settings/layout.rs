@@ -15,7 +15,34 @@ const ICON_PREFIX: &str = "ic_";
 pub struct Page {
     pub title: String,
     #[serde(default)]
+    pub hero: Option<Hero>,
+    #[serde(default)]
+    pub tiles: Vec<Tile>,
+    #[serde(default)]
     pub sections: Vec<Section>,
+}
+
+/// The centred block at the top of a page: astral's logo, or `icon` in a circle, over an optional title and a muted
+/// caption.
+#[derive(Deserialize)]
+pub struct Hero {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub caption: String,
+    #[serde(default)]
+    pub icon: String,
+    /// How the icon's circle is coloured: `brand`, `positive`, `warning`, `critical` or `neutral`.
+    #[serde(default)]
+    pub tone: String,
+}
+
+/// One quick-action tile: an icon over a short label, pressed like a link row.
+#[derive(Deserialize)]
+pub struct Tile {
+    pub key: String,
+    pub title: String,
+    pub icon: String,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +165,11 @@ fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<Value> {
 
 pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
     let page = pages().get(route)?;
+    let tiles: Vec<Value> = page
+        .tiles
+        .iter()
+        .map(|tile| json!({"key": tile.key, "title": text(source, &tile.title), "icon": icon(&tile.icon)}))
+        .collect();
     let sections: Vec<Value> = page
         .sections
         .iter()
@@ -156,6 +188,30 @@ pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
                 .is_some_and(|rows| !rows.is_empty())
         })
         .collect();
+    let mut built = json!({"title": text(source, &page.title), "sections": sections});
 
-    Some(json!({"title": text(source, &page.title), "sections": sections}))
+    if let Some(hero) = &page.hero {
+        built["hero"] =
+            json!({"title": text(source, &hero.title), "caption": text(source, &hero.caption)});
+
+        if let Some(raw) = text(source, &hero.icon)
+            .as_str()
+            .filter(|raw| !raw.is_empty())
+        {
+            built["hero"]["icon"] = json!(icon(raw));
+        }
+
+        if let Some(tone) = text(source, &hero.tone)
+            .as_str()
+            .filter(|tone| !tone.is_empty())
+        {
+            built["hero"]["tone"] = json!(tone);
+        }
+    }
+
+    if !tiles.is_empty() {
+        built["tiles"] = Value::Array(tiles);
+    }
+
+    Some(built)
 }

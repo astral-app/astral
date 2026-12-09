@@ -20,6 +20,13 @@ const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
+mod empty;
+mod options;
+mod sideload;
+mod updates;
+
+pub use sideload::{release_ipa, sideloader_links};
+
 pub(super) const ROW_LINK: i64 = 0;
 pub(super) const ROW_SWITCH: i64 = 1;
 pub(super) const ROW_INFO: i64 = 2;
@@ -27,6 +34,9 @@ pub(super) const ROW_SELECTED: i64 = 4;
 pub(super) const ROW_CHOICE: i64 = 5;
 pub(super) const ROW_NUMBER: i64 = 6;
 pub(super) const ROW_ACTION: i64 = 7;
+
+/// An action row drawn red, like Discord's `TableRow` danger variant, for something that cannot be undone.
+pub(super) const ROW_DANGER: i64 = 8;
 
 pub type HostCall = unsafe extern "C" fn(
     method: *const c_char,
@@ -52,9 +62,7 @@ static PLUGIN_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_FILTER: Mutex<String> = Mutex::new(String::new());
 static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-const OPTIONS_SHEET: u64 = crate::app::star_prompt::SHEET - 1;
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
-const OPTION_ROW_FILL: u32 = 0x1AFF_FFFF;
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
 struct DesignKind {
@@ -216,6 +224,14 @@ fn toggle(key: &str) {
     }
 }
 
+/// Plugins the user installed. Internal plugins are part of astral: their settings sit on the General page.
+fn user_plugins() -> Vec<Value> {
+    plugins()
+        .into_iter()
+        .filter(|plugin| !flag(plugin, "internal"))
+        .collect()
+}
+
 fn plugins() -> Vec<Value> {
     match host("plugins", &json!([])) {
         Value::Array(list) => by_name(list),
@@ -299,15 +315,20 @@ fn report_time(report: &Value) -> String {
     local_time(number(report, "time") as i64)
 }
 
-fn reports_section() -> Value {
+fn crashes_row() -> Value {
     let count = host_list("crashReports").len();
-    section(
-        tr("ASTRAL_REPORTS"),
-        vec![with(
-            row("crashes", tr("ASTRAL_RECENT_CRASHES"), "res://ic_mana_bug", ROW_LINK),
-            json!({"detail": count.to_string()}),
-        )],
-    )
+    let crashes = row(
+        "crashes",
+        tr("ASTRAL_RECENT_CRASHES"),
+        "res://ic_mana_clock",
+        ROW_LINK,
+    );
+
+    if count == 0 {
+        crashes
+    } else {
+        with(crashes, json!({"detail": count.to_string()}))
+    }
 }
 
 fn blamed_plugin(report: &Value, installed: &[Value]) -> Option<Value> {
@@ -330,7 +351,7 @@ fn crash_status(report: &Value) -> String {
 
 fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
     let icon = if string(report, "kind") == "plugin" {
-        "res://ic_mana_puzzle_piece_retry"
+        "res://ic_mana_puzzle_piece"
     } else {
         "res://ic_mana_bug"
     };
@@ -421,19 +442,31 @@ fn staff_subtitle() -> &'static str {
     }
 }
 
-pub const LAYOUT_VALUES: [&str; 9] = [
+pub const LAYOUT_VALUES: [&str; 12] = [
     "version",
+    "astral-version",
     "discord-version",
     "developer-subtitle",
     "staff-subtitle",
-    "astral-status",
-    "astral-installed",
     "discord-support",
     "auto-update",
     "update-notifications",
+    updates::TITLE,
+    updates::CAPTION,
+    updates::ICON,
+    updates::TONE,
 ];
-pub const LAYOUT_ROWS: [&str; 3] = ["sync", "addon-updates", "check-refresh"];
-pub const LAYOUT_SECTIONS: [&str; 3] = ["built-in", "composer-buttons", "reports"];
+
+pub const LAYOUT_ROWS: [&str; 6] = [
+    "sync",
+    "crashes",
+    "addon-updates",
+    "built-in:astral.app-icons",
+    "built-in:astral.cutout",
+    "built-in:astral.network-inspector",
+];
+
+pub const LAYOUT_SECTIONS: [&str; 2] = ["built-in", "composer-buttons"];
 
 struct PageSource {
     context: Context,
@@ -442,12 +475,11 @@ struct PageSource {
 impl layout::Source for PageSource {
     fn value(&self, name: &str) -> Value {
         match name {
-            "version" => json!(version_with_commit()),
+            "version" => json!(format!("v{}", version_with_commit())),
+            "astral-version" => json!(format!("v{}", version())),
             "discord-version" => json!(self.context.discord_version),
             "developer-subtitle" => json!(developer_subtitle()),
             "staff-subtitle" => json!(staff_subtitle()),
-            "astral-status" => json!(astral_status()),
-            "astral-installed" => json!(tr_with("ASTRAL_INSTALLED_DETAIL", &[("version", version())])),
             "discord-support" => json!(if self.context.compatibility == "ready" {
                 tr("ASTRAL_SUPPORTED")
             } else {
@@ -455,23 +487,26 @@ impl layout::Source for PageSource {
             }),
             "auto-update" => json!(auto_updates()),
             "update-notifications" => json!(update_notifications()),
-            _ => Value::Null,
+            _ => updates::value(name),
         }
     }
 
     fn rows(&self, name: &str) -> Vec<Value> {
         match name {
             "sync" => vec![super::sync_page::general_row()],
-            "addon-updates" => addon_update_rows(),
-            "astral-update" => astral_update_rows(),
-            "check-refresh" => vec![check_row("refresh", tr("ASTRAL_CHECK_FOR_UPDATES"))],
-            _ => Vec::new(),
+            "crashes" => vec![crashes_row()],
+            "addon-updates" => updates::addon_rows(),
+            _ => name
+                .strip_prefix(BUILT_IN_ROW)
+                .and_then(plugin_with_id)
+                .filter(|plugin| flag(plugin, "internal") && plugin_enabled(plugin))
+                .map(|plugin| built_in_rows(&plugin))
+                .unwrap_or_default(),
         }
     }
 
     fn section(&self, name: &str) -> Option<Value> {
         match name {
-            "reports" => Some(reports_section()),
             "built-in" => built_in_section(),
             "composer-buttons" => composer_buttons_section(),
             _ => None,
@@ -506,15 +541,6 @@ fn selected_option(setting: &str, fallback: &str) -> String {
         .map(|lock| lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone())
         .unwrap_or_default();
     if current.is_empty() { fallback.into() } else { current }
-}
-
-fn choose_option(action: &str) -> bool {
-    let Some((setting, value)) = action.rsplit_once('.') else {
-        return false;
-    };
-    let Some(lock) = option_lock(setting) else { return false };
-    *lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value.to_owned();
-    true
 }
 
 fn filter() -> String {
@@ -564,97 +590,6 @@ fn search_toolbar(key: &str, placeholder: &'static str, buttons: &Value) -> Valu
         "search": {"key": key, "placeholder": tr(placeholder), "value": query(key)},
         "buttons": buttons,
     })
-}
-
-struct OptionGroup<'a> {
-    title: &'static str,
-    setting: &'a str,
-    fallback: &'a str,
-    options: Vec<(&'a str, String)>,
-}
-
-fn option_row(action: &str, label: &str, selected: bool) -> Value {
-    let mut items = vec![json!({"type": "text", "text": label, "grow": true, "bold": selected})];
-    if selected {
-        items.push(json!({"type": "icon", "name": "checkmark_small_bold", "color": "primary"}));
-    }
-    json!({"type": "row", "background": OPTION_ROW_FILL, "padding": 14, "action": action, "items": items})
-}
-
-fn options_spec(groups: &[OptionGroup]) -> Value {
-    let mut items = Vec::new();
-    for group in groups {
-        let current = selected_option(group.setting, group.fallback);
-        items.push(json!({"type": "heading", "text": tr(group.title)}));
-        for (value, label) in &group.options {
-            items.push(option_row(&format!("{}.{value}", group.setting), label, current == *value));
-        }
-    }
-    json!({"title": tr("ASTRAL_SORT_AND_FILTER"), "compact": true, "items": items})
-}
-
-fn open_options(build: fn() -> Value) {
-    let events: crate::app::phoenix_sheets::EventHandler = Arc::new(move |action: &str, _: &str, ended: bool| {
-        if ended || !choose_option(action) {
-            return;
-        }
-        crate::app::phoenix_sheets::update(OPTIONS_SHEET, &build());
-        crate::settings::navigator::refresh();
-    });
-    crate::app::phoenix_sheets::open(OPTIONS_SHEET, &build(), events);
-}
-
-fn plugin_options() -> Value {
-    let plugins = plugins();
-    let enabled = plugins.iter().filter(|plugin| plugin_enabled(plugin)).count();
-    let count = |amount: usize| [("count", amount.to_string())];
-    options_spec(&[
-        OptionGroup {
-            title: "ASTRAL_SORT_BY",
-            setting: "plugins.sort",
-            fallback: "name",
-            options: vec![
-                ("name", tr("ASTRAL_SORT_NAME").into()),
-                ("enabled", tr("ASTRAL_SORT_ENABLED_FIRST").into()),
-                ("author", tr("ASTRAL_SORT_AUTHOR").into()),
-            ],
-        },
-        OptionGroup {
-            title: "ASTRAL_FILTER_BY",
-            setting: "plugins.filter",
-            fallback: "all",
-            options: vec![
-                ("all", tr_with("ASTRAL_FILTER_ALL", &count(plugins.len()))),
-                ("enabled", tr_with("ASTRAL_FILTER_ENABLED", &count(enabled))),
-                ("disabled", tr_with("ASTRAL_FILTER_DISABLED", &count(plugins.len() - enabled))),
-            ],
-        },
-    ])
-}
-
-fn market_options() -> Value {
-    options_spec(&[
-        OptionGroup {
-            title: "ASTRAL_SORT_BY",
-            setting: "market.sort",
-            fallback: "popular",
-            options: vec![
-                ("popular", tr("ASTRAL_SORT_POPULAR").into()),
-                ("name", tr("ASTRAL_SORT_NAME").into()),
-                ("newest", tr("ASTRAL_SORT_NEWEST").into()),
-            ],
-        },
-        OptionGroup {
-            title: "ASTRAL_FILTER_BY",
-            setting: "market.filter",
-            fallback: "all",
-            options: vec![
-                ("all", tr("ASTRAL_MARKET_FILTER_ALL").into()),
-                ("installed", tr("ASTRAL_MARKET_FILTER_INSTALLED").into()),
-                ("available", tr("ASTRAL_MARKET_FILTER_AVAILABLE").into()),
-            ],
-        },
-    ])
 }
 
 fn matches_filter(plugin: &Value, current: &str) -> bool {
@@ -754,10 +689,22 @@ fn built_in_rows(plugin: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// Internal plugins a page in pages.toml already places with a `built-in:<id>` row insert.
+fn placed_built_ins() -> Vec<&'static str> {
+    layout::pages()
+        .values()
+        .flat_map(|page| &page.sections)
+        .flat_map(|section| &section.rows)
+        .filter_map(|row| row.insert.strip_prefix(BUILT_IN_ROW))
+        .collect()
+}
+
 fn built_in_section() -> Option<Value> {
+    let placed = placed_built_ins();
     let rows: Vec<Value> = plugins()
         .iter()
         .filter(|plugin| flag(plugin, "internal") && plugin_enabled(plugin))
+        .filter(|plugin| !placed.contains(&string(plugin, "id").as_str()))
         .flat_map(built_in_rows)
         .collect();
     (!rows.is_empty()).then(|| section(tr("ASTRAL_BUILT_IN_FEATURES"), rows))
@@ -776,7 +723,7 @@ fn composer_button_rows(plugin: &Value) -> Vec<Value> {
                     &string(button, "icon"),
                     ROW_SWITCH,
                 ),
-                json!({"on": flag(button, "pill"), "subtitle": tr_with("ASTRAL_COMPOSER_PILL_SUBTITLE", &[("plugin", name.clone())])}),
+                json!({"on": flag(button, "pill"), "subtitle": name}),
             )
         })
         .collect()
@@ -806,7 +753,6 @@ fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
 }
 
 fn plugin_card(plugin: &Value) -> Value {
-    let version = string(plugin, "version");
     let mut card = json!({
         "key": format!("plugin.{}", string(plugin, "id")),
         "title": string(plugin, "name"),
@@ -814,7 +760,7 @@ fn plugin_card(plugin: &Value) -> Value {
         "avatars": author_avatars(plugin),
         "hasSettings": has_plugin_settings(plugin),
         "description": string(plugin, "description"),
-        "version": if flag(plugin, "signed") { format!("v{version}") } else { tr_with("ASTRAL_VERSION_UNSIGNED", &[("version", version.clone())]) },
+        "version": format!("v{}", string(plugin, "version")),
         "icon": plugin_icon(plugin),
         "on": plugin_enabled(plugin),
         "failed": flag(plugin, "failed"),
@@ -825,6 +771,12 @@ fn plugin_card(plugin: &Value) -> Value {
     } else if flag(plugin, "library") {
         card["group"] = json!(tr("ASTRAL_LIBRARIES"));
     }
+
+    // An unsigned plugin only runs in developer mode, so it takes Unbound's development-copy tag.
+    if !flag(plugin, "signed") {
+        card["badge"] = json!(tr("ASTRAL_UNSIGNED"));
+    }
+
     if flag(plugin, "failed") {
         card["error"] = json!(tr_with("ASTRAL_STOPPED_AFTER_ERRORS_DETAIL", &[("error", string(plugin, "error"))]));
     } else if let Some(conflict) = conflict_detail(plugin) {
@@ -853,16 +805,15 @@ fn sort_plugins(plugins: &mut [&Value]) {
 }
 
 fn plugins_page() -> Value {
-    let plugins = plugins();
+    let plugins = user_plugins();
     let current = filter();
     let search = query("plugins");
-    let (mut internal, mut installed): (Vec<&Value>, Vec<&Value>) = plugins
+    let mut installed: Vec<&Value> = plugins
         .iter()
         .filter(|plugin| matches_filter(plugin, &current) && matches_query(plugin, &search))
-        .partition(|plugin| flag(plugin, "internal"));
+        .collect();
     sort_plugins(&mut installed);
-    sort_plugins(&mut internal);
-    let cards: Vec<Value> = installed.into_iter().chain(internal).map(plugin_card).collect();
+    let cards: Vec<Value> = installed.into_iter().map(plugin_card).collect();
     let mut result = page(tr("ASTRAL_PLUGINS"), Vec::new());
     result["toolbar"] = search_toolbar(
         "plugins",
@@ -873,33 +824,49 @@ fn plugins_page() -> Value {
         ]),
     );
     if cards.is_empty() {
-        let empty = if plugins.is_empty() {
-            tr("ASTRAL_NO_PLUGINS_INSTALLED")
+        result["empty"] = if plugins.is_empty() {
+            empty::nothing_installed("plugin")
+        } else if !search.trim().is_empty() {
+            empty::no_results()
         } else {
-            tr("ASTRAL_NO_PLUGINS_MATCH_THIS_FILTER")
+            empty::filtered_out(&current, "plugin")
         };
-        result["sections"] = json!([section(
-            tr("ASTRAL_PLUGINS"),
-            vec![row("none", empty, "res://ic_mana_filters_horizontal", ROW_INFO)]
-        )]);
     }
     result["cards"] = Value::Array(cards);
     result
 }
 
 fn missing_plugin_page() -> Value {
-    page(
-        tr("ASTRAL_PLUGIN"),
-        vec![section(
-            tr("ASTRAL_PLUGIN"),
-            vec![row(
-                "missing",
-                tr("ASTRAL_THIS_PLUGIN_IS_NO_LONGER_INSTALLED"),
-                "res://ic_mana_puzzle_piece_minus",
-                ROW_INFO,
-            )],
-        )],
-    )
+    let mut result = page(tr("ASTRAL_PLUGIN"), Vec::new());
+    result["empty"] = json!({
+        "icon": "res://ic_mana_puzzle_piece_minus",
+        "body": tr("ASTRAL_THIS_PLUGIN_IS_NO_LONGER_INSTALLED"),
+    });
+
+    result
+}
+
+fn version_label(plugin: &Value) -> String {
+    let version = string(plugin, "version");
+
+    if flag(plugin, "signed") {
+        format!("v{version}")
+    } else {
+        tr_with("ASTRAL_VERSION_UNSIGNED", &[("version", version)])
+    }
+}
+
+/// The top of a plugin's page, after Unbound's addon page header.
+fn plugin_header(plugin: &Value) -> Value {
+    json!({
+        "key": format!("plugin.{}", string(plugin, "id")),
+        "title": string(plugin, "name"),
+        "authors": author_names(plugin),
+        "avatars": author_avatars(plugin),
+        "description": string(plugin, "description"),
+        "version": version_label(plugin),
+        "icon": plugin_icon(plugin),
+    })
 }
 
 fn size_text(bytes: u64) -> String {
@@ -916,32 +883,7 @@ fn plugin_page(identifier: &str) -> Value {
     let Some(plugin) = plugin_with_id(identifier) else {
         return missing_plugin_page();
     };
-    let mut about = Vec::new();
-    if !string(&plugin, "description").is_empty() {
-        about.push(row(
-            "description",
-            &string(&plugin, "description"),
-            "res://ic_mana_circle_information",
-            ROW_INFO,
-        ));
-    }
-    about.push(with(
-        row("plugin-version", tr("ASTRAL_VERSION"), "res://ic_mana_settings_info", ROW_INFO),
-        json!({"detail": string(&plugin, "version")}),
-    ));
-    if !array(&plugin, "authors").is_empty() {
-        about.push(with(
-            row("authors", tr("ASTRAL_AUTHORS"), "res://ic_mana_user", ROW_INFO),
-            json!({"subtitle": author_names(&plugin)}),
-        ));
-    }
-    let (used, quota) = crate::lua::host::api::storage_usage(identifier);
-    if used > 0 {
-        about.push(with(
-            row("storage", tr("ASTRAL_STORAGE"), "res://ic_mana_folder", ROW_INFO),
-            json!({"detail": tr_with("ASTRAL_STORAGE_USED", &[("used", size_text(used)), ("quota", size_text(quota))])}),
-        ));
-    }
+
     let mut permissions: Vec<Value> = array(&plugin, "permissions")
         .iter()
         .filter_map(Value::as_str)
@@ -976,21 +918,49 @@ fn plugin_page(identifier: &str) -> Value {
         ));
         status.push(row("retry", tr("ASTRAL_TRY_AGAIN"), "res://ic_mana_refresh", ROW_LINK));
     }
-    let mut sections = vec![
-        section(tr("ASTRAL_ABOUT"), about),
-        section(tr("ASTRAL_PERMISSIONS"), permissions),
-        section(tr("ASTRAL_STATUS"), status),
-    ];
-    if !flag(&plugin, "internal") {
-        sections.push(section(
-            tr("ASTRAL_MANAGE"),
-            vec![
-                reset_row(),
-                row("uninstall", tr("ASTRAL_UNINSTALL"), "res://ic_mana_trash", ROW_LINK),
-            ],
+
+    if has_plugin_settings(&plugin) {
+        status.push(row(
+            "open-settings",
+            tr("ASTRAL_SETTINGS"),
+            "res://ic_mana_settings",
+            ROW_LINK,
         ));
     }
-    page(&string(&plugin, "name"), sections)
+
+    let mut manage = Vec::new();
+    let (used, quota) = crate::lua::host::api::storage_usage(identifier);
+
+    if used > 0 {
+        manage.push(with(
+            row("storage", tr("ASTRAL_STORAGE"), "res://ic_mana_folder", ROW_INFO),
+            json!({"detail": tr_with("ASTRAL_STORAGE_USED", &[("used", size_text(used)), ("quota", size_text(quota))])}),
+        ));
+    }
+
+    if !flag(&plugin, "internal") {
+        manage.push(reset_row());
+        manage.push(row(
+            "uninstall",
+            tr("ASTRAL_UNINSTALL"),
+            "res://ic_mana_trash",
+            ROW_LINK,
+        ));
+    }
+
+    let mut sections = vec![
+        section("", status),
+        section(tr("ASTRAL_PERMISSIONS"), permissions),
+    ];
+
+    if !manage.is_empty() {
+        sections.push(section(tr("ASTRAL_MANAGE"), manage));
+    }
+
+    let mut result = page(&string(&plugin, "name"), sections);
+    result["header"] = plugin_header(&plugin);
+
+    result
 }
 
 fn reset_row() -> Value {
@@ -1442,6 +1412,15 @@ fn design_page() -> Value {
     );
     toolbar["chips"] = Value::Array(chips);
     result["toolbar"] = toolbar;
+
+    if cards.is_empty() {
+        result["empty"] = if array(&state, current.list).is_empty() {
+            empty::nothing_installed(current.market)
+        } else {
+            empty::no_results()
+        };
+    }
+
     result["cards"] = Value::Array(cards);
     result
 }
@@ -1478,6 +1457,14 @@ fn plugin_settings_page(identifier: &str) -> Value {
         return plugin_page(identifier);
     };
     let entries = setting_entries(&plugin);
+
+    if entries.is_empty() {
+        let mut result = page(&string(&plugin, "name"), Vec::new());
+        result["empty"] =
+            json!({"icon": "res://ic_mana_settings", "body": tr("ASTRAL_NO_PLUGIN_SETTINGS")});
+        return result;
+    }
+
     let mut order: Vec<String> = Vec::new();
     let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
     let mut titles: HashMap<String, String> = HashMap::new();
@@ -1716,6 +1703,13 @@ fn marketplace_page() -> Value {
     );
     toolbar["chips"] = Value::Array(chips);
     result["toolbar"] = toolbar;
+
+    if cards.is_empty() {
+        let searching = !query("marketplace").trim().is_empty();
+        let filtered = selected_option("market.filter", "all") != "all";
+        result["empty"] = empty::marketplace(&current, searching, filtered);
+    }
+
     result["cards"] = Value::Array(cards);
     result
 }
@@ -1730,12 +1724,19 @@ fn repository_rows() -> Vec<Value> {
             );
             with(
                 row(
-                    &format!("repository.{}", repository.url),
+                    &format!("repository-info.{}", repository.url),
                     &repository.name,
                     "res://ic_mana_shop",
-                    ROW_ACTION,
+                    ROW_INFO,
                 ),
-                json!({"subtitle": subtitle}),
+                json!({
+                    "subtitle": subtitle,
+                    "button": {
+                        "key": format!("repository.{}", repository.url),
+                        "title": tr("ASTRAL_REMOVE"),
+                        "destructive": true,
+                    },
+                }),
             )
         })
         .collect()
@@ -1870,155 +1871,6 @@ fn last_catalog_refresh() -> i64 {
     with_settings(None, |settings| settings.get("astral", "catalog-refreshed-at"))
         .and_then(|value| value.as_i64())
         .unwrap_or(0)
-}
-
-fn astral_status() -> String {
-    let latest = latest_astral_version();
-    if latest.is_empty() {
-        tr("ASTRAL_UNKNOWN").to_owned()
-    } else if version_is_newer(&latest, &version()) {
-        tr_with("ASTRAL_UPDATE_TO", &[("version", latest.to_string())])
-    } else {
-        tr("ASTRAL_UP_TO_DATE").to_owned()
-    }
-}
-
-const RELEASES: &str = "https://github.com/astral-app/astral/releases";
-const SIDELOADER_SHEET: u64 = crate::app::star_prompt::SHEET - 2;
-
-struct Sideloader {
-    name: &'static str,
-    detect: &'static str,
-    link: fn(&str) -> String,
-}
-
-const SIDELOADERS: [Sideloader; 3] = [
-    Sideloader {
-        name: "AltStore",
-        detect: "altstore",
-        link: |ipa| format!("altstore-classic://install?url={}", url_encode(ipa)),
-    },
-    Sideloader {
-        name: "SideStore",
-        detect: "sidestore",
-        link: |ipa| format!("sidestore://install?url={}", url_encode(ipa)),
-    },
-    Sideloader {
-        name: "Feather",
-        detect: "feather",
-        link: |ipa| format!("feather://install/{ipa}"),
-    },
-];
-
-fn url_encode(text: &str) -> String {
-    text.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
-
-pub fn release_ipa(version: &str) -> String {
-    format!("{RELEASES}/download/v{version}/astral-{version}.ipa")
-}
-
-pub fn sideloader_links(ipa: &str, install: &str) -> Vec<(&'static str, String)> {
-    let install = install.to_lowercase();
-    let (detected, rest): (Vec<&Sideloader>, Vec<&Sideloader>) = SIDELOADERS.iter().partition(|app| install.contains(app.detect));
-    detected.into_iter().chain(rest).map(|app| (app.name, (app.link)(ipa))).collect()
-}
-
-fn astral_update_rows() -> Vec<Value> {
-    let latest = latest_astral_version();
-    if !version_is_newer(&latest, &version()) {
-        return Vec::new();
-    }
-    vec![row(
-        "astral-update",
-        &tr_with("ASTRAL_UPDATE_TO", &[("version", latest)]),
-        "res://ic_mana_cloud_download",
-        ROW_LINK,
-    )]
-}
-
-fn open_url(url: &str) {
-    crate::lua::host::platform_flag("openURL", &json!([url]));
-}
-
-fn update_astral() {
-    let latest = latest_astral_version();
-    if latest.is_empty() {
-        return;
-    }
-    let install = crate::app::reports::install();
-    if flag(&install, "android") || !string(&install, "jailbreak").is_empty() {
-        open_url(&format!("{RELEASES}/tag/v{latest}"));
-        return;
-    }
-    let ipa = release_ipa(&latest);
-    let links = sideloader_links(&ipa, &string(&install, "install"));
-    let mut items: Vec<Value> = links
-        .iter()
-        .enumerate()
-        .map(|(index, (name, _))| {
-            option_row(
-                &format!("sideloader.{index}"),
-                &tr_with("ASTRAL_INSTALL_WITH", &[("app", (*name).to_owned())]),
-                false,
-            )
-        })
-        .collect();
-    items.push(option_row("sideloader.ipa", tr("ASTRAL_DOWNLOAD_IPA"), false));
-    let spec = json!({"title": tr_with("ASTRAL_DOWNLOAD_VERSION", &[("version", latest)]), "compact": true, "items": items});
-    let urls: Vec<String> = links.into_iter().map(|(_, url)| url).collect();
-    let events: crate::app::phoenix_sheets::EventHandler = Arc::new(move |action: &str, _: &str, ended: bool| {
-        if ended {
-            return;
-        }
-        let Some(choice) = action.strip_prefix("sideloader.") else { return };
-        let url = if choice == "ipa" {
-            Some(ipa.clone())
-        } else {
-            choice.parse::<usize>().ok().and_then(|index| urls.get(index).cloned())
-        };
-        if let Some(url) = url {
-            crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
-            open_url(&url);
-        }
-    });
-    crate::app::phoenix_sheets::open(SIDELOADER_SHEET, &spec, events);
-}
-
-fn addon_update_rows() -> Vec<Value> {
-    let mut addons: Vec<Value> = pending_updates()
-        .iter()
-        .map(|(package, kind)| {
-            let identifier = string(package, "id");
-            let status = install_status(&identifier).unwrap_or_else(|| format!("v{}", string(package, "version")));
-            with(
-                row(
-                    &format!("{kind}.{identifier}"),
-                    &string(package, "name"),
-                    "res://ic_mana_cloud_download",
-                    ROW_LINK,
-                ),
-                json!({"detail": status, "subtitle": tr_with("ASTRAL_INSTALLED_VERSION", &[("version", installed_version(&identifier, kind).unwrap_or_default())])}),
-            )
-        })
-        .collect();
-    if addons.len() > 1 {
-        addons.push(row("update-all", tr("ASTRAL_UPDATE_ALL"), "res://ic_mana_download", ROW_LINK));
-    }
-    if addons.is_empty() {
-        addons.push(row(
-            "current",
-            tr("ASTRAL_EVERYTHING_IS_UP_TO_DATE"),
-            "res://ic_mana_circle_check",
-            ROW_INFO,
-        ));
-    }
-    addons
 }
 
 pub(crate) fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
@@ -2198,6 +2050,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         if let Some((setting_key, value)) = rest.split_once('.') {
             host("setChoice", &json!([identifier, setting_key, value]));
         }
+    } else if key == "open-settings" {
+        return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
     } else if key == "uninstall" && !flag(&plugin, "internal") {
@@ -2256,13 +2110,16 @@ fn check_for_updates(changed: Changed) {
     );
 }
 
+/// astral's rows in Discord's settings, lowercase like the astral name they sit under.
 pub fn category() -> Value {
+    let label = |key: &'static str| tr(key).to_lowercase();
+
     json!({"title": "astral", "rows": [
-        {"key": "general", "title": "astral", "icon": "res://astral_logo"},
-        {"key": "plugins", "title": tr("ASTRAL_PLUGINS"), "icon": "res://ic_mana_puzzle_piece"},
-        {"key": "design", "title": tr("ASTRAL_DESIGN"), "icon": "res://ic_mana_paint_palette"},
-        {"key": "marketplace", "title": tr("ASTRAL_MARKETPLACE"), "icon": "res://ic_mana_shop"},
-        {"key": "updates", "title": tr("ASTRAL_UPDATES"), "icon": "res://ic_mana_download"},
+        {"key": "general", "title": "astral", "icon": "res://astral_logo-simple"},
+        {"key": "plugins", "title": label("ASTRAL_PLUGINS"), "icon": "res://ic_mana_puzzle_piece"},
+        {"key": "design", "title": label("ASTRAL_DESIGN"), "icon": "res://ic_mana_paint_palette"},
+        {"key": "marketplace", "title": label("ASTRAL_MARKETPLACE"), "icon": "res://ic_mana_shop"},
+        {"key": "updates", "title": label("ASTRAL_UPDATES"), "icon": "res://ic_mana_download"},
     ]})
 }
 
@@ -2361,6 +2218,11 @@ fn simple(method: &str, arguments: &Value) -> Option<String> {
 }
 
 pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
+    if let Some(search_key) = key.strip_prefix("search-clear.") {
+        search(search_key, "");
+        return None;
+    }
+
     if let Some(target) = route.strip_prefix(PLUGIN_COLOR_ROUTE) {
         return plugin_color_action(target, key, &changed);
     }
@@ -2423,7 +2285,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
     match key {
         "options" => {
-            open_options(if route == "marketplace" { market_options } else { plugin_options });
+            options::open(route == "marketplace");
             return None;
         }
         "import-unbound-theme" => {
@@ -2433,6 +2295,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         "export-backup" => return simple("exportBackup", &json!([])),
         "whats-new" => return simple("openChangelog", &json!([])),
         "sync" => return Some(super::sync_page::ROUTE.into()),
+        "updates" => return Some("updates".into()),
         "import-backup" => {
             host_with("importBackup", &json!([]), changed);
             return None;
@@ -2488,7 +2351,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             return None;
         }
         "astral-update" => {
-            update_astral();
+            sideload::update_astral();
             return None;
         }
         _ => {}
@@ -2509,7 +2372,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return None;
     }
     if route == "marketplace" || route == "updates" {
-        install_from_key(key, &changed);
+        install_from_key(
+            key.strip_prefix(updates::UPDATE_BUTTON).unwrap_or(key),
+            &changed,
+        );
     }
     None
 }

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 
 use astral_core::settings::layout::{Source, kind_number, pages, render};
 use astral_core::settings::pages::{LAYOUT_ROWS, LAYOUT_SECTIONS, LAYOUT_VALUES};
+use astral_core::support::translations::tr;
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -45,7 +46,11 @@ fn every_declared_page_uses_only_names_pages_rs_provides() {
     };
 
     for route in pages().keys() {
-        render(route, &source).expect(route);
+        let page = render(route, &source).expect(route).to_string();
+        assert!(
+            !page.contains("ASTRAL_"),
+            "{route} shows an untranslated key: {page}"
+        );
     }
 
     let known = |list: &[&str]| {
@@ -70,42 +75,101 @@ fn every_declared_page_uses_only_names_pages_rs_provides() {
     }
 }
 
-#[test]
-fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
-    let page = render("general", &Recording::default()).expect("general page");
-    let titles: Vec<&str> = page["sections"]
+fn section_titles(page: &Value) -> Vec<&str> {
+    page["sections"]
         .as_array()
         .unwrap()
         .iter()
         .map(|section| section["title"].as_str().unwrap())
-        .collect();
-    assert_eq!(titles.len(), 7);
-    assert_eq!(titles[0], "astral");
-    assert_eq!(titles[2], "built-in");
-    assert_eq!(titles[3], "composer-buttons");
-    assert_eq!(titles[5], "reports");
-    let preferences = &page["sections"][1]["rows"];
-    assert_eq!(preferences[0]["key"], "safe-mode");
-    assert_eq!(preferences[0]["kind"], 1);
-    assert_eq!(preferences[0]["on"], false);
-    assert_eq!(preferences[1]["subtitle"], "<developer-subtitle>");
+        .collect()
+}
+
+fn row_keys(section: &Value) -> Vec<&str> {
+    section["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["key"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn general_page_groups_rows_under_appearance_backup_and_developer() {
+    let page = render("general", &Recording::default()).expect("general page");
     assert_eq!(
-        page["sections"][0]["rows"][0]["icon"],
-        "res://ic_mana_circle_information"
+        section_titles(&page),
+        [
+            "",
+            tr("ASTRAL_APPEARANCE"),
+            "composer-buttons",
+            tr("ASTRAL_BACKUP"),
+            tr("ASTRAL_DEVELOPER"),
+            "built-in"
+        ]
     );
+    let sections = page["sections"].as_array().unwrap();
+    assert_eq!(row_keys(&sections[0]), ["safe-mode", "reload", "crashes"]);
+    let safe_mode = &sections[0]["rows"][0];
+    assert_eq!(safe_mode["kind"], 1);
+    assert_eq!(safe_mode["on"], false);
+    assert_eq!(safe_mode["icon"], "res://ic_mana_shield");
+    assert!(sections[0]["rows"][1].get("subtitle").is_none());
+    assert_eq!(
+        row_keys(&sections[1]),
+        ["built-in:astral.app-icons", "built-in:astral.cutout"]
+    );
+    assert_eq!(
+        row_keys(&sections[3]),
+        ["sync", "export-backup", "import-backup"]
+    );
+    assert_eq!(
+        row_keys(&sections[4]),
+        [
+            "developer-mode",
+            "staff-devtools",
+            "fps-overlay",
+            "built-in:astral.network-inspector"
+        ]
+    );
+    assert_eq!(sections[4]["rows"][0]["subtitle"], "<developer-subtitle>");
+    assert_eq!(
+        sections[4]["rows"][2]["subtitle"],
+        tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
+    );
+    assert_eq!(page["hero"]["title"], "");
+    assert_eq!(page["hero"]["caption"], "<version>");
+    assert!(page["hero"].get("icon").is_none());
+    let tiles: Vec<&str> = page["tiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tile| tile["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(tiles, ["soft-restart", "updates", "whats-new"]);
+    assert_eq!(page["tiles"][1]["icon"], "res://ic_mana_download");
+}
 
-    let diagnostics = |developer| {
-        let page = render(
-            "general",
-            &Recording {
-                developer,
-                ..Recording::default()
-            },
-        )
-        .unwrap();
-        page["sections"][6]["rows"].as_array().unwrap().len()
-    };
-
-    assert_eq!(diagnostics(false), 2);
-    assert_eq!(diagnostics(true), 2);
+#[test]
+fn updates_page_leads_with_a_status_hero_and_check_tile() {
+    let page = render("updates", &Recording::default()).expect("updates page");
+    assert_eq!(page["hero"]["title"], "<updates-title>");
+    assert_eq!(page["hero"]["caption"], "<updates-caption>");
+    assert_eq!(page["hero"]["icon"], "<updates-icon>");
+    assert_eq!(page["tiles"][0]["key"], "refresh");
+    assert_eq!(
+        section_titles(&page),
+        [
+            tr("ASTRAL_INSTALLED"),
+            tr("ASTRAL_ADDONS"),
+            tr("ASTRAL_SETTINGS")
+        ]
+    );
+    let sections = page["sections"].as_array().unwrap();
+    assert_eq!(row_keys(&sections[0]), ["astral", "discord-build"]);
+    assert_eq!(sections[0]["rows"][0]["detail"], "<astral-version>");
+    assert_eq!(
+        row_keys(&sections[2]),
+        ["auto-update", "update-notifications"]
+    );
+    assert!(sections[2]["rows"][0].get("subtitle").is_none());
 }

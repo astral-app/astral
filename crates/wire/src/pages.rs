@@ -11,6 +11,15 @@ use super::format::{
 use super::out::{AstralWireBuffer, Out};
 use super::properties::{self, AstralWireProperties};
 
+mod buttons;
+mod card;
+mod empty;
+mod header;
+mod hero;
+mod toolbar;
+
+use buttons::{Size, Variant};
+
 const LOGO_ICON: &[u8] = b"res://astral_logo";
 const TITLE_DEPTH: c_int = 4;
 const SETTINGS_ANCESTOR_LIMIT: usize = 8;
@@ -70,18 +79,24 @@ fn switch_look(on: bool) -> (f64, u32) {
 }
 const SLIDER_ACTIVE: u32 = 0xFF58_65F2;
 const SLIDER_INACTIVE: u32 = 0xFF4E_5058;
-const CHIP_GAP: f64 = 8.0;
 const MAX_TOOL_BUTTONS: usize = 3;
-const TOOL_BUTTON_SIZE: f64 = 40.0;
 const SEARCH_HEIGHT: f64 = 40.0;
 const SEARCH_ICON_SIZE: f64 = 18.0;
 const SEARCH_TEXT_SIZE: f64 = 16.0;
 const MUTED_TEXT: u32 = 0xFF94_9BA4;
 const SEARCH_PREFIX: &[u8] = b"astral.search.";
+
+/// The row action that empties a search, followed by the search key; settings/pages.rs `action` handles it.
+const SEARCH_CLEAR_ACTION: &[u8] = b"search-clear.";
+
+const SEARCH_CLEAR_SIZE: f64 = 24.0;
 const TRANSLUCENT_FILL: u32 = 0x1FFF_FFFF;
 const DESTRUCTIVE_FILL: u32 = 0xFFDA_373C;
 const SUBTLE_BORDER: u32 = 0x1F97_979F;
 const CRITICAL_TEXT: u32 = 0xFFF2_3F43;
+
+/// Discord's `TEXT_BRAND`, which no captured settings template carries.
+const BRAND_TEXT: u32 = 0xFF94_9CF7;
 
 const ROW_LINK: c_int = 0;
 const ROW_SWITCH: c_int = 1;
@@ -89,6 +104,14 @@ const ROW_INFO: c_int = 2;
 const ROW_SWITCH_LINK: c_int = 3;
 const ROW_SELECTED: c_int = 4;
 const ROW_NUMBER: c_int = 6;
+const ROW_DANGER: c_int = 8;
+
+// Discord's `TableRow` draws its sub-label as text-sm (14/18) and trailing text as text-md (16/20), both muted.
+const ROW_SUBTITLE_SIZE: f64 = 14.0;
+const ROW_SUBTITLE_LINE: f64 = 18.0;
+const ROW_DETAIL_SIZE: f64 = 16.0;
+const ROW_DETAIL_LINE: f64 = 20.0;
+const ROW_MUTED_OPACITY: f64 = 0.62;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
@@ -191,6 +214,19 @@ pub struct AstralCardSpec {
     pub action_primary: c_int,
     pub locked: c_int,
     pub group: *const c_char,
+    /// A tag after the title, such as Library.
+    pub tag: *const c_char,
+    /// 0 muted, 1 brand, 2 a red "new" pill.
+    pub tag_variant: c_int,
+    /// A brand tag before the version, such as Unsigned for a development copy.
+    pub badge: *const c_char,
+}
+
+#[repr(C)]
+pub struct AstralTileSpec {
+    pub key: *const c_char,
+    pub title: *const c_char,
+    pub icon: *const c_char,
 }
 
 #[repr(C)]
@@ -201,6 +237,20 @@ pub struct AstralPageSpec {
     pub toolbar: *const AstralToolbarSpec,
     pub cards: *const AstralCardSpec,
     pub card_count: usize,
+    pub hero_title: *const c_char,
+    pub hero_caption: *const c_char,
+    pub hero_icon: *const c_char,
+    pub hero_tone: *const c_char,
+    pub tiles: *const AstralTileSpec,
+    pub tile_count: usize,
+    pub empty_icon: *const c_char,
+    pub empty_title: *const c_char,
+    pub empty_body: *const c_char,
+    pub empty_button_key: *const c_char,
+    pub empty_button_title: *const c_char,
+    pub empty_brand: c_int,
+    /// A plugin page's header: icon, name, version, authors and description.
+    pub header: *const AstralCardSpec,
 }
 
 fn text(pointer: *const c_char) -> Option<Vec<u8>> {
@@ -269,8 +319,12 @@ struct Toolbar {
 
 impl Toolbar {
     fn controls_signature(&self) -> String {
-        let search = self.search.as_ref().map(|search| (&search.key, &search.placeholder));
-        format!("controls {search:?} {:?}", self.buttons)
+        let search = self
+            .search
+            .as_ref()
+            .map(|search| (&search.key, &search.placeholder));
+
+        format!("controls {search:?} {:?} {:?}", self.buttons, self.chips)
     }
 
     fn has_controls(&self) -> bool {
@@ -295,13 +349,38 @@ struct Card {
     failed: bool,
     locked: bool,
     group: Vec<u8>,
+    tag: Vec<u8>,
+    tag_variant: TagVariant,
+    badge: Vec<u8>,
+}
+
+/// Unbound's addon tag variants: a muted label, a brand-coloured label, or a red pill with a white label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TagVariant {
+    Muted,
+    Brand,
+    New,
+}
+
+impl TagVariant {
+    const fn of(value: c_int) -> Self {
+        match value {
+            1 => Self::Brand,
+            2 => Self::New,
+            _ => Self::Muted,
+        }
+    }
 }
 
 struct PageSpec {
     title: Vec<u8>,
+    hero: Option<hero::Hero>,
+    tiles: Vec<hero::Tile>,
     sections: Vec<Section>,
     toolbar: Option<Toolbar>,
     cards: Vec<Card>,
+    empty: Option<empty::Empty>,
+    header: Option<Card>,
 }
 
 fn row_of(spec: &AstralRowSpec) -> Row {
@@ -346,6 +425,9 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
     });
     PageSpec {
         title: text_or_empty(spec.title),
+        hero: hero::hero_of(spec),
+        tiles: hero::tiles_of(spec),
+        empty: empty::empty_of(spec),
         sections: list(spec.sections, spec.count)
             .iter()
             .map(|section| Section {
@@ -356,27 +438,35 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
         toolbar,
         cards: list(spec.cards, spec.card_count)
             .iter()
-            .map(|card| Card {
-                key: text_or_empty(card.key),
-                title: text_or_empty(card.title),
-                authors: text_or_empty(card.authors),
-                description: text_or_empty(card.description),
-                version: text_or_empty(card.version),
-                icon: text(card.icon),
-                error: text_or_empty(card.error),
-                avatars: card.avatars[..card.avatar_count.min(3)]
-                    .iter()
-                    .map(|avatar| text_or_empty(*avatar))
-                    .collect(),
-                has_settings: card.has_settings != 0,
-                action: text(card.action),
-                action_primary: card.action_primary != 0,
-                on: card.on != 0,
-                failed: card.failed != 0,
-                locked: card.locked != 0,
-                group: text_or_empty(card.group),
-            })
+            .map(card_of)
             .collect(),
+        header: unsafe { spec.header.as_ref() }.map(card_of),
+    }
+}
+
+fn card_of(card: &AstralCardSpec) -> Card {
+    Card {
+        key: text_or_empty(card.key),
+        title: text_or_empty(card.title),
+        authors: text_or_empty(card.authors),
+        description: text_or_empty(card.description),
+        version: text_or_empty(card.version),
+        icon: text(card.icon),
+        error: text_or_empty(card.error),
+        avatars: card.avatars[..card.avatar_count.min(3)]
+            .iter()
+            .map(|avatar| text_or_empty(*avatar))
+            .collect(),
+        has_settings: card.has_settings != 0,
+        action: text(card.action),
+        action_primary: card.action_primary != 0,
+        on: card.on != 0,
+        failed: card.failed != 0,
+        locked: card.locked != 0,
+        group: text_or_empty(card.group),
+        tag: text_or_empty(card.tag),
+        tag_variant: TagVariant::of(card.tag_variant),
+        badge: text_or_empty(card.badge),
     }
 }
 
@@ -399,6 +489,14 @@ struct Page {
     previous_index: i32,
     built: Vec<BuiltSection>,
     reusable: Vec<BuiltSection>,
+    search: Option<SearchNodes>,
+}
+
+/// The toolbar search field's input and clear button, updated in place when the controls are reused.
+struct SearchNodes {
+    input: i32,
+    clear: i32,
+    shown: bool,
 }
 
 struct BuiltSection {
@@ -983,6 +1081,8 @@ struct Style {
     opacity: f64,
     lines: i32,
     grow: bool,
+    /// Gives up width in a crowded row, truncating instead of overflowing.
+    shrink: bool,
 }
 
 const fn style(size: f64, weight: i32, opacity: f64, lines: i32, grow: bool) -> Style {
@@ -992,6 +1092,16 @@ const fn style(size: f64, weight: i32, opacity: f64, lines: i32, grow: bool) -> 
         opacity,
         lines,
         grow,
+        shrink: false,
+    }
+}
+
+impl Style {
+    const fn shrinking(self) -> Self {
+        Self {
+            shrink: true,
+            ..self
+        }
     }
 }
 
@@ -1195,12 +1305,18 @@ impl Builder<'_> {
         let row_id = self.clone_role(Role::Row, &row_changes);
         let content = self.clone_role(Role::RowContent, &[]);
         let has_icon = row.icon.as_ref().is_none_or(|icon| !icon.is_empty());
-        let icon_source = row.icon.clone().unwrap_or_else(|| b"res://ic_mana_sparkles".to_vec());
+        let icon_source = row
+            .icon
+            .clone()
+            .unwrap_or_else(|| b"res://ic_mana_sparkles".to_vec());
         let remote_icon = icon_source.starts_with(b"https:");
         let image_icon = icon_source.starts_with(b"data:") || remote_icon || icon_source == LOGO_ICON;
+        let danger = row.kind == ROW_DANGER;
         let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon_source))];
         if image_icon {
             icon_changes.push(Change::drop(properties.tint));
+        } else if danger {
+            icon_changes.push(Change::color(properties.tint, CRITICAL_TEXT));
         }
         if remote_icon {
             icon_changes.push(Change::number(properties.radius, ROUND_RADIUS));
@@ -1211,17 +1327,21 @@ impl Builder<'_> {
             0
         };
         let has_subtitle = !row.subtitle.is_empty();
-        let mut title = self.clone_role(
-            Role::RowTitle,
-            &[
-                Change::text(properties.text, &row.title),
-                if has_subtitle {
-                    Change::drop(properties.flex)
-                } else {
-                    Change::number(properties.flex, 1.0)
-                },
-            ],
-        );
+        let mut title_changes = vec![
+            Change::text(properties.text, &row.title),
+            if has_subtitle {
+                Change::drop(properties.flex)
+            } else {
+                Change::number(properties.flex, 1.0)
+            },
+        ];
+
+        if danger {
+            title_changes.push(Change::color(properties.color, CRITICAL_TEXT));
+        }
+
+        let mut title = self.clone_role(Role::RowTitle, &title_changes);
+
         if has_subtitle {
             let column = self.node(b"view", 4);
             self.out.prop_string(properties.direction, b"column");
@@ -1232,9 +1352,9 @@ impl Builder<'_> {
                 Role::RowTitle,
                 &[
                     Change::text(properties.text, &row.subtitle),
-                    Change::number(properties.font_size, 12.0),
-                    Change::number(properties.line_height, 16.0),
-                    Change::number(properties.opacity, 0.62),
+                    Change::number(properties.font_size, ROW_SUBTITLE_SIZE),
+                    Change::number(properties.line_height, ROW_SUBTITLE_LINE),
+                    Change::number(properties.opacity, ROW_MUTED_OPACITY),
                     Change {
                         property: properties.max_lines,
                         edit: Edit::Integer(3),
@@ -1251,15 +1371,25 @@ impl Builder<'_> {
                 Role::RowTitle,
                 &[
                     Change::text(properties.text, &row.detail),
-                    Change::number(properties.font_size, 14.0),
-                    Change::number(properties.opacity, 0.62),
+                    Change::number(properties.font_size, ROW_DETAIL_SIZE),
+                    Change::number(properties.line_height, ROW_DETAIL_LINE),
+                    Change::number(properties.opacity, ROW_MUTED_OPACITY),
+                    Change {
+                        property: properties.max_lines,
+                        edit: Edit::Integer(1),
+                    },
                     Change::drop(properties.flex),
                 ],
             ));
         }
         if let Some(button) = &row.button {
-            let fill = button.destructive.then_some(DESTRUCTIVE_FILL);
-            let pill = self.filled_pill(&button.key, &button.title, fill);
+            let variant = if button.destructive {
+                Variant::Destructive
+            } else {
+                Variant::Secondary
+            };
+
+            let pill = self.button(&button.key, &button.title, variant, Size::Small);
             let spaced = self.node(b"view", 1);
             self.out.prop_quad(properties.margin, [8.0, 0.0, 0.0, 0.0]);
             self.children(spaced, &[pill]);
@@ -1312,9 +1442,13 @@ impl Builder<'_> {
             opacity,
             lines,
             grow,
+            shrink,
         } = style;
         let properties = self.properties;
-        let node = self.node(b"text", 6 + u16::from(lines > 0) + u16::from(grow));
+        let node = self.node(
+            b"text",
+            6 + u16::from(lines > 0) + u16::from(grow) + 2 * u16::from(shrink),
+        );
         self.out.prop_string(properties.text, text);
         self.long(properties.color, color);
         self.out.prop_number(properties.font_size, size);
@@ -1327,6 +1461,12 @@ impl Builder<'_> {
         if grow {
             self.out.prop_number(properties.flex, 1.0);
         }
+
+        if shrink {
+            self.out.prop_number(properties.shrink, 1.0);
+            self.out.prop_number(properties.min_width, 0.0);
+        }
+
         node
     }
 
@@ -1348,74 +1488,16 @@ impl Builder<'_> {
         )
     }
 
-    fn round_button(&mut self, key: &[u8], icon: &[u8], size: f64) -> i32 {
-        let properties = self.properties;
-        let identifier = [b"astral.row.".as_slice(), key].concat();
-        let button = self.node(b"view", 10);
-        self.out.prop_string(properties.accessibility_id, &identifier);
-        self.out.prop_string(properties.align, b"center");
-        self.out.prop_string(properties.justify, b"center");
-        self.long(properties.background, TRANSLUCENT_FILL);
-        self.out.prop_number(properties.width, size);
-        self.out.prop_number(properties.height, size);
-        self.out.prop_number(properties.radius, size / 2.0);
-        self.events(properties.on, b"press");
-        self.out.prop_string(properties.role, b"button");
-        self.out.prop_number(properties.shrink, 0.0);
-        let glyph = self.icon(icon, size * 0.55);
-        self.children(button, &[glyph]);
-        button
-    }
-
-    fn pill_button(&mut self, key: &[u8], label: &[u8], primary: bool) -> i32 {
-        self.filled_pill(key, label, primary.then_some(SWITCH_ON))
-    }
-
-    fn filled_pill(&mut self, key: &[u8], label: &[u8], fill: Option<u32>) -> i32 {
-        let properties = self.properties;
-        let identifier = [b"astral.row.".as_slice(), key].concat();
-        let button = self.node(b"view", 9);
-        self.out.prop_string(properties.accessibility_id, &identifier);
-        self.out.prop_string(properties.align, b"center");
-        self.out.prop_string(properties.justify, b"center");
-        self.long(properties.background, fill.unwrap_or(TRANSLUCENT_FILL));
-        self.out.prop_quad(properties.padding, [14.0, 7.0, 14.0, 7.0]);
-        self.out.prop_number(properties.radius, 16.0);
-        self.events(properties.on, b"press");
-        self.out.prop_string(properties.role, b"button");
-        self.out.prop_number(properties.shrink, 0.0);
-        let text = if fill.is_some() {
-            self.colored_text(label, style(13.0, 600, 1.0, 1, false), 0xFFFF_FFFF)
-        } else {
-            self.text(label, style(13.0, 600, 1.0, 1, false))
-        };
-        self.children(button, &[text]);
-        button
-    }
-
-    fn chip(&mut self, chip: &Chip) -> i32 {
-        let properties = self.properties;
-        let identifier = [b"astral.row.".as_slice(), &chip.key].concat();
-        let node = self.node(b"view", 9);
-        self.out.prop_string(properties.accessibility_id, &identifier);
-        self.out.prop_string(properties.align, b"center");
-        self.out.prop_string(properties.direction, b"row");
-        self.long(properties.background, if chip.selected { SWITCH_ON } else { TRANSLUCENT_FILL });
-        self.out.prop_quad(properties.padding, [12.0, 7.0, 12.0, 7.0]);
-        self.out.prop_number(properties.radius, 16.0);
-        self.events(properties.on, b"press");
-        self.out.prop_string(properties.role, b"button");
-        self.out.prop_number(properties.shrink, 0.0);
-        let label = self.text(&chip.title, style(14.0, 600, 1.0, 1, false));
-        self.children(node, &[label]);
-        node
-    }
-
     fn search_field(&mut self, search: &Search) -> i32 {
         let properties = self.properties;
         let color = self.template_color(Role::RowTitle, properties.color, 0xFFFB_FBFB);
         let glyph = self.icon(b"res://ic_mana_magnifying_glass", SEARCH_ICON_SIZE);
-        let input = self.node(b"input", 8);
+        let input = self.node(b"input", 10);
+        self.out.prop_string(
+            properties.accessibility_id,
+            &[SEARCH_PREFIX, &search.key].concat(),
+        );
+        self.out.prop_string(properties.value, &search.value);
         self.out
             .prop_string(properties.accessibility_id, &[SEARCH_PREFIX, &search.key].concat());
         self.out.prop_string(properties.value, &search.value);
@@ -1424,6 +1506,9 @@ impl Builder<'_> {
         self.long(properties.color, color);
         self.out.prop_number(properties.font_size, SEARCH_TEXT_SIZE);
         self.out.prop_number(properties.flex, 1.0);
+        // The text box keeps room for descenders, which leaves the letters 1pt above the glyph's centre.
+        self.out.prop_number(properties.height, SEARCH_HEIGHT);
+        self.out.prop_quad(properties.padding, [0.0, 2.0, 0.0, 0.0]);
         self.event_list(properties.on, &[b"changeText", b"submit"]);
         let field = self.node(b"view", 8);
         self.out.prop_string(properties.direction, b"row");
@@ -1434,11 +1519,77 @@ impl Builder<'_> {
         self.out.prop_number(properties.height, SEARCH_HEIGHT);
         self.out.prop_quad(properties.padding, [14.0, 0.0, 14.0, 0.0]);
         self.out.prop_number(properties.flex, 1.0);
-        self.children(field, &[glyph, input]);
+        let shown = !search.value.is_empty();
+        let clear = self.search_clear(&search.key, shown);
+        self.page.search = Some(SearchNodes {
+            input,
+            clear,
+            shown,
+        });
+        self.children(field, &[glyph, input, clear]);
+
         field
     }
 
-    fn controls(&mut self, toolbar: &Toolbar) -> i32 {
+    /// Discord's search bar shows a clear button once the field has text; a press empties the query.
+    fn search_clear(&mut self, key: &[u8], shown: bool) -> i32 {
+        let properties = self.properties;
+        let glyph = self.icon(b"res://ic_mana_circle_x", SEARCH_ICON_SIZE);
+        let button = self.node(b"view", 9);
+        self.out.prop_bool(properties.hidden, !shown);
+        self.out.prop_string(
+            properties.accessibility_id,
+            &[b"astral.row.".as_slice(), SEARCH_CLEAR_ACTION, key].concat(),
+        );
+        self.out.prop_string(properties.align, b"center");
+        self.out.prop_string(properties.justify, b"center");
+        self.out.prop_number(properties.width, SEARCH_CLEAR_SIZE);
+        self.out.prop_number(properties.height, SEARCH_CLEAR_SIZE);
+        self.events(properties.on, b"press");
+        self.out.prop_string(properties.role, b"button");
+        self.out.prop_number(properties.shrink, 0.0);
+        self.children(button, &[glyph]);
+
+        button
+    }
+
+    /// Builds or reuses the pinned controls. A reused search field keeps its native text and focus while typing, so
+    /// only the clear button's visibility, and the emptied value after a clear, are updated in place.
+    fn search_controls(&mut self, toolbar: &Toolbar) -> i32 {
+        let previous = self.page.search.take();
+        let root = self.reuse_or_build(toolbar.controls_signature(), |builder| {
+            builder.controls(toolbar)
+        });
+
+        if self.page.search.is_some() {
+            return root;
+        }
+
+        let (Some(mut nodes), Some(search)) = (previous, &toolbar.search) else {
+            return root;
+        };
+
+        let shown = !search.value.is_empty();
+
+        if shown != nodes.shown {
+            let properties = self.properties;
+            self.out.update(nodes.clear, 1);
+            self.out.prop_bool(properties.hidden, !shown);
+
+            if !shown {
+                self.out.update(nodes.input, 1);
+                self.out.prop_string(properties.value, b"");
+            }
+
+            nodes.shown = shown;
+        }
+
+        self.page.search = Some(nodes);
+
+        root
+    }
+
+    fn control_row(&mut self, toolbar: &Toolbar) -> i32 {
         let properties = self.properties;
         let mut children = Vec::new();
         match &toolbar.search {
@@ -1450,83 +1601,14 @@ impl Builder<'_> {
             }
         }
         for (key, icon) in &toolbar.buttons {
-            children.push(self.round_button(key, icon, TOOL_BUTTON_SIZE));
+            children.push(self.icon_button(key, icon, Size::Medium, true));
         }
-        let row = self.node(b"view", 5);
+
+        let row = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_string(properties.align, b"center");
         self.out.prop_number(properties.gap, 8.0);
         self.out.prop_string(properties.width, b"fill");
-        self.out.prop_quad(properties.margin, [0.0, 4.0, 0.0, 4.0]);
-        self.children(row, &children);
-        row
-    }
-
-    fn chip_row(&mut self, chips: &[Chip]) -> i32 {
-        let properties = self.properties;
-        let chips: Vec<i32> = chips.iter().take(8).map(|chip| self.chip(chip)).collect();
-        let flow = self.node(b"flow", 4);
-        self.out.prop_string(properties.direction, b"row");
-        self.out.prop_number(properties.flex, 1.0);
-        self.out.prop_number(properties.gap, CHIP_GAP);
-        self.out.prop_number(properties.shrink, 1.0);
-        self.children(flow, &chips);
-        let row = self.node(b"view", 3);
-        self.out.prop_string(properties.direction, b"row");
-        self.out.prop_string(properties.width, b"fill");
-        self.out.prop_quad(properties.margin, [0.0, 0.0, 0.0, 4.0]);
-        self.children(row, &[flow]);
-        row
-    }
-
-    fn version_tag(&mut self, text: &[u8]) -> i32 {
-        let properties = self.properties;
-        let tag = self.node(b"view", 4);
-        self.long(properties.background, TRANSLUCENT_FILL);
-        self.out.prop_quad(properties.padding, [6.0, 2.0, 6.0, 2.0]);
-        self.out.prop_number(properties.radius, 6.0);
-        self.out.prop_number(properties.shrink, 0.0);
-        let label = self.text(text, style(11.0, 600, 0.62, 1, false));
-        self.children(tag, &[label]);
-        tag
-    }
-
-    fn avatar(&mut self, source: &[u8], first: bool) -> i32 {
-        let properties = self.properties;
-        let avatar = self.node(b"image", 7);
-        self.out.prop_string(properties.uri, source);
-        self.out.prop_number(properties.width, 24.0);
-        self.out.prop_number(properties.height, 24.0);
-        self.out.prop_number(properties.radius, 12.0);
-        self.out.prop_string(properties.scale, b"fill");
-        self.out
-            .prop_quad(properties.margin, [if first { 0.0 } else { -6.0 }, 0.0, 0.0, 0.0]);
-        self.out.prop_number(properties.shrink, 0.0);
-        avatar
-    }
-
-    fn authors(&mut self, card: &Card) -> i32 {
-        let properties = self.properties;
-        let mut children = Vec::new();
-        if !card.avatars.is_empty() {
-            let avatars: Vec<i32> = card
-                .avatars
-                .iter()
-                .enumerate()
-                .map(|(index, avatar)| self.avatar(avatar, index == 0))
-                .collect();
-            let pile = self.node(b"view", 3);
-            self.out.prop_string(properties.direction, b"row");
-            self.out.prop_string(properties.align, b"center");
-            self.out.prop_number(properties.shrink, 0.0);
-            self.children(pile, &avatars);
-            children.push(pile);
-        }
-        children.push(self.text(&card.authors, style(12.0, 500, 0.62, 1, false)));
-        let row = self.node(b"view", 3);
-        self.out.prop_string(properties.direction, b"row");
-        self.out.prop_string(properties.align, b"center");
-        self.out.prop_number(properties.gap, 6.0);
         self.children(row, &children);
         row
     }
@@ -1539,30 +1621,51 @@ impl Builder<'_> {
         self.out.prop_string(properties.align, b"center");
         self.out.prop_string(properties.justify, b"center");
         self.long(properties.background, TRANSLUCENT_FILL);
-        self.out.prop_number(properties.width, 40.0);
-        self.out.prop_number(properties.height, 40.0);
+        self.out.prop_number(properties.width, card::TILE_SIZE);
+        self.out.prop_number(properties.height, card::TILE_SIZE);
         self.out.prop_number(properties.radius, 12.0);
         self.out.prop_number(properties.shrink, 0.0);
         let glyph = self.icon(card.icon.as_deref().unwrap_or(b"res://astral_plug"), 22.0);
         self.children(tile, &[glyph]);
-        let mut heading_children = vec![self.text(&card.title, style(16.0, 600, 1.0, 1, false))];
+        let mut heading_children = vec![self.card_title(card)];
+
         if !card.authors.is_empty() {
             heading_children.push(self.authors(card));
         }
-        let heading = self.node(b"view", 4);
+
+        // Title (20) + gap (2) + authors (18) fill the 40pt icon tile exactly, so both lines sit flush with it.
+        let heading = self.node(b"view", 5);
         self.out.prop_string(properties.direction, b"column");
+        self.out.prop_string(properties.justify, b"center");
         self.out.prop_number(properties.flex, 1.0);
-        self.out.prop_number(properties.gap, 2.0);
+        self.out.prop_number(properties.gap, card::HEADING_GAP);
         self.out.prop_number(properties.min_width, 0.0);
         self.children(heading, &heading_children);
         let mut actions_children = Vec::new();
         if let Some(label) = &card.action {
-            actions_children.push(self.pill_button(&card.key, label, card.action_primary));
+            let variant = if card.action_primary {
+                Variant::Primary
+            } else {
+                Variant::Secondary
+            };
+
+            actions_children.push(self.button(&card.key, label, variant, Size::Small));
         } else {
             if card.has_settings {
-                actions_children.push(self.round_button(&settings_key, b"res://ic_mana_settings", 32.0));
+                actions_children.push(self.icon_button(
+                    &settings_key,
+                    b"res://ic_mana_settings",
+                    Size::Small,
+                    card.on,
+                ));
             }
-            actions_children.push(self.round_button(&overflow_key, b"res://ic_mana_more_horizontal", 32.0));
+
+            actions_children.push(self.icon_button(
+                &overflow_key,
+                b"res://ic_mana_more_horizontal",
+                Size::Small,
+                true,
+            ));
             actions_children.push(self.switch_with(&card.key, card.on, !card.locked));
         }
         let actions = self.node(b"view", 4);
@@ -1573,7 +1676,7 @@ impl Builder<'_> {
         self.children(actions, &actions_children);
         let top = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"row");
-        self.out.prop_string(properties.align, b"start");
+        self.out.prop_string(properties.align, b"center");
         self.out.prop_number(properties.gap, 12.0);
         self.out.prop_string(properties.width, b"fill");
         self.children(top, &[tile, heading, actions]);
@@ -1585,8 +1688,9 @@ impl Builder<'_> {
         } else {
             bottom_children.push(self.text(&card.description, style(14.0, 400, 1.0, 0, true)));
         }
-        if !card.version.is_empty() {
-            bottom_children.push(self.version_tag(&card.version));
+
+        if let Some(tags) = self.card_tags(card) {
+            bottom_children.push(tags);
         }
         let bottom = self.node(b"view", 3);
         self.out.prop_string(properties.direction, b"row");
@@ -1594,19 +1698,29 @@ impl Builder<'_> {
         self.out.prop_number(properties.gap, 12.0);
         self.children(bottom, &bottom_children);
         let mut card_children = vec![top, bottom];
-        if card.failed && !card.error.is_empty() {
-            card_children.push(self.colored_text(&card.error, style(12.0, 500, 1.0, 3, false), CRITICAL_TEXT));
+
+        // A conflict's detail shows on a running plugin too; only a failed one dims.
+        if !card.error.is_empty() {
+            card_children.push(self.card_error(&card.error));
         }
-        let background = self.template_color(Role::Row, properties.background, 0x1497_979F);
+
+        let (background, border) = self.card_surface();
         let node = self.node(b"view", 9);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.gap, 6.0);
         self.out.prop_quad(properties.padding, [16.0; 4]);
         self.long(properties.background, background);
         self.out.prop_number(properties.radius, 16.0);
-        self.long(properties.border_color, SUBTLE_BORDER);
+        self.long(properties.border_color, border);
         self.out.prop_number(properties.border_width, 1.0);
-        self.out.prop_number(properties.opacity, if card.failed { 0.5 } else { 1.0 });
+        self.out.prop_number(
+            properties.opacity,
+            if card.failed {
+                card::FAILED_OPACITY
+            } else {
+                1.0
+            },
+        );
         self.out.prop_string(properties.width, b"fill");
         self.children(node, &card_children);
         node
@@ -1657,16 +1771,38 @@ impl Builder<'_> {
 
     fn sections(&mut self, page: &PageSpec) -> Vec<i32> {
         let mut sections = Vec::new();
-        if let Some(toolbar) = &page.toolbar {
-            if toolbar.has_controls() {
-                sections.push(self.reuse_or_build(toolbar.controls_signature(), |builder| builder.controls(toolbar)));
-            }
-            if !toolbar.chips.is_empty() {
-                sections.push(self.reuse_or_build(format!("chips {:?}", toolbar.chips), |builder| builder.chip_row(&toolbar.chips)));
-            }
+
+        if let Some(header) = &page.header {
+            sections.push(
+                self.reuse_or_build(format!("header {header:?}"), |builder| {
+                    builder.plugin_header(header)
+                }),
+            );
+        }
+
+        if let Some(hero) = &page.hero {
+            sections.push(self.reuse_or_build(format!("{hero:?}"), |builder| builder.hero(hero)));
+        }
+
+        if !page.tiles.is_empty() {
+            sections.push(
+                self.reuse_or_build(format!("tiles {:?}", page.tiles), |builder| {
+                    builder.tiles(&page.tiles)
+                }),
+            );
+        }
+
+        if let Some(toolbar) = &page.toolbar
+            && (toolbar.has_controls() || !toolbar.chips.is_empty())
+        {
+            sections.push(self.search_controls(toolbar));
         }
         if !page.cards.is_empty() {
             sections.push(self.card_list(page));
+        } else if let Some(empty) = &page.empty {
+            sections.push(
+                self.reuse_or_build(format!("{empty:?}"), |builder| builder.empty_state(empty)),
+            );
         }
         for section in &page.sections {
             if sections.len() >= 16 {
@@ -1681,7 +1817,12 @@ impl Builder<'_> {
         let properties = self.properties;
         {
             let group = self.clone_role(Role::Group, &[]);
-            let header = self.clone_role(Role::GroupHeader, &[Change::text(properties.text, &section.title)]);
+            let header = (!section.title.is_empty()).then(|| {
+                self.clone_role(
+                    Role::GroupHeader,
+                    &[Change::text(properties.text, &section.title)],
+                )
+            });
             let card = self.clone_role(Role::Card, &[]);
             let mut card_children = Vec::new();
             for (index, row) in section.rows.iter().enumerate() {
@@ -1696,7 +1837,12 @@ impl Builder<'_> {
                 }
                 card_children.push(self.spec_row(row, index == 0, index + 1 == section.rows.len()));
             }
-            self.children(group, &[header, card]);
+
+            match header {
+                Some(header) => self.children(group, &[header, card]),
+                None => self.children(group, &[card]),
+            }
+
             self.children(card, &card_children);
             group
         }

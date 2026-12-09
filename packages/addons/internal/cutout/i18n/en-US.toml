@@ -1,2 +1,2 @@
-SHOW = "Logo in the screen cutout"
-SHOW_SUBTITLE = "Fills the screen cutout with astral's logo while Discord is in the foreground"
+SHOW = "Cutout Logo"
+SHOW_SUBTITLE = "Shows astral's logo in the screen cutout while Discord is open."

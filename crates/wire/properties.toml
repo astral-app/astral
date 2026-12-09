@@ -93,6 +93,7 @@ size = 463
 spans = 468
 steps = 481
 text = 499
+textAlign = 500
 textTransform = 508
 tint = 522
 translateX = 535

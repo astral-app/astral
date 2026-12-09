@@ -34,8 +34,8 @@ use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
 
 use astral_wire::pages::{
     AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec,
-    AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth, astral_page_pop, astral_page_push,
-    astral_page_refresh, astral_wire_set_category,
+    AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec, astral_page_depth, astral_page_pop,
+    astral_page_push, astral_page_refresh, astral_wire_set_category,
 };
 
 use astral_wire::patch::{
@@ -465,6 +465,9 @@ fn card_page_test() {
             avatar_count: 1,
             has_settings: 1,
             on: 1,
+            tag: c"Library".as_ptr(),
+            tag_variant: 1,
+            badge: c"Unsigned".as_ptr(),
             ..zeroed()
         },
         AstralCardSpec {
@@ -499,17 +502,60 @@ fn card_page_test() {
         "{line}"
     );
     assert!(line.contains("[322,5,0.5]"), "{line}");
+
+    for text in ["Library", "Unsigned", "v0.0.1", "start: boom"] {
+        assert!(
+            line.contains(&format!("[499,6,{{\"n\":{},", text.len())),
+            "{text}: {line}"
+        );
+    }
+
     assert!(
         line.contains("[9,6,\"astral.row.more.plugin.dev.astral.broken\"]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[236,2,true],[9,6,\"astral.row.search-clear.plugins\"]"),
         "{line}"
     );
     assert!(
         !line.contains("astral.row.settings.plugin.dev.astral.broken"),
         "{line}"
     );
+
+    let searched = AstralToolbarSpec {
+        search_value: c"tags".as_ptr(),
+        ..toolbar
+    };
+
+    let page = AstralPageSpec {
+        toolbar: &searched,
+        ..page
+    };
+
     let (result, bytes) = taken(|buffer| unsafe { astral_page_refresh(&page, buffer) });
     assert_ne!(result, 0);
-    assert!(line_of(&bytes).contains("\"complete\":true"));
+    let line = line_of(&bytes);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    assert!(line.contains("[236,1,false]"), "{line}");
+    assert!(
+        !line.contains("astral.search.plugins"),
+        "typing must keep the native input: {line}"
+    );
+
+    let cleared = AstralPageSpec {
+        toolbar: &toolbar,
+        ..page
+    };
+
+    let (result, bytes) = taken(|buffer| unsafe { astral_page_refresh(&cleared, buffer) });
+    assert_ne!(result, 0);
+    let line = line_of(&bytes);
+    assert!(line.contains("[236,2,true]"), "{line}");
+    assert!(
+        line.contains("[[543,6,"),
+        "the cleared value must reach the input: {line}"
+    );
     popped();
 
     let market = [AstralCardSpec {
@@ -534,6 +580,169 @@ fn card_page_test() {
     );
     assert!(
         !line.contains("astral.switch.plugin.dev.astral.tags"),
+        "{line}"
+    );
+    popped();
+
+    let tiles = [
+        AstralTileSpec {
+            key: c"soft-restart".as_ptr(),
+            title: c"Restart".as_ptr(),
+            icon: c"res://ic_mana_refresh".as_ptr(),
+        },
+        AstralTileSpec {
+            key: c"updates".as_ptr(),
+            title: c"Updates".as_ptr(),
+            icon: c"res://ic_mana_download".as_ptr(),
+        },
+    ];
+    let untitled = [row(
+        c"safe-mode",
+        c"Safe mode",
+        Some(c"res://ic_mana_shield"),
+        ROW_SWITCH,
+    )];
+    let sections = [AstralSectionSpec {
+        title: c"".as_ptr(),
+        rows: untitled.as_ptr(),
+        count: 1,
+    }];
+
+    let general = AstralPageSpec {
+        title: c"astral".as_ptr(),
+        sections: sections.as_ptr(),
+        count: 1,
+        hero_title: c"astral".as_ptr(),
+        hero_caption: c"v0.11.0 · abc1234".as_ptr(),
+        tiles: tiles.as_ptr(),
+        tile_count: 2,
+        ..zeroed()
+    };
+
+    let line = pushed(&general);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    assert!(line.contains("\"image\",[[542,6,{\"n\":17,"), "{line}");
+    assert!(line.contains("[553,5,84]"), "{line}");
+    assert!(line.contains("[207,5,20]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.row.soft-restart\"]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.row.updates\"]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.switch.safe-mode\"]"), "{line}");
+    popped();
+
+    let updates = AstralPageSpec {
+        title: c"Updates".as_ptr(),
+        sections: sections.as_ptr(),
+        count: 1,
+        hero_title: c"Everything is up to date".as_ptr(),
+        hero_caption: c"Checked 2025-01-01 12:00".as_ptr(),
+        hero_icon: c"res://ic_mana_circle_check".as_ptr(),
+        hero_tone: c"brand".as_ptr(),
+        ..zeroed()
+    };
+
+    let line = pushed(&updates);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    assert!(line.contains("\"image\",[[542,6,{\"n\":26,"), "{line}");
+    assert!(line.contains("[553,5,60],[235,5,60],[388,5,30]"), "{line}");
+    assert!(line.contains("[553,5,30],[235,5,30]"), "{line}");
+    assert!(line.contains("[522,3,-1]"), "{line}");
+    popped();
+}
+
+fn empty_page_test() {
+    let page = AstralPageSpec {
+        title: c"Plugins".as_ptr(),
+        empty_icon: c"res://ic_mana_puzzle_piece".as_ptr(),
+        empty_title: c"Make Discord Yours".as_ptr(),
+        empty_body: c"Find plugins made by the community.".as_ptr(),
+        empty_button_key: c"browse".as_ptr(),
+        empty_button_title: c"Browse Marketplace".as_ptr(),
+        empty_brand: 1,
+        ..zeroed()
+    };
+
+    let line = pushed(&page);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    assert!(line.contains("[499,6,{\"n\":18,"), "{line}");
+    assert!(
+        line.contains("[207,5,20],[208,3,700],[278,5,24],[322,5,1],[293,3,2],[500,6,\"center\"]"),
+        "{line}"
+    );
+    assert!(line.contains("[499,6,{\"n\":35,"), "{line}");
+    assert!(
+        line.contains(
+            "[207,5,14],[208,3,500],[278,5,18],[322,5,0.62],[293,3,4],[500,6,\"center\"]"
+        ),
+        "{line}"
+    );
+    assert!(line.contains("[553,5,60],[235,5,60],[388,5,30]"), "{line}");
+    assert!(line.contains("[9,6,\"astral.row.browse\"]"), "{line}");
+    popped();
+
+    let searched = AstralPageSpec {
+        title: c"Plugins".as_ptr(),
+        empty_body: c"No results found.".as_ptr(),
+        ..zeroed()
+    };
+
+    let line = pushed(&searched);
+    assert!(
+        line.contains(
+            "[207,5,16],[208,3,500],[278,5,20],[322,5,0.62],[293,3,4],[500,6,\"center\"]"
+        ),
+        "{line}"
+    );
+    assert!(!line.contains("astral.row.browse"), "{line}");
+    popped();
+}
+
+fn plugin_header_test() {
+    let header = AstralCardSpec {
+        key: c"plugin.dev.astral.tags".as_ptr(),
+        title: c"More User Tags".as_ptr(),
+        authors: c"astral".as_ptr(),
+        description: c"Shows tags next to names.".as_ptr(),
+        version: c"v1.2.0".as_ptr(),
+        icon: c"res://ic_mana_tag".as_ptr(),
+        ..zeroed()
+    };
+
+    let rows = [row(
+        c"enabled",
+        c"Enabled",
+        Some(c"res://ic_mana_puzzle_piece"),
+        ROW_SWITCH,
+    )];
+    let sections = [AstralSectionSpec {
+        title: c"".as_ptr(),
+        rows: rows.as_ptr(),
+        count: 1,
+    }];
+
+    let page = AstralPageSpec {
+        title: c"More User Tags".as_ptr(),
+        sections: sections.as_ptr(),
+        count: 1,
+        header: &header,
+        ..zeroed()
+    };
+
+    let line = pushed(&page);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    // A 64pt icon tile with a 32pt glyph, a 24pt two-line name and a 16pt description, after Unbound's header.
+    assert!(line.contains("[553,5,32],[235,5,32]"), "{line}");
+    assert!(line.contains("[553,5,64],[235,5,64],[388,5,18]"), "{line}");
+    assert!(
+        line.contains("[207,5,24],[278,5,30],[208,3,700],[293,3,2]"),
+        "{line}"
+    );
+    assert!(
+        line.contains("[207,5,16],[278,5,22],[208,3,400]]"),
+        "{line}"
+    );
+    assert!(line.contains("[9,6,\"astral.switch.enabled\"]"), "{line}");
+    assert!(
+        !line.contains("astral.row.settings.plugin.dev.astral.tags"),
         "{line}"
     );
     popped();
@@ -1765,6 +1974,8 @@ fn wire_harness_scenarios() {
     tint_test();
     settings_overview_test();
     settings_pages_test();
+    empty_page_test();
+    plugin_header_test();
     card_page_test();
     category_rows_test();
     profile_relabel_test();

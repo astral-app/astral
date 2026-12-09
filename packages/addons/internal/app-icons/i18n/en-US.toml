@@ -1,3 +1,3 @@
-APP_ICON = "App icon"
-APP_ICON_SUBTITLE = "The icon Discord shows on the home screen"
-UNSUPPORTED_SUBTITLE = "Not available here: this install has no alternate icons, or the system does not allow switching them"
+APP_ICON = "App Icon"
+APP_ICON_SUBTITLE = "Changes the icon on your home screen."
+UNSUPPORTED_SUBTITLE = "This install can't switch icons."

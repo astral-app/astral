@@ -1,6 +1,10 @@
 use serde_json::{Value, json};
 
-use super::pages::{ROW_ACTION, ROW_CHOICE, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time, mana_asset, page, row, section, with};
+use super::pages::{
+    ROW_ACTION, ROW_CHOICE, ROW_DANGER, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time,
+    mana_asset, page, row, section, with,
+};
+
 use crate::app::cloud::{self, Mode, Pending, account, device::KindSummary, merge::Strategy};
 use crate::support::translations::{tr, tr_with};
 
@@ -81,7 +85,12 @@ fn hero_rows(status: &Status) -> Vec<Value> {
     let (title, subtitle, icon) = hero(status);
     let mut rows = vec![with(row("cloud-status", &title, &mana_asset(icon), ROW_INFO), json!({"subtitle": subtitle}))];
     if !status.signed_in {
-        rows.push(row("cloud-sign-in", tr("ASTRAL_CLOUD_SIGN_IN"), &mana_asset("DiscordIcon"), ROW_ACTION));
+        rows.push(row(
+            "cloud-sign-in",
+            tr("ASTRAL_CLOUD_SIGN_IN"),
+            &mana_asset("ClydeIcon"),
+            ROW_ACTION,
+        ));
     } else if !status.choosing && !status.syncing {
         rows.push(if status.enabled {
             row("cloud-now", tr("ASTRAL_CLOUD_SYNC_NOW"), &mana_asset("RetryIcon"), ROW_ACTION)
@@ -153,9 +162,22 @@ fn account_rows() -> Vec<Value> {
     let Some(signed_in) = account::current() else { return Vec::new() };
     let icon = if signed_in.image.starts_with("https://") { signed_in.image.clone() } else { mana_asset("UserIcon") };
     vec![
-        with(row("cloud-account", &signed_in.name, &icon, ROW_INFO), json!({"subtitle": tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")})),
-        row("cloud-sign-out", tr("ASTRAL_CLOUD_SIGN_OUT"), &mana_asset("DoorExitIcon"), ROW_ACTION),
-        row("cloud-delete", tr("ASTRAL_CLOUD_SYNC_DELETE"), "res://ic_mana_trash", ROW_ACTION),
+        with(
+            row("cloud-account", &signed_in.name, &icon, ROW_INFO),
+            json!({"subtitle": tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")}),
+        ),
+        row(
+            "cloud-sign-out",
+            tr("ASTRAL_CLOUD_SIGN_OUT"),
+            &mana_asset("DoorExitIcon"),
+            ROW_ACTION,
+        ),
+        row(
+            "cloud-delete",
+            tr("ASTRAL_CLOUD_SYNC_DELETE"),
+            "res://ic_mana_trash",
+            ROW_DANGER,
+        ),
     ]
 }
 

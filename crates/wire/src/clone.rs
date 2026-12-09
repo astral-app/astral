@@ -15,6 +15,7 @@ pub enum Edit {
     Text(Vec<u8>),
     Number(f64),
     Integer(i32),
+    Long(i64),
     Flag(bool),
 }
 
@@ -43,6 +44,14 @@ impl Change {
         Change {
             property,
             edit: Edit::Drop,
+        }
+    }
+
+    /// An ARGB colour, written as a long like Discord writes its own colours.
+    pub fn color(property: u16, argb: u32) -> Self {
+        Change {
+            property,
+            edit: Edit::Long(i64::from(argb)),
         }
     }
 }
@@ -108,6 +117,10 @@ fn put_value(out: &mut Out, edit: &Edit) {
             out.put_tag(Tag::Int);
             out.put(&value.to_le_bytes());
         }
+        Edit::Long(value) => {
+            out.put_tag(Tag::Long);
+            out.put(&value.to_le_bytes());
+        }
         Edit::Number(value) => {
             out.put_tag(Tag::Double);
             out.put(&value.to_le_bytes());
@@ -158,7 +171,13 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
         match change.map(|index| &changes[index].edit) {
             Some(Edit::Drop) => continue,
             None if tag == Tag::WordRef => continue,
-            Some(edit @ (Edit::Text(_) | Edit::Number(_) | Edit::Integer(_) | Edit::Flag(_))) => {
+            Some(
+                edit @ (Edit::Text(_)
+                | Edit::Number(_)
+                | Edit::Integer(_)
+                | Edit::Long(_)
+                | Edit::Flag(_)),
+            ) => {
                 out.put16(property);
                 put_value(out, edit);
             }

@@ -406,7 +406,7 @@ fn catalog_updates(work: &Path) {
     );
     assert_eq!(
         support::recorded(&notices),
-        vec!["astral 0.0.2 is available".to_owned()]
+        vec!["astral 0.0.2 Is Available".to_owned()]
     );
     refresh_catalog_if_due(10_060, false, changed.clone());
     assert_eq!(support::recorded(&refreshes).len(), 1);
