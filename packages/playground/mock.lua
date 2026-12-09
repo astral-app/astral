@@ -809,6 +809,7 @@ merge(ui, {
 		return true
 	end,
 	composer_text = || -> report.composer_text,
+	composer_dock_size = || -> 0,
 	screen = || -> "chat",
 	last_message = || -> messages[#messages],
 	refresh = fn() end,
@@ -896,7 +897,7 @@ merge(api, {
 	end }, { __index = |_, key| -> proxy("astral.i18n." .. tostring(key)) }),
 	Color = Color,
 	Pill = Pill,
-	api = "0.1.55",
+	api = "0.1.56",
 	id = "playground",
 })
 

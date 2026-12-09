@@ -1,4 +1,5 @@
 local composer, build, gateway, change
+local dock_size = 0
 local timers, refreshes = {}, 0
 local composer_text = ""
 local values = {}
@@ -35,6 +36,7 @@ astral = {
 			refreshes += 1
 		end,
 		composer_text = || -> composer_text,
+		composer_dock_size = || -> dock_size,
 	},
 	events = {
 		on = fn(_, func)
@@ -67,6 +69,10 @@ assert(refreshes == 1 and #timers == 1)
 local row = build()
 local pill = row.children[1]
 assert(row.absolute and pill.children[1].text == "5/2000")
+assert(row.margin[2] == -26)
+dock_size = 2
+assert(build().margin[2] == -64)
+dock_size = 0
 assert(pill.children[1].color == 0xFFF2F3F5)
 composer(string.rep("a", 1200))
 assert(build().children[1].children[1].color == 0xFFFEE75C)

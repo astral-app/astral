@@ -5,6 +5,7 @@ local NITRO = 2
 local COUNTER_HEIGHT = 20
 local COUNTER_RIGHT = 12
 local COUNTER_LIFT = -26
+local DOCK_HEIGHT = 38
 local SURFACE = 0x1FFFFFFF
 local REFRESH_MS = 80
 local EMPTY_CHECK_MS = 500
@@ -114,7 +115,7 @@ astral.ui.insert({ id = "composer-controls-frame", path = "^^" }, fn()
 		fill = true,
 		row = true,
 		justify = astral.Justify.End,
-		margin = { 0, COUNTER_LIFT, 0, 0 },
+		margin = { 0, COUNTER_LIFT - (astral.ui.composer_dock_size() > 0 and DOCK_HEIGHT or 0), 0, 0 },
 		padding = { 0, 0, COUNTER_RIGHT, 0 },
 		children = {
 			{

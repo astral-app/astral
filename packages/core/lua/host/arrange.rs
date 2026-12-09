@@ -102,6 +102,20 @@ fn sorted(items: Vec<Value>, kind: &str) -> Vec<Value> {
     })
 }
 
+pub fn dock_size() -> usize {
+    running_plugins()
+        .iter()
+        .map(|&plugin| {
+            let plugin = unsafe { &*plugin };
+            plugin
+                .composer_buttons
+                .iter()
+                .filter(|button| host::composer_in_pill(plugin.identifier(), &button.key))
+                .count()
+        })
+        .sum()
+}
+
 pub fn items(kind: &str) -> Vec<Value> {
     let plugins = running_plugins();
     let items: Vec<Value> = match kind {

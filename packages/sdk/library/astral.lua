@@ -1243,6 +1243,9 @@ function astral.ui.decorate(target, decorator, on_press) end
 ---@param relabeler fun(node: astral.Node): string?
 function astral.ui.relabel(target, relabeler) end
 function astral.ui.composer_button(key, options, on_press) end
+---How many composer buttons the user moved into the dock above the composer.
+---@return integer count
+function astral.ui.composer_dock_size() end
 ---@class astral.ArrangedItem
 ---@field id string the owning plugin's id and the item's key or label, joined by a slash
 ---@field label string

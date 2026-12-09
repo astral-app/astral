@@ -243,6 +243,12 @@ pub unsafe fn ui_composer_in_pill(state: *mut LuaState) -> Outcome {
     unsafe { push_flag(state, pill) }
 }
 
+pub unsafe fn ui_composer_dock_size(state: *mut LuaState) -> Outcome {
+    let size = crate::lua::host::arrange::dock_size();
+    unsafe { push_number(state, size as f64) };
+    Ok(1)
+}
+
 pub unsafe fn ui_arrangement(state: *mut LuaState) -> Outcome {
     unsafe { crate::lua::host::api::require_internal(state, "astral.ui.arrangement") }?;
     let kind = unsafe { check_text(state, 1) }?;
