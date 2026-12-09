@@ -121,7 +121,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<Toolbar {session} {studio} {format} pickExample={(name) => workspace.openExample(name)} pickTheme={(id) => studio.startFromTheme(id, fetchText)} {reset} {exportAddon} />
+<Toolbar {session} {studio} title={workspace.title} {format} pickExample={(name) => workspace.openExample(name)} pickTheme={(id) => studio.startFromTheme(id, fetchText)} {reset} {exportAddon} />
 
 <main
 	class="workspace"

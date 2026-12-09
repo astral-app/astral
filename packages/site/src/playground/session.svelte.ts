@@ -8,6 +8,7 @@ import { list, type Context, type Interaction, type Report, type ToastEntry } fr
 import mock from "../../../playground/mock.lua?raw";
 import sdk from "../../../sdk/library/astral.lua?raw";
 import permissions from "../../../sdk/permissions.toml?raw";
+import { sharedLink } from "./share.ts";
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -44,14 +45,6 @@ export function fetchText(path: string): Promise<string> {
 	return fetch(path, { cache: "no-cache" })
 		.then((response) => (response.ok ? response.text() : ""))
 		.catch(() => "");
-}
-
-function encodeShare(text: string): string {
-	return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-}
-
-function decodeShare(text: string): string {
-	return new TextDecoder().decode(Uint8Array.from(atob(text), (character) => character.charCodeAt(0)));
 }
 
 export class Session {
@@ -101,8 +94,7 @@ export class Session {
 				return session.profileTab;
 			},
 		};
-		const shared = location.hash.startsWith("#code=") ? location.hash.slice(6) : null;
-		this.source = shared ? decodeShare(decodeURIComponent(shared)) : examples[Object.keys(examples)[0]];
+		this.source = examples[Object.keys(examples)[0]];
 	}
 
 	load() {
@@ -291,8 +283,8 @@ export class Session {
 		this.run();
 	}
 
-	async share(): Promise<string> {
-		const link = `${location.origin}${location.pathname}#code=${encodeURIComponent(encodeShare(this.source))}`;
+	async share(title: string): Promise<string> {
+		const link = await sharedLink({ title, source: this.source, layout: this.layout });
 		history.replaceState(null, "", link);
 		await navigator.clipboard?.writeText(link).catch(() => {});
 		return link;

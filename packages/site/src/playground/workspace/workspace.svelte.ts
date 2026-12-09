@@ -1,7 +1,8 @@
-import type { Layout } from "../blueprint/engine.ts";
+import { EMPTY_LAYOUT, type Layout } from "../blueprint/engine.ts";
 import { download, slug } from "../export.ts";
 import { examples } from "../examples.ts";
 import type { Session } from "../session.svelte.ts";
+import { readShared } from "../share.ts";
 import { collectionArchive, readCollection } from "./archive.ts";
 import { Cloud } from "./cloud.svelte.ts";
 import { Collections, type OpenPlugin } from "./collections.svelte.ts";
@@ -41,17 +42,22 @@ export class Workspace {
 		return this.collections.current?.name ?? this.baseline?.title ?? "Untitled";
 	}
 
-	start() {
-		const current = this.collections.current;
-		if (current && !location.hash.startsWith("#code=")) this.session.open(current.source, current.layout);
-		else {
-			this.collections.select(null);
-			this.baseline = { title: location.hash.startsWith("#code=") ? "Shared plugin" : Object.keys(examples)[0], source: this.session.source };
-		}
+	async start() {
 		addEventListener("beforeunload", (event) => {
 			if (this.dirty) event.preventDefault();
 		});
 		void this.cloud.start();
+		const shared = await readShared();
+		const current = this.collections.current;
+		if (shared) {
+			this.collections.select(null);
+			this.session.open(shared.source, shared.layout ?? EMPTY_LAYOUT);
+			this.baseline = { title: shared.title || "Shared plugin", source: shared.source };
+		} else if (current) this.session.open(current.source, current.layout);
+		else {
+			this.collections.select(null);
+			this.baseline = { title: Object.keys(examples)[0], source: this.session.source };
+		}
 	}
 
 	async signIn() {

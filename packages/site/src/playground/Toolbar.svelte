@@ -12,6 +12,7 @@
 	let {
 		session,
 		studio,
+		title,
 		format,
 		pickExample,
 		pickTheme,
@@ -20,6 +21,7 @@
 	}: {
 		session: Session;
 		studio: Studio;
+		title: string;
 		format: () => void;
 		pickExample: (name: string) => void;
 		pickTheme: (id: string) => void;
@@ -45,7 +47,7 @@
 
 	async function share() {
 		format();
-		await session.share();
+		await session.share(title);
 		copied = true;
 		setTimeout(() => (copied = false), 1500);
 	}
