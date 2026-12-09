@@ -86,10 +86,6 @@ pub fn lint_rust() -> Result<(), String> {
         blaze_check(&root)?;
     }
     let changed = changes::changed_files();
-    let manifests_changed = changed.as_deref().is_none_or(changes::touches_manifests);
-    if manifests_changed && repo::has_command("cargo-hakari") {
-        repo::run(&root, "cargo", &strings(&["hakari", "generate", "--diff"]))?;
-    }
     if repo::has_command("cargo-machete") {
         unused_dependencies(&root)?;
     }
@@ -128,7 +124,7 @@ fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), Str
     repo::run(root, "cargo", &arguments)
 }
 
-pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-10-27";
+pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-11-13";
 const NIGHTLY_RUSTFLAGS: &str = "-Zthreads=8 -Zshare-generics=y";
 const DEPENDENCIES_ON_LLVM: &str = "profile.dev.package.\"*\".codegen-backend=\"llvm\"";
 

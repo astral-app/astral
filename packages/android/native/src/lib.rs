@@ -1,5 +1,3 @@
-use workspace_hack as _;
-
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

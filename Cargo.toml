@@ -23,7 +23,6 @@ members = [
 	"packages/ios/groups",
 	"packages/ios/extensions/OpenInAstral",
 	"packages/android/native",
-	"packages/workspace-hack",
 ]
 exclude = [
 	"packages/core/fuzz",

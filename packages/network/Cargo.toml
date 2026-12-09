@@ -10,7 +10,6 @@ astral-types = { path = "../types" }
 serde_json = { version = "1", features = ["raw_value"] }
 zstd = { version = "0.13", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [features]
 default = ["http"]

@@ -4,7 +4,7 @@ use crate::files;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 
-const FUZZ_TOOLCHAIN: &str = "+nightly-2026-10-27";
+const FUZZ_TOOLCHAIN: &str = "+nightly-2026-11-13";
 
 pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("fuzz")

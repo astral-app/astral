@@ -14,7 +14,6 @@ serde_json = { version = "1", features = ["raw_value"] }
 sonic-rs = "0.5"
 toml = "0.8"
 unicode-segmentation = "1"
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
 astral-diagnostics = { path = "../diagnostics" }
 astral-discord = { path = "../discord" }
 astral-network = { path = "../network", default-features = false }

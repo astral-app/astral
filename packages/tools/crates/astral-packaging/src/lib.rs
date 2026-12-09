@@ -1,5 +1,3 @@
-use workspace_hack as _;
-
 pub mod adhoc_sign;
 pub mod apk_patcher;
 pub mod apk_signing;

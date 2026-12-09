@@ -20,7 +20,6 @@ sha2 = "0.10"
 syn = { version = "2", features = ["full", "visit"] }
 toml = "0.8"
 ureq = { version = "2", default-features = false, features = ["tls"] }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 # proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
 [package.metadata.cargo-machete]

@@ -1,5 +1,13 @@
 [alias]
 astral = "run --quiet -p astral-tools --"
 
+# Every build resolves dependency features as if the whole workspace were built, so switching
+# between `-p` builds does not recompile shared dependencies.
+[resolver]
+feature-unification = "workspace"
+
+[unstable]
+feature-unification = true
+
 [build]
 rustc-wrapper = ""

@@ -1,5 +1,3 @@
-use workspace_hack as _;
-
 pub use astral_diagnostics as diagnostics;
 pub use astral_discord as discord;
 pub use astral_graphics as render;

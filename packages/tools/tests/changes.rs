@@ -1,18 +1,7 @@
-use astral_tools::changes::{affected_packages, affected_test_packages, touches_manifests};
+use astral_tools::changes::{affected_packages, affected_test_packages};
 
 fn files(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_owned()).collect()
-}
-
-#[test]
-fn manifests_trigger_hakari() {
-    assert!(touches_manifests(&files(&["packages/core/Cargo.toml"])));
-    assert!(touches_manifests(&files(&["Cargo.lock"])));
-    assert!(touches_manifests(&files(&[".config/hakari.toml"])));
-    assert!(!touches_manifests(&files(&[
-        "packages/lua/src/enums.rs",
-        "docs/plugins.md"
-    ])));
 }
 
 #[test]
@@ -57,7 +46,7 @@ fn workspace_files_widen_to_everything() {
             .is_none()
     );
     assert!(
-        affected_packages(&files(&["packages/workspace-hack/src/lib.rs"]))
+        affected_packages(&files(&[".cargo/config.toml"]))
             .expect("metadata")
             .is_none()
     );

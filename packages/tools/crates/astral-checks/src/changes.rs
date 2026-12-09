@@ -4,18 +4,14 @@ use serde_json::Value;
 
 use astral_tools_support::repo::{self, strings};
 
-const WHOLE_WORKSPACE: [&str; 8] = [
+const WHOLE_WORKSPACE: [&str; 6] = [
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
     "rust-toolchain",
     "clippy.toml",
     ".cargo/",
-    ".config/hakari.toml",
-    "packages/workspace-hack/",
 ];
-
-const MANIFESTS: [&str; 3] = ["Cargo.toml", "Cargo.lock", ".config/hakari.toml"];
 
 fn git_lines(arguments: &[&str]) -> Option<Vec<String>> {
     repo::git(arguments).ok().map(|text| {
@@ -51,14 +47,6 @@ pub fn changed_files() -> Option<Vec<String>> {
     files.extend(git_lines(&["ls-files", "--others", "--exclude-standard"])?);
 
     Some(files.into_iter().collect())
-}
-
-pub fn touches_manifests(files: &[String]) -> bool {
-    files.iter().any(|file| {
-        MANIFESTS
-            .iter()
-            .any(|manifest| file == manifest || file.ends_with(&format!("/{manifest}")))
-    })
 }
 
 fn touches_whole_workspace(files: &[String]) -> bool {
@@ -189,12 +177,10 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
     Ok(Some(packages))
 }
 
-const WORKSPACE_HACK: &str = "packages/workspace-hack/";
-
 pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
     Ok(members()?
         .into_values()
         .map(|member| member.folder)
-        .filter(|folder| !folder.is_empty() && folder != WORKSPACE_HACK)
+        .filter(|folder| !folder.is_empty())
         .collect())
 }

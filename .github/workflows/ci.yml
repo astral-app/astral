@@ -45,7 +45,7 @@ jobs:
             if ! grep -qE '^(packages/(core|ios|android|workspace-hack)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(packages/ios/extensions/|packages/tools/|packages/workspace-hack/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
+            if ! grep -qE '^(packages/ios/extensions/|packages/tools/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
               extension=false
             fi
           fi
@@ -166,13 +166,13 @@ jobs:
       - name: Install Rust tools
         run: |
           rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-10-27 --profile minimal --component rustc-codegen-cranelift-preview
+          rustup toolchain install nightly-2026-11-13 --profile minimal --component rustc-codegen-cranelift-preview
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-hakari,cargo-nextest,cargo-machete
+          tool: cargo-nextest,cargo-machete
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
@@ -219,13 +219,13 @@ jobs:
       - name: Install Rust tools
         run: |
           rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-10-27 --profile minimal --component rustc-codegen-cranelift-preview
+          rustup toolchain install nightly-2026-11-13 --profile minimal --component rustc-codegen-cranelift-preview
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-hakari,cargo-nextest,cargo-machete
+          tool: cargo-nextest,cargo-machete
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit

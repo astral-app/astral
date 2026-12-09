@@ -1,0 +1,5 @@
+[toolchain]
+channel = "nightly-2026-11-13"
+profile = "minimal"
+components = ["clippy", "rustfmt", "rust-src", "llvm-tools"]
+targets = ["aarch64-apple-ios", "aarch64-linux-android", "x86_64-linux-android"]
