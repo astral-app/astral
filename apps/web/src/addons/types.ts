@@ -1,0 +1,36 @@
+// The shape of `virtual:astral-addons`, built by build/addons.ts from the catalog and git history.
+export type AddonKind = "plugin" | "theme" | "icon-pack" | "emoji-pack" | "font-pack";
+
+export type Change = { type: "added" | "fixed" | "improved" | "changed"; text: string; sha: string; pr?: number };
+
+export type Release = { version: string; date: string; sha: string; changes: Change[] };
+
+export type Author = { name: string; id: string };
+
+export type Addon = {
+	id: string;
+	kind: AddonKind;
+	name: string;
+	description: string;
+	version: string;
+	/** The lowest astral API the addon runs on, when it needs more than the first. */
+	minApi?: string;
+	authors: Author[];
+	/** Icon image URL; plugins only. */
+	icon?: string;
+	platforms: string[];
+	/** Bytes astral downloads to install it. */
+	size: number;
+	source: string;
+	/** ISO date of the newest release, when git history is available. */
+	updated?: string;
+	/** ISO date of its first release. */
+	created?: string;
+	releases: Release[];
+	permissions: { key: string; text: string }[];
+	settings: { type: string; title: string; subtitle?: string }[];
+	theme?: { accent: string; gradient?: string[]; swatches: string[]; radiusScale?: number; fontScale?: number };
+	iconPack?: { count: number; icons: { name: string; src: string }[] };
+	emojiPack?: { count: number; animatedCount: number; samples: string[] };
+	fontPack?: { faces: [string, string][] };
+};

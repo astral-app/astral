@@ -1,0 +1,144 @@
+/* ---------- filter button ---------- */
+.filter-btn kbd {
+	display: grid;
+	place-items: center;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 5px;
+	/* Centred in a pill button, so it is a pill too: concentric with the button's ends. */
+	border-radius: var(--r-pill);
+	background: oklch(from var(--fg) l c h / 0.08);
+	font: 600 12px var(--font-body);
+	color: var(--fg-3);
+}
+
+/* ---------- popover with its command list ---------- */
+/* Corners nest concentrically, as Apple draws them: an inset part's radius is the outer radius minus the inset. */
+.filter-pop {
+	--pop-radius: var(--r-md);
+	--pop-pad: 6px;
+	--pop-inner: calc(var(--pop-radius) - var(--pop-pad));
+	width: 300px;
+	overflow: hidden;
+	border-radius: var(--pop-radius);
+	background: var(--pop-bg);
+	color: var(--fg);
+	box-shadow: var(--sh-pop);
+	outline: none;
+	transform-origin: var(--transform-origin);
+	transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out);
+}
+.filter-pop:is([data-starting-style], [data-ending-style]) { opacity: 0; scale: 0.97; }
+.filter-head { display: flex; align-items: center; gap: 4px; padding: var(--pop-pad) var(--pop-pad) 0; }
+.filter-head [data-slot="command-input"] {
+	flex: 1;
+	min-width: 0;
+	height: 40px;
+	padding: 0 10px;
+	border: 0;
+	background: none;
+	outline: none;
+	font: inherit;
+	color: var(--fg);
+}
+.filter-head [data-slot="command-input"]::placeholder { color: var(--fg-3); }
+.filter-back {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border: 0;
+	border-radius: var(--pop-inner);
+	background: none;
+	color: var(--fg-3);
+	cursor: pointer;
+}
+.filter-back:hover { background: oklch(from var(--fg) l c h / 0.06); color: var(--fg); }
+.filter-back svg { width: 18px; height: 18px; }
+.filter-list {
+	max-height: 320px;
+	padding: var(--pop-pad);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+/* The menu's height follows its view, on the same expo curve as the view's own slide. */
+.filter-morph { overflow: hidden; transition: height 320ms var(--ease-expo); }
+.filter-morph[data-instant] { transition: none; }
+@media (prefers-reduced-motion: reduce) { .filter-morph { transition: none; } }
+.filter-empty { padding: 14px 16px; font-size: 0.875rem; color: var(--fg-3); }
+.filter-empty:not([data-empty]) { display: none; }
+.filter-list [data-slot="command-item"] {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 38px;
+	padding: 0 10px;
+	border-radius: var(--pop-inner);
+	color: var(--fg-2);
+	font-size: 0.9375rem;
+	cursor: pointer;
+}
+.filter-list [data-slot="command-item"][data-highlighted] { background: oklch(from var(--fg) l c h / 0.06); color: var(--fg); }
+.opt-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.opt-label small { margin-right: 4px; color: var(--fg-3); font-size: inherit; }
+.opt-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg-3); }
+.opt-field, .opt-go, .opt-clock { width: 16px; height: 16px; flex: none; color: var(--fg-3); }
+.opt-field svg { width: 16px; height: 16px; display: block; }
+.opt-check {
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	flex: none;
+	border-radius: 5px;
+	box-shadow: inset 0 0 0 1.5px var(--hl-strong);
+	color: transparent;
+	transition: background-color 120ms, box-shadow 120ms, color 120ms;
+}
+.opt-check svg { width: 12px; height: 12px; stroke-width: 3; }
+.opt-check[data-checked] { background: var(--accent); box-shadow: none; color: var(--accent-fg); }
+.opt-dot { width: 10px; height: 10px; flex: none; margin: 0 3px; border-radius: 50%; background: var(--dot, var(--accent)); }
+
+/* ---------- chips ---------- */
+.filter-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.filter-chip {
+	display: flex;
+	align-items: stretch;
+	height: 34px;
+	overflow: hidden;
+	border-radius: var(--r-pill);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	font-size: 0.875rem;
+	animation: reveal 400ms var(--ease-expo) backwards;
+}
+.chip-seg {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 10px;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: var(--fg-2);
+	white-space: nowrap;
+	cursor: pointer;
+	outline: none;
+	transition: background-color 120ms, color 120ms;
+}
+.chip-field { padding-left: 14px; font-weight: 600; color: var(--fg); cursor: default; }
+.chip-field svg { width: 14px; height: 14px; color: var(--fg-3); }
+button.chip-seg:hover, .chip-seg[data-open], .chip-seg:focus-visible { background: oklch(from var(--fg) l c h / 0.06); color: var(--fg); }
+.chip-values { font-weight: 600; color: var(--fg); }
+.chip-marks { display: flex; align-items: center; }
+.chip-marks > * + * { margin-left: -4px; }
+.chip-marks .opt-dot { margin: 0; box-shadow: 0 0 0 2px var(--surface); }
+.chip-marks .opt-clock { width: 14px; height: 14px; }
+.chip-remove { padding: 0 12px 0 10px; color: var(--fg-3); }
+.chip-remove svg { width: 14px; height: 14px; }
+
+@media (max-width: 640px) {
+	.filter-btn kbd { display: none; }
+	.filter-pop { width: min(300px, calc(100vw - 32px)); }
+}

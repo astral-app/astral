@@ -1,0 +1,140 @@
+/* ---------- install band: three candidate looks (design review) ---------- */
+.install h3 { margin: 0; color: var(--fg); letter-spacing: -0.025em; }
+.install p { margin: 0; color: var(--fg-2); }
+.plat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.plat-tag { flex: none; padding: 3px 10px; border-radius: var(--r-pill); background: oklch(from var(--fg) l c h / 0.08); color: var(--fg-2); font-size: 12px; font-weight: 700; }
+[data-main] .plat-tag { background: var(--accent); color: var(--accent-fg); }
+
+/* The phone: a dark bezel, a soft violet wallpaper and a grid of blank icons with Discord and astral side by side. */
+.phone-art {
+	flex: none;
+	width: 210px;
+	height: 420px;
+	padding: 8px;
+	border-radius: 40px;
+	background: oklch(0.13 0.03 285);
+	box-shadow: 0 30px 60px -24px oklch(0 0 0 / 0.7);
+}
+.pa-screen {
+	position: relative;
+	height: 100%;
+	padding: 54px 18px 0;
+	border-radius: 32px;
+	background: linear-gradient(165deg, oklch(0.42 0.12 292), oklch(0.27 0.09 275) 70%);
+}
+.pa-camera { position: absolute; top: 12px; left: 50%; translate: -50% 0; width: 60px; height: 18px; border-radius: 10px; background: oklch(0.1 0.02 285); }
+[data-os="android"] .pa-camera { width: 12px; height: 12px; border-radius: 50%; }
+.pa-apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 12px; }
+.pa-apps i { display: grid; place-items: center; aspect-ratio: 1; border-radius: 26%; background: oklch(1 0 0 / 0.12); }
+[data-os="android"] .pa-apps i { border-radius: 50%; }
+.pa-apps .pa-discord { background: oklch(0.6 0.17 275); color: oklch(1 0 0); }
+.pa-discord svg { width: 60%; height: 60%; }
+.pa-apps .pa-astral { background: oklch(0.15 0.04 285); animation: pa-pop 6s var(--ease-spring) infinite; }
+.pa-astral img { width: 72%; height: 72%; }
+/* astral's icon lands on the home screen now and then, like a fresh install. */
+@keyframes pa-pop {
+	0%, 12% { scale: 0.3; opacity: 0; }
+	24%, 100% { scale: 1; opacity: 1; }
+}
+
+/* Side by side: two cards, each a picture on a soft stage, the usual way in, then the other way. */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); max-width: 1040px; margin-inline: auto; }
+.pair-card { display: flex; flex-direction: column; padding: 8px; border-radius: var(--r-xl); background: oklch(from var(--surface) l c h / 0.6); }
+.pair-card:nth-child(1) { --tint: var(--indigo); }
+.pair-card:nth-child(2) { --tint: var(--orchid); }
+.pair-stage, .chooser-stage, .step-stage {
+	display: flex;
+	justify-content: center;
+	overflow: hidden;
+	border-radius: calc(var(--r-xl) - 8px);
+	background: oklch(from var(--tint, var(--violet)) l c h / 0.12);
+	-webkit-mask-image: linear-gradient(#000 70%, transparent);
+	mask-image: linear-gradient(#000 70%, transparent);
+}
+.pair-stage { height: 280px; padding-top: var(--s-6); }
+.pair-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-4) var(--s-5) var(--s-5); }
+.pair-body h3 { font-size: 1.75rem; }
+.pair-cta { margin-top: var(--s-3); }
+.inst-other {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	align-self: stretch;
+	margin-top: var(--s-5) !important;
+	padding: 12px 14px;
+	border-radius: var(--r-md);
+	background: var(--wash);
+	font-size: 0.875rem;
+}
+.inst-other strong { color: var(--fg); }
+
+/* Three steps: a picture each, a number, a line, and the buttons that start step one. */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+.step { display: flex; flex-direction: column; gap: var(--s-2); padding: 8px 8px var(--s-5); border-radius: var(--r-xl); background: oklch(from var(--surface) l c h / 0.6); }
+.step:nth-child(1) { --tint: var(--indigo); }
+.step:nth-child(2) { --tint: var(--violet); }
+.step:nth-child(3) { --tint: var(--orchid); }
+.step-stage { align-items: center; height: 230px; margin-bottom: var(--s-3); }
+.step-stage .phone-art { align-self: flex-start; margin-top: var(--s-5); zoom: 0.82; }
+.step h3, .step p, .step-num { margin-inline: var(--s-4) !important; }
+.step h3 { font-size: 1.375rem; }
+.step-num { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: oklch(from var(--tint) l c h / 0.18); color: var(--tint); font-weight: 800; font-size: 0.875rem; }
+.steps-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); margin-top: var(--s-6); }
+.steps-actions > [data-variant] { min-width: 220px; }
+.install .steps-note { margin-top: var(--s-4); text-align: center; font-size: var(--fs-small); color: var(--fg-3); }
+
+.step-chat { display: flex; flex-direction: column; gap: 8px; width: 220px; }
+.bubble {
+	align-self: flex-start;
+	padding: 8px 14px;
+	border-radius: 18px 18px 18px 6px;
+	background: oklch(0.38 0.08 292);
+	font-weight: 600;
+	font-size: 0.9375rem;
+	animation: bubble 6s var(--ease-out) infinite backwards;
+}
+.bubble.me { align-self: flex-end; border-radius: 18px 18px 6px 18px; background: var(--accent); color: var(--accent-fg); animation-delay: 0.6s; }
+.bubble:nth-child(3) { animation-delay: 1.2s; }
+@keyframes bubble {
+	0% { opacity: 0; translate: 0 10px; }
+	8%, 86% { opacity: 1; translate: 0 0; }
+	96%, 100% { opacity: 0; translate: 0 0; }
+}
+
+.step-toggles { display: flex; flex-direction: column; gap: 8px; width: 250px; }
+.toggle-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; border-radius: var(--r-sm); background: oklch(from var(--surface) l c h / 0.8); }
+.toggle-row .addon-glyph { --size: 30px; border-radius: 9px; }
+.toggle-row b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.875rem; }
+.toggle-row i { position: relative; flex: none; width: 36px; height: 22px; border-radius: 11px; background: oklch(from var(--fg) l c h / 0.16); }
+.toggle-row i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--fg); }
+.toggle-row i[data-on] { background: var(--accent); }
+.toggle-row i[data-on]::after { translate: 14px 0; }
+/* The one switch that is off flips on and back, as if someone just picked it. */
+.toggle-row i:not([data-on]) { animation: track-on 5s var(--ease-out) infinite; }
+.toggle-row i:not([data-on])::after { animation: knob-on 5s var(--ease-out) infinite; }
+@keyframes track-on { 0%, 30% { background: oklch(from var(--fg) l c h / 0.16); } 36%, 90% { background: var(--accent); } 96%, 100% { background: oklch(from var(--fg) l c h / 0.16); } }
+@keyframes knob-on { 0%, 30% { translate: 0 0; } 36%, 90% { translate: 14px 0; } 96%, 100% { translate: 0 0; } }
+
+/* Chooser: one phone at a time, its picture on the left and both ways to install on the right. */
+.chooser { display: flex; flex-direction: column; align-items: center; gap: var(--s-5); }
+.chooser .chooser-panel { width: 100%; max-width: 940px; padding: 8px; border-radius: var(--r-xl); background: oklch(from var(--surface) l c h / 0.6); }
+.chooser .chooser-panel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+.chooser-panel { --tint: var(--indigo); }
+.chooser-panel[data-os="android"] { --tint: var(--orchid); }
+.chooser-stage { height: 380px; padding-top: var(--s-6); }
+.chooser-body { display: flex; flex-direction: column; justify-content: center; gap: var(--s-3); padding: var(--s-5) var(--s-6); }
+.chooser-option { display: flex; flex-direction: column; gap: 6px; padding: var(--s-4) var(--s-5); border-radius: var(--r-md); background: var(--wash); }
+.chooser-option[data-main] { background: oklch(from var(--accent) l c h / 0.14); }
+.chooser-option h3 { font-size: 1.25rem; }
+.chooser-cta { align-self: flex-start; margin-top: var(--s-3); }
+
+@media (max-width: 900px) {
+	.pair, .steps { grid-template-columns: 1fr; max-width: 560px; }
+	.steps { margin-inline: auto; }
+	.chooser .chooser-panel:not([hidden]) { grid-template-columns: 1fr; }
+	.chooser-stage { height: 260px; }
+	.chooser-body { padding: var(--s-5); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.pa-apps .pa-astral, .bubble, .toggle-row i, .toggle-row i::after { animation: none !important; }
+}

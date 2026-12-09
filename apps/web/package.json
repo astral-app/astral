@@ -1,0 +1,25 @@
+{
+	"name": "astral-web",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@solidjs/web": "^2",
+		"@tanstack/solid-router": "2.0.0-rc.12",
+		"@tanstack/solid-start": "2.0.0-rc.12",
+		"@ui-sdk/core": "0.1.0-beta.24",
+		"@ui-sdk/solid": "0.1.0-beta.24",
+		"solid-js": "^2"
+	},
+	"devDependencies": {
+		"@solidjs/vite-plugin": "^3.0.1",
+		"@types/node": "^26.6.11",
+		"smol-toml": "^1.9.1",
+		"typescript": "^6",
+		"vite": "^8"
+	}
+}

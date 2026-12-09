@@ -1,0 +1,255 @@
+// Builds `virtual:astral-addons` from the signed catalog, each addon's own files and its git history.
+// Runs at build time only; the site ships the result as static data.
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { parse } from "smol-toml";
+import type { Plugin } from "vite";
+import type { Addon, AddonKind, Change, Release } from "../src/addons/types";
+
+const run = promisify(execFile);
+const repo = resolve(import.meta.dirname, "../../..");
+const packages = join(repo, "packages");
+const addonsDir = join(packages, "addons");
+const github = "https://github.com/astral-app/astral";
+const virtualId = "virtual:astral-addons";
+const resolvedId = `\0${virtualId}`;
+// Just the plugin count, for pages that quote it without loading the whole catalog.
+const countId = "virtual:astral-addons/count";
+const resolvedCountId = `\0${countId}`;
+
+type Toml = Record<string, any>;
+type Entry = Toml & { id: string; name: string; version: string; description: string; base: string };
+
+const sections: [string, AddonKind][] = [
+	["plugins", "plugin"],
+	["themes", "theme"],
+	["icon-packs", "icon-pack"],
+	["emoji-packs", "emoji-pack"],
+	["font-packs", "font-pack"],
+];
+
+const readToml = (path: string): Toml => (existsSync(path) ? parse(readFileSync(path, "utf8")) : {});
+
+/** Collects asset paths; the generated module imports each one so Vite fingerprints and copies it. */
+class Assets {
+	paths: string[] = [];
+	add(path: string) {
+		const index = this.paths.push(path) - 1;
+		return `__ASSET_${index}__`;
+	}
+}
+
+const permissionText = readToml(join(packages, "core/i18n/en-US.toml"));
+
+function folderOf(kind: AddonKind, entry: Entry): string {
+	if (kind !== "plugin") return join(addonsDir, entry.base);
+	// Plugin folders drop the `astral.` prefix the catalog keeps in `base`.
+	return join(addonsDir, "plugins", entry.id.replace(/^astral\./, ""));
+}
+
+function shippedSize(path: string): number {
+	if (!statSync(path).isDirectory()) return statSync(path).size;
+	let total = 0;
+	for (const name of readdirSync(path)) {
+		if (name === "tests" || name === "i18n") continue;
+		const child = join(path, name);
+		// Plugins ship bytecode; the source beside it only feeds line numbers.
+		if (name.endsWith(".lua") && existsSync(`${child}c`)) continue;
+		total += shippedSize(child);
+	}
+	return total;
+}
+
+function pluginIcon(entry: Entry, folder: string, assets: Assets) {
+	const png = join(packages, "assets/plugin-icons", `${entry.icon}.png`);
+	if (entry.icon && existsSync(png)) return assets.add(png);
+	const svg = join(packages, "assets/readme-icons", `${basename(folder)}.svg`);
+	return existsSync(svg) ? assets.add(svg) : undefined;
+}
+
+function pluginSettings(folder: string) {
+	const schema = readToml(join(folder, "settings.toml"));
+	const strings = readToml(join(folder, "i18n/en-US.toml"));
+	const text = (key?: string) => (key ? (strings[key] ?? key) : undefined);
+	return ((schema.setting ?? []) as Toml[])
+		.filter((setting) => setting.type !== "notice")
+		.map((setting) => ({ type: setting.type as string, title: text(setting.title)!, subtitle: text(setting.subtitle) }));
+}
+
+const argb = (value: string) => `#${value.slice(2)}${value.slice(0, 2) === "FF" ? "" : value.slice(0, 2)}`;
+
+function themeDetails(path: string) {
+	const theme = readToml(path);
+	const colors = Object.values((theme.colors ?? {}) as Record<string, string>);
+	return {
+		accent: theme.colors?.FF5865F2 ? argb(theme.colors.FF5865F2) : (theme.tint?.color ?? "#5865F2"),
+		gradient: (theme.background?.gradient as string[] | undefined) ?? undefined,
+		swatches: [...new Set(colors.filter((color) => color.startsWith("FF")).map(argb))],
+		radiusScale: theme.radius?.scale as number | undefined,
+		fontScale: theme.font?.scale as number | undefined,
+	};
+}
+
+function iconPreviews(folder: string, assets: Assets) {
+	const icons = readdirSync(join(folder, "icons")).filter((name) => name.startsWith("ic_mana_")).sort();
+	// An even spread over the alphabet reads as the whole pack rather than its first letter.
+	const step = Math.max(1, Math.floor(icons.length / 60));
+	return {
+		count: icons.length,
+		icons: icons
+			.filter((_, index) => index % step === 0)
+			.slice(0, 60)
+			.map((name) => ({ name: name.replace(/^ic_mana_|@3x\.png$/g, "").replaceAll("_", " "), src: assets.add(join(folder, "icons", name)) })),
+	};
+}
+
+function emojiDetails(folder: string, manifest: Toml) {
+	const lines = (file: string) => readFileSync(join(folder, file), "utf8").split("\n").filter(Boolean);
+	const animated = lines("animated.txt");
+	// `!` marks codepoints the pack spells differently, and skin tones repeat one emoji; neither makes a good sample.
+	const plain = animated.filter((code) => !code.includes("!") && !/-1f3f[b-f]/.test(code));
+	const step = Math.max(1, Math.floor(plain.length / 45));
+	return {
+		count: lines("coverage.txt").length,
+		animatedCount: animated.length,
+		samples: plain
+			.filter((_, index) => index % step === 0)
+			.slice(0, 45)
+			// The lists write a zero-width joiner as `+`; the image names spell it out.
+			.map((code) => (manifest.animated as string).replace("{codepoints}", code.replaceAll("+", "-200d-"))),
+	};
+}
+
+async function git(args: string[]) {
+	try {
+		const { stdout } = await run("git", args, { cwd: repo, maxBuffer: 64 * 1024 * 1024 });
+		return stdout;
+	} catch {
+		// A shallow or missing clone just means no history.
+		return "";
+	}
+}
+
+function change(subject: string, sha: string): Change {
+	const match = /^(\w+)(?:\(([^)]*)\))?!?:\s*(.*)$/.exec(subject);
+	const type = match?.[1] ?? "";
+	let text = match?.[3] ?? subject;
+	const pr = /\s*\(#(\d+)\)$/.exec(text);
+	if (pr) text = text.slice(0, pr.index);
+	return {
+		type: type === "feat" ? "added" : type === "fix" ? "fixed" : type === "perf" ? "improved" : "changed",
+		text: text.charAt(0).toUpperCase() + text.slice(1),
+		sha: sha.slice(0, 8),
+		pr: pr ? Number(pr[1]) : undefined,
+	};
+}
+
+/** Every version the manifest declared, newest first, with the commits that led to it. */
+async function releases(path: string, manifest: string, scopes: string[]): Promise<{ recent: Release[]; created?: string }> {
+	const relative = (target: string) => target.slice(repo.length + 1);
+	const [bumpLog, commitLog] = await Promise.all([
+		git(["log", "--format=%x1e%H", "-p", "-U0", "--", relative(manifest)]),
+		git(["log", "--format=%H\t%aI\t%s", "--", relative(path)]),
+	]);
+	const bumps = new Map<string, string>();
+	for (const block of bumpLog.split("\x1e").slice(1)) {
+		const sha = block.slice(0, 40);
+		const version = /^\+version = "([^"]+)"/m.exec(block)?.[1];
+		if (version) bumps.set(sha, version);
+	}
+	const commits = commitLog
+		.trim()
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => {
+			const [sha, date, ...subject] = line.split("\t");
+			return { sha, date, subject: subject.join("\t") };
+		})
+		.reverse();
+	const out: Release[] = [];
+	const seen = new Set<string>();
+	let pending: typeof commits = [];
+	for (const commit of commits) {
+		pending.push(commit);
+		const version = bumps.get(commit.sha);
+		if (!version) continue;
+		const own = pending.filter((entry) => {
+			const scope = /^\w+\(([^)]*)\)/.exec(entry.subject)?.[1];
+			return scope !== undefined && scope.split(",").some((part) => scopes.includes(part.trim()));
+		});
+		const changes = (own.length ? own : [commit]).reverse().map((entry) => change(entry.subject, entry.sha));
+		pending = [];
+		if (seen.has(version)) continue;
+		seen.add(version);
+		out.push({ version, date: commit.date, sha: commit.sha.slice(0, 8), changes });
+	}
+	// The page shows recent history; older releases stay a click away on GitHub.
+	const created = out[0]?.date;
+	return { recent: out.reverse().slice(0, 12), created };
+}
+
+async function load(assets: Assets): Promise<Addon[]> {
+	const catalog = readToml(join(packages, "catalog/index.toml"));
+	const jobs = sections.flatMap(([section, kind]) =>
+		((catalog[section] ?? []) as Entry[]).map(async (entry): Promise<Addon> => {
+			const path = folderOf(kind, entry);
+			const isFolder = statSync(path).isDirectory();
+			const manifestPath = isFolder ? join(path, "manifest.toml") : path;
+			const manifest = readToml(manifestPath);
+			const slug = isFolder ? basename(path) : basename(path, ".toml");
+			const history = await releases(path, manifestPath, [slug, section]);
+			const permissions = ((manifest.permissions ?? []) as string[]).map((key) => ({
+				key,
+				text: (permissionText[`ASTRAL_PERMISSION_${key.toUpperCase().replace(/\./g, "_")}`] as string | undefined) ?? key,
+			}));
+			return {
+				id: entry.id,
+				kind,
+				name: entry.name,
+				description: entry.description,
+				version: entry.version,
+				minApi: entry.min_api_version && entry.min_api_version !== "0.0.0" ? entry.min_api_version : undefined,
+				authors: (entry.authors ?? manifest.authors ?? []) as Addon["authors"],
+				icon: kind === "plugin" ? pluginIcon(entry, path, assets) : undefined,
+				platforms: /\biOS only\b/.test(entry.description) ? ["iOS"] : ["iOS", "Android"],
+				size: shippedSize(path),
+				source: `${github}/tree/main/${path.slice(repo.length + 1)}`,
+				updated: history.recent[0]?.date,
+				created: history.created,
+				releases: history.recent,
+				permissions,
+				settings: kind === "plugin" ? pluginSettings(path) : [],
+				theme: kind === "theme" ? themeDetails(path) : undefined,
+				iconPack: kind === "icon-pack" ? iconPreviews(path, assets) : undefined,
+				emojiPack: kind === "emoji-pack" ? emojiDetails(path, manifest) : undefined,
+				fontPack: kind === "font-pack" ? { faces: Object.entries((manifest.faces ?? {}) as Record<string, string>) } : undefined,
+			};
+		}),
+	);
+	return Promise.all(jobs);
+}
+
+/** Serves the addon catalog as `virtual:astral-addons`. */
+export function astralAddons(): Plugin {
+	return {
+		name: "astral-addons",
+		resolveId: (id) => (id === virtualId ? resolvedId : id === countId ? resolvedCountId : undefined),
+		async load(id) {
+			if (id === resolvedCountId) {
+				const catalog = readToml(join(packages, "catalog/index.toml"));
+				return `export const pluginCount = ${(catalog.plugins ?? []).length};\n`;
+			}
+			if (id !== resolvedId) return;
+			const assets = new Assets();
+			const addons = await load(assets);
+			this.addWatchFile(join(packages, "catalog/index.toml"));
+			const imports = assets.paths.map((path, index) => `import a${index} from ${JSON.stringify(path)};`).join("\n");
+			const data = JSON.stringify(addons).replace(/"__ASSET_(\d+)__"/g, "a$1");
+			return `${imports}\nexport const addons = ${data};\n`;
+		},
+	};
+}
+
+export const repoRoot = repo;

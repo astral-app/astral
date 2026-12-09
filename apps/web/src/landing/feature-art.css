@@ -1,0 +1,190 @@
+/* Feature bento illustrations. Every piece is a flat wash of its colour with the glyph at full
+   strength. Resting styles are the finished frame; the loops only animate toward and away from it. */
+@property --tone {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: oklch(0.78 0.11 292);
+}
+
+/* The illustration's panel. Its drawing is laid out at small sizes and zoomed up, so it stays crisp. */
+.feature-art {
+	display: grid;
+	place-items: center;
+	height: 240px;
+	padding-inline: var(--s-4);
+	overflow: hidden;
+	border-radius: var(--r-lg);
+	background: oklch(from var(--surface) l c h / 0.72);
+	--soft: oklch(from var(--fg) l c h / 0.1);
+	--softer: oklch(from var(--fg) l c h / 0.06);
+}
+.feature-art svg { display: block; }
+/* Each layout sets --zoom for its panel size; the drawings shrink to fit narrow panels on their own. */
+.feature-art > * { zoom: var(--zoom, 1); }
+
+/* ---------- speed: batches flow at a constant rate and leave the rewriter recoloured ---------- */
+.art-speed { display: flex; align-items: flex-start; width: min(400px, 100%); }
+.fa-node { display: flex; flex: none; flex-direction: column; align-items: center; gap: 8px; --c: var(--accent); }
+.fa-node[data-c="indigo"] { --c: var(--indigo); }
+.fa-node[data-c="orchid"] { --c: var(--orchid); }
+.fa-node small { font-size: 11px; font-weight: 700; line-height: 16px; color: var(--fg-3); }
+.fa-node-tile { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: oklch(from var(--c) l c h / 0.16); color: var(--c); }
+.fa-node-tile svg { width: 26px; height: 26px; }
+.fa-astral { background: oklch(from var(--accent) l c h / 0.2); }
+.fa-node .fa-timing { padding: 0 7px; border-radius: var(--r-pill); background: oklch(from var(--accent) l c h / 0.16); color: var(--accent); }
+.fa-screen-mini { display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 0 12px; }
+.fa-screen-mini .fa-bar { animation: none; }
+/* A lane clips its batches, so they slip out of one node and into the next. */
+.fa-lane { --bw: 22px; position: relative; flex: 1; height: 12px; margin: 22px 6px 0; overflow: hidden; }
+.fa-lane::before { content: ""; position: absolute; top: 5px; right: 0; left: 0; height: 2px; border-radius: 1px; background: var(--soft); }
+.fa-run { position: absolute; inset: 0; animation: fa-run 1.8s linear infinite; animation-delay: calc(var(--i) * -0.6s); }
+.fa-batch { position: absolute; top: 0; left: 0; width: var(--bw); height: 12px; translate: -100% 0; border-radius: 4px; background: oklch(from var(--fg) l c h / 0.3); }
+/* Both lanes share one clock, so a batch leaves the rewriter the instant it arrives. */
+.fa-lane[data-rewritten] .fa-run:nth-child(1) .fa-batch { background: var(--violet); }
+.fa-lane[data-rewritten] .fa-run:nth-child(2) .fa-batch { background: var(--pink); }
+.fa-lane[data-rewritten] .fa-run:nth-child(3) .fa-batch { background: var(--orchid); }
+@keyframes fa-run { from { translate: 0 0; } to { translate: calc(100% + var(--bw)) 0; } }
+
+/* ---------- sandbox: each ball bounces on two axes with unrelated periods ---------- */
+.art-sandbox { display: flex; gap: 14px; width: min(320px, 100%); }
+.fa-box {
+	--size: 14px;
+	position: relative;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 100px;
+	padding: 10px 10px 22px;
+	border-radius: var(--r-sm);
+	background: oklch(from var(--c) l c h / 0.1);
+}
+.fa-box:nth-child(1) { --c: var(--indigo); --tx: 2.3s; --ty: 1.6s; }
+.fa-box:nth-child(2) { --c: var(--violet); --tx: 1.9s; --ty: 1.3s; }
+.fa-box:nth-child(3) { --c: var(--orchid); --tx: 2.7s; --ty: 1.8s; }
+.fa-bx, .fa-by { display: block; width: 100%; height: 100%; }
+.fa-bx { animation: fa-bx var(--tx) linear infinite alternate; }
+.fa-by { animation: fa-by var(--ty) linear infinite alternate; }
+.fa-ball { display: block; width: var(--size); height: var(--size); border-radius: 50%; background: var(--c); }
+@keyframes fa-bx { from { translate: 0 0; } to { translate: calc(100% - var(--size)) 0; } }
+@keyframes fa-by { from { translate: 0 0; } to { translate: 0 calc(100% - var(--size)); } }
+/* Memory climbs to its cap and stops there. */
+.fa-meter { position: absolute; right: 10px; bottom: 10px; left: 10px; height: 4px; border-radius: 2px; background: var(--softer); }
+.fa-meter::before { content: ""; position: absolute; inset: 0 30% 0 0; border-radius: inherit; background: oklch(from var(--c) l c h / 0.6); transform-origin: left; animation: fa-mem 4s var(--ease-out) infinite; animation-delay: calc(var(--i) * -1.3s); }
+.fa-meter::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: 70%; width: 2px; border-radius: 1px; background: oklch(from var(--fg) l c h / 0.25); }
+@keyframes fa-mem { 0% { scale: 0.1 1; } 45%, 90% { scale: 1 1; } 100% { scale: 0.1 1; } }
+/* The middle plugin crashes: it turns red, pops, and comes back. Its neighbours never notice. */
+.fa-box:nth-child(2) .fa-ball { animation: fa-crash 5s var(--ease-out) infinite; }
+@keyframes fa-crash {
+	0%, 58% { background: var(--c); scale: 1; opacity: 1; }
+	64%, 70% { background: var(--danger); scale: 1.25; opacity: 1; }
+	78%, 88% { background: var(--danger); scale: 0; opacity: 0; }
+	96%, 100% { background: var(--c); scale: 1; opacity: 1; }
+}
+
+/* ---------- one core: pulses run out to both phones, which light up on arrival ---------- */
+.art-core { display: flex; align-items: center; justify-content: center; width: min(400px, 100%); }
+.fa-core { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: oklch(from var(--accent) l c h / 0.18); color: var(--accent); }
+.fa-core svg { width: 26px; height: 26px; }
+.fa-wire { position: relative; flex: 1 1 72px; min-width: 16px; height: 2px; border-radius: 1px; background: var(--soft); }
+.fa-wire::before {
+	content: "";
+	position: absolute;
+	top: -2px;
+	left: 0;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--accent);
+	animation: fa-pulse 2.4s var(--ease-drift) infinite both;
+}
+/* Mirrored, so both pulses leave the core together. */
+.fa-wire[data-dir="left"] { scale: -1 1; }
+@keyframes fa-pulse {
+	0% { left: 0; opacity: 0; }
+	15% { opacity: 1; }
+	70% { left: calc(100% - 6px); opacity: 1; }
+	80%, 100% { left: calc(100% - 6px); opacity: 0; }
+}
+.fa-phone { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.fa-installs { display: flex; gap: 4px; }
+.fa-installs small { padding: 0 6px; border-radius: var(--r-pill); background: oklch(from var(--c) l c h / 0.14); color: var(--c); font-size: 10px; font-weight: 700; line-height: 16px; }
+.fa-screen {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 58px;
+	height: 102px;
+	padding: 24px 9px 0;
+	border-radius: 16px;
+	background: oklch(from var(--c) l c h / 0.14);
+}
+.fa-phone[data-os="iOS"] { --c: var(--indigo); }
+.fa-phone[data-os="Android"] { --c: var(--orchid); }
+/* An island on iOS, a punch hole on Android. */
+.fa-screen::before { content: ""; position: absolute; top: 8px; left: 50%; translate: -50% 0; width: 18px; height: 6px; border-radius: 3px; background: oklch(from var(--c) l c h / 0.35); }
+.fa-phone[data-os="Android"] .fa-screen::before { width: 6px; }
+.fa-bar { height: 6px; border-radius: 3px; background: oklch(from var(--c) l c h / 0.6); animation: fa-light 2.4s var(--ease-out) infinite; animation-delay: calc(var(--i) * 0.06s); }
+.fa-bar:nth-child(2) { width: 70%; }
+.fa-bar:nth-child(3) { width: 85%; }
+/* The pulse lands at 70%; the bars brighten then. */
+@keyframes fa-light { 0%, 68% { opacity: 0.45; } 74% { opacity: 1; } 100% { opacity: 0.45; } }
+
+/* ---------- customization: --tone, --rr and the font change together, one theme every two seconds ---------- */
+@property --rr {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 12px;
+}
+.art-theme { display: flex; align-items: center; gap: 18px; animation: fa-theme 8s var(--ease-drift) infinite; }
+.fa-app {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 168px;
+	height: 128px;
+	padding: 10px;
+	border-radius: calc(var(--rr) + 6px);
+	background: oklch(from var(--tone) l c h / 0.12);
+}
+.fa-app-head { display: flex; align-items: center; justify-content: space-between; height: 16px; }
+.fa-app-title { width: 52px; height: 7px; border-radius: 4px; background: oklch(from var(--tone) l c h / 0.7); }
+.fa-font { color: var(--tone); font-size: 14px; font-weight: 700; line-height: 1; animation: fa-face 8s step-end infinite; }
+.fa-row { display: flex; align-items: center; gap: 7px; }
+.fa-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: oklch(from var(--tone) l c h / 0.45); }
+.fa-bubble { width: calc(100% - 20px * var(--i)); height: 13px; border-radius: min(var(--rr), 7px); background: oklch(from var(--tone) l c h / 0.22); }
+.fa-composer { height: 16px; margin-top: auto; border-radius: min(var(--rr), 8px); background: oklch(from var(--fg) l c h / 0.08); }
+.fa-picker { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.fa-pick { width: 16px; height: 16px; border-radius: 50%; background: var(--c); }
+.fa-pick[data-tone="violet"] { --c: var(--violet); }
+.fa-pick[data-tone="pink"] { --c: var(--pink); }
+.fa-pick[data-tone="indigo"] { --c: var(--indigo); }
+.fa-pick[data-tone="orchid"] { --c: var(--orchid); }
+.fa-picked { position: absolute; top: -5px; left: -5px; width: 26px; height: 26px; border-radius: 50%; background: oklch(from var(--fg) l c h / 0.22); animation: fa-picked 8s var(--ease-expo) infinite; }
+@keyframes fa-theme {
+	0%, 18%, 100% { --tone: var(--violet); --rr: 12px; }
+	25%, 43% { --tone: var(--pink); --rr: 3px; }
+	50%, 68% { --tone: var(--indigo); --rr: 18px; }
+	75%, 93% { --tone: var(--orchid); --rr: 8px; }
+}
+@keyframes fa-picked {
+	0%, 18%, 100% { translate: 0 0; }
+	25%, 43% { translate: 0 26px; }
+	50%, 68% { translate: 0 52px; }
+	75%, 93% { translate: 0 78px; }
+}
+@keyframes fa-face {
+	0% { font-family: var(--font-display); }
+	21% { font-family: "Avenir Next", "Avenir", var(--font-body); }
+	46% { font-family: var(--font-mono); }
+	71% { font-family: Georgia, serif; }
+	96% { font-family: var(--font-display); }
+}
+
+@media (max-width: 600px) {
+	.fa-lane { --bw: 12px; }
+	.fa-installs { flex-direction: column; align-items: center; }
+}
+/* No loops at all: the resting styles already draw the finished picture. */
+@media (prefers-reduced-motion: reduce) {
+	.feature-art *, .feature-art *::before { animation: none !important; }
+}

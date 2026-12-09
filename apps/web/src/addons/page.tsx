@@ -1,0 +1,96 @@
+import { Link } from "@tanstack/solid-router";
+import { For, Show } from "solid-js";
+import { Tooltip, toast } from "~/ui";
+import { ChevronLeftIcon, DownloadIcon, LinkIcon } from "~/ui/icons";
+import { AddonCard, AddonGlyph, Tag } from "./card";
+import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from "./catalog";
+import { AddonBody } from "./previews";
+import { AddonSidebar } from "./sidebar";
+
+/** The title, a word at a time out of a blur. */
+function BlurTitle(props: { text: string }) {
+	return (
+		<h1 class="blur-title" aria-label={props.text}>
+			<For each={props.text.split(" ")}>
+				{(word, index) => (
+					<span aria-hidden="true" style={{ "--w": index() }}>
+						{word}
+					</span>
+				)}
+			</For>
+		</h1>
+	);
+}
+
+async function copyLink() {
+	await navigator.clipboard.writeText(location.href);
+	toast.success("Link copied");
+}
+
+/** Up to three other addons of the same kind that share the first area, most recently updated first. */
+function related(addon: Addon) {
+	const area = tagsOf(addon)[0];
+	return addons
+		.filter((other) => other.id !== addon.id && other.kind === addon.kind && (!area || tagsOf(other).includes(area)))
+		.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))
+		.slice(0, 3);
+}
+
+export function AddonPage(props: { addon: Addon }) {
+	const addon = () => props.addon;
+	const tab = () => tabOf(addon().kind);
+	return (
+		<div class="addon-page wrap">
+			<header class="addon-header">
+				<Link to={tab().path} class="crumb reveal" style={{ "--i": 0 }}>
+					<ChevronLeftIcon />
+					{tab().label}
+				</Link>
+				<div class="addon-id">
+					<span class="reveal" style={{ "--i": 0 }}>
+						<AddonGlyph addon={addon()} size="lg" />
+					</span>
+					<div class="addon-title">
+						<BlurTitle text={addon().name} />
+						<p class="addon-meta reveal" style={{ "--i": 1 }}>
+							<span>v{addon().version}</span>
+							<Show when={addon().updated}>{(updated) => <span>Updated {formatDate(updated())}</span>}</Show>
+							<span>{formatSize(addon().size)}</span>
+						</p>
+					</div>
+					<div class="addon-actions reveal" style={{ "--i": 2 }}>
+						<Tooltip label="Copy link" aria-label="Copy link" data-variant="icon" side="bottom" onClick={copyLink}>
+							<LinkIcon />
+						</Tooltip>
+						<a href={installUrl(addon())} data-variant="primary">
+							<DownloadIcon />
+							<span>Install</span>
+						</a>
+					</div>
+				</div>
+				<p class="addon-lede reveal" style={{ "--i": 2 }}>
+					{addon().description}
+				</p>
+				<div class="tags reveal" style={{ "--i": 3 }}>
+					<For each={tagsOf(addon())}>{(tag) => <Tag name={tag} />}</For>
+				</div>
+			</header>
+
+			<div class="addon-layout">
+				<div class="addon-main reveal" style={{ "--i": 4 }}>
+					<AddonBody addon={addon()} />
+				</div>
+				<AddonSidebar addon={addon()} />
+			</div>
+
+			<Show when={related(addon()).length > 0}>
+				<section class="related" aria-labelledby="related">
+					<h2 id="related">More like this</h2>
+					<div class="addon-grid">
+						<For each={related(addon())}>{(other, index) => <AddonCard addon={other} index={index()} />}</For>
+					</div>
+				</section>
+			</Show>
+		</div>
+	);
+}

@@ -1,0 +1,287 @@
+/* ---------- entrance ---------- */
+.reveal, .addon-card {
+	/* backwards, not both: a finished entrance must let go of translate, or it pins the card and hover can't raise it. */
+	animation: reveal 640ms var(--ease-expo) backwards;
+	animation-delay: calc(var(--i, 0) * 55ms);
+}
+@keyframes reveal {
+	from { opacity: 0; translate: 0 14px; filter: blur(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.reveal, .addon-card { animation: fade 200ms ease both; }
+	@keyframes fade { from { opacity: 0; } }
+}
+
+/* ---------- listing ---------- */
+.addons { display: flex; flex-direction: column; gap: var(--s-5); padding-top: var(--s-6); padding-bottom: var(--s-8); }
+.addon-tabs { width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.addon-tabs .nav-item { height: 38px; padding: 0 16px; font-size: 1rem; }
+.listing { display: flex; flex-direction: column; gap: var(--s-5); }
+.listing-head h1 { margin: 0; font-size: clamp(2.2rem, 4.4vw, 3.2rem); letter-spacing: -0.04em; }
+.listing-head p { max-width: 60ch; margin: var(--s-2) 0 0; color: var(--fg-2); }
+
+.rail-wrap h2 { margin: 0 0 var(--s-3); font-size: 1.25rem; letter-spacing: -0.02em; }
+/* The fade sizes animate, so an edge's shadow eases in and out as cards pass it. */
+@property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.rail {
+	--fade: 4rem;
+	display: flex;
+	gap: var(--s-3);
+	/* A scroller clips both axes, so the padding gives a hovered card's raise and shadow room, and the
+	   negative margin takes that room back out of the layout. Sideways it stays inside the page. */
+	margin: -12px 0 -32px;
+	padding: 12px 0 32px;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	/* No scroll snapping: it would pull the slow drift (rail.ts) back to the nearest card every frame. */
+	/* The scroll shadow: cards dissolve at an edge with more past it, easing in like a scrim so there's no start line. */
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		rgb(0 0 0 / 0.06) calc(var(--fade-start) * 0.2),
+		rgb(0 0 0 / 0.25) calc(var(--fade-start) * 0.4),
+		rgb(0 0 0 / 0.55) calc(var(--fade-start) * 0.6),
+		rgb(0 0 0 / 0.85) calc(var(--fade-start) * 0.8),
+		#000 var(--fade-start),
+		#000 calc(100% - var(--fade-end)),
+		rgb(0 0 0 / 0.85) calc(100% - var(--fade-end) * 0.8),
+		rgb(0 0 0 / 0.55) calc(100% - var(--fade-end) * 0.6),
+		rgb(0 0 0 / 0.25) calc(100% - var(--fade-end) * 0.4),
+		rgb(0 0 0 / 0.06) calc(100% - var(--fade-end) * 0.2),
+		transparent
+	);
+	transition: --fade-start 300ms var(--ease-out), --fade-end 300ms var(--ease-out);
+}
+.rail[data-fade-start] { --fade-start: var(--fade); }
+.rail[data-fade-end] { --fade-end: var(--fade); }
+.addon-chip {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+	width: 270px;
+	padding: 12px;
+	border-radius: var(--r-md);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	color: inherit;
+	text-decoration: none;
+	transition: translate 420ms var(--ease-spring), box-shadow 300ms var(--ease-out);
+}
+.addon-chip:hover { translate: 0 -2px; box-shadow: var(--sh-lift); }
+.addon-chip:active { scale: 0.98; }
+.addon-chip-text { display: flex; flex-direction: column; min-width: 0; }
+.addon-chip-text strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+.addon-chip-text small, .addon-byline span:last-child {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 0.8125rem;
+	color: var(--fg-3);
+}
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.search-field {
+	flex: 1 1 280px;
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 46px;
+	padding: 0 16px;
+	border-radius: var(--r-pill);
+	background: var(--surface);
+	box-shadow: var(--sh-well);
+	transition: box-shadow 160ms;
+}
+.search-field:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--ring); }
+.search-field svg { width: 18px; height: 18px; flex: none; color: var(--fg-3); }
+.search-field input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; color: var(--fg); }
+.search-field input::placeholder { color: var(--fg-3); }
+/* The Clear button beside the count does this job, so the browser's own x would be a second one. */
+.search-field input::-webkit-search-cancel-button { display: none; }
+.filter-bar > [data-variant] { height: 46px; }
+.filter-bar svg { width: 18px; height: 18px; }
+.area-filter [data-slot="toggle"] { height: 34px; }
+.listing-count { flex: none; font-size: var(--fs-small); font-weight: 600; color: var(--fg-3); white-space: nowrap; }
+.clear-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 10px 2px 6px;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: var(--surface-2);
+	font: inherit;
+	font-size: var(--fs-small);
+	font-weight: 600;
+	color: var(--fg-2);
+	cursor: pointer;
+}
+.clear-btn svg { width: 14px; height: 14px; }
+.listing-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-2);
+	padding: var(--s-8) var(--s-4);
+	background: var(--wash);
+	border-radius: var(--r-lg);
+	text-align: center;
+	color: var(--fg-2);
+}
+.listing-empty > svg { width: 28px; height: 28px; color: var(--accent); }
+.listing-empty h1, .listing-empty h3 { margin: 0; letter-spacing: -0.02em; color: var(--fg); }
+.listing-empty p { margin: 0 0 var(--s-2); }
+
+/* ---------- cards ---------- */
+.addon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.addon-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	padding: var(--s-5);
+	border-radius: var(--r-lg);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	transition: translate 420ms var(--ease-spring), box-shadow 300ms var(--ease-out), scale 160ms var(--ease-out);
+}
+.addon-card:hover { translate: 0 -3px; box-shadow: var(--sh-lift); }
+.addon-card:has(.addon-card-link:active) { scale: 0.99; }
+.addon-card-top { display: flex; align-items: flex-start; gap: var(--s-3); }
+.addon-card-head { flex: 1; min-width: 0; }
+.addon-card-head h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 2px 0 0; font-size: var(--fs-h3); letter-spacing: -0.02em; line-height: 1.2; }
+.addon-card-link { color: inherit; text-decoration: none; outline: none; }
+/* The name's link covers the card, so the whole card is one hit target. */
+.addon-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.addon-card:has(.addon-card-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.addon-card-version {
+	flex: none;
+	padding: 3px 9px;
+	border-radius: var(--r-pill);
+	background: var(--surface-2);
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--fg-2);
+}
+.addon-card-desc {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	color: var(--fg-2);
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+.addon-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: auto; }
+/* A ghost button; it sits above the card's stretched link so it stays its own target. */
+.addon-install[data-variant] { position: relative; z-index: 1; --h: 34px; padding: 0 14px; gap: 6px; font-size: 0.875rem; }
+.addon-install svg { width: 16px; height: 16px; }
+/* The card is already --surface, so the ghost hover needs its own wash to show. */
+.addon-install[data-variant="ghost"] { color: var(--fg); }
+.addon-install[data-variant="ghost"]:hover { background: oklch(from var(--fg) l c h / 0.07); }
+.addon-byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 4px 0 0; }
+
+.avatar-stack { display: flex; flex: none; }
+.avatar-stack .avatar + .avatar { margin-left: -6px; }
+.avatar {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	border: 2px solid var(--surface);
+	border-radius: 50%;
+	/* Grey, so the tag colours stay the only colour on a card; the hash still varies the shade. */
+	background: oklch(calc(0.62 + var(--hue) / 360 * 0.16) 0 0);
+	font-size: 10px;
+	font-weight: 800;
+	color: oklch(0.22 0 0);
+}
+.avatar[data-size="md"] { width: 36px; height: 36px; border-radius: var(--r-xs); border: 0; font-size: 15px; }
+
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Borderless pills in a soft wash of their colour, the same treatment as the icon tiles. */
+.tag {
+	display: inline-flex;
+	align-items: center;
+	height: 24px;
+	padding: 0 10px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--dot, var(--accent)) l c h / 0.16);
+	font-size: 12px;
+	font-weight: 600;
+	color: oklch(from var(--dot, var(--accent)) 0.86 c h);
+}
+[data-tag="Messages"] { --dot: var(--indigo); }
+[data-tag="Composer"] { --dot: var(--violet); }
+[data-tag="Media"] { --dot: var(--pink); }
+[data-tag="People"] { --dot: var(--orchid); }
+[data-tag="Servers"] { --dot: var(--violet); }
+[data-tag="Web"] { --dot: var(--indigo); }
+[data-tag="Alerts"] { --dot: var(--pink); }
+
+/* ---------- glyphs ---------- */
+.addon-glyph {
+	--size: 48px;
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: var(--size);
+	height: var(--size);
+	overflow: hidden;
+	border-radius: var(--r-sm);
+	background: var(--surface-2);
+}
+.addon-glyph[data-size="lg"] { --size: 72px; border-radius: var(--r-md); box-shadow: var(--sh-float); }
+/* A translucent wash of the tint, so tiles sit in the surface instead of on it. */
+.glyph-plugin { position: absolute; inset: 0; background: oklch(from var(--tint) l c h / 0.18); }
+.glyph-plugin::after {
+	content: "";
+	position: absolute;
+	inset: 24%;
+	/* The glyph is the tile's own colour at full strength. */
+	background: var(--tint);
+	-webkit-mask: var(--icon) center / contain no-repeat;
+	mask: var(--icon) center / contain no-repeat;
+}
+/* Glyph tints: the eight planets share the site's four palette colours. */
+.glyph-plugin:is([data-tint="mercury"], [data-tint="uranus"]) { --tint: var(--indigo); }
+.glyph-plugin:is([data-tint="venus"], [data-tint="neptune"]) { --tint: var(--violet); }
+.glyph-plugin:is([data-tint="earth"], [data-tint="jupiter"]) { --tint: var(--orchid); }
+.glyph-plugin:is([data-tint="mars"], [data-tint="saturn"]) { --tint: var(--pink); }
+/* Themes share one light violet tile, washed like the plugin tiles, instead of each theme's own colours. */
+.glyph-theme { --tint: var(--violet); position: absolute; inset: 0; display: grid; place-items: center; background: oklch(from var(--tint) l c h / 0.18); color: var(--tint); }
+.glyph-theme svg { width: 52%; height: 52%; }
+.addon-glyph:has(.glyph-img) { background: oklch(0.2 0.04 285); }
+.glyph-img { width: 62%; height: 62%; object-fit: contain; }
+.glyph-font { font-family: "Avenir Next", "Avenir", var(--font-display); font-weight: 700; font-size: calc(var(--size) * 0.42); letter-spacing: -0.03em; }
+
+@media (max-width: 1000px) {
+	.addon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Phones first: one column that never outgrows the screen, tighter cards, and the toolbar on two rows. */
+@media (max-width: 640px) {
+	.addons { gap: var(--s-4); padding-top: var(--s-4); }
+	.listing { gap: var(--s-4); }
+	/* The tabs span the screen, each an equal share, so they read as the page's own switch. */
+	.addon-tabs { width: 100%; }
+	.addon-tabs .nav-item { flex: 1; justify-content: center; }
+	/* minmax(0, …): a bare 1fr track grows to its widest unbreakable line and pushes cards off screen. */
+	.addon-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+	.addon-card { gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-md); }
+	.addon-card-foot { margin-top: var(--s-1); }
+	/* As in Unbound, the rail runs to the screen's edges on a phone, so more of the next card shows. */
+	.rail { --fade: 2rem; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
+	.addon-chip { width: 240px; }
+	/* Search on its own row; Filter and Sort share the next, with Make one as an icon at the end. */
+	.search-field { flex-basis: 100%; }
+	.filter-bar > :is(.filter-btn, .sort-btn) { padding-inline: 14px; gap: 6px; }
+	.filter-bar > .filter-btn { flex: none; }
+	.filter-bar > .sort-btn { flex: 1 1 0; min-width: 0; justify-content: center; }
+	.sort-btn span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.make-btn span { display: none; }
+	.filter-bar > .make-btn { flex: none; width: 46px; padding: 0; justify-content: center; }
+}

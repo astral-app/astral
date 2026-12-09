@@ -1,0 +1,123 @@
+/* ---------- hero ---------- */
+.hero { position: relative; padding-top: clamp(var(--s-6), 7vw, var(--s-8)); text-align: center; }
+.hero-inner { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s-4); }
+.hero-tag {
+	margin: 0;
+	font-family: var(--font-display);
+	font-weight: 800;
+	font-size: clamp(2.6rem, 6vw, 4.5rem);
+	line-height: 1.05;
+	letter-spacing: -0.045em;
+	text-wrap: balance;
+}
+.hero-tag .pill {
+	display: inline-block;
+	padding: 0 0.22em 0.06em;
+	border-radius: 0.4em;
+	background: var(--accent);
+	color: var(--accent-fg);
+	rotate: -3deg;
+}
+.hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); margin-top: var(--s-3); }
+.hero-actions > [data-variant] { min-width: 190px; }
+.hero-sub { max-width: 46ch; margin: 0; font-size: 1.125rem; color: var(--fg-2); }
+
+/* Three phones fanned out, fading into the page like Unbound's showcase. */
+.showcase {
+	position: relative;
+	height: clamp(380px, 52vw, 620px);
+	max-width: 1100px;
+	margin: var(--s-6) auto 0;
+	-webkit-mask-image: linear-gradient(#000 45%, transparent 92%);
+	mask-image: linear-gradient(#000 45%, transparent 92%);
+}
+.phone {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: clamp(190px, 25vw, 300px);
+	height: auto;
+	filter: drop-shadow(0 30px 50px oklch(0.05 0.05 285 / 0.55));
+	animation: rise 900ms var(--ease-expo) both;
+}
+.phone-center { z-index: 2; translate: -50% 0; }
+.phone-left { z-index: 1; translate: -122% 9%; rotate: -9deg; animation-delay: 120ms; }
+.phone-right { z-index: 1; translate: 22% 9%; rotate: 9deg; animation-delay: 120ms; }
+/* Dimmed, not faded: an opaque phone can hide the chips tucked behind it. */
+.phone-left, .phone-right { filter: drop-shadow(0 30px 50px oklch(0.05 0.05 285 / 0.55)) brightness(0.85); }
+@keyframes rise { from { opacity: 0; transform: translateY(40px); } }
+/* The chips float over the phones; their shadow is the phones' own, closer and tighter since they sit nearer. */
+.floaters span {
+	position: absolute;
+	z-index: 3;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 16px 10px 12px;
+	border-radius: var(--r-pill);
+	background: var(--surface);
+	box-shadow: 0 14px 30px -10px oklch(0.05 0.05 285 / 0.7), 0 3px 8px oklch(0.05 0.05 285 / 0.45);
+	font-weight: 700;
+	font-size: 0.9375rem;
+	/* Rises in with the phones, then bobs; translate and transform keep the two from fighting. */
+	animation: float-in 900ms var(--ease-expo) backwards, bob 7s ease-in-out infinite alternate;
+}
+.floaters svg { width: 20px; height: 20px; }
+.floaters span:nth-child(1) { left: 4%; top: 16%; rotate: -6deg; animation-delay: 160ms, 0s; color: var(--pink); }
+.floaters span:nth-child(2) { right: 5%; top: 10%; rotate: 5deg; animation-delay: 220ms, -2s; color: var(--orchid); }
+.floaters span:nth-child(3) { left: 9%; top: 48%; rotate: 4deg; animation-delay: 280ms, -4s; color: var(--indigo); }
+.floaters span:nth-child(4) { right: 8%; top: 42%; rotate: -4deg; animation-delay: 340ms, -1s; color: var(--violet); }
+@keyframes float-in { from { opacity: 0; translate: 0 40px; } }
+@keyframes bob { to { transform: translateY(-10px); } }
+
+/* ---------- plugin shelf and install (looks in shelf.css and install.css) ---------- */
+.shelf, .install { padding-top: var(--s-8); }
+
+/* ---------- developer band ---------- */
+.devband { position: relative; margin-top: var(--s-8); padding-block: var(--s-8); overflow: hidden; }
+.devband::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background-image: linear-gradient(var(--hl) 1px, transparent 1px), linear-gradient(90deg, var(--hl) 1px, transparent 1px);
+	background-size: 48px 48px;
+	background-position: center;
+	-webkit-mask-image: radial-gradient(ellipse at center, #000, transparent 70%);
+	mask-image: radial-gradient(ellipse at center, #000, transparent 70%);
+}
+.devband-inner { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: var(--s-7); }
+.devband-copy { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-4); }
+.devband-copy h2 { margin: 0; font-size: var(--fs-h2); }
+.devband-copy p { margin: 0; max-width: 46ch; color: var(--fg-2); }
+.devband-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.devband .code-block { border-radius: var(--r-md); }
+
+@media (max-width: 900px) {
+	.devband-inner { grid-template-columns: 1fr; }
+	.floaters { display: none; }
+}
+@media (max-width: 600px) {
+	.hero-actions { width: 100%; }
+	.hero-actions > [data-variant] { flex: 1; min-width: 0; padding-inline: 12px; }
+	.phone { width: 44vw; }
+}
+
+/* ---------- variant picker (design review aid) ---------- */
+.variant-pickers { position: fixed; z-index: 50; bottom: 20px; left: 50%; translate: -50% 0; display: flex; gap: var(--s-2); }
+.variant-picker {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--surface) l c h / 0.82);
+	backdrop-filter: blur(16px) saturate(1.4);
+	box-shadow: var(--sh-float), inset 0 1px var(--out-hi);
+	text-align: left;
+}
+.variant-picker [data-variant="icon"] { width: 38px; height: 38px; }
+.variant-current { display: flex; flex-direction: column; min-width: 140px; padding: 0 8px; line-height: 1.15; font-weight: 700; }
+.variant-current small { font-size: 11px; font-weight: 600; color: var(--fg-3); }
+@media (max-width: 700px) {
+	.variant-pickers { flex-direction: column; align-items: center; }
+}

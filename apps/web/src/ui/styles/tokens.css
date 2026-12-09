@@ -1,0 +1,112 @@
+/* Declares ui-sdk's cascade layer first, so every astral style below wins over it. */
+@layer ui-sdk;
+
+/* astral design tokens: Stardust Pop components on the Nebula Glass background. */
+
+:root {
+	--font-display: "Bricolage Grotesque", system-ui, sans-serif;
+	--font-body: "Figtree", system-ui, sans-serif;
+	--font-mono: "Fira Code", ui-monospace, monospace;
+	--fs-display: clamp(2.8rem, 7vw, 5.4rem);
+	--fs-h2: clamp(1.8rem, 3.6vw, 2.6rem);
+	--fs-h3: 1.1875rem;
+	--fs-body: 1.0313rem;
+	--fs-small: 0.8438rem;
+	--s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 56px; --s-8: 96px;
+	--gutter: clamp(16px, 4vw, 32px);
+	--r-xs: 10px; --r-sm: 14px; --r-md: 20px; --r-lg: 28px; --r-xl: 40px; --r-pill: 999px;
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-drift: cubic-bezier(0.45, 0, 0.55, 1);
+	--dust: oklch(0.95 0.03 295 / 0.55);
+
+	/* Actions: gradient fill, 1px top highlight, short drop. */
+	--act-top: oklch(from var(--accent) calc(l + 0.05) c h);
+	--act-mid: var(--accent);
+	--act-bot: oklch(from var(--accent) calc(l - 0.05) c h);
+	--act-edge: oklch(from var(--accent) calc(l - 0.1) c h);
+	--act-fg: var(--accent-fg);
+	--act-hi: oklch(1 0 0 / 0.35);
+	--hl: oklch(from var(--fg) l c h / 0.12);
+	--hl-strong: oklch(from var(--fg) l c h / 0.28);
+	--out-edge: oklch(from var(--fg) l c h / 0.16);
+}
+
+/* astral is dark only. */
+:root {
+	color-scheme: dark;
+	--bg: oklch(0.165 0.045 285);
+	--bg-2: oklch(0.23 0.07 292);
+	--surface: oklch(0.26 0.07 292);
+	--surface-2: oklch(0.3 0.08 292);
+	--fg: oklch(0.97 0.015 300);
+	--fg-2: oklch(0.83 0.04 300);
+	--fg-3: oklch(0.72 0.05 300);
+	--accent: oklch(0.7 0.2 292);
+	--accent-fg: oklch(0.15 0.05 292);
+	/* The palette: four neighbours of the accent at one lightness and chroma, so no colour fights another. */
+	--indigo: oklch(0.78 0.1 264);
+	--violet: oklch(0.78 0.11 292);
+	--orchid: oklch(0.78 0.11 320);
+	--pink: oklch(0.8 0.1 350);
+	/* Status colours, only for meaning: worked, careful, failed. */
+	--success: oklch(0.8 0.15 160);
+	--warn: oklch(0.8 0.13 75);
+	--danger: oklch(0.72 0.18 20);
+	--ring: oklch(0.7 0.2 292 / 0.6);
+	--sh-float: 0 16px 32px -14px oklch(0 0 0 / 0.55);
+	/* Menus and popovers: lifted a step above the page, with a hairline edge so they read over cards too. */
+	--pop-bg: oklch(0.22 0.06 290);
+	--sh-pop: var(--rim), inset 0 0 0 1px oklch(1 0 0 / 0.1), 0 4px 10px oklch(0 0 0 / 0.3), 0 24px 48px -12px oklch(0 0 0 / 0.7);
+	/* Depth instead of borders: a lit top edge, a contact shadow and a soft drop. */
+	--rim: inset 0 1px oklch(1 0 0 / 0.06);
+	--sh-rest: var(--rim), 0 1px 2px oklch(0 0 0 / 0.22), 0 12px 28px -16px oklch(0 0 0 / 0.65);
+	--sh-lift: var(--rim), 0 2px 4px oklch(0 0 0 / 0.22), 0 22px 40px -18px oklch(0 0 0 / 0.75);
+	/* A recessed well, for tracks and pressed-in groups. */
+	--sh-well: inset 0 1px 3px oklch(0 0 0 / 0.35), inset 0 0 0 100vmax oklch(0 0 0 / 0.06);
+	--wash: oklch(from var(--fg) l c h / 0.05);
+	--drop: oklch(0 0 0 / 0.42);
+	--press-c: oklch(0 0 0 / 0.34);
+	--out-top: oklch(1 0 0 / 0.085);
+	--out-bot: oklch(1 0 0 / 0.035);
+	--out-hi: oklch(1 0 0 / 0.1);
+	--drop-out: oklch(0 0 0 / 0.42);
+	--press-out: oklch(0 0 0 / 0.5);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+/* The scrollbar keeps its gutter, so locking scroll for a dialog doesn't widen the page and shift it sideways. */
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+body {
+	margin: 0;
+	min-height: 100dvh;
+	font-family: var(--font-body);
+	font-size: var(--fs-body);
+	line-height: 1.55;
+	color: var(--fg);
+	/* Nebula Glass sky: a 170° nebula wash that settles into night. */
+	background: linear-gradient(170deg, var(--bg-2) 0, var(--bg) 900px) no-repeat, var(--bg);
+	-webkit-font-smoothing: antialiased;
+	overflow-x: hidden;
+}
+button, input, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+/* ui-sdk opens popups in the top layer with the `popover` attribute, whose browser default is a 3px solid border. */
+[popover] { border: 0; }
+
+/* Star dust: one 1px element whose box-shadows are the stars. Place it in a positioned, overflow-hidden parent. */
+.dust{position:absolute;left:0;top:0;width:1px;height:1px;border-radius:50%;box-shadow:715px 280px 0 0 var(--dust),1377px 368px 0 0 var(--dust),748px 425px 0 0 var(--dust),350px 642px 0 0 var(--dust),608px 529px 0 0 var(--dust),612px 76px 0 0 var(--dust),1176px 533px 0 0 var(--dust),766px 211px 0 0 var(--dust),1274px 10px 0 0 var(--dust),922px 642px 0 0 var(--dust),615px 798px 0 0 var(--dust),155px 550px 0 0 var(--dust),513px 811px 0 0.6px var(--dust),1148px 727px 0 0 var(--dust),459px 150px 0 0.6px var(--dust),1517px 659px 0 0 var(--dust),1281px 388px 0 0.6px var(--dust),985px 22px 0 0 var(--dust),1331px 317px 0 0.6px var(--dust),2px 600px 0 0.6px var(--dust),880px 611px 0 0.6px var(--dust),1365px 390px 0 0 var(--dust),1597px 383px 0 0.6px var(--dust),812px 203px 0 0 var(--dust),83px 744px 0 0 var(--dust),561px 496px 0 0 var(--dust),756px 95px 0 0 var(--dust),279px 516px 0 0 var(--dust),1480px 89px 0 0 var(--dust),1590px 697px 0 0.6px var(--dust),591px 775px 0 0 var(--dust),804px 275px 0 0 var(--dust),411px 866px 0 0 var(--dust),1457px 132px 0 0 var(--dust),1539px 622px 0 0 var(--dust),1322px 327px 0 0 var(--dust),773px 458px 0 0.6px var(--dust),161px 718px 0 0 var(--dust),420px 682px 0 0.6px var(--dust),1379px 391px 0 0 var(--dust),33px 30px 0 0 var(--dust),473px 727px 0 0 var(--dust),1022px 891px 0 0 var(--dust),1211px 155px 0 0 var(--dust),792px 220px 0 0 var(--dust),795px 561px 0 0 var(--dust),482px 442px 0 0 var(--dust),188px 567px 0 0 var(--dust),794px 504px 0 0 var(--dust),1237px 336px 0 0 var(--dust),915px 348px 0 0 var(--dust),819px 830px 0 0 var(--dust),262px 754px 0 0 var(--dust),1162px 217px 0 0 var(--dust),377px 281px 0 0 var(--dust),1106px 506px 0 0.6px var(--dust),822px 399px 0 0 var(--dust),22px 706px 0 0 var(--dust),30px 705px 0 0 var(--dust),983px 8px 0 0 var(--dust),1560px 809px 0 0 var(--dust),269px 331px 0 0 var(--dust),1597px 676px 0 0 var(--dust),294px 509px 0 0 var(--dust),1589px 283px 0 0 var(--dust),744px 864px 0 0 var(--dust),115px 521px 0 0 var(--dust),1374px 449px 0 0 var(--dust),292px 821px 0 0 var(--dust),220px 499px 0 0 var(--dust);opacity:.8;pointer-events:none}
+
+.dust { animation: drift 60s var(--ease-drift) infinite alternate; }
+@keyframes drift { to { transform: translate3d(-40px, 16px, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		animation-duration: 1ms !important;
+		animation-iteration-count: 1 !important;
+		transition-property: opacity, color, background-color, border-color !important;
+		transition-duration: 150ms !important;
+	}
+}

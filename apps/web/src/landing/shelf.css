@@ -1,0 +1,106 @@
+/* ---------- plugin shelf: three candidate looks (design review) ---------- */
+.shelf-more { display: flex; justify-content: center; margin-top: var(--s-6); }
+.shelf strong { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
+.shelf small { color: var(--fg-2); font-size: 0.9375rem; line-height: 1.45; }
+.shelf a { color: inherit; text-decoration: none; }
+
+/* Tiles: the heading on the left, the way to the rest on the right, eight tiles below. */
+.shelf-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-5); margin-bottom: var(--s-6); }
+.shelf-bar .section-head { align-items: flex-start; margin: 0; text-align: left; }
+.shelf-bar > [data-variant] { flex: none; }
+.shelf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+.shelf-tile {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: var(--s-5);
+	border-radius: var(--r-lg);
+	background: oklch(from var(--surface) l c h / 0.6);
+	transition: background-color 200ms var(--ease-out), translate 420ms var(--ease-spring);
+}
+.shelf-tile:hover { background: var(--surface); translate: 0 -3px; }
+.shelf-tile:active { scale: 0.98; }
+.shelf-tile .addon-glyph { --size: 56px; margin-bottom: var(--s-4); border-radius: var(--r-sm); }
+.shelf-tile strong { font-size: 1.125rem; }
+.shelf-tile small, .need-row small {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+}
+
+/* Drift: every plugin in three rows sliding past, faded at both edges, paused under the pointer. */
+.drift {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	padding-block: 4px;
+	overflow: hidden;
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+	mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.drift-row { display: flex; width: max-content; animation: drift-x 120s linear infinite; }
+.drift-row:nth-child(2) { animation-direction: reverse; animation-duration: 140s; }
+.drift-row:nth-child(3) { animation-duration: 130s; animation-delay: -40s; }
+.drift:hover .drift-row { animation-play-state: paused; }
+.drift-run { display: flex; gap: var(--s-3); padding-right: var(--s-3); }
+@keyframes drift-x { to { translate: -50% 0; } }
+.drift-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+	height: 60px;
+	padding: 0 22px 0 10px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--surface) l c h / 0.6);
+	font-weight: 700;
+	white-space: nowrap;
+	transition: background-color 200ms var(--ease-out);
+}
+.drift-chip:hover { background: var(--surface); }
+.drift-chip .addon-glyph { --size: 40px; border-radius: 50%; }
+
+/* By need: three soft panels, each a plain reason and the plugins that answer it. */
+.need-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.need {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+	padding: var(--s-6) var(--s-5) var(--s-4);
+	border-radius: var(--r-xl);
+	background: oklch(from var(--surface) l c h / 0.6);
+}
+.need:nth-child(1) { --tint: var(--indigo); }
+.need:nth-child(2) { --tint: var(--orchid); }
+.need:nth-child(3) { --tint: var(--pink); }
+.need-head { display: flex; flex-direction: column; gap: 6px; padding-inline: var(--s-3); }
+.need-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--s-3); border-radius: var(--r-sm); background: oklch(from var(--tint) l c h / 0.18); color: var(--tint); }
+.need-icon svg { width: 24px; height: 24px; }
+.need h3 { margin: 0; font-size: 1.5rem; letter-spacing: -0.025em; }
+.need-head p { margin: 0; color: var(--fg-2); }
+.need-list { display: flex; flex-direction: column; gap: 2px; }
+.need-row { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); transition: background-color 160ms var(--ease-out); }
+.need-row:hover { background: var(--wash); }
+.need-row .addon-glyph { --size: 44px; }
+.need-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.need-row small { font-size: 0.875rem; }
+
+@media (max-width: 1000px) {
+	.shelf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.need-grid { grid-template-columns: 1fr; max-width: 560px; margin-inline: auto; }
+}
+@media (max-width: 700px) {
+	.shelf-bar { flex-direction: column; align-items: flex-start; }
+	.drift { -webkit-mask-image: none; mask-image: none; }
+}
+/* One column of rows: the tile beside the words, so eight plugins don't run on for screens. */
+@media (max-width: 480px) {
+	.shelf-tiles { grid-template-columns: 1fr; gap: var(--s-2); }
+	.shelf-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px; padding: var(--s-4); }
+	.shelf-tile .addon-glyph { --size: 48px; grid-row: span 2; margin: 0; }
+}
+/* Still rows that scroll by hand instead of drifting. */
+@media (prefers-reduced-motion: reduce) {
+	.drift-row { animation: none !important; }
+	.drift { overflow-x: auto; }
+}

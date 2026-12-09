@@ -1,0 +1,262 @@
+/* Site chrome: the header bar, footer and page frame every route shares. */
+
+/* Full width up to the cap: auto margins inside a flex column would otherwise shrink it to its content. */
+.wrap { width: 100%; max-width: 1320px; margin-inline: auto; padding-inline: var(--gutter); }
+.site { position: relative; display: flex; flex-direction: column; min-height: 100dvh; overflow-x: clip; }
+/* Star dust behind the top of every page. */
+.site-sky { position: absolute; inset: 0 0 auto; height: 900px; overflow: hidden; pointer-events: none; }
+/* A vignette over the top: the sky darkens toward the top edge and its corners, so the header sits in shade. */
+.site-sky::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background:
+		linear-gradient(oklch(0.1 0.035 285 / 0.7), transparent 220px),
+		radial-gradient(150% 100% at 50% 100%, transparent 55%, oklch(0.1 0.035 285 / 0.6));
+}
+.site-main { position: relative; flex: 1; display: flex; flex-direction: column; padding: 48px 0 96px; }
+
+/* ---------- header ---------- */
+.site-header { position: relative; z-index: 40; margin-top: 24px; }
+.site-header-inner {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	gap: var(--s-4);
+	max-width: 1320px;
+	height: 48px;
+	margin-inline: auto;
+	padding-inline: var(--gutter);
+}
+.brand {
+	justify-self: start;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--fg);
+	text-decoration: none;
+	font-family: var(--font-display);
+	font-weight: 800;
+	font-size: 1.375rem;
+	letter-spacing: -0.03em;
+}
+.brand img { width: 30px; height: 30px; }
+.nav-seg {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	gap: 2px;
+	padding: 4px;
+	border-radius: var(--r-pill);
+	/* Flat: a soft wash, no well or shadow. */
+	background: var(--wash);
+}
+.nav-item {
+	display: inline-flex;
+	align-items: center;
+	height: 34px;
+	padding: 0 14px;
+	border: 1px solid transparent;
+	border-radius: var(--r-pill);
+	color: var(--fg-2);
+	text-decoration: none;
+	font-weight: 600;
+	font-size: 0.9375rem;
+	transition: color 150ms var(--ease-out), scale 160ms var(--ease-out);
+}
+.nav-item:hover { color: var(--fg); }
+.nav-item:active { scale: 0.96; }
+.nav-item[aria-current] { color: var(--fg); }
+/* Before hydration the current link draws its own pill; after it, one shared pill slides between links. */
+.nav-seg:not([data-ready]) .nav-item[aria-current],
+.nav-pill {
+	background: oklch(from var(--fg) l c h / 0.09);
+}
+.nav-pill {
+	position: absolute;
+	z-index: -1;
+	left: 0;
+	top: 0;
+	width: var(--pill-w);
+	height: var(--pill-h);
+	translate: var(--pill-x) var(--pill-y);
+	border-radius: var(--r-pill);
+	opacity: 0;
+	pointer-events: none;
+	/* Hover moves it often, so it answers at once with a strong ease-out. */
+	transition:
+		translate 280ms cubic-bezier(0.23, 1, 0.32, 1),
+		width 280ms cubic-bezier(0.23, 1, 0.32, 1),
+		height 280ms cubic-bezier(0.23, 1, 0.32, 1),
+		opacity 150ms var(--ease-out);
+}
+.nav-pill[data-visible] { opacity: 1; }
+.nav-pill[data-instant] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+	.nav-pill { transition: opacity 150ms var(--ease-out); }
+}
+.nav-actions { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.nav-gh svg { width: 16px; height: 16px; }
+.nav-menu { display: none !important; }
+/* While the sheet is open or shrinking it draws this button itself, so the real one steps aside: two would never line up to the pixel. */
+/* Opacity, not visibility, so focus can still return to it as the sheet closes; and no opacity fade, so the swap is one frame. */
+.nav-menu[data-variant] { transition: transform 420ms var(--ease-spring), box-shadow 200ms; }
+.nav-menu[data-covered] { opacity: 0; }
+
+/* ---------- phone menu: the round menu button grows into this sheet and shrinks back into it ---------- */
+[data-slot="dialog-content"].nav-drawer {
+	--b: 44px; /* the menu button */
+	--r: calc(var(--b) / 2); /* one radius for the button, the sheet and every frame between, so the shape never changes corners */
+	inset: var(--drawer-top, 26px) auto auto var(--drawer-left, 16px);
+	width: var(--drawer-width, calc(100% - 32px));
+	height: auto;
+	margin: 0;
+	padding: 0 6px 6px;
+	border-radius: var(--r);
+	background: var(--surface);
+	/* Open: the whole sheet. Closed: only its top right corner, the size and shape of the button. */
+	clip-path: inset(0 round var(--r));
+	/* Focus starts on the sheet so the close button doesn't open with a ring; the rows show focus themselves. */
+	outline: none;
+	/* Exponential both ways: the sheet leaps out of the button and settles, then snaps back into it. Each is an
+	   enter or an exit, so both ease out; the exit is quicker since nobody waits to watch a menu leave. */
+	transition: clip-path 460ms var(--ease-expo), background-color 120ms var(--ease-out);
+}
+[data-slot="dialog-content"].nav-drawer:is([data-starting-style], [data-ending-style]) {
+	opacity: 1;
+	scale: 1;
+	clip-path: inset(0 0 calc(100% - var(--b)) calc(100% - var(--b)) round var(--r));
+}
+/* Closing, the fill clears while the shape lands: the expo curve is most of the way to the button's size by
+   ~100ms after it starts (70ms in, once the contents have gone), so the fade runs from 110ms to 230ms and the circle is the button's colour before it is the button's size. */
+[data-slot="dialog-content"].nav-drawer[data-ending-style] { transition: clip-path 280ms var(--ease-expo) 70ms, background-color 120ms var(--ease-out) 110ms; }
+/* The close button keeps the menu button's glyph at first and turns it into an x as the sheet opens, and back. */
+/* Inside the open sheet the close button is a ghost. At the start and end of the morph the sheet's own fill drops
+   away and the menu button's raised fill shows in the corner, over the same page, so the circle that lands is
+   the button itself, pixel for pixel. */
+[data-slot="dialog-content"].nav-drawer:is([data-starting-style], [data-ending-style]) { background-color: transparent; }
+.nav-drawer-close { position: relative; }
+/* A true ghost: no circle on hover, only the glyph brightens, so nothing sits in the sheet's corner. */
+.nav-drawer-close[data-variant] { background: none; box-shadow: none; color: var(--fg-2); transition: color 150ms var(--ease-out), transform 420ms var(--ease-spring); }
+.nav-drawer-close[data-variant]:is(:hover, :active) { background: none; box-shadow: none; color: var(--fg); }
+.nav-drawer-close::before {
+	content: "";
+	position: absolute;
+	/* Out over the button's 1px transparent border, which the real button's fill also covers. */
+	inset: -1px;
+	border-radius: inherit;
+	background: linear-gradient(var(--out-top), var(--out-bot));
+	box-shadow: inset 0 1px var(--out-hi);
+	opacity: 0;
+}
+.nav-drawer:is([data-starting-style], [data-ending-style]) .nav-drawer-close::before { opacity: 1; }
+/* The glyphs swap in one frame, so the button never shows two states, and the new one turns into place. */
+.nav-drawer-close svg { position: absolute; inset: 0; margin: auto; transition: rotate 360ms var(--ease-expo); }
+.nav-drawer-close .glyph-menu { opacity: 0; rotate: 90deg; }
+.nav-drawer:is([data-starting-style], [data-ending-style]) .nav-drawer-close .glyph-menu { opacity: 1; rotate: 0deg; }
+.nav-drawer:is([data-starting-style], [data-ending-style]) .nav-drawer-close .glyph-x { opacity: 0; rotate: -90deg; }
+.nav-drawer-head { display: flex; align-items: center; justify-content: space-between; height: var(--b); margin-right: -6px; padding-left: 10px; }
+.nav-drawer-head [data-slot="dialog-title"] { margin: 0; font-family: var(--font-body); font-size: var(--fs-small); font-weight: 700; letter-spacing: 0; color: var(--fg-3); }
+.nav-drawer-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-top: 6px;
+}
+/* The contents don't ride the shape: the sheet empties first and then shrinks, and on opening it grows empty and
+   the contents arrive once there is room for them, coming into focus from the button's corner. Clipped while the
+   edge passes over them is what made them look cut out. */
+:is(.nav-drawer-list, .nav-drawer-head [data-slot="dialog-title"]) {
+	transform-origin: top right;
+	transition: opacity 240ms var(--ease-out) 90ms, scale 420ms var(--ease-expo) 90ms, filter 240ms var(--ease-out) 90ms;
+}
+.nav-drawer:is([data-starting-style], [data-ending-style]) :is(.nav-drawer-list, .nav-drawer-head [data-slot="dialog-title"]) { opacity: 0; scale: 0.96; filter: blur(6px); }
+.nav-drawer[data-ending-style] :is(.nav-drawer-list, .nav-drawer-head [data-slot="dialog-title"]) { transition-duration: 110ms; transition-delay: 0ms; }
+.nav-drawer-link {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	height: 54px;
+	padding: 0 9px;
+	/* Concentric with the sheet: its radius less the 6px inset. */
+	border-radius: calc(var(--b) / 2 - 6px);
+	color: var(--fg-2);
+	font-weight: 600;
+	font-size: 1.0625rem;
+	text-decoration: none;
+	transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), scale 160ms var(--ease-out);
+}
+.nav-drawer-link:active { background: oklch(from var(--fg) l c h / 0.06); scale: 0.98; }
+.nav-drawer-link[aria-current] { background: oklch(from var(--fg) l c h / 0.06); color: var(--fg); }
+.nav-drawer-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--r-sm);
+	background: oklch(from var(--tint) l c h / 0.16);
+	color: var(--tint);
+}
+.nav-drawer-icon svg { width: 20px; height: 20px; }
+.nav-drawer-link:nth-child(4n + 1) { --tint: var(--indigo); }
+.nav-drawer-link:nth-child(4n + 2) { --tint: var(--violet); }
+.nav-drawer-link:nth-child(4n + 3) { --tint: var(--orchid); }
+.nav-drawer-link:nth-child(4n + 4) { --tint: var(--pink); }
+.nav-drawer-out { width: 16px; height: 16px; margin-left: auto; color: var(--fg-3); }
+/* Reduced motion: no growing shape, the sheet and its rows just fade. */
+@media (prefers-reduced-motion: reduce) {
+	[data-slot="dialog-content"].nav-drawer { transition: opacity 150ms var(--ease-out) !important; }
+	[data-slot="dialog-content"].nav-drawer:is([data-starting-style], [data-ending-style]) { opacity: 0; clip-path: inset(0 round var(--r)); }
+}
+
+/* ---------- footer ---------- */
+.site-footer { padding: 64px 0 48px; background: var(--bg); font-size: 0.875rem; color: var(--fg-3); }
+.foot-top { display: flex; gap: var(--s-6); }
+.foot-brand { flex: 1; }
+.foot-brand p { max-width: 34ch; margin: var(--s-4) 0; }
+.foot-social { display: flex; gap: var(--s-3); }
+.foot-social a { color: var(--fg-3); transition: color 150ms var(--ease-out); }
+.foot-social a:hover { color: var(--fg); }
+.foot-social svg { width: 22px; height: 22px; }
+.foot-cols { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-6); }
+.site-footer h3 { margin: 0 0 16px; font-family: var(--font-body); font-size: 0.875rem; font-weight: 700; letter-spacing: 0; color: var(--fg); }
+.site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.site-footer a { color: var(--fg-3); text-decoration: none; transition: color 150ms var(--ease-out); }
+.site-footer a:hover { color: var(--fg); }
+.foot-sep { height: 1px; border: 0; margin: 32px 0; background: transparent; }
+.foot-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--s-4); }
+.foot-bottom p { margin: 0; }
+
+/* ---------- shared page pieces ---------- */
+.eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 4px 12px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--accent) l c h / 0.14);
+	font-weight: 700;
+	font-size: 0.8125rem;
+	color: var(--accent);
+}
+.eyebrow::before { content: "✦"; font-size: 0.75rem; }
+.section-head { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); margin-bottom: var(--s-6); text-align: center; }
+.section-head h2 { margin: 0; font-size: var(--fs-h2); }
+.section-head p { margin: 0; max-width: 56ch; color: var(--fg-2); }
+
+@media (max-width: 900px) {
+	.foot-top { flex-direction: column; }
+}
+@media (max-width: 760px) {
+	.site-header .nav-seg, .nav-gh { display: none !important; }
+	.nav-menu { display: inline-flex !important; }
+	.site-header-inner { grid-template-columns: 1fr auto; }
+	.foot-cols { gap: var(--s-4); }
+}
+@media (max-width: 640px) {
+	/* Less air under the header on a phone, where the first screen is short. */
+	.site-main { padding-top: var(--s-5); }
+}
+

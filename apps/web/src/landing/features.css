@@ -1,0 +1,44 @@
+/* ---------- features: a spotlight list beside one stage ---------- */
+.features { position: relative; z-index: 2; padding-top: var(--s-7); }
+.features .section-head { margin-bottom: var(--s-7); }
+.features h3 { margin: 0; letter-spacing: -0.025em; }
+.features p { margin: 0; color: var(--fg-2); }
+
+/* Spotlight: a list beside one big stage. The active item opens and its bar times the next switch. */
+.spot { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: var(--s-7); }
+.spot-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.spot-item {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: var(--s-4) var(--s-5);
+	border: 0;
+	border-radius: var(--r-md);
+	background: transparent;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 200ms var(--ease-out);
+}
+.spot-item:hover { background: var(--wash); }
+.spot-item[aria-selected="true"] { background: oklch(from var(--surface) l c h / 0.72); }
+.spot-item h3 { font-size: 1.375rem; color: var(--fg-3); transition: color 200ms var(--ease-out); }
+.spot-item[aria-selected="true"] h3 { color: var(--fg); }
+.spot-item p { max-height: 0; overflow: hidden; opacity: 0; transition: max-height 300ms var(--ease-out), opacity 200ms, margin 300ms var(--ease-out); }
+.spot-item[aria-selected="true"] p { max-height: 4em; margin-top: 6px; opacity: 1; }
+.spot-progress { display: none; height: 3px; margin-top: var(--s-2); border-radius: 2px; background: var(--accent); transform-origin: left; }
+.spot-item[aria-selected="true"] .spot-progress { display: block; animation: spot-progress 4s linear both; }
+.spot:hover .spot-progress { animation-play-state: paused; }
+@keyframes spot-progress { from { scale: 0 1; } to { scale: 1 1; } }
+.spot-stage { display: grid; height: 460px; border-radius: var(--r-xl); background: oklch(from var(--surface) l c h / 0.72); overflow: hidden; }
+.spot-scene { --zoom: 1.5; grid-area: 1 / 1; height: auto; border-radius: 0; background: none; opacity: 0; scale: 0.96; visibility: hidden; transition: opacity 300ms var(--ease-out), scale 500ms var(--ease-expo), visibility 0s 300ms; }
+.spot-scene.active { opacity: 1; scale: 1; visibility: visible; transition-delay: 0s; }
+
+@media (max-width: 900px) {
+	.spot { grid-template-columns: 1fr; gap: var(--s-5); }
+	.spot-stage { order: -1; height: 280px; }
+	.spot-scene { --zoom: 1; }
+}
+/* No auto-advance: a 1ms progress bar would flip the stage nonstop. */
+@media (prefers-reduced-motion: reduce) {
+	.spot-progress { animation: none !important; }
+}
