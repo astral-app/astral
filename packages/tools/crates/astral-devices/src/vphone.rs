@@ -583,6 +583,8 @@ fn watch(client: &Client) -> Result<(), String> {
     let roots = [
         repo::path(&["packages", "ios", "sources"]),
         repo::path(&["packages", "core"]),
+        repo::path(&["packages", "lua"]),
+        repo::path(&["packages", "runtime"]),
         repo::path(&["packages", "addons", "themes"]),
         repo::path(&["docs", "themes", "palettes"]),
         repo::path(&["packages", "addons", "plugins"]),

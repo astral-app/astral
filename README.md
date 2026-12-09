@@ -113,7 +113,10 @@ Click the diagram to open it on Excalidraw.
 
 | Path                                         | Contents                                            |
 | -------------------------------------------- | --------------------------------------------------- |
-| [`packages/core`](packages/core)             | ViewWire rewriter, Lua host, settings pages.        |
+| [`packages/core`](packages/core)             | The native library the platform layers link.        |
+| [`packages/runtime`](packages/runtime)       | App state, settings pages, plugin management.       |
+| [`packages/lua`](packages/lua)               | Lua host and the Pluto VM build.                    |
+| [`packages/wire`](packages/wire)             | ViewWire rewriter.                                  |
 | [`packages/ios`](packages/ios), [`packages/android`](packages/android) | Platform layers.          |
 | [`packages/addons`](packages/addons)         | Bundled plugins, themes, icon and emoji packs.      |
 | [`packages/catalog`](packages/catalog)       | The default marketplace catalog.                    |

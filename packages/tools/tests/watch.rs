@@ -32,7 +32,7 @@ fn plugin_tests_push_nothing() {
 
 #[test]
 fn core_edits_deploy_to_the_chosen_device() {
-    let core = files(&["packages/core/lua/enums.rs"]);
+    let core = files(&["packages/lua/src/enums.rs"]);
     assert_eq!(actions(&core, Device::Ios), [Action::Deploy(Device::Ios)]);
     assert_eq!(
         actions(&core, Device::Android),

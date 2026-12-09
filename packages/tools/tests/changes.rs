@@ -10,14 +10,14 @@ fn manifests_trigger_hakari() {
     assert!(touches_manifests(&files(&["Cargo.lock"])));
     assert!(touches_manifests(&files(&[".config/hakari.toml"])));
     assert!(!touches_manifests(&files(&[
-        "packages/core/lua/enums.rs",
+        "packages/lua/src/enums.rs",
         "docs/plugins.md"
     ])));
 }
 
 #[test]
 fn core_change_reaches_its_dependents() {
-    let packages = affected_packages(&files(&["packages/core/lua/enums.rs"]))
+    let packages = affected_packages(&files(&["packages/lua/src/enums.rs"]))
         .expect("metadata")
         .expect("scoped");
     for name in [

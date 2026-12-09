@@ -13,7 +13,7 @@ fn planned(path: &str, exists: bool) -> String {
 fn picks_affected_steps() {
     for (path, want) in [
         (
-            "packages/core/lua/host/mod.rs",
+            "packages/lua/src/host/mod.rs",
             "rust,rust magic numbers,lua tests",
         ),
         ("packages/tools/cli/check.rs", "rust,rust magic numbers"),
@@ -26,5 +26,5 @@ fn picks_affected_steps() {
 
 #[test]
 fn skips_file_scoped_steps_for_deletions() {
-    assert_eq!(planned("packages/core/lua/pluto/removed.cpp", false), "");
+    assert_eq!(planned("packages/lua/src/pluto/removed.cpp", false), "");
 }

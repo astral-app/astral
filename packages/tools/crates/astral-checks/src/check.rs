@@ -39,7 +39,7 @@ impl Rule {
 
 const NATIVE: [&str; 5] = ["c", "h", "m", "mm", "cpp"];
 const ADDON_LUA: [&str; 2] = ["packages/addons/plugins/", "packages/addons/internal/"];
-const CORE_LUA: [&str; 2] = ["packages/core/lua/", "packages/core/tests/"];
+const CORE_LUA: [&str; 2] = ["packages/lua/", "packages/core/tests/"];
 
 fn native(path: &str) -> bool {
     NATIVE.contains(&repo::extension(path))
@@ -52,6 +52,8 @@ fn rust(path: &str) -> bool {
             path,
             &[
                 "packages/core/",
+                "packages/lua/",
+                "packages/runtime/",
                 "packages/support/",
                 "packages/types/",
                 "packages/wire/",
@@ -155,7 +157,7 @@ pub fn rules() -> Vec<Rule> {
             "lua casing",
             |path| {
                 addon_lua(path)
-                    || lua(path) && under(path, &["packages/core/lua/", "packages/sdk/"])
+                    || lua(path) && under(path, &["packages/lua/", "packages/sdk/"])
             },
             |files, _| crate::lua_casing::check(files),
         ),
@@ -167,6 +169,8 @@ pub fn rules() -> Vec<Rule> {
                         path,
                         &[
                             "packages/core/",
+                            "packages/lua/",
+                            "packages/runtime/",
                             "packages/support/",
                             "packages/types/",
                             "packages/wire/",
