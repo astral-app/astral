@@ -1,4 +1,4 @@
-use astral_core::settings::pages::version_is_newer;
+use astral_core::settings::pages::{released_version, version_is_newer};
 
 #[test]
 fn releases_follow_semantic_version_precedence() {
@@ -26,4 +26,12 @@ fn unparsable_versions_fall_back_to_natural_order() {
     assert!(version_is_newer("2024.10", "2024.9"));
     assert!(version_is_newer("1", ""));
     assert!(!version_is_newer("", "1"));
+}
+
+#[test]
+fn updates_wait_until_the_release_is_published() {
+    assert_eq!(released_version("0.13.0", "0.12.0"), "0.12.0");
+    assert_eq!(released_version("0.13.0", "0.13.0"), "0.13.0");
+    assert_eq!(released_version("0.13.0", ""), "0.13.0");
+    assert_eq!(released_version("0.13.0", "0.14.0"), "0.13.0");
 }

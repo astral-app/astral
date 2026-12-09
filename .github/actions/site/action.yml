@@ -67,6 +67,7 @@ runs:
         else
           astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml
         fi
+        jq -n --arg version "${latest#v}" '{version: $version}' > site/release.json
         if [ -n "$latest" ]; then
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir site/repo/debs --clobber || true
         fi

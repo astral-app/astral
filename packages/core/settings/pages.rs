@@ -405,7 +405,6 @@ fn context() -> Context {
     }
 }
 
-
 fn developer_subtitle() -> String {
     if setting("developer-mode") {
         tr_with("ASTRAL_PAIRING_CODE", &[("code", host_text("pairingCode"))])
@@ -1818,11 +1817,19 @@ fn post_update_notification(version: &str) {
 }
 
 fn latest_astral_version() -> String {
-    catalog()
-        .get("astral")
-        .filter(|astral| astral.is_object())
-        .map(|astral| string(astral, "version"))
-        .unwrap_or_default()
+    let catalog = catalog();
+    let Some(astral) = catalog.get("astral").filter(|astral| astral.is_object()) else {
+        return String::new();
+    };
+    released_version(&string(astral, "version"), &string(astral, "published"))
+}
+
+pub fn released_version(listed: &str, published: &str) -> String {
+    if published.is_empty() || version_is_newer(published, listed) {
+        listed.to_owned()
+    } else {
+        published.to_owned()
+    }
 }
 
 fn notice_astral_update() {

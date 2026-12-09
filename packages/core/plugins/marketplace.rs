@@ -18,6 +18,7 @@ use crate::support::toml_json;
 const CATALOG_LIMIT: usize = 512 << 10;
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/index.toml";
 const SIGNATURE_LIMIT: usize = 512;
+const RELEASE_LIMIT: usize = 4 << 10;
 const PLUGIN_SIGNATURE_LIMIT: usize = 128 << 10;
 const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
@@ -289,7 +290,24 @@ impl Config {
     }
 
     fn download_catalog(&self, url: &str) -> Result<Value, String> {
-        self.download_signed_catalog(url, &self.key, self.cache())
+        let mut catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
+        if let Some(published) = self.published_release(url)
+            && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
+        {
+            astral.insert("published".into(), Value::String(published));
+        }
+        Ok(catalog)
+    }
+
+    fn published_release(&self, catalog_url: &str) -> Option<String> {
+        let url = resolve_against(catalog_url, "../release.json")?;
+        let contents = self.fetch_content(&url, RELEASE_LIMIT).ok()?;
+        let release: Value = serde_json::from_slice(&contents).ok()?;
+        release
+            .get("version")
+            .and_then(Value::as_str)
+            .filter(|version| !version.is_empty())
+            .map(str::to_owned)
     }
 
     fn download_signed_catalog(&self, url: &str, key: &[u8], (index, sig): (PathBuf, PathBuf)) -> Result<Value, String> {
