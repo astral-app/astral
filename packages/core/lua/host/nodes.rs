@@ -549,7 +549,7 @@ unsafe fn read_insert_node(
         && context.press != NOREF
     {
         let prefix = if node.kind == INSERT_SLIDER {
-            crate::app::pressable::INSERTED_SLIDER_PREFIX
+            super::INSERTED_SLIDER_PREFIX
         } else if absolute {
             OVERFLOW_INSERT_PREFIX
         } else {
@@ -1317,7 +1317,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<f64>) -> bool {
     let Some(rest) = identifier
         .strip_prefix(OVERFLOW_INSERT_PREFIX)
         .or_else(|| identifier.strip_prefix("astral.tap."))
-        .or_else(|| identifier.strip_prefix(crate::app::pressable::INSERTED_SLIDER_PREFIX))
+        .or_else(|| identifier.strip_prefix(super::INSERTED_SLIDER_PREFIX))
     else {
         return false;
     };

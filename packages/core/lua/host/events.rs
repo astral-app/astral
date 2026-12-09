@@ -1,6 +1,6 @@
 use crate::discord::identity;
 use crate::lua::enums::Event;
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -10,12 +10,25 @@ use serde_json::{Value, json};
 use crate::lua::api::{self as lua, LuaState};
 use crate::lua::host::{self as host, Plugin};
 use crate::lua::json::{push_json_protected, to_json};
+use crate::lua::runtime::runtime;
 
 const UTF8_CONTINUATION_MASK: u8 = 0xc0;
 const UTF8_CONTINUATION: u8 = 0x80;
 
 const fn is_utf8_continuation(byte: u8) -> bool {
     byte & UTF8_CONTINUATION_MASK == UTF8_CONTINUATION
+}
+
+static LAST_PRESS: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn last_press() -> Option<String> {
+    LAST_PRESS.lock().ok()?.clone()
+}
+
+pub fn remember_press(identifier: &str) {
+    if let Ok(mut last) = LAST_PRESS.lock() {
+        *last = Some(identifier.to_owned());
+    }
 }
 
 fn is_snowflake(value: &str) -> bool {
@@ -41,7 +54,7 @@ fn reference_of(plugin: *mut Plugin, subscription: u64) -> Option<c_int> {
 
 pub fn pick_expression(identifier: &str) -> bool {
     if identifier.starts_with(crate::wire::identifiers::STICKER_BUTTON_PREFIX) {
-        crate::app::remember_press(identifier);
+        remember_press(identifier);
         return false;
     }
     if let Some(sticker) = identifier
@@ -460,8 +473,10 @@ fn note_oversized_ready(message: &[u8]) {
     if let Some(user) = field(&["d", "user"]) {
         note_ready_user(&user);
     }
-    if let Some(Value::Array(accounts)) = field(&["d", "connected_accounts"]) {
-        crate::app::star_prompt::note_accounts(&accounts);
+    if let Some(Value::Array(accounts)) = field(&["d", "connected_accounts"])
+        && let Some(runtime) = runtime()
+    {
+        runtime.accounts_connected(&accounts);
     }
 }
 
@@ -542,8 +557,10 @@ fn note_connected_accounts(envelope: &Value) {
     if envelope.get("t").and_then(Value::as_str) != Some("READY") {
         return;
     }
-    if let Some(accounts) = envelope.pointer("/d/connected_accounts").and_then(Value::as_array) {
-        crate::app::star_prompt::note_accounts(accounts);
+    if let Some(accounts) = envelope.pointer("/d/connected_accounts").and_then(Value::as_array)
+        && let Some(runtime) = runtime()
+    {
+        runtime.accounts_connected(accounts);
     }
 }
 

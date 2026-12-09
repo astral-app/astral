@@ -1,7 +1,6 @@
 pub mod changelog;
 pub mod cloud;
 pub mod debug;
-pub mod debug_alt;
 mod dev;
 pub mod dev_server;
 mod discord;
@@ -12,7 +11,6 @@ pub mod guest_event;
 pub mod guest_source;
 pub mod hook_cache;
 pub mod host;
-pub mod inspector;
 pub mod launch;
 pub mod links;
 pub mod network;
@@ -27,6 +25,7 @@ pub mod pressable;
 pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
+pub mod runtime;
 pub mod sheet_text;
 pub mod star_prompt;
 pub mod state;
@@ -54,6 +53,8 @@ use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
 pub use self::platform::picked_media_fetched;
+pub use crate::lua::host::events::{last_press, remember_press};
+pub use crate::lua::host::{debug_alt, inspector, sheet_text};
 
 const IDENTIFIER_CAPACITY: usize = 128;
 const COMPOSER_EVENT_LIMIT: usize = 65_536;
@@ -200,6 +201,7 @@ fn launch_environment(launch: &Launch) -> Value {
 }
 
 pub fn prepare(launch: Launch) -> &'static App {
+    runtime::install();
     if let Some(current) = app() {
         return current;
     }

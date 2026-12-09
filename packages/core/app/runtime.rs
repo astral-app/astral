@@ -1,0 +1,25 @@
+use serde_json::Value;
+
+struct AppRuntime;
+
+impl crate::lua::runtime::Runtime for AppRuntime {
+    fn accounts_connected(&self, accounts: &[Value]) {
+        super::star_prompt::note_accounts(accounts);
+    }
+
+    fn addons_changed(&self) {
+        super::cloud::local_changed();
+    }
+
+    fn reinstall_plugin(&self, identifier: &str) {
+        crate::settings::pages::reinstall_plugin(identifier);
+    }
+
+    fn diagnostics_archive(&self) -> Option<Vec<u8>> {
+        super::debug::archive(&super::debug::environment())
+    }
+}
+
+pub fn install() {
+    crate::lua::runtime::install(&AppRuntime);
+}

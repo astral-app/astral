@@ -89,7 +89,9 @@ fn sheet(id: u64, options: &SheetOptions) -> Node {
 }
 
 pub fn expand_sheet(id: u64) -> bool {
-    let Some(property) = crate::wire::properties::property_named("expandSeq") else { return false };
+    let Some(property) = crate::wire::properties::property_named("expandSeq") else {
+        return false;
+    };
     let mut presented = presented();
     let Some(shown) = presented.get_mut(&id) else { return false };
     shown.expansions += 1;

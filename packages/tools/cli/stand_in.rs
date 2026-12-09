@@ -348,6 +348,7 @@ pub fn run_stand_in(work: &Path, only: &str) -> Result<usize, String> {
     }
     let bridge = Arc::new(StandInBridge::default());
     astral_core::app::host::set_bridge(bridge.clone());
+    astral_core::app::runtime::install();
     lua_host::set_platform(Some(platform_call));
     lua_host::start(
         vec![repo::text(&plugins_directory)],

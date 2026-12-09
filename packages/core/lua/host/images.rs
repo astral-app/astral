@@ -7,7 +7,7 @@ use crate::lua::host::api::{Outcome, check_text, has_permission};
 use crate::lua::host::http::url_host;
 use crate::lua::host::{self as host};
 use crate::lua::json::to_json;
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use crate::support::image_cache;
 
 const MAX_URLS: usize = 64;

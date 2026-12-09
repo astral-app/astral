@@ -1,5 +1,5 @@
 use crate::lua::enums::{Relationship, ScrollAlign};
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::sync::{OnceLock, RwLock};
 
@@ -8,8 +8,8 @@ use serde_json::Value;
 use crate::discord::cache as discord;
 use crate::lua::api::{self as lua, LuaState};
 use crate::lua::json::{push_array_metatable, push_json, to_json};
-use crate::plugins::files::{self as plugin_files, Written};
-use crate::plugins::storage::{self as plugin_storage, Storage};
+use crate::lua::plugins::files::{self as plugin_files, Written};
+use crate::lua::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
 
 const STORAGE_LIMIT: usize = 512 << 10;
@@ -1179,8 +1179,7 @@ unsafe fn diagnostics_environment(state: *mut LuaState) -> Outcome {
 
 unsafe fn diagnostics_archive(state: *mut LuaState) -> Outcome {
     unsafe { require_internal(state, "astral.diagnostics.archive") }?;
-    let environment = crate::app::debug::environment();
-    match crate::app::debug::archive(&environment) {
+    match crate::lua::runtime::runtime().and_then(|runtime| runtime.diagnostics_archive()) {
         Some(zip) => unsafe { lua::push_bytes(state, &zip) },
         None => unsafe { lua::lua_pushnil(state) },
     }
@@ -1190,7 +1189,7 @@ unsafe fn diagnostics_archive(state: *mut LuaState) -> Outcome {
 unsafe fn diagnostics_pack(state: *mut LuaState) -> Outcome {
     unsafe { require_internal(state, "astral.diagnostics.pack") }?;
     let text = unsafe { check_text(state, 1) }?;
-    unsafe { lua::push_str(state, &crate::app::debug_alt::pack(&text)) };
+    unsafe { lua::push_str(state, &super::debug_alt::pack(&text)) };
     Ok(1)
 }
 

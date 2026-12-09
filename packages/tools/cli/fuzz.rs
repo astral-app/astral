@@ -141,6 +141,7 @@ fn replay_batches(
         store.set("astral", "developer-mode", serde_json::Value::Bool(true));
         store.save();
     }
+    astral_core::app::runtime::install();
     lua_host::start(
         vec![repo::text(&work.0.join("plugins"))],
         handle,

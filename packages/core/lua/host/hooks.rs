@@ -3,7 +3,7 @@ use crate::lua::host::text_style::{self, Field};
 use core::ffi::{CStr, c_char, c_int};
 
 use crate::lua::enums::{NodeKind, Target};
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use serde_json::Value;
 
 use crate::lua::api::{self as lua, LuaState};

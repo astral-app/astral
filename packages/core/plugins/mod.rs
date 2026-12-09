@@ -1,15 +1,11 @@
 pub mod backup;
-pub mod capability;
-pub mod files;
 pub mod install_counts;
-pub mod internal;
 pub mod marketplace;
-pub mod package;
 pub mod packs;
 pub mod repositories;
 pub mod rollback;
 pub mod signature_cache;
 pub mod signatures;
-pub mod storage;
 pub mod themes;
-pub mod trace;
+
+pub use crate::lua::plugins::{capability, files, internal, package, storage, trace};

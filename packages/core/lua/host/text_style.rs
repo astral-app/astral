@@ -4,7 +4,7 @@ use crate::lua::api::{self as lua, LuaState};
 use crate::lua::enums::TextKind;
 use crate::lua::host::hooks::{opaque, running_plugins, set_text};
 use crate::lua::host::{self as host, Plugin};
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 
 pub enum Field<'a> {
     Text(&'a str),

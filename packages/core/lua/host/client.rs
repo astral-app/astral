@@ -1,10 +1,10 @@
 use serde_json::{Map, Value, json};
 
 use super::api::{Outcome, push_flag, require_internal};
-use crate::app::host::{self, Reply, Request};
-use crate::app::inspector;
+use super::inspector;
 use crate::diagnostics::disk_full;
 use crate::lua::api::{self as lua, LuaState};
+use crate::lua::bridge::{self as host, Reply, Request};
 use crate::lua::json::push_json;
 use crate::support::image_cache;
 

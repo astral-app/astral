@@ -9,7 +9,7 @@ struct InternalPlugin {
 
 macro_rules! internal_file {
     ($plugin:literal, $name:literal) => {
-        ($name, include_bytes!(concat!("../../addons/internal/", $plugin, "/", $name)))
+        ($name, include_bytes!(concat!("../../../addons/internal/", $plugin, "/", $name)))
     };
 }
 

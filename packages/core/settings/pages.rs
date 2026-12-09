@@ -665,24 +665,7 @@ fn matches_filter(plugin: &Value, current: &str) -> bool {
     }
 }
 
-pub fn mana_asset(name: &str) -> String {
-    if name.starts_with("res://") {
-        return name.to_owned();
-    }
-    let Some(stem) = name.strip_suffix("Icon").filter(|stem| !stem.is_empty()) else {
-        return "res://astral_plug".into();
-    };
-    let mut asset = String::from("res://ic_mana");
-    let characters = stem.as_bytes();
-    for (index, &character) in characters.iter().enumerate() {
-        let previous_digit = index > 0 && characters[index - 1].is_ascii_digit();
-        if character.is_ascii_uppercase() || (character.is_ascii_digit() && !previous_digit) {
-            asset.push('_');
-        }
-        asset.push(character.to_ascii_lowercase() as char);
-    }
-    asset
-}
+pub use crate::lua::host::ui::mana_asset;
 
 fn plugin_icon(plugin: &Value) -> String {
     if !string(plugin, "iconSvg").is_empty()

@@ -1,5 +1,5 @@
 use crate::lua::enums::{Event, OptionType, SheetItemType, Target};
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -708,14 +708,29 @@ unsafe fn confirm_details(state: *mut LuaState) -> Result<Value, String> {
         if text.is_empty() || text.len() > 160 {
             return Err("astral.ui.confirm: each detail needs text of at most 160 bytes".into());
         }
-        let icon = row
-            .get("icon")
-            .and_then(Value::as_str)
-            .map(crate::settings::pages::mana_asset)
-            .unwrap_or_default();
+        let icon = row.get("icon").and_then(Value::as_str).map(mana_asset).unwrap_or_default();
         rows.push(json!({"text": text, "icon": icon}));
     }
     Ok(Value::Array(rows))
+}
+
+pub fn mana_asset(name: &str) -> String {
+    if name.starts_with("res://") {
+        return name.to_owned();
+    }
+    let Some(stem) = name.strip_suffix("Icon").filter(|stem| !stem.is_empty()) else {
+        return "res://astral_plug".into();
+    };
+    let mut asset = String::from("res://ic_mana");
+    let characters = stem.as_bytes();
+    for (index, &character) in characters.iter().enumerate() {
+        let previous_digit = index > 0 && characters[index - 1].is_ascii_digit();
+        if character.is_ascii_uppercase() || (character.is_ascii_digit() && !previous_digit) {
+            asset.push('_');
+        }
+        asset.push(character.to_ascii_lowercase() as char);
+    }
+    asset
 }
 
 pub unsafe fn confirm(state: *mut LuaState) -> Outcome {
@@ -739,7 +754,7 @@ pub unsafe fn confirm(state: *mut LuaState) -> Outcome {
     unsafe { lua::pop(state, 1) };
     let icon = spec["icon"].as_str().unwrap_or_default().to_owned();
     if !icon.is_empty() {
-        spec["icon"] = json!(crate::settings::pages::mana_asset(&icon));
+        spec["icon"] = json!(mana_asset(&icon));
     }
     spec["details"] = unsafe { confirm_details(state) }?;
     let image = spec["image"].as_str().unwrap_or_default().to_owned();
@@ -950,7 +965,7 @@ unsafe fn sheet_spec(state: *mut LuaState, index: c_int, function: &str) -> Resu
     let Some(mut spec) = (unsafe { to_json(state, index, 0) }).filter(Value::is_object) else {
         return Err(format!("{function}: give a sheet table"));
     };
-    crate::app::sheet_text::resolve_rich_text(&mut spec);
+    super::sheet_text::resolve_rich_text(&mut spec);
     if spec.to_string().len() > 256 * 1024 {
         return Err(format!("{function}: the sheet exceeds 256 KiB"));
     }
@@ -1166,7 +1181,7 @@ pub unsafe fn view_node(state: *mut LuaState) -> Outcome {
 }
 
 pub unsafe fn last_press(state: *mut LuaState) -> Outcome {
-    match crate::app::last_press() {
+    match super::events::last_press() {
         Some(identifier) => unsafe { lua::push_str(state, &identifier) },
         None => unsafe { lua::lua_pushnil(state) },
     }

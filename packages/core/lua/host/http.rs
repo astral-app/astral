@@ -1,4 +1,4 @@
-use crate::plugins::capability::Capability;
+use crate::lua::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex};
