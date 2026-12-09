@@ -9,6 +9,7 @@ fn core_change_reaches_its_dependents() {
     let packages = affected_packages(&files(&["packages/lua/src/enums.rs"]))
         .expect("metadata")
         .expect("scoped");
+
     for name in [
         "astral-core",
         "astral-tools",

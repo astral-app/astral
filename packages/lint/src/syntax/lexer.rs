@@ -67,6 +67,7 @@ impl Lexer<'_> {
 
     fn long_bracket_end(&self, from: usize, level: usize) -> Result<usize, String> {
         let closing = format!("]{}]", "=".repeat(level));
+
         self.source[from..]
             .find(&closing)
             .map(|offset| from + offset + closing.len())
@@ -75,6 +76,7 @@ impl Lexer<'_> {
 
     fn quoted_end(&self, from: usize, quote: u8) -> Result<usize, String> {
         let mut index = from;
+
         while index < self.bytes.len() {
             match self.bytes[index] {
                 b'\\' => index += 2,
@@ -83,18 +85,22 @@ impl Lexer<'_> {
                 _ => index += 1,
             }
         }
+
         Err(format!("unfinished string on line {}", self.line))
     }
 
     fn interpolated_end(&self, from: usize, quote: u8) -> Result<usize, String> {
         let mut index = from;
         let mut depth = 0usize;
+
         while index < self.bytes.len() {
             let byte = self.bytes[index];
+
             if depth > 0 && (byte == b'"' || byte == b'\'') {
                 index = self.quoted_end(index + 1, byte)?;
                 continue;
             }
+
             match byte {
                 b'\\' if depth == 0 => index += 2,
                 b'\n' if depth == 0 => break,
@@ -110,6 +116,7 @@ impl Lexer<'_> {
                 _ => index += 1,
             }
         }
+
         Err(format!(
             "unfinished interpolated string on line {}",
             self.line
@@ -120,24 +127,30 @@ impl Lexer<'_> {
         let mut comments = Vec::new();
         let mut newlines = 0;
         let mut blank_before = false;
+
         loop {
             let byte = self.peek(0);
+
             if byte == b'\n' {
                 newlines += 1;
+
                 if newlines >= 2 {
                     blank_before = true;
                 }
+
                 self.advance_to(self.index + 1);
             } else if byte.is_ascii_whitespace() && byte != 0 {
                 self.advance_to(self.index + 1);
             } else if byte == b'-' && self.peek(1) == b'-' {
                 let start = self.index;
+
                 let end = match long_bracket_level(self.bytes, start + 2) {
                     Some(level) => self.long_bracket_end(start + 2, level)?,
                     None => self.source[start..]
                         .find('\n')
                         .map_or(self.bytes.len(), |offset| start + offset),
                 };
+
                 let comment_blank =
                     comments.is_empty() && blank_before || !comments.is_empty() && newlines >= 2;
                 comments.push(Comment {
@@ -151,11 +164,13 @@ impl Lexer<'_> {
                 break;
             }
         }
+
         let token_blank = if comments.is_empty() {
             blank_before
         } else {
             newlines >= 2
         };
+
         Ok((comments, token_blank))
     }
 
@@ -163,8 +178,10 @@ impl Lexer<'_> {
         let mut index = self.index;
         let hex = self.peek(0) == b'0' && matches!(self.peek(1), b'x' | b'X');
         let exponents: &[u8] = if hex { b"pP" } else { b"eE" };
+
         while index < self.bytes.len() {
             let byte = self.bytes[index];
+
             if exponents.contains(&byte) && matches!(self.bytes.get(index + 1), Some(b'+' | b'-')) {
                 index += 2;
             } else if is_word_byte(byte) || byte == b'.' && self.bytes.get(index + 1) != Some(&b'.')
@@ -174,40 +191,51 @@ impl Lexer<'_> {
                 break;
             }
         }
+
         index
     }
 
     fn token_end(&self) -> Result<(Kind, usize), String> {
         let byte = self.peek(0);
         let start = self.index;
+
         if is_name_start(byte) {
             let mut end = start;
+
             while end < self.bytes.len() && is_word_byte(self.bytes[end]) {
                 end += 1;
             }
+
             let kind = if is_keyword(&self.source[start..end]) {
                 Kind::Keyword
             } else {
                 Kind::Name
             };
+
             return Ok((kind, end));
         }
+
         if byte.is_ascii_digit() || byte == b'.' && self.peek(1).is_ascii_digit() {
             return Ok((Kind::Number, self.number_end()));
         }
+
         if byte == b'"' || byte == b'\'' {
             return Ok((Kind::String, self.quoted_end(start + 1, byte)?));
         }
+
         if byte == b'$' && matches!(self.peek(1), b'"' | b'\'') {
             return Ok((
                 Kind::Interpolated,
                 self.interpolated_end(start + 2, self.peek(1))?,
             ));
         }
+
         if let Some(level) = long_bracket_level(self.bytes, start) {
             return Ok((Kind::String, self.long_bracket_end(start, level)?));
         }
+
         let rest = &self.source[start..];
+
         SYMBOLS
             .iter()
             .find(|symbol| rest.starts_with(**symbol))
@@ -226,15 +254,19 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, String> {
         index: 0,
         line: 1,
     };
+
     if source.starts_with("#!") {
         let end = source.find('\n').unwrap_or(source.len());
         lexer.advance_to(end);
     }
+
     let mut tokens = Vec::new();
+
     loop {
         let (comments, blank_before) = lexer.trivia()?;
         let start = lexer.index;
         let line = lexer.line;
+
         if start >= source.len() {
             tokens.push(Token {
                 kind: Kind::End,
@@ -247,6 +279,7 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, String> {
             });
             return Ok(tokens);
         }
+
         let (kind, end) = lexer.token_end()?;
         tokens.push(Token {
             kind,

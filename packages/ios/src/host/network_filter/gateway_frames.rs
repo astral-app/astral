@@ -16,6 +16,7 @@ pub(super) fn web_socket_message(text: &str) -> Retained<AnyObject> {
 
 fn data_message(bytes: &[u8]) -> Retained<AnyObject> {
     let data = NSData::with_bytes(bytes);
+
     unsafe {
         msg_send![msg_send![class!(NSURLSessionWebSocketMessage), alloc], initWithData: &*data]
     }
@@ -23,10 +24,13 @@ fn data_message(bytes: &[u8]) -> Retained<AnyObject> {
 
 fn binary_message(message: &AnyObject) -> Option<Vec<u8>> {
     let kind: isize = unsafe { msg_send![message, type] };
+
     if kind != DATA_MESSAGE {
         return None;
     }
+
     let data: Option<Retained<NSData>> = unsafe { msg_send![message, data] };
+
     data.map(|data| data.to_vec())
 }
 
@@ -42,9 +46,11 @@ fn with_transcoder<T>(
 
 fn processed_gateway_text(text: String) -> String {
     let processed = app::process_gateway_message(&text).unwrap_or(text);
+
     if !app::staff_dev_tools_enabled() {
         return processed;
     }
+
     network::mark_staff_ready(&processed).unwrap_or(processed)
 }
 
@@ -67,6 +73,7 @@ fn drop_gateway_stream(task: Option<&AnyObject>, error: &std::io::Error) {
     ));
     gateway(|gateway| gateway.transcoder = None);
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     if let Some(task) = task {
         let _: () = unsafe { msg_send![task, cancelWithCloseCode: GOING_AWAY, reason: nothing] };
     }
@@ -79,6 +86,7 @@ pub(super) fn transcoded(
     let frame = binary_message(message)?;
     let decoded = with_transcoder(|transcoder| transcoder.decode(&frame))?
         .and_then(|bytes| String::from_utf8(bytes).map_err(std::io::Error::other));
+
     match decoded {
         Ok(text) => Some(gateway_message(&processed_gateway_text(text))),
         Err(error) => {
@@ -90,9 +98,11 @@ pub(super) fn transcoded(
 
 pub(super) fn text_message(message: &AnyObject) -> Option<String> {
     let kind: isize = unsafe { msg_send![message, type] };
+
     if kind != STRING_MESSAGE {
         return None;
     }
+
     string_of(message, sel!(string))
 }
 
@@ -100,13 +110,16 @@ pub(super) fn with_staff_ready(
     message: Option<Retained<AnyObject>>,
 ) -> Option<Retained<AnyObject>> {
     let message = message?;
+
     if !app::staff_dev_tools_enabled() {
         return Some(message);
     }
+
     let Some(text) = text_message(&message) else {
         network::note_compressed_frame();
         return Some(message);
     };
+
     Some(network::mark_staff_ready(&text).map_or(message, |marked| web_socket_message(&marked)))
 }
 
@@ -131,11 +144,14 @@ pub(super) fn invalidate_after_hello(task: *mut AnyObject) {
     let current = is_gateway_task(task);
     let invalidate = gateway(|gateway| {
         let due = gateway.invalidate_after_hello && current && gateway.readable;
+
         if due {
             gateway.invalidate_after_hello = false;
         }
+
         due
     });
+
     if invalidate == Some(true) {
         queue_injected(INVALID_SESSION.into());
         app::developer_log(NEW_SESSION_LOG);

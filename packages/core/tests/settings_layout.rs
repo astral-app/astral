@@ -16,16 +16,19 @@ struct Recording {
 impl Source for Recording {
     fn value(&self, name: &str) -> Value {
         self.values.borrow_mut().insert(name.to_owned());
+
         json!(format!("<{name}>"))
     }
 
     fn rows(&self, name: &str) -> Vec<Value> {
         self.rows.borrow_mut().insert(name.to_owned());
+
         vec![json!({"key": name})]
     }
 
     fn section(&self, name: &str) -> Option<Value> {
         self.sections.borrow_mut().insert(name.to_owned());
+
         Some(json!({"title": name, "rows": [{"key": name}]}))
     }
 
@@ -40,17 +43,21 @@ fn every_declared_page_uses_only_names_pages_rs_provides() {
         developer: true,
         ..Recording::default()
     };
+
     for route in pages().keys() {
         render(route, &source).expect(route);
     }
+
     let known = |list: &[&str]| {
         list.iter()
             .map(|name| (*name).to_owned())
             .collect::<BTreeSet<_>>()
     };
+
     assert_eq!(*source.values.borrow(), known(&LAYOUT_VALUES));
     assert_eq!(*source.rows.borrow(), known(&LAYOUT_ROWS));
     assert_eq!(*source.sections.borrow(), known(&LAYOUT_SECTIONS));
+
     for page in pages().values() {
         for row in page.sections.iter().flat_map(|section| &section.rows) {
             assert!(
@@ -86,6 +93,7 @@ fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
         page["sections"][0]["rows"][0]["icon"],
         "res://ic_mana_circle_information"
     );
+
     let diagnostics = |developer| {
         let page = render(
             "general",
@@ -97,6 +105,7 @@ fn general_page_keeps_its_order_switch_state_and_diagnostics_rows() {
         .unwrap();
         page["sections"][6]["rows"].as_array().unwrap().len()
     };
+
     assert_eq!(diagnostics(false), 2);
     assert_eq!(diagnostics(true), 2);
 }

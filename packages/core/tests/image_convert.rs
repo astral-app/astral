@@ -17,6 +17,7 @@ fn bmp(width: u32, height: u32) -> Vec<u8> {
     data.extend_from_slice(&24u16.to_le_bytes());
     data.extend_from_slice(&[0; 24]);
     data.extend(std::iter::repeat_n(0x7f, pixels as usize));
+
     data
 }
 
@@ -65,6 +66,7 @@ fn encoded(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
         .to_rgb8()
         .write_to(&mut std::io::Cursor::new(&mut bytes), format)
         .expect("encoded");
+
     bytes
 }
 

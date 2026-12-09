@@ -32,6 +32,7 @@ authors = ["solo", { name = "adrian", id = "224617799434108928" }]
     )
     .unwrap();
     fs::write(root.join("i18n/de.toml"), "HELLO = \"Hallo {name}\"\n").unwrap();
+
     root
 }
 
@@ -99,10 +100,12 @@ fn reads_minimum_api_version() {
 #[test]
 fn rejects_bad_packages() {
     let root = plugin_directory("reject");
+
     let tiny = Limits {
         modules: 10,
         ..Limits::default()
     };
+
     assert!(load(root.to_str().unwrap(), &[], tiny).is_none());
     fs::write(
         root.join("manifest.toml"),
@@ -121,6 +124,7 @@ fn locale_helpers() {
             .map(|item| item.to_string())
             .collect::<Vec<_>>()
     };
+
     assert_eq!(
         best_locale(&list(&["en-US", "de"]), &list(&["de-AT"])).as_deref(),
         Some("de")

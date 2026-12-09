@@ -4,6 +4,7 @@ use serde_json::json;
 
 fn text_of(node: &Node) -> Option<String> {
     let property = properties::current().text;
+
     node.props().iter().find_map(|(id, value)| match value {
         Prop::Text(text) if *id == property => Some(String::from_utf8_lossy(text).into_owned()),
         _ => None,

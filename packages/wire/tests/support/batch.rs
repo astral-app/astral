@@ -68,6 +68,7 @@ impl Batch {
         self.byte(SET_CHILDREN);
         self.int(parent);
         self.int(i32::try_from(ids.len()).expect("count"));
+
         for id in ids {
             self.int(*id);
         }
@@ -78,11 +79,13 @@ impl Batch {
         self.create(50, "navigator", 0);
         self.create(51, "view", 0);
         self.create(6, "view", 0);
+
         for id in [
             100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 115, 116,
         ] {
             self.create(id, "view", 0);
         }
+
         self.create(111, "view", 2);
         self.string(IDENTIFIER, "Back");
         self.short(BACK_WIDTH);
@@ -161,12 +164,14 @@ impl Batch {
         batch.children(20, &[21, 22]);
         batch.children(10, &[11, 20]);
         batch.links();
+
         batch
     }
 
     pub fn chat(rows: i32) -> Batch {
         let mut batch = Batch::default();
         batch.byte(1);
+
         for row in 0..rows {
             let base = 2000 + row * 4;
             batch.create(base, "view", 1);
@@ -186,6 +191,7 @@ impl Batch {
             batch.create(base + 3, "view", 0);
             batch.children(base, &[base + 1, base + 2, base + 3]);
         }
+
         batch
     }
 }

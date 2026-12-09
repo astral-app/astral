@@ -2,6 +2,7 @@ use astral_core::network::gateway_zstd::GatewayTranscoder;
 
 fn server_stream(messages: &[&str]) -> Vec<Vec<u8>> {
     let mut server = GatewayTranscoder::new().expect("server");
+
     messages
         .iter()
         .map(|message| server.encode(message.as_bytes()).expect("encode"))
@@ -18,6 +19,7 @@ fn transcodes_a_zstd_stream_message_by_message() {
     let frames = server_stream(&messages);
     let mut proxy = GatewayTranscoder::new().expect("proxy");
     let mut client = GatewayTranscoder::new().expect("client");
+
     for (frame, message) in frames.iter().zip(messages) {
         let forwarded = proxy
             .transcode(frame, |text| {

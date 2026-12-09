@@ -2,6 +2,7 @@ use astral_tools::check;
 
 fn planned(path: &str, exists: bool) -> String {
     let rules = check::rules();
+
     check::plan(&rules, &[path.to_owned()], |_| exists)
         .iter()
         .map(|(rule, _)| rule.name)

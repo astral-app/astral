@@ -8,9 +8,11 @@ fn edit_children_batch(parent: i32, added: &[i32]) -> Vec<u8> {
     bytes.extend(0u32.to_le_bytes());
     bytes.extend(0u32.to_le_bytes());
     bytes.extend((added.len() as u32).to_le_bytes());
+
     for id in added {
         bytes.extend(id.to_le_bytes());
     }
+
     bytes
 }
 

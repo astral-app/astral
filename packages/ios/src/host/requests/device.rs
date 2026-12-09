@@ -7,6 +7,7 @@ use objc2_ui_kit::UIEdgeInsets;
 use serde_json::{Value, json};
 
 use super::main_thread::{main_async, on_main_within};
+
 use super::{
     UIAccessibilityAnnouncementNotification, UIAccessibilityPostNotification, app_link,
     application, notify_cancel, notify_get_state, notify_register_check, ns, open_url, url,
@@ -15,6 +16,7 @@ use super::{
 pub(super) fn show_alert(title: &str, message: &str) -> Reply {
     let (title, message) = (title.to_owned(), message.to_owned());
     main_async(move || crate::interface::file_picker::show_alert(&title, &message, None));
+
     Reply::Done
 }
 
@@ -25,13 +27,16 @@ pub(super) fn haptic(strength: &str) -> Reply {
         "heavy" => 2,
         _ => return Reply::Flag(false),
     };
+
     main_async(move || {
         let generator: Retained<AnyObject> = unsafe {
             msg_send![msg_send![class!(UIImpactFeedbackGenerator), alloc], initWithStyle: style]
         };
+
         let _: () = unsafe { msg_send![&*generator, prepare] };
         let _: () = unsafe { msg_send![&*generator, impactOccurred] };
     });
+
     Reply::Flag(true)
 }
 
@@ -39,7 +44,9 @@ pub(super) fn open_link(address: &str) -> Reply {
     let Some(link) = url(&app_link(address)) else {
         return Reply::Flag(false);
     };
+
     main_async(move || open_url(&link));
+
     Reply::Flag(true)
 }
 
@@ -51,19 +58,23 @@ pub(super) fn announce(text: &str) -> Reply {
             core::ptr::from_ref(&*text).cast(),
         );
     });
+
     Reply::Flag(true)
 }
 
 pub(super) fn silent_mode() -> bool {
     let mut token = 0;
+
     if unsafe { notify_register_check(c"com.apple.springboard.ringerstate".as_ptr(), &mut token) }
         != 0
     {
         return false;
     }
+
     let mut state = 1;
     let read = unsafe { notify_get_state(token, &mut state) };
     unsafe { notify_cancel(token) };
+
     read == 0 && state == 0
 }
 
@@ -71,6 +82,7 @@ pub(super) fn keep_awake(on: bool) -> Reply {
     main_async(move || {
         let _: () = unsafe { msg_send![&*application(), setIdleTimerDisabled: on] };
     });
+
     Reply::Flag(true)
 }
 
@@ -112,5 +124,6 @@ pub(super) fn screen() -> Reply {
             .to_string(),
         )
     });
+
     Reply::Text(screen.flatten())
 }

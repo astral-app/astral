@@ -13,11 +13,13 @@ use super::LIGHT_STYLE;
 
 pub(super) fn hex(value: u32) -> Retained<AnyObject> {
     let [_, red, green, blue] = value.to_be_bytes();
+
     rgb(red, green, blue)
 }
 
 fn with_alpha(color: &AnyObject, alpha: u32) -> Retained<AnyObject> {
     let alpha = CGFloat::from(alpha as u8) / 255.0;
+
     unsafe { msg_send![color, colorWithAlphaComponent: alpha] }
 }
 
@@ -28,6 +30,7 @@ pub(super) fn themed(dark: u32, light: u32) -> Retained<AnyObject> {
         let chosen = if style == LIGHT_STYLE { &light } else { &dark };
         Retained::as_ptr(chosen).cast_mut()
     });
+
     unsafe { msg_send![class!(UIColor), colorWithDynamicProvider: &*provider] }
 }
 
@@ -69,6 +72,7 @@ fn named_color(name: &str) -> Option<Retained<AnyObject>> {
 fn hex_color(text: &str) -> Option<Retained<AnyObject>> {
     let digits = text.strip_prefix('#').unwrap_or(text);
     let parsed = u32::from_str_radix(digits, 16).ok()?;
+
     match digits.len() {
         6 => Some(hex(parsed)),
         8 => Some(with_alpha(&hex(parsed & 0xFF_FFFF), parsed >> 24)),
@@ -85,6 +89,7 @@ pub(super) fn color_value(value: &Value, fallback: Retained<AnyObject>) -> Retai
                 .unwrap_or(0);
             let base = hex(argb & 0xFF_FFFF);
             let alpha = argb >> 24;
+
             if alpha == 0 {
                 base
             } else {

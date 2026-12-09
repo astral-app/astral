@@ -56,6 +56,7 @@ fn insets(env: &mut JNIEnv, window_insets: &JObject) -> Result<Edges> {
             .l()?;
         return rect_edges(env, &edges);
     }
+
     Ok(Edges {
         left: env
             .call_method(window_insets, "getSystemWindowInsetLeft", "()I", &[])?
@@ -81,14 +82,17 @@ pub fn cutout_regions(env: &mut JNIEnv, window_insets: &JObject) -> Result<Vec<E
             &[],
         )?
         .l()?;
+
     if cutout.is_null() {
         return Ok(Vec::new());
     }
+
     let rects = env
         .call_method(&cutout, "getBoundingRects", "()Ljava/util/List;", &[])?
         .l()?;
     let count = env.call_method(&rects, "size", "()I", &[])?.i()?;
     let mut regions = Vec::new();
+
     for index in 0..count {
         let rect = env
             .call_method(
@@ -100,6 +104,7 @@ pub fn cutout_regions(env: &mut JNIEnv, window_insets: &JObject) -> Result<Vec<E
             .l()?;
         regions.push(rect_edges(env, &rect)?);
     }
+
     Ok(regions)
 }
 
@@ -120,6 +125,7 @@ pub fn density(env: &mut JNIEnv, context: &JObject) -> Result<f32> {
             &[],
         )?
         .l()?;
+
     env.get_field(&metrics, "density", "F")?.f()
 }
 
@@ -127,6 +133,7 @@ pub fn decor_view<'local>(env: &mut JNIEnv<'local>, activity: &JObject) -> Resul
     let window = env
         .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
         .l()?;
+
     env.call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
         .l()
 }
@@ -148,6 +155,7 @@ fn orientation(env: &mut JNIEnv, activity: &JObject) -> Result<Value> {
             &[],
         )?
         .l()?;
+
     Ok(
         match env.get_field(&configuration, "orientation", "I")?.i()? {
             ORIENTATION_PORTRAIT => json!("portrait"),
@@ -182,6 +190,7 @@ fn orientation_locked(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
     let requested = env
         .call_method(activity, "getRequestedOrientation", "()I", &[])?
         .i()?;
+
     Ok(rotation == 0 || !FREE_ORIENTATIONS.contains(&requested))
 }
 
@@ -203,11 +212,13 @@ pub fn configuration_traits(
 ) -> Result<(&'static str, f32)> {
     let ui_mode = env.get_field(configuration, "uiMode", "I")?.i()?;
     let font_scale = env.get_field(configuration, "fontScale", "F")?.f()?;
+
     let appearance = if ui_mode & UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES {
         "dark"
     } else {
         "light"
     };
+
     Ok((appearance, font_scale))
 }
 
@@ -228,6 +239,7 @@ fn activity_traits(env: &mut JNIEnv, activity: &JObject) -> Result<(&'static str
             &[],
         )?
         .l()?;
+
     configuration_traits(env, &configuration)
 }
 
@@ -242,6 +254,7 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
             &[],
         )?
         .l()?;
+
     let (edges, regions) = if window_insets.is_null() {
         (
             Edges {
@@ -258,6 +271,7 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
             cutout_regions(env, &window_insets)?,
         )
     };
+
     let width = env.call_method(&decor, "getWidth", "()I", &[])?.i()?;
     let height = env.call_method(&decor, "getHeight", "()I", &[])?.i()?;
     let (appearance, font_scale) = activity_traits(env, activity)?;
@@ -276,12 +290,14 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
         "appearance": appearance,
         "font_scale": font_scale,
     });
+
     Ok(screen.to_string())
 }
 
 pub fn screen(env: &mut JNIEnv) -> Option<String> {
     let activity = java::attempt(env, |env| activities::main(env)).flatten()?;
     let activity = java::attempt(env, |env| env.new_global_ref(&activity))?;
+
     java::attempt(env, |env| {
         java::on_main_sync(env, READ_TIMEOUT, move |env| {
             screen_of(env, activity.as_obj())

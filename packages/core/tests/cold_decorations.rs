@@ -1,9 +1,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use astral_core::lua::host::hooks;
+
 use astral_core::wire::decorate::{
     AstralDecorationContext, AstralTag, astral_wire_refresh_author_tags, astral_wire_set_decorator,
 };
+
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::properties::current;
 use astral_core::wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
@@ -16,18 +18,22 @@ unsafe extern "C" fn owner(
     capacity: usize,
 ) -> usize {
     assert!(capacity > 0);
+
     if BUSY.swap(false, Ordering::Relaxed) {
         return hooks::busy(0);
     }
+
     let tag = unsafe { &mut *tags };
     hooks::write_text(&mut tag.text, "OWNER");
     tag.background = 0xffed_4245;
     tag.foreground = 0xffff_ffff;
+
     1
 }
 
 fn create(out: &mut Out, node: i32, kind: &[u8], identifier: Option<&[u8]>) {
     out.create(node, kind, u16::from(identifier.is_some()));
+
     if let Some(identifier) = identifier {
         out.prop_string(current().accessibility_id, identifier);
     }
@@ -45,10 +51,12 @@ fn retry_adds_tags_when_first_draw_cannot_lock_the_plugin_host() {
         Some(b"message.author:100000000000000003"),
     );
     input.put_children(701, &[702]);
+
     let mut output = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert_eq!(
         unsafe { astral_settings_rewrite(input.bytes, input.length, &mut output) },
         0

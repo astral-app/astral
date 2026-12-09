@@ -3,10 +3,12 @@ use astral_core::support::trace;
 #[test]
 fn records_spans_as_a_chrome_trace() {
     trace::begin();
+
     {
         let _outer = trace::span("outer");
         let _inner = trace::span_with("start", "astral.sample");
     }
+
     let built = trace::chrome_trace();
     let events = built["traceEvents"].as_array().expect("events");
     let named = |name: &str| events.iter().find(|event| event["name"] == name).cloned();

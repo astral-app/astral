@@ -1,8 +1,10 @@
 use super::parser::{UNARY_PRIORITY, priority_of};
+
 use super::tree::{
     Binding, Block, Comment, Expression, Field, FieldKind, Function, Parameter, Part, Statement,
     StatementKind,
 };
+
 use crate::format::format;
 
 const RIGHT_ASSOCIATIVE: [&str; 2] = ["..", "^"];
@@ -15,12 +17,15 @@ struct Printer<'a> {
 
 fn binding(binding: &Binding) -> String {
     let mut text = binding.name.clone();
+
     if let Some(attribute) = &binding.attribute {
         text.push_str(&format!(" <{attribute}>"));
     }
+
     if let Some(hint) = &binding.hint {
         text.push_str(&format!(": {hint}"));
     }
+
     text
 }
 
@@ -69,6 +74,7 @@ impl<'a> Printer<'a> {
             if comment.blank_before && index > 0 {
                 self.newline();
             }
+
             self.push(&comment.text);
             self.newline();
         }
@@ -93,25 +99,31 @@ impl<'a> Printer<'a> {
             if index > 0 && statement.blank_before {
                 self.newline();
             }
+
             self.statement(statement);
         }
+
         if !block.comments_after.is_empty() {
             if block.comments_after[0].blank_before && !block.statements.is_empty() {
                 self.newline();
             }
+
             self.comment_lines(&block.comments_after);
         }
     }
 
     fn statement(&mut self, statement: &Statement) {
         self.comment_lines(&statement.comments);
+
         if statement.blank_after_comments {
             self.newline();
         }
+
         let slice = statement
             .span
             .zip(self.source)
             .and_then(|([start, end], source)| source.get(start..end));
+
         match slice {
             Some(text) => self.push(text),
             None => {
@@ -119,10 +131,12 @@ impl<'a> Printer<'a> {
                 self.statement_kind(&statement.kind);
             }
         }
+
         if let Some(trailing) = &statement.trailing {
             self.push(" ");
             self.push(&trailing.text);
         }
+
         self.newline();
     }
 
@@ -131,6 +145,7 @@ impl<'a> Printer<'a> {
             StatementKind::Local { bindings, values } => {
                 let list: Vec<String> = bindings.iter().map(binding).collect();
                 self.push(&format!("local {}", list.join(", ")));
+
                 if !values.is_empty() {
                     self.push(" = ");
                     self.expressions(values);
@@ -179,10 +194,12 @@ impl<'a> Printer<'a> {
                     self.push(" then");
                     self.block(&branch.body);
                 }
+
                 if let Some(otherwise) = otherwise {
                     self.push("else");
                     self.block(otherwise);
                 }
+
                 self.push("end");
             }
             StatementKind::NumericFor {
@@ -196,10 +213,12 @@ impl<'a> Printer<'a> {
                 self.expression(start);
                 self.push(", ");
                 self.expression(finish);
+
                 if let Some(step) = step {
                     self.push(", ");
                     self.expression(step);
                 }
+
                 self.push(" do");
                 self.block(body);
                 self.push("end");
@@ -239,16 +258,20 @@ impl<'a> Printer<'a> {
                 if *local {
                     self.push("local ");
                 }
+
                 self.push(&format!("class {name}"));
+
                 if let Some(parent) = parent {
                     self.push(" extends ");
                     self.expression(parent);
                 }
+
                 self.block(body);
                 self.push("end");
             }
             StatementKind::Return { values } => {
                 self.push("return");
+
                 if !values.is_empty() {
                     self.push(" ");
                     self.expressions(values);
@@ -263,9 +286,11 @@ impl<'a> Printer<'a> {
 
     fn parameter(&mut self, parameter: &Parameter) {
         self.push(&parameter.name);
+
         if let Some(hint) = &parameter.hint {
             self.push(&format!(": {hint}"));
         }
+
         if let Some(default) = &parameter.default {
             self.push(" = ");
             self.expression(default);
@@ -277,12 +302,15 @@ impl<'a> Printer<'a> {
             if index > 0 {
                 self.push(", ");
             }
+
             self.parameter(parameter);
         }
+
         if function.vararg {
             if !function.parameters.is_empty() {
                 self.push(", ");
             }
+
             self.push("...");
         }
     }
@@ -291,13 +319,16 @@ impl<'a> Printer<'a> {
         self.push("(");
         self.parameters(function);
         self.push(")");
+
         if let Some(returns) = &function.returns {
             self.push(&format!(": {returns}"));
         }
+
         if function.body.statements.is_empty() && function.body.comments_after.is_empty() {
             self.push(" end");
             return;
         }
+
         self.block(&function.body);
         self.push("end");
     }
@@ -307,6 +338,7 @@ impl<'a> Printer<'a> {
             if index > 0 {
                 self.push(", ");
             }
+
             self.expression(expression);
         }
     }
@@ -315,7 +347,9 @@ impl<'a> Printer<'a> {
         if wrap {
             self.push("(");
         }
+
         self.expression(expression);
+
         if wrap {
             self.push(")");
         }
@@ -327,6 +361,7 @@ impl<'a> Printer<'a> {
 
     fn arguments(&mut self, arguments: &[Expression], style: Option<&String>) {
         let single = arguments.len() == 1;
+
         match (style.map(String::as_str), arguments.first()) {
             (Some("string"), Some(argument @ Expression::String { .. })) if single => {
                 self.push(" ");
@@ -365,35 +400,47 @@ impl<'a> Printer<'a> {
             self.push("{}");
             return;
         }
+
         if !multiline {
             self.push("{ ");
+
             for (index, field) in fields.iter().enumerate() {
                 if index > 0 {
                     self.push(", ");
                 }
+
                 self.field(field);
             }
+
             self.push(" }");
             return;
         }
+
         self.push("{");
         self.indent += 1;
+
         for (index, field) in fields.iter().enumerate() {
             self.newline();
+
             if field.blank_before && index > 0 {
                 self.newline();
             }
+
             self.comment_lines(&field.comments);
+
             if field.blank_after_comments {
                 self.newline();
             }
+
             self.field(field);
             self.push(",");
+
             if let Some(trailing) = &field.trailing {
                 self.push(" ");
                 self.push(&trailing.text);
             }
         }
+
         self.indent -= 1;
         self.newline();
         self.push("}");
@@ -425,6 +472,7 @@ impl<'a> Printer<'a> {
             Expression::Interpolated { quote, parts } => {
                 self.push("$");
                 self.push(quote);
+
                 for part in parts {
                     match part {
                         Part::Text { text } => self.push(text),
@@ -435,6 +483,7 @@ impl<'a> Printer<'a> {
                         }
                     }
                 }
+
                 self.push(quote);
             }
             Expression::Function { function } => {
@@ -457,9 +506,11 @@ impl<'a> Printer<'a> {
                     operand.as_ref(),
                     Expression::Unary { operator: inner, .. } if inner == "-"
                 ) || matches!(operand.as_ref(), Expression::Number { text } if text.starts_with('-'));
+
                 if operator == "not" || operator == "-" && operand_text_starts_minus {
                     self.push(" ");
                 }
+
                 self.wrapped(operand, expression_priority(operand) < UNARY_PRIORITY);
             }
             Expression::Name { name } => self.push(name),
@@ -510,18 +561,21 @@ impl<'a> Printer<'a> {
 pub fn print(block: &Block, source: Option<&str>) -> String {
     let mut printer = Printer::new(source);
     printer.statements(block);
+
     format(&printer.output)
 }
 
 pub fn print_expression(expression: &Expression) -> String {
     let mut printer = Printer::new(None);
     printer.expression(expression);
+
     printer.output
 }
 
 pub fn print_parameters(function: &Function) -> String {
     let mut printer = Printer::new(None);
     printer.parameters(function);
+
     printer.output
 }
 

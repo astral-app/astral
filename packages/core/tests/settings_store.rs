@@ -9,6 +9,7 @@ fn directory(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("astral-settings-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
+
     directory
 }
 

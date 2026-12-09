@@ -14,6 +14,7 @@ fn set_window_flag(env: &mut JNIEnv, flag: i32, on: bool) -> Result<bool> {
     let Some(activity) = activities::main(env)? else {
         return Ok(false);
     };
+
     let activity = env.new_global_ref(activity)?;
     java::on_main(env, move |env| {
         let window = env
@@ -28,6 +29,7 @@ fn set_window_flag(env: &mut JNIEnv, flag: i32, on: bool) -> Result<bool> {
         env.call_method(&window, change, "(I)V", &[JValue::Int(flag)])?;
         Ok(())
     })?;
+
     Ok(true)
 }
 
@@ -43,6 +45,7 @@ pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
     let Some(activity) = activities::main(env)? else {
         return Ok(false);
     };
+
     let service = env.new_string("audio")?;
     let manager = env
         .call_method(
@@ -52,12 +55,15 @@ pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
             &[JValue::Object(&service)],
         )?
         .l()?;
+
     if manager.is_null() {
         return Ok(false);
     }
+
     let mode = env
         .call_method(&manager, "getRingerMode", "()I", &[])?
         .i()?;
+
     Ok(mode != RINGER_MODE_NORMAL)
 }
 
@@ -65,6 +71,7 @@ fn scaled_density(env: &mut JNIEnv) -> Result<f32> {
     let Some(activity) = activities::main(env)? else {
         return Ok(1.0);
     };
+
     let resources = env
         .call_method(
             &activity,
@@ -81,6 +88,7 @@ fn scaled_density(env: &mut JNIEnv) -> Result<f32> {
             &[],
         )?
         .l()?;
+
     env.get_field(&metrics, "scaledDensity", "F")?.f()
 }
 
@@ -137,5 +145,6 @@ pub fn measure_text(
             &[JValue::Object(&text)],
         )?
         .f()?;
+
     Ok(format!("{:.2}", (width / density).ceil()))
 }

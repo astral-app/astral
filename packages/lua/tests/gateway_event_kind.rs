@@ -4,11 +4,13 @@ use astral_lua::host::events::{EventKind, event_kind};
 
 fn member_list_frame(members: usize) -> Vec<u8> {
     let frame = member_list_body(members);
+
     format!(r#"{{"t":"GUILD_MEMBER_LIST_UPDATE","s":42,"op":0,"d":{frame}}}"#).into_bytes()
 }
 
 fn trailing_name_frame(members: usize) -> Vec<u8> {
     let frame = member_list_body(members);
+
     format!(r#"{{"op":0,"s":42,"d":{frame},"t":"GUILD_MEMBER_LIST_UPDATE"}}"#).into_bytes()
 }
 
@@ -18,6 +20,7 @@ fn member_list_body(members: usize) -> String {
             format!(r#"{{"member":{{"user":{{"id":"{index}","username":"user{index}","avatar":null}},"roles":["1","2"],"presence":{{"status":"online","activities":[]}}}}}}"#)
         })
         .collect();
+
     format!(
         r#"{{"guild_id":"1","ops":[{{"op":"SYNC","items":[{}]}}]}}"#,
         items.join(",")
@@ -61,6 +64,7 @@ fn event_kind_is_faster_than_a_full_serde_parse() {
 fn compare(label: &str, frame: &[u8]) {
     let rounds = 200;
     let started = Instant::now();
+
     for _ in 0..rounds {
         assert!(
             serde_json::from_slice::<SerdeKind>(frame)
@@ -69,11 +73,14 @@ fn compare(label: &str, frame: &[u8]) {
                 .is_some()
         );
     }
+
     let serde = started.elapsed();
     let started = Instant::now();
+
     for _ in 0..rounds {
         assert!(matches!(event_kind(frame), EventKind::Named(_)));
     }
+
     let sonic = started.elapsed();
     println!(
         "{label}, {} KiB frame: serde {:?}/frame, sonic-rs {:?}/frame",

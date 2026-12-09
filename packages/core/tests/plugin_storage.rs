@@ -6,6 +6,7 @@ fn scratch(name: &str) -> String {
         std::env::temp_dir().join(format!("astral-storage-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
+
     directory.join("storage.db").to_string_lossy().into_owned()
 }
 
@@ -71,6 +72,7 @@ fn plugin_files_stay_inside_their_quota() {
     use astral_core::plugins::files::{
         QUOTA, Written, list, read, remove, remove_all, used, valid_name, write,
     };
+
     let root = std::path::PathBuf::from(scratch("files")).with_file_name("plugin-files");
     assert!(matches!(
         write(&root, "a", "notes.txt", b"hello"),

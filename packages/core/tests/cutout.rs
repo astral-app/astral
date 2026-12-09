@@ -45,9 +45,11 @@ fn reads_slider_payloads_strictly() {
     let [low, high] = key.to_le_bytes();
     let mut payload = vec![8, 1, 0, 0, 0, low, high, 3, 7, 0, 0, 0];
     assert_eq!(astral_core::wire::events::event_value(&payload), Some(7.0));
+
     for size in 0..payload.len() {
         assert!(astral_core::wire::events::event_value(&payload[..size]).is_none());
     }
+
     payload.push(0);
     assert!(astral_core::wire::events::event_value(&payload).is_none());
     payload.pop();

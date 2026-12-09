@@ -2,25 +2,30 @@ use std::ffi::CString;
 
 use astral_lua::api as lua;
 use astral_lua::json::{push_json, push_json_protected, to_json};
+
 use astral_lua::sandbox::{
     astral_lua_sandbox_call, astral_lua_sandbox_free, astral_lua_sandbox_load,
     astral_lua_sandbox_memory, astral_lua_sandbox_new, astral_lua_sandbox_state,
 };
+
 use serde_json::{Value, json};
 
 fn taken(string: astral_support::bridge::AstralRustString) -> Option<String> {
     if string.bytes.is_null() {
         return None;
     }
+
     let text =
         String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(string.bytes, string.length) })
             .into_owned();
     unsafe { astral_support::bridge::astral_rust_string_free(string) };
+
     Some(text)
 }
 
 fn run(sandbox: *mut astral_lua::sandbox::Sandbox, source: &str) -> Option<String> {
     let chunk = "test";
+
     unsafe {
         if let Some(error) = taken(astral_lua_sandbox_load(
             sandbox,
@@ -32,6 +37,7 @@ fn run(sandbox: *mut astral_lua::sandbox::Sandbox, source: &str) -> Option<Strin
         )) {
             return Some(error);
         }
+
         taken(astral_lua_sandbox_call(sandbox, 0, 1))
     }
 }
@@ -59,6 +65,7 @@ fn sandbox_hides_unsafe_globals_and_limits_work() {
     )
     .expect("memory error");
     assert!(error.contains("memory"), "{error}");
+
     unsafe {
         astral_lua_sandbox_free(sandbox);
         astral_lua_sandbox_free(tight);

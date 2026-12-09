@@ -137,6 +137,7 @@ fn format_date(lua: &mut Lua) -> Outcome {
     let format = lua
         .text(1)
         .unwrap_or_else(|| "%Y-%m-%d %H:%M:%S".to_owned());
+
     let seconds = if lua.is_none_or_nil(2) {
         unix_seconds()
     } else {

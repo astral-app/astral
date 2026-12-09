@@ -6,6 +6,7 @@ const VENDOR: &str = "../../../vendor";
 
 fn target_variable(name: &str) -> Option<String> {
     let target = env::var("TARGET").ok()?;
+
     env::var(format!("{name}_{}", target.replace('-', "_"))).ok()
 }
 
@@ -24,6 +25,7 @@ fn start_compile(
     flags: &[&str],
 ) -> std::process::Child {
     println!("cargo:rerun-if-changed={}", source.display());
+
     Command::new(compiler)
         .args(["-c", "-O2", "-fPIC", "-w", "-fvisibility=hidden"])
         .args(flags)
@@ -47,6 +49,7 @@ fn pluto_sources() -> Vec<PathBuf> {
     let root = Path::new(VENDOR).join("..");
     let list = root.join("packages/lua/src/pluto/sources.txt");
     println!("cargo:rerun-if-changed={}", list.display());
+
     std::fs::read_to_string(&list)
         .expect("pluto sources.txt")
         .lines()
@@ -70,9 +73,11 @@ fn compile_pluto(compiler: &str, output: &Path) -> Vec<PathBuf> {
         .zip(&objects)
         .map(|(source, object)| (source, start_compile(compiler, source, object, &flags)))
         .collect();
+
     for (source, compile) in compiles {
         finish_compile(source, compile);
     }
+
     objects
 }
 
@@ -509,12 +514,15 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rerun-if-env-changed=CXX");
     println!("cargo:rerun-if-env-changed=AR");
+
     if let Ok(target) = env::var("TARGET") {
         let suffix = target.replace('-', "_");
+
         for name in ["CC", "CXX", "AR"] {
             println!("cargo:rerun-if-env-changed={name}_{suffix}");
         }
     }
+
     println!("cargo:rerun-if-env-changed=ASTRAL_VERSION");
     println!("cargo:rerun-if-env-changed=ASTRAL_COMMIT");
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
@@ -535,6 +543,7 @@ fn main() {
     assert!(status.success(), "could not archive Pluto");
     println!("cargo:rustc-link-search=native={}", output.display());
     println!("cargo:rustc-link-lib=static=astral_vendor");
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         build_hook(&compiler, &output);
         let builtins = Command::new(&compiler)
@@ -552,6 +561,7 @@ fn main() {
         println!("cargo:rustc-link-lib=static=c++abi");
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
     }
+
     println!(
         "cargo:rustc-env=ASTRAL_VERSION={}",
         tool("ASTRAL_VERSION", env!("CARGO_PKG_VERSION"))

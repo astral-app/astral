@@ -1,7 +1,9 @@
 use astral_core::plugins::marketplace::merge_repository;
+
 use astral_core::plugins::repositories::{
     Repository, added, encode, fingerprint, parse, removed, valid_key, valid_url,
 };
+
 use serde_json::json;
 
 const KEY: &str = include_str!("../../../keys/plugin-signing.pub");
@@ -44,6 +46,7 @@ fn merges_repository_entries_with_absolute_bases() {
         key: key(),
         name: "Friends".to_owned(),
     };
+
     let mut official =
         json!({"plugins": [{"id": "astral.a", "name": "A", "base": "plugins/a/"}], "themes": []});
     let extra = json!({"plugins": [

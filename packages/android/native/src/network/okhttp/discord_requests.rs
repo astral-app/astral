@@ -29,6 +29,7 @@ fn api_base(template_url: &str) -> Option<String> {
     let end = address[after..]
         .find('/')
         .map_or(address.len(), |offset| after + offset);
+
     Some(address[..end].to_owned())
 }
 
@@ -41,9 +42,11 @@ fn template_headers(
         .into_iter()
         .filter(|(name, _)| !DROPPED_TEMPLATE_HEADERS.contains(&name.to_ascii_lowercase().as_str()))
         .collect();
+
     if !body.is_empty() {
         headers.push(("Content-Type".into(), "application/json".into()));
     }
+
     Ok(headers)
 }
 
@@ -57,8 +60,10 @@ fn new_call<'local>(
     let request_type = local(env, &classes.request)?;
     let boolean = reflection::primitive(env, "java/lang/Boolean")?;
     let call_class = local(env, &template.call_class)?;
+
     for constructor in reflection::declared_constructors(env, &call_class)? {
         let parameters = reflection::parameter_types(env, &constructor)?;
+
         if parameters.len() == 3
             && reflection::same(env, &parameters[0], &client_type)?
             && reflection::same(env, &parameters[1], &request_type)?
@@ -72,6 +77,7 @@ fn new_call<'local>(
             );
         }
     }
+
     Err(reflection::missing("Phoenix's call constructor"))
 }
 
@@ -82,19 +88,24 @@ fn execute_method<'local>(
     let shape = shape()?;
     let response = local(env, &shape.response)?;
     let mut candidates = Vec::new();
+
     for method in reflection::declared_methods(env, call_class)? {
         if reflection::is_static(env, &method)?
             || !reflection::parameter_types(env, &method)?.is_empty()
         {
             continue;
         }
+
         let returned = reflection::return_type(env, &method)?;
+
         if reflection::same(env, &returned, &response)? {
             let name = reflection::member_name(env, &method)?;
             candidates.push((name, method));
         }
     }
+
     candidates.sort_by(|first, second| first.0.cmp(&second.0));
+
     candidates
         .into_iter()
         .next()
@@ -107,6 +118,7 @@ fn headers_json(headers: &[(String, String)]) -> String {
         .iter()
         .map(|(name, value)| (name.clone(), Value::String(value.clone())))
         .collect();
+
     Value::Object(fields).to_string()
 }
 
@@ -123,14 +135,18 @@ fn execute_discord_request(
     else {
         return Ok(None);
     };
+
     let shape = shape()?;
     let template_url = reflection::get(env, shape.request_url.as_obj(), template.request.as_obj())?;
+
     if template_url.is_null() {
         return Ok(None);
     }
+
     let Some(base) = api_base(&reflection::to_text(env, &template_url)?) else {
         return Ok(None);
     };
+
     let address = format!("{base}{path}");
     let headers = template_headers(env, template.request.as_obj(), body)?;
     let request = new_request(
@@ -145,9 +161,11 @@ fn execute_discord_request(
     let call_class = local(env, &template.call_class)?;
     let execute = execute_method(env, &call_class)?;
     let response = reflection::invoke(env, &execute, &call, &[])?;
+
     if response.is_null() {
         return Ok(None);
     }
+
     let read = read_response(env, &response).and_then(|read| {
         let text = body_text(env, &read.body)?;
         Ok(DiscordAnswer {
@@ -157,9 +175,11 @@ fn execute_discord_request(
             body: text,
         })
     });
+
     if env.is_instance_of(&response, "java/io/Closeable")? {
         content::close(env, &response);
     }
+
     read.map(Some)
 }
 
@@ -186,7 +206,9 @@ fn discord_request(
     let Ok(mut env) = vm.attach_current_thread() else {
         return not_ready(request);
     };
+
     let outcome = execute_discord_request(&mut env, method, path, body);
+
     let Some(Some(answer)) = logged(
         &mut env,
         &format!("send Discord request {request}"),
@@ -194,6 +216,7 @@ fn discord_request(
     ) else {
         return not_ready(request);
     };
+
     CompletedRequest {
         request,
         status: i64::from(answer.status),
@@ -210,6 +233,7 @@ pub fn send_discord_request(vm: JavaVM, request: u64, method: String, path: Stri
     let spawned = std::thread::Builder::new()
         .name("astral-discord-request".into())
         .spawn(move || app::complete_request(discord_request(&vm, request, &method, &path, &body)));
+
     if spawned.is_err() {
         app::complete_request(not_ready(request));
     }

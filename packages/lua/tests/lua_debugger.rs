@@ -2,9 +2,11 @@ use std::time::{Duration, Instant};
 
 use astral_lua::api as lua;
 use astral_lua::debugger::handle;
+
 use astral_lua::sandbox::{
     astral_lua_sandbox_free, astral_lua_sandbox_new, astral_lua_sandbox_state,
 };
+
 use serde_json::{Value, json};
 
 const SOURCE: &[u8] = b"local scale = 2
@@ -19,28 +21,35 @@ return result
 fn command(name: &str, extra: Value) -> Value {
     let mut request = extra;
     request["command"] = json!(name);
+
     handle(&request)
 }
 
 fn wait_for_pause() -> Value {
     let started = Instant::now();
+
     loop {
         let state = command("state", json!({}));
+
         if state["paused"] == json!(true) || started.elapsed() > Duration::from_secs(5) {
             return state;
         }
+
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
 fn run_probe() -> i64 {
     let sandbox = astral_lua_sandbox_new(8 << 20, 40, 5000);
+
     let result = unsafe {
         assert!((*sandbox).load(SOURCE, b"probe", b"t\0").is_none());
         assert!((*sandbox).call(0, 1).is_none());
         lua::to_integer(astral_lua_sandbox_state(sandbox), -1)
     };
+
     unsafe { astral_lua_sandbox_free(sandbox) };
+
     result
 }
 

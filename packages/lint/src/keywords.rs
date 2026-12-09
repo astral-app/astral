@@ -25,6 +25,7 @@ fn next_code_bytes(mask: &[u8], after: usize) -> (Option<u8>, Option<u8>) {
     let mut rest = mask[after..]
         .iter()
         .skip_while(|byte| byte.is_ascii_whitespace());
+
     (rest.next().copied(), rest.next().copied())
 }
 
@@ -41,21 +42,27 @@ fn words(mask: &str, wanted: &str) -> Vec<Word> {
     let mut found = Vec::new();
     let mut line = 1;
     let mut index = 0;
+
     while index < bytes.len() {
         if bytes[index] == b'\n' {
             line += 1;
             index += 1;
             continue;
         }
+
         if !is_word_byte(bytes[index]) {
             index += 1;
             continue;
         }
+
         let start = index;
+
         while index < bytes.len() && is_word_byte(bytes[index]) {
             index += 1;
         }
+
         let starts_word = start == 0 || !is_word_byte(bytes[start - 1]);
+
         if starts_word && &mask[start..index] == wanted && !is_member(bytes, start) {
             found.push(Word {
                 start,
@@ -64,6 +71,7 @@ fn words(mask: &str, wanted: &str) -> Vec<Word> {
             });
         }
     }
+
     found
 }
 
@@ -73,6 +81,7 @@ pub fn long_keywords(source: &str) -> Vec<Word> {
 
 fn innermost_bracket(mask: &[u8], before: usize) -> Option<u8> {
     let mut stack = Vec::new();
+
     for byte in &mask[..before] {
         match byte {
             b'(' | b'[' | b'{' => stack.push(*byte),
@@ -82,20 +91,24 @@ fn innermost_bracket(mask: &[u8], before: usize) -> Option<u8> {
             _ => {}
         }
     }
+
     stack.last().copied()
 }
 
 fn is_table_key(mask: &[u8], word: &Word) -> bool {
     let (next, after) = next_code_bytes(mask, word.end);
+
     next == Some(b'=') && after != Some(b'=') && innermost_bracket(mask, word.start) == Some(b'{')
 }
 
 pub fn fix(source: &str) -> String {
     let mask = code_mask(source);
     let long = words(&mask, LONG_KEYWORD);
+
     if long.is_empty() {
         return source.to_owned();
     }
+
     let bytes = mask.as_bytes();
     let mut replacements: Vec<(usize, usize, &str)> = words(&mask, KEYWORD)
         .into_iter()
@@ -106,11 +119,14 @@ pub fn fix(source: &str) -> String {
     replacements.sort_by_key(|(start, _, _)| *start);
     let mut fixed = String::with_capacity(source.len());
     let mut copied = 0;
+
     for (start, end, text) in replacements {
         fixed.push_str(&source[copied..start]);
         fixed.push_str(text);
         copied = end;
     }
+
     fixed.push_str(&source[copied..]);
+
     fixed
 }

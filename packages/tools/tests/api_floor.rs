@@ -7,6 +7,7 @@ fn snapshot(api: ApiVersion, functions: &[&str]) -> Snapshot {
         .iter()
         .map(|name| format!("---Docs; API 0.9.9.\nfunction {name}(value) end\n"))
         .collect();
+
     Snapshot { api, sdk }
 }
 
@@ -22,6 +23,7 @@ fn history() -> std::collections::BTreeMap<String, ApiVersion> {
         ApiVersion::new(0, 1, 54),
         &["astral.ui.sheet", "astral.net.request", "astral.bus.emit"],
     );
+
     introduced(&released, &current)
 }
 

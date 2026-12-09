@@ -13,6 +13,7 @@ pub fn declared_method<'local>(
 ) -> Result<JObject<'local>> {
     let name = env.new_string(name)?;
     let parameters = class_array(env, parameters)?;
+
     env.call_method(
         class,
         "getDeclaredMethod",
@@ -37,16 +38,19 @@ pub fn declared_methods_named<'local>(
         .l()?,
     );
     let mut matching = Vec::new();
+
     for index in 0..env.get_array_length(&methods)? {
         let method = env.get_object_array_element(&methods, index)?;
         let name = env
             .call_method(&method, "getName", "()Ljava/lang/String;", &[])?
             .l()?;
         let name = text(env, &name)?;
+
         if names.contains(&name.as_str()) {
             matching.push((name, method));
         }
     }
+
     Ok(matching)
 }
 
@@ -58,6 +62,7 @@ pub fn element<'local>(
     if array.is_null() || index >= env.get_array_length(array)? {
         return Ok(JObject::null());
     }
+
     env.get_object_array_element(array, index)
 }
 
@@ -70,15 +75,18 @@ pub fn public_method<'local>(
         env.call_method(class, "getMethods", "()[Ljava/lang/reflect/Method;", &[])?
             .l()?,
     );
+
     for index in 0..env.get_array_length(&methods)? {
         let method = env.get_object_array_element(&methods, index)?;
         let found = env
             .call_method(&method, "getName", "()Ljava/lang/String;", &[])?
             .l()?;
+
         if text(env, &found)? == name {
             return Ok(method);
         }
     }
+
     Err(Error::MethodNotFound {
         name: name.to_owned(),
         sig: String::from("(reflected)"),
@@ -93,5 +101,6 @@ pub(super) fn first_parameter<'local>(
         env.call_method(method, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
             .l()?,
     );
+
     env.get_object_array_element(&types, 0)
 }

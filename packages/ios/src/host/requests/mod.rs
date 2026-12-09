@@ -20,6 +20,7 @@ use app_actions::{
     environment_facts, export_backup, file_saved_media, import_backup, insert_composer_text,
     measure_text, open_report, refresh_decorations, refresh_emoji,
 };
+
 use app_icons::{app_icon_state, set_app_icon};
 use audio::{play_sound, set_keep_alive, speak, stop_audio};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
@@ -27,10 +28,12 @@ use date_picker::pick_date;
 use device::{announce, haptic, keep_awake, open_link, screen, show_alert, silent_mode};
 use main_thread::{main_async, on_main};
 use notifications::{notify, read_push_registered};
+
 use presenting::{
     confirm, dismiss_sheets, edit_media, edit_text, open_sheet, pick_file, share_text,
     update_sheet, web_auth,
 };
+
 use press::press_identified_view;
 use secrets::{read_secret, write_secret};
 
@@ -173,6 +176,7 @@ fn url(text: &str) -> Option<Retained<NSURL>> {
 fn open_url(link: &NSURL) {
     let options = NSDictionary::<NSString, AnyObject>::new();
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: () = unsafe {
         msg_send![&*application(), openURL: link, options: &*options, completionHandler: nothing]
     };
@@ -187,6 +191,7 @@ fn app_link(link: &str) -> String {
 
 fn answer(request: &Request) -> Reply {
     use crate::host::network_filter as network;
+
     match *request {
         Request::ShowAlert { title, message } => show_alert(title, message),
         Request::ShowTooltip { text } => {

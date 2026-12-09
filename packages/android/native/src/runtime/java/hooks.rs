@@ -16,6 +16,7 @@ fn exception_mode<'local>(
     name: &str,
 ) -> Result<JObject<'local>> {
     let name = env.new_string(name)?;
+
     env.call_static_method(
         "java/lang/Enum",
         "valueOf",
@@ -39,6 +40,7 @@ fn reflect_xposed(env: &mut JNIEnv) -> Result<Xposed> {
     let protective = exception_mode(env, &mode, "PROTECTIVE")?;
     let passthrough = exception_mode(env, &mode, "PASSTHROUGH")?;
     let intercept = public_method(env, &builder, "intercept")?;
+
     Ok(Xposed {
         hook: env.new_global_ref(hook)?,
         set_exception_mode: env.new_global_ref(set_exception_mode)?,
@@ -52,7 +54,9 @@ fn xposed(env: &mut JNIEnv) -> Result<&'static Xposed> {
     if let Some(xposed) = XPOSED.get() {
         return Ok(xposed);
     }
+
     let reflected = reflect_xposed(env)?;
+
     Ok(XPOSED.get_or_init(|| reflected))
 }
 
@@ -63,6 +67,7 @@ fn reflective_call<'local>(
     arguments: &[&JObject],
 ) -> Result<JObject<'local>> {
     let array = reflection::object_array(env, arguments)?;
+
     env.call_method(
         method,
         "invoke",
@@ -111,11 +116,13 @@ where
     }
     let xposed = xposed(env)?;
     let module = module(env)?;
+
     let mode = if passthrough {
         xposed.passthrough.as_obj()
     } else {
         xposed.protective.as_obj()
     };
+
     let builder = reflective_call(env, xposed.hook.as_obj(), &module, &[executable])?;
     let builder = reflective_call(env, xposed.set_exception_mode.as_obj(), &builder, &[mode])?;
     let callback: Arc<Callback> = Arc::new(move |env, invocation| {
@@ -124,6 +131,7 @@ where
     });
     let hooker = shim(env, HOOKER_CLASS, callback)?;
     reflective_call(env, xposed.intercept.as_obj(), &builder, &[&hooker])?;
+
     Ok(())
 }
 

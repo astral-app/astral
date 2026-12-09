@@ -7,7 +7,9 @@ pub fn text(env: &mut JNIEnv, value: &JObject) -> Result<String> {
     if value.is_null() {
         return Ok(String::new());
     }
+
     let value: &JString = value.into();
+
     Ok(env.get_string(value)?.into())
 }
 
@@ -41,8 +43,10 @@ pub fn class_array<'local>(
 ) -> Result<JObjectArray<'local>> {
     let length = jint::try_from(classes.len()).unwrap_or(jint::MAX);
     let array = env.new_object_array(length, "java/lang/Class", JObject::null())?;
+
     for (index, class) in classes.iter().enumerate() {
         env.set_object_array_element(&array, jint::try_from(index).unwrap_or(jint::MAX), class)?;
     }
+
     Ok(array)
 }

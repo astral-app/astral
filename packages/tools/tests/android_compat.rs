@@ -18,6 +18,7 @@ fn uleb(data: &mut Vec<u8>, mut value: u32) {
         data.push((value as u8) | 0x80);
         value >>= 7;
     }
+
     data.push(value as u8);
 }
 
@@ -46,6 +47,7 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
     } else {
         vec!["[B", FUNCTION0]
     };
+
     let prototypes: Vec<(Vec<&str>, &str)> = vec![
         (vec!["[B", "I"], "V"),
         (event, "V"),
@@ -106,25 +108,33 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
     let data_offset = class_offset + classes.len() * 32;
     let mut data = Vec::new();
     let mut string_data = Vec::new();
+
     for value in &strings {
         string_data.push(data_offset + data.len());
         uleb(&mut data, value.len() as u32);
         data.extend_from_slice(value.as_bytes());
         data.push(0);
     }
+
     let mut parameter_offsets = vec![0usize; prototypes.len()];
+
     for (index, (parameters, _)) in prototypes.iter().enumerate() {
         data.resize(data.len().div_ceil(4) * 4, 0);
+
         if parameters.is_empty() {
             continue;
         }
+
         parameter_offsets[index] = data_offset + data.len();
         data.extend_from_slice(&(parameters.len() as u32).to_le_bytes());
+
         for parameter in parameters {
             data.extend_from_slice(&(index_of(&types, parameter) as u16).to_le_bytes());
         }
     }
+
     let mut class_data = BTreeMap::new();
+
     for class in &classes {
         class_data.insert(*class, data_offset + data.len());
         let class_index = index_of(&types, class);
@@ -136,6 +146,7 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         uleb(&mut data, owned.len() as u32);
         uleb(&mut data, 0);
         let mut previous = 0;
+
         for (position, method) in owned.iter().enumerate() {
             uleb(
                 &mut data,
@@ -150,9 +161,11 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
             previous = *method;
         }
     }
+
     let mut result = vec![0u8; data_offset + data.len()];
     result[..8].copy_from_slice(b"dex\n039\0");
     let length = result.len() as u32;
+
     for (offset, value) in [
         (32, length),
         (36, 112),
@@ -170,9 +183,11 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
     ] {
         put32(&mut result, offset, value);
     }
+
     for (index, offset) in string_data.iter().enumerate() {
         put32(&mut result, string_offset + index * 4, *offset as u32);
     }
+
     for (index, descriptor) in types.iter().enumerate() {
         put32(
             &mut result,
@@ -180,6 +195,7 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
             index_of(&strings, descriptor) as u32,
         );
     }
+
     for (index, (_, returned)) in prototypes.iter().enumerate() {
         put32(
             &mut result,
@@ -192,11 +208,13 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
             parameter_offsets[index] as u32,
         );
     }
+
     for (index, (class, name, proto)) in methods.iter().enumerate() {
         put16(&mut result, method_offset + index * 8, *class as u16);
         put16(&mut result, method_offset + index * 8 + 2, *proto as u16);
         put32(&mut result, method_offset + index * 8 + 4, *name as u32);
     }
+
     for (index, class) in classes.iter().enumerate() {
         put32(
             &mut result,
@@ -209,13 +227,16 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
             class_data[class] as u32,
         );
     }
+
     result[data_offset..].copy_from_slice(&data);
+
     result
 }
 
 fn apk(directory: &std::path::Path, file: &str, dex_name: &str, dex: Vec<u8>) -> PathBuf {
     let path = directory.join(file);
     write_zip(&path, &[(dex_name, dex)]);
+
     path
 }
 

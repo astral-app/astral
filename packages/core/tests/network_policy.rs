@@ -2,6 +2,7 @@ use astral_core::network::policy::{
     is_current_user_request, is_telemetry_request, outgoing_message_target, transform_message_body,
     with_staff_ready, with_staff_user,
 };
+
 use serde_json::Value;
 
 #[test]
@@ -21,6 +22,7 @@ fn blocks_telemetry_hosts_and_routes() {
     ] {
         assert!(is_telemetry_request(host, path), "{host}{path}");
     }
+
     for (host, path) in [
         ("discord.com", "/api/v9/users/@me"),
         ("discord.com", "/api/v9/channels/1/messages"),
@@ -44,6 +46,7 @@ fn finds_outgoing_message_targets() {
         ),
         Some(("123".to_owned(), "edit"))
     );
+
     for (host, path, method) in [
         ("example.com", "/api/v10/channels/123/messages", "POST"),
         ("discord.com", "/api/v10/channels/123/messages", "GET"),

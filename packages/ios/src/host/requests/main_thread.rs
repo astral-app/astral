@@ -33,11 +33,13 @@ pub(super) fn on_main<T: Send + 'static>(work: impl FnOnce() -> T + 'static) -> 
     if is_main_thread() {
         return work();
     }
+
     let (sender, receiver) = mpsc::channel();
     let work = Sendable(work);
     DispatchQueue::main().exec_sync(move || {
         let _ = sender.send((work.into_inner())());
     });
+
     receiver.recv().expect("main queue ran the work")
 }
 
@@ -45,10 +47,12 @@ pub(super) fn on_main_within<T: Send + 'static>(work: impl FnOnce() -> T + 'stat
     if is_main_thread() {
         return Some(work());
     }
+
     let (sender, receiver) = mpsc::channel();
     let work = Sendable(work);
     DispatchQueue::main().exec_async(move || {
         let _ = sender.send((work.into_inner())());
     });
+
     receiver.recv_timeout(MAIN_WAIT).ok()
 }

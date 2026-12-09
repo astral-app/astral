@@ -3,9 +3,11 @@ use crate::support;
 use core::ffi::{c_char, c_int};
 
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
+
 use astral_core::wire::host_calls::{
     astral_host_call_rewrite, astral_host_calls_set_image_rewriter,
 };
+
 use astral_core::wire::identifiers::{astral_wire_identifier, astral_wire_note_identifiers};
 use astral_core::wire::image_rewrite::{astral_wire_set_image_rewriter, wire_rewrite_images};
 use astral_core::wire::images::{astral_wire_refresh_images, wire_track_images};
@@ -26,6 +28,7 @@ unsafe extern "C" fn swap_host(
     capacity: usize,
 ) -> c_int {
     let original = unsafe { core::ffi::CStr::from_ptr(uri) }.to_bytes();
+
     let replacement: &[u8] = if original.starts_with(b"https://a.example/") {
         b"https://b.example/x.png\0"
     } else if original.starts_with(b"https://c.example/") {
@@ -33,9 +36,11 @@ unsafe extern "C" fn swap_host(
     } else {
         return 0;
     };
+
     if replacement.len() > capacity {
         return 0;
     }
+
     unsafe {
         core::ptr::copy_nonoverlapping(
             replacement.as_ptr(),
@@ -43,12 +48,14 @@ unsafe extern "C" fn swap_host(
             replacement.len(),
         )
     };
+
     1
 }
 
 fn take(buffer: &AstralWireBuffer) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
     unsafe { free(buffer.bytes.cast()) };
+
     bytes
 }
 
@@ -58,6 +65,7 @@ fn creation(out: &mut Out, id: i32, kind: &[u8], strings: &[(u16, &[u8])]) {
     out.put16(kind.len() as u16);
     out.put(kind);
     out.put16(strings.len() as u16);
+
     for (property, value) in strings {
         out.prop_string(*property, value);
     }
@@ -66,6 +74,7 @@ fn creation(out: &mut Out, id: i32, kind: &[u8], strings: &[(u16, &[u8])]) {
 fn bytes_of(out: Out) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
+
     bytes
 }
 
@@ -90,10 +99,12 @@ fn rewrites_https_strings_in_host_calls() {
     frame.extend_from_slice(&(arguments.len() as u32).to_le_bytes());
     frame.extend_from_slice(&arguments);
     frame.extend_from_slice(b"tail");
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert_eq!(
         unsafe { astral_host_call_rewrite(frame.as_ptr(), frame.len(), &mut buffer) },
         1
@@ -101,11 +112,13 @@ fn rewrites_https_strings_in_host_calls() {
     let rewritten = take(&buffer);
     assert!(contains(&rewritten, b"https://b.example/x.png"));
     assert!(rewritten.ends_with(b"tail"));
+
     for cut in 0..frame.len() - 4 {
         let mut buffer = AstralWireBuffer {
             bytes: core::ptr::null_mut(),
             length: 0,
         };
+
         assert_eq!(
             unsafe { astral_host_call_rewrite(frame.as_ptr(), cut, &mut buffer) },
             0
@@ -124,10 +137,12 @@ fn settings_category_uses_an_available_root_settings_row() {
         .position(|window| window == account)
         .unwrap();
     overview[offset..offset + account.len()].copy_from_slice(profile);
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert_eq!(
         unsafe { astral_settings_rewrite(overview.as_ptr(), overview.len(), &mut buffer) },
         1
@@ -151,6 +166,7 @@ fn rewrites_image_uris_and_rescans() {
         0
     );
     let mut length = 0;
+
     let rewritten = unsafe {
         wire_rewrite_images(
             bytes.as_ptr(),
@@ -160,6 +176,7 @@ fn rewrites_image_uris_and_rescans() {
             &mut length,
         )
     };
+
     assert!(!rewritten.is_null());
     let result = take(&AstralWireBuffer {
         bytes: rewritten,
@@ -191,6 +208,7 @@ fn animates_images_rewritten_to_animated_urls() {
         0
     );
     let mut length = 0;
+
     let rewritten = unsafe {
         wire_rewrite_images(
             bytes.as_ptr(),
@@ -200,6 +218,7 @@ fn animates_images_rewritten_to_animated_urls() {
             &mut length,
         )
     };
+
     assert!(!rewritten.is_null());
     let result = take(&AstralWireBuffer {
         bytes: rewritten,
@@ -278,10 +297,12 @@ fn refreshes_tracked_icons_with_a_generation() {
         0
     );
     unsafe { wire_track_images(bytes.as_ptr(), spans.as_ptr(), count) };
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert!(unsafe { astral_wire_refresh_images(&mut buffer, 2) } >= 1);
     assert!(contains(&take(&buffer), b"res://ic_mana_star#2"));
 }
@@ -301,10 +322,12 @@ fn refreshes_icons_whose_uri_arrives_after_creation() {
         0
     );
     unsafe { wire_track_images(bytes.as_ptr(), spans.as_ptr(), count) };
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert!(unsafe { astral_wire_refresh_images(&mut buffer, 3) } >= 1);
     assert!(contains(&take(&buffer), b"res://ic_mana_text_channel#3"));
 }
@@ -313,10 +336,12 @@ fn refreshes_icons_whose_uri_arrives_after_creation() {
 fn eases_tweens_to_completion() {
     wire_tween_in(71, 100.0, 8.0);
     assert!(astral_wire_tweens_active() >= 1);
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert_eq!(unsafe { astral_wire_tween_frame(&mut buffer, 1000.0) }, 1);
     take(&buffer);
     assert_eq!(unsafe { astral_wire_tween_frame(&mut buffer, 1300.0) }, 1);

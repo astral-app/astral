@@ -37,13 +37,17 @@ impl PluginSheet {
 
     pub(super) fn submit(&self, button: &AnyObject) {
         let key = pointer(button);
+
         let Some(input) = self.ivars().inputs.borrow().get(&key).cloned() else {
             return;
         };
+
         let text = text_of(&input).trim().to_owned();
+
         if text.is_empty() {
             return;
         }
+
         let action = self
             .ivars()
             .actions
@@ -58,9 +62,11 @@ impl PluginSheet {
 
     pub(super) fn finish(&self) {
         let state = self.ivars();
+
         if state.finished.replace(true) {
             return;
         }
+
         let _kept = self.retain();
         SHEETS.with_borrow_mut(|sheets| sheets.remove(&state.sheet));
         app::sheet_event(state.sheet, String::new(), String::new(), true);
@@ -72,6 +78,7 @@ impl PluginSheet {
 
     pub(super) fn attach_action(&self, item: &Value, view: &AnyObject) {
         let long_action = text_value(item, "long_action");
+
         if !long_action.is_empty() {
             self.ivars()
                 .long_actions
@@ -82,10 +89,13 @@ impl PluginSheet {
             let _: () = unsafe { msg_send![&*hold, setMinimumPressDuration: LONG_PRESS_DURATION] };
             let _: () = unsafe { msg_send![view, addGestureRecognizer: &*hold] };
         }
+
         let action = text_value(item, "action");
+
         if action.is_empty() {
             return;
         }
+
         self.ivars()
             .actions
             .borrow_mut()

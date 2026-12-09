@@ -1,15 +1,18 @@
 mod expression;
 
 use super::lexer::{Kind, Token, tokenize};
+
 use super::tree::{
     Binding, Block, Branch, Comment, Expression, Function, FunctionName, Parameter, Statement,
     StatementKind,
 };
 
 const BLOCK_ENDS: [&str; 4] = ["end", "else", "elseif", "until"];
+
 pub const COMPOUND_OPERATORS: [&str; 12] = [
     "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=", "|=", "&=", "<<=", "??=",
 ];
+
 pub const UNARY_OPERATORS: [&str; 5] = ["not", "-", "#", "~", "!"];
 pub const UNARY_PRIORITY: u8 = 12;
 
@@ -48,11 +51,13 @@ impl Parser {
 
     fn peek_at(&self, offset: usize) -> &Token {
         let index = (self.position + offset).min(self.tokens.len() - 1);
+
         &self.tokens[index]
     }
 
     fn is(&self, text: &str) -> bool {
         let token = self.peek();
+
         matches!(token.kind, Kind::Symbol | Kind::Keyword) && token.text == text
     }
 
@@ -62,6 +67,7 @@ impl Parser {
 
     fn is_word(&self, offset: usize, text: &str) -> bool {
         let token = self.peek_at(offset);
+
         token.kind == Kind::Name && token.text == text
     }
 
@@ -72,14 +78,17 @@ impl Parser {
     fn class(&mut self, local: bool) -> Result<StatementKind, String> {
         self.advance();
         let name = self.name()?;
+
         let parent = if self.is_word(0, "extends") {
             self.advance();
             Some(self.suffixed()?)
         } else {
             None
         };
+
         let body = self.block()?;
         self.expect("end")?;
+
         Ok(StatementKind::Class {
             local,
             name,
@@ -91,19 +100,23 @@ impl Parser {
     fn new_expression(&mut self) -> Result<Expression, String> {
         self.advance();
         let mut class = Expression::Name { name: self.name()? };
+
         while self.is(".") {
             self.advance();
             let name = self.word("a name")?;
+
             class = Expression::Member {
                 object: Box::new(class),
                 name,
             };
         }
+
         let arguments = if self.is("(") {
             self.arguments()?.0
         } else {
             Vec::new()
         };
+
         Ok(Expression::New {
             class: Box::new(class),
             arguments,
@@ -115,20 +128,24 @@ impl Parser {
         self.orphans
             .append(&mut self.tokens[self.position].comments);
         token.comments.clear();
+
         if token.kind != Kind::End {
             self.position += 1;
             self.previous_end = token.end;
         }
+
         token
     }
 
     fn error(&self, expected: &str) -> String {
         let token = self.peek();
+
         let found = if token.kind == Kind::End {
             "the end of the file".to_owned()
         } else {
             format!("'{}'", token.text)
         };
+
         format!("expected {expected} near {found} on line {}", token.line)
     }
 
@@ -142,9 +159,11 @@ impl Parser {
 
     fn accept(&mut self, text: &str) -> bool {
         let found = self.is(text);
+
         if found {
             self.advance();
         }
+
         found
     }
 
@@ -163,20 +182,24 @@ impl Parser {
             .first()
             .map_or(token.blank_before, |first| first.blank_before);
         let blank_after_comments = !comments.is_empty() && token.blank_before;
+
         (comments, blank, blank_after_comments)
     }
 
     fn take_trailing(&mut self) -> Option<Comment> {
         let token = &mut self.tokens[self.position];
+
         if token
             .comments
             .first()
             .is_some_and(|comment| comment.same_line)
         {
             let mut comment = token.comments.remove(0);
+
             if let Some(next) = token.comments.first_mut() {
                 next.blank_before = false;
             }
+
             comment.same_line = false;
             Some(comment)
         } else {
@@ -186,31 +209,39 @@ impl Parser {
 
     fn at_block_end(&self) -> bool {
         let token = self.peek();
+
         token.kind == Kind::End
             || token.kind == Kind::Keyword && BLOCK_ENDS.contains(&token.text.as_str())
     }
 
     fn block(&mut self) -> Result<Block, String> {
         let mut statements = Vec::new();
+
         loop {
             while self.is(";") {
                 self.advance();
             }
+
             if self.at_block_end() {
                 break;
             }
+
             let last = self.is("return");
             statements.push(self.statement()?);
+
             if last {
                 while self.is(";") {
                     self.advance();
                 }
+
                 if !self.at_block_end() {
                     return Err(self.error("the block to end after return"));
                 }
             }
         }
+
         let comments_after = std::mem::take(&mut self.tokens[self.position].comments);
+
         Ok(Block {
             statements,
             comments_after,
@@ -225,6 +256,7 @@ impl Parser {
         let end = self.previous_end;
         let inner_comments = std::mem::take(&mut self.orphans);
         let trailing = self.take_trailing();
+
         Ok(Statement {
             kind,
             comments,
@@ -238,6 +270,7 @@ impl Parser {
 
     fn statement_kind(&mut self) -> Result<StatementKind, String> {
         let token = self.peek().clone();
+
         if token.kind == Kind::Keyword {
             match token.text.as_str() {
                 "local" => return self.local(),
@@ -267,11 +300,13 @@ impl Parser {
                 "for" => return self.for_statement(),
                 "return" => {
                     self.advance();
+
                     let values = if self.at_block_end() || self.is(";") {
                         Vec::new()
                     } else {
                         self.expression_list()?
                     };
+
                     return Ok(StatementKind::Return { values });
                 }
                 "break" => {
@@ -290,15 +325,18 @@ impl Parser {
                 _ => {}
             }
         }
+
         if self.class_follows(0) {
             return self.class(false);
         }
+
         if self.is("::") {
             self.advance();
             let label = self.name()?;
             self.expect("::")?;
             return Ok(StatementKind::Label { label });
         }
+
         self.expression_statement()
     }
 
@@ -306,16 +344,21 @@ impl Parser {
         if !self.accept(":") {
             return Ok(None);
         }
+
         let mut hint = String::new();
+
         if self.accept("?") {
             hint.push('?');
         }
+
         hint.push_str(&self.word("a type")?);
+
         while self.is("|") {
             self.advance();
             hint.push('|');
             hint.push_str(&self.word("a type")?);
         }
+
         Ok(Some(hint))
     }
 
@@ -329,18 +372,23 @@ impl Parser {
 
     fn local(&mut self) -> Result<StatementKind, String> {
         self.expect("local")?;
+
         if self.class_follows(0) {
             return self.class(true);
         }
+
         if self.is("fn") || self.is("function") {
             self.advance();
             let name = self.name()?;
             let function = self.function_body()?;
             return Ok(StatementKind::LocalFunction { name, function });
         }
+
         let mut bindings = Vec::new();
+
         loop {
             let name = self.name()?;
+
             let attribute = if self.is("<") {
                 self.advance();
                 let attribute = self.name()?;
@@ -349,36 +397,44 @@ impl Parser {
             } else {
                 None
             };
+
             let hint = self.hint()?;
             bindings.push(Binding {
                 name,
                 attribute,
                 hint,
             });
+
             if !self.accept(",") {
                 break;
             }
         }
+
         let values = if self.accept("=") {
             self.expression_list()?
         } else {
             Vec::new()
         };
+
         Ok(StatementKind::Local { bindings, values })
     }
 
     fn function_statement(&mut self) -> Result<StatementKind, String> {
         self.advance();
         let mut path = vec![self.name()?];
+
         while self.accept(".") {
             path.push(self.name()?);
         }
+
         let method = if self.accept(":") {
             Some(self.name()?)
         } else {
             None
         };
+
         let function = self.function_body()?;
+
         Ok(StatementKind::Function {
             name: FunctionName { path, method },
             function,
@@ -389,33 +445,40 @@ impl Parser {
         self.expect("(")?;
         let mut parameters = Vec::new();
         let mut vararg = false;
+
         if !self.is(")") {
             loop {
                 if self.accept("...") {
                     vararg = true;
                     break;
                 }
+
                 let name = self.name()?;
                 let hint = self.hint()?;
+
                 let default = if self.accept("=") {
                     Some(self.expression()?)
                 } else {
                     None
                 };
+
                 parameters.push(Parameter {
                     name,
                     hint,
                     default,
                 });
+
                 if !self.accept(",") {
                     break;
                 }
             }
         }
+
         self.expect(")")?;
         let returns = self.hint()?;
         let body = self.block()?;
         self.expect("end")?;
+
         Ok(Function {
             parameters,
             vararg,
@@ -427,21 +490,26 @@ impl Parser {
     fn if_statement(&mut self) -> Result<StatementKind, String> {
         self.expect("if")?;
         let mut branches = Vec::new();
+
         loop {
             let condition = self.expression()?;
             self.expect("then")?;
             let body = self.block()?;
             branches.push(Branch { condition, body });
+
             if !self.accept("elseif") {
                 break;
             }
         }
+
         let otherwise = if self.accept("else") {
             Some(self.block()?)
         } else {
             None
         };
+
         self.expect("end")?;
+
         Ok(StatementKind::If {
             branches,
             otherwise,
@@ -451,19 +519,24 @@ impl Parser {
     fn for_statement(&mut self) -> Result<StatementKind, String> {
         self.expect("for")?;
         let classic = self.is_name() && matches!(self.peek_at(1).text.as_str(), "=" | "," | "in");
+
         if !classic && let Some(statement) = self.as_for()? {
             return Ok(statement);
         }
+
         let first = self.name()?;
+
         if self.accept("=") {
             let start = self.expression()?;
             self.expect(",")?;
             let finish = self.expression()?;
+
             let step = if self.accept(",") {
                 Some(self.expression()?)
             } else {
                 None
             };
+
             self.expect("do")?;
             let body = self.block()?;
             self.expect("end")?;
@@ -475,15 +548,19 @@ impl Parser {
                 body,
             });
         }
+
         let mut names = vec![first];
+
         while self.accept(",") {
             names.push(self.name()?);
         }
+
         self.expect("in")?;
         let values = self.expression_list()?;
         self.expect("do")?;
         let body = self.block()?;
         self.expect("end")?;
+
         Ok(StatementKind::GenericFor {
             names,
             values,
@@ -494,30 +571,38 @@ impl Parser {
     fn as_for(&mut self) -> Result<Option<StatementKind>, String> {
         let saved = self.position;
         let list = self.expression()?;
+
         if !(self.is_name() && self.peek().text == "as") {
             self.position = saved;
             return Ok(None);
         }
+
         self.advance();
         let name = self.name()?;
         self.expect("do")?;
         let body = self.block()?;
         self.expect("end")?;
+
         Ok(Some(StatementKind::AsFor { list, name, body }))
     }
 
     fn expression_statement(&mut self) -> Result<StatementKind, String> {
         let first = self.suffixed()?;
+
         if self.is("=") || self.is(",") {
             let mut targets = vec![first];
+
             while self.accept(",") {
                 targets.push(self.suffixed()?);
             }
+
             self.expect("=")?;
             let values = self.expression_list()?;
             return Ok(StatementKind::Assign { targets, values });
         }
+
         let token = self.peek().clone();
+
         if token.kind == Kind::Symbol && COMPOUND_OPERATORS.contains(&token.text.as_str()) {
             self.advance();
             let value = self.expression()?;
@@ -527,6 +612,7 @@ impl Parser {
                 value,
             });
         }
+
         if matches!(first, Expression::Call { .. } | Expression::Method { .. }) {
             Ok(StatementKind::Call { call: first })
         } else {
@@ -536,9 +622,11 @@ impl Parser {
 
     fn expression_list(&mut self) -> Result<Vec<Expression>, String> {
         let mut values = vec![self.expression()?];
+
         while self.accept(",") {
             values.push(self.expression()?);
         }
+
         Ok(values)
     }
 }
@@ -555,17 +643,21 @@ fn parser(source: &str) -> Result<Parser, String> {
 pub fn parse(source: &str) -> Result<Block, String> {
     let mut parser = parser(source)?;
     let block = parser.block()?;
+
     if parser.peek().kind != Kind::End {
         return Err(parser.error("the end of the file"));
     }
+
     Ok(block)
 }
 
 pub fn parse_expression(source: &str) -> Result<Expression, String> {
     let mut parser = parser(source)?;
     let expression = parser.expression()?;
+
     if parser.peek().kind != Kind::End {
         return Err(parser.error("the end of the expression"));
     }
+
     Ok(expression)
 }

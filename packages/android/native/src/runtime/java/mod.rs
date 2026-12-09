@@ -10,6 +10,7 @@ use jni::sys::jlong;
 pub use classes::{
     class_name, discord_class, framework_class, sdk_level, static_fields, static_texts,
 };
+
 pub use hooks::{hook, hook_passthrough};
 pub use main_thread::{on_main, on_main_after, on_main_sync, post_delayed};
 pub use methods::{declared_method, declared_methods_named, element, public_method};
@@ -70,7 +71,9 @@ pub fn prepare(
         loader: env.new_global_ref(loader)?,
         handler: env.new_global_ref(handler)?,
     };
+
     let _ = CONTEXT.set(context);
+
     Ok(())
 }
 
@@ -122,6 +125,7 @@ pub fn class_in<'local>(
             ],
         )?
         .l()?;
+
     Ok(JClass::from(found))
 }
 
@@ -131,6 +135,7 @@ pub fn first_discord_class<'local>(
     initialize: bool,
 ) -> Result<JClass<'local>> {
     let loader = env.new_local_ref(context()?.loader.as_obj())?;
+
     for name in names {
         match class_in(env, &loader, name, initialize) {
             Ok(found) => return Ok(found),
@@ -138,6 +143,7 @@ pub fn first_discord_class<'local>(
             Err(other) => return Err(other),
         }
     }
+
     Err(Error::NullPtr("none of the Discord classes was found"))
 }
 
@@ -145,16 +151,19 @@ pub fn describe_failure(env: &mut JNIEnv, error: &Error) -> String {
     if matches!(error, Error::JavaException) && env.exception_check().unwrap_or(false) {
         let thrown = env.exception_occurred();
         let _ = env.exception_clear();
+
         if let Ok(thrown) = thrown {
             let described = env
                 .call_method(&thrown, "toString", "()Ljava/lang/String;", &[])
                 .and_then(|value| value.l())
                 .and_then(|value| text(env, &value));
+
             if let Ok(described) = described {
                 return described;
             }
         }
     }
+
     error.to_string()
 }
 
@@ -178,6 +187,7 @@ impl WeakSlot {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
+
         match weak {
             Some(weak) => weak.upgrade_local(env),
             None => Ok(None),
@@ -189,10 +199,12 @@ impl WeakSlot {
             Some(object) => env.new_weak_ref(object)?,
             None => None,
         };
+
         *self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = weak;
+
         Ok(())
     }
 
@@ -214,6 +226,7 @@ pub fn attempt<'local, T>(
             if env.exception_check().unwrap_or(false) {
                 let _ = env.exception_clear();
             }
+
             None
         }
     }

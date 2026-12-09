@@ -1,8 +1,10 @@
 use astral_core::diagnostics::privacy::sanitize;
 use astral_core::support::crypto::{hex, sha256};
+
 use astral_core::support::files::{
     is_contained_relative, join_path, list_directory, resolve_inside, write_atomically,
 };
+
 use astral_core::support::toml_json::parse;
 
 #[test]
@@ -66,6 +68,7 @@ fn toml_becomes_json() {
 #[test]
 fn formats_numbers_like_printf_general() {
     use astral_core::settings::pages::general;
+
     for (value, expected) in [
         (0.5, "0.5"),
         (0.25, "0.25"),

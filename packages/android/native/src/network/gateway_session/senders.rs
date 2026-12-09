@@ -14,21 +14,29 @@ fn outgoing_frame<'local>(
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
     let message = java::argument(env, chain, 0)?;
+
     if message.is_null() || !env.is_instance_of(&message, "java/lang/String")? {
         return java::proceed(env, chain);
     }
+
     let socket = java::this_object(env, chain)?;
+
     if !is_gateway(env, &socket)? {
         return java::proceed(env, chain);
     }
+
     let frame = java::text(env, &message)?;
+
     let Some(outgoing) = app::process_outgoing_gateway(&frame) else {
         return java::proceed(env, chain);
     };
+
     if outgoing.is_empty() {
         return java::boxed_bool(env, true);
     }
+
     let outgoing = java::string(env, &outgoing)?;
+
     reflection::proceed_replacing(env, chain, 0, &outgoing)
 }
 
@@ -40,13 +48,16 @@ fn text_sender<'local>(
     let boolean = reflection::primitive(env, "java/lang/Boolean")?;
     let mut found = Vec::new();
     let mut current = Some(JClass::from(env.new_local_ref(socket_class)?));
+
     while let Some(class) = current {
         for method in reflection::declared_methods(env, &class)? {
             if reflection::is_static(env, &method)? || reflection::is_abstract(env, &method)? {
                 continue;
             }
+
             let parameters = reflection::parameter_types(env, &method)?;
             let returned = reflection::return_type(env, &method)?;
+
             if parameters.len() == 1
                 && reflection::same(env, &parameters[0], &string)?
                 && reflection::same(env, &returned, &boolean)?
@@ -54,8 +65,10 @@ fn text_sender<'local>(
                 found.push(method);
             }
         }
+
         current = reflection::superclass(env, &class)?;
     }
+
     Ok((found.len() == 1).then(|| found.remove(0)))
 }
 
@@ -67,10 +80,13 @@ pub(super) fn hook_sender(env: &mut JNIEnv, socket_class: &JClass) -> Result<Opt
         ));
         return Ok(None);
     };
+
     let key = reflection::to_text(env, &sender)?;
+
     if HOOKED_SENDERS.first(key.clone()) {
         java::hook(env, &sender, outgoing_frame)?;
         log(&format!("Hooked outgoing gateway frames through {key}"));
     }
+
     Ok(Some(env.new_global_ref(sender)?))
 }

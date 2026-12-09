@@ -16,6 +16,7 @@ use super::requests::rebuilt_request;
 use super::responses::{finished_response, local_response, no_content};
 use super::shape::global;
 use super::urls::remove_gateway_compression;
+
 use super::{
     API_PREFIX, CARRIED, Progress, STAGES, TEMPLATE, Template, proceed, progress, set_progress,
     shape,
@@ -24,17 +25,21 @@ use super::{
 fn read_exchange(env: &mut JNIEnv, request: &JObject, method: &str) -> Result<Decision> {
     let shape = shape()?;
     let url = reflection::get(env, shape.request_url.as_obj(), request)?;
+
     if url.is_null() {
         return Err(reflection::missing("Phoenix request URL"));
     }
+
     let url = reflection::to_text(env, &url)?;
     let headers = request_headers(env, request)?;
     let body = reflection::get(env, shape.request_body.as_obj(), request)?;
+
     let body = if body.is_null() {
         Vec::new()
     } else {
         body_bytes(env, &body)?
     };
+
     let outgoing = HttpRequest {
         method: method.to_owned(),
         url,
@@ -42,6 +47,7 @@ fn read_exchange(env: &mut JNIEnv, request: &JObject, method: &str) -> Result<De
         headers,
         body,
     };
+
     Ok(exchange::begin_request(outgoing, STAGES))
 }
 
@@ -67,28 +73,35 @@ fn forward<'local>(
         let outcome = rebuilt_request(env, request, changed);
         logged(env, "rewrite a Discord request for a plugin", outcome)
     });
+
     let outgoing = match &rebuilt {
         Some(rebuilt) => rebuilt,
         None => request,
     };
+
     let response = match proceed(env, chain, outgoing) {
         Ok(response) => response,
         Err(error) => {
             if let Some(id) = exchange_id {
                 exchange::abandon(id);
             }
+
             return Err(error);
         }
     };
+
     let Some(id) = exchange_id else {
         return Ok(response);
     };
+
     if response.is_null() {
         exchange::abandon(id);
         return Ok(response);
     }
+
     let kept = env.new_local_ref(&response)?;
     let finished = finished_response(env, response, id);
+
     match logged(env, "change a Discord response for a plugin", finished) {
         Some(finished) => Ok(finished),
         None => {
@@ -105,13 +118,16 @@ fn exchange_request<'local>(
     method: &str,
 ) -> Result<JObject<'local>> {
     let decision = read_exchange(env, request, method);
+
     let Some(decision) = logged(env, "read a Discord request for plugins", decision) else {
         return proceed(env, chain, request);
     };
+
     match decision {
         Decision::Block => no_content(env, request),
         Decision::Respond(answer) => {
             let answered = local_response(env, request, &answer);
+
             match logged(env, "answer a Discord request for a plugin", answered) {
                 Some(answered) => Ok(answered),
                 None => proceed(env, chain, request),
@@ -136,16 +152,21 @@ fn find_call<'local>(
     client: &JClass,
 ) -> Result<Option<JObject<'local>>> {
     let chain_class = reflection::class_of(env, chain)?;
+
     for field in reflection::instance_fields(env, &chain_class)? {
         let value = reflection::get(env, &field, chain)?;
+
         if value.is_null() {
             continue;
         }
+
         let value_class = reflection::class_of(env, &value)?;
+
         if !reflection::fields_of_type(env, &value_class, client)?.is_empty() {
             return Ok(Some(value));
         }
     }
+
     Ok(None)
 }
 
@@ -159,35 +180,45 @@ fn remember_template(
     if host != "discord.com" || !path.starts_with(API_PREFIX) {
         return Ok(());
     }
+
     let headers = request_headers(env, request)?;
+
     if header_value(&headers, "authorization").is_none_or(str::is_empty) {
         return Ok(());
     }
+
     let request = global(env, request)?;
     let mut held = TEMPLATE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+
     if let Some(template) = held.as_mut() {
         template.request = request;
         return Ok(());
     }
+
     drop(held);
     let classes = classes::classes()?;
     let client_class = local(env, &classes.client)?;
+
     let Some(call) = find_call(env, chain, &client_class)? else {
         return Ok(());
     };
+
     let call_class = reflection::class_of(env, &call)?;
     let client_field = reflection::fields_of_type(env, &call_class, &client_class)?.remove(0);
     let client = reflection::get(env, &client_field, &call)?;
+
     let template = Template {
         request,
         client: global(env, &client)?,
         call_class: global(env, &call_class)?,
     };
+
     *TEMPLATE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(template);
+
     Ok(())
 }
 
@@ -198,9 +229,11 @@ fn intercept<'local>(
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
     let url = reflection::get(env, shape.request_url.as_obj(), request)?;
+
     if url.is_null() {
         return proceed(env, chain, request);
     }
+
     let address = reflection::to_text(env, &url)?;
     let host = host_of(&address).to_ascii_lowercase();
     let path = path_of(&address);
@@ -211,18 +244,22 @@ fn intercept<'local>(
         .filter(|method| !method.is_empty())
         .unwrap_or_else(|| "GET".into());
     let flags = exchange::plan_flags(&method, &address, false);
+
     if flags & exchange::BLOCK != 0 {
         app::note_blocked_request();
         log(&format!("Blocked telemetry request {path}"));
         return no_content(env, request);
     }
+
     if flags & exchange::PLAIN_GATEWAY != 0 {
         let removed = remove_gateway_compression(env, &url, &address);
         logged(env, "remove gateway compression", removed);
     }
+
     if flags & (exchange::MARK_STAFF | exchange::INTERCEPT) == 0 {
         return proceed(env, chain, request);
     }
+
     exchange_request(env, chain, request, &method)
 }
 
@@ -230,17 +267,20 @@ fn carry_checked(env: &mut JNIEnv) -> Result<()> {
     let Some(thrown) = reflection::take_exception(env)? else {
         return Ok(());
     };
+
     if env.is_instance_of(&thrown, "java/lang/RuntimeException")?
         || env.is_instance_of(&thrown, "java/lang/Error")?
     {
         return env.throw(thrown);
     }
+
     let message = env.new_string(CARRIED)?;
     let carried = env.new_object(
         "java/lang/RuntimeException",
         "(Ljava/lang/String;Ljava/lang/Throwable;)V",
         &[JValue::Object(&message), JValue::Object(&thrown)],
     )?;
+
     env.throw(JThrowable::from(carried))
 }
 
@@ -250,11 +290,14 @@ pub(super) fn intercept_carrying<'local>(
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
     let request = reflection::get(env, shape.chain_request.as_obj(), chain)?;
+
     if request.is_null() {
         return Ok(JObject::null());
     }
+
     set_progress(Progress::Before);
     let outcome = intercept(env, chain, &request);
+
     match (outcome, progress()) {
         (Ok(response), _) => Ok(response),
         (Err(error), Progress::ProceedFailed) => {
@@ -276,26 +319,33 @@ fn unwrap_carried(env: &mut JNIEnv) -> Result<()> {
     let Some(thrown) = reflection::take_exception(env)? else {
         return Ok(());
     };
+
     if !env.is_instance_of(&thrown, "java/lang/RuntimeException")? {
         return env.throw(thrown);
     }
+
     let message = env
         .call_method(&thrown, "getMessage", "()Ljava/lang/String;", &[])?
         .l()?;
+
     if java::text(env, &message)? != CARRIED {
         return env.throw(thrown);
     }
+
     let cause = env
         .call_method(&thrown, "getCause", "()Ljava/lang/Throwable;", &[])?
         .l()?;
+
     if cause.is_null() {
         return env.throw(thrown);
     }
+
     env.throw(JThrowable::from(cause))
 }
 
 pub(super) fn install_unwrapping(env: &mut JNIEnv) -> Result<()> {
     let shape = shape()?;
+
     java::hook_passthrough(
         env,
         shape.chain_proceed.as_obj(),
@@ -319,10 +369,13 @@ pub(super) fn add_interceptor(
     if builder.is_null() {
         return Ok(());
     }
+
     let configured = reflection::get(env, field, builder)?;
+
     if configured.is_null() {
         return Ok(());
     }
+
     let present = env
         .call_method(
             &configured,
@@ -331,9 +384,11 @@ pub(super) fn add_interceptor(
             &[JValue::Object(interceptor)],
         )?
         .z()?;
+
     if present {
         return Ok(());
     }
+
     let replacement = env.new_object(
         "java/util/ArrayList",
         "(Ljava/util/Collection;)V",
@@ -345,5 +400,6 @@ pub(super) fn add_interceptor(
         "(Ljava/lang/Object;)Z",
         &[JValue::Object(interceptor)],
     )?;
+
     reflection::set(env, field, builder, &replacement)
 }

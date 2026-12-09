@@ -19,6 +19,7 @@ pub use delivery::{
     AstralPhoenixDeliver, AstralPhoenixLockWire, AstralPhoenixRefreshDecorations,
     AstralPhoenixUnlockWire,
 };
+
 use identifier_hooks::{hook_should_receive, hook_view, set_identifier};
 use overlays::overlay_did_move_to_window;
 pub use rewrite::{plugins_ready, wake_tweens};
@@ -74,8 +75,10 @@ const TOAST_PREFIX: &str = "astral.toast.";
 const OVERLAY_PREFIX: &str = "astral.overlay.";
 const SHEET_INPUT_PREFIX: &str = "astral.input.";
 const SEARCH_INPUT_PREFIX: &str = "astral.search.";
+
 const EXPRESSION_PREFIXES: [&str; 3] =
     ["expression.sticker:", "expression.gif:", "message.sticker:"];
+
 const SHOULD_RECEIVE_ENCODING: &CStr = c"B32@0:8@16@24";
 const COMMIT: &str = env!("ASTRAL_COMMIT");
 
@@ -83,8 +86,10 @@ type HostCall = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void)
 type HostVtableCall = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> HostAnswer;
 type SetIdentifier = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString);
 type DidMoveToWindow = unsafe extern "C-unwind" fn(*mut AnyObject, Sel);
+
 type ShouldReceive =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject) -> Bool;
+
 type HitTest =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, CGPoint, *mut AnyObject) -> *mut AnyObject;
 
@@ -129,6 +134,7 @@ impl WireLock {
         self.lock();
         let result = work();
         self.unlock();
+
         result
     }
 }
@@ -201,9 +207,11 @@ fn hooks_path() -> std::path::PathBuf {
 
 fn phoenix_uuid() -> String {
     let header = crate::phoenix::image::AstralPhoenixImage();
+
     if header.is_null() {
         return String::new();
     }
+
     crate::phoenix::image::image_uuid(header)
 }
 
@@ -211,9 +219,11 @@ pub fn install() -> Option<String> {
     if INSTALLED.load(Ordering::SeqCst) {
         return None;
     }
+
     if let Some(refusal) = start_phoenix_route() {
         return Some(refusal);
     }
+
     let _ = GUEST_TAP.set(AnyClass::get(c"LibdiscordHost.GuestTapRecognizer"));
     INSTALLED.store(true, Ordering::SeqCst);
     let _ = NAVIGATOR_QUEUE.set(DispatchQueue::new("app.astral.settings-navigator", None));
@@ -221,15 +231,20 @@ pub fn install() -> Option<String> {
     let _ = QUEUE.set(DispatchQueue::new("app.astral.phoenix-settings", None));
     hook_should_receive();
     let identifier = unsafe { core::mem::transmute::<SetIdentifier, Imp>(set_identifier) };
+
     if let Some(original) = hook_view(sel!(setAccessibilityIdentifier:), identifier) {
         let _ = ORIGINAL_SET_IDENTIFIER
             .set(unsafe { core::mem::transmute::<Imp, SetIdentifier>(original) });
     }
+
     let moved = unsafe { core::mem::transmute::<DidMoveToWindow, Imp>(overlay_did_move_to_window) };
+
     if let Some(original) = hook_view(sel!(didMoveToWindow), moved) {
         let _ = ORIGINAL_DID_MOVE_TO_WINDOW
             .set(unsafe { core::mem::transmute::<Imp, DidMoveToWindow>(original) });
     }
+
     observe_sheet_inputs();
+
     None
 }

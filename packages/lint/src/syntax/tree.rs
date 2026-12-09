@@ -61,9 +61,11 @@ pub struct FunctionName {
 impl fmt::Display for FunctionName {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.path.join("."))?;
+
         if let Some(method) = &self.method {
             write!(formatter, ":{method}")?;
         }
+
         Ok(())
     }
 }

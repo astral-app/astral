@@ -1,6 +1,7 @@
 use astral_core::diagnostics::reports::{
     add, issue_url, list, mark_sent, plugin_failure, process_exit, text, unexpected_exit,
 };
+
 use serde_json::json;
 
 #[test]
@@ -9,12 +10,14 @@ fn reports_dedupe_cap_and_render() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let directory = root.to_string_lossy().into_owned();
+
     unsafe {
         astral_core::diagnostics::reports::astral_reports_configure(
             directory.as_ptr().cast(),
             directory.len(),
         )
     };
+
     std::fs::write(
         root.join("reports.toml"),
         "[[reports]]\nkind = \"weird\"\n\n[[reports]]\nerror = \"token: secret123\"\ntitle = \"Old\"\n",
@@ -102,9 +105,11 @@ fn reports_dedupe_cap_and_render() {
         reports[2]["environment"]["binary_uuid"],
         "807a912d-798a-3702-8889-a57158664190"
     );
+
     for index in 0..30 {
         add(&json!({"kind": "crash", "title": format!("crash {index}"), "detail": "x"}));
     }
+
     assert_eq!(list().len(), 20);
     let rendered = text(&reports[2]);
     assert!(rendered.starts_with("A stopped after errors\n\n| | |"));

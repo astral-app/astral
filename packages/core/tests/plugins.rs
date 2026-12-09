@@ -6,14 +6,18 @@ use astral_core::plugins::packs::{
     AstralPacksHandle, astral_packs_emoji_url, astral_packs_font_faces, astral_packs_icon_path,
     astral_packs_list, astral_packs_open, astral_packs_select,
 };
+
 use astral_core::plugins::signatures::{signed_files, verify, verify_directory};
+
 use astral_core::plugins::themes::{
     astral_themes_import_unbound, astral_themes_list, astral_themes_select,
 };
+
 use astral_core::plugins::trace::{
     AstralPreviousSession, astral_trace_close, astral_trace_enter, astral_trace_leave,
     astral_trace_open, astral_trace_set_running,
 };
+
 use astral_core::settings::store::AstralSettingsHandle;
 use astral_core::support::bridge::{AstralRustString, take};
 use astral_core::support::crypto::{hex, sha256};
@@ -43,6 +47,7 @@ impl Packs {
             local.to_string_lossy().into_owned(),
             bundled.to_string_lossy().into_owned(),
         );
+
         Packs(unsafe {
             astral_packs_open(
                 settings,
@@ -126,6 +131,7 @@ impl Themes {
                 fallback.len(),
             )
         });
+
         (!error.is_empty()).then(|| String::from_utf8_lossy(&error).into_owned())
     }
 
@@ -245,11 +251,13 @@ fn theme_parity(work: &Path) {
         "[colors.background]\ndark = ['DARK', 1]\nlight = ['LIGHT', 1]\n",
     );
     let handle = settings(&local);
+
     let themes = Themes {
         settings: handle,
         local: local.to_string_lossy().into_owned(),
         bundled: bundled.to_string_lossy().into_owned(),
     };
+
     let style = themes.select("sample");
     assert_eq!(colors(&style, "from"), vec![0xFF20_2020, 0xFFEE_EEEE]);
     assert_eq!(colors(&style, "to"), vec![0xFF30_2040, 0xFF30_2040]);
@@ -364,9 +372,11 @@ fn catalog_updates(work: &Path) {
     let refreshed = refreshes.clone();
     on_page("refreshCatalog", move |_, reply| {
         refreshed.lock().expect("refreshes").push(());
+
         if let Some(reply) = reply {
             reply(None);
         }
+
         Value::Null
     });
     let noticed = notices.clone();
@@ -453,11 +463,13 @@ fn signatures_cover_catalog_and_plugins() {
     assert!(!verify(key, &catalog, b"invalid"));
     let plugin = repository.join("packages/addons/plugins/show-me-your-name");
     let directory = support::work("signed-plugin");
+
     for entry in walk(&plugin) {
         let target = directory.join(entry.strip_prefix(&plugin).expect("relative"));
         std::fs::create_dir_all(target.parent().expect("parent")).expect("folders");
         std::fs::copy(&entry, &target).expect("copy");
     }
+
     let folder = directory.to_string_lossy().into_owned();
     assert!(verify_directory(key, folder.as_bytes(), "main.lua", digest));
     write(&directory.join("unsigned.lua"), "return true");
@@ -506,14 +518,17 @@ fn signatures_cover_catalog_and_plugins() {
 
 fn walk(directory: &Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
+
     for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
         let path = entry.path();
+
         if path.is_dir() {
             files.extend(walk(&path));
         } else {
             files.push(path);
         }
     }
+
     files
 }
 
@@ -532,6 +547,7 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)
         last: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
     };
+
     let found =
         unsafe { astral_trace_open(root.as_ptr().cast(), root.len(), now, &raw mut session) } != 0;
     let opened = (
@@ -540,6 +556,7 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)
         text(session.last),
         names(session.running),
     );
+
     found.then_some(opened)
 }
 

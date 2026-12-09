@@ -63,11 +63,13 @@ pub extern "system" fn Java_app_astral_android_Native_invokeHandler<'local>(
         .and_then(|name| name.l())
         .and_then(|name| java::text(&mut env, &name))
         .unwrap_or_default();
+
     let invocation = java::Invocation {
         proxy,
         method: name,
         arguments: JObjectArray::from(arguments),
     };
+
     java::invoke(&mut env, handle, &invocation).into_raw()
 }
 
@@ -81,11 +83,13 @@ pub extern "system" fn Java_app_astral_android_Native_invokeNamed<'local>(
     arguments: JObject<'local>,
 ) -> jobject {
     let method = java::text(&mut env, &method).unwrap_or_default();
+
     let invocation = java::Invocation {
         proxy: receiver,
         method,
         arguments: JObjectArray::from(arguments),
     };
+
     java::invoke(&mut env, handle, &invocation).into_raw()
 }
 

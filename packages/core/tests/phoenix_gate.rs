@@ -11,6 +11,7 @@ fn write_words(text: &mut [u8], offset: usize, words: &[u32]) {
 
 fn fixture(indexed: bool) -> (Vec<u8>, Vec<u64>) {
     let mut text = vec![0; 0x300];
+
     let guard = if indexed {
         [
             0x5292_1508,
@@ -42,13 +43,17 @@ fn fixture(indexed: bool) -> (Vec<u8>, Vec<u64>) {
             0xd65f_03c0,
         ]
     };
+
     for offset in [0, 0x100] {
         write_words(&mut text, offset, &guard);
     }
+
     write_words(&mut text, 0x140, &[0x9000_0033, 0x9102_0273]);
+
     for offset in [0x200, 0x220, 0x240] {
         write_words(&mut text, offset, &[0x9000_0033, 0x9102_0273]);
     }
+
     (text, vec![BASE, BASE + 0x100, BASE + 0x200])
 }
 
@@ -81,16 +86,20 @@ fn recognizes_register_offset_byte_loads_in_android_guards() {
         0x5280_0040,
         0xd65f_03c0,
     ];
+
     for offset in [0, 0x100] {
         write_words(&mut text, offset, &guard);
     }
+
     assert_eq!(
         evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
         [BASE, BASE + 0x100]
     );
+
     for offset in [0, 0x100] {
         text[offset..offset + 8].copy_from_slice(&RETURN_TRUE);
     }
+
     assert_eq!(
         evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
         [BASE, BASE + 0x100]
@@ -100,9 +109,11 @@ fn recognizes_register_offset_byte_loads_in_android_guards() {
 #[test]
 fn recognizes_both_evaluators_after_their_entries_have_been_patched() {
     let (mut text, starts) = fixture(true);
+
     for offset in [0, 0x100] {
         text[offset..offset + 8].copy_from_slice(&RETURN_TRUE);
     }
+
     assert_eq!(
         evaluators(&text, BASE, &starts, &[DESCRIPTOR]).unwrap(),
         [BASE, BASE + 0x100]

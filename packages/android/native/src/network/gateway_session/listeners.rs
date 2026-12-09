@@ -13,6 +13,7 @@ use crate::runtime::{java, reflection};
 
 use super::control::{close, dispatch_local};
 use super::delivery::{after_message, drain_queued, with_delivery};
+
 use super::{
     DELIVERING, HOOKED_LISTENERS, INVALID_SESSION, INVALIDATE_AFTER_HELLO, forget_stream,
     has_stream, session, snapshot, with_stream,
@@ -24,28 +25,35 @@ fn incoming_frame<'local>(
     method: &GlobalRef,
 ) -> Result<JObject<'local>> {
     let message = java::argument(env, chain, 1)?;
+
     if message.is_null() {
         return java::proceed(env, chain);
     }
+
     let frame = java::text(env, &message)?;
     let outgoing = processed_text(&frame);
+
     let result = if outgoing == frame {
         java::proceed(env, chain)?
     } else {
         let outgoing = java::string(env, &outgoing)?;
         reflection::proceed_replacing(env, chain, 1, &outgoing)?
     };
+
     let socket = java::argument(env, chain, 0)?;
     let followed = after_message(env, &socket, method);
     java::log_failure(env, "follow a gateway message", followed);
+
     Ok(result)
 }
 
 fn processed_text(frame: &str) -> String {
     let outgoing = app::process_gateway_message(frame).unwrap_or_else(|| frame.to_owned());
+
     if !app::staff_dev_tools_enabled() {
         return outgoing;
     }
+
     app::with_staff_ready(&outgoing).unwrap_or(outgoing)
 }
 
@@ -70,6 +78,7 @@ fn decoded_frame(
             .map_err(|error| error.to_string())
             .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
     });
+
     Ok(decoded.unwrap_or_else(|| Err("no zstd stream".to_owned())))
 }
 
@@ -81,9 +90,11 @@ fn incoming_binary<'local>(
     let socket = java::argument(env, chain, 0)?;
     let message = java::argument(env, chain, 1)?;
     let listener = java::this_object(env, chain)?;
+
     if message.is_null() || DELIVERING.with(Cell::get) || !has_stream(env, &listener)? {
         return java::proceed(env, chain);
     }
+
     let text = match decoded_frame(env, &listener, &message)? {
         Ok(text) => text,
         Err(error) => {
@@ -91,6 +102,7 @@ fn incoming_binary<'local>(
             return Ok(JObject::null());
         }
     };
+
     let outgoing = processed_text(&text);
     let result = with_delivery(|| -> Result<JObject<'local>> {
         let encoded = with_stream(env, &listener, |stream| stream.encode(outgoing.as_bytes()))?
@@ -98,33 +110,42 @@ fn incoming_binary<'local>(
             .map_err(|error| reflection::missing(&format!("an encoded gateway frame: {error}")))?;
         let frame = byte_string::from_bytes(env, &encoded)?;
         let result = reflection::proceed_replacing(env, chain, 1, &frame)?;
+
         if let Some(current) = snapshot() {
             drain_queued(env, &current, method);
         }
+
         Ok(result)
     })?;
     let followed = after_binary(env, &socket, method);
     java::log_failure(env, "follow a compressed gateway message", followed);
+
     Ok(result)
 }
 
 fn after_binary(env: &mut JNIEnv, from: &JObject, method: &GlobalRef) -> Result<()> {
     {
         let mut guard = session();
+
         let Some(current) = guard.as_mut() else {
             return Ok(());
         };
+
         if !env.is_same_object(current.socket.as_obj(), from)? {
             return Ok(());
         }
+
         current.on_binary = Some(method.clone());
+
         if !current.uncompressed || !INVALIDATE_AFTER_HELLO.swap(false, Ordering::AcqRel) {
             return Ok(());
         }
     }
+
     if dispatch_local(env, INVALID_SESSION) {
         log("Asked Discord for a new gateway session");
     }
+
     Ok(())
 }
 
@@ -133,9 +154,11 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
     let okio = classes::classes()?.okio_package.clone();
     let void = reflection::primitive(env, "java/lang/Void")?;
     let mut binaries = Vec::new();
+
     for method in reflection::declared_methods(env, listener)? {
         let parameters = reflection::parameter_types(env, &method)?;
         let returned = reflection::return_type(env, &method)?;
+
         if parameters.len() == 2
             && reflection::same(env, &returned, &void)?
             && reflection::assignable(env, &parameters[0], socket_type)?
@@ -144,6 +167,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
             binaries.push((method, JClass::from(env.new_local_ref(&parameters[1])?)));
         }
     }
+
     if binaries.len() != 1 {
         log(&format!(
             "{name} has {} binary message callbacks; compressed gateway frames are not processed",
@@ -151,6 +175,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
         ));
         return Ok(());
     }
+
     let (method, byte_string_class) = binaries.remove(0);
     byte_string::learn(env, &byte_string_class)?;
     let method_name = reflection::member_name(env, &method)?;
@@ -161,6 +186,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
     log(&format!(
         "Hooked compressed Phoenix WebSocket messages through {name}.{method_name}"
     ));
+
     Ok(())
 }
 
@@ -170,17 +196,21 @@ pub(super) fn hook_listener(
     socket_type: &JClass,
 ) -> Result<()> {
     let name = reflection::class_name(env, listener)?;
+
     if !HOOKED_LISTENERS.first(name.clone()) {
         return Ok(());
     }
+
     let binary = hook_binary_listener(env, listener, socket_type);
     java::log_failure(env, "hook compressed WebSocket messages", binary);
     let void = reflection::primitive(env, "java/lang/Void")?;
     let string = env.find_class("java/lang/String")?;
     let mut messages = Vec::new();
+
     for method in reflection::declared_methods(env, listener)? {
         let parameters = reflection::parameter_types(env, &method)?;
         let returned = reflection::return_type(env, &method)?;
+
         if parameters.len() == 2
             && reflection::same(env, &returned, &void)?
             && reflection::assignable(env, &parameters[0], socket_type)?
@@ -189,6 +219,7 @@ pub(super) fn hook_listener(
             messages.push(method);
         }
     }
+
     if messages.len() != 1 {
         log(&format!(
             "{name} has {} text message callbacks; its WebSocket messages are not processed",
@@ -196,6 +227,7 @@ pub(super) fn hook_listener(
         ));
         return Ok(());
     }
+
     let method = messages.remove(0);
     let method_name = reflection::member_name(env, &method)?;
     let global = env.new_global_ref(&method)?;
@@ -205,5 +237,6 @@ pub(super) fn hook_listener(
     log(&format!(
         "Hooked Phoenix WebSocket messages through {name}.{method_name}"
     ));
+
     Ok(())
 }

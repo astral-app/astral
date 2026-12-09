@@ -31,12 +31,15 @@ fn response_body<'local>(
         &JObject::null(),
         &[&source],
     )?;
+
     let content_type = match content_type {
         Some(kind) => java::string(env, kind)?,
         None => JObject::null(),
     };
+
     let length = reflection::boxed_long(env, i64::try_from(bytes.len()).unwrap_or(i64::MAX))?;
     let one = java::boxed_int(env, 1)?;
+
     reflection::construct(
         env,
         shape.body_constructor.as_obj(),
@@ -68,6 +71,7 @@ fn response<'local>(
     reflection::set(env, shape.builder_message.as_obj(), &builder, &message)?;
     let body = response_body(env, content_type, body)?;
     reflection::set(env, shape.builder_body.as_obj(), &builder, &body)?;
+
     reflection::invoke(env, shape.build.as_obj(), &builder, &[])
 }
 
@@ -84,6 +88,7 @@ pub(super) fn local_response<'local>(
     answer: &HttpResponse,
 ) -> Result<JObject<'local>> {
     let status = i32::try_from(answer.status).unwrap_or(200);
+
     response(
         env,
         request,
@@ -106,6 +111,7 @@ pub(super) fn read_response<'local>(
     let int = int_class(env)?;
     let status_field = reflection::typed_field(env, &class, &int)?;
     let status = reflection::get_int(env, &status_field, response)?;
+
     let headers = match headers_field(env, &class)? {
         Some(field) => {
             let headers = reflection::get(env, &field, response)?;
@@ -113,6 +119,7 @@ pub(super) fn read_response<'local>(
         }
         None => Vec::new(),
     };
+
     Ok(ReadResponse {
         body,
         status,
@@ -131,19 +138,23 @@ fn rebuilt_response<'local>(
     let class = reflection::class_of(env, &response)?;
     let new_builder = reflection::method_named(env, &class, "i", &[])?;
     let builder = reflection::invoke(env, &new_builder, &response, &[])?;
+
     if builder.is_null() {
         return Ok(response);
     }
+
     let builder_class = reflection::class_of(env, &builder)?;
     let headers_field = reflection::named_field(env, &builder_class, "f")?;
     let headers = reflection::get(env, &headers_field, &builder)?;
     let headers_class = reflection::class_of(env, &headers)?;
     let string = string_class(env)?;
     let remove = reflection::method_named(env, &headers_class, "g", &[&string])?;
+
     for name in ["Content-Encoding", "Content-Length"] {
         let name = java::string(env, name)?;
         reflection::invoke(env, &remove, &headers, &[&name])?;
     }
+
     let int = int_class(env)?;
     let code = reflection::typed_field(env, &builder_class, &int)?;
     reflection::set_int(env, &code, &builder, status)?;
@@ -153,6 +164,7 @@ fn rebuilt_response<'local>(
     reflection::set(env, &body_field, &builder, &replacement)?;
     let build = reflection::method_named(env, &builder_class, "a", &[])?;
     let built = reflection::invoke(env, &build, &builder, &[])?;
+
     Ok(if built.is_null() { response } else { built })
 }
 
@@ -162,17 +174,21 @@ pub(super) fn finished_response<'local>(
     exchange_id: u64,
 ) -> Result<JObject<'local>> {
     let read = read_response(env, &response)?;
+
     if read.body.is_null() {
         exchange::abandon(exchange_id);
         return Ok(response);
     }
+
     let content = body_text(env, &read.body)?.into_bytes();
     let content_type = body_content_type(env, &read.body)?;
+
     let unchanged = HttpResponse {
         status: i64::from(read.status),
         headers: read.headers,
         body: content.clone(),
     };
+
     match exchange::finish_response(exchange_id, unchanged) {
         None => rebuilt_response(
             env,

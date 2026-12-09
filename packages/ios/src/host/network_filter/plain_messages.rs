@@ -11,6 +11,7 @@ use super::request_fields::{
     absolute_string, as_pointer, body_of_request, body_stream, header_fields, host_of, http_method,
     is_json_body, ns_string, path_of, url_of,
 };
+
 use super::{MAX_MESSAGE_BODY, OK, STREAM_CHUNK};
 
 pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
@@ -20,6 +21,7 @@ pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
     let host = url.as_deref().map(host_of).unwrap_or_default();
     let path = url.as_deref().map_or_else(|| "/".into(), path_of);
     let headers = Value::Object(header_fields(request, sel!(allHTTPHeaderFields))).to_string();
+
     let probe = network::Probe {
         method: &method,
         url: &absolute,
@@ -28,9 +30,11 @@ pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
         headers: &headers,
         json_body: is_json_body(request),
     };
+
     if note {
         network::note(&probe);
     }
+
     network::plan(&probe)
 }
 
@@ -38,18 +42,24 @@ fn streamed_body(stream: &AnyObject) -> Retained<NSData> {
     let mut body = Vec::new();
     let mut buffer = [0u8; STREAM_CHUNK];
     let _: () = unsafe { msg_send![stream, open] };
+
     while body.len() <= MAX_MESSAGE_BODY {
         let read: isize =
             unsafe { msg_send![stream, read: buffer.as_mut_ptr(), maxLength: STREAM_CHUNK] };
+
         let Ok(read) = usize::try_from(read) else {
             break;
         };
+
         if read == 0 {
             break;
         }
+
         body.extend_from_slice(&buffer[..read]);
     }
+
     let _: () = unsafe { msg_send![stream, close] };
+
     NSData::with_bytes(&body)
 }
 
@@ -57,9 +67,11 @@ pub(super) fn materialize_body(request: &AnyObject) {
     if body_of_request(request).is_some() {
         return;
     }
+
     let Some(stream) = body_stream(request) else {
         return;
     };
+
     let body = streamed_body(&stream);
     let _: () = unsafe { msg_send![request, setHTTPBody: &*body] };
 }
@@ -94,6 +106,7 @@ fn string_of_with(
 
 pub(super) fn plain_request(request: &AnyObject) -> Value {
     let url = url_of(request);
+
     json!({
         "method": http_method(request),
         "url": absolute_string(url.as_deref()),
@@ -105,9 +118,11 @@ pub(super) fn plain_request(request: &AnyObject) -> Value {
 
 pub(super) fn body_of(plain: &Value) -> Retained<NSData> {
     let encoded = ns_string(plain["body_base64"].as_str().unwrap_or_default());
+
     let decoded: Option<Retained<NSData>> = unsafe {
         msg_send![NSData::alloc(), initWithBase64EncodedString: &*encoded, options: 0usize]
     };
+
     decoded.unwrap_or_default()
 }
 
@@ -128,11 +143,13 @@ fn headers_of(plain: &Value) -> HashMap<String, String> {
 fn dictionary(headers: &HashMap<String, String>) -> Retained<AnyObject> {
     let dictionary: Retained<AnyObject> =
         unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
+
     for (name, value) in headers {
         let _: () = unsafe {
             msg_send![&*dictionary, setObject: &*ns_string(value), forKey: &*ns_string(name)]
         };
     }
+
     dictionary
 }
 
@@ -143,12 +160,15 @@ pub(super) fn apply_plain_request(request: &AnyObject, plain: &Value) {
     {
         let _: () = unsafe { msg_send![request, setURL: &*url] };
     }
+
     if let Some(method) = plain["method"].as_str() {
         let _: () = unsafe { msg_send![request, setHTTPMethod: &*ns_string(method)] };
     }
+
     let mut headers = headers_of(plain);
     headers.remove("content-length");
     let nothing: *mut AnyObject = core::ptr::null_mut();
+
     unsafe {
         let _: () = msg_send![request, setAllHTTPHeaderFields: &*dictionary(&headers)];
         let _: () = msg_send![request, setHTTPBodyStream: nothing];
@@ -164,6 +184,7 @@ pub(super) fn http_response(
     let version = ns_string("HTTP/1.1");
     let status = isize::try_from(status).unwrap_or(0);
     let url = as_pointer(url.map(AsRef::<AnyObject>::as_ref));
+
     unsafe {
         msg_send![
             msg_send![class!(NSHTTPURLResponse), alloc],
@@ -183,16 +204,19 @@ pub(super) fn response_of(
     let mut headers = headers_of(plain);
     headers.remove("content-encoding");
     headers.insert("Content-Length".into(), length.to_string());
+
     http_response(url, plain["status"].as_i64().unwrap_or(OK), &headers)
 }
 
 pub(super) fn is_http_response(response: &AnyObject) -> bool {
     let kind: Bool = unsafe { msg_send![response, isKindOfClass: class!(NSHTTPURLResponse)] };
+
     kind.as_bool()
 }
 
 pub(super) fn status_code(response: &AnyObject) -> i64 {
     let status: isize = unsafe { msg_send![response, statusCode] };
+
     i64::try_from(status).unwrap_or(0)
 }
 

@@ -14,6 +14,7 @@ use crate::runtime::swizzle::{self, Kind};
 use super::overlays::{route_toast_touches, window_of};
 use super::targets::{identifier_of, is_kind, page_depth, target, view_of};
 use super::view_routing::{route_expression_tap, route_slider, route_view};
+
 use super::{
     EDGE_SWIPE_KEY, EXPRESSION_PREFIXES, LEFT_EDGE, ORIGINAL_SET_IDENTIFIER,
     ORIGINAL_SHOULD_RECEIVE, RETAIN_NONATOMIC, SHOULD_RECEIVE_ENCODING, ShouldReceive,
@@ -38,12 +39,15 @@ pub(super) unsafe extern "C-unwind" fn set_identifier(
     if let Some(original) = ORIGINAL_SET_IDENTIFIER.get() {
         unsafe { original(view, selector, identifier) };
     }
+
     let (Some(view), Some(identifier)) = (unsafe { view.as_ref() }, unsafe { identifier.as_ref() })
     else {
         return;
     };
+
     let identifier = identifier.to_string();
     let weak = Sendable(Weak::from_retained(&view.retain()));
+
     if identifier.starts_with(TOAST_PREFIX) {
         let toast = Sendable(Weak::from_retained(&view.retain()));
         DispatchQueue::main().exec_async(move || {
@@ -52,7 +56,9 @@ pub(super) unsafe extern "C-unwind" fn set_identifier(
             }
         });
     }
+
     let pressable = app::pressable::pressable(&identifier);
+
     if matches!(pressable, Pressable::Slider) {
         DispatchQueue::main().exec_async(move || {
             if let Some(view) = still_identified(&weak.into_inner(), &identifier) {
@@ -61,14 +67,18 @@ pub(super) unsafe extern "C-unwind" fn set_identifier(
         });
         return;
     }
+
     let expression = is_expression(&identifier);
+
     if matches!(pressable, Pressable::Ignored) && !expression {
         return;
     }
+
     DispatchQueue::main().exec_async(move || {
         let Some(view) = still_identified(&weak.into_inner(), &identifier) else {
             return;
         };
+
         if expression {
             route_expression_tap(&view);
         } else {
@@ -81,9 +91,11 @@ fn attach_edge_swipe(host: &AnyObject) {
     if associated(host, &EDGE_SWIPE_KEY).is_some() {
         return;
     }
+
     let swipe: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(UIScreenEdgePanGestureRecognizer), alloc], initWithTarget: target(), action: sel!(edgeSwiped:)]
     };
+
     let _: () = unsafe { msg_send![&*swipe, setEdges: LEFT_EDGE] };
     let _: () = unsafe { msg_send![&*swipe, setDelegate: target()] };
     let _: () = unsafe { msg_send![host, addGestureRecognizer: &*swipe] };
@@ -100,10 +112,12 @@ unsafe extern "C-unwind" fn should_receive(
         if let Some(host) = view_of(recognizer) {
             attach_edge_swipe(&host);
         }
+
         if page_depth() > 0 && is_kind(recognizer, Some(class!(UIPanGestureRecognizer))) {
             return Bool::NO;
         }
     }
+
     match ORIGINAL_SHOULD_RECEIVE.get() {
         Some(original) => unsafe { original(navigator, selector, recognizer, touch) },
         None => Bool::YES,
@@ -114,16 +128,22 @@ pub(super) fn hook_should_receive() {
     let Some(navigator) = AnyClass::get(c"LibdiscordHost.NavigatorBox") else {
         return;
     };
+
     let selector = sel!(gestureRecognizer:shouldReceiveTouch:);
     let method = unsafe { class_getInstanceMethod(navigator, selector) };
+
     if method.is_null() {
         return;
     }
+
     let encoding = unsafe { method_getTypeEncoding(method) };
+
     if encoding.is_null() || unsafe { CStr::from_ptr(encoding) } != SHOULD_RECEIVE_ENCODING {
         return;
     }
+
     let replacement = unsafe { core::mem::transmute::<ShouldReceive, Imp>(should_receive) };
+
     if let Some(original) =
         unsafe { swizzle::replace(navigator, &Kind::Instance, selector, replacement) }
     {

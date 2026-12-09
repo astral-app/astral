@@ -85,11 +85,13 @@ fn with_stream<T>(
     work: impl FnOnce(&mut GatewayTranscoder) -> T,
 ) -> Result<Option<T>> {
     let mut streams = streams();
+
     for (owner, stream) in streams.iter_mut() {
         if env.is_same_object(owner.as_obj(), listener)? {
             return Ok(Some(work(stream)));
         }
     }
+
     Ok(None)
 }
 
@@ -100,12 +102,15 @@ fn has_stream(env: &mut JNIEnv, listener: &JObject) -> Result<bool> {
 fn forget_stream(env: &mut JNIEnv, listener: &JObject) -> Result<()> {
     let mut streams = streams();
     let mut kept = Vec::with_capacity(streams.len());
+
     for (owner, stream) in streams.drain(..) {
         if !env.is_same_object(owner.as_obj(), listener)? {
             kept.push((owner, stream));
         }
     }
+
     *streams = kept;
+
     Ok(())
 }
 
@@ -130,5 +135,6 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
     log(&format!(
         "Hooked Phoenix WebSocket creation through {client_name}.{method_name}"
     ));
+
     Ok(())
 }

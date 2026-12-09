@@ -16,6 +16,7 @@ fn plugin(folder: &Path) -> Plugin {
     .expect("manifest");
     std::fs::write(folder.join("main.lua"), "").expect("main");
     std::fs::write(folder.join("lib/util.lua"), "").expect("module");
+
     Plugin::open(folder).expect("plugin")
 }
 

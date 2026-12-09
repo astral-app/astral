@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use super::main_thread::main_async;
 use super::notifications::push_registered;
 use super::presenting::{share, strings};
+
 use super::{
     BACKUP_FILE, NSFontAttributeName, PERMILLE, UIFontWeightBold, UIFontWeightHeavy,
     UIFontWeightLight, UIFontWeightMedium, UIFontWeightRegular, UIFontWeightSemibold, ns, open_url,
@@ -22,12 +23,14 @@ pub(super) fn insert_composer_text(text: &str, replace: bool) -> Reply {
     main_async(move || {
         crate::interface::lua_composer::AstralInsertComposerText(&text, Bool::new(replace));
     });
+
     Reply::Flag(true)
 }
 
 pub(super) fn refresh_emoji() -> Reply {
     main_async(|| crate::interface::emoji_composer::AstralRepaintEmojiComposers());
     crate::phoenix::settings::AstralPhoenixRefreshDecorations();
+
     Reply::Done
 }
 
@@ -36,23 +39,28 @@ pub(super) fn open_report(text: &str, address: &str) -> Reply {
     let issue = url(address);
     main_async(move || {
         let _: () = unsafe { msg_send![&*pasteboard(), setString: &*text] };
+
         if let Some(issue) = issue {
             open_url(&issue);
         }
     });
+
     Reply::Done
 }
 
 pub(super) fn export_backup() -> Reply {
     let path = std::env::temp_dir().join(BACKUP_FILE);
+
     if std::fs::write(&path, app::export_backup()).is_err() {
         return Reply::Flag(false);
     }
+
     share(
         NSURL::fileURLWithPath(&ns(&path.to_string_lossy()))
             .into_super()
             .into(),
     );
+
     Reply::Done
 }
 
@@ -66,6 +74,7 @@ pub(super) fn import_backup() -> Reply {
                 }
                 None => Some("could not read the file".into()),
             };
+
             let (title, message) = match &failure {
                 Some(failure) => ("Import failed", failure.as_str()),
                 None => (
@@ -73,10 +82,12 @@ pub(super) fn import_backup() -> Reply {
                     "Missing marketplace addons are being installed.",
                 ),
             };
+
             crate::interface::file_picker::show_alert(title, message, None);
         });
         crate::interface::file_picker::AstralPickFile(&strings(&["toml"]), &completion);
     });
+
     Reply::Done
 }
 
@@ -91,6 +102,7 @@ pub(super) fn environment_facts() -> Reply {
         "phoenix".into(),
         Value::String(crate::phoenix::image::phoenix_uuid()),
     );
+
     Reply::Text(Some(crate::launch::facts::merge(
         &Value::Object(facts).to_string(),
     )))
@@ -100,10 +112,13 @@ pub(super) fn file_saved_media(album: &str, since_ms: i64) -> Reply {
     if album.is_empty() {
         return Reply::Flag(false);
     }
+
     let since: Retained<AnyObject> = unsafe {
         msg_send![class!(NSDate), dateWithTimeIntervalSince1970: since_ms as f64 / PERMILLE]
     };
+
     crate::interface::saved_media_album::AstralFileSavedMedia(&ns(album), &since);
+
     Reply::Flag(true)
 }
 
@@ -122,19 +137,23 @@ fn font_weight(weight: i64) -> CGFloat {
 
 pub(super) fn measure_text(text: &str, size_permille: i64, weight: i64) -> Reply {
     let size = size_permille.max(0) as f64 / PERMILLE;
+
     let font: Retained<AnyObject> = unsafe {
         msg_send![class!(UIFont), systemFontOfSize: size as CGFloat, weight: font_weight(weight)]
     };
+
     let attributes = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[unsafe { NSFontAttributeName }],
         &[font],
     );
     let measured: CGSize = unsafe { msg_send![&*ns(text), sizeWithAttributes: &*attributes] };
+
     Reply::Text(Some(format!("{:.2}", measured.width.ceil())))
 }
 
 pub(super) fn refresh_decorations() -> Reply {
     crate::phoenix::settings::AstralPhoenixRefreshDecorations();
     main_async(|| crate::interface::lua_composer::AstralRepaintLuaComposers());
+
     Reply::Done
 }

@@ -19,12 +19,15 @@ static ORIGINAL_INIT: OnceLock<WebViewInit> = OnceLock::new();
 
 fn add_document_script(configuration: &WKWebViewConfiguration) {
     let source = astral_core::lua::host::web_scripts::running_document_script();
+
     let Some(marker) = MainThreadMarker::new() else {
         return;
     };
+
     if source.is_empty() {
         return;
     }
+
     let script = unsafe {
         WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
             marker.alloc(),
@@ -33,6 +36,7 @@ fn add_document_script(configuration: &WKWebViewConfiguration) {
             false,
         )
     };
+
     unsafe { configuration.userContentController().addUserScript(&script) };
 }
 
@@ -45,6 +49,7 @@ unsafe extern "C-unwind" fn init_with_scripts(
     if let Some(configuration) = unsafe { configuration.as_ref() } {
         add_document_script(configuration);
     }
+
     match ORIGINAL_INIT.get() {
         Some(original) => unsafe { original(view, selector, frame, configuration) },
         None => view,
@@ -56,8 +61,10 @@ pub extern "C" fn AstralInstallWebScripts() {
     let Some(web_view) = AnyClass::get(c"WKWebView") else {
         return;
     };
+
     let replacement: Imp = unsafe { core::mem::transmute::<WebViewInit, Imp>(init_with_scripts) };
     let selector = sel!(initWithFrame:configuration:);
+
     if let Some(original) = unsafe { replace(web_view, &Kind::Instance, selector, replacement) } {
         let _ = ORIGINAL_INIT.set(unsafe { core::mem::transmute::<Imp, WebViewInit>(original) });
     }

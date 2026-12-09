@@ -18,6 +18,7 @@ fn asset_paths(env: &mut JNIEnv) -> Result<&'static GlobalRef> {
     if let Some(paths) = ASSET_PATHS.get() {
         return Ok(paths);
     }
+
     let weak = env.new_object("java/util/WeakHashMap", "()V", &[])?;
     let synchronized = env
         .call_static_method(
@@ -28,14 +29,17 @@ fn asset_paths(env: &mut JNIEnv) -> Result<&'static GlobalRef> {
         )?
         .l()?;
     let global = env.new_global_ref(synchronized)?;
+
     Ok(ASSET_PATHS.get_or_init(|| global))
 }
 
 fn remember_path(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     let path = java::argument(env, chain, 1)?;
+
     if !java::text(env, &path)?.starts_with(GG_SANS) {
         return Ok(());
     }
+
     let builder = java::this_object(env, chain)?;
     let paths = asset_paths(env)?;
     env.call_method(
@@ -44,6 +48,7 @@ fn remember_path(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
         &[JValue::Object(&builder), JValue::Object(&path)],
     )?;
+
     Ok(())
 }
 
@@ -58,6 +63,7 @@ fn requested_path(env: &mut JNIEnv, chain: &JObject) -> Result<String> {
             &[JValue::Object(&builder)],
         )?
         .l()?;
+
     java::text(env, &path)
 }
 
@@ -68,16 +74,21 @@ fn replacement<'local>(
     let Some(found) = app::fonts::replacement(requested) else {
         return Ok(None);
     };
+
     let file = found.face.file.as_str();
+
     if file.is_empty() || !std::path::Path::new(file).is_file() {
         return Ok(None);
     }
+
     let weight = i32::from(found.weight);
+
     let slant = if found.italic {
         FONT_SLANT_ITALIC
     } else {
         FONT_SLANT_UPRIGHT
     };
+
     let path = env.new_string(file)?;
     let file = env.new_object(
         "java/io/File",
@@ -101,6 +112,7 @@ fn replacement<'local>(
         "(I)Landroid/graphics/fonts/Font$Builder;",
         &[JValue::Int(slant)],
     )?;
+
     Ok(Some(
         env.call_method(&builder, "build", "()Landroid/graphics/fonts/Font;", &[])?
             .l()?,
@@ -111,6 +123,7 @@ fn replaced_font<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Option<JO
     let requested = requested_path(env, chain)
         .ok()
         .filter(|path| !path.is_empty())?;
+
     match replacement(env, &requested) {
         Ok(font) => font,
         Err(error) => {
@@ -144,6 +157,7 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
         Ok(result)
     })?;
     let build = java::declared_method(env, &builder, "build", &[])?;
+
     java::hook(env, &build, |env, chain| match replaced_font(env, chain) {
         Some(font) => Ok(font),
         None => java::proceed(env, chain),

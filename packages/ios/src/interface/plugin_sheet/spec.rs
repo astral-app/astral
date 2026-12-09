@@ -76,5 +76,6 @@ pub(super) fn utf16_length(text: &str) -> usize {
 pub(super) fn run_range(run: &Value) -> Option<NSRange> {
     let from = usize::try_from(run["from"].as_u64()?).ok()?;
     let to = usize::try_from(run["to"].as_u64()?).ok()?;
+
     (to > from).then(|| NSRange::new(from, to - from))
 }

@@ -7,6 +7,7 @@ fn find<'a>(node: &'a Node, wanted: &dyn Fn(&Node) -> bool) -> Option<&'a Node> 
     if wanted(node) {
         return Some(node);
     }
+
     node.children().iter().find_map(|child| find(child, wanted))
 }
 
@@ -95,6 +96,7 @@ fn lets_a_column_take_the_room_left_in_a_row() {
 fn draws_every_documented_icon_name_with_an_image_discord_has() {
     let keys = properties::current();
     let images = include_str!("../../sdk/res-images.txt");
+
     for name in [
         "thumbs_up",
         "thumbs_down",
@@ -118,6 +120,7 @@ fn draws_every_documented_icon_name_with_an_image_discord_has() {
             "{name} draws {uri}, which Discord does not have"
         );
     }
+
     let rendered = sheet(&json!([{ "type": "icon", "name": "circle_check" }]));
     assert_eq!(
         text(image(&rendered), keys.uri).as_deref(),

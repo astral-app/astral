@@ -9,6 +9,7 @@ use crate::runtime::shared::Shared;
 use crate::runtime::swizzle::{Kind, replace};
 
 type InfoGetter = unsafe extern "C-unwind" fn(*mut NSBundle, Sel) -> *mut AnyObject;
+
 type InfoValueGetter =
     unsafe extern "C-unwind" fn(*mut NSBundle, Sel, *mut NSString) -> *mut AnyObject;
 
@@ -32,11 +33,13 @@ fn restored_values() -> &'static [Restored] {
 
 fn restored(info: &AnyObject) -> Retained<AnyObject> {
     let mutable: Retained<AnyObject> = unsafe { msg_send![info, mutableCopy] };
+
     for restored in restored_values() {
         let _: () = unsafe {
             msg_send![&*mutable, setObject: &*restored.value.0, forKey: &*restored.key.0]
         };
     }
+
     unsafe { msg_send![&*mutable, copy] }
 }
 
@@ -44,13 +47,17 @@ unsafe extern "C-unwind" fn restored_info(bundle: *mut NSBundle, selector: Sel) 
     let Some(original) = ORIGINAL_INFO.get() else {
         return core::ptr::null_mut();
     };
+
     let info = unsafe { original(bundle, selector) };
+
     let Some(current) = (unsafe { info.as_ref() }) else {
         return info;
     };
+
     if !is_main(bundle) {
         return info;
     }
+
     Retained::as_ptr(&RESTORED_INFO.get_or_init(|| Shared(restored(current))).0).cast_mut()
 }
 
@@ -65,9 +72,11 @@ unsafe extern "C-unwind" fn restored_value(
             .iter()
             .find(|restored| asked.isEqualToString(restored.key.get()))
     });
+
     if let Some(restored) = restored {
         return Retained::as_ptr(&restored.value.0).cast_mut().cast();
     }
+
     match ORIGINAL_VALUE.get() {
         Some(original) => unsafe { original(bundle, selector, key) },
         None => core::ptr::null_mut(),
@@ -106,12 +115,15 @@ fn stamped_values() -> Vec<Restored> {
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralRestoreDiscordBuild() {
     let values = stamped_values();
+
     let Some(bundle) = AnyClass::get(c"NSBundle").filter(|_| !values.is_empty()) else {
         return;
     };
+
     if RESTORED_VALUES.set(values).is_err() {
         return;
     }
+
     let info = unsafe {
         replace(
             bundle,
@@ -120,9 +132,11 @@ pub extern "C" fn AstralRestoreDiscordBuild() {
             core::mem::transmute::<InfoGetter, Imp>(restored_info),
         )
     };
+
     if let Some(info) = info {
         let _ = ORIGINAL_INFO.set(unsafe { core::mem::transmute::<Imp, InfoGetter>(info) });
     }
+
     let value = unsafe {
         replace(
             bundle,
@@ -131,6 +145,7 @@ pub extern "C" fn AstralRestoreDiscordBuild() {
             core::mem::transmute::<InfoValueGetter, Imp>(restored_value),
         )
     };
+
     if let Some(value) = value {
         let _ = ORIGINAL_VALUE.set(unsafe { core::mem::transmute::<Imp, InfoValueGetter>(value) });
     }

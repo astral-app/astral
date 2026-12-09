@@ -3,9 +3,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use astral_core::wire::children::wire_expand_child_edits;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
+
 use astral_core::wire::message_text::{
     astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts,
 };
+
 use astral_core::wire::out::{AstralWireBuffer, Out};
 use astral_core::wire::properties::current;
 use astral_core::wire::rewrite::astral_wire_buffer_free;
@@ -27,12 +29,16 @@ unsafe extern "C" fn provide(
     if message != OVERRIDDEN {
         return 0;
     }
+
     let value = format!("OVERRIDE {}\0", REVISION.load(Ordering::SeqCst));
     let bytes = value.as_bytes();
+
     if bytes.len() > capacity {
         return 0;
     }
+
     unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr().cast(), text, bytes.len()) };
+
     1
 }
 
@@ -65,6 +71,7 @@ fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
     out.put(&TEXT_NODE.to_le_bytes());
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
+
     bytes
 }
 
@@ -78,6 +85,7 @@ fn recycle_batch(view: i32, message: u64, text: Option<&[u8]>) -> Vec<u8> {
         properties.accessibility_id,
         format!("message.content:{message}").as_bytes(),
     );
+
     if let Some(text) = text {
         out.put8(2);
         out.put(&TEXT_NODE.to_le_bytes());
@@ -89,8 +97,10 @@ fn recycle_batch(view: i32, message: u64, text: Option<&[u8]>) -> Vec<u8> {
         out.put32(1);
         out.prop_string(properties.text, text);
     }
+
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
+
     bytes
 }
 
@@ -102,6 +112,7 @@ fn track(bytes: &[u8]) {
         0
     );
     let mut expanded_length = 0;
+
     let expanded = unsafe {
         wire_expand_child_edits(
             bytes.as_ptr(),
@@ -111,9 +122,11 @@ fn track(bytes: &[u8]) {
             &mut expanded_length,
         )
     };
+
     assert!(expanded.is_null());
     let mut out = Out::default();
     let mut changed = 0;
+
     unsafe {
         wire_message_texts(
             bytes.as_ptr(),
@@ -124,6 +137,7 @@ fn track(bytes: &[u8]) {
             bytes.len(),
         )
     };
+
     out.discard();
 }
 
@@ -132,11 +146,14 @@ fn refreshed() -> Vec<u8> {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     if unsafe { astral_wire_refresh_message_texts(&mut buffer) } == 0 {
         return Vec::new();
     }
+
     let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
     unsafe { astral_wire_buffer_free(&mut buffer) };
+
     bytes
 }
 

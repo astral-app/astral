@@ -4,9 +4,11 @@ use std::sync::{Once, OnceLock};
 
 use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, DispatchTime};
+
 use objc2::ffi::{
     class_getInstanceMethod, class_replaceMethod, method_getImplementation, method_getTypeEncoding,
 };
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{Message, class, msg_send, sel};
@@ -27,6 +29,7 @@ const INVISIBLE_ALPHA: CGFloat = 0.01;
 const OVERLAY_ESCAPE: Duration = Duration::from_millis(300);
 
 type SendEvent = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject);
+
 type HitTest =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, CGPoint, *mut AnyObject) -> *mut AnyObject;
 
@@ -44,6 +47,7 @@ thread_local! {
 fn identifier_of(view: &AnyObject) -> Option<String> {
     let identifier: Option<Retained<NSString>> =
         unsafe { msg_send![view, accessibilityIdentifier] };
+
     identifier
         .map(|identifier| identifier.to_string())
         .filter(|identifier| !identifier.is_empty())
@@ -66,6 +70,7 @@ pub extern "C" fn AstralTrackOverflowAction(view: &AnyObject) {
     if !is_overflow_action(view) {
         return;
     }
+
     OVERFLOW_ACTIONS.with_borrow_mut(|actions| {
         actions
             .get_or_insert_with(NSHashTable::weakObjectsHashTable)
@@ -78,27 +83,35 @@ fn visible_at_point(view: &AnyObject, window: &AnyObject, point: CGPoint) -> boo
         let hidden: bool = unsafe { msg_send![&*ancestor, isHidden] };
         let alpha: CGFloat = unsafe { msg_send![&*ancestor, alpha] };
         let interactive: bool = unsafe { msg_send![&*ancestor, isUserInteractionEnabled] };
+
         if hidden || alpha < INVISIBLE_ALPHA || !interactive {
             return false;
         }
+
         let clips: bool = unsafe { msg_send![&*ancestor, clipsToBounds] };
+
         if !core::ptr::eq(&*ancestor, view) && clips {
             let bounds: CGRect = unsafe { msg_send![&*ancestor, bounds] };
+
             let local: CGPoint =
                 unsafe { msg_send![&*ancestor, convertPoint: point, fromView: window] };
+
             if !unsafe { CGRectContainsPoint(bounds, local) } {
                 return false;
             }
         }
     }
+
     true
 }
 
 fn topmost(controller: Retained<AnyObject>) -> Retained<AnyObject> {
     let mut top = controller;
+
     loop {
         let presented: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*top, presentedViewController] };
+
         match presented {
             Some(presented) => top = presented,
             None => return top,
@@ -112,16 +125,21 @@ fn overflow_hit(
     event: &AnyObject,
 ) -> Option<Retained<AnyObject>> {
     let actions = OVERFLOW_ACTIONS.with_borrow(Clone::clone)?;
+
     if actions.count() == 0 {
         return None;
     }
+
     let key: bool = unsafe { msg_send![window, isKeyWindow] };
+
     if !key {
         return None;
     }
+
     let root: Option<Retained<AnyObject>> = unsafe { msg_send![window, rootViewController] };
     let active: Retained<AnyObject> = unsafe { msg_send![&*topmost(root?), view] };
     let views: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*actions, allObjects] };
+
     views.iter().find_map(|view| {
         let home: Option<Retained<AnyObject>> = unsafe { msg_send![&*view, window] };
         let inside: bool = unsafe { msg_send![&*view, isDescendantOfView: &*active] };
@@ -129,9 +147,11 @@ fn overflow_hit(
             && is_overflow_action(&view)
             && inside
             && visible_at_point(&view, window, point);
+
         if !candidate {
             return None;
         }
+
         let local: CGPoint = unsafe { msg_send![&*view, convertPoint: point, fromView: window] };
         unsafe { msg_send![&*view, hitTest: local, withEvent: event] }
     })
@@ -147,11 +167,13 @@ unsafe extern "C-unwind" fn hit_test(
         let kind: isize = unsafe { msg_send![*event, type] };
         kind == TOUCHES
     });
+
     if let (Some(window), Some(event)) = (unsafe { window.as_ref() }, touches)
         && let Some(hit) = overflow_hit(window, point, event)
     {
         return Retained::autorelease_return(hit);
     }
+
     ORIGINAL_HIT_TEST
         .get()
         .map_or(core::ptr::null_mut(), |original| unsafe {
@@ -163,10 +185,13 @@ fn message_in(view: &AnyObject, depth: u32) -> u64 {
     let found = identifier_of(view).map_or(0, |identifier| {
         astral_core::wire::message_menu::message_of_identifier(identifier.as_bytes())
     });
+
     if found != 0 || depth > MESSAGE_DEPTH {
         return found;
     }
+
     let children: Retained<NSArray<AnyObject>> = unsafe { msg_send![view, subviews] };
+
     children
         .iter()
         .map(|child| message_in(&child, depth + 1))
@@ -190,6 +215,7 @@ fn note_pressed_channel(view: &AnyObject) {
     }) else {
         return;
     };
+
     unsafe {
         astral_core::wire::ids::astral_wire_note_pressed_identifier(
             identifier.as_ptr(),
@@ -202,15 +228,18 @@ fn note_pressed_profile_tab(view: &AnyObject) {
     if astral_core::wire::profile_tabs::astral_wire_profile_tab_active() == 0 {
         return;
     }
+
     let label = ancestors(view).take(LABEL_DEPTH).find_map(|current| {
         let label: Option<Retained<NSString>> = unsafe { msg_send![&*current, accessibilityLabel] };
         label
             .map(|label| label.to_string())
             .filter(|label| !label.is_empty())
     });
+
     let Some(label) = label else {
         return;
     };
+
     if unsafe {
         astral_core::wire::profile_tabs::astral_wire_note_pressed_label(label.as_ptr(), label.len())
     } != 0
@@ -228,12 +257,15 @@ fn message_at_row(view: &AnyObject) -> u64 {
     else {
         return 0;
     };
+
     let Some(list) = superview(&cell).and_then(|parent| {
         ancestors(&parent).find(|current| is_kind(current, class!(UICollectionView)))
     }) else {
         return 0;
     };
+
     let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, indexPathForCell: &*cell] };
+
     path.map_or(0, |path| {
         let item: isize = unsafe { msg_send![&*path, item] };
         astral_core::wire::message_menu::astral_wire_message_at_row(item as i64)
@@ -243,23 +275,29 @@ fn message_at_row(view: &AnyObject) -> u64 {
 fn note_touches(event: &AnyObject) {
     let touches: Retained<AnyObject> = unsafe { msg_send![event, allTouches] };
     let touches: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*touches, allObjects] };
+
     for touch in &touches {
         crate::phoenix::tooltips::AstralNoteTouch(&touch);
     }
+
     let began = touches.iter().find_map(|touch| {
         let phase: isize = unsafe { msg_send![&*touch, phase] };
         let view: Option<Retained<AnyObject>> = unsafe { msg_send![&*touch, view] };
         view.filter(|_| phase == BEGAN)
     });
+
     let Some(view) = began else {
         return;
     };
+
     note_pressed_channel(&view);
     note_pressed_profile_tab(&view);
+
     let message = match message_at(&view) {
         0 => message_at_row(&view),
         found => found,
     };
+
     if message != 0 {
         astral_core::app::set_menu_message(
             astral_core::wire::ids::astral_wire_current_channel(),
@@ -275,10 +313,12 @@ unsafe extern "C-unwind" fn send_event(
 ) {
     if let Some(event) = unsafe { event.as_ref() } {
         let kind: isize = unsafe { msg_send![event, type] };
+
         if kind == TOUCHES {
             note_touches(event);
         }
     }
+
     if let Some(original) = ORIGINAL_SEND_EVENT.get() {
         unsafe { original(window, selector, event) };
     }
@@ -287,9 +327,11 @@ unsafe extern "C-unwind" fn send_event(
 fn top_controller() -> Option<Retained<AnyObject>> {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let scenes: Retained<AnyObject> = unsafe { msg_send![&*application, connectedScenes] };
     let scenes: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*scenes, allObjects] };
     let window_scene = class!(UIWindowScene);
+
     scenes
         .iter()
         .filter(|scene| is_kind(scene, window_scene))
@@ -305,6 +347,7 @@ fn top_controller() -> Option<Retained<AnyObject>> {
 fn escape_overlay(overlay: &AnyObject) -> bool {
     let escaped: bool = unsafe { msg_send![overlay, accessibilityPerformEscape] };
     let view: Retained<AnyObject> = unsafe { msg_send![overlay, view] };
+
     escaped || unsafe { msg_send![&*view, accessibilityPerformEscape] }
 }
 
@@ -313,27 +356,34 @@ fn dismiss(completion: RcBlock<dyn Fn()>) {
         completion.call(());
         return;
     };
+
     let presenting: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*top, presentingViewController] };
+
     if presenting.is_some() {
         let _: () = unsafe {
             msg_send![&*top, dismissViewControllerAnimated: true, completion: &*completion]
         };
+
         return;
     }
+
     let view: Retained<AnyObject> = unsafe { msg_send![&*top, view] };
     let home: Option<Retained<AnyObject>> = unsafe { msg_send![&*view, window] };
+
     let in_phoenix = match (home, phoenix_window()) {
         (Some(home), Some(phoenix)) => core::ptr::eq(&*home, &*phoenix),
         (None, None) => true,
         _ => false,
     };
+
     if !in_phoenix && escape_overlay(&top) {
         let later = DispatchTime::try_from(OVERLAY_ESCAPE).unwrap_or(DispatchTime::NOW);
         let pending = Sendable(completion);
         let _ = DispatchQueue::main().after(later, move || pending.into_inner().call(()));
         return;
     }
+
     completion.call(());
 }
 
@@ -350,10 +400,12 @@ pub extern "C" fn AstralInstallMessageMenu() {
         let window = class!(UIWindow);
         let hit_test_selector = sel!(hitTest:withEvent:);
         let method = unsafe { class_getInstanceMethod(window, hit_test_selector) };
+
         if let Some(original) = unsafe { method_getImplementation(method) } {
             let _ =
                 ORIGINAL_HIT_TEST.set(unsafe { core::mem::transmute::<Imp, HitTest>(original) });
             let replacement: HitTest = hit_test;
+
             unsafe {
                 class_replaceMethod(
                     core::ptr::from_ref(window).cast_mut(),
@@ -363,8 +415,10 @@ pub extern "C" fn AstralInstallMessageMenu() {
                 )
             };
         }
+
         let replacement: SendEvent = send_event;
         let replacement = unsafe { core::mem::transmute::<SendEvent, Imp>(replacement) };
+
         if let Some(original) =
             unsafe { replace(window, &Kind::Instance, sel!(sendEvent:), replacement) }
         {

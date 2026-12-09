@@ -10,6 +10,7 @@ use objc2_foundation::NSURL;
 use objc2_ui_kit::{UIResponder, UIView};
 
 use super::views::layer_of;
+
 use super::{
     AVLayerVideoGravityResizeAspect, AVPlayerItemDidPlayToEndTimeNotification, ns, remove_observers,
 };
@@ -25,6 +26,7 @@ impl Drop for VideoState {
         if let Some(observer) = self.end_observer.take() {
             remove_observers(vec![observer]);
         }
+
         if let Some(player) = self.player.take() {
             let _: () = unsafe { msg_send![&*player, pause] };
         }
@@ -54,17 +56,22 @@ impl VideoView {
             .starts_with("https://")
             .then(|| NSURL::URLWithString(&ns(address)))
             .flatten();
+
         let Some(url) = url else {
             return view;
         };
+
         let player: Retained<AnyObject> =
             unsafe { msg_send![class!(AVPlayer), playerWithURL: &*url] };
+
         let _: () = unsafe { msg_send![&*player, setMuted: true] };
         let layer = layer_of(&view);
         let _: () = unsafe { msg_send![&*layer, setPlayer: &*player] };
         let _: () = unsafe { msg_send![&*layer, setVideoGravity: AVLayerVideoGravityResizeAspect] };
+
         let center: Retained<AnyObject> =
             unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
         let main: Retained<AnyObject> = unsafe { msg_send![class!(NSOperationQueue), mainQueue] };
         let item: Option<Retained<AnyObject>> = unsafe { msg_send![&*player, currentItem] };
         let weak_player = Weak::from_retained(&player);
@@ -72,6 +79,7 @@ impl VideoView {
             let Some(player) = weak_player.load() else {
                 return;
             };
+
             let replay = Weak::from_retained(&player);
             let restart = RcBlock::new(move |_: Bool| {
                 if let Some(player) = replay.load() {
@@ -79,15 +87,19 @@ impl VideoView {
                 }
             });
             let start = time_zero();
+
             let _: () =
                 unsafe { msg_send![&*player, seekToTime: start, completionHandler: &*restart] };
         });
+
         let observer: Retained<AnyObject> = unsafe {
             msg_send![&*center, addObserverForName: AVPlayerItemDidPlayToEndTimeNotification, object: item.as_deref(), queue: &*main, usingBlock: &*looped]
         };
+
         let _: () = unsafe { msg_send![&*player, play] };
         view.ivars().end_observer.replace(Some(observer));
         view.ivars().player.replace(Some(player));
+
         view
     }
 }

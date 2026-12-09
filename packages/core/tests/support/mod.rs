@@ -23,12 +23,14 @@ const ADVERTISED: [&str; 7] = [
     "discordRequest",
     "dispatchGateway",
 ];
+
 const SETTINGS_RECHECK_MS: u64 = 500;
 
 pub fn work(name: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!("astral-core-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("work directory");
+
     directory
 }
 
@@ -43,6 +45,7 @@ pub fn write(path: &Path, text: &str) {
 
 pub fn settings(root: &Path) -> *const AstralSettingsHandle {
     let path = root.join("settings.toml").to_string_lossy().into_owned();
+
     unsafe { astral_settings_open(path.as_ptr().cast(), path.len(), SETTINGS_RECHECK_MS) }
 }
 
@@ -66,6 +69,7 @@ pub fn setting_flag(
 pub fn developer_settings(root: &Path) -> *const AstralSettingsHandle {
     let handle = settings(root);
     set_setting(handle, "astral", "developer-mode", json!(true));
+
     handle
 }
 
@@ -108,12 +112,14 @@ unsafe extern "C" fn platform_call(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
+
     if name == "has" {
         let wanted = arguments[0].as_str().unwrap_or_default();
         return reply(
             &json!({ "value": ADVERTISED.contains(&wanted) && handlers.contains_key(wanted) }),
         );
     }
+
     match handlers.get(&name) {
         Some(handler) => reply(&json!({ "value": handler(&arguments) })),
         None => reply(&json!({ "missing": true })),
@@ -194,6 +200,7 @@ unsafe extern "C" fn pages_call(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
+
     if name == "capabilities" {
         let capabilities: serde_json::Map<String, Value> = handlers
             .keys()
@@ -201,22 +208,26 @@ unsafe extern "C" fn pages_call(
             .collect();
         return json_reply(&Value::Object(capabilities));
     }
+
     let result = match handlers.get(&name) {
         Some(handler) => handler(&arguments, reply_to),
         None => lua_host_default(&name, &arguments),
     };
+
     if result.is_null() {
         return AstralRustString {
             bytes: core::ptr::null_mut(),
             length: 0,
         };
     }
+
     json_reply(&result)
 }
 
 fn lua_host_default(method: &str, arguments: &Value) -> Value {
     use astral_core::lua::host::ui;
     let text = |index: usize| arguments[index].as_str().unwrap_or_default().to_owned();
+
     match method {
         "plugins" => return lua_host::plugins_json(),
         "setEnabled" => lua_host::set_enabled(&text(0), arguments[1].as_bool().unwrap_or(false)),
@@ -230,6 +241,7 @@ fn lua_host_default(method: &str, arguments: &Value) -> Value {
         "rescan" => lua_host::rescan(),
         _ => {}
     }
+
     Value::Null
 }
 
@@ -243,6 +255,7 @@ pub fn configure_category() {
         .expect("category title");
     let mut strings = Vec::new();
     let mut rows = Vec::new();
+
     if let Some(category_rows) = category["rows"].as_array() {
         for row in category_rows {
             let keep =
@@ -251,6 +264,7 @@ pub fn configure_category() {
                     strings.push(std::ffi::CString::new(value).expect("category row text"));
                     strings.last().expect("category row text").as_ptr()
                 };
+
             let key = keep(row, "key", &mut strings);
             let row_title = keep(row, "title", &mut strings);
             let icon = keep(row, "icon", &mut strings);
@@ -270,6 +284,7 @@ pub fn configure_category() {
             });
         }
     }
+
     unsafe {
         astral_core::wire::pages::astral_wire_set_category(
             title.as_ptr(),

@@ -57,6 +57,7 @@ fn finds_common_fence_languages() {
     ] {
         assert!(find_syntax(language).is_some(), "{language}");
     }
+
     let plain = highlight("whatever", "nonsense", b"{}");
     assert_eq!(plain["found"], false);
     assert_eq!(plain["lines"][0][0][0], "whatever");

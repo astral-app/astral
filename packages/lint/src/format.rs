@@ -33,13 +33,17 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
     let bytes = line.as_bytes();
     let mut found = Vec::new();
     let mut index = 0;
+
     while index < bytes.len() {
         let byte = bytes[index];
+
         if byte.is_ascii_alphabetic() || byte == b'_' {
             let start = index;
+
             while index < bytes.len() && is_word_byte(bytes[index]) {
                 index += 1;
             }
+
             found.push(Token {
                 text: &line[start..index],
                 before: &line[..start],
@@ -60,6 +64,7 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
             index += 1;
         }
     }
+
     found
 }
 
@@ -70,10 +75,12 @@ fn is_member(token: &Token) -> bool {
     {
         return false;
     }
+
     let after = token.after.trim_start();
     let key = after.starts_with('=') && !after.starts_with("==");
     let before = token.before.trim_end();
     let field = (before.ends_with('.') || before.ends_with(':')) && !before.ends_with("..");
+
     key || field
 }
 
@@ -91,6 +98,7 @@ fn kinds(line: &str) -> Vec<Kind> {
         .filter(|token| !is_member(token))
         .map(|token| {
             let direction = bracket(token.text);
+
             if CLOSERS.contains(&token.text) || direction < 0 {
                 Kind::Close
             } else if token.text == "else" {
@@ -110,7 +118,9 @@ fn close_one(stack: &mut Vec<Level>) {
     let Some(top) = stack.last_mut() else {
         return;
     };
+
     top.count = top.count.saturating_sub(1);
+
     if top.count == 0 {
         stack.pop();
     }
@@ -127,6 +137,7 @@ fn step(stack: &mut Vec<Level>, line: &str, continued: bool) -> usize {
     let before = stack.len();
     let widths: Vec<usize> = stack.iter().map(|level| level.width).collect();
     let mut touched = 0;
+
     while index < kinds.len() && matches!(kinds[index], Kind::Close | Kind::Else | Kind::ElseIf) {
         if kinds[index] == Kind::Else {
             middle = true;
@@ -134,27 +145,35 @@ fn step(stack: &mut Vec<Level>, line: &str, continued: bool) -> usize {
             let depth = stack.len();
             let had_top = depth > 0;
             close_one(stack);
+
             if stack.len() == depth && had_top && touched == before - depth {
                 touched += 1;
             }
+
             if stack.len() < depth {
                 touched = touched.max(before - stack.len());
             }
         }
+
         if kinds[index] == Kind::ElseIf {
             middle = false;
         }
+
         index += 1;
     }
+
     let kept = before - touched.min(before);
+
     let opener = if touched > 0 {
         widths[kept] as isize - 1
     } else {
         0
     };
+
     let base = widths[..kept].iter().sum::<usize>() as isize + opener - isize::from(middle);
     let indent = base.max(0) as usize;
     let mut opened = 0;
+
     for kind in &kinds[index..] {
         match kind {
             Kind::Open => opened += 1,
@@ -163,7 +182,9 @@ fn step(stack: &mut Vec<Level>, line: &str, continued: bool) -> usize {
             _ => {}
         }
     }
+
     let reopened = touched > 0 && stack.len() + touched == before + 1;
+
     if opened > 0 && reopened {
         if let Some(top) = stack.last_mut() {
             top.count += opened;
@@ -174,6 +195,7 @@ fn step(stack: &mut Vec<Level>, line: &str, continued: bool) -> usize {
             width: if continued { 2 } else { 1 },
         });
     }
+
     indent
 }
 
@@ -190,10 +212,12 @@ fn continues_after(previous: &str) -> bool {
     if STATEMENT_HEADS.contains(&previous) {
         return true;
     }
+
     let bytes = previous.as_bytes();
     let assignment = bytes.len() >= 2
         && bytes[bytes.len() - 1] == b'='
         && !b"=~<>!".contains(&bytes[bytes.len() - 2]);
+
     assignment
         || TRAILING_WORDS
             .iter()
@@ -218,6 +242,7 @@ fn continues_before(code: &str) -> bool {
     let member = (code.starts_with('.') || code.starts_with(':'))
         && code[1..]
             .starts_with(|character: char| character.is_ascii_alphabetic() || character == '_');
+
     starts_with_word(code, "and")
         || starts_with_word(code, "or")
         || LEADING_OPERATORS
@@ -233,6 +258,7 @@ fn leading_tabs(line: &str) -> usize {
 
 fn kept_continuation(line: &str, computed: usize) -> usize {
     let original = leading_tabs(line);
+
     if original > 0 && original.abs_diff(computed) <= 1 {
         original
     } else {
@@ -243,18 +269,22 @@ fn kept_continuation(line: &str, computed: usize) -> usize {
 fn collapse_blank_lines(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     let mut blank_run = 0;
+
     for line in text.split('\n') {
         if line.is_empty() {
             blank_run += 1;
+
             if blank_run > 1 {
                 continue;
             }
         } else {
             blank_run = 0;
         }
+
         output.push_str(line);
         output.push('\n');
     }
+
     output
 }
 
@@ -280,18 +310,23 @@ fn layout(renamed: &str) -> String {
             let continued =
                 !code.is_empty() && (continues_after(&previous) || continues_before(code));
             let computed = step(&mut stack, code_lines[index], continued) + usize::from(continued);
+
             let indent = if continued {
                 kept_continuation(line, computed)
             } else {
                 computed
             };
+
             if !code.is_empty() {
                 previous = code.to_owned();
             }
+
             if masks.verbatim_lines.contains(&(index + 1)) {
                 return line.to_owned();
             }
+
             let text = line.trim();
+
             if text.is_empty() {
                 String::new()
             } else {
@@ -300,14 +335,17 @@ fn layout(renamed: &str) -> String {
         })
         .collect();
     let collapsed = collapse_blank_lines(&lines.join("\n"));
+
     format!("{}\n", collapsed.trim_start_matches('\n').trim_end())
 }
 
 fn levels_after(text_before: &str) -> Vec<Level> {
     let mut stack = Vec::new();
+
     for line in code_mask(text_before).split('\n') {
         step(&mut stack, line, false);
     }
+
     stack
 }
 
@@ -317,5 +355,6 @@ pub fn indent_after(text_before: &str) -> String {
 
 pub fn indent_of(text_before: &str, line: &str) -> String {
     let mut stack = levels_after(text_before);
+
     "\t".repeat(step(&mut stack, &code_mask(line), false))
 }

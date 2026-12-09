@@ -13,13 +13,16 @@ use crate::runtime::shared::Shared;
 use crate::runtime::swizzle;
 
 pub use discord_requests::AstralSendDiscordRequest;
+
 pub use gateway_control::{
     AstralDispatchLocalGatewayEvent, AstralInjectGatewayMessage, AstralRestartGatewaySession,
     AstralSendGatewayFrame,
 };
+
 use gateway_sockets::{
     receive, send, web_socket_with_request, web_socket_with_url, web_socket_with_url_protocols,
 };
+
 use sessions::{session_with_configuration, session_with_configuration_delegate};
 use url_protocol::NetworkFilter;
 
@@ -41,6 +44,7 @@ const PARTIAL_CONTENT: i64 = 206;
 const API_PREFIX: &str = "/api/v";
 const DISCORD_HOST: &str = "discord.com";
 const GATEWAY_HOST: &str = "gateway";
+
 const DROPPED_TEMPLATE_HEADERS: [&str; 9] = [
     "content-length",
     "content-type",
@@ -52,6 +56,7 @@ const DROPPED_TEMPLATE_HEADERS: [&str; 9] = [
     "range",
     "idempotency-key",
 ];
+
 const INVALID_SESSION: &str = "{\"op\":9,\"d\":false}";
 const NEW_SESSION_LOG: &str = "network filter: asked Discord for a new gateway session";
 const DATA_MESSAGE: isize = 0;
@@ -72,16 +77,20 @@ type SessionWithConfigurationDelegate = unsafe extern "C-unwind" fn(
     *mut AnyObject,
     *mut AnyObject,
 ) -> *mut AnyObject;
+
 type SessionWithConfiguration =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> *mut AnyObject;
+
 type WebSocketWithUrl =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> *mut AnyObject;
+
 type WebSocketWithUrlProtocols = unsafe extern "C-unwind" fn(
     *mut AnyObject,
     Sel,
     *mut AnyObject,
     *mut AnyObject,
 ) -> *mut AnyObject;
+
 type MessageHandler = DynBlock<dyn Fn(*mut AnyObject, *mut AnyObject)>;
 type SendHandler = DynBlock<dyn Fn(*mut AnyObject)>;
 type Receive = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, Option<&MessageHandler>);
@@ -99,16 +108,21 @@ unsafe extern "C" {
 }
 
 static FORWARDED_KEY: u8 = 0;
+
 static ORIGINAL_SESSION_WITH_CONFIGURATION_DELEGATE: OnceLock<SessionWithConfigurationDelegate> =
     OnceLock::new();
+
 static ORIGINAL_SESSION_WITH_CONFIGURATION: OnceLock<SessionWithConfiguration> = OnceLock::new();
 static ORIGINAL_WEB_SOCKET_WITH_URL: OnceLock<WebSocketWithUrl> = OnceLock::new();
+
 static ORIGINAL_WEB_SOCKET_WITH_URL_PROTOCOLS: OnceLock<WebSocketWithUrlProtocols> =
     OnceLock::new();
+
 static ORIGINAL_WEB_SOCKET_WITH_REQUEST: OnceLock<WebSocketWithUrl> = OnceLock::new();
 static ORIGINAL_RECEIVE: OnceLock<Receive> = OnceLock::new();
 static ORIGINAL_SEND: OnceLock<Send> = OnceLock::new();
 static DISCORD_TEMPLATE: Mutex<Option<Shared<AnyObject>>> = Mutex::new(None);
+
 static GATEWAY: Mutex<Gateway> = Mutex::new(Gateway {
     task: None,
     readable: false,
@@ -141,6 +155,7 @@ fn hook<F: Copy>(
     let Some(class) = class else {
         return;
     };
+
     if let Some(original) = unsafe { swizzle::install(class, selector, replacement) } {
         let _ = slot.set(cast(original));
     }
@@ -163,6 +178,7 @@ pub fn install() {
     INSTALLED.call_once(|| {
         let _: Bool =
             unsafe { msg_send![class!(NSURLProtocol), registerClass: NetworkFilter::class()] };
+
         let session_meta = Some(class!(NSURLSession).metaclass());
         hook(
             session_meta,

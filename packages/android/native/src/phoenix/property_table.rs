@@ -15,17 +15,22 @@ fn table(env: &mut JNIEnv, name: &str) -> Result<Option<Vec<String>>> {
         let Some(class) = java::discord_class(env, name, false)? else {
             return Ok(None);
         };
+
         if !reflection::is_abstract(env, &class)? {
             return Ok(None);
         }
+
         let fields = java::static_fields(env, &class)?;
+
         if fields.len() != 2 {
             return Ok(None);
         }
+
         let hash_map = java::framework_class(env, "java/util/HashMap")?;
         let strings = java::framework_class(env, "[Ljava/lang/String;")?;
         let mut has_map = false;
         let mut names = None;
+
         for field in &fields {
             if env.is_same_object(&field.kind, &hash_map)? {
                 has_map = true;
@@ -33,9 +38,11 @@ fn table(env: &mut JNIEnv, name: &str) -> Result<Option<Vec<String>>> {
                 names = Some(env.new_local_ref(&field.field)?);
             }
         }
+
         let (true, Some(names)) = (has_map, names) else {
             return Ok(None);
         };
+
         let texts = java::static_texts(env, &names)?;
         Ok(texts.filter(|texts| {
             texts.len() > MINIMUM_NAMES && texts.get(1).is_some_and(|name| name == ANCHOR)
@@ -51,11 +58,13 @@ fn search(env: &mut JNIEnv, apk: &Path) -> Result<Option<(String, Vec<String>)>>
         ));
         Vec::new()
     });
+
     for name in classes {
         if let Some(names) = table(env, &name)? {
             return Ok(Some((name, names)));
         }
     }
+
     Ok(None)
 }
 
@@ -67,6 +76,7 @@ pub fn names(
     let cache = Path::new(data_directory).join(CACHE);
     let apk = Path::new(source_directory);
     let key = dex_classes::apk_key(apk);
+
     if let Some(cached) = std::fs::read_to_string(&cache).ok().and_then(|text| {
         let (cached_key, name) = text.split_once(' ')?;
         (cached_key == key).then(|| name.trim().to_owned())
@@ -74,12 +84,16 @@ pub fn names(
     {
         return Ok(Some(names));
     }
+
     let Some((name, names)) = search(env, apk)? else {
         return Ok(None);
     };
+
     if let Some(parent) = cache.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+
     let _ = std::fs::write(&cache, format!("{key} {name}"));
+
     Ok(Some(names))
 }

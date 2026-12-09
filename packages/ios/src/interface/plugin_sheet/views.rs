@@ -16,6 +16,7 @@ use crate::runtime::ui::{
 
 use super::palette::{muted_text, primary_text};
 use super::spec::text_value;
+
 use super::{
     BASE_FONT_KEY, RETAIN_NONATOMIC, UITextViewTextDidChangeNotification, VERTICAL, ns,
     objc_getAssociatedObject, objc_setAssociatedObject,
@@ -24,6 +25,7 @@ use super::{
 pub(super) fn mono_font(size: CGFloat) -> Retained<AnyObject> {
     let named: Option<Retained<AnyObject>> =
         unsafe { msg_send![class!(UIFont), fontWithName: &*ns("ggmono-Normal"), size: size] };
+
     named.unwrap_or_else(|| unsafe {
         msg_send![class!(UIFont), monospacedSystemFontOfSize: size, weight: UIFontWeightRegular]
     })
@@ -35,6 +37,7 @@ fn base_font_key() -> *const c_void {
 
 pub(super) fn base_font(label: &AnyObject) -> Retained<AnyObject> {
     let stored = unsafe { Retained::retain(objc_getAssociatedObject(label, base_font_key())) };
+
     stored.unwrap_or_else(|| unsafe { msg_send![label, font] })
 }
 
@@ -51,6 +54,7 @@ pub(super) fn remember_base_font(label: &AnyObject, font: &AnyObject) {
 
 pub(super) fn new_view(name: &AnyClass) -> Retained<AnyObject> {
     let view: Retained<AnyObject> = unsafe { msg_send![name, new] };
+
     view
 }
 
@@ -59,6 +63,7 @@ pub(super) fn vertical_stack(spacing: CGFloat) -> Retained<AnyObject> {
     let _: () = unsafe { msg_send![&*stack, setAxis: VERTICAL] };
     let _: () = unsafe { msg_send![&*stack, setSpacing: spacing] };
     without_autoresizing(&stack);
+
     stack
 }
 
@@ -90,6 +95,7 @@ pub(super) fn set_text(object: &AnyObject, text: &str) {
 
 pub(super) fn text_of(object: &AnyObject) -> String {
     let text: Option<Retained<NSString>> = unsafe { msg_send![object, text] };
+
     text.map(|text| text.to_string()).unwrap_or_default()
 }
 
@@ -118,6 +124,7 @@ pub(super) fn add_arranged(stack: &AnyObject, view: &AnyObject) {
 
 pub(super) fn clear_arranged(stack: &AnyObject) {
     let views: Retained<NSArray<UIView>> = unsafe { msg_send![stack, arrangedSubviews] };
+
     for view in &views {
         let _: () = unsafe { msg_send![&*view, removeFromSuperview] };
     }
@@ -125,6 +132,7 @@ pub(super) fn clear_arranged(stack: &AnyObject) {
 
 pub(super) fn arranged_count(stack: &AnyObject) -> usize {
     let views: Retained<NSArray<UIView>> = unsafe { msg_send![stack, arrangedSubviews] };
+
     views.count()
 }
 
@@ -159,6 +167,7 @@ pub(super) fn observe_text(
 ) -> Retained<AnyObject> {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     let main: Retained<AnyObject> = unsafe { msg_send![class!(NSOperationQueue), mainQueue] };
     let weak_text = Weak::from_retained(&text.retain());
     let block = RcBlock::new(move |_: NonNull<AnyObject>| {
@@ -166,6 +175,7 @@ pub(super) fn observe_text(
             change(&text);
         }
     });
+
     unsafe {
         msg_send![&*center, addObserverForName: UITextViewTextDidChangeNotification, object: text, queue: &*main, usingBlock: &*block]
     }
@@ -179,6 +189,7 @@ pub(super) fn placeholder_for(text: &AnyObject, item: &Value) -> Retained<AnyObj
     let _: () = unsafe { msg_send![&*placeholder, setTextColor: &*muted_text()] };
     without_autoresizing(&placeholder);
     let _: () = unsafe { msg_send![&*placeholder, setHidden: !text_of(text).is_empty()] };
+
     placeholder
 }
 
@@ -188,5 +199,6 @@ pub(super) fn input_text_view(initial: &str) -> Retained<AnyObject> {
     let _: () = unsafe { msg_send![&*text, setTextColor: &*primary_text()] };
     let _: () = unsafe { msg_send![&*text, setScrollEnabled: false] };
     set_text(&text, initial);
+
     text
 }

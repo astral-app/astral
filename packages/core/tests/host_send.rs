@@ -126,21 +126,27 @@ fn reads_host_names_from_a_phoenix_binary() {
     let Some(path) = std::env::var_os("ASTRAL_PHOENIX_BINARY") else {
         return;
     };
+
     let image = std::fs::read(path).unwrap();
+
     let view = astral_core::diagnostics::locate::AstralImageView {
         image: image.as_ptr(),
         length: image.len(),
         slide: 0,
         file: 1,
     };
+
     let names = astral_core::diagnostics::locate::host_names(&view);
+
     let find = |wanted: &str| {
         names
             .iter()
             .find(|(name, _)| name == wanted)
             .map(|(_, number)| *number)
     };
+
     println!("{} entries", names.len());
+
     for wanted in [
         "Media",
         "Media.save",
@@ -156,6 +162,7 @@ fn reads_host_names_from_a_phoenix_binary() {
     ] {
         println!("{wanted} {:?}", find(wanted));
     }
+
     assert_eq!(find("Media.save"), Some(154));
     let vtable = astral_core::diagnostics::locate::host_vtable(&view).expect("host vtable");
     println!("host vtable {vtable:#x}");

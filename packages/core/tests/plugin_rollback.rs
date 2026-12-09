@@ -8,6 +8,7 @@ fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("astral-rollback-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
+
     root
 }
 
@@ -15,6 +16,7 @@ fn stage(root: &Path, identifier: &str, version: &str) -> PathBuf {
     let staging = root.join(format!(".{identifier}.installing"));
     std::fs::create_dir_all(&staging).unwrap();
     std::fs::write(staging.join("version"), version).unwrap();
+
     staging
 }
 

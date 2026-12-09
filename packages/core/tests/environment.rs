@@ -11,13 +11,16 @@ fn names_install_sources() {
         jit: false,
         discord_signed: None,
     };
+
     assert_eq!(app_source(&base), "TrollStore Lite");
+
     let sideloaded = InstallFacts {
         receipt: RECEIPT_TEST_FLIGHT,
         troll_store_lite: false,
         discord_signed: Some(false),
         ..base
     };
+
     assert_eq!(app_source(&sideloaded), "Sideloaded (TestFlight build)");
     assert_eq!(
         receipt_kind(Some(b"sandboxReceipt"), true),
@@ -38,14 +41,17 @@ fn describes_signing() {
         team_name: Some(" Team `X` · Corp ".as_bytes()),
         sideloader: b"",
     };
+
     assert_eq!(
         String::from_utf8(signing_details(&facts)).unwrap(),
         "Enterprise (`ABCDE12345`) · Team X - Corp · exp 2027-01-01"
     );
+
     let discord = SigningFacts {
         team_identifier: Some(b"53Q6R32WPB"),
         ..facts
     };
+
     assert_eq!(
         String::from_utf8(signing_details(&discord)).unwrap(),
         "Distribution (`53Q6R32WPB`)"

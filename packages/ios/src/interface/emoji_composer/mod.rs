@@ -114,14 +114,18 @@ unsafe extern "C-unwind" fn did_move_to_window(view: *mut AnyObject, selector: S
     if let Some(original) = ORIGINAL_DID_MOVE.get() {
         unsafe { original(view, selector) };
     }
+
     let Some(text_view) = (unsafe { view.as_ref() }) else {
         return;
     };
+
     let window: Option<Retained<AnyObject>> = unsafe { msg_send![text_view, window] };
     let text: Option<Retained<NSString>> = unsafe { msg_send![text_view, text] };
+
     if window.is_none() || text.is_none_or(|text| text.length() == 0) {
         return;
     }
+
     track(text_view);
     let target = Sendable(Weak::from_retained(&text_view.retain()));
     DispatchQueue::main().exec_async(move || {
@@ -134,6 +138,7 @@ unsafe extern "C-unwind" fn did_move_to_window(view: *mut AnyObject, selector: S
 fn hook_glyph_drawing() {
     let replacement = unsafe { core::mem::transmute::<DrawGlyphs, Imp>(draw_glyphs) };
     let selector = sel!(drawGlyphsForGlyphRange:atPoint:);
+
     if let Some(previous) = unsafe {
         swizzle::replace(
             class!(NSLayoutManager),
@@ -150,6 +155,7 @@ fn hook_glyph_drawing() {
 fn hook_window_moves() {
     let replacement = unsafe { core::mem::transmute::<DidMoveToWindow, Imp>(did_move_to_window) };
     let selector = sel!(didMoveToWindow);
+
     if let Some(previous) = unsafe { swizzle::install(class!(UITextView), selector, replacement) } {
         let _ = ORIGINAL_DID_MOVE
             .set(unsafe { core::mem::transmute::<Imp, DidMoveToWindow>(previous) });
@@ -163,7 +169,9 @@ fn observe(
 ) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     let nothing: *const AnyObject = core::ptr::null();
+
     let _: Retained<AnyObject> = unsafe {
         msg_send![&*center, addObserverForName: name, object: nothing, queue: queue, usingBlock: handler]
     };
@@ -180,12 +188,15 @@ pub extern "C" fn AstralInstallEmojiComposer() {
         let edited = RcBlock::new(|notification: core::ptr::NonNull<AnyObject>| {
             let storage: Option<Retained<AnyObject>> =
                 unsafe { msg_send![notification.as_ref(), object] };
+
             let Some(storage) = storage.filter(|storage| unsafe {
                 msg_send![&**storage, isKindOfClass: class!(NSTextStorage)]
             }) else {
                 return;
             };
+
             let mask: usize = unsafe { msg_send![&*storage, editedMask] };
+
             if mask & EDITED_CHARACTERS != 0 {
                 paint_storage(Weak::from_retained(&storage), SHOWN_ATTEMPTS);
             }
@@ -199,11 +210,13 @@ pub extern "C" fn AstralInstallEmojiComposer() {
         let changed = RcBlock::new(|notification: core::ptr::NonNull<AnyObject>| {
             let text_view: Option<Retained<AnyObject>> =
                 unsafe { msg_send![notification.as_ref(), object] };
+
             let Some(text_view) = text_view
                 .filter(|view| unsafe { msg_send![&**view, isKindOfClass: class!(UITextView)] })
             else {
                 return;
             };
+
             track(&text_view);
             paint(&text_view);
         });

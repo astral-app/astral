@@ -9,10 +9,12 @@ use crate::runtime::ui::{activate, anchor, color, equal, fixed, without_autoresi
 
 use super::palette::{hex, surface_color};
 use super::spec::{number, text_value};
+
 use super::views::{
     at_least, input_text_view, new_view, observe_text, placeholder_for, set_active,
     set_corner_radius, text_of,
 };
+
 use super::{CORNER_CAPSULE, CORNER_RADIUS, PluginSheet, TOUCH_UP_INSIDE, VERTICAL, ns, pointer};
 
 impl PluginSheet {
@@ -27,11 +29,13 @@ impl PluginSheet {
                     .and_then(|kept| kept.get(&key).cloned())
             })
             .flatten();
+
         kept.unwrap_or_else(|| text_value(item, "value"))
     }
 
     fn track(&self, text: &AnyObject, item: &Value) {
         let key = text_value(item, "key");
+
         if !key.is_empty() {
             self.ivars()
                 .keyed_inputs
@@ -46,9 +50,11 @@ impl PluginSheet {
         let change_action = text_value(item, "change_action");
         let observer = observe_text(text, move |text| {
             let value = text_of(text);
+
             if let Some(placeholder) = weak_placeholder.load() {
                 let _: () = unsafe { msg_send![&*placeholder, setHidden: !value.is_empty()] };
             }
+
             if let Some(this) = weak_self.load() {
                 this.send(&change_action, &value);
             }
@@ -63,6 +69,7 @@ impl PluginSheet {
             .borrow_mut()
             .insert(key, text_value(item, "action"));
         self.ivars().inputs.borrow_mut().insert(key, text.retain());
+
         let _: () = unsafe {
             msg_send![button, addTarget: self, action: sel!(submitted:), forControlEvents: TOUCH_UP_INSIDE]
         };
@@ -72,9 +79,11 @@ impl PluginSheet {
         let text = input_text_view(&self.initial_text(item));
         let _: () = unsafe { msg_send![&*text, setBackgroundColor: &*surface_color()] };
         set_corner_radius(&text, CORNER_RADIUS);
+
         let _: () = unsafe {
             msg_send![&*text, setTextContainerInset: UIEdgeInsets { top: 12.0, left: 8.0, bottom: 12.0, right: 8.0 }]
         };
+
         let _: () = unsafe { msg_send![&*text, setDelegate: self] };
         self.track(&text, item);
         set_active(
@@ -102,13 +111,16 @@ impl PluginSheet {
         let submit = self.button(
             &json!({ "label": text_value(item, "submit_label"), "style": "primary", "action": "" }),
         );
+
         let _: () = unsafe {
             msg_send![&*submit, removeTarget: self, action: sel!(pressed:), forControlEvents: TOUCH_UP_INSIDE]
         };
+
         self.register_submit(&submit, &text, item);
         let stack = crate::runtime::ui::stack(&[text, submit]);
         let _: () = unsafe { msg_send![&*stack, setAxis: VERTICAL] };
         let _: () = unsafe { msg_send![&*stack, setSpacing: 8.0 as CGFloat] };
+
         stack
     }
 
@@ -116,6 +128,7 @@ impl PluginSheet {
         if !text_value(item, "submit_label").is_empty() {
             return self.labelled_input(item);
         }
+
         let container = new_view(class!(UIView));
         let _: () = unsafe { msg_send![&*container, setBackgroundColor: &*surface_color()] };
         set_corner_radius(&container, 20.0);
@@ -126,10 +139,13 @@ impl PluginSheet {
         without_autoresizing(&text);
         let placeholder = placeholder_for(&text, item);
         self.watch(&text, &placeholder, item);
+
         let configuration: Retained<AnyObject> =
             unsafe { msg_send![class!(UIButtonConfiguration), filledButtonConfiguration] };
+
         let plane: Option<Retained<AnyObject>> =
             unsafe { msg_send![class!(UIImage), systemImageNamed: &*ns("paperplane.fill")] };
+
         unsafe {
             let _: () = msg_send![&*configuration, setImage: plane.as_deref()];
             let _: () = msg_send![&*configuration, setCornerStyle: CORNER_CAPSULE];
@@ -137,15 +153,20 @@ impl PluginSheet {
             let _: () =
                 msg_send![&*configuration, setBaseForegroundColor: &*color(sel!(whiteColor))];
         }
+
         let nothing: *const AnyObject = core::ptr::null();
+
         let send: Retained<AnyObject> = unsafe {
             msg_send![class!(UIButton), buttonWithConfiguration: &*configuration, primaryAction: nothing]
         };
+
         without_autoresizing(&send);
         self.register_submit(&send, &text, item);
+
         for view in [&text, &placeholder, &send] {
             let _: () = unsafe { msg_send![&*container, addSubview: &**view] };
         }
+
         let has_action = !text_value(item, "action").is_empty();
         activate(&[
             equal(
@@ -196,6 +217,7 @@ impl PluginSheet {
             fixed(&anchor(&send, sel!(heightAnchor)), 32.0),
         ]);
         let _: () = unsafe { msg_send![&*send, setHidden: !has_action] };
+
         container
     }
 }

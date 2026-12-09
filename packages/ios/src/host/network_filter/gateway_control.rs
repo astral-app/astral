@@ -18,10 +18,13 @@ pub extern "C" fn AstralDispatchLocalGatewayEvent(message: &NSString) -> Bool {
     let message = message.to_string();
     let readable =
         gateway(|gateway| gateway.task.as_ref().and_then(Weak::load).is_some() && gateway.readable);
+
     if readable != Some(true) || message.is_empty() {
         return Bool::NO;
     }
+
     queue_injected(message);
+
     Bool::YES
 }
 
@@ -30,6 +33,7 @@ pub extern "C" fn AstralSendGatewayFrame(message: &NSString) -> Bool {
     let Some(task) = current_task().filter(|_| message.length() > 0) else {
         return Bool::NO;
     };
+
     let job = Sendable((task, web_socket_message(&message.to_string())));
     global(DispatchQoS::Utility, move || {
         let (task, frame) = job.into_inner();
@@ -41,9 +45,11 @@ pub extern "C" fn AstralSendGatewayFrame(message: &NSString) -> Bool {
                 ));
             }
         });
+
         let _: () =
             unsafe { msg_send![&*task, sendMessage: &*frame, completionHandler: &*completion] };
     });
+
     Bool::YES
 }
 
@@ -52,7 +58,9 @@ pub extern "C" fn AstralInjectGatewayMessage(message: &NSString) -> Bool {
     if !app::staff_dev_tools_enabled() || message.length() == 0 {
         return Bool::NO;
     }
+
     queue_injected(message.to_string());
+
     Bool::YES
 }
 
@@ -61,12 +69,15 @@ pub extern "C" fn AstralRestartGatewaySession() {
     let Some(task) = current_task() else {
         return;
     };
+
     let readable = gateway(|gateway| gateway.readable).unwrap_or(false);
+
     if readable && !app::staff_dev_tools_enabled() {
         queue_injected(INVALID_SESSION.into());
         app::developer_log(NEW_SESSION_LOG);
         return;
     }
+
     gateway(|gateway| gateway.invalidate_after_hello = true);
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let _: () = unsafe { msg_send![&*task, cancelWithCloseCode: GOING_AWAY, reason: nothing] };

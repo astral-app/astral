@@ -30,6 +30,7 @@ fn reads_settings_links() {
                 .collect::<Vec<_>>(),
         )
     };
+
     assert_eq!(settings_routes("astral://settings"), routes(&[""]));
     assert_eq!(
         settings_routes("astral://settings/plugins/"),

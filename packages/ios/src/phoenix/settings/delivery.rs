@@ -23,6 +23,7 @@ pub(super) fn send_bytes(bytes: &[u8]) {
     let mut frame = vec![0u8; 4];
     frame.extend_from_slice(bytes);
     let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+
     match (host_vtable_original(), host_original()) {
         (Some(original), _) if !callbacks.is_null() => {
             unsafe { original(callbacks, frame.as_ptr(), frame.len()) };
@@ -46,9 +47,11 @@ pub extern "C" fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
     let Some(queue) = queue() else {
         return;
     };
+
     if bytes.is_null() || length == 0 {
         return;
     }
+
     let batch = frame_of(bytes, length).to_vec();
     queue.exec_async(move || {
         LOCK.held(|| {
@@ -75,6 +78,7 @@ pub(super) fn flush() {
     let Some(queue) = queue() else {
         return;
     };
+
     queue.exec_async(|| {
         if live() {
             let updates = app::pending_updates();
@@ -84,6 +88,7 @@ pub(super) fn flush() {
                 }
             });
         }
+
         schedule_retry();
     });
 }

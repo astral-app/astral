@@ -29,6 +29,7 @@ const STAGES: u32 = exchange::BLOCK | exchange::MARK_STAFF | exchange::INTERCEPT
 const MAX_BODY_WRAPPERS: usize = 4;
 const API_PREFIX: &str = "/api/v";
 const NOT_READY: &str = "Discord has not called its API yet";
+
 const DROPPED_TEMPLATE_HEADERS: [&str; 9] = [
     "content-length",
     "content-type",
@@ -104,6 +105,7 @@ fn proceed<'local>(
     request: &JObject,
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
+
     match reflection::invoke(env, shape.chain_proceed.as_obj(), chain, &[request]) {
         Ok(response) => {
             set_progress(Progress::Proceeded);
@@ -134,10 +136,13 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
             if invocation.method != "a" {
                 return Ok(JObject::null());
             }
+
             let chain = java::element(env, &invocation.arguments, 0)?;
+
             if chain.is_null() {
                 return Ok(JObject::null());
             }
+
             intercept_carrying(env, &chain)
         }),
     )?;
@@ -163,5 +168,6 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
         java::proceed(env, chain)
     })?;
     log("Hooked Phoenix's shaded OkHttp client");
+
     Ok(())
 }

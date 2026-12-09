@@ -12,6 +12,7 @@ use objc2_foundation::NSString;
 use crate::runtime::shared::Shared;
 
 use super::rewrite::schedule_tween;
+
 use super::{
     EDGE_SWIPE_DISTANCE, EXPRESSION_TAP_KEY, GESTURE_ENDED, GUEST_TAP, NAVIGATOR_QUEUE, SLIDER_KEY,
     SLIDER_TARGET, TARGET, associated,
@@ -30,6 +31,7 @@ pub(super) fn page_depth() -> i32 {
 pub(super) fn identifier_of(view: &AnyObject) -> String {
     let identifier: Option<Retained<NSString>> =
         unsafe { msg_send![view, accessibilityIdentifier] };
+
     identifier
         .map(|identifier| identifier.to_string())
         .unwrap_or_default()
@@ -47,7 +49,9 @@ pub(super) fn is_kind(object: &AnyObject, class: Option<&AnyClass>) -> bool {
     let Some(class) = class else {
         return false;
     };
+
     let kind: Bool = unsafe { msg_send![object, isKindOfClass: class] };
+
     kind.as_bool()
 }
 
@@ -57,11 +61,13 @@ pub(super) fn guest_tap() -> Option<&'static AnyClass> {
 
 fn location(recognizer: &AnyObject) -> CGPoint {
     let view = view_of(recognizer);
+
     unsafe { msg_send![recognizer, locationInView: view.as_deref()] }
 }
 
 fn translation(recognizer: &AnyObject) -> CGPoint {
     let view = view_of(recognizer);
+
     unsafe { msg_send![recognizer, translationInView: view.as_deref()] }
 }
 
@@ -78,21 +84,28 @@ fn pressed_identifier(recognizer: &AnyObject) -> Option<String> {
     let boundary = view_of(recognizer)?;
     let point = location(recognizer);
     let nothing: *const AnyObject = core::ptr::null();
+
     let hit: Option<Retained<AnyObject>> =
         unsafe { msg_send![&*boundary, hitTest: point, withEvent: nothing] };
+
     let mut candidate = Some(hit.unwrap_or_else(|| boundary.clone()));
+
     while let Some(view) = candidate {
         let identifier = identifier_of(&view);
+
         if !identifier.is_empty()
             && !matches!(app::pressable::pressable(&identifier), Pressable::Ignored)
         {
             return Some(identifier);
         }
+
         if core::ptr::eq(&*view, &*boundary) {
             return None;
         }
+
         candidate = superview(&view);
     }
+
     None
 }
 
@@ -160,6 +173,7 @@ fn should_begin(recognizer: &AnyObject) -> bool {
             .unwrap_or_default();
         return astral_core::lua::host::events::pick_expression(&identifier);
     }
+
     page_depth() > 0 && is_kind(recognizer, Some(class!(UIScreenEdgePanGestureRecognizer)))
 }
 
@@ -169,6 +183,7 @@ fn is_expression_tap(view: &AnyObject, recognizer: &AnyObject) -> bool {
 
 fn is_descendant(view: &AnyObject, ancestor: &AnyObject) -> bool {
     let descendant: Bool = unsafe { msg_send![view, isDescendantOfView: ancestor] };
+
     descendant.as_bool()
 }
 
@@ -176,16 +191,21 @@ fn required_to_fail(recognizer: &AnyObject, other: &AnyObject) -> bool {
     let Some(view) = view_of(recognizer) else {
         return false;
     };
+
     if !is_expression_tap(&view, recognizer) {
         return false;
     }
+
     let Some(other_view) = view_of(other) else {
         return false;
     };
+
     if is_expression_tap(&other_view, other) {
         return false;
     }
+
     let tap = is_kind(other, guest_tap()) || is_kind(other, Some(class!(UITapGestureRecognizer)));
+
     tap && (is_descendant(&view, &other_view) || is_descendant(&other_view, &view))
 }
 

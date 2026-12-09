@@ -9,12 +9,16 @@ static HOOKED: Seen<String> = Seen::new();
 static FRAMED: Seen<i32> = Seen::new();
 
 const GLUE: &str = "org.chromium.support_lib_glue.SupportLibReflectionUtil";
+
 const FACTORY_BOUNDARY: &str =
     "org.chromium.support_lib_boundary.WebViewProviderFactoryBoundaryInterface";
+
 const PROVIDER_BOUNDARY: &str =
     "org.chromium.support_lib_boundary.WebViewProviderBoundaryInterface";
+
 const DOCUMENT_START_FEATURE: &str = "DOCUMENT_START_SCRIPT:1";
 const FIRST_WEB_VIEW_LOADER_SDK: i32 = 28;
+
 const INVOKE: &str =
     "(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;";
 
@@ -30,10 +34,13 @@ fn identity(env: &mut JNIEnv, object: &JObject) -> Result<i32> {
 
 fn unframed_script(env: &mut JNIEnv, view: &JObject) -> Result<Option<(i32, String)>> {
     let script = astral_core::lua::host::web_scripts::running_document_script();
+
     if view.is_null() || script.is_empty() {
         return Ok(None);
     }
+
     let key = identity(env, view)?;
+
     Ok((!FRAMED.contains(&key)).then_some((key, script)))
 }
 
@@ -44,6 +51,7 @@ fn call_boundary<'local>(
     arguments: &[&JObject],
 ) -> Result<JObject<'local>> {
     let array = reflection::object_array(env, arguments)?;
+
     env.call_method(
         handler,
         "invoke",
@@ -60,16 +68,21 @@ fn call_boundary<'local>(
 fn supports_document_start(env: &mut JNIEnv, factory: &JObject, boundary: &JClass) -> Result<bool> {
     let features = reflection::method_named(env, boundary, "getSupportedFeatures", &[])?;
     let list = call_boundary(env, factory, &features, &[])?;
+
     if list.is_null() {
         return Ok(false);
     }
+
     let list = JObjectArray::from(list);
+
     for index in 0..env.get_array_length(&list)? {
         let feature = env.get_object_array_element(&list, index)?;
+
         if java::text(env, &feature)? == DOCUMENT_START_FEATURE {
             return Ok(true);
         }
     }
+
     Ok(false)
 }
 
@@ -77,6 +90,7 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
     if java::sdk_level(env)? < FIRST_WEB_VIEW_LOADER_SDK {
         return Ok(false);
     }
+
     let loader = env
         .call_static_method(
             "android/webkit/WebView",
@@ -99,9 +113,11 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
         )?
         .l()?;
     let factory_boundary = java::class_in(env, &loader, FACTORY_BOUNDARY, false)?;
+
     if factory.is_null() || !supports_document_start(env, &factory, &factory_boundary)? {
         return Ok(false);
     }
+
     let web_view = java::framework_class(env, "android/webkit/WebView")?;
     let create_web_view =
         reflection::method_named(env, &factory_boundary, "createWebView", &[&web_view])?;
@@ -119,17 +135,21 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
     let every_origin = env.new_string("*")?;
     let origins = env.new_object_array(1, "java/lang/String", &every_origin)?;
     call_boundary(env, &provider, &add, &[&script, &origins])?;
+
     Ok(true)
 }
 
 fn inject_into_frames(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     let view = java::this_object(env, chain)?;
+
     let Some((key, script)) = unframed_script(env, &view)? else {
         return Ok(());
     };
+
     if java::attempt(env, |env| add_document_start(env, &view, &script)) == Some(true) {
         FRAMED.first(key);
     }
+
     Ok(())
 }
 
@@ -141,22 +161,27 @@ fn page_started<'local>(
     let string = java::framework_class(env, "java/lang/String")?;
     let bitmap = java::framework_class(env, "android/graphics/Bitmap")?;
     let mut current = Some(env.get_object_class(client)?);
+
     while let Some(class) = current {
         match java::declared_method(env, &class, "onPageStarted", &[&web_view, &string, &bitmap]) {
             Ok(method) => return Ok(Some(method)),
             Err(Error::JavaException) => env.exception_clear()?,
             Err(other) => return Err(other),
         }
+
         current = reflection::superclass(env, &class)?;
     }
+
     Ok(None)
 }
 
 fn run_script(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     let view = java::argument(env, chain, 0)?;
+
     let Some((_, script)) = unframed_script(env, &view)? else {
         return Ok(());
     };
+
     let script = env.new_string(script)?;
     env.call_method(
         &view,
@@ -164,6 +189,7 @@ fn run_script(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
         "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V",
         &[JValue::Object(&script), JValue::Object(&JObject::null())],
     )?;
+
     Ok(())
 }
 
@@ -171,12 +197,15 @@ fn hook_page_start(env: &mut JNIEnv, client: &JObject) -> Result<()> {
     if client.is_null() {
         return Ok(());
     }
+
     let Some(method) = page_started(env, client)? else {
         return Ok(());
     };
+
     if !HOOKED.first(reflection::to_text(env, &method)?) {
         return Ok(());
     }
+
     java::hook(env, &method, |env, chain| {
         let result = java::proceed(env, chain)?;
         let ran = run_script(env, chain);
@@ -189,6 +218,7 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
     let web_view = env.find_class("android/webkit/WebView")?;
     let client = env.find_class("android/webkit/WebViewClient")?;
     let set_client = java::declared_method(env, &web_view, "setWebViewClient", &[&client])?;
+
     java::hook(env, &set_client, |env, chain| {
         let client = java::argument(env, chain, 0)?;
         let hooked = hook_page_start(env, &client);

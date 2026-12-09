@@ -2,10 +2,12 @@ use core::ffi::c_int;
 
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_core::wire::out::{AstralWireBuffer, Out};
+
 use astral_core::wire::profile_tabs::{
     Registered, astral_wire_refresh_profile_tabs, native_pressed, press, set_registered,
     wire_profile_tabs,
 };
+
 use astral_core::wire::properties::current;
 
 const ROW: i32 = 10;
@@ -18,6 +20,7 @@ const PAGES: i32 = 21;
 fn bytes_of(out: Out) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
+
     bytes
 }
 
@@ -45,6 +48,7 @@ fn profile_batch() -> Vec<u8> {
     out.put_children(TAB, &[TEXT]);
     out.put_children(ROW, &[TAB, INDICATOR]);
     out.put_children(PAGES_PARENT, &[PAGES]);
+
     bytes_of(out)
 }
 
@@ -57,6 +61,7 @@ fn rewritten(bytes: &[u8]) -> Option<Vec<u8>> {
     );
     let mut out = Out::default();
     let mut changed: c_int = 0;
+
     unsafe {
         wire_profile_tabs(
             bytes.as_ptr(),
@@ -67,9 +72,11 @@ fn rewritten(bytes: &[u8]) -> Option<Vec<u8>> {
             bytes.len(),
         )
     };
+
     let result = (changed != 0)
         .then(|| unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec());
     out.discard();
+
     result
 }
 
@@ -78,11 +85,14 @@ fn refreshed() -> Option<Vec<u8>> {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     if unsafe { astral_wire_refresh_profile_tabs(&mut buffer) } == 0 {
         return None;
     }
+
     let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
     unsafe { astral_core::wire::rewrite::astral_wire_buffer_free(&mut buffer) };
+
     Some(bytes)
 }
 

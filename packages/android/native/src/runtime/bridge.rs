@@ -3,6 +3,7 @@ use jni::JavaVM;
 
 #[cfg(target_os = "android")]
 const LOG_INFO: core::ffi::c_int = 4;
+
 const LOG_TAG: &core::ffi::CStr = c"astral";
 
 #[cfg(target_os = "android")]
@@ -19,6 +20,7 @@ pub fn log(line: &str) {
     let Ok(text) = std::ffi::CString::new(line.replace('\0', " ")) else {
         return;
     };
+
     unsafe { __android_log_write(LOG_INFO, LOG_TAG.as_ptr(), text.as_ptr()) };
 }
 
@@ -59,6 +61,7 @@ impl JniBridge {
 
     fn with_env<T>(&self, work: impl FnOnce(&mut jni::JNIEnv) -> T) -> Option<T> {
         let mut env = self.vm.attach_current_thread().ok()?;
+
         Some(work(&mut env))
     }
 
@@ -67,6 +70,7 @@ impl JniBridge {
             let outcome = work(env);
             java_value(env, "answer a host request", outcome)
         });
+
         Reply::Flag(flag.flatten().unwrap_or(false))
     }
 
@@ -207,6 +211,7 @@ impl Bridge for JniBridge {
                 if let Some(vm) = self.vm_handle() {
                     crate::host::media_store::fetch_picked(vm, signed(limit));
                 }
+
                 Reply::Done
             }
             Request::PressNode {

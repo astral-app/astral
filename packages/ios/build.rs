@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
 const MINIMUM_IOS: &str = "16.0";
+
 const FRAMEWORKS: [&str; 20] = [
     "Foundation",
     "UIKit",
@@ -26,6 +27,7 @@ const FRAMEWORKS: [&str; 20] = [
     "QuickLook",
     "AVFAudio",
 ];
+
 const WEAK_FRAMEWORKS: [&str; 1] = ["SafariServices"];
 
 struct Clang {
@@ -44,11 +46,13 @@ fn root() -> PathBuf {
 fn clang() -> Clang {
     println!("cargo:rerun-if-env-changed=IOS_CLANG");
     println!("cargo:rerun-if-env-changed=SDKROOT");
+
     match env::var("IOS_CLANG") {
         Ok(program) if !program.is_empty() => {
             let sdk = PathBuf::from(
                 env::var("SDKROOT").expect("SDKROOT names the iPhoneOS SDK when IOS_CLANG is set"),
             );
+
             Clang {
                 program,
                 arguments: vec![
@@ -77,6 +81,7 @@ fn clang() -> Clang {
 
 fn archiver() -> String {
     println!("cargo:rerun-if-env-changed=IOS_AR");
+
     env::var("IOS_AR")
         .ok()
         .filter(|archiver| !archiver.is_empty())
@@ -86,6 +91,7 @@ fn archiver() -> String {
 fn pluto_sources() -> Vec<PathBuf> {
     let list = root().join("packages/lua/src/pluto/sources.txt");
     println!("cargo:rerun-if-changed={}", list.display());
+
     fs::read_to_string(&list)
         .expect("pluto sources.txt")
         .lines()
@@ -113,6 +119,7 @@ fn defines() -> Vec<String> {
     println!("cargo:rustc-env=ASTRAL_VERSION={version}");
     println!("cargo:rustc-env=ASTRAL_COMMIT={commit}");
     println!("cargo:rustc-env=ASTRAL_PACKAGE_VERSION={package}");
+
     vec![
         format!("-DASTRAL_VERSION=\"{version}\""),
         format!("-DASTRAL_COMMIT=\"{commit}\""),
@@ -135,9 +142,11 @@ fn start_compile(
         .args(&clang.arguments)
         .args(["-c", "-Os", "-g", "-fPIC"])
         .args(shared);
+
     if pluto {
         command.args(["-std=c++17", "-w", "-flto=thin"]);
     }
+
     command
         .arg(source)
         .arg("-o")
@@ -167,12 +176,14 @@ fn compile_native(output: &Path) -> PathBuf {
             )
         })
         .collect();
+
     for (source, mut compile) in compiles {
         let status = compile
             .wait()
             .unwrap_or_else(|error| panic!("compiling {}: {error}", source.display()));
         assert!(status.success(), "could not compile {}", source.display());
     }
+
     let archive = output.join("libastral_native.a");
     let _ = fs::remove_file(&archive);
     let status = Command::new(archiver())
@@ -182,6 +193,7 @@ fn compile_native(output: &Path) -> PathBuf {
         .status()
         .expect("ar for the native archive");
     assert!(status.success(), "could not archive the native objects");
+
     archive
 }
 
@@ -192,6 +204,7 @@ fn compiler_runtime(clang: &Clang) -> Option<PathBuf> {
         .output()
         .ok()?;
     let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+
     path.is_file().then_some(path)
 }
 
@@ -206,14 +219,18 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
         text(&lto_object)
     );
     println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/astral.dylib");
+
     for framework in FRAMEWORKS {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
+
     for framework in WEAK_FRAMEWORKS {
         println!("cargo:rustc-cdylib-link-arg=-Wl,-weak_framework,{framework}");
     }
+
     println!("cargo:rustc-link-lib=objc");
     println!("cargo:rustc-link-lib=c++");
+
     if let Some(runtime) = runtime {
         println!("cargo:rustc-cdylib-link-arg={}", text(&runtime));
     }
@@ -222,12 +239,15 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(linux_host)");
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
         return;
     }
+
     if env::var("HOST").is_ok_and(|host| host.contains("linux")) {
         println!("cargo:rustc-cfg=linux_host");
     }
+
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let archive = compile_native(&output);
     link(&archive, compiler_runtime(&clang()));

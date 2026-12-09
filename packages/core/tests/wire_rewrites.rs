@@ -21,16 +21,20 @@ unsafe extern "C" fn twemoji(
         "https://emoji.example/{}.png\0",
         core::str::from_utf8(points).unwrap()
     );
+
     if resolved.len() > capacity {
         return 0;
     }
+
     unsafe { core::ptr::copy_nonoverlapping(resolved.as_ptr(), url.cast::<u8>(), resolved.len()) };
+
     1
 }
 
 fn bytes_of(out: Out) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
+
     bytes
 }
 
@@ -41,6 +45,7 @@ fn scanned(bytes: &[u8]) -> (Vec<Span>, usize) {
         unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
         0
     );
+
     (spans, count)
 }
 
@@ -71,6 +76,7 @@ fn replaces_emoji_uris_with_resolved_images() {
     let bytes = bytes_of(out);
     let (mut spans, mut count) = scanned(&bytes);
     let mut length = 0;
+
     let rewritten = unsafe {
         wire_emoji_batch(
             bytes.as_ptr(),
@@ -80,6 +86,7 @@ fn replaces_emoji_uris_with_resolved_images() {
             &mut length,
         )
     };
+
     assert!(!rewritten.is_null());
     let result = unsafe { core::slice::from_raw_parts(rewritten, length) }.to_vec();
     unsafe { free(rewritten.cast()) };
@@ -93,9 +100,11 @@ fn expands_child_edits_against_remembered_lists() {
     out.put8(3);
     out.put(&91i32.to_le_bytes());
     out.put32(3);
+
     for id in [1i32, 2, 3] {
         out.put(&id.to_le_bytes());
     }
+
     out.put8(10);
     out.put(&91i32.to_le_bytes());
     out.put32(1);
@@ -106,6 +115,7 @@ fn expands_child_edits_against_remembered_lists() {
     let bytes = bytes_of(out);
     let (mut spans, mut count) = scanned(&bytes);
     let mut length = 0;
+
     let rewritten = unsafe {
         wire_expand_child_edits(
             bytes.as_ptr(),
@@ -115,6 +125,7 @@ fn expands_child_edits_against_remembered_lists() {
             &mut length,
         )
     };
+
     assert!(!rewritten.is_null());
     unsafe { free(rewritten.cast()) };
     let mut children: *const i32 = core::ptr::null();
@@ -128,6 +139,7 @@ fn expands_child_edits_against_remembered_lists() {
 fn note_batch(bytes: &[u8]) {
     let (mut spans, mut count) = scanned(bytes);
     let mut length = 0;
+
     let rewritten = unsafe {
         wire_expand_child_edits(
             bytes.as_ptr(),
@@ -137,6 +149,7 @@ fn note_batch(bytes: &[u8]) {
             &mut length,
         )
     };
+
     if !rewritten.is_null() {
         unsafe { free(rewritten.cast()) };
     }

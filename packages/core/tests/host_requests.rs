@@ -19,16 +19,19 @@ fn frame(method: &str, url: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<
     arguments.extend_from_slice(&3u16.to_le_bytes());
     arguments.push(7);
     arguments.extend_from_slice(&(headers.len() as u32).to_le_bytes());
+
     for (name, value) in headers {
         arguments.push(7);
         arguments.extend_from_slice(&2u32.to_le_bytes());
         string(&mut arguments, name);
         string(&mut arguments, value);
     }
+
     let mut out = vec![1, 0, 0, 0, 9, 9, 9, 9, 8, 8, 8, 8];
     out.extend_from_slice(&(arguments.len() as u32).to_le_bytes());
     out.extend_from_slice(&arguments);
     out.extend_from_slice(body);
+
     out
 }
 
@@ -58,6 +61,7 @@ fn rebuilds_with_changes_and_keeps_other_arguments() {
         &[("a", "1")],
         b"old",
     );
+
     let changed = Request {
         method: "PATCH".into(),
         url: "https://discord.com/api/v9/y".into(),
@@ -65,6 +69,7 @@ fn rebuilds_with_changes_and_keeps_other_arguments() {
         headers: vec![("b".into(), "2".into()), ("c".into(), "3".into())],
         body: b"new body".to_vec(),
     };
+
     let rebuilt = rebuild(&bytes, &changed);
     assert_eq!(&rebuilt[..12], &bytes[..12]);
     assert_eq!(parse(&rebuilt).expect("rebuilt"), changed);

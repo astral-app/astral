@@ -20,6 +20,7 @@ pub(super) fn as_pointer(object: Option<&AnyObject>) -> *mut AnyObject {
 
 pub(super) fn string_of(object: &AnyObject, selector: Sel) -> Option<String> {
     let value: Option<Retained<NSString>> = unsafe { msg_send![object, performSelector: selector] };
+
     value.map(|value| value.to_string())
 }
 
@@ -53,12 +54,14 @@ pub(super) fn http_method(request: &AnyObject) -> String {
 pub(super) fn header(request: &AnyObject, name: &str) -> Option<String> {
     let value: Option<Retained<NSString>> =
         unsafe { msg_send![request, valueForHTTPHeaderField: &*ns_string(name)] };
+
     value.map(|value| value.to_string())
 }
 
 pub(super) fn header_fields(object: &AnyObject, selector: Sel) -> Map<String, Value> {
     let fields: Option<Retained<AnyObject>> =
         unsafe { msg_send![object, performSelector: selector] };
+
     match fields.map(|fields| json_value(&fields)) {
         Some(Value::Object(fields)) => fields,
         _ => Map::new(),
@@ -75,12 +78,15 @@ pub(super) fn body_stream(request: &AnyObject) -> Option<Retained<AnyObject>> {
 
 pub(super) fn is_json_body(request: &AnyObject) -> bool {
     let body = body_of_request(request);
+
     if body.is_none() && body_stream(request).is_none() {
         return false;
     }
+
     if body.is_some_and(|body| body.length() > MAX_MESSAGE_BODY) {
         return false;
     }
+
     header(request, "Content-Type")
         .is_some_and(|kind| kind.to_lowercase().contains("application/json"))
 }

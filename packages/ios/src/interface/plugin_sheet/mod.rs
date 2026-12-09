@@ -65,6 +65,7 @@ const PRIORITY_REQUIRED: f32 = 1000.0;
 const PRIORITY_LOWEST: f32 = 1.0;
 const RETAIN_NONATOMIC: usize = 1;
 const LONG_PRESS_DURATION: f64 = 0.35;
+
 const SYMBOLS: [(&str, &str); 13] = [
     ("thumbs_up", "hand.thumbsup.fill"),
     ("thumbs_down", "hand.thumbsdown.fill"),
@@ -191,6 +192,7 @@ impl SheetState {
 fn remove_observers(observers: Vec<Retained<AnyObject>>) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     for observer in observers {
         let _: () = unsafe { msg_send![&*center, removeObserver: &*observer] };
     }
@@ -274,6 +276,7 @@ define_class!(
 impl PluginSheet {
     fn create(sheet: u64, spec: Value, marker: MainThreadMarker) -> Retained<Self> {
         let controller = Self::alloc(marker).set_ivars(SheetState::new(sheet, spec));
+
         unsafe { msg_send![super(controller), init] }
     }
 

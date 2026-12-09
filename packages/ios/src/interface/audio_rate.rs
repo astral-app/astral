@@ -27,12 +27,14 @@ fn players() -> &'static Mutex<Shared<NSHashTable<AnyObject>>> {
 
 fn follows(player: &AnyObject) -> bool {
     let url: Option<Retained<NSURL>> = unsafe { msg_send![player, url] };
+
     let Some(path) = url
         .and_then(|url| url.URLByStandardizingPath())
         .and_then(|url| url.path())
     else {
         return false;
     };
+
     path.length() > 0 && !path.hasPrefix(&NSBundle::mainBundle().bundlePath())
 }
 
@@ -40,8 +42,10 @@ fn apply(player: &AnyObject) {
     if !follows(player) {
         return;
     }
+
     let _: () = unsafe { msg_send![player, setEnableRate: true] };
     let _: () = unsafe { msg_send![player, setRate: rate()] };
+
     if let Ok(players) = players().lock() {
         players.0.addObject(Some(player));
     }
@@ -51,6 +55,7 @@ unsafe extern "C-unwind" fn prepare(player: *mut AnyObject, selector: Sel) -> Bo
     if let Some(current) = unsafe { player.as_ref() }.filter(|current| follows(current)) {
         let _: () = unsafe { msg_send![current, setEnableRate: true] };
     }
+
     ORIGINAL_PREPARE
         .get()
         .map_or(Bool::NO, |original| unsafe { original(player, selector) })
@@ -60,6 +65,7 @@ unsafe extern "C-unwind" fn play(player: *mut AnyObject, selector: Sel) -> Bool 
     if let Some(current) = unsafe { player.as_ref() } {
         apply(current);
     }
+
     ORIGINAL_PLAY
         .get()
         .map_or(Bool::NO, |original| unsafe { original(player, selector) })
@@ -76,10 +82,12 @@ pub extern "C" fn AstralSetAudioRate(new_rate: f32) -> Bool {
         let Some(current) = current else {
             return;
         };
+
         for player in &current.0 {
             let _: () = unsafe { msg_send![&*player, setRate: new_rate] };
         }
     });
+
     Bool::YES
 }
 
@@ -90,6 +98,7 @@ fn hook(
     slot: &OnceLock<PlayerAction>,
 ) {
     let replacement = unsafe { core::mem::transmute::<PlayerAction, Imp>(replacement) };
+
     if let Some(original) = unsafe { replace(player, &Kind::Instance, selector, replacement) } {
         let _ = slot.set(unsafe { core::mem::transmute::<Imp, PlayerAction>(original) });
     }
@@ -100,9 +109,11 @@ pub extern "C" fn AstralInstallAudioRate() {
     let Some(player) = AnyClass::get(c"AVAudioPlayer") else {
         return;
     };
+
     if ORIGINAL_PLAY.get().is_some() {
         return;
     }
+
     players();
     hook(player, sel!(prepareToPlay), prepare, &ORIGINAL_PREPARE);
     hook(player, sel!(play), play, &ORIGINAL_PLAY);

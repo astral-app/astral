@@ -32,7 +32,9 @@ pub(super) fn opened(
         on_binary: None,
         uncompressed,
     };
+
     *session() = Some(opened);
+
     Ok(())
 }
 
@@ -48,15 +50,20 @@ pub(super) fn prepare_stream(
         .and_then(std::result::Result::ok);
     let uncompressed = wanted && (!zstd || stream.is_some());
     forget_stream(env, listener)?;
+
     if let Some(stream) = stream {
         let owner = env.new_global_ref(listener)?;
         let mut streams = streams();
+
         if streams.len() >= MAX_STREAMS {
             streams.remove(0);
         }
+
         streams.push((owner, stream));
     }
+
     queued().clear();
+
     Ok(uncompressed)
 }
 
@@ -64,6 +71,7 @@ pub(super) fn is_gateway(env: &mut JNIEnv, candidate: &JObject) -> Result<bool> 
     let Some(current) = snapshot() else {
         return Ok(false);
     };
+
     Ok(!candidate.is_null() && env.is_same_object(current.socket.as_obj(), candidate)?)
 }
 
@@ -75,6 +83,7 @@ pub(super) fn deliver_invalid_session(
 ) {
     let delivered = java::string(env, INVALID_SESSION)
         .and_then(|message| reflection::invoke(env, method, target, &[from, &message]).map(drop));
+
     match delivered {
         Ok(()) => log("Asked Discord for a new gateway session"),
         Err(error) => {
@@ -90,21 +99,29 @@ pub(super) fn after_message(env: &mut JNIEnv, from: &JObject, method: &GlobalRef
     if from.is_null() {
         return Ok(());
     }
+
     let target = {
         let mut guard = session();
+
         let Some(current) = guard.as_mut() else {
             return Ok(());
         };
+
         if !env.is_same_object(current.socket.as_obj(), from)? {
             return Ok(());
         }
+
         current.on_message = Some(method.clone());
+
         if !current.uncompressed || !INVALIDATE_AFTER_HELLO.swap(false, Ordering::AcqRel) {
             return Ok(());
         }
+
         current.listener.clone()
     };
+
     deliver_invalid_session(env, target.as_obj(), from, method.as_obj());
+
     Ok(())
 }
 
@@ -120,6 +137,7 @@ fn deliver_binary(
     .ok_or_else(|| reflection::missing("the gateway zstd stream"))?
     .map_err(|error| reflection::missing(&format!("an encoded gateway frame: {error}")))?;
     let frame = byte_string::from_bytes(env, &encoded)?;
+
     reflection::invoke(
         env,
         method.as_obj(),
@@ -135,6 +153,7 @@ pub(super) fn drain_queued(env: &mut JNIEnv, current: &Snapshot, method: &Global
             let mut waiting = queued();
             (!waiting.is_empty()).then(|| waiting.remove(0))
         };
+
         let Some(text) = next else { return };
         let delivered = deliver_binary(env, current, method, &text);
         java::log_failure(env, "deliver a queued local gateway event", delivered);
@@ -148,6 +167,7 @@ pub(super) fn with_delivery<T>(work: impl FnOnce() -> T) -> T {
     DELIVERING.with(|delivering| delivering.set(true));
     let result = work();
     DELIVERING.with(|delivering| delivering.set(false));
+
     result
 }
 
@@ -161,11 +181,13 @@ pub(super) fn dispatch_binary(
         queued().push(message.to_owned());
         return true;
     }
+
     let delivered = with_delivery(|| {
         let delivered = deliver_binary(env, current, method, message);
         drain_queued(env, current, method);
         delivered
     });
+
     match delivered {
         Ok(()) => true,
         Err(error) => {

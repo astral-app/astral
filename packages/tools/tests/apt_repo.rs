@@ -11,6 +11,7 @@ fn tar_with(name: &str, contents: &[u8]) -> Vec<u8> {
     let mut tar = header;
     tar.extend_from_slice(contents);
     tar.resize(tar.len().div_ceil(512) * 512 + 1024, 0);
+
     tar
 }
 
@@ -25,9 +26,11 @@ fn ar_member(name: &str, body: &[u8]) -> Vec<u8> {
     )
     .into_bytes();
     header.extend_from_slice(body);
+
     if body.len() % 2 == 1 {
         header.push(b'\n');
     }
+
     header
 }
 
@@ -38,6 +41,7 @@ fn deb(control_text: &str) -> Vec<u8> {
     let mut archive = b"!<arch>\n".to_vec();
     archive.extend(ar_member("debian-binary", b"2.0\n"));
     archive.extend(ar_member("control.tar.gz", &gzip.finish().unwrap()));
+
     archive
 }
 

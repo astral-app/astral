@@ -4,6 +4,7 @@ use astral_core::wire::format::{
     MAX_SPANS, Span, scan, type_is, wire_child, wire_color_property, wire_parent_of,
     wire_string_property, wire_string_property_prefix,
 };
+
 use astral_core::wire::out::{Out, wire_prop_int, wire_prop_string, wire_put_children, wire_put8};
 
 unsafe extern "C" {
@@ -26,6 +27,7 @@ fn batch(build: impl FnOnce(&mut Out)) -> Vec<u8> {
     assert_eq!(out.failed, 0);
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     unsafe { free(out.bytes.cast()) };
+
     bytes
 }
 
@@ -41,6 +43,7 @@ fn create(out: &mut Out, id: i32, kind: &str, properties: impl FnOnce(&mut Out) 
     let count_at = out.length;
     out.put16(0);
     let count = properties(out);
+
     unsafe {
         core::ptr::copy_nonoverlapping(count.to_le_bytes().as_ptr(), out.bytes.add(count_at), 2)
     };
@@ -50,6 +53,7 @@ fn spans(bytes: &[u8]) -> Vec<Span> {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let used = scan(bytes, &mut spans).expect("scan");
     spans.truncate(used);
+
     spans
 }
 
@@ -61,6 +65,7 @@ fn has_string(bytes: &[u8], span: &Span, id: u16, value: &CStr, prefix: bool) ->
             wire_string_property(bytes.as_ptr(), span, id, value.as_ptr())
         }
     };
+
     found == 1
 }
 
@@ -117,9 +122,11 @@ fn rejects_truncated_and_unknown_batches() {
         });
     });
     let mut spans = vec![Span::default(); MAX_SPANS];
+
     for cut in 2..bytes.len() {
         assert!(scan(&bytes[..cut], &mut spans).is_none());
     }
+
     assert!(scan(&[2], &mut spans).is_none());
     assert!(scan(&[1, 200], &mut spans).is_none());
 }
@@ -127,9 +134,11 @@ fn rejects_truncated_and_unknown_batches() {
 #[test]
 fn bounds_deep_nesting() {
     let mut bytes = vec![1, 7, 0, 0, 0, 0];
+
     for _ in 0..16 {
         bytes.extend_from_slice(&[7, 1, 0, 0, 0]);
     }
+
     bytes.push(0);
     let mut spans = vec![Span::default(); MAX_SPANS];
     assert!(scan(&bytes, &mut spans).is_none());

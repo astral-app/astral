@@ -17,8 +17,10 @@ fn resolves_every_property_or_keeps_the_fallback() {
         .collect();
     let pointers: Vec<*const c_char> = owned.iter().map(|name| name.as_ptr()).collect();
     let mut missing: *const c_char = core::ptr::null();
+
     let found =
         unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), &mut missing) };
+
     assert_eq!(found, NAMES.len());
     assert!(missing.is_null());
     assert_eq!(
@@ -28,8 +30,10 @@ fn resolves_every_property_or_keeps_the_fallback() {
 
     let partial = names(&[c"angle"]);
     let mut missing: *const c_char = core::ptr::null();
+
     let found =
         unsafe { astral_wire_resolve_properties(partial.as_ptr(), partial.len(), &mut missing) };
+
     assert_eq!(found, 1);
     assert!(!missing.is_null());
     assert_ne!(current().angle, 0);

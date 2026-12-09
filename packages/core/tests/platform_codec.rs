@@ -1,6 +1,7 @@
 use astral_core::support::platform_codec::{
     Argument, Reply, decode_arguments, decode_reply, encode_arguments, encode_reply, reply_value,
 };
+
 use serde_json::json;
 
 #[test]
@@ -29,10 +30,12 @@ fn encodes_replies_without_json() {
         decode_reply(&encode_reply(&json!({ "value": 42 }))),
         Reply::Value(Argument::Integer(42))
     );
+
     let Reply::Value(object) = decode_reply(&encode_reply(&json!({ "value": { "ok": true } })))
     else {
         panic!("expected a value");
     };
+
     assert_eq!(reply_value(object), json!({ "ok": true }));
     assert!(encode_arguments(&json!([1_234_567, 2_345_678])).len() < "[1234567,2345678]".len());
 }

@@ -17,6 +17,7 @@ where
 {
     let pending = Mutex::new(Some(work));
     let interface = framework_class(env, "java/lang/Runnable")?;
+
     proxy(
         env,
         &interface,
@@ -25,9 +26,11 @@ where
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take();
+
             if let Some(work) = work {
                 work(env)?;
             }
+
             Ok(JObject::null())
         }),
     )
@@ -37,6 +40,7 @@ fn main_handler<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     if let Some(handler) = MAIN_HANDLER.get() {
         return env.new_local_ref(handler.as_obj());
     }
+
     let looper = env
         .call_static_method(
             "android/os/Looper",
@@ -52,6 +56,7 @@ fn main_handler<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     )?;
     let global = env.new_global_ref(&handler)?;
     let _ = MAIN_HANDLER.set(global);
+
     Ok(handler)
 }
 
@@ -76,6 +81,7 @@ where
         "(Ljava/lang/Runnable;J)Z",
         &[JValue::Object(&task), JValue::Long(delay_ms)],
     )?;
+
     Ok(())
 }
 
@@ -84,6 +90,7 @@ where
     F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
 {
     let handler = main_handler(env)?;
+
     post_delayed(env, &handler, delay_ms, "run work on the main thread", work)
 }
 
@@ -111,6 +118,7 @@ pub fn is_main_thread(env: &mut JNIEnv) -> Result<bool> {
             &[],
         )?
         .l()?;
+
     env.is_same_object(&current, &main)
 }
 
@@ -126,6 +134,7 @@ where
     if is_main_thread(env)? {
         return work(env).map(Some);
     }
+
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     on_main(env, move |env| match work(env) {
         Ok(value) => {
@@ -137,5 +146,6 @@ where
             Err(error)
         }
     })?;
+
     Ok(receiver.recv_timeout(timeout).ok().flatten())
 }

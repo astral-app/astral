@@ -10,6 +10,7 @@ unsafe extern "C" fn claim_spotify(url: *const u8, length: usize) -> core::ffi::
         String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(url, length) }).into_owned();
     let wanted = url.starts_with("https://open.spotify.com/");
     SEEN.lock().unwrap().push(url);
+
     core::ffi::c_int::from(wanted)
 }
 
@@ -31,6 +32,7 @@ fn frame(module: u16, method: u32, url: &str) -> Vec<u8> {
     frame.extend_from_slice(&9u32.to_le_bytes());
     frame.extend_from_slice(&(arguments.len() as u32).to_le_bytes());
     frame.extend_from_slice(&arguments);
+
     frame
 }
 

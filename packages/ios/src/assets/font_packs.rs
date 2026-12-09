@@ -36,8 +36,10 @@ fn register_once(file: &str) {
                 .insert(file.to_owned())
         })
         .unwrap_or(false);
+
     if fresh {
         let url = NSURL::fileURLWithPath(&NSString::from_str(file));
+
         unsafe {
             CTFontManagerRegisterFontsForURL(&raw const *url, PROCESS_SCOPE, core::ptr::null_mut())
         };
@@ -48,13 +50,17 @@ fn replacement_name(name: &str) -> Option<String> {
     if !name.starts_with(DISCORD_FONT_PREFIX) {
         return None;
     }
+
     let found = astral_core::app::fonts::replacement(name)?;
+
     if found.face.name.is_empty() {
         return None;
     }
+
     if !found.face.file.is_empty() {
         register_once(&found.face.file);
     }
+
     Some(found.face.name)
 }
 
@@ -67,9 +73,12 @@ unsafe extern "C-unwind" fn font_with_name_size(
     let Some(original) = ORIGINAL.get() else {
         return core::ptr::null_mut();
     };
+
     let replacement = unsafe { name.as_ref() }.and_then(|name| replacement_name(&text(name)));
+
     if let Some(replacement) = replacement {
         let replaced = NSString::from_str(&replacement);
+
         let font = unsafe {
             original(
                 font_class,
@@ -78,10 +87,12 @@ unsafe extern "C-unwind" fn font_with_name_size(
                 size,
             )
         };
+
         if !font.is_null() {
             return font;
         }
     }
+
     unsafe { original(font_class, selector, name, size) }
 }
 
@@ -90,10 +101,13 @@ pub extern "C" fn AstralInstallFontPacks() {
     let Some(font) = AnyClass::get(c"UIFont") else {
         return;
     };
+
     if ORIGINAL.get().is_some() {
         return;
     }
+
     let replacement = unsafe { core::mem::transmute::<FontWithNameSize, Imp>(font_with_name_size) };
+
     if let Some(original) =
         unsafe { replace(font, &Kind::Class, sel!(fontWithName:size:), replacement) }
     {

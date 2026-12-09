@@ -37,8 +37,10 @@ fn finds_astral_in_a_starred_page_case_insensitively() {
 #[test]
 fn core_sheet_ids_survive_the_android_bridge() {
     use astral_core::app::{changelog, star_prompt};
+
     for sheet in [changelog::SHEET, star_prompt::SHEET] {
         assert!(i64::try_from(sheet).is_ok(), "{sheet} does not fit a jlong");
     }
+
     assert_ne!(changelog::SHEET, star_prompt::SHEET);
 }

@@ -7,12 +7,14 @@ fn keys_of(locale: &str) -> Vec<String> {
         .expect("locale file")
         .parse()
         .expect("locale toml");
+
     table.keys().cloned().collect()
 }
 
 #[test]
 fn every_locale_uses_only_english_keys() {
     let english = keys_of("en-US");
+
     for locale in locales() {
         for key in keys_of(&locale) {
             assert!(

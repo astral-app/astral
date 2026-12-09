@@ -8,6 +8,7 @@ fn save_frame(url: &str) -> Vec<u8> {
         (422, HostValue::Text(url.into())),
         (428, HostValue::Text("image/png".into())),
     ]);
+
     encode_call(40, 154, &arguments, &[])
 }
 

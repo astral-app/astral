@@ -5,6 +5,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("astral-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
+
     root
 }
 
@@ -45,11 +46,13 @@ fn segfault_writes_the_exit_record() {
     let root = scratch("crash-capture");
     let child = unsafe { libc::fork() };
     assert!(child >= 0);
+
     if child == 0 {
         install(&root);
         let value = unsafe { std::ptr::dangling::<u64>().read_volatile() };
         std::process::exit(i32::from(value == 0));
     }
+
     let mut status = 0;
     assert_eq!(unsafe { libc::waitpid(child, &raw mut status, 0) }, child);
     assert!(libc::WIFSIGNALED(status));
@@ -71,6 +74,7 @@ fn sent_signal_still_ends_the_process() {
     let root = scratch("crash-capture-sent");
     let child = unsafe { libc::fork() };
     assert!(child >= 0);
+
     if child == 0 {
         unsafe { libc::signal(libc::SIGSEGV, libc::SIG_DFL) };
         install(&root);
@@ -78,6 +82,7 @@ fn sent_signal_still_ends_the_process() {
         std::thread::sleep(std::time::Duration::from_secs(2));
         std::process::exit(0);
     }
+
     let mut status = 0;
     assert_eq!(unsafe { libc::waitpid(child, &raw mut status, 0) }, child);
     assert!(libc::WIFSIGNALED(status));

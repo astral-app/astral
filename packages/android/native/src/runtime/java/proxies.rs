@@ -18,6 +18,7 @@ pub(super) fn register(callback: Arc<Callback>) -> jlong {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get_or_insert_with(HashMap::new)
         .insert(handle, callback);
+
     handle
 }
 
@@ -56,6 +57,7 @@ pub fn proxy<'local>(
         )?
         .l()?;
     let interfaces = class_array(env, &[interface])?;
+
     env.call_static_method(
         "java/lang/reflect/Proxy",
         "newProxyInstance",
@@ -104,6 +106,7 @@ pub fn invoke<'local>(
         },
         Err(error) => Err(error),
     };
+
     answer.unwrap_or_else(|error| {
         throw_failure(env, &error);
         JObject::null()
@@ -139,6 +142,7 @@ pub fn module_class<'local>(env: &mut JNIEnv<'local>, name: &str) -> Result<JCla
     let loader = env
         .call_method(&handler, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
         .l()?;
+
     class_in(env, &loader, name, true)
 }
 
@@ -149,5 +153,6 @@ pub fn shim<'local>(
 ) -> Result<JObject<'local>> {
     let class = module_class(env, class_name)?;
     let handle = register(callback);
+
     env.new_object(&class, "(J)V", &[JValue::Long(handle)])
 }

@@ -26,9 +26,11 @@ fn watched<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     if let Some(watched) = WATCHED.get() {
         return env.new_local_ref(watched.as_obj());
     }
+
     let map = env.new_object("java/util/WeakHashMap", "()V", &[])?;
     let global = env.new_global_ref(&map)?;
     let _ = WATCHED.set(global);
+
     Ok(map)
 }
 
@@ -43,6 +45,7 @@ fn first_time(env: &mut JNIEnv, object: &JObject) -> Result<bool> {
             &[JValue::Object(object), JValue::Object(&marker)],
         )?
         .l()?;
+
     Ok(previous.is_null())
 }
 
@@ -63,6 +66,7 @@ fn seed_configuration(env: &mut JNIEnv, context: &JObject) -> Result<()> {
             &[],
         )?
         .l()?;
+
     configuration_changed(env, &configuration)
 }
 
@@ -82,12 +86,14 @@ fn watch_memory(env: &mut JNIEnv, context: &JObject) -> Result<()> {
                 "onTrimMemory" => {
                     let level = java::element(env, &invocation.arguments, 0)?;
                     let level = env.call_method(&level, "intValue", "()I", &[])?.i()?;
+
                     if level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL {
                         app::emit_event("app.memory_warning");
                     }
                 }
                 _ => {}
             }
+
             Ok(JObject::null())
         }),
     )?;
@@ -97,6 +103,7 @@ fn watch_memory(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         "(Landroid/content/ComponentCallbacks;)V",
         &[JValue::Object(&callbacks)],
     )?;
+
     Ok(())
 }
 
@@ -107,10 +114,13 @@ fn changed<T: PartialEq + Copy>(previous: T, current: T, unknown: T) -> bool {
 fn configuration_changed(env: &mut JNIEnv, configuration: &JObject) -> Result<()> {
     let (appearance, font_scale) = screen_geometry::configuration_traits(env, configuration)?;
     let dark = i8::from(appearance == "dark");
+
     if changed(DARK.swap(dark, Ordering::Relaxed), dark, UNKNOWN) {
         app::emit_event("appearance.change");
     }
+
     let permille = (f64::from(font_scale) * 1000.0).round() as u64;
+
     if changed(
         FONT_SCALE_PERMILLE.swap(permille, Ordering::Relaxed),
         permille,
@@ -118,11 +128,13 @@ fn configuration_changed(env: &mut JNIEnv, configuration: &JObject) -> Result<()
     ) {
         app::emit_event("font_scale.change");
     }
+
     Ok(())
 }
 
 fn network_changed(online: bool) {
     let previous = ONLINE.swap(i8::from(online), Ordering::Relaxed);
+
     if previous != UNKNOWN && previous != i8::from(online) {
         app::emit_event(if online {
             "network.online"
@@ -142,9 +154,11 @@ fn watch_network(env: &mut JNIEnv, context: &JObject) -> Result<()> {
             &[JValue::Object(&class)],
         )?
         .l()?;
+
     if manager.is_null() {
         return Ok(());
     }
+
     let callback = java::shim(
         env,
         "app.astral.android.NativeNetworkCallback",
@@ -154,6 +168,7 @@ fn watch_network(env: &mut JNIEnv, context: &JObject) -> Result<()> {
                 "onLost" => network_changed(false),
                 _ => {}
             }
+
             Ok(JObject::null())
         }),
     )?;
@@ -163,6 +178,7 @@ fn watch_network(env: &mut JNIEnv, context: &JObject) -> Result<()> {
         "(Landroid/net/ConnectivityManager$NetworkCallback;)V",
         &[JValue::Object(&callback)],
     )?;
+
     Ok(())
 }
 
@@ -172,18 +188,22 @@ fn layout_size(
     first: i32,
 ) -> Result<(i32, i32)> {
     let mut edges = [0; 4];
+
     for (offset, edge) in edges.iter_mut().enumerate() {
         let value = java::element(env, arguments, first + offset as i32)?;
         *edge = env.call_method(&value, "intValue", "()I", &[])?.i()?;
     }
+
     Ok((edges[2] - edges[0], edges[3] - edges[1]))
 }
 
 fn watch_screen(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     let decor = screen_geometry::decor_view(env, activity)?;
+
     if !first_time(env, &decor)? {
         return Ok(());
     }
+
     let interface = env.find_class("android/view/View$OnLayoutChangeListener")?;
     let listener = java::proxy(
         env,
@@ -191,14 +211,17 @@ fn watch_screen(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         Arc::new(|env, invocation| {
             let (width, height) = layout_size(env, &invocation.arguments, 1)?;
             let (old_width, old_height) = layout_size(env, &invocation.arguments, 5)?;
+
             if old_width == 0 || old_height == 0 || (width == old_width && height == old_height) {
                 return Ok(JObject::null());
             }
+
             let generation = SCREEN_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
             java::on_main_after(env, SCREEN_SETTLE_MS, move |_| {
                 if SCREEN_GENERATION.load(Ordering::Relaxed) == generation {
                     app::emit_event("screen.change");
                 }
+
                 Ok(())
             })?;
             Ok(JObject::null())
@@ -210,6 +233,7 @@ fn watch_screen(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         "(Landroid/view/View$OnLayoutChangeListener;)V",
         &[JValue::Object(&listener)],
     )?;
+
     Ok(())
 }
 
@@ -217,6 +241,7 @@ fn watch_screenshots(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     if java::sdk_level(env)? < ANDROID_U || !first_time(env, activity)? {
         return Ok(());
     }
+
     let interface = env.find_class("android/app/Activity$ScreenCaptureCallback")?;
     let callback = java::proxy(
         env,
@@ -240,12 +265,14 @@ fn watch_screenshots(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         "(Ljava/util/concurrent/Executor;Landroid/app/Activity$ScreenCaptureCallback;)V",
         &[JValue::Object(&executor), JValue::Object(&callback)],
     );
+
     if let Err(error) = registered {
         let described = java::describe_failure(env, &error);
         log(&format!(
             "Screenshot events need DETECT_SCREEN_CAPTURE: {described}"
         ));
     }
+
     Ok(())
 }
 
@@ -254,9 +281,11 @@ pub fn attach(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     java::log_failure(env, "watch screenshots", screenshots);
     let screen = watch_screen(env, activity);
     java::log_failure(env, "watch screen changes", screen);
+
     if INSTALLED.swap(true, Ordering::Relaxed) {
         return Ok(());
     }
+
     let context = env
         .call_method(
             activity,
@@ -269,5 +298,6 @@ pub fn attach(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     java::log_failure(env, "watch memory warnings", memory);
     let network = watch_network(env, &context);
     java::log_failure(env, "watch network changes", network);
+
     Ok(())
 }

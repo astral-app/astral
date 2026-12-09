@@ -12,29 +12,37 @@ use serde_json::{Map, Value, json};
 use crate::runtime::shared::Shared;
 
 use super::plain_messages::{is_http_response, status_code};
+
 use super::request_fields::{
     absolute_string, header, header_fields, host_of, ns_string, retained, string_of, url_of,
 };
+
 use super::{API_PREFIX, DISCORD_HOST, DISCORD_TEMPLATE, DROPPED_TEMPLATE_HEADERS};
 
 fn api_base(url: &NSURL) -> Option<String> {
     let host = host_of(url);
     let path = string_of(url, sel!(path)).unwrap_or_default();
+
     if host.to_lowercase() != DISCORD_HOST || !path.starts_with(API_PREFIX) {
         return None;
     }
+
     let prefix = path[API_PREFIX.len()..]
         .find('/')
         .map_or(path.as_str(), |slash| &path[..API_PREFIX.len() + slash]);
+
     Some(format!("https://{host}{prefix}"))
 }
 
 pub(super) fn remember_discord_template(request: &AnyObject) {
     let is_api = url_of(request).is_some_and(|url| api_base(&url).is_some());
+
     if !is_api || header(request, "Authorization").is_none_or(|token| token.is_empty()) {
         return;
     }
+
     let copy: Retained<AnyObject> = unsafe { msg_send![request, copy] };
+
     if let Ok(mut template) = DISCORD_TEMPLATE.lock() {
         *template = Some(Shared(copy));
     }
@@ -68,9 +76,11 @@ fn discord_result(data: Option<&NSData>, response: Option<&AnyObject>, failed: b
         "headers": headers,
         "body": body,
     });
+
     if failed {
         result["error"] = json!("request failed");
     }
+
     result
 }
 
@@ -80,6 +90,7 @@ pub(super) fn global(quality: DispatchQoS, work: impl FnOnce() + core::marker::S
 
 fn forwarding_session() -> &'static AnyObject {
     static SESSION: OnceLock<Shared<AnyObject>> = OnceLock::new();
+
     SESSION
         .get_or_init(|| {
             let configuration: Retained<AnyObject> = unsafe {
@@ -88,6 +99,7 @@ fn forwarding_session() -> &'static AnyObject {
                     defaultSessionConfiguration
                 ]
             };
+
             let empty: Retained<AnyObject> = unsafe { msg_send![class!(NSArray), array] };
             let _: () = unsafe { msg_send![&*configuration, setProtocolClasses: &*empty] };
             Shared(unsafe {
@@ -103,7 +115,9 @@ pub(super) fn start_task(request: &AnyObject, completion: &TaskCompletion) -> Re
     let task: Retained<AnyObject> = unsafe {
         msg_send![forwarding_session(), dataTaskWithRequest: request, completionHandler: &**completion]
     };
+
     let _: () = unsafe { msg_send![&*task, resume] };
+
     task
 }
 
@@ -114,6 +128,7 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
         .and_then(url_of)
         .and_then(|url| api_base(&url))
         .and_then(|base| NSURL::URLWithString(&ns_string(&format!("{base}{path}"))));
+
     let (Some(template), Some(url)) = (template, url) else {
         global(DispatchQoS::Default, move || {
             complete_discord_request(
@@ -123,11 +138,14 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
         });
         return;
     };
+
     let cache_policy: usize = unsafe { msg_send![&*template, cachePolicy] };
     let timeout: f64 = unsafe { msg_send![&*template, timeoutInterval] };
+
     let request: Retained<AnyObject> = unsafe {
         msg_send![class!(NSMutableURLRequest), requestWithURL: &*url, cachePolicy: cache_policy, timeoutInterval: timeout]
     };
+
     for (name, value) in header_fields(&template, sel!(allHTTPHeaderFields)) {
         let Some(value) = value
             .as_str()
@@ -135,18 +153,23 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
         else {
             continue;
         };
+
         let _: () = unsafe {
             msg_send![&*request, setValue: &*ns_string(value), forHTTPHeaderField: &*ns_string(&name)]
         };
     }
+
     let _: () = unsafe { msg_send![&*request, setHTTPMethod: &*ns_string(method)] };
+
     if !body.is_empty() {
         let data = NSData::with_bytes(body.as_bytes());
         let _: () = unsafe { msg_send![&*request, setHTTPBody: &*data] };
+
         let _: () = unsafe {
             msg_send![&*request, setValue: &*ns_string("application/json"), forHTTPHeaderField: &*ns_string("Content-Type")]
         };
     }
+
     let completion: TaskCompletion = RcBlock::new(
         move |data: *mut NSData, response: *mut AnyObject, error: *mut AnyObject| {
             let data = unsafe { Retained::retain(data) };

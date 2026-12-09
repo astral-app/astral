@@ -8,6 +8,7 @@ use astral_core::plugins::marketplace::{
     astral_marketplace_install_status, astral_marketplace_refresh, astral_marketplace_state,
     astral_marketplace_stop_list_reason,
 };
+
 use astral_core::settings::store::{astral_settings_open, astral_settings_set};
 use astral_core::support::bridge::AstralRustString;
 
@@ -19,18 +20,22 @@ fn take(string: AstralRustString) -> Option<String> {
     if string.bytes.is_null() {
         return None;
     }
+
     let text = String::from_utf8_lossy(unsafe {
         core::slice::from_raw_parts(string.bytes, string.length)
     })
     .into_owned();
     unsafe { astral_core::support::bridge::astral_rust_string_free(string) };
+
     Some(text)
 }
 
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
+
     for entry in std::fs::read_dir(from).unwrap().flatten() {
         let target = to.join(entry.file_name());
+
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &target);
         } else {
@@ -85,8 +90,10 @@ fn wait_for(condition: impl Fn() -> bool) {
         if condition() {
             return;
         }
+
         std::thread::sleep(Duration::from_millis(25));
     }
+
     panic!("timed out");
 }
 
@@ -95,6 +102,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
     unsafe {
         astral_core::support::log::astral_set_log_sink(Some(print_log), core::ptr::null_mut(), None)
     };
+
     let root = std::env::temp_dir().join(format!("astral-marketplace-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let catalog = root.join("catalog");
@@ -114,10 +122,13 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         &catalog.join("emoji-packs/fluent"),
     );
     let settings_path = state.join("settings.toml").to_string_lossy().into_owned();
+
     let settings =
         unsafe { astral_settings_open(settings_path.as_ptr().cast(), settings_path.len(), 0) };
+
     let url = serde_json::Value::String(format!("file://{}", catalog.join("index.toml").display()))
         .to_string();
+
     unsafe {
         astral_settings_set(
             settings,
@@ -129,11 +140,13 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             url.len(),
         )
     };
+
     let key = std::fs::read(repository().join("keys/plugin-signing.pub")).unwrap();
     let (sender, receiver) = channel::<(c_int, String)>();
     let sender = Box::leak(Box::new(sender));
     let state_text = state.to_string_lossy().into_owned();
     let resources = repository().join("packages").to_string_lossy().into_owned();
+
     unsafe {
         astral_marketplace_configure(
             settings,
@@ -150,6 +163,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         );
         astral_marketplace_refresh(Some(changed), core::ptr::null_mut(), None);
     }
+
     wait_for(|| take(astral_marketplace_state()).as_deref() == Some("ready"));
     let listed: serde_json::Value =
         serde_json::from_str(&take(astral_marketplace_catalog()).unwrap()).unwrap();
@@ -174,6 +188,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         .find(|entry| entry["id"] == "fluent")
         .unwrap()
         .to_string();
+
     unsafe {
         astral_marketplace_install(
             pack.as_ptr().cast(),
@@ -200,6 +215,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             None,
         );
     }
+
     let mut done: Vec<_> = (0..3)
         .map(|_| receiver.recv_timeout(Duration::from_secs(10)).unwrap())
         .collect();
@@ -231,6 +247,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         "return 1",
     )
     .unwrap();
+
     unsafe {
         astral_marketplace_install(
             plugin.as_ptr().cast(),
@@ -241,6 +258,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             None,
         )
     };
+
     wait_for(|| {
         take(unsafe {
             astral_marketplace_install_status("astral.fix-gif-download".as_ptr().cast(), 23)
