@@ -48,6 +48,7 @@ mod pluto_hints;
 mod release_notes;
 mod render;
 mod rust_magic;
+mod rust_padding;
 mod settings_schema;
 mod signing;
 mod site_meta;

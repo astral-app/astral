@@ -66,6 +66,27 @@ fn rust(path: &str) -> bool {
             || path.ends_with("/Cargo.lock"))
 }
 
+fn rust_source(path: &str) -> bool {
+    repo::extension(path) == "rs"
+        && under(
+            path,
+            &[
+                "packages/core/",
+                "packages/lua/",
+                "packages/runtime/",
+                "packages/support/",
+                "packages/types/",
+                "packages/wire/",
+                "packages/diagnostics/",
+                "packages/discord/",
+                "packages/network/",
+                "packages/graphics/",
+                "packages/tools/",
+            ],
+        )
+        && !path.contains("/tests/")
+}
+
 fn lua(path: &str) -> bool {
     repo::extension(path) == "lua" && under(path, &["packages/"])
 }
@@ -108,6 +129,11 @@ pub fn fixers() -> Vec<Fixer> {
             name: "min_api_version for the APIs used",
             affects: plugin_code,
             fix: crate::api_floor::fix_files,
+        },
+        Fixer {
+            name: "rust padding lines",
+            affects: rust_source,
+            fix: crate::rust_padding::fix_files,
         },
     ]
 }
@@ -161,26 +187,12 @@ pub fn rules() -> Vec<Rule> {
             },
             |files, _| crate::lua_casing::check(files),
         ),
-        Rule::files(
-            "rust magic numbers",
-            |path| {
-                repo::extension(path) == "rs"
-                    && under(
-                        path,
-                        &[
-                            "packages/core/",
-                            "packages/lua/",
-                            "packages/runtime/",
-                            "packages/support/",
-                            "packages/types/",
-                            "packages/wire/",
-                            "packages/tools/",
-                        ],
-                    )
-                    && !path.contains("/tests/")
-            },
-            |files, _| crate::rust_magic::check(files),
-        ),
+        Rule::files("rust magic numbers", rust_source, |files, _| {
+            crate::rust_magic::check(files)
+        }),
+        Rule::files("rust padding lines", rust_source, |files, _| {
+            crate::rust_padding::check(files)
+        }),
         Rule::files("lua enums", addon_lua, |files, _| {
             crate::lua_enums::check(files)
         }),
