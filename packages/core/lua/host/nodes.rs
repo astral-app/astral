@@ -342,7 +342,9 @@ unsafe fn read_insert_style(state: *mut LuaState, node: &mut AstralInsertNode) {
 }
 
 fn valid_native_kind(kind: &str) -> bool {
-    (1..32).contains(&kind.len()) && kind.bytes().all(|byte| byte.is_ascii_alphabetic())
+    (1..32).contains(&kind.len())
+        && kind.starts_with(|first: char| first.is_ascii_alphabetic())
+        && kind.bytes().all(|byte| byte.is_ascii_alphabetic() || byte == b'_')
 }
 
 unsafe fn read_native(state: *mut LuaState, node: &mut AstralInsertNode) -> bool {

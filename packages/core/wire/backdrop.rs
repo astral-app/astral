@@ -19,6 +19,7 @@ struct Backdrop {
     angle: f64,
     stops: Vec<u32>,
     image: Vec<u8>,
+    animated: bool,
     opacity: f64,
     bodies: BTreeMap<i32, Body>,
 }
@@ -26,6 +27,7 @@ struct Backdrop {
 #[derive(Default)]
 struct Body {
     image_node: i32,
+    animated: bool,
     children: Vec<i32>,
     shown: Vec<u8>,
 }
@@ -35,12 +37,14 @@ static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
     angle: DEFAULT_ANGLE,
     stops: Vec::new(),
     image: Vec::new(),
+    animated: false,
     opacity: 1.0,
     bodies: BTreeMap::new(),
 });
 
 const CHAT_BODY: &[u8] = b"chat-body";
 const IMAGE_PROPERTIES: u16 = 5;
+const ANIMATION_PROPERTIES: u16 = 5;
 const MAX_BODIES: usize = 32;
 
 fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
@@ -59,9 +63,34 @@ fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
     body.shown = image.to_vec();
 }
 
-fn put_body(out: &mut Out, id: i32, body: &mut Body, image: &[u8], opacity: f64) {
+fn put_animation(out: &mut Out, body: &mut Body, animation: &[u8], opacity: f64) {
+    let properties = properties::current();
+    if body.image_node == 0 {
+        body.image_node = super::decorate::wire_allocate_node();
+        out.create(body.image_node, b"lottie", ANIMATION_PROPERTIES);
+    } else {
+        out.update(body.image_node, ANIMATION_PROPERTIES);
+    }
+    out.prop_string(properties.width, b"fill");
+    out.prop_string(properties.height, b"fill");
+    out.prop_number(properties.opacity, opacity);
+    out.prop_bool(properties.r#loop, true);
+    out.prop_string(properties.src, animation);
+    body.shown = animation.to_vec();
+}
+
+fn put_body(out: &mut Out, id: i32, body: &mut Body, image: &[u8], opacity: f64, animated: bool) {
+    if body.image_node != 0 && body.animated != animated {
+        body.image_node = 0;
+        body.shown.clear();
+    }
+    body.animated = animated;
     if !image.is_empty() && body.shown != image {
-        put_image(out, body, image, opacity);
+        if animated {
+            put_animation(out, body, image, opacity);
+        } else {
+            put_image(out, body, image, opacity);
+        }
     }
     let image_node = body.image_node;
     let mut children: Vec<i32> = body.children.iter().copied().filter(|child| *child != image_node).collect();
@@ -246,23 +275,18 @@ pub unsafe extern "C" fn wire_observe_app_gradient(
         out.put(unsafe { core::slice::from_raw_parts(bytes, length) });
     }
     *changed = 1;
-    let (image, opacity) = (backdrop.image.clone(), backdrop.opacity);
+    let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
     for id in touched {
         if let Some(body) = backdrop.bodies.get_mut(&id) {
-            put_body(out, id, body, &image, opacity);
+            put_body(out, id, body, &image, opacity, animated);
         }
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_background_image(uri: *const u8, length: usize, opacity: f64) {
-    let image = if uri.is_null() {
-        Vec::new()
-    } else {
-        unsafe { core::slice::from_raw_parts(uri, length) }.to_vec()
-    };
+pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     if let Ok(mut backdrop) = BACKDROP.lock() {
-        backdrop.image = image;
+        backdrop.image = source.to_vec();
+        backdrop.animated = animated;
         backdrop.opacity = if opacity > 0.0 { opacity.min(1.0) } else { 1.0 };
         for body in backdrop.bodies.values_mut() {
             body.shown.clear();
@@ -278,12 +302,12 @@ pub unsafe extern "C" fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuf
         length: 0,
     };
     let Ok(mut backdrop) = BACKDROP.lock() else { return 0 };
-    let (image, opacity) = (backdrop.image.clone(), backdrop.opacity);
+    let (image, opacity, animated) = (backdrop.image.clone(), backdrop.opacity, backdrop.animated);
     let mut out = Out::batch();
     let mut any = false;
     for (id, body) in backdrop.bodies.iter_mut() {
         if !body.children.is_empty() && (!image.is_empty() || body.image_node != 0) {
-            put_body(&mut out, *id, body, &image, opacity);
+            put_body(&mut out, *id, body, &image, opacity, animated);
             any = true;
         }
     }

@@ -23,9 +23,9 @@ fn text(object: &Value, key: &str) -> String {
     object.get(key).and_then(Value::as_str).unwrap_or("").to_owned()
 }
 
-fn background_image(background: &Value) -> String {
-    let image = text(background, "image");
-    if image.starts_with("https://") { image } else { String::new() }
+fn background_url(background: &Value, key: &str) -> String {
+    let url = text(background, key);
+    if url.starts_with("https://") { url } else { String::new() }
 }
 
 fn object(parent: &Value, key: &str) -> Value {
@@ -189,7 +189,8 @@ impl Themes<'_> {
             "from": mapped.keys().collect::<Vec<_>>(),
             "to": mapped.values().collect::<Vec<_>>(),
             "gradient": gradient,
-            "image": background_image(&background),
+            "image": background_url(&background, "image"),
+            "animation": background_url(&background, "animation"),
             "imageOpacity": number(&background, "opacity"),
             "radius": number(&object(theme, "radius"), "scale"),
             "font": number(&object(theme, "font"), "scale"),

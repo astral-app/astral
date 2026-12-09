@@ -187,7 +187,7 @@ fn theme_parity(work: &Path) {
     std::fs::create_dir_all(&local).expect("local");
     write(
         &bundled.join("themes/sample.toml"),
-        "id = 'sample'\nname = 'Sample'\n[colors]\nFF202020 = 'FF302040'\n[tint]\ncolor = '#8B5CF6'\n[tint.text]\ncolor = '#EEEEFF'\nsaturation = 0.2\n[background]\ngradient = ['#112233', '#445566']\n",
+        "id = 'sample'\nname = 'Sample'\n[colors]\nFF202020 = 'FF302040'\n[tint]\ncolor = '#8B5CF6'\n[tint.text]\ncolor = '#EEEEFF'\nsaturation = 0.2\n[background]\ngradient = ['#112233', '#445566']\nanimation = 'https://example.com/waves.json'\n",
     );
     write(
         &bundled.join("palettes/discord-raw.toml"),
@@ -209,6 +209,7 @@ fn theme_parity(work: &Path) {
     assert_eq!(style["tint"].as_u64(), Some(0xFF8B_5CF6));
     assert_eq!(style["surfaces"][SURFACE_TEXT]["color"].as_u64(), Some(0xFFEE_EEFF));
     assert_eq!(colors(&style, "gradient"), vec![0xFF11_2233, 0xFF44_5566]);
+    assert_eq!(style["animation"].as_str(), Some("https://example.com/waves.json"));
     assert_eq!(themes.active(), "sample");
     assert!(colors(&themes.select("missing"), "from").is_empty() && themes.active() == "discord");
     assert!(
@@ -231,6 +232,7 @@ fn theme_parity(work: &Path) {
     let pictured = themes.select(&themes.active());
     assert_eq!(pictured["image"].as_str(), Some("https://example.com/sky.png"));
     assert_eq!(pictured["imageOpacity"].as_f64(), Some(0.4));
+    assert_eq!(pictured["animation"].as_str(), Some(""));
     assert_eq!(style["image"].as_str(), Some(""));
     assert!(themes.import("[]").is_some());
     let listed = themes.list();

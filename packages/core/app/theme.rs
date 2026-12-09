@@ -55,9 +55,11 @@ fn apply_style(style: &Value) {
         theme::astral_wire_set_background_gradient(gradient.as_ptr(), gradient.len());
     }
     theme::astral_wire_set_scales(number(style, "radius"), number(style, "font"));
+    let animation = style.get("animation").and_then(Value::as_str).unwrap_or_default();
     let image = style.get("image").and_then(Value::as_str).unwrap_or_default();
+    let (source, animated) = if animation.is_empty() { (image, false) } else { (animation, true) };
     let opacity = number(style, "imageOpacity");
-    unsafe { crate::wire::backdrop::astral_wire_set_background_image(image.as_ptr(), image.len(), opacity) };
+    crate::wire::backdrop::set_background(source.as_bytes(), opacity, animated);
     let tint = style
         .get("tint")
         .and_then(Value::as_u64)
