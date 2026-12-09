@@ -210,6 +210,11 @@ pub fn parse_dump(text: &str) -> Dump {
 }
 
 pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value {
+    let tree = visit_states(names, batches, |_| {});
+    json!({ "batches": batches.len(), "tree": tree })
+}
+
+pub fn visit_states(names: Vec<Option<String>>, batches: &[Vec<u8>], mut each: impl FnMut(&Value)) -> Option<Value> {
     super::properties::resolve_names(&names);
     let mut replay = Replay::with_names(names);
     for original in batches {
@@ -217,9 +222,12 @@ pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value 
         let (_, line) = super::summary::summarise_with_text(&bytes);
         if let Ok(batch) = serde_json::from_str::<Value>(&line) {
             replay.apply_batch(&batch);
+            if let Some(tree) = replay.tree() {
+                each(&tree);
+            }
         }
     }
-    json!({ "batches": batches.len(), "tree": replay.tree() })
+    replay.tree()
 }
 
 pub fn replay(text: &str, through: usize) -> Value {

@@ -69,6 +69,21 @@ export function capturedScreen(name: string): Promise<CapturedScreen> {
 
 export type ScreenOptions = { through: number; theme: string; emoji: string };
 
+export type DiscordSeed = { me: string; guild: string; users: number; messages: number; channels: number };
+
+const seeded = new Map<string, Promise<DiscordSeed>>();
+
+export function seedDiscord(name: string, screen: CapturedScreen, through: number): Promise<DiscordSeed> {
+	const key = `${name}:${through}`;
+	let seeding = seeded.get(key);
+	if (!seeding) {
+		seeding = previewEngine().then((engine) => engine.tool<DiscordSeed>("discord_seed", JSON.stringify({ properties: screen.properties, batches: screen.batches, through })));
+		seeded.clear();
+		seeded.set(key, seeding);
+	}
+	return seeding;
+}
+
 export async function screenRender(screen: CapturedScreen, { through, theme, emoji }: ScreenOptions): Promise<ScreenRender> {
 	const engine = pluginsLoaded ? await previewEngine() : await createPluto(await previewModule(), () => {});
 	return engine.tool<ScreenRender>("screen_render", JSON.stringify({ properties: screen.properties, batches: screen.batches, through, theme, emoji }));

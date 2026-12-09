@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { capturedScreen, screenRender, type CapturedScreen, type PhoenixNode, type Transition } from "../engine/preview.ts";
+	import { capturedScreen, screenRender, seedDiscord, type CapturedScreen, type PhoenixNode, type Transition } from "../engine/preview.ts";
 	import PhoenixView from "./PhoenixView.svelte";
 
 	function layers(node: PhoenixNode): PhoenixNode[] {
@@ -78,8 +78,9 @@
 		void revision;
 		failure = null;
 		capturedScreen(request.name)
-			.then((loaded) => {
+			.then(async (loaded) => {
 				screen = loaded;
+				if (revision > 0) await seedDiscord(request.name, loaded, request.through);
 				return screenRender(loaded, request);
 			})
 			.then((result) => {

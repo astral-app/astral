@@ -24,22 +24,13 @@ astral.settings.on_change("enabled", fn(on)
 end)
 `,
 	"Author pills": `astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
-	if node.author_id == astral.discord.me() then
+	if node.user_id == astral.discord.me() then
 		return astral.Pill("You"):color("#5865F2"):trailing()
 	end
 	if node:is_bot() then
 		return astral.Pill("BOT"):shaped(astral.Shape.Op):color("#3BA55C")
 	end
-end)
-
-astral.ui.decorate(astral.Target.ChannelName, fn(node)
-	return astral.Pill("3 new"):color("#ED4245"):trailing()
-end)
-
-astral.ui.decorate(astral.Target.MemberName, fn(node)
-	if node:is_bot() then
-		return { text = "helper", color = "#F0B232", trailing = true }
-	end
+	return astral.Pill("Friend"):color("#F0B232")
 end)
 `,
 	"Message action and sheet": `astral.ui.message_action("Word count", fn(node)
@@ -148,7 +139,7 @@ end)
 
 export const exampleDescriptions: Record<string, string> = {
 	"Greeting toast": "Settings with a switch, a choice and a number, and a toast when Discord opens.",
-	"Author pills": "Pills next to author names for you, bots and new members.",
+	"Author pills": "Pills next to author names for you, bots and everyone else.",
 	"Message action and sheet": "A message menu action that counts words and shows them in a sheet.",
 	"Composer button and dock": "A button in the composer and a dock above it.",
 	"Events and timers": "Reacts to gateway events and runs work on a timer.",

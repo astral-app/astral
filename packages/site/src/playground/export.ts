@@ -1,3 +1,5 @@
+import nodePermissions from "../../../sdk/node-permissions.toml?raw";
+
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
 	let value = index;
 	for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
@@ -59,8 +61,14 @@ export function permissionsMap(toml: string): Map<string, string> {
 	return map;
 }
 
+const NODE_METHODS = new Map([...nodePermissions.matchAll(/^"([^"]+)" = "([^"]+)"$/gm)].map((match) => [match[1], match[2]] as const));
+
 export function permissionsFor(source: string, map: Map<string, string>): string[] {
 	const needed = new Set<string>();
+	for (const match of source.matchAll(/:([a-z_][a-z0-9_]*)\s*\(/g)) {
+		const permission = NODE_METHODS.get(match[1]);
+		if (permission) needed.add(permission);
+	}
 	for (const match of source.matchAll(/astral(?:\.\w+)+/g)) {
 		const parts = match[0].split(".");
 		for (let size = parts.length; size >= 2; size -= 1) {

@@ -449,6 +449,10 @@ fn screen_render(input: &str) -> Result<Value, String> {
                 .map_err(|error| error.to_string())
         })
         .collect::<Result<Vec<Vec<u8>>, String>>()?;
+    let mut batches = batches;
+    if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
+        batches.extend(core_updates().iter().cloned());
+    }
     Ok(astral_core::wire::replay::render_batches(
         request.properties,
         &batches,
@@ -527,6 +531,19 @@ unsafe extern "C" fn host_log(
 }
 
 #[cfg(feature = "preview")]
+static CORE_UPDATES: std::sync::Mutex<Vec<Vec<u8>>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "preview")]
+const MAX_CORE_UPDATES: usize = 256;
+
+#[cfg(feature = "preview")]
+fn core_updates() -> std::sync::MutexGuard<'static, Vec<Vec<u8>>> {
+    CORE_UPDATES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(feature = "preview")]
 static PLUGINS_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(feature = "preview")]
@@ -535,6 +552,7 @@ fn plugins_start(input: &str) -> Result<Value, String> {
     use std::sync::atomic::Ordering;
     let request: PluginsRequest = read(input)?;
     let started = PLUGINS_STARTED.swap(true, Ordering::AcqRel);
+    core_updates().clear();
     if started {
         lua_host::stop();
     } else {
@@ -576,8 +594,243 @@ fn plugins_start(input: &str) -> Result<Value, String> {
 fn plugins_pump() -> Value {
     astral_core::support::executor::run_due();
     astral_core::lua::host::timers::fire_due();
-    let updated = !astral_core::app::pending_updates().is_empty();
+    let pending = astral_core::app::pending_updates();
+    let updated = !pending.is_empty();
+    if updated {
+        let mut updates = core_updates();
+        if updates.len() >= MAX_CORE_UPDATES {
+            updates.remove(0);
+        }
+        updates.push(pending);
+    }
     json!({ "updated": updated, "events": take_events() })
+}
+
+#[cfg(feature = "preview")]
+mod discord_seed {
+    use serde_json::{Map, Value, json};
+    use std::collections::BTreeMap;
+
+    const DATA_DIRECTORY: &str = "/discord";
+    const FIRST_USER_ID: u64 = 1_300_000_000_000_000_000;
+    const TABLES: [&str; 8] = [
+        "users",
+        "guilds",
+        "channels",
+        "members",
+        "messages",
+        "relationships",
+        "user_guild_settings",
+        "channel_overwrites",
+    ];
+
+    #[derive(Default)]
+    struct Seen {
+        guild: Option<(String, String)>,
+        channels: Vec<(String, String)>,
+        authors: Vec<(String, String)>,
+        contents: BTreeMap<String, String>,
+        me: Option<String>,
+    }
+
+    fn identifier(node: &Value) -> &str {
+        node["props"]["accessibilityId"].as_str().unwrap_or("")
+    }
+
+    fn text_of(node: &Value) -> String {
+        let mut text = node["props"]["text"].as_str().unwrap_or("").to_owned();
+        for span in node["props"]["spans"].as_array().into_iter().flatten() {
+            text.push_str(span["text"].as_str().unwrap_or(""));
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            text.push_str(&text_of(child));
+        }
+        text
+    }
+
+    fn suffix<'a>(id: &'a str, prefix: &str) -> Option<&'a str> {
+        id.strip_prefix(prefix)
+            .filter(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()) && !rest.is_empty())
+    }
+
+    fn visit(node: &Value, seen: &mut Seen) {
+        let id = identifier(node);
+        let text = || text_of(node).trim().to_owned();
+        if let Some(guild) = suffix(id, "navigation.server:") {
+            if seen.guild.is_none() {
+                seen.guild = Some((guild.to_owned(), String::new()));
+            }
+        } else if let Some(channel) = suffix(id, "navigation.channel:") {
+            if !seen.channels.iter().any(|(known, _)| known == channel) {
+                seen.channels.push((channel.to_owned(), text()));
+            }
+        } else if let Some(message) = suffix(id, "message.author:") {
+            if !seen.authors.iter().any(|(known, _)| known == message) {
+                seen.authors.push((message.to_owned(), text()));
+            }
+        } else if let Some(message) = suffix(id, "message.content:") {
+            let content = text();
+            if !content.is_empty() || !seen.contents.contains_key(message) {
+                seen.contents.insert(message.to_owned(), content);
+            }
+        } else if id == "guild.menu" {
+            if let Some((_, name)) = seen.guild.as_mut() {
+                *name = text().lines().next().unwrap_or("").to_owned();
+            }
+        } else if id == "you-bar-card" && seen.me.is_none() {
+            seen.me = text()
+                .lines()
+                .next()
+                .map(str::to_owned)
+                .filter(|name| !name.is_empty());
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            visit(child, seen);
+        }
+    }
+
+    fn key(id: &str) -> String {
+        format!("{}{id}", "0".repeat(20 - id.len().min(20)))
+    }
+
+    fn user(id: &str, name: &str) -> Value {
+        json!({ "id": id, "username": name.to_lowercase().replace(' ', "_"), "global_name": name })
+    }
+
+    fn insert(
+        database: &astral_core::support::sqlite_api::Database,
+        table: &str,
+        key: &str,
+        value: &Value,
+    ) {
+        let value = value.to_string();
+        let mut statement = database.prepare(
+            &format!("INSERT OR REPLACE INTO {table} (k, v) VALUES (?, ?)"),
+            &[key.as_bytes(), value.as_bytes()],
+        );
+        statement.step();
+    }
+
+    pub fn seed(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Result<Value, String> {
+        use astral_core::support::sqlite_api::{self as sqlite, Database};
+        let mut seen = Seen::default();
+        astral_core::wire::replay::visit_states(names, batches, |tree| visit(tree, &mut seen));
+        let channel = &astral_core::wire::ids::current_channel().to_string();
+        let me_name = seen.me.clone().unwrap_or_else(|| "Nova".to_owned());
+        let mut users: BTreeMap<String, String> = BTreeMap::new();
+        let mut next = FIRST_USER_ID;
+        let mut user_id = |name: &str, users: &mut BTreeMap<String, String>| {
+            users
+                .entry(name.to_owned())
+                .or_insert_with(|| {
+                    next += 1;
+                    next.to_string()
+                })
+                .clone()
+        };
+        let me = user_id(&me_name, &mut users);
+        let (guild, guild_name) = seen.guild.clone().unwrap_or_default();
+        let store = format!("{DATA_DIRECTORY}/store/{me}");
+        std::fs::create_dir_all(&store)
+            .map_err(|error| format!("Failed to create {store}: {error}"))?;
+        let path = format!("{store}/cache.sqlite");
+        let _ = std::fs::remove_file(&path);
+        let database = Database::open(&path, sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE)
+            .ok_or_else(|| format!("Failed to open {path}"))?;
+        for table in TABLES {
+            database.execute(&format!(
+                "CREATE TABLE {table} (k TEXT PRIMARY KEY, v BLOB)"
+            ));
+        }
+        if !guild.is_empty() {
+            insert(
+                &database,
+                "guilds",
+                &key(&guild),
+                &json!({ "id": guild, "properties": { "id": guild, "name": guild_name, "owner_id": me }, "roles": [] }),
+            );
+        }
+        for (id, name) in &seen.channels {
+            insert(
+                &database,
+                "channels",
+                &format!("{}:{}", key(&guild), key(id)),
+                &json!({ "id": id, "name": name, "type": 0, "guild_id": guild }),
+            );
+        }
+        let mut author = me_name.clone();
+        let mut messages = Vec::new();
+        let mut ids: Vec<&String> = seen.contents.keys().collect();
+        for (id, _) in &seen.authors {
+            if !seen.contents.contains_key(id) {
+                ids.push(id);
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        let named: BTreeMap<&String, &String> =
+            seen.authors.iter().map(|(id, name)| (id, name)).collect();
+        for id in ids {
+            if let Some(name) = named.get(id).filter(|name| !name.is_empty()) {
+                author.clone_from(name);
+            }
+            let author_id = user_id(&author, &mut users);
+            let content = seen.contents.get(id).cloned().unwrap_or_default();
+            insert(
+                &database,
+                "messages",
+                &format!("{}:{}", key(channel), key(id)),
+                &json!({ "id": id, "channel_id": channel, "guild_id": guild, "author": user(&author_id, &author), "content": content, "type": 0 }),
+            );
+            messages.push(id.clone());
+        }
+        for (name, id) in &users {
+            insert(&database, "users", &key(id), &user(id, name));
+            if !guild.is_empty() {
+                insert(
+                    &database,
+                    "members",
+                    &format!("{}:{}", key(&guild), key(id)),
+                    &json!({ "user_id": id, "roles": [] }),
+                );
+            }
+        }
+        drop(database);
+        astral_core::discord::cache::set_data_directory(DATA_DIRECTORY);
+        astral_core::discord::cache::set_current_user(&me);
+        let mut summary = Map::new();
+        summary.insert("me".into(), json!(me));
+        summary.insert("guild".into(), json!(guild));
+        summary.insert("users".into(), json!(users.len()));
+        summary.insert("messages".into(), json!(messages.len()));
+        summary.insert("channels".into(), json!(seen.channels.len()));
+        Ok(Value::Object(summary))
+    }
+}
+
+#[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct SeedRequest {
+    properties: Vec<Option<String>>,
+    batches: Vec<String>,
+    through: usize,
+}
+
+#[cfg(feature = "preview")]
+fn discord_seed(input: &str) -> Result<Value, String> {
+    use base64::Engine;
+    let request: SeedRequest = read(input)?;
+    let batches = request
+        .batches
+        .iter()
+        .take(request.through)
+        .map(|batch| {
+            base64::engine::general_purpose::STANDARD
+                .decode(batch)
+                .map_err(|error| error.to_string())
+        })
+        .collect::<Result<Vec<Vec<u8>>, String>>()?;
+    discord_seed::seed(request.properties, &batches)
 }
 
 #[cfg(feature = "preview")]
@@ -613,6 +866,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "plugins_start" => plugins_start(input),
         #[cfg(feature = "preview")]
         "plugins_pump" => Ok(plugins_pump()),
+        #[cfg(feature = "preview")]
+        "discord_seed" => discord_seed(input),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

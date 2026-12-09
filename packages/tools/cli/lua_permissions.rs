@@ -10,6 +10,11 @@ struct PermissionMap {
     permissions: BTreeMap<String, String>,
 }
 
+#[derive(Deserialize)]
+struct NodeMethodMap {
+    methods: BTreeMap<String, String>,
+}
+
 #[derive(Deserialize, Default)]
 struct DeclaredPermissions {
     #[serde(default)]
@@ -20,6 +25,29 @@ pub fn parse_map(text: &str) -> Result<BTreeMap<String, String>, String> {
     toml::from_str::<PermissionMap>(text)
         .map(|map| map.permissions)
         .map_err(|error| format!("packages/sdk/permissions.toml: {error}"))
+}
+
+pub fn parse_node_methods(text: &str) -> Result<BTreeMap<String, String>, String> {
+    toml::from_str::<NodeMethodMap>(text)
+        .map(|map| map.methods)
+        .map_err(|error| format!("packages/sdk/node-permissions.toml: {error}"))
+}
+
+pub fn missing_method_permissions(
+    methods: &BTreeMap<String, String>,
+    declared: &BTreeSet<String>,
+    source: &str,
+) -> BTreeSet<(String, String)> {
+    let call = regex::Regex::new(r":([a-z_][a-z0-9_]*)\s*\(").expect("method pattern");
+    call.captures_iter(source)
+        .filter_map(|found| {
+            let name = found.get(1)?.as_str();
+            methods
+                .get(name)
+                .map(|needed| (format!("node:{name}()"), needed.clone()))
+        })
+        .filter(|(_, needed)| !declared.contains(needed))
+        .collect()
 }
 
 pub fn missing_permissions(

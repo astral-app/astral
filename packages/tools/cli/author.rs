@@ -60,6 +60,7 @@ fn compile_problems(folder: &Path) -> Result<Vec<String>, String> {
 fn lint_folder(
     folder: &Path,
     map: &std::collections::BTreeMap<String, String>,
+    methods: &std::collections::BTreeMap<String, String>,
     images: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     let manifest = signing::read_manifest(folder)?;
@@ -68,7 +69,12 @@ fn lint_folder(
     lua_permissions::plugin_sources(folder, &mut source)?;
     let mut problems = compile_problems(folder)?;
     problems.extend(crate::settings_schema::folder_problems(folder)?);
-    for (call, needed) in lua_permissions::missing_permissions(map, &declared, &source) {
+    let missing = lua_permissions::missing_permissions(map, &declared, &source)
+        .into_iter()
+        .chain(lua_permissions::missing_method_permissions(
+            methods, &declared, &source,
+        ));
+    for (call, needed) in missing {
         problems.push(format!(
             "{call} needs \"{needed}\" in manifest.toml permissions"
         ));
@@ -84,10 +90,11 @@ fn lint_folder(
 
 fn lint(arguments: &[String]) -> Result<(), String> {
     let map = lua_permissions::parse_map(sdk_files::PERMISSIONS)?;
+    let methods = lua_permissions::parse_node_methods(sdk_files::NODE_PERMISSIONS)?;
     let images: BTreeSet<String> = sdk_files::RES_IMAGES.lines().map(str::to_owned).collect();
     let mut problems = Vec::new();
     for folder in folders(arguments) {
-        problems.extend(lint_folder(&folder, &map, &images)?);
+        problems.extend(lint_folder(&folder, &map, &methods, &images)?);
     }
     if problems.is_empty() {
         println!("no problems");

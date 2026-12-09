@@ -1,8 +1,10 @@
 pub const PERMISSIONS: &str = include_str!("../../sdk/permissions.toml");
 pub const RES_IMAGES: &str = include_str!("../../sdk/res-images.txt");
+pub const NODE_PERMISSIONS: &str = include_str!("../../sdk/node-permissions.toml");
 
-pub const FILES: [(&str, &str); 5] = [
+pub const FILES: [(&str, &str); 6] = [
     ("permissions.toml", PERMISSIONS),
+    ("node-permissions.toml", NODE_PERMISSIONS),
     ("res-images.txt", RES_IMAGES),
     (
         "library/astral.lua",

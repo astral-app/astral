@@ -14,6 +14,7 @@ import type { Happened } from "./sim/timeline.ts";
 import { SAMPLE_GATEWAY } from "./sim/gateway.ts";
 
 const CORE_SYNC_MS = 400;
+const CORE_ERROR_LEVEL = 3;
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -360,6 +361,7 @@ export class Session {
 
 	private coreEvent(event: HostEvent) {
 		if ("platform" in event && event.platform === "recordFailure") this.coreFailure = String(event.arguments[2] ?? "The plugin stopped in astral's core.");
+		if ("log" in event && event.log >= CORE_ERROR_LEVEL && event.category === "plugin") this.coreFailure = event.message;
 	}
 
 	exportPlugin(name: string) {

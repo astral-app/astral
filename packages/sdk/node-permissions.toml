@@ -1,0 +1,7 @@
+[methods]
+"guild" = "discord.guilds"
+"is_bot" = "discord.messages"
+"member" = "discord.members"
+"message" = "discord.messages"
+"permissions" = "discord.permissions"
+"user" = "discord.users"
