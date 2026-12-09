@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::flags::{Flags, environment};
 use crate::repo;
+use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
 
 const SCREENS: [&str; 5] = ["packages", "site", "public", "screens", ""];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
@@ -39,6 +40,9 @@ fn personal_image(text: &str) -> Option<&'static str> {
 pub struct Sanitizer {
     replacements: Vec<(String, String)>,
     snowflakes: BTreeMap<String, String>,
+    pieces: Option<Pieces>,
+    leak: Option<String>,
+    pub seen: BTreeSet<(String, String)>,
 }
 
 impl Sanitizer {
@@ -46,6 +50,9 @@ impl Sanitizer {
         Self {
             replacements,
             snowflakes: BTreeMap::new(),
+            pieces: None,
+            leak: None,
+            seen: BTreeSet::new(),
         }
     }
 
@@ -79,13 +86,21 @@ impl Sanitizer {
         result
     }
 
-    pub fn text(&mut self, text: &str) -> String {
-        if let Some(replacement) = personal_image(text) {
-            return replacement.to_owned();
-        }
+    fn redacted(&self, text: &str) -> String {
         let mut replaced = text.to_owned();
         for (private, public) in &self.replacements {
             replaced = replaced.replace(private.as_str(), public);
+        }
+        replaced
+    }
+
+    pub fn text(&mut self, key: &str, text: &str) -> String {
+        if let Some(replacement) = personal_image(text) {
+            return replacement.to_owned();
+        }
+        let mut replaced = self.redacted(text);
+        if let Some(pieces) = &self.pieces {
+            replaced = pieces.apply(key, &replaced);
         }
         if PUBLIC_HOSTS.iter().any(|host| replaced.starts_with(host)) {
             return replaced;
@@ -93,17 +108,23 @@ impl Sanitizer {
         self.replace_snowflakes(&replaced)
     }
 
-    pub fn batch(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
-        let mut replace = |original: &[u8]| {
+    pub fn batch(&mut self, bytes: &[u8], names: &[Option<String>]) -> Option<Vec<u8>> {
+        let mut replace = |key: &str, original: &[u8]| {
             let text = std::str::from_utf8(original).ok()?;
-            let sanitized = self.text(text);
+            let sanitized = self.text(key, text);
+            self.seen.insert((key.to_owned(), sanitized.clone()));
             (sanitized != text).then(|| sanitized.into_bytes())
         };
-        astral_core::wire::transcode::map_strings(bytes, &mut replace)
+        astral_core::wire::transcode::map_strings(bytes, names, &mut replace)
     }
 }
 
-fn redactions() -> Result<Vec<(String, String)>, String> {
+struct Redactions {
+    pairs: Vec<(String, String)>,
+    keep: BTreeSet<String>,
+}
+
+fn redactions() -> Result<Redactions, String> {
     let path = PathBuf::from(environment("HOME")).join(REDACTIONS);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Err(format!(
@@ -113,6 +134,13 @@ fn redactions() -> Result<Vec<(String, String)>, String> {
     };
     let parsed: toml::Table =
         toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let keep = parsed
+        .get("keep")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|value| value.as_str().map(str::to_owned))
+        .collect();
     let mut pairs: Vec<(String, String)> = parsed
         .get("replace")
         .and_then(toml::Value::as_table)
@@ -126,7 +154,14 @@ fn redactions() -> Result<Vec<(String, String)>, String> {
         })
         .unwrap_or_default();
     pairs.sort_by_key(|(private, _)| std::cmp::Reverse(private.len()));
-    Ok(pairs)
+    Ok(Redactions { pairs, keep })
+}
+
+fn batch_number(path: &Path) -> u64 {
+    path.file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(|stem| stem.parse::<u64>().ok())
+        .unwrap_or(u64::MAX)
 }
 
 fn batch_files(capture: &Path) -> Result<Vec<PathBuf>, String> {
@@ -136,12 +171,7 @@ fn batch_files(capture: &Path) -> Result<Vec<PathBuf>, String> {
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|extension| extension == "bin"))
         .collect();
-    files.sort_by_key(|path| {
-        path.file_stem()
-            .and_then(|stem| stem.to_str())
-            .and_then(|stem| stem.parse::<u64>().ok())
-            .unwrap_or(u64::MAX)
-    });
+    files.sort_by_key(|path| batch_number(path));
     Ok(files)
 }
 
@@ -152,30 +182,176 @@ fn property_names(capture: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-pub fn screen(capture: &Path, sanitizer: &mut Sanitizer) -> Result<Value, String> {
+fn name_list(properties: &Value) -> Vec<Option<String>> {
+    properties
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|name| name.as_str().map(str::to_owned))
+        .collect()
+}
+
+fn read_batches(capture: &Path, through: u64) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    batch_files(capture)?
+        .into_iter()
+        .filter(|file| batch_number(file) <= through)
+        .map(|file| {
+            let bytes =
+                std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+            Ok((file, bytes))
+        })
+        .collect()
+}
+
+fn private_pieces(
+    files: &[(PathBuf, Vec<u8>)],
+    names: &[Option<String>],
+    sanitizer: &Sanitizer,
+    policy: &mut TextPolicy,
+) -> BTreeSet<String> {
+    let mut private = BTreeSet::new();
+    for (_, bytes) in files {
+        let mut collect = |key: &str, original: &[u8]| {
+            let text = std::str::from_utf8(original).ok()?;
+            let redacted = sanitizer.redacted(text);
+            if PIECE_KEYS.contains(&key) && !policy.allowed(&redacted) {
+                private.insert(redacted);
+            }
+            None
+        };
+        astral_core::wire::transcode::map_strings(bytes, names, &mut collect);
+    }
+    private
+}
+
+fn leaked<'a>(batches: &[Vec<u8>], pieces: &'a Pieces) -> Option<&'a String> {
+    pieces.originals().find(|original| {
+        original.chars().count() >= 4
+            && batches
+                .iter()
+                .any(|batch| memchr::memmem::find(batch, original.as_bytes()).is_some())
+    })
+}
+
+pub fn screen(
+    capture: &Path,
+    through: u64,
+    sanitizer: &mut Sanitizer,
+    policy: Option<&mut TextPolicy>,
+) -> Result<Value, String> {
+    let properties = property_names(capture)?;
+    let names = name_list(&properties);
+    let files = read_batches(capture, through)?;
+    if let Some(policy) = policy {
+        let private = private_pieces(&files, &names, sanitizer, policy);
+        sanitizer.pieces = Some(Pieces::new(private));
+    }
     let mut batches = Vec::new();
-    for file in batch_files(capture)? {
-        let bytes = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let mut outputs = Vec::new();
+    for (file, bytes) in &files {
         let sanitized = sanitizer
-            .batch(&bytes)
+            .batch(bytes, &names)
             .ok_or_else(|| format!("Failed to read the batch {}", file.display()))?;
         batches.push(Value::String(
-            base64::engine::general_purpose::STANDARD.encode(sanitized),
+            base64::engine::general_purpose::STANDARD.encode(&sanitized),
         ));
+        outputs.push(sanitized);
     }
+    sanitizer.leak = sanitizer
+        .pieces
+        .as_ref()
+        .and_then(|pieces| leaked(&outputs, pieces))
+        .cloned();
     if batches.is_empty() {
         return Err(format!("{} holds no .bin batches", capture.display()));
     }
-    Ok(json!({ "properties": property_names(capture)?, "batches": batches }))
+    Ok(json!({ "properties": properties, "batches": batches }))
+}
+
+fn flow(steps: &Path, through: u64) -> Result<Value, String> {
+    let text =
+        std::fs::read_to_string(steps).map_err(|error| format!("{}: {error}", steps.display()))?;
+    let records: Vec<Value> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str(line).map_err(|error| format!("{}: {error}", steps.display()))
+        })
+        .collect::<Result<_, _>>()?;
+    let settled = |index: usize| -> u64 {
+        let next = records
+            .get(index + 1)
+            .and_then(|record| record["before"].as_u64());
+        next.or_else(|| records[index]["after"].as_u64())
+            .unwrap_or(0)
+    };
+    let transitions: Vec<Value> = records
+        .iter()
+        .enumerate()
+        .filter(|(index, record)| record["kind"] != "none" && settled(*index) <= through)
+        .map(|(index, record)| {
+            let from = if index == 0 { 0 } else { settled(index - 1) };
+            json!({
+                "label": record["label"],
+                "kind": record["kind"],
+                "x": record["x"],
+                "y": record["y"],
+                "from": from,
+                "to": settled(index),
+            })
+        })
+        .collect();
+    Ok(Value::Array(transitions))
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("playground screen").parse(arguments)?;
+    let flags = Flags::new("playground screen")
+        .boolean("dump")
+        .string("interface", "")
+        .string("through", "")
+        .string("steps", "")
+        .parse(arguments)?;
+    let through = match flags.get("through").as_str() {
+        "" => u64::MAX,
+        value => value
+            .parse::<u64>()
+            .map_err(|error| format!("--through {value}: {error}"))?,
+    };
     let [capture, name] = flags.rest.as_slice() else {
         return Err("usage: astral playground screen <capture directory> <name>".into());
     };
-    let mut sanitizer = Sanitizer::new(redactions()?);
-    let screen = screen(Path::new(capture), &mut sanitizer)?;
+    let redactions = redactions()?;
+    let mut sanitizer = Sanitizer::new(redactions.pairs);
+    let interface = flags.get("interface");
+    let mut policy = if interface.is_empty() {
+        None
+    } else {
+        let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
+        Some(TextPolicy::new(redactions.keep, binary))
+    };
+    let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;
+    let steps = flags.get("steps");
+    if !steps.is_empty() {
+        screen["flow"] = flow(Path::new(&steps), through)?;
+    }
+    if flags.flag("dump") {
+        for (private, public) in sanitizer.pieces.iter().flat_map(Pieces::replacements) {
+            println!("replaced\t{}\t{public}", private.replace('\n', "\\n"));
+        }
+        for (key, text) in &sanitizer.seen {
+            println!("{key}\t{}", text.replace('\n', "\\n"));
+        }
+        if let Some(leak) = &sanitizer.leak {
+            println!("leaked\t{leak}");
+        }
+        return Ok(());
+    }
+    if let Some(leak) = &sanitizer.leak {
+        return Err(format!(
+            "a private string survived sanitizing ({} characters)",
+            leak.len()
+        ));
+    }
     let directory = repo::path(&SCREENS);
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let target = directory.join(format!("{name}.json"));

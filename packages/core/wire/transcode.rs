@@ -4,12 +4,14 @@ const MAX_DEPTH: usize = 6;
 const MAX_ITEMS: u32 = 4096;
 const WORD_EDIT_SIZE: usize = 6;
 
-pub type Replace<'a> = dyn FnMut(&[u8]) -> Option<Vec<u8>> + 'a;
+pub type Replace<'a> = dyn FnMut(&str, &[u8]) -> Option<Vec<u8>> + 'a;
 
 struct Transcoder<'a, 'b> {
     bytes: &'a [u8],
     offset: usize,
     out: Vec<u8>,
+    names: &'a [Option<String>],
+    path: Vec<String>,
     replace: &'b mut Replace<'b>,
 }
 
@@ -52,7 +54,8 @@ impl Transcoder<'_, '_> {
 
     fn string(&mut self, length: usize) -> Option<()> {
         let original = self.take(length)?.to_vec();
-        let text = (self.replace)(&original).unwrap_or(original);
+        let key = self.path.join(".");
+        let text = (self.replace)(&key, &original).unwrap_or(original);
         let length = u32::try_from(text.len()).ok()?;
         self.out.extend_from_slice(&length.to_le_bytes());
         self.out.extend_from_slice(&text);
@@ -85,16 +88,18 @@ impl Transcoder<'_, '_> {
             }
             Tag::Map => {
                 for _ in 0..self.copy_count()? {
-                    self.copy_u16()?;
-                    self.tagged(depth + 1)?;
+                    let id = self.copy_u16()?;
+                    self.keyed(self.name(id), depth)?;
                 }
                 Some(())
             }
             Tag::Object => {
                 for _ in 0..self.copy_count()? {
-                    let length = self.copy_u32()?;
-                    self.copy(length as usize)?;
-                    self.tagged(depth + 1)?;
+                    let length = self.copy_u32()? as usize;
+                    let start = self.offset;
+                    self.copy(length)?;
+                    let key = String::from_utf8_lossy(&self.bytes[start..self.offset]).into_owned();
+                    self.keyed(key, depth)?;
                 }
                 Some(())
             }
@@ -110,11 +115,28 @@ impl Transcoder<'_, '_> {
         }
     }
 
+    fn name(&self, id: u16) -> String {
+        self.names
+            .get(usize::from(id))
+            .and_then(Option::as_deref)
+            .map_or_else(|| id.to_string(), str::to_owned)
+    }
+
+    fn keyed(&mut self, key: String, depth: usize) -> Option<()> {
+        self.path.push(key);
+        let result = self.tagged(depth + 1);
+        self.path.pop();
+        result
+    }
+
     fn properties(&mut self) -> Option<()> {
         for _ in 0..self.copy_u16()? {
-            self.copy_u16()?;
+            let id = self.copy_u16()?;
+            self.path.push(self.name(id));
             let tag = self.copy_u8()?;
-            self.value(tag, 0)?;
+            let result = self.value(tag, 0);
+            self.path.pop();
+            result?;
         }
         Some(())
     }
@@ -166,11 +188,13 @@ impl Transcoder<'_, '_> {
     }
 }
 
-pub fn map_strings<'a>(bytes: &[u8], replace: &'a mut Replace<'a>) -> Option<Vec<u8>> {
+pub fn map_strings<'a>(bytes: &'a [u8], names: &'a [Option<String>], replace: &'a mut Replace<'a>) -> Option<Vec<u8>> {
     let mut transcoder = Transcoder {
         bytes,
         offset: 0,
         out: Vec::with_capacity(bytes.len()),
+        names,
+        path: Vec::new(),
         replace,
     };
     transcoder.copy_u8()?;

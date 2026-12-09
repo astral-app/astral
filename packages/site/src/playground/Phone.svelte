@@ -11,8 +11,8 @@
 	import type { Studio } from "./studio.svelte.ts";
 	import IconPreviewScreen from "./studio/IconPreviewScreen.svelte";
 
-	const CHAT_CUT = 30;
-	const SCREEN_CUTS: Record<string, number> = { profile: 36, members: 43 };
+	const FLOW_CUTS: Record<string, number> = { chat: 10, home: 14 };
+	const SESSION_CUTS: Record<string, number> = { profile: 36, members: 43 };
 
 	let { session, studio }: { session: Session; studio: Studio } = $props();
 
@@ -21,7 +21,16 @@
 	const ctx = $derived(session.context);
 	const openSheet = $derived(list(report?.sheets).find((entry) => entry.id === session.sheet));
 	const openAlert = $derived(list(report?.alerts).find((entry) => entry.id === session.alert));
-	const realCut = $derived(session.route === "chat" && studio.realChat ? CHAT_CUT : SCREEN_CUTS[session.route]);
+	let flowCut = $state<number | null>(null);
+	$effect(() => {
+		void session.route;
+		flowCut = null;
+	});
+	const flowRoute = $derived(session.route === "home" || (session.route === "chat" && studio.realChat));
+	const realScreen = $derived(
+		flowRoute ? { name: "flow", cut: flowCut ?? FLOW_CUTS[session.route] } : SESSION_CUTS[session.route] ? { name: "session", cut: SESSION_CUTS[session.route] } : null,
+	);
+	const realCut = $derived(realScreen?.cut);
 	const themed = $derived(Object.keys(studio.phoneStyle).length > 0);
 
 	function themeStyle(node: HTMLElement, style: Record<string, string>) {
@@ -50,7 +59,7 @@
 	use:themeStyle={studio.phoneStyle}
 >
 	{#if realCut}
-		<RealScreen name="session" through={realCut} theme={studio.themeSource} emoji={studio.emojiTemplate} />
+		<RealScreen name={realScreen?.name ?? "session"} through={realCut} theme={studio.themeSource} emoji={studio.emojiTemplate} navigate={(cut) => (flowCut = cut)} />
 	{/if}
 	<div class="status-bar">
 		<span class="status-time">9:41</span>

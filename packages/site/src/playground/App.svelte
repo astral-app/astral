@@ -19,6 +19,7 @@
 
 	const SCREENS = [
 		{ value: "chat", label: "Chat" },
+		{ value: "home", label: "Home" },
 		{ value: "members", label: "Members" },
 		{ value: "profile", label: "Profile" },
 		{ value: "settings", label: "Settings" },

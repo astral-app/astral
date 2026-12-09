@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { capturedScreen, screenRender, type PhoenixNode } from "../engine/preview.ts";
+	import { capturedScreen, screenRender, type CapturedScreen, type PhoenixNode, type Transition } from "../engine/preview.ts";
 	import PhoenixView from "./PhoenixView.svelte";
 
 	function layers(node: PhoenixNode): PhoenixNode[] {
@@ -7,10 +7,65 @@
 		return node.kind === "view" && filled ? node.children.flatMap(layers) : [node];
 	}
 
-	let { name, through, theme = "", emoji = "" }: { name: string; through: number; theme?: string; emoji?: string } = $props();
+	let {
+		name,
+		through,
+		theme = "",
+		emoji = "",
+		navigate,
+	}: { name: string; through: number; theme?: string; emoji?: string; navigate?: (cut: number) => void } = $props();
 
 	const DEVICE_WIDTH = 393;
 	const DEVICE_HEIGHT = 852;
+	const MIN_TARGET = 30;
+	const LONG_PRESS_MS = 450;
+	const MAX_TAP_TRAVEL = 8;
+
+	let screen = $state<CapturedScreen | null>(null);
+	let device = $state<HTMLElement>();
+	let press: { x: number; y: number; timer: number; target: EventTarget | null } | null = null;
+
+	function targetAt(x: number, y: number): Element | null {
+		if (!device) return null;
+		const bounds = device.getBoundingClientRect();
+		const hits = document.elementsFromPoint(bounds.left + x * scale, bounds.top + y * scale);
+		let element: Element | null = hits.find((hit) => device?.contains(hit) && hit !== device) ?? null;
+		while (element && element !== device) {
+			const rect = element.getBoundingClientRect();
+			if (rect.width / scale >= MIN_TARGET && rect.height / scale >= MIN_TARGET) return element;
+			element = element.parentElement;
+		}
+		return null;
+	}
+
+	function follow(kind: Transition["kind"], pressed: EventTarget | null) {
+		if (!navigate || !(pressed instanceof Node)) return;
+		const transition = (screen?.flow ?? []).find((candidate) => candidate.from === through && candidate.kind === kind && targetAt(candidate.x, candidate.y)?.contains(pressed));
+		if (transition) navigate(transition.to);
+	}
+
+	function pointerDown(event: PointerEvent) {
+		const target = event.target;
+		const timer = window.setTimeout(() => {
+			press = null;
+			follow("long", target);
+		}, LONG_PRESS_MS);
+		press = { x: event.clientX, y: event.clientY, timer, target };
+	}
+
+	function pointerUp(event: PointerEvent) {
+		if (!press) return;
+		window.clearTimeout(press.timer);
+		const travel = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+		const target = press.target;
+		press = null;
+		if (travel <= MAX_TAP_TRAVEL) follow("tap", target);
+	}
+
+	function pointerCancel() {
+		if (press) window.clearTimeout(press.timer);
+		press = null;
+	}
 
 	let tree = $state<PhoenixNode | null>(null);
 	let width = $state(DEVICE_WIDTH);
@@ -21,7 +76,10 @@
 		const request = { name, through, theme, emoji };
 		failure = null;
 		capturedScreen(request.name)
-			.then((screen) => screenRender(screen, request))
+			.then((loaded) => {
+				screen = loaded;
+				return screenRender(loaded, request);
+			})
 			.then((result) => {
 				if (request.name === name && request.through === through && request.theme === theme && request.emoji === emoji) tree = result.tree;
 			})
@@ -33,7 +91,18 @@
 	{#if failure}
 		<p class="real-screen-failure">{failure}</p>
 	{:else if tree}
-		<div class="real-screen-device" style:width="{DEVICE_WIDTH}px" style:height="{DEVICE_HEIGHT}px" style:scale={String(scale)}>
+		<div
+			class="real-screen-device"
+			bind:this={device}
+			style:width="{DEVICE_WIDTH}px"
+			style:height="{DEVICE_HEIGHT}px"
+			style:scale={String(scale)}
+			onpointerdown={pointerDown}
+			onpointerup={pointerUp}
+			onpointercancel={pointerCancel}
+			oncontextmenu={(event) => event.preventDefault()}
+			role="presentation"
+		>
 			{#each layers(tree) as layer, index (index)}<PhoenixView node={layer} />{/each}
 		</div>
 	{/if}

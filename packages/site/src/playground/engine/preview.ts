@@ -40,7 +40,9 @@ export async function wireDiff(before: string, beforeThrough: number, after: str
 	return engine.tool<WireDiff>("wire_diff", JSON.stringify({ before, before_through: beforeThrough, after, after_through: afterThrough }));
 }
 
-export type CapturedScreen = { properties: (string | null)[]; batches: string[] };
+export type Transition = { label: string; kind: "tap" | "long"; x: number; y: number; from: number; to: number };
+
+export type CapturedScreen = { properties: (string | null)[]; batches: string[]; flow?: Transition[] };
 
 export type ScreenRender = { batches: number; tree: PhoenixNode | null };
 
