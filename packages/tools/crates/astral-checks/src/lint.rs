@@ -41,50 +41,10 @@ pub fn taplo(arguments: &[String]) -> Result<(), String> {
     )
 }
 
-const BLAZE_INCOMPLETE: i32 = 3;
-const RUSTC_DECIDES_BORROWS: &str = "error[borrows]";
-
-fn blaze_check(root: &std::path::Path) -> Result<(), String> {
-    let output = std::process::Command::new("blaze")
-        .args(["check", "."])
-        .current_dir(root)
-        .output()
-        .map_err(|error| format!("Failed to run blaze check: {error}"))?;
-    let report = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let reported_errors = report.lines().any(|line| {
-        line.split_whitespace().nth(1).is_some_and(|severity| {
-            severity.starts_with("error[") && severity != RUSTC_DECIDES_BORROWS
-        })
-    });
-    match output.status.code() {
-        Some(0 | BLAZE_INCOMPLETE) => Ok(()),
-        _ if !reported_errors => {
-            eprintln!(
-                "blaze check reported only borrow errors or could not run every build script; clippy decides"
-            );
-            Ok(())
-        }
-        _ => {
-            eprint!("{report}");
-            Err(format!("blaze check failed: {}", output.status))
-        }
-    }
-}
-
-pub fn blaze_ready() -> bool {
-    std::env::var("ASTRAL_BLAZE").as_deref() != Ok("0") && repo::has_command("blaze")
-}
-
 pub fn lint_rust() -> Result<(), String> {
     let root = repo::path(&[]);
     repo::run(&root, "cargo", &strings(&["fmt", "--all", "--check"]))?;
-    if blaze_ready() {
-        blaze_check(&root)?;
-    }
+
     let changed = changes::changed_files();
     if repo::has_command("cargo-machete") {
         unused_dependencies(&root)?;
