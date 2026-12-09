@@ -11,6 +11,7 @@ use astral_core::support::bridge::{AstralRustString, bytes};
 use astral_core::support::host_callback::{AstralCallback, Reply, adopt_reply};
 use serde_json::{Value, json};
 
+#[path = "../../../wire/tests/support/batch.rs"]
 pub mod batch;
 
 const ADVERTISED: [&str; 7] = [

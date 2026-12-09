@@ -89,8 +89,8 @@ pub fn pin(uris: &[String]) {
     if let Some(all) = all
         && let Err(error) = host_send::call(PIN, uri_list(all))
     {
-        crate::support::log::log(
-            crate::support::log::WARNING,
+        astral_support::log::log(
+            astral_support::log::WARNING,
             "images",
             &format!("Failed to pin {} images in Phoenix: {error}", uris.len()),
         );
@@ -108,8 +108,8 @@ pub fn unpin(uris: &[String]) {
         return;
     }
     if let Err(error) = host_send::call(EVICT, uri_list(evicted)) {
-        crate::support::log::log(
-            crate::support::log::WARNING,
+        astral_support::log::log(
+            astral_support::log::WARNING,
             "images",
             &format!("Failed to evict {} images from Phoenix: {error}", uris.len()),
         );

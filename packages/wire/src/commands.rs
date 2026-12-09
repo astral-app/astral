@@ -1,5 +1,5 @@
 use super::tag::{Op, Tag};
-use crate::lua::enums::ScrollAlign;
+use astral_types::enums::ScrollAlign;
 use core::ffi::{CStr, c_char, c_int};
 use std::sync::Mutex;
 

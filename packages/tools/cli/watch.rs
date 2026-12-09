@@ -6,10 +6,11 @@ use crate::flags::environment;
 use crate::repo::{self, strings};
 
 const PLUGINS: &str = "packages/addons/plugins/";
-const SHARED_NATIVE: [&str; 4] = [
+const SHARED_NATIVE: [&str; 5] = [
     "packages/core/",
     "packages/support/",
     "packages/types/",
+    "packages/wire/",
     "vendor/",
 ];
 const IOS_NATIVE: &str = "packages/ios/";

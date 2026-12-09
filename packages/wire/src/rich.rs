@@ -4,7 +4,7 @@ use super::decorate::wire_allocate_node;
 use super::out::Out;
 use super::properties::{self, AstralWireProperties};
 use super::tag::Tag;
-use crate::lua::enums::TextStyle;
+use astral_types::enums::TextStyle;
 
 pub const MAX_NODES: usize = 4096;
 const MAX_DEPTH: usize = 16;

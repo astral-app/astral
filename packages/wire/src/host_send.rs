@@ -14,8 +14,8 @@ pub type Answered = Box<dyn FnOnce(serde_json::Value) + Send>;
 
 const MAX_PENDING_ANSWERS: usize = 256;
 
-static INVOKER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
-static ANSWERING_INVOKER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static INVOKER: crate::abi::Callback = crate::abi::Callback::new();
+static ANSWERING_INVOKER: crate::abi::Callback = crate::abi::Callback::new();
 static NEXT_ANSWER: AtomicU64 = AtomicU64::new(1);
 static PENDING_ANSWERS: Mutex<BTreeMap<u64, Answered>> = Mutex::new(BTreeMap::new());
 

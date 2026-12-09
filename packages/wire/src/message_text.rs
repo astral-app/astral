@@ -36,8 +36,8 @@ struct TrackedText {
 }
 
 static TEXTS: Mutex<Option<HashMap<u64, TrackedText>>> = Mutex::new(None);
-static PROVIDER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
-static TRANSFORMER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static PROVIDER: crate::abi::Callback = crate::abi::Callback::new();
+static TRANSFORMER: crate::abi::Callback = crate::abi::Callback::new();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_wire_set_message_text_provider(provider: Option<TextProvider>) {

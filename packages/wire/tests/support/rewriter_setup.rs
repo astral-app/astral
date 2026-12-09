@@ -1,11 +1,11 @@
 use core::ffi::{c_char, c_int};
 use core::ptr::null;
 
-use astral_core::wire::abi::AstralLabelContext;
-use astral_core::wire::decorate::{AstralDecorationContext, AstralTag, astral_wire_set_decorator};
-use astral_core::wire::labels::astral_wire_set_relabeler;
-use astral_core::wire::pages::{AstralRowSpec, astral_wire_set_category};
-use astral_core::wire::theme::{astral_wire_set_palette, astral_wire_set_scales};
+use astral_wire::abi::AstralLabelContext;
+use astral_wire::decorate::{AstralDecorationContext, AstralTag, astral_wire_set_decorator};
+use astral_wire::labels::astral_wire_set_relabeler;
+use astral_wire::pages::{AstralRowSpec, astral_wire_set_category};
+use astral_wire::theme::{astral_wire_set_palette, astral_wire_set_scales};
 
 unsafe extern "C" fn moderator_tag(_context: *const AstralDecorationContext, tags: *mut AstralTag, capacity: usize) -> usize {
     if capacity == 0 {

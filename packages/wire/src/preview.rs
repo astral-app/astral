@@ -10,7 +10,7 @@ use super::insert::{
 };
 use super::out::Out;
 use super::properties;
-use crate::lua::enums::{Align, InsertNodeType, Justify};
+use astral_types::enums::{Align, InsertNodeType, Justify};
 
 const TOP_LEVEL: c_int = -1;
 const EDGE_COUNT: usize = 4;

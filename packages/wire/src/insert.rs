@@ -1,5 +1,5 @@
 use super::tag::{Op, Tag};
-use crate::lua::enums::{Align, Justify};
+use astral_types::enums::{Align, Justify};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -28,7 +28,7 @@ struct GifPicker {
 
 static GIF_PICKER: Mutex<Option<GifPicker>> = Mutex::new(None);
 
-pub(crate) fn remember_gif_results(body: &[u8]) {
+pub fn remember_gif_results(body: &[u8]) {
     let Ok(serde_json::Value::Array(results)) = serde_json::from_slice(body) else {
         return;
     };
@@ -55,7 +55,7 @@ fn valid_gif_url(url: &str) -> bool {
     url.len() <= 2048 && url.starts_with("https://") && !url.bytes().any(|byte| byte.is_ascii_whitespace())
 }
 
-pub(crate) fn gif_pick_url(identifier: &str) -> Option<String> {
+pub fn gif_pick_url(identifier: &str) -> Option<String> {
     let node = identifier.strip_prefix(GIF_PICK_IDENTIFIER)?.parse::<i32>().ok()?;
     GIF_PICKER.lock().ok()?.as_ref()?.targets.get(&node).map(|(_, url)| url.clone())
 }
@@ -1659,7 +1659,7 @@ pub unsafe extern "C" fn astral_wire_refresh_node_inserts(buffer: *mut AstralWir
 #[cfg(test)]
 mod gif_tap_tests {
     use super::*;
-    use crate::wire::format::scan;
+    use crate::format::scan;
 
     #[test]
     fn gif_taps_route_only_a_known_picker_result_and_forget_reused_images() {
@@ -1727,7 +1727,7 @@ mod gif_tap_tests {
             &mut created_spans,
         )
         .expect("image");
-        unsafe { crate::wire::media::wire_track_media(created.bytes, created_spans.as_ptr(), count) };
+        unsafe { crate::media::wire_track_media(created.bytes, created_spans.as_ptr(), count) };
 
         let mut attached = Out::batch();
         attached.create(19, b"sheet", 1);
@@ -1763,7 +1763,7 @@ mod gif_tap_tests {
 #[cfg(test)]
 mod follow_text_tests {
     use super::*;
-    use crate::wire::format::scan;
+    use crate::format::scan;
 
     fn observe(batch: &Out) {
         let original = unsafe { core::slice::from_raw_parts(batch.bytes, batch.length) };

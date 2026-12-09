@@ -396,28 +396,8 @@ fn identifier_of(node: i32) -> Option<String> {
     Some(String::from_utf8_lossy(&buffer[..end]).into_owned())
 }
 
-pub use crate::wire::ids::{last_press, remember_press};
+pub use crate::wire::ids::{last_press, log_press, presses_after, remember_press};
 
-const PRESS_LOG_CAPACITY: usize = 256;
-
-static PRESS_LOG: std::sync::Mutex<std::collections::VecDeque<(u64, String)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
-
-pub fn log_press(identifier: &str) {
-    if let Ok(mut log) = PRESS_LOG.lock() {
-        let sequence = log.back().map_or(1, |(sequence, _)| sequence + 1);
-        if log.len() == PRESS_LOG_CAPACITY {
-            log.pop_front();
-        }
-        log.push_back((sequence, identifier.to_owned()));
-    }
-}
-
-pub fn presses_after(after: u64) -> Vec<(u64, String)> {
-    PRESS_LOG
-        .lock()
-        .map(|log| log.iter().filter(|(sequence, _)| *sequence > after).cloned().collect())
-        .unwrap_or_default()
-}
 
 pub fn press(node: i32) -> Option<pressable::Pressable> {
     let identifier = identifier_of(node)?;

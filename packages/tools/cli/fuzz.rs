@@ -62,7 +62,7 @@ pub fn bench(arguments: &[String]) -> Result<(), String> {
         "bench",
         "--quiet",
         "-p",
-        "astral-core",
+        "astral-wire",
         "--bench",
         "rewrite",
         "--",

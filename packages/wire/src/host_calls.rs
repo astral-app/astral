@@ -18,7 +18,7 @@ const MAX_LINK_BYTES: usize = 4096;
 pub type LinkHandler = unsafe extern "C" fn(*const u8, usize) -> c_int;
 
 static REWRITER: Slot = Slot::new();
-static LINK_HANDLER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static LINK_HANDLER: crate::abi::Callback = crate::abi::Callback::new();
 static REWRITTEN: AtomicU32 = AtomicU32::new(0);
 
 #[unsafe(no_mangle)]
@@ -107,8 +107,8 @@ pub fn claimed(frame: &[u8]) -> bool {
         return true;
     }
     if super::client_switch::leaves_phoenix(frame) {
-        crate::support::log::log(
-            crate::support::log::WARNING,
+        astral_support::log::log(
+            astral_support::log::WARNING,
             "phoenix",
             "Failed to switch Discord's launch client: astral runs only in Phoenix",
         );

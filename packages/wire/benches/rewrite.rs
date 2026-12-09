@@ -1,7 +1,7 @@
 use std::sync::Once;
 
-use astral_core::wire::out::AstralWireBuffer;
-use astral_core::wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
+use astral_wire::out::AstralWireBuffer;
+use astral_wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_free};
 
 #[allow(dead_code)]
 #[path = "../tests/support/batch.rs"]

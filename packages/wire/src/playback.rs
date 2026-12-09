@@ -97,7 +97,7 @@ pub fn transition(frame: &[u8]) -> Option<(Change, Playback)> {
 
 pub fn observe(frame: &[u8]) {
     let Some((change, playback)) = transition(frame) else { return };
-    crate::support::executor::spawn(move || super::runtime::runtime().audio_playback(change, &playback));
+    astral_support::executor::spawn(move || super::runtime::runtime().audio_playback(change, &playback));
 }
 
 pub fn play(url: &str, id: &str, title: &str) -> Result<(), String> {
@@ -116,6 +116,6 @@ pub fn play(url: &str, id: &str, title: &str) -> Result<(), String> {
         title: title.to_owned(),
     };
     *current() = Some(playback.clone());
-    crate::support::executor::spawn(move || super::runtime::runtime().audio_playback(Change::Start, &playback));
+    astral_support::executor::spawn(move || super::runtime::runtime().audio_playback(Change::Start, &playback));
     Ok(())
 }

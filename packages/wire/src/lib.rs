@@ -1,3 +1,7 @@
+#![allow(clippy::missing_safety_doc)]
+
+use workspace_hack as _;
+
 pub mod abi;
 pub mod backdrop;
 pub mod capture;

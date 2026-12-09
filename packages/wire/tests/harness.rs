@@ -2,42 +2,46 @@ use core::ffi::{CStr, c_char, c_int};
 use core::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering::SeqCst};
 
-use astral_core::wire::abi::{
+#[allow(dead_code)]
+#[path = "support/batch.rs"]
+mod batch;
+
+use astral_wire::abi::{
     AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE, LABEL_REPLY, PATCH_BACKGROUND, PATCH_HIDDEN,
     PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
 };
-use astral_core::wire::children::wire_discord_children;
-use astral_core::wire::commands::{astral_wire_scroll_to_message, astral_wire_take_commands};
-use astral_core::wire::composer::{astral_wire_composer_event, astral_wire_set_send_transform};
-use astral_core::wire::decorate::{
+use astral_wire::children::wire_discord_children;
+use astral_wire::commands::{astral_wire_scroll_to_message, astral_wire_take_commands};
+use astral_wire::composer::{astral_wire_composer_event, astral_wire_set_send_transform};
+use astral_wire::decorate::{
     AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle, AstralTag, Decorated, astral_wire_set_decorator,
     astral_wire_set_message_background_decorator, wire_build_tag,
 };
-use astral_core::wire::ids::astral_wire_current_channel;
-use astral_core::wire::insert::{
+use astral_wire::ids::astral_wire_current_channel;
+use astral_wire::insert::{
     AstralInsertNode, INSERT_PLAYER, INSERT_TEXT, INSERT_VIEW, astral_wire_refresh_node_inserts, astral_wire_set_insert_prefixes,
     astral_wire_set_node_inserter,
 };
-use astral_core::wire::labels::astral_wire_set_relabeler;
-use astral_core::wire::message_menu::{astral_wire_message_for_node, astral_wire_message_for_row};
-use astral_core::wire::out::{AstralWireBuffer, Out, wire_put8};
-use astral_core::wire::pages::{
+use astral_wire::labels::astral_wire_set_relabeler;
+use astral_wire::message_menu::{astral_wire_message_for_node, astral_wire_message_for_row};
+use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
+use astral_wire::pages::{
     AstralCardSpec, AstralChipSpec, AstralPageSpec, AstralRowSpec, AstralSectionSpec, AstralToolButtonSpec, AstralToolbarSpec,
     astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh, astral_wire_set_category,
 };
-use astral_core::wire::patch::{
+use astral_wire::patch::{
     astral_wire_refresh_node_patches, astral_wire_request_node_patch_refresh, astral_wire_set_node_patcher, astral_wire_set_patch_prefixes,
 };
-use astral_core::wire::rewrite::{
+use astral_wire::rewrite::{
     astral_settings_rewrite, astral_wire_buffer_free, astral_wire_rewrite_failures, astral_wire_unsupported_version,
 };
-use astral_core::wire::theme::{
+use astral_wire::theme::{
     astral_wire_colors_dropped, astral_wire_forget_colors, astral_wire_recolor, astral_wire_set_background_gradient,
     astral_wire_set_palette, astral_wire_set_scales, astral_wire_set_surface_tint, astral_wire_set_tint, astral_wire_surface_of,
 };
 
-use crate::support::batch::Batch;
-use astral_core::wire::summary::summarise;
+use astral_wire::summary::summarise;
+use batch::Batch;
 
 const ROW_LINK: c_int = 0;
 const ROW_SWITCH: c_int = 1;

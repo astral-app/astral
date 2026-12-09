@@ -70,7 +70,7 @@ jobs:
       - name: Run the wire harness
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
-        run: cargo +nightly-2026-10-27 miri test -p astral-core --test core -- --exact wire_harness::wire_harness_scenarios
+        run: cargo +nightly-2026-10-27 miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
     name: Find untested core code with cargo-mutants

@@ -210,7 +210,7 @@ fn first_span_text(bytes: &[u8], span: &Span) -> Option<StringAt> {
 fn contains(bytes: &[u8], span: &Span, needle: &[u8]) -> bool {
     bytes
         .get(span.start..span.end)
-        .is_some_and(|node| crate::support::bytes::contains(node, needle))
+        .is_some_and(|node| astral_support::bytes::contains(node, needle))
 }
 
 struct Relabel<'a> {
@@ -530,7 +530,7 @@ pub unsafe extern "C" fn wire_relabel(bytes: *const u8, length: usize, spans: *m
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::format::{MAX_SPANS, wire_scan};
+    use crate::format::{MAX_SPANS, wire_scan};
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -588,7 +588,7 @@ mod tests {
             with_shown(|shown| shown.get(&41).map(|entry| entry.text.clone())),
             Some(b"@Mika".to_vec())
         );
-        unsafe { crate::wire::rewrite::astral_wire_buffer_free(&mut refreshed) };
+        unsafe { crate::rewrite::astral_wire_buffer_free(&mut refreshed) };
 
         RELABELER.set::<Relabeler>(None);
         TRACKING.store(false, Ordering::Release);

@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use super::out::Out;
 use super::playback::{Change, Playback};
-use crate::lua::enums::MediaKind;
+use astral_types::enums::MediaKind;
 
 #[derive(Default)]
 pub struct SavedMedia {

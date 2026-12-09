@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{PoisonError, RwLock};
 
-use crate::diagnostics::locate::{self, AstralImageView};
+use astral_support::locate::{self, AstralImageView};
 
 static TABLE: RwLock<Option<HashMap<Box<str>, u16>>> = RwLock::new(None);
 

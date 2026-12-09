@@ -209,6 +209,7 @@ dependencies = [
  "astral-network",
  "astral-support",
  "astral-types",
+ "astral-wire",
  "divan",
  "ed25519-dalek 2.2.0",
  "flate2",
@@ -371,6 +372,17 @@ name = "astral-types"
 version = "0.11.0"
 dependencies = [
  "memchr",
+ "workspace-hack",
+]
+
+[[package]]
+name = "astral-wire"
+version = "0.11.0"
+dependencies = [
+ "astral-support",
+ "astral-types",
+ "divan",
+ "serde_json",
  "workspace-hack",
 ]
 

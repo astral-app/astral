@@ -29,7 +29,7 @@ const VARIATION_SELECTOR: &[u8] = b"-fe0f";
 type EmojiProperty = (u16, u8, Vec<u8>);
 type TrackedGlyph = (Vec<u8>, f64);
 
-static RESOLVER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static RESOLVER: crate::abi::Callback = crate::abi::Callback::new();
 static TRACKED: Mutex<Option<HashMap<i32, Vec<EmojiProperty>>>> = Mutex::new(None);
 static REACTIONS: Mutex<Option<HashMap<i32, TrackedGlyph>>> = Mutex::new(None);
 
@@ -72,7 +72,7 @@ fn emoji_properties(bytes: &[u8], span: &Span) -> (bool, Vec<EmojiProperty>) {
         }
         touched = true;
         let Some(value) = bytes.get(at..cursor.offset()) else { continue };
-        if value.len() <= TRACKED_BYTES && crate::support::bytes::contains(value, SCHEME) {
+        if value.len() <= TRACKED_BYTES && astral_support::bytes::contains(value, SCHEME) {
             found.push((property, tag, value.to_vec()));
         }
     }
@@ -198,7 +198,7 @@ fn cursor_bytes<'a>(cursor: &Cursor<'a>) -> &'a [u8] {
 fn contains_emoji(bytes: &[u8], span: &Span) -> bool {
     bytes
         .get(span.start..span.end)
-        .is_some_and(|node| crate::support::bytes::contains(node, SCHEME))
+        .is_some_and(|node| astral_support::bytes::contains(node, SCHEME))
 }
 
 fn copy_node(bytes: &[u8], span: &Span, out: &mut Out) -> bool {
@@ -294,7 +294,7 @@ fn reaction_codepoints<'a>(bytes: &'a [u8], span: &Span) -> Option<&'a [u8]> {
     if rest.is_empty() {
         return None;
     }
-    let at = crate::support::bytes::find(rest, UNICODE_MARKER)?;
+    let at = astral_support::bytes::find(rest, UNICODE_MARKER)?;
     let points = &rest[at + UNICODE_MARKER.len()..];
     (!points.is_empty() && points.len() < MAX_CODEPOINTS).then_some(points)
 }
@@ -549,9 +549,9 @@ pub unsafe extern "C" fn astral_wire_refresh_emoji(buffer: *mut AstralWireBuffer
 #[cfg(test)]
 mod tests {
     use super::{REACTIONS, TRACKED, forget, glyph_codepoints, replay_emoji_nodes, track_emoji_nodes, without_variation_selector};
-    use crate::wire::format::{MAX_SPANS, Span, wire_scan};
-    use crate::wire::out::Out;
-    use crate::wire::properties;
+    use crate::format::{MAX_SPANS, Span, wire_scan};
+    use crate::out::Out;
+    use crate::properties;
 
     #[test]
     fn replays_tracked_emoji_with_their_original_codepoints() {

@@ -41,7 +41,7 @@ struct Composer {
 
 static COMPOSER: Mutex<Option<Composer>> = Mutex::new(None);
 static CONTROLS_CHANGED: AtomicBool = AtomicBool::new(false);
-static TRANSFORM: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static TRANSFORM: crate::abi::Callback = crate::abi::Callback::new();
 
 fn with_composer<T>(work: impl FnOnce(&mut Composer) -> T) -> Option<T> {
     let mut composer = COMPOSER.lock().ok()?;

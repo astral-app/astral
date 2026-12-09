@@ -11,4 +11,4 @@ pub mod plugins;
 pub use astral_graphics as render;
 pub mod settings;
 pub use astral_support as support;
-pub mod wire;
+pub use astral_wire as wire;

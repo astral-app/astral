@@ -54,6 +54,7 @@ fn rust(path: &str) -> bool {
                 "packages/core/",
                 "packages/support/",
                 "packages/types/",
+                "packages/wire/",
                 "packages/tools/",
                 "packages/android/native/",
                 "packages/ios/",
@@ -168,6 +169,7 @@ pub fn rules() -> Vec<Rule> {
                             "packages/core/",
                             "packages/support/",
                             "packages/types/",
+                            "packages/wire/",
                             "packages/tools/",
                         ],
                     )

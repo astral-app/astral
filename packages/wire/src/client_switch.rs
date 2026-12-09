@@ -40,8 +40,8 @@ pub fn keep_phoenix() {
     }
     match host_send::call(SET, vec![(CLIENT.to_owned(), HostValue::Text(PHOENIX.to_owned()))]) {
         Ok(()) => KEPT.store(true, Ordering::Release),
-        Err(error) => crate::support::log::log(
-            crate::support::log::WARNING,
+        Err(error) => astral_support::log::log(
+            astral_support::log::WARNING,
             "phoenix",
             &format!("Failed to keep {PHOENIX} as Discord's launch client: {error}"),
         ),

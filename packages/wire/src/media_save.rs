@@ -4,7 +4,7 @@ use super::host_send;
 use super::out::Out;
 use super::runtime::runtime;
 use super::tag::Tag;
-use crate::lua::enums::MediaKind;
+use astral_types::enums::MediaKind;
 
 const CALL_HEADER: usize = 16;
 const CALL_KIND: u8 = 1;
@@ -158,10 +158,10 @@ fn resend(frame: &[u8], url_key: u16, url: &str) {
         .url
         .and_then(|replacement| replaced(frame, url_key, &replacement))
         .unwrap_or_else(|| frame.to_vec());
-    let since_ms = crate::support::bridge::epoch_ms();
+    let since_ms = astral_support::bridge::epoch_ms();
     if let Err(error) = host_send::send_frame("Media.save", &outgoing) {
-        crate::support::log::log(
-            crate::support::log::WARNING,
+        astral_support::log::log(
+            astral_support::log::WARNING,
             "default",
             &format!("Failed to save media {url}: {error}"),
         );
@@ -174,8 +174,8 @@ fn resend(frame: &[u8], url_key: u16, url: &str) {
 
 fn file_into_album(url: &str, album: &str, since_ms: i64) {
     if !runtime().file_saved_media(album, since_ms) {
-        crate::support::log::log(
-            crate::support::log::WARNING,
+        astral_support::log::log(
+            astral_support::log::WARNING,
             "default",
             &format!("Failed to file saved media {url} into album {album}"),
         );
@@ -191,6 +191,6 @@ pub fn claimed(frame: &[u8]) -> bool {
         return false;
     };
     let frame = frame.to_vec();
-    crate::support::executor::spawn(move || resend(&frame, url_key, &url));
+    astral_support::executor::spawn(move || resend(&frame, url_key, &url));
     true
 }

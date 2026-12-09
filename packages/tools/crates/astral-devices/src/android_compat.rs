@@ -720,12 +720,7 @@ pub fn dex_descriptor(class: &str) -> String {
 }
 
 pub fn properties() -> Result<Vec<String>, String> {
-    let source = repo::read(&repo::path(&[
-        "packages",
-        "core",
-        "wire",
-        "properties.toml",
-    ]))?;
+    let source = repo::read(&repo::path(&["packages", "wire", "properties.toml"]))?;
     let properties: Vec<String> = source
         .lines()
         .filter_map(|line| line.split_once('='))

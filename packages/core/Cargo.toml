@@ -44,15 +44,11 @@ astral-network = { path = "../network", default-features = false }
 astral-graphics = { path = "../graphics", default-features = false }
 astral-support = { path = "../support" }
 astral-types = { path = "../types" }
+astral-wire = { path = "../wire" }
 
 [[test]]
 name = "core"
 path = "tests/main.rs"
-
-[[bench]]
-name = "rewrite"
-path = "benches/rewrite.rs"
-harness = false
 
 [[bench]]
 name = "gateway"

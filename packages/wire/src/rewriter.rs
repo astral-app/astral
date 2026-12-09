@@ -5,11 +5,11 @@ pub type ImageRewriter = unsafe extern "C" fn(*const c_char, *mut c_char, usize)
 
 const MAX_URI: usize = 1024;
 
-pub struct Slot(crate::wire::abi::Callback);
+pub struct Slot(crate::abi::Callback);
 
 impl Slot {
     pub const fn new() -> Self {
-        Slot(crate::wire::abi::Callback::new())
+        Slot(crate::abi::Callback::new())
     }
 
     pub fn set(&self, rewriter: Option<ImageRewriter>) {

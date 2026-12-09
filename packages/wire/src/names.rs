@@ -206,7 +206,7 @@ fn nested_avatar(batch: &Batch, id: i32, depth: usize) -> u64 {
 }
 
 fn is_header(bytes: &[u8], span: &Span, text: &[u8]) -> bool {
-    find_string(bytes, span, properties::current().role) == Some(b"header") && crate::support::bytes::contains(text, COUNT_SEPARATOR)
+    find_string(bytes, span, properties::current().role) == Some(b"header") && astral_support::bytes::contains(text, COUNT_SEPARATOR)
 }
 
 fn number_property(bytes: &[u8], span: &Span, wanted: u16) -> f64 {
