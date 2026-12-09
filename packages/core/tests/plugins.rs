@@ -286,7 +286,7 @@ fn catalog_updates(work: &Path) {
     );
     on_page(
         "catalog",
-        |_, _| json!({"astral": {"version": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
+        |_, _| json!({"astral": {"version": "0.0.2", "published": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
     );
     on_page("themes", |_, _| json!([{"id": "astral.theme", "version": "1.0"}]));
     let installed = installs.clone();
