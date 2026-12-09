@@ -1,7 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
 
-use crate::support::bridge::{AstralRustString, bytes};
+use crate::bridge::{AstralRustString, bytes};
 
 pub const DEBUG: c_int = 0;
 pub const INFO: c_int = 1;
@@ -62,7 +62,7 @@ fn replace<F>(slot: &Mutex<Option<Arc<Sink<F>>>>, sink: Option<Sink<F>>) {
 
 pub fn log(level: c_int, category: &str, message: &str) {
     if let Some(sink) = current(&SINK) {
-        let message = crate::support::secret_mask::mask(message);
+        let message = crate::secret_mask::mask(message);
         unsafe {
             (sink.callback)(
                 sink.context,
@@ -78,7 +78,7 @@ pub fn log(level: c_int, category: &str, message: &str) {
 
 pub fn write_system(level: c_int, line: &[u8]) {
     if let Some(sink) = current(&SYSTEM_SINK) {
-        let line = crate::support::secret_mask::mask_bytes(line);
+        let line = crate::secret_mask::mask_bytes(line);
         unsafe { (sink.callback)(sink.context, level, line.as_ptr().cast(), line.len()) };
     }
 }
@@ -138,7 +138,7 @@ pub unsafe extern "C" fn astral_log(
     message_length: usize,
 ) {
     if let Some(sink) = current(&SINK) {
-        let message = crate::support::secret_mask::mask_bytes(bytes(message, message_length));
+        let message = crate::secret_mask::mask_bytes(bytes(message, message_length));
         unsafe {
             (sink.callback)(
                 sink.context,

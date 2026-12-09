@@ -1,6 +1,6 @@
 use core::ffi::c_char;
 
-use crate::support::bridge::{AstralRustString, bytes};
+use crate::bridge::{AstralRustString, bytes};
 
 fn json(value: toml::Value) -> serde_json::Value {
     match value {

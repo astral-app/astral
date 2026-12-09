@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use crate::support::bridge::{AstralRustString, path};
+use crate::bridge::{AstralRustString, path};
 
 static LATEST: Mutex<Option<(i64, Vec<u8>)>> = Mutex::new(None);
 static CHECKED_AT: AtomicI64 = AtomicI64::new(i64::MIN);

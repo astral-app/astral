@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use crate::support::bridge::epoch_ms;
-use crate::support::crypto::{hex, sha256};
-use crate::support::disk_full;
-use crate::support::files::{read_text, write_atomically};
+use crate::bridge::epoch_ms;
+use crate::crypto::{hex, sha256};
+use crate::disk_full;
+use crate::files::{read_text, write_atomically};
 
 const SHA256_HEX_LENGTH: usize = 64;
 
@@ -180,7 +180,7 @@ pub fn prefetch(urls: Vec<String>, fetch: fn(&str, u64) -> Option<Vec<u8>>) {
     if wanted.is_empty() {
         return;
     }
-    crate::support::executor::spawn(move || {
+    crate::executor::spawn(move || {
         for url in wanted {
             if let Some(bytes) = fetch(&url, MAX_IMAGE_BYTES) {
                 store(&url, &bytes);

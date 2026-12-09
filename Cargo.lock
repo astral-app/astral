@@ -203,15 +203,14 @@ dependencies = [
 name = "astral-core"
 version = "0.14.0"
 dependencies = [
+ "astral-support",
  "divan",
  "ed25519-dalek 2.2.0",
  "flate2",
  "image",
  "libc",
- "libsqlite3-sys",
  "memchr",
  "plist",
- "postcard",
  "regex-lite",
  "resvg",
  "semver",
@@ -265,6 +264,21 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "astral-support"
+version = "0.11.0"
+dependencies = [
+ "libc",
+ "libsqlite3-sys",
+ "memchr",
+ "postcard",
+ "serde",
+ "serde_json",
+ "toml",
+ "workspace-hack",
+ "zip",
 ]
 
 [[package]]

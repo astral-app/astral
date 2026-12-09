@@ -6,7 +6,7 @@ use crate::flags::environment;
 use crate::repo::{self, strings};
 
 const PLUGINS: &str = "packages/addons/plugins/";
-const SHARED_NATIVE: [&str; 2] = ["packages/core/", "vendor/"];
+const SHARED_NATIVE: [&str; 3] = ["packages/core/", "packages/support/", "vendor/"];
 const IOS_NATIVE: &str = "packages/ios/";
 const ANDROID_NATIVE: &str = "packages/android/";
 const POLL: Duration = Duration::from_millis(400);

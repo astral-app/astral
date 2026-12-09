@@ -90,6 +90,7 @@ pub fn check(files: &[String]) -> Result<(), String> {
 pub fn check_all() -> Result<(), String> {
     check(&repo::tracked_files(&[
         "packages/core/*.rs",
+        "packages/support/*.rs",
         "packages/tools/*.rs",
     ])?)
 }

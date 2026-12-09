@@ -1,3 +1,7 @@
+#![allow(clippy::missing_safety_doc)]
+
+use workspace_hack as _;
+
 pub mod base64;
 pub mod bridge;
 pub mod bytes;

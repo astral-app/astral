@@ -52,6 +52,7 @@ fn rust(path: &str) -> bool {
             path,
             &[
                 "packages/core/",
+                "packages/support/",
                 "packages/tools/",
                 "packages/android/native/",
                 "packages/ios/",
@@ -160,7 +161,10 @@ pub fn rules() -> Vec<Rule> {
             "rust magic numbers",
             |path| {
                 repo::extension(path) == "rs"
-                    && under(path, &["packages/core/", "packages/tools/"])
+                    && under(
+                        path,
+                        &["packages/core/", "packages/support/", "packages/tools/"],
+                    )
                     && !path.contains("/tests/")
             },
             |files, _| crate::rust_magic::check(files),

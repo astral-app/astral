@@ -71,7 +71,7 @@ fn work() {
         if let Some(job) = pool.queue.pop_front() {
             drop(pool);
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                crate::support::log::log(crate::support::log::ERROR, "default", "A background job panicked.");
+                crate::log::log(crate::log::ERROR, "default", "A background job panicked.");
             }
             pool = locked(&POOL);
             continue;

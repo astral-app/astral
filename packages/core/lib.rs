@@ -10,5 +10,5 @@ pub mod network;
 pub mod plugins;
 pub mod render;
 pub mod settings;
-pub mod support;
+pub use astral_support as support;
 pub mod wire;

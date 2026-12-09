@@ -1,7 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::sync::Arc;
 
-use crate::support::bridge::bytes;
+use crate::bridge::bytes;
 
 pub type Invoke = unsafe extern "C" fn(context: *mut c_void, value: *const c_char, length: usize, present: c_int);
 pub type Release = unsafe extern "C" fn(context: *mut c_void);

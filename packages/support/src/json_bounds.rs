@@ -1,6 +1,6 @@
 use core::ffi::{c_char, c_int};
 
-use crate::support::bridge::{AstralRustString, bytes};
+use crate::bridge::{AstralRustString, bytes};
 
 fn decode_sequence_length(text: &[u8], index: usize) -> usize {
     let lead = text[index];
