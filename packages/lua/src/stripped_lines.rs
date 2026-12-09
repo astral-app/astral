@@ -1,6 +1,7 @@
 use core::ffi::{CStr, c_char, c_int};
 
 use super::api::{self as lua, LuaState};
+use super::handle::Lua;
 
 const CHUNK_CAPACITY: usize = 256;
 
@@ -36,15 +37,7 @@ pub fn line_in_source(chunk: &str, source: &[u8], line_defined: i32, pc: i32) ->
         return None;
     }
 
-    let loaded = unsafe {
-        lua::luaL_loadbufferx(
-            state,
-            source.as_ptr().cast(),
-            source.len(),
-            name.as_ptr(),
-            c"t".as_ptr(),
-        )
-    };
+    let loaded = unsafe { Lua::from_raw(state) }.load(source, &name, c"t");
 
     let line = if loaded == lua::OK {
         unsafe { astral_lua_function_line(state, line_defined, pc) }
@@ -69,14 +62,14 @@ pub fn located_message(message: &str, site: &StrippedSite, line: i32) -> Option<
     (site.raised && !has_position).then(|| format!("{}:{line}: {message}", site.chunk))
 }
 
-unsafe fn stripped_site(state: *mut LuaState) -> Option<StrippedSite> {
-    let mut chunk = [0 as c_char; CHUNK_CAPACITY];
+fn stripped_site(lua: &Lua) -> Option<StrippedSite> {
+    let mut chunk = [0u8; CHUNK_CAPACITY];
     let (mut line_defined, mut pc, mut raised) = (0, 0, 0);
 
     let found = unsafe {
         astral_lua_stripped_site(
-            state,
-            chunk.as_mut_ptr(),
+            lua.as_ptr(),
+            chunk.as_mut_ptr().cast(),
             CHUNK_CAPACITY,
             &mut line_defined,
             &mut pc,
@@ -88,7 +81,8 @@ unsafe fn stripped_site(state: *mut LuaState) -> Option<StrippedSite> {
         return None;
     }
 
-    let chunk = unsafe { CStr::from_ptr(chunk.as_ptr()) }
+    let chunk = CStr::from_bytes_until_nul(&chunk)
+        .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
 
@@ -101,15 +95,18 @@ unsafe fn stripped_site(state: *mut LuaState) -> Option<StrippedSite> {
 }
 
 pub unsafe extern "C" fn locate_error(state: *mut LuaState) -> c_int {
-    unsafe { locate(state, super::host::stripped_source) }
+    locate(
+        &mut unsafe { Lua::from_raw(state) },
+        super::host::stripped_source,
+    )
 }
 
-pub unsafe fn locate(state: *mut LuaState, source_of: impl Fn(&str) -> Option<Vec<u8>>) -> c_int {
-    if unsafe { lua::lua_type(state, 1) } != lua::TSTRING {
+pub fn locate(lua: &mut Lua, source_of: impl Fn(&str) -> Option<Vec<u8>>) -> c_int {
+    if lua.kind(1) != lua::TSTRING {
         return 1;
     }
 
-    let Some(site) = (unsafe { stripped_site(state) }) else {
+    let Some(site) = stripped_site(lua) else {
         return 1;
     };
 
@@ -121,11 +118,10 @@ pub unsafe fn locate(state: *mut LuaState, source_of: impl Fn(&str) -> Option<Ve
         return 1;
     };
 
-    let message = String::from_utf8_lossy(unsafe { lua::to_bytes(state, 1) }.unwrap_or_default())
-        .into_owned();
+    let message = lua.text(1).unwrap_or_default();
 
     if let Some(located) = located_message(&message, &site, line) {
-        unsafe { lua::push_str(state, &located) };
+        lua.push_str(&located);
     }
 
     1

@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::api::{self as lua, LuaDebug, LuaState};
+use super::api::{self as lua, LuaDebug};
+use super::handle::Lua;
 
 const ID_SIZE: usize = 60;
 const IDLE_RESUME: Duration = Duration::from_secs(300);
@@ -18,8 +19,10 @@ const TFUNCTION: c_int = 6;
 const NAMED_CHUNK: u8 = b'=';
 const TEMPORARY: u8 = b'(';
 
+/// A `lua_Debug` record. Only [`Lua::frame`] and a debug hook hand one out, so `i_ci` always
+/// points at a live call frame when [`Lua::frame_info`] or [`Lua::get_local`] reads it.
 #[repr(C)]
-struct Record {
+pub struct DebugRecord {
     event: c_int,
     name: *const c_char,
     namewhat: *const c_char,
@@ -40,13 +43,31 @@ struct Record {
     i_ci: *mut c_void,
 }
 
-impl Record {
-    fn empty() -> Record {
+impl DebugRecord {
+    /// # Safety
+    ///
+    /// The record has no call frame; pass it only to `lua_getstack`.
+    pub(crate) unsafe fn empty() -> DebugRecord {
         unsafe { core::mem::zeroed() }
     }
 
-    fn raw(&mut self) -> *mut LuaDebug {
-        (self as *mut Record).cast()
+    /// # Safety
+    ///
+    /// `debug` must be null or the record Lua passed to the running hook.
+    pub unsafe fn from_hook<'a>(debug: *mut LuaDebug) -> Option<&'a mut DebugRecord> {
+        unsafe { debug.cast::<DebugRecord>().as_mut() }
+    }
+
+    pub(crate) fn raw(&mut self) -> *mut LuaDebug {
+        (self as *mut DebugRecord).cast()
+    }
+
+    pub(crate) fn as_raw(&self) -> *const LuaDebug {
+        (self as *const DebugRecord).cast()
+    }
+
+    pub fn event(&self) -> c_int {
+        self.event
     }
 }
 
@@ -121,7 +142,7 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-fn text_of(pointer: *const c_char) -> String {
+pub(crate) fn text_of(pointer: *const c_char) -> String {
     if pointer.is_null() {
         return String::new();
     }
@@ -131,7 +152,7 @@ fn text_of(pointer: *const c_char) -> String {
         .into_owned()
 }
 
-fn chunk_of(record: &Record) -> Option<String> {
+fn chunk_of(record: &DebugRecord) -> Option<String> {
     if record.source.is_null() {
         return None;
     }
@@ -142,11 +163,10 @@ fn chunk_of(record: &Record) -> Option<String> {
     (*first == NAMED_CHUNK).then(|| String::from_utf8_lossy(rest).into_owned())
 }
 
-unsafe fn stack_depth(state: *mut LuaState) -> usize {
-    let mut record = Record::empty();
+fn stack_depth(lua: &Lua) -> usize {
     let mut depth = 0;
 
-    while unsafe { lua::lua_getstack(state, depth, record.raw()) } != 0 {
+    while lua.frame(depth).is_some() {
         depth += 1;
     }
 
@@ -176,10 +196,8 @@ fn pause_reason(
     }
 }
 
-pub unsafe fn on_line(state: *mut LuaState, debug: *mut LuaDebug) {
-    let record = unsafe { &mut *debug.cast::<Record>() };
-
-    if unsafe { lua::lua_getinfo(state, c"Sl".as_ptr(), record.raw()) } == 0 {
+pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
+    if !lua.frame_info(record, c"Sl") {
         return;
     }
 
@@ -190,11 +208,11 @@ pub unsafe fn on_line(state: *mut LuaState, debug: *mut LuaDebug) {
     let line = record.currentline;
     let mut guard = shared();
 
-    let Some(reason) = pause_reason(&guard, &chunk, line, || unsafe { stack_depth(state) }) else {
+    let Some(reason) = pause_reason(&guard, &chunk, line, || stack_depth(lua)) else {
         return;
     };
 
-    let depth = unsafe { stack_depth(state) };
+    let depth = stack_depth(lua);
     guard.pauses += 1;
     guard.paused = Some(Paused {
         number: guard.pauses,
@@ -206,10 +224,10 @@ pub unsafe fn on_line(state: *mut LuaState, debug: *mut LuaDebug) {
     guard.step = Step::Run;
     guard.resume = false;
     WAKE.notify_all();
-    unsafe { wait_while_paused(state, guard) };
+    wait_while_paused(lua, guard);
 }
 
-unsafe fn wait_while_paused(state: *mut LuaState, mut guard: MutexGuard<'static, Shared>) {
+fn wait_while_paused(lua: &mut Lua, mut guard: MutexGuard<'static, Shared>) {
     loop {
         let (next, waited) = WAKE
             .wait_timeout_while(guard, IDLE_RESUME, |shared| {
@@ -226,7 +244,7 @@ unsafe fn wait_while_paused(state: *mut LuaState, mut guard: MutexGuard<'static,
         }
 
         if guard.resume {
-            unsafe { release_stored(state, &guard.holders) };
+            release_stored(lua, &guard.holders);
             guard.holders.clear();
             guard.paused = None;
             guard.resume = false;
@@ -235,17 +253,17 @@ unsafe fn wait_while_paused(state: *mut LuaState, mut guard: MutexGuard<'static,
         }
 
         if let Some(request) = guard.request.take() {
-            let reply = unsafe { answer(state, &mut guard, &request) };
+            let reply = answer(lua, &mut guard, &request);
             guard.reply = Some(reply);
             WAKE.notify_all();
         }
     }
 }
 
-unsafe fn release_stored(state: *mut LuaState, holders: &[Holder]) {
+fn release_stored(lua: &mut Lua, holders: &[Holder]) {
     for holder in holders {
         if let Holder::Stored(reference) = holder {
-            unsafe { lua::release(state, *reference) };
+            lua.release(*reference);
         }
     }
 }
@@ -257,33 +275,31 @@ fn number(request: &Value, key: &str) -> c_int {
         .unwrap_or(0)
 }
 
-unsafe fn answer(state: *mut LuaState, shared: &mut Shared, request: &Value) -> Value {
-    let top = unsafe { lua::lua_gettop(state) };
+fn answer(lua: &mut Lua, shared: &mut Shared, request: &Value) -> Value {
+    let top = lua.top();
 
     let reply = match request["command"].as_str().unwrap_or_default() {
-        "stack" => unsafe { stack(state) },
+        "stack" => stack(lua),
         "scopes" => scopes(shared, number(request, "frame")),
         "variables" => {
             let reference = request["reference"].as_u64().unwrap_or(0) as usize;
-            unsafe { variables(state, shared, reference) }
+            variables(lua, shared, reference)
         }
-        "evaluate" => unsafe {
-            evaluate(
-                state,
-                shared,
-                number(request, "frame"),
-                request["expression"].as_str().unwrap_or_default(),
-            )
-        },
+        "evaluate" => evaluate(
+            lua,
+            shared,
+            number(request, "frame"),
+            request["expression"].as_str().unwrap_or_default(),
+        ),
         other => json!({ "error": format!("unknown debugger command {other}") }),
     };
 
-    unsafe { lua::lua_settop(state, top) };
+    lua.set_top(top);
 
     reply
 }
 
-fn frame_name(record: &Record) -> String {
+fn frame_name(record: &DebugRecord) -> String {
     let name = text_of(record.name);
 
     if !name.is_empty() {
@@ -297,13 +313,14 @@ fn frame_name(record: &Record) -> String {
     format!("function at line {}", record.linedefined)
 }
 
-unsafe fn stack(state: *mut LuaState) -> Value {
+fn stack(lua: &mut Lua) -> Value {
     let mut frames = Vec::new();
-    let mut record = Record::empty();
     let mut level = 0;
 
-    while level < MAX_FRAMES && unsafe { lua::lua_getstack(state, level, record.raw()) } != 0 {
-        if unsafe { lua::lua_getinfo(state, c"Snl".as_ptr(), record.raw()) } != 0 {
+    while level < MAX_FRAMES
+        && let Some(mut record) = lua.frame(level)
+    {
+        if lua.frame_info(&mut record, c"Snl") {
             frames.push(json!({
                 "id": level,
                 "name": frame_name(&record),
@@ -334,65 +351,57 @@ fn scopes(shared: &mut Shared, frame: c_int) -> Value {
     ])
 }
 
-unsafe fn frame_record(state: *mut LuaState, level: c_int) -> Option<Record> {
-    let mut record = Record::empty();
-
-    (unsafe { lua::lua_getstack(state, level, record.raw()) } != 0).then_some(record)
-}
-
-unsafe fn push_frame_function(state: *mut LuaState, level: c_int) -> bool {
-    let Some(mut record) = (unsafe { frame_record(state, level) }) else {
+fn push_frame_function(lua: &mut Lua, level: c_int) -> bool {
+    let Some(mut record) = lua.frame(level) else {
         return false;
     };
 
-    unsafe { lua::lua_getinfo(state, c"f".as_ptr(), record.raw()) != 0 }
+    lua.frame_info(&mut record, c"f")
 }
 
-unsafe fn push_holder(state: *mut LuaState, holders: &[Holder], index: usize) -> bool {
+fn push_holder(lua: &mut Lua, holders: &[Holder], index: usize) -> bool {
     match holders.get(index) {
-        Some(Holder::Local(level, slot)) => unsafe {
-            frame_record(state, *level).is_some_and(|record| {
-                !lua::lua_getlocal(state, (&raw const record).cast(), *slot).is_null()
-            })
-        },
-        Some(Holder::Upvalue(level, slot)) => unsafe {
-            if !push_frame_function(state, *level) {
+        Some(Holder::Local(level, slot)) => lua
+            .frame(*level)
+            .is_some_and(|record| lua.get_local(&record, *slot).is_some()),
+        Some(Holder::Upvalue(level, slot)) => {
+            if !push_frame_function(lua, *level) {
                 return false;
             }
 
-            let found = !lua::lua_getupvalue(state, -1, *slot).is_null();
+            let found = lua.get_upvalue(-1, *slot).is_some();
 
             if found {
-                lua::remove(state, -2);
+                lua.remove(-2);
             } else {
-                lua::pop(state, 1);
+                lua.pop(1);
             }
 
             found
-        },
-        Some(Holder::Stored(reference)) => unsafe {
-            lua::push_reference(state, *reference);
+        }
+        Some(Holder::Stored(reference)) => {
+            lua.push_reference(*reference);
             true
-        },
-        Some(Holder::Field(parent, key)) => unsafe {
-            if !push_holder(state, holders, *parent) {
+        }
+        Some(Holder::Field(parent, key)) => {
+            if !push_holder(lua, holders, *parent) {
                 return false;
             }
 
-            if !lua::is_table(state, -1) {
-                lua::pop(state, 1);
+            if !lua.is_table(-1) {
+                lua.pop(1);
                 return false;
             }
 
             match key {
-                Key::Integer(value) => lua::lua_pushinteger(state, *value),
-                Key::Text(text) => lua::push_bytes(state, text),
+                Key::Integer(value) => lua.push_integer(*value),
+                Key::Text(text) => lua.push_bytes(text),
             }
 
-            lua::lua_rawget(state, -2);
-            lua::remove(state, -2);
+            lua.raw_get(-2);
+            lua.remove(-2);
             true
-        },
+        }
         _ => false,
     }
 }
@@ -405,32 +414,20 @@ fn shortened(text: &str) -> String {
     format!("{}…", text.chars().take(MAX_TEXT).collect::<String>())
 }
 
-unsafe fn describe(state: *mut LuaState, index: c_int) -> (String, &'static str) {
-    let index = unsafe { lua::lua_absindex(state, index) };
+fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
+    let index = lua.absolute(index);
 
-    match unsafe { lua::lua_type(state, index) } {
+    match lua.kind(index) {
         lua::TNIL => ("nil".into(), "nil"),
-        lua::TBOOLEAN => (
-            (unsafe { lua::lua_toboolean(state, index) } != 0).to_string(),
-            "boolean",
-        ),
-        lua::TNUMBER if unsafe { lua::lua_isinteger(state, index) } != 0 => (
-            unsafe { lua::to_integer(state, index) }.to_string(),
-            "number",
-        ),
-        lua::TNUMBER => (
-            unsafe { lua::to_number(state, index) }.to_string(),
-            "number",
-        ),
+        lua::TBOOLEAN => (lua.to_bool(index).to_string(), "boolean"),
+        lua::TNUMBER if lua.is_integer(index) => (lua.to_integer(index).to_string(), "number"),
+        lua::TNUMBER => (lua.to_number(index).to_string(), "number"),
         lua::TSTRING => {
-            let bytes = unsafe { lua::to_bytes(state, index) }.unwrap_or_default();
-            (
-                format!("{:?}", shortened(&String::from_utf8_lossy(bytes))),
-                "string",
-            )
+            let text = lua.text(index).unwrap_or_default();
+            (format!("{:?}", shortened(&text)), "string")
         }
         lua::TTABLE => {
-            let length = unsafe { lua::lua_rawlen(state, index) };
+            let length = lua.raw_len(index);
             (
                 if length > 0 {
                     format!("table [{length}]")
@@ -441,32 +438,12 @@ unsafe fn describe(state: *mut LuaState, index: c_int) -> (String, &'static str)
             )
         }
         TFUNCTION => ("function".into(), "function"),
-        _ => {
-            let mut length = 0;
-            let pointer = unsafe { lua::luaL_tolstring(state, index, &mut length) };
-
-            let shown = if pointer.is_null() {
-                String::new()
-            } else {
-                String::from_utf8_lossy(unsafe {
-                    core::slice::from_raw_parts(pointer.cast::<u8>(), length)
-                })
-                .into_owned()
-            };
-
-            unsafe { lua::pop(state, 1) };
-            (shortened(&shown), "userdata")
-        }
+        _ => (shortened(&lua.display(index)), "userdata"),
     }
 }
 
-unsafe fn variable(
-    state: *mut LuaState,
-    shared: &mut Shared,
-    name: &str,
-    holder: Option<Holder>,
-) -> Value {
-    let (value, kind) = unsafe { describe(state, -1) };
+fn variable(lua: &mut Lua, shared: &mut Shared, name: &str, holder: Option<Holder>) -> Value {
+    let (value, kind) = describe(lua, -1);
 
     let reference = match holder {
         Some(holder) if kind == "table" => register(shared, holder),
@@ -476,34 +453,27 @@ unsafe fn variable(
     json!({ "name": name, "value": value, "type": kind, "reference": reference })
 }
 
-unsafe fn scope_variables(
-    state: *mut LuaState,
-    shared: &mut Shared,
-    level: c_int,
-    upvalues: bool,
-) -> Vec<Value> {
+fn scope_variables(lua: &mut Lua, shared: &mut Shared, level: c_int, upvalues: bool) -> Vec<Value> {
     let mut found = Vec::new();
 
-    let Some(record) = (unsafe { frame_record(state, level) }) else {
+    let Some(record) = lua.frame(level) else {
         return found;
     };
 
-    if upvalues && !unsafe { push_frame_function(state, level) } {
+    if upvalues && !push_frame_function(lua, level) {
         return found;
     }
 
     for slot in 1..=MAX_CHILDREN as c_int {
         let name = if upvalues {
-            unsafe { lua::lua_getupvalue(state, -1, slot) }
+            lua.get_upvalue(-1, slot)
         } else {
-            unsafe { lua::lua_getlocal(state, (&raw const record).cast(), slot) }
+            lua.get_local(&record, slot)
         };
 
-        if name.is_null() {
+        let Some(name) = name else {
             break;
-        }
-
-        let name = text_of(name);
+        };
 
         if !name.as_bytes().starts_with(&[TEMPORARY]) {
             let holder = if upvalues {
@@ -512,53 +482,47 @@ unsafe fn scope_variables(
                 Holder::Local(level, slot)
             };
 
-            found.push(unsafe { variable(state, shared, &name, Some(holder)) });
+            found.push(variable(lua, shared, &name, Some(holder)));
         }
 
-        unsafe { lua::pop(state, 1) };
+        lua.pop(1);
     }
 
     found
 }
 
-unsafe fn table_variables(state: *mut LuaState, shared: &mut Shared, parent: usize) -> Vec<Value> {
+fn table_variables(lua: &mut Lua, shared: &mut Shared, parent: usize) -> Vec<Value> {
     let mut found = Vec::new();
 
-    if !unsafe { push_holder(state, &shared.holders.clone(), parent) }
-        || !unsafe { lua::is_table(state, -1) }
-    {
+    if !push_holder(lua, &shared.holders.clone(), parent) || !lua.is_table(-1) {
         return found;
     }
 
-    let table = unsafe { lua::lua_gettop(state) };
-    unsafe { lua::lua_pushnil(state) };
+    let table = lua.top();
+    lua.push_nil();
 
-    while found.len() < MAX_CHILDREN && unsafe { lua::lua_next(state, table) } != 0 {
-        let key = match unsafe { lua::lua_type(state, -2) } {
-            lua::TNUMBER if unsafe { lua::lua_isinteger(state, -2) } != 0 => {
-                Some(Key::Integer(unsafe { lua::to_integer(state, -2) }))
-            }
-            lua::TSTRING => {
-                unsafe { lua::to_bytes(state, -2) }.map(|bytes| Key::Text(bytes.to_vec()))
-            }
+    while found.len() < MAX_CHILDREN && lua.next(table) {
+        let key = match lua.kind(-2) {
+            lua::TNUMBER if lua.is_integer(-2) => Some(Key::Integer(lua.to_integer(-2))),
+            lua::TSTRING => lua.bytes(-2).map(|bytes| Key::Text(bytes.to_vec())),
             _ => None,
         };
 
         let name = match &key {
             Some(Key::Integer(value)) => format!("[{value}]"),
             Some(Key::Text(text)) => String::from_utf8_lossy(text).into_owned(),
-            None => format!("[{}]", unsafe { describe(state, -2) }.0),
+            None => format!("[{}]", describe(lua, -2).0),
         };
 
         let holder = key.map(|key| Holder::Field(parent, key));
-        found.push(unsafe { variable(state, shared, &name, holder) });
-        unsafe { lua::pop(state, 1) };
+        found.push(variable(lua, shared, &name, holder));
+        lua.pop(1);
     }
 
     found
 }
 
-unsafe fn variables(state: *mut LuaState, shared: &mut Shared, reference: usize) -> Value {
+fn variables(lua: &mut Lua, shared: &mut Shared, reference: usize) -> Value {
     let Some(holder) = reference
         .checked_sub(1)
         .and_then(|index| shared.holders.get(index))
@@ -568,106 +532,84 @@ unsafe fn variables(state: *mut LuaState, shared: &mut Shared, reference: usize)
     };
 
     let found = match holder {
-        Holder::Locals(level) => unsafe { scope_variables(state, shared, level, false) },
-        Holder::Upvalues(level) => unsafe { scope_variables(state, shared, level, true) },
-        _ => unsafe { table_variables(state, shared, reference - 1) },
+        Holder::Locals(level) => scope_variables(lua, shared, level, false),
+        Holder::Upvalues(level) => scope_variables(lua, shared, level, true),
+        _ => table_variables(lua, shared, reference - 1),
     };
 
     Value::Array(found)
 }
 
-unsafe fn copy_scope(state: *mut LuaState, environment: c_int, level: c_int, upvalues: bool) {
-    let Some(record) = (unsafe { frame_record(state, level) }) else {
+fn copy_scope(lua: &mut Lua, environment: c_int, level: c_int, upvalues: bool) {
+    let Some(record) = lua.frame(level) else {
         return;
     };
 
-    if upvalues && !unsafe { push_frame_function(state, level) } {
+    if upvalues && !push_frame_function(lua, level) {
         return;
     }
 
     for slot in 1..=MAX_CHILDREN as c_int {
         let name = if upvalues {
-            unsafe { lua::lua_getupvalue(state, -1, slot) }
+            lua.get_upvalue(-1, slot)
         } else {
-            unsafe { lua::lua_getlocal(state, (&raw const record).cast(), slot) }
+            lua.get_local(&record, slot)
         };
 
-        if name.is_null() {
+        let Some(name) = name else {
             break;
-        }
-
-        let name = text_of(name);
+        };
 
         if name.as_bytes().starts_with(&[TEMPORARY]) || name == "_ENV" {
-            unsafe { lua::pop(state, 1) };
+            lua.pop(1);
         } else {
-            unsafe { lua::set_field(state, environment, &name) };
+            lua.set_field(environment, &name);
         }
     }
 
     if upvalues {
-        unsafe { lua::pop(state, 1) };
+        lua.pop(1);
     }
 }
 
-unsafe fn load_expression(state: *mut LuaState, expression: &str) -> Result<(), String> {
+fn load_expression(lua: &mut Lua, expression: &str) -> Result<(), String> {
     for code in [format!("return {expression}"), expression.to_owned()] {
-        let loaded = unsafe {
-            lua::luaL_loadbufferx(
-                state,
-                code.as_ptr().cast(),
-                code.len(),
-                c"=debugger".as_ptr(),
-                c"t".as_ptr(),
-            )
-        };
-
-        if loaded == lua::OK {
+        if lua.load(code.as_bytes(), c"=debugger", c"t") == lua::OK {
             return Ok(());
         }
 
-        unsafe { lua::pop(state, 1) };
+        lua.pop(1);
     }
 
     Err(format!("Failed to compile {expression}"))
 }
 
-unsafe fn evaluate(
-    state: *mut LuaState,
-    shared: &mut Shared,
-    frame: c_int,
-    expression: &str,
-) -> Value {
-    if let Err(error) = unsafe { load_expression(state, expression) } {
+fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) -> Value {
+    if let Err(error) = load_expression(lua, expression) {
         return json!({ "error": error });
     }
 
-    let function = unsafe { lua::lua_gettop(state) };
-    unsafe { lua::new_table(state) };
-    let environment = unsafe { lua::lua_gettop(state) };
+    let function = lua.top();
+    lua.new_table();
+    let environment = lua.top();
 
-    unsafe {
-        copy_scope(state, environment, frame, true);
-        copy_scope(state, environment, frame, false);
-        lua::new_table(state);
-        lua::lua_rawgeti(state, lua::REGISTRYINDEX, lua::RIDX_GLOBALS);
-        lua::set_field(state, -2, "__index");
-        lua::lua_setmetatable(state, environment);
-        lua::lua_setupvalue(state, function, 1);
-    }
+    copy_scope(lua, environment, frame, true);
+    copy_scope(lua, environment, frame, false);
+    lua.new_table();
+    lua.raw_get_index(lua::REGISTRYINDEX, lua::RIDX_GLOBALS);
+    lua.set_field(-2, "__index");
+    lua.set_metatable(environment);
+    lua.set_upvalue(function, 1);
 
-    if unsafe { lua::pcall(state, 0, 1) } != lua::OK {
-        let message =
-            String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
-                .into_owned();
+    if lua.pcall(0, 1) != lua::OK {
+        let message = lua.text(-1).unwrap_or_default();
         return json!({ "error": message });
     }
 
-    let (value, kind) = unsafe { describe(state, -1) };
+    let (value, kind) = describe(lua, -1);
 
     let reference = if kind == "table" {
-        unsafe { lua::lua_pushvalue(state, -1) };
-        let stored = unsafe { lua::reference(state) };
+        let stored = lua.reference_at(-1);
         register(shared, Holder::Stored(stored))
     } else {
         0
