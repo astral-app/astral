@@ -117,7 +117,7 @@ pub fn data_files(deb: &[u8]) -> Result<Vec<File>, String> {
     tar_files(&decompress(&name, contents)?)
 }
 
-pub fn control_field(deb: &[u8], key: &str) -> Result<Option<String>, String> {
+pub fn control(deb: &[u8]) -> Result<String, String> {
     let (name, contents) = ar_members(deb)?
         .into_iter()
         .find(|(name, _)| name.starts_with("control.tar"))
@@ -126,8 +126,12 @@ pub fn control_field(deb: &[u8], key: &str) -> Result<Option<String>, String> {
         .into_iter()
         .find(|file| file.path == "control")
         .ok_or("the package has no control file")?;
+    Ok(String::from_utf8_lossy(&control.data).trim_end().to_owned())
+}
+
+pub fn control_field(deb: &[u8], key: &str) -> Result<Option<String>, String> {
     let prefix = format!("{key}:");
-    Ok(String::from_utf8_lossy(&control.data)
+    Ok(control(deb)?
         .lines()
         .find_map(|line| line.strip_prefix(&prefix))
         .map(|value| value.trim().to_owned()))

@@ -1,4 +1,4 @@
-use astral_tools::apt_repo::control;
+use astral_tools::deb_reader::control;
 use astral_tools::deb_writer::{Entry, deb, with_prefix};
 
 fn file(path: &str, contents: &[u8]) -> Entry {

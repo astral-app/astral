@@ -1,6 +1,7 @@
 use std::io::Write;
 
-use astral_tools::apt_repo::{control, package_entry, release};
+use astral_tools::apt_repo::{package_entry, release};
+use astral_tools::deb_reader::control;
 
 fn tar_with(name: &str, contents: &[u8]) -> Vec<u8> {
     let mut header = vec![0u8; 512];
