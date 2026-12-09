@@ -1,7 +1,8 @@
 use std::io::Cursor;
 use std::path::Path;
 
-use astral_tools::dap::{Plugin, frame, read_message};
+use astral_tools::dap::Plugin;
+use astral_tools::framing::{frame, read_message};
 use serde_json::json;
 
 use crate::support;

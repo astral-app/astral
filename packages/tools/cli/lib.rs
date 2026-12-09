@@ -43,6 +43,7 @@ pub mod feed;
 pub mod files;
 pub mod fingerprint;
 pub mod flags;
+pub mod framing;
 pub mod fuzz;
 pub mod i18n;
 pub mod ios_package;

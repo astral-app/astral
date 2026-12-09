@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -7,12 +7,12 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::dev::{Dev, DevClient};
+use crate::framing::{frame, read_message};
 use crate::signing;
 
 const THREAD: i64 = 1;
 const STATE_EVERY: Duration = Duration::from_millis(150);
 const LOGS_EVERY: Duration = Duration::from_secs(1);
-const LENGTH_HEADER: &str = "content-length:";
 const SOURCE_EXTENSIONS: [&str; 2] = ["pluto", "lua"];
 
 pub struct Plugin {
@@ -55,31 +55,6 @@ impl Plugin {
             .map(|extension| base.with_extension(extension))
             .find(|path| path.is_file())
     }
-}
-
-pub fn read_message(input: &mut impl BufRead) -> Option<Value> {
-    let mut length = None;
-    loop {
-        let mut line = String::new();
-        if input.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
-        if let Some(value) = line.to_ascii_lowercase().strip_prefix(LENGTH_HEADER) {
-            length = value.trim().parse::<usize>().ok();
-        }
-    }
-    let mut body = vec![0; length?];
-    input.read_exact(&mut body).ok()?;
-    serde_json::from_slice(&body).ok()
-}
-
-pub fn frame(message: &Value) -> Vec<u8> {
-    let body = message.to_string();
-    format!("Content-Length: {}\r\n\r\n{body}", body.len()).into_bytes()
 }
 
 #[derive(Clone)]

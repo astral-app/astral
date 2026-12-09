@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 
 use astral_lint::lint::{ApiEntries, LintInput, Problem, Severity};
 use regex::Regex;
 use serde_json::{Value, json};
 
+use crate::framing::{frame, read_message};
 use crate::sdk_files::FILES;
 
 const SDK_FILE: &str = "library/astral.lua";
@@ -310,29 +311,8 @@ struct Server {
 }
 
 fn send(output: &mut impl Write, message: &Value) {
-    let body = message.to_string();
-    let _ = write!(output, "Content-Length: {}\r\n\r\n{body}", body.len());
+    let _ = output.write_all(&frame(message));
     let _ = output.flush();
-}
-
-fn read_message(input: &mut impl BufRead) -> Option<Value> {
-    let mut length = None;
-    loop {
-        let mut header = String::new();
-        if input.read_line(&mut header).ok()? == 0 {
-            return None;
-        }
-        let header = header.trim();
-        if header.is_empty() {
-            break;
-        }
-        if let Some(value) = header.strip_prefix("Content-Length:") {
-            length = value.trim().parse().ok();
-        }
-    }
-    let mut body = vec![0; length?];
-    input.read_exact(&mut body).ok()?;
-    serde_json::from_slice(&body).ok()
 }
 
 impl Server {
