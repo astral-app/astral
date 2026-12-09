@@ -36,7 +36,7 @@
 {:else if isPicture(node)}
 	<div class="phoenix-picture phoenix-picture-hidden" style={styleOf(node)}></div>
 {:else}
-	<div class="phoenix-{node.kind}" class:phoenix-paging={node.props.paging === true} class:phoenix-page-sheet={node.props.presentation === "pageSheet"} style={styleOf(node)} use:stickToEnd={node.props.stickToEnd === true}>
+	<div class="phoenix-{node.kind}" class:phoenix-paging={node.props.paging === true} class:phoenix-page-sheet={node.props.presentation === "pageSheet"} class:phoenix-fit-sheet={node.kind === "sheet" && node.props.fit === true} style:--scrim={typeof node.props.scrimColor === "string" ? node.props.scrimColor : undefined} style={styleOf(node)} use:stickToEnd={node.props.stickToEnd === true}>
 		{#each visibleChildren(node) as child, index (index)}<PhoenixView node={child} />{/each}
 	</div>
 {/if}
@@ -67,6 +67,34 @@
 		margin-top: 116px;
 		height: calc(100% - 116px);
 		overflow: hidden;
+		animation: phoenix-sheet-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+	}
+
+	:global(.phoenix-fit-sheet) {
+		align-self: end;
+		justify-self: stretch;
+		width: 100% !important;
+		height: auto !important;
+		max-height: calc(100% - 116px);
+		margin-top: 0;
+		box-shadow: 0 0 0 100vmax var(--scrim, rgba(0, 0, 0, 0.6));
+	}
+
+	:global(.phoenix-page-sheet) {
+		animation: phoenix-sheet-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+	}
+
+	@keyframes -global-phoenix-sheet-in {
+		from {
+			translate: 0 100%;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:global(.phoenix-sheet),
+		:global(.phoenix-page-sheet) {
+			animation: none;
+		}
 	}
 
 	:global(.phoenix-list),
