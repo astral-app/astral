@@ -5,7 +5,6 @@
     "": {
       "name": "astral-site",
       "dependencies": {
-        "@surdeddd/liquidglass": "^0.12.0",
         "bits-ui": "^2.24.0",
       },
       "devDependencies": {
@@ -73,8 +72,6 @@
     "@rolldown/binding-win32-x64-msvc": ["@rolldown/binding-win32-x64-msvc@1.4.0", "", { "os": "win32", "cpu": "x64" }, "sha512-5o9rlhYacTJjg6lmW/FxDNzVUhXja0OIsEZ0eexT5aauCaFlWu4bv5zCt2ZcXq3Wq2C6RWSEHjBemldmwIOj4A=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
-
-    "@surdeddd/liquidglass": ["@surdeddd/liquidglass@0.12.0", "", { "peerDependencies": { "react": ">=18 <20", "svelte": "^4.0.0 || ^5.0.0", "vue": "^3.4.0" }, "optionalPeers": ["react", "svelte", "vue"] }, "sha512-GMHdq0cnT8XFa2BfBqE2CVnmqF7eGktA3zC1JXqoovsHrvvHdgPViD77vemzxBTWg41zWJZugFiW2bQTT07R+Q=="],
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
 

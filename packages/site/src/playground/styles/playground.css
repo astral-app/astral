@@ -457,7 +457,7 @@ body.resizing {
 }
 
 body.resizing iframe,
-body.resizing .graph-host {
+body.resizing .graph-canvas {
 	pointer-events: none;
 }
 
@@ -1074,8 +1074,7 @@ body[data-panel="hidden"] .panel-toggle svg {
 	flex-direction: column;
 }
 
-.pane[hidden],
-.graph-host[hidden] {
+.pane[hidden] {
 	display: none;
 }
 
@@ -1324,12 +1323,6 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 .font-sample {
 	font-size: 20px;
-}
-
-.graph-host {
-	flex: 1;
-	min-height: 0;
-	display: flex;
 }
 
 .graph-shell {
@@ -1615,11 +1608,6 @@ body[data-panel="hidden"] .panel-toggle svg {
 
 
 
-
-.glass-panel.editor:has(.graph-host:not([hidden])) {
-	backdrop-filter: none;
-	background: rgb(20, 20, 25);
-}
 
 .graph-palette-list {
 	contain: content;

@@ -334,7 +334,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="graph-shell" data-liquid-glass-overlay="true">
+<div class="graph-shell">
 	<aside class="graph-palette">
 		<input class="graph-search" placeholder="Search nodes" bind:value={query} />
 		<div class="graph-palette-list">

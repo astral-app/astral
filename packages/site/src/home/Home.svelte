@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { glass } from "@surdeddd/liquidglass/svelte";
-	import { BAR } from "../ui/glass.ts";
 	const SHOTS = [
 		{ file: "settings", alt: "astral's settings category in Discord" },
 		{ file: "plugins", alt: "The plugins page" },
@@ -19,7 +17,7 @@
 	];
 </script>
 
-<main {@attach glass({ ...BAR, radius: 32 })}>
+<main>
 	<img class="icon" src="/icon.png" alt="" />
 	<h1>astral</h1>
 	<p>A native client mod for Discord on iOS and Android, with Lua plugins.</p>
@@ -44,12 +42,19 @@
 		place-items: center;
 		font: 16px/1.5 "gg sans", system-ui, -apple-system, sans-serif;
 		color: rgba(255, 255, 255, 0.94);
+		background: #0a0a0d;
+	}
+	:global(body)::before {
+		content: "";
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
 		background:
 			radial-gradient(60vw 50vh at 8% 0%, rgba(124, 108, 242, 0.5), transparent 70%),
 			radial-gradient(50vw 50vh at 100% 30%, rgba(56, 189, 248, 0.3), transparent 70%),
-			radial-gradient(70vw 60vh at 50% 110%, rgba(236, 72, 153, 0.3), transparent 70%),
-			#0a0a0d;
-		background-attachment: fixed;
+			radial-gradient(70vw 60vh at 50% 110%, rgba(236, 72, 153, 0.3), transparent 70%);
+		will-change: transform;
 	}
 	main {
 		max-width: 44rem;
@@ -57,7 +62,8 @@
 		padding: 2.5rem 2rem;
 		text-align: center;
 		border-radius: 32px;
-		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 30px 80px rgba(0, 0, 0, 0.4);
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 50%), rgba(22, 22, 28, 0.72);
+		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 30px 80px rgba(0, 0, 0, 0.4);
 	}
 	.icon {
 		width: 96px;

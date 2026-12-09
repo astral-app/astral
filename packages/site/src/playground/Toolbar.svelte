@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { glass } from "@surdeddd/liquidglass/svelte";
 	import Button from "../ui/Button.svelte";
 	import Segmented from "../ui/Segmented.svelte";
 	import Toggle from "../ui/Toggle.svelte";
-	import { BAR } from "../ui/glass.ts";
 	import ExamplesMenu, { type ExampleEntry } from "./ExamplesMenu.svelte";
 	import { exampleDescriptions, examples } from "./examples.ts";
 	import type { Session } from "./session.svelte.ts";
@@ -61,7 +59,7 @@
 	}
 </script>
 
-<header class="toolbar" {@attach glass(BAR)}>
+<header class="toolbar glass-surface">
 	<h1><a href="/"><img src="/favicon.svg" alt="" />astral</a><span>playground</span></h1>
 	<Segmented label="Addon type" items={modes} value={studio.mode} select={(mode) => (studio.mode = mode)} />
 	<a class="link" href="/docs/">SDK reference</a>

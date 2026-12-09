@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Composer from "./Composer.svelte";
 	import Decorated from "./Decorated.svelte";
+	import Glyph from "./Glyph.svelte";
 	import InsertArea from "./InsertArea.svelte";
 	import MessageRow from "./MessageRow.svelte";
-	import NavBar from "./NavBar.svelte";
 	import { decorations, insertsAt, list, relabel, type Context, type Report, type World } from "./report.ts";
 
 	let { report, world, ctx }: { report: Report; world: World; ctx: Context } = $props();
@@ -11,6 +11,7 @@
 	const channel = $derived(world.channel);
 	const messages = $derived(list(world.messages));
 	const top = $derived(insertsAt(report, "header"));
+	const online = $derived(Object.keys(world.users ?? {}).length);
 	let scroller = $state<HTMLDivElement>();
 	let pinned = true;
 
@@ -25,17 +26,19 @@
 	});
 </script>
 
-{#snippet members()}
-	<button class="nav-action" type="button" onclick={() => ctx.navigate("members")}>👥</button>
-{/snippet}
-
 <div class="screen chat">
-	<NavBar back={() => ctx.navigate("profile")} trailing={members}>
-		<span class="channel-title">
-			<span class="hash">#</span>
-			<Decorated specs={decorations(report, `channel.name:${channel.id}`)}><span>{relabel(report, `channel.name:${channel.id}`, channel.name)}</span></Decorated>
-		</span>
-	</NavBar>
+	<header class="chat-header">
+		<button class="chat-header-icon" type="button" aria-label="Back"><Glyph name="back" /></button>
+		<button class="chat-header-title" type="button" onclick={() => ctx.navigate("members")}>
+			<span class="chat-header-name">
+				<span class="chat-header-hash"><Glyph name="hash" size={18} /></span>
+				<Decorated specs={decorations(report, `channel.name:${channel.id}`)}><span>{relabel(report, `channel.name:${channel.id}`, channel.name)}</span></Decorated>
+				<span class="chat-header-chevron"><Glyph name="chevron" size={16} stroke={2.5} /></span>
+			</span>
+			<span class="chat-header-status"><span class="online-dot"></span>{online} Online</span>
+		</button>
+		<button class="chat-header-icon muted" type="button" aria-label="Search"><Glyph name="search" /></button>
+	</header>
 	{#if top.length > 0}<InsertArea entries={top} {ctx} extra="header-inserts" />{/if}
 	<div class="messages" bind:this={scroller}>
 		<div class="channel-welcome">

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Decorated from "./Decorated.svelte";
+	import Glyph from "./Glyph.svelte";
 	import Icon from "./Icon.svelte";
 	import InsertArea from "./InsertArea.svelte";
 	import { decorations, insertsAt, list, relabel, type Context, type Report, type World } from "./report.ts";
@@ -36,8 +37,8 @@
 	{/if}
 	{#if dock.length > 0}<InsertArea entries={dock} {ctx} extra="composer-dock" />{/if}
 	<div class="composer">
-		<button class="composer-round" type="button">+</button>
 		<div class="composer-field">
+			<button class="composer-icon" type="button" aria-label="Attach"><Glyph name="plus" size={24} /></button>
 			<input
 				class="composer-input"
 				placeholder={relabel(report, placeholderKey, `Message #${world.channel.name}`)}
@@ -59,9 +60,13 @@
 						<Icon name={button.icon} size={20} color={button.color ?? "text"} />
 					</button>
 				{/each}
-				<button class="composer-icon" type="button">☺</button>
+				{#if typed}
+					<button class="composer-send" type="button" aria-label="Send" onclick={send}><Glyph name="send" size={18} /></button>
+				{:else}
+					<button class="composer-icon" type="button" aria-label="Emoji"><Glyph name="emoji" /></button>
+					<button class="composer-icon" type="button" aria-label="Voice message"><Glyph name="mic" /></button>
+				{/if}
 			</div>
 		</div>
-		<button class="composer-round {typed ? 'send' : 'mic'}" type="button" aria-label={typed ? "Send" : "Voice message"} onclick={send}>{typed ? "➤" : "🎙"}</button>
 	</div>
 </div>

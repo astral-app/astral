@@ -1,7 +1,7 @@
 :root {
 	--glass-ink: rgba(255, 255, 255, 0.94);
 	--glass-ink-muted: rgba(235, 235, 245, 0.6);
-	--glass-fill: rgba(28, 28, 32, 0.42);
+	--glass-fill: rgba(26, 26, 32, 0.66);
 	--glass-fill-strong: rgba(20, 20, 24, 0.84);
 	--glass-edge: rgba(255, 255, 255, 0.14);
 	--glass-edge-strong: rgba(255, 255, 255, 0.24);
@@ -17,12 +17,25 @@
 }
 
 body {
+	background: #0a0a0d;
+}
+
+body::before {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
 	background:
 		radial-gradient(60vw 50vh at 8% 0%, rgba(124, 108, 242, 0.45), transparent 70%),
 		radial-gradient(50vw 50vh at 100% 20%, rgba(56, 189, 248, 0.28), transparent 70%),
-		radial-gradient(70vw 60vh at 60% 110%, rgba(236, 72, 153, 0.25), transparent 70%),
-		#0a0a0d;
-	background-attachment: fixed;
+		radial-gradient(70vw 60vh at 60% 110%, rgba(236, 72, 153, 0.25), transparent 70%);
+	will-change: transform;
+}
+
+.glass-surface {
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%), rgba(22, 22, 28, 0.72);
+	box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-edge-strong), var(--glass-shadow);
 }
 
 .glass-panel {
@@ -31,7 +44,6 @@ body {
 	min-height: 0;
 	border-radius: var(--glass-radius);
 	background: var(--glass-fill);
-	backdrop-filter: var(--glass-blur);
 	box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-edge-strong), var(--glass-shadow);
 	overflow: hidden;
 }
