@@ -890,7 +890,8 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         if compiled {
             (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
         } else {
-            (*sandbox.as_ptr()).load(&plugin_ref.package.source, &identifier, b"t\0")
+            let source = crate::lua::platform_constants::source_for(&plugin_ref.package.source, crate::lua::platform_constants::current());
+            (*sandbox.as_ptr()).load(&source, &identifier, b"t\0")
         }
     };
     drop(load_span);

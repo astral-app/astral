@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use astral_core::lua::platform_constants;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::pkcs8::DecodePrivateKey;
@@ -84,6 +85,29 @@ pub fn bytecode_path(source: &str) -> String {
     format!("{}.luac", source.strip_suffix(".lua").unwrap_or(source))
 }
 
+fn platform_bytecode_path(source: &str, platform: &str) -> String {
+    format!("{}.{platform}.luac", source.strip_suffix(".lua").unwrap_or(source))
+}
+
+fn compiled_variants(chunk: &str, source: &str, bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    if !platform_constants::uses_constants(bytes) {
+        return Ok(vec![(bytecode_path(source), compile_lua(chunk, bytes)?)]);
+    }
+    platform_constants::PLATFORMS
+        .iter()
+        .map(|platform| {
+            let code = platform_constants::with_defines(bytes, platform);
+            Ok((platform_bytecode_path(source, platform), compile_lua(chunk, &code)?))
+        })
+        .collect()
+}
+
+fn module_variants(folder: &Path, chunk: &str, module: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let source = folder.join(module);
+    let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
+    compiled_variants(chunk, module, &bytes).map_err(|error| format!("{module}: {error}"))
+}
+
 pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
     let manifest = read_manifest(folder)?;
     let mut paths: std::collections::BTreeSet<String> = pack_paths(folder)?
@@ -93,7 +117,14 @@ pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
     paths.insert("manifest.toml".to_owned());
     paths.insert(manifest.main.clone());
     for module in plugin_modules(folder)? {
-        paths.insert(bytecode_path(&module));
+        let bytes = std::fs::read(folder.join(&module)).map_err(|error| format!("{module}: {error}"))?;
+        if platform_constants::uses_constants(&bytes) {
+            for platform in platform_constants::PLATFORMS {
+                paths.insert(platform_bytecode_path(&module, platform));
+            }
+        } else {
+            paths.insert(bytecode_path(&module));
+        }
         paths.insert(module);
     }
     Ok(paths.into_iter().collect())
@@ -263,12 +294,9 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
         std::fs::remove_file(&path).map_err(|error| error.to_string())?;
     }
     for module in plugin_modules(folder)? {
-        let source = folder.join(&module);
-        let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
-        let bytecode = compile_lua(&module_chunk(&manifest.id, &manifest.main, &module), &bytes)
-            .map_err(|error| format!("{module}: {error}"))?;
-        std::fs::write(bytecode_path(&repo::text(&source)), bytecode)
-            .map_err(|error| format!("{module}: {error}"))?;
+        for (path, bytecode) in module_variants(folder, &module_chunk(&manifest.id, &manifest.main, &module), &module)? {
+            std::fs::write(folder.join(&path), bytecode).map_err(|error| format!("{path}: {error}"))?;
+        }
     }
     Ok(())
 }
@@ -276,18 +304,13 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
 pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
     for module in plugin_modules(folder)? {
-        let source = folder.join(&module);
-        let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
-        let rebuilt = compile_lua(&module_chunk(&manifest.id, &manifest.main, &module), &bytes)
-            .map_err(|error| format!("{module}: {error}"))?;
-        let signed_path = bytecode_path(&repo::text(&source));
-        let signed = std::fs::read(&signed_path).unwrap_or_default();
-        if signed != rebuilt {
-            return Err(format!(
-                "{}/{}: bytecode differs from its source; run cargo astral sign",
-                name_of(folder),
-                bytecode_path(&module)
-            ));
+        for (path, rebuilt) in module_variants(folder, &module_chunk(&manifest.id, &manifest.main, &module), &module)? {
+            if std::fs::read(folder.join(&path)).unwrap_or_default() != rebuilt {
+                return Err(format!(
+                    "{}/{path}: bytecode differs from its source; run cargo astral sign",
+                    name_of(folder)
+                ));
+            }
         }
     }
     Ok(())

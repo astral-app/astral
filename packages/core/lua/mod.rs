@@ -3,6 +3,7 @@ pub mod debugger;
 pub mod enums;
 pub mod host;
 pub mod json;
+pub mod platform_constants;
 pub mod protobuf;
 pub mod sandbox;
 pub mod stripped_lines;

@@ -2377,7 +2377,13 @@ pub unsafe fn require(state: *mut LuaState) -> Outcome {
     };
     let chunk = std::ffi::CString::new(format!("={}/{module}", owner.identifier())).unwrap_or_default();
     let binary = owner.signed && !bytecode.is_empty();
-    let code = if binary { bytecode } else { source };
+    let defined;
+    let code = if binary {
+        bytecode
+    } else {
+        defined = crate::lua::platform_constants::source_for(source, crate::lua::platform_constants::current());
+        defined.as_slice()
+    };
     let mode: &core::ffi::CStr = if binary { c"b" } else { c"t" };
     if unsafe { lua::luaL_loadbufferx(state, code.as_ptr().cast(), code.len(), chunk.as_ptr(), mode.as_ptr()) } != lua::OK {
         let message = String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default()).into_owned();

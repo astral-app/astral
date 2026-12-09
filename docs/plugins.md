@@ -71,6 +71,10 @@ astral ships no plugins. Every plugin comes from the marketplace and lives in `D
 
 Marketplace plugins and the catalog are signed with astral's Ed25519 key (`keys/plugin-signing.pub`, compiled into astral and checked with ed25519-dalek). A plugin's `signature` is a small TOML file listing the SHA-256 of `manifest.toml`, every Lua file outside `tests/` and every `i18n/*.toml`, with an Ed25519 signature over that list (`astral-plugin-v2`); marketplace installs read it first and download exactly the files it names. The catalog's `index.toml.sig` covers the catalog. `astral sign` signs everything and `astral test` fails on a stale signature. Bundled plugins ship inside the package; anything else that is unsigned stays off, marked "unsigned", unless Developer mode is on. Downloads are verified before they are written.
 
+## Platform constants
+
+A file that mentions `ASTRAL_IOS` or `ASTRAL_ANDROID` gets both as compile-time constants, `true` on the platform it runs on. Wrap platform-only code in Pluto's `$if ASTRAL_IOS then … $else … $end` and the other branch is never compiled: `astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, each device loads its own, and source loads define the constants on the first line, so error line numbers stay the same. Files that don't mention them compile once, as before.
+
 ## Sandbox
 
 Each plugin gets its own `lua_State` with `base`, `table`, `string`, `math`, `utf8` and `coroutine`. `dofile`, `loadfile`, `load`, `require` and `collectgarbage` are removed. A state has an 8 MB heap and a 200,000-instruction budget per call; five errors stop the plugin, and its card shows the error.

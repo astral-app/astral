@@ -59,6 +59,13 @@ impl Default for Limits {
     }
 }
 
+fn read_bytecode(source: &Path, limit: usize) -> Vec<u8> {
+    let platform = crate::lua::platform_constants::current();
+    read_limited(&crate::lua::platform_constants::bytecode_file(source, platform), limit)
+        .or_else(|| read_limited(&source.with_extension("luac"), limit))
+        .unwrap_or_default()
+}
+
 pub struct Module {
     path: PathBuf,
     size: u64,
@@ -76,7 +83,7 @@ impl Module {
 
     fn read(&self) -> Option<(Vec<u8>, Vec<u8>)> {
         let source = fs::read(&self.path).ok().filter(|source| source.len() as u64 == self.size)?;
-        let bytecode = read_limited(&self.path.with_extension("luac"), self.limit).unwrap_or_default();
+        let bytecode = read_bytecode(&self.path, self.limit);
         Some((source, bytecode))
     }
 }
@@ -376,7 +383,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
         return None;
     }
     package.source = read_limited(&root.join(&package.main), limits.source)?;
-    package.main_bytecode = read_limited(&root.join(&package.main).with_extension("luac"), limits.source * 2).unwrap_or_default();
+    package.main_bytecode = read_bytecode(&root.join(&package.main), limits.source * 2);
     package.directory = directory.to_owned();
     package.name = truncate_codepoints(&package.name, limits.name_length);
     package.version = string_at(&manifest, "version", "");
