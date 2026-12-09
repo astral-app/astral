@@ -1,6 +1,6 @@
-signature = "lV8ZsFfBSAZQZjpSGPmGvZOJBT2m7qKuQPmloMRsFBqPQ8s/oJKJlH8QuVRtBbvnVjAZ/R6Ep1wvMfzZuJWwCg=="
+signature = "rMJhRW4N/ggTK9wCqKRiAanjPuCqQUp0QRGn7TnTt/3FYcBBt5SfmyEG8AnV3wKCs7+OBrA/L7WNa5t71B/RDg=="
 
 [files]
 "main.lua" = "1a98c1853a89d94886f6beb821ea5605bad003b5d38d9483560adb2610cf539a"
 "main.luac" = "b72af7c1f2eb83106e5f60e16bb3c2321d8672122f6ea0c3624cdc9c6f8e6c2d"
-"manifest.toml" = "1a728cf11af7f3b33e483e0e2b0dd33374c1a92501f9875dd65ce5e84bfdbd5e"
+"manifest.toml" = "1e865f4c9962eb4b6dceff296b8538d58542b27189040f1c59f913dfe24e22ca"

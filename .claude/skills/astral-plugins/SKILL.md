@@ -13,7 +13,7 @@ A plugin is a folder in `packages/addons/plugins/<folder>`: `manifest.toml`, `ma
 - Declare every permission the code calls. `cargo astral lint` checks calls against `packages/sdk/permissions.toml` and `res://` icons against `packages/sdk/res-images.txt`.
 - A plugin that calls an API newer than its current floor sets `min_api_version` in both `manifest.toml` and its `packages/catalog/index.toml` entry; the test run fails when they differ.
 - `snake_case` names, `UPPER_SNAKE` constants, `PascalCase` only for classes and enums. Strings go through `astral.i18n.t`.
-- Credit the original authors before adrian in `[[authors]]`.
+- `[[authors]]` lists only the people who wrote the astral code: adrian, then anyone whose commits changed that plugin. Authors of the pre-Rust original are not credited.
 
 ## Workflow
 

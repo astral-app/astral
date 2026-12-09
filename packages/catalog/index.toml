@@ -21,17 +21,17 @@ min_api_version = "0.1.55"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
 base = "plugins/astral.sticker-preview/"
-authors = [{ name = "Im_Banana", id = "635250116688871425" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.gif-paste"
 name = "GIF Paste"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.55"
 description = "Makes GIF picker selections paste a link into the chat box instead of sending immediately."
 icon = "GifIcon"
 base = "plugins/astral.gif-paste/"
-authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.reviewdb"
@@ -41,35 +41,27 @@ min_api_version = "0.1.55"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
 base = "plugins/astral.reviewdb/"
-authors = [
-	{ name = "mantikafasi", id = "287555395151593473" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.always-animate"
 name = "Always Animate"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.10"
 description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
 icon = "ReactionIcon"
 base = "plugins/astral.always-animate/"
-authors = [{ name = "Fiery", id = "890228870559698955" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.always-trust"
 name = "Always Trust"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.1.34"
 description = "Opens links and downloads files without Discord asking whether you trust them first."
 icon = "LinkIcon"
 base = "plugins/astral.always-trust/"
-authors = [
-	{ name = "zt", id = "289556910426816513" },
-	{ name = "trey", id = "354427199023218689" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.save-to-album"
@@ -84,22 +76,22 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.image-embeds"
 name = "Image Embeds"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.1.55"
 description = "Shows SVG, HEIC, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
 icon = "ImageIcon"
 base = "plugins/astral.image-embeds/"
-authors = [{ name = "Cynosphere", id = "150745989836308480" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.music-previews"
 name = "Music Previews"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.55"
 description = "Plays 30-second previews of Spotify, Apple Music, Deezer and Tidal links right in their messages, like desktop."
 icon = "MusicIcon"
 base = "plugins/astral.music-previews/"
-authors = [{ name = "fres", id = "843448897737064448" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.left-handed-mode"
@@ -139,36 +131,26 @@ min_api_version = "0.1.55"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
 base = "plugins/astral.preview-message/"
-authors = [{ name = "Syncxv", id = "549244932213309442" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.8"
+version = "0.0.9"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
 base = "plugins/astral.message-link-embeds/"
-authors = [
-	{ name = "sunnie", id = "406028027768733696" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "RyanCaoDev", id = "952235800110694471" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.42"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
 base = "plugins/astral.gif-provider-switcher/"
-authors = [
-	{ name = "Lunascape", id = "383365021415243776" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.cross-mod-badges"
@@ -187,73 +169,47 @@ min_api_version = "0.1.0"
 description = "Adds pronouns to user messages using PronounDB."
 icon = "UserCircleIcon"
 base = "plugins/astral.pronoundb/"
-authors = [
-	{ name = "Tyman", id = "487443883127472129" },
-	{ name = "TheKodeToad", id = "706152404072267788" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "Elvyra", id = "708275751816003615" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.17"
+version = "0.0.18"
 min_api_version = "0.1.55"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 base = "plugins/astral.declutter/"
-authors = [
-	{ name = "Benjii", id = "463702169443368970" },
-	{ name = "kmmiio99o", id = "0" },
-	{ name = "ssense", id = "0" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.message-logger"
 name = "Message Logger"
-version = "0.0.13"
+version = "0.0.14"
 min_api_version = "0.1.55"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
 base = "plugins/astral.message-logger/"
-authors = [
-	{ name = "rushii", id = "295190422244950017" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "AutumnVN", id = "393694671383166998" },
-	{ name = "Nickyux", id = "427146305651998721" },
-	{ name = "Kyuuhachi", id = "236588665420251137" },
-	{ name = "sadan", id = "521819891141967883" },
-	{ name = "f3tch", id = "1016388460929626174" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.channel-typing-indicators"
 name = "Channel Typing Indicators"
-version = "0.1.8"
+version = "0.1.9"
 min_api_version = "0.1.55"
 description = "Shows animated typing dots and avatars beside channels where people are typing."
 icon = "ChatDotsIcon"
 base = "plugins/astral.channel-typing-indicators/"
-authors = [
-	{ name = "Nuckyz", id = "235834946571337729" },
-	{ name = "fawn", id = "336678828233588736" },
-	{ name = "Sqaaakoi", id = "259558259491340288" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.55"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
 base = "plugins/astral.message-latency/"
-authors = [{ name = "arHSM", id = "841509053422632990" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.new-member-sprout"
@@ -267,60 +223,39 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.force-owner-crown"
 name = "Force Owner Crown"
-version = "0.0.4"
+version = "0.0.5"
 description = "Always show the owner crown on the server owner's messages."
 icon = "CrownIcon"
 base = "plugins/astral.force-owner-crown/"
-authors = [
-	{ name = "D3SOX", id = "201052085641281538" },
-	{ name = "Nickyux", id = "427146305651998721" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.unsuppress-embeds"
 name = "Unsuppress Embeds"
-version = "0.0.4"
+version = "0.0.5"
 description = "Adds a message long-press row that brings back suppressed link embeds."
 icon = "EmbedIcon"
 base = "plugins/astral.unsuppress-embeds/"
-authors = [
-	{ name = "rad", id = "610945092504780823" },
-	{ name = "HypedDomi", id = "354191516979429376" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.view-raw"
 name = "View Raw"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.45"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
 icon = "TextIcon"
 base = "plugins/astral.view-raw/"
-authors = [
-	{ name = "King Fish", id = "499400512559382538" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "rad", id = "610945092504780823" },
-	{ name = "lillith <3", id = "799319081723232267" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
-version = "0.0.4"
+version = "0.0.5"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
 base = "plugins/astral.no-reply-mention/"
-authors = [
-	{ name = "DustyAngel47", id = "714583473804935238" },
-	{ name = "rae", id = "1398136199503282277" },
-	{ name = "pylix", id = "492949202121261067" },
-	{ name = "outfoxxed", id = "837425748435796060" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.tone-indicators"
@@ -329,7 +264,7 @@ version = "0.0.3"
 description = "Turns tone tags such as /j and /srs into pills that spell out what they mean."
 icon = "TextIcon"
 base = "plugins/astral.tone-indicators/"
-authors = [{ name = "justjxke", id = "852558183087472640" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.message-text-size"
@@ -343,16 +278,12 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.chat-bubbles"
 name = "Chat Bubbles"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.35"
 description = "Draws a rounded bubble behind each message."
 icon = "ChatDotsIcon"
 base = "plugins/astral.chat-bubbles/"
-authors = [
-	{ name = "eternal", id = "263689920210534400" },
-	{ name = "Rosie<3", id = "581573474296791211" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.clear-urls"
@@ -424,18 +355,11 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.more-user-tags"
 name = "More User Tags"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.55"
 description = "Adds tags for webhooks and moderative roles."
 base = "plugins/astral.more-user-tags/"
-authors = [
-	{ name = "Cynosphere", id = "150745989836308480" },
-	{ name = "sunnie", id = "406028027768733696" },
-	{ name = "RyanCaoDev", id = "952235800110694471" },
-	{ name = "LordElias", id = "319460781567639554" },
-	{ name = "AutumnVN", id = "393694671383166998" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.show-me-your-name"
@@ -444,12 +368,7 @@ version = "0.0.5"
 min_api_version = "0.1.0"
 description = "Display usernames next to display names, or show usernames only."
 base = "plugins/astral.show-me-your-name/"
-authors = [
-	{ name = "rini", id = "0" },
-	{ name = "TheKodeToad", id = "706152404072267788" },
-	{ name = "rae", id = "1398136199503282277" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.settings-theme"
@@ -464,15 +383,11 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.mention-avatars"
 name = "Mention Avatars"
-version = "0.0.2"
+version = "0.0.3"
 description = "Shows user avatars and role icons inside mentions."
 icon = "UserCircleIcon"
 base = "plugins/astral.mention-avatars/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "SerStars", id = "861631850681729045" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.role-color-everywhere"
@@ -482,16 +397,7 @@ min_api_version = "0.1.44"
 description = "Colors mentions, typing names, voice users, reaction users, poll voters, and role headers."
 icon = "PaintPaletteIcon"
 base = "plugins/astral.role-color-everywhere/"
-authors = [
-	{ name = "King Fish", id = "499400512559382538" },
-	{ name = "lewisakura", id = "96269247411400704" },
-	{ name = "AutumnVN", id = "393694671383166998" },
-	{ name = "Kyuuhachi", id = "236588665420251137" },
-	{ name = "jamesbt365", id = "158567567487795200" },
-	{ name = "fres", id = "843448897737064448" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.typing-avatars"
@@ -500,11 +406,7 @@ version = "0.0.4"
 description = "Shows the avatars of people typing in the channel."
 icon = "UserCircleIcon"
 base = "plugins/astral.typing-avatars/"
-authors = [
-	{ name = "zt", id = "289556910426816513" },
-	{ name = "sadan", id = "521819891141967883" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.reaction-avatars"
@@ -514,33 +416,26 @@ min_api_version = "0.1.55"
 description = "Shows the people who reacted beside each message reaction."
 icon = "ReactionIcon"
 base = "plugins/astral.reaction-avatars/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "Kanna", id = "317728561106518019" },
-	{ name = "newwares", id = "421405303951851520" },
-	{ name = "paige", id = "1375697625864601650" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.anonymise-filenames"
 name = "Anonymise Filenames"
-version = "0.0.4"
+version = "0.0.5"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
 icon = "FileIcon"
 base = "plugins/astral.anonymise-filenames/"
-authors = [{ name = "fawn", id = "336678828233588736" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.blur-nsfw"
 name = "Blur NSFW"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.55"
 description = "Blurs attachments and embedded media in age-restricted channels until you tap them."
 icon = "EyeSlashIcon"
 base = "plugins/astral.blur-nsfw/"
-authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.selectable-bios"
@@ -554,64 +449,50 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.dearrow"
 name = "Dearrow"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.1.55"
 description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
 icon = "ImageIcon"
 base = "plugins/astral.dearrow/"
-authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.custom-commands"
 name = "Custom Commands"
 min_api_version = "0.1.42"
-version = "0.0.7"
+version = "0.0.8"
 description = "Create slash commands that send saved text, images, and videos."
 icon = "KeyboardIcon"
 base = "plugins/astral.custom-commands/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "Luny", id = "821472922140803112" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.expression-tools"
 name = "Expression Tools"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.13"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
 base = "plugins/astral.expression-tools/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "Nuckyz", id = "235834946571337729" },
-	{ name = "Amelia", id = "1098234477626544180" },
-	{ name = "adrian", id = "224617799434108928" },
-	{ name = "eternal", id = "263689920210534400" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.file-size-on-picker"
 name = "File Size On Picker"
-version = "0.0.3"
+version = "0.0.4"
 description = "Shows file sizes on media picker thumbnails."
 icon = "ImageIcon"
 base = "plugins/astral.file-size-on-picker/"
-authors = [{ name = "mafu", id = "519760564755365888" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.irc-colors"
 name = "IRC Colors"
-version = "0.0.3"
+version = "0.0.4"
 description = "Gives everyone in chat their own username color, picked from their user id like in IRC clients."
 icon = "PaintPaletteIcon"
 base = "plugins/astral.irc-colors/"
-authors = [
-	{ name = "Grzesiek11", id = "368475654662127616" },
-	{ name = "jamesbt365", id = "158567567487795200" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.picker-video-previews"
@@ -630,11 +511,7 @@ version = "0.0.6"
 description = "Highlights code blocks with VS Code-style syntax colors."
 icon = "TextIcon"
 base = "plugins/astral.shiki-codeblocks/"
-authors = [
-	{ name = "Vap0r1ze", id = "454072114492866560" },
-	{ name = "eternal", id = "263689920210534400" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.picture-in-picture"
@@ -644,7 +521,7 @@ min_api_version = "0.1.23"
 description = "Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window."
 icon = "VideoIcon"
 base = "plugins/astral.picture-in-picture/"
-authors = [{ name = "Lumap", id = "585278686291427338" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[themes]]
 id = "astral"
@@ -701,16 +578,12 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.character-counter"
 name = "Character Counter"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.56"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
 base = "plugins/astral.character-counter/"
-authors = [
-	{ name = "thororen", id = "848339671629299742" },
-	{ name = "creations", id = "209830981060788225" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.show-timeout-duration"
@@ -720,11 +593,7 @@ min_api_version = "0.0.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"
 base = "plugins/astral.show-timeout-duration/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "Sqaaakoi", id = "259558259491340288" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.platform-indicators"
@@ -734,13 +603,7 @@ min_api_version = "0.1.55"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
 base = "plugins/astral.platform-indicators/"
-authors = [
-	{ name = "kemo", id = "715746190813298788" },
-	{ name = "sunnie", id = "406028027768733696" },
-	{ name = "Nuckyz", id = "235834946571337729" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.discord-status"
@@ -755,26 +618,22 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.zip-preview"
 name = "Zip Preview"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.15"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
 base = "plugins/astral.zip-preview/"
-authors = [{ name = "justjxke", id = "852558183087472640" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.youtube-adblock"
 name = "YouTube Adblock"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.16"
 description = "Blocks ads in YouTube videos played inside Discord and in the Watch Together activity, using AdGuard's YouTube ad blocker."
 icon = "EyeSlashIcon"
 base = "plugins/astral.youtube-adblock/"
-authors = [
-	{ name = "lillith <3", id = "799319081723232267" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.song-link-converter"
@@ -789,38 +648,32 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.55"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
 base = "plugins/astral.voice-message-tools/"
-authors = [
-	{ name = "Dziurwa", id = "1034579679526526976" },
-	{ name = "シグマ siguma", id = "737597276339437578" },
-	{ name = "puv", id = "469441552251355137" },
-	{ name = "eternal", id = "263689920210534400" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.media-favorites"
 name = "Media Favorites"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.1.18"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"
 base = "plugins/astral.media-favorites/"
-authors = [{ name = "mantikafasi", id = "287555395151593473" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.gif-collections"
 name = "GIF Collections"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.1.18"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
 base = "plugins/astral.gif-collections/"
-authors = [{ name = "creations", id = "209830981060788225" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.sticker-sizes"
@@ -830,17 +683,17 @@ min_api_version = "0.1.19"
 description = "Shows stickers in chat at the size you pick."
 icon = "StickerIcon"
 base = "plugins/astral.sticker-sizes/"
-authors = [{ name = "rushii", id = "295190422244950017" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.1.20"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
 base = "plugins/astral.hide-unusable-expressions/"
-authors = [{ name = "V", id = "343383572805058560" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.call-join-confirmation"
@@ -850,9 +703,7 @@ min_api_version = "0.1.54"
 description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
 icon = "MicrophoneIcon"
 base = "plugins/astral.call-join-confirmation/"
-authors = [
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.privacy-screen"
@@ -862,23 +713,17 @@ min_api_version = "0.1.54"
 description = "Hides your chats in the app switcher: a blur on iOS, a blank preview on Android, which also blocks screenshots there."
 icon = "EyeSlashIcon"
 base = "plugins/astral.privacy-screen/"
-authors = [
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.i-love-spam"
 name = "I Love Spam"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.1.55"
 description = "Stops Discord from hiding messages sent by people it marks as likely spammers."
 icon = "ChatDotsIcon"
 base = "plugins/astral.i-love-spam/"
-authors = [
-	{ name = "botato", id = "440990343899643943" },
-	{ name = "nyako", id = "118437263754395652" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.no-typing-animation"
@@ -888,7 +733,7 @@ min_api_version = "0.1.34"
 description = "Stops the typing dots from animating, so they sit still while someone is typing."
 icon = "ChatDotsIcon"
 base = "plugins/astral.no-typing-animation/"
-authors = [{ name = "AutumnVN", id = "393694671383166998" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.slowmode-queue"
@@ -913,22 +758,22 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.no-pending-count"
 name = "No Pending Count"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.1.55"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
 base = "plugins/astral.no-pending-count/"
-authors = [{ name = "amia", id = "142007603549962240" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.unit-converter"
 name = "Unit Converter"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.1.0"
 description = "Adds metric or imperial conversions next to measurements in messages, like 5 ft (≈ 1.52 m)."
 icon = "ArrowsLeftRightIcon"
 base = "plugins/astral.unit-converter/"
-authors = [{ name = "sadan", id = "521819891141967883" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.send-timestamps"
@@ -938,49 +783,37 @@ min_api_version = "0.1.51"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
 base = "plugins/astral.send-timestamps/"
-authors = [
-	{ name = "V", id = "343383572805058560" },
-	{ name = "GGTyler", id = "143117463788191746" },
-	{ name = "Grzesiek11", id = "368475654662127616" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.fix-youtube-embeds"
 name = "Fix YouTube Embeds"
-version = "0.1.0"
+version = "0.1.1"
 min_api_version = "0.1.16"
 description = "Plays YouTube videos that are blocked from playing in Discord, such as music videos from UMG, instead of showing an error."
 icon = "VideoIcon"
 base = "plugins/astral.fix-youtube-embeds/"
-authors = [{ name = "coolelectronics", id = "696392247205298207" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.new-guild-settings"
 name = "New Guild Settings"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.1.55"
 description = "Mutes servers you join and applies your notification defaults to them, or to any server from its long-press menu."
 icon = "BellIcon"
 base = "plugins/astral.new-guild-settings/"
-authors = [
-	{ name = "Glitchy", id = "269567451199569920" },
-	{ name = "Nuckyz", id = "235834946571337729" },
-	{ name = "carince", id = "818323528755314698" },
-	{ name = "Mopi", id = "1022189106614243350" },
-	{ name = "GabiRP", id = "507955112027750401" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.message-burst"
 name = "Message Burst"
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.1.55"
 description = "Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between."
 icon = "ChatDotsIcon"
 base = "plugins/astral.message-burst/"
-authors = [{ name = "port", id = "1318383159645311009" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.split-large-messages"
@@ -990,21 +823,17 @@ min_api_version = "0.1.55"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
 icon = "TextIcon"
 base = "plugins/astral.split-large-messages/"
-authors = [
-	{ name = "Reycko", id = "1123725368004726794" },
-	{ name = "justjxke", id = "852558183087472640" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.add-attachments"
 name = "Add Attachments"
-version = "0.1.1"
+version = "0.1.2"
 min_api_version = "0.1.27"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
 base = "plugins/astral.add-attachments/"
-authors = [{ name = "Lumap", id = "585278686291427338" }, { name = "adrian", id = "224617799434108928" }]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 
 [[plugins]]
@@ -1014,7 +843,7 @@ version = "0.2.2"
 description = "Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away."
 icon = "UserCircleIcon"
 base = "plugins/astral.relationship-notifier/"
-authors = [{ name = "nick", id = "347884694408265729" }, { name = "spin", id = "308440976723148800" }]
+authors = [{ name = "spin", id = "308440976723148800" }]
 
 [[plugins]]
 id = "astral.quote-card"
@@ -1029,60 +858,39 @@ authors = [{ name = "spin", id = "308440976723148800" }]
 [[plugins]]
 id = "astral.custom-rpc"
 name = "Custom RPC"
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.1.42"
 description = "Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons."
 icon = "GlobeEarthIcon"
 base = "plugins/astral.custom-rpc/"
-authors = [
-	{ name = "Captain", id = "347366054806159360" },
-	{ name = "AutumnVN", id = "393694671383166998" },
-	{ name = "nin0dev", id = "1395533040914141235" },
-	{ name = "c0nnorgg", id = "1088882977985003620" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.music-rich-presence"
 name = "Music Rich Presence"
-version = "0.0.2"
+version = "0.0.3"
 min_api_version = "0.1.55"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"
 base = "plugins/astral.music-rich-presence/"
-authors = [
-	{ name = "rini", id = "0" },
-	{ name = "V", id = "343383572805058560" },
-	{ name = "angelcube", id = "958505257288208446" },
-	{ name = "RuiNtD", id = "157917665162297344" },
-	{ name = "blahaj.zip", id = "683954422241427471" },
-	{ name = "archer_uwu", id = "160068695383736320" },
-	{ name = "adrian", id = "224617799434108928" },
-]
+authors = [{ name = "adrian", id = "224617799434108928" }]
 
 [[plugins]]
 id = "astral.valid-user"
 name = "Valid User"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.55"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
 base = "plugins/astral.valid-user/"
-authors = [
-	{ name = "Vendicated", id = "343383572805058560" },
-	{ name = "Dolfies", id = "852892297661906993" },
-	{ name = "Mime | N0_.q3", id = "957164619061932045" },
-]
+authors = [{ name = "Mime | N0_.q3", id = "957164619061932045" }]
 
 [[plugins]]
 id = "astral.dashless"
 name = "Dashless"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.1.49"
 description = "Displays dashes in server channel names as spaces in the channel list."
 icon = "TextIcon"
 base = "plugins/astral.dashless/"
-authors = [
-	{ name = "Awesomegamergame", id = "504401951623086081" },
-	{ name = "Mime | N0_.q3", id = "957164619061932045" },
-]
+authors = [{ name = "Mime | N0_.q3", id = "957164619061932045" }]

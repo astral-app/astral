@@ -20,9 +20,5 @@ permissions = [
 ]
 
 [[authors]]
-name = "nick"
-id = "347884694408265729"
-
-[[authors]]
 name = "spin"
 id = "308440976723148800"

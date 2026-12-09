@@ -1,19 +1,11 @@
 id = "astral.chat-bubbles"
 name = "Chat Bubbles"
 description = "Draws a rounded bubble behind each message."
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.35"
 icon = "ChatDotsIcon"
 main = "main.lua"
 permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
-
-[[authors]]
-name = "eternal"
-id = "263689920210534400"
-
-[[authors]]
-name = "Rosie<3"
-id = "581573474296791211"
 
 [[authors]]
 name = "adrian"

@@ -7,9 +7,5 @@ main = "main.lua"
 permissions = ["ui.text"]
 
 [[authors]]
-name = "justjxke"
-id = "852558183087472640"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

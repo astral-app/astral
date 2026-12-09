@@ -1,4 +1,4 @@
-signature = "u6JLyBvDivDvuuvfMJu/HcSvQuFoZoF1MbNyHkQZ8MPLmc0PJpZb9Uhfq6tjyHZIAUWC2E8Gzuk0YCJxUst/Ag=="
+signature = "qRuGzrRNKZJnP75CCLIrNaa12+aivpmfMpMN54Ic1QycDv0klFp+GRKJ9rYGW3rZrHTl6o9K3W0xHZOVFpZpCQ=="
 
 [files]
 "i18n/bg.toml" = "e5bd1acc2afe377b0cbf31f1d977afc043ac4eae7477e16630b962df79a9f0b0"
@@ -35,4 +35,4 @@ signature = "u6JLyBvDivDvuuvfMJu/HcSvQuFoZoF1MbNyHkQZ8MPLmc0PJpZb9Uhfq6tjyHZIAUW
 "i18n/zh-TW.toml" = "807700d80e7a4589574b7f35629a22a7e2ff574db587df22773108bd4a26d12b"
 "main.lua" = "cb185ebf66fbb6b8b8a12e22f0c2f4cbabb088c109fa65322f8c666cb0edbd07"
 "main.luac" = "86d241f83b4828f1747feb81761c2738ebe4752b24b3f2d6dc9704c61b8dafd2"
-"manifest.toml" = "7f6cd7481a15aed4fb4f9350b356069d1cdf7cacd9c41ee9f4f9b7098b0e06c1"
+"manifest.toml" = "7ed935993d8dc278f66b757b0ad110f8b7e0b20911ead62b95a8813c1c1de4ff"

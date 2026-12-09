@@ -7,9 +7,5 @@ icon = "ChatDotsIcon"
 main = "main.lua"
 
 [[authors]]
-name = "AutumnVN"
-id = "393694671383166998"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

@@ -9,17 +9,5 @@ main = "main.lua"
 permissions = ["discord.messages", "discord.relationships", "discord.users"]
 
 [[authors]]
-name = "rini"
-id = "0"
-
-[[authors]]
-name = "TheKodeToad"
-id = "706152404072267788"
-
-[[authors]]
-name = "rae"
-id = "1398136199503282277"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

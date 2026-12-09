@@ -1,7 +1,7 @@
 id = "astral.valid-user"
 name = "Valid User"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.55"
 icon = "UserCircleIcon"
 main = "main.lua"
@@ -16,14 +16,6 @@ permissions = [
 	"net.discord",
 	"ui.patch",
 ]
-
-[[authors]]
-name = "Vendicated"
-id = "343383572805058560"
-
-[[authors]]
-name = "Dolfies"
-id = "852892297661906993"
 
 [[authors]]
 name = "Mime | N0_.q3"

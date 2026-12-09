@@ -1,26 +1,10 @@
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
 description = "Disable reply mentions by default."
-version = "0.0.4"
+version = "0.0.5"
 icon = "ArrowAngleLeftUpIcon"
 main = "main.lua"
 permissions = ["net.discord", "discord.messages", "ui.patch"]
-
-[[authors]]
-name = "DustyAngel47"
-id = "714583473804935238"
-
-[[authors]]
-name = "rae"
-id = "1398136199503282277"
-
-[[authors]]
-name = "pylix"
-id = "492949202121261067"
-
-[[authors]]
-name = "outfoxxed"
-id = "837425748435796060"
 
 [[authors]]
 name = "adrian"

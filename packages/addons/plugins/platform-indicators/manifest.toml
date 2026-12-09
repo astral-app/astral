@@ -9,21 +9,5 @@ main = "main.lua"
 permissions = ["events.gateway", "ui.insert"]
 
 [[authors]]
-name = "kemo"
-id = "715746190813298788"
-
-[[authors]]
-name = "sunnie"
-id = "406028027768733696"
-
-[[authors]]
-name = "Nuckyz"
-id = "235834946571337729"
-
-[[authors]]
-name = "V"
-id = "343383572805058560"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

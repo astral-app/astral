@@ -16,7 +16,7 @@ Load the `astral-plugins` skill for the mechanics. A port is done when it does w
 ## While porting
 
 - Match the original's UI one to one: Discord's own design-module components, the same labels, the same order of settings.
-- Credit the original authors first in `[[authors]]`, with their Discord IDs (the Vencord and Equicord `Devs` constants list them), then adrian.
+- `[[authors]]` lists only the people who wrote the astral port: adrian, then anyone whose commits changed it. The original's authors are not credited; name the original in the PR and changelog instead.
 - Carry the original's translations into `i18n/` where it has them.
 
 ## After

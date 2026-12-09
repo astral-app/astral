@@ -72,7 +72,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 
 ## Porting rules
 
-- Credit the original Unbound, Vencord and Equicord authors before adrian in `manifest.toml`.
+- Credit only the people who wrote the astral port in `manifest.toml`, not the Unbound, Vencord or Equicord authors; name the original in the PR.
 - Match Unbound's behaviour and UI one to one; take a screenshot of each port for sign-off.
 - Add a missing capability to the shared API, with both platform adapters, before the plugin that needs it.
 - Keep plugins Lua-only with mocked Lua tests, sign them with `astral sign` and list them in the catalog.

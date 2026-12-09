@@ -8,9 +8,5 @@ main = "main.lua"
 permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 
 [[authors]]
-name = "Lumap"
-id = "585278686291427338"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

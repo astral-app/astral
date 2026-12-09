@@ -1,15 +1,11 @@
 id = "astral.message-latency"
 name = "Message Latency"
 description = "Marks messages that took at least the selected threshold to send."
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.55"
 icon = "BellIcon"
 main = "main.lua"
 permissions = ["discord.messages", "events.gateway", "ui.toasts"]
-
-[[authors]]
-name = "arHSM"
-id = "841509053422632990"
 
 [[authors]]
 name = "adrian"

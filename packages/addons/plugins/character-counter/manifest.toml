@@ -1,19 +1,11 @@
 id = "astral.character-counter"
 name = "Character Counter"
 description = "Shows the current message length and Discord's character limit in the composer."
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.56"
 icon = "TextIcon"
 main = "main.lua"
 permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
-
-[[authors]]
-name = "thororen"
-id = "848339671629299742"
-
-[[authors]]
-name = "creations"
-id = "209830981060788225"
 
 [[authors]]
 name = "adrian"

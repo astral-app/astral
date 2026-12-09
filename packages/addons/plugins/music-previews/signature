@@ -1,4 +1,4 @@
-signature = "qBTJ9FbauGoZ6a3MZOgo1PgcF37CLBJL4tliziQQjaPsrOpnlS1xKZOCO6r8bjBGM4BzlZ9gpxGrOFrdY4XODQ=="
+signature = "pyMSaJtTz6AfSDfJW1o/e6WkBRt2uX7YkV3mh2D3Ab73f9sdY2WoETeSwXWpSnLMRjjlz8dJGpppJzcLgKc8Bg=="
 
 [files]
 "i18n/en-US.toml" = "5194f4685984500ddc8bc79a1c502a0a386db7d48a5b960013012bee2f1e38fa"
@@ -8,4 +8,4 @@ signature = "qBTJ9FbauGoZ6a3MZOgo1PgcF37CLBJL4tliziQQjaPsrOpnlS1xKZOCO6r8bjBGM4B
 "lib/sources.luac" = "3a1f348c89e7c5bbf6e67dc072d101b31f5781a8596cb58bc52507bc3ca23652"
 "main.lua" = "2963591db2ff1e03072208fcac93f6488940893fbb4a61298a70812871fa4e84"
 "main.luac" = "c9631fd71235b9df1ff816ea8aa0780e5b242505330943948ed33189f6bfd730"
-"manifest.toml" = "5b1e165ce09ea178f51805357c1b11fc52a576e33054ba7f3a1a1fd659fc829c"
+"manifest.toml" = "3fc5faa48c802db05658a1c6c32b8786896fe8ce34932cc9d0c87877cf977f5f"

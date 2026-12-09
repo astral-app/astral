@@ -1,15 +1,11 @@
 id = "astral.blur-nsfw"
 name = "Blur NSFW"
 description = "Blurs attachments and embedded media in age-restricted channels until you tap them."
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.1.55"
 icon = "EyeSlashIcon"
 main = "main.lua"
 permissions = ["events.gateway", "net.discord"]
-
-[[authors]]
-name = "V"
-id = "343383572805058560"
 
 [[authors]]
 name = "adrian"

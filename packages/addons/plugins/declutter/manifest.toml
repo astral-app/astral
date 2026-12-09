@@ -1,23 +1,11 @@
 id = "astral.declutter"
 name = "Declutter"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
-version = "0.0.17"
+version = "0.0.18"
 min_api_version = "0.1.55"
 icon = "EyeSlashIcon"
 main = "main.lua"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
-
-[[authors]]
-name = "Benjii"
-id = "463702169443368970"
-
-[[authors]]
-name = "kmmiio99o"
-id = "0"
-
-[[authors]]
-name = "ssense"
-id = "0"
 
 [[authors]]
 name = "adrian"

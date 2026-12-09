@@ -7,13 +7,5 @@ main = "main.lua"
 permissions = ["discord.members", "discord.users"]
 
 [[authors]]
-name = "zt"
-id = "289556910426816513"
-
-[[authors]]
-name = "sadan"
-id = "521819891141967883"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"

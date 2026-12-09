@@ -1,7 +1,7 @@
 id = "astral.view-raw"
 name = "View Raw"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.1.45"
 icon = "TextIcon"
 main = "main.lua"
@@ -15,22 +15,6 @@ permissions = [
 	"ui.dialogs",
 	"ui.toasts",
 ]
-
-[[authors]]
-name = "King Fish"
-id = "499400512559382538"
-
-[[authors]]
-name = "V"
-id = "343383572805058560"
-
-[[authors]]
-name = "rad"
-id = "610945092504780823"
-
-[[authors]]
-name = "lillith <3"
-id = "799319081723232267"
 
 [[authors]]
 name = "adrian"
