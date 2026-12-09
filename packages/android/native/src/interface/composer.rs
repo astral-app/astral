@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use astral_core::app;
@@ -11,6 +11,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::runtime::bridge::log;
 use crate::runtime::java;
+use crate::runtime::seen::Seen;
 
 const PHOENIX_PACKAGE: &str = "com.discord.nativeapp.";
 const MAXIMUM_EMOJI: usize = 64;
@@ -67,7 +68,7 @@ impl Images {
 
 static COMPOSERS: Mutex<Vec<Composer>> = Mutex::new(Vec::new());
 static IMAGES: Mutex<Images> = Mutex::new(Images::new());
-static DOWNLOADING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static DOWNLOADING: Seen<String> = Seen::new();
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -428,15 +429,11 @@ pub fn refresh(env: &mut JNIEnv) -> Result<()> {
 }
 
 fn start_download(url: &str) -> bool {
-    locked(&DOWNLOADING)
-        .get_or_insert_with(HashSet::new)
-        .insert(url.to_owned())
+    DOWNLOADING.first(url.to_owned())
 }
 
 fn finish_download(url: &str) {
-    if let Some(downloading) = locked(&DOWNLOADING).as_mut() {
-        downloading.remove(url);
-    }
+    DOWNLOADING.forget(url);
 }
 
 fn downloadable(url: &str) -> bool {

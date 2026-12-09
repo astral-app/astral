@@ -1,14 +1,12 @@
-use std::collections::HashSet;
-use std::sync::Mutex;
-
 use jni::JNIEnv;
 use jni::errors::{Error, Result};
-use jni::objects::{JClass, JObject, JValue};
+use jni::objects::{JClass, JObject, JObjectArray, JValue};
 
-use crate::runtime::java;
+use crate::runtime::seen::Seen;
+use crate::runtime::{java, reflection};
 
-static HOOKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-static FRAMED: Mutex<Option<HashSet<i32>>> = Mutex::new(None);
+static HOOKED: Seen<String> = Seen::new();
+static FRAMED: Seen<i32> = Seen::new();
 
 const GLUE: &str = "org.chromium.support_lib_glue.SupportLibReflectionUtil";
 const FACTORY_BOUNDARY: &str =
@@ -30,58 +28,13 @@ fn identity(env: &mut JNIEnv, object: &JObject) -> Result<i32> {
     .i()
 }
 
-fn framed(key: i32) -> bool {
-    FRAMED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-        .is_some_and(|views| views.contains(&key))
-}
-
-fn mark_framed(key: i32) {
-    FRAMED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get_or_insert_with(HashSet::new)
-        .insert(key);
-}
-
-fn chromium_class<'local>(
-    env: &mut JNIEnv<'local>,
-    loader: &JObject,
-    name: &str,
-) -> Result<JClass<'local>> {
-    let name = env.new_string(name)?;
-    let class = env
-        .call_static_method(
-            "java/lang/Class",
-            "forName",
-            "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;",
-            &[
-                JValue::Object(&name),
-                JValue::Bool(0),
-                JValue::Object(loader),
-            ],
-        )?
-        .l()?;
-    Ok(JClass::from(class))
-}
-
-fn boundary_method<'local>(
-    env: &mut JNIEnv<'local>,
-    class: &JClass,
-    name: &str,
-    parameters: &[&JClass],
-) -> Result<JObject<'local>> {
-    let name = env.new_string(name)?;
-    let parameters = java::class_array(env, parameters)?;
-    env.call_method(
-        class,
-        "getMethod",
-        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
-        &[JValue::Object(&name), JValue::Object(&parameters)],
-    )?
-    .l()
+fn unframed_script(env: &mut JNIEnv, view: &JObject) -> Result<Option<(i32, String)>> {
+    let script = astral_core::lua::host::web_scripts::running_document_script();
+    if view.is_null() || script.is_empty() {
+        return Ok(None);
+    }
+    let key = identity(env, view)?;
+    Ok((!FRAMED.contains(&key)).then_some((key, script)))
 }
 
 fn call_boundary<'local>(
@@ -90,11 +43,7 @@ fn call_boundary<'local>(
     method: &JObject,
     arguments: &[&JObject],
 ) -> Result<JObject<'local>> {
-    let length = i32::try_from(arguments.len()).unwrap_or(i32::MAX);
-    let array = env.new_object_array(length, "java/lang/Object", JObject::null())?;
-    for (index, argument) in arguments.iter().enumerate() {
-        env.set_object_array_element(&array, i32::try_from(index).unwrap_or(i32::MAX), argument)?;
-    }
+    let array = reflection::object_array(env, arguments)?;
     env.call_method(
         handler,
         "invoke",
@@ -109,12 +58,12 @@ fn call_boundary<'local>(
 }
 
 fn supports_document_start(env: &mut JNIEnv, factory: &JObject, boundary: &JClass) -> Result<bool> {
-    let features = boundary_method(env, boundary, "getSupportedFeatures", &[])?;
+    let features = reflection::method_named(env, boundary, "getSupportedFeatures", &[])?;
     let list = call_boundary(env, factory, &features, &[])?;
     if list.is_null() {
         return Ok(false);
     }
-    let list = jni::objects::JObjectArray::from(list);
+    let list = JObjectArray::from(list);
     for index in 0..env.get_array_length(&list)? {
         let feature = env.get_object_array_element(&list, index)?;
         if java::text(env, &feature)? == DOCUMENT_START_FEATURE {
@@ -136,7 +85,7 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
             &[],
         )?
         .l()?;
-    let glue = chromium_class(env, &loader, GLUE)?;
+    let glue = java::class_in(env, &loader, GLUE, false)?;
     let create_factory = java::declared_method(env, &glue, "createWebViewProviderFactory", &[])?;
     let factory = env
         .call_method(
@@ -149,17 +98,18 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
             ],
         )?
         .l()?;
-    let factory_boundary = chromium_class(env, &loader, FACTORY_BOUNDARY)?;
+    let factory_boundary = java::class_in(env, &loader, FACTORY_BOUNDARY, false)?;
     if factory.is_null() || !supports_document_start(env, &factory, &factory_boundary)? {
         return Ok(false);
     }
     let web_view = java::framework_class(env, "android/webkit/WebView")?;
-    let create_web_view = boundary_method(env, &factory_boundary, "createWebView", &[&web_view])?;
+    let create_web_view =
+        reflection::method_named(env, &factory_boundary, "createWebView", &[&web_view])?;
     let provider = call_boundary(env, &factory, &create_web_view, &[view])?;
-    let provider_boundary = chromium_class(env, &loader, PROVIDER_BOUNDARY)?;
+    let provider_boundary = java::class_in(env, &loader, PROVIDER_BOUNDARY, false)?;
     let string = java::framework_class(env, "java/lang/String")?;
     let strings = env.find_class("[Ljava/lang/String;")?;
-    let add = boundary_method(
+    let add = reflection::method_named(
         env,
         &provider_boundary,
         "addDocumentStartJavaScript",
@@ -174,16 +124,11 @@ fn add_document_start(env: &mut JNIEnv, view: &JObject, script: &str) -> Result<
 
 fn inject_into_frames(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     let view = java::this_object(env, chain)?;
-    let script = astral_core::lua::host::web_scripts::running_document_script();
-    if view.is_null() || script.is_empty() {
+    let Some((key, script)) = unframed_script(env, &view)? else {
         return Ok(());
-    }
-    let key = identity(env, &view)?;
-    if framed(key) {
-        return Ok(());
-    }
+    };
     if java::attempt(env, |env| add_document_start(env, &view, &script)) == Some(true) {
-        mark_framed(key);
+        FRAMED.first(key);
     }
     Ok(())
 }
@@ -195,48 +140,23 @@ fn page_started<'local>(
     let web_view = java::framework_class(env, "android/webkit/WebView")?;
     let string = java::framework_class(env, "java/lang/String")?;
     let bitmap = java::framework_class(env, "android/graphics/Bitmap")?;
-    let mut current = env.get_object_class(client)?;
-    while !current.is_null() {
-        match java::declared_method(
-            env,
-            &current,
-            "onPageStarted",
-            &[&web_view, &string, &bitmap],
-        ) {
+    let mut current = Some(env.get_object_class(client)?);
+    while let Some(class) = current {
+        match java::declared_method(env, &class, "onPageStarted", &[&web_view, &string, &bitmap]) {
             Ok(method) => return Ok(Some(method)),
             Err(Error::JavaException) => env.exception_clear()?,
             Err(other) => return Err(other),
         }
-        current = JClass::from(
-            env.call_method(&current, "getSuperclass", "()Ljava/lang/Class;", &[])?
-                .l()?,
-        );
+        current = reflection::superclass(env, &class)?;
     }
     Ok(None)
 }
 
-fn first_time(env: &mut JNIEnv, method: &JObject) -> Result<bool> {
-    let described = env
-        .call_method(method, "toString", "()Ljava/lang/String;", &[])?
-        .l()?;
-    let described = java::text(env, &described)?;
-    Ok(HOOKED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get_or_insert_with(HashSet::new)
-        .insert(described))
-}
-
 fn run_script(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     let view = java::argument(env, chain, 0)?;
-    let script = astral_core::lua::host::web_scripts::running_document_script();
-    if view.is_null() || script.is_empty() {
+    let Some((_, script)) = unframed_script(env, &view)? else {
         return Ok(());
-    }
-    let key = identity(env, &view)?;
-    if framed(key) {
-        return Ok(());
-    }
+    };
     let script = env.new_string(script)?;
     env.call_method(
         &view,
@@ -254,7 +174,7 @@ fn hook_page_start(env: &mut JNIEnv, client: &JObject) -> Result<()> {
     let Some(method) = page_started(env, client)? else {
         return Ok(());
     };
-    if !first_time(env, &method)? {
+    if !HOOKED.first(reflection::to_text(env, &method)?) {
         return Ok(());
     }
     java::hook(env, &method, |env, chain| {

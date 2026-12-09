@@ -1,6 +1,3 @@
-use std::collections::HashSet;
-use std::sync::Mutex;
-
 use astral_core::app::{self, exchange};
 use astral_core::network::host_requests::path_of;
 use jni::JNIEnv;
@@ -8,20 +5,13 @@ use jni::errors::Result;
 use jni::objects::{JClass, JObject};
 
 use crate::runtime::bridge::log;
+use crate::runtime::seen::Seen;
 use crate::{runtime::java, runtime::reflection};
 
 const ENGINE_BUILDER: &str = "org.chromium.net.CronetEngine$Builder";
 const NEW_REQUEST: &str = "newUrlRequestBuilder";
 
-static HOOKED_ENGINES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-
-fn first_hook_of(engine: &str) -> bool {
-    HOOKED_ENGINES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get_or_insert_with(HashSet::new)
-        .insert(engine.to_owned())
-}
+static HOOKED_ENGINES: Seen<String> = Seen::new();
 
 fn blocked_replacement(url: &str) -> Option<String> {
     if exchange::plan_flags("POST", url, false) & exchange::BLOCK == 0 {
@@ -77,7 +67,7 @@ fn is_request_builder(env: &mut JNIEnv, method: &JObject, string: &JClass) -> Re
 
 fn hook_engine(env: &mut JNIEnv, engine: &JObject) -> Result<()> {
     let class = reflection::class_of(env, engine)?;
-    if !first_hook_of(&reflection::class_name(env, &class)?) {
+    if !HOOKED_ENGINES.first(reflection::class_name(env, &class)?) {
         return Ok(());
     }
     let string = env.find_class("java/lang/String")?;

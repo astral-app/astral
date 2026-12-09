@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -13,6 +12,7 @@ use jni::objects::{GlobalRef, JClass, JObject};
 use crate::network::byte_string;
 use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;
+use crate::runtime::seen::Seen;
 use crate::{runtime::java, runtime::reflection};
 
 const INVALID_SESSION: &str = r#"{"op":9,"d":false}"#;
@@ -39,8 +39,8 @@ struct Snapshot {
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 static INVALIDATE_AFTER_HELLO: AtomicBool = AtomicBool::new(false);
-static HOOKED_LISTENERS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-static HOOKED_SENDERS: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static HOOKED_LISTENERS: Seen<String> = Seen::new();
+static HOOKED_SENDERS: Seen<String> = Seen::new();
 static STREAMS: Mutex<Vec<(GlobalRef, GatewayTranscoder)>> = Mutex::new(Vec::new());
 static QUEUED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static DELIVERY: Mutex<()> = Mutex::new(());
@@ -48,13 +48,6 @@ const MAX_STREAMS: usize = 4;
 
 thread_local! {
     static DELIVERING: Cell<bool> = const { Cell::new(false) };
-}
-
-fn first_time(set: &Mutex<Option<HashSet<String>>>, key: String) -> bool {
-    set.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get_or_insert_with(HashSet::new)
-        .insert(key)
 }
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
@@ -455,7 +448,7 @@ fn hook_sender(env: &mut JNIEnv, socket_class: &JClass) -> Result<Option<GlobalR
         return Ok(None);
     };
     let key = reflection::to_text(env, &sender)?;
-    if first_time(&HOOKED_SENDERS, key.clone()) {
+    if HOOKED_SENDERS.first(key.clone()) {
         java::hook(env, &sender, outgoing_frame)?;
         log(&format!("Hooked outgoing gateway frames through {key}"));
     }
@@ -610,7 +603,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
 
 fn hook_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClass) -> Result<()> {
     let name = reflection::class_name(env, listener)?;
-    if !first_time(&HOOKED_LISTENERS, name.clone()) {
+    if !HOOKED_LISTENERS.first(name.clone()) {
         return Ok(());
     }
     let binary = hook_binary_listener(env, listener, socket_type);
