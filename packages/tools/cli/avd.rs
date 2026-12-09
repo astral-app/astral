@@ -15,6 +15,7 @@ const USAGE: &str = "usage: astral avd <command>
   status                         Discord version, launch client, module state and astral's dev status
   discord --apk <APK>...         install Discord's base APK and splits, keeping its data
   deploy                         build the astral module, install and enable it, relaunch Discord on Phoenix
+  swap                           rebuild only libastral.so, replace the installed copies and relaunch Discord
   launch                         relaunch Discord and wait for Phoenix
   screenshot <file.png>          save the screen
   open <target>                  open a Discord link: user <id>, channel <guild> <channel> [message], dm [channel], settings [section] or a URL
@@ -366,6 +367,44 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     launch()
 }
 
+const STAGED_LIBRARY: &str = "/data/local/tmp/libastral.so";
+
+fn installed_libraries() -> Result<Vec<String>, String> {
+    let found = root(&format!(
+        "find /data/app -path '*/{MODULE}-*/lib/*' -name libastral.so 2>/dev/null; find /data/data/{DISCORD}/code_cache/astral -name libastral.so 2>/dev/null"
+    ))?;
+    Ok(found
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+fn swap() -> Result<(), String> {
+    let started = Instant::now();
+    let device = adb::open("")?;
+    let library = android::native_library(&device.property("ro.product.cpu.abi"))?;
+    let targets = installed_libraries()?;
+    if targets.is_empty() {
+        return Err(
+            "no installed libastral.so on the emulator; run astral avd deploy first".into(),
+        );
+    }
+    device.push(&library, STAGED_LIBRARY)?;
+    let _ = shell(&format!("am force-stop {DISCORD}"));
+    for target in &targets {
+        root(&format!("cat {STAGED_LIBRARY} > {}", adb::quote(target)))?;
+    }
+    let _ = shell(&format!("rm -f {STAGED_LIBRARY}"));
+    println!(
+        "replaced {} copies of libastral.so in {:.1}s",
+        targets.len(),
+        started.elapsed().as_secs_f64()
+    );
+    launch()
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let rest = arguments.get(1..).unwrap_or_default();
     match (arguments.first().map(String::as_str), rest) {
@@ -385,6 +424,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             adb::open("")?.install_multiple(&inputs, "-r -d")
         }
         (Some("deploy"), _) => deploy(rest),
+        (Some("swap"), _) => swap(),
         (Some("launch"), _) => launch(),
         (Some("screenshot"), [file]) => {
             let data = adb::open("")?.shell_bytes("screencap -p")?;

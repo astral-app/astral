@@ -216,6 +216,14 @@ fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>
     build_natives(&toolchain, &wanted, &directory)
 }
 
+pub fn native_library(abi: &str) -> Result<PathBuf, String> {
+    native_libraries("", abi)?
+        .into_iter()
+        .next()
+        .map(|(_, library)| library)
+        .ok_or_else(|| format!("astral builds no {NATIVE_LIBRARY} for {abi}"))
+}
+
 fn build(arguments: &[String]) -> Result<(), String> {
     let default = repo::text(&repo::path(&["packages", "android", "build", "astral"]));
     let flags = Flags::new("android build")

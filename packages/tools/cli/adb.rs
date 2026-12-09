@@ -104,7 +104,7 @@ impl Device {
             .map_err(|error| format!("Failed to uninstall {package}: {error}"))
     }
 
-    fn push(&self, local: &Path, remote: &str) -> Result<(), String> {
+    pub fn push(&self, local: &Path, remote: &str) -> Result<(), String> {
         let mut file = File::open(local)
             .map_err(|error| format!("Failed to open {}: {error}", local.display()))?;
         self.inner
