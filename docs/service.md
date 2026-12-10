@@ -41,6 +41,15 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 - `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`.
 - `GET`, `PUT`, `DELETE /v1/playground/workspace`: the playground's collections.
 
-Accounts, sessions, OAuth state, sync documents and workspaces live in D1.
+## Ratings and reviews
+
+- `GET /v1/addons/ratings`: every rated addon's `{count, average}`, cached for five minutes; marketplace cards show it next to the version.
+- `GET /v1/addons/:id/reviews`: the addon's rating and its 50 newest reviews with author name, avatar, stars, text and time.
+- `PUT /v1/addons/:id/reviews` with `{rating, body}` (signed in): 1 to 5 stars and up to 1000 characters; one review per account and addon, replaced on edit.
+- `DELETE /v1/addons/:id/reviews` (signed in): removes your review.
+
+Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. The table comes from `migrations/0004_reviews.sql`.
+
+Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
 
 Deploy with `cargo astral worker deploy apps/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

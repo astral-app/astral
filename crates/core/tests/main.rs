@@ -69,6 +69,7 @@ mod pressable;
 mod properties;
 mod reports;
 mod repositories;
+mod reviews;
 mod revocations;
 mod rich;
 mod secret_mask;

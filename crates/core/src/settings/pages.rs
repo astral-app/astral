@@ -1205,6 +1205,10 @@ fn plugin_page(identifier: &str) -> Value {
         ));
     }
 
+    if !flag(&plugin, "internal") && catalog_package("plugin", identifier).is_some() {
+        status.push(super::reviews_page::open_row(identifier));
+    }
+
     if !flag(&plugin, "internal") {
         manage.push(reset_row());
         manage.push(row(
@@ -2033,7 +2037,14 @@ fn package_card(package: &Value, kind: &str) -> Value {
 }
 
 fn package_meta(package: &Value, identifier: &str) -> String {
-    let version = format!("v{}", string(package, "version"));
+    let version = match crate::plugins::reviews::rating(identifier) {
+        Some(rating) => format!(
+            "v{} · {}",
+            string(package, "version"),
+            crate::plugins::reviews::summary(rating)
+        ),
+        None => format!("v{}", string(package, "version")),
+    };
 
     match crate::plugins::install_counts::installs(identifier) {
         0 => version,
@@ -2522,6 +2533,10 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         return Some("..".into());
     };
 
+    if key == "reviews" {
+        return Some(format!("{}{identifier}", super::reviews_page::ROUTE));
+    }
+
     if key == "switch.enabled" || key == "retry" {
         toggle_enabled(identifier, &plugin);
     } else if let Some(setting_key) = key.strip_prefix("switch.setting.") {
@@ -2789,6 +2804,10 @@ pub fn model(route: &str) -> Value {
         return plugin_page(identifier);
     }
 
+    if let Some(identifier) = route.strip_prefix(super::reviews_page::ROUTE) {
+        return super::reviews_page::model(identifier);
+    }
+
     match route {
         "design" => design_page(),
         "marketplace" => marketplace_page(),
@@ -2830,6 +2849,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = route.strip_prefix(PLUGIN_ROUTE) {
         return plugin_action(identifier, key, &changed);
+    }
+
+    if let Some(identifier) = route.strip_prefix(super::reviews_page::ROUTE) {
+        return super::reviews_page::action(identifier, key, &changed);
     }
 
     if route == "design" {

@@ -781,6 +781,7 @@ fn refresh(notify: Notify) {
 
     notify.changed();
     super::install_counts::refresh(crate::settings::navigator::refresh);
+    super::reviews::refresh_ratings(crate::settings::navigator::refresh);
     crate::support::executor::spawn(move || {
         let url = config.catalog_url();
         let downloaded = config.download_catalog(&url);
