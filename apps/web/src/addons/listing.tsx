@@ -45,13 +45,13 @@ const sorts: { value: Sort; label: string }[] = [
 	{ value: 'name', label: 'Name' },
 ];
 
-type Creator = { label: string; icon: () => JSX.Element; href?: string };
+type Creator = { icon: () => JSX.Element; href?: string };
 
 // Each tab's Create button: plugins start from the guide, themes and packs in the playground's builders.
 const creators = {
-	plugins: { label: 'Create plugin', icon: () => <PlugIcon /> },
-	themes: { label: 'Create theme', icon: () => <PaletteIcon />, href: '/playground?mode=theme' },
-	packs: { label: 'Create pack', icon: () => <GridIcon />, href: '/playground?mode=icon-pack' },
+	plugins: { icon: () => <PlugIcon /> },
+	themes: { icon: () => <PaletteIcon />, href: '/playground?mode=theme' },
+	packs: { icon: () => <GridIcon />, href: '/playground?mode=icon-pack' },
 } satisfies Record<ListingTab, Creator>;
 
 export type ListingProps = {
@@ -191,14 +191,14 @@ export function AddonListing(props: ListingProps) {
 							class='make-btn'
 						>
 							{creator().icon()}
-							<span>{creator().label}</span>
+							<span>Create</span>
 						</Link>
 					}
 				>
 					{(href) => (
 						<a href={href()} data-variant='primary' class='make-btn'>
 							{creator().icon()}
-							<span>{creator().label}</span>
+							<span>Create</span>
 						</a>
 					)}
 				</Show>
