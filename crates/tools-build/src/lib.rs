@@ -22,6 +22,7 @@ pub mod java_keystore;
 pub mod jni_bindings;
 pub mod macho;
 pub mod phoenix;
+pub mod platform_folding;
 pub mod problems;
 pub mod readme;
 pub mod release;

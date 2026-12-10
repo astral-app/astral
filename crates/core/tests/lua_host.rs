@@ -1384,6 +1384,22 @@ fn settings_schema_draws_the_page(work: &Path) {
     stop_host();
 }
 
+fn platform_names_the_running_platform(work: &Path) {
+    let root = work.join("platform-host");
+    plugin(
+        &root,
+        "platform",
+        &manifest("astral.platform", &[]),
+        "astral.state.seen = astral.platform\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        eval("astral.platform", "return astral.state.seen"),
+        astral_core::lua::platform_constants::current()
+    );
+    stop_host();
+}
+
 fn translations_resolve_signed_string_ids(work: &Path) {
     let root = work.join("string-ids-host");
     plugin(
@@ -3259,6 +3275,7 @@ fn lua_host_scenarios() {
     stripped_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);
+    platform_names_the_running_platform(&work);
     internal_plugins_stay_on(&work);
     shared_modules(&work);
     idle_start(&work);

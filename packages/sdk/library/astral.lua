@@ -667,6 +667,10 @@ function astral.class(name, parent) end
 ---@param value astral.SettingValue
 function astral.on_setting(key, value) end
 
+---The platform the plugin runs on. Signing folds `if astral.platform == "ios" then … end` into each platform's bytecode, so the other branch is never compiled. API 0.1.62.
+---@type "ios"|"android"
+astral.platform = "ios"
+
 ---@type table<string, any>
 astral.state = {}
 

@@ -185,7 +185,8 @@ fn compiled_variants(
     platform_constants::PLATFORMS
         .iter()
         .map(|platform| {
-            let code = platform_constants::with_defines(bytes, platform);
+            let folded = crate::platform_folding::fold(bytes, platform);
+            let code = platform_constants::with_defines(&folded, platform);
             Ok((
                 platform_bytecode_path(source, platform),
                 compile_lua(chunk, &code)?,

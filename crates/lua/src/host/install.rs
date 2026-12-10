@@ -622,6 +622,8 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     lua.set_field(-2, "discord");
     lua.push_enums();
     lua.set_field(-2, "enums");
+    lua.push_str(crate::platform_constants::current());
+    lua.set_field(-2, "platform");
     lua.set_global(c"astral");
     install_regex(lua, plugin);
 }
