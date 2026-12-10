@@ -267,7 +267,10 @@ fn theme_parity(work: &Path) {
         Some(0xFFEE_EEFF)
     );
     assert_eq!(colors(&style, "gradient"), vec![0xFF11_2233, 0xFF44_5566]);
-    assert_eq!(style["animation"].as_str(), Some("https://example.com/waves.json"));
+    assert_eq!(
+        style["animation"].as_str(),
+        Some("https://example.com/waves.json")
+    );
     assert_eq!(themes.active(), "sample");
     assert!(colors(&themes.select("missing"), "from").is_empty() && themes.active() == "discord");
     assert!(
@@ -354,7 +357,7 @@ fn catalog_updates(work: &Path) {
     );
     on_page(
         "catalog",
-        |_, _| json!({"astral": {"version": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
+        |_, _| json!({"astral": {"version": "0.0.2", "published": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
     );
     on_page(
         "themes",

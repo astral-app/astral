@@ -8,6 +8,7 @@ use super::{
     latest_astral_version, local_time, pending_updates, row, string, version, version_is_newer,
     with,
 };
+
 use crate::support::translations::{tr, tr_with};
 
 pub(super) const TITLE: &str = "updates-title";
@@ -32,10 +33,13 @@ fn status() -> Status {
         "failed" => return Status::Failed(host_text("catalogError")),
         _ => {}
     }
+
     let latest = latest_astral_version();
+
     if version_is_newer(&latest, &version()) {
         return Status::Astral(latest);
     }
+
     match pending_updates().len() {
         0 => Status::Current,
         count => Status::Addons(count),
@@ -54,7 +58,9 @@ pub(super) fn value(name: &str) -> Value {
     if ![TITLE, CAPTION, ICON, TONE].contains(&name) {
         return Value::Null;
     }
+
     let status = status();
+
     let text = match name {
         TITLE => match &status {
             Status::Checking => tr("ASTRAL_CHECKING_FOR_UPDATES").to_owned(),
@@ -88,6 +94,7 @@ pub(super) fn value(name: &str) -> Value {
         .to_owned(),
         _ => return Value::Null,
     };
+
     json!(text)
 }
 
@@ -100,22 +107,27 @@ pub(super) fn addon_rows() -> Vec<Value> {
         .map(|(package, kind)| {
             let identifier = string(package, "id");
             let key = format!("{kind}.{identifier}");
+
             let icon = if *kind == "theme" {
                 "res://ic_mana_paintbrush_thick"
             } else {
                 "res://ic_mana_puzzle_piece"
             };
+
             let installed = installed_version(&identifier, kind).unwrap_or_default();
             let jump = format!("v{installed} → v{}", string(package, "version"));
             let mut built = with(row(&key, &string(package, "name"), icon, ROW_LINK), json!({"subtitle": jump}));
+
             match install_status(&identifier) {
                 Some(status) => built["detail"] = json!(status),
                 None => built["button"] = json!({"key": format!("{UPDATE_BUTTON}{key}"), "title": tr("ASTRAL_UPDATE")}),
             }
+
             built
         })
         .collect();
     rows.splice(0..0, super::sideload::astral_update_rows());
+
     if pending.len() > 1 {
         let title = tr_with("ASTRAL_UPDATE_ALL", &[("count", pending.len().to_string())]);
         let at = rows.len() - pending.len();
@@ -124,5 +136,6 @@ pub(super) fn addon_rows() -> Vec<Value> {
             row("update-all", &title, "res://ic_mana_download", ROW_LINK),
         );
     }
+
     rows
 }

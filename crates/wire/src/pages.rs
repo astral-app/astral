@@ -5,9 +5,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
 use super::clone::{Change, Edit, clone_creation};
+
 use super::format::{
-    Span, batch_of, child, find_string, spans_of, type_is, wire_child_list, wire_creation, wire_first_of_type, wire_parent_of,
+    Span, batch_of, child, find_string, spans_of, type_is, wire_child_list, wire_creation,
+    wire_first_of_type, wire_parent_of,
 };
+
 use super::out::{AstralWireBuffer, Out};
 use super::properties::{self, AstralWireProperties};
 
@@ -45,14 +48,20 @@ const LOCKED_OPACITY: f64 = 0.5;
 const SWITCH_BORDER: i32 = 530_028_447;
 
 pub fn animate_switch(key: &[u8]) {
-    *ANIMATED_SWITCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(key.to_vec());
+    *ANIMATED_SWITCH
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(key.to_vec());
 }
 
 fn take_animated_switch(key: &[u8]) -> bool {
-    let mut animated = ANIMATED_SWITCH.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut animated = ANIMATED_SWITCH
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     if animated.as_deref() != Some(key) {
         return false;
     }
+
     *animated = None;
     true
 }
@@ -64,9 +73,11 @@ pub static PACK_ICONS_SHOWN: AtomicBool = AtomicBool::new(false);
 fn generational(uri: &[u8]) -> Vec<u8> {
     let generation = IMAGE_GENERATION.load(Ordering::Acquire);
     let pack_shown = PACK_ICONS_SHOWN.load(Ordering::Acquire);
+
     if !pack_shown || generation == 0 || !uri.starts_with(PACK_ICON_PREFIX) || uri.contains(&b'#') {
         return uri.to_vec();
     }
+
     [uri, format!("#{generation}").as_bytes()].concat()
 }
 
@@ -75,8 +86,12 @@ fn switch_offset(on: bool) -> f64 {
 }
 
 fn switch_look(on: bool) -> (f64, u32) {
-    (switch_offset(on), if on { SWITCH_ON } else { SWITCH_OFF as u32 })
+    (
+        switch_offset(on),
+        if on { SWITCH_ON } else { SWITCH_OFF as u32 },
+    )
 }
+
 const SLIDER_ACTIVE: u32 = 0xFF58_65F2;
 const SLIDER_INACTIVE: u32 = 0xFF4E_5058;
 const MAX_TOOL_BUTTONS: usize = 3;
@@ -394,11 +409,13 @@ fn row_of(spec: &AstralRowSpec) -> Row {
         on: spec.on != 0,
         steps: spec.steps,
         position: spec.position,
-        button: text(spec.button_key).zip(text(spec.button_title)).map(|(key, title)| RowButton {
-            key,
-            title,
-            destructive: spec.button_destructive != 0,
-        }),
+        button: text(spec.button_key)
+            .zip(text(spec.button_title))
+            .map(|(key, title)| RowButton {
+                key,
+                title,
+                destructive: spec.button_destructive != 0,
+            }),
     }
 }
 
@@ -423,6 +440,7 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
             value: text_or_empty(toolbar.search_value),
         }),
     });
+
     PageSpec {
         title: text_or_empty(spec.title),
         hero: hero::hero_of(spec),
@@ -432,7 +450,10 @@ fn page_of(spec: &AstralPageSpec) -> PageSpec {
             .iter()
             .map(|section| Section {
                 title: text_or_empty(section.title),
-                rows: list(section.rows, section.count).iter().map(row_of).collect(),
+                rows: list(section.rows, section.count)
+                    .iter()
+                    .map(row_of)
+                    .collect(),
             })
             .collect(),
         toolbar,
@@ -547,7 +568,9 @@ impl State {
     }
 
     fn navigator(&mut self, id: i32) -> Option<&mut Navigator> {
-        self.navigators.iter_mut().find(|navigator| navigator.id == id)
+        self.navigators
+            .iter_mut()
+            .find(|navigator| navigator.id == id)
     }
 }
 
@@ -565,7 +588,11 @@ fn clipped(value: Vec<u8>) -> Vec<u8> {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_category(title: *const c_char, rows: *const AstralRowSpec, count: usize) {
+pub unsafe extern "C" fn astral_wire_set_category(
+    title: *const c_char,
+    rows: *const AstralRowSpec,
+    count: usize,
+) {
     let title = clipped(text_or_empty(title));
     let rows: Vec<CategoryRow> = list(rows, count.min(MAX_CATEGORY_ROWS))
         .iter()
@@ -602,13 +629,18 @@ impl Batch<'_> {
 
     fn children(&self, id: i32) -> Vec<i32> {
         let Some(list) = (id != 0)
-            .then(|| unsafe { wire_child_list(self.bytes, self.spans.as_ptr(), self.spans.len(), id).as_ref() })
+            .then(|| unsafe {
+                wire_child_list(self.bytes, self.spans.as_ptr(), self.spans.len(), id).as_ref()
+            })
             .flatten()
         else {
             return Vec::new();
         };
+
         let data = batch_of(self.bytes, list);
-        (0..list.child_count).map(|position| child(data, list, position)).collect()
+        (0..list.child_count)
+            .map(|position| child(data, list, position))
+            .collect()
     }
 
     fn child_at(&self, id: i32, position: usize) -> i32 {
@@ -622,7 +654,16 @@ impl Batch<'_> {
     }
 
     fn first_text(&self, id: i32) -> i32 {
-        unsafe { wire_first_of_type(self.bytes, self.spans.as_ptr(), self.spans.len(), id, c"text".as_ptr(), TITLE_DEPTH) }
+        unsafe {
+            wire_first_of_type(
+                self.bytes,
+                self.spans.as_ptr(),
+                self.spans.len(),
+                id,
+                c"text".as_ptr(),
+                TITLE_DEPTH,
+            )
+        }
     }
 }
 
@@ -633,6 +674,7 @@ fn put_children(out: &mut Out, parent: i32, children: &[i32]) {
 fn put_removal(out: &mut Out, ids: &[i32]) {
     out.put_op(Op::Remove);
     out.put32(ids.len() as u32);
+
     for id in ids {
         out.put(&id.to_le_bytes());
     }
@@ -641,18 +683,23 @@ fn put_removal(out: &mut Out, ids: &[i32]) {
 fn put_list_with_astral(out: &mut Out, state: &State, batch: &Batch, list: i32) {
     let first = state.category_ids.first().copied().unwrap_or(0);
     let mut children = Vec::new();
+
     for id in batch.children(list) {
         if children.len() >= MAX_CHILDREN - 1 {
             break;
         }
+
         if id == first {
             continue;
         }
+
         children.push(id);
+
         if children.len() == 1 {
             children.push(first);
         }
     }
+
     put_children(out, list, &children);
 }
 
@@ -666,11 +713,21 @@ fn corner(property: u16, rounded: bool) -> Change {
     }
 }
 
-fn category_node(out: &mut Out, state: &mut State, batch: &Batch, source: i32, changes: &[Change]) -> i32 {
-    let Some(span) = batch.creation(source).filter(|_| state.category_ids.len() < MAX_CATEGORY_NODES) else {
+fn category_node(
+    out: &mut Out,
+    state: &mut State,
+    batch: &Batch,
+    source: i32,
+    changes: &[Change],
+) -> i32 {
+    let Some(span) = batch
+        .creation(source)
+        .filter(|_| state.category_ids.len() < MAX_CATEGORY_NODES)
+    else {
         out.failed = 1;
         return 0;
     };
+
     let id = FIRST_ASTRAL_ID + state.category_ids.len() as i32;
     state.category_ids.push(id);
     clone_creation(out, batch_of(batch.bytes, span), span, id, changes);
@@ -686,11 +743,13 @@ fn category_row(
     properties: &AstralWireProperties,
 ) -> i32 {
     let row = &state.category_rows[index];
+
     let identifier = if row.key.is_empty() {
         b"settings.row.astral".to_vec()
     } else {
         [b"settings.row.astral.".as_slice(), &row.key].concat()
     };
+
     let (title, icon) = (row.title.clone(), row.icon.clone());
     let (first, last) = (index == 0, index + 1 == state.category_rows.len());
     let row_changes = [
@@ -704,16 +763,21 @@ fn category_row(
     let row_id = category_node(out, state, batch, source[0], &row_changes);
     let content = category_node(out, state, batch, source[1], &[]);
     let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon))];
+
     if icon == LOGO_ICON {
         icon_changes.push(Change::drop(properties.tint));
     }
+
     let icon_id = category_node(out, state, batch, source[2], &icon_changes);
     let title_id = category_node(
         out,
         state,
         batch,
         source[3],
-        &[Change::text(properties.text, &title), Change::number(properties.flex, 1.0)],
+        &[
+            Change::text(properties.text, &title),
+            Change::number(properties.flex, 1.0),
+        ],
     );
     let trailing = category_node(out, state, batch, source[4], &[]);
     let chevron = category_node(out, state, batch, source[5], &[]);
@@ -728,6 +792,7 @@ fn create_category(out: &mut Out, state: &mut State, batch: &Batch, row: i32) ->
         state.template_failure = "settings category has no configured rows".into();
         return false;
     }
+
     let properties = properties::current();
     let card = batch.parent(row);
     let group = batch.parent(card);
@@ -735,19 +800,26 @@ fn create_category(out: &mut Out, state: &mut State, batch: &Batch, row: i32) ->
     let group_children = batch.children(group);
     let card_children = batch.children(card);
     let row_children = batch.children(row);
-    if list == 0 || group_children.len() < 2 || row_children.is_empty() || card_children.is_empty() {
+
+    if list == 0 || group_children.len() < 2 || row_children.is_empty() || card_children.is_empty()
+    {
         return false;
     }
+
     let header = group_children[0];
     let content = row_children[0];
     let content_children = batch.children(content);
+
     if content_children.len() < 3 {
         return false;
     }
+
     let trailing = content_children[2];
+
     let Some(chevron) = batch.children(trailing).first().copied() else {
         return false;
     };
+
     let source = [
         row,
         content,
@@ -758,15 +830,24 @@ fn create_category(out: &mut Out, state: &mut State, batch: &Batch, row: i32) ->
     ];
     let separator = card_children.get(1).copied().unwrap_or(0);
     let separator_line = batch.child_at(separator, 0);
+
     if state.category_rows.len() > 1 && (separator == 0 || separator_line == 0) {
         return false;
     }
+
     state.category_ids.clear();
     let title = state.category_title.clone();
     let new_group = category_node(out, state, batch, group, &[]);
-    let new_header = category_node(out, state, batch, header, &[Change::text(properties.text, &title)]);
+    let new_header = category_node(
+        out,
+        state,
+        batch,
+        header,
+        &[Change::text(properties.text, &title)],
+    );
     let new_card = category_node(out, state, batch, card, &[]);
     let mut children = Vec::new();
+
     for index in 0..state.category_rows.len() {
         if index > 0 {
             let new_separator = category_node(out, state, batch, separator, &[]);
@@ -774,11 +855,14 @@ fn create_category(out: &mut Out, state: &mut State, batch: &Batch, row: i32) ->
             put_children(out, new_separator, &[new_line]);
             children.push(new_separator);
         }
+
         children.push(category_row(out, state, batch, &source, index, &properties));
     }
+
     if out.failed != 0 {
         return false;
     }
+
     put_children(out, new_group, &[new_header, new_card]);
     put_children(out, new_card, &children);
     state.category_list = list;
@@ -791,22 +875,37 @@ fn is_settings_row_identifier(identifier: &[u8]) -> bool {
     let Some(suffix) = identifier.strip_prefix(SETTINGS_ROW_PREFIX) else {
         return false;
     };
+
     !suffix.is_empty() && !identifier.starts_with(ASTRAL_ROW_PREFIX)
 }
 
 fn settings_category_anchors(batch: &Batch<'_>, accessibility: u16) -> Vec<i32> {
     let candidate = |span: &&Span| {
-        span.op == Op::Create && find_string(batch_of(batch.bytes, span), span, accessibility).is_some_and(is_settings_row_identifier)
+        span.op == Op::Create
+            && find_string(batch_of(batch.bytes, span), span, accessibility)
+                .is_some_and(is_settings_row_identifier)
     };
+
     let mut anchors: Vec<_> = batch.spans.iter().filter(candidate).collect();
-    anchors.sort_by_key(|span| find_string(batch_of(batch.bytes, span), span, accessibility) != Some(ANCHOR));
+    anchors.sort_by_key(|span| {
+        find_string(batch_of(batch.bytes, span), span, accessibility) != Some(ANCHOR)
+    });
     anchors.into_iter().map(|span| span.id).collect()
 }
 
 fn store_template(state: &mut State, batch: &Batch, role: Role, id: i32) -> bool {
-    let Some(span) = batch.creation(id) else { return false };
+    let Some(span) = batch.creation(id) else {
+        return false;
+    };
+
     let source = TEMPLATE_SOURCE.load(Ordering::Relaxed).cast_const();
-    let bytes = if source.is_null() { batch.bytes } else { source };
+
+    let bytes = if source.is_null() {
+        batch.bytes
+    } else {
+        source
+    };
+
     let data = batch_of(bytes, span);
     state.templates[role as usize] = Some(data[span.start..span.end].to_vec());
     true
@@ -817,6 +916,7 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let set = |ids: &mut [i32; ROLE_COUNT], role: Role, id: i32| ids[role as usize] = id;
     let get = |ids: &[i32; ROLE_COUNT], role: Role| ids[role as usize];
     set(&mut ids, Role::Row, row);
+
     for (role, from) in [
         (Role::Card, Role::Row),
         (Role::Group, Role::Card),
@@ -830,9 +930,11 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
         let parent = batch.parent(get(&ids, from));
         set(&mut ids, role, parent);
     }
+
     let container = get(&ids, Role::Container);
     set(&mut ids, Role::Spacer, batch.child_at(container, 0));
     set(&mut ids, Role::Hairline, batch.child_at(container, 1));
+
     if batch.child_at(container, 2) != get(&ids, Role::Scroll) || get(&ids, Role::Scroll) == 0 {
         state.template_failure = if get(&ids, Role::Scroll) != 0 {
             "the scroll view is not the container's third child"
@@ -842,6 +944,7 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
         .into();
         return;
     }
+
     let first = |ids: &[i32; ROLE_COUNT], role: Role| batch.child_at(ids[role as usize], 0);
     set(&mut ids, Role::HeaderBar, batch.child_at(container, 3));
     let value = first(&ids, Role::HeaderBar);
@@ -859,6 +962,7 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let value = first(&ids, Role::BackStackInner);
     set(&mut ids, Role::BackIcon, value);
     let has_pad = get(&ids, Role::BackIcon) != 0;
+
     if !has_pad {
         let value = get(&ids, Role::HeaderLeftPad);
         set(&mut ids, Role::Back, value);
@@ -870,6 +974,7 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
         let value = first(&ids, Role::BackStackInner);
         set(&mut ids, Role::BackIcon, value);
     }
+
     let value = batch.child_at(get(&ids, Role::HeaderBar), 1);
     set(&mut ids, Role::TitleWrap, value);
     let value = first(&ids, Role::TitleWrap);
@@ -877,11 +982,13 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     let value = first(&ids, Role::TitleInner);
     set(&mut ids, Role::Title, value);
     let has_inner = get(&ids, Role::Title) != 0;
+
     if !has_inner {
         let value = get(&ids, Role::TitleInner);
         set(&mut ids, Role::Title, value);
         set(&mut ids, Role::TitleInner, 0);
     }
+
     let value = first(&ids, Role::Group);
     set(&mut ids, Role::GroupHeader, value);
     let value = batch.child_at(get(&ids, Role::Card), 1);
@@ -899,35 +1006,50 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
     set(&mut ids, Role::RowChevron, value);
     let mut ancestor = get(&ids, Role::Root);
     let mut navigator = None;
+
     for _ in 0..SETTINGS_ANCESTOR_LIMIT {
         let parent = batch.parent(ancestor);
+
         ancestor = if parent == 0 {
             super::children::wire_discord_parent(ancestor)
         } else {
             parent
         };
+
         if ancestor == 0 {
             break;
         }
-        if state.navigators.iter().any(|navigator| navigator.id == ancestor) {
+
+        if state
+            .navigators
+            .iter()
+            .any(|navigator| navigator.id == ancestor)
+        {
             navigator = Some(ancestor);
             break;
         }
     }
+
     let Some(navigator) = navigator else {
         state.template_failure = "the settings root has no known navigator ancestor".into();
         return;
     };
+
     for (index, id) in ids.iter().enumerate() {
-        if (index == Role::HeaderLeftPad as usize && !has_pad) || (index == Role::TitleInner as usize && !has_inner) {
+        if (index == Role::HeaderLeftPad as usize && !has_pad)
+            || (index == Role::TitleInner as usize && !has_inner)
+        {
             continue;
         }
+
         let role = ROLES[index];
+
         if !store_template(state, batch, role, *id) {
             state.template_failure = format!("settings template role {index} was missing");
             return;
         }
     }
+
     state.template_failure.clear();
     state.settings_navigator = navigator;
     state.header_has_pad = has_pad;
@@ -971,17 +1093,22 @@ const ROLES: [Role; ROLE_COUNT] = [
 fn integer_property(bytes: &[u8], span: &Span, wanted: u16) -> Option<i32> {
     let mut cursor = super::cursor::Cursor::new(bytes, span.start + 5);
     let count = cursor.read16();
+
     for _ in 0..count {
         if cursor.failed() {
             break;
         }
+
         let property = cursor.read16();
         let tag = cursor.read8();
+
         if property == wanted && tag == Tag::Int {
             return Some(cursor.read32() as i32);
         }
+
         cursor.skip_value(tag, 0);
     }
+
     None
 }
 
@@ -992,20 +1119,28 @@ fn remove_all_pages(out: &mut Out, state: &mut State) {
 }
 
 fn removed_in(batch: &Batch) -> std::collections::HashSet<i32> {
-    let mut removed: std::collections::HashSet<i32> = super::children::removed_descendants().into_iter().collect();
+    let mut removed: std::collections::HashSet<i32> =
+        super::children::removed_descendants().into_iter().collect();
+
     for span in batch.spans.iter().filter(|span| span.op == Op::Remove) {
         let data = batch_of(batch.bytes, span);
         removed.extend((0..span.child_count).map(|position| child(data, span, position)));
     }
+
     removed
 }
 
 fn forget_removed_navigators(state: &mut State, batch: &Batch) {
     let removed = removed_in(batch);
+
     if removed.is_empty() {
         return;
     }
-    state.navigators.retain(|navigator| !removed.contains(&navigator.id));
+
+    state
+        .navigators
+        .retain(|navigator| !removed.contains(&navigator.id));
+
     if removed.contains(&state.settings_navigator) {
         state.settings_navigator = 0;
         state.templates_ready = false;
@@ -1013,12 +1148,20 @@ fn forget_removed_navigators(state: &mut State, batch: &Batch) {
     }
 }
 
-fn track_navigators(state: &mut State, batch: &Batch, out: &mut Out, changed: &mut c_int, original: &[u8]) {
+fn track_navigators(
+    state: &mut State,
+    batch: &Batch,
+    out: &mut Out,
+    changed: &mut c_int,
+    original: &[u8],
+) {
     let index_key = properties::current().index;
     let mut restored_settings_stack = false;
     forget_removed_navigators(state, batch);
+
     for span in batch.spans {
         let data = batch_of(batch.bytes, span);
+
         if span.op == Op::Create
             && type_is(data, span, b"navigator")
             && state.navigator(span.id).is_none()
@@ -1029,12 +1172,18 @@ fn track_navigators(state: &mut State, batch: &Batch, out: &mut Out, changed: &m
                 ..Navigator::default()
             });
         }
+
         if span.op != Op::Update && span.op != Op::SetChildren {
             continue;
         }
+
         let settings = state.settings_navigator;
+
         if span.op == Op::SetChildren && span.child_count as usize <= MAX_NAVIGATOR_CHILDREN {
-            let children: Vec<_> = (0..span.child_count).map(|position| child(data, span, position)).collect();
+            let children: Vec<_> = (0..span.child_count)
+                .map(|position| child(data, span, position))
+                .collect();
+
             if span.id == settings
                 && let Some(base) = state.pages.first()
             {
@@ -1047,23 +1196,29 @@ fn track_navigators(state: &mut State, batch: &Batch, out: &mut Out, changed: &m
                             integer_property(batch_of(batch.bytes, update), update, index_key)
                                 .is_none_or(|index| index == base.previous_index)
                         });
+
                 if *changed == 0 {
                     out.put(original);
                 }
+
                 *changed = 1;
+
                 if unchanged && let Some(navigator) = state.navigator(settings) {
                     put_children(out, settings, &navigator.children);
                     put_index(out, settings, navigator.children.len() as i32 - 1);
                     restored_settings_stack = true;
                     continue;
                 }
+
                 restored_settings_stack = false;
                 remove_all_pages(out, state);
             }
+
             if let Some(navigator) = state.navigator(span.id) {
                 navigator.children = children;
             }
         }
+
         if span.op == Op::Update
             && !(restored_settings_stack && span.id == settings)
             && let Some(value) = integer_property(data, span, index_key)
@@ -1117,16 +1272,20 @@ impl Builder<'_> {
         if self.page.ids.is_empty() {
             self.page.next_id = self.page.first_id;
         }
+
         let id = self.page.next_id;
         self.page.next_id += 1;
+
         if self.page.ids.len() < MAX_PAGE_NODES {
             self.page.ids.push(id);
         }
+
         id
     }
 
     fn clone_role(&mut self, role: Role, changes: &[Change]) -> i32 {
         let id = self.allocate();
+
         match &self.templates[role as usize] {
             Some(template) => {
                 let span = Span {
@@ -1137,10 +1296,12 @@ impl Builder<'_> {
                     children: 0,
                     child_count: 0,
                 };
+
                 clone_creation(&mut self.out, template, &span, id, changes);
             }
             None => self.out.failed = 1,
         }
+
         id
     }
 
@@ -1173,6 +1334,7 @@ impl Builder<'_> {
         self.out.put16(property);
         self.out.put_tag(Tag::Array);
         self.out.put32(events.len() as u32);
+
         for event in events {
             self.out.put_tag(Tag::String);
             self.out.put_string(event);
@@ -1191,6 +1353,7 @@ impl Builder<'_> {
         let Some(template) = &self.templates[role as usize] else {
             return fallback;
         };
+
         let span = Span {
             op: 1,
             id: 0,
@@ -1199,18 +1362,24 @@ impl Builder<'_> {
             children: 0,
             child_count: 0,
         };
+
         let (mut cursor, count) = super::format::property_cursor(template, &span);
+
         for _ in 0..count {
             if cursor.failed() {
                 break;
             }
+
             let property = cursor.read16();
             let tag = cursor.read8();
+
             if property == wanted && (tag == Tag::Int || tag == Tag::Long) {
                 return cursor.read32();
             }
+
             cursor.skip_value(tag, 0);
         }
+
         fallback
     }
 
@@ -1225,22 +1394,27 @@ impl Builder<'_> {
         let identifier = [b"astral.switch.".as_slice(), key].concat();
         let track = self.node(b"view", 14);
         self.flag(properties.accessibility_hidden, true);
-        self.out.prop_string(properties.accessibility_id, &identifier);
+        self.out
+            .prop_string(properties.accessibility_id, &identifier);
         self.out.prop_string(properties.align, b"stretch");
+
         if shown {
             self.long(properties.background, SWITCH_ON);
         } else {
             self.out.prop_int(properties.background, SWITCH_OFF);
         }
+
         self.out.prop_int(properties.border_color, SWITCH_BORDER);
         self.out.prop_number(properties.border_width, 1.0);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_number(properties.height, 28.0);
+
         if interactive {
             self.events(properties.on, b"press");
         } else {
             self.out.prop_number(properties.opacity, LOCKED_OPACITY);
         }
+
         self.out.prop_quad(properties.padding, [4.0; 4]);
         self.out.prop_string(properties.press_feedback, b"none");
         self.out.prop_number(properties.radius, 16.0);
@@ -1253,12 +1427,15 @@ impl Builder<'_> {
         self.out.prop_number(properties.height, 20.0);
         self.out.prop_string(properties.justify, b"center");
         self.out.prop_number(properties.radius, 9999.0);
-        self.out.prop_number(properties.translate_x, switch_offset(shown));
+        self.out
+            .prop_number(properties.translate_x, switch_offset(shown));
         self.out.prop_number(properties.width, 20.0);
         self.children(track, &[thumb]);
+
         if animated {
             super::tween::wire_tween_slide(thumb, track, switch_look(shown), switch_look(on));
         }
+
         track
     }
 
@@ -1268,11 +1445,14 @@ impl Builder<'_> {
         let identifier = [format!("astral.slider.{steps}.").as_bytes(), &row.key].concat();
         let wrap = self.node(b"view", 3);
         self.out.prop_string(properties.align, b"stretch");
-        self.out.prop_quad(properties.padding, [16.0, 0.0, 16.0, 12.0]);
+        self.out
+            .prop_quad(properties.padding, [16.0, 0.0, 16.0, 12.0]);
         self.out.prop_string(properties.width, b"fill");
         let slider = self.node(b"slider", 9);
-        self.out.prop_string(properties.accessibility_id, &identifier);
-        self.out.prop_string(properties.accessibility_label, &row.title);
+        self.out
+            .prop_string(properties.accessibility_id, &identifier);
+        self.out
+            .prop_string(properties.accessibility_label, &row.title);
         self.out.prop_number(properties.height, 40.0);
         self.out.prop_string(properties.width, b"fill");
         self.out.prop_int(properties.value, row.position);
@@ -1295,13 +1475,16 @@ impl Builder<'_> {
             corner(properties.radius_bottom_left, last),
             corner(properties.radius_bottom_right, last),
         ];
+
         if row.kind == ROW_INFO || row.kind == ROW_NUMBER {
             row_changes.push(Change::drop(properties.on));
         }
+
         if row.kind == ROW_SWITCH {
             row_changes.push(Change::drop(properties.on));
             row_changes.push(Change::text(properties.role, b"switch"));
         }
+
         let row_id = self.clone_role(Role::Row, &row_changes);
         let content = self.clone_role(Role::RowContent, &[]);
         let has_icon = row.icon.as_ref().is_none_or(|icon| !icon.is_empty());
@@ -1310,22 +1493,27 @@ impl Builder<'_> {
             .clone()
             .unwrap_or_else(|| b"res://ic_mana_sparkles".to_vec());
         let remote_icon = icon_source.starts_with(b"https:");
-        let image_icon = icon_source.starts_with(b"data:") || remote_icon || icon_source == LOGO_ICON;
+        let image_icon =
+            icon_source.starts_with(b"data:") || remote_icon || icon_source == LOGO_ICON;
         let danger = row.kind == ROW_DANGER;
         let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon_source))];
+
         if image_icon {
             icon_changes.push(Change::drop(properties.tint));
         } else if danger {
             icon_changes.push(Change::color(properties.tint, CRITICAL_TEXT));
         }
+
         if remote_icon {
             icon_changes.push(Change::number(properties.radius, ROUND_RADIUS));
         }
+
         let icon = if has_icon {
             self.clone_role(Role::RowIcon, &icon_changes)
         } else {
             0
         };
+
         let has_subtitle = !row.subtitle.is_empty();
         let mut title_changes = vec![
             Change::text(properties.text, &row.title),
@@ -1365,7 +1553,13 @@ impl Builder<'_> {
             self.children(column, &[title, subtitle]);
             title = column;
         }
-        let mut children = if has_icon { vec![icon, title] } else { vec![title] };
+
+        let mut children = if has_icon {
+            vec![icon, title]
+        } else {
+            vec![title]
+        };
+
         if !row.detail.is_empty() {
             children.push(self.clone_role(
                 Role::RowTitle,
@@ -1382,6 +1576,7 @@ impl Builder<'_> {
                 ],
             ));
         }
+
         if let Some(button) = &row.button {
             let variant = if button.destructive {
                 Variant::Destructive
@@ -1395,6 +1590,7 @@ impl Builder<'_> {
             self.children(spaced, &[pill]);
             children.push(spaced);
         }
+
         match row.kind {
             ROW_LINK => {
                 let trailing = self.clone_role(Role::RowTrailing, &[]);
@@ -1406,7 +1602,10 @@ impl Builder<'_> {
                 let trailing = self.clone_role(Role::RowTrailing, &[]);
                 let check = self.clone_role(
                     Role::RowChevron,
-                    &[Change::text(properties.uri, &generational(b"res://ic_mana_checkmark_large_bold"))],
+                    &[Change::text(
+                        properties.uri,
+                        &generational(b"res://ic_mana_checkmark_large_bold"),
+                    )],
                 );
                 self.children(trailing, &[check]);
                 children.push(trailing);
@@ -1421,7 +1620,9 @@ impl Builder<'_> {
             }
             _ => {}
         }
+
         self.children(content, &children);
+
         if row.kind == ROW_NUMBER {
             let column = self.node(b"view", 2);
             self.out.prop_string(properties.direction, b"column");
@@ -1431,6 +1632,7 @@ impl Builder<'_> {
             self.children(row_id, &[column]);
             return row_id;
         }
+
         self.children(row_id, &[content]);
         row_id
     }
@@ -1455,9 +1657,11 @@ impl Builder<'_> {
         self.out.prop_int(properties.font_weight, weight);
         self.out.prop_number(properties.line_height, size + 4.0);
         self.out.prop_number(properties.opacity, opacity);
+
         if lines > 0 {
             self.out.prop_int(properties.max_lines, lines);
         }
+
         if grow {
             self.out.prop_number(properties.flex, 1.0);
         }
@@ -1499,9 +1703,7 @@ impl Builder<'_> {
         );
         self.out.prop_string(properties.value, &search.value);
         self.out
-            .prop_string(properties.accessibility_id, &[SEARCH_PREFIX, &search.key].concat());
-        self.out.prop_string(properties.value, &search.value);
-        self.out.prop_string(properties.placeholder, &search.placeholder);
+            .prop_string(properties.placeholder, &search.placeholder);
         self.long(properties.placeholder_color, MUTED_TEXT);
         self.long(properties.color, color);
         self.out.prop_number(properties.font_size, SEARCH_TEXT_SIZE);
@@ -1517,7 +1719,8 @@ impl Builder<'_> {
         self.long(properties.background, TRANSLUCENT_FILL);
         self.out.prop_number(properties.radius, SEARCH_HEIGHT / 2.0);
         self.out.prop_number(properties.height, SEARCH_HEIGHT);
-        self.out.prop_quad(properties.padding, [14.0, 0.0, 14.0, 0.0]);
+        self.out
+            .prop_quad(properties.padding, [14.0, 0.0, 14.0, 0.0]);
         self.out.prop_number(properties.flex, 1.0);
         let shown = !search.value.is_empty();
         let clear = self.search_clear(&search.key, shown);
@@ -1592,6 +1795,7 @@ impl Builder<'_> {
     fn control_row(&mut self, toolbar: &Toolbar) -> i32 {
         let properties = self.properties;
         let mut children = Vec::new();
+
         match &toolbar.search {
             Some(search) => children.push(self.search_field(search)),
             None => {
@@ -1600,6 +1804,7 @@ impl Builder<'_> {
                 children.push(spacer);
             }
         }
+
         for (key, icon) in &toolbar.buttons {
             children.push(self.icon_button(key, icon, Size::Medium, true));
         }
@@ -1642,6 +1847,7 @@ impl Builder<'_> {
         self.out.prop_number(properties.min_width, 0.0);
         self.children(heading, &heading_children);
         let mut actions_children = Vec::new();
+
         if let Some(label) = &card.action {
             let variant = if card.action_primary {
                 Variant::Primary
@@ -1668,6 +1874,7 @@ impl Builder<'_> {
             ));
             actions_children.push(self.switch_with(&card.key, card.on, !card.locked));
         }
+
         let actions = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_string(properties.align, b"center");
@@ -1681,6 +1888,7 @@ impl Builder<'_> {
         self.out.prop_string(properties.width, b"fill");
         self.children(top, &[tile, heading, actions]);
         let mut bottom_children = Vec::new();
+
         if card.description.is_empty() {
             let spacer = self.node(b"view", 1);
             self.out.prop_number(properties.flex, 1.0);
@@ -1692,6 +1900,7 @@ impl Builder<'_> {
         if let Some(tags) = self.card_tags(card) {
             bottom_children.push(tags);
         }
+
         let bottom = self.node(b"view", 3);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_string(properties.align, b"end");
@@ -1730,6 +1939,7 @@ impl Builder<'_> {
         let properties = self.properties;
         let mut children = Vec::new();
         let mut group: &[u8] = &[];
+
         for card in page.cards.iter().take(65 - children.len()) {
             if !card.group.is_empty() && card.group != group {
                 group = &card.group;
@@ -1741,10 +1951,14 @@ impl Builder<'_> {
                         Change::drop(properties.padding),
                     ],
                 ));
-                children.push(self.clone_role(Role::GroupHeader, &[Change::text(properties.text, group)]));
+                children.push(
+                    self.clone_role(Role::GroupHeader, &[Change::text(properties.text, group)]),
+                );
             }
+
             children.push(self.reuse_or_build(format!("{card:?}"), |builder| builder.card(card)));
         }
+
         let list = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.gap, 12.0);
@@ -1755,17 +1969,27 @@ impl Builder<'_> {
     }
 
     fn reuse_or_build(&mut self, signature: String, build: impl FnOnce(&mut Self) -> i32) -> i32 {
-        if let Some(index) = self.page.reusable.iter().position(|built| built.signature == signature) {
+        if let Some(index) = self
+            .page
+            .reusable
+            .iter()
+            .position(|built| built.signature == signature)
+        {
             let built = self.page.reusable.remove(index);
             let root = built.root;
             self.page.ids.extend_from_slice(&built.ids);
             self.page.built.push(built);
             return root;
         }
+
         let start = self.page.ids.len();
         let root = build(self);
         let ids = self.page.ids[start..].to_vec();
-        self.page.built.push(BuiltSection { signature, root, ids });
+        self.page.built.push(BuiltSection {
+            signature,
+            root,
+            ids,
+        });
         root
     }
 
@@ -1797,6 +2021,7 @@ impl Builder<'_> {
         {
             sections.push(self.search_controls(toolbar));
         }
+
         if !page.cards.is_empty() {
             sections.push(self.card_list(page));
         } else if let Some(empty) = &page.empty {
@@ -1804,17 +2029,23 @@ impl Builder<'_> {
                 self.reuse_or_build(format!("{empty:?}"), |builder| builder.empty_state(empty)),
             );
         }
+
         for section in &page.sections {
             if sections.len() >= 16 {
                 break;
             }
-            sections.push(self.reuse_or_build(format!("{section:?}"), |builder| builder.section(section)));
+
+            sections.push(
+                self.reuse_or_build(format!("{section:?}"), |builder| builder.section(section)),
+            );
         }
+
         sections
     }
 
     fn section(&mut self, section: &Section) -> i32 {
         let properties = self.properties;
+
         {
             let group = self.clone_role(Role::Group, &[]);
             let header = (!section.title.is_empty()).then(|| {
@@ -1825,16 +2056,19 @@ impl Builder<'_> {
             });
             let card = self.clone_role(Role::Card, &[]);
             let mut card_children = Vec::new();
+
             for (index, row) in section.rows.iter().enumerate() {
                 if card_children.len() >= 62 {
                     break;
                 }
+
                 if index > 0 {
                     let separator = self.clone_role(Role::Separator, &[]);
                     let line = self.clone_role(Role::SeparatorLine, &[]);
                     self.children(separator, &[line]);
                     card_children.push(separator);
                 }
+
                 card_children.push(self.spec_row(row, index == 0, index + 1 == section.rows.len()));
             }
 
@@ -1851,10 +2085,12 @@ impl Builder<'_> {
 
 fn empty_buffer(buffer: *mut AstralWireBuffer) -> Option<&'static mut AstralWireBuffer> {
     let buffer = unsafe { buffer.as_mut() }?;
+
     *buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     Some(buffer)
 }
 
@@ -1865,9 +2101,14 @@ fn put_index(out: &mut Out, navigator: i32, index: i32) {
 
 pub fn push_blocker() -> Option<String> {
     with_state(|state| {
-        let Some(navigator) = state.navigators.iter().find(|navigator| navigator.id == state.settings_navigator) else {
+        let Some(navigator) = state
+            .navigators
+            .iter()
+            .find(|navigator| navigator.id == state.settings_navigator)
+        else {
             return Some("Discord's settings navigator was not found".to_string());
         };
+
         if !state.templates_ready {
             return Some(if state.template_failure.is_empty() {
                 "the settings templates are not ready".to_string()
@@ -1875,23 +2116,31 @@ pub fn push_blocker() -> Option<String> {
                 state.template_failure.clone()
             });
         }
+
         if state.pages.len() >= MAX_PAGES {
             return Some(format!("{MAX_PAGES} astral pages are already open"));
         }
+
         if navigator.children.is_empty() {
             return Some("Discord's settings navigator has no screens".to_string());
         }
-        (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN)
-            .then(|| format!("Discord's settings navigator already holds {MAX_NAVIGATOR_CHILDREN} screens"))
+
+        (navigator.children.len() >= MAX_NAVIGATOR_CHILDREN).then(|| {
+            format!("Discord's settings navigator already holds {MAX_NAVIGATOR_CHILDREN} screens")
+        })
     })
     .flatten()
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe extern "C" fn astral_page_push(
+    spec: *const AstralPageSpec,
+    buffer: *mut AstralWireBuffer,
+) -> c_int {
     let (Some(buffer), Some(spec)) = (empty_buffer(buffer), unsafe { spec.as_ref() }) else {
         return 0;
     };
+
     let page = page_of(spec);
     with_state(|state| {
         let Some(navigator) = state
@@ -1902,6 +2151,7 @@ pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *
         else {
             return 0;
         };
+
         if !state.templates_ready
             || state.pages.len() >= MAX_PAGES
             || navigator.children.is_empty()
@@ -1909,17 +2159,21 @@ pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *
         {
             return 0;
         }
+
         let current = properties::current();
+
         let mut new_page = Page {
             first_id: FIRST_PAGE_ID + state.pages.len() as i32 * PAGE_ID_STRIDE,
             ..Page::default()
         };
+
         let mut builder = Builder {
             out: Out::batch(),
             page: &mut new_page,
             templates: &state.templates,
             properties: current,
         };
+
         let root = builder.clone_role(
             Role::Root,
             &[
@@ -1947,21 +2201,31 @@ pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *
         let header_bar = builder.clone_role(Role::HeaderBar, &[]);
         let left = builder.clone_role(Role::HeaderLeft, &[]);
         let left_inner = builder.clone_role(Role::HeaderLeftInner, &[]);
+
         let left_pad = if state.header_has_pad {
             builder.clone_role(Role::HeaderLeftPad, &[])
         } else {
             0
         };
-        let back = builder.clone_role(Role::Back, &[Change::text(current.accessibility_id, b"astral.back")]);
+
+        let back = builder.clone_role(
+            Role::Back,
+            &[Change::text(current.accessibility_id, b"astral.back")],
+        );
         let back_stack = builder.clone_role(Role::BackStack, &[]);
         let back_stack_inner = builder.clone_role(Role::BackStackInner, &[]);
-        let back_icon = builder.clone_role(Role::BackIcon, &[Change::text(current.uri, b"res://ic_mana_arrow_large_left")]);
+        let back_icon = builder.clone_role(
+            Role::BackIcon,
+            &[Change::text(current.uri, b"res://ic_mana_arrow_large_left")],
+        );
         let title_wrap = builder.clone_role(Role::TitleWrap, &[]);
+
         let title_inner = if state.title_has_inner {
             builder.clone_role(Role::TitleInner, &[])
         } else {
             0
         };
+
         let title = builder.clone_role(
             Role::Title,
             &[
@@ -1977,39 +2241,51 @@ pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *
         builder.children(list, &sections);
         builder.children(header_bar, &[left, title_wrap]);
         builder.children(left, &[left_inner]);
+
         if left_pad != 0 {
             builder.children(left_inner, &[left_pad]);
             builder.children(left_pad, &[back]);
         } else {
             builder.children(left_inner, &[back]);
         }
+
         builder.children(back, &[back_stack]);
         builder.children(back_stack, &[back_stack_inner]);
         builder.children(back_stack_inner, &[back_icon]);
+
         if title_inner != 0 {
             builder.children(title_wrap, &[title_inner]);
             builder.children(title_inner, &[title]);
         } else {
             builder.children(title_wrap, &[title]);
         }
+
         let mut stack = navigator.children.clone();
         stack.push(root);
         builder.children(navigator.id, &stack);
-        put_index(&mut builder.out, navigator.id, navigator.children.len() as i32);
+        put_index(
+            &mut builder.out,
+            navigator.id,
+            navigator.children.len() as i32,
+        );
         let out = builder.out;
+
         if out.failed != 0 || new_page.ids.len() >= MAX_PAGE_NODES {
             out.discard();
             return 0;
         }
+
         new_page.list = list;
         new_page.content_start = content_start;
         new_page.content_end = content_end;
         new_page.previous_children = navigator.children.clone();
         new_page.previous_index = navigator.index;
+
         if let Some(live) = state.navigator(navigator.id) {
             live.index = live.children.len() as i32;
             live.children.push(root);
         }
+
         state.pages.push(new_page);
         c_int::from(out.finish(buffer))
     })
@@ -2017,14 +2293,22 @@ pub unsafe extern "C" fn astral_page_push(spec: *const AstralPageSpec, buffer: *
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_page_refresh(spec: *const AstralPageSpec, buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe extern "C" fn astral_page_refresh(
+    spec: *const AstralPageSpec,
+    buffer: *mut AstralWireBuffer,
+) -> c_int {
     let (Some(buffer), Some(spec)) = (empty_buffer(buffer), unsafe { spec.as_ref() }) else {
         return 0;
     };
+
     let page = page_of(spec);
     with_state(|state| {
         let templates = state.templates.clone();
-        let Some(current) = state.pages.last_mut() else { return 0 };
+
+        let Some(current) = state.pages.last_mut() else {
+            return 0;
+        };
+
         let previous: Vec<i32> = current.ids[current.content_start..current.content_end].to_vec();
         let saved = current.ids.clone();
         let saved_built = core::mem::take(&mut current.built);
@@ -2046,25 +2330,33 @@ pub unsafe extern "C" fn astral_page_refresh(spec: *const AstralPageSpec, buffer
         current.next_id = highest + 1;
         let content_start = current.ids.len();
         let list = current.list;
+
         let mut builder = Builder {
             out: Out::batch(),
             page: current,
             templates: &templates,
             properties: properties::current(),
         };
+
         let sections = builder.sections(&page);
         builder.children(list, &sections);
-        let kept: super::fast_map::HashSet<i32> = builder.page.ids[content_start..].iter().copied().collect();
-        let stale: Vec<i32> = previous.into_iter().filter(|id| !kept.contains(id)).collect();
+        let kept: super::fast_map::HashSet<i32> =
+            builder.page.ids[content_start..].iter().copied().collect();
+        let stale: Vec<i32> = previous
+            .into_iter()
+            .filter(|id| !kept.contains(id))
+            .collect();
         put_removal(&mut builder.out, &stale);
         let out = builder.out;
         current.reusable.clear();
+
         if out.failed != 0 || current.ids.len() >= MAX_PAGE_NODES {
             out.discard();
             current.ids = saved;
             current.built = saved_built;
             return 0;
         }
+
         current.content_start = content_start;
         current.content_end = current.ids.len();
         c_int::from(out.finish(buffer))
@@ -2074,26 +2366,34 @@ pub unsafe extern "C" fn astral_page_refresh(spec: *const AstralPageSpec, buffer
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_page_pop(buffer: *mut AstralWireBuffer) -> c_int {
-    let Some(buffer) = empty_buffer(buffer) else { return 0 };
+    let Some(buffer) = empty_buffer(buffer) else {
+        return 0;
+    };
+
     with_state(|state| {
         let settings = state.settings_navigator;
+
         if state.pages.is_empty() || state.navigator(settings).is_none() {
             return 0;
         }
+
         let page = state.pages.pop().unwrap_or_default();
         let mut out = Out::batch();
         put_index(&mut out, settings, page.previous_index);
         put_children(&mut out, settings, &page.previous_children);
         put_removal(&mut out, &page.ids);
+
         if out.failed != 0 {
             out.discard();
             state.pages.push(page);
             return 0;
         }
+
         if let Some(navigator) = state.navigator(settings) {
             navigator.children = page.previous_children.clone();
             navigator.index = page.previous_index;
         }
+
         c_int::from(out.finish(buffer))
     })
     .unwrap_or(0)
@@ -2116,52 +2416,70 @@ pub unsafe extern "C" fn wire_rewrite_pages(
     let (Some(out), Some(changed)) = (unsafe { out.as_mut() }, unsafe { changed.as_mut() }) else {
         return;
     };
+
     let batch = Batch {
         bytes,
         spans: spans_of(pointer, count),
     };
+
     let original = unsafe { core::slice::from_raw_parts(bytes, length) };
     let accessibility = properties::current().accessibility_id;
     with_state(|state| {
         track_navigators(state, &batch, out, changed, original);
+
         if state.category_active {
             let list = state.category_list;
             let removed = batch.spans.iter().any(|span| {
-                span.op == Op::Remove && (0..span.child_count).any(|position| child(batch_of(bytes, span), span, position) == list)
+                span.op == Op::Remove
+                    && (0..span.child_count)
+                        .any(|position| child(batch_of(bytes, span), span, position) == list)
             });
+
             if removed {
                 if *changed == 0 {
                     out.put(original);
                 }
+
                 let ids = state.category_ids.clone();
                 put_removal(out, &ids);
                 state.category_active = false;
                 *changed = 1;
             }
         }
+
         if state.category_active {
             let list = state.category_list;
-            if !unsafe { wire_child_list(bytes, batch.spans.as_ptr(), batch.spans.len(), list) }.is_null() {
+
+            if !unsafe { wire_child_list(bytes, batch.spans.as_ptr(), batch.spans.len(), list) }
+                .is_null()
+            {
                 if *changed == 0 {
                     out.put(original);
                 }
+
                 put_list_with_astral(out, state, &batch, list);
                 *changed = 1;
             }
+
             return;
         }
+
         for anchor in settings_category_anchors(&batch, accessibility) {
             let mut category = Out::default();
+
             if create_category(&mut category, state, &batch, anchor) && category.failed == 0 {
                 capture_templates(state, &batch, anchor);
+
                 if *changed == 0 {
                     out.put(original);
                 }
+
                 out.put(unsafe { core::slice::from_raw_parts(category.bytes, category.length) });
                 *changed = 1;
                 category.discard();
                 break;
             }
+
             category.discard();
             state.category_active = false;
         }
@@ -2178,7 +2496,11 @@ pub extern "C" fn astral_page_template_status() -> *const c_char {
         }
     })
     .unwrap_or_default();
-    let Ok(mut stored) = STATUS.lock() else { return core::ptr::null() };
+
+    let Ok(mut stored) = STATUS.lock() else {
+        return core::ptr::null();
+    };
+
     let text = CString::new(status).unwrap_or_default();
     stored.insert(text).as_ptr()
 }

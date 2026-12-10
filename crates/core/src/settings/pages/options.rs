@@ -28,12 +28,14 @@ struct OptionGroup<'a> {
 /// shows on the picked row so picking never shifts the layout.
 pub(super) fn option_row(action: &str, label: &str, count: Option<usize>, selected: bool) -> Value {
     let mut text = json!({"type": "text", "text": label, "size": OPTION_LABEL_SIZE, "grow": true});
+
     if let Some(count) = count.map(|count| count.to_string())
         && let Some(at) = label.rfind(&count)
     {
         let from = label[..at].encode_utf16().count();
         text["runs"] = json!([{"from": from, "to": from + count.len(), "style": "muted"}]);
     }
+
     let check = json!({"type": "icon", "name": "checkmark_large_bold", "color": if selected { "primary" } else { HIDDEN }});
     json!({"type": "row", "background": HIDDEN, "radius": 0, "padding": 16, "action": action, "items": [text, check]})
 }
@@ -45,6 +47,7 @@ fn options_header(groups: &[OptionGroup]) -> Value {
         .iter()
         .any(|group| selected_option(group.setting, group.fallback) != group.fallback);
     let mut trailing = Vec::new();
+
     if changed {
         let settings: Vec<&str> = groups.iter().map(|group| group.setting).collect();
         trailing.push(json!({
@@ -56,6 +59,7 @@ fn options_header(groups: &[OptionGroup]) -> Value {
             "action": format!("{OPTION_RESET}{}", settings.join(",")),
         }));
     }
+
     json!({"type": "row", "items": [
         {"type": "column", "items": []},
         {"type": "text", "text": tr("ASTRAL_SORT_AND_FILTER"), "size": OPTION_TITLE_SIZE, "bold": true},
@@ -65,13 +69,16 @@ fn options_header(groups: &[OptionGroup]) -> Value {
 
 fn options_spec(groups: &[OptionGroup]) -> Value {
     let mut items = Vec::new();
+
     for group in groups {
         let current = selected_option(group.setting, group.fallback);
         let mut rows = Vec::new();
+
         for (value, label, count) in &group.options {
             if !rows.is_empty() {
                 rows.push(json!({"type": "divider"}));
             }
+
             rows.push(option_row(
                 &format!("{}.{value}", group.setting),
                 label,
@@ -79,6 +86,7 @@ fn options_spec(groups: &[OptionGroup]) -> Value {
                 current == *value,
             ));
         }
+
         items.push(json!({"type": "heading", "text": tr(group.title)}));
         items.push(json!({
             "type": "column",
@@ -89,6 +97,7 @@ fn options_spec(groups: &[OptionGroup]) -> Value {
             "items": rows,
         }));
     }
+
     json!({"compact": true, "header": [options_header(groups)], "items": items})
 }
 
@@ -96,9 +105,11 @@ fn choose_option(action: &str) -> bool {
     let Some((setting, value)) = action.rsplit_once('.') else {
         return false;
     };
+
     let Some(lock) = option_lock(setting) else {
         return false;
     };
+
     *lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value.to_owned();
     true
 }
@@ -107,11 +118,13 @@ fn reset_options(action: &str) -> bool {
     let Some(settings) = action.strip_prefix(OPTION_RESET) else {
         return false;
     };
+
     for lock in settings.split(',').filter_map(option_lock) {
         lock.lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clear();
     }
+
     true
 }
 
@@ -123,11 +136,13 @@ pub(super) fn open(marketplace: bool) {
     } else {
         plugin_options
     };
+
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
             if ended || !(reset_options(action) || choose_option(action)) {
                 return;
             }
+
             crate::app::phoenix_sheets::update(OPTIONS_SHEET, &build());
             crate::settings::navigator::refresh();
         });
@@ -141,9 +156,11 @@ fn plugin_options() -> Value {
         .filter(|plugin| plugin_enabled(plugin))
         .count();
     let disabled = plugins.len() - enabled;
+
     let counted = |key: &'static str, amount: usize| {
         (tr_with(key, &[("count", amount.to_string())]), Some(amount))
     };
+
     let option = |value, (label, count)| (value, label, count);
     options_spec(&[
         OptionGroup {
