@@ -38,6 +38,10 @@ pub fn stage_catalog(target: &Path) -> Result<(), String> {
         &target.join("themes"),
     )?;
 
+    if let Some(dictionary) = astral_tools_build::dictionary::read() {
+        astral_tools_build::dictionary::write_compressed(&dictionary, target)?;
+    }
+
     Ok(())
 }
 
@@ -58,6 +62,10 @@ pub fn stage_resources(target: &Path) -> Result<(), String> {
         (
             repo::path(&["packages", "addons", "themes", "*.toml"]),
             target.join("catalog/themes"),
+        ),
+        (
+            repo::path(&astral_tools_build::dictionary::FILE),
+            target.join("catalog"),
         ),
         (
             repo::path(&["packages", "assets", "*.svg"]),

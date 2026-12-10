@@ -12,6 +12,7 @@ crate-type = ["staticlib", "rlib"]
 astral-base = { path = "../base" }
 astral-diagnostics = { path = "../diagnostics" }
 astral-discord = { path = "../discord" }
+zstd = { version = "0.13", default-features = false }
 astral-graphics = { path = "../graphics", default-features = false }
 astral-lua = { path = "../lua" }
 astral-wire = { path = "../wire" }

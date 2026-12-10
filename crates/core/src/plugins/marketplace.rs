@@ -308,7 +308,30 @@ impl Config {
             url.push_str(relative);
         }
 
-        self.fetch_content(&url, maximum)
+        self.fetch_preferring_compressed(&url, maximum, || {
+            with_catalog(|catalog| catalog.entries.clone())
+        })
+    }
+
+    fn fetch_preferring_compressed(
+        &self,
+        url: &str,
+        maximum: usize,
+        catalog: impl FnOnce() -> Value,
+    ) -> Result<Vec<u8>, String> {
+        let compressed = super::dictionary::bundled(&self.resources)
+            .filter(|dictionary| dictionary.advertised_by(&catalog()))
+            .and_then(|dictionary| {
+                let data = self
+                    .fetch_content(&format!("{url}{}", super::dictionary::EXTENSION), maximum)
+                    .ok()?;
+                dictionary.decompress(&data, maximum)
+            });
+
+        match compressed {
+            Some(contents) => Ok(contents),
+            None => self.fetch_content(url, maximum),
+        }
     }
 
     fn parse_verified(&self, key: &[u8], contents: &[u8], signature: &[u8]) -> Option<Value> {
@@ -401,7 +424,9 @@ impl Config {
         key: &[u8],
         (index, sig): (PathBuf, PathBuf),
     ) -> Result<Value, String> {
-        let contents = self.fetch_content(url, CATALOG_LIMIT)?;
+        let contents = self.fetch_preferring_compressed(url, CATALOG_LIMIT, || {
+            self.bundled_catalog().unwrap_or_default()
+        })?;
         let signature = self.fetch_content(&format!("{url}.sig"), SIGNATURE_LIMIT)?;
         let catalog = self
             .parse_verified(key, &contents, &signature)

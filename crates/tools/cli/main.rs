@@ -2,10 +2,10 @@ use std::process::ExitCode;
 
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
-    dependabot, dev, device, doctor, e2e, extension_web, feed, fuzz, i18n, ios_package, ios_sdk,
-    ipa, lint, lsp, mcp, palette, playground, pluto, readme, release, release_notes, render,
-    sideload, signing, stage, stand_in, test, third_party, toml_get, vphone, watch, wire_diff,
-    worker,
+    dependabot, dev, device, dictionary, doctor, e2e, extension_web, feed, fuzz, i18n, ios_package,
+    ios_sdk, ipa, lint, lsp, mcp, palette, playground, pluto, readme, release, release_notes,
+    render, sideload, signing, stage, stand_in, test, third_party, toml_get, vphone, watch,
+    wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -60,6 +60,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         extension_web::run_command,
     ),
     ("bump", "bump [--minor] <addon folder> ...", bump::run),
+    ("dictionary", "dictionary", dictionary::run),
     (
         "release",
         "release [--minor | --patch] [--dry-run]",
@@ -172,7 +173,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("stand-in", "stand-in [--plugin <folder>]", stand_in::run),
     (
         "test",
-        "test [--only rust,lua,native] [--phoenix <PhoenixFatClient>]",
+        "test [--only rust,lua,native] [--phoenix <PhoenixFatClient>] [--skip-signatures]",
         test::run,
     ),
     (

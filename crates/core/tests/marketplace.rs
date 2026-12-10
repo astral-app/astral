@@ -117,6 +117,15 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         &repository().join("packages/addons/plugins/fix-gif-download"),
         &catalog.join("plugins/astral.fix-gif-download"),
     );
+    let dictionary = std::fs::read(repository().join("packages/catalog/addons.zdict")).unwrap();
+    let served_manifest = catalog.join("plugins/astral.fix-gif-download/manifest.toml");
+    let original_manifest = std::fs::read(&served_manifest).unwrap();
+    let compressed = zstd::bulk::Compressor::with_dictionary(19, &dictionary)
+        .unwrap()
+        .compress(&original_manifest)
+        .unwrap();
+    std::fs::write(served_manifest.with_extension("toml.zst"), compressed).unwrap();
+    std::fs::write(&served_manifest, b"only the compressed copy is valid").unwrap();
     std::fs::create_dir_all(catalog.join("emoji-packs/fluent")).unwrap();
 
     for name in ["manifest.toml", "signature"] {
@@ -247,6 +256,10 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         state
             .join("plugins/astral.fix-gif-download/main.lua")
             .is_file()
+    );
+    assert_eq!(
+        std::fs::read(state.join("plugins/astral.fix-gif-download/manifest.toml")).unwrap(),
+        original_manifest
     );
     assert!(
         !state

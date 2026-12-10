@@ -13,6 +13,7 @@ pub mod deb_reader;
 pub mod deb_writer;
 pub mod dex;
 pub mod dex_code;
+pub mod dictionary;
 pub mod feed;
 pub mod files;
 pub mod flags;
