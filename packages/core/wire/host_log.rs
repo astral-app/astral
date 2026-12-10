@@ -11,6 +11,7 @@ use super::tag::Tag;
 const KEPT: usize = 200;
 const HEADER: usize = 16;
 const MAX_TEXT: usize = 512;
+const MAX_ANSWER_TEXT: usize = 256 << 10;
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -38,6 +39,12 @@ pub fn since(after: u64) -> Vec<Value> {
         .collect()
 }
 
+#[derive(Clone, Copy)]
+enum Labels {
+    Numbered,
+    Plain,
+}
+
 fn label(number: u16, names: &[(String, u16)]) -> Value {
     let matching: Vec<&str> = names
         .iter()
@@ -51,7 +58,26 @@ fn label(number: u16, names: &[(String, u16)]) -> Value {
     }
 }
 
-fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32) -> Value {
+fn field_name(number: u16, names: &[(String, u16)]) -> String {
+    let fields: Vec<&str> = names
+        .iter()
+        .filter(|(name, candidate)| *candidate == number && !name.contains('.') && !name.starts_with('@'))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    if fields.is_empty() { number.to_string() } else { fields.join("|") }
+}
+
+fn key_of(number: u16, names: &[(String, u16)], labels: Labels) -> String {
+    match labels {
+        Labels::Plain => field_name(number, names),
+        Labels::Numbered => {
+            let key = label(number, names);
+            key.as_str().map_or_else(|| key.to_string(), str::to_owned)
+        }
+    }
+}
+
+fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32, labels: Labels, max_text: usize) -> Value {
     if depth > MAX_DEPTH || cursor.failed() {
         return Value::Null;
     }
@@ -74,14 +100,14 @@ fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32) -> Value {
         Some(Tag::String) => {
             let length = cursor.read32() as usize;
             let text = cursor.take(length).unwrap_or_default();
-            let shown = String::from_utf8_lossy(&text[..text.len().min(MAX_TEXT)]).into_owned();
+            let shown = String::from_utf8_lossy(&text[..text.len().min(max_text)]).into_owned();
             json!(shown)
         }
         Some(Tag::Array) => {
             let count = cursor.read32();
             Value::Array(
                 (0..count)
-                    .map_while(|_| (!cursor.failed()).then(|| decode(cursor, names, depth + 1)))
+                    .map_while(|_| (!cursor.failed()).then(|| decode(cursor, names, depth + 1, labels, max_text)))
                     .collect(),
             )
         }
@@ -92,9 +118,9 @@ fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32) -> Value {
                 if cursor.failed() {
                     break;
                 }
-                let key = label(cursor.read16(), names);
-                let value = decode(cursor, names, depth + 1);
-                fields.insert(key.as_str().map_or_else(|| key.to_string(), str::to_owned), value);
+                let key = key_of(cursor.read16(), names, labels);
+                let value = decode(cursor, names, depth + 1, labels, max_text);
+                fields.insert(key, value);
             }
             Value::Object(fields)
         }
@@ -107,7 +133,7 @@ fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32) -> Value {
                 }
                 let length = cursor.read32() as usize;
                 let key = String::from_utf8_lossy(cursor.take(length).unwrap_or_default()).into_owned();
-                fields.insert(key, decode(cursor, names, depth + 1));
+                fields.insert(key, decode(cursor, names, depth + 1, labels, max_text));
             }
             Value::Object(fields)
         }
@@ -131,7 +157,7 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     let arguments = if arguments_length == 0 {
         Value::Null
     } else {
-        decode(&mut cursor, &names, 0)
+        decode(&mut cursor, &names, 0, Labels::Numbered, MAX_TEXT)
     };
     Some(json!({
         "module": label(module, &names),
@@ -153,4 +179,12 @@ pub fn record(frame: &[u8], origin: &str) {
         calls.pop_front();
     }
     calls.push_back(call);
+}
+
+pub fn decode_answer(bytes: &[u8]) -> Value {
+    if bytes.is_empty() {
+        return Value::Null;
+    }
+    let names = host_names::matching("");
+    decode(&mut Cursor::new(bytes, 0), &names, 0, Labels::Plain, MAX_ANSWER_TEXT)
 }

@@ -694,6 +694,12 @@ fn plugin_icon(plugin: &Value) -> String {
 }
 
 fn permission_description(permission: &str) -> (String, &'static str) {
+    if let Some(module) = crate::lua::host::phoenix::module_of_permission(permission) {
+        return (
+            tr_with("ASTRAL_PERMISSION_PHOENIX_MODULE", &[("module", module.to_owned())]),
+            "res://ic_mana_shield",
+        );
+    }
     match Capability::parse(permission) {
         Some(capability) => (capability.description().to_owned(), capability.icon()),
         None => (

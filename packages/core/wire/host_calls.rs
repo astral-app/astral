@@ -189,6 +189,9 @@ pub fn rewrite(frame: &[u8]) -> Option<Out> {
     if frame.len() < CALL_HEADER || frame[0] != CALL_KIND {
         return None;
     }
+    if let Some(pins) = super::image_pins::rewrite_discord_pins(frame) {
+        return Some(pins);
+    }
     let arguments_length = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
     if arguments_length == 0 || arguments_length > frame.len() - CALL_HEADER {
         return None;

@@ -18,6 +18,7 @@ pub mod host_names;
 pub mod host_send;
 pub mod identifiers;
 pub mod ids;
+pub mod image_pins;
 pub mod image_rewrite;
 pub mod images;
 pub mod index;

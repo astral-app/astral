@@ -686,6 +686,42 @@ unsafe extern "C" fn invoke_host_call(frame: *const u8, length: usize) -> c_int 
     1
 }
 
+unsafe extern "C" fn invoke_answered_host_call(
+    frame: *const u8,
+    length: usize,
+    token: u64,
+) -> c_int {
+    let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+    if host_vtable_original().is_none() || callbacks.is_null() || frame.is_null() || length == 0 {
+        return 0;
+    }
+    let call = frame_of(frame, length).to_vec();
+    DispatchQueue::main().exec_async(move || {
+        let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
+        let answer = match (callbacks.is_null(), host_vtable_original()) {
+            (false, Some(original)) => unsafe { original(callbacks, call.as_ptr(), call.len()) },
+            _ => HostAnswer {
+                capacity: NO_ANSWER,
+                bytes: core::ptr::null_mut(),
+                length: 0,
+            },
+        };
+        deliver_answer(token, answer);
+    });
+    1
+}
+
+fn deliver_answer(token: u64, answer: HostAnswer) {
+    if answer.capacity == NO_ANSWER || answer.bytes.is_null() {
+        unsafe { host_send::astral_host_call_answered(token, core::ptr::null(), 0) };
+        return;
+    }
+    unsafe { host_send::astral_host_call_answered(token, answer.bytes, answer.length) };
+    if answer.capacity > 0 {
+        unsafe { libc::free(answer.bytes.cast()) };
+    }
+}
+
 fn resolve_host_names(image: *const c_void) {
     let started = Instant::now();
     let view = image_view(image);
@@ -694,6 +730,7 @@ fn resolve_host_names(image: *const c_void) {
     install_host_vtable(image);
     if count != 0 {
         host_send::astral_host_calls_set_invoker(Some(invoke_host_call));
+        host_send::astral_host_calls_set_answering_invoker(Some(invoke_answered_host_call));
     }
     log(&format!(
         "phoenix: {count} host names resolved in {:.1} ms",

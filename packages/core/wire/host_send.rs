@@ -1,4 +1,7 @@
 use core::ffi::c_int;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use super::host_names;
 use super::tag::Tag;
@@ -6,8 +9,15 @@ use super::tag::Tag;
 const CALL_KIND: u8 = 1;
 
 pub type Invoker = unsafe extern "C" fn(*const u8, usize) -> c_int;
+pub type AnsweringInvoker = unsafe extern "C" fn(*const u8, usize, u64) -> c_int;
+pub type Answered = Box<dyn FnOnce(serde_json::Value) + Send>;
+
+const MAX_PENDING_ANSWERS: usize = 256;
 
 static INVOKER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static ANSWERING_INVOKER: crate::wire::abi::Callback = crate::wire::abi::Callback::new();
+static NEXT_ANSWER: AtomicU64 = AtomicU64::new(1);
+static PENDING_ANSWERS: Mutex<BTreeMap<u64, Answered>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostValue {
@@ -28,6 +38,34 @@ pub extern "C" fn astral_host_calls_set_invoker(invoker: Option<Invoker>) {
 
 fn invoker() -> Option<Invoker> {
     INVOKER.get::<Invoker>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_host_calls_set_answering_invoker(invoker: Option<AnsweringInvoker>) {
+    ANSWERING_INVOKER.set(invoker);
+}
+
+fn answering_invoker() -> Option<AnsweringInvoker> {
+    ANSWERING_INVOKER.get::<AnsweringInvoker>()
+}
+
+pub fn answers_calls() -> bool {
+    answering_invoker().is_some()
+}
+
+fn pending_answers() -> std::sync::MutexGuard<'static, BTreeMap<u64, Answered>> {
+    PENDING_ANSWERS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_host_call_answered(token: u64, bytes: *const u8, length: usize) {
+    let Some(answered) = pending_answers().remove(&token) else { return };
+    let answer = if bytes.is_null() || length == 0 {
+        serde_json::Value::Null
+    } else {
+        super::host_log::decode_answer(unsafe { core::slice::from_raw_parts(bytes, length) })
+    };
+    answered(answer);
 }
 
 fn put_length(out: &mut Vec<u8>, length: usize) {
@@ -145,6 +183,25 @@ pub fn from_json(value: &serde_json::Value) -> Result<HostValue, String> {
                 .collect::<Result<Vec<_>, String>>()?,
         )?,
     })
+}
+
+pub fn call_json_answered(method: &str, arguments: &serde_json::Value, body: &[u8], answered: Answered) -> Result<(), String> {
+    let invoke = answering_invoker().ok_or_else(|| "Phoenix's host bridge cannot answer calls on this client".to_owned())?;
+    let frame = method_frame(method, &from_json(arguments)?, body)?;
+    super::host_log::record(&frame, "astral");
+    let token = NEXT_ANSWER.fetch_add(1, Ordering::Relaxed);
+    {
+        let mut pending = pending_answers();
+        if pending.len() >= MAX_PENDING_ANSWERS {
+            return Err(format!("{method}: too many host calls are waiting for answers"));
+        }
+        pending.insert(token, answered);
+    }
+    if unsafe { invoke(frame.as_ptr(), frame.len(), token) } == 0 {
+        pending_answers().remove(&token);
+        return Err(format!("Phoenix did not take the {method} call"));
+    }
+    Ok(())
 }
 
 pub fn call_json(method: &str, arguments: &serde_json::Value, body: &[u8]) -> Result<(), String> {

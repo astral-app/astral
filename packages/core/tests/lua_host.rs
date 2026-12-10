@@ -485,7 +485,10 @@ fn plugin_api_compatibility(work: &Path) {
         &root,
         "supported",
         &supported,
-        "assert(astral.api == '0.1.56' and astral.Shape.Bars == 'bars')\nastral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n",
+        &(format!(
+            "assert(astral.api == '{}' and astral.Shape.Bars == 'bars')\n",
+            astral_core::lua::API_VERSION
+        ) + "astral.on_stop = function() astral.gateway.dispatch('ASTRAL_CLEANUP', {}) end\nastral.ui.decorate(astral.Target.MessageAuthor, function() return astral.Pill('3 seconds', {colors = {0xFFF0B232, 0xFFF0B232, 0xFF949BA4}}):shaped(astral.Shape.Bars):on_press('latency') end, function() end)\n"),
     );
     plugin(&root, "future", &future, "return true");
     plugin(&root, "legacy", &manifest("astral.api-legacy", &[]), "return true");
@@ -526,7 +529,10 @@ fn plugin_api_compatibility(work: &Path) {
     };
     assert_eq!(find("astral.api-supported")["running"], true);
     assert_eq!(find("astral.api-supported")["minApiVersion"], "0.1.0");
-    assert_eq!(find("astral.api-supported")["apiVersion"], "0.1.56");
+    assert_eq!(
+        find("astral.api-supported")["apiVersion"],
+        astral_core::lua::API_VERSION.to_string()
+    );
     assert_eq!(find("astral.api-legacy")["running"], true);
     assert_eq!(find("astral.api-future")["running"], false);
     assert!(
@@ -774,6 +780,12 @@ fn internal_plugins_stay_on(work: &Path) {
         "return true",
     );
     plugin(&root, "outsider", &manifest("astral.outsider", &["diagnostics"]), "return true");
+    plugin(
+        &root,
+        "clipper",
+        &manifest("astral.clipper", &["phoenix.Clipboard", "phoenix.StoreKit"]),
+        "return true",
+    );
     support::start_host_with(&root, developer_settings(&root), None, true);
     assert_eq!(
         eval("astral.debug", "return astral.diagnostics.pack('{}'):sub(1, 29)"),
@@ -784,14 +796,35 @@ fn internal_plugins_stay_on(work: &Path) {
             .contains("only available to astral's internal plugins")
     );
     assert!(eval("astral.outsider", "return select(2, pcall(astral.diagnostics.archive))").contains("permission 'internal'"));
-    assert!(eval("astral.debug", "return select(2, astral.phoenix.call('Clipboard', 'setString'))").contains("not resolved"));
+    assert_eq!(
+        eval("astral.debug", "return tostring(astral.phoenix.call('Clipboard', 'setString'))"),
+        "false"
+    );
     assert_eq!(eval("astral.debug", "return type(astral.phoenix.methods('Clipboard'))"), "table");
     assert!(
         eval(
             "astral.pretender",
             "return select(2, pcall(astral.phoenix.call, 'Clipboard', 'setString'))"
         )
-        .contains("only available to astral's internal plugins")
+        .contains("needs 'phoenix.Clipboard'")
+    );
+    assert_eq!(
+        eval("astral.clipper", "return tostring(astral.phoenix.call('Clipboard', 'setString'))"),
+        "false"
+    );
+    assert!(
+        eval(
+            "astral.clipper",
+            "return select(2, pcall(astral.phoenix.call, 'StoreKit', 'products'))"
+        )
+        .contains("needs 'phoenix.StoreKit'")
+    );
+    assert_eq!(
+        eval(
+            "astral.clipper",
+            "return type(select(2, astral.phoenix.call('Clipboard', 'getString', nil, function() end)))"
+        ),
+        "string"
     );
     assert!(
         eval(

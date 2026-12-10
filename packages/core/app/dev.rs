@@ -343,11 +343,30 @@ fn host_call(parsed: &Value) -> Value {
     };
     let arguments = parsed.get("arguments").cloned().unwrap_or(Value::Null);
     let body = parsed.get("body").and_then(Value::as_str).unwrap_or_default();
+    if crate::wire::host_send::answers_calls() {
+        return answered_host_call(method, &arguments, body);
+    }
     match crate::wire::host_send::call_json(method, &arguments, body.as_bytes()) {
         Ok(()) => response(OK, json!({ "sent": method })),
         Err(error) => response(BAD_REQUEST, json!({ "error": error })),
     }
 }
+
+fn answered_host_call(method: &str, arguments: &Value, body: &str) -> Value {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let answered = Box::new(move |answer: Value| {
+        let _ = sender.send(answer);
+    });
+    if let Err(error) = crate::wire::host_send::call_json_answered(method, arguments, body.as_bytes(), answered) {
+        return response(BAD_REQUEST, json!({ "error": error }));
+    }
+    match receiver.recv_timeout(HOST_ANSWER_WAIT) {
+        Ok(answer) => response(OK, json!({ "sent": method, "answer": answer })),
+        Err(_) => response(OK, json!({ "sent": method, "answer": null, "waited": true })),
+    }
+}
+
+const HOST_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 fn press(parsed: &Value) -> Value {
     let identifier = parsed.get("identifier").and_then(Value::as_str).unwrap_or_default();
