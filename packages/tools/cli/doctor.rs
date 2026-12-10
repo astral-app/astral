@@ -332,18 +332,6 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             check_tool("cargo-nextest", &["--version"]),
             "required for astral test: brew install cargo-nextest",
         ),
-        diagnosis(
-            "yamlfmt",
-            true,
-            check_tool("yamlfmt", &["-version"]),
-            "run: brew install yamlfmt",
-        ),
-        diagnosis(
-            "actionlint",
-            true,
-            check_tool("actionlint", &["-version"]),
-            "run: brew install actionlint",
-        ),
     ];
     for (binary, _) in PINNED_TOOLS {
         let pinned = pins.get(binary).cloned().unwrap_or_default();

@@ -1,46 +1,60 @@
 use crate::repo::{self, strings};
+use crate::{workflow_lint, yaml_format};
+
+const RUNNERS: &str = ".github/runners.toml";
 
 pub fn is_workflow_yaml(path: &str) -> bool {
     let extension = repo::extension(path);
-    ((extension == "yml" || extension == "yaml") && path.starts_with(".github/"))
-        || path == ".yamlfmt.yml"
+    (extension == "yml" || extension == "yaml") && path.starts_with(".github/")
 }
 
 fn yaml_files() -> Result<Vec<String>, String> {
     repo::tracked_files(&[".github/*.yml", ".github/*.yaml"])
 }
 
-fn absolute(files: &[String]) -> Vec<String> {
-    files
-        .iter()
-        .map(|file| repo::text(&repo::path(&[file])))
-        .collect()
+fn self_hosted_labels() -> Result<Vec<String>, String> {
+    let text = repo::read(&repo::path(&[RUNNERS]))?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|error| format!("{RUNNERS}: {error}"))?;
+    Ok(table
+        .get("self_hosted")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_owned)
+        .collect())
 }
 
-fn yamlfmt(lint: bool, files: &[String]) -> Result<(), String> {
-    let mut arguments = strings(&["-conf", &repo::text(&repo::path(&[".yamlfmt.yml"]))]);
-    if lint {
-        arguments.push("-lint".into());
+fn report(problems: &[String]) -> Result<(), String> {
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("workflows:\n{}", problems.join("\n")))
     }
-    arguments.extend(absolute(files));
-    repo::run(&repo::path(&[]), "yamlfmt", &arguments)
 }
 
 pub fn lint(files: &[String]) -> Result<(), String> {
-    let workflows: Vec<String> = files
-        .iter()
-        .filter(|file| file.starts_with(".github/workflows/"))
-        .cloned()
-        .collect();
-    if !workflows.is_empty() {
-        repo::run(&repo::path(&[]), "actionlint", &absolute(&workflows))?;
+    let labels = self_hosted_labels()?;
+    let mut problems = Vec::new();
+    let mut has_workflow = false;
+    for file in files {
+        let text = repo::read(&repo::path(&[file]))?;
+        problems.extend(yaml_format::problems(file, &text));
+        if file.starts_with(".github/workflows/") {
+            has_workflow = true;
+            problems.extend(workflow_lint::lint(file, &text, &labels));
+        }
+    }
+    report(&problems)?;
+    if has_workflow {
         repo::run(
             &repo::path(&[]),
             "zizmor",
             &strings(&["--offline", "--quiet", ".github/workflows"]),
         )?;
     }
-    yamlfmt(true, files)?;
     space(files, true)
 }
 
@@ -55,10 +69,14 @@ pub fn lint_all() -> Result<(), String> {
 
 pub fn format_all() -> Result<(), String> {
     let files = yaml_files()?;
-    if files.is_empty() {
-        return Ok(());
+    for file in &files {
+        let path = repo::path(&[file]);
+        let text = repo::read(&path)?;
+        let formatted = yaml_format::format_yaml(&text);
+        if formatted != text {
+            std::fs::write(&path, formatted).map_err(|error| format!("{file}: {error}"))?;
+        }
     }
-    yamlfmt(false, &files)?;
     space(&files, false)
 }
 
