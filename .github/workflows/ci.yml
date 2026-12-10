@@ -176,7 +176,7 @@ jobs:
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-nextest,cargo-machete,cargo-deny
+          tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
