@@ -3,10 +3,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::host::{self, Request};
 use super::state::app;
 use super::theme;
+use crate::plugins::css_theme;
 use crate::support::translations::tr;
 
 pub const IMPORTED_THEME: &str = "Imported";
-const THEME_EXTENSIONS: &str = "json";
+const THEME_EXTENSIONS: &str = "json\ncss";
 
 static PENDING: AtomicU64 = AtomicU64::new(0);
 
@@ -37,10 +38,30 @@ pub fn finish(request: u64, data: Option<&[u8]>, error: Option<&str>) -> bool {
     true
 }
 
+pub fn unbound_source(source: &str) -> Result<String, String> {
+    if !css_theme::is_css(source) {
+        return Ok(source.to_owned());
+    }
+
+    if css_theme::colours(source).is_empty() && css_theme::remote_imports(source) > 0 {
+        return Err(tr("ASTRAL_THEME_IMPORT_REMOTE_CSS").to_owned());
+    }
+
+    Ok(css_theme::as_unbound_theme(source).to_string())
+}
+
 fn import(source: &str) {
     let Some(current) = app() else { return };
 
-    if let Some(error) = theme::import_unbound(current, source, IMPORTED_THEME) {
+    let source = match unbound_source(source) {
+        Ok(source) => source,
+        Err(error) => {
+            host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), &error);
+            return;
+        }
+    };
+
+    if let Some(error) = theme::import_unbound(current, &source, IMPORTED_THEME) {
         host::toast(tr("ASTRAL_THEME_IMPORT_FAILED"), &error);
         return;
     }

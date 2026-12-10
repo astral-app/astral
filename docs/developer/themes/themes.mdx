@@ -53,7 +53,7 @@ To recolour a token, look up the raw colour it uses in the theme you target and 
 
 ## Importing Unbound Themes
 
-**Import Unbound theme** on the Design page, or `astral dev theme import`, converts an Unbound theme's `raw` and `semanticColors` overrides into colour mappings through the same tables.
+**Import theme** on the Design page, or `astral dev theme import`, converts an Unbound theme's `raw` and `semanticColors` overrides, or a Vencord or BetterDiscord `.css` theme's `--name` custom properties, into colour mappings through the same tables. CSS variable names map to the Discord token of the same name, so `--background-primary` overrides `BACKGROUND_PRIMARY`; hex, `rgb()`, `hsl()` and `var()` values resolve.
 
 <Tip>
 	The [playground](/docs/developer/playground)'s theme builder maps tokens to colours with a live phone preview and exports the TOML.

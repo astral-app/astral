@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod css_theme;
 pub mod install_counts;
 pub mod marketplace;
 pub mod packs;

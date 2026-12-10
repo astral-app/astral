@@ -334,11 +334,24 @@ impl Themes<'_> {
             name = fallback.to_owned();
         }
 
-        let identifier = format!("unbound-{}", slug(&name));
+        let from_css = text(&parsed, "format") == "css";
+        let identifier = format!(
+            "{}-{}",
+            if from_css { "css" } else { "unbound" },
+            slug(&name)
+        );
+
+        let description = match text(&parsed, "description") {
+            given if !given.is_empty() => given,
+            _ if from_css => "Imported from a Vencord or BetterDiscord theme".to_owned(),
+            _ => "Imported from an Unbound theme".to_owned(),
+        };
+
         let mut out = format!(
-            "id = {}\nname = {}\nversion = '0.0.1'\ndescription = 'Imported from an Unbound theme'\n\n[colors]\n",
+            "id = {}\nname = {}\nversion = '0.0.1'\ndescription = {}\n\n[colors]\n",
             Value::String(identifier.clone()),
-            Value::String(name)
+            Value::String(name),
+            Value::String(description)
         );
         let mut tints = [0u32; 3];
         let mut chroma = [0f64; 3];

@@ -248,7 +248,7 @@ fn theme_parity(work: &Path) {
     );
     write(
         &bundled.join("palettes/discord-semantic.toml"),
-        "[colors.background]\ndark = ['DARK', 1]\nlight = ['LIGHT', 1]\n",
+        "[colors.background]\ndark = ['DARK', 1]\nlight = ['LIGHT', 1]\n\n[colors.BACKGROUND_PRIMARY]\ndark = ['LIGHT', 1]\nlight = ['DARK', 1]\n",
     );
     let handle = settings(&local);
 
@@ -301,6 +301,15 @@ fn theme_parity(work: &Path) {
     assert_eq!(pictured["imageOpacity"].as_f64(), Some(0.4));
     assert_eq!(pictured["animation"].as_str(), Some(""));
     assert_eq!(style["image"].as_str(), Some(""));
+    let css = astral_core::plugins::css_theme::as_unbound_theme(
+        "/* @name Css Night */\n:root { --tone: #13579b; --background-primary: var(--tone); }",
+    );
+    assert!(themes.import(&css.to_string()).is_none());
+    assert_eq!(themes.active(), "css-css-night");
+    assert_eq!(
+        colors(&themes.select(&themes.active()), "to")[0],
+        0xFF13_579B
+    );
     assert!(themes.import("[]").is_some());
     let listed = themes.list();
     let active = themes.active();

@@ -8,6 +8,7 @@ mod changelog;
 mod cloud;
 mod cold_decorations;
 mod crash_capture;
+mod css_theme;
 mod cutout;
 mod dex;
 mod discord_cache;

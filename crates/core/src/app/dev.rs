@@ -169,6 +169,11 @@ fn route(current: &App, request: &Value) -> Value {
             )
         }
         Route::UnboundTheme => {
+            let body = match super::theme_import::unbound_source(&body) {
+                Ok(body) => body,
+                Err(error) => return response(BAD_REQUEST, json!({ "error": error })),
+            };
+
             if let Some(error) =
                 theme::import_unbound(current, &body, super::theme_import::IMPORTED_THEME)
             {
