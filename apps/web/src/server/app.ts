@@ -1,6 +1,6 @@
-import { type Auth, createAuth } from "~/server/auth";
-import { createDatabase, type Database } from "~/server/db/database";
-import { type Env, parseEnv } from "~/server/env";
+import { createDatabase, type Database } from '~/server/db/database';
+import { type Auth, createAuth } from '~/server/auth';
+import { type Env, parseEnv } from '~/server/env';
 
 /** Everything a request handler needs. */
 export type App = { env: Env; db: Database; auth: Auth };

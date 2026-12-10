@@ -38,26 +38,26 @@ function url(name: string, fallback?: string): string {
  * @returns The settings. Throws naming the first one that is missing or malformed.
  */
 export function parseEnv(): Env {
-	const port = Number(read("PORT", "3200"));
+	const port = Number(read('PORT', '3200'));
 
 	if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-		throw new Error("PORT must be a port from 1 to 65535.");
+		throw new Error('PORT must be a port from 1 to 65535.');
 	}
 
-	const secret = read("BETTER_AUTH_SECRET");
+	const secret = read('BETTER_AUTH_SECRET');
 
 	if (secret.length < 32) {
-		throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+		throw new Error('BETTER_AUTH_SECRET must be at least 32 characters.');
 	}
 
 	return {
 		PORT: port,
-		PUBLIC_URL: url("PUBLIC_URL"),
-		DATABASE_URL: url("DATABASE_URL"),
-		DATABASE_DIRECT_URL: url("DATABASE_DIRECT_URL"),
+		PUBLIC_URL: url('PUBLIC_URL'),
+		DATABASE_URL: url('DATABASE_URL'),
+		DATABASE_DIRECT_URL: url('DATABASE_DIRECT_URL'),
 		BETTER_AUTH_SECRET: secret,
-		DISCORD_CLIENT_ID: read("DISCORD_CLIENT_ID"),
-		DISCORD_CLIENT_SECRET: read("DISCORD_CLIENT_SECRET"),
-		DISCORD_API_URL: url("DISCORD_API_URL", "https://discord.com/api/v10"),
+		DISCORD_CLIENT_ID: read('DISCORD_CLIENT_ID'),
+		DISCORD_CLIENT_SECRET: read('DISCORD_CLIENT_SECRET'),
+		DISCORD_API_URL: url('DISCORD_API_URL', 'https://discord.com/api/v10'),
 	};
 }

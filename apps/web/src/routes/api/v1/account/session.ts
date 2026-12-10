@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { endpoint } from "~/server/api";
+import { createFileRoute } from '@tanstack/solid-router';
 
-export const Route = createFileRoute("/api/v1/account/session")({
+import { endpoint } from '~/server/api';
+
+export const Route = createFileRoute('/api/v1/account/session')({
 	server: {
 		handlers: {
 			// Signing out an unknown or expired session still succeeds: the app forgets its token either way.

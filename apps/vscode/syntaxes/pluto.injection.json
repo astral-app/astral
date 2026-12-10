@@ -18,7 +18,9 @@
 					"name": "meta.embedded.expression.pluto",
 					"begin": "\\{",
 					"end": "\\}",
-					"beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.pluto" } },
+					"beginCaptures": {
+						"0": { "name": "punctuation.section.embedded.begin.pluto" }
+					},
 					"endCaptures": { "0": { "name": "punctuation.section.embedded.end.pluto" } },
 					"patterns": [{ "include": "source.lua" }]
 				}

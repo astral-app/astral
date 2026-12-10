@@ -1,10 +1,11 @@
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { join } from "node:path";
-import postgres from "postgres";
-import { relations } from "~/server/db/schema";
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { join } from 'node:path';
+import postgres from 'postgres';
 
-export const MIGRATIONS_FOLDER = join(import.meta.dirname, "..", "..", "..", "drizzle");
+import { relations } from '~/server/db/schema';
+
+export const MIGRATIONS_FOLDER = join(import.meta.dirname, '..', '..', '..', 'drizzle');
 
 function open(client: postgres.Sql) {
 	return drizzle({ client, relations });

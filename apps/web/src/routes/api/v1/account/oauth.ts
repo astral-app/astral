@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { endpoint } from "~/server/api";
-import { oauthConfig } from "~/server/discord-sign-in";
+import { createFileRoute } from '@tanstack/solid-router';
 
-export const Route = createFileRoute("/api/v1/account/oauth")({
+import { oauthConfig } from '~/server/discord-sign-in';
+import { endpoint } from '~/server/api';
+
+export const Route = createFileRoute('/api/v1/account/oauth')({
 	server: { handlers: { GET: endpoint(async (app) => oauthConfig(app.env)) } },
 });

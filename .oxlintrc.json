@@ -36,6 +36,13 @@
 			}
 		]
 	},
+	"overrides": [
+		{
+			// TanStack Router reads a leading `_` as a pathless layout route (`/addons/_listing`), so these names are routing syntax.
+			"files": ["apps/web/src/routes/**/_*.tsx"],
+			"rules": { "oxc-config/kebab-case-filename": "off" }
+		}
+	],
 	"ignorePatterns": [
 		"dist",
 		"*.gen.ts",
@@ -43,6 +50,7 @@
 		"crates/**",
 		"vendor/**",
 		"target/**",
-		"packages/**"
+		"packages/**",
+		"apps/site/**"
 	]
 }

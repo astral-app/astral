@@ -1,5 +1,5 @@
-import { migrateDatabase } from "~/server/db/database";
-import { parseEnv } from "~/server/env";
+import { migrateDatabase } from '~/server/db/database';
+import { parseEnv } from '~/server/env';
 
 const env = parseEnv();
 

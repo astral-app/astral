@@ -1,5 +1,6 @@
-import { type App, getApp } from "~/server/app";
-import type { User } from "~/server/auth";
+import { type App, getApp } from '~/server/app';
+import type { JsonValue } from '~/server/sync';
+import type { User } from '~/server/auth';
 
 const STATUS = {
 	invalid_request: 400,
@@ -19,19 +20,30 @@ export class ApiError extends Error {
 		message: string,
 	) {
 		super(message);
-		this.name = "ApiError";
+		this.name = 'ApiError';
 	}
 
 	toResponse(): Response {
-		return Response.json({ code: this.code, message: this.message }, { status: STATUS[this.code] });
+		return Response.json(
+			{ code: this.code, message: this.message },
+			{ status: STATUS[this.code] },
+		);
 	}
 }
 
 /** The account a caller sees, as `/v1/account/me` and sign-in return it. */
-export type CallerProfile = { id: string; name: string; image: string | null; role: "user" };
+export type CallerProfile = { id: string; name: string; image: string | null; role: 'user' };
 
-export function toCallerProfile({ id, name, image }: Pick<User, "id" | "name" | "image">): CallerProfile {
-	return { id, name, image: image ?? null, role: "user" };
+/**
+ * Narrows a stored user to what the caller may see.
+ * @returns The caller's profile.
+ */
+export function toCallerProfile({
+	id,
+	name,
+	image,
+}: Pick<User, 'id' | 'name' | 'image'>): CallerProfile {
+	return { id, name, image: image ?? null, role: 'user' };
 }
 
 /**
@@ -44,7 +56,7 @@ export async function requireUser(app: App, request: Request): Promise<User> {
 	const session = await app.auth.api.getSession({ headers: request.headers });
 
 	if (!session) {
-		throw new ApiError("unauthorized", "Sign in with Discord first.");
+		throw new ApiError('unauthorized', 'Sign in with Discord first.');
 	}
 
 	return session.user;
@@ -57,7 +69,11 @@ export async function requireUser(app: App, request: Request): Promise<User> {
  * @param tooLarge The error a larger body fails with.
  * @returns The parsed body. Throws `invalid_request` when it is not JSON.
  */
-export async function readJson(request: Request, maxBytes: number, tooLarge: ApiError): Promise<unknown> {
+export async function readJson(
+	request: Request,
+	maxBytes: number,
+	tooLarge: ApiError,
+): Promise<JsonValue> {
 	const body = await request.arrayBuffer();
 
 	if (body.byteLength > maxBytes) {
@@ -67,11 +83,12 @@ export async function readJson(request: Request, maxBytes: number, tooLarge: Api
 	try {
 		return JSON.parse(new TextDecoder().decode(body));
 	} catch {
-		throw new ApiError("invalid_request", "The request body is not JSON.");
+		throw new ApiError('invalid_request', 'The request body is not JSON.');
 	}
 }
 
-type Handler = (args: { request: Request }) => Promise<Response>;
+type HandlerArgs = { request: Request };
+type Handler = (args: HandlerArgs) => Promise<Response>;
 
 /**
  * @description Wraps an endpoint as a server route handler: its result is sent as JSON, an `ApiError`
@@ -79,7 +96,7 @@ type Handler = (args: { request: Request }) => Promise<Response>;
  * @param run The endpoint.
  * @returns The handler to place under a method in `server.handlers`.
  */
-export function endpoint(run: (app: App, request: Request) => Promise<unknown>): Handler {
+export function endpoint<Result>(run: (app: App, request: Request) => Promise<Result>): Handler {
 	return async ({ request }) => {
 		try {
 			return Response.json(await run(getApp(), request));
@@ -88,9 +105,12 @@ export function endpoint(run: (app: App, request: Request) => Promise<unknown>):
 				return error.toResponse();
 			}
 
-			console.error(`Failed to answer ${request.method} ${new URL(request.url).pathname}:`, error);
+			console.error(
+				`Failed to answer ${request.method} ${new URL(request.url).pathname}:`,
+				error,
+			);
 
-			return new ApiError("internal_error", "Something went wrong. Try again.").toResponse();
+			return new ApiError('internal_error', 'Something went wrong. Try again.').toResponse();
 		}
 	};
 }

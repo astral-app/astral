@@ -1,7 +1,9 @@
-declare module "virtual:astral-addons" {
-	export const addons: import("./types").Addon[];
+declare module 'virtual:astral-addons' {
+	import type { Addon } from './types';
+
+	export const addons: Addon[];
 }
 
-declare module "virtual:astral-addons/count" {
+declare module 'virtual:astral-addons/count' {
 	export const pluginCount: number;
 }

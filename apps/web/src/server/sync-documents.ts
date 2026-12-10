@@ -1,11 +1,16 @@
-import { and, eq } from "drizzle-orm";
-import { ApiError } from "~/server/api";
-import type { App } from "~/server/app";
-import { syncDocument } from "~/server/db/schema";
-import { emptySyncDocument, type SyncDocument, type SyncState } from "~/server/sync";
+import { and, eq } from 'drizzle-orm';
+
+import { emptySyncDocument, type SyncDocument, type SyncState } from '~/server/sync';
+import { syncDocument } from '~/server/db/schema';
+import { ApiError } from '~/server/api';
+import type { App } from '~/server/app';
 
 function toState(row: typeof syncDocument.$inferSelect): SyncState {
-	return { revision: row.revision, updatedAt: row.updatedAt.toISOString(), document: row.document };
+	return {
+		revision: row.revision,
+		updatedAt: row.updatedAt.toISOString(),
+		document: row.document,
+	};
 }
 
 /**
@@ -47,11 +52,13 @@ export async function saveSyncDocument(
 			: await app.db
 					.update(syncDocument)
 					.set(values)
-					.where(and(eq(syncDocument.userId, userId), eq(syncDocument.revision, revision)))
+					.where(
+						and(eq(syncDocument.userId, userId), eq(syncDocument.revision, revision)),
+					)
 					.returning();
 
 	if (!row) {
-		throw new ApiError("sync_conflict", "The Sync document changed. Sync again.");
+		throw new ApiError('sync_conflict', 'The Sync document changed. Sync again.');
 	}
 
 	return toState(row);
