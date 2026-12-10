@@ -64,7 +64,8 @@
 	   three phone-sized layers made Android Chrome drop their tiles and repaint them half-drawn when scrolled back to. */
 	border-radius: 15% / 7.3%;
 	box-shadow: 0 30px 50px oklch(0.05 0.05 285 / 0.55);
-	animation: rise 900ms var(--ease-expo) both;
+	/* backwards, not both: once risen the phones drop their compositor layers instead of holding them forever. */
+	animation: rise 900ms var(--ease-expo) backwards;
 }
 .phone-center {
 	z-index: 2;

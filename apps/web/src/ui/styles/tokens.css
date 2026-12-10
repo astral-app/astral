@@ -221,8 +221,12 @@ h3 {
 	pointer-events: none;
 }
 
-.dust {
-	animation: drift 60s var(--ease-drift) infinite alternate;
+/* Drifts only with a mouse: animating it makes it a compositor layer, and on a phone every page element painted
+   over it then lands in one page-long layer of its own, which Android Chrome leaves half-drawn on a fast scroll. */
+@media (hover: hover) and (pointer: fine) {
+	.dust {
+		animation: drift 60s var(--ease-drift) infinite alternate;
+	}
 }
 @keyframes drift {
 	to {
