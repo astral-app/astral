@@ -1,8 +1,8 @@
 use super::fast_map::{HashMap, HashSet};
 use super::tag::{Op, Tag};
 use crate::lua::enums::{BubbleGrouping, ReplyPlacement, TimePlacement};
-use core::ffi::{c_char, c_int};
 use crate::support::os::OsStrExt;
+use core::ffi::{c_char, c_int};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -935,6 +935,10 @@ fn bubble_targets(state: &Row) -> Vec<i32> {
         .collect()
 }
 
+fn uses_circular_curve(state: &Row) -> bool {
+    state.surface.circular != 0 || shown_corners(state) != CORNERS_ALL
+}
+
 fn write_surface(out: &mut Out, state: &Row, shown: bool) {
     let properties = properties::current();
     let surface = state.surface;
@@ -945,7 +949,7 @@ fn write_surface(out: &mut Out, state: &Row, shown: bool) {
         out.update(target, count);
         if let Some(curve) = curve {
             if shown {
-                out.prop_string(curve, if surface.circular != 0 { b"circular" } else { b"continuous" });
+                out.prop_string(curve, if uses_circular_curve(state) { b"circular" } else { b"continuous" });
             } else {
                 out.prop_unset(curve);
             }
@@ -1159,10 +1163,7 @@ fn grouped_corners(state: &Row) -> i32 {
     let (start, end) = (state.group_start, state.group_end);
     match state.grouping {
         BubbleGrouping::Separate => CORNERS_ALL,
-        BubbleGrouping::Grouped => {
-            CORNER_TOP_RIGHT | CORNER_BOTTOM_RIGHT | if start { CORNER_TOP_LEFT } else { 0 } | if end { CORNER_BOTTOM_LEFT } else { 0 }
-        }
-        BubbleGrouping::Joined => {
+        BubbleGrouping::Grouped | BubbleGrouping::Joined => {
             (if start { CORNER_TOP_LEFT | CORNER_TOP_RIGHT } else { 0 }) | if end { CORNER_BOTTOM_LEFT | CORNER_BOTTOM_RIGHT } else { 0 }
         }
     }
@@ -2956,25 +2957,29 @@ fn follow_inner_padding(batch: &Batch, rows: &mut HashMap<i32, Row>) {
     }
 }
 
-fn group_rows(batch: &Batch, rows: &mut HashMap<i32, Row>, out: &mut Out, changed: &mut c_int) {
-    remember_inner_views(batch, rows);
-    for span in batch
+fn listed_children(batch: &Batch) -> Vec<Vec<i32>> {
+    batch
         .spans
         .iter()
-        .filter(|span| span.op == Op::SetChildren && span.child_count >= 2)
-    {
+        .filter_map(|span| match Op::parse(span.op) {
+            Some(Op::SetChildren) => Some(batch.children(span, span.child_count as usize)),
+            Some(Op::EditChildren) => Some(super::children::discord_children(span.id)),
+            _ => None,
+        })
+        .filter(|children| children.len() >= 2)
+        .collect()
+}
+
+fn group_rows(batch: &Batch, rows: &mut HashMap<i32, Row>, out: &mut Out, changed: &mut c_int) {
+    remember_inner_views(batch, rows);
+    for children in listed_children(batch) {
         let mut previous = false;
-        for position in 0..span.child_count {
-            let id = batch.child(span, position);
+        for (position, &id) in children.iter().enumerate() {
             let Some(header) = listed_header(rows, id) else {
                 previous = false;
                 continue;
             };
-            let next = if position + 1 < span.child_count {
-                listed_header(rows, batch.child(span, position + 1))
-            } else {
-                None
-            };
+            let next = children.get(position + 1).and_then(|&below| listed_header(rows, below));
             let start = !previous || header != 0;
             let end = next.is_none_or(|header| header != 0);
             previous = true;
@@ -2993,6 +2998,7 @@ fn group_rows(batch: &Batch, rows: &mut HashMap<i32, Row>, out: &mut Out, change
             if corners != state.corners {
                 state.corners = corners;
                 write_corners(out, state, true, state.applied_radius);
+                write_surface(out, state, true);
             }
             write_inner_padding(out, state);
         }
@@ -3555,9 +3561,15 @@ fn put_tagged_children(out: &mut Out, parent: i32, children: &[i32], slot: &Tags
     let own_trailing: &[i32] = if after_time_row.is_some() { &[] } else { &slot.trailing };
     let insert_at = timestamp.unwrap_or(children.len());
     let trailing_at = timestamp.map_or(children.len(), |position| position + 1);
-    out.put_children(parent, &merged_children(children, insert_at, &slot.roots, trailing_at, own_trailing));
+    out.put_children(
+        parent,
+        &merged_children(children, insert_at, &slot.roots, trailing_at, own_trailing),
+    );
     if let Some((row, row_children, time_at)) = after_time_row {
-        out.put_children(row, &merged_children(&row_children, row_children.len(), &[], time_at + 1, &slot.trailing));
+        out.put_children(
+            row,
+            &merged_children(&row_children, row_children.len(), &[], time_at + 1, &slot.trailing),
+        );
     }
 }
 
@@ -4110,6 +4122,36 @@ mod tests {
             super::shown_corners(&row),
             super::CORNER_TOP_LEFT | super::CORNER_TOP_RIGHT | super::CORNER_BOTTOM_RIGHT
         );
+    }
+
+    #[test]
+    fn grouped_bubbles_square_the_inner_right_corners_without_round_outer() {
+        let mut row = Row {
+            grouping: crate::lua::enums::BubbleGrouping::Grouped,
+            group_start: false,
+            group_end: false,
+            ..Row::default()
+        };
+        row.corners = super::grouped_corners(&row);
+        assert_eq!(super::shown_corners(&row), 0);
+        row.group_start = true;
+        row.corners = super::grouped_corners(&row);
+        assert_eq!(super::shown_corners(&row), super::CORNER_TOP_LEFT | super::CORNER_TOP_RIGHT);
+        row.surface.round_outer = 1;
+        row.group_start = false;
+        row.corners = super::grouped_corners(&row);
+        assert_eq!(super::shown_corners(&row), super::CORNER_TOP_RIGHT | super::CORNER_BOTTOM_RIGHT);
+    }
+
+    #[test]
+    fn squared_corners_draw_with_the_circular_curve() {
+        let mut row = Row {
+            corners: super::CORNERS_ALL,
+            ..Row::default()
+        };
+        assert!(!super::uses_circular_curve(&row));
+        row.corners = super::CORNER_TOP_LEFT;
+        assert!(super::uses_circular_curve(&row));
     }
 
     #[test]
