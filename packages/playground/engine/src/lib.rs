@@ -351,7 +351,8 @@ unsafe extern "C" fn playground_load_screen(
 }
 
 #[cfg(feature = "preview")]
-static EMOJI_TEMPLATE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static EMOJI_IMAGES: std::sync::Mutex<std::collections::BTreeMap<String, String>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(feature = "preview")]
 unsafe extern "C" fn resolve_emoji(
@@ -366,13 +367,15 @@ unsafe extern "C" fn resolve_emoji(
     let codepoints = unsafe { core::ffi::CStr::from_ptr(codepoints) }
         .to_string_lossy()
         .to_ascii_lowercase();
-    let template = EMOJI_TEMPLATE
+    let key = astral_core::plugins::packs::coverage_key(&codepoints);
+    let resolved = EMOJI_IMAGES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let resolved = template.replace("{codepoints}", &codepoints);
+        .get(&key)
+        .cloned()
+        .unwrap_or_default();
 
-    if template.is_empty() || resolved.len() >= capacity {
+    if resolved.is_empty() || resolved.len() >= capacity {
         return 0;
     }
 
@@ -406,10 +409,20 @@ fn apply_screen_theme(theme: &str) {
 }
 
 #[cfg(feature = "preview")]
-fn apply_screen_emoji(template: &str) {
-    *EMOJI_TEMPLATE
+fn apply_screen_emoji(images: &str) {
+    let images: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(images).unwrap_or_default();
+    *EMOJI_IMAGES
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = template.to_owned();
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = images
+        .iter()
+        .map(|(codepoints, url)| {
+            (
+                astral_core::plugins::packs::coverage_key(&codepoints.to_ascii_lowercase()),
+                url.clone(),
+            )
+        })
+        .collect();
     astral_core::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 }
 

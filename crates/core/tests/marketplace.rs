@@ -117,10 +117,18 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         &repository().join("packages/addons/plugins/fix-gif-download"),
         &catalog.join("plugins/astral.fix-gif-download"),
     );
-    copy_tree(
-        &repository().join("packages/addons/emoji-packs/fluent"),
-        &catalog.join("emoji-packs/fluent"),
-    );
+    std::fs::create_dir_all(catalog.join("emoji-packs/fluent")).unwrap();
+
+    for name in ["manifest.toml", "signature"] {
+        std::fs::copy(
+            repository()
+                .join("packages/addons/emoji-packs/fluent")
+                .join(name),
+            catalog.join("emoji-packs/fluent").join(name),
+        )
+        .unwrap();
+    }
+
     let settings_path = state.join("settings.toml").to_string_lossy().into_owned();
 
     let settings =
@@ -229,6 +237,11 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         ]
     );
     assert!(state.join("emoji-packs/fluent/manifest.toml").is_file());
+    assert!(!state.join("emoji-packs/fluent/emoji").exists());
+    assert_eq!(
+        std::fs::read_to_string(state.join("emoji-packs/fluent/origin")).unwrap(),
+        format!("file://{}/", catalog.join("emoji-packs/fluent").display())
+    );
     assert!(state.join("themes/mana.toml").is_file());
     assert!(
         state

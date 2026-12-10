@@ -564,7 +564,7 @@ authors = [{ name = "eternal", id = "263689920210534400" }, { name = "dor4a", id
 [[emoji-packs]]
 id = "fluent"
 name = "Fluent"
-version = "0.0.3"
+version = "0.0.4"
 description = "Microsoft's Fluent emoji, animated where Microsoft drew them."
 base = "emoji-packs/fluent/"
 authors = [{ name = "Microsoft", id = "0" }, { name = "adrian", id = "224617799434108928" }]

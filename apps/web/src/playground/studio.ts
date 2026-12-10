@@ -3,7 +3,7 @@ import { createSignal } from 'solid-js';
 import { setIconOverrides } from '~/playground/sim/icons';
 
 import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from './theme';
-import { emptyEmojiPack, emojiPackFiles, isTemplate, type EmojiPack } from './studio/emoji-pack';
+import { emptyEmojiPack, emojiImages, emojiPackFiles, type EmojiPack } from './studio/emoji-pack';
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
 import { EMPTY_PALETTE, loadPalette, type Palette } from './colors';
@@ -160,11 +160,9 @@ export class Studio {
 		return themeToml(this.theme);
 	}
 
-	/** The emoji pack's static template while the emoji pack is showing, else empty. */
-	get emojiTemplate(): string {
-		return this.mode === 'emoji-pack' && isTemplate(this.emojiPack.static)
-			? this.emojiPack.static
-			: '';
+	/** The emoji pack's images as JSON, codepoints to URL, while the emoji pack is showing, else empty. */
+	get emojiImages(): string {
+		return this.mode === 'emoji-pack' ? JSON.stringify(emojiImages(this.emojiPack)) : '';
 	}
 
 	/** The @font-face rules that preview the font pack on the phone. */

@@ -155,11 +155,23 @@ fn shared_packs(work: &Path) {
     let (bundled, local) = (work.join("packs/bundled"), work.join("packs/local"));
     write(
         &bundled.join("emoji-packs/sample/manifest.toml"),
-        "id = 'sample'\nname = 'Bundled'\nstatic = 'https://example.com/bundled/{codepoints}.png'\n",
+        "id = 'sample'\nname = 'Bundled'\n",
+    );
+    write(
+        &bundled.join("emoji-packs/sample/origin"),
+        "https://example.com/bundled/\n",
     );
     write(
         &local.join("emoji-packs/sample/manifest.toml"),
-        "id = 'sample'\nname = 'Local'\nstatic = 'https://example.com/static/{codepoints}.png'\nanimated = 'https://example.com/animated/{codepoints}.gif'\nemoji = ['1f600', '1f469+1f4bb', '2764!']\nanimated_emoji = ['1f600']\n",
+        "id = 'sample'\nname = 'Local'\n",
+    );
+    write(
+        &local.join("emoji-packs/sample/origin"),
+        "https://example.com/sample/\n",
+    );
+    write(
+        &local.join("emoji-packs/sample/signature"),
+        "signature = ''\n[files]\n'manifest.toml' = ''\n'emoji/1f600.png' = ''\n'emoji/1F469-200D-1F4BB.png' = ''\n'emoji/2764-fe0f.png' = ''\n'animated/1f600.webp' = ''\n'../secret.png' = ''\n",
     );
     write(
         &bundled.join("icon-packs/sample/manifest.toml"),
@@ -179,17 +191,20 @@ fn shared_packs(work: &Path) {
     assert!(packs.select(PACK_EMOJI, "sample") && packs.select(PACK_EMOJI, "sample"));
     assert_eq!(
         packs.emoji("1F600"),
-        "https://example.com/animated/1f600.gif"
+        "https://example.com/sample/animated/1f600.webp"
     );
     support::set_setting(handle, "astral", "emoji-animated", json!(false));
-    assert_eq!(packs.emoji("1f600"), "https://example.com/static/1f600.png");
+    assert_eq!(
+        packs.emoji("1f600"),
+        "https://example.com/sample/emoji/1f600.png"
+    );
     assert_eq!(
         packs.emoji("1f469-200d-1f4bb"),
-        "https://example.com/static/1f469-200d-1f4bb.png"
+        "https://example.com/sample/emoji/1F469-200D-1F4BB.png"
     );
     assert_eq!(
         packs.emoji("2764-fe0f"),
-        "https://example.com/static/2764-fe0f.png"
+        "https://example.com/sample/emoji/2764-fe0f.png"
     );
     assert!(packs.emoji("1f601").is_empty() && packs.emoji("../../secret").is_empty());
     assert!(packs.select(PACK_ICONS, "sample"));

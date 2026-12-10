@@ -26,3 +26,4 @@ packages/playground/preview.wasm
 apps/web/.env
 
 /node_modules/
+.lfs-objects

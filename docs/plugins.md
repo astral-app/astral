@@ -275,7 +275,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 - **Gateway stream.** Play under Events sends six sample dispatches (typing, a new message, a reaction, an edit, a presence, a delete) over 4.5 seconds to `astral.Event.Gateway` handlers, marks each kept, replaced or dropped, and applies kept message events to the chat.
 - **Timeline** lists each interaction of the run with its time and the logs, calls, toasts, sheets and alerts it caused. Runs happen in a Web Worker and stop after 3 seconds.
 - **Flow.** The Flow tab draws the plugin as one process: setup, each trigger and each reusable step group are sub-processes inside it, and callbacks are nested sub-processes attached to their step. Each runs from a start event along arrows to an end event; checks split into labelled paths that join again. Steps and sub-processes can be dragged anywhere and the layout is saved with the plugin, Format lines everything up again, the + on an arrow or the toolbar menus add a step, dropping a step on an arrow moves it, dragging empty space pans, right-clicking a step, process, arrow or the canvas offers edit, copy, cut, duplicate, paste and delete (also ⌘C, ⌘X, ⌘D, ⌘V and ⌫), and selecting a step opens its properties under the canvas. Every edit is written back into the Lua, and editing the Lua redraws the flow.
-- **Themes, icon packs and font packs.** The mode tabs switch the left pane to a builder, and the phone redraws as you edit. The theme builder maps Discord tokens (searchable, from the palettes in [`docs/themes`](themes/)) to new colours, and sets the background gradient or image, the tint and surface tints, and corner radius and font scales, and its TOML tab edits the file directly. The icon pack builder takes PNGs dropped onto Discord's icon names, with aliases, and shows them in Settings, the message menu and an Icons tab. The font pack builder gives each weight an iOS font by PostScript name or an uploaded `.ttf` or `.otf`. Export downloads the theme's TOML or the pack's folder as a zip; previews stack, so a plugin runs inside the theme, icons and fonts you are building.
+- **Themes, icon, emoji and font packs.** The mode tabs switch the left pane to a builder, and the phone redraws as you edit. The theme builder maps Discord tokens (searchable, from the palettes in [`docs/themes`](themes/)) to new colours, and sets the background gradient or image, the tint and surface tints, and corner radius and font scales, and its TOML tab edits the file directly. The icon pack builder takes PNGs dropped onto Discord's icon names, with aliases, and shows them in Settings, the message menu and an Icons tab. The emoji pack builder takes PNGs and animated WebPs named by codepoints. The font pack builder gives each weight an iOS font by PostScript name or an uploaded `.ttf` or `.otf`. Export downloads the theme's TOML or the pack's folder as a zip; previews stack, so a plugin runs inside the theme, icons and fonts you are building.
 
 `require` and anything that depends on Discord's live data still need a device. `astral pluto update` rebuilds `packages/playground/pluto.wasm` along with the new Pluto, and `astral playground build` does it on its own: cargo builds `packages/playground/engine` for wasm32-wasip1 with a pinned wasi-sdk it downloads on first use.
 
@@ -312,6 +312,18 @@ Themes, their format and Discord's palettes are described in [themes.md](themes.
 ## Sync
 
 General, Backup, Sync signs in with Discord through the astral application and keeps addons and settings the same on every signed-in device, as Unbound does. The account stores install links, which addons are on, the selected theme and packs, and settings; never addon files, and never device-only settings such as safe mode, developer mode or the catalog cache. A change syncs five seconds after it is made and again when Discord returns to the foreground. Sync merges three ways against the last synced state, so edits on two devices combine; the first sync asks whether to merge, keep this device or keep the cloud, and the page can switch to download-only or upload-only, push or pull once, sign out or delete the cloud copy.
+
+## Packs
+
+Every pack is a folder holding `manifest.toml` (`id`, `name`, `description`, `version`, `[[authors]]`) and its images, named by what they replace. There are no lists to write: `astral sign` hashes every file into the pack's `signature`, and that file list is what the pack covers.
+
+| Pack | Images |
+| --- | --- |
+| Icon pack | `icons/<icon>@3x.png`, such as `icons/ic_mana_bell@3x.png`, plus optional `[aliases]` in the manifest |
+| Emoji pack | `emoji/<codepoints>.png` and, for the ones that move, `animated/<codepoints>.webp`: lowercase hex joined with dashes, such as `1f469-200d-1f4bb.png` or `2764-fe0f.png`. An emoji without a file keeps Discord's |
+| Font pack | `fonts/<file>`, named per weight under `[faces]` |
+
+Icon and font packs download whole. Emoji packs are kept at full quality and can run to hundreds of megabytes, so installing one fetches only the manifest and signature; each image is fetched from the pack's catalog folder the first time Discord draws it, and stored in Git LFS in this repository.
 
 ## Third-party repositories
 

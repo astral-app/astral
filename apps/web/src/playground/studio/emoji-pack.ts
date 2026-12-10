@@ -1,17 +1,17 @@
 import { stringifyToml, type TomlTable } from '~/playground/engine/tools';
 import { slug, type ZipFile } from '~/playground/export';
 
+import type { PackedFile } from './icon-pack';
+
 export type EmojiPack = {
 	name: string;
 	version: string;
 	description: string;
-	static: string;
-	animated: string;
+	emoji: Record<string, PackedFile>;
+	animated: Record<string, PackedFile>;
 };
 
 export type SampleEmoji = { glyph: string; codepoints: string };
-
-export const CODEPOINTS = '{codepoints}';
 
 export const SAMPLE_EMOJI: SampleEmoji[] = [
 	{ glyph: '😀', codepoints: '1f600' },
@@ -29,36 +29,47 @@ export const SAMPLE_EMOJI: SampleEmoji[] = [
 ];
 
 /**
- * A new emoji pack, pointed at Fluent Emoji so the phone shows something right away.
- * @returns The pack.
+ * An emoji pack that replaces nothing yet.
+ * @returns A fresh default pack.
  */
 export function emptyEmojiPack(): EmojiPack {
 	return {
 		name: 'My Emoji',
 		version: '0.0.1',
 		description: 'Made in the astral playground.',
-		static: `https://raw.githubusercontent.com/bignutty/fluent-emoji/0afbb62a05537ddd5384d8fc440f01120b595e40/static/${CODEPOINTS}.png`,
-		animated: '',
+		emoji: {},
+		animated: {},
 	};
 }
 
 /**
- * Whether a URL is a usable emoji template.
- * @param url The URL.
- * @returns True for an https URL with the codepoints placeholder.
+ * The emoji an image replaces, from its file name.
+ * @param fileName A name like 1f600.png or 2764-FE0F.webp.
+ * @returns The codepoints, lowercase and joined with dashes, or an empty string for any other name.
  */
-export function isTemplate(url: string): boolean {
-	return url.startsWith('https://') && url.includes(CODEPOINTS);
+export function emojiCodepoints(fileName: string): string {
+	const codepoints = fileName.replace(/\.(png|webp|gif)$/i, '').toLowerCase();
+
+	return /^[0-9a-f]{2,6}(-[0-9a-f]{2,6})*$/.test(codepoints) ? codepoints : '';
 }
 
 /**
- * Fills a template with one emoji's codepoints.
- * @param template The pack's URL template.
- * @param codepoints The emoji's codepoints, lowercase and joined with dashes.
- * @returns The image URL, or an empty string for a template that cannot work.
+ * The image URL the pack shows for each emoji, animated where it has one.
+ * @param pack The emoji pack.
+ * @returns Codepoints to blob URL.
  */
-export function emojiUrl(template: string, codepoints: string): string {
-	return isTemplate(template) ? template.replaceAll(CODEPOINTS, codepoints) : '';
+export function emojiImages(pack: EmojiPack): Record<string, string> {
+	const images = Object.fromEntries(
+		Object.entries(pack.emoji).map(([codepoints, file]) => [codepoints, file.url]),
+	);
+
+	for (const [codepoints, file] of Object.entries(pack.animated)) {
+		if (images[codepoints]) {
+			images[codepoints] = file.url;
+		}
+	}
+
+	return images;
 }
 
 function emojiPackManifest(pack: EmojiPack): string {
@@ -67,25 +78,31 @@ function emojiPackManifest(pack: EmojiPack): string {
 		name: pack.name,
 		description: pack.description,
 		version: pack.version,
-		static: pack.static,
+		authors: [{ name: 'you', id: '0' }],
 	};
-
-	if (isTemplate(pack.animated)) {
-		table.animated = pack.animated;
-	}
-
-	table.authors = [{ name: 'you', id: '0' }];
 
 	return stringifyToml(table);
 }
 
+function extension(file: PackedFile, fallback: string): string {
+	return file.type?.split('/')[1] ?? fallback;
+}
+
 /**
- * The files of an emoji pack's download.
+ * The files of an emoji pack's download: its manifest and an image per emoji.
  * @param pack The pack.
- * @returns Its manifest, in the pack's folder.
+ * @returns The zip entries, in the pack's folder.
  */
 export function emojiPackFiles(pack: EmojiPack): ZipFile[] {
-	return [
-		{ name: `${slug(pack.name, 'my-emoji')}/manifest.toml`, text: emojiPackManifest(pack) },
-	];
+	const id = slug(pack.name, 'my-emoji');
+	const still = Object.entries(pack.emoji).map(([codepoints, file]) => ({
+		name: `${id}/emoji/${codepoints}.${extension(file, 'png')}`,
+		bytes: file.bytes,
+	}));
+	const animated = Object.entries(pack.animated).map(([codepoints, file]) => ({
+		name: `${id}/animated/${codepoints}.${extension(file, 'webp')}`,
+		bytes: file.bytes,
+	}));
+
+	return [{ name: `${id}/manifest.toml`, text: emojiPackManifest(pack) }, ...still, ...animated];
 }

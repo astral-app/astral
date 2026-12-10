@@ -11,10 +11,10 @@ use crate::support::files::resolve_inside;
 
 const SHA256_HEX_LENGTH: usize = 64;
 
-const SIGNATURE_LIMIT: usize = 128 << 10;
+const SIGNATURE_LIMIT: usize = 2 << 20;
 const FILE_LIMIT: usize = 1 << 20;
 const TOTAL_LIMIT: usize = 2 << 20;
-const MAX_FILES: usize = 512;
+const MAX_FILES: usize = 16_384;
 const MAX_ENTRIES: usize = 2048;
 const MESSAGE_HEADER: &str = "astral-plugin-v2\n";
 

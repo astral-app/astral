@@ -18,6 +18,8 @@ const virtualId = 'virtual:astral-addons';
 const resolvedId = `\0${virtualId}`;
 // Just the plugin count, for pages that quote it without loading the whole catalog.
 const countId = 'virtual:astral-addons/count';
+const publishedCatalog = 'https://astral.llc/catalog/';
+const fetchedOnUse = new Set(['emoji', 'animated']);
 const resolvedCountId = `\0${countId}`;
 
 // The parts of each TOML file the site reads. Every field is optional where a missing file reads as `{}`.
@@ -36,9 +38,6 @@ type CatalogIndex = Partial<Record<string, Entry[]>>;
 type Manifest = {
 	permissions?: string[];
 	authors?: Author[];
-	animated?: string;
-	emoji?: string[];
-	animated_emoji?: string[];
 	faces?: Record<string, string>;
 };
 type SettingEntry = { type: string; title?: string; subtitle?: string };
@@ -95,7 +94,7 @@ function shippedSize(path: string): number {
 	let total = 0;
 
 	for (const name of readdirSync(path)) {
-		if (name === 'tests' || name === 'i18n') {
+		if (name === 'tests' || name === 'i18n' || fetchedOnUse.has(name)) {
 			continue;
 		}
 
@@ -175,20 +174,23 @@ function iconPreviews(folder: string, assets: Assets) {
 	};
 }
 
-function emojiDetails(manifest: Manifest) {
-	const animated = manifest.animated_emoji ?? [];
-	const plain = animated.filter((code) => !code.includes('!') && !/-1f3f[b-f]/.test(code));
+function imagesIn(folder: string): string[] {
+	return existsSync(folder) ? readdirSync(folder).sort() : [];
+}
+
+function emojiDetails(folder: string, base: string) {
+	const still = imagesIn(join(folder, 'emoji'));
+	const animated = imagesIn(join(folder, 'animated'));
+	const plain = animated.filter((name) => !name.includes('-fe0f') && !/-1f3f[b-f]/.test(name));
 	const step = Math.max(1, Math.floor(plain.length / 45));
 
 	return {
-		count: (manifest.emoji ?? []).length,
+		count: still.length,
 		animatedCount: animated.length,
 		samples: plain
 			.filter((_, index) => index % step === 0)
 			.slice(0, 45)
-			.map((code) =>
-				manifest.animated!.replace('{codepoints}', code.replaceAll('+', '-200d-')),
-			),
+			.map((name) => `${publishedCatalog}${base}animated/${name}`),
 	};
 }
 
@@ -334,7 +336,7 @@ async function load(assets: Assets): Promise<Addon[]> {
 				settings: kind === 'plugin' ? pluginSettings(path) : [],
 				theme: kind === 'theme' ? themeDetails(path) : undefined,
 				iconPack: kind === 'icon-pack' ? iconPreviews(path, assets) : undefined,
-				emojiPack: kind === 'emoji-pack' ? emojiDetails(manifest) : undefined,
+				emojiPack: kind === 'emoji-pack' ? emojiDetails(path, entry.base) : undefined,
 				fontPack:
 					kind === 'font-pack'
 						? {

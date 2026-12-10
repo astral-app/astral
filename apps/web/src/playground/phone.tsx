@@ -143,7 +143,7 @@ export function Phone(props: PhoneProps) {
 								name={real().name}
 								through={real().cut}
 								theme={props.studio.themeSource}
-								emoji={props.studio.emojiTemplate}
+								emoji={props.studio.emojiImages}
 								navigate={setFlowCut}
 								revision={props.session.coreRevision}
 								extend={real().name === 'settings' ? withAstralSection : undefined}

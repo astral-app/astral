@@ -20,7 +20,7 @@ const CATALOG_LIMIT: usize = 512 << 10;
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/index.toml";
 const SIGNATURE_LIMIT: usize = 512;
 const RELEASE_LIMIT: usize = 4 << 10;
-const PLUGIN_SIGNATURE_LIMIT: usize = 128 << 10;
+const PLUGIN_SIGNATURE_LIMIT: usize = 2 << 20;
 const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
@@ -684,10 +684,39 @@ impl Config {
         let root = self.state.join(folder);
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);
+        let fetched_on_demand = folder == "emoji-packs";
+        let files: Vec<(String, String)> = files
+            .into_iter()
+            .filter(|(relative, _)| {
+                !fetched_on_demand || !super::packs::served_from_origin(relative)
+            })
+            .collect();
 
         if let Err(failure) = self.stage_files(&base, &staging, &signature, &files, PACK_LIMIT) {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(failure);
+        }
+
+        if fetched_on_demand {
+            let origin = self
+                .resolve_reference(&base)
+                .map(|origin| {
+                    if origin.ends_with('/') {
+                        origin
+                    } else {
+                        format!("{origin}/")
+                    }
+                })
+                .filter(|origin| super::packs::served_origin(origin));
+
+            let written = origin.is_some_and(|origin| {
+                write_atomically(&staging.join(super::packs::ORIGIN_FILE), origin.as_bytes())
+            });
+
+            if !written {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err("could not record where the pack's images are served".to_owned());
+            }
         }
 
         let matches = read_text(&staging.join("manifest.toml"))

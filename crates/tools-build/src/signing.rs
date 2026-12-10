@@ -239,8 +239,23 @@ pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
     Ok(paths.into_iter().collect())
 }
 
+const LFS_POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
+
+fn lfs_digest(data: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(data.strip_prefix(LFS_POINTER)?).ok()?;
+
+    text.lines()
+        .find_map(|line| line.strip_prefix("oid sha256:"))
+        .filter(|oid| oid.len() == 64 && oid.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .map(str::to_owned)
+}
+
 fn digest(path: &Path) -> Result<String, String> {
     let data = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    if let Some(oid) = lfs_digest(&data) {
+        return Ok(oid);
+    }
 
     Ok(Sha256::digest(&data)
         .iter()
@@ -597,4 +612,27 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         signature,
     )
     .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_lfs_pointer_digests_to_the_file_it_stands_for() {
+        let folder = std::env::temp_dir().join(format!("astral-lfs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let real = folder.join("real.png");
+        let pointer = folder.join("pointer.png");
+        std::fs::write(&real, b"emoji").unwrap();
+        let oid = digest(&real).unwrap();
+        std::fs::write(
+            &pointer,
+            format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize 5\n"),
+        )
+        .unwrap();
+
+        assert_eq!(digest(&pointer).unwrap(), oid);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }

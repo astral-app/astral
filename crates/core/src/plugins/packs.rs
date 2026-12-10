@@ -18,9 +18,7 @@ const ICON_CACHE_LIMIT: usize = 4096;
 #[derive(Default)]
 struct Cache {
     loaded_emoji: Option<String>,
-    manifest: Option<Value>,
-    coverage: HashSet<String>,
-    animated_coverage: HashSet<String>,
+    emoji: EmojiFiles,
     loaded_icons: Option<String>,
     icon_directory: String,
     icon_aliases: HashMap<String, String>,
@@ -46,25 +44,90 @@ fn text(object: &Value, key: &str) -> String {
         .to_owned()
 }
 
-const EMOJI_LISTS: [&str; 2] = ["emoji", "animated_emoji"];
+pub const EMOJI_FOLDER: &str = "emoji/";
+pub const ANIMATED_FOLDER: &str = "animated/";
+pub const ORIGIN_FILE: &str = "origin";
 
-fn emoji_lists(directory: &str) -> (HashSet<String>, HashSet<String>) {
-    let manifest = resolve_inside(directory.as_bytes(), b"manifest.toml")
+#[derive(Default)]
+pub struct EmojiFiles {
+    pub origin: String,
+    pub still: HashMap<String, String>,
+    pub animated: HashMap<String, String>,
+}
+
+pub fn served_origin(origin: &str) -> bool {
+    origin.starts_with("https://") || origin.starts_with("file://")
+}
+
+pub fn served_from_origin(relative: &str) -> bool {
+    relative.starts_with(EMOJI_FOLDER) || relative.starts_with(ANIMATED_FOLDER)
+}
+
+fn pack_file(directory: &str, name: &str) -> Option<String> {
+    resolve_inside(directory.as_bytes(), name.as_bytes())
         .and_then(|file| read_text(path(file.as_ptr().cast(), file.len())))
         .and_then(|contents| String::from_utf8(contents).ok())
-        .and_then(|contents| toml_json::parse(&contents))
-        .unwrap_or_default();
-    let set = |key: &str| {
-        manifest[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect()
+}
+
+fn pack_origin(directory: &str) -> Option<String> {
+    pack_file(directory, ORIGIN_FILE)
+        .map(|origin| origin.trim().to_owned())
+        .filter(|origin| served_origin(origin) && origin.ends_with('/'))
+}
+
+pub fn emoji_files(origin: String, signed: &Value) -> EmojiFiles {
+    let mut files = EmojiFiles {
+        origin,
+        ..EmojiFiles::default()
     };
 
-    (set(EMOJI_LISTS[0]), set(EMOJI_LISTS[1]))
+    for relative in signed["files"]
+        .as_object()
+        .into_iter()
+        .flat_map(|files| files.keys())
+    {
+        let (folder, list) = if relative.starts_with(EMOJI_FOLDER) {
+            (EMOJI_FOLDER, &mut files.still)
+        } else if relative.starts_with(ANIMATED_FOLDER) {
+            (ANIMATED_FOLDER, &mut files.animated)
+        } else {
+            continue;
+        };
+
+        let name = &relative[folder.len()..];
+        let Some((codepoints, _)) = name.rsplit_once('.') else {
+            continue;
+        };
+
+        list.insert(
+            coverage_key(&codepoints.to_ascii_lowercase()),
+            relative.clone(),
+        );
+    }
+
+    files
+}
+
+pub fn emoji_address(files: &EmojiFiles, key: &str, animate: bool) -> String {
+    let Some(still) = files.still.get(key) else {
+        return String::new();
+    };
+
+    let chosen = files.animated.get(key).filter(|_| animate).unwrap_or(still);
+
+    format!("{}{chosen}", files.origin)
+}
+
+fn installed_emoji(directory: &str) -> EmojiFiles {
+    let Some(origin) = pack_origin(directory) else {
+        return EmojiFiles::default();
+    };
+
+    let signed = pack_file(directory, "signature")
+        .and_then(|contents| toml_json::parse(&contents))
+        .unwrap_or_default();
+
+    emoji_files(origin, &signed)
 }
 
 fn icon_aliases(pack: &Value) -> HashMap<String, String> {
@@ -91,7 +154,7 @@ fn icon_file(directory: &str, name: &str) -> Option<String> {
         .find(|file| std::path::Path::new(file).exists())
 }
 
-fn coverage_key(codepoints: &str) -> String {
+pub fn coverage_key(codepoints: &str) -> String {
     let mut key = String::new();
 
     for point in codepoints.split('-') {
@@ -158,22 +221,14 @@ impl AstralPacksHandle {
                     continue;
                 }
 
-                if emoji && !text(&manifest, "static").starts_with("https://") {
+                if emoji && pack_origin(&String::from_utf8_lossy(&pack)).is_none() {
                     continue;
                 }
 
                 let pack_text = String::from_utf8_lossy(&pack).into_owned();
 
                 if emoji {
-                    let count = manifest[EMOJI_LISTS[0]].as_array().map_or(0, Vec::len);
-
-                    if let Some(fields) = manifest.as_object_mut() {
-                        for list in EMOJI_LISTS {
-                            fields.remove(list);
-                        }
-                    }
-
-                    manifest["count"] = json!(count);
+                    manifest["count"] = json!(installed_emoji(&pack_text).still.len());
                 }
 
                 if kind == ICON_PACKS {
@@ -374,39 +429,18 @@ impl AstralPacksHandle {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             cache.loaded_emoji = Some(active.clone());
-            (cache.coverage, cache.animated_coverage) = pack
+            cache.emoji = pack
                 .as_ref()
-                .map(|pack| emoji_lists(&text(pack, "directory")))
+                .map(|pack| installed_emoji(&text(pack, "directory")))
                 .unwrap_or_default();
-            cache.manifest = pack;
         }
 
         let cache = self
             .cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let key = coverage_key(&lower);
 
-        let Some(manifest) = cache
-            .manifest
-            .as_ref()
-            .filter(|_| cache.coverage.contains(&key))
-        else {
-            return String::new();
-        };
-
-        let animated = text(manifest, "animated");
-
-        let pattern = if animate
-            && cache.animated_coverage.contains(&key)
-            && animated.starts_with("https://")
-        {
-            animated
-        } else {
-            text(manifest, "static")
-        };
-
-        pattern.replace("{codepoints}", &lower)
+        emoji_address(&cache.emoji, &coverage_key(&lower), animate)
     }
 }
 

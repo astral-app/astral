@@ -1,7 +1,7 @@
 import { stringifyToml, type TomlTable } from '~/playground/engine/tools';
 import { slug, type ZipFile } from '~/playground/export';
 
-export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer> };
+export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer>; type?: string };
 export type IconAlias = { name: string; target: string };
 export type IconPack = {
 	name: string;
@@ -109,7 +109,7 @@ export function iconPackFiles(pack: IconPack): ZipFile[] {
 export async function readFile(file: File, type: string): Promise<PackedFile> {
 	const bytes = new Uint8Array(await file.arrayBuffer());
 
-	return { url: URL.createObjectURL(new Blob([bytes], { type })), bytes };
+	return { url: URL.createObjectURL(new Blob([bytes], { type })), bytes, type };
 }
 
 /**

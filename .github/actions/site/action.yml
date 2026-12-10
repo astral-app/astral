@@ -18,6 +18,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: List the LFS images
+      shell: bash
+      run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .git/lfs
+        key: lfs-${{ hashFiles('.lfs-objects') }}
+        restore-keys: lfs-
+    - name: Fetch the LFS images
+      shell: bash
+      run: git lfs pull
     - name: Assemble
       shell: bash
       env:
