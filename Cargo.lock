@@ -175,6 +175,7 @@ name = "astral-android"
 version = "0.13.0"
 dependencies = [
  "astral-core",
+ "cc",
  "jni",
  "libc",
  "mimalloc",

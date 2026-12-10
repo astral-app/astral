@@ -82,8 +82,8 @@ RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snaps
     && rm /tmp/llvm.asc
 
 RUN apt-get update -qq \
-    && apt-get install -y --no-install-recommends cmake ninja-build \
-        "clang-${LLVM_VERSION}" "clang-tools-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
+    && apt-get install -y --no-install-recommends \
+        "clang-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
     && rm -rf /var/lib/apt/lists/* \
     && rustup target add aarch64-linux-android x86_64-linux-android \
     && chmod -R a+rwX /opt/rustup

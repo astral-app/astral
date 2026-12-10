@@ -70,7 +70,7 @@ fn cached_command(name: &str) -> Command {
             command.env_remove("CARGO");
             command
         }
-        "clang" | "clang++" | "cc" | "c++" | "make" | "gmake" | "cmake" => {
+        "clang" | "clang++" | "cc" | "c++" | "make" | "gmake" => {
             let mut command = Command::new("mbx");
             command.args(["exec", name]);
             command
