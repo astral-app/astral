@@ -277,7 +277,11 @@ fn offer_pick(arguments: &Arguments) -> Value {
 
 fn verify_signature(directory: &str, main: &str) -> bool {
     let digest = |contents: &[u8]| crate::support::crypto::hex(&crate::support::crypto::sha256(contents)).into_bytes();
-    let verified_by = |key: &str| crate::plugins::signatures::verify_directory(key.as_bytes(), directory.as_bytes(), main, digest);
+    let verified_by = |key: &str| {
+        crate::plugins::signature_cache::verified(key.as_bytes(), directory, main, || {
+            crate::plugins::signatures::verify_directory(key.as_bytes(), directory.as_bytes(), main, digest)
+        })
+    };
     verified_by(signing_key()) || crate::plugins::repositories::trusted_keys().iter().any(|key| verified_by(key))
 }
 

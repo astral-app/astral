@@ -8,6 +8,7 @@ pub mod package;
 pub mod packs;
 pub mod repositories;
 pub mod rollback;
+pub mod signature_cache;
 pub mod signatures;
 pub mod storage;
 pub mod themes;
