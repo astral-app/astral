@@ -60,7 +60,7 @@ fn pluto_runner_sources() -> Result<Vec<std::path::PathBuf>, String> {
 
 fn compile_runner_object(source: &Path, object: &Path, optimization: &str) -> Result<(), String> {
     let status = std::process::Command::new("c++")
-        .args(["-std=c++17", optimization, "-w", "-DLUA_USE_POSIX", "-c"])
+        .args(["-std=c++20", optimization, "-w", "-DLUA_USE_POSIX", "-c"])
         .arg(source)
         .arg("-o")
         .arg(object)

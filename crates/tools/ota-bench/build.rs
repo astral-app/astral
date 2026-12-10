@@ -25,7 +25,7 @@ fn main() {
     let mut build = cc::Build::new();
     build
         .cpp(true)
-        .flag("-std=c++17")
+        .flag("-std=c++20")
         .flag("-w")
         .include(root.join(INCLUDE))
         .opt_level(2);

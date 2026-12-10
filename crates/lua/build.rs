@@ -8,7 +8,7 @@ fn main() {
 }
 
 const PLUTO_FLAGS: [&str; 6] = [
-    "-std=c++17",
+    "-std=c++20",
     "-O1",
     "-w",
     "-DLUA_USE_POSIX",

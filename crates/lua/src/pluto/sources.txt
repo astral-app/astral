@@ -87,3 +87,9 @@ vendor/pluto/src/vendor/Soup/soup/JsonNull.cpp
 vendor/pluto/src/vendor/Soup/soup/JsonString.cpp
 crates/lua/src/pluto/unavailable-libraries.cpp
 crates/lua/src/pluto/stripped-lines.cpp
+vendor/pluto/src/lbase58.cpp
+vendor/pluto/src/vendor/Soup/soup/Lz77Compressor.cpp
+vendor/pluto/src/vendor/Soup/soup/Reader.cpp
+vendor/pluto/src/vendor/Soup/soup/huffman.cpp
+vendor/pluto/src/vendor/Soup/soup/lookup3.cpp
+vendor/pluto/src/vendor/Soup/soup/Writer.cpp

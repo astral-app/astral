@@ -5,7 +5,7 @@ description: Write or change an astral plugin (Pluto code in packages/addons/plu
 
 # astral plugins
 
-A plugin is a folder in `packages/addons/plugins/<folder>`: `manifest.toml`, `main.lua` (Pluto 0.13, a superset of Lua 5.5), `i18n/<locale>.toml`, `tests/<folder>-test.lua`, and the generated `main.luac` and `signature`. The API reference is `docs/plugins.md`; the typed surface is `packages/sdk/library/astral.lua`.
+A plugin is a folder in `packages/addons/plugins/<folder>`: `manifest.toml`, `main.lua` (Pluto 0.14, a superset of Lua 5.5), `i18n/<locale>.toml`, `tests/<folder>-test.lua`, and the generated `main.luac` and `signature`. The API reference is `docs/plugins.md`; the typed surface is `packages/sdk/library/astral.lua`.
 
 ## Rules
 

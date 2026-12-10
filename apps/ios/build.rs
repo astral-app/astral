@@ -150,7 +150,7 @@ fn start_compile(
         .args(shared);
 
     if pluto {
-        command.args(["-std=c++17", "-w", "-flto=thin"]);
+        command.args(["-std=c++20", "-w", "-flto=thin"]);
     }
 
     command

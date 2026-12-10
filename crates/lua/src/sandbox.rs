@@ -80,9 +80,10 @@ fn spend_budget(lua: &mut Lua) {
     }
 }
 
-pub const PLUTO_LIBRARIES: [(&str, lua::CFunction); 7] = [
+pub const PLUTO_LIBRARIES: [(&str, lua::CFunction); 8] = [
     ("base64", lua::luaopen_base64),
     ("base32", lua::luaopen_base32),
+    ("base58", lua::luaopen_base58),
     ("crypto", lua::luaopen_crypto),
     ("url", lua::luaopen_url),
     ("xml", lua::luaopen_xml),

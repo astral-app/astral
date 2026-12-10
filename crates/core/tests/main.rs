@@ -16,6 +16,7 @@ mod discord_settings_override;
 mod disk_full;
 mod env_report;
 mod environment;
+mod event_stream;
 mod executor;
 mod file_pick;
 mod fonts;

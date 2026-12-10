@@ -2948,10 +2948,10 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
     Ok(options)
 }
 
-pub fn network_request(lua: &mut Lua) -> Outcome {
+fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
     lua.require_permission(Capability::Network)?;
 
-    if !host::platform_has("networkRequest") {
+    if !host::platform_has(method) {
         return Err("astral.net is unavailable on this client".into());
     }
 
@@ -2962,16 +2962,24 @@ pub fn network_request(lua: &mut Lua) -> Outcome {
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
     if matches!(
-        host::platform("networkRequest", &json!([request, options])),
+        host::platform(method, &json!([request, options])),
         Platform::Threw | Platform::Missing
     ) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
-        return Err("astral.net.request: could not start the request".into());
+        return Err(format!("{name}: could not start the request"));
     }
 
     lua.push_integer(request as i64);
 
     Ok(1)
+}
+
+pub fn network_request(lua: &mut Lua) -> Outcome {
+    start_network(lua, "networkRequest", "astral.net.request")
+}
+
+pub fn network_stream(lua: &mut Lua) -> Outcome {
+    start_network(lua, "networkStream", "astral.net.stream")
 }
 
 fn discord_path(path: &str) -> bool {

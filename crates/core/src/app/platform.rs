@@ -37,6 +37,7 @@ enum Method {
     RecordFailure,
     VerifySignature,
     NetworkRequest,
+    NetworkStream,
     DiscordRequest,
     CancelNetworkRequest,
     Confirm,
@@ -98,6 +99,7 @@ impl Method {
             "recordFailure" => Method::RecordFailure,
             "verifySignature" => Method::VerifySignature,
             "networkRequest" => Method::NetworkRequest,
+            "networkStream" => Method::NetworkStream,
             "discordRequest" => Method::DiscordRequest,
             "cancelNetworkRequest" => Method::CancelNetworkRequest,
             "confirm" => Method::Confirm,
@@ -143,6 +145,7 @@ impl Method {
                     | Method::PickFile
                     | Method::WebAuth
                     | Method::NetworkRequest
+                    | Method::NetworkStream
                     | Method::DiscordRequest
                     | Method::DispatchGateway
                     | Method::SendGateway
@@ -467,6 +470,21 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             if crate::network::http::start(
                 arguments.identifier(0),
                 arguments.at(1).clone(),
+                complete,
+            ) {
+                done()
+            } else {
+                threw()
+            }
+        }
+        Method::NetworkStream => {
+            let event: fn(u64, &Value) = crate::lua::host::network_stream_event;
+            let complete: fn(u64, &Value) = crate::lua::host::complete_network_request;
+
+            if crate::network::http::stream(
+                arguments.identifier(0),
+                arguments.at(1).clone(),
+                event,
                 complete,
             ) {
                 done()

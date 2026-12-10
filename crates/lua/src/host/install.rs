@@ -186,6 +186,7 @@ entries! {
     offer_pick => ui::offer_pick,
     network_request => ui::network_request,
     network_cancel => ui::cancel_network_request,
+    network_stream => ui::network_stream,
     intercept => http::register_intercept,
     release_held => http::release_held,
     respond_held => http::respond_held,
@@ -563,6 +564,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     );
     lua.new_table();
     function(lua, plugin, "request", network_request);
+    function(lua, plugin, "stream", network_stream);
     function(lua, plugin, "intercept", intercept);
     function(lua, plugin, "release", release_held);
     function(lua, plugin, "respond", respond_held);

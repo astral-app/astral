@@ -14,12 +14,13 @@ use serde_json::{Value, json};
 #[path = "../../../wire/tests/support/batch.rs"]
 pub mod batch;
 
-const ADVERTISED: [&str; 7] = [
+const ADVERTISED: [&str; 8] = [
     "confirm",
     "openSheet",
     "pickFile",
     "webAuth",
     "networkRequest",
+    "networkStream",
     "discordRequest",
     "dispatchGateway",
 ];

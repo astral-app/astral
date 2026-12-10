@@ -61,7 +61,7 @@ static PLATFORM_LOGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 fn platform_answer(name: &str, arguments: &Value) -> Value {
     match name {
         "has" | "triggerHaptic" | "writeSecret" | "confirm" | "discordRequest"
-        | "networkRequest" => json!(true),
+        | "networkRequest" | "networkStream" => json!(true),
         "developerLog" => {
             let line = arguments[0].as_str().unwrap_or_default().to_owned();
             PLATFORM_LOGS

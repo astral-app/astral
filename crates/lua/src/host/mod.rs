@@ -1766,6 +1766,37 @@ fn truncated(text: &str, limit: usize) -> String {
     text[..end].to_owned()
 }
 
+pub fn network_stream_event(request: u64, event: &Value) {
+    let _held = lock();
+
+    let Some((plugin, reference)) =
+        take_callback(|plugin| plugin.network_requests.get(&request).copied())
+    else {
+        return;
+    };
+
+    let text = |name: &str| {
+        event
+            .get(name)
+            .and_then(Value::as_str)
+            .map(|text| truncated(text, 1 << 20))
+            .unwrap_or_default()
+    };
+
+    let delivered = json!({ "event": text("event"), "data": text("data"), "id": text("id") });
+
+    let Some(mut lua) = running_callback(plugin, reference, false) else {
+        return;
+    };
+
+    if !lua.push_json_protected(&delivered, 0) {
+        lua.pop(1);
+        return;
+    }
+
+    call_or_stop(plugin, 1, 0, "network stream callback");
+}
+
 pub fn complete_network_request(request: u64, result: &Value) {
     let _held = lock();
 

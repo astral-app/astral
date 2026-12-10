@@ -1,7 +1,7 @@
 local enums = dofile(arg[1])
 property = dofile((arg[0]:match("^(.*)/") or ".") .. "/property.lua")
 
-for _, name in ipairs({ "base64", "base32", "crypto", "url", "xml", "bigint", "buffer" }) do
+for _, name in ipairs({ "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer" }) do
 	rawset(_G, name, require("pluto:" .. name))
 end
 

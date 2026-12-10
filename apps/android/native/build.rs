@@ -43,7 +43,7 @@ fn finish_compile(source: &Path, mut compile: std::process::Child) {
     assert!(status.success(), "could not compile {}", source.display());
 }
 
-const PLUTO_FLAGS: [&str; 3] = ["-std=c++17", "-DLUA_USE_POSIX", "-DLUA_USE_LONGJMP"];
+const PLUTO_FLAGS: [&str; 3] = ["-std=c++20", "-DLUA_USE_POSIX", "-DLUA_USE_LONGJMP"];
 
 fn pluto_sources() -> Vec<PathBuf> {
     let root = Path::new(VENDOR).join("..");

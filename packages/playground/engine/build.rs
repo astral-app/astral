@@ -35,7 +35,7 @@ fn main() {
             "--sysroot={}",
             sdk.join("share/wasi-sysroot").display()
         ))
-        .flag("-std=c++17")
+        .flag("-std=c++20")
         .flag("-w")
         .define("_WASI_EMULATED_SIGNAL", None)
         .define("_WASI_EMULATED_PROCESS_CLOCKS", None)

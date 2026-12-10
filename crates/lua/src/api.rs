@@ -128,6 +128,7 @@ unsafe extern "C" {
     pub fn luaopen_coroutine(state: *mut LuaState) -> c_int;
     pub fn luaopen_base64(state: *mut LuaState) -> c_int;
     pub fn luaopen_base32(state: *mut LuaState) -> c_int;
+    pub fn luaopen_base58(state: *mut LuaState) -> c_int;
     pub fn luaopen_crypto(state: *mut LuaState) -> c_int;
     pub fn luaopen_url(state: *mut LuaState) -> c_int;
     pub fn luaopen_xml(state: *mut LuaState) -> c_int;

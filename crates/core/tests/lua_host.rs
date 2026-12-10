@@ -147,6 +147,31 @@ fn network_requests(work: &Path) {
         ),
         "complete"
     );
+    let streamed = recorder::<(u64, Value)>();
+    let record = streamed.clone();
+    on("networkStream", move |arguments| {
+        push(
+            &record,
+            (arguments[0].as_u64().unwrap_or(0), arguments[1].clone()),
+        );
+        Value::Null
+    });
+    let stream = number(&eval(
+        "astral.network-test",
+        "return astral.net.stream({ url = 'https://example.com/events' }, function(message) local seen = astral.storage.get('stream', '') astral.storage.set('stream', seen .. (message.event or ('done' .. message.status)) .. ':' .. (message.data or '') .. ';') end)",
+    ));
+    assert_eq!(
+        last(&streamed).map(|(id, options)| (id, options["url"].clone())),
+        Some((stream, json!("https://example.com/events")))
+    );
+    lua_host::network_stream_event(stream, &json!({"event": "delta", "data": "a", "id": "1"}));
+    lua_host::network_stream_event(stream, &json!({"event": "message", "data": "b", "id": "2"}));
+    lua_host::complete_network_request(stream, &json!({"status": 200, "ok": true, "body": ""}));
+    lua_host::network_stream_event(stream, &json!({"event": "late", "data": "c", "id": "3"}));
+    assert_eq!(
+        eval("astral.network-test", "return astral.storage.get('stream')"),
+        "delta:a;message:b;done200:;"
+    );
     let invalid = number(&eval(
         "astral.network-test",
         "return astral.net.request({ url = 'https://example.com/invalid-json' }, function(response) astral.storage.set('invalid_json', response.json) end)",
@@ -684,6 +709,13 @@ fn plugin_api_compatibility(work: &Path) {
             "local pattern = regex.new([[/(\\w+)@(\\w+)/g]]) local found = pattern:match('a foo@bar') local from, to = pattern:search('a foo@bar') local broken = pcall(regex.new, '/(/') return found[1] .. found[2] .. from .. to .. pattern:substitute('a@b c@d', '$2$1') .. tostring(broken) .. base64.encode('hi') .. url.encode('a b') .. crypto.sha256('abc'):sub(1, 6)"
         ),
         "foobar39ba dcfalseaGk=a%20bba7816"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local text = string.rep('astral ', 20) return base58.encode('hi') .. base58.decode(base58.encode('hi')) .. string.levenshtein('kitten', 'sitting') .. math.sdiv(-7, 2) .. tostring(crypto.decompress(crypto.compress(text, 'gzip'), 'gzip') == text)"
+        ),
+        "8wrhi3-3true"
     );
     let plugins = lua_host::plugins_json();
 
