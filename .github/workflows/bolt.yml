@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           bolt=llvm-bolt-20
-          skipped="_Z12luaV_executeP9lua_StateP8CallInfo/1"
+          skipped="_Z12luaV_executeP9lua_StateP8CallInfo,_Z12luaV_executeP9lua_StateP8CallInfo/1"
           {
             echo "## llvm-bolt on aarch64 Linux"
             echo
