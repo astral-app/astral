@@ -73,6 +73,25 @@ const TAG_ICON: c_int = 2;
 const TAG_TEXT: c_int = 3;
 const TAG_BARS: c_int = 4;
 
+fn has_entries(lua: &mut Lua) -> bool {
+    lua.push_nil();
+    let found = lua.next(-2);
+
+    if found {
+        lua.pop(2);
+    }
+
+    found
+}
+
+fn is_single_node(lua: &mut Lua) -> bool {
+    lua.get_field(-1, "type");
+    let typed = lua.kind(-1) != TNIL;
+    lua.pop(1);
+
+    typed || (lua.len(-1) == 0 && has_entries(lua))
+}
+
 fn plugin_lua(plugin: *mut Plugin) -> Lua {
     unsafe { Lua::from_raw((*plugin).state()) }
 }
@@ -856,9 +875,7 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
                     unsafe { *at_start = 1 };
                 }
 
-                lua.get_field(-1, "type");
-                let single = lua.kind(-1) != TNIL;
-                lua.pop(1);
+                let single = is_single_node(&mut lua);
 
                 let context = InsertContext {
                     plugin: unsafe { &*plugin },

@@ -6,6 +6,7 @@
       "name": "astral-site",
       "dependencies": {
         "@bjorn3/browser_wasi_shim": "^0.4.2",
+        "@rive-app/canvas": "^2.59.0",
         "bits-ui": "^2.24.0",
         "lottie-web": "5.13.0",
       },
@@ -42,6 +43,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.161.0", "", {}, "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="],
+
+    "@rive-app/canvas": ["@rive-app/canvas@2.59.0", "", {}, "sha512-iTVN+OvKa0EIkCln0WyRjF/OaygMrXrQ9qoAeACF1tVHcVIs5mud7/BsI0flBWnjOYcqq1Q/63g+O9KZH4nKbw=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.4.0", "", { "os": "android", "cpu": "arm" }, "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="],
 

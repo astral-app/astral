@@ -962,7 +962,8 @@ body[data-panel="hidden"] .panel-toggle svg {
 	white-space: pre-wrap;
 }
 
-.phoenix-picture {
+.phoenix-picture,
+.phoenix-player {
 	object-fit: cover;
 }
 

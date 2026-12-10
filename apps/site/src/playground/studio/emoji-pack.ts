@@ -1,6 +1,5 @@
 import { stringifyToml } from "../engine/tools.ts";
-import type { ZipFile } from "../export.ts";
-import { slug } from "../theme.ts";
+import { slug, type ZipFile } from "../export.ts";
 
 export type EmojiPack = { name: string; version: string; description: string; static: string; animated: string };
 

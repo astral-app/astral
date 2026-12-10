@@ -18,6 +18,7 @@
 	},
 	"dependencies": {
 		"@bjorn3/browser_wasi_shim": "^0.4.2",
+		"@rive-app/canvas": "^2.59.0",
 		"bits-ui": "^2.24.0",
 		"lottie-web": "5.13.0"
 	}

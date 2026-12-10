@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from "./Icon.svelte";
 	import Inserts from "./Inserts.svelte";
+	import LottieView from "./LottieView.svelte";
+	import RiveView from "./RiveView.svelte";
 	import { leafOf, textStyle, viewStyle, type Press } from "./insert.ts";
 	import { css, list, type InsertSpec } from "./report.ts";
 
@@ -50,6 +52,14 @@
 		aria-label={spec.label}
 		onchange={(event) => press(spec.action ?? "slider", Number(event.currentTarget.value) / steps)}
 	/>
+{:else if leaf === "placeholder" && spec.type === "lottie" && spec.uri}
+	<LottieView src={spec.uri} style="{viewStyle(spec, true)};z-index:auto" />
+{:else if leaf === "placeholder" && spec.type === "player" && spec.uri}
+	<video class="insert-player" src={spec.uri} style="{viewStyle(spec, true)};object-fit:{spec.cover ? 'cover' : 'contain'}" autoplay loop playsinline muted={spec.muted ?? false}></video>
+{:else if leaf === "placeholder" && spec.type === "native" && spec.kind === "rive"}
+	<RiveView props={spec.props ?? {}} style={viewStyle(spec, true)} />
+{:else if leaf === "placeholder" && spec.type === "native" && spec.kind === "ring"}
+	<div class="insert-ring" style={viewStyle(spec, true)} role="progressbar" aria-label={spec.label}></div>
 {:else if leaf === "placeholder"}
 	<div class="insert-placeholder" style={viewStyle(spec, true)}>{spec.kind ?? spec.type}</div>
 {:else}

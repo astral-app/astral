@@ -47,6 +47,8 @@ export type InsertSpec = {
 	runs?: TextRun[];
 	icon?: string;
 	uri?: string;
+	muted?: boolean;
+	props?: Record<string, unknown>;
 	label?: string;
 	cover?: boolean;
 	action?: string;

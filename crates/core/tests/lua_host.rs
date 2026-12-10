@@ -904,6 +904,39 @@ fn node_insert_group(work: &Path) {
     stop_host();
 }
 
+fn node_insert_untyped(work: &Path) {
+    let root = work.join("node-insert-untyped-host");
+    plugin(
+        &root,
+        "untyped",
+        &manifest("astral.node-insert-untyped-test", &["ui.insert"]),
+        "astral.ui.insert('message.content:', fn()\n  return { row = true, children = { { type = 'text', text = 'a' }, { type = 'lottie', uri = 'https://example.com/a.json', width = 20, height = 20 } } }\nend)\nastral.ui.insert('message.content:', fn()\n  return {}\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000012",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_012,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    let count = unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    };
+
+    assert_eq!(count, 3);
+    assert!(inserted[0].parent == -1 && inserted[1].parent == 0 && inserted[2].parent == 0);
+    stop_host();
+}
+
 fn node_insert(work: &Path) {
     let root = work.join("node-insert-host");
     plugin(
@@ -3169,6 +3202,7 @@ fn lua_host_scenarios() {
     node_patch(&work);
     node_insert(&work);
     node_insert_group(&work);
+    node_insert_untyped(&work);
     bytecode_only_when_signed(&work);
     stripped_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);

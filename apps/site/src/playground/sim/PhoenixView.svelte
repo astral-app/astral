@@ -2,6 +2,7 @@
 	import type { PhoenixNode } from "../engine/preview.ts";
 	import LottieView from "./LottieView.svelte";
 	import PhoenixView from "./PhoenixView.svelte";
+	import RiveView from "./RiveView.svelte";
 	import { iconTint, isHidden, isIcon, isPicture, isText, pictureSource, spans, styleOf, visibleChildren } from "./phoenix-style.ts";
 
 	let { node }: { node: PhoenixNode } = $props();
@@ -29,6 +30,10 @@
 	</span>
 {:else if node.kind === "lottie"}
 	<LottieView src={pictureSource(node)} loop={node.props.loop !== false} style={styleOf(node)} />
+{:else if node.kind === "rive"}
+	<RiveView props={node.props} style={styleOf(node)} />
+{:else if node.kind === "player" && pictureSource(node)}
+	<video class="phoenix-player" src={pictureSource(node)} style={styleOf(node)} autoplay loop={node.props.loop !== false} playsinline muted={node.props.muted !== false}></video>
 {:else if isIcon(node)}
 	<div class="phoenix-icon" class:phoenix-icon-missing={!pictureSource(node)} style={styleOf(node)} style:--icon-tint={iconTint(node)} style:--icon-source={pictureSource(node) ? `url("${pictureSource(node)}")` : undefined}></div>
 {:else if isPicture(node) && pictureSource(node)}
