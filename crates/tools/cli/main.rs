@@ -2,10 +2,10 @@ use std::process::ExitCode;
 
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
-    dependabot, dev, device, dictionary, doctor, e2e, extension_web, feed, fuzz, i18n, ios_package,
-    ios_sdk, ipa, lint, lsp, mcp, palette, playground, pluto, readme, release, release_notes,
-    render, sideload, signing, stage, stand_in, test, third_party, toml_get, vphone, watch,
-    wire_diff, worker,
+    dependabot, dev, device, dictionary, discord_assets, doctor, e2e, extension_web, feed, fuzz,
+    i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette, playground, pluto, readme, release,
+    release_notes, render, sideload, signing, stage, stand_in, test, third_party, toml_get, vphone,
+    watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -135,6 +135,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "open-settings",
         "open-settings [--device <udid>] [row]",
         device::open_settings,
+    ),
+    (
+        "discord-assets",
+        "discord-assets --ipa <Discord.ipa> [--apk <base.apk>]",
+        discord_assets::run,
     ),
     (
         "palette",

@@ -16,7 +16,11 @@ type Loaded = { monaco: Api; editor: Editor; model: Monaco.editor.ITextModel };
 const APP_KEYS = Object.values(KEYS);
 
 /** What the page can do to the editor from outside: replace its text keeping the caret, or jump to a line. */
-export type EditorApi = { replace(text: string): void; reveal(line: number): void };
+export type EditorApi = {
+	replace(text: string): void;
+	reveal(line: number): void;
+	insert(text: string): void;
+};
 
 export type CodeEditorProps = {
 	value: string;
@@ -142,6 +146,26 @@ export function CodeEditor(props: CodeEditorProps) {
 		}
 	}
 
+	function insert(text: string) {
+		const current = loaded();
+
+		if (!current) {
+			return;
+		}
+
+		const { editor } = current;
+		const selection = editor.getSelection();
+
+		if (!selection) {
+			return;
+		}
+
+		editor.pushUndoStop();
+		editor.executeEdits('astral', [{ range: selection, text, forceMoveMarkers: true }]);
+		editor.pushUndoStop();
+		editor.focus();
+	}
+
 	function reveal(line: number) {
 		const current = loaded();
 
@@ -227,7 +251,7 @@ export function CodeEditor(props: CodeEditorProps) {
 		let editor: Editor | undefined;
 
 		host.addEventListener('keydown', keydown, true);
-		props.controls?.({ replace, reveal });
+		props.controls?.({ replace, reveal, insert });
 
 		void import('./monaco').then(({ monaco, createEditor }) => {
 			if (disposed) {

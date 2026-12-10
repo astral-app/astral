@@ -20,6 +20,7 @@ mod deb_writer;
 mod dependabot;
 mod dev_bridge;
 mod dev_tui;
+mod discord_assets;
 mod discord_types;
 mod e2e;
 mod editor;

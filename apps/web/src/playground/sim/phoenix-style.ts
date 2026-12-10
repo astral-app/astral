@@ -1,6 +1,8 @@
 import type { PhoenixNode } from '~/playground/engine/preview';
 import type { JsonObject, JsonValue } from '~/server/sync';
 
+import { discordAsset } from '../discord-assets/assets';
+
 import { discordIcon, iconSource } from './icons';
 
 export type Span = {
@@ -103,7 +105,12 @@ export function pictureSource(node: PhoenixNode): string {
 	}
 
 	if (RESOURCE.test(source)) {
-		return iconSource(source) ?? discordIcon(source) ?? '';
+		return (
+			iconSource(source) ??
+			discordIcon(source) ??
+			discordAsset(source, node.kind === 'lottie' ? 'lottie' : 'svg') ??
+			''
+		);
 	}
 
 	return /^(https?:|data:|blob:|\/)/.test(source) ? source : '';

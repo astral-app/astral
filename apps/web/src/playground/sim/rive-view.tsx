@@ -1,25 +1,31 @@
 import { Show, createEffect, createSignal } from 'solid-js';
-import type { Fit, Alignment } from '@rive-app/canvas';
+import type { Fit, Alignment, Rive } from '@rive-app/canvas';
 import riveWasm from '@rive-app/canvas/rive.wasm?url';
 
 import type { JsonObject, JsonValue } from '~/server/sync';
 
-export type RiveViewProps = { props: JsonObject; style?: string };
+import { discordAsset } from '../discord-assets/assets';
 
-const RIVE_NAME = /^rive_[a-z0-9_]+$/;
+export type RiveViewProps = { props: JsonObject; style?: string };
 
 function riveSource(value: JsonValue | undefined): string | undefined {
 	if (typeof value !== 'string') {
 		return undefined;
 	}
 
-	const name = value.replace(/^res:\/\//, '');
-
-	return RIVE_NAME.test(name) ? `/discord-rive/${name}.riv` : undefined;
+	return discordAsset(value, 'rive');
 }
 
 function text(value: JsonValue | undefined): string | undefined {
 	return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function playFirstStateMachine(instance: Rive, props: JsonObject) {
+	const [first] = instance.stateMachineNames;
+
+	if (!text(props.stateMachine) && props.autoplay !== false && first) {
+		instance.play(first);
+	}
 }
 
 function play(canvas: HTMLCanvasElement, src: string, props: JsonObject): () => void {
@@ -44,7 +50,10 @@ function play(canvas: HTMLCanvasElement, src: string, props: JsonObject): () => 
 					fit: text(props.fit) as Fit | undefined,
 					alignment: text(props.alignment) as Alignment | undefined,
 				}),
-				onLoad: () => instance.resizeDrawingSurfaceToCanvas(),
+				onLoad: () => {
+					instance.resizeDrawingSurfaceToCanvas();
+					playFirstStateMachine(instance, props);
+				},
 				onLoadError: (error) =>
 					console.error(`Failed to load the Rive animation ${src}:`, error),
 			});

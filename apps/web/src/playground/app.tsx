@@ -9,6 +9,7 @@ import {
 	DownloadIcon,
 	ExternalIcon,
 	FolderIcon,
+	GridIcon,
 	LinkIcon,
 	PhoneIcon,
 	PopInIcon,
@@ -35,6 +36,7 @@ import { PhonePopout, createPopout } from './popout';
 import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
 import { ProjectDialog } from './project-dialog';
+import { AssetsDialog } from './discord-assets/assets-dialog';
 import { MODES, Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
@@ -56,6 +58,7 @@ export function PlaygroundApp() {
 	const layout = new Layout();
 	const workspace = new Workspace(session);
 	const [projectOpen, setProjectOpen] = createSignal(false);
+	const [assetsOpen, setAssetsOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
@@ -225,6 +228,13 @@ export function PlaygroundApp() {
 				group: 'Project',
 				icon: PhoneIcon,
 				run: () => void pushToDevice(),
+			},
+			plugin && {
+				id: 'discord-assets',
+				label: 'Insert a Discord asset',
+				group: 'Code',
+				icon: GridIcon,
+				run: () => setAssetsOpen(true),
 			},
 			plugin && {
 				id: 'restart',
@@ -519,6 +529,11 @@ export function PlaygroundApp() {
 				workspace={workspace}
 				pickExample={(name) => workspace.openExample(name)}
 				pickTheme={(id) => void studio.startFromTheme(id, fetchText)}
+			/>
+			<AssetsDialog
+				open={assetsOpen()}
+				onOpenChange={setAssetsOpen}
+				insert={(text) => editor?.insert(text)}
 			/>
 			<CommandMenu open={commandsOpen()} actions={actions()} onOpenChange={setCommandsOpen} />
 			<Show when={variant() === 'quick'}>
