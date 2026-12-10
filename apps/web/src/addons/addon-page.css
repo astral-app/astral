@@ -814,9 +814,6 @@ a.author-row:hover {
 	font-size: var(--fs-h2);
 	letter-spacing: -0.03em;
 }
-.addon-missing {
-	margin-block: var(--s-8);
-}
 
 @media (max-width: 900px) {
 	.addon-layout {

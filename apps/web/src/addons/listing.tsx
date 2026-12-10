@@ -23,6 +23,7 @@ import {
 	XIcon,
 } from '~/ui/icons';
 import { docLink } from '~/site/doc-link';
+import { EmptyState } from '~/site/empty-state';
 
 import {
 	type ListingSearch,
@@ -211,11 +212,9 @@ export function AddonListing(props: ListingProps) {
 			<Show
 				when={results().length > 0}
 				fallback={
-					<div class='listing-empty'>
-						<SearchIcon />
-						<h3>Nothing matches</h3>
-						<p>Try another word, or clear the filters.</p>
-					</div>
+					<EmptyState icon={<SearchIcon />} title='Nothing matches'>
+						Try another word, or clear the filters.
+					</EmptyState>
 				}
 			>
 				<div class='addon-grid'>

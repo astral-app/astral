@@ -1,5 +1,7 @@
 import { createRouter } from '@tanstack/solid-router';
 
+import { NotFound } from '~/site/empty-state';
+
 import { routeTree } from './routeTree.gen';
 
 const reducedMotion =
@@ -16,5 +18,6 @@ export function getRouter() {
 		// A new page glides up to its top (or to its #heading) instead of jumping, unless motion is reduced.
 		scrollRestorationBehavior: reducedMotion ? 'auto' : 'smooth',
 		defaultPreload: 'intent',
+		defaultNotFoundComponent: NotFound,
 	});
 }

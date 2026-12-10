@@ -6,6 +6,8 @@ import { For } from 'solid-js';
 
 import { findAddon } from '~/addons/catalog';
 import { AddonPage } from '~/addons/page';
+import { EmptyState } from '~/site/empty-state';
+import { GridIcon, PlugIcon } from '~/ui/icons';
 
 export const Route = createFileRoute('/addons/$id')({
 	loader: ({ params }) => {
@@ -27,12 +29,20 @@ export const Route = createFileRoute('/addons/$id')({
 	}),
 	component: Addon,
 	notFoundComponent: () => (
-		<div class='wrap listing-empty addon-missing'>
-			<h1>Addon not found</h1>
-			<p>This addon doesn't exist, or has left the catalog.</p>
-			<Link to='/addons/plugins' data-variant='primary'>
-				Browse plugins
-			</Link>
+		<div class='wrap not-found'>
+			<EmptyState
+				icon={<GridIcon />}
+				heading='h1'
+				title='Addon not found'
+				actions={
+					<Link to='/addons/plugins' data-variant='primary'>
+						<PlugIcon />
+						<span>Browse plugins</span>
+					</Link>
+				}
+			>
+				This addon doesn't exist, or has left the catalog.
+			</EmptyState>
 		</div>
 	),
 });

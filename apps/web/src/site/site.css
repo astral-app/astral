@@ -38,6 +38,58 @@
 	flex-direction: column;
 	padding: 48px 0 96px;
 }
+
+/* ---------- empty states ---------- */
+.empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-2);
+	padding: var(--s-8) var(--s-4);
+	background: var(--wash);
+	border-radius: var(--r-lg);
+	text-align: center;
+	color: var(--fg-2);
+}
+.empty-state > svg {
+	width: 28px;
+	height: 28px;
+	color: var(--accent);
+}
+.empty-state h1,
+.empty-state h3 {
+	margin: 0;
+	letter-spacing: -0.02em;
+	color: var(--fg);
+}
+.empty-state h1 {
+	font-size: var(--fs-h2);
+}
+.empty-state p {
+	max-width: 44ch;
+	margin: 0 0 var(--s-2);
+}
+.empty-state-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--s-2);
+}
+/* A whole page that came up empty: no card, just the message centred between header and footer. */
+.not-found {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+.not-found .empty-state {
+	padding-block: var(--s-8);
+	background: none;
+}
+.not-found .empty-state > svg {
+	width: 36px;
+	height: 36px;
+}
 /* App pages such as the playground fill the whole window without the site's chrome and scroll inside. */
 .site[data-app] {
 	height: 100dvh;
