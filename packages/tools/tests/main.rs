@@ -53,6 +53,7 @@ mod rust_magic;
 mod settings_schema;
 mod signing;
 mod site_meta;
+mod symbols;
 mod tools;
 mod usbmux;
 mod version_bump;
