@@ -99,5 +99,7 @@ pub mod watch;
 pub mod wire_diff;
 pub mod wire_probe;
 pub mod worker;
+pub mod workflow_lint;
 pub mod workflows;
+pub mod yaml_format;
 pub mod zip_align;

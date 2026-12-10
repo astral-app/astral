@@ -239,9 +239,7 @@ pub fn rules() -> Vec<Rule> {
             run: |files, _| {
                 let existing: Vec<String> = files
                     .iter()
-                    .filter(|file| {
-                        *file != ".yamlfmt.yml" && repo::file_exists(&repo::path(&[file]))
-                    })
+                    .filter(|file| repo::file_exists(&repo::path(&[file])))
                     .cloned()
                     .collect();
                 if existing.is_empty() {
