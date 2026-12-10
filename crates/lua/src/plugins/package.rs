@@ -126,7 +126,7 @@ pub struct Package {
     pub permissions: Vec<String>,
     pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
-    pub depends: Vec<String>,
+    pub depends: Vec<super::dependency::Dependency>,
     pub library: bool,
     pub idle_start: bool,
     pub settings_schema: Option<Value>,
@@ -412,7 +412,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
         .and_then(toml::Value::as_array)
         .map(|list| {
             list.iter()
-                .filter_map(|value| value.as_str().map(str::to_owned))
+                .filter_map(super::dependency::Dependency::from_toml)
                 .collect()
         })
         .unwrap_or_default();

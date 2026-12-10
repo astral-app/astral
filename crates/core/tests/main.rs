@@ -10,6 +10,7 @@ mod cold_decorations;
 mod crash_capture;
 mod css_theme;
 mod cutout;
+mod dependencies;
 mod dex;
 mod discord_cache;
 mod discord_identity;

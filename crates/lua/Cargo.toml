@@ -10,6 +10,7 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 libc = "0.2"
 regex-lite = "0.1"
 serde = { version = "1.0.229", features = ["derive"] }
+semver = "1"
 serde_json = { version = "1", features = ["raw_value"] }
 sonic-rs = "0.5"
 toml = "0.8"

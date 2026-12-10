@@ -14,6 +14,7 @@ use crate::support::crypto::{hex, sha256};
 use crate::support::files::{read_text, resolve_inside, write_atomically};
 use crate::support::log::{ERROR, log};
 use crate::support::toml_json;
+use astral_lua::plugins::dependency::Dependency;
 
 const CATALOG_LIMIT: usize = 512 << 10;
 const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/index.toml";
@@ -976,15 +977,41 @@ fn catalog_plugin(identifier: &str) -> Option<Value> {
     })
 }
 
-fn missing_dependencies(package: &Value) -> Vec<String> {
+pub fn dependencies(package: &Value) -> Vec<Dependency> {
     package["depends"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
-        .filter(|identifier| crate::lua::host::find(identifier).is_none())
-        .map(str::to_owned)
+        .filter_map(Dependency::from_json)
         .collect()
+}
+
+fn installed_version(identifier: &str) -> Option<String> {
+    crate::lua::host::find(identifier).map(|plugin| unsafe { (*plugin).package.version.clone() })
+}
+
+pub fn unmet(dependency: &Dependency, installed: Option<&str>) -> bool {
+    installed.is_none_or(|version| !dependency.accepts(version))
+}
+
+pub fn resolve(dependency: &Dependency, listed: Option<Value>) -> Result<Value, String> {
+    let Some(listed) = listed else {
+        return Err(format!(
+            "needs {}, which the catalog does not list",
+            dependency.id
+        ));
+    };
+
+    let version = listed["version"].as_str().unwrap_or_default();
+
+    if !dependency.accepts(version) {
+        return Err(format!(
+            "needs {}, but the catalog has {version}",
+            dependency.describe()
+        ));
+    }
+
+    Ok(listed)
 }
 
 fn install_with_dependencies(
@@ -992,15 +1019,17 @@ fn install_with_dependencies(
     package: &Value,
     depth: usize,
 ) -> Result<String, String> {
-    for identifier in missing_dependencies(package) {
-        let Some(dependency) = catalog_plugin(&identifier).filter(|_| depth > 0) else {
-            return Err(format!(
-                "needs {identifier}, which the catalog does not list"
-            ));
-        };
+    for dependency in dependencies(package) {
+        if !unmet(&dependency, installed_version(&dependency.id).as_deref()) {
+            continue;
+        }
 
-        install_with_dependencies(config, &dependency, depth - 1)
-            .map_err(|failure| format!("Failed to install dependency {identifier}: {failure}"))?;
+        let listed = catalog_plugin(&dependency.id).filter(|_| depth > 0);
+        let resolved = resolve(&dependency, listed)?;
+
+        install_with_dependencies(config, &resolved, depth - 1).map_err(|failure| {
+            format!("Failed to install dependency {}: {failure}", dependency.id)
+        })?;
     }
 
     config.install_plugin(package)

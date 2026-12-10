@@ -1,4 +1,5 @@
 pub mod capability;
+pub mod dependency;
 pub mod files;
 pub mod internal;
 pub mod package;

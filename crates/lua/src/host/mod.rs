@@ -1020,13 +1020,20 @@ pub(crate) fn runnable(plugin: &Plugin) -> bool {
         })
 }
 
-fn missing_dependency(plugin: &Plugin) -> Option<&str> {
+fn missing_dependency(plugin: &Plugin) -> Option<String> {
     plugin
         .package
         .depends
         .iter()
-        .find(|identifier| find(identifier).is_none_or(|owner| !runnable(unsafe { &*owner })))
-        .map(String::as_str)
+        .find(|dependency| !satisfied(dependency))
+        .map(crate::plugins::dependency::Dependency::describe)
+}
+
+fn satisfied(dependency: &crate::plugins::dependency::Dependency) -> bool {
+    find(&dependency.id).is_some_and(|owner| {
+        let owner = unsafe { &*owner };
+        runnable(owner) && dependency.accepts(&owner.package.version)
+    })
 }
 
 pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
