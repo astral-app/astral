@@ -1,3 +1,4 @@
+use astral_core::wire::client_switch;
 use astral_core::wire::host_names;
 use astral_core::wire::host_send::{self, HostValue};
 use astral_core::wire::image_pins;
@@ -98,6 +99,19 @@ fn merges_plugin_pins_into_discords_pin_call() {
     assert_eq!(pinned_uris(&rewritten), serde_json::json!(["https://a", "https://c", "https://b"]));
     image_pins::unpin(&["https://a".to_owned(), "https://b".to_owned()]);
     assert!(image_pins::pinned_by_astral().is_empty());
+    claims_switches_away_from_phoenix();
+}
+
+fn claims_switches_away_from_phoenix() {
+    host_names::install(vec![
+        ("ClientSwitch".to_owned(), 16),
+        ("ClientSwitch.set".to_owned(), 103),
+        ("client".to_owned(), 792),
+    ]);
+    let switch = |client: &str| host_send::frame("ClientSwitch.set", vec![("client".into(), HostValue::Text(client.into()))]).unwrap();
+    assert!(client_switch::leaves_phoenix(&switch("react_native")));
+    assert!(!client_switch::leaves_phoenix(&switch("phoenix")));
+    assert!(astral_core::wire::host_calls::claimed(&switch("react_native")));
 }
 
 #[test]

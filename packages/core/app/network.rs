@@ -211,6 +211,7 @@ pub fn stats() -> Value {
         "staffReadies": STAFF_READIES.load(Ordering::Relaxed),
         "compressedFrames": COMPRESSED_FRAMES.load(Ordering::Relaxed),
         "hostCallsRewritten": crate::wire::host_calls::astral_host_calls_rewritten(),
+        "launchClientKept": crate::wire::client_switch::kept(),
         "discordRequests": DISCORD_REQUESTS.load(Ordering::Relaxed),
         "messageRequests": MESSAGE_REQUESTS.load(Ordering::Relaxed),
     })
