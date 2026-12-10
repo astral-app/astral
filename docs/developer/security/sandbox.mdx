@@ -20,7 +20,7 @@ astral runs no native plugin code, so a plugin works the same on jailbroken and 
 
 ## Pluto Libraries
 
-Pluto's safe libraries are globals: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`. [`regex`](/docs/sdk/regex) takes JavaScript-style patterns and runs on a linear-time engine, so a user's pattern can't stall Discord.
+Pluto's safe libraries are globals: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint`, `buffer` and `debug`, reduced to `debug.getinfo` and `debug.traceback`. [`regex`](/docs/sdk/regex) takes JavaScript-style patterns and runs on a linear-time engine, so a user's pattern can't stall Discord.
 
 Libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest) aren't available, and neither are Pluto's `json` and `assert`. Use `astral.json` and Lua's `assert`.
 

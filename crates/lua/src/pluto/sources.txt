@@ -93,3 +93,4 @@ vendor/pluto/src/vendor/Soup/soup/Reader.cpp
 vendor/pluto/src/vendor/Soup/soup/huffman.cpp
 vendor/pluto/src/vendor/Soup/soup/lookup3.cpp
 vendor/pluto/src/vendor/Soup/soup/Writer.cpp
+crates/lua/src/pluto/safe-debug-library.cpp

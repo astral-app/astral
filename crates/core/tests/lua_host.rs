@@ -713,9 +713,9 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
-            "local text = string.rep('astral ', 20) return base58.encode('hi') .. base58.decode(base58.encode('hi')) .. string.levenshtein('kitten', 'sitting') .. math.sdiv(-7, 2) .. tostring(crypto.decompress(crypto.compress(text, 'gzip'), 'gzip') == text)"
+            "local text = string.rep('astral ', 20) return base58.encode('hi') .. base58.decode(base58.encode('hi')) .. string.levenshtein('kitten', 'sitting') .. math.sdiv(-7, 2) .. tostring(crypto.decompress(crypto.compress(text, 'gzip'), 'gzip') == text) .. debug.getinfo(1, 'l').currentline .. tostring(debug.sethook == nil and debug.getlocal == nil) .. tostring(debug.traceback('here'):find('stack traceback') ~= nil)"
         ),
-        "8wrhi3-3true"
+        "8wrhi3-3true1truetrue"
     );
     let plugins = lua_host::plugins_json();
 
