@@ -63,6 +63,7 @@ impl Builder<'_> {
         let properties = self.properties;
         let tile = self.header_tile(header.icon.as_deref());
         let mut title_children = vec![self.header_text(&header.title, NAME_SIZE, 30.0, 700, 2)];
+
         if !header.version.is_empty() {
             let tag = self.version_tag(&header.version);
             let meta = self.node(b"view", 2);
@@ -71,6 +72,7 @@ impl Builder<'_> {
             self.children(meta, &[tag]);
             title_children.push(meta);
         }
+
         let titles = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.flex, 1.0);
@@ -84,12 +86,15 @@ impl Builder<'_> {
         self.out.prop_string(properties.width, b"fill");
         self.children(identity, &[tile, titles]);
         let mut children = vec![identity];
+
         if !header.authors.is_empty() {
             children.push(self.authors(header));
         }
+
         if !header.description.is_empty() {
             children.push(self.header_text(&header.description, DESCRIPTION_SIZE, 22.0, 400, 0));
         }
+
         let column = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.gap, 14.0);

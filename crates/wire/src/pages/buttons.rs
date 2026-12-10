@@ -87,10 +87,12 @@ impl Builder<'_> {
         self.out.prop_string(properties.role, b"button");
         self.out.prop_number(properties.shrink, 0.0);
         let look = style(size.font(), 600, 1.0, 1, false);
+
         let text = match variant {
             Variant::Secondary => self.text(label, look),
             Variant::Primary | Variant::Destructive => self.colored_text(label, look, ON_FILL_TEXT),
         };
+
         self.children(button, &[text]);
         button
     }
@@ -117,12 +119,14 @@ impl Builder<'_> {
         self.out.prop_number(properties.width, diameter);
         self.out.prop_number(properties.height, diameter);
         self.out.prop_number(properties.radius, diameter / 2.0);
+
         if enabled {
             self.events(properties.on, b"press");
         } else {
             self.flag(properties.accessibility_disabled, true);
             self.out.prop_number(properties.opacity, LOCKED_OPACITY);
         }
+
         self.out.prop_string(properties.role, b"button");
         self.out.prop_number(properties.shrink, 0.0);
         let glyph = self.icon(icon, size.glyph());

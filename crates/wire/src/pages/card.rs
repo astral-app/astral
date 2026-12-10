@@ -9,13 +9,18 @@ use super::{
 pub(super) const TILE_SIZE: f64 = 40.0;
 const TITLE_LINE: f64 = 20.0;
 const AUTHORS_LINE: f64 = 18.0;
+
 /// The gap that makes the title and authors lines together exactly as tall as the icon tile.
 pub(super) const HEADING_GAP: f64 = TILE_SIZE - TITLE_LINE - AUTHORS_LINE;
+
 const AVATAR_SIZE: f64 = 18.0;
+
 /// Unbound dims a failed addon's whole card.
 pub(super) const FAILED_OPACITY: f64 = 0.5;
+
 /// The card's gap, then this, put the error 18pt below the description as in Unbound.
 const ERROR_MARGIN: f32 = 12.0;
+
 /// The row colour the card falls back to when no Discord template carries one.
 const CARD_FILL: u32 = 0x1497_979F;
 
@@ -35,6 +40,7 @@ impl Builder<'_> {
         self.out.prop_quad(properties.padding, [6.0, 2.0, 6.0, 2.0]);
         self.out.prop_number(properties.radius, 6.0);
         self.out.prop_number(properties.shrink, 0.0);
+
         let label = match variant {
             TagVariant::Muted => self.text(text, style(10.0, 600, 0.62, 1, false)),
             TagVariant::Brand => {
@@ -44,6 +50,7 @@ impl Builder<'_> {
                 self.colored_text(text, style(10.0, 700, 1.0, 1, false), 0xFFFF_FFFF)
             }
         };
+
         self.children(tag, &[label]);
         tag
     }
@@ -71,6 +78,7 @@ impl Builder<'_> {
     pub(super) fn authors(&mut self, card: &Card) -> i32 {
         let properties = self.properties;
         let mut children = Vec::new();
+
         if !card.avatars.is_empty() {
             let avatars: Vec<i32> = card
                 .avatars
@@ -85,6 +93,7 @@ impl Builder<'_> {
             self.children(pile, &avatars);
             children.push(pile);
         }
+
         children.push(self.text(&card.authors, style(12.0, 500, 0.62, 1, false).shrinking()));
         let row = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"row");
@@ -99,9 +108,11 @@ impl Builder<'_> {
     pub(super) fn card_title(&mut self, card: &Card) -> i32 {
         let properties = self.properties;
         let name = self.text(&card.title, style(16.0, 600, 1.0, 1, false).shrinking());
+
         if card.tag.is_empty() {
             return name;
         }
+
         let tag = self.addon_tag(&card.tag, card.tag_variant);
         let row = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"row");
@@ -116,15 +127,19 @@ impl Builder<'_> {
     pub(super) fn card_tags(&mut self, card: &Card) -> Option<i32> {
         let properties = self.properties;
         let mut tags = Vec::new();
+
         if !card.badge.is_empty() {
             tags.push(self.addon_tag(&card.badge, TagVariant::Brand));
         }
+
         if !card.version.is_empty() {
             tags.push(self.version_tag(&card.version));
         }
+
         if tags.len() < 2 {
             return tags.pop();
         }
+
         let row = self.node(b"view", 3);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_number(properties.gap, 6.0);

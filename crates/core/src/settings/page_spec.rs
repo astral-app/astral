@@ -50,17 +50,22 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
     if !model.is_object() {
         return;
     }
+
     let empty = CString::default();
     let mut texts: Vec<Option<CString>> = Vec::new();
+
     let mut keep = |text: Option<CString>| -> *const c_char {
         texts.push(text);
         pointer(texts.last().unwrap_or(&None))
     };
+
     let sections = objects(model.get("sections"));
     let mut rows: Vec<Vec<AstralRowSpec>> = Vec::new();
     let mut section_titles = Vec::new();
+
     for section in &sections {
         let mut section_rows = Vec::new();
+
         for entry in objects(section.get("rows")) {
             let key = keep(optional_text(entry, "key"));
             let title = keep(optional_text(entry, "title"));
@@ -84,6 +89,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
                 button_destructive: button.map_or(0, |button| boolean(button, "destructive")),
             });
         }
+
         rows.push(section_rows);
         section_titles.push(keep(Some(
             CString::new(
@@ -95,6 +101,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             .unwrap_or_default(),
         )));
     }
+
     let specs: Vec<AstralSectionSpec> = rows
         .iter()
         .zip(&section_titles)
@@ -111,6 +118,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             .map(|chip| {
                 let key = keep(optional_text(chip, "key"));
                 let title = keep(optional_text(chip, "title"));
+
                 AstralChipSpec {
                     key: if key.is_null() { empty.as_ptr() } else { key },
                     title: if title.is_null() {
@@ -143,11 +151,13 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
         search_placeholder: keep(search.and_then(|search| optional_text(search, "placeholder"))),
         search_value: keep(search.and_then(|search| any_text(search, "value"))),
     });
+
     let mut card_spec = |card: &Value| {
         let key = keep(optional_text(card, "key"));
         let title = keep(optional_text(card, "title"));
         let mut avatars = [core::ptr::null(); 3];
         let mut avatar_count = 0;
+
         for avatar in card
             .get("avatars")
             .and_then(Value::as_array)
@@ -160,6 +170,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
                 avatar_count += 1;
             }
         }
+
         AstralCardSpec {
             key: if key.is_null() { empty.as_ptr() } else { key },
             title: if title.is_null() {
@@ -190,6 +201,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             badge: keep(optional_text(card, "badge")),
         }
     };
+
     let cards: Vec<AstralCardSpec> = objects(model.get("cards"))
         .into_iter()
         .map(&mut card_spec)
@@ -226,6 +238,7 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             .unwrap_or_default(),
     )
     .unwrap_or_default();
+
     let spec = AstralPageSpec {
         title: title.as_ptr(),
         sections: specs.as_ptr(),
@@ -258,5 +271,6 @@ pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
             .as_ref()
             .map_or(core::ptr::null(), |header| header as *const AstralCardSpec),
     };
+
     body(&spec);
 }

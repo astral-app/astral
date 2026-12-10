@@ -52,6 +52,7 @@ pub(super) fn filtered_out(filter: &str, kind: &str) -> Value {
     } else {
         "ASTRAL_NO_ENABLED_ADDONS"
     };
+
     line(FILTER_ICON, &with_type(key, kind))
 }
 

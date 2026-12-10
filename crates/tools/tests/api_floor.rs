@@ -95,10 +95,12 @@ fn enum_tables_and_class_methods_raise_the_floor() {
         api: ApiVersion::new(0, 1, 54),
         sdk: "function Section:switch(key) end\nastral.Event = Event\n".to_owned(),
     }];
+
     let current = Snapshot {
         api: ApiVersion::new(0, 1, 57),
         sdk: "function Section:switch(key) end\nfunction Section:entities(key) end\nastral.Event = Event\nastral.DispatchType = DispatchType\n".to_owned(),
     };
+
     let found = introduced(&released, &current);
 
     assert_eq!(

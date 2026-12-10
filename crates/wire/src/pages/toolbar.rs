@@ -7,6 +7,7 @@ const MAX_SEGMENTS: usize = 6;
 const SEGMENT_HEIGHT: f64 = 40.0;
 const SEGMENT_INSET: f32 = 4.0;
 const SEGMENT_SELECTED: u32 = 0x29FF_FFFF;
+
 /// Pulls the controls up into the list's top padding, so they sit 12 under the header as on Unbound.
 const PULL_UP: f32 = 8.0;
 
@@ -16,12 +17,15 @@ impl Builder<'_> {
     pub(super) fn controls(&mut self, toolbar: &Toolbar) -> i32 {
         let properties = self.properties;
         let mut rows = Vec::new();
+
         if toolbar.has_controls() {
             rows.push(self.control_row(toolbar));
         }
+
         if !toolbar.chips.is_empty() {
             rows.push(self.chip_row(&toolbar.chips));
         }
+
         let inner = self.node(b"view", 4);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_number(properties.gap, 12.0);
@@ -91,11 +95,13 @@ impl Builder<'_> {
             properties.background,
             if chip.selected { SEGMENT_SELECTED } else { 0 },
         );
+
         let color = if chip.selected {
             self.template_color(Role::RowTitle, properties.color, 0xFFFB_FBFB)
         } else {
             MUTED_TEXT
         };
+
         let label = self.colored_text(
             &chip.title,
             style(14.0, 600, 1.0, 1, false).shrinking(),

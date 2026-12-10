@@ -11,8 +11,10 @@ const BADGE_SIZE: f64 = 60.0;
 const POSITIVE: u32 = 0xFF23_A55A;
 const WARNING: u32 = 0xFFF0_B232;
 const ON_BRAND: u32 = 0xFFFF_FFFF;
+
 /// The alpha byte of a feedback badge's fill: its tone's colour at about 16%, like Discord's feedback backgrounds.
 const FEEDBACK_ALPHA: u32 = 0x2900_0000;
+
 const TILE_ICON_SIZE: f64 = 24.0;
 const TILE_RADIUS: f64 = 16.0;
 const MAX_TILES: usize = 4;
@@ -30,6 +32,7 @@ pub(super) struct Hero {
 /// fill Discord uses for secondary surfaces.
 fn tone_colors(tone: &[u8]) -> (u32, Option<u32>) {
     let feedback = |color: u32| ((color & 0x00FF_FFFF) | FEEDBACK_ALPHA, Some(color));
+
     match tone {
         b"brand" => (SWITCH_ON, Some(ON_BRAND)),
         b"positive" => feedback(POSITIVE),
@@ -77,6 +80,7 @@ impl Builder<'_> {
     /// A badge whose glyph takes `tint` in place of Discord's icon colour.
     fn tinted_badge(&mut self, icon: &[u8], size: f64, fill: u32, tint: Option<u32>) -> i32 {
         let properties = self.properties;
+
         let glyph = match tint {
             Some(tint) => self.clone_role(
                 Role::RowIcon,
@@ -93,6 +97,7 @@ impl Builder<'_> {
             ),
             None => self.icon(icon, size / 2.0),
         };
+
         let circle = self.node(b"view", 6);
         self.out.prop_string(properties.align, b"center");
         self.out.prop_string(properties.justify, b"center");
@@ -107,20 +112,26 @@ impl Builder<'_> {
     pub(super) fn hero(&mut self, hero: &Hero) -> i32 {
         let properties = self.properties;
         let branded = hero.icon.is_empty();
+
         let logo = if branded {
             self.logo()
         } else {
             let (fill, tint) = tone_colors(&hero.tone);
             self.tinted_badge(&hero.icon, BADGE_SIZE, fill, tint)
         };
+
         let mut lines = Vec::new();
+
         if !hero.title.is_empty() {
             lines.push(self.text(&hero.title, style(20.0, 700, 1.0, 1, false)));
         }
+
         if !hero.caption.is_empty() {
             lines.push(self.text(&hero.caption, style(14.0, 500, 0.62, 2, false)));
         }
+
         let mut children = vec![logo];
+
         if !lines.is_empty() {
             let block = self.node(b"view", 3);
             self.out.prop_string(properties.direction, b"column");
@@ -129,16 +140,19 @@ impl Builder<'_> {
             self.children(block, &lines);
             children.push(block);
         }
+
         let column = self.node(b"view", 5);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_string(properties.align, b"center");
         self.out
             .prop_number(properties.gap, if branded { 16.0 } else { 14.0 });
+
         let padding = if branded {
             [0.0, 24.0, 0.0, 16.0]
         } else {
             [0.0, 20.0, 0.0, 4.0]
         };
+
         self.out.prop_quad(properties.padding, padding);
         self.out.prop_string(properties.width, b"fill");
         self.children(column, &children);

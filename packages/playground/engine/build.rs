@@ -49,17 +49,21 @@ fn main() {
         .include(root.join(INCLUDE))
         .opt_level(2)
         .cpp_link_stdlib(None);
+
     for source in sources.split_whitespace() {
         let path = root.join(source);
         println!("cargo:rerun-if-changed={}", path.display());
         build.file(path);
     }
+
     build.compile("pluto");
     let libraries = sysroot_libraries(&sdk);
     println!("cargo:rustc-link-search=native={}", libraries.display());
+
     if let Some(parent) = libraries.parent() {
         println!("cargo:rustc-link-search=native={}", parent.display());
     }
+
     for library in [
         "c++",
         "c++abi",

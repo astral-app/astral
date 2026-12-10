@@ -61,9 +61,11 @@ impl Builder<'_> {
             },
         );
         let mut lines = Vec::new();
+
         if !empty.title.is_empty() {
             lines.push(self.centred_text(&empty.title, 20.0, 700, 1.0, 2));
         }
+
         let body_size = if empty.title.is_empty() { 16.0 } else { 14.0 };
         lines.push(self.centred_text(&empty.body, body_size, 500, 0.62, 4));
         let words = self.node(b"view", 3);
@@ -72,9 +74,11 @@ impl Builder<'_> {
         self.out.prop_number(properties.gap, 4.0);
         self.children(words, &lines);
         let mut children = vec![badge, words];
+
         if let Some((key, title)) = &empty.button {
             children.push(self.button(key, title, Variant::Primary, Size::Medium));
         }
+
         let column = self.node(b"view", 5);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_string(properties.align, b"center");
