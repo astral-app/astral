@@ -398,11 +398,63 @@ impl State {
             "owner_id": string_or(properties, "owner_id", ""),
             "icon": string_or(properties, "icon", ""),
             "roles": roles,
-            "emojis": guild_emojis(record),
-            "stickers": guild_stickers(record),
+            "emojis": self.emojis_of(guild_id, record),
+            "stickers": self.stickers_of(guild_id, record),
         });
 
         self.remember(cache_key, Some(found))
+    }
+
+    fn emojis_of(&mut self, guild_id: &str, record: &Value) -> Value {
+        let embedded = guild_emojis(record);
+
+        if embedded.as_array().is_some_and(|emojis| !emojis.is_empty()) {
+            return embedded;
+        }
+
+        let listed = self.record(
+            "SELECT v FROM guild_emojis WHERE k = ?",
+            &key(guild_id),
+            false,
+        );
+        guild_emojis(&json!({ "emojis": listed.unwrap_or_default() }))
+    }
+
+    fn stickers_of(&mut self, guild_id: &str, record: &Value) -> Value {
+        let embedded = guild_stickers(record);
+
+        if embedded
+            .as_array()
+            .is_some_and(|stickers| !stickers.is_empty())
+        {
+            return embedded;
+        }
+
+        let listed = self.record(
+            "SELECT v FROM guild_stickers WHERE k = ?",
+            &key(guild_id),
+            false,
+        );
+        guild_stickers(&json!({ "stickers": listed.unwrap_or_default() }))
+    }
+
+    fn table_lists(&mut self, table: &str, field: &str) -> Vec<(String, Value)> {
+        let Some(database) = self.database() else {
+            return Vec::new();
+        };
+
+        let mut statement = database.prepare(&format!("SELECT k, v FROM {table}"), &[]);
+        let mut lists = Vec::new();
+
+        while statement.step() == sqlite::ROW {
+            let guild_id = unpadded(&String::from_utf8_lossy(&statement.text(0)));
+
+            if let Some(list) = parsed(Some(statement.blob(1)), false) {
+                lists.push((guild_id, json!({ field: list })));
+            }
+        }
+
+        lists
     }
 
     fn member(&mut self, guild_id: &str, user_id: &str) -> Option<Value> {
@@ -837,14 +889,17 @@ impl State {
 
         let (mut names, mut emojis, mut stickers) =
             (HashMap::new(), HashMap::new(), HashMap::new());
+        let mut lists: Vec<(String, Value)> = records
+            .into_iter()
+            .filter_map(|(guild_key, record)| {
+                parsed(Some(record), true)
+                    .map(|record| (unpadded(&String::from_utf8_lossy(&guild_key)), record))
+            })
+            .collect();
+        lists.extend(self.table_lists("guild_emojis", "emojis"));
+        lists.extend(self.table_lists("guild_stickers", "stickers"));
 
-        for (guild_key, record) in records {
-            let Some(record) = parsed(Some(record), true) else {
-                continue;
-            };
-
-            let guild_id = unpadded(&String::from_utf8_lossy(&guild_key));
-
+        for (guild_id, record) in lists {
             for emoji in guild_emojis(&record).as_array().into_iter().flatten() {
                 if let Some(name) = emoji.get("name").and_then(Value::as_str) {
                     names

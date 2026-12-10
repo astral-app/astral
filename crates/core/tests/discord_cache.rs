@@ -11,6 +11,8 @@ const ROLE: &str = "300000000000000001";
 const CHANNEL: &str = "400000000000000001";
 const MESSAGE: &str = "500000000000000001";
 const EMOJI: &str = "600000000000000001";
+const SPLIT_GUILD: &str = "100000000000000009";
+const SPLIT_EMOJI: &str = "600000000000000009";
 const DM_CHANNEL: &str = "400000000000000002";
 
 fn padded(id: &str) -> String {
@@ -45,12 +47,26 @@ fn build_store() {
         "messages",
         "relationships",
         "channel_overwrites",
+        "guild_emojis",
+        "guild_stickers",
     ] {
         assert!(database.execute(&format!(
             "CREATE TABLE {table} (k TEXT PRIMARY KEY, v BLOB)"
         )));
     }
 
+    insert(
+        &database,
+        "guilds",
+        &padded(SPLIT_GUILD),
+        &json!({"properties": {"name": "Split", "owner_id": OWNER}, "roles": []}),
+    );
+    insert(
+        &database,
+        "guild_emojis",
+        &padded(SPLIT_GUILD),
+        &json!([{"id": SPLIT_EMOJI, "name": "blob_wave", "animated": false, "available": true}]),
+    );
     insert(
         &database,
         "guilds",
@@ -182,7 +198,10 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(discord::friend_nickname(USER).as_deref(), Some("Pal"));
     assert_eq!(discord::relationship_type(USER), Some(1));
     assert_eq!(discord::current_user().as_deref(), Some(OWNER));
-    assert_eq!(discord::guilds(), json!([{"id": GUILD, "name": "Botcave"}]));
+    assert_eq!(
+        discord::guilds(),
+        json!([{"id": GUILD, "name": "Botcave"}, {"id": SPLIT_GUILD, "name": "Split"}])
+    );
     assert_eq!(
         discord::sticker("700000000000000001").unwrap(),
         json!({"id": "700000000000000001", "name": "wave", "available": false, "guild_id": GUILD})
@@ -212,6 +231,13 @@ fn reads_records_and_resolves_permissions() {
         json!({"id": EMOJI, "name": "party_blob", "animated": true, "available": true, "guild_id": GUILD})
     );
     assert_eq!(discord::emoji_named("invalid-name", None), None);
+    let split = json!({"id": SPLIT_EMOJI, "name": "blob_wave", "animated": false, "available": true, "guild_id": SPLIT_GUILD});
+    assert_eq!(
+        discord::emoji_named("blob_wave", Some(SPLIT_GUILD)).unwrap(),
+        split
+    );
+    assert_eq!(discord::emoji_named("blob_wave", None).unwrap(), split);
+    assert_eq!(discord::emoji(SPLIT_EMOJI).unwrap(), split);
 
     assert_eq!(
         discord::permissions(GUILD, OWNER, None),
