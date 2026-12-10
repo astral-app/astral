@@ -41,15 +41,14 @@ local KIND_TEXT = {
 	[Kind.Group] = { "GROUP_REMOVED_TITLE", "GROUP_REMOVED" },
 }
 
-local notify_section = astral.settings.section(t("NOTIFY_ME"))
-notify_section:switch("friends", t("SHOW_FRIENDS"), true)
-notify_section:switch("requests", t("SHOW_REQUESTS"), true)
-notify_section:switch("guilds", t("SHOW_GUILDS"), true)
-notify_section:switch("groups", t("SHOW_GROUPS"), true)
-
-local delivery_section = astral.settings.section(t("DELIVERY"))
-delivery_section:switch("offline", t("OFFLINE"), true, t("OFFLINE_SUBTITLE"))
-delivery_section:switch("system", t("SYSTEM_NOTIFICATIONS"), true, t("SYSTEM_NOTIFICATIONS_SUBTITLE"))
+local notify_section = astral.settings.section(t("NOTIFY_WHEN"))
+notify_section:switch("friends", t("FRIENDS"), true, t("FRIENDS_SUBTITLE"))
+notify_section:switch("requests", t("FRIEND_REQUESTS"), true, t("FRIEND_REQUESTS_SUBTITLE"))
+notify_section:switch("guilds", t("SERVERS"), true, t("SERVERS_SUBTITLE"))
+notify_section:switch("groups", t("GROUPS"), true, t("GROUPS_SUBTITLE"))
+notify_section:switch("offline", t("OFFLINE_REMOVALS"), true, t("OFFLINE_REMOVALS_SUBTITLE"))
+notify_section:switch("notices", t("NOTICES"), false, t("NOTICES_SUBTITLE"))
+notify_section:switch("system", t("SYSTEM_NOTIFICATIONS"), true, t("SYSTEM_NOTIFICATIONS_SUBTITLE"))
 
 -- What we know right now: id -> { name, type } for relationships, id -> name for servers and groups.
 local state = { friends = {}, guilds = {}, groups = {} }
@@ -276,7 +275,7 @@ local fn report(kind, id, name, offline)
 		astral.toasts.show({
 			title = title,
 			content = body,
-			duration = 8000,
+			duration = setting("notices", false) and 0 or 8000,
 			icon = icon,
 			tinted_icon = icon == nil,
 			buttons = profile_buttons(kind, id),
