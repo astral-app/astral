@@ -34,11 +34,11 @@ import { Blueprint } from './blueprint/blueprint';
 import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
 import { ProjectDialog } from './project-dialog';
+import { MODES, Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { accountActions } from './account';
-import { Studio, VIEWS } from './studio';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Device } from './device';
@@ -77,6 +77,15 @@ export function PlaygroundApp() {
 	}
 
 	onSettled(() => {
+		// `?mode=theme` (or `icon-pack`, `font-pack`) opens that builder, as the addons pages' Create buttons do.
+		const mode = MODES.find(
+			(entry) => entry.mode === new URLSearchParams(location.search).get('mode'),
+		)?.mode;
+
+		if (mode) {
+			studio.mode = mode;
+		}
+
 		void session.load();
 		workspace.start();
 		void studio.load(fetchText);
