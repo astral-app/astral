@@ -122,7 +122,7 @@ local fn header_role(guild, text)
 	return nil
 end
 
-local VOICE_PLACES = { "^navigation%.channel:", "^tile%-" }
+local VOICE_PLACES = { "^navigation%.channel:", "^tile%-", "^prejoin%-member%-" }
 
 local fn avatar_setting(node)
 	local within = node.within or ""

@@ -1,6 +1,6 @@
 use super::tag::{Op, Tag};
 use core::ffi::c_int;
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -24,6 +24,10 @@ pub type NameColorizer = unsafe extern "C" fn(*const AstralNameContext, *mut u32
 pub type TypingDecorator = unsafe extern "C" fn(*const AstralNameContext, *mut AstralMentionDecoration) -> c_int;
 
 const MAX_NAME_TEXT: usize = 128;
+const VOTER_ROW: &[u8] = b"voter";
+const VOTER_AVATAR_DEPTH: usize = 4;
+const OWNER_LABEL_DEPTH: usize = 4;
+const OWNER_LABELS: [&CStr; 2] = [c"tile-pill-", c"prejoin-member-"];
 const MAX_NAME_SPANS: u32 = 16;
 const MAX_KEPT_FIELDS: usize = 24;
 const COUNT_SEPARATOR: &[u8] = " \u{2014} ".as_bytes();
@@ -138,11 +142,64 @@ fn voter_row(batch: &Batch, id: i32) -> u64 {
         if ancestor == 0 {
             break;
         }
-        if let Some((creation, bytes)) = batch.creation(ancestor)
-            && let Some(identifier) = find_string(bytes, creation, accessibility)
-            && let Some(user) = prefixed(identifier, c"voter-")
-        {
+        let Some((creation, bytes)) = batch.creation(ancestor) else {
+            continue;
+        };
+        let Some(identifier) = find_string(bytes, creation, accessibility) else {
+            continue;
+        };
+        if let Some(user) = prefixed(identifier, c"voter-") {
             return user;
+        }
+        if identifier == VOTER_ROW {
+            return nested_avatar(batch, ancestor, VOTER_AVATAR_DEPTH);
+        }
+    }
+    0
+}
+
+fn labelled_owner(batch: &Batch, id: i32) -> u64 {
+    let accessibility = properties::current().accessibility_id;
+    let mut ancestor = id;
+    for _ in 0..OWNER_LABEL_DEPTH {
+        ancestor = batch.parent(ancestor);
+        if ancestor == 0 {
+            break;
+        }
+        let Some((creation, bytes)) = batch.creation(ancestor) else {
+            continue;
+        };
+        let Some(identifier) = find_string(bytes, creation, accessibility) else {
+            continue;
+        };
+        if let Some(user) = OWNER_LABELS.iter().find_map(|label| prefixed(identifier, label)) {
+            return user;
+        }
+    }
+    0
+}
+
+fn nested_avatar(batch: &Batch, id: i32, depth: usize) -> u64 {
+    let uri = properties::current().uri;
+    let Some((list, data)) = batch.children(id) else {
+        return 0;
+    };
+    for position in 0..list.child_count {
+        let descendant = child(data, list, position);
+        if let Some((creation, bytes)) = batch.creation(descendant)
+            && type_is(bytes, creation, b"image")
+            && let Some(text) = find_string(bytes, creation, uri)
+        {
+            let user = avatar_user(text);
+            if user != 0 {
+                return user;
+            }
+        }
+        if depth > 1 {
+            let user = nested_avatar(batch, descendant, depth - 1);
+            if user != 0 {
+                return user;
+            }
         }
     }
     0
@@ -464,9 +521,9 @@ fn name_color(batch: &Batch, bytes: &[u8], span: &Span) -> Option<u32> {
     let (kind, user) = if is_header(bytes, span, text) {
         (NAME_HEADER, 0)
     } else {
-        match sibling_avatar(batch, span.id) {
-            0 => (NAME_VOTER, voter_row(batch, span.id)),
-            user => (NAME_AVATAR, user),
+        match (sibling_avatar(batch, span.id), labelled_owner(batch, span.id)) {
+            (0, 0) => (NAME_VOTER, voter_row(batch, span.id)),
+            (0, user) | (user, _) => (NAME_AVATAR, user),
         }
     };
     if kind != NAME_HEADER && user == 0 {
