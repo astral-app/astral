@@ -443,6 +443,10 @@
 	background: currentColor;
 	opacity: 0.6;
 }
+/* The palette sits in the middle of the space beside the phone. */
+.theme-facts {
+	justify-self: center;
+}
 .theme-facts h3 {
 	margin: 0 0 var(--s-3);
 	font-size: 1.125rem;
