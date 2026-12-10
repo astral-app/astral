@@ -118,6 +118,12 @@ body {
 	-webkit-font-smoothing: antialiased;
 	overflow-x: hidden;
 }
+/* ui-sdk's screen-reader live regions come fixed, with no inset, at the end of the page. iOS Safari reads fixed
+   elements to colour its toolbar, and these two leave a solid band behind it after a restored scroll; absolute
+   keeps them out of that sampling. */
+[data-ui-sdk-announcer] {
+	position: absolute !important;
+}
 button,
 input,
 textarea {
