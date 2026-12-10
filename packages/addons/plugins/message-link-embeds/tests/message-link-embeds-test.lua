@@ -29,13 +29,19 @@ local raw = {
 		},
 	},
 }
+local now = 2 * 86400000
+local gateway, gateway_types
 astral = {
 	log = fn() end,
 	i18n = {
-		t = |key| -> key,
+		t = |key, args| -> args and args.time and $"{key}:{args.time}" or key,
 	},
 	time = {
-		iso = |_, options| -> options and options.local_time and "2026-11-25 16:32" or "2026-11-25 15:32 UTC",
+		iso = fn(milliseconds, options)
+			local day = 25 + (milliseconds or 0) // 86400000
+			return options and options.local_time and $"2026-11-{day} 16:32" or $"2026-11-{day} 15:32 UTC"
+		end,
+		now_ms = || -> now,
 		after = fn(_, func)
 			scheduled[#scheduled + 1] = func
 		end,
@@ -70,6 +76,13 @@ astral = {
 				or nil
 		end,
 	},
+	events = {
+		on = fn(_, func, types)
+			gateway, gateway_types = func, types
+		end,
+	},
+	Event = { Gateway = "gateway" },
+	DispatchType = { MessageCreate = "MESSAGE_CREATE", MessageUpdate = "MESSAGE_UPDATE" },
 	ui = {
 		insert = fn(_, func, on_press)
 			build, press = func, on_press
@@ -92,10 +105,31 @@ assert(header[1].text == "Ada" and header[1].color == 0xFF00FF00)
 assert(header[2].children[2].text == "ADA")
 assert(header[2].children[1].icon == "https://cdn.discordapp.com/guild-tag-badges/1/b1.png?size=32")
 assert(header[3].text == "2026-11-25 16:32")
+now = 86400000 + 5
+assert(build({ message_id = "10", channel_id = "9" })[1].children[2].children[1].children[3].text == "YESTERDAY_AT:16:32")
+now = 5
+assert(build({ message_id = "10", channel_id = "9" })[1].children[2].children[1].children[3].text == "TODAY_AT:16:32")
+now = 2 * 86400000
+
+assert(gateway_types[1] == "MESSAGE_CREATE" and gateway_types[2] == "MESSAGE_UPDATE")
+assert(build({ message_id = "30", channel_id = "9" }) == nil)
+local refreshed_before = refreshes
+assert(gateway({ data = { id = "30", content = "new https://discord.com/channels/1/2/3" } }) == nil)
+assert(refreshes == refreshed_before + 1)
+assert(#build({ message_id = "30", channel_id = "9" }) == 1)
+gateway({ data = { id = "31", content = "no links here" } })
+assert(refreshes == refreshed_before + 1)
 assert(column.children[2].text == "linked text <:wave:42> @Ada")
 assert(cards[1].align == astral.Align.Start)
 local image = column.children[3]
 assert(image.type == astral.InsertNodeType.Image and image.width == 240 and image.height == 120 and image.animated)
+astral.ui.screen = || -> { width = 402 }
+local narrow = build({ message_id = "10", channel_id = "9" })[1].children[2].children[3]
+assert(narrow.width == 212 and narrow.height == 106)
+astral.ui.screen = || -> { width = 300 }
+local squeezed = build({ message_id = "10", channel_id = "9" })[1].children[2].children[1].children
+assert(#squeezed == 2 and squeezed[2].text == "2026-11-25 16:32")
+astral.ui.screen = nil
 local video = column.children[4]
 assert(video.type == astral.InsertNodeType.Player and video.muted and video.width == 240 and video.height == 135)
 assert(column.children[5].children[1].text == "f.zip")

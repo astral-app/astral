@@ -7,6 +7,11 @@ local MUTED = 0xFF949BA4
 local AVATAR = 40
 local IMAGE_WIDTH = 240
 local IMAGE_HEIGHT = 240
+local CARD_CHROME = 190
+local MINIMUM_MEDIA_WIDTH = 120
+local CHARACTER_WIDTH = 0.56
+local TAG_CHROME = 30
+local TIMESTAMP_GAP = 6
 local CDN = "https://cdn.discordapp.com/"
 local TAG_SURFACE = 0xFF3F4147
 local APP_TAG = 0xFF5865F2
@@ -16,6 +21,8 @@ local LOTTIE_STICKER, GIF_STICKER = 3, 4
 local STICKER_SIZE = 160
 local MAXIMUM_FETCHED = 200
 local FILE_SURFACE = 0xFF1E1F22
+local DAY_MS = 86400000
+local MAXIMUM_RECENT = 100
 
 local t = astral.i18n.t
 
@@ -135,13 +142,39 @@ local fn app_tag(author)
 	}
 end
 
+local fn local_day(milliseconds)
+	return astral.time.iso(milliseconds, { local_time = true }):sub(1, 10)
+end
+
 local fn timestamp(message)
-	return astral.time.iso(astral.snowflake.timestamp(message.id), { local_time = true })
+	local stamp = astral.time.iso(astral.snowflake.timestamp(message.id), { local_time = true })
+	local day, clock = stamp:match("^(%d+%-%d+%-%d+)[ T](%d+:%d+)")
+	if not day then
+		return stamp
+	end
+	local now = astral.time.now_ms()
+	if local_day(now) == day then
+		return t("TODAY_AT", { time = clock })
+	end
+	if local_day(now - DAY_MS) == day then
+		return t("YESTERDAY_AT", { time = clock })
+	end
+	return $"{day} {clock}"
+end
+
+local fn media_width()
+	local screen = astral.ui.screen and astral.ui.screen()
+	local width = screen and tonumber(screen.width)
+	if not width then
+		return IMAGE_WIDTH
+	end
+	return math.max(MINIMUM_MEDIA_WIDTH, math.min(IMAGE_WIDTH, width - CARD_CHROME))
 end
 
 local fn scaled(width, height)
-	width, height = tonumber(width) or IMAGE_WIDTH, tonumber(height) or IMAGE_HEIGHT
-	local scale = math.min(1, IMAGE_WIDTH / math.max(width, 1), IMAGE_HEIGHT / math.max(height, 1))
+	local widest = media_width()
+	width, height = tonumber(width) or widest, tonumber(height) or IMAGE_HEIGHT
+	local scale = math.min(1, widest / math.max(width, 1), IMAGE_HEIGHT / math.max(height, 1))
 	return math.floor(width * scale), math.floor(height * scale)
 end
 
@@ -265,24 +298,45 @@ local fn media_nodes(message)
 	return { table.unpack(nodes, 1, math.min(#nodes, MAXIMUM_MEDIA)) }
 end
 
+local fn text_width(text, size)
+	return (utf8.len(text) or #text) * size * CHARACTER_WIDTH
+end
+
+local fn tag_width(author)
+	local tag = type(author.primary_guild) == "table" and author.primary_guild or nil
+	if not tag or type(tag.tag) != "string" then
+		return 0
+	end
+	return text_width(tag.tag, 12) + TAG_CHROME
+end
+
 local fn header(link, linked, author)
+	local name = author_name(linked)
+	local stamp = timestamp(linked)
+	local room = media_width() - text_width(name, 16) - text_width(stamp, 12) - TIMESTAMP_GAP
 	local children = {
 		{
 			type = astral.InsertNodeType.Text,
-			text = author_name(linked),
+			text = name,
 			size = 16,
 			weight = 600,
 			color = role_color(link.guild, author.id),
 		},
 	}
-	children[#children + 1] = app_tag(author)
-	children[#children + 1] = guild_tag(author)
+	local app_room = author.bot and text_width(t("APP"), 11) + TAG_CHROME or 0
+	local guild_room = tag_width(author)
+	if room >= app_room + guild_room then
+		children[#children + 1] = app_tag(author)
+		children[#children + 1] = guild_tag(author)
+	elseif room >= app_room then
+		children[#children + 1] = app_tag(author)
+	end
 	children[#children + 1] = {
 		type = astral.InsertNodeType.Text,
-		text = timestamp(linked),
+		text = stamp,
 		size = 12,
 		color = MUTED,
-		margin = { 6, 0, 0, 0 },
+		margin = { TIMESTAMP_GAP, 0, 0, 0 },
 	}
 	return { type = astral.InsertNodeType.View, row = true, align = astral.Align.Center, children = children }
 end
@@ -389,14 +443,39 @@ local fn retry_later(message_id)
 	end)
 end
 
+local recent, recent_count = {}, 0
+
+local fn remember_recent(data)
+	if type(data) != "table" or type(data.id) != "string" or type(data.content) != "string" then
+		return
+	end
+	if not data.content:find("/channels/", 1, true) then
+		return
+	end
+	if recent_count >= MAXIMUM_RECENT then
+		recent, recent_count = {}, 0
+	end
+	if recent[data.id] == nil then
+		recent_count += 1
+	end
+	recent[data.id] = data.content
+	astral.ui.refresh()
+end
+
+astral.events.on(astral.Event.Gateway, fn(event)
+	remember_recent(event.data)
+	return nil
+end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
+
 astral.ui.insert({ id = "message.content:" }, fn(node)
 	local message = node.message_id and node.channel_id and astral.discord.message(node.channel_id, node.message_id)
-	if node.message_id and not message then
+	local content = message and message.content or recent[node.message_id]
+	if node.message_id and not content then
 		retry_later(node.message_id)
 		return nil
 	end
 	local cards = {}
-	for _, link in ipairs(links_in(message and message.content)) do
+	for _, link in ipairs(links_in(content)) do
 		cards[#cards + 1] = card(link)
 	end
 	return #cards > 0 and cards or nil
