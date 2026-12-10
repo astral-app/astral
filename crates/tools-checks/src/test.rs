@@ -236,6 +236,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("test")
         .string("phoenix", &environment("ASTRAL_PHOENIX_BINARY"))
         .string("only", "")
+        .boolean("skip-signatures")
         .parse(arguments)?;
     let parts = lint::wanted_parts(&flags.get("only"))?;
     let work = repo::scratch()?;
@@ -256,7 +257,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         test_lua(&work.0)?;
         let running = crate::stand_in::run_stand_in(&work.0.join("stand-in"), "")?;
         println!("stand-in Phoenix: {running} plugins ran without errors");
-        test_signatures()?;
+        if !flags.flag("skip-signatures") {
+            test_signatures()?;
+        }
+
         astral_tools_build::readme::test()?;
         astral_tools_build::catalog::test()?;
     }

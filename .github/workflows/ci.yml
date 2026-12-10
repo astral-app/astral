@@ -140,7 +140,7 @@ jobs:
       - if: matrix.part == 'lua'
         run: astral api diff
 
-      - run: astral test --only "$PART"
+      - run: astral test --only "$PART" --skip-signatures
         env:
           PART: ${{ matrix.part }}
 

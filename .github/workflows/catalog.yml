@@ -15,8 +15,81 @@ permissions:
   contents: read
 
 jobs:
+  sign:
+    name: Sign the addons
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    environment: release
+    concurrency:
+      group: sign-addons
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+
+      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: local
+
+      - name: Build the astral CLI
+        run: |
+          mbx build --quiet -p astral-tools
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      - name: Sign, verify and commit
+        id: sign
+        env:
+          ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          set -euo pipefail
+          if [ -z "$ASTRAL_SIGNING_KEY" ]; then
+            echo "::error::the release environment has no ASTRAL_SIGNING_KEY secret"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/astral-plugin-signing.pem"
+          umask 077
+          printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
+          ASTRAL_SIGNING_KEY_FILE="$key" astral sign
+          rm -f "$key"
+          astral test --only lua
+          if git diff --quiet; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Every addon was already signed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "chore(catalog): sign addons"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            if git push -q "$remote" HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::main kept moving; the signatures were not pushed"
+              exit 1
+            fi
+            git fetch -q "$remote" main
+            git rebase -q FETCH_HEAD
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          gh workflow run catalog.yml --ref main
+          echo "Signed the changed addons and pushed them to main." >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish the marketplace catalog
+    needs: sign
+    if: needs.sign.outputs.signed != 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     concurrency:
       group: pages

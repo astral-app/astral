@@ -15,7 +15,7 @@ Versions are semver below 1.0: features and breaking changes bump the minor, eve
 
 ## Addons
 
-Addons ship through the signed catalog, not with the app. `cargo astral bump [--minor] <folder>`, `cargo astral sign`, `cargo astral test --only lua`, which also re-signs `packages/catalog/index.toml`, then merge.
+Addons ship through the signed catalog, not with the app. `cargo astral bump [--minor] <folder>`, then merge; the Catalog workflow signs changed addons and the catalog on `main`. With the key at hand, `cargo astral sign` and `cargo astral test --only lua` do the same locally.
 
 ## Rules
 

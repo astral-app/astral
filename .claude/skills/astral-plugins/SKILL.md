@@ -19,7 +19,7 @@ A plugin is a folder in `packages/addons/plugins/<folder>`: `manifest.toml`, `ma
 
 1. `cargo astral create --name "<Name>" <id>` for a new plugin; add it to the catalog.
 2. Edit, then `cargo astral bump <folder>` (patch) or `--minor` for a feature.
-3. `cargo astral format`, `cargo astral sign`, `cargo astral test --only lua`, `cargo astral lint --only lua`. Signing rebuilds `main.luac`; the test run rebuilds every `.luac` and fails when one differs from the signed copy.
+3. `cargo astral format`, `cargo astral sign`, `cargo astral test --only lua`, `cargo astral lint --only lua`. Without the signing key, skip `sign` and run `test --skip-signatures`; the Catalog workflow signs after merge. Signing rebuilds `main.luac`; the test run rebuilds every `.luac` and fails when one differs from the signed copy.
 4. `cargo astral dev push packages/addons/plugins/<folder>` (full path) hot-reloads it on the connected device; `cargo astral dev eval <id> '<lua>'` runs code inside it; `cargo astral dev status` lists every plugin with its errors and recorded conflicts; `cargo astral dev logs -f` follows the log.
 
 ## Tests
