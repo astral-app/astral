@@ -23,7 +23,7 @@ permissions:
 jobs:
   extension:
     name: Check, package and publish
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: apps/vscode
