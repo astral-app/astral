@@ -24,8 +24,8 @@ import {
 	SortIcon,
 	XIcon,
 } from '~/ui/icons';
-import { docLink } from '~/site/doc-link';
 import { EmptyState } from '~/site/empty-state';
+import { docLink } from '~/site/doc-link';
 
 import {
 	type ListingSearch,

@@ -1,19 +1,21 @@
-import type { JSX } from '@solidjs/web';
 import { Link } from '@tanstack/solid-router';
+import type { JSX } from '@solidjs/web';
 
 import { HomeIcon, SparkleIcon } from '~/ui/icons';
 
-/**
- * A washed card with an accent icon, a title, a line of help and optional actions.
- * @returns The empty state.
- */
-export function EmptyState(props: {
+export type EmptyStateProps = {
 	icon: JSX.Element;
 	title: string;
 	heading?: 'h1' | 'h3';
 	children: JSX.Element;
 	actions?: JSX.Element;
-}) {
+};
+
+/**
+ * A washed card with an accent icon, a title, a line of help and optional actions.
+ * @returns The empty state.
+ */
+export function EmptyState(props: EmptyStateProps) {
 	return (
 		<div class='empty-state'>
 			{props.icon}

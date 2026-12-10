@@ -1,10 +1,10 @@
 import { Link, createFileRoute, notFound } from '@tanstack/solid-router';
 import { For } from 'solid-js';
 
-import { findAddon } from '~/addons/catalog';
-import { AddonPage } from '~/addons/page';
 import { EmptyState } from '~/site/empty-state';
 import { GridIcon, PlugIcon } from '~/ui/icons';
+import { findAddon } from '~/addons/catalog';
+import { AddonPage } from '~/addons/page';
 
 export const Route = createFileRoute('/addons/$id')({
 	loader: ({ params }) => {
