@@ -7,6 +7,7 @@ use crate::wire::{host_names, host_send};
 
 pub const PERMISSION_PREFIX: &str = "phoenix.";
 const MAX_PENDING_CALLS: usize = 64;
+
 const WITHHELD_MODULES: &[&str] = &[
     "AppAttest",
     "Crypto",

@@ -104,8 +104,10 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
             luaL_requiref(state, name.as_ptr(), open, 1);
             lua_settop(state, -2);
         }
+
         lua_sethook(state, stop_runaway, LUA_MASKCOUNT, INSTRUCTION_BUDGET);
         let bytes = harness.to_bytes();
+
         if luaL_loadbufferx(
             state,
             harness.as_ptr(),
@@ -116,10 +118,13 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
         {
             return error_reply(state);
         }
+
         lua_pushstring(state, source);
+
         if lua_pcallk(state, 1, 1, 0, 0, ptr::null()) != LUA_OK {
             return error_reply(state);
         }
+
         top_text(state).unwrap_or_else(|| "{}".to_owned())
     }
 }
@@ -131,6 +136,7 @@ unsafe extern "C" fn playground_run(
 ) -> *const c_char {
     let reply = unsafe {
         let state = luaL_newstate();
+
         if state.is_null() {
             "{\"error\":\"out of memory\"}".to_owned()
         } else {
@@ -139,6 +145,7 @@ unsafe extern "C" fn playground_run(
             reply
         }
     };
+
     store_reply(&reply)
 }
 
@@ -334,10 +341,12 @@ unsafe extern "C" fn playground_load_screen(
 ) -> *const c_char {
     let name = unsafe { CStr::from_ptr(name).to_string_lossy() };
     let bytes = unsafe { std::slice::from_raw_parts(bytes, length) };
+
     let reply = match load_screen(&name, bytes) {
         Ok(value) => json!({ "value": value }),
         Err(error) => json!({ "error": error }),
     };
+
     store_reply(&reply.to_string())
 }
 
@@ -353,6 +362,7 @@ unsafe extern "C" fn resolve_emoji(
     if codepoints.is_null() || url.is_null() {
         return 0;
     }
+
     let codepoints = unsafe { core::ffi::CStr::from_ptr(codepoints) }
         .to_string_lossy()
         .to_ascii_lowercase();
@@ -361,13 +371,16 @@ unsafe extern "C" fn resolve_emoji(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     let resolved = template.replace("{codepoints}", &codepoints);
+
     if template.is_empty() || resolved.len() >= capacity {
         return 0;
     }
+
     unsafe {
         core::ptr::copy_nonoverlapping(resolved.as_ptr(), url.cast::<u8>(), resolved.len());
         *url.add(resolved.len()) = 0;
     }
+
     1
 }
 
@@ -413,23 +426,28 @@ fn screen_render(input: &str) -> Result<Value, String> {
         generation,
         batches: Vec::new(),
     });
+
     if entry.generation != generation {
         entry.generation = generation;
         entry.batches.clear();
     }
+
     let through = request.through.min(screen.batches.len());
+
     while entry.batches.len() < through {
         let bytes = &screen.batches[entry.batches.len()];
         entry
             .batches
             .push(astral_core::wire::replay::prepare(bytes).unwrap_or(Value::Null));
     }
+
     let mut batches: Vec<Value> = entry.batches[..through]
         .iter()
         .filter(|batch| !batch.is_null())
         .cloned()
         .collect();
     drop(cache);
+
     if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
         batches.extend(
             core_updates()
@@ -437,6 +455,7 @@ fn screen_render(input: &str) -> Result<Value, String> {
                 .filter_map(|update| astral_core::wire::replay::prepare(update)),
         );
     }
+
     Ok(astral_core::wire::replay::render_prepared(
         screen.properties.clone(),
         &batches,
@@ -500,6 +519,7 @@ unsafe fn borrowed_text<'a>(text: *const c_char, length: usize) -> &'a str {
     if text.is_null() {
         return "";
     }
+
     std::str::from_utf8(unsafe { std::slice::from_raw_parts(text.cast::<u8>(), length) })
         .unwrap_or("")
 }
@@ -513,11 +533,13 @@ unsafe extern "C" fn host_platform(
 ) -> astral_core::support::bridge::AstralRustString {
     use astral_core::support::platform_codec;
     let method = unsafe { borrowed_text(method, method_length) };
+
     let bytes = if arguments.is_null() {
         &[][..]
     } else {
         unsafe { std::slice::from_raw_parts(arguments.cast::<u8>(), arguments_length) }
     };
+
     record_event(
         json!({ "platform": method, "arguments": platform_codec::decode_arguments(bytes) }),
     );
@@ -564,15 +586,19 @@ fn plugins_start(input: &str) -> Result<Value, String> {
     let started = PLUGINS_STARTED.swap(true, Ordering::AcqRel);
     core_updates().clear();
     bump_plugin_generation();
+
     if started {
         lua_host::stop();
     } else {
         lua_host::set_platform(Some(host_platform));
+
         unsafe {
             astral_core::support::log::astral_set_log_sink(Some(host_log), ptr::null_mut(), None)
         };
     }
+
     let settings = format!("{}/settings.toml", request.root);
+
     let handle = unsafe {
         astral_core::settings::store::astral_settings_open(
             settings.as_ptr().cast(),
@@ -580,9 +606,11 @@ fn plugins_start(input: &str) -> Result<Value, String> {
             0,
         )
     };
+
     if let Some(mut store) = unsafe { astral_core::settings::store::store(handle) } {
         store.set("astral", "developer-mode", Value::Bool(true));
     }
+
     lua_host::start(
         vec![format!("{}/plugins", request.root)],
         handle,
@@ -592,9 +620,11 @@ fn plugins_start(input: &str) -> Result<Value, String> {
             ..Config::default()
         },
     );
+
     if !started {
         astral_core::app::install_decorators();
     }
+
     let updated = plugins_pump();
     Ok(
         json!({ "plugins": lua_host::plugin_list(), "updated": updated["updated"], "events": updated["events"] }),
@@ -607,14 +637,18 @@ fn plugins_pump() -> Value {
     astral_core::lua::host::timers::fire_due();
     let pending = astral_core::app::pending_updates();
     let updated = !pending.is_empty();
+
     if updated {
         bump_plugin_generation();
         let mut updates = core_updates();
+
         if updates.len() >= MAX_CORE_UPDATES {
             updates.remove(0);
         }
+
         updates.push(pending);
     }
+
     json!({ "updated": updated, "events": take_events() })
 }
 
@@ -625,6 +659,7 @@ mod discord_seed {
 
     const DATA_DIRECTORY: &str = "/discord";
     const FIRST_USER_ID: u64 = 1_300_000_000_000_000_000;
+
     const TABLES: [&str; 8] = [
         "users",
         "guilds",
@@ -651,12 +686,15 @@ mod discord_seed {
 
     fn text_of(node: &Value) -> String {
         let mut text = node["props"]["text"].as_str().unwrap_or("").to_owned();
+
         for span in node["props"]["spans"].as_array().into_iter().flatten() {
             text.push_str(span["text"].as_str().unwrap_or(""));
         }
+
         for child in node["children"].as_array().into_iter().flatten() {
             text.push_str(&text_of(child));
         }
+
         text
     }
 
@@ -668,6 +706,7 @@ mod discord_seed {
     fn visit(node: &Value, seen: &mut Seen) {
         let id = identifier(node);
         let text = || text_of(node).trim().to_owned();
+
         if let Some(guild) = suffix(id, "navigation.server:") {
             if seen.guild.is_none() {
                 seen.guild = Some((guild.to_owned(), String::new()));
@@ -682,6 +721,7 @@ mod discord_seed {
             }
         } else if let Some(message) = suffix(id, "message.content:") {
             let content = text();
+
             if !content.is_empty() || !seen.contents.contains_key(message) {
                 seen.contents.insert(message.to_owned(), content);
             }
@@ -696,6 +736,7 @@ mod discord_seed {
                 .map(str::to_owned)
                 .filter(|name| !name.is_empty());
         }
+
         for child in node["children"].as_array().into_iter().flatten() {
             visit(child, seen);
         }
@@ -731,6 +772,7 @@ mod discord_seed {
         let me_name = seen.me.clone().unwrap_or_else(|| "Nova".to_owned());
         let mut users: BTreeMap<String, String> = BTreeMap::new();
         let mut next = FIRST_USER_ID;
+
         let mut user_id = |name: &str, users: &mut BTreeMap<String, String>| {
             users
                 .entry(name.to_owned())
@@ -740,6 +782,7 @@ mod discord_seed {
                 })
                 .clone()
         };
+
         let me = user_id(&me_name, &mut users);
         let (guild, guild_name) = seen.guild.clone().unwrap_or_default();
         let store = format!("{DATA_DIRECTORY}/store/{me}");
@@ -749,11 +792,13 @@ mod discord_seed {
         let _ = std::fs::remove_file(&path);
         let database = Database::open(&path, sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE)
             .ok_or_else(|| format!("Failed to open {path}"))?;
+
         for table in TABLES {
             database.execute(&format!(
                 "CREATE TABLE {table} (k TEXT PRIMARY KEY, v BLOB)"
             ));
         }
+
         if !guild.is_empty() {
             insert(
                 &database,
@@ -762,6 +807,7 @@ mod discord_seed {
                 &json!({ "id": guild, "properties": { "id": guild, "name": guild_name, "owner_id": me }, "roles": [] }),
             );
         }
+
         for (id, name) in &seen.channels {
             insert(
                 &database,
@@ -770,22 +816,27 @@ mod discord_seed {
                 &json!({ "id": id, "name": name, "type": 0, "guild_id": guild }),
             );
         }
+
         let mut author = me_name.clone();
         let mut messages = Vec::new();
         let mut ids: Vec<&String> = seen.contents.keys().collect();
+
         for (id, _) in &seen.authors {
             if !seen.contents.contains_key(id) {
                 ids.push(id);
             }
         }
+
         ids.sort();
         ids.dedup();
         let named: BTreeMap<&String, &String> =
             seen.authors.iter().map(|(id, name)| (id, name)).collect();
+
         for id in ids {
             if let Some(name) = named.get(id).filter(|name| !name.is_empty()) {
                 author.clone_from(name);
             }
+
             let author_id = user_id(&author, &mut users);
             let content = seen.contents.get(id).cloned().unwrap_or_default();
             insert(
@@ -796,8 +847,10 @@ mod discord_seed {
             );
             messages.push(id.clone());
         }
+
         for (name, id) in &users {
             insert(&database, "users", &key(id), &user(id, name));
+
             if !guild.is_empty() {
                 insert(
                     &database,
@@ -807,6 +860,7 @@ mod discord_seed {
                 );
             }
         }
+
         drop(database);
         astral_core::discord::cache::set_data_directory(DATA_DIRECTORY);
         astral_core::discord::cache::set_current_user(&me);
@@ -891,10 +945,12 @@ unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) 
             CStr::from_ptr(input).to_string_lossy(),
         )
     };
+
     let reply = match tool(&name, &input) {
         Ok(value) => json!({ "value": value }),
         Err(error) => json!({ "error": error }),
     };
+
     store_reply(&reply.to_string())
 }
 

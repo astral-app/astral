@@ -1,7 +1,5 @@
 use core::ffi::c_int;
 
-use serde_json::Value;
-
 use super::Lua;
 use crate::api::{self as lua, CFunction};
 use crate::host::Plugin;
@@ -18,11 +16,6 @@ impl Lua {
     /// Pushes a C function with the `upvalues` values on top of the stack as its upvalues.
     pub fn push_closure(&mut self, function: CFunction, upvalues: c_int) {
         unsafe { lua::lua_pushcclosure(self.as_ptr(), function, upvalues) }
-    }
-
-    /// Pushes `value` as Lua data, catching out of memory errors; returns whether it was pushed.
-    pub fn push_json_protected(&mut self, value: &Value, depth: i32) -> bool {
-        unsafe { crate::json::push_json_protected(self.as_ptr(), value, depth) }
     }
 
     /// Sets `key` to `value` in the table on top of the stack.

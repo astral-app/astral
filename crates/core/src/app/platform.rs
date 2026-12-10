@@ -213,15 +213,25 @@ fn slot_index(slot: &str) -> Option<u64> {
 }
 
 fn picked_media(slot: &str) -> Value {
-    let Some(index) = slot_index(slot) else { return value(Value::Null) };
+    let Some(index) = slot_index(slot) else {
+        return value(Value::Null);
+    };
+
     let entry = super::picked_media::entry(index, |limit| {
         host::request(Request::FetchPickedMedia { limit });
     });
-    value(entry.as_ref().map_or(Value::Null, super::picked_media::describe))
+    value(
+        entry
+            .as_ref()
+            .map_or(Value::Null, super::picked_media::describe),
+    )
 }
 
 fn picked_video(slot: &str) -> Value {
-    let Some(index) = slot_index(slot) else { return value(Value::Null) };
+    let Some(index) = slot_index(slot) else {
+        return value(Value::Null);
+    };
+
     optional_text(super::picked_media::video_url(index))
 }
 
@@ -249,7 +259,12 @@ fn refresh_decorations() {
     crate::wire::patch::refresh_all_node_patches();
     let already_pending = REFRESH_DECORATIONS.swap(true, Ordering::AcqRel);
     let now_ms = u64::try_from(crate::support::bridge::epoch_ms()).unwrap_or_default();
-    if should_request_refresh(already_pending, LAST_REFRESH_REQUEST_MS.load(Ordering::Acquire), now_ms) {
+
+    if should_request_refresh(
+        already_pending,
+        LAST_REFRESH_REQUEST_MS.load(Ordering::Acquire),
+        now_ms,
+    ) {
         LAST_REFRESH_REQUEST_MS.store(now_ms, Ordering::Release);
         host::request(Request::RefreshDecorations);
     }
@@ -259,6 +274,7 @@ fn copy_image(arguments: &Arguments) -> Value {
     let Some(data) = crate::lua::host::install::decode_base64(arguments.text(0)) else {
         return value(json!(false));
     };
+
     flag(&host::request(Request::WriteClipboardImage {
         data: &data,
         mime: arguments.text(1),
@@ -269,6 +285,7 @@ fn offer_pick(arguments: &Arguments) -> Value {
     let Some(data) = crate::lua::host::install::decode_base64(arguments.text(0)) else {
         return value(json!(false));
     };
+
     flag(&host::request(Request::OfferPick {
         name: arguments.text(1),
         data: &data,
@@ -276,22 +293,38 @@ fn offer_pick(arguments: &Arguments) -> Value {
 }
 
 fn verify_signature(directory: &str, main: &str) -> bool {
-    let digest = |contents: &[u8]| crate::support::crypto::hex(&crate::support::crypto::sha256(contents)).into_bytes();
+    let digest = |contents: &[u8]| {
+        crate::support::crypto::hex(&crate::support::crypto::sha256(contents)).into_bytes()
+    };
+
     let verified_by = |key: &str| {
         crate::plugins::signature_cache::verified(key.as_bytes(), directory, main, || {
-            crate::plugins::signatures::verify_directory(key.as_bytes(), directory.as_bytes(), main, digest)
+            crate::plugins::signatures::verify_directory(
+                key.as_bytes(),
+                directory.as_bytes(),
+                main,
+                digest,
+            )
         })
     };
-    verified_by(signing_key()) || crate::plugins::repositories::trusted_keys().iter().any(|key| verified_by(key))
+
+    verified_by(signing_key())
+        || crate::plugins::repositories::trusted_keys()
+            .iter()
+            .any(|key| verified_by(key))
 }
 
 fn render_image(spec: &Value) -> Value {
     let png = crate::render::image::render(spec);
-    value(png.map_or(Value::Null, |png| json!(crate::lua::host::install::encode_base64(&png))))
+    value(png.map_or(Value::Null, |png| {
+        json!(crate::lua::host::install::encode_base64(&png))
+    }))
 }
 
 fn measured_width(reply: Reply) -> Value {
-    let width = reply.into_text().and_then(|text| text.trim().parse::<f64>().ok());
+    let width = reply
+        .into_text()
+        .and_then(|text| text.trim().parse::<f64>().ok());
     value(width.map_or(Value::Null, |width| json!(width)))
 }
 
@@ -318,7 +351,9 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             done()
         }
         Method::ShowTooltip => {
-            host::request(Request::ShowTooltip { text: arguments.text(0) });
+            host::request(Request::ShowTooltip {
+                text: arguments.text(0),
+            });
             done()
         }
         Method::ShowAlert => {
@@ -328,15 +363,26 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             });
             done()
         }
-        Method::WriteClipboard => flag(&host::request(Request::WriteClipboard { value: arguments.text(0) })),
+        Method::WriteClipboard => flag(&host::request(Request::WriteClipboard {
+            value: arguments.text(0),
+        })),
         Method::ReadClipboard => optional_text(host::request(Request::ReadClipboard).into_text()),
         Method::WriteClipboardImage => copy_image(arguments),
-        Method::OpenUrl => flag(&host::request(Request::OpenUrl { url: arguments.text(0) })),
+        Method::OpenUrl => flag(&host::request(Request::OpenUrl {
+            url: arguments.text(0),
+        })),
         Method::TriggerHaptic => flag(&host::request(Request::TriggerHaptic {
             strength: arguments.text(0),
         })),
-        Method::Announce => flag(&host::request(Request::Announce { text: arguments.text(0) })),
-        Method::ReadSecret => optional_text(host::request(Request::ReadSecret { name: arguments.text(0) }).into_text()),
+        Method::Announce => flag(&host::request(Request::Announce {
+            text: arguments.text(0),
+        })),
+        Method::ReadSecret => optional_text(
+            host::request(Request::ReadSecret {
+                name: arguments.text(0),
+            })
+            .into_text(),
+        ),
         Method::WriteSecret => flag(&host::request(Request::WriteSecret {
             name: arguments.text(0),
             value: arguments.text(1),
@@ -375,16 +421,22 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
                     align.as_ptr(),
                 )
             } != 0;
+
             if scrolled {
                 refresh_decorations();
             }
+
             value(json!(scrolled))
         }
         Method::FocusComposer => {
-            let focused = crate::wire::commands::astral_wire_focus_composer(core::ffi::c_int::from(arguments.flag(0))) != 0;
+            let focused = crate::wire::commands::astral_wire_focus_composer(
+                core::ffi::c_int::from(arguments.flag(0)),
+            ) != 0;
+
             if focused {
                 refresh_decorations();
             }
+
             value(json!(focused))
         }
         Method::InsertComposerText => flag(&host::request(Request::InsertComposerText {
@@ -405,10 +457,18 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             reports::record_plugin_failure(arguments.text(0), arguments.text(1), arguments.text(2));
             done()
         }
-        Method::VerifySignature => value(json!(verify_signature(arguments.text(0), arguments.text(1)))),
+        Method::VerifySignature => value(json!(verify_signature(
+            arguments.text(0),
+            arguments.text(1)
+        ))),
         Method::NetworkRequest => {
             let complete: fn(u64, &Value) = crate::lua::host::complete_network_request;
-            if crate::network::http::start(arguments.identifier(0), arguments.at(1).clone(), complete) {
+
+            if crate::network::http::start(
+                arguments.identifier(0),
+                arguments.at(1).clone(),
+                complete,
+            ) {
                 done()
             } else {
                 threw()
@@ -416,8 +476,20 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         }
         Method::DiscordRequest => {
             let options = arguments.at(1);
-            let text = |name: &str| options.get(name).and_then(Value::as_str).unwrap_or_default();
-            if super::discord::send(arguments.identifier(0), text("method"), text("path"), text("body")) {
+
+            let text = |name: &str| {
+                options
+                    .get(name)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+            };
+
+            if super::discord::send(
+                arguments.identifier(0),
+                text("method"),
+                text("path"),
+                text("body"),
+            ) {
                 done()
             } else {
                 threw()
@@ -429,37 +501,48 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         }
         Method::Confirm => {
             let spec = host::json_text(arguments.at(1));
-            flag(&host::Reply::Flag(super::confirm(arguments.identifier(0), &spec)))
+            flag(&host::Reply::Flag(super::confirm(
+                arguments.identifier(0),
+                &spec,
+            )))
         }
         Method::OpenSheet => {
             let sheet = arguments.identifier(0);
+
             if super::phoenix_sheets::supports(arguments.at(1)) {
-                let events: super::phoenix_sheets::EventHandler = std::sync::Arc::new(move |action: &str, value: &str, closed: bool| {
-                    crate::lua::host::sheet_event(sheet, action, value, closed);
-                });
+                let events: super::phoenix_sheets::EventHandler =
+                    std::sync::Arc::new(move |action: &str, value: &str, closed: bool| {
+                        crate::lua::host::sheet_event(sheet, action, value, closed);
+                    });
+
                 if super::phoenix_sheets::open(sheet, arguments.at(1), events) {
                     return flag(&host::Reply::Flag(true));
                 }
             }
+
             let spec = host::json_text(arguments.at(1));
             flag(&host::request(Request::OpenSheet { sheet, spec: &spec }))
         }
         Method::UpdateSheet => {
             let sheet = arguments.identifier(0);
+
             if super::phoenix_sheets::is_open(sheet) {
                 super::phoenix_sheets::update(sheet, arguments.at(1));
                 return done();
             }
+
             let spec = host::json_text(arguments.at(1));
             host::request(Request::UpdateSheet { sheet, spec: &spec });
             done()
         }
         Method::CloseSheet => {
             let sheet = arguments.identifier(0);
+
             if super::phoenix_sheets::is_open(sheet) {
                 super::phoenix_sheets::close(sheet);
                 return done();
             }
+
             host::request(Request::CloseSheet { sheet });
             done()
         }
@@ -470,7 +553,13 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::RenderImage => render_image(arguments.at(0)),
         Method::PickFile => {
-            let extensions: Vec<&str> = arguments.at(1).as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let extensions: Vec<&str> = arguments
+                .at(1)
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
             let joined = extensions.join("\n");
             flag(&host::request(Request::PickFile {
                 request: arguments.identifier(0),
@@ -505,12 +594,18 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::PickedMedia => picked_media(arguments.text(0)),
         Method::PickedVideoUrl => picked_video(arguments.text(0)),
-        Method::KeepAlive => flag(&host::request(Request::KeepAlive { on: arguments.flag(0) })),
+        Method::KeepAlive => flag(&host::request(Request::KeepAlive {
+            on: arguments.flag(0),
+        })),
         Method::PushRegistered => value(json!(push_registered())),
         Method::OfferPick => offer_pick(arguments),
         Method::DismissSheets => flag(&host::request(Request::DismissSheets)),
-        Method::KeepAwake => flag(&host::request(Request::KeepAwake { on: arguments.flag(0) })),
-        Method::PrivacyScreen => flag(&host::request(Request::PrivacyScreen { on: arguments.flag(0) })),
+        Method::KeepAwake => flag(&host::request(Request::KeepAwake {
+            on: arguments.flag(0),
+        })),
+        Method::PrivacyScreen => flag(&host::request(Request::PrivacyScreen {
+            on: arguments.flag(0),
+        })),
         Method::SilentMode => flag(&host::request(Request::SilentMode)),
         Method::PickDate => {
             let spec = host::json_text(arguments.at(1));
@@ -523,7 +618,9 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             request: arguments.identifier(0),
             url: arguments.text(1),
         })),
-        Method::ShareText => flag(&host::request(Request::ShareText { text: arguments.text(0) })),
+        Method::ShareText => flag(&host::request(Request::ShareText {
+            text: arguments.text(0),
+        })),
         Method::MeasureText => measured_width(host::request(Request::MeasureText {
             text: arguments.text(0),
             size_permille: scaled(arguments.number(1)),
@@ -547,8 +644,10 @@ pub unsafe extern "C" fn platform_call(
     arguments_length: usize,
 ) -> AstralRustString {
     let name = String::from_utf8_lossy(bytes(method, method_length)).into_owned();
-    let parsed = crate::support::platform_codec::decode_arguments(bytes(arguments, arguments_length));
-    let reply = Method::parse(&name).map_or_else(missing, |method| dispatch(method, &Arguments(&parsed)));
+    let parsed =
+        crate::support::platform_codec::decode_arguments(bytes(arguments, arguments_length));
+    let reply =
+        Method::parse(&name).map_or_else(missing, |method| dispatch(method, &Arguments(&parsed)));
     AstralRustString::new(crate::support::platform_codec::encode_reply(&reply))
 }
 

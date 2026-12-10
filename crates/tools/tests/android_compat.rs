@@ -379,6 +379,7 @@ fn derives_property_kinds_from_registrars_and_typed_readers() {
             "bold",
         ),
     ];
+
     for property in ["bold", "italic", "strike", "underline", "animated"] {
         registrations.push(registration(
             "Loh/d4;",
@@ -387,6 +388,7 @@ fn derives_property_kinds_from_registrars_and_typed_readers() {
             property,
         ));
     }
+
     registrations.push(registration(
         "Loh/d4;",
         "c",
@@ -428,6 +430,7 @@ fn flags_only_disjoint_kinds_and_treats_dynamic_as_any() {
         ("color", &["dynamic", "number"]),
         ("gone", &["string"]),
     ]);
+
     let mut result = android_compat::AndroidCompat {
         supported: true,
         property_kinds: kinds(&[
@@ -437,6 +440,7 @@ fn flags_only_disjoint_kinds_and_treats_dynamic_as_any() {
         ]),
         ..Default::default()
     };
+
     android_compat::compare_kinds(&mut result, &recorded);
     assert_eq!(
         result.changed_property_kinds,

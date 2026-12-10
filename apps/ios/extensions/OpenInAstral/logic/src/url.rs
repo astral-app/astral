@@ -22,9 +22,11 @@ pub fn parse(text: &str) -> Option<Url<'_>> {
     let host = host_and_port
         .split_once(':')
         .map_or(host_and_port, |(host, _)| host);
+
     if host.is_empty() {
         return None;
     }
+
     Some(Url {
         scheme,
         host: host.to_ascii_lowercase(),
@@ -38,6 +40,7 @@ const FORM_SAFE: &[u8] = b"*-._";
 
 pub fn form_encode(text: &str) -> String {
     let mut encoded = String::with_capacity(text.len());
+
     for byte in text.bytes() {
         match byte {
             b' ' => encoded.push('+'),
@@ -47,12 +50,14 @@ pub fn form_encode(text: &str) -> String {
             _ => encoded.push_str(&format!("%{byte:02X}")),
         }
     }
+
     encoded
 }
 
 pub fn component_encode(text: &str) -> String {
     const UNRESERVED: &[u8] = b"-_.!~*'()";
     let mut encoded = String::with_capacity(text.len());
+
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || UNRESERVED.contains(&byte) {
             encoded.push(byte as char);
@@ -60,6 +65,7 @@ pub fn component_encode(text: &str) -> String {
             encoded.push_str(&format!("%{byte:02X}"));
         }
     }
+
     encoded
 }
 
@@ -79,6 +85,7 @@ pub fn form_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
+
     while index < bytes.len() {
         match bytes[index] {
             b'+' => decoded.push(b' '),
@@ -88,8 +95,10 @@ pub fn form_decode(text: &str) -> String {
             }
             byte => decoded.push(byte),
         }
+
         index += 1;
     }
+
     String::from_utf8_lossy(&decoded).into_owned()
 }
 

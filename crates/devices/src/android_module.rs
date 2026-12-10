@@ -20,15 +20,19 @@ const MODULE_DESCRIPTION: &str = "astral for Discord";
 
 pub fn tools_cache() -> PathBuf {
     let explicit = environment("ASTRAL_TOOLS_CACHE");
+
     if !explicit.is_empty() {
         return PathBuf::from(explicit);
     }
+
     let xdg = environment("XDG_CACHE_HOME");
+
     let base = if xdg.is_empty() {
         PathBuf::from(environment("HOME")).join(".cache")
     } else {
         PathBuf::from(xdg)
     };
+
     base.join("astral").join("tools")
 }
 
@@ -116,6 +120,7 @@ impl Package {
                 .with_alignment(alignment),
             None => SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
         };
+
         self.writer
             .start_file(name, options)
             .map_err(|error| format!("{name}: {error}"))?;
@@ -137,6 +142,7 @@ impl Package {
             }
         });
         entries.sort();
+
         for path in entries {
             let relative = path
                 .strip_prefix(root)
@@ -145,6 +151,7 @@ impl Package {
                 .replace('\\', "/");
             self.add_file(&format!("{prefix}{relative}"), &path, None)?;
         }
+
         Ok(())
     }
 
@@ -180,9 +187,11 @@ pub fn build(natives: &[(String, PathBuf)], output: &Path) -> Result<PathBuf, St
     package.add("AndroidManifest.xml", &manifest(&version)?, None)?;
     package.add("classes.dex", &module_dex()?, None)?;
     package.add_tree("META-INF/xposed/", &module.join("xposed"))?;
+
     for (abi, library) in natives {
         package.add_file(&format!("lib/{abi}/{NATIVE_LIBRARY}"), library, None)?;
     }
+
     package.add_tree("assets/astral/", &assets)?;
     package.finish()?;
     std::fs::create_dir_all(output).map_err(|error| error.to_string())?;

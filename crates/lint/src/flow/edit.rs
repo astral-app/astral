@@ -58,9 +58,11 @@ pub enum Edit {
 pub fn apply(source: &str, edits: &[Edit]) -> Result<String, String> {
     let block = parse(source)?;
     let mut tree = serde_json::to_value(&block).map_err(|error| error.to_string())?;
+
     for edit in edits {
         apply_one(&mut tree, edit)?;
     }
+
     let block: Block = serde_json::from_value(tree).map_err(|error| error.to_string())?;
     Ok(print(&block, Some(source)))
 }
@@ -79,7 +81,9 @@ fn shifted_after_removal(block: &str, parent: &str, removed: usize) -> String {
     else {
         return block.to_owned();
     };
+
     let (head, tail) = rest.split_once('/').unwrap_or((rest, ""));
+
     match head.parse::<usize>() {
         Ok(position) if position > removed => {
             let separator = if tail.is_empty() { "" } else { "/" };
@@ -119,6 +123,7 @@ pub fn text_lua(text: &str) -> String {
         .replace('"', "\\\"")
         .replace('\n', "\\n");
     let interpolated = text.contains('{') && text.contains('}');
+
     if interpolated {
         format!("$\"{escaped}\"")
     } else {
@@ -149,9 +154,11 @@ fn list<'a>(tree: &'a mut Value, pointer: &str) -> Result<&'a mut Vec<Value>, St
 
 fn forget_spans(tree: &mut Value, pointer: &str) {
     let parts: Vec<&str> = pointer.split('/').collect();
+
     for end in 1..=parts.len() {
         if end >= 2 && parts[end - 2] == "statements" {
             let prefix = parts[..end].join("/");
+
             if let Some(Value::Object(statement)) = tree.pointer_mut(&prefix) {
                 statement.remove("span");
             }
@@ -191,22 +198,27 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             let value = expression(lua)?;
             let arguments = list(tree, parent)?;
             let nil = serde_json::to_value(Expression::Nil).map_err(|error| error.to_string())?;
+
             while arguments.len() < index {
                 arguments.push(nil.clone());
             }
+
             if index < arguments.len() {
                 arguments[index] = value;
             } else {
                 arguments.push(value);
             }
+
             forget_spans(tree, pointer);
         }
         Edit::Remove { pointer } => {
             let (parent, index) = split(pointer)?;
             let items = list(tree, parent)?;
+
             if index >= items.len() {
                 return Err(format!("{pointer}: nothing there"));
             }
+
             items.remove(index);
             forget_spans(tree, parent);
         }
@@ -221,20 +233,26 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             index,
         } => {
             let (parent, from) = split(pointer)?;
+
             let moved = {
                 let items = list(tree, parent)?;
+
                 if from >= items.len() {
                     return Err(format!("{pointer}: nothing there"));
                 }
+
                 items.remove(from)
             };
+
             forget_spans(tree, parent);
             let block = shifted_after_removal(block, parent, from);
             let destination = format!("{block}/statements");
             let mut at = *index;
+
             if destination == parent && at > from {
                 at -= 1;
             }
+
             let target = list(tree, &destination)?;
             let at = at.min(target.len());
             target.insert(at, moved);
@@ -244,9 +262,11 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             let added = statements(lua)?;
             let (parent, index) = split(pointer)?;
             let items = list(tree, parent)?;
+
             if index >= items.len() {
                 return Err(format!("{pointer}: nothing there"));
             }
+
             items.splice(index..=index, added);
             forget_spans(tree, parent);
         }
@@ -268,5 +288,6 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             forget_spans(tree, pointer);
         }
     }
+
     Ok(())
 }

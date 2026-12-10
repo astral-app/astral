@@ -295,18 +295,23 @@ impl Assembler {
 
     pub fn finish(&mut self) -> Code {
         let mut words = std::mem::take(&mut self.words);
+
         for fixup in &self.fixups {
             let target = i64::from(self.label_at(fixup.label)) - i64::from(fixup.origin);
             words[fixup.at] = Word::Raw(i16::try_from(target).expect("branch distance") as u16);
         }
+
         let mut tries: Vec<Try> = Vec::new();
+
         for range in &self.ranges {
             let start = self.label_at(range.start);
             let count = (self.label_at(range.end) - start) as u16;
+
             let handler = Handler {
                 catches: range.catches.clone(),
                 address: self.label_at(range.handler),
             };
+
             match tries
                 .iter_mut()
                 .find(|entry| entry.start == start && entry.count == count)
@@ -319,7 +324,9 @@ impl Assembler {
                 }),
             }
         }
+
         tries.sort_by_key(|entry| entry.start);
+
         Code {
             registers: self.registers,
             outs: self.outs,

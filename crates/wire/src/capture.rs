@@ -18,9 +18,11 @@ pub struct CapturedScreen {
 }
 
 pub fn encode(screen: &CapturedScreen) -> Result<Vec<u8>, String> {
-    postcard::to_stdvec(screen).map_err(|error| format!("Failed to encode the captured screen: {error}"))
+    postcard::to_stdvec(screen)
+        .map_err(|error| format!("Failed to encode the captured screen: {error}"))
 }
 
 pub fn decode(bytes: &[u8]) -> Result<CapturedScreen, String> {
-    postcard::from_bytes(bytes).map_err(|error| format!("Failed to decode the captured screen: {error}"))
+    postcard::from_bytes(bytes)
+        .map_err(|error| format!("Failed to decode the captured screen: {error}"))
 }

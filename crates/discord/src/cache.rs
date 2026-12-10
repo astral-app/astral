@@ -15,8 +15,10 @@ const MISS_FRESHNESS: Duration = Duration::from_secs(2);
 const EMOJI_INDEX_FRESHNESS: Duration = Duration::from_secs(30);
 const MISS_RETRIES: u8 = 30;
 const MISS_TRACKED: usize = 1024;
+
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
 const MISS_RETRY_INTERVAL: Duration = Duration::from_millis(1500);
+
 const ADMINISTRATOR: u64 = 1 << 3;
 const ALL_PERMISSIONS: u64 = u64::MAX >> 11;
 const RELATIONSHIP_BLOCKED: i64 = 2;
@@ -36,8 +38,10 @@ struct State {
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
+
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
 static RETRY_LOOP: Once = Once::new();
+
 static RETRY: OnceLock<fn()> = OnceLock::new();
 
 pub fn on_retry(retry: fn()) {
@@ -1635,11 +1639,16 @@ pub fn stored(table: &str, key: &str) -> Option<Value> {
 }
 
 pub fn stored_matching(table: &str, needle: &str, limit: usize) -> Vec<(String, Value)> {
-    let Some(table) = stored_table(table) else { return Vec::new() };
+    let Some(table) = stored_table(table) else {
+        return Vec::new();
+    };
+
     let needle = needle.trim();
+
     if needle.is_empty() || needle.len() > MAX_STORED_KEY {
         return Vec::new();
     }
+
     let escaped: String = needle
         .chars()
         .flat_map(|character| match character {
@@ -1649,16 +1658,24 @@ pub fn stored_matching(table: &str, needle: &str, limit: usize) -> Vec<(String, 
         .collect();
     let limit = limit.clamp(1, MAX_STORED_SCAN);
     with(|state| {
-        let Some(database) = state.database() else { return Vec::new() };
-        let sql = format!("SELECT k, v FROM {table} WHERE v LIKE '%' || ?1 || '%' ESCAPE '\\' LIMIT {limit}");
+        let Some(database) = state.database() else {
+            return Vec::new();
+        };
+
+        let sql = format!(
+            "SELECT k, v FROM {table} WHERE v LIKE '%' || ?1 || '%' ESCAPE '\\' LIMIT {limit}"
+        );
         let mut statement = database.prepare(&sql, &[escaped.as_bytes()]);
         let mut rows = Vec::new();
+
         while statement.step() == sqlite::ROW {
             let key = unpadded_key(&String::from_utf8_lossy(&statement.text(0)));
+
             if let Some(value) = stored_value(&statement.blob(1)) {
                 rows.push((key, value));
             }
         }
+
         rows
     })
 }

@@ -131,8 +131,13 @@ fn draws_every_documented_icon_name_with_an_image_discord_has() {
 #[test]
 fn labels_tappable_items_for_screen_readers() {
     let keys = properties::current();
-    let rendered = sheet(&json!([{ "type": "icon", "name": "copy", "action": "copy:R", "label": "Copy the Relative timestamp" }]));
-    let labelled = find(&rendered, &|node| text(node, keys.accessibility_label).is_some()).expect("a labelled node");
+    let rendered = sheet(
+        &json!([{ "type": "icon", "name": "copy", "action": "copy:R", "label": "Copy the Relative timestamp" }]),
+    );
+    let labelled = find(&rendered, &|node| {
+        text(node, keys.accessibility_label).is_some()
+    })
+    .expect("a labelled node");
     assert_eq!(
         text(labelled, keys.accessibility_label).as_deref(),
         Some("Copy the Relative timestamp")

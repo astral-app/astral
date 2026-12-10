@@ -66,6 +66,7 @@ fn is_fun(kind: &str) -> bool {
 
 pub fn default_value(sdk: &Sdk, param: &Param) -> String {
     let kind = param.kind.trim_end_matches('?');
+
     if is_fun(kind) {
         let names: Vec<String> = signature_params(kind)
             .into_iter()
@@ -73,13 +74,16 @@ pub fn default_value(sdk: &Sdk, param: &Param) -> String {
             .collect();
         return format!("fn({})\nend", names.join(", "));
     }
+
     if let Some(found) = sdk.enumeration(kind)
         && let Some(first) = found.members.first()
     {
         return format!("{}.{first}", found.path);
     }
+
     let first = kind.split('|').next().unwrap_or(kind).trim();
     let name = param.name.as_str();
+
     match first {
         "string" if name.contains("color") || name.contains("colour") => "\"#5865F2\"".into(),
         "string" => format!("\"{}\"", super::words::sentence(&humanize(name))),
@@ -111,12 +115,15 @@ fn template(sdk: &Sdk, path: &str, params: &[Param]) -> String {
 pub fn palette() -> Vec<Group> {
     let vocabulary = vocabulary();
     let mut groups: BTreeMap<String, Vec<Item>> = BTreeMap::new();
+
     for function in vocabulary.sdk.functions.values() {
         let path = function.path.as_str();
+
         if !path.starts_with("astral.") || path.contains(':') || last_segment(path).starts_with('_')
         {
             continue;
         }
+
         let category = vocabulary.words.category(path);
         let trigger = function.params.iter().any(|param| is_fun(&param.kind));
         groups.entry(category).or_default().push(Item {
@@ -127,6 +134,7 @@ pub fn palette() -> Vec<Group> {
             custom: false,
         });
     }
+
     let mut ordered = vec![Group {
         name: "Logic".into(),
         items: LOGIC
@@ -151,6 +159,7 @@ pub fn palette() -> Vec<Group> {
         "Screen", "Discord", "Messages", "Settings", "Events", "Commands", "Time", "Storage",
         "Data", "Network", "Media",
     ];
+
     for name in preferred {
         if let Some(mut items) = groups.remove(name) {
             items.sort_by(|left, right| left.title.cmp(&right.title));
@@ -160,9 +169,11 @@ pub fn palette() -> Vec<Group> {
             });
         }
     }
+
     for (name, mut items) in groups {
         items.sort_by(|left, right| left.title.cmp(&right.title));
         ordered.push(Group { name, items });
     }
+
     ordered
 }

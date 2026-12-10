@@ -57,4 +57,3 @@ fn translated_and_concatenated_strings_pass() {
 astral.ui.toast("Prefix " .. name)"#;
     assert!(texts(source).is_empty());
 }
-

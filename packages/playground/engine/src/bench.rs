@@ -7,6 +7,7 @@ fn bytes<'a>(pointer: *const u8, length: usize) -> &'a [u8] {
     if pointer.is_null() || length == 0 {
         return &[];
     }
+
     unsafe { std::slice::from_raw_parts(pointer, length) }
 }
 
@@ -30,9 +31,11 @@ extern "C" fn bench_start(root: *const u8, length: usize) -> u32 {
     let root = String::from_utf8_lossy(bytes(root, length)).into_owned();
     let settings = format!("{root}/settings.toml");
     let handle = unsafe { astral_core::settings::store::astral_settings_open(settings.as_ptr().cast(), settings.len(), 0) };
+
     if let Some(mut store) = unsafe { astral_core::settings::store::store(handle) } {
         store.set("astral", "developer-mode", serde_json::Value::Bool(true));
     }
+
     lua_host::start(
         vec![format!("{root}/plugins")],
         handle,
@@ -50,9 +53,11 @@ extern "C" fn bench_start(root: *const u8, length: usize) -> u32 {
 extern "C" fn bench_rewrite(batch: *const u8, length: usize) -> i32 {
     let changed = astral_core::app::rewrite(bytes(batch, length));
     let size = changed.as_ref().map_or(-1, |output| output.len() as i32);
+
     if let Some(output) = changed {
         *OUTPUT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = output;
     }
+
     size
 }
 

@@ -4,10 +4,10 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::Value;
 
-use super::api::{Outcome, check_type};
-use crate::api::{self as lua, LuaState};
-use crate::host::{self as host, Plugin};
-use crate::json::to_json;
+use super::api::Outcome;
+use crate::api as lua;
+use crate::handle::Lua;
+use crate::host;
 
 pub const COMMAND: u8 = 1;
 pub const SHIFT: u8 = 2;
@@ -16,7 +16,10 @@ pub const CONTROL: u8 = 8;
 
 const MAX_PER_PLUGIN: usize = 32;
 const MAX_TITLE: usize = 64;
-const NAMED_INPUTS: &[&str] = &["up", "down", "left", "right", "escape", "tab", "return", "space", "delete"];
+
+const NAMED_INPUTS: &[&str] = &[
+    "up", "down", "left", "right", "escape", "tab", "return", "space", "delete",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyCommand {
@@ -40,7 +43,10 @@ pub fn set_supported(supported: bool) {
 }
 
 pub fn commands() -> Vec<KeyCommand> {
-    PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    PUBLISHED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 pub fn generation() -> u64 {
@@ -50,7 +56,12 @@ pub fn generation() -> u64 {
 pub fn publish() {
     let commands: Vec<KeyCommand> = host::plugins()
         .into_iter()
-        .flat_map(|plugin| unsafe { &*plugin }.key_commands.values().map(|binding| binding.command.clone()))
+        .flat_map(|plugin| {
+            unsafe { &*plugin }
+                .key_commands
+                .values()
+                .map(|binding| binding.command.clone())
+        })
         .collect();
     *PUBLISHED.lock().unwrap_or_else(PoisonError::into_inner) = commands;
     GENERATION.fetch_add(1, Ordering::AcqRel);
@@ -67,8 +78,14 @@ fn modifier(name: &str) -> Result<u8, String> {
 }
 
 fn input_of(spec: &Value) -> Result<String, String> {
-    let input = spec.get("input").and_then(Value::as_str).unwrap_or_default().to_lowercase();
-    let single = input.chars().count() == 1 && input.chars().all(|character| !character.is_control());
+    let input = spec
+        .get("input")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    let single =
+        input.chars().count() == 1 && input.chars().all(|character| !character.is_control());
+
     if single || NAMED_INPUTS.contains(&input.as_str()) {
         Ok(input)
     } else {
@@ -96,9 +113,11 @@ pub fn parse(spec: &Value, id: u64) -> Result<KeyCommand, String> {
         .chars()
         .take(MAX_TITLE)
         .collect();
+
     if title.is_empty() {
         return Err("astral.keys.register: a key command needs a title".into());
     }
+
     Ok(KeyCommand {
         id,
         input,
@@ -107,46 +126,56 @@ pub fn parse(spec: &Value, id: u64) -> Result<KeyCommand, String> {
     })
 }
 
-fn caller(state: *mut LuaState) -> Result<&'static mut Plugin, String> {
-    let plugin = host::plugin_of(state);
-    if plugin.is_null() {
-        return Err("astral.keys is only available to plugins".into());
-    }
-    Ok(unsafe { &mut *plugin })
-}
-
-pub unsafe fn register(state: *mut LuaState) -> Outcome {
+pub fn register(lua: &mut Lua) -> Outcome {
     if !SUPPORTED.load(Ordering::Acquire) {
         return Err("astral.keys.register is unavailable on this client".into());
     }
-    let plugin = caller(state)?;
-    unsafe { check_type(state, 1, lua::TTABLE) }?;
-    unsafe { check_type(state, 2, lua::TFUNCTION) }?;
-    if plugin.key_commands.len() >= MAX_PER_PLUGIN {
+
+    lua.check_type(1, lua::TTABLE)?;
+    lua.check_type(2, lua::TFUNCTION)?;
+
+    let registered = lua
+        .plugin()
+        .map(|plugin| plugin.key_commands.len())
+        .ok_or("astral.keys is only available to plugins")?;
+
+    if registered >= MAX_PER_PLUGIN {
         return Err(format!(
             "astral.keys.register: a plugin may register at most {MAX_PER_PLUGIN} key commands"
         ));
     }
-    let spec = unsafe { to_json(state, 1, 0) }.unwrap_or(Value::Null);
+
+    let spec = lua.to_json(1, 0).unwrap_or(Value::Null);
     let command = parse(&spec, host::next_request())?;
     let id = command.id;
-    let reference = unsafe {
-        lua::lua_pushvalue(state, 2);
-        lua::reference(state)
-    };
-    plugin.key_commands.insert(id, KeyBinding { reference, command });
+    lua.push_value(2);
+    let reference = lua.reference();
+
+    if let Some(plugin) = lua.plugin_mut() {
+        plugin
+            .key_commands
+            .insert(id, KeyBinding { reference, command });
+    }
+
     publish();
-    unsafe { lua::lua_pushinteger(state, id as i64) };
+    lua.push_integer(id as i64);
+
     Ok(1)
 }
 
-pub unsafe fn unregister(state: *mut LuaState) -> Outcome {
-    let plugin = caller(state)?;
-    let id = unsafe { lua::lua_tointegerx(state, 1, core::ptr::null_mut()) } as u64;
-    if let Some(binding) = plugin.key_commands.remove(&id) {
-        unsafe { lua::release(state, binding.reference) };
+pub fn unregister(lua: &mut Lua) -> Outcome {
+    let id = lua.to_integer(1) as u64;
+    let removed = lua
+        .plugin_mut()
+        .ok_or("astral.keys is only available to plugins")?
+        .key_commands
+        .remove(&id);
+
+    if let Some(binding) = removed {
+        lua.release(binding.reference);
         publish();
     }
+
     Ok(0)
 }
 
@@ -156,10 +185,15 @@ pub fn press(id: u64) -> bool {
         let binding = unsafe { &*plugin }.key_commands.get(&id)?;
         Some((plugin, binding.reference))
     });
-    let Some((plugin, reference)) = found else { return false };
+
+    let Some((plugin, reference)) = found else {
+        return false;
+    };
+
     if !unsafe { (*plugin).running() } {
         return false;
     }
+
     unsafe { host::push_callback(plugin, reference, false) };
     host::call_or_stop(plugin, 0, 0, "key command");
     true

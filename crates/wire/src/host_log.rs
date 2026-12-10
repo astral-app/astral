@@ -51,6 +51,7 @@ fn label(number: u16, names: &[(String, u16)]) -> Value {
         .filter(|(_, candidate)| *candidate == number)
         .map(|(name, _)| name.as_str())
         .collect();
+
     if matching.is_empty() {
         json!(number)
     } else {
@@ -61,10 +62,17 @@ fn label(number: u16, names: &[(String, u16)]) -> Value {
 fn field_name(number: u16, names: &[(String, u16)]) -> String {
     let fields: Vec<&str> = names
         .iter()
-        .filter(|(name, candidate)| *candidate == number && !name.contains('.') && !name.starts_with('@'))
+        .filter(|(name, candidate)| {
+            *candidate == number && !name.contains('.') && !name.starts_with('@')
+        })
         .map(|(name, _)| name.as_str())
         .collect();
-    if fields.is_empty() { number.to_string() } else { fields.join("|") }
+
+    if fields.is_empty() {
+        number.to_string()
+    } else {
+        fields.join("|")
+    }
 }
 
 fn key_of(number: u16, names: &[(String, u16)], labels: Labels) -> String {
@@ -77,11 +85,19 @@ fn key_of(number: u16, names: &[(String, u16)], labels: Labels) -> String {
     }
 }
 
-fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32, labels: Labels, max_text: usize) -> Value {
+fn decode(
+    cursor: &mut Cursor,
+    names: &[(String, u16)],
+    depth: u32,
+    labels: Labels,
+    max_text: usize,
+) -> Value {
     if depth > MAX_DEPTH || cursor.failed() {
         return Value::Null;
     }
+
     let tag = cursor.read8();
+
     match Tag::parse(tag) {
         Some(Tag::Null) => Value::Null,
         Some(Tag::False) => json!(false),
@@ -107,34 +123,44 @@ fn decode(cursor: &mut Cursor, names: &[(String, u16)], depth: u32, labels: Labe
             let count = cursor.read32();
             Value::Array(
                 (0..count)
-                    .map_while(|_| (!cursor.failed()).then(|| decode(cursor, names, depth + 1, labels, max_text)))
+                    .map_while(|_| {
+                        (!cursor.failed())
+                            .then(|| decode(cursor, names, depth + 1, labels, max_text))
+                    })
                     .collect(),
             )
         }
         Some(Tag::Map) => {
             let count = cursor.read32();
             let mut fields = serde_json::Map::new();
+
             for _ in 0..count {
                 if cursor.failed() {
                     break;
                 }
+
                 let key = key_of(cursor.read16(), names, labels);
                 let value = decode(cursor, names, depth + 1, labels, max_text);
                 fields.insert(key, value);
             }
+
             Value::Object(fields)
         }
         Some(Tag::Object) => {
             let count = cursor.read32();
             let mut fields = serde_json::Map::new();
+
             for _ in 0..count {
                 if cursor.failed() {
                     break;
                 }
+
                 let length = cursor.read32() as usize;
-                let key = String::from_utf8_lossy(cursor.take(length).unwrap_or_default()).into_owned();
+                let key =
+                    String::from_utf8_lossy(cursor.take(length).unwrap_or_default()).into_owned();
                 fields.insert(key, decode(cursor, names, depth + 1, labels, max_text));
             }
+
             Value::Object(fields)
         }
         _ => {
@@ -148,17 +174,20 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     if frame.len() < HEADER || frame[0] != 1 {
         return None;
     }
+
     let names = host_names::matching("");
     let module = u16::from_le_bytes([frame[2], frame[3]]);
     let method = u16::from_le_bytes([frame[4], frame[5]]);
     let arguments_length = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
     let end = HEADER.checked_add(arguments_length)?.min(frame.len());
     let mut cursor = Cursor::new(&frame[..end], HEADER);
+
     let arguments = if arguments_length == 0 {
         Value::Null
     } else {
         decode(&mut cursor, &names, 0, Labels::Numbered, MAX_TEXT)
     };
+
     Some(json!({
         "module": label(module, &names),
         "method": label(method, &names),
@@ -171,13 +200,19 @@ pub fn record(frame: &[u8], origin: &str) {
     if !recording() {
         return;
     }
-    let Some(mut call) = describe(frame) else { return };
+
+    let Some(mut call) = describe(frame) else {
+        return;
+    };
+
     call["id"] = json!(NEXT.fetch_add(1, Ordering::Relaxed));
     call["origin"] = json!(origin);
     let mut calls = CALLS.lock().unwrap_or_else(PoisonError::into_inner);
+
     if calls.len() == KEPT {
         calls.pop_front();
     }
+
     calls.push_back(call);
 }
 
@@ -185,6 +220,13 @@ pub fn decode_answer(bytes: &[u8]) -> Value {
     if bytes.is_empty() {
         return Value::Null;
     }
+
     let names = host_names::matching("");
-    decode(&mut Cursor::new(bytes, 0), &names, 0, Labels::Plain, MAX_ANSWER_TEXT)
+    decode(
+        &mut Cursor::new(bytes, 0),
+        &names,
+        0,
+        Labels::Plain,
+        MAX_ANSWER_TEXT,
+    )
 }

@@ -17,7 +17,10 @@ struct Transcoder<'a, 'b> {
 
 impl Transcoder<'_, '_> {
     fn take(&mut self, count: usize) -> Option<&[u8]> {
-        let end = self.offset.checked_add(count).filter(|end| *end <= self.bytes.len())?;
+        let end = self
+            .offset
+            .checked_add(count)
+            .filter(|end| *end <= self.bytes.len())?;
         let taken = &self.bytes[self.offset..end];
         self.offset = end;
         Some(taken)
@@ -71,6 +74,7 @@ impl Transcoder<'_, '_> {
         if depth > MAX_DEPTH {
             return None;
         }
+
         match Tag::parse(tag)? {
             Tag::Null | Tag::False | Tag::True => Some(()),
             Tag::Int => self.copy(4),
@@ -84,6 +88,7 @@ impl Transcoder<'_, '_> {
                 for _ in 0..self.copy_count()? {
                     self.tagged(depth + 1)?;
                 }
+
                 Some(())
             }
             Tag::Map => {
@@ -91,6 +96,7 @@ impl Transcoder<'_, '_> {
                     let id = self.copy_u16()?;
                     self.keyed(self.name(id), depth)?;
                 }
+
                 Some(())
             }
             Tag::Object => {
@@ -101,6 +107,7 @@ impl Transcoder<'_, '_> {
                     let key = String::from_utf8_lossy(&self.bytes[start..self.offset]).into_owned();
                     self.keyed(key, depth)?;
                 }
+
                 Some(())
             }
             Tag::Words => {
@@ -138,6 +145,7 @@ impl Transcoder<'_, '_> {
             self.path.pop();
             result?;
         }
+
         Some(())
     }
 
@@ -168,6 +176,7 @@ impl Transcoder<'_, '_> {
                 if self.copy_u8()? != 0 {
                     self.copy(4)?;
                 }
+
                 Some(())
             }
             Op::Command => {
@@ -178,17 +187,23 @@ impl Transcoder<'_, '_> {
             Op::Commit => Some(()),
             Op::EditChildren => {
                 self.copy(4)?;
+
                 for _ in 0..self.copy_count()? {
                     self.copy(8)?;
                     self.ids()?;
                 }
+
                 Some(())
             }
         }
     }
 }
 
-pub fn map_strings<'a>(bytes: &'a [u8], names: &'a [Option<String>], replace: &'a mut Replace<'a>) -> Option<Vec<u8>> {
+pub fn map_strings<'a>(
+    bytes: &'a [u8],
+    names: &'a [Option<String>],
+    replace: &'a mut Replace<'a>,
+) -> Option<Vec<u8>> {
     let mut transcoder = Transcoder {
         bytes,
         offset: 0,
@@ -197,10 +212,13 @@ pub fn map_strings<'a>(bytes: &'a [u8], names: &'a [Option<String>], replace: &'
         path: Vec::new(),
         replace,
     };
+
     transcoder.copy_u8()?;
+
     while transcoder.offset < bytes.len() {
         let op = transcoder.copy_u8()?;
         transcoder.op(op)?;
     }
+
     Some(transcoder.out)
 }

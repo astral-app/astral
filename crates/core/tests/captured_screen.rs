@@ -14,6 +14,7 @@ fn captured_screens_round_trip_through_postcard() {
             to: 12,
         }],
     };
+
     let bytes = encode(&screen).expect("encodes");
     assert_eq!(decode(&bytes).expect("decodes"), screen);
 }
@@ -30,9 +31,16 @@ fn truncated_screens_fail_to_decode() {
 
 #[test]
 fn shipped_playground_captures_decode() {
-    let screens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../site/public/screens");
-    let session = decode(&std::fs::read(screens.join("session.bin")).expect("session.bin")).expect("session decodes");
-    let flow = decode(&std::fs::read(screens.join("flow.bin")).expect("flow.bin")).expect("flow decodes");
+    let screens =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/site/public/screens");
+    let session = decode(&std::fs::read(screens.join("session.bin")).expect("session.bin"))
+        .expect("session decodes");
+    let flow =
+        decode(&std::fs::read(screens.join("flow.bin")).expect("flow.bin")).expect("flow decodes");
     assert!(!session.batches.is_empty() && !session.properties.is_empty());
-    assert!(flow.flow.iter().any(|step| step.label == "message-menu" && step.kind == "long"));
+    assert!(
+        flow.flow
+            .iter()
+            .any(|step| step.label == "message-menu" && step.kind == "long")
+    );
 }

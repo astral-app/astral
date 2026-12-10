@@ -170,11 +170,14 @@ fn forwarder(descriptor: &str, name: &str, parameters: &[&str], returns: Returns
         .const_string(2, name)
         .const4(4, parameters.len() as i8)
         .new_array(3, 4, OBJECTS);
+
     for index in 0..parameters.len() {
         code.const4(4, index as i8)
             .aput_object(receiver + 1 + index as u8, 3, 4);
     }
+
     code.invoke(Invoke::Static, invoke_named(), &[0, 1, receiver, 2, 3]);
+
     let return_type = match returns {
         Returns::Nothing => {
             code.return_void();
@@ -200,6 +203,7 @@ fn forwarder(descriptor: &str, name: &str, parameters: &[&str], returns: Returns
             "Z"
         }
     };
+
     coded(name, proto(return_type, parameters), PUBLIC, &mut code)
 }
 
@@ -354,6 +358,7 @@ fn create_original(code: &mut Assembler, factory: Option<&str>, this: u8, loader
     let Some(factory) = factory.filter(|name| !name.is_empty()) else {
         return;
     };
+
     code.label("factory_start")
         .const_string(0, factory)
         .invoke(

@@ -38,11 +38,13 @@ pub fn action_ids(plugin: &Plugin) -> Vec<String> {
         .map(|action| {
             let repeats = seen.iter().filter(|label| **label == action.label).count();
             seen.push(&action.label);
+
             let name = if repeats == 0 {
                 action.label.clone()
             } else {
                 format!("{}#{}", action.label, repeats + 1)
             };
+
             item_id(plugin, &name)
         })
         .collect()
@@ -54,11 +56,16 @@ pub fn rank(order: &[String], id: &str) -> Option<usize> {
 
 pub fn arranged<T>(items: Vec<T>, order: &[String], id: impl Fn(&T) -> Option<String>) -> Vec<T> {
     let ids: Vec<Option<String>> = items.iter().map(&id).collect();
-    let slots: Vec<usize> = (0..ids.len()).filter(|&index| ids[index].is_some()).collect();
+    let slots: Vec<usize> = (0..ids.len())
+        .filter(|&index| ids[index].is_some())
+        .collect();
     let mut sources = slots.clone();
     sources.sort_by_key(|&slot| {
         let natural = slots.iter().position(|&at| at == slot).unwrap_or(0);
-        ids[slot].as_deref().and_then(|id| rank(order, id)).unwrap_or(order.len() + natural)
+        ids[slot]
+            .as_deref()
+            .and_then(|id| rank(order, id))
+            .unwrap_or(order.len() + natural)
     });
     let mut cells: Vec<Option<T>> = items.into_iter().map(Some).collect();
     let mut next = sources.into_iter();
@@ -69,6 +76,7 @@ pub fn arranged<T>(items: Vec<T>, order: &[String], id: impl Fn(&T) -> Option<St
             } else {
                 index
             };
+
             cells[source].take()
         })
         .collect()
@@ -93,7 +101,11 @@ pub fn message_places() -> serde_json::Map<String, Value> {
 }
 
 fn place_name(before_delete: bool) -> &'static str {
-    if before_delete { PLACE_BEFORE_DELETE } else { PLACE_TOP }
+    if before_delete {
+        PLACE_BEFORE_DELETE
+    } else {
+        PLACE_TOP
+    }
 }
 
 fn sorted(items: Vec<Value>, kind: &str) -> Vec<Value> {
@@ -118,6 +130,7 @@ pub fn dock_size() -> usize {
 
 pub fn items(kind: &str) -> Vec<Value> {
     let plugins = running_plugins();
+
     let items: Vec<Value> = match kind {
         COMPOSER => plugins
             .iter()
@@ -159,6 +172,7 @@ pub fn items(kind: &str) -> Vec<Value> {
         }
         _ => Vec::new(),
     };
+
     sorted(items, kind)
 }
 
@@ -166,36 +180,50 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
     if kind != COMPOSER && kind != MESSAGE_MENU {
         return Err(format!("unknown arrangement {kind}"));
     }
+
     if items.len() > MAX_ITEMS {
         return Err(format!("at most {MAX_ITEMS} items"));
     }
+
     let ids: Vec<Value> = items
         .iter()
         .filter_map(|item| item.get("id").and_then(Value::as_str))
         .map(|id| Value::String(id.to_owned()))
         .collect();
     host::store(&order_key(kind), Value::Array(ids));
+
     if kind == MESSAGE_MENU {
         let mut stored = places();
+
         for item in items {
-            let (Some(id), Some(place)) = (item.get("id").and_then(Value::as_str), item.get("place").and_then(Value::as_str)) else {
+            let (Some(id), Some(place)) = (
+                item.get("id").and_then(Value::as_str),
+                item.get("place").and_then(Value::as_str),
+            ) else {
                 continue;
             };
+
             if place == PLACE_TOP || place == PLACE_BEFORE_DELETE {
                 stored.insert(id.to_owned(), Value::String(place.to_owned()));
             }
         }
+
         host::store(&places_key(), Value::Object(stored));
     } else {
         for item in items {
-            let (Some(id), Some(dock)) = (item.get("id").and_then(Value::as_str), item.get("dock").and_then(Value::as_bool)) else {
+            let (Some(id), Some(dock)) = (
+                item.get("id").and_then(Value::as_str),
+                item.get("dock").and_then(Value::as_bool),
+            ) else {
                 continue;
             };
+
             if let Some((plugin, key)) = id.split_once('/') {
                 host::set_composer_in_pill(plugin, key, dock);
             }
         }
     }
+
     host::platform("refreshDecorations", &json!([]));
     Ok(())
 }

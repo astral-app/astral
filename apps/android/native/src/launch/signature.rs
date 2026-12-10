@@ -19,6 +19,7 @@ fn hex_bytes(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;
     }
+
     (0..text.len())
         .step_by(2)
         .map(|index| u8::from_str_radix(text.get(index..index + 2)?, 16).ok())
@@ -38,17 +39,21 @@ fn holds_patched(env: &mut JNIEnv, signatures: &JObject, patched: &[u8]) -> Resu
     if signatures.is_null() {
         return Ok(false);
     }
+
     let array = JObjectArray::from(env.new_local_ref(signatures)?);
+
     for index in 0..env.get_array_length(&array)? {
         let signature = env.get_object_array_element(&array, index)?;
         let bytes = JByteArray::from(
             env.call_method(&signature, "toByteArray", "()[B", &[])?
                 .l()?,
         );
+
         if env.convert_byte_array(&bytes)? == patched {
             return Ok(true);
         }
     }
+
     Ok(false)
 }
 
@@ -60,6 +65,7 @@ fn replaced<'local>(
     if holds_patched(env, &signatures, &spoof.patched)? {
         return env.new_local_ref(spoof.original.as_obj());
     }
+
     Ok(signatures)
 }
 
@@ -79,9 +85,11 @@ fn hook_package_info(env: &mut JNIEnv, spoof: std::sync::Arc<Spoof>) -> Result<(
     let method = java::declared_method(env, &class, "createFromParcel", &[&parcel])?;
     java::hook(env, &method, move |env, chain| {
         let info = java::proceed(env, chain)?;
+
         if info.is_null() {
             return Ok(info);
         }
+
         let signatures = env.get_field(&info, "signatures", SIGNATURES)?.l()?;
         let signatures = replaced(env, &spoof, signatures)?;
         env.set_field(&info, "signatures", SIGNATURES, JValue::Object(&signatures))?;
@@ -91,6 +99,7 @@ fn hook_package_info(env: &mut JNIEnv, spoof: std::sync::Arc<Spoof>) -> Result<(
 
 fn hook_signing_info(env: &mut JNIEnv, spoof: &std::sync::Arc<Spoof>) -> Result<()> {
     let class = env.find_class("android/content/pm/SigningInfo")?;
+
     for name in SIGNING_GETTERS {
         let method = java::declared_method(env, &class, name, &[])?;
         let spoof = std::sync::Arc::clone(spoof);
@@ -99,6 +108,7 @@ fn hook_signing_info(env: &mut JNIEnv, spoof: &std::sync::Arc<Spoof>) -> Result<
             replaced(env, &spoof, signatures)
         })?;
     }
+
     Ok(())
 }
 
@@ -109,9 +119,11 @@ pub fn install(env: &mut JNIEnv, source_directory: &str, original_hex: &str) -> 
         .ok()
         .and_then(|mut file| apk_signer::certificate(&mut file))
         .ok_or(Error::NullPtr("the patched APK has no signing certificate"))?;
+
     if patched == original {
         return Ok(());
     }
+
     let array = signature_array(env, &original)?;
     let spoof = std::sync::Arc::new(Spoof {
         patched,

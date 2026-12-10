@@ -11,7 +11,6 @@ pub const PLUTO_PATHS: [&str; 4] = [
 ];
 
 pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "packages/playground"];
-const SDK_PATH: &str = "packages/sdk";
 
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
 for index = 1, #arg do
@@ -35,6 +34,7 @@ for index = 1, #arg do
 end
 os.exit(failures == 0)
 "#;
+
 pub fn taplo(arguments: &[String]) -> Result<(), String> {
     repo::run_with_env(
         &repo::path(&[]),
@@ -49,13 +49,16 @@ pub fn lint_rust() -> Result<(), String> {
     repo::run(&root, "cargo", &strings(&["fmt", "--all", "--check"]))?;
 
     let changed = changes::changed_files();
+
     if repo::has_command("cargo-machete") {
         unused_dependencies(&root)?;
     }
+
     let scope = match changed.as_deref() {
         Some(files) => changes::affected_packages(files)?,
         None => None,
     };
+
     clippy(&root, scope.as_deref())
 }
 
@@ -70,6 +73,7 @@ fn unused_dependencies(root: &std::path::Path) -> Result<(), String> {
 
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {
     let mut arguments = strings(&["clippy", "--quiet", "--all-targets"]);
+
     match packages {
         Some([]) => {
             println!("clippy: no Rust crate changed");
@@ -77,12 +81,14 @@ fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), Str
         }
         Some(names) => {
             println!("clippy: {}", names.join(", "));
+
             for name in names {
                 arguments.extend(strings(&["--package", name]));
             }
         }
         None => arguments.push("--workspace".to_owned()),
     }
+
     arguments.extend(strings(&["--", "-D", "warnings"]));
 
     repo::run(root, dev_cargo(), &arguments)
@@ -153,6 +159,7 @@ fn require_nextest() -> Result<(), String> {
     if repo::has_command("cargo-nextest") {
         return Ok(());
     }
+
     Err(
         "the Rust tests share one binary per crate and need cargo-nextest to run each test in its own process: cargo install cargo-nextest --locked"
             .into(),
@@ -161,6 +168,7 @@ fn require_nextest() -> Result<(), String> {
 
 fn run_options(arguments: &mut Vec<String>) {
     arguments.extend(strings(&["--no-fail-fast", "--status-level", "fail"]));
+
     if let Some(partition) = test_partition() {
         arguments.extend(["--partition".to_owned(), format!("hash:{partition}")]);
     }
@@ -171,6 +179,7 @@ fn test_from_archive(root: &std::path::Path, archive: &str) -> Result<(), String
         println!("nextest: no test archive at {archive}; no Rust crate changed");
         return Ok(());
     }
+
     let mut arguments = strings(&[
         "nextest",
         "run",
@@ -212,8 +221,10 @@ pub fn test_rust() -> Result<(), String> {
     if let Some(TestArchive::Read(path)) = &archive {
         return test_from_archive(&root, path);
     }
+
     let cranelift = cranelift_ready();
     let target = repo::text(&root.join("target").join("cranelift"));
+
     let environment: Vec<(&str, &str)> = if cranelift {
         vec![
             ("CARGO_UNSTABLE_CODEGEN_BACKEND", "true"),
@@ -224,20 +235,25 @@ pub fn test_rust() -> Result<(), String> {
     } else {
         Vec::new()
     };
+
     let mut arguments = Vec::new();
+
     if cranelift {
         arguments.push(format!("+{CRANELIFT_TOOLCHAIN}"));
     }
+
     let scope = match changes::changed_files() {
         Some(files) => changes::affected_test_packages(&files)?,
         None => None,
     };
+
     match &archive {
         Some(TestArchive::Write(path)) => {
             arguments.extend(strings(&["nextest", "archive", "--archive-file", path]));
         }
         _ => arguments.extend(strings(&["nextest", "run"])),
     }
+
     match scope.as_deref() {
         Some([]) => {
             println!("nextest: no Rust crate changed");
@@ -245,18 +261,22 @@ pub fn test_rust() -> Result<(), String> {
         }
         Some(names) => {
             println!("nextest: {}", names.join(", "));
+
             for name in names {
                 arguments.extend(strings(&["--package", name]));
             }
         }
         None => arguments.push("--workspace".to_owned()),
     }
+
     if cranelift {
         arguments.extend(["--config".to_owned(), DEPENDENCIES_ON_LLVM.to_owned()]);
     }
+
     if archive.is_none() {
         run_options(&mut arguments);
     }
+
     repo::run_with_env(&root, &environment, "cargo", &arguments)
 }
 
@@ -283,44 +303,54 @@ pub fn wanted_parts(only: &str) -> Result<Vec<&'static str>, String> {
     if only.is_empty() {
         return Ok(PARTS.to_vec());
     }
+
     let parts: Vec<&'static str> = PARTS
         .iter()
         .copied()
         .filter(|part| only.split(',').any(|wanted| wanted == *part))
         .collect();
+
     if parts.len() != only.split(',').count() {
         return Err(format!("--only takes {}", PARTS.join(", ")));
     }
+
     Ok(parts)
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("lint").string("only", "").parse(arguments)?;
     let parts = wanted_parts(&flags.get("only"))?;
+
     if parts.contains(&"lua") {
         lint_lua()?;
     }
+
     if parts.contains(&"rust") {
         lint_rust()?;
         crate::rust_magic::check_all()?;
     }
+
     Ok(())
 }
 
 pub fn keyword_files() -> Result<Vec<String>, String> {
     let mut files = pluto_files()?;
+
     for directory in KEYWORD_PATHS {
         collect_lua(&repo::path(&[directory]), &mut files)?;
     }
+
     files.sort();
     Ok(files)
 }
 
 pub fn pluto_files() -> Result<Vec<String>, String> {
     let mut files = Vec::new();
+
     for directory in PLUTO_PATHS {
         collect_lua(&repo::path(&[directory]), &mut files)?;
     }
+
     files.sort();
     Ok(files)
 }
@@ -328,14 +358,17 @@ pub fn pluto_files() -> Result<Vec<String>, String> {
 fn collect_lua(directory: &std::path::Path, files: &mut Vec<String>) -> Result<(), String> {
     let entries = std::fs::read_dir(directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
+
     for entry in entries.flatten() {
         let path = entry.path();
+
         if path.is_dir() {
             collect_lua(&path, files)?;
         } else if path.extension().is_some_and(|extension| extension == "lua") {
             files.push(repo::text(&path));
         }
     }
+
     Ok(())
 }
 
@@ -343,6 +376,7 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
     if files.is_empty() {
         return Ok(());
     }
+
     let scratch = repo::scratch()?;
     let runner = crate::test::build_lua()?;
     let script = scratch.0.join("pluto-compile-check.lua");
@@ -355,9 +389,11 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
         .output()
         .map_err(|error| format!("{runner}: {error}"))?;
     let report = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+
     if output.status.success() && report.is_empty() {
         return Ok(());
     }
+
     Err(format!("pluto:\n{report}"))
 }
 

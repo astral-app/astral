@@ -19,12 +19,15 @@ pub fn sdk_files() -> Result<Vec<String>, String> {
 
 pub fn check(files: &[String]) -> Result<(), String> {
     let mut unformatted = Vec::new();
+
     for file in files {
         let source = repo::read(&repo::path(&[file]))?;
+
         if format_plain_lua(&source) != source {
             unformatted.push(format!("{file}: not formatted; `astral format` fixes it"));
         }
     }
+
     if unformatted.is_empty() {
         Ok(())
     } else {
@@ -37,9 +40,11 @@ pub fn fix(files: &[String]) -> Result<(), String> {
         let path = repo::path(&[file]);
         let source = repo::read(&path)?;
         let formatted = format_plain_lua(&source);
+
         if formatted != source {
             std::fs::write(&path, formatted).map_err(|error| format!("{file}: {error}"))?;
         }
     }
+
     Ok(())
 }

@@ -20,22 +20,27 @@ mod executor;
 mod file_pick;
 mod fonts;
 mod format;
-mod gate_locate;
 mod frame_blame;
+mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;
+
 #[cfg(feature = "highlight")]
 mod highlight;
+
 mod hook_cache;
 mod host_basics;
 mod host_call_links;
 mod host_requests;
 mod host_send;
 mod image_assets;
+
 #[cfg(feature = "graphics")]
 mod image_convert;
+
 #[cfg(feature = "graphics")]
 mod image_render;
+
 mod inspector;
 mod json_bounds;
 mod links;
@@ -68,8 +73,10 @@ mod sheet_text;
 mod signature_cache;
 mod star_prompt;
 mod sticker_identifiers;
+
 #[cfg(feature = "graphics")]
 mod svg_png;
+
 mod theme_editor;
 mod toasts;
 mod tooltip_placement;

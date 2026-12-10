@@ -25,6 +25,7 @@ fn run(program: &str, arguments: &[&str], directory: &PathBuf) -> Result<(), Str
                 directory.display()
             )
         })?;
+
     if status.success() {
         Ok(())
     } else {

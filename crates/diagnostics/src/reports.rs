@@ -13,6 +13,7 @@ const REPORTS_KEY: &str = "reports";
 const MAX_ISSUE_BODY: usize = 6000;
 const ISSUE_URL: &str = "https://github.com/astral-app/astral/issues/new";
 const KINDS: [&str; 3] = ["plugin", "crash", "hang"];
+
 const ENVIRONMENT_KEYS: [&str; 13] = [
     "commit",
     "package_version",
@@ -32,7 +33,9 @@ const ENVIRONMENT_KEYS: [&str; 13] = [
 static FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn clean(value: Option<&Value>) -> Option<String> {
-    value.and_then(Value::as_str).map(|text| sanitize(text.as_bytes()))
+    value
+        .and_then(Value::as_str)
+        .map(|text| sanitize(text.as_bytes()))
 }
 
 pub fn fingerprint(key: &str) -> String {
@@ -55,27 +58,41 @@ fn environment(source: Option<&Value>) -> Value {
         "install_mode".into(),
         json!(clean(field("install_mode")).unwrap_or_else(|| "unknown".to_owned())),
     );
+
     for key in ENVIRONMENT_KEYS {
         if let Some(value) = clean(field(key)) {
             result.insert(key.into(), json!(value));
         }
     }
+
     for key in ["plugins", "plugin_versions"] {
         if let Some(plugins) = field(key).and_then(Value::as_array) {
             result.insert(
                 key.into(),
-                Value::Array(plugins.iter().filter_map(|plugin| clean(Some(plugin))).map(Value::String).collect()),
+                Value::Array(
+                    plugins
+                        .iter()
+                        .filter_map(|plugin| clean(Some(plugin)))
+                        .map(Value::String)
+                        .collect(),
+                ),
             );
         }
     }
+
     Value::Object(result)
 }
 
 fn normalized(saved: &Value) -> Option<Value> {
-    let kind = saved.get("kind").and_then(Value::as_str).unwrap_or("plugin");
+    let kind = saved
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("plugin");
+
     if !KINDS.contains(&kind) {
         return None;
     }
+
     let detail = clean(saved.get("detail").or_else(|| saved.get("error"))).unwrap_or_default();
     let title = clean(saved.get("title"))
         .filter(|title| !title.is_empty())
@@ -85,27 +102,36 @@ fn normalized(saved: &Value) -> Option<Value> {
     report.insert("kind".into(), json!(kind));
     report.insert(
         "fingerprint".into(),
-        json!(clean(saved.get("fingerprint")).unwrap_or_else(|| fingerprint(&format!("{title}{detail}")))),
+        json!(
+            clean(saved.get("fingerprint"))
+                .unwrap_or_else(|| fingerprint(&format!("{title}{detail}")))
+        ),
     );
     report.insert("title".into(), json!(title));
     report.insert("detail".into(), json!(detail));
+
     for key in ["id", "plugin", "exit"] {
         if let Some(value) = clean(saved.get(key)) {
             report.insert(key.into(), json!(value));
         }
     }
+
     if let Some(time) = saved.get("time").filter(|time| time.is_number()) {
         report.insert("time".into(), time.clone());
     }
+
     if let Some(reason) = saved.get("reason").filter(|reason| reason.is_i64()) {
         report.insert("reason".into(), reason.clone());
     }
+
     if saved.get("sent").and_then(Value::as_bool) == Some(true) {
         report.insert("sent".into(), json!(true));
     }
+
     if let Some(issue) = issue_link(saved.get("issue")) {
         report.insert("issue".into(), issue);
     }
+
     report.insert("environment".into(), environment(saved.get("environment")));
     Some(Value::Object(report))
 }
@@ -136,9 +162,11 @@ fn load(file: &Path) -> Vec<Value> {
         .filter_map(normalized)
         .take(MAX_REPORTS)
         .collect();
+
     if saved.as_array().is_some_and(|saved| *saved != reports) {
         save(file, reports.clone());
     }
+
     reports
 }
 
@@ -149,18 +177,26 @@ pub fn list() -> Vec<Value> {
 
 pub fn mark_sent(fingerprint: &str, issue: Option<&Value>) -> bool {
     let guard = FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(file) = guard.as_ref() else { return false };
+
+    let Some(file) = guard.as_ref() else {
+        return false;
+    };
+
     let mut reports = load(file);
+
     let Some(report) = reports
         .iter_mut()
         .find(|report| report.get("fingerprint").and_then(Value::as_str) == Some(fingerprint))
     else {
         return false;
     };
+
     report["sent"] = json!(true);
+
     if let Some(issue) = issue_link(issue) {
         report["issue"] = issue;
     }
+
     save(file, reports)
 }
 
@@ -170,17 +206,27 @@ pub fn clear() -> bool {
 }
 
 pub fn add(report: &Value) -> bool {
-    let Some(report) = normalized(report) else { return false };
+    let Some(report) = normalized(report) else {
+        return false;
+    };
+
     let guard = FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let Some(file) = guard.as_ref() else { return false };
+
+    let Some(file) = guard.as_ref() else {
+        return false;
+    };
+
     let mut reports = load(file);
+
     let duplicate = |existing: &Value| match report.get("exit") {
         Some(exit) => existing.get("exit") == Some(exit),
         None => existing.get("fingerprint") == report.get("fingerprint"),
     };
+
     if reports.iter().any(duplicate) {
         return false;
     }
+
     reports.insert(0, report);
     reports.truncate(MAX_REPORTS);
     save(file, reports)
@@ -234,7 +280,9 @@ fn prerelease_discord(environment: &Value) -> bool {
 }
 
 fn names_astral(detail: &str) -> bool {
-    ASTRAL_FRAME_MARKERS.iter().any(|marker| detail.contains(marker))
+    ASTRAL_FRAME_MARKERS
+        .iter()
+        .any(|marker| detail.contains(marker))
 }
 
 fn already_reported_crash(time: i64) -> bool {
@@ -269,20 +317,25 @@ pub fn process_exit(
     if (kind != "crash" && kind != "hang") || time <= 0 || detail.trim().is_empty() {
         return false;
     }
+
     if kind == "crash" && already_reported_crash(time) {
         return false;
     }
+
     if active.is_empty() && prerelease_discord(&environment) && !names_astral(detail) {
         return false;
     }
+
     let mut title = if kind == "hang" {
         "Discord stopped responding".to_owned()
     } else {
         "Discord process crashed".to_owned()
     };
+
     if let Some(running) = running {
         environment["plugins"] = running;
     }
+
     let mut report = json!({
         "kind": kind,
         "time": time,
@@ -292,6 +345,7 @@ pub fn process_exit(
         "fingerprint": fingerprint(&format!("exit:{kind}:{}", crash_signature(detail))),
         "environment": environment,
     });
+
     if !active.is_empty() {
         report["plugin"] = json!(active);
         title.push_str(&if kind == "hang" {
@@ -300,6 +354,7 @@ pub fn process_exit(
             format!(" in {active}")
         });
     }
+
     report["title"] = json!(title);
     add(&report)
 }
@@ -316,6 +371,7 @@ pub fn text(report: &Value) -> String {
         cell(report.get("title")),
         cell(report.get("kind"))
     );
+
     for (label, key) in [
         ("Commit", "commit"),
         ("Package version", "package_version"),
@@ -335,9 +391,11 @@ pub fn text(report: &Value) -> String {
     ] {
         text.push_str(&format!("| {label} | {} |\n", field(key)));
     }
+
     if let Some(plugin) = report.get("plugin").and_then(Value::as_str) {
         text.push_str(&format!("| Plugin | {plugin} |\n"));
     }
+
     let running: Vec<&str> = environment
         .get("plugins")
         .and_then(Value::as_array)
@@ -345,9 +403,11 @@ pub fn text(report: &Value) -> String {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
+
     if !running.is_empty() {
         text.push_str(&format!("| Running plugins | {} |\n", running.join(", ")));
     }
+
     let versions: Vec<&str> = environment
         .get("plugin_versions")
         .and_then(Value::as_array)
@@ -355,9 +415,11 @@ pub fn text(report: &Value) -> String {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
+
     if !versions.is_empty() {
         text.push_str(&format!("| Plugin versions | {} |\n", versions.join(", ")));
     }
+
     text.push_str(&format!("\n```text\n{}\n```\n", cell(report.get("detail"))));
     text
 }
@@ -377,9 +439,12 @@ fn encode(component: &str) -> String {
 
 pub fn issue_url(report: &Value) -> String {
     let mut body = text(report);
+
     if body.chars().count() > MAX_ISSUE_BODY {
-        body = body.chars().take(MAX_ISSUE_BODY).collect::<String>() + "\n```\n(truncated; the full report is on the clipboard)";
+        body = body.chars().take(MAX_ISSUE_BODY).collect::<String>()
+            + "\n```\n(truncated; the full report is on the clipboard)";
     }
+
     format!(
         "{ISSUE_URL}?title={}&body={}&labels={}",
         encode(&cell(report.get("title"))),
@@ -398,11 +463,15 @@ fn string_of<'a>(data: *const c_char, length: usize) -> &'a str {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_reports_configure(directory: *const c_char, length: usize) {
-    *FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path(directory, length).join("reports.toml"));
+    *FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+        Some(path(directory, length).join("reports.toml"));
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_reports_fingerprint(key: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_reports_fingerprint(
+    key: *const c_char,
+    length: usize,
+) -> AstralRustString {
     AstralRustString::new(fingerprint(string_of(key, length)).into_bytes())
 }
 
@@ -479,11 +548,17 @@ pub unsafe extern "C" fn astral_reports_process_exit(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_reports_text(report: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_reports_text(
+    report: *const c_char,
+    length: usize,
+) -> AstralRustString {
     AstralRustString::new(text(&json_of(report, length)).into_bytes())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_reports_issue_url(report: *const c_char, length: usize) -> AstralRustString {
+pub unsafe extern "C" fn astral_reports_issue_url(
+    report: *const c_char,
+    length: usize,
+) -> AstralRustString {
     AstralRustString::new(issue_url(&json_of(report, length)).into_bytes())
 }

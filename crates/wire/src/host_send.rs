@@ -34,6 +34,7 @@ pub enum HostValue {
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_host_calls_set_invoker(invoker: Option<Invoker>) {
     INVOKER.set(invoker);
+
     if invoker.is_some() {
         super::client_switch::keep_phoenix();
     }
@@ -61,17 +62,23 @@ pub fn answers_calls() -> bool {
 }
 
 fn pending_answers() -> std::sync::MutexGuard<'static, BTreeMap<u64, Answered>> {
-    PENDING_ANSWERS.lock().unwrap_or_else(PoisonError::into_inner)
+    PENDING_ANSWERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_host_call_answered(token: u64, bytes: *const u8, length: usize) {
-    let Some(answered) = pending_answers().remove(&token) else { return };
+    let Some(answered) = pending_answers().remove(&token) else {
+        return;
+    };
+
     let answer = if bytes.is_null() || length == 0 {
         serde_json::Value::Null
     } else {
         super::host_log::decode_answer(unsafe { core::slice::from_raw_parts(bytes, length) })
     };
+
     answered(answer);
 }
 
@@ -208,22 +215,35 @@ pub fn from_json(value: &serde_json::Value) -> Result<HostValue, String> {
     })
 }
 
-pub fn call_json_answered(method: &str, arguments: &serde_json::Value, body: &[u8], answered: Answered) -> Result<(), String> {
-    let invoke = answering_invoker().ok_or_else(|| "Phoenix's host bridge cannot answer calls on this client".to_owned())?;
+pub fn call_json_answered(
+    method: &str,
+    arguments: &serde_json::Value,
+    body: &[u8],
+    answered: Answered,
+) -> Result<(), String> {
+    let invoke = answering_invoker()
+        .ok_or_else(|| "Phoenix's host bridge cannot answer calls on this client".to_owned())?;
     let frame = method_frame(method, &from_json(arguments)?, body)?;
     super::host_log::record(&frame, "astral");
     let token = NEXT_ANSWER.fetch_add(1, Ordering::Relaxed);
+
     {
         let mut pending = pending_answers();
+
         if pending.len() >= MAX_PENDING_ANSWERS {
-            return Err(format!("{method}: too many host calls are waiting for answers"));
+            return Err(format!(
+                "{method}: too many host calls are waiting for answers"
+            ));
         }
+
         pending.insert(token, answered);
     }
+
     if unsafe { invoke(frame.as_ptr(), frame.len(), token) } == 0 {
         pending_answers().remove(&token);
         return Err(format!("Phoenix did not take the {method} call"));
     }
+
     Ok(())
 }
 

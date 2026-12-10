@@ -19,6 +19,7 @@ fn capture_property_names() {
     let Some((directory, queue)) = CAPTURE.get() else {
         return;
     };
+
     let path = format!("{directory}/{}", astral_core::wire::properties::NAMES_FILE);
     let names = astral_core::wire::properties::names_json();
     queue.exec_async(move || {
@@ -32,9 +33,11 @@ pub(super) fn capture(batch: &[u8]) -> usize {
     }
 
     let sequence = CAPTURED.fetch_add(1, Ordering::Relaxed) + 1;
+
     if sequence == 1 {
         capture_property_names();
     }
+
     capture_named(batch.to_vec(), sequence, ".bin");
 
     sequence

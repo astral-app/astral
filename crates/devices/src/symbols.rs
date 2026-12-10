@@ -6,6 +6,7 @@ use object::read::macho::{FatArch, MachOFatFile32, MachOFatFile64};
 use object::{Object, ObjectSection, ObjectSegment};
 
 const CPU_TYPE_OFFSET: usize = 4;
+const UUID_HEX_DIGITS: usize = 32;
 const CPU_SUBTYPE_OFFSET: usize = 8;
 
 pub struct Slice<'data> {
@@ -28,7 +29,7 @@ pub fn normalized_uuid(value: &str) -> Option<String> {
         .chars()
         .filter(|character| *character != '-')
         .collect();
-    (hex.len() == 32 && hex.chars().all(|character| character.is_ascii_hexdigit()))
+    (hex.len() == UUID_HEX_DIGITS && hex.chars().all(|character| character.is_ascii_hexdigit()))
         .then(|| hex.to_ascii_lowercase())
 }
 
@@ -61,9 +62,11 @@ pub fn slices(data: &[u8]) -> Vec<Slice<'_>> {
     if let Ok(fat) = MachOFatFile32::parse(data) {
         return fat_slices(data, fat.arches());
     }
+
     if let Ok(fat) = MachOFatFile64::parse(data) {
         return fat_slices(data, fat.arches());
     }
+
     thin(data).into_iter().collect()
 }
 
@@ -90,11 +93,13 @@ pub fn symbolicate(
         .segments()
         .find(|segment| segment.name().ok().flatten() == Some("__TEXT"))
         .map_or(0, |segment| segment.address());
+
     let endian = if file.is_little_endian() {
         gimli::RunTimeEndian::Little
     } else {
         gimli::RunTimeEndian::Big
     };
+
     let sections = gimli::DwarfSections::load(|id| -> Result<Cow<[u8]>, gimli::Error> {
         Ok(file
             .section_by_name(id.name())

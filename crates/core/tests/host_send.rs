@@ -80,22 +80,30 @@ fn merges_plugin_pins_into_discords_pin_call() {
         ("ImageLoads.evict".to_owned(), 1435),
         ("uris".to_owned(), 1436),
     ]);
+
     let discord = |uris: &[&str]| {
         host_send::frame(
             "ImageLoads.pin",
             vec![(
                 "uris".into(),
-                HostValue::List(uris.iter().map(|uri| HostValue::Text((*uri).into())).collect()),
+                HostValue::List(
+                    uris.iter()
+                        .map(|uri| HostValue::Text((*uri).into()))
+                        .collect(),
+                ),
             )],
         )
         .unwrap()
     };
+
     assert!(image_pins::rewrite_discord_pins(&discord(&["https://a"])).is_none());
     image_pins::pin(&["https://b".to_owned(), "https://a".to_owned()]);
+
     let mut buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     assert!(
         image_pins::rewrite_discord_pins(&discord(&["https://a", "https://c"]))
             .unwrap()
@@ -103,7 +111,10 @@ fn merges_plugin_pins_into_discords_pin_call() {
     );
     let rewritten = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
     unsafe { libc::free(buffer.bytes.cast()) };
-    assert_eq!(pinned_uris(&rewritten), serde_json::json!(["https://a", "https://c", "https://b"]));
+    assert_eq!(
+        pinned_uris(&rewritten),
+        serde_json::json!(["https://a", "https://c", "https://b"])
+    );
     image_pins::unpin(&["https://a".to_owned(), "https://b".to_owned()]);
     assert!(image_pins::pinned_by_astral().is_empty());
     claims_switches_away_from_phoenix();
@@ -115,10 +126,20 @@ fn claims_switches_away_from_phoenix() {
         ("ClientSwitch.set".to_owned(), 103),
         ("client".to_owned(), 792),
     ]);
-    let switch = |client: &str| host_send::frame("ClientSwitch.set", vec![("client".into(), HostValue::Text(client.into()))]).unwrap();
+
+    let switch = |client: &str| {
+        host_send::frame(
+            "ClientSwitch.set",
+            vec![("client".into(), HostValue::Text(client.into()))],
+        )
+        .unwrap()
+    };
+
     assert!(client_switch::leaves_phoenix(&switch("react_native")));
     assert!(!client_switch::leaves_phoenix(&switch("phoenix")));
-    assert!(astral_core::wire::host_calls::claimed(&switch("react_native")));
+    assert!(astral_core::wire::host_calls::claimed(&switch(
+        "react_native"
+    )));
 }
 
 #[test]
@@ -168,7 +189,11 @@ fn reads_host_names_from_a_phoenix_binary() {
     println!("host vtable {vtable:#x}");
 }
 
-unsafe extern "C" fn answer_with_a_count(_frame: *const u8, _length: usize, token: u64) -> core::ffi::c_int {
+unsafe extern "C" fn answer_with_a_count(
+    _frame: *const u8,
+    _length: usize,
+    token: u64,
+) -> core::ffi::c_int {
     let mut answer = vec![8, 1, 0, 0, 0];
     answer.extend_from_slice(&5u16.to_le_bytes());
     answer.extend_from_slice(&[3, 7, 0, 0, 0]);

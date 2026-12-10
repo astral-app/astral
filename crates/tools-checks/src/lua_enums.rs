@@ -136,14 +136,17 @@ pub fn sync_sdk(check: bool) -> Result<(), String> {
     let path = repo::path(&SDK);
     let source = repo::read(&path)?;
     let rendered = rendered_sdk(&source)?;
+
     if rendered == source {
         return Ok(());
     }
+
     if check {
         return Err(
             "the SDK enums differ from crates/base/src/enums.rs; run astral sdk enums".into(),
         );
     }
+
     std::fs::write(&path, rendered)
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
@@ -178,16 +181,20 @@ pub fn findings(source: &str) -> Vec<Finding> {
         Regex::new(r#"\b([a-z_]+)\s*(?:=|==|~=)\s*"([a-z_.]+)""#).expect("assignment pattern");
     let call = Regex::new(r#"(astral\.[a-z_.]+)\(\s*"([a-z_.]+)""#).expect("call pattern");
     let mut found = Vec::new();
+
     for (index, line) in source.lines().enumerate() {
         if line.trim_start().starts_with("--") {
             continue;
         }
+
         for capture in assignment.captures_iter(line) {
             let Some((_, enums)) = FIELD_ENUMS.iter().find(|(field, _)| *field == &capture[1])
             else {
                 continue;
             };
+
             let suggestions = suggestions(enums, &capture[2]);
+
             if !suggestions.is_empty() {
                 found.push(Finding {
                     line: index + 1,
@@ -196,6 +203,7 @@ pub fn findings(source: &str) -> Vec<Finding> {
                 });
             }
         }
+
         for capture in call.captures_iter(line) {
             let Some((_, enum_name)) = CALL_ENUMS
                 .iter()
@@ -203,7 +211,9 @@ pub fn findings(source: &str) -> Vec<Finding> {
             else {
                 continue;
             };
+
             let suggestions = suggestions(&[enum_name], &capture[2]);
+
             if !suggestions.is_empty() {
                 found.push(Finding {
                     line: index + 1,
@@ -213,6 +223,7 @@ pub fn findings(source: &str) -> Vec<Finding> {
             }
         }
     }
+
     found.extend(literal_findings(source));
     found.sort_by_key(|finding| finding.line);
     found
@@ -245,14 +256,17 @@ fn literal_findings(source: &str) -> Vec<Finding> {
 
 pub fn fixed(source: &str) -> String {
     let mut lines: Vec<String> = source.split('\n').map(str::to_owned).collect();
+
     for finding in findings(source) {
         let [member] = finding.suggestions.as_slice() else {
             continue;
         };
+
         if let Some(line) = lines.get_mut(finding.line - 1) {
             *line = line.replacen(&format!("{:?}", finding.literal), member, 1);
         }
     }
+
     lines.join("\n")
 }
 

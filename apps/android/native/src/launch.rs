@@ -16,6 +16,7 @@ use jni::objects::{JClass, JObject, JObjectArray};
 use serde_json::{Value, json};
 
 use crate::runtime::bridge::{self, JniBridge};
+
 use crate::{
     assets::font_packs, assets::resource_images, assets::web_scripts, host::web_auth,
     interface::composer, interface::cutout_overlay, interface::documents,
@@ -51,13 +52,16 @@ fn strings(env: &mut JNIEnv, array: &JObjectArray) -> Result<Vec<String>> {
     if array.is_null() {
         return Ok(Vec::new());
     }
+
     let length = env.get_array_length(array)?;
     let mut values = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+
     for index in 0..length {
         let element = env.get_object_array_element(array, index)?;
         values.push(java::text(env, &element)?);
         env.delete_local_ref(element)?;
     }
+
     Ok(values)
 }
 
@@ -134,6 +138,7 @@ fn languages(env: &mut JNIEnv) -> Vec<String> {
             .l()?;
         let size = env.call_method(&list, "size", "()I", &[])?.i()?;
         let mut tags = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+
         for index in 0..size {
             let locale = env
                 .call_method(
@@ -146,6 +151,7 @@ fn languages(env: &mut JNIEnv) -> Vec<String> {
             tags.push(language_tag(env, &locale)?);
             env.delete_local_ref(locale)?;
         }
+
         Ok(tags)
     })
     .unwrap_or_default()
@@ -229,9 +235,11 @@ unsafe extern "C" fn invoke_host(frame: *const u8, length: usize) -> core::ffi::
     let Some(bridge) = HOST_BRIDGE.get() else {
         return 0;
     };
+
     if frame.is_null() || length == 0 {
         return 0;
     }
+
     let frame = unsafe { core::slice::from_raw_parts(frame, length) };
     core::ffi::c_int::from(bridge.invoke_host(frame))
 }
@@ -244,12 +252,15 @@ unsafe extern "C" fn invoke_host_answered(
     let Some(bridge) = HOST_BRIDGE.get() else {
         return 0;
     };
+
     if frame.is_null() || length == 0 {
         return 0;
     }
+
     let frame = unsafe { core::slice::from_raw_parts(frame, length) }.to_vec();
     std::thread::spawn(move || {
         let answer = bridge.invoke_host_answered(&frame).unwrap_or_default();
+
         unsafe {
             astral_core::wire::host_send::astral_host_call_answered(
                 token,
@@ -302,6 +313,7 @@ fn initialize(
         discord_version: discord_version(env),
         environment: environment(env),
     };
+
     app::initialize_in_background(launch)
 }
 
@@ -407,9 +419,11 @@ pub fn boot(
 ) -> std::result::Result<(), String> {
     crate::runtime::art_hook::exempt_hidden_apis(env)
         .map_err(|error| format!("Failed to open hidden APIs: {error}"))?;
+
     if !crate::runtime::art_hook::init(env) {
         return Err("Failed to start LSPlant".into());
     }
+
     let application =
         Application::read(env, info).map_err(|error| java::describe_failure(env, &error))?;
     java::prepare_loader(env, loader, handler)
@@ -430,11 +444,13 @@ fn run(
             "Failed to keep Phoenix as Discord's client: {error}"
         ));
     }
+
     if let Err(error) =
         startup::open_phoenix_access(env, &application.native_directory, &application.apks())
     {
         bridge::log(&format!("Failed to prepare Phoenix access: {error}"));
     }
+
     let names = property_names(env, application);
     let resources = startup::extract_resources(module_apk, &application.data_directory)
         .map_err(|error| format!("Failed to extract astral's resources: {error}"))?;

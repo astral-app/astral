@@ -28,6 +28,7 @@ fn folders(arguments: &[String]) -> Vec<PathBuf> {
     if arguments.is_empty() {
         return vec![PathBuf::from(".")];
     }
+
     arguments.iter().map(PathBuf::from).collect()
 }
 
@@ -41,19 +42,23 @@ fn test(arguments: &[String]) -> Result<(), String> {
         let count = plugin_tests::run_folder(&folder)?;
         println!("{}: {count} test files passed", name_of(&folder));
     }
+
     Ok(())
 }
 
 fn compile_problems(folder: &Path) -> Result<Vec<String>, String> {
     let manifest = signing::read_manifest(folder)?;
     let mut problems = Vec::new();
+
     for module in signing::plugin_modules(folder)? {
         let source =
             std::fs::read(folder.join(&module)).map_err(|error| format!("{module}: {error}"))?;
+
         if let Err(error) = signing::compile_lua(&format!("={}/{module}", manifest.id), &source) {
             problems.push(error);
         }
     }
+
     Ok(problems)
 }
 
@@ -74,14 +79,17 @@ fn lint_folder(
         .chain(lua_permissions::missing_method_permissions(
             methods, &declared, &source,
         ));
+
     for (call, needed) in missing {
         problems.push(format!(
             "{call} needs \"{needed}\" in manifest.toml permissions"
         ));
     }
+
     for image in lua_icons::unknown_images(images, &source) {
         problems.push(format!("res://{image} is not one of Phoenix's images"));
     }
+
     Ok(problems
         .into_iter()
         .map(|problem| format!("{}: {problem}", manifest.id))
@@ -93,13 +101,16 @@ fn lint(arguments: &[String]) -> Result<(), String> {
     let methods = lua_permissions::parse_node_methods(sdk_files::NODE_PERMISSIONS)?;
     let images: BTreeSet<String> = sdk_files::RES_IMAGES.lines().map(str::to_owned).collect();
     let mut problems = Vec::new();
+
     for folder in folders(arguments) {
         problems.extend(lint_folder(&folder, &map, &methods, &images)?);
     }
+
     if problems.is_empty() {
         println!("no problems");
         return Ok(());
     }
+
     Err(problems.join("\n"))
 }
 
@@ -108,16 +119,19 @@ fn create(arguments: &[String]) -> Result<(), String> {
     let has_directory = arguments
         .iter()
         .any(|argument| argument == "--dir" || argument.starts_with("--dir="));
+
     if let Some(id) = arguments.last().filter(|_| !has_directory) {
         let slug = id.rsplit('.').next().unwrap_or(id);
         forwarded.splice(0..0, ["--dir".to_owned(), slug.to_owned()]);
     }
+
     if !arguments
         .iter()
         .any(|argument| argument == "--author" || argument.starts_with("--author="))
     {
         forwarded.splice(0..0, ["--author".to_owned(), author_name()]);
     }
+
     create::run(&forwarded)
 }
 
@@ -135,6 +149,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let Some((command, rest)) = arguments.split_first() else {
         return Err(USAGE.into());
     };
+
     match command.as_str() {
         "create" => create(rest),
         "test" => test(rest),

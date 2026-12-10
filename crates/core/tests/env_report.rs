@@ -1,6 +1,8 @@
 use astral_core::diagnostics::env_report::{
-    AndroidFacts, AppleFacts, HttpsCheck, android_install_line, android_markers, apple_markers, crash_summary, https_verdict, is_beta_build,
+    AndroidFacts, AppleFacts, HttpsCheck, android_install_line, android_markers, apple_markers,
+    crash_summary, https_verdict, is_beta_build,
 };
+
 use serde_json::json;
 
 #[test]
@@ -54,16 +56,30 @@ fn reports_https_and_install_and_crashes() {
         issuers: vec!["WR1".into(), "GTS Root R1".into()],
         failure: String::new(),
     };
-    assert_eq!(https_verdict(&public), json!({"intercepted": false, "issuer": "GTS Root R1"}));
+
+    assert_eq!(
+        https_verdict(&public),
+        json!({"intercepted": false, "issuer": "GTS Root R1"})
+    );
+
     let proxy = HttpsCheck {
         completed: true,
         issuers: vec!["Charles Proxy".into()],
         failure: String::new(),
     };
-    assert_eq!(https_verdict(&proxy), json!({"intercepted": true, "issuer": "Charles Proxy"}));
-    assert_eq!(https_verdict(&HttpsCheck::default()), serde_json::Value::Null);
+
     assert_eq!(
-        android_install_line(&json!({"signer": "abcdef0123456789ff", "patch": "astral loader", "missingSplits": ["config.arm64"], "splits": 3})),
+        https_verdict(&proxy),
+        json!({"intercepted": true, "issuer": "Charles Proxy"})
+    );
+    assert_eq!(
+        https_verdict(&HttpsCheck::default()),
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        android_install_line(
+            &json!({"signer": "abcdef0123456789ff", "patch": "astral loader", "missingSplits": ["config.arm64"], "splits": 3})
+        ),
         "APK cert abcdef0123456789 · re-signed · astral loader · missing config.arm64"
     );
     let reports = json!([{"title": "Crash: x", "kind": "crash", "time": 200_000.0}, {"kind": "hang", "time": 0.0}]);

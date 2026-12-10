@@ -1,6 +1,7 @@
 use astral_tools::lua_permissions::{
     missing_method_permissions, missing_permissions, parse_map, parse_node_methods,
 };
+
 use std::collections::BTreeSet;
 
 #[test]

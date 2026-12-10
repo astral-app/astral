@@ -10,13 +10,15 @@ fn uses_platform_constants(path: &Path) -> bool {
 }
 
 fn plugin_sources() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../addons/plugins");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons/plugins");
     let mut found = Vec::new();
     let mut pending = vec![root];
+
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(&directory).expect("plugin folder") {
             let path = entry.expect("entry").path();
             let tests = path.file_name().is_some_and(|name| name == "tests");
+
             if path.is_dir() && !tests {
                 pending.push(path);
             } else if path.extension().is_some_and(|extension| extension == "lua")
@@ -26,6 +28,7 @@ fn plugin_sources() -> Vec<PathBuf> {
             }
         }
     }
+
     found.sort();
     found
 }
@@ -42,6 +45,7 @@ fn identity_edits(field: &FieldView, edits: &mut Vec<Edit>) {
         }),
         _ => {}
     }
+
     for child in &field.fields {
         identity_edits(child, edits);
     }
@@ -52,10 +56,12 @@ fn step_edits(steps: &[astral_lint::flow::model::Step], edits: &mut Vec<Edit>) {
         for field in &step.fields {
             identity_edits(field, edits);
         }
+
         for branch in &step.branches {
             if let Some(condition) = &branch.condition {
                 identity_edits(condition, edits);
             }
+
             step_edits(&branch.steps, edits);
         }
     }
@@ -64,8 +70,10 @@ fn step_edits(steps: &[astral_lint::flow::model::Step], edits: &mut Vec<Edit>) {
 #[test]
 fn every_plugin_survives_rewriting_every_flow_field_with_its_own_value() {
     let mut failures = Vec::new();
+
     for path in plugin_sources() {
         let source = std::fs::read_to_string(&path).expect("source");
+
         let flow = match read(&source) {
             Ok(flow) => flow,
             Err(error) => {
@@ -73,15 +81,19 @@ fn every_plugin_survives_rewriting_every_flow_field_with_its_own_value() {
                 continue;
             }
         };
+
         let mut edits = Vec::new();
+
         for lane in &flow.lanes {
             for field in &lane.fields {
                 identity_edits(field, &mut edits);
             }
+
             for branch in &lane.branches {
                 step_edits(&branch.steps, &mut edits);
             }
         }
+
         match apply(&source, &edits) {
             Ok(lua) if parse(&lua).is_err() => {
                 let error = parse(&lua).err().unwrap_or_default();
@@ -98,6 +110,7 @@ fn every_plugin_survives_rewriting_every_flow_field_with_its_own_value() {
             Err(error) => failures.push(format!("{}: {error}", path.display())),
         }
     }
+
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -191,6 +204,7 @@ fn the_palette_covers_every_astral_function() {
     assert_eq!(groups[0].name, "Logic");
     let count: usize = groups.iter().map(|group| group.items.len()).sum();
     assert!(count > 150, "{count}");
+
     for group in &groups {
         for item in &group.items {
             if !item.custom {

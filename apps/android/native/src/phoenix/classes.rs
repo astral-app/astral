@@ -15,6 +15,7 @@ const REQUEST_ANCHOR: &str = "Request{method=";
 const CHAIN_ANCHOR: &str = "network interceptor ";
 const RESPONSE_BUILDER_ANCHOR: &str = "code < 0: ";
 const PROTOCOL_ANCHOR: &str = "h2_prior_knowledge";
+
 const ANCHORS: [&str; 5] = [
     CLIENT_ANCHOR,
     REQUEST_ANCHOR,
@@ -102,17 +103,21 @@ fn anchored(source_dir: &str, data_dir: &str) -> Value {
     let apk = Path::new(source_dir);
     let cache = Path::new(data_dir).join(CACHE);
     let key = apk_key(apk).unwrap_or_default();
+
     if let Some(found) = cached(&cache, &key) {
         return found;
     }
+
     let classes = astral_core::support::dex::anchored_classes(source_dir, &ANCHORS);
     let stored = json!({ "key": key, "classes": classes });
     let written = toml::to_string(&stored)
         .map_err(|error| error.to_string())
         .and_then(|text| std::fs::write(&cache, text).map_err(|error| error.to_string()));
+
     if let Err(error) = written {
         log(&format!("Failed to cache Discord's classes: {error}"));
     }
+
     classes
 }
 
@@ -125,14 +130,17 @@ fn first_anchored<'local>(
     let Some(names) = found.get(anchor).and_then(Value::as_array) else {
         return Ok(None);
     };
+
     for name in names.iter().filter_map(Value::as_str) {
         let Some(class) = java::discord_class(env, name, false)? else {
             continue;
         };
+
         if accept(env, &class)? {
             return Ok(Some(class));
         }
     }
+
     Ok(None)
 }
 
@@ -147,16 +155,20 @@ fn enum_class(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
 fn builder_of<'local>(env: &mut JNIEnv<'local>, client: &JClass) -> Result<Option<JClass<'local>>> {
     for constructor in reflection::declared_constructors(env, client)? {
         let mut parameters = reflection::parameter_types(env, &constructor)?;
+
         if parameters.len() != 1 {
             continue;
         }
+
         let parameter = parameters.remove(0);
+
         if !reflection::is_primitive(env, &parameter)?
             && reflection::same_package(env, &parameter, client)?
         {
             return Ok(Some(parameter));
         }
     }
+
     Ok(None)
 }
 
@@ -167,16 +179,20 @@ fn interceptor_of<'local>(
     for method in reflection::declared_methods(env, builder)? {
         let returned = reflection::return_type(env, &method)?;
         let mut parameters = reflection::parameter_types(env, &method)?;
+
         if parameters.len() != 1 || !reflection::same(env, &returned, builder)? {
             continue;
         }
+
         let parameter = parameters.remove(0);
+
         if reflection::is_interface(env, &parameter)?
             && reflection::same_package(env, &parameter, builder)?
         {
             return Ok(Some(parameter));
         }
     }
+
     Ok(None)
 }
 
@@ -194,11 +210,14 @@ fn url_of<'local>(env: &mut JNIEnv<'local>, request: &JClass) -> Result<Option<J
         if reflection::is_static(env, &field)? {
             continue;
         }
+
         let kind = reflection::field_type(env, &field)?;
+
         if plain_type(env, &kind, request)? {
             return Ok(Some(kind));
         }
     }
+
     Ok(None)
 }
 
@@ -209,28 +228,36 @@ fn named(env: &mut JNIEnv, class: &JClass) -> Result<String> {
 fn refine(env: &mut JNIEnv, names: &mut Names, found: &Value) -> Result<()> {
     if let Some(client) = first_anchored(env, found, CLIENT_ANCHOR, any_class)? {
         names.client = named(env, &client)?;
+
         if let Some(builder) = builder_of(env, &client)? {
             names.builder = named(env, &builder)?;
+
             if let Some(interceptor) = interceptor_of(env, &builder)? {
                 names.interceptor = named(env, &interceptor)?;
             }
         }
     }
+
     if let Some(request) = first_anchored(env, found, REQUEST_ANCHOR, any_class)? {
         names.request = named(env, &request)?;
+
         if let Some(url) = url_of(env, &request)? {
             names.url = named(env, &url)?;
         }
     }
+
     if let Some(chain) = first_anchored(env, found, CHAIN_ANCHOR, any_class)? {
         names.chain = named(env, &chain)?;
     }
+
     if let Some(builder) = first_anchored(env, found, RESPONSE_BUILDER_ANCHOR, any_class)? {
         names.response_builder = named(env, &builder)?;
     }
+
     if let Some(protocol) = first_anchored(env, found, PROTOCOL_ANCHOR, enum_class)? {
         names.protocol = named(env, &protocol)?;
     }
+
     Ok(())
 }
 

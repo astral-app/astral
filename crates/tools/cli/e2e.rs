@@ -62,18 +62,22 @@ fn astral(device: Device, arguments: &[&str]) -> Result<String, String> {
         .map_err(|error| format!("Failed to find the astral binary: {error}"))?;
     let mut command = Command::new(binary);
     command.args(arguments);
+
     if device == Device::Avd {
         command.env("DEVICE", "android");
     } else {
         command.env_remove("DEVICE");
     }
+
     let output = command
         .output()
         .map_err(|error| format!("Failed to run astral {}: {error}", arguments.join(" ")))?;
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+
     if output.status.success() {
         return Ok(stdout);
     }
+
     Err(format!(
         "astral {} failed: {}{}",
         arguments.join(" "),
@@ -84,12 +88,14 @@ fn astral(device: Device, arguments: &[&str]) -> Result<String, String> {
 
 pub fn matches(node: &Value, locator: &str) -> bool {
     let field = |key: &str| node.get(key).and_then(Value::as_str).unwrap_or_default();
+
     if let Some(identifier) = locator.strip_prefix("id:") {
         return match identifier.strip_suffix('*') {
             Some(prefix) => field("identifier").starts_with(prefix),
             None => field("identifier") == identifier,
         };
     }
+
     let text = locator.strip_prefix("text:").unwrap_or(locator);
     field("text").contains(text) || field("label").contains(text)
 }
@@ -98,6 +104,7 @@ pub fn page_has(page: &Value, locator: &str) -> bool {
     match page {
         Value::Object(fields) => {
             let field = |key: &str| fields.get(key).and_then(Value::as_str).unwrap_or_default();
+
             let matched = match locator.strip_prefix("id:") {
                 Some(identifier) => match identifier.strip_suffix('*') {
                     Some(prefix) => field("key").starts_with(prefix),
@@ -110,6 +117,7 @@ pub fn page_has(page: &Value, locator: &str) -> bool {
                         || field("detail").contains(text)
                 }
             };
+
             matched || fields.values().any(|value| page_has(value, locator))
         }
         Value::Array(items) => items.iter().any(|item| page_has(item, locator)),
@@ -136,14 +144,17 @@ fn on_screen(device: Device, locator: &str) -> bool {
 
 fn wait_until(device: Device, locator: &str, present: bool, seconds: u64) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
+
     loop {
         if on_screen(device, locator) == present {
             return Ok(());
         }
+
         if Instant::now() >= deadline {
             let state = if present { "appear" } else { "go away" };
             return Err(format!("{locator} did not {state} within {seconds} s"));
         }
+
         std::thread::sleep(POLL_INTERVAL);
     }
 }
@@ -155,6 +166,7 @@ fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
         .ok()
         .and_then(|reply| reply.get("pressed").and_then(Value::as_bool))
         .unwrap_or(false);
+
     if pressed {
         Ok(())
     } else {
@@ -166,6 +178,7 @@ fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
 
 fn evaluate(device: Device, plugin: &str, code: &str, expect: Option<&str>) -> Result<(), String> {
     let result = astral(device, &["dev", "eval", plugin, code])?;
+
     match expect {
         Some(expected) if result != expected => Err(format!(
             "{plugin} returned {result:?}, expected {expected:?}"
@@ -186,42 +199,52 @@ fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
 
 fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
     let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
+
     if let Some(target) = &step.open {
         let words: Vec<&str> = target.split_whitespace().collect();
+
         let mut arguments = match (device, words.first()) {
             (Device::Avd, Some(&"settings")) => vec!["avd", "settings"],
             _ => vec![device.command(), "open"],
         };
+
         let skipped = usize::from(arguments[1] == "settings");
         arguments.extend(words.iter().skip(skipped));
         astral(device, &arguments)?;
         return Ok(format!("open {target}"));
     }
+
     if let Some(identifier) = &step.press {
         press(device, identifier, step.after.unwrap_or(0))?;
         return Ok(format!("press {identifier}"));
     }
+
     if let Some(locator) = &step.wait {
         wait_until(device, locator, true, seconds)?;
         return Ok(format!("wait {locator}"));
     }
+
     if let Some(locator) = &step.gone {
         wait_until(device, locator, false, seconds)?;
         return Ok(format!("gone {locator}"));
     }
+
     if let Some(code) = &step.eval {
         let plugin = step.plugin.as_deref().ok_or("an eval step needs plugin")?;
         evaluate(device, plugin, code, step.expect.as_deref())?;
         return Ok(format!("eval in {plugin}"));
     }
+
     if let Some(name) = &step.screenshot {
         screenshot(device, output, name)?;
         return Ok(format!("screenshot {name}"));
     }
+
     if let Some(pause) = step.pause {
         std::thread::sleep(Duration::from_secs_f64(pause.clamp(0.0, 60.0)));
         return Ok(format!("pause {pause} s"));
     }
+
     Err("a step needs one of open, press, wait, gone, eval, screenshot or pause".into())
 }
 
@@ -235,6 +258,7 @@ fn run_scenario(device: Device, file: &Path, output: &Path) -> Result<(), String
     let scenario = read_scenario(file)?;
     let started = Instant::now();
     println!("{}", scenario.name);
+
     for (index, step) in scenario.steps.iter().enumerate() {
         match run_step(device, step, output) {
             Ok(done) => println!("  ✓ {done}"),
@@ -244,6 +268,7 @@ fn run_scenario(device: Device, file: &Path, output: &Path) -> Result<(), String
             }
         }
     }
+
     println!("  passed in {:.1} s", started.elapsed().as_secs_f64());
     Ok(())
 }
@@ -258,6 +283,7 @@ pub struct RecordedPress {
 
 pub fn scenario_text(name: &str, presses: &[RecordedPress]) -> String {
     let mut text = format!("name = {}\n", toml::Value::String(name.to_owned()));
+
     for press in presses {
         if press.seconds_before >= MINIMUM_RECORDED_PAUSE {
             text.push_str(&format!(
@@ -265,11 +291,13 @@ pub fn scenario_text(name: &str, presses: &[RecordedPress]) -> String {
                 press.seconds_before
             ));
         }
+
         text.push_str(&format!(
             "\n[[steps]]\npress = {}\n",
             toml::Value::String(press.identifier.clone())
         ));
     }
+
     text
 }
 
@@ -299,6 +327,7 @@ fn record(device: Device, file: &Path, seconds: u64) -> Result<(), String> {
     let mut previous = Instant::now();
     let mut recorded = Vec::new();
     println!("recording presses for {seconds} s");
+
     while Instant::now() < deadline {
         for (sequence, identifier) in presses_after(device, after)? {
             after = sequence;
@@ -309,8 +338,10 @@ fn record(device: Device, file: &Path, seconds: u64) -> Result<(), String> {
             });
             previous = Instant::now();
         }
+
         std::thread::sleep(RECORD_POLL);
     }
+
     let name = file.file_stem().map_or_else(
         || "recorded".into(),
         |stem| stem.to_string_lossy().into_owned(),
@@ -328,6 +359,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("seconds", "60")
         .parse(arguments)?;
     let device = Device::parse(&flags.get("device"))?;
+
     if let [command, file] = flags.rest.as_slice()
         && command == "record"
     {
@@ -337,17 +369,21 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             .map_err(|_| "--seconds is a number")?;
         return record(device, Path::new(file), seconds);
     }
+
     if flags.rest.is_empty() {
         return Err("give one or more scenario .toml files, or record <file>".into());
     }
+
     let output = PathBuf::from(flags.get("output"));
     let mut failures = Vec::new();
+
     for file in &flags.rest {
         if let Err(error) = run_scenario(device, Path::new(file), &output) {
             eprintln!("  ✗ {error}");
             failures.push(error);
         }
     }
+
     if failures.is_empty() {
         Ok(())
     } else {

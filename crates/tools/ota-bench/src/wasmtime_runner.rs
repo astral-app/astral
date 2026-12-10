@@ -23,9 +23,11 @@ fn failed(what: &str) -> impl Fn(wasmtime::Error) -> String + '_ {
 fn engine(pulley: bool) -> Result<Engine, String> {
     let mut config = Config::new();
     config.wasm_exceptions(true);
+
     if pulley {
         config.target("pulley64").map_err(failed("select Pulley"))?;
     }
+
     Engine::new(&config).map_err(failed("create the engine"))
 }
 
@@ -40,6 +42,7 @@ fn module(
             .time("compile", || Module::new(engine, bytes))
             .map_err(failed("compile the module"));
     };
+
     if !cache.exists() {
         let compiled = engine
             .precompile_module(bytes)
@@ -47,6 +50,7 @@ fn module(
         std::fs::write(cache, compiled)
             .map_err(|error| format!("Failed to write {}: {error}", cache.display()))?;
     }
+
     phases
         .time("load_cached", || unsafe {
             Module::deserialize_file(engine, cache)
@@ -85,11 +89,13 @@ impl Wasmtime {
         let instance = phases
             .time("instantiate", || linker.instantiate(&mut store, &module))
             .map_err(failed("instantiate the module"))?;
+
         if let Ok(initialize) = instance.get_typed_func::<(), ()>(&mut store, "_initialize") {
             phases
                 .time("initialize", || initialize.call(&mut store, ()))
                 .map_err(failed("initialize the module"))?;
         }
+
         let memory = instance
             .get_memory(&mut store, "memory")
             .ok_or("the module exports no memory")?;

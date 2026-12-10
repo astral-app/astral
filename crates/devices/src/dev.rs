@@ -8,10 +8,6 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::adb;
-use crate::files;
-use crate::flags::environment;
-use crate::repo;
-use crate::signing;
 use crate::usbmux;
 use crate::vphone_client::Client;
 use crate::vphone_ssh;
@@ -71,19 +67,23 @@ impl DevClient {
             .timeout(Duration::from_secs(20))
             .build();
         let mut request = agent.request(method, &format!("{}{path}", self.base));
+
         if !self.pairing.is_empty() {
             request = request.set("X-Astral-Pairing", &self.pairing);
         }
+
         let result = match body {
             Some(body) => request
                 .set("Content-Type", "application/json")
                 .send_bytes(&body),
             None => request.call(),
         };
+
         let response = match result {
             Ok(response) | Err(ureq::Error::Status(_, response)) => response,
             Err(error) => return Err(error.to_string()),
         };
+
         let mut text = String::new();
         response
             .into_reader()
@@ -111,9 +111,11 @@ fn pairing_path() -> PathBuf {
 
 fn stored_pairing() -> String {
     let configured = environment("ASTRAL_DEV_PAIRING");
+
     if !configured.is_empty() {
         return configured.trim().to_uppercase();
     }
+
     std::fs::read_to_string(pairing_path())
         .unwrap_or_default()
         .trim()
@@ -122,9 +124,11 @@ fn stored_pairing() -> String {
 
 fn save_pairing(code: &str) -> Result<(), String> {
     let code = code.trim().replace('-', "").to_uppercase();
+
     if code.len() != PAIRING_CODE_LENGTH {
         return Err("a pairing code has 8 characters; it is shown under Developer mode in astral's settings".into());
     }
+
     std::fs::create_dir_all(pairing_path().parent().unwrap_or(Path::new("/")))
         .map_err(|error| error.to_string())?;
     std::fs::write(pairing_path(), format!("{code}\n")).map_err(|error| error.to_string())
@@ -143,9 +147,11 @@ fn vphone_pairing() -> Result<String, String> {
     )
     .map_err(|error| format!("read the pairing code: {error}"))?;
     let code = output.trim().to_uppercase();
+
     if code.len() != PAIRING_CODE_LENGTH || !code.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err("the pairing code is not ready yet".into());
     }
+
     Ok(code)
 }
 
@@ -153,6 +159,7 @@ fn android_serial(device: &str) -> Option<String> {
     if device == "android" {
         return Some(String::new());
     }
+
     device.strip_prefix("android:").map(str::to_owned)
 }
 
@@ -160,6 +167,7 @@ fn android_pairing(serial: &str) -> String {
     let Ok(device) = adb::open(serial) else {
         return String::new();
     };
+
     let path = "/data/data/com.discord/files/astral/dev-pairing-code";
     [
         device.root_shell(&format!("cat {path}")),
@@ -183,6 +191,7 @@ impl Dev {
         let port = Some(environment("ASTRAL_DEV_PORT"))
             .filter(|port| !port.is_empty())
             .unwrap_or_else(|| "9324".into());
+
         Dev {
             base: format!("http://127.0.0.1:{port}"),
             port,
@@ -210,17 +219,21 @@ impl Dev {
             if self.reachable() {
                 return true;
             }
+
             std::thread::sleep(Duration::from_millis(500));
         }
+
         false
     }
 
     pub fn forward(&mut self) -> Result<(), String> {
         let device = environment("DEVICE");
+
         if let Some(serial) = android_serial(&device) {
             if self.pairing.is_empty() {
                 self.pairing = android_pairing(&serial);
             }
+
             adb::open(&serial)?.forward(&self.port)?;
             return if self.reachable() {
                 Ok(())
@@ -228,15 +241,18 @@ impl Dev {
                 Err("astral's development server is not reachable on Android; turn on Developer mode and relaunch Discord".into())
             };
         }
+
         if device.is_empty()
             && self.pairing.is_empty()
             && let Ok(code) = vphone_pairing()
         {
             self.pairing = code;
         }
+
         if self.reachable() {
             return Ok(());
         }
+
         if device.is_empty() {
             let forward = vphone_ssh::forward("vphone", &self.port).map_err(|error| {
                 format!("set DEVICE for a USB device, or boot the vphone: {error}")
@@ -248,7 +264,9 @@ impl Dev {
                 Err("astral's development server is not reachable on the vphone; turn on Developer mode and relaunch Discord".into())
             };
         }
+
         self.usb = Some(usbmux::forward(&device, &self.port)?);
+
         if self.wait_reachable(10) {
             Ok(())
         } else {
@@ -286,15 +304,19 @@ impl Dev {
         let manifest_text = repo::read(&folder.join("manifest.toml"))?;
         let main = repo::read(&folder.join(&manifest.main))?;
         let mut modules = BTreeMap::new();
+
         for path in signing::plugin_modules(folder)? {
             if path != manifest.main {
                 modules.insert(path.clone(), repo::read(&folder.join(&path))?);
             }
         }
+
         let settings_schema = folder.join("settings.toml");
+
         if settings_schema.is_file() {
             modules.insert("settings.toml".to_owned(), repo::read(&settings_schema)?);
         }
+
         for translation in files::glob(&folder.join("i18n/*.toml")) {
             modules.insert(
                 format!(
@@ -307,12 +329,14 @@ impl Dev {
                 repo::read(&translation)?,
             );
         }
+
         let mut assets = BTreeMap::new();
         files::walk(folder, &|_| false, &mut |file| {
             let extension = file
                 .extension()
                 .map(|extension| extension.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
+
             if ["mp3", "m4a", "wav", "caf", "aac", "png", "webp"].contains(&extension.as_str())
                 && let (Ok(relative), Ok(data)) = (file.strip_prefix(folder), std::fs::read(file))
             {
@@ -338,13 +362,17 @@ impl Dev {
             });
             newest
         };
+
         self.push(folder)?;
         let mut seen = latest(folder);
+
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let changed = latest(folder);
+
             if changed > seen {
                 seen = changed;
+
                 if let Err(error) = self.push(folder) {
                     eprintln!("{error}");
                 }
@@ -354,10 +382,12 @@ impl Dev {
 
     fn logs(&self, follow: bool) -> Result<(), String> {
         let mut since = 0;
+
         loop {
             let reply = self.request("GET", &format!("/logs?since={since}"), None)?;
             let lines: Vec<Value> =
                 serde_json::from_str(&reply).map_err(|error| error.to_string())?;
+
             for entry in lines {
                 eprintln!(
                     "{}",
@@ -368,9 +398,11 @@ impl Dev {
                 );
                 since = entry.get("id").and_then(Value::as_i64).unwrap_or(since);
             }
+
             if !follow {
                 return Ok(());
             }
+
             std::thread::sleep(Duration::from_secs(1));
         }
     }
@@ -390,9 +422,11 @@ pub fn reload_in_place() -> Result<String, String> {
     let mut dev = Dev::new();
     dev.forward()?;
     let reply = dev.json("POST", "/reload", &json!({}))?;
+
     if !reply.contains("\"theme\"") {
         return Err(reply.trim().to_owned());
     }
+
     Ok(reply.trim().to_owned())
 }
 
@@ -400,18 +434,23 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let Some(command) = arguments.first().map(String::as_str) else {
         return Err(USAGE.into());
     };
+
     let rest = &arguments[1..];
+
     if command == "pair" {
         let [code] = rest else {
             return Err(USAGE.into());
         };
+
         save_pairing(code)?;
         println!("saved the pairing code to {}", pairing_path().display());
         return Ok(());
     }
+
     let mut dev = Dev::new();
     dev.forward()?;
     let read = |path: &str| std::fs::read(path).map_err(|error| format!("{path}: {error}"));
+
     match (command, rest) {
         ("tui", _) => crate::dev_tui::run(&dev.client())?,
         ("bridge", _) => crate::dev_bridge::serve(&dev.client())?,
@@ -468,6 +507,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                     .map_err(|error| format!("Failed to read the host call arguments: {error}"))?,
                 None => Value::Null,
             };
+
             println!(
                 "{}",
                 dev.json(
@@ -540,6 +580,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
+
             match rest.first() {
                 Some(file) => std::fs::write(file, backup).map_err(|error| error.to_string())?,
                 None => print!("{backup}"),
@@ -550,6 +591,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             let reply = dev.json("POST", "/debug", &json!({"diagnostics": diagnostics}))?;
             let reply: Value = serde_json::from_str(&reply).map_err(|error| error.to_string())?;
             std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+
             for (key, name) in [
                 ("card", "astral-debug.png"),
                 ("diagnostics", "astral-diagnostics.zip"),
@@ -562,6 +604,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                         .map_err(|error| error.to_string())?;
                 }
             }
+
             println!(
                 "{}",
                 reply.get("alt").and_then(Value::as_str).unwrap_or_default()
@@ -573,6 +616,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         _ => return Err(USAGE.into()),
     }
+
     Ok(())
 }
 
@@ -639,22 +683,27 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
             network_page(dev, &json!({ "recording": true, "after": u64::MAX }))?;
             let mut printed = std::collections::BTreeSet::new();
             let mut from = 0;
+
             loop {
                 let page = network_page(dev, &json!({ "after": from }))?;
                 let mut waiting = None;
+
                 for entry in page["requests"].as_array().into_iter().flatten() {
                     let id = entry["id"].as_u64().unwrap_or_default();
                     let settled = entry.get("status").is_some_and(|status| !status.is_null())
                         || entry["outcome"] == "blocked";
+
                     if !settled {
                         waiting = waiting.or(Some(id));
                     } else if printed.insert(id) {
                         println!("{}", network_line(entry));
                     }
+
                     if waiting.is_none() {
                         from = id;
                     }
                 }
+
                 std::thread::sleep(std::time::Duration::from_secs(1));
             }
         }
@@ -664,6 +713,7 @@ fn network(dev: &Dev, action: &str, argument: Option<&str>) -> Result<(), String
             );
         }
     }
+
     Ok(())
 }
 
@@ -682,6 +732,7 @@ fn frames(dev: &Dev, seconds: u64) -> Result<(), String> {
     let report: Value = serde_json::from_str(&reply)
         .map_err(|error| format!("Failed to read the frame report: {error}"))?;
     println!("{}", frame_summary(&report));
+
     for culprit in report["culprits"].as_array().into_iter().flatten() {
         println!(
             "{:>9.2} ms {:>5} frames  {} ({})",
@@ -691,6 +742,7 @@ fn frames(dev: &Dev, seconds: u64) -> Result<(), String> {
             culprit["stage"].as_str().unwrap_or_default()
         );
     }
+
     Ok(())
 }
 
@@ -727,9 +779,11 @@ fn trace_startup(dev: &Dev, file: &str) -> Result<(), String> {
         "wrote {} spans to {file}; open it at https://ui.perfetto.dev",
         spans.len()
     );
+
     for (name, milliseconds) in spans.iter().take(SLOWEST_SPANS) {
         println!("{milliseconds:>9.2} ms  {name}");
     }
+
     Ok(())
 }
 
@@ -740,19 +794,23 @@ fn tree_line(node: &Value) -> String {
         field("type"),
         node.get("id").and_then(Value::as_i64).unwrap_or_default()
     );
+
     if !field("identifier").is_empty() {
         line.push_str(&format!(" {}", field("identifier")));
     }
+
     for key in ["label", "text"] {
         if !field(key).is_empty() {
             line.push_str(&format!(" {key}={:?}", field(key)));
         }
     }
+
     line
 }
 
 fn print_tree(node: &Value, depth: usize) {
     println!("{}{}", "  ".repeat(depth), tree_line(node));
+
     for child in node
         .get("children")
         .and_then(Value::as_array)
@@ -761,6 +819,7 @@ fn print_tree(node: &Value, depth: usize) {
     {
         print_tree(child, depth + 1);
     }
+
     if node.get("truncated").and_then(Value::as_bool) == Some(true) {
         println!("{}…", "  ".repeat(depth + 1));
     }
@@ -773,6 +832,7 @@ fn tree(dev: &Dev, rest: &[String]) -> Result<(), String> {
     let text = dev.json("POST", "/tree", &json!({ "root": root }))?;
     let reply: Value = serde_json::from_str(&text)
         .map_err(|error| format!("Failed to read the view tree: {error}: {text}"))?;
+
     if rest.iter().any(|argument| argument == "--json") {
         println!(
             "{}",
@@ -781,6 +841,7 @@ fn tree(dev: &Dev, rest: &[String]) -> Result<(), String> {
     } else {
         print_tree(&reply, 0);
     }
+
     Ok(())
 }
 
@@ -808,6 +869,7 @@ fn host_log(dev: &Dev, action: &str) -> Result<(), String> {
         _ => {
             host_page(dev, &json!({ "recording": true, "after": u64::MAX }))?;
             let mut from = 0;
+
             loop {
                 for call in host_page(dev, &json!({ "after": from }))?["calls"]
                     .as_array()
@@ -817,9 +879,11 @@ fn host_log(dev: &Dev, action: &str) -> Result<(), String> {
                     from = from.max(call["id"].as_u64().unwrap_or(from));
                     println!("{call}");
                 }
+
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
         }
     }
+
     Ok(())
 }

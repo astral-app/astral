@@ -195,7 +195,20 @@ dependencies = [
  "sha2 0.10.9",
  "toml",
  "unicode-segmentation",
- "workspace-hack",
+ "zip",
+]
+
+[[package]]
+name = "astral-base"
+version = "0.11.0"
+dependencies = [
+ "libc",
+ "libsqlite3-sys",
+ "memchr",
+ "postcard",
+ "serde",
+ "serde_json",
+ "toml",
  "zip",
 ]
 
@@ -203,28 +216,47 @@ dependencies = [
 name = "astral-core"
 version = "0.14.0"
 dependencies = [
+ "astral-base",
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
- "astral-network",
- "astral-support",
- "astral-types",
+ "astral-lua",
  "astral-wire",
  "divan",
  "ed25519-dalek 2.2.0",
- "flate2",
  "image",
  "libc",
- "regex-lite",
  "resvg",
  "semver",
  "serde",
  "serde_json",
- "sonic-rs",
  "toml",
  "ttf-parser",
- "unicode-segmentation",
- "workspace-hack",
+ "zip",
+]
+
+[[package]]
+name = "astral-devices"
+version = "0.1.0"
+dependencies = [
+ "adb_client",
+ "addr2line",
+ "astral-core",
+ "astral-tools-build",
+ "base64 0.22.1",
+ "object",
+ "plist",
+ "ratatui",
+ "regex",
+ "russh",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tokio",
+ "toml",
+ "tungstenite",
+ "ureq 2.12.1",
  "zip",
 ]
 
@@ -232,39 +264,37 @@ dependencies = [
 name = "astral-diagnostics"
 version = "0.11.0"
 dependencies = [
- "astral-support",
+ "astral-base",
  "libc",
  "plist",
  "regex-lite",
  "serde",
  "serde_json",
  "toml",
- "workspace-hack",
 ]
 
 [[package]]
 name = "astral-discord"
 version = "0.11.0"
 dependencies = [
- "astral-support",
+ "astral-base",
  "serde_json",
  "toml",
- "workspace-hack",
+ "ureq 3.5.2",
+ "zstd",
 ]
 
 [[package]]
 name = "astral-graphics"
 version = "0.11.0"
 dependencies = [
- "astral-support",
- "astral-types",
+ "astral-base",
  "image",
  "resvg",
  "serde_json",
  "syntect",
  "ttf-parser",
  "two-face",
- "workspace-hack",
 ]
 
 [[package]]
@@ -274,7 +304,6 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-foundation",
- "workspace-hack",
 ]
 
 [[package]]
@@ -293,7 +322,6 @@ dependencies = [
  "objc2-ui-kit",
  "objc2-web-kit",
  "serde_json",
- "workspace-hack",
 ]
 
 [[package]]
@@ -306,83 +334,99 @@ dependencies = [
 ]
 
 [[package]]
-name = "astral-network"
+name = "astral-lua"
 version = "0.11.0"
 dependencies = [
- "astral-support",
- "astral-types",
- "serde_json",
- "ureq 3.5.2",
- "workspace-hack",
- "zstd",
-]
-
-[[package]]
-name = "astral-support"
-version = "0.11.0"
-dependencies = [
+ "astral-base",
+ "astral-diagnostics",
+ "astral-discord",
+ "astral-graphics",
+ "astral-wire",
+ "flate2",
  "libc",
- "libsqlite3-sys",
- "memchr",
- "postcard",
+ "regex-lite",
  "serde",
  "serde_json",
+ "sonic-rs",
  "toml",
- "workspace-hack",
- "zip",
+ "unicode-segmentation",
 ]
 
 [[package]]
 name = "astral-tools"
 version = "0.14.0"
 dependencies = [
- "adb_client",
- "addr2line",
  "astral-core",
+ "astral-devices",
  "astral-lint",
+ "astral-tools-build",
+ "astral-tools-checks",
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
  "flate2",
- "glob",
- "memchr",
  "object",
  "plist",
  "ratatui",
  "regex",
  "resvg",
- "ring",
- "russh",
- "saphyr",
  "serde",
  "serde_json",
- "sha1 0.10.7",
  "sha2 0.10.9",
- "tokio",
  "toml",
  "ttf-parser",
- "tungstenite",
  "ureq 2.12.1",
- "workspace-hack",
  "zip",
 ]
 
 [[package]]
-name = "astral-types"
-version = "0.11.0"
+name = "astral-tools-build"
+version = "0.1.0"
 dependencies = [
+ "astral-core",
+ "base64 0.22.1",
+ "ed25519-dalek 2.2.0",
+ "flate2",
+ "glob",
+ "plist",
+ "regex",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "toml",
+ "zip",
+]
+
+[[package]]
+name = "astral-tools-checks"
+version = "0.1.0"
+dependencies = [
+ "astral-core",
+ "astral-devices",
+ "astral-lint",
+ "astral-tools-build",
  "memchr",
- "workspace-hack",
+ "proc-macro2",
+ "regex",
+ "saphyr",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "syn 2.0.119",
+ "toml",
+ "ureq 2.12.1",
 ]
 
 [[package]]
 name = "astral-wire"
 version = "0.11.0"
 dependencies = [
- "astral-support",
- "astral-types",
+ "astral-base",
  "divan",
+ "postcard",
+ "serde",
  "serde_json",
- "workspace-hack",
 ]
 
 [[package]]
@@ -2280,7 +2324,6 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-foundation",
- "workspace-hack",
 ]
 
 [[package]]
@@ -4490,50 +4533,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "workspace-hack"
-version = "0.1.0"
-dependencies = [
- "bitflags 2.13.2",
- "bytemuck",
- "curve25519-dalek 4.1.3",
- "ed25519 2.2.3",
- "ed25519-dalek 2.2.0",
- "errno",
- "flate2",
- "getrandom 0.2.17",
- "getrandom 0.4.3",
- "hashbrown",
- "http",
- "httparse",
- "libc",
- "log",
- "num-traits",
- "once_cell",
- "percent-encoding",
- "plist",
- "proc-macro2",
- "quote",
- "regex-automata",
- "regex-syntax",
- "resvg",
- "rustix",
- "serde",
- "serde_core",
- "sha2 0.10.9",
- "simd-adler32",
- "smallvec",
- "subtle",
- "syn 2.0.119",
- "syn 3.0.10",
- "ttf-parser",
- "typenum",
- "usvg",
- "zerocopy",
- "zeroize",
- "zlib-rs",
 ]
 
 [[package]]

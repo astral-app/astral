@@ -20,8 +20,10 @@ fn device_list(devices: Vec<Value>) -> Value {
 #[test]
 fn a_packet_carries_a_little_endian_header_and_an_xml_plist() {
     let packet = encode(7, &request("ListDevices")).expect("packet");
+
     let field =
         |index: usize| u32::from_le_bytes(packet[index * 4..index * 4 + 4].try_into().unwrap());
+
     assert_eq!(field(0) as usize, packet.len());
     assert_eq!((field(1), field(2), field(3)), (1, 8, 7));
     let body = Value::from_reader(std::io::Cursor::new(&packet[16..])).expect("plist");

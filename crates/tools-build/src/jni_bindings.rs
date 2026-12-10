@@ -51,11 +51,13 @@ pub fn return_type(name: &str, rust: &str) -> Result<&'static str, String> {
 
 fn closing_parenthesis(text: &str) -> Option<usize> {
     let mut depth = 0usize;
+
     for (index, character) in text.char_indices() {
         match character {
             '(' => depth += 1,
             ')' => {
                 depth = depth.checked_sub(1)?;
+
                 if depth == 0 {
                     return Some(index);
                 }
@@ -63,6 +65,7 @@ fn closing_parenthesis(text: &str) -> Option<usize> {
             _ => {}
         }
     }
+
     None
 }
 
@@ -94,21 +97,25 @@ fn export_at(source: &str) -> Result<Export, String> {
     let mut parameters = split_parameters(&source[open + 1..close])
         .into_iter()
         .peekable();
+
     if parameters
         .next_if(|(_, rust)| base_type(rust) == "JNIEnv")
         .is_none()
     {
         return Err(format!("{name} does not take JNIEnv first"));
     }
+
     parameters.next_if(|(_, rust)| base_type(rust) == "JClass");
     let descriptors = parameters
         .map(|(_, rust)| parameter_type(&rust).map(str::to_owned))
         .collect::<Result<Vec<_>, String>>()?;
     let tail = source[close + 1..].trim_start();
+
     let returns = match tail.strip_prefix("->") {
         Some(rest) => return_type(&name, rest.split('{').next().unwrap_or_default())?.to_owned(),
         None => "V".to_owned(),
     };
+
     Ok(Export {
         name,
         parameters: descriptors,
@@ -133,11 +140,13 @@ pub fn native_exports() -> Result<Vec<Export>, String> {
         .collect();
     files.sort();
     let mut all = Vec::new();
+
     for file in files {
         let source = std::fs::read_to_string(&file)
             .map_err(|error| format!("{}: {error}", file.display()))?;
         all.extend(exports(&source).map_err(|error| format!("{}: {error}", file.display()))?);
     }
+
     all.sort_by(|left, right| left.name.cmp(&right.name));
     Ok(all)
 }

@@ -177,9 +177,11 @@ impl Pools {
     fn add_proto(&mut self, proto: &Proto) {
         self.strings.insert(shorty(proto));
         self.add_type(&proto.returns);
+
         for parameter in &proto.parameters {
             self.add_type(parameter);
         }
+
         self.protos.insert(proto.clone());
     }
 
@@ -211,12 +213,15 @@ impl Pools {
 
     fn collect(classes: &[Class]) -> Self {
         let mut pools = Self::default();
+
         for class in classes {
             pools.add_type(&class.descriptor);
             pools.add_type(&class.superclass);
+
             for interface in &class.interfaces {
                 pools.add_type(interface);
             }
+
             for field in &class.fields {
                 pools.add_field(&FieldRef {
                     class: class.descriptor.clone(),
@@ -224,16 +229,19 @@ impl Pools {
                     descriptor: field.descriptor.clone(),
                 });
             }
+
             for method in &class.methods {
                 pools.add_method(&MethodRef {
                     class: class.descriptor.clone(),
                     name: method.name.clone(),
                     proto: method.proto.clone(),
                 });
+
                 if let Some(code) = &method.code {
                     for word in &code.words {
                         pools.add_word(word);
                     }
+
                     for handler in code.tries.iter().flat_map(|entry| &entry.handlers) {
                         if let Some(caught) = &handler.catches {
                             pools.add_type(caught);
@@ -242,6 +250,7 @@ impl Pools {
                 }
             }
         }
+
         pools
     }
 }
@@ -272,6 +281,7 @@ impl Indexes {
         if let Some(text) = pools.strings.iter().find(|text| !text.is_ascii()) {
             return Err(format!("dex strings must be ASCII: {text:?}"));
         }
+
         let string_order: Vec<String> = pools.strings.into_iter().collect();
         let strings = ranked(string_order.clone());
         let mut type_order: Vec<String> = pools.types.into_iter().collect();
@@ -326,6 +336,7 @@ impl Indexes {
             Word::Field(value) => self.fields[value],
             Word::Method(value) => self.methods[value],
         };
+
         u16::try_from(index).map_err(|_| format!("dex index {index} needs a jumbo instruction"))
     }
 }
@@ -334,10 +345,12 @@ fn uleb(output: &mut Vec<u8>, mut value: u32) {
     loop {
         let byte = (value & 0x7f) as u8;
         value >>= 7;
+
         if value == 0 {
             output.push(byte);
             return;
         }
+
         output.push(byte | 0x80);
     }
 }
@@ -347,10 +360,12 @@ fn sleb(output: &mut Vec<u8>, mut value: i32) {
         let byte = (value & 0x7f) as u8;
         value >>= 7;
         let done = (value == 0 && byte & 0x40 == 0) || (value == -1 && byte & 0x40 != 0);
+
         if done {
             output.push(byte);
             return;
         }
+
         output.push(byte | 0x80);
     }
 }
@@ -379,10 +394,12 @@ fn offset(output: &[u8]) -> u32 {
 
 fn adler32(bytes: &[u8]) -> u32 {
     let (mut low, mut high) = (1u32, 0u32);
+
     for byte in bytes {
         low = (low + u32::from(*byte)) % ADLER_MODULUS;
         high = (high + low) % ADLER_MODULUS;
     }
+
     (high << 16) | low
 }
 
@@ -393,18 +410,23 @@ fn code_item(output: &mut Vec<u8>, code: &Code, ins: u16, indexes: &Indexes) -> 
     put_u16(output, code.tries.len() as u16);
     put_u32(output, 0);
     put_u32(output, code.words.len() as u32);
+
     for word in &code.words {
         put_u16(output, indexes.word(word)?);
     }
+
     if code.tries.is_empty() {
         return Ok(());
     }
+
     if code.words.len() % 2 == 1 {
         put_u16(output, 0);
     }
+
     let mut handlers = Vec::new();
     uleb(&mut handlers, code.tries.len() as u32);
     let mut handler_offsets = Vec::new();
+
     for entry in &code.tries {
         handler_offsets.push(handlers.len() as u16);
         let typed: Vec<&Handler> = entry
@@ -421,6 +443,7 @@ fn code_item(output: &mut Vec<u8>, code: &Code, ins: u16, indexes: &Indexes) -> 
             &mut handlers,
             if catch_all.is_some() { -size } else { size },
         );
+
         for handler in typed {
             let caught = handler
                 .catches
@@ -430,15 +453,18 @@ fn code_item(output: &mut Vec<u8>, code: &Code, ins: u16, indexes: &Indexes) -> 
             uleb(&mut handlers, caught);
             uleb(&mut handlers, handler.address);
         }
+
         if let Some(handler) = catch_all {
             uleb(&mut handlers, handler.address);
         }
     }
+
     for (entry, handler_offset) in code.tries.iter().zip(handler_offsets) {
         put_u32(output, entry.start);
         put_u16(output, entry.count);
         put_u16(output, handler_offset);
     }
+
     output.extend_from_slice(&handlers);
     Ok(())
 }
@@ -524,6 +550,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
     });
     lists.dedup();
     let mut list_offsets = BTreeMap::new();
+
     if !lists.is_empty() {
         align4(&mut output);
         map.push(MapItem {
@@ -531,10 +558,12 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             size: lists.len() as u32,
             offset: offset(&output),
         });
+
         for list in &lists {
             align4(&mut output);
             list_offsets.insert(list.clone(), offset(&output));
             put_u32(&mut output, list.len() as u32);
+
             for name in list {
                 put_u16(&mut output, indexes.types[name] as u16);
             }
@@ -561,6 +590,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
                 })
         })
         .collect();
+
     if !coded.is_empty() {
         align4(&mut output);
         map.push(MapItem {
@@ -568,11 +598,13 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             size: coded.len() as u32,
             offset: offset(&output),
         });
+
         for (reference, method) in &coded {
             align4(&mut output);
             code_offsets.insert(reference.clone(), offset(&output));
             let receiver = u16::from(!is_static(method));
             let ins = parameter_words(&method.proto) + receiver;
+
             if let Some(code) = &method.code {
                 code_item(&mut output, code, ins, &indexes)?;
             }
@@ -585,6 +617,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
         size: string_count,
         offset: offset(&output),
     });
+
     for text in &indexes.string_order {
         string_offsets.push(offset(&output));
         uleb(&mut output, text.len() as u32);
@@ -598,8 +631,10 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
         size: class_count,
         offset: offset(&output),
     });
+
     for class in classes {
         class_data_offsets.push(offset(&output));
+
         let field_index = |field: &Field| {
             indexes.fields[&FieldRef {
                 class: class.descriptor.clone(),
@@ -607,11 +642,13 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
                 descriptor: field.descriptor.clone(),
             }]
         };
+
         let method_reference = |method: &Method| MethodRef {
             class: class.descriptor.clone(),
             name: method.name.clone(),
             proto: method.proto.clone(),
         };
+
         let mut statics: Vec<&Field> = class
             .fields
             .iter()
@@ -636,11 +673,14 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
         instance.sort_by_key(|field| field_index(field));
         direct.sort_by_key(|method| indexes.methods[&method_reference(method)]);
         virtuals.sort_by_key(|method| indexes.methods[&method_reference(method)]);
+
         for count in [statics.len(), instance.len(), direct.len(), virtuals.len()] {
             uleb(&mut output, count as u32);
         }
+
         for group in [&statics, &instance] {
             let mut previous = 0;
+
             for field in group.iter() {
                 let index = field_index(field);
                 uleb(&mut output, index - previous);
@@ -648,8 +688,10 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
                 previous = index;
             }
         }
+
         for group in [&direct, &virtuals] {
             let mut previous = 0;
+
             for method in group.iter() {
                 let reference = method_reference(method);
                 let index = indexes.methods[&reference];
@@ -672,6 +714,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
         offset: map_offset,
     });
     put_u32(&mut output, map.len() as u32);
+
     for item in &map {
         put_u16(&mut output, item.kind);
         put_u16(&mut output, 0);
@@ -686,6 +729,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             *string_offset,
         );
     }
+
     for (index, descriptor) in indexes.type_order.iter().enumerate() {
         set_u32(
             &mut output,
@@ -693,6 +737,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             indexes.strings[descriptor],
         );
     }
+
     for (index, proto) in indexes.proto_order.iter().enumerate() {
         let at = proto_ids_offset as usize + 12 * index;
         set_u32(&mut output, at, indexes.strings[&shorty(proto)]);
@@ -703,6 +748,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             .unwrap_or_default();
         set_u32(&mut output, at + 8, parameters);
     }
+
     for (index, field) in indexes.field_order.iter().enumerate() {
         let at = field_ids_offset as usize + 8 * index;
         output[at..at + 2].copy_from_slice(&(indexes.types[&field.class] as u16).to_le_bytes());
@@ -710,6 +756,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             .copy_from_slice(&(indexes.types[&field.descriptor] as u16).to_le_bytes());
         set_u32(&mut output, at + 4, indexes.strings[&field.name]);
     }
+
     for (index, method) in indexes.method_order.iter().enumerate() {
         let at = method_ids_offset as usize + 8 * index;
         output[at..at + 2].copy_from_slice(&(indexes.types[&method.class] as u16).to_le_bytes());
@@ -717,6 +764,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
             .copy_from_slice(&(indexes.protos[&method.proto] as u16).to_le_bytes());
         set_u32(&mut output, at + 4, indexes.strings[&method.name]);
     }
+
     for (index, class) in classes.iter().enumerate() {
         let at = class_defs_offset as usize + 32 * index;
         set_u32(&mut output, at, indexes.types[&class.descriptor]);
@@ -739,6 +787,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
     set_u32(&mut output, 36, HEADER_SIZE);
     set_u32(&mut output, 40, ENDIAN_CONSTANT);
     set_u32(&mut output, 52, map_offset);
+
     for (at, (size, start)) in [
         (string_count, string_ids_offset),
         (type_count, type_ids_offset),
@@ -755,6 +804,7 @@ pub fn write(classes: &[Class]) -> Result<Vec<u8>, String> {
         set_u32(&mut output, field_at, size);
         set_u32(&mut output, field_at + 4, if size == 0 { 0 } else { start });
     }
+
     let signature = Sha1::digest(&output[32..]);
     output[12..32].copy_from_slice(&signature);
     let checksum = adler32(&output[12..]);

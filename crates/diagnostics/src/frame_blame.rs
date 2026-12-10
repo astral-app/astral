@@ -58,20 +58,31 @@ impl Session {
     fn budget(&self) -> Duration {
         let mut sorted: Vec<Duration> = self.intervals.iter().copied().collect();
         sorted.sort_unstable();
-        sorted.get(sorted.len() / 2).copied().unwrap_or(MINIMUM_BUDGET).max(MINIMUM_BUDGET)
+        sorted
+            .get(sorted.len() / 2)
+            .copied()
+            .unwrap_or(MINIMUM_BUDGET)
+            .max(MINIMUM_BUDGET)
     }
 
     fn tick(&mut self, now: Instant) {
-        let Some(previous) = self.last_tick.replace(now) else { return };
+        let Some(previous) = self.last_tick.replace(now) else {
+            return;
+        };
+
         let interval = now.saturating_duration_since(previous);
         self.frames += 1;
+
         if self.intervals.len() == BUDGET_WINDOW {
             self.intervals.pop_front();
         }
+
         self.intervals.push_back(interval);
+
         if interval.as_secs_f64() > self.budget().as_secs_f64() * DROPPED_FACTOR {
             self.blame_window(previous, now);
         }
+
         self.runs.retain(|run| run.end > previous);
     }
 
@@ -79,16 +90,22 @@ impl Session {
         self.dropped += 1;
         self.dropped_time += to.saturating_duration_since(from);
         let mut culprits: BTreeMap<(String, String), Duration> = BTreeMap::new();
+
         for run in &self.runs {
             let start = run.start.max(from);
             let end = run.end.min(to);
+
             if end > start {
-                *culprits.entry((run.plugin.clone(), run.stage.clone())).or_default() += end - start;
+                *culprits
+                    .entry((run.plugin.clone(), run.stage.clone()))
+                    .or_default() += end - start;
             }
         }
+
         if culprits.is_empty() {
             self.unattributed += 1;
         }
+
         for (key, overlap) in culprits {
             let blame = self.blame.entry(key).or_default();
             blame.frames += 1;
@@ -100,6 +117,7 @@ impl Session {
         if self.runs.len() == RUN_CAPACITY {
             self.runs.pop_front();
         }
+
         self.runs.push_back(run);
     }
 
@@ -130,7 +148,9 @@ fn milliseconds(duration: Duration) -> f64 {
 }
 
 fn session() -> std::sync::MutexGuard<'static, Option<Session>> {
-    SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    SESSION
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 pub fn recording() -> bool {
@@ -144,13 +164,16 @@ pub fn start() {
 
 pub fn stop() -> Value {
     RECORDING.store(false, Ordering::Relaxed);
-    session().take().map_or(Value::Null, |session| session.report(Instant::now()))
+    session()
+        .take()
+        .map_or(Value::Null, |session| session.report(Instant::now()))
 }
 
 pub fn tick_at(now: Instant) {
     if !recording() {
         return;
     }
+
     if let Some(session) = session().as_mut() {
         session.tick(now);
     }
@@ -164,6 +187,7 @@ pub fn record_run(plugin: &str, stage: &str, start: Instant, end: Instant) {
     if !recording() {
         return;
     }
+
     if let Some(session) = session().as_mut() {
         session.record(Run {
             plugin: plugin.to_owned(),

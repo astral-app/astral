@@ -50,11 +50,13 @@ impl Wasmi {
                 linker.instantiate_and_start(&mut store, &module)
             })
             .map_err(failed("instantiate the module"))?;
+
         if let Ok(initialize) = instance.get_typed_func::<(), ()>(&store, "_initialize") {
             phases
                 .time("initialize", || initialize.call(&mut store, ()))
                 .map_err(failed("initialize the module"))?;
         }
+
         let memory = instance
             .get_memory(&store, "memory")
             .ok_or("the module exports no memory")?;

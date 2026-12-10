@@ -94,27 +94,41 @@ fn response(status: i64, body: Value) -> Value {
 }
 
 fn route(current: &App, request: &Value) -> Value {
-    let text = |key: &str| request.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let text = |key: &str| {
+        request
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+
     let Some(route) = Route::parse(&text("method"), &text("route")) else {
         return Value::Null;
     };
+
     let body = text("body");
     let parsed: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+
     match route {
         Route::Network => {
             if let Some(recording) = parsed.get("recording").and_then(Value::as_bool) {
                 super::inspector::set_recording(recording);
             }
+
             if parsed.get("clear").and_then(Value::as_bool) == Some(true) {
                 super::inspector::clear();
             }
+
             let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
             let mut body = super::inspector::status();
             body["requests"] = super::inspector::list(after);
             response(OK, body)
         }
         Route::HostCall => host_call(&parsed),
-        Route::Frames => response(OK, frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false))),
+        Route::Frames => response(
+            OK,
+            frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false)),
+        ),
         Route::Press => press(&parsed),
         Route::Presses => {
             let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
@@ -125,12 +139,17 @@ fn route(current: &App, request: &Value) -> Value {
             response(OK, json!({ "presses": presses }))
         }
         Route::Tree => {
-            let root = parsed.get("root").and_then(Value::as_i64).and_then(|root| i32::try_from(root).ok());
+            let root = parsed
+                .get("root")
+                .and_then(Value::as_i64)
+                .and_then(|root| i32::try_from(root).ok());
+
             match crate::wire::view_tree::dump(root) {
                 Some(mut tree) => {
                     if let Some(page) = crate::settings::navigator::top_page() {
                         tree["page"] = page;
                     }
+
                     response(OK, tree)
                 }
                 None => response(BAD_REQUEST, json!({ "error": "no view drawn yet" })),
@@ -144,20 +163,28 @@ fn route(current: &App, request: &Value) -> Value {
                 .flatten()
                 .filter_map(|theme| theme.get("id").cloned())
                 .collect();
-            response(OK, json!({ "active": theme::active(current), "themes": identifiers }))
+            response(
+                OK,
+                json!({ "active": theme::active(current), "themes": identifiers }),
+            )
         }
         Route::UnboundTheme => {
-            if let Some(error) = theme::import_unbound(current, &body, super::theme_import::IMPORTED_THEME) {
+            if let Some(error) =
+                theme::import_unbound(current, &body, super::theme_import::IMPORTED_THEME)
+            {
                 return response(BAD_REQUEST, json!({ "error": error }));
             }
+
             theme::apply(current, &theme::active(current));
             super::refresh_settings();
             response(OK, json!({ "active": theme::active(current) }))
         }
         Route::Theme | Route::IconPack | Route::FontPack | Route::EmojiPack => {
-            let Some(identifier) = parsed.get("id").and_then(Value::as_str).map(str::to_owned) else {
+            let Some(identifier) = parsed.get("id").and_then(Value::as_str).map(str::to_owned)
+            else {
                 return response(BAD_REQUEST, json!({ "error": "id is required" }));
             };
+
             match route {
                 Route::IconPack if !select_pack(current, PackKind::Icons, &identifier) => {
                     return response(BAD_REQUEST, json!({ "error": "no such icon pack" }));
@@ -171,12 +198,15 @@ fn route(current: &App, request: &Value) -> Value {
                 Route::Theme => theme::apply(current, &identifier),
                 _ => {}
             }
+
             super::refresh_settings();
+
             let active = if route == Route::Theme {
                 theme::active(current)
             } else {
                 identifier
             };
+
             response(OK, json!({ "active": active }))
         }
         Route::Reload => {
@@ -185,22 +215,30 @@ fn route(current: &App, request: &Value) -> Value {
             super::refresh_images(current);
             theme::apply(current, &theme::active(current));
             super::refresh_settings();
-            response(OK, json!({ "plugins": reloaded, "theme": theme::active(current) }))
+            response(
+                OK,
+                json!({ "plugins": reloaded, "theme": theme::active(current) }),
+            )
         }
         Route::ExportBackup => response(OK, json!({ "backup": theme::export_backup(current) })),
         Route::ImportBackup => {
             let Some(backup) = parsed.get("backup").and_then(Value::as_str) else {
                 return response(BAD_REQUEST, json!({ "error": "backup is required" }));
             };
+
             if let Some(error) = theme::apply_backup(current, backup) {
                 return response(BAD_REQUEST, json!({ "error": error }));
             }
+
             super::refresh_settings();
             response(OK, json!({ "imported": true }))
         }
-        Route::Debug => debug_report(parsed.get("diagnostics").and_then(Value::as_bool) == Some(true)),
+        Route::Debug => {
+            debug_report(parsed.get("diagnostics").and_then(Value::as_bool) == Some(true))
+        }
         Route::Gateway => {
-            let queued = !body.is_empty() && host::request(host::Request::InjectGateway { message: &body }).flag();
+            let queued = !body.is_empty()
+                && host::request(host::Request::InjectGateway { message: &body }).flag();
             let status = if queued { OK } else { BAD_REQUEST };
             response(
                 status,
@@ -213,20 +251,30 @@ fn route(current: &App, request: &Value) -> Value {
 fn debug_report(diagnostics: bool) -> Value {
     use crate::lua::host::http::{CommandContext, CommandReply, run_command};
     let options = json!([{ "name": "diagnostics", "value": diagnostics }]);
+
     let context = CommandContext {
         channel_id: String::new(),
         guild_id: None,
     };
-    let Some(CommandReply::Send { attachments, .. }) = run_command("debug", &options, &context) else {
-        return response(BAD_REQUEST, json!({ "error": "the astral.debug internal plugin is not running" }));
+
+    let Some(CommandReply::Send { attachments, .. }) = run_command("debug", &options, &context)
+    else {
+        return response(
+            BAD_REQUEST,
+            json!({ "error": "the astral.debug internal plugin is not running" }),
+        );
     };
+
     let encode = |content_type: &str| {
         attachments
             .iter()
             .find(|attachment| attachment.content_type == content_type)
             .map(|attachment| crate::lua::host::install::encode_base64(&attachment.data))
     };
-    let alt = attachments.iter().find_map(|attachment| attachment.description.clone());
+
+    let alt = attachments
+        .iter()
+        .find_map(|attachment| attachment.description.clone());
     response(
         OK,
         json!({ "card": encode("image/png"), "alt": alt, "diagnostics": encode("application/zip") }),
@@ -236,11 +284,15 @@ fn debug_report(diagnostics: bool) -> Value {
 fn status() -> Value {
     let stats = crate::wire::decorate::astral_wire_stats();
     let pages = crate::wire::pages::astral_page_template_status();
+
     let pages = if pages.is_null() {
         String::new()
     } else {
-        unsafe { CStr::from_ptr(pages) }.to_string_lossy().into_owned()
+        unsafe { CStr::from_ptr(pages) }
+            .to_string_lossy()
+            .into_owned()
     };
+
     json!({
         "network": super::network::stats(),
         "wire": {
@@ -257,13 +309,21 @@ fn status() -> Value {
 }
 
 fn dispatch(current: &App, method: Method, arguments: &Value, callback: AstralCallback) -> Value {
-    let text = |index: usize| arguments.get(index).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let text = |index: usize| {
+        arguments
+            .get(index)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+
     match method {
         Method::Enabled => json!(current.flag("astral", "developer-mode", false)),
         Method::OnMain => {
             if let Some(reply) = adopt_reply(callback) {
                 reply(None);
             }
+
             Value::Null
         }
         Method::Status => status(),
@@ -275,7 +335,10 @@ fn dispatch(current: &App, method: Method, arguments: &Value, callback: AstralCa
         }
         Method::Eval => json!(lua_host::eval(&text(0), &text(1))),
         Method::SetEnabled => {
-            lua_host::set_enabled(&text(0), arguments.get(1).and_then(Value::as_bool).unwrap_or(false));
+            lua_host::set_enabled(
+                &text(0),
+                arguments.get(1).and_then(Value::as_bool).unwrap_or(false),
+            );
             Value::Null
         }
     }
@@ -292,12 +355,16 @@ unsafe extern "C" fn dev_host_call(
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     let Some(current) = app() else {
         drop(adopt_reply(callback));
         return empty;
     };
+
     let name = String::from_utf8_lossy(bytes(method, method_length)).into_owned();
-    let parsed: Value = serde_json::from_slice(bytes(arguments, arguments_length)).unwrap_or(Value::Null);
+    let parsed: Value =
+        serde_json::from_slice(bytes(arguments, arguments_length)).unwrap_or(Value::Null);
+
     let result = match Method::parse(&name) {
         Some(method) => dispatch(current, method, &parsed, callback),
         None => {
@@ -305,9 +372,11 @@ unsafe extern "C" fn dev_host_call(
             Value::Null
         }
     };
+
     if result.is_null() {
         return empty;
     }
+
     AstralRustString::new(host::json_text(&result).into_bytes())
 }
 
@@ -324,28 +393,40 @@ fn host_call(parsed: &Value) -> Value {
     if let Some(recording) = parsed.get("recording").and_then(Value::as_bool) {
         crate::wire::host_log::set_recording(recording);
     }
+
     if parsed.get("clear").and_then(Value::as_bool) == Some(true) {
         crate::wire::host_log::clear();
     }
+
     if let Some(after) = parsed.get("after").and_then(Value::as_u64) {
         return response(
             OK,
             json!({ "recording": crate::wire::host_log::recording(), "calls": crate::wire::host_log::since(after) }),
         );
     }
+
     let Some(method) = parsed.get("method").and_then(Value::as_str) else {
-        let filter = parsed.get("names").and_then(Value::as_str).unwrap_or_default();
+        let filter = parsed
+            .get("names")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         let names: serde_json::Map<String, Value> = crate::wire::host_names::matching(filter)
             .into_iter()
             .map(|(name, number)| (name, json!(number)))
             .collect();
         return response(OK, json!({ "names": names }));
     };
+
     let arguments = parsed.get("arguments").cloned().unwrap_or(Value::Null);
-    let body = parsed.get("body").and_then(Value::as_str).unwrap_or_default();
+    let body = parsed
+        .get("body")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
     if crate::wire::host_send::answers_calls() {
         return answered_host_call(method, &arguments, body);
     }
+
     match crate::wire::host_send::call_json(method, &arguments, body.as_bytes()) {
         Ok(()) => response(OK, json!({ "sent": method })),
         Err(error) => response(BAD_REQUEST, json!({ "error": error })),
@@ -357,41 +438,67 @@ fn answered_host_call(method: &str, arguments: &Value, body: &str) -> Value {
     let answered = Box::new(move |answer: Value| {
         let _ = sender.send(answer);
     });
-    if let Err(error) = crate::wire::host_send::call_json_answered(method, arguments, body.as_bytes(), answered) {
+
+    if let Err(error) =
+        crate::wire::host_send::call_json_answered(method, arguments, body.as_bytes(), answered)
+    {
         return response(BAD_REQUEST, json!({ "error": error }));
     }
+
     match receiver.recv_timeout(HOST_ANSWER_WAIT) {
         Ok(answer) => response(OK, json!({ "sent": method, "answer": answer })),
-        Err(_) => response(OK, json!({ "sent": method, "answer": null, "waited": true })),
+        Err(_) => response(
+            OK,
+            json!({ "sent": method, "answer": null, "waited": true }),
+        ),
     }
 }
 
 const HOST_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 fn press(parsed: &Value) -> Value {
-    let identifier = parsed.get("identifier").and_then(Value::as_str).unwrap_or_default();
-    let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0).min(32);
+    let identifier = parsed
+        .get("identifier")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let after = parsed
+        .get("after")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(32);
     let wanted = identifier.strip_suffix('*').unwrap_or(identifier);
-    if wanted.is_empty() || wanted.len() > 128 || wanted.bytes().any(|byte| byte.is_ascii_control()) {
+
+    if wanted.is_empty() || wanted.len() > 128 || wanted.bytes().any(|byte| byte.is_ascii_control())
+    {
         return response(
             BAD_REQUEST,
             json!({ "error": "identifiers are 1 to 128 characters without control characters" }),
         );
     }
-    let pressed = crate::lua::host::platform_flag("pressNode", &json!([wanted, identifier.ends_with('*'), after]));
+
+    let pressed = crate::lua::host::platform_flag(
+        "pressNode",
+        &json!([wanted, identifier.ends_with('*'), after]),
+    );
     response(OK, json!({ "pressed": pressed }))
 }
 
 fn frames(on: bool) -> Value {
-    let overlay_wanted = crate::settings::pages::stored_value("fps-overlay").and_then(|value| value.as_bool()) == Some(true);
+    let overlay_wanted = crate::settings::pages::stored_value("fps-overlay")
+        .and_then(|value| value.as_bool())
+        == Some(true);
+
     if on {
         crate::diagnostics::frame_blame::start();
         super::pages::show_fps_overlay(true);
         return json!({ "recording": true });
     }
+
     let report = crate::diagnostics::frame_blame::stop();
+
     if !overlay_wanted {
         super::pages::show_fps_overlay(false);
     }
+
     report
 }

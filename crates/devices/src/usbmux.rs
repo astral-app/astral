@@ -22,9 +22,11 @@ pub fn encode(tag: u32, message: &Dictionary) -> Result<Vec<u8>, String> {
         .map_err(|error| error.to_string())?;
     let length = u32::try_from(HEADER_LENGTH + payload.len()).map_err(|error| error.to_string())?;
     let mut packet = Vec::with_capacity(HEADER_LENGTH + payload.len());
+
     for field in [length, PROTOCOL_VERSION, PLIST_MESSAGE, tag] {
         packet.extend_from_slice(&field.to_le_bytes());
     }
+
     packet.extend_from_slice(&payload);
     Ok(packet)
 }
@@ -46,6 +48,7 @@ pub fn connect_request(device_id: u64, port: u16) -> Dictionary {
 
 pub fn device_id(devices: &Value, udid: &str) -> Option<u64> {
     let list = devices.as_dictionary()?.get("DeviceList")?.as_array()?;
+
     let matching = || {
         list.iter()
             .filter_map(Value::as_dictionary)
@@ -58,6 +61,7 @@ pub fn device_id(devices: &Value, udid: &str) -> Option<u64> {
                     .is_some_and(|serial| serial.eq_ignore_ascii_case(udid))
             })
     };
+
     let usb = |device: &&Dictionary| {
         device
             .get("Properties")
@@ -66,6 +70,7 @@ pub fn device_id(devices: &Value, udid: &str) -> Option<u64> {
             .and_then(Value::as_string)
             == Some("USB")
     };
+
     matching()
         .find(usb)
         .or_else(|| matching().next())
@@ -101,6 +106,7 @@ fn find_device(udid: &str) -> Result<u64, String> {
 fn open(device: u64, port: u16) -> Result<UnixStream, String> {
     let mut stream = UnixStream::connect(SOCKET).map_err(|error| format!("{SOCKET}: {error}"))?;
     let reply = exchange(&mut stream, 2, &connect_request(device, port))?;
+
     match result_number(&reply) {
         Some(0) => Ok(stream),
         number => Err(format!("usbmuxd refused port {port}: {number:?}")),

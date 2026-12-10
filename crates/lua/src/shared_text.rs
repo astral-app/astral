@@ -26,16 +26,34 @@ impl SharedText {
 
     pub unsafe fn push(&self, state: *mut LuaState) {
         let text = self.text();
+
         if text.len() <= SHORT_STRING_LIMIT {
             unsafe { lua::push_bytes(state, text) };
             return;
         }
-        let owner = Arc::into_raw(Arc::clone(&self.0)).cast_mut().cast::<c_void>();
-        unsafe { lua::lua_pushexternalstring(state, self.0.as_ptr().cast(), text.len(), Some(release), owner) };
+
+        let owner = Arc::into_raw(Arc::clone(&self.0))
+            .cast_mut()
+            .cast::<c_void>();
+
+        unsafe {
+            lua::lua_pushexternalstring(
+                state,
+                self.0.as_ptr().cast(),
+                text.len(),
+                Some(release),
+                owner,
+            )
+        };
     }
 }
 
-unsafe extern "C" fn release(owner: *mut c_void, _contents: *mut c_void, _size: usize, _new_size: usize) -> *mut c_void {
+unsafe extern "C" fn release(
+    owner: *mut c_void,
+    _contents: *mut c_void,
+    _size: usize,
+    _new_size: usize,
+) -> *mut c_void {
     drop(unsafe { Arc::from_raw(owner.cast_const().cast::<Vec<u8>>()) });
     core::ptr::null_mut()
 }

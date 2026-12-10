@@ -2,7 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use super::pages::{ROW_ACTION, ROW_INFO, ROW_LINK, capable, host, host_reply, page, plugin_with_id, row, section, text_setting_for, with};
+use super::pages::{
+    ROW_ACTION, ROW_INFO, ROW_LINK, capable, host, host_reply, page, plugin_with_id, row, section,
+    text_setting_for, with,
+};
+
 use crate::discord::entities;
 use crate::support::host_callback::Changed;
 use crate::support::translations::{tr, tr_with};
@@ -17,15 +21,24 @@ const REMOVE_PREFIX: &str = "remove.";
 static QUERY: Mutex<String> = Mutex::new(String::new());
 
 fn query() -> String {
-    QUERY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    QUERY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 fn set_query(text: &str) {
-    *QUERY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = text.trim().to_owned();
+    *QUERY
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = text.trim().to_owned();
 }
 
 fn text(value: &Value, field: &str) -> String {
-    value.get(field).and_then(Value::as_str).unwrap_or_default().to_owned()
+    value
+        .get(field)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn target(route: &str) -> Option<(&str, &str)> {
@@ -33,7 +46,8 @@ fn target(route: &str) -> Option<(&str, &str)> {
 }
 
 fn setting(identifier: &str, key: &str) -> Option<Value> {
-    text_setting_for(&plugin_with_id(identifier)?, key).filter(|entry| !text(entry, "entities").is_empty())
+    text_setting_for(&plugin_with_id(identifier)?, key)
+        .filter(|entry| !text(entry, "entities").is_empty())
 }
 
 fn count_detail(kind: &str, count: usize) -> String {
@@ -43,7 +57,11 @@ fn count_detail(kind: &str, count: usize) -> String {
         "guilds" => ("ASTRAL_ENTITY_SERVER", "ASTRAL_ENTITY_SERVERS"),
         _ => ("ASTRAL_ENTITY_ROLE", "ASTRAL_ENTITY_ROLES"),
     };
-    tr_with(if count == 1 { one } else { many }, &[("count", count.to_string())])
+
+    tr_with(
+        if count == 1 { one } else { many },
+        &[("count", count.to_string())],
+    )
 }
 
 pub fn row_for(entry: &Value) -> Value {
@@ -54,7 +72,11 @@ pub fn row_for(entry: &Value) -> Value {
         row(
             &format!("entities.{key}"),
             &text(entry, "title"),
-            if icon.is_empty() { "res://ic_mana_user_plus" } else { &icon },
+            if icon.is_empty() {
+                "res://ic_mana_user_plus"
+            } else {
+                &icon
+            },
             ROW_LINK,
         ),
         json!({ "detail": count_detail(&text(entry, "entities"), count) }),
@@ -69,9 +91,11 @@ fn entity_row(prefix: &str, entity: &Value, kind: i64) -> Value {
         kind,
     );
     let detail = text(entity, "detail");
+
     if !detail.is_empty() {
         result["subtitle"] = json!(detail);
     }
+
     result
 }
 
@@ -90,20 +114,28 @@ pub fn model(route: &str) -> Option<Value> {
         json!({ "detail": if query.is_empty() { tr("ASTRAL_ENTITY_SEARCH").to_owned() } else { query.clone() } }),
     );
     let mut sections = vec![section(tr("ASTRAL_SEARCH"), vec![search])];
+
     if !query.is_empty() {
         let mut results: Vec<Value> = entities::search(&kind, &query, RESULTS)
             .iter()
             .filter(|entity| !selected.contains(&text(entity, "id")))
             .map(|entity| entity_row(ADD_PREFIX, entity, ROW_ACTION))
             .collect();
-        if results.is_empty() && crate::discord::cache::snowflake(&query) && !selected.contains(&query) {
+
+        if results.is_empty()
+            && crate::discord::cache::snowflake(&query)
+            && !selected.contains(&query)
+        {
             results.push(entity_row(ADD_PREFIX, &unknown(&query), ROW_ACTION));
         }
+
         if results.is_empty() {
             results.push(row("none", tr("ASTRAL_NO_MATCHES"), "", ROW_INFO));
         }
+
         sections.push(section(tr("ASTRAL_ENTITY_ADD"), results));
     }
+
     let chosen: Vec<Value> = selected
         .iter()
         .map(|id| {
@@ -114,11 +146,13 @@ pub fn model(route: &str) -> Option<Value> {
             )
         })
         .collect();
+
     let chosen = if chosen.is_empty() {
         vec![row("empty", tr("ASTRAL_ENTITY_EMPTY"), "", ROW_INFO)]
     } else {
         chosen
     };
+
     sections.push(section(&text(&entry, "title"), chosen));
     Some(page(&text(&entry, "title"), sections))
 }
@@ -131,7 +165,11 @@ pub fn action(route: &str, key: &str, changed: &Changed) -> Option<String> {
     let (identifier, setting_key) = target(route)?;
     let entry = setting(identifier, setting_key)?;
     let mut ids = entities::ids(&text(&entry, "value"));
-    let maximum = entry.get("maxLength").and_then(Value::as_u64).unwrap_or(8192) as usize;
+    let maximum = entry
+        .get("maxLength")
+        .and_then(Value::as_u64)
+        .unwrap_or(8192) as usize;
+
     if key == "search" && capable("editText") {
         let changed = changed.clone();
         host_reply(
@@ -141,21 +179,25 @@ pub fn action(route: &str, key: &str, changed: &Changed) -> Option<String> {
                 if let Some(edited) = edited {
                     set_query(&edited);
                 }
+
                 changed();
             }),
         );
     } else if let Some(id) = key.strip_prefix(ADD_PREFIX) {
         ids.push(id.to_owned());
+
         if entities::joined(&ids).len() <= maximum {
             store(identifier, setting_key, &ids);
             set_query("");
         }
+
         changed();
     } else if let Some(id) = key.strip_prefix(REMOVE_PREFIX) {
         ids.retain(|existing| existing != id);
         store(identifier, setting_key, &ids);
         changed();
     }
+
     None
 }
 

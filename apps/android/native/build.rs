@@ -89,7 +89,9 @@ const HOOK_LLVM_CANDIDATES: [&str; 6] = [
     "/opt/homebrew/opt/llvm/bin",
     "/usr/local/opt/llvm/bin",
 ];
+
 const HOOK_MIN_CLANG: u32 = 21;
+
 fn clang_major(directory: &Path) -> Option<u32> {
     let output = Command::new(directory.join("clang"))
         .arg("--version")
@@ -201,10 +203,12 @@ const DOBBY_SOURCES: [&str; 54] = [
     "source/InterceptRouting/RoutingPlugin/NearBranchTrampoline/NearBranchTrampoline.cc",
     "source/MemoryAllocator/NearMemoryAllocator.cc",
 ];
+
 const DOBBY_PLUGIN_SOURCES: [&str; 2] = [
     "external/logging/logging.cc",
     "builtin-plugin/SymbolResolver/elf/dobby_symbol_resolver.cc",
 ];
+
 const DOBBY_INCLUDES: [&str; 8] = [
     ".",
     "include",
@@ -215,6 +219,7 @@ const DOBBY_INCLUDES: [&str; 8] = [
     "builtin-plugin",
     "builtin-plugin/SymbolResolver",
 ];
+
 const DOBBY_FLAGS: [&str; 8] = [
     "-fno-rtti",
     "-fno-exceptions",
@@ -225,6 +230,7 @@ const DOBBY_FLAGS: [&str; 8] = [
     "-DDOBBY_LOGGING_DISABLE",
     "-D__DOBBY_BUILD_VERSION__=\"Dobby\"",
 ];
+
 const DEX_BUILDER_SOURCES: [&str; 10] = [
     "dex_builder.cc",
     "dex_helper.cc",
@@ -237,6 +243,7 @@ const DEX_BUILDER_SOURCES: [&str; 10] = [
     "slicer/dex_bytecode.cc",
     "slicer/sha1.cpp",
 ];
+
 const XDL_SOURCES: [&str; 4] = ["xdl_iterate.c", "xdl_linker.c", "xdl_lzma.c", "xdl_util.c"];
 
 struct HookToolchain {
@@ -309,6 +316,7 @@ fn module_unit(source: &Path) -> Option<ModuleUnit> {
 
 fn ordered(mut pending: Vec<ModuleUnit>) -> Vec<ModuleUnit> {
     let mut done: Vec<ModuleUnit> = Vec::new();
+
     while !pending.is_empty() {
         let ready = pending
             .iter()
@@ -322,6 +330,7 @@ fn ordered(mut pending: Vec<ModuleUnit>) -> Vec<ModuleUnit> {
             });
         done.push(pending.remove(ready));
     }
+
     done
 }
 
@@ -348,6 +357,7 @@ fn compile_modules(
 ) -> (NamedFiles, NamedFiles) {
     let mut prebuilt: NamedFiles = Vec::new();
     let mut objects = Vec::new();
+
     for unit in ordered(units) {
         println!("cargo:rerun-if-changed={}", unit.source.display());
         let file = unit.name.replace(':', "-");
@@ -374,12 +384,14 @@ fn compile_modules(
         prebuilt.push((unit.name.clone(), pcm));
         objects.push((unit.name, object));
     }
+
     (prebuilt, objects)
 }
 
 fn module_sources(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
+
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(&directory)
             .into_iter()
@@ -387,6 +399,7 @@ fn module_sources(root: &Path) -> Vec<PathBuf> {
             .flatten()
         {
             let path = entry.path();
+
             if path.is_dir() && !path.ends_with("external") {
                 pending.push(path);
             } else if path
@@ -397,6 +410,7 @@ fn module_sources(root: &Path) -> Vec<PathBuf> {
             }
         }
     }
+
     found.sort();
     found
 }
@@ -406,11 +420,13 @@ fn build_hook(compiler: &str, output: &Path) {
     let NdkLibc { sysroot, api } = ndk_libc(compiler);
     let llvm = hook_llvm(&sysroot.with_file_name("bin"));
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
+
     let toolchain = HookToolchain {
         llvm,
         triple: format!("{arch}-linux-android{api}"),
         sysroot,
     };
+
     let lsplant = vendor.join(LSPLANT_JNI);
     let dex_builder = vendor.join(DEX_BUILDER);
     let phmap = dex_builder.join("external/parallel_hashmap");
@@ -435,9 +451,11 @@ fn build_hook(compiler: &str, output: &Path) {
             .filter_map(|source| module_unit(&dex_builder.join(source))),
     );
     let (prebuilt, objects) = compile_modules(&modern, units, &modules_output);
+
     for flag in module_files(&prebuilt) {
         modern.flag(flag);
     }
+
     let dex_modules = ["dex_builder", "dex_helper"];
 
     let mut hook = modern.clone();
@@ -463,12 +481,14 @@ fn build_hook(compiler: &str, output: &Path) {
 
     let mut lsplant_library = modern.clone();
     lsplant_library.file(lsplant.join("lsplant.cc"));
+
     for (_, object) in objects
         .iter()
         .filter(|(name, _)| !dex_modules.contains(&name.as_str()))
     {
         lsplant_library.object(object);
     }
+
     lsplant_library.compile("lsplant_static");
 
     let mut dex = modern;
@@ -477,12 +497,14 @@ fn build_hook(compiler: &str, output: &Path) {
             .iter()
             .map(|source| dex_builder.join(source)),
     );
+
     for (_, object) in objects
         .iter()
         .filter(|(name, _)| dex_modules.contains(&name.as_str()))
     {
         dex.object(object);
     }
+
     dex.compile("dex_builder_static");
 
     let dobby = vendor.join(DOBBY);
@@ -498,12 +520,15 @@ fn build_hook(compiler: &str, output: &Path) {
     dobby_cpp.std("c++11").files(cpp_sources);
     let mut dobby_c = toolchain.build(false);
     dobby_c.std("c11").files(c_sources);
+
     for build in [&mut dobby_cpp, &mut dobby_c] {
         build.includes(DOBBY_INCLUDES.iter().map(|include| dobby.join(include)));
+
         for flag in DOBBY_FLAGS {
             build.flag(flag);
         }
     }
+
     dobby_cpp.compile("dobby");
     dobby_c.compile("dobby_c");
     println!("cargo:rustc-link-lib=z");

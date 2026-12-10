@@ -14,6 +14,7 @@ const COMPARISONS: [(&str, &str); 7] = [
     ("<=", "is at most"),
     (">=", "is at least"),
 ];
+
 const LOGIC: [(&str, &str); 2] = [("and", "and also"), ("or", "or else")];
 const SETUP_TITLE: &str = "When the plugin starts";
 
@@ -31,11 +32,13 @@ pub struct Reader<'a> {
 
 pub fn read(source: &str) -> Result<Flow, String> {
     let block = parse(source)?;
+
     let mut reader = Reader {
         vocabulary: vocabulary(),
         source,
         scopes: vec![Vec::new()],
     };
+
     Ok(reader.root(&block))
 }
 
@@ -51,6 +54,7 @@ fn table_has_function(expression: &Expression) -> bool {
     let Expression::Table { fields, .. } = expression else {
         return false;
     };
+
     fields.iter().any(|field| match &field.kind {
         FieldKind::Named { value, .. } => is_function(value),
         _ => false,
@@ -88,9 +92,11 @@ fn lane_call(statement: &Statement) -> Option<(&Expression, &'static str, Option
 
 fn fill(template: &str, values: &[(String, String)]) -> String {
     let mut text = template.to_owned();
+
     for (name, value) in values {
         text = text.replace(&format!("{{{name}}}"), value);
     }
+
     text
 }
 
@@ -125,17 +131,22 @@ impl Reader<'_> {
             end: block.statements.len(),
             ..Branch::default()
         };
+
         let mut lanes = Vec::new();
+
         for (index, statement) in block.statements.iter().enumerate() {
             let pointer = statement_pointer("", index);
+
             if let Some(lane) = self.lane(statement, &pointer) {
                 lanes.push(lane);
                 continue;
             }
+
             let step = self.step(statement, &pointer, index);
             setup.steps.push(step);
             self.declare(statement);
         }
+
         let mut all = vec![Lane {
             pointer: String::new(),
             kind: "setup",
@@ -150,6 +161,7 @@ impl Reader<'_> {
 
     fn lane(&mut self, statement: &Statement, pointer: &str) -> Option<Lane> {
         let code = self.statement_code(statement);
+
         match &statement.kind {
             StatementKind::LocalFunction { name, function } => {
                 self.add_var(name, None);
@@ -194,9 +206,11 @@ impl Reader<'_> {
                 let mut branches = Vec::new();
                 let fields = self.call_fields(call, &call_pointer, path.as_deref(), &mut branches);
                 let title = self.trigger_title(call, title_path.as_deref(), &fields);
+
                 if let Some(name) = saved_as {
                     self.add_var(name, None);
                 }
+
                 Some(Lane {
                     pointer: pointer.to_owned(),
                     kind: "trigger",
@@ -218,7 +232,9 @@ impl Reader<'_> {
         let Some(path) = path else {
             return format!("When {} runs", self.friendly(call));
         };
+
         let arguments: Vec<(String, String)> = self.named_arguments(path, fields);
+
         match self.vocabulary.words.trigger(path) {
             Some(template) => fill(&template, &arguments),
             None => self.vocabulary.words.title(path),
@@ -262,6 +278,7 @@ impl Reader<'_> {
                     .map(|param| param.kind.clone())
                     .or_else(|| parameter.hint.clone())
                     .unwrap_or_default();
+
                 Input {
                     name: parameter.name.clone(),
                     label: humanize(&parameter.name),
@@ -287,12 +304,15 @@ impl Reader<'_> {
     fn block(&mut self, block: &Block, pointer: &str, label: &str) -> Branch {
         self.scopes.push(Vec::new());
         let mut steps = Vec::new();
+
         for (index, statement) in block.statements.iter().enumerate() {
             let step = self.step(statement, &statement_pointer(pointer, index), index);
             steps.push(step);
             self.declare(statement);
         }
+
         self.scopes.pop();
+
         Branch {
             label: label.to_owned(),
             block: pointer.to_owned(),
@@ -388,6 +408,7 @@ impl Reader<'_> {
     fn scope_values(&self) -> Vec<ScopeValue> {
         let mut values: Vec<ScopeValue> = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
+
         for var in self
             .scopes
             .iter()
@@ -397,27 +418,33 @@ impl Reader<'_> {
             if !seen.insert(var.name.clone()) || var.name == "_" {
                 continue;
             }
+
             values.push(ScopeValue {
                 label: humanize(&var.name),
                 code: var.name.clone(),
             });
+
             let Some(kind) = &var.kind else {
                 continue;
             };
+
             for field in self.vocabulary.sdk.class(kind).into_iter().flatten() {
                 values.push(ScopeValue {
                     label: format!("{} › {}", humanize(&var.name), humanize(&field.name)),
                     code: format!("{}.{}", var.name, field.name),
                 });
             }
+
             for (path, function) in &self.vocabulary.sdk.functions {
                 let Some(method) = path.strip_prefix(&format!("{}:", kind.trim_end_matches('?')))
                 else {
                     continue;
                 };
+
                 if function.params.iter().any(|param| !param.optional) {
                     continue;
                 }
+
                 if let Some(template) = self.vocabulary.words.value(path) {
                     values.push(ScopeValue {
                         label: fill(&template, &[("object".into(), humanize(&var.name))]),
@@ -426,6 +453,7 @@ impl Reader<'_> {
                 }
             }
         }
+
         values.push(ScopeValue {
             label: "my user ID".into(),
             code: "astral.discord.me()".into(),
@@ -444,6 +472,7 @@ impl Reader<'_> {
             code: self.statement_code(statement),
             ..Step::default()
         };
+
         match &statement.kind {
             StatementKind::Call { call } => {
                 self.call_step(&mut step, call, &format!("{pointer}/call"))
@@ -474,6 +503,7 @@ impl Reader<'_> {
             } => {
                 step.kind = "change";
                 step.category = "Logic".into();
+
                 let verb = match operator.as_str() {
                     "+=" => "Add to",
                     "-=" => "Subtract from",
@@ -482,6 +512,7 @@ impl Reader<'_> {
                     "..=" => "Append to",
                     _ => "Update",
                 };
+
                 step.title = format!("{verb} {}", self.friendly(target));
                 step.fields = vec![self.field(value, &format!("{pointer}/value"), "By", "", "")];
             }
@@ -492,6 +523,7 @@ impl Reader<'_> {
                 step.kind = "router";
                 step.category = "Logic".into();
                 step.title = "Check".into();
+
                 for (number, branch) in branches.iter().enumerate() {
                     let branch_pointer = format!("{pointer}/branches/{number}");
                     let condition =
@@ -502,6 +534,7 @@ impl Reader<'_> {
                     view.condition = Some(condition);
                     step.branches.push(view);
                 }
+
                 if let Some(otherwise) = otherwise {
                     step.branches.push(self.block(
                         otherwise,
@@ -509,6 +542,7 @@ impl Reader<'_> {
                         "Otherwise",
                     ));
                 }
+
                 step.summary = step
                     .branches
                     .first()
@@ -530,6 +564,7 @@ impl Reader<'_> {
                     self.field(start, &format!("{pointer}/start"), "From", "number", ""),
                     self.field(finish, &format!("{pointer}/finish"), "To", "number", ""),
                 ];
+
                 if let Some(by) = by {
                     step.fields.push(self.field(
                         by,
@@ -539,6 +574,7 @@ impl Reader<'_> {
                         "",
                     ));
                 }
+
                 self.scopes.push(vec![Var {
                     name: variable.clone(),
                     kind: Some("number".into()),
@@ -606,11 +642,13 @@ impl Reader<'_> {
             StatementKind::Return { values } => {
                 step.kind = "finish";
                 step.category = "Logic".into();
+
                 step.title = if values.is_empty() {
                     "Stop here".into()
                 } else {
                     "Finish with".into()
                 };
+
                 step.fields = values
                     .iter()
                     .enumerate()
@@ -660,6 +698,7 @@ impl Reader<'_> {
             }
             _ => {}
         }
+
         step
     }
 
@@ -696,6 +735,7 @@ impl Reader<'_> {
     ) {
         step.kind = "save";
         step.category = "Logic".into();
+
         let name_field = FieldView {
             pointer: format!("{pointer}/bindings/0/name"),
             label: "Name".into(),
@@ -704,13 +744,16 @@ impl Reader<'_> {
             code: name.to_owned(),
             ..FieldView::default()
         };
+
         let Some(value) = value else {
             step.title = format!("Make an empty {}", humanize(name));
             step.fields = vec![name_field];
             return;
         };
+
         let call_pointer = format!("{pointer}/values/0");
         let (path, _) = self.call_path(value);
+
         if let Some(path) =
             path.filter(|_| matches!(value, Expression::Call { .. } | Expression::Method { .. }))
         {
@@ -721,6 +764,7 @@ impl Reader<'_> {
             step.category = self.vocabulary.words.category(&path);
             return;
         }
+
         step.title = format!("Save as {}", humanize(name));
         step.fields = vec![
             name_field,
@@ -735,6 +779,7 @@ impl Reader<'_> {
         let mut branches = Vec::new();
         step.fields = self.call_fields(call, pointer, path.as_deref(), &mut branches);
         step.branches = branches;
+
         step.title = match (&path, &title_path, call) {
             (Some(path), _, _) => self.vocabulary.words.title(path),
             (None, Some(name), Expression::Call { .. }) if self.var(name).is_some() => {
@@ -743,11 +788,13 @@ impl Reader<'_> {
             (None, Some(name), _) => self.vocabulary.words.title(name),
             _ => "Run".into(),
         };
+
         if let Expression::Method { object, .. } = call
             && path.is_none()
         {
             step.title = format!("{} on {}", step.title, self.friendly(object));
         }
+
         step.category = path
             .as_deref()
             .or(title_path.as_deref())
@@ -774,11 +821,13 @@ impl Reader<'_> {
             Expression::Call { arguments, .. } | Expression::Method { arguments, .. } => arguments,
             _ => return Vec::new(),
         };
+
         let params: Vec<Param> = path
             .and_then(|path| self.vocabulary.sdk.function(path))
             .map(|function| function.params.clone())
             .unwrap_or_default();
         let mut fields = Vec::new();
+
         for (index, argument) in arguments.iter().enumerate() {
             let param = params.get(index);
             let label = param.map_or_else(
@@ -788,6 +837,7 @@ impl Reader<'_> {
             let kind = param.map(|param| param.kind.as_str()).unwrap_or_default();
             let note = param.map(|param| param.note.as_str()).unwrap_or_default();
             let argument_pointer = format!("{pointer}/arguments/{index}");
+
             if let Expression::Function { function } = argument {
                 branches.push(self.function_branch(
                     function,
@@ -797,15 +847,18 @@ impl Reader<'_> {
                 ));
                 continue;
             }
+
             let mut field = if table_has_function(argument) {
                 self.table_with_functions(argument, &argument_pointer, &label, kind, branches)
             } else {
                 self.field(argument, &argument_pointer, &label, kind, note)
             };
+
             field.removable =
                 param.is_some_and(|param| param.optional) && index + 1 == arguments.len();
             fields.push(field);
         }
+
         if let Some(param) = params.get(arguments.len()) {
             let mut extra = Missing {
                 label: sentence(&humanize(&param.name)),
@@ -814,9 +867,11 @@ impl Reader<'_> {
                 pointer: format!("{pointer}/arguments/{}", arguments.len()),
                 lua: super::palette::default_value(&self.vocabulary.sdk, param),
             };
+
             if extra.lua == "nil" {
                 extra.lua = "\"\"".into();
             }
+
             fields.push(FieldView {
                 pointer: extra.pointer.clone(),
                 label: extra.label.clone(),
@@ -826,6 +881,7 @@ impl Reader<'_> {
                 ..FieldView::default()
             });
         }
+
         fields
     }
 
@@ -838,10 +894,13 @@ impl Reader<'_> {
         branches: &mut Vec<Branch>,
     ) -> FieldView {
         let mut view = self.field(table, pointer, label, kind, "");
+
         let Expression::Table { fields, .. } = table else {
             return view;
         };
+
         let class = self.vocabulary.sdk.class(kind).cloned().unwrap_or_default();
+
         for (index, field) in fields.iter().enumerate() {
             if let FieldKind::Named {
                 name,
@@ -861,6 +920,7 @@ impl Reader<'_> {
                 ));
             }
         }
+
         view.fields.retain(|field| field.control != "steps");
         view
     }
@@ -882,15 +942,18 @@ impl Reader<'_> {
             note: note.to_owned(),
             ..FieldView::default()
         };
+
         match expression {
             Expression::String { text } => {
                 let value = literal_text(text);
                 let colour = kind.contains("Color") || label.to_lowercase().contains("colo");
+
                 view.control = if colour && value.starts_with('#') {
                     "color"
                 } else {
                     "text"
                 };
+
                 view.text = value;
             }
             Expression::Interpolated { parts, .. } => {
@@ -917,6 +980,7 @@ impl Reader<'_> {
                         .rsplit_once('.')
                         .map(|(parent, _)| parent)
                         .unwrap_or_default();
+
                     if let Some(found) = self.vocabulary.sdk.enum_at(parent) {
                         view.control = "choice";
                         view.text = humanize(last_segment(&path));
@@ -945,6 +1009,7 @@ impl Reader<'_> {
             }
             _ => {}
         }
+
         if let Some(found) = self.vocabulary.sdk.enumeration(kind)
             && view.control != "choice"
             && matches!(expression, Expression::String { .. })
@@ -959,6 +1024,7 @@ impl Reader<'_> {
                 })
                 .collect();
         }
+
         view
     }
 
@@ -972,8 +1038,10 @@ impl Reader<'_> {
         view.control = "group";
         let class = self.vocabulary.sdk.class(kind).cloned().unwrap_or_default();
         let mut present = Vec::new();
+
         for (index, field) in fields.iter().enumerate() {
             let value_pointer = format!("{pointer}/fields/{index}/value");
+
             let child = match &field.kind {
                 FieldKind::Named { name, value } => {
                     present.push(name.clone());
@@ -1001,11 +1069,13 @@ impl Reader<'_> {
                     self.field(value, &value_pointer, "Entry", "", "")
                 }
             };
+
             let mut child = child;
             child.removable = true;
             child.pointer = value_pointer;
             view.fields.push(child);
         }
+
         view.missing = class
             .iter()
             .filter(|param| !present.contains(&param.name) && !param.kind.starts_with("fun("))
@@ -1021,6 +1091,7 @@ impl Reader<'_> {
                 ),
             })
             .collect();
+
         view.text = if fields.is_empty() {
             "nothing".into()
         } else {
@@ -1037,30 +1108,37 @@ impl Reader<'_> {
         let mut chain = Vec::new();
         let mut current = expression;
         let mut current_pointer = pointer.to_owned();
+
         while let Expression::Method {
             object, arguments, ..
         } = current
         {
             let (path, _) = self.call_path(current);
+
             let Some(path) = path else {
                 break;
             };
+
             if !matches!(
                 object.as_ref(),
                 Expression::Method { .. } | Expression::Call { .. }
             ) {
                 break;
             }
+
             chain.push((path, arguments, current_pointer.clone()));
             current = object;
             current_pointer = format!("{current_pointer}/object");
         }
+
         let Expression::Call { .. } = current else {
             return;
         };
+
         let (Some(root), _) = self.call_path(current) else {
             return;
         };
+
         let Some(class) = self
             .vocabulary
             .sdk
@@ -1069,6 +1147,7 @@ impl Reader<'_> {
         else {
             return;
         };
+
         if chain.is_empty()
             && !self
                 .vocabulary
@@ -1079,13 +1158,16 @@ impl Reader<'_> {
         {
             return;
         }
+
         view.control = "builder";
         let mut ignored = Vec::new();
         view.fields = self.call_fields(current, &current_pointer, Some(&root), &mut ignored);
         let mut used = Vec::new();
+
         for (path, arguments, modifier_pointer) in chain.iter().rev() {
             used.push(path.clone());
             let title = sentence(&self.vocabulary.words.title(path));
+
             let mut modifier = match arguments.first() {
                 Some(argument) => {
                     let param = self
@@ -1110,6 +1192,7 @@ impl Reader<'_> {
                     ..FieldView::default()
                 },
             };
+
             modifier.removable = true;
             modifier.missing.push(Missing {
                 label: "Remove".into(),
@@ -1119,6 +1202,7 @@ impl Reader<'_> {
             });
             view.fields.push(modifier);
         }
+
         let code = print_expression(expression);
         view.missing = self
             .vocabulary
@@ -1141,6 +1225,7 @@ impl Reader<'_> {
                     .map(|param| super::palette::default_value(&self.vocabulary.sdk, param))
                     .collect::<Vec<_>>()
                     .join(", ");
+
                 Missing {
                     label: sentence(&self.vocabulary.words.title(path)),
                     note: function.doc.clone(),
@@ -1161,6 +1246,7 @@ impl Reader<'_> {
             code: print_expression(expression),
             ..FieldView::default()
         };
+
         match expression {
             Expression::Binary {
                 operator,
@@ -1175,18 +1261,22 @@ impl Reader<'_> {
                 } else {
                     return view;
                 };
+
                 let logic = table.len() == LOGIC.len();
                 view.control = if logic { "logic" } else { "compare" };
+
                 let left_view = if logic {
                     self.condition(left, &format!("{pointer}/left"))
                 } else {
                     self.field(left, &format!("{pointer}/left"), "Value", "", "")
                 };
+
                 let right_view = if logic {
                     self.condition(right, &format!("{pointer}/right"))
                 } else {
                     self.field(right, &format!("{pointer}/right"), "Compared with", "", "")
                 };
+
                 let operator_view = FieldView {
                     pointer: format!("{pointer}/operator"),
                     label: "Test".into(),
@@ -1208,6 +1298,7 @@ impl Reader<'_> {
                         .collect(),
                     ..FieldView::default()
                 };
+
                 view.fields = vec![left_view, operator_view, right_view];
             }
             Expression::Unary { operator, operand } if operator == "not" => {
@@ -1216,6 +1307,7 @@ impl Reader<'_> {
             }
             _ => {}
         }
+
         view
     }
 
@@ -1242,6 +1334,7 @@ impl Reader<'_> {
                 {
                     return humanize(last_segment(&path));
                 }
+
                 format!("{} › {}", self.friendly(object), humanize(name))
             }
             Expression::Index { object, key } => {
@@ -1277,6 +1370,7 @@ impl Reader<'_> {
                         }
                         .to_owned()
                     });
+
                 let words = if words == "and also" {
                     "and".into()
                 } else if words == "or else" {
@@ -1284,14 +1378,17 @@ impl Reader<'_> {
                 } else {
                     words
                 };
+
                 format!("{} {words} {}", self.friendly(left), self.friendly(right))
             }
             Expression::Call { arguments, .. } | Expression::Method { arguments, .. } => {
                 let (path, title_path) = self.call_path(expression);
+
                 let object = match expression {
                     Expression::Method { object, .. } => self.friendly(object),
                     _ => String::new(),
                 };
+
                 if let Some(template) = path
                     .as_deref()
                     .and_then(|path| self.vocabulary.words.value(path))
@@ -1307,14 +1404,18 @@ impl Reader<'_> {
                         .map(|(param, argument)| (param.name.clone(), self.friendly(argument)))
                         .collect();
                     values.push(("object".into(), object));
+
                     if let Some(first) = arguments.first() {
                         values.push(("value".into(), self.friendly(first)));
                     }
+
                     return fill(&template, &values);
                 }
+
                 let name = title_path
                     .map(|path| humanize(last_segment(&path)))
                     .unwrap_or_else(|| "result".into());
+
                 if object.is_empty() {
                     format!(
                         "{name} of {}",

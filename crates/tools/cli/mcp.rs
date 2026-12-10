@@ -189,9 +189,11 @@ const TOOLS: &[Tool] = &[
         required: &["identifier"],
         arguments: |arguments| {
             let mut command = vec!["dev".into(), "press".into(), text(arguments, "identifier")?];
+
             if let Some(after) = optional(arguments, "after") {
                 command.extend(["--after".to_owned(), after]);
             }
+
             Ok(command)
         },
     },

@@ -8,10 +8,10 @@ use crate::host::client;
 use crate::host::graphemes;
 use crate::host::http;
 use crate::host::images;
-use crate::host::{keys, phoenix};
 use crate::host::regex;
 use crate::host::ui;
 use crate::host::{self as host, Plugin};
+use crate::host::{keys, phoenix};
 pub use crate::support::base64::{decode_base64, encode_base64};
 use crate::support::bridge::bytes;
 

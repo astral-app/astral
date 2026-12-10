@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use memchr::memmem;
 
 pub const PIECE_KEYS: [&str; 4] = ["text", "spans.text", "spans.linkName", "accessibilityText"];
+
 pub const DISPLAY_KEYS: [&str; 13] = [
     "text",
     "spans.text",
@@ -18,16 +19,19 @@ pub const DISPLAY_KEYS: [&str; 13] = [
     "selectionFormats.items.label",
     "placeholder",
 ];
+
 const MIN_BINARY_MATCH: usize = 6;
 const MIN_KEPT_PREFIX: usize = 12;
 const MAX_UNIT_LETTERS: usize = 3;
 const MIN_WORD: usize = 4;
 const MIN_SUBSTRING_PIECE: usize = 3;
 const MAX_NAME_LENGTH: usize = 24;
+
 const FAKE_NAMES: [&str; 16] = [
     "River", "Juniper", "Pixel", "Marlow", "Sage", "Quill", "Ember", "Rowan", "Wren", "Fable",
     "Orion", "Indigo", "Clover", "Atlas", "Lumen", "Basil",
 ];
+
 const FILLER: [&str; 12] = [
     "sounds", "good", "see", "you", "later", "thanks", "for", "the", "update", "nice", "work",
     "today",
@@ -60,6 +64,7 @@ impl TextPolicy {
         if let Some(found) = self.known.get(text) {
             return *found;
         }
+
         let found = memmem::find(&self.interface, text.as_bytes()).is_some();
         self.known.insert(text.to_owned(), found);
         found
@@ -79,21 +84,26 @@ impl TextPolicy {
             })
             .collect();
         let trimmed = letters_only.trim();
+
         if self.keep.contains(trimmed) || !has_letters(trimmed) {
             return true;
         }
+
         if self.keep.iter().any(|kept| {
             kept.len() >= MIN_KEPT_PREFIX && !is_url(kept) && trimmed.starts_with(kept.as_str())
         }) {
             return true;
         }
+
         if is_url(trimmed) {
             return self
                 .keep
                 .iter()
                 .any(|kept| is_url(kept) && trimmed.starts_with(kept.as_str()));
         }
+
         let has_digits = trimmed.chars().any(|character| character.is_ascii_digit());
+
         if has_digits
             && trimmed
                 .chars()
@@ -103,9 +113,11 @@ impl TextPolicy {
         {
             return true;
         }
+
         if trimmed.contains(' ') && has_digits {
             return self.words_in_interface(trimmed);
         }
+
         trimmed.len() >= MIN_BINARY_MATCH && self.in_interface(trimmed)
     }
 }
@@ -114,26 +126,32 @@ fn filler(length: usize, seed: usize) -> String {
     let mut words = Vec::new();
     let mut size = 0;
     let mut index = seed;
+
     while size < length.max(3) {
         let word = FILLER[index % FILLER.len()];
         size += word.len() + 1;
         words.push(word);
         index += 1;
     }
+
     words.join(" ")
 }
 
 fn fake(original: &str, index: usize) -> String {
     let trimmed = original.trim();
+
     if is_url(trimmed) {
         return "https://example.com/".to_owned();
     }
+
     let sentence = trimmed.contains([':', '.', '?', '!', '\n']);
+
     let fake = if trimmed.chars().count() <= MAX_NAME_LENGTH && !sentence {
         FAKE_NAMES[index % FAKE_NAMES.len()].to_owned()
     } else {
         filler(trimmed.len(), index)
     };
+
     let leading = &original[..original.len() - original.trim_start().len()];
     let trailing = &original[original.trim_end().len()..];
     format!("{leading}{fake}{trailing}")
@@ -168,13 +186,17 @@ impl Pieces {
         if !DISPLAY_KEYS.contains(&key) {
             return text.to_owned();
         }
+
         if let Some(replacement) = self.exact.get(text) {
             return replacement.clone();
         }
+
         let mut replaced = text.to_owned();
+
         for (private, public) in &self.ordered {
             replaced = replaced.replace(private.as_str(), public);
         }
+
         replaced
     }
 

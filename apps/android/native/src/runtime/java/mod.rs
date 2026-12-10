@@ -83,6 +83,7 @@ pub fn prepare_loader(env: &mut JNIEnv, loader: &JObject, handler: &JClass) -> R
         loader: env.new_global_ref(loader)?,
         handler: env.new_global_ref(handler)?,
     };
+
     let _ = CONTEXT.set(context);
     Ok(())
 }

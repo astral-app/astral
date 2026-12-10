@@ -62,6 +62,7 @@ pub fn signing_key() -> Result<DebugKey, String> {
     else {
         return apk_signing::debug_key();
     };
+
     let (key, certificate) = (key?, certificate?);
     let directory = std::env::temp_dir().join(format!("astral-android-key-{}", std::process::id()));
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
@@ -97,9 +98,11 @@ pub fn loader_manifest(manifest: &[u8]) -> Result<(Vec<u8>, Option<String>), Str
 
 fn code_number(name: &str) -> Option<u32> {
     let number = name.strip_prefix("classes")?.strip_suffix(".dex")?;
+
     if number.is_empty() {
         return Some(1);
     }
+
     number.parse().ok().filter(|number| *number > 1)
 }
 
@@ -133,11 +136,13 @@ pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
             loader.library.clone(),
         ),
     ];
+
     for name in opened.names() {
         if let Some(shifted) = shifted_code_name(&name) {
             additions.push(addition(shifted, opened.read(&name)?));
         }
     }
+
     additions.extend(
         loader
             .resources
@@ -180,6 +185,7 @@ fn strip_jar_signature(apk: &Path) -> Result<(), String> {
     {
         return Ok(());
     }
+
     archive::rewrite(
         apk,
         "jar-signature",

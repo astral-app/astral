@@ -22,4 +22,5 @@ impl crate::lua::runtime::Runtime for AppRuntime {
 
 pub fn install() {
     crate::lua::runtime::install(&AppRuntime);
+    super::wire_runtime::install();
 }

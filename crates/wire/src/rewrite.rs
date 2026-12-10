@@ -255,9 +255,13 @@ pub fn rewritten(original: &[u8]) -> Option<Vec<u8>> {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
-    if !with_spans(&REWRITE_SPANS, |spans| rewrite(original, spans, &mut buffer)) {
+
+    if !with_spans(&REWRITE_SPANS, |spans| {
+        rewrite(original, spans, &mut buffer)
+    }) {
         return None;
     }
+
     let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
     unsafe { astral_wire_buffer_free(&mut buffer) };
     Some(bytes)

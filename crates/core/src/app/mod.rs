@@ -26,7 +26,6 @@ pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
-pub mod sheet_text;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
@@ -57,7 +56,6 @@ use crate::wire::pages::AstralRowSpec;
 
 pub use self::host::{Bridge, set_bridge};
 pub use self::platform::picked_media_fetched;
-pub use crate::lua::host::events::{last_press, remember_press};
 pub use crate::lua::host::{debug_alt, inspector, sheet_text};
 
 const IDENTIFIER_CAPACITY: usize = 128;
@@ -516,7 +514,6 @@ fn identifier_of(node: i32) -> Option<String> {
 }
 
 pub use crate::wire::ids::{last_press, log_press, presses_after, remember_press};
-
 
 pub fn press(node: i32) -> Option<pressable::Pressable> {
     let identifier = identifier_of(node)?;

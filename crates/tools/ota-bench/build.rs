@@ -19,6 +19,7 @@ fn main() {
     if env::var_os("CARGO_FEATURE_NATIVE").is_none() || !cross_compiling() {
         return;
     }
+
     let root = repository();
     let sources = std::fs::read_to_string(root.join(SOURCES)).expect("Pluto source list");
     let mut build = cc::Build::new();
@@ -28,12 +29,15 @@ fn main() {
         .flag("-w")
         .include(root.join(INCLUDE))
         .opt_level(2);
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         build.cpp_link_stdlib("c++_static");
         println!("cargo:rustc-link-lib=static=c++abi");
     }
+
     for source in sources.split_whitespace() {
         build.file(root.join(source));
     }
+
     build.compile("lua_host");
 }

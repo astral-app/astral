@@ -6,6 +6,7 @@ const CONTEXTS: [&str; 12] = [
     "github", "env", "vars", "job", "jobs", "steps", "runner", "secrets", "strategy", "matrix",
     "needs", "inputs",
 ];
+
 const FUNCTIONS: [&str; 14] = [
     "contains",
     "startsWith",
@@ -22,6 +23,7 @@ const FUNCTIONS: [&str; 14] = [
     "case",
     "toJson",
 ];
+
 const LITERALS: [&str; 3] = ["true", "false", "null"];
 const HOSTED_RUNNER_PREFIXES: [&str; 3] = ["ubuntu-", "macos-", "windows-"];
 const PINNED_SHA_LENGTH: usize = 40;
@@ -56,6 +58,7 @@ fn names(node: Option<&Yaml>) -> Vec<String> {
 pub fn expressions(value: &str) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
     let mut rest = value;
+
     while let Some(start) = rest.find("${{") {
         let after = &rest[start + 3..];
         let end = after
@@ -64,6 +67,7 @@ pub fn expressions(value: &str) -> Result<Vec<String>, String> {
         found.push(after[..end].trim().to_owned());
         rest = &after[end + 2..];
     }
+
     Ok(found)
 }
 
@@ -78,31 +82,40 @@ pub fn references(expression: &str) -> Vec<Reference> {
     let mut found = Vec::new();
     let mut index = 0;
     let mut quoted = false;
+
     while index < bytes.len() {
         let byte = bytes[index];
+
         if byte == b'\'' {
             quoted = !quoted;
             index += 1;
             continue;
         }
+
         let starts = byte.is_ascii_alphabetic() || byte == b'_';
         let after_dot = index > 0 && bytes[index - 1] == b'.';
         let in_word =
             index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_');
+
         if quoted || !starts || after_dot || in_word {
             index += 1;
             continue;
         }
+
         let mut path = Vec::new();
         let mut cursor = index;
+
         loop {
             let begin = cursor;
+
             while cursor < bytes.len()
                 && (bytes[cursor].is_ascii_alphanumeric() || matches!(bytes[cursor], b'_' | b'-'))
             {
                 cursor += 1;
             }
+
             path.push(expression[begin..cursor].to_owned());
+
             if cursor < bytes.len()
                 && bytes[cursor] == b'.'
                 && cursor + 1 < bytes.len()
@@ -111,13 +124,16 @@ pub fn references(expression: &str) -> Vec<Reference> {
                 cursor += 1;
                 continue;
             }
+
             break;
         }
+
         let called = expression[cursor..].trim_start().starts_with('(');
         let name = path.remove(0);
         found.push(Reference { name, path, called });
         index = cursor;
     }
+
     found
 }
 
@@ -127,16 +143,21 @@ fn check_reference(
     needs: &BTreeSet<String>,
 ) -> Option<String> {
     let name = reference.name.as_str();
+
     if reference.called {
         return (!FUNCTIONS.contains(&name)).then(|| format!("unknown function `{name}()`"));
     }
+
     if LITERALS.contains(&name) {
         return None;
     }
+
     if !CONTEXTS.contains(&name) {
         return Some(format!("unknown context `{name}`"));
     }
+
     let first = reference.path.first()?;
+
     match name {
         "steps" if !steps.contains(first) => Some(format!("no step with id `{first}` in this job")),
         "needs" if !needs.contains(first) => {
@@ -175,6 +196,7 @@ fn check_expressions(
                 return;
             }
         };
+
         for expression in found {
             for reference in references(&expression) {
                 if let Some(problem) = check_reference(&reference, steps, needs) {
@@ -189,6 +211,7 @@ fn pinned(action: &str) -> bool {
     if action.starts_with("./") || action.starts_with("docker://") {
         return true;
     }
+
     action.rsplit_once('@').is_some_and(|(_, reference)| {
         reference.len() == PINNED_SHA_LENGTH
             && reference.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -197,6 +220,7 @@ fn pinned(action: &str) -> bool {
 
 fn check_steps(job: &Job, problems: &mut Vec<String>) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
+
     for (index, step) in get(job.body, "steps")
         .and_then(Yaml::as_sequence)
         .into_iter()
@@ -206,22 +230,26 @@ fn check_steps(job: &Job, problems: &mut Vec<String>) -> BTreeSet<String> {
         let label = format!("job `{}` step {}", job.id, index + 1);
         let uses = get(step, "uses").and_then(text);
         let run = get(step, "run");
+
         match (uses, run) {
             (Some(_), Some(_)) => problems.push(format!("{label}: has both `uses` and `run`")),
             (None, None) => problems.push(format!("{label}: needs `uses` or `run`")),
             _ => {}
         }
+
         if let Some(action) = uses
             && !pinned(action)
         {
             problems.push(format!("{label}: pin `{action}` to a full commit SHA"));
         }
+
         if let Some(id) = get(step, "id").and_then(text)
             && !ids.insert(id.to_owned())
         {
             problems.push(format!("{label}: step id `{id}` is used twice"));
         }
     }
+
     ids
 }
 
@@ -229,10 +257,12 @@ fn check_runner(job: &Job, self_hosted: &[String], problems: &mut Vec<String>) {
     if get(job.body, "uses").is_some() {
         return;
     }
+
     let Some(runs_on) = get(job.body, "runs-on") else {
         problems.push(format!("job `{}`: needs `runs-on`", job.id));
         return;
     };
+
     for label in names(Some(runs_on)) {
         let known = label.contains("${{")
             || label == "self-hosted"
@@ -240,6 +270,7 @@ fn check_runner(job: &Job, self_hosted: &[String], problems: &mut Vec<String>) {
                 .iter()
                 .any(|prefix| label.starts_with(prefix))
             || self_hosted.contains(&label);
+
         if !known {
             problems.push(format!(
                 "job `{}`: unknown runner label `{label}` (add self-hosted labels to .github/runners.toml)",
@@ -265,13 +296,17 @@ pub fn lint(file: &str, source: &str, self_hosted: &[String]) -> Vec<String> {
         Ok(documents) => documents,
         Err(error) => return vec![format!("{file}: {error}")],
     };
+
     let Some(root) = documents.first() else {
         return vec![format!("{file}: empty workflow")];
     };
+
     let mut problems = Vec::new();
+
     if get(root, "on").is_none() {
         problems.push("needs an `on` trigger".to_owned());
     }
+
     let jobs: Vec<Job> = get(root, "jobs")
         .and_then(Yaml::as_mapping)
         .into_iter()
@@ -283,26 +318,33 @@ pub fn lint(file: &str, source: &str, self_hosted: &[String]) -> Vec<String> {
             })
         })
         .collect();
+
     if jobs.is_empty() {
         problems.push("needs at least one job".to_owned());
     }
+
     let ids: BTreeSet<String> = jobs.iter().map(|job| job.id.clone()).collect();
     let mut graph = BTreeMap::new();
+
     for job in &jobs {
         let needs: BTreeSet<String> = names(get(job.body, "needs")).into_iter().collect();
+
         for need in needs.iter().filter(|need| !ids.contains(*need)) {
             problems.push(format!("job `{}`: needs unknown job `{need}`", job.id));
         }
+
         graph.insert(job.id.clone(), needs.iter().cloned().collect::<Vec<_>>());
         check_runner(job, self_hosted, &mut problems);
         let steps = check_steps(job, &mut problems);
         check_expressions(job, &steps, &needs, &mut problems);
     }
+
     for job in &jobs {
         if reaches(&job.id, &job.id, &graph, &mut BTreeSet::new()) {
             problems.push(format!("job `{}`: its needs form a cycle", job.id));
         }
     }
+
     problems
         .into_iter()
         .map(|problem| format!("{file}: {problem}"))

@@ -10,6 +10,7 @@ use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JValue};
 use jni::sys::jlong;
 
 use crate::runtime::bridge::log;
+
 use crate::{
     interface::navigation_back, launch::activities, launch::startup, runtime::java,
     runtime::reflection,
@@ -19,6 +20,7 @@ const BRIDGE_PACKAGES: [&str; 2] = [
     "com.discord.nativeapp.leyline.bridge",
     "com.discord.nativeapp.bridge",
 ];
+
 const FUNCTION0: &str = "kotlin.jvm.functions.Function0";
 const RETRY_INTERVAL_MS: jlong = 1000;
 const TWEEN_FRAME_MS: jlong = 16;
@@ -57,11 +59,13 @@ fn remember_host(env: &mut JNIEnv, host: &JObject) -> Result<()> {
     let mut held = HOST
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+
     if let Some(current) = held.as_ref()
         && env.is_same_object(current.as_obj(), host)?
     {
         return Ok(());
     }
+
     *held = Some(env.new_global_ref(host)?);
     Ok(())
 }
@@ -70,6 +74,7 @@ fn worker<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     if let Some(handler) = WORKER.get() {
         return env.new_local_ref(handler.as_obj());
     }
+
     let name = env.new_string("astral-wire")?;
     let thread = env.new_object(
         "android/os/HandlerThread",
@@ -116,9 +121,11 @@ fn int_value(env: &mut JNIEnv, boxed: &JObject) -> Result<i32> {
 
 fn byte_argument(env: &mut JNIEnv, chain: &JObject, index: i32) -> Result<Option<Vec<u8>>> {
     let value = java::argument(env, chain, index)?;
+
     if value.is_null() {
         return Ok(None);
     }
+
     Ok(Some(env.convert_byte_array(JByteArray::from(value))?))
 }
 
@@ -140,13 +147,16 @@ fn applied_ops<'local>(
         .unwrap_or(0)
         .min(ops.len());
     let batch = &ops[..length];
+
     if DELIVERING.with(Cell::get) {
         capture(batch);
         return java::proceed(env, chain);
     }
+
     capture(batch);
     let rewritten = (!batch.is_empty()).then(|| app::rewrite(batch)).flatten();
     refresh_back(env);
+
     let result = match &rewritten {
         Some(rewritten) => {
             capture(rewritten);
@@ -156,6 +166,7 @@ fn applied_ops<'local>(
         }
         None => java::proceed(env, chain)?,
     };
+
     schedule_tween(env);
     Ok(result)
 }
@@ -164,11 +175,13 @@ fn apply(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
     let (Some(host), Some(method)) = (host(), APPLY_OPS.get()) else {
         return Ok(());
     };
+
     let array = JObject::from(env.byte_array_from_slice(ops)?);
     let size = java::boxed_int(env, i32::try_from(ops.len()).unwrap_or(i32::MAX))?;
     DELIVERING.with(|delivering| delivering.set(true));
     let delivered = reflection::invoke(env, method.as_obj(), host.as_obj(), &[&array, &size]);
     DELIVERING.with(|delivering| delivering.set(false));
+
     match delivered {
         Ok(_) => {
             refresh_back(env);
@@ -181,6 +194,7 @@ fn apply(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
             ));
         }
     }
+
     Ok(())
 }
 
@@ -188,6 +202,7 @@ fn apply_if_any(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
     if ops.is_empty() || host().is_none() {
         return Ok(());
     }
+
     apply(env, ops)
 }
 
@@ -209,9 +224,11 @@ fn uptime_ms(env: &mut JNIEnv) -> Result<f64> {
 fn tween_frame(env: &mut JNIEnv) -> Result<()> {
     let applied = uptime_ms(env).and_then(|now| apply_if_any(env, &app::tween_frame(now)));
     TWEENING.store(false, Ordering::Release);
+
     if app::tweens_active() {
         schedule_tween(env);
     }
+
     applied
 }
 
@@ -229,10 +246,13 @@ fn schedule_tween(env: &mut JNIEnv) {
     {
         return;
     }
+
     let scheduled = post_after(env, TWEEN_FRAME_MS, tween_frame);
+
     if scheduled.is_err() {
         TWEENING.store(false, Ordering::Release);
     }
+
     java::log_failure(env, "schedule a ViewWire tween frame", scheduled);
 }
 
@@ -262,10 +282,13 @@ fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
     let Ok(mut env) = vm.attach_current_thread() else {
         return;
     };
+
     let outgoing = app::intercept_host_request(frame).unwrap_or_else(|| frame.to_vec());
+
     let Some(invoke) = HOST_INVOKE.get() else {
         return;
     };
+
     if let Err(error) = send_unhooked(&mut env, invoke, host.as_obj(), &outgoing) {
         let described = java::describe_failure(&mut env, &error);
         log(&format!(
@@ -278,12 +301,14 @@ fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Resul
     let Some(frame) = byte_argument(env, chain, 0)? else {
         return java::proceed(env, chain);
     };
+
     if frame.len() < MINIMUM_HOST_REQUEST
         || frame[0] != HOST_REQUEST_KIND
         || RESENDING.with(Cell::get)
     {
         return java::proceed(env, chain);
     }
+
     if app::host_request_wanted(&frame) {
         let host = java::this_object(env, chain)?;
         let host = env.new_global_ref(host)?;
@@ -291,9 +316,11 @@ fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Resul
         std::thread::spawn(move || resend_request(&vm, &host, &frame));
         return Ok(JObject::null());
     }
+
     if host_calls::claimed(&frame) {
         return Ok(JObject::null());
     }
+
     match app::rewrite_host_call(&frame) {
         Some(rewritten) => {
             let array = JObject::from(env.byte_array_from_slice(&rewritten)?);
@@ -311,6 +338,7 @@ pub fn invoke_host_answered(env: &mut JNIEnv, frame: &[u8]) -> Option<Vec<u8>> {
     let (Some(host), Some(invoke)) = (host(), HOST_INVOKE.get()) else {
         return None;
     };
+
     match send_unhooked(env, invoke, host.as_obj(), frame) {
         Ok(answer) => Some(answer_bytes(env, answer)),
         Err(error) => {
@@ -327,16 +355,20 @@ fn answer_bytes(env: &mut JNIEnv, answer: JObject) -> Vec<u8> {
     if answer.is_null() {
         return Vec::new();
     }
+
     let is_bytes = env.is_instance_of(&answer, "[B").unwrap_or(false);
+
     if !is_bytes {
         return Vec::new();
     }
+
     env.convert_byte_array(jni::objects::JByteArray::from(answer))
         .unwrap_or_default()
 }
 
 fn hook_host_calls(env: &mut JNIEnv, class: &JClass) -> Result<()> {
     let bytes = env.find_class("[B")?;
+
     let invoke = match java::declared_method(env, class, "invoke", &[&bytes]) {
         Ok(invoke) => invoke,
         Err(jni::errors::Error::JavaException) => {
@@ -346,6 +378,7 @@ fn hook_host_calls(env: &mut JNIEnv, class: &JClass) -> Result<()> {
         }
         Err(other) => return Err(other),
     };
+
     env.call_method(&invoke, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
     let _ = HOST_INVOKE.set(env.new_global_ref(&invoke)?);
     java::hook(env, &invoke, host_call)?;
@@ -357,15 +390,18 @@ fn dismiss_message_menu(env: &mut JNIEnv) -> Result<()> {
     let Some(activity) = activities::main(env)? else {
         return Ok(());
     };
+
     env.call_method(&activity, "onBackPressed", "()V", &[])?;
     Ok(())
 }
 
 fn handled(env: &mut JNIEnv, event: &[u8]) -> Result<bool> {
     let outcome = guest_event::handle(event);
+
     if outcome == GUEST_EVENT_CLOSE_MENU {
         java::on_main(env, dismiss_message_menu)?;
     }
+
     Ok(outcome != GUEST_EVENT_PASS)
 }
 
@@ -394,6 +430,7 @@ fn deliver_event(
 ) -> Result<()> {
     let done = completion(env, method)?;
     let event = JObject::from(env.byte_array_from_slice(event)?);
+
     if method.static_dispatch {
         let zero = java::boxed_int(env, 0)?;
         reflection::invoke(
@@ -405,6 +442,7 @@ fn deliver_event(
     } else {
         reflection::invoke(env, method.enqueue.as_obj(), host, &[&event, &done])?;
     }
+
     Ok(())
 }
 
@@ -412,6 +450,7 @@ fn run_completion(env: &mut JNIEnv, done: &JObject) -> Result<()> {
     if done.is_null() {
         return Ok(());
     }
+
     let done = env.new_global_ref(done)?;
     post(env, move |env| {
         let class = reflection::class_of(env, done.as_obj())?;
@@ -427,21 +466,26 @@ fn guest_event_call<'local>(
     method: &EventMethod,
 ) -> Result<JObject<'local>> {
     let event_index = i32::from(method.static_dispatch);
+
     let Some(event) = byte_argument(env, chain, event_index)? else {
         return java::proceed(env, chain);
     };
+
     let host = if method.static_dispatch {
         java::argument(env, chain, 0)?
     } else {
         java::this_object(env, chain)?
     };
+
     if let Some(before) = app::composer_event(&event) {
         let delivered = deliver_event(env, method, &host, &before);
         java::log_failure(env, "deliver the rewritten message text", delivered);
     }
+
     if !handled(env, &event)? {
         return java::proceed(env, chain);
     }
+
     let done = java::argument(env, chain, event_index + 1)?;
     run_completion(env, &done)?;
     Ok(JObject::null())
@@ -460,12 +504,16 @@ fn event_methods<'local>(
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let bytes = env.find_class("[B")?;
     let (mut legacy, mut dispatch) = (Vec::new(), Vec::new());
+
     for method in reflection::declared_methods(env, class)? {
         let returned = reflection::return_type(env, &method)?;
+
         if !reflection::same(env, &returned, &void)? {
             continue;
         }
+
         let parameters = reflection::parameter_types(env, &method)?;
+
         if parameters.len() == 2
             && reflection::same(env, &parameters[0], &bytes)?
             && reflection::same(env, &parameters[1], function0)?
@@ -482,6 +530,7 @@ fn event_methods<'local>(
             dispatch.push(method);
         }
     }
+
     Ok((single(legacy), single(dispatch)))
 }
 
@@ -495,17 +544,21 @@ fn hook_events(env: &mut JNIEnv, class: &JClass) -> Result<()> {
         .ok_or_else(|| reflection::missing(FUNCTION0))?;
     let (legacy, dispatch) = event_methods(env, class, &function0)?;
     let static_dispatch = legacy.is_none();
+
     let Some(enqueue) = legacy.or(dispatch) else {
         log("GuestHost has no event method; astral's settings rows stay inert");
         return Ok(());
     };
+
     let name = reflection::member_name(env, &enqueue)?;
+
     let method = EventMethod {
         enqueue: env.new_global_ref(&enqueue)?,
         function0: env.new_global_ref(&function0)?,
         unit: completion_result(env)?,
         static_dispatch,
     };
+
     java::hook(env, &enqueue, move |env, chain| {
         guest_event_call(env, chain, &method)
     })?;

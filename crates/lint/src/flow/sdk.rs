@@ -53,9 +53,11 @@ struct Reader {
 impl Sdk {
     pub fn parse(library: &str) -> Self {
         let mut reader = Reader::default();
+
         for line in library.lines() {
             reader.line(line);
         }
+
         reader.sdk
     }
 
@@ -89,14 +91,17 @@ impl Reader {
             self.enum_member(&name, line);
             return;
         }
+
         if let Some(annotation) = line.strip_prefix("---@") {
             self.annotation(annotation);
             return;
         }
+
         if let Some(doc) = line.strip_prefix("---") {
             self.pending.doc.push(doc.trim().to_owned());
             return;
         }
+
         if let Some(rest) = line.strip_prefix("function ") {
             self.function(rest);
         } else if let Some(rest) = line.strip_prefix("local ") {
@@ -104,11 +109,13 @@ impl Reader {
         } else if let Some((path, local)) = alias(line) {
             self.alias(path, local);
         }
+
         self.pending = Pending::default();
     }
 
     fn annotation(&mut self, annotation: &str) {
         let (tag, rest) = annotation.split_once(' ').unwrap_or((annotation, ""));
+
         match tag {
             "param" => {
                 if let Some(param) = param(rest) {
@@ -136,6 +143,7 @@ impl Reader {
         let Some((name, arguments)) = rest.split_once('(') else {
             return;
         };
+
         let path = self.function_path(name);
         let names: Vec<&str> = arguments
             .split(')')
@@ -175,6 +183,7 @@ impl Reader {
     fn function_path(&self, name: &str) -> String {
         let split = name.find([':', '.']).unwrap_or(name.len());
         let (head, tail) = name.split_at(split);
+
         match self.local_classes.get(head) {
             Some(class) => format!("{class}{tail}"),
             None => name.to_owned(),
@@ -185,6 +194,7 @@ impl Reader {
         let Some((name, value)) = rest.split_once(" = ") else {
             return;
         };
+
         if value.trim() == "{" {
             if let Some(enumeration) = self.pending.enumeration.take() {
                 self.local_enums
@@ -198,15 +208,20 @@ impl Reader {
                 );
                 self.open_enum = Some(enumeration);
             }
+
             return;
         }
+
         if value.trim() != "{}" {
             return;
         }
+
         let Some(class) = self.pending.class.clone() else {
             return;
         };
+
         self.local_classes.insert(name.to_owned(), class.clone());
+
         if let Some(params) = self.pending.overload.take() {
             self.sdk.functions.insert(
                 class.clone(),
@@ -222,11 +237,14 @@ impl Reader {
 
     fn enum_member(&mut self, name: &str, line: &str) {
         let trimmed = line.trim();
+
         if trimmed.starts_with('}') {
             self.open_enum = None;
             return;
         }
+
         let member = trimmed.split([' ', '=']).next().unwrap_or_default();
+
         if !member.is_empty()
             && !member.starts_with("--")
             && let Some(found) = self.sdk.enums.get_mut(name)
@@ -241,6 +259,7 @@ impl Reader {
         {
             found.path = path.to_owned();
         }
+
         if let Some(class) = self.local_classes.get(local).cloned()
             && class != path
             && let Some(function) = self.sdk.functions.get(&class).cloned()
@@ -278,20 +297,24 @@ fn param(text: &str) -> Option<Param> {
 pub fn type_token(text: &str) -> (&str, &str) {
     let text = text.trim_start();
     let mut depth = 0i32;
+
     for (index, character) in text.char_indices() {
         match character {
             '(' | '{' | '<' | '[' => depth += 1,
             ')' | '}' | '>' | ']' => depth -= 1,
             ' ' if depth == 0 && !text[..index].ends_with(':') && !text[..index].ends_with(',') => {
                 let next = text[index..].trim_start();
+
                 if next.starts_with('|') || text[..index].ends_with('|') {
                     continue;
                 }
+
                 return (&text[..index], &text[index..]);
             }
             _ => {}
         }
     }
+
     (text, "")
 }
 
@@ -299,13 +322,16 @@ pub fn signature_params(signature: &str) -> Vec<Param> {
     let Some(open) = signature.find('(') else {
         return Vec::new();
     };
+
     let mut depth = 0i32;
     let mut close = signature.len();
+
     for (index, character) in signature[open..].char_indices() {
         match character {
             '(' | '{' | '<' | '[' => depth += 1,
             ')' | '}' | '>' | ']' => {
                 depth -= 1;
+
                 if depth == 0 {
                     close = open + index;
                     break;
@@ -314,6 +340,7 @@ pub fn signature_params(signature: &str) -> Vec<Param> {
             _ => {}
         }
     }
+
     split_top(&signature[open + 1..close], ',')
         .into_iter()
         .filter_map(|part| {
@@ -333,6 +360,7 @@ pub fn split_top(text: &str, separator: char) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut depth = 0i32;
     let mut start = 0;
+
     for (index, character) in text.char_indices() {
         match character {
             '(' | '{' | '<' | '[' => depth += 1,
@@ -344,8 +372,10 @@ pub fn split_top(text: &str, separator: char) -> Vec<&str> {
             _ => {}
         }
     }
+
     if !text[start..].trim().is_empty() {
         parts.push(text[start..].trim());
     }
+
     parts
 }

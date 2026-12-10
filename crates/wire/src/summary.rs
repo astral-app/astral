@@ -19,13 +19,16 @@ impl Reader<'_> {
             self.failed = true;
             return None;
         }
+
         let taken = &self.bytes[self.offset..self.offset + count];
         self.offset += count;
         Some(taken)
     }
 
     fn array<const N: usize>(&mut self) -> [u8; N] {
-        self.take(N).map(|bytes| bytes.try_into().unwrap_or([0; N])).unwrap_or([0; N])
+        self.take(N)
+            .map(|bytes| bytes.try_into().unwrap_or([0; N]))
+            .unwrap_or([0; N])
     }
 
     fn u8(&mut self) -> u8 {
@@ -50,18 +53,20 @@ impl Reader<'_> {
 
     fn count(&mut self) -> Option<u32> {
         let count = self.u32();
+
         if count > MAX_ITEMS {
             self.failed = true;
             return None;
         }
+
         Some(count)
     }
 }
 
 fn fnv1a(bytes: &[u8]) -> u32 {
-    bytes
-        .iter()
-        .fold(2_166_136_261u32, |hash, byte| (hash ^ u32::from(*byte)).wrapping_mul(16_777_619))
+    bytes.iter().fold(2_166_136_261u32, |hash, byte| {
+        (hash ^ u32::from(*byte)).wrapping_mul(16_777_619)
+    })
 }
 
 fn identifier(bytes: &[u8]) -> bool {
@@ -76,6 +81,7 @@ fn general(value: f64, precision: i32) -> String {
     if value == 0.0 {
         return "0".into();
     }
+
     if !value.is_finite() {
         return if value.is_nan() {
             "nan".into()
@@ -85,13 +91,18 @@ fn general(value: f64, precision: i32) -> String {
             "-inf".into()
         };
     }
+
     let exponent = value.abs().log10().floor() as i32;
-    let rounded: f64 = format!("{:.*e}", (precision - 1) as usize, value).parse().unwrap_or(value);
+    let rounded: f64 = format!("{:.*e}", (precision - 1) as usize, value)
+        .parse()
+        .unwrap_or(value);
+
     let exponent = if rounded.abs() >= 10f64.powi(exponent + 1) {
         exponent + 1
     } else {
         exponent
     };
+
     if exponent < -4 || exponent >= precision {
         let scientific = format!("{:.*e}", (precision - 1) as usize, value);
         let (mantissa, power) = scientific.split_once('e').unwrap_or((&scientific, "0"));
@@ -100,6 +111,7 @@ fn general(value: f64, precision: i32) -> String {
         let sign = if power < 0 { '-' } else { '+' };
         return format!("{mantissa}e{sign}{:02}", power.abs());
     }
+
     let decimals = (precision - 1 - exponent).max(0) as usize;
     trimmed(&format!("{value:.decimals$}")).to_owned()
 }
@@ -121,14 +133,21 @@ struct Summary<'a> {
 
 impl Summary<'_> {
     fn text(&mut self, length: u32, keep_identifier: bool) {
-        let Some(bytes) = self.reader.take(length as usize) else { return };
+        let Some(bytes) = self.reader.take(length as usize) else {
+            return;
+        };
+
         if self.full_text {
             let text = serde_json::Value::String(String::from_utf8_lossy(bytes).into_owned());
             let _ = write!(self.line, "{text}");
         } else if keep_identifier && identifier(bytes) {
             let _ = write!(self.line, "\"{}\"", String::from_utf8_lossy(bytes));
         } else {
-            let _ = write!(self.line, "{{\"n\":{length},\"h\":\"{:08x}\"}}", fnv1a(bytes));
+            let _ = write!(
+                self.line,
+                "{{\"n\":{length},\"h\":\"{:08x}\"}}",
+                fnv1a(bytes)
+            );
         }
     }
 
@@ -144,6 +163,7 @@ impl Summary<'_> {
             self.reader.failed = true;
             return;
         }
+
         match Tag::parse(tag) {
             Some(Tag::Null) => self.line.push_str("null"),
             Some(Tag::False) => self.line.push_str("false"),
@@ -165,50 +185,72 @@ impl Summary<'_> {
                 self.text(length, self.keep_strings);
             }
             Some(Tag::Array) => {
-                let Some(count) = self.reader.count() else { return };
+                let Some(count) = self.reader.count() else {
+                    return;
+                };
+
                 self.line.push('[');
+
                 for index in 0..count {
                     if self.reader.failed {
                         break;
                     }
+
                     if index > 0 {
                         self.line.push(',');
                     }
+
                     self.tagged(depth + 1);
                 }
+
                 self.line.push(']');
             }
             Some(Tag::Map) => {
-                let Some(count) = self.reader.count() else { return };
+                let Some(count) = self.reader.count() else {
+                    return;
+                };
+
                 self.line.push_str("{\"m\":[");
+
                 for index in 0..count {
                     if self.reader.failed {
                         break;
                     }
+
                     if index > 0 {
                         self.line.push(',');
                     }
+
                     let key = self.reader.u16();
                     let _ = write!(self.line, "[{key},");
                     self.tagged(depth + 1);
                     self.line.push(']');
                 }
+
                 self.line.push_str("]}");
             }
             Some(Tag::Quad) => {
-                let quad: Vec<String> = (0..4).map(|_| general(f64::from(f32::from_bits(self.reader.u32())), 4)).collect();
+                let quad: Vec<String> = (0..4)
+                    .map(|_| general(f64::from(f32::from_bits(self.reader.u32())), 4))
+                    .collect();
                 let _ = write!(self.line, "[{}]", quad.join(","));
             }
             Some(Tag::Object) => {
-                let Some(count) = self.reader.count() else { return };
+                let Some(count) = self.reader.count() else {
+                    return;
+                };
+
                 self.line.push_str("{\"k\":[");
+
                 for index in 0..count {
                     if self.reader.failed {
                         break;
                     }
+
                     if index > 0 {
                         self.line.push(',');
                     }
+
                     self.line.push('[');
                     let length = self.reader.u32();
                     self.text(length, true);
@@ -216,21 +258,28 @@ impl Summary<'_> {
                     self.tagged(depth + 1);
                     self.line.push(']');
                 }
+
                 self.line.push_str("]}");
             }
             Some(Tag::Words) => {
-                let Some(count) = self.reader.count() else { return };
+                let Some(count) = self.reader.count() else {
+                    return;
+                };
+
                 if self.reader.take(count as usize * 4).is_none() {
                     return;
                 }
+
                 let _ = write!(self.line, "{{\"words\":{count}}}");
             }
             Some(Tag::WordRef) => {
                 let cached = self.reader.u32();
                 let edits = self.reader.u16();
+
                 if self.reader.take(usize::from(edits) * 6).is_none() {
                     return;
                 }
+
                 let _ = write!(self.line, "{{\"cached\":{cached},\"edits\":{edits}}}");
             }
             _ => self.reader.failed = true,
@@ -240,13 +289,16 @@ impl Summary<'_> {
     fn properties(&mut self) {
         let count = self.reader.u16();
         self.line.push('[');
+
         for index in 0..count {
             if self.reader.failed {
                 break;
             }
+
             if index > 0 {
                 self.line.push(',');
             }
+
             let property = self.reader.u16();
             let tag = self.reader.u8();
             let _ = write!(self.line, "[{property},{tag},");
@@ -255,22 +307,30 @@ impl Summary<'_> {
             self.keep_strings = false;
             self.line.push(']');
         }
+
         self.line.push(']');
     }
 
     fn ids(&mut self) {
-        let Some(count) = self.reader.count() else { return };
+        let Some(count) = self.reader.count() else {
+            return;
+        };
+
         self.line.push('[');
+
         for index in 0..count {
             if self.reader.failed {
                 break;
             }
+
             if index > 0 {
                 self.line.push(',');
             }
+
             let id = self.reader.i32();
             let _ = write!(self.line, "{id}");
         }
+
         self.line.push(']');
     }
 
@@ -319,17 +379,27 @@ impl Summary<'_> {
             Some(Op::EditChildren) => {
                 let parent = self.reader.i32();
                 let _ = write!(self.line, ",{parent},[");
-                let Some(edits) = self.reader.count() else { return };
+
+                let Some(edits) = self.reader.count() else {
+                    return;
+                };
+
                 for index in 0..edits {
                     if self.reader.failed {
                         break;
                     }
+
                     let keep = self.reader.u32();
                     let drop = self.reader.u32();
-                    let _ = write!(self.line, "{}[{keep},{drop},", if index > 0 { "," } else { "" });
+                    let _ = write!(
+                        self.line,
+                        "{}[{keep},{drop},",
+                        if index > 0 { "," } else { "" }
+                    );
                     self.ids();
                     self.line.push(']');
                 }
+
                 self.line.push(']');
             }
             _ => self.reader.failed = true,
@@ -356,9 +426,15 @@ fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
         keep_strings: false,
         full_text,
     };
+
     let version = summary.reader.u8();
-    let _ = write!(summary.line, "{{\"v\":{version},\"bytes\":{},\"ops\":[", bytes.len());
+    let _ = write!(
+        summary.line,
+        "{{\"v\":{version},\"bytes\":{},\"ops\":[",
+        bytes.len()
+    );
     let mut count = 0;
+
     if version == 1 {
         while !summary.reader.failed && summary.reader.offset < bytes.len() && count < MAX_OPS {
             let op = summary.reader.u8();
@@ -368,12 +444,18 @@ fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
             count += 1;
         }
     }
+
     let complete = !summary.reader.failed && summary.reader.offset == bytes.len();
-    let _ = write!(summary.line, "],\"complete\":{complete},\"overflow\":false}}");
+    let _ = write!(
+        summary.line,
+        "],\"complete\":{complete},\"overflow\":false}}"
+    );
+
     let result = if summary.reader.failed {
         -1
     } else {
         i32::try_from(count).unwrap_or(i32::MAX)
     };
+
     (result, summary.line)
 }

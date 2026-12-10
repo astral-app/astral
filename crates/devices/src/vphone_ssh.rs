@@ -20,10 +20,12 @@ pub fn shell_quote(text: &str) -> String {
 
 pub fn address(name: &str) -> Result<(String, String), String> {
     let configured = environment("VPHONE_SSH");
+
     if !configured.is_empty() {
         let (host, port) = configured.rsplit_once(':').unwrap_or((&configured, "22"));
         return Ok((host.to_owned(), port.to_owned()));
     }
+
     let raw = Command::new("vphone-cli")
         .args(["vm", "leases", "--json"])
         .output()
@@ -81,6 +83,7 @@ async fn connect_once(host: &str, port: u16) -> Result<Session, String> {
         .authenticate_password(USER, PASSWORD)
         .await
         .map_err(|error| error.to_string())?;
+
     if authenticated.success() {
         Ok(session)
     } else {
@@ -92,15 +95,18 @@ async fn connect(name: &str) -> Result<Session, String> {
     let (host, port) = address(name)?;
     let port: u16 = port.parse().map_err(|_| format!("bad SSH port {port}"))?;
     let mut last = String::new();
+
     for attempt in 0..CONNECT_ATTEMPTS {
         match connect_once(&host, port).await {
             Ok(session) => return Ok(session),
             Err(error) => last = error,
         }
+
         if attempt + 1 < CONNECT_ATTEMPTS {
             tokio::time::sleep(RETRY_DELAY).await;
         }
     }
+
     Err(format!(
         "ssh {USER}@{name}: {last} (is owngoal-bootstrap-vphone installed?)"
     ))
@@ -121,18 +127,22 @@ async fn execute(session: &Session, command: &str, input: Option<&[u8]>) -> Resu
         .exec(true, command)
         .await
         .map_err(|error| error.to_string())?;
+
     if let Some(bytes) = input {
         channel
             .data(bytes)
             .await
             .map_err(|error| error.to_string())?;
     }
+
     channel.eof().await.map_err(|error| error.to_string())?;
+
     let mut output = Output {
         stdout: Vec::new(),
         stderr: Vec::new(),
         status: None,
     };
+
     while let Some(message) = channel.wait().await {
         match message {
             ChannelMsg::Data { data } => output.stdout.extend_from_slice(&data),
@@ -141,6 +151,7 @@ async fn execute(session: &Session, command: &str, input: Option<&[u8]>) -> Resu
             _ => {}
         }
     }
+
     Ok(output)
 }
 
@@ -160,12 +171,14 @@ pub fn run(name: &str, command: &str, root: bool) -> Result<String, String> {
     } else {
         command.to_owned()
     };
+
     let result = exec(name, &command, None)?;
     let output = format!(
         "{}{}",
         String::from_utf8_lossy(&result.stdout),
         String::from_utf8_lossy(&result.stderr)
     );
+
     match result.status {
         Some(0) => Ok(output),
         status => Err(format!("exit status {status:?}: {}", output.trim())),
@@ -179,6 +192,7 @@ pub fn copy(name: &str, local: &std::path::Path, remote: &str) -> Result<(), Str
         &format!("cat > {}", shell_quote(remote)),
         Some(&bytes),
     )?;
+
     match result.status {
         Some(0) => Ok(()),
         status => Err(format!(
@@ -195,12 +209,14 @@ pub struct Forward {
 
 async fn tunnel(session: Arc<Session>, mut client: TcpStream, port: u16) {
     let origin = client.peer_addr().map_or(0, |address| address.port());
+
     let Ok(channel) = session
         .channel_open_direct_tcpip("127.0.0.1", u32::from(port), "127.0.0.1", u32::from(origin))
         .await
     else {
         return;
     };
+
     let mut stream = channel.into_stream();
     let _ = tokio::io::copy_bidirectional(&mut client, &mut stream).await;
 }
@@ -228,17 +244,21 @@ pub fn command(arguments: &[String]) -> Result<(), String> {
         .string("name", "vphone")
         .boolean("root")
         .parse(arguments)?;
+
     if flags.rest.is_empty() {
         return Err("usage: astral vphone ssh [--root] [--name vphone] <command>".into());
     }
+
     let result = run(
         &flags.get("name"),
         &flags.rest.join(" "),
         flags.flag("root"),
     );
+
     match &result {
         Ok(output) => print!("{output}"),
         Err(error) => print!("{error}"),
     }
+
     result.map(|_| ())
 }

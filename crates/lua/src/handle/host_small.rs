@@ -1,5 +1,3 @@
-use serde_json::Value;
-
 use super::Lua;
 use crate::api::{self as lua, CFunction};
 use crate::host::Plugin;

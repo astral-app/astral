@@ -11,14 +11,22 @@ use astral_tools_build::flags::Flags;
 use astral_tools_build::repo;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
+const PACKED_SWITCH_PAYLOAD: u16 = 0x0100;
+const SPARSE_SWITCH_PAYLOAD: u16 = 0x0200;
+const FILL_ARRAY_DATA_PAYLOAD: u16 = 0x0300;
+const CONST_WIDE: u16 = 0x18;
+const INVOKE_POLYMORPHIC: u16 = 0xfa;
+const INVOKE_POLYMORPHIC_RANGE: u16 = 0xfb;
 const DEX_HEADER_SIZE: usize = 112;
 
 const MAXIMUM_DEX_SIZE: u64 = 128 << 20;
 const TABLE_LIMIT: u32 = 1 << 22;
+
 const GUEST_HOSTS: [&str; 2] = [
     "Lcom/discord/nativeapp/leyline/bridge/GuestHost;",
     "Lcom/discord/nativeapp/bridge/GuestHost;",
 ];
+
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
@@ -77,6 +85,7 @@ pub struct Registration {
 }
 
 const REGISTRAR_SIGNATURE: &str = "(Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V";
+
 const KIND_ANCHORS: [(&str, &str); 6] = [
     ("boolean", "accessibilityBusy"),
     ("number", "fontSize"),
@@ -85,6 +94,7 @@ const KIND_ANCHORS: [(&str, &str); 6] = [
     ("object", "shadow"),
     ("dynamic", "accessibilityLabel"),
 ];
+
 const CONST_STRING: u16 = 0x1a;
 const CONST_STRING_JUMBO: u16 = 0x1b;
 const INVOKE_VIRTUAL: u16 = 0x6e;
@@ -111,6 +121,7 @@ impl Dex<'_> {
 
     fn uleb(&self, cursor: &mut usize) -> Result<u32, String> {
         let mut value = 0u32;
+
         for shift in (0..35).step_by(7) {
             let current = *self
                 .data
@@ -118,10 +129,12 @@ impl Dex<'_> {
                 .ok_or("DEX variable-length integer is truncated")?;
             *cursor += 1;
             value |= u32::from(current & 0x7f).wrapping_shl(shift);
+
             if current & 0x80 == 0 {
                 return Ok(value);
             }
         }
+
         Err("DEX variable-length integer is invalid".into())
     }
 
@@ -129,6 +142,7 @@ impl Dex<'_> {
         if u64::from(offset) + u64::from(count) * u64::from(stride) > self.data.len() as u64 {
             return Err("DEX index section is out of bounds".into());
         }
+
         Ok(offset as usize)
     }
 
@@ -136,6 +150,7 @@ impl Dex<'_> {
         if offset as usize >= self.data.len() {
             return Err("DEX string offset is out of bounds".into());
         }
+
         let mut cursor = offset as usize;
         self.uleb(&mut cursor)?;
         let length = self.data[cursor..]
@@ -157,17 +172,22 @@ struct Header {
 
 fn header(dex: &Dex) -> Result<Header, String> {
     let data = dex.data;
+
     if data.len() < DEX_HEADER_SIZE || &data[..4] != b"dex\n" || data[7] != 0 {
         return Err("APK contains an invalid DEX file".into());
     }
+
     if dex.u32(40)? != DEX_ENDIAN_CONSTANT {
         return Err("APK contains a DEX file with an unsupported byte order".into());
     }
+
     if dex.u32(32)? as usize != data.len() || dex.u32(36)? != DEX_HEADER_SIZE as u32 {
         return Err("APK contains a DEX file with an invalid header".into());
     }
+
     let pair =
         |offset| -> Result<(u32, u32), String> { Ok((dex.u32(offset)?, dex.u32(offset + 4)?)) };
+
     let header = Header {
         strings: pair(56)?,
         types: pair(64)?,
@@ -176,6 +196,7 @@ fn header(dex: &Dex) -> Result<Header, String> {
         methods: pair(88)?,
         classes: pair(96)?,
     };
+
     let counts = [
         header.strings.0,
         header.types.0,
@@ -184,15 +205,18 @@ fn header(dex: &Dex) -> Result<Header, String> {
         header.methods.0,
         header.classes.0,
     ];
+
     if counts.iter().any(|count| *count > TABLE_LIMIT) {
         return Err("DEX index table exceeds the scanner limit".into());
     }
+
     Ok(header)
 }
 
 fn prototypes(dex: &Dex, header: &Header, types: &[String]) -> Result<Vec<String>, String> {
     let base = dex.range(header.protos.1, header.protos.0, 12)?;
     let mut signatures = Vec::with_capacity(header.protos.0 as usize);
+
     for index in 0..header.protos.0 as usize {
         let entry = base + index * 12;
         let return_type = dex.u32(entry + 4)? as usize;
@@ -201,13 +225,16 @@ fn prototypes(dex: &Dex, header: &Header, types: &[String]) -> Result<Vec<String
             .get(return_type)
             .ok_or("DEX method prototype has an invalid return type")?;
         let mut signature = String::from("(");
+
         if parameters != 0 {
             let count =
                 dex.u32(parameters)
                     .map_err(|_| "DEX parameter list is out of bounds")? as usize;
+
             if count > 1 << 16 || parameters + 4 + count * 2 > dex.data.len() {
                 return Err("DEX parameter list is invalid".into());
             }
+
             for parameter in 0..count {
                 let kind = dex.u16(parameters + 4 + parameter * 2)? as usize;
                 signature.push_str(
@@ -217,10 +244,12 @@ fn prototypes(dex: &Dex, header: &Header, types: &[String]) -> Result<Vec<String
                 );
             }
         }
+
         signature.push(')');
         signature.push_str(returned);
         signatures.push(signature);
     }
+
     Ok(signatures)
 }
 
@@ -234,18 +263,23 @@ fn declared_methods(
     let instance_fields = dex.uleb(cursor)?;
     let direct = dex.uleb(cursor)?;
     let virtual_methods = dex.uleb(cursor)?;
+
     if u64::from(static_fields) + u64::from(instance_fields) > u64::from(header.fields.0)
         || u64::from(direct) + u64::from(virtual_methods) > u64::from(header.methods.0)
     {
         return Err("DEX class data contains an invalid member count".into());
     }
+
     for _ in 0..static_fields + instance_fields {
         dex.uleb(cursor)?;
         dex.uleb(cursor)?;
     }
+
     let mut methods = Vec::new();
+
     for count in [direct, virtual_methods] {
         let mut index = 0u32;
+
         for _ in 0..count {
             index = index.wrapping_add(dex.uleb(cursor)?);
             dex.uleb(cursor)?;
@@ -257,21 +291,24 @@ fn declared_methods(
             methods.push((method, code));
         }
     }
+
     Ok(methods)
 }
 
 fn instruction_width(dex: &Dex, at: usize) -> Result<usize, String> {
     let unit = dex.u16(at)?;
+
     let width = match unit {
-        0x0100 => usize::from(dex.u16(at + 2)?) * 2 + 4,
-        0x0200 => usize::from(dex.u16(at + 2)?) * 4 + 2,
-        0x0300 => {
+        PACKED_SWITCH_PAYLOAD => usize::from(dex.u16(at + 2)?) * 2 + 4,
+        SPARSE_SWITCH_PAYLOAD => usize::from(dex.u16(at + 2)?) * 4 + 2,
+        FILL_ARRAY_DATA_PAYLOAD => {
             let element = dex.u16(at + 2)? as usize;
             let count = dex.u32(at + 4)? as usize;
             (element * count).div_ceil(2) + 4
         }
         _ => opcode_width(unit & 0xff),
     };
+
     Ok(width)
 }
 
@@ -309,8 +346,8 @@ fn opcode_width(opcode: u16) -> usize {
         | 0x74..=0x78
         | 0xfc
         | 0xfd => 3,
-        0x18 => 5,
-        0xfa | 0xfb => 4,
+        CONST_WIDE => 5,
+        INVOKE_POLYMORPHIC | INVOKE_POLYMORPHIC_RANGE => 4,
         _ => 1,
     }
 }
@@ -322,13 +359,16 @@ fn parameter_slots(signature: &str) -> Vec<(usize, bool)> {
         .map_or("", |(parameters, _)| parameters);
     let mut slots = Vec::new();
     let (mut slot, mut rest) = (1usize, inner);
+
     while let Some(first) = rest.chars().next() {
         let array = rest.len() - rest.trim_start_matches('[').len();
         let element = &rest[array..];
+
         let length = match element.chars().next() {
             Some('L') => element.find(';').map_or(element.len(), |end| end + 1),
             _ => 1,
         };
+
         let descriptor = &rest[..array + length];
         slots.push((slot, descriptor == "Ljava/lang/String;"));
         slot += if array == 0 && (first == 'J' || first == 'D') {
@@ -338,6 +378,7 @@ fn parameter_slots(signature: &str) -> Vec<(usize, bool)> {
         };
         rest = &rest[array + length..];
     }
+
     slots
 }
 
@@ -348,6 +389,7 @@ fn invoke_registers(dex: &Dex, at: usize, unit: u16) -> Result<Vec<u16>, String>
             .map(|offset| first.wrapping_add(offset))
             .collect());
     }
+
     let packed = dex.u16(at + 4)?;
     let all = [
         packed & 0xf,
@@ -376,8 +418,10 @@ fn code_registrations(
     let end = start + units * 2;
     let mut loaded: BTreeMap<u16, usize> = BTreeMap::new();
     let mut at = start;
+
     while at < end {
         let unit = dex.u16(at)?;
+
         match unit & 0xff {
             CONST_STRING => {
                 loaded.insert(unit >> 8, usize::from(dex.u16(at + 2)?));
@@ -390,8 +434,10 @@ fn code_registrations(
             }
             _ => {}
         }
+
         at += instruction_width(dex, at)?;
     }
+
     Ok(())
 }
 
@@ -406,7 +452,9 @@ fn record_invoke(
     let Some(method) = code.table.get(usize::from(dex.u16(at + 2)?)) else {
         return Ok(());
     };
+
     let registers = invoke_registers(dex, at, unit)?;
+
     for (slot, is_string) in parameter_slots(&method.signature) {
         let Some(index) = registers
             .get(slot)
@@ -414,6 +462,7 @@ fn record_invoke(
         else {
             continue;
         };
+
         if is_string && code.wanted.get(*index).copied().unwrap_or(false) {
             found.push(Registration {
                 class: method.class.clone(),
@@ -423,6 +472,7 @@ fn record_invoke(
             });
         }
     }
+
     Ok(())
 }
 
@@ -436,11 +486,13 @@ pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, Strin
     let class_base = dex.range(header.classes.1, header.classes.0, 32)?;
     let mut result = DexIndex::default();
     let mut strings = Vec::with_capacity(header.strings.0 as usize);
+
     for index in 0..header.strings.0 as usize {
         let value = dex.string_at(dex.u32(string_base + index * 4)?)?;
         result.strings.insert(value.clone());
         strings.push(value);
     }
+
     let types = (0..header.types.0 as usize)
         .map(|index| {
             let string = dex.u32(type_base + index * 4)? as usize;
@@ -463,6 +515,7 @@ pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, Strin
                 dex.u16(entry + 2)? as usize,
                 dex.u32(entry + 4)? as usize,
             );
+
             match (types.get(class), signatures.get(proto), strings.get(name)) {
                 (Some(class), Some(signature), Some(name)) => Ok(DexMethod {
                     class: class.clone(),
@@ -473,6 +526,7 @@ pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, Strin
             }
         })
         .collect::<Result<Vec<_>, _>>()?;
+
     for index in 0..header.classes.0 as usize {
         let entry = class_base + index * 32;
         let class = types
@@ -480,8 +534,10 @@ pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, Strin
             .ok_or("DEX class has an invalid type index")?;
         result.classes.insert(class.clone());
         let data_offset = dex.u32(entry + 24)? as usize;
+
         if data_offset != 0 {
             let mut cursor = data_offset;
+
             for (method, code) in declared_methods(&dex, &header, &table, &mut cursor)? {
                 if code != 0 {
                     let context = Code {
@@ -489,12 +545,15 @@ pub fn parse_dex(data: &[u8], wanted: &BTreeSet<&str>) -> Result<DexIndex, Strin
                         wanted: &wanted,
                         table: &table,
                     };
+
                     code_registrations(&dex, code as usize, &context, &mut result.registrations)?;
                 }
+
                 result.methods.push(method);
             }
         }
     }
+
     Ok(result)
 }
 
@@ -513,6 +572,7 @@ fn is_dex_name(name: &str) -> bool {
 
 fn dex_entries(archive: &mut zip::ZipArchive<File>) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
+
     for index in 0..archive.len() {
         let entry = archive
             .by_index_raw(index)
@@ -521,17 +581,21 @@ fn dex_entries(archive: &mut zip::ZipArchive<File>) -> Result<Vec<String>, Strin
             .name()
             .map_err(|error| error.to_string())?
             .into_owned();
+
         if !is_dex_name(base_name(&name)) {
             continue;
         }
+
         if entry.size() > MAXIMUM_DEX_SIZE {
             return Err(format!(
                 "{} exceeds the DEX scanner size limit",
                 base_name(&name)
             ));
         }
+
         names.push(name);
     }
+
     names.sort();
     Ok(names)
 }
@@ -551,9 +615,11 @@ fn phoenix_anchors() -> Result<Vec<String>, String> {
         .captures_iter(&source)
         .map(|found| found[1].to_owned())
         .collect();
+
     if anchors.is_empty() {
         return Err("could not read apps/android/native/src/phoenix/classes.rs".into());
     }
+
     Ok(anchors)
 }
 
@@ -564,21 +630,26 @@ pub fn property_kinds(
     let wanted: BTreeSet<&str> = properties.iter().map(String::as_str).collect();
     let relevant: Vec<&Registration> = registrations.iter().collect();
     let mut kinds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
     let mut add = |property: &str, kind: &str| {
         if !wanted.contains(property) {
             return;
         }
+
         kinds
             .entry(property.to_owned())
             .or_default()
             .insert(kind.to_owned());
     };
+
     for (kind, properties) in registrar_kinds(&relevant) {
         for property in properties {
             add(property, kind);
         }
     }
+
     let readers = reader_classes(&relevant);
+
     for registration in relevant
         .iter()
         .filter(|registration| readers.contains(&registration.class))
@@ -587,11 +658,13 @@ pub fn property_kinds(
             add(&registration.property, kind);
         }
     }
+
     kinds
 }
 
 fn registrar_kinds<'a>(relevant: &[&'a Registration]) -> Vec<(&'static str, BTreeSet<&'a str>)> {
     let mut by_registrar: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+
     for registration in relevant
         .iter()
         .filter(|registration| registration.signature == REGISTRAR_SIGNATURE)
@@ -601,6 +674,7 @@ fn registrar_kinds<'a>(relevant: &[&'a Registration]) -> Vec<(&'static str, BTre
             .or_default()
             .insert(&registration.property);
     }
+
     by_registrar
         .into_values()
         .filter_map(|properties| {
@@ -619,10 +693,12 @@ const FRAMEWORK_PREFIXES: [&str; 5] = [
     "Landroidx/",
     "Lcom/facebook/",
 ];
+
 const READER_MINIMUM: usize = 5;
 
 fn reader_classes(relevant: &[&Registration]) -> BTreeSet<String> {
     let mut names: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+
     for registration in relevant.iter().filter(|registration| {
         registration.signature != REGISTRAR_SIGNATURE
             && !registration.signature.ends_with(")V")
@@ -635,6 +711,7 @@ fn reader_classes(relevant: &[&Registration]) -> BTreeSet<String> {
             .or_default()
             .insert(&registration.property);
     }
+
     names
         .into_iter()
         .filter(|(_, properties)| properties.len() >= READER_MINIMUM)
@@ -644,9 +721,11 @@ fn reader_classes(relevant: &[&Registration]) -> BTreeSet<String> {
 
 pub fn return_kind(signature: &str, readers: &BTreeSet<String>) -> Option<&'static str> {
     let (_, returned) = signature.split_once(')')?;
+
     if readers.contains(returned) {
         return Some("object");
     }
+
     Some(match returned {
         "Z" => "boolean",
         "I"
@@ -710,6 +789,7 @@ pub fn compare_kinds(result: &mut AndroidCompat, recorded: &BTreeMap<String, BTr
             })
         })
         .collect();
+
     if !result.changed_property_kinds.is_empty() {
         result.supported = false;
     }
@@ -726,9 +806,11 @@ pub fn properties() -> Result<Vec<String>, String> {
         .filter_map(|line| line.split_once('='))
         .map(|(name, _)| name.trim().to_owned())
         .collect();
+
     if properties.is_empty() {
         return Err("could not read astral's Phoenix property list".into());
     }
+
     Ok(properties)
 }
 
@@ -741,12 +823,14 @@ fn read_dex(archive: &mut zip::ZipArchive<File>, name: &str) -> Result<Vec<u8>, 
         .take(MAXIMUM_DEX_SIZE + 1)
         .read_to_end(&mut data)
         .map_err(|error| error.to_string())?;
+
     if data.len() as u64 > MAXIMUM_DEX_SIZE {
         return Err(format!(
             "{} exceeds the DEX scanner size limit",
             base_name(name)
         ));
     }
+
     Ok(data)
 }
 
@@ -761,19 +845,23 @@ fn combine(
         .chain(KIND_ANCHORS.iter().map(|(_, anchor)| *anchor))
         .collect();
     let mut combined = DexIndex::default();
+
     for apk in apks {
         let file = File::open(apk)
             .map_err(|error| format!("Failed to open {}: {error}", apk.display()))?;
         let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
         let names = dex_entries(&mut archive)?;
+
         if names.is_empty() {
             continue;
         }
+
         let apk_name = apk
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         result.apks.push(apk_name.clone());
+
         for name in names {
             let parsed = parse_dex(&read_dex(&mut archive, &name)?, &wanted)
                 .map_err(|error| format!("{}: {error}", base_name(&name)))?;
@@ -786,9 +874,11 @@ fn combine(
             combined.registrations.extend(parsed.registrations);
         }
     }
+
     if result.dex_files.is_empty() {
         return Err("the supplied APKs contain no DEX files".into());
     }
+
     Ok(combined)
 }
 
@@ -807,20 +897,24 @@ fn record_methods(combined: &DexIndex, result: &mut AndroidCompat) {
             if method.name == "applyOps" && method.signature.starts_with("([BI)") {
                 result.methods.insert(APPLY_OPS.into(), true);
             }
+
             if method.signature == "([BLkotlin/jvm/functions/Function0;)V"
                 || static_event_dispatch(&method.signature)
             {
                 result.methods.insert(EVENT_CALLBACK.into(), true);
             }
         }
+
         if method.class != MAIN_ACTIVITY {
             continue;
         }
+
         let expected = match method.name.as_str() {
             "onResume" | "onPause" => "()V",
             "onActivityResult" => "(IILandroid/content/Intent;)V",
             _ => continue,
         };
+
         if method.signature == expected {
             result
                 .methods
@@ -841,6 +935,7 @@ pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, St
         .classes
         .insert("MainActivity".into(), has_class(MAIN_ACTIVITY));
     record_methods(&combined, &mut result);
+
     for property in properties {
         if has_string(property) {
             result.properties_found += 1;
@@ -848,6 +943,7 @@ pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, St
             result.missing_properties.push(property.clone());
         }
     }
+
     result.missing_properties.sort();
     result.properties_expected = properties.len();
     result.events.insert("press".into(), has_string("press"));
@@ -885,13 +981,16 @@ pub fn report(result: &AndroidCompat) -> String {
     } else {
         "**not supported**"
     };
+
     let mut report = format!("## astral on Android Phoenix\n\nThis APK is {status}.\n\n");
+
     if !result.channel.is_empty() {
         report.push_str(&format!(
             "Discord {}, version code {}, signed by Discord.\n\n",
             result.channel, result.version_code
         ));
     }
+
     report.push_str(&format!(
         "Scanned APKs: `{}`.\n\n",
         result.apks.join("`, `")
@@ -934,24 +1033,28 @@ pub fn report(result: &AndroidCompat) -> String {
         lookup(&result.optional_network_hooks, "Cronet"),
         lookup(&result.optional_network_hooks, "Phoenix shaded OkHttp")
     ));
+
     if !result.missing_hook_anchors.is_empty() {
         report.push_str(&format!(
             "\nMissing strings that apps/android/native/src/phoenix/classes.rs finds Phoenix's OkHttp classes by: `{}`.\n",
             result.missing_hook_anchors.join("`, `")
         ));
     }
+
     if !result.missing_properties.is_empty() {
         report.push_str(&format!(
             "\nMissing Phoenix properties: `{}`.\n",
             result.missing_properties.join("`, `")
         ));
     }
+
     if !result.changed_property_kinds.is_empty() {
         report.push_str(&format!(
             "\nPhoenix properties whose value kind changed from packages/core/wire/property-kinds.toml: `{}`.\n",
             result.changed_property_kinds.join("`, `")
         ));
     }
+
     report
 }
 
@@ -965,20 +1068,26 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .parse(arguments)?;
     let channel = flags.get("channel");
     let listed = flags.all("apk");
+
     if listed.iter().any(|apk| apk.trim().is_empty()) {
         return Err("APK path cannot be empty".into());
     }
+
     if listed.is_empty() == channel.is_empty() {
         return Err(USAGE.into());
     }
+
     let work = repo::scratch()?;
+
     let (version_code, apks) = if channel.is_empty() {
         (0, listed.iter().map(PathBuf::from).collect())
     } else {
         android::download_apks(&channel, &android::SCAN_SPLITS, &work.0)?
     };
+
     let properties = properties()?;
     let mut result = scan(&apks, &properties)?;
+
     if flags.flag("write-kinds") {
         std::fs::write(
             kinds_path(),
@@ -986,6 +1095,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         )
         .map_err(|error| format!("Failed to write {}: {error}", kinds_path().display()))?;
     }
+
     compare_kinds(
         &mut result,
         &parse_recorded_kinds(&repo::read(&kinds_path())?)?,
@@ -999,8 +1109,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &flags.get("report"),
         &report,
     )?;
+
     if !result.supported {
         return Err("this Android Discord build is not supported".into());
     }
+
     Ok(())
 }

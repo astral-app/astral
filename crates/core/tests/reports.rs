@@ -186,8 +186,32 @@ fn reports_dedupe_cap_and_render() {
     let mut alpha = environment.clone();
     alpha["discord"] = json!("359.4 - Alpha · 359204");
     let discord_only = "SIGBUS at 0x76b4fe5686\n#00 libsqlite.so+0x11ce34";
-    assert!(!process_exit("crash", 900, 7, discord_only, alpha.clone(), "", None));
-    assert!(process_exit("crash", 1000, 7, discord_only, alpha.clone(), "astral.c", None));
-    assert!(process_exit("crash", 1100, 11, "SIGSEGV\n#00 libastral.so+0x10", alpha, "", None));
+    assert!(!process_exit(
+        "crash",
+        900,
+        7,
+        discord_only,
+        alpha.clone(),
+        "",
+        None
+    ));
+    assert!(process_exit(
+        "crash",
+        1000,
+        7,
+        discord_only,
+        alpha.clone(),
+        "astral.c",
+        None
+    ));
+    assert!(process_exit(
+        "crash",
+        1100,
+        11,
+        "SIGSEGV\n#00 libastral.so+0x10",
+        alpha,
+        "",
+        None
+    ));
     std::fs::remove_dir_all(root).unwrap();
 }

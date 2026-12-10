@@ -26,12 +26,15 @@ fn member_entry(line: &str) -> Option<(&str, &str)> {
 pub fn sdk_literals(sdk: &str, enums: &[&str]) -> Vec<EnumLiteral> {
     let mut literals = Vec::new();
     let mut current: Option<&str> = None;
+
     for line in sdk.lines() {
         if let Some(name) = enum_header(line) {
             current = enums.contains(&name).then_some(name);
             continue;
         }
+
         let Some(name) = current else { continue };
+
         if line.starts_with('}') {
             current = None;
         } else if let Some((member, value)) = member_entry(line) {
@@ -41,6 +44,7 @@ pub fn sdk_literals(sdk: &str, enums: &[&str]) -> Vec<EnumLiteral> {
             });
         }
     }
+
     literals
 }
 
@@ -49,6 +53,7 @@ fn quoted_spans(source: &str) -> Vec<(usize, usize)> {
     let bytes = source.as_bytes();
     let mut spans = Vec::new();
     let mut index = 0;
+
     while index < values.len() {
         if values[index] == b'x'
             && bytes[index] == b'"'
@@ -63,6 +68,7 @@ fn quoted_spans(source: &str) -> Vec<(usize, usize)> {
             index += 1;
         }
     }
+
     spans
 }
 

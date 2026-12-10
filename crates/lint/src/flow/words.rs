@@ -5,8 +5,8 @@ use serde::Deserialize;
 
 use super::sdk::Sdk;
 
-const CATALOG: &str = include_str!("../../../sdk/flow.toml");
-const LIBRARY: &str = include_str!("../../../sdk/library/astral.lua");
+const CATALOG: &str = include_str!("../../../../packages/sdk/flow.toml");
+const LIBRARY: &str = include_str!("../../../../packages/sdk/library/astral.lua");
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StepWords {
@@ -60,9 +60,11 @@ impl Words {
             .strip_prefix("astral.")
             .and_then(|rest| rest.split(['.', ':']).next())
             .unwrap_or_default();
+
         if let Some(category) = self.categories.get(namespace) {
             return category.clone();
         }
+
         match namespace {
             "Section" => "Settings".into(),
             "Pill" | "Color" => "Screen".into(),
@@ -79,31 +81,38 @@ pub fn last_segment(path: &str) -> &str {
 pub fn humanize(name: &str) -> String {
     let mut words = String::new();
     let mut previous_lower = false;
+
     for character in name.chars() {
         if character == '_' {
             words.push(' ');
             previous_lower = false;
             continue;
         }
+
         if character.is_uppercase() && previous_lower {
             words.push(' ');
         }
+
         previous_lower = character.is_lowercase() || character.is_ascii_digit();
         words.extend(character.to_lowercase());
     }
+
     let trimmed = words.trim();
     let trimmed = trimmed.strip_suffix(" ms").map_or_else(
         || trimmed.to_owned(),
         |rest| format!("{rest} (milliseconds)"),
     );
+
     if trimmed == "id" {
         return "ID".into();
     }
+
     trimmed.replace(" id", " ID")
 }
 
 pub fn sentence(text: &str) -> String {
     let mut characters = text.chars();
+
     match characters.next() {
         Some(first) => first.to_uppercase().chain(characters).collect(),
         None => String::new(),

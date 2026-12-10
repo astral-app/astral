@@ -44,43 +44,56 @@ fn opens_link(frame: &[u8]) -> bool {
     let method = u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]);
     let targets = [
         ("Browser", BROWSER_MODULE, "Browser.open", BROWSER_OPEN),
-        ("Linking", LINKING_MODULE, "Linking.openURL", LINKING_OPEN_URL),
+        (
+            "Linking",
+            LINKING_MODULE,
+            "Linking.openURL",
+            LINKING_OPEN_URL,
+        ),
     ];
-    targets
-        .into_iter()
-        .any(|(module_name, module_fallback, method_name, method_fallback)| {
-            module == resolved(module_name, u32::from(module_fallback)) && method == resolved(method_name, method_fallback)
-        })
+    targets.into_iter().any(
+        |(module_name, module_fallback, method_name, method_fallback)| {
+            module == resolved(module_name, u32::from(module_fallback))
+                && method == resolved(method_name, method_fallback)
+        },
+    )
 }
 
 fn link_in<'a>(cursor: &mut Cursor<'a>, depth: u32) -> Option<&'a [u8]> {
     if depth > MAX_DEPTH || cursor.failed() {
         return None;
     }
+
     let tag = cursor.read8();
+
     match Tag::parse(tag) {
         Some(Tag::String) => {
             let length = cursor.read32() as usize;
             let text = cursor.take(length)?;
-            let link = text.len() <= MAX_LINK_BYTES && (text.starts_with(b"https://") || text.starts_with(b"http://"));
+            let link = text.len() <= MAX_LINK_BYTES
+                && (text.starts_with(b"https://") || text.starts_with(b"http://"));
             link.then_some(text)
         }
         Some(Tag::Array | Tag::Map | Tag::Object) => {
             let count = cursor.read32();
             let mut found = None;
+
             for _ in 0..count {
                 if cursor.failed() {
                     return None;
                 }
+
                 if tag == Tag::Map {
                     cursor.read16();
                 } else if tag == Tag::Object {
                     let key_length = cursor.read32() as usize;
                     cursor.take(key_length)?;
                 }
+
                 let inner = link_in(cursor, depth + 1);
                 found = found.or(inner);
             }
+
             found
         }
         _ => {
@@ -92,20 +105,24 @@ fn link_in<'a>(cursor: &mut Cursor<'a>, depth: u32) -> Option<&'a [u8]> {
 
 fn first_link(arguments: &[u8]) -> Option<&[u8]> {
     let mut cursor = Cursor::new(arguments, CALL_HEADER);
+
     while !cursor.at_end() && !cursor.failed() {
         if let Some(link) = link_in(&mut cursor, 0) {
             return Some(link);
         }
     }
+
     None
 }
 
 pub fn claimed(frame: &[u8]) -> bool {
     super::host_log::record(frame, "discord");
     super::playback::observe(frame);
+
     if super::media_save::claimed(frame) {
         return true;
     }
+
     if super::client_switch::leaves_phoenix(frame) {
         astral_base::log::log(
             astral_base::log::WARNING,
@@ -114,14 +131,22 @@ pub fn claimed(frame: &[u8]) -> bool {
         );
         return true;
     }
-    let Some(handler) = link_handler() else { return false };
+
+    let Some(handler) = link_handler() else {
+        return false;
+    };
+
     if frame.len() < CALL_HEADER || frame[0] != CALL_KIND || !opens_link(frame) {
         return false;
     }
-    let arguments_length = u32::from_le_bytes([frame[12], frame[13], frame[14], frame[15]]) as usize;
+
+    let arguments_length =
+        u32::from_le_bytes([frame[12], frame[13], frame[14], frame[15]]) as usize;
+
     let Some(arguments) = frame.get(..CALL_HEADER + arguments_length) else {
         return false;
     };
+
     first_link(arguments).is_some_and(|url| unsafe { handler(url.as_ptr(), url.len()) } != 0)
 }
 
@@ -130,7 +155,10 @@ pub unsafe extern "C" fn astral_host_call_claimed(frame: *const u8, length: usiz
     if frame.is_null() || length == 0 {
         return 0;
     }
-    c_int::from(claimed(unsafe { core::slice::from_raw_parts(frame, length) }))
+
+    c_int::from(claimed(unsafe {
+        core::slice::from_raw_parts(frame, length)
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -138,16 +166,28 @@ pub extern "C" fn astral_host_calls_rewritten() -> u32 {
     REWRITTEN.load(Ordering::Relaxed)
 }
 
-fn copy_value(cursor: &mut Cursor, bytes: &[u8], out: &mut Out, depth: u32, changed: &mut bool) -> bool {
+fn copy_value(
+    cursor: &mut Cursor,
+    bytes: &[u8],
+    out: &mut Out,
+    depth: u32,
+    changed: &mut bool,
+) -> bool {
     if depth > MAX_DEPTH || cursor.failed() {
         return false;
     }
+
     let start = cursor.offset();
     let tag = cursor.read8();
+
     match Tag::parse(tag) {
         Some(Tag::String) => {
             let length = cursor.read32() as usize;
-            let Some(text) = cursor.take(length) else { return false };
+
+            let Some(text) = cursor.take(length) else {
+                return false;
+            };
+
             if text.starts_with(b"https://")
                 && text.len() > 8
                 && let Some(rewritten) = REWRITER.rewrite(text)
@@ -157,6 +197,7 @@ fn copy_value(cursor: &mut Cursor, bytes: &[u8], out: &mut Out, depth: u32, chan
                 *changed = true;
                 return true;
             }
+
             out.put(&bytes[start..cursor.offset()]);
             true
         }
@@ -164,28 +205,38 @@ fn copy_value(cursor: &mut Cursor, bytes: &[u8], out: &mut Out, depth: u32, chan
             let count = cursor.read32();
             out.put8(tag);
             out.put32(count);
+
             for _ in 0..count {
                 if cursor.failed() {
                     return false;
                 }
+
                 if tag == Tag::Map {
                     out.put16(cursor.read16());
                 } else if tag == Tag::Object {
                     let key_length = cursor.read32() as usize;
-                    let Some(key) = cursor.take(key_length) else { return false };
+
+                    let Some(key) = cursor.take(key_length) else {
+                        return false;
+                    };
+
                     out.put_string(key);
                 }
+
                 if !copy_value(cursor, bytes, out, depth + 1, changed) {
                     return false;
                 }
             }
+
             !cursor.failed()
         }
         _ => {
             cursor.skip_value(tag, depth);
+
             if cursor.failed() {
                 return false;
             }
+
             out.put(&bytes[start..cursor.offset()]);
             true
         }
@@ -194,30 +245,44 @@ fn copy_value(cursor: &mut Cursor, bytes: &[u8], out: &mut Out, depth: u32, chan
 
 pub fn rewrite(frame: &[u8]) -> Option<Out> {
     REWRITER.get()?;
+
     if frame.len() < CALL_HEADER || frame[0] != CALL_KIND {
         return None;
     }
+
     if let Some(pins) = super::image_pins::rewrite_discord_pins(frame) {
         return Some(pins);
     }
+
     let arguments_length = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
+
     if arguments_length == 0 || arguments_length > frame.len() - CALL_HEADER {
         return None;
     }
+
     let end = CALL_HEADER + arguments_length;
     let arguments_bytes = &frame[..end];
     let mut cursor = Cursor::new(arguments_bytes, CALL_HEADER);
     let mut arguments = Out::default();
     let mut changed = false;
+
     while !cursor.at_end() {
-        if !copy_value(&mut cursor, arguments_bytes, &mut arguments, 0, &mut changed) {
+        if !copy_value(
+            &mut cursor,
+            arguments_bytes,
+            &mut arguments,
+            0,
+            &mut changed,
+        ) {
             break;
         }
     }
+
     if !changed || cursor.failed() || cursor.offset() != end || arguments.failed != 0 {
         arguments.discard();
         return None;
     }
+
     let mut out = Out::default();
     out.put(&frame[..12]);
     out.put32(arguments.length as u32);
@@ -228,21 +293,32 @@ pub fn rewrite(frame: &[u8]) -> Option<Out> {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_host_call_rewrite(frame: *const u8, length: usize, buffer: *mut AstralWireBuffer) -> c_int {
-    let Some(buffer) = (unsafe { buffer.as_mut() }) else { return 0 };
+pub unsafe extern "C" fn astral_host_call_rewrite(
+    frame: *const u8,
+    length: usize,
+    buffer: *mut AstralWireBuffer,
+) -> c_int {
+    let Some(buffer) = (unsafe { buffer.as_mut() }) else {
+        return 0;
+    };
+
     *buffer = AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
     };
+
     if frame.is_null() {
         return 0;
     }
+
     let Some(out) = rewrite(unsafe { core::slice::from_raw_parts(frame, length) }) else {
         return 0;
     };
+
     if !out.finish(buffer) {
         return 0;
     }
+
     REWRITTEN.fetch_add(1, Ordering::Relaxed);
     1
 }

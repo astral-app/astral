@@ -1,4 +1,4 @@
-use crate::support::os::OsStrExt;
+use crate::os::OsStrExt;
 use core::ffi::{c_char, c_int};
 use std::path::Path;
 use std::sync::Mutex;

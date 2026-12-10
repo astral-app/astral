@@ -18,15 +18,25 @@ pub struct Account {
 }
 
 fn text(value: &Value, key: &str) -> String {
-    value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
 }
 
 pub fn current() -> Option<Account> {
     let id = local::text(BUCKET, "id");
+
     if id.is_empty() || token().is_none() {
         return None;
     }
-    Some(Account { id, name: local::text(BUCKET, "name"), image: local::text(BUCKET, "image") })
+
+    Some(Account {
+        id,
+        name: local::text(BUCKET, "name"),
+        image: local::text(BUCKET, "image"),
+    })
 }
 
 pub fn token() -> Option<String> {
@@ -54,16 +64,20 @@ pub fn expire() {
 
 fn random_state() -> String {
     let mut bytes = [0u8; STATE_BYTES];
+
     if let Ok(mut random) = std::fs::File::open("/dev/urandom") {
         let _ = std::io::Read::read_exact(&mut random, &mut bytes);
     }
+
     crate::support::crypto::hex(&bytes)
 }
 
 fn encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (byte as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (byte as char).to_string()
+            }
             _ => format!("%{byte:02X}"),
         })
         .collect()
@@ -72,10 +86,17 @@ fn encode(text: &str) -> String {
 pub fn authorize_path(config: &Value, state: &str) -> Option<String> {
     let client = text(config, "clientId");
     let redirect = text(config, "redirectUri");
-    let scopes: Vec<&str> = config.get("scopes")?.as_array()?.iter().filter_map(Value::as_str).collect();
+    let scopes: Vec<&str> = config
+        .get("scopes")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+
     if client.is_empty() || redirect.is_empty() || scopes.is_empty() {
         return None;
     }
+
     Some(format!(
         "/oauth2/authorize?client_id={client}&response_type=code&scope={}&redirect_uri={}&state={state}",
         encode(&scopes.join(" ")),
@@ -92,7 +113,9 @@ fn query_value(location: &str, wanted: &str) -> Option<String> {
 }
 
 pub fn code_from(location: &str, state: &str) -> Option<String> {
-    (query_value(location, "state")? == state).then(|| query_value(location, "code")).flatten()
+    (query_value(location, "state")? == state)
+        .then(|| query_value(location, "code"))
+        .flatten()
 }
 
 pub fn sign_in() {
@@ -121,7 +144,10 @@ pub fn answered(accepted: bool) {
 }
 
 fn fail(error: &ApiError) {
-    crate::app::host::log(&format!("Failed to sign in to the astral cloud: {}", error.message));
+    crate::app::host::log(&format!(
+        "Failed to sign in to the astral cloud: {}",
+        error.message
+    ));
     super::record_error(&error.message);
     crate::app::refresh_settings();
 }
@@ -131,23 +157,29 @@ fn request_authorization() {
         Ok(config) => config,
         Err(error) => return fail(&error),
     };
+
     let state = random_state();
+
     let Some(path) = authorize_path(&config, &state) else {
         return fail(&ApiError::local("the sign-in settings were incomplete"));
     };
+
     local::put(BUCKET, "state", Some(json!(state)));
     let options = json!({
         "method": "POST",
         "path": path,
         "body": json!({"authorize": true, "permissions": "0", "integration_type": 0}).to_string(),
     });
+
     if !crate::lua::host::platform_has("discordRequest")
         || matches!(
             crate::lua::host::platform("discordRequest", &json!([AUTHORIZE, options])),
             crate::lua::host::Platform::Threw | crate::lua::host::Platform::Missing
         )
     {
-        fail(&ApiError::local("Discord could not be asked to authorize astral"));
+        fail(&ApiError::local(
+            "Discord could not be asked to authorize astral",
+        ));
     }
 }
 
@@ -160,19 +192,28 @@ pub fn authorized(response: &Value) {
         .and_then(|body| serde_json::from_str::<Value>(body).ok())
         .map(|body| text(&body, "location"))
         .unwrap_or_default();
+
     let Some(code) = code_from(&location, &state).filter(|_| !state.is_empty()) else {
         return fail(&ApiError::local("Discord did not approve the sign-in"));
     };
+
     crate::support::executor::spawn(move || finish(&code));
 }
 
 fn finish(code: &str) {
-    match api::call("POST", "/v1/account/sign-in", Some(&json!({"code": code})), None) {
+    match api::call(
+        "POST",
+        "/v1/account/sign-in",
+        Some(&json!({"code": code})),
+        None,
+    ) {
         Ok(session) => {
             let token = text(&session, "token");
+
             let Some(user) = session.get("user").filter(|_| !token.is_empty()) else {
                 return fail(&ApiError::local("the server sent no session"));
             };
+
             save(&token, user);
             super::connect();
             crate::app::refresh_settings();
@@ -188,7 +229,10 @@ pub fn sign_out() {
     crate::app::refresh_settings();
     crate::support::executor::spawn(move || {
         if let Err(error) = api::call("DELETE", "/v1/account/session", None, Some(&token)) {
-            crate::app::host::log(&format!("Failed to revoke the astral cloud session: {}", error.message));
+            crate::app::host::log(&format!(
+                "Failed to revoke the astral cloud session: {}",
+                error.message
+            ));
         }
     });
 }

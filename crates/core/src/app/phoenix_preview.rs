@@ -52,11 +52,13 @@ fn prop_json(prop: &Prop) -> Option<Value> {
 
 pub fn to_json(node: &Node) -> Value {
     let mut props = Map::new();
+
     for (id, value) in node.props() {
         if let (Some(name), Some(value)) = (properties::name_of(*id), prop_json(value)) {
             props.insert(name.to_owned(), value);
         }
     }
+
     json!({
         "kind": String::from_utf8_lossy(node.kind()),
         "props": props,

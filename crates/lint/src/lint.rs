@@ -13,6 +13,7 @@ const ALLOWED_FIELDS: [&str; 4] = [
     "astral.api",
     "astral.version",
 ];
+
 const SCRIPT_NAME: &str = "main.lua:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,10 +98,12 @@ fn pluto_problems(warnings: &[String]) -> Vec<Problem> {
             let detail = block
                 .find("here: ")
                 .map(|start| block[start + 6..].split('\n').next().unwrap_or_default());
+
             let message = match detail {
                 Some(detail) => format!("{head}: {detail}"),
                 None => head.to_owned(),
             };
+
             Some(Problem {
                 line,
                 severity: Severity::Warning,
@@ -123,18 +126,23 @@ fn long_keyword_problems(source: &str) -> Vec<Problem> {
 
 fn first_unknown(path: &str, entries: &ApiEntries) -> Option<String> {
     let parts: Vec<&str> = path.split('.').collect();
+
     for size in 2..=parts.len() {
         let prefix = parts[..size].join(".");
+
         if ALLOWED_FIELDS.contains(&prefix.as_str()) {
             return None;
         }
+
         let Some(kind) = entries.kinds.get(&prefix) else {
             return Some(prefix);
         };
+
         if kind == "function" || kind == "value" || !entries.parents.contains(&prefix) {
             return None;
         }
     }
+
     None
 }
 
@@ -150,6 +158,7 @@ fn astral_paths(mask: &str) -> Vec<(usize, String)> {
     let bytes = mask.as_bytes();
     let mut found = Vec::new();
     let mut index = 0;
+
     while let Some(offset) = mask[index..].find("astral.") {
         let start = index + offset;
         index = start + 1;
@@ -157,23 +166,29 @@ fn astral_paths(mask: &str) -> Vec<(usize, String)> {
             && (is_word_byte(bytes[start - 1])
                 || bytes[start - 1] == b'.'
                 || bytes[start - 1] == b':');
+
         if preceded {
             continue;
         }
+
         let mut end = start + "astral".len();
+
         while bytes.get(end) == Some(&b'.')
             && bytes
                 .get(end + 1)
                 .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
         {
             end += 1;
+
             while bytes.get(end).is_some_and(|byte| is_word_byte(*byte)) {
                 end += 1;
             }
         }
+
         found.push((start, mask[start..end].to_owned()));
         index = end;
     }
+
     found
 }
 
@@ -208,6 +223,7 @@ fn format_problems(source: &str) -> Vec<Problem> {
     let formatted = format(source);
     let expected: Vec<&str> = formatted.split('\n').collect();
     let mut problems = Vec::new();
+
     for (index, line) in source.split('\n').enumerate() {
         if let Some(wanted) = expected.get(index)
             && line != *wanted
@@ -219,7 +235,9 @@ fn format_problems(source: &str) -> Vec<Problem> {
                 message: "Indentation differs from astral format".into(),
             });
         }
+
         let trimmed = line.trim_end_matches([' ', '\t']);
+
         if trimmed.len() != line.len() && !trimmed.trim().is_empty() {
             problems.push(Problem {
                 line: index + 1,
@@ -228,6 +246,7 @@ fn format_problems(source: &str) -> Vec<Problem> {
             });
         }
     }
+
     problems
 }
 
@@ -236,9 +255,11 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     let mut problems = error_problems(input.error);
     problems.extend(pluto_problems(input.warnings));
     problems.extend(long_keyword_problems(input.source));
+
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));
     }
+
     problems.extend(literal_problems(input.source, input.literals));
     problems.extend(format_problems(input.source));
     let mut seen = BTreeSet::new();

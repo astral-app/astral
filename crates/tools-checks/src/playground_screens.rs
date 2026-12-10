@@ -4,21 +4,24 @@ use std::path::{Path, PathBuf};
 use astral_core::wire::capture::{CapturedScreen, Transition};
 use serde_json::Value;
 
+use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo;
-use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
 
 const SCREENS: [&str; 5] = ["packages", "site", "public", "screens", ""];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
 const CDN: &str = "https://cdn.discordapp.com/";
+
 const PUBLIC_HOSTS: [&str; 4] = [
     CDN,
     "https://media.discordapp.net/",
     "https://images-ext-1.discordapp.net/",
     "https://images-ext-2.discordapp.net/",
 ];
+
 const AVATAR_PLACEHOLDER: &str = "/discord-icons/default_avatar_0.png";
 const ICON_PLACEHOLDER: &str = "/screens/placeholder.svg";
+
 const PERSONAL_IMAGES: [(&str, &str); 5] = [
     ("avatars/", AVATAR_PLACEHOLDER),
     ("guilds/", AVATAR_PLACEHOLDER),
@@ -26,6 +29,7 @@ const PERSONAL_IMAGES: [(&str, &str); 5] = [
     ("clan-badges/", ICON_PLACEHOLDER),
     ("banners/", ""),
 ];
+
 const FAKE_SNOWFLAKE_BASE: u64 = 1_100_000_000_000_000_000;
 const SNOWFLAKE_DIGITS: std::ops::RangeInclusive<usize> = 15..=20;
 
@@ -67,30 +71,37 @@ impl Sanitizer {
     fn replace_snowflakes(&mut self, text: &str) -> String {
         let mut result = String::with_capacity(text.len());
         let mut digits = String::new();
+
         for character in text.chars().chain(std::iter::once('\0')) {
             if character.is_ascii_digit() {
                 digits.push(character);
                 continue;
             }
+
             if SNOWFLAKE_DIGITS.contains(&digits.len()) {
                 let fake = self.fake_snowflake(&digits);
                 result.push_str(&fake);
             } else {
                 result.push_str(&digits);
             }
+
             digits.clear();
+
             if character != '\0' {
                 result.push(character);
             }
         }
+
         result
     }
 
     fn redacted(&self, text: &str) -> String {
         let mut replaced = text.to_owned();
+
         for (private, public) in &self.replacements {
             replaced = replaced.replace(private.as_str(), public);
         }
+
         replaced
     }
 
@@ -98,13 +109,17 @@ impl Sanitizer {
         if let Some(replacement) = personal_image(text) {
             return replacement.to_owned();
         }
+
         let mut replaced = self.redacted(text);
+
         if let Some(pieces) = &self.pieces {
             replaced = pieces.apply(key, &replaced);
         }
+
         if PUBLIC_HOSTS.iter().any(|host| replaced.starts_with(host)) {
             return replaced;
         }
+
         self.replace_snowflakes(&replaced)
     }
 
@@ -115,6 +130,7 @@ impl Sanitizer {
             self.seen.insert((key.to_owned(), sanitized.clone()));
             (sanitized != text).then(|| sanitized.into_bytes())
         };
+
         astral_core::wire::transcode::map_strings(bytes, names, &mut replace)
     }
 }
@@ -126,12 +142,14 @@ struct Redactions {
 
 fn redactions() -> Result<Redactions, String> {
     let path = PathBuf::from(environment("HOME")).join(REDACTIONS);
+
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Err(format!(
             "{} is missing; list private strings under [replace] as \"private\" = \"public\"",
             path.display()
         ));
     };
+
     let parsed: toml::Table =
         toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
     let keep = parsed
@@ -210,17 +228,22 @@ fn private_pieces(
     policy: &mut TextPolicy,
 ) -> BTreeSet<String> {
     let mut private = BTreeSet::new();
+
     for (_, bytes) in files {
         let mut collect = |key: &str, original: &[u8]| {
             let text = std::str::from_utf8(original).ok()?;
             let redacted = sanitizer.redacted(text);
+
             if PIECE_KEYS.contains(&key) && !policy.allowed(&redacted) {
                 private.insert(redacted);
             }
+
             None
         };
+
         astral_core::wire::transcode::map_strings(bytes, names, &mut collect);
     }
+
     private
 }
 
@@ -242,25 +265,31 @@ pub fn screen(
     let properties = property_names(capture)?;
     let names = name_list(&properties);
     let files = read_batches(capture, through)?;
+
     if let Some(policy) = policy {
         let private = private_pieces(&files, &names, sanitizer, policy);
         sanitizer.pieces = Some(Pieces::new(private));
     }
+
     let mut outputs = Vec::new();
+
     for (file, bytes) in &files {
         let sanitized = sanitizer
             .batch(bytes, &names)
             .ok_or_else(|| format!("Failed to read the batch {}", file.display()))?;
         outputs.push(sanitized);
     }
+
     sanitizer.leak = sanitizer
         .pieces
         .as_ref()
         .and_then(|pieces| leaked(&outputs, pieces))
         .cloned();
+
     if outputs.is_empty() {
         return Err(format!("{} holds no .bin batches", capture.display()));
     }
+
     Ok(CapturedScreen {
         properties: names,
         batches: outputs,
@@ -278,6 +307,7 @@ fn flow(steps: &Path, through: u64) -> Result<Vec<Transition>, String> {
             serde_json::from_str(line).map_err(|error| format!("{}: {error}", steps.display()))
         })
         .collect::<Result<_, _>>()?;
+
     let settled = |index: usize| -> u64 {
         let next = records
             .get(index + 1)
@@ -285,6 +315,7 @@ fn flow(steps: &Path, through: u64) -> Result<Vec<Transition>, String> {
         next.or_else(|| records[index]["after"].as_u64())
             .unwrap_or(0)
     };
+
     let text_of = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     Ok(records
         .iter()
@@ -308,47 +339,59 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("through", "")
         .string("steps", "")
         .parse(arguments)?;
+
     let through = match flags.get("through").as_str() {
         "" => u64::MAX,
         value => value
             .parse::<u64>()
             .map_err(|error| format!("--through {value}: {error}"))?,
     };
+
     let [capture, name] = flags.rest.as_slice() else {
         return Err("usage: astral playground screen <capture directory> <name>".into());
     };
+
     let redactions = redactions()?;
     let mut sanitizer = Sanitizer::new(redactions.pairs);
     let interface = flags.get("interface");
+
     let mut policy = if interface.is_empty() {
         None
     } else {
         let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
         Some(TextPolicy::new(redactions.keep, binary))
     };
+
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;
     let steps = flags.get("steps");
+
     if !steps.is_empty() {
         screen.flow = flow(Path::new(&steps), through)?;
     }
+
     if flags.flag("dump") {
         for (private, public) in sanitizer.pieces.iter().flat_map(Pieces::replacements) {
             println!("replaced\t{}\t{public}", private.replace('\n', "\\n"));
         }
+
         for (key, text) in &sanitizer.seen {
             println!("{key}\t{}", text.replace('\n', "\\n"));
         }
+
         if let Some(leak) = &sanitizer.leak {
             println!("leaked\t{leak}");
         }
+
         return Ok(());
     }
+
     if let Some(leak) = &sanitizer.leak {
         return Err(format!(
             "a private string survived sanitizing ({} characters)",
             leak.len()
         ));
     }
+
     let directory = repo::path(&SCREENS);
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let target = directory.join(format!("{name}.bin"));

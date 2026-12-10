@@ -214,17 +214,23 @@ pub trait Bridge: Send + Sync {
     fn deliver(&self, bytes: &[u8]);
     fn request(&self, request: Request) -> Reply;
     fn log(&self, line: &str);
+
     fn wake_tweens(&self) {}
 }
 
 static BRIDGE: RwLock<Option<Arc<dyn Bridge>>> = RwLock::new(None);
 
 pub fn set_bridge(bridge: Arc<dyn Bridge>) {
-    *BRIDGE.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(bridge);
+    *BRIDGE
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(bridge);
 }
 
 fn current() -> Option<Arc<dyn Bridge>> {
-    BRIDGE.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    BRIDGE
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 pub fn request(request: Request) -> Reply {
@@ -235,7 +241,9 @@ pub fn deliver(bytes: &[u8]) {
     if bytes.is_empty() {
         return;
     }
+
     unsafe { crate::wire::identifiers::astral_wire_note_identifiers(bytes.as_ptr(), bytes.len()) };
+
     if let Some(bridge) = current() {
         bridge.deliver(bytes);
     }

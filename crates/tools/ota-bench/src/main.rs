@@ -1,7 +1,9 @@
 #[cfg(feature = "native")]
 mod native;
+
 #[cfg(feature = "wasmi")]
 mod wasmi_runner;
+
 #[cfg(feature = "wasmtime")]
 mod wasmtime_runner;
 
@@ -56,6 +58,7 @@ fn options() -> Result<Options, String> {
     let mut arguments = std::env::args().skip(1);
     let mode = arguments.next().ok_or_else(usage)?;
     let root = PathBuf::from(arguments.next().ok_or_else(usage)?);
+
     let mut options = Options {
         mode,
         root,
@@ -63,8 +66,10 @@ fn options() -> Result<Options, String> {
         cache: None,
         rounds: 20,
     };
+
     while let Some(flag) = arguments.next() {
         let value = arguments.next().ok_or_else(usage)?;
+
         match flag.as_str() {
             "--wasm" => options.wasm = Some(PathBuf::from(value)),
             "--cache" => options.cache = Some(PathBuf::from(value)),
@@ -72,6 +77,7 @@ fn options() -> Result<Options, String> {
             _ => return Err(usage()),
         }
     }
+
     Ok(options)
 }
 
@@ -99,6 +105,7 @@ fn wasm_bytes(options: &Options) -> Result<Vec<u8>, String> {
 
 fn runner(options: &Options, phases: &mut Phases) -> Result<(Box<dyn Runner>, String), String> {
     let guest_root = "/root".to_owned();
+
     match options.mode.as_str() {
         #[cfg(feature = "native")]
         "native" => Ok((Box::new(native::Native), options.root.display().to_string())),
@@ -128,6 +135,7 @@ fn percentile(sorted: &[f64], fraction: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
     }
+
     let index = ((sorted.len() - 1) as f64 * fraction).round() as usize;
     sorted[index]
 }
@@ -165,13 +173,16 @@ fn run() -> Result<String, String> {
     let plugins = phases.time("start", || runner.start(&root))?;
     phases.time("pump", || runner.pump())?;
     let launch = phases.total();
+
     for batch in &batches {
         runner.rewrite(batch)?;
         runner.pump()?;
     }
+
     let mut samples = Vec::with_capacity(batches.len() * options.rounds);
     let mut per_batch = vec![Vec::with_capacity(options.rounds); batches.len()];
     let mut rewritten = 0;
+
     for _ in 0..options.rounds {
         for (index, batch) in batches.iter().enumerate() {
             let started = Instant::now();
@@ -183,6 +194,7 @@ fn run() -> Result<String, String> {
             runner.pump()?;
         }
     }
+
     samples.sort_by(f64::total_cmp);
     let slowest = slowest_batches(&mut per_batch, &batches);
     let mean = samples.iter().sum::<f64>() / samples.len().max(1) as f64;

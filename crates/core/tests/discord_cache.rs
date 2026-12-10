@@ -46,7 +46,9 @@ fn build_store() {
         "relationships",
         "channel_overwrites",
     ] {
-        assert!(database.execute(&format!("CREATE TABLE {table} (k TEXT PRIMARY KEY, v BLOB)")));
+        assert!(database.execute(&format!(
+            "CREATE TABLE {table} (k TEXT PRIMARY KEY, v BLOB)"
+        )));
     }
 
     insert(
@@ -88,7 +90,12 @@ fn build_store() {
         &format!("{}:{}", padded("0"), padded(DM_CHANNEL)),
         &json!({"recipient_ids": [OWNER, USER]}),
     );
-    insert(&database, "relationships", &padded(USER), &json!({"type": 1, "nickname": "Pal"}));
+    insert(
+        &database,
+        "relationships",
+        &padded(USER),
+        &json!({"type": 1, "nickname": "Pal"}),
+    );
     insert(
         &database,
         "channel_overwrites",
@@ -106,7 +113,11 @@ fn build_store() {
     let other_account = directory.join("store").join(OTHER_ACCOUNT);
     std::fs::create_dir_all(&other_account).unwrap();
     let other_cache = other_account.join("cache.sqlite");
-    let database = Database::open(&other_cache.to_string_lossy(), sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE).unwrap();
+    let database = Database::open(
+        &other_cache.to_string_lossy(),
+        sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE,
+    )
+    .unwrap();
     assert!(database.execute("CREATE TABLE users (k TEXT PRIMARY KEY, v BLOB)"));
     insert(
         &database,
@@ -117,7 +128,10 @@ fn build_store() {
     drop(database);
     std::fs::File::open(&other_cache)
         .unwrap()
-        .set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60)))
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60)),
+        )
         .unwrap();
 
     discord::set_data_directory(&directory.to_string_lossy());
@@ -133,16 +147,25 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(guild["name"], "Botcave");
     assert_eq!(guild["roles"][ROLE]["colors"]["primary_color"], 255);
     assert_eq!(discord::member(GUILD, USER).unwrap()["nick"], "Tester");
-    assert_eq!(discord::stored("members", &format!("{GUILD}:{USER}")).unwrap()["nick"], "Tester");
+    assert_eq!(
+        discord::stored("members", &format!("{GUILD}:{USER}")).unwrap()["nick"],
+        "Tester"
+    );
     assert_eq!(discord::stored("prefs", "anything"), None);
     let channels = discord::stored_scan("channels", GUILD, 10);
     assert_eq!(channels.len(), 1);
     assert_eq!(channels[0].0, format!("{GUILD}:{CHANNEL}"));
     assert_eq!(discord::stored_scan("channels", "", 1).len(), 1);
     assert!(discord::stored_scan("meta", "", 10).is_empty());
-    assert_eq!(discord::member_named(GUILD, "Tester").as_deref(), Some(USER));
+    assert_eq!(
+        discord::member_named(GUILD, "Tester").as_deref(),
+        Some(USER)
+    );
     assert_eq!(discord::member_named(GUILD, "Test").as_deref(), Some(USER));
-    assert_eq!(discord::dm_recipient_named(DM_CHANNEL, "Test").as_deref(), Some(USER));
+    assert_eq!(
+        discord::dm_recipient_named(DM_CHANNEL, "Test").as_deref(),
+        Some(USER)
+    );
     assert_eq!(discord::dm_recipient_named(DM_CHANNEL, "Nobody"), None);
     assert_eq!(discord::channel_guild(CHANNEL).as_deref(), Some(GUILD));
     assert_eq!(discord::message_channel(MESSAGE).as_deref(), Some(CHANNEL));
@@ -172,7 +195,10 @@ fn reads_records_and_resolves_permissions() {
 
     let raw = discord::raw_message(CHANNEL, MESSAGE).unwrap();
     assert!(raw.get("edit_history").is_none() && raw["author"].get("email").is_none());
-    assert_eq!(discord::message(CHANNEL, MESSAGE).unwrap()["author"]["bot"], false);
+    assert_eq!(
+        discord::message(CHANNEL, MESSAGE).unwrap()["author"]["bot"],
+        false
+    );
     assert_eq!(
         discord::emoji(EMOJI).unwrap(),
         json!({"id": EMOJI, "name": "party_blob", "animated": true, "available": true, "guild_id": GUILD})
@@ -187,9 +213,15 @@ fn reads_records_and_resolves_permissions() {
     );
     assert_eq!(discord::emoji_named("invalid-name", None), None);
 
-    assert_eq!(discord::permissions(GUILD, OWNER, None), Some(u64::MAX >> 11));
+    assert_eq!(
+        discord::permissions(GUILD, OWNER, None),
+        Some(u64::MAX >> 11)
+    );
     assert_eq!(discord::permissions(GUILD, USER, None), Some(1024 | 8192));
-    assert_eq!(discord::permissions(GUILD, USER, Some(CHANNEL)), Some(8192 | 2048));
+    assert_eq!(
+        discord::permissions(GUILD, USER, Some(CHANNEL)),
+        Some(8192 | 2048)
+    );
     assert_eq!(discord::guild("123"), None);
     assert_entity_search();
 }
@@ -198,9 +230,16 @@ fn assert_entity_search() {
     let names = |kind: &str, query: &str| -> Vec<String> {
         entities::search(kind, query, 10)
             .iter()
-            .map(|entity| format!("{} {}", entity["name"].as_str().unwrap(), entity["detail"].as_str().unwrap()))
+            .map(|entity| {
+                format!(
+                    "{} {}",
+                    entity["name"].as_str().unwrap(),
+                    entity["detail"].as_str().unwrap()
+                )
+            })
             .collect()
     };
+
     assert_eq!(names("users", "tes"), ["Test @tester"]);
     assert_eq!(names("users", USER), ["Test @tester"]);
     assert_eq!(names("guilds", "BOT"), ["Botcave "]);

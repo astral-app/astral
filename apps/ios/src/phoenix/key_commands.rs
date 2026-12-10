@@ -51,9 +51,11 @@ fn uikit_input(input: &str) -> Retained<NSString> {
         "escape" => Some(unsafe { UIKeyInputEscape }),
         _ => None,
     };
+
     if let Some(named) = named {
         return named.retain();
     }
+
     let literal = match input {
         "tab" => "\t",
         "return" => "\r",
@@ -61,12 +63,14 @@ fn uikit_input(input: &str) -> Retained<NSString> {
         "delete" => "\u{8}",
         other => other,
     };
+
     NSString::from_str(literal)
 }
 
 fn uikit_command(command: &KeyCommand) -> Option<Retained<AnyObject>> {
     let input = uikit_input(&command.input);
     let title = NSString::from_str(&command.title);
+
     let created: Option<Retained<AnyObject>> = unsafe {
         msg_send![
             class!(UIKeyCommand),
@@ -75,12 +79,15 @@ fn uikit_command(command: &KeyCommand) -> Option<Retained<AnyObject>> {
             action: sel!(astralKeyCommand:)
         ]
     };
+
     let created = created?;
+
     unsafe {
         let _: () = msg_send![&*created, setDiscoverabilityTitle: &*title];
         let _: () = msg_send![&*created, setTitle: &*title];
         let _: () = msg_send![&*created, setWantsPriorityOverSystemBehavior: true];
     }
+
     Some(created)
 }
 
@@ -94,16 +101,21 @@ unsafe extern "C-unwind" fn key_commands(
             original(delegate, selector)
         });
     let commands = keys::commands();
+
     if commands.is_empty() {
         return original;
     }
+
     let merged: Retained<AnyObject> = unsafe { msg_send![class!(NSMutableArray), array] };
+
     if !original.is_null() {
         let _: () = unsafe { msg_send![&*merged, addObjectsFromArray: original] };
     }
+
     for command in commands.iter().filter_map(uikit_command) {
         let _: () = unsafe { msg_send![&*merged, addObject: &*command] };
     }
+
     Retained::autorelease_return(merged)
 }
 
@@ -128,6 +140,7 @@ unsafe extern "C-unwind" fn pressed(
     let Some(sender) = (unsafe { sender.as_ref() }) else {
         return;
     };
+
     if let Some(id) = matching(sender) {
         keys::press(id);
     }
@@ -148,11 +161,13 @@ fn add_action(class: &AnyClass) -> bool {
 
 fn hook_key_commands(class: &AnyClass) -> bool {
     let replacement = unsafe { core::mem::transmute::<KeyCommands, Imp>(key_commands) };
+
     let Some(previous) =
         (unsafe { swizzle::replace(class, &Kind::Instance, sel!(keyCommands), replacement) })
     else {
         return false;
     };
+
     let _ = ORIGINAL.set(unsafe { core::mem::transmute::<Imp, KeyCommands>(previous) });
     true
 }
@@ -161,12 +176,13 @@ fn hook_key_commands(class: &AnyClass) -> bool {
 pub extern "C" fn AstralInstallKeyCommands() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let Some(class) = swizzle::class(APP_DELEGATE) else {
+        let Some(class) = AnyClass::get(APP_DELEGATE) else {
             astral_core::app::developer_log(
                 "phoenix: the host app delegate was not found; astral.keys is unavailable",
             );
             return;
         };
+
         if add_action(class) && hook_key_commands(class) {
             keys::set_supported(true);
         } else {

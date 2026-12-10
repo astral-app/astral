@@ -10,6 +10,7 @@ fn writes_the_stub_dex() {
     })
     .expect("dex");
     assert_eq!(&bytes[0..8], b"dex\n039\0");
+
     if let Ok(path) = std::env::var("ASTRAL_STUB_DEX_OUT") {
         std::fs::write(path, &bytes).expect("write");
     }

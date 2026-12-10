@@ -9,11 +9,18 @@ fn blames_dropped_frames_on_the_hooks_that_overlapped_them() {
     start();
     let origin = Instant::now();
     let mut now = origin;
+
     for _ in 0..10 {
         tick_at(now);
         now += FRAME;
     }
-    record_run("astral.slow", "message", now, now + Duration::from_millis(40));
+
+    record_run(
+        "astral.slow",
+        "message",
+        now,
+        now + Duration::from_millis(40),
+    );
     record_run(
         "astral.quick",
         "message",
@@ -40,7 +47,12 @@ fn blames_dropped_frames_on_the_hooks_that_overlapped_them() {
 #[test]
 fn records_nothing_while_stopped() {
     let now = Instant::now();
-    record_run("astral.idle", "message", now, now + Duration::from_millis(80));
+    record_run(
+        "astral.idle",
+        "message",
+        now,
+        now + Duration::from_millis(80),
+    );
     tick_at(now);
     assert!(stop().is_null());
 }

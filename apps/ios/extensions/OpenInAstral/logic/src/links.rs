@@ -65,15 +65,19 @@ fn segments(path: &str) -> impl DoubleEndedIterator<Item = &str> {
 
 pub fn transform_url(address: &str, settings: &Settings) -> Option<String> {
     let parsed = url::parse(address)?;
+
     if parsed.scheme != "https" || !is_discord_host(&parsed.host) {
         return None;
     }
+
     let scheme = safe_url_scheme(settings);
     let path = parsed.path;
+
     if parsed.host == "discord.gg" || path.starts_with("/invite/") {
         if !settings.enable_invites {
             return None;
         }
+
         let code = if parsed.host == "discord.gg" {
             segments(path).next()
         } else {
@@ -84,12 +88,15 @@ pub fn transform_url(address: &str, settings: &Settings) -> Option<String> {
             component_encode(code)
         ));
     }
+
     let disabled = (path.starts_with("/users/") && !settings.enable_users)
         || (path.starts_with("/channels/") && !settings.enable_channels)
         || (path.starts_with("/favorites/") && !settings.enable_favorites);
+
     if disabled {
         return None;
     }
+
     Some(format!(
         "{scheme}://discord.com{path}{}{}",
         parsed.search, parsed.hash
@@ -108,16 +115,21 @@ pub fn page_action(address: &str, settings: &Settings, signing_in: bool) -> Page
         redirect: false,
         banner: false,
     };
+
     let Some(parsed) = url::parse(address) else {
         return none;
     };
+
     if signing_in || !is_discord_host(&parsed.host) {
         return none;
     }
+
     let Some(open) = transform_url(address, settings) else {
         return none;
     };
+
     let invite = parsed.host == "discord.gg" || parsed.path.starts_with("/invite/");
+
     PageAction {
         redirect: invite || settings.instant_open,
         banner: settings.show_banner,
@@ -143,11 +155,13 @@ pub fn popup_change(
     instant_open: bool,
 ) -> Vec<(String, bool)> {
     let mut updates = Vec::new();
+
     if id == "showBanner" && !value && !instant_open {
         updates.push(("instantOpen".to_owned(), true));
     } else if id == "instantOpen" && !value && !show_banner {
         updates.push(("showBanner".to_owned(), true));
     }
+
     updates.push((id.to_owned(), value));
     updates
 }

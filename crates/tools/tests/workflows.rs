@@ -26,6 +26,7 @@ fn a_clean_workflow_has_no_problems() {
 fn workflow_mistakes_are_reported() {
     let source = "on: push\njobs:\n  a:\n    runs-on: mystery-runner\n    needs: [b, ghost]\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo ${{ steps.missing.outputs.x }} ${{ neeeds.b }}\n      - uses: actions/cache@v1\n        run: echo both\n      - name: nothing\n  b:\n    needs: a\n    steps:\n      - if: unknownfn()\n        run: echo ${{ unclosed\n";
     let problems = lint_workflow(source).join("\n");
+
     for expected in [
         "unknown runner label `mystery-runner`",
         "needs unknown job `ghost`",

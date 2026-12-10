@@ -14,6 +14,7 @@ fn is_set_call(frame: &[u8]) -> bool {
     if frame.len() < HEADER || frame[0] != 1 {
         return false;
     }
+
     let module = u16::from_le_bytes([frame[2], frame[3]]);
     let method = u16::from_le_bytes([frame[4], frame[5]]);
     host_names::number("ClientSwitch") == Some(module) && host_names::number(SET) == Some(method)
@@ -23,7 +24,10 @@ fn requested_client(frame: &[u8]) -> Option<String> {
     let length = u32::from_le_bytes(frame[12..HEADER].try_into().ok()?) as usize;
     let arguments = frame.get(HEADER..HEADER.checked_add(length)?)?;
     let decoded = super::host_log::decode_answer(arguments);
-    decoded.get(CLIENT).and_then(serde_json::Value::as_str).map(str::to_owned)
+    decoded
+        .get(CLIENT)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
 }
 
 pub fn leaves_phoenix(frame: &[u8]) -> bool {
@@ -38,7 +42,11 @@ pub fn keep_phoenix() {
     if KEPT.load(Ordering::Acquire) || !host_names::loaded() || !host_send::sends_calls() {
         return;
     }
-    match host_send::call(SET, vec![(CLIENT.to_owned(), HostValue::Text(PHOENIX.to_owned()))]) {
+
+    match host_send::call(
+        SET,
+        vec![(CLIENT.to_owned(), HostValue::Text(PHOENIX.to_owned()))],
+    ) {
         Ok(()) => KEPT.store(true, Ordering::Release),
         Err(error) => astral_base::log::log(
             astral_base::log::WARNING,

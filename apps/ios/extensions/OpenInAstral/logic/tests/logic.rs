@@ -1,6 +1,7 @@
 use open_in_astral_logic::links::{
     Settings, links, page_action, popup_change, safe_url_scheme, transform_url,
 };
+
 use open_in_astral_logic::login::{capture, handoff, remaining, restore};
 use open_in_astral_logic::request::handle;
 
@@ -11,6 +12,7 @@ fn settings() -> Settings {
 #[test]
 fn discord_links_open_in_astral() {
     let settings = settings();
+
     for (url, want) in [
         (
             "https://discord.com/channels/1/2",
@@ -63,6 +65,7 @@ fn switched_off_kinds_stay_in_safari() {
 #[test]
 fn only_safe_url_schemes_are_used() {
     let mut settings = settings();
+
     for (scheme, want) in [
         ("discord", "discord"),
         (" my-app+x ", "my-app+x"),

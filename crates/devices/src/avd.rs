@@ -425,16 +425,20 @@ fn swap() -> Result<(), String> {
     let device = adb::open("")?;
     let library = android::native_library(&device.property("ro.product.cpu.abi"))?;
     let targets = installed_libraries()?;
+
     if targets.is_empty() {
         return Err(
             "no installed libastral.so on the emulator; run astral avd deploy first".into(),
         );
     }
+
     device.push(&library, STAGED_LIBRARY)?;
     let _ = shell(&format!("am force-stop {DISCORD}"));
+
     for target in &targets {
         root(&format!("cat {STAGED_LIBRARY} > {}", adb::quote(target)))?;
     }
+
     let _ = shell(&format!("rm -f {STAGED_LIBRARY}"));
     println!(
         "replaced {} copies of libastral.so in {:.1}s",

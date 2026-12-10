@@ -11,7 +11,12 @@ const LISTING_ONLY: [&str; 3] = ["path", "bundled", "description"];
 pub enum Kind {
     Color,
     Text,
-    Number { min: f64, max: f64, step: f64, default: f64 },
+    Number {
+        min: f64,
+        max: f64,
+        step: f64,
+        default: f64,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -121,23 +126,36 @@ pub fn with_value(mut theme: Value, field: Field, value: Option<Value>, name: &s
     let Some(fields) = theme.as_object_mut() else {
         return theme;
     };
+
     for key in LISTING_ONLY {
         fields.remove(key);
     }
+
     fields.insert("id".into(), json!(CUSTOM_THEME));
     fields.insert("name".into(), json!(name));
     fields.insert("version".into(), json!(CUSTOM_VERSION));
-    fields.entry("colors").or_insert_with(|| Value::Object(Map::new()));
-    let section = fields.entry(field.section).or_insert_with(|| Value::Object(Map::new()));
+    fields
+        .entry("colors")
+        .or_insert_with(|| Value::Object(Map::new()));
+    let section = fields
+        .entry(field.section)
+        .or_insert_with(|| Value::Object(Map::new()));
+
     if let Some(section) = section.as_object_mut() {
         match value {
             Some(value) => section.insert(field.name.into(), value),
             None => section.remove(field.name),
         };
     }
-    if fields.get(field.section).and_then(Value::as_object).is_some_and(Map::is_empty) {
+
+    if fields
+        .get(field.section)
+        .and_then(Value::as_object)
+        .is_some_and(Map::is_empty)
+    {
         fields.remove(field.section);
     }
+
     theme
 }
 
@@ -149,17 +167,22 @@ fn write(current: &App, contents: &str) -> bool {
     let directory = std::path::Path::new(&current.state).join("themes");
     let target = directory.join(format!("{CUSTOM_THEME}.toml"));
     let staging = directory.join(format!(".{CUSTOM_THEME}.toml.partial"));
-    std::fs::create_dir_all(&directory).is_ok() && std::fs::write(&staging, contents).is_ok() && std::fs::rename(&staging, &target).is_ok()
+    std::fs::create_dir_all(&directory).is_ok()
+        && std::fs::write(&staging, contents).is_ok()
+        && std::fs::rename(&staging, &target).is_ok()
 }
 
 pub fn set(current: &App, field: Field, value: Option<Value>, name: &str) -> bool {
     let theme = with_value(starting_point(current), field, value, name);
+
     let Some(contents) = to_toml(&theme) else {
         return false;
     };
+
     if !write(current, &contents) {
         return false;
     }
+
     theme::apply(current, CUSTOM_THEME);
     super::refresh_settings();
     true

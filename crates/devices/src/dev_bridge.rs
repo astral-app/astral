@@ -38,27 +38,33 @@ fn read_request(stream: &TcpStream) -> Result<Request, String> {
     let path = parts.next().unwrap_or_default().to_owned();
     let mut origin = String::new();
     let mut length = 0;
+
     loop {
         let mut header = String::new();
         reader
             .read_line(&mut header)
             .map_err(|error| error.to_string())?;
         let header = header.trim_end();
+
         if header.is_empty() {
             break;
         }
+
         let Some((name, value)) = header.split_once(':') else {
             continue;
         };
+
         match name.trim().to_ascii_lowercase().as_str() {
             "origin" => origin = value.trim().to_owned(),
             "content-length" => length = value.trim().parse().unwrap_or(0),
             _ => {}
         }
     }
+
     if length > MAXIMUM_BODY {
         return Err(format!("a push is at most {MAXIMUM_BODY} bytes"));
     }
+
     let mut body = vec![0; length];
     reader
         .read_exact(&mut body)
@@ -79,6 +85,7 @@ fn respond(mut stream: &TcpStream, status: &str, origin: &str, body: &str) {
     } else {
         String::new()
     };
+
     let _ = write!(
         stream,
         "HTTP/1.1 {status}\r\n{cors}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -88,6 +95,7 @@ fn respond(mut stream: &TcpStream, status: &str, origin: &str, body: &str) {
 
 fn push(client: &DevClient, body: &[u8]) -> Result<String, String> {
     let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+
     let text = |key: &str| {
         parsed
             .get(key)
@@ -95,6 +103,7 @@ fn push(client: &DevClient, body: &[u8]) -> Result<String, String> {
             .map(str::to_owned)
             .ok_or_else(|| format!("the push has no {key}"))
     };
+
     client.json(
         "PUT",
         "/plugin",
@@ -109,6 +118,7 @@ pub fn handle(client: &DevClient, request: &Request) -> (&'static str, String) {
             json!({"error": "only the astral playground may push through this bridge"}).to_string(),
         );
     }
+
     match (request.method.as_str(), request.path.as_str()) {
         ("OPTIONS", _) => ("204 No Content", String::new()),
         ("GET", "/status") => match client.request("GET", "/status", None) {
@@ -130,13 +140,16 @@ pub fn serve(client: &DevClient) -> Result<(), String> {
     let address = format!("127.0.0.1:{BRIDGE_PORT}");
     let listener = TcpListener::bind(&address).map_err(|error| format!("{address}: {error}"))?;
     println!("the playground can push to this device through http://{address}; stop with Ctrl-C");
+
     for stream in listener.incoming().flatten() {
         match read_request(&stream) {
             Ok(request) => {
                 let (status, body) = handle(client, &request);
+
                 if request.path == "/push" && status == "200 OK" {
                     println!("pushed a plugin from {}", request.origin);
                 }
+
                 respond(&stream, status, &request.origin, &body);
             }
             Err(error) => respond(
@@ -147,5 +160,6 @@ pub fn serve(client: &DevClient) -> Result<(), String> {
             ),
         }
     }
+
     Ok(())
 }

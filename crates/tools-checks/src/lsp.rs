@@ -204,7 +204,25 @@ pub fn sdk_source() -> &'static str {
         .unwrap_or_default()
 }
 
+const PLATFORMS: [&str; 2] = ["ios", "android"];
+
 pub fn syntax_error(source: &str) -> Option<String> {
+    if !source.contains("ASTRAL_IOS") && !source.contains("ASTRAL_ANDROID") {
+        return compile_error(source);
+    }
+
+    PLATFORMS.iter().find_map(|platform| {
+        let defines = format!(
+            "$define ASTRAL_IOS = {} $define ASTRAL_ANDROID = {} ",
+            *platform == "ios",
+            *platform == "android"
+        );
+
+        compile_error(&(defines + source))
+    })
+}
+
+fn compile_error(source: &str) -> Option<String> {
     let pointer = astral_core::lua::sandbox::astral_lua_sandbox_new(SANDBOX_MEMORY, 1, 1);
     let error = unsafe { pointer.as_mut() }
         .and_then(|sandbox| unsafe { sandbox.load(source.as_bytes(), CHUNK, b"t\0") });
@@ -216,6 +234,7 @@ pub fn syntax_error(source: &str) -> Option<String> {
 fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
     static LITERALS: std::sync::OnceLock<Vec<astral_lint::enums::EnumLiteral>> =
         std::sync::OnceLock::new();
+
     LITERALS.get_or_init(|| {
         astral_lint::enums::sdk_literals(sdk_source(), astral_lint::enums::LITERAL_ENUMS)
     })

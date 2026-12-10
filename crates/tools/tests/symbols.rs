@@ -13,6 +13,7 @@ fn dwarf() -> Vec<u8> {
 #[test]
 fn symbolication_matches_atos_for_the_fixture() {
     let data = dwarf();
+
     for (offset, want) in [
         (0x2d8, "sum_squares (in sample.dylib) (sample.c:7)"),
         (0x310, "sum_squares (in sample.dylib) (sample.c:10)"),

@@ -184,6 +184,7 @@ fn shifts_discord_code_behind_the_loader_stub() {
         shifted_code_name("classes12.dex").as_deref(),
         Some("classes13.dex")
     );
+
     for name in [
         "classes1.dex",
         "classesx.dex",

@@ -13,7 +13,10 @@ fn replays_creates_children_and_props() {
     let tree = &first["tree"];
     assert_eq!(tree["kind"], "view");
     assert_eq!(tree["props"]["background"], "#313338ff");
-    assert_eq!(tree["children"][0]["props"]["text"], "\u{2592}\u{2592}\u{2592}\u{2592}\u{2592}");
+    assert_eq!(
+        tree["children"][0]["props"]["text"],
+        "\u{2592}\u{2592}\u{2592}\u{2592}\u{2592}"
+    );
     assert_eq!(tree["children"][1]["props"]["borderColor"], "#ffffffff");
 }
 
@@ -32,7 +35,15 @@ fn diffs_two_points_of_a_dump() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|difference| (difference["change"].as_str().unwrap().to_owned(), difference["path"].as_str().unwrap().to_owned()))
+        .map(|difference| {
+            (
+                difference["change"].as_str().unwrap().to_owned(),
+                difference["path"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect();
-    assert_eq!(changes, vec![("removed".to_owned(), "view#0 > text#0".to_owned())]);
+    assert_eq!(
+        changes,
+        vec![("removed".to_owned(), "view#0 > text#0".to_owned())]
+    );
 }

@@ -28,7 +28,7 @@ pub(super) fn insert_composer_text(text: &str, replace: bool) -> Reply {
 }
 
 pub(super) fn refresh_emoji() -> Reply {
-    main_async(|| crate::interface::emoji_composer::AstralRepaintEmojiComposers());
+    main_async(crate::interface::emoji_composer::AstralRepaintEmojiComposers);
     crate::phoenix::settings::AstralPhoenixRefreshDecorations();
 
     Reply::Done
@@ -153,7 +153,7 @@ pub(super) fn measure_text(text: &str, size_permille: i64, weight: i64) -> Reply
 
 pub(super) fn refresh_decorations() -> Reply {
     crate::phoenix::settings::AstralPhoenixRefreshDecorations();
-    main_async(|| crate::interface::lua_composer::AstralRepaintLuaComposers());
+    main_async(crate::interface::lua_composer::AstralRepaintLuaComposers);
 
     Reply::Done
 }

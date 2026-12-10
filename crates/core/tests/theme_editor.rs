@@ -25,7 +25,11 @@ fn an_edit_keeps_the_starting_theme_and_becomes_the_custom_theme() {
     assert_eq!(edited["colors"]["FF5865F2"], "FF7C83F7");
     assert_eq!(edited["radius"]["scale"], 1.6);
     assert_eq!(value(&edited, tint), Some(&json!("#FF8800")));
-    assert!(edited.get("path").is_none() && edited.get("bundled").is_none() && edited.get("description").is_none());
+    assert!(
+        edited.get("path").is_none()
+            && edited.get("bundled").is_none()
+            && edited.get("description").is_none()
+    );
 }
 
 #[test]

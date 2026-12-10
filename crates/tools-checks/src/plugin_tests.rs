@@ -46,6 +46,7 @@ unsafe extern "C" fn read_file(state: *mut LuaState) -> c_int {
     let path = unsafe { lua::to_bytes(state, 1) }
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
         .unwrap_or_default();
+
     match std::fs::read(&path) {
         Ok(bytes) => unsafe {
             lua::lua_pushlstring(state, bytes.as_ptr().cast(), bytes.len());
@@ -89,11 +90,13 @@ fn civil(seconds: i64) -> [i64; 6] {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_index = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+
     let month = if month_index < 10 {
         month_index + 3
     } else {
         month_index - 9
     };
+
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     [
         year,
@@ -109,11 +112,13 @@ pub fn format_utc(format: &str, seconds: i64) -> Result<String, String> {
     let [year, month, day, hour, minute, second] = civil(seconds);
     let mut out = String::new();
     let mut characters = format.trim_start_matches('!').chars();
+
     while let Some(character) = characters.next() {
         if character != '%' {
             out.push(character);
             continue;
         }
+
         match characters.next() {
             Some('Y') => out.push_str(&year.to_string()),
             Some('m') => out.push_str(&format!("{month:02}")),
@@ -130,6 +135,7 @@ pub fn format_utc(format: &str, seconds: i64) -> Result<String, String> {
             }
         }
     }
+
     Ok(out)
 }
 
@@ -169,15 +175,19 @@ unsafe fn open_libraries(state: *mut LuaState) {
         ("utf8", lua::luaopen_utf8),
         ("coroutine", lua::luaopen_coroutine),
     ];
+
     for (name, open) in standard.into_iter().chain(PLUTO_LIBRARIES) {
         let name = CString::new(name).unwrap_or_default();
+
         unsafe {
             lua::luaL_requiref(state, name.as_ptr(), open, 1);
             lua::pop(state, 1);
         }
     }
+
     unsafe {
         lua::new_table(state);
+
         for (name, function) in [
             ("new", regex_new as lua::CFunction),
             ("match", regex_match),
@@ -187,6 +197,7 @@ unsafe fn open_libraries(state: *mut LuaState) {
         ] {
             set_function(state, name, function);
         }
+
         lua::lua_pushvalue(state, -1);
         lua::set_field(state, -2, "__index");
         lua::lua_pushvalue(state, -1);
@@ -207,9 +218,11 @@ unsafe fn push_native(state: *mut LuaState) {
 
 pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Result<(), String> {
     let state = unsafe { lua::luaL_newstate() };
+
     if state.is_null() {
         return Err("out of memory".into());
     }
+
     let status = unsafe {
         open_libraries(state);
         let loaded = lua::luaL_loadbufferx(
@@ -219,8 +232,10 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Resu
             c"=harness".as_ptr(),
             c"t".as_ptr(),
         );
+
         if loaded == lua::OK {
             push_native(state);
+
             for argument in [
                 crate::lua_enums::lua_table(),
                 repo::text(folder),
@@ -232,17 +247,20 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Resu
             ] {
                 lua::push_str(state, &argument);
             }
+
             lua::pcall(state, 8, 0)
         } else {
             loaded
         }
     };
+
     let result = if status == lua::OK {
         Ok(())
     } else {
         let message = unsafe { lua::to_bytes(state, -1) }.unwrap_or(b"unknown error");
         Err(String::from_utf8_lossy(message).into_owned())
     };
+
     unsafe { lua::lua_close(state) };
     result
 }
@@ -261,6 +279,7 @@ pub fn tests_of(folder: &Path) -> Vec<PathBuf> {
 
 fn test_platforms(main: &Path) -> Vec<&'static str> {
     let source = std::fs::read(main).unwrap_or_default();
+
     if astral_core::lua::platform_constants::uses_constants(&source) {
         astral_core::lua::platform_constants::PLATFORMS.to_vec()
     } else {
@@ -272,6 +291,7 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
     let manifest = signing::read_manifest(folder)?;
     let main = folder.join(&manifest.main);
     let tests = tests_of(folder);
+
     for platform in test_platforms(&main) {
         for test in &tests {
             let name = test
@@ -282,5 +302,6 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
                 .map_err(|error| format!("{}/{name} ({platform}): {error}", manifest.id))?;
         }
     }
+
     Ok(tests.len())
 }

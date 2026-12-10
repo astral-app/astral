@@ -463,6 +463,7 @@ fn framework(env: &mut JNIEnv) -> Result<String> {
     if java::runs_in_loader() {
         return Ok(LOADER_FRAMEWORK.to_owned());
     }
+
     let module = java::module(env)?;
     let class = env
         .call_method(&module, "getClass", "()Ljava/lang/Class;", &[])?

@@ -1,6 +1,7 @@
 use core::ffi::{c_char, c_int, c_uint, c_void};
 
 pub enum LuaState {}
+
 pub enum LuaDebug {}
 
 pub type Integer = i64;
@@ -30,7 +31,11 @@ unsafe extern "C" {
     pub fn lua_sethook(state: *mut LuaState, hook: Option<Hook>, mask: c_int, count: c_int);
     pub fn lua_getstack(state: *mut LuaState, level: c_int, record: *mut LuaDebug) -> c_int;
     pub fn lua_getinfo(state: *mut LuaState, what: *const c_char, record: *mut LuaDebug) -> c_int;
-    pub fn lua_getlocal(state: *mut LuaState, record: *const LuaDebug, number: c_int) -> *const c_char;
+    pub fn lua_getlocal(
+        state: *mut LuaState,
+        record: *const LuaDebug,
+        number: c_int,
+    ) -> *const c_char;
     pub fn lua_getupvalue(state: *mut LuaState, function: c_int, number: c_int) -> *const c_char;
     pub fn lua_setupvalue(state: *mut LuaState, function: c_int, number: c_int) -> *const c_char;
     pub fn lua_settop(state: *mut LuaState, index: c_int);
@@ -53,7 +58,11 @@ unsafe extern "C" {
     pub fn lua_pushboolean(state: *mut LuaState, value: c_int);
     pub fn lua_pushinteger(state: *mut LuaState, value: Integer);
     pub fn lua_pushnumber(state: *mut LuaState, value: Number);
-    pub fn lua_pushlstring(state: *mut LuaState, text: *const c_char, length: usize) -> *const c_char;
+    pub fn lua_pushlstring(
+        state: *mut LuaState,
+        text: *const c_char,
+        length: usize,
+    ) -> *const c_char;
     pub fn lua_pushexternalstring(
         state: *mut LuaState,
         text: *const c_char,
@@ -78,12 +87,19 @@ unsafe extern "C" {
     pub fn lua_settable(state: *mut LuaState, index: c_int);
     pub fn lua_rawget(state: *mut LuaState, index: c_int) -> c_int;
     pub fn lua_rawset(state: *mut LuaState, index: c_int);
-    pub fn lua_callk(state: *mut LuaState, arguments: c_int, results: c_int, context: isize, continuation: *const c_void);
+    pub fn lua_callk(
+        state: *mut LuaState,
+        arguments: c_int,
+        results: c_int,
+        context: isize,
+        continuation: *const c_void,
+    );
     pub fn luaL_ref(state: *mut LuaState, table: c_int) -> c_int;
     pub fn luaL_unref(state: *mut LuaState, table: c_int, reference: c_int);
     pub fn luaL_len(state: *mut LuaState, index: c_int) -> Integer;
     pub fn luaL_tolstring(state: *mut LuaState, index: c_int, length: *mut usize) -> *const c_char;
-    pub fn lua_dump(state: *mut LuaState, writer: Writer, data: *mut c_void, strip: c_int) -> c_int;
+    pub fn lua_dump(state: *mut LuaState, writer: Writer, data: *mut c_void, strip: c_int)
+    -> c_int;
     pub fn luaL_newstate() -> *mut LuaState;
     pub fn lua_touserdata(state: *mut LuaState, index: c_int) -> *mut c_void;
     pub fn lua_error(state: *mut LuaState) -> c_int;
@@ -95,7 +111,13 @@ unsafe extern "C" {
         context: isize,
         continuation: *const c_void,
     ) -> c_int;
-    pub fn luaL_loadbufferx(state: *mut LuaState, buffer: *const c_char, size: usize, name: *const c_char, mode: *const c_char) -> c_int;
+    pub fn luaL_loadbufferx(
+        state: *mut LuaState,
+        buffer: *const c_char,
+        size: usize,
+        name: *const c_char,
+        mode: *const c_char,
+    ) -> c_int;
     pub fn luaL_requiref(state: *mut LuaState, name: *const c_char, open: CFunction, global: c_int);
     pub fn luaL_error(state: *mut LuaState, format: *const c_char, ...) -> c_int;
     pub fn luaopen_base(state: *mut LuaState) -> c_int;
@@ -137,10 +159,12 @@ pub unsafe fn to_bytes<'a>(state: *mut LuaState, index: c_int) -> Option<&'a [u8
 
 pub unsafe fn pcall(state: *mut LuaState, arguments: c_int, results: c_int) -> c_int {
     let handler = unsafe { lua_gettop(state) } - arguments;
+
     unsafe {
         lua_pushcclosure(state, super::stripped_lines::locate_error, 0);
         insert(state, handler);
     }
+
     let status = unsafe { lua_pcallk(state, arguments, results, handler, 0, core::ptr::null()) };
     unsafe { remove(state, handler) };
     status

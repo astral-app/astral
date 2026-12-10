@@ -91,6 +91,7 @@ impl Strings {
         if let Some(index) = self.index.get(text) {
             return *index;
         }
+
         let index = self.order.len() as u32;
         self.order.push(text.to_owned());
         self.index.insert(text.to_owned(), index);
@@ -108,6 +109,7 @@ fn collect_resource_names(node: &Element, names: &mut Vec<String>) {
             names.push(attribute.name.clone());
         }
     }
+
     for child in &node.children {
         collect_resource_names(child, names);
     }
@@ -115,12 +117,15 @@ fn collect_resource_names(node: &Element, names: &mut Vec<String>) {
 
 fn collect_strings(node: &Element, strings: &mut Strings) {
     strings.intern(&node.name);
+
     for attribute in &node.attributes {
         strings.intern(&attribute.name);
+
         if let Value::Text(text) = &attribute.value {
             strings.intern(text);
         }
     }
+
     for child in &node.children {
         collect_strings(child, strings);
     }
@@ -150,13 +155,16 @@ fn string_pool(strings: &[String]) -> Vec<u8> {
         .collect();
     let mut data = Vec::new();
     let mut offsets = Vec::new();
+
     for bytes in &encoded {
         offsets.push(data.len() as u32);
         data.extend_from_slice(bytes);
     }
+
     while !data.len().is_multiple_of(4) {
         data.push(0);
     }
+
     let header_size = 28u32;
     let strings_start = header_size + 4 * strings.len() as u32;
     let mut body = Vec::new();
@@ -165,9 +173,11 @@ fn string_pool(strings: &[String]) -> Vec<u8> {
     put_u32(&mut body, UTF8_FLAG);
     put_u32(&mut body, strings_start);
     put_u32(&mut body, 0);
+
     for offset in offsets {
         put_u32(&mut body, offset);
     }
+
     body.extend_from_slice(&data);
     chunk(STRING_POOL, header_size as u16, &body)
 }
@@ -204,6 +214,7 @@ fn write_element(node: &Element, strings: &Strings, namespace: u32, output: &mut
     put_u16(&mut body, 0);
     put_u16(&mut body, 0);
     put_u16(&mut body, 0);
+
     for attribute in &attributes {
         let (raw, kind, data) = typed_value(&attribute.value, strings);
         put_u32(
@@ -221,10 +232,13 @@ fn write_element(node: &Element, strings: &Strings, namespace: u32, output: &mut
         body.push(kind);
         put_u32(&mut body, data);
     }
+
     output.extend(chunk(START_ELEMENT, NODE_HEADER, &body));
+
     for child in &node.children {
         write_element(child, strings, namespace, output);
     }
+
     let mut end = node_body(1);
     put_u32(&mut end, NO_INDEX);
     put_u32(&mut end, strings.get(&node.name));
@@ -245,22 +259,27 @@ pub fn write(root: &Element) -> Result<Vec<u8>, String> {
         .iter()
         .map(|name| resource_id(name))
         .collect::<Result<Vec<u32>, String>>()?;
+
     let mut strings = Strings {
         order: Vec::new(),
         index: BTreeMap::new(),
     };
+
     for name in &resource_names {
         strings.intern(name);
     }
+
     strings.intern(ANDROID_PREFIX);
     strings.intern(ANDROID_NAMESPACE);
     collect_strings(root, &mut strings);
     let namespace = strings.get(ANDROID_NAMESPACE);
     let mut body = string_pool(&strings.order);
     let mut map = Vec::new();
+
     for id in ids {
         put_u32(&mut map, id);
     }
+
     body.extend(chunk(RESOURCE_MAP, 8, &map));
     body.extend(namespace_chunk(START_NAMESPACE, &strings));
     write_element(root, &strings, namespace, &mut body);

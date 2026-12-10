@@ -40,6 +40,7 @@ pub fn handoff(token: &str, key: &str) -> Option<String> {
     if token.len() < MINIMUM_TOKEN_LENGTH || key.len() < MINIMUM_KEY_LENGTH {
         return None;
     }
+
     Some(format!(
         "astral://?handoff_token={}&handoff_key={}&redirect_to={}",
         form_encode(token),

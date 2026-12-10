@@ -149,9 +149,11 @@ pub fn build(preview: bool) -> Result<(), String> {
     let sdk = wasi_sdk()?;
     let engine = repo::path(&ENGINE);
     let mut arguments = vec!["build", "--release", "--target", TARGET];
+
     if preview {
         arguments.extend(["--features", "preview", "--target-dir", "target/preview"]);
     }
+
     let status = std::process::Command::new("cargo")
         .args(&arguments)
         .current_dir(&engine)

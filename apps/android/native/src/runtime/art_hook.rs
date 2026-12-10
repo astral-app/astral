@@ -70,9 +70,11 @@ pub fn hook<'local>(
             callback.as_raw(),
         )
     };
+
     if backup.is_null() {
         return Err(Error::NullPtr("LSPlant could not hook the method"));
     }
+
     Ok(unsafe { JObject::from_raw(backup) })
 }
 

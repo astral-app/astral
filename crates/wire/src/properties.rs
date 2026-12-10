@@ -102,13 +102,22 @@ fn remember_all_names(names: &[*const c_char]) {
 pub fn resolve_names(names: &[Option<String>]) -> usize {
     let owned: Vec<Option<std::ffi::CString>> = names
         .iter()
-        .map(|name| name.as_deref().and_then(|name| std::ffi::CString::new(name).ok()))
+        .map(|name| {
+            name.as_deref()
+                .and_then(|name| std::ffi::CString::new(name).ok())
+        })
         .collect();
     let pointers: Vec<*const c_char> = owned
         .iter()
-        .map(|name| name.as_ref().map_or(core::ptr::null(), |name| name.as_ptr()))
+        .map(|name| {
+            name.as_ref()
+                .map_or(core::ptr::null(), |name| name.as_ptr())
+        })
         .collect();
-    unsafe { astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), core::ptr::null_mut()) }
+
+    unsafe {
+        astral_wire_resolve_properties(pointers.as_ptr(), pointers.len(), core::ptr::null_mut())
+    }
 }
 
 pub fn name_of(id: u16) -> Option<&'static str> {
@@ -124,15 +133,21 @@ pub fn name_of(id: u16) -> Option<&'static str> {
 pub const NAMES_FILE: &str = "properties.json";
 
 pub fn names_json() -> String {
-    let table = ALL_NAMES.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let table = ALL_NAMES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut names: Vec<Option<&str>> = Vec::new();
+
     for (name, id) in table.iter().flatten() {
         let index = usize::from(*id);
+
         if names.len() <= index {
             names.resize(index + 1, None);
         }
+
         names[index] = Some(name);
     }
+
     serde_json::to_string(&names).unwrap_or_default()
 }
 

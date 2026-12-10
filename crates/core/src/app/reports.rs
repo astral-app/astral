@@ -498,7 +498,10 @@ fn device_report(platform: Platform) -> Value {
 }
 
 pub fn install() -> Value {
-    let Some(current) = app() else { return json!({}) };
+    let Some(current) = app() else {
+        return json!({});
+    };
+
     let device = device_report(current.platform);
     json!({
         "android": current.platform == Platform::Android,

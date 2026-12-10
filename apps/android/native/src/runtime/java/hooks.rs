@@ -114,6 +114,7 @@ where
     if runs_in_loader() {
         return hook_with_loader(env, executable, passthrough, interceptor);
     }
+
     let xposed = xposed(env)?;
     let module = module(env)?;
 

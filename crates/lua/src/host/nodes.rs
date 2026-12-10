@@ -744,7 +744,6 @@ fn read_insert_node(
     lua.pop(1);
 }
 
-#[unsafe(export_name = "AstralLuaInsertNodes")]
 struct MatchingInsert {
     plugin: *mut Plugin,
     registration: u64,
@@ -765,6 +764,7 @@ struct MenuRow {
     id: String,
 }
 
+#[unsafe(export_name = "AstralLuaInsertNodes")]
 pub unsafe extern "C" fn astral_lua_insert_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
@@ -2138,11 +2138,9 @@ pub unsafe extern "C" fn astral_lua_message_menu(
                 .collect::<Vec<_>>()
         })
         .collect();
-    let actions = arrange::arranged(
-        actions,
-        &arrange::order(arrange::MESSAGE_MENU),
-        |action| Some(action.id.clone()),
-    );
+    let actions = arrange::arranged(actions, &arrange::order(arrange::MESSAGE_MENU), |action| {
+        Some(action.id.clone())
+    });
 
     for MenuRow {
         plugin,
