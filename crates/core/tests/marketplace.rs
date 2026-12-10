@@ -228,7 +228,7 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
             (3, "fluent".to_owned())
         ]
     );
-    assert!(state.join("emoji-packs/fluent/coverage.txt").is_file());
+    assert!(state.join("emoji-packs/fluent/manifest.toml").is_file());
     assert!(state.join("themes/mana.toml").is_file());
     assert!(
         state

@@ -46,17 +46,25 @@ fn text(object: &Value, key: &str) -> String {
         .to_owned()
 }
 
-fn lines(directory: &str, name: &str) -> HashSet<String> {
-    resolve_inside(directory.as_bytes(), name.as_bytes())
+const EMOJI_LISTS: [&str; 2] = ["emoji", "animated_emoji"];
+
+fn emoji_lists(directory: &str) -> (HashSet<String>, HashSet<String>) {
+    let manifest = resolve_inside(directory.as_bytes(), b"manifest.toml")
         .and_then(|file| read_text(path(file.as_ptr().cast(), file.len())))
-        .map(|contents| {
-            String::from_utf8_lossy(&contents)
-                .lines()
-                .map(|line| line.trim_end_matches('\r').to_owned())
-                .filter(|line| !line.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
+        .and_then(|contents| String::from_utf8(contents).ok())
+        .and_then(|contents| toml_json::parse(&contents))
+        .unwrap_or_default();
+    let set = |key: &str| {
+        manifest[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    };
+
+    (set(EMOJI_LISTS[0]), set(EMOJI_LISTS[1]))
 }
 
 fn icon_aliases(pack: &Value) -> HashMap<String, String> {
@@ -155,6 +163,18 @@ impl AstralPacksHandle {
                 }
 
                 let pack_text = String::from_utf8_lossy(&pack).into_owned();
+
+                if emoji {
+                    let count = manifest[EMOJI_LISTS[0]].as_array().map_or(0, Vec::len);
+
+                    if let Some(fields) = manifest.as_object_mut() {
+                        for list in EMOJI_LISTS {
+                            fields.remove(list);
+                        }
+                    }
+
+                    manifest["count"] = json!(count);
+                }
 
                 if kind == ICON_PACKS {
                     let icons = join_path(&pack, b"icons");
@@ -354,13 +374,9 @@ impl AstralPacksHandle {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             cache.loaded_emoji = Some(active.clone());
-            cache.coverage = pack
+            (cache.coverage, cache.animated_coverage) = pack
                 .as_ref()
-                .map(|pack| lines(&text(pack, "directory"), "coverage.txt"))
-                .unwrap_or_default();
-            cache.animated_coverage = pack
-                .as_ref()
-                .map(|pack| lines(&text(pack, "directory"), "animated.txt"))
+                .map(|pack| emoji_lists(&text(pack, "directory")))
                 .unwrap_or_default();
             cache.manifest = pack;
         }

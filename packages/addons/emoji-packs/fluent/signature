@@ -1,6 +1,4 @@
-signature = "GN+InQhOes3HqSpX2//ZTRRBFRGhlBFNOw3mOi4CwAmzvuWqZWQK0inyFeGWtUd5z28gS+ky7bHs+OvDE9eEBQ=="
+signature = "0SQ4hMnHV9ahBAITwntmgiCNfPAUgam8NOI7Gem8szLGVsvYY4AgkuK9tmGIpa82tCcdpO3tbW2aRR3v/KRrCA=="
 
 [files]
-"animated.txt" = "ef96791c69c7080cab1a8cec591cf74f6bc5ca1f2d510bd4189dbb3375d66fe3"
-"coverage.txt" = "8c078ace529407571b0a10f0048eaed83ee5ef11ee3158320250457574b33d4e"
-"manifest.toml" = "2e3a14d96d37da091cb104f7c13e7d52f66e970d2eaf296a2c66b51597c7bf07"
+"manifest.toml" = "cdbd45b6746c2cdaaf8a518097b96515363c5f9be6c3934251dcd319b4fe7c9d"

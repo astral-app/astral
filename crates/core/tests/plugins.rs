@@ -159,13 +159,8 @@ fn shared_packs(work: &Path) {
     );
     write(
         &local.join("emoji-packs/sample/manifest.toml"),
-        "id = 'sample'\nname = 'Local'\nstatic = 'https://example.com/static/{codepoints}.png'\nanimated = 'https://example.com/animated/{codepoints}.gif'\n",
+        "id = 'sample'\nname = 'Local'\nstatic = 'https://example.com/static/{codepoints}.png'\nanimated = 'https://example.com/animated/{codepoints}.gif'\nemoji = ['1f600', '1f469+1f4bb', '2764!']\nanimated_emoji = ['1f600']\n",
     );
-    write(
-        &local.join("emoji-packs/sample/coverage.txt"),
-        "1f600\r\n1f469+1f4bb\n2764!\n",
-    );
-    write(&local.join("emoji-packs/sample/animated.txt"), "1f600\n");
     write(
         &bundled.join("icon-packs/sample/manifest.toml"),
         "id = 'sample'\nname = 'Icons'\n[aliases]\nic_alias = 'ic_test'\nic_escape = '../secret'\n",

@@ -37,6 +37,8 @@ type Manifest = {
 	permissions?: string[];
 	authors?: Author[];
 	animated?: string;
+	emoji?: string[];
+	animated_emoji?: string[];
 	faces?: Record<string, string>;
 };
 type SettingEntry = { type: string; title?: string; subtitle?: string };
@@ -173,21 +175,17 @@ function iconPreviews(folder: string, assets: Assets) {
 	};
 }
 
-function emojiDetails(folder: string, manifest: Manifest) {
-	const lines = (file: string) =>
-		readFileSync(join(folder, file), 'utf8').split('\n').filter(Boolean);
-	const animated = lines('animated.txt');
-	// `!` marks codepoints the pack spells differently, and skin tones repeat one emoji; neither makes a good sample.
+function emojiDetails(manifest: Manifest) {
+	const animated = manifest.animated_emoji ?? [];
 	const plain = animated.filter((code) => !code.includes('!') && !/-1f3f[b-f]/.test(code));
 	const step = Math.max(1, Math.floor(plain.length / 45));
 
 	return {
-		count: lines('coverage.txt').length,
+		count: (manifest.emoji ?? []).length,
 		animatedCount: animated.length,
 		samples: plain
 			.filter((_, index) => index % step === 0)
 			.slice(0, 45)
-			// The lists write a zero-width joiner as `+`; the image names spell it out.
 			.map((code) =>
 				manifest.animated!.replace('{codepoints}', code.replaceAll('+', '-200d-')),
 			),
@@ -336,7 +334,7 @@ async function load(assets: Assets): Promise<Addon[]> {
 				settings: kind === 'plugin' ? pluginSettings(path) : [],
 				theme: kind === 'theme' ? themeDetails(path) : undefined,
 				iconPack: kind === 'icon-pack' ? iconPreviews(path, assets) : undefined,
-				emojiPack: kind === 'emoji-pack' ? emojiDetails(path, manifest) : undefined,
+				emojiPack: kind === 'emoji-pack' ? emojiDetails(manifest) : undefined,
 				fontPack:
 					kind === 'font-pack'
 						? {
