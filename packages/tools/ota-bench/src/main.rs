@@ -132,6 +132,31 @@ fn percentile(sorted: &[f64], fraction: f64) -> f64 {
     sorted[index]
 }
 
+const SLOWEST_SHOWN: usize = 6;
+
+fn slowest_batches(per_batch: &mut [Vec<f64>], batches: &[Vec<u8>]) -> String {
+    let mut medians: Vec<(usize, f64)> = per_batch
+        .iter_mut()
+        .enumerate()
+        .map(|(index, times)| {
+            times.sort_by(f64::total_cmp);
+            (index, percentile(times, 0.5))
+        })
+        .collect();
+    medians.sort_by(|left, right| right.1.total_cmp(&left.1));
+    medians
+        .iter()
+        .take(SLOWEST_SHOWN)
+        .map(|(index, median)| {
+            format!(
+                "{{\"batch\":{index},\"bytes\":{},\"median_ms\":{median:.4}}}",
+                batches[*index].len()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn run() -> Result<String, String> {
     let options = options()?;
     let batches = batches(&options.root)?;
@@ -145,20 +170,24 @@ fn run() -> Result<String, String> {
         runner.pump()?;
     }
     let mut samples = Vec::with_capacity(batches.len() * options.rounds);
+    let mut per_batch = vec![Vec::with_capacity(options.rounds); batches.len()];
     let mut rewritten = 0;
     for _ in 0..options.rounds {
-        for batch in &batches {
+        for (index, batch) in batches.iter().enumerate() {
             let started = Instant::now();
             let size = runner.rewrite(batch)?;
-            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            samples.push(elapsed);
+            per_batch[index].push(elapsed);
             rewritten += usize::from(size >= 0);
             runner.pump()?;
         }
     }
     samples.sort_by(f64::total_cmp);
+    let slowest = slowest_batches(&mut per_batch, &batches);
     let mean = samples.iter().sum::<f64>() / samples.len().max(1) as f64;
     Ok(format!(
-        "{{\"mode\":\"{}\",\"plugins\":{plugins},\"batches\":{},\"samples\":{},\"rewritten\":{rewritten},\"launch_ms\":{launch:.3},\"phases\":{},\"batch_ms\":{{\"mean\":{mean:.4},\"p50\":{:.4},\"p95\":{:.4},\"p99\":{:.4},\"max\":{:.4}}}}}",
+        "{{\"mode\":\"{}\",\"plugins\":{plugins},\"batches\":{},\"samples\":{},\"rewritten\":{rewritten},\"launch_ms\":{launch:.3},\"phases\":{},\"batch_ms\":{{\"mean\":{mean:.4},\"p50\":{:.4},\"p95\":{:.4},\"p99\":{:.4},\"max\":{:.4}}},\"slowest\":[{slowest}]}}",
         options.mode,
         batches.len(),
         samples.len(),

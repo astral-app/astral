@@ -1242,8 +1242,77 @@ fn has_property(bytes: &[u8], span: &Span, wanted: u16) -> bool {
     property_value(bytes, span, wanted, |_| true).is_some()
 }
 
-fn embedded_media_flags(batch: &Batch, id: i32) -> (bool, bool, bool) {
+#[derive(Clone, Copy, Default)]
+struct MediaFacts {
+    avatar: bool,
+    video: bool,
+    image: bool,
+    interactive: bool,
+}
+
+#[derive(Default)]
+struct MediaStrings<'a> {
+    identifier: Option<&'a [u8]>,
+    uri: Option<&'a [u8]>,
+    src: Option<&'a [u8]>,
+    role: Option<&'a [u8]>,
+    link: bool,
+    on: bool,
+}
+
+fn media_strings<'a>(bytes: &'a [u8], span: &Span) -> MediaStrings<'a> {
     let properties = properties::current();
+    let mut found = MediaStrings::default();
+    let (mut cursor, count) = property_cursor(bytes, span);
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+        let property = cursor.read16();
+        let tag = cursor.read8();
+        if property == properties.on {
+            found.on = true;
+        }
+        if tag != Tag::String {
+            cursor.skip_value(tag, 0);
+            continue;
+        }
+        let length = cursor.read32() as usize;
+        let Some(text) = cursor.take(length) else { break };
+        let slot = match property {
+            property if property == properties.accessibility_id => &mut found.identifier,
+            property if property == properties.uri => &mut found.uri,
+            property if property == properties.src => &mut found.src,
+            property if property == properties.role => &mut found.role,
+            property if property == properties.link => {
+                found.link = true;
+                continue;
+            }
+            _ => continue,
+        };
+        slot.get_or_insert(text);
+    }
+    found
+}
+
+fn media_facts(batch: &Batch, creation: &Span) -> MediaFacts {
+    let found = media_strings(batch.bytes, creation);
+    let (lottie, image, player) = (
+        type_is(batch.bytes, creation, b"lottie"),
+        type_is(batch.bytes, creation, b"image"),
+        type_is(batch.bytes, creation, b"player"),
+    );
+    let source = if lottie { found.src } else if image || player { found.uri } else { None };
+    let sticker = creation.op == Op::Create && source.is_some_and(|url| crate::support::bytes::contains(url, b"/stickers/"));
+    MediaFacts {
+        avatar: found.identifier.is_some_and(|id| id.starts_with(AVATAR_PREFIX)),
+        video: player && !sticker,
+        image: (image && found.uri.is_some()) || (lottie && sticker),
+        interactive: found.role == Some(b"button".as_slice()) || found.link || found.on,
+    }
+}
+
+fn embedded_media_flags(batch: &Batch, id: i32, known: &mut HashMap<i32, MediaFacts>) -> (bool, bool, bool) {
     let mut nodes = vec![(id, 0)];
     let mut seen = HashSet::default();
     let (mut video, mut image, mut interactive) = (false, false, false);
@@ -1255,15 +1324,13 @@ fn embedded_media_flags(batch: &Batch, id: i32) -> (bool, bool, bool) {
             break;
         }
         let Some(creation) = batch.creation(node) else { continue };
-        if find_string(batch.bytes, creation, properties.accessibility_id).is_some_and(|id| id.starts_with(AVATAR_PREFIX)) {
+        let facts = *known.entry(node).or_insert_with(|| media_facts(batch, creation));
+        if facts.avatar {
             return (false, false, false);
         }
-        video |= type_is(batch.bytes, creation, b"player") && !is_sticker_node(batch, creation);
-        image |= (type_is(batch.bytes, creation, b"image") && find_string(batch.bytes, creation, properties.uri).is_some())
-            || (type_is(batch.bytes, creation, b"lottie") && is_sticker_node(batch, creation));
-        interactive |= string_is(batch.bytes, creation, properties.role, b"button")
-            || find_string(batch.bytes, creation, properties.link).is_some()
-            || has_property(batch.bytes, creation, properties.on);
+        video |= facts.video;
+        image |= facts.image;
+        interactive |= facts.interactive;
         if depth >= EMBEDDED_MEDIA_DEPTH {
             continue;
         }
@@ -1277,12 +1344,12 @@ fn embedded_media_flags(batch: &Batch, id: i32) -> (bool, bool, bool) {
     (video, image, interactive)
 }
 
-fn is_embedded_media_block(batch: &Batch, span: &Span) -> bool {
+fn is_embedded_media_block(batch: &Batch, span: &Span, known: &mut HashMap<i32, MediaFacts>) -> bool {
     let properties = properties::current();
     if span.op != Op::Create || !type_is(batch.bytes, span, b"view") || !string_is(batch.bytes, span, properties.width, b"fill") {
         return false;
     }
-    let (video, image, interactive) = embedded_media_flags(batch, span.id);
+    let (video, image, interactive) = embedded_media_flags(batch, span.id, known);
     video || (image && interactive)
 }
 
@@ -1312,10 +1379,11 @@ fn is_nested_media_candidate(links: &HashMap<i32, i32>, candidate: i32, other: i
 }
 
 fn embedded_media_blocks(batch: &Batch, links: &HashMap<i32, i32>) -> Vec<i32> {
+    let mut known = HashMap::default();
     let candidates: Vec<i32> = batch
         .spans
         .iter()
-        .filter(|span| is_embedded_media_block(batch, span))
+        .filter(|span| is_embedded_media_block(batch, span, &mut known))
         .take(MEDIA_CAPACITY)
         .map(|span| span.id)
         .collect();
@@ -4565,7 +4633,7 @@ mod tests {
             spans: &spans,
         };
         let video = spans.iter().find(|span| span.id == 3).unwrap();
-        assert!(is_embedded_media_block(&batch, video));
+        assert!(is_embedded_media_block(&batch, video, &mut Default::default()));
         assert_eq!(embedded_media_blocks(&batch, &links), [3]);
     }
 
@@ -4597,7 +4665,7 @@ mod tests {
             spans: &spans,
         };
         let invite = spans.iter().find(|span| span.id == 3).unwrap();
-        assert!(is_embedded_media_block(&batch, invite));
+        assert!(is_embedded_media_block(&batch, invite, &mut Default::default()));
         assert_eq!(embedded_media_blocks(&batch, &links), [4]);
     }
 
@@ -4611,7 +4679,7 @@ mod tests {
         let wrapper = spans.iter().find(|span| span.id == 3).unwrap();
         let embedded = spans.iter().find(|span| span.id == 4).unwrap();
         assert!(is_media_block(&batch, wrapper));
-        assert!(is_embedded_media_block(&batch, embedded));
+        assert!(is_embedded_media_block(&batch, embedded, &mut Default::default()));
         assert!(has_media_wrapper_ancestor(&batch, &links, 4));
         assert!(embedded_media_blocks(&batch, &links).is_empty());
     }

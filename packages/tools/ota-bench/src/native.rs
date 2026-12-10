@@ -2,6 +2,8 @@ use astral_core::lua::host::{self as lua_host, Config};
 
 use crate::Runner;
 
+const APP_SETTINGS_RECHECK_MS: u64 = 500;
+
 pub struct Native;
 
 impl Runner for Native {
@@ -11,7 +13,7 @@ impl Runner for Native {
             astral_core::settings::store::astral_settings_open(
                 settings.as_ptr().cast(),
                 settings.len(),
-                0,
+                APP_SETTINGS_RECHECK_MS,
             )
         };
         if let Some(mut store) = unsafe { astral_core::settings::store::store(handle) } {
