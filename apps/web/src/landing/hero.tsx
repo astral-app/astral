@@ -8,7 +8,7 @@ import { assets } from '~/site/data';
 
 import { StarSky } from './stars';
 
-// Matches .phone's width in landing.css.
+// Matches .phone's width in landing.css. Each phone gets fetchpriority='high': as they rise in, any of the three can be the LCP element.
 const phoneSizes = '(max-width: 600px) 40vw, clamp(190px, 25vw, 300px)';
 
 /**
@@ -37,6 +37,7 @@ export function Hero() {
 			<div class='showcase' aria-hidden='true'>
 				<img
 					class='phone phone-left'
+					fetchpriority='high'
 					src={assets.settingsShot.src}
 					srcset={assets.settingsShot.srcset}
 					sizes={phoneSizes}
@@ -56,6 +57,7 @@ export function Hero() {
 				/>
 				<img
 					class='phone phone-right'
+					fetchpriority='high'
 					src={assets.marketplaceShot.src}
 					srcset={assets.marketplaceShot.srcset}
 					sizes={phoneSizes}
