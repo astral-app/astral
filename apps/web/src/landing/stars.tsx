@@ -2,7 +2,7 @@ import './stars.css';
 
 import { For } from 'solid-js';
 
-type Star = { x: number; y: number; size: number; delay: number; duration: number };
+type Star = { x: number; y: number; size: number; brightness: number };
 type DotProps = { star: Star };
 
 /**
@@ -37,8 +37,7 @@ function scatter(count: number, seed: number, sizes: [number, number]): Star[] {
 		x: random() * 100,
 		y: random() * 100,
 		size: sizes[0] + random() * (sizes[1] - sizes[0]),
-		delay: random() * -8,
-		duration: 3 + random() * 5,
+		brightness: 0.45 + random() * 0.55,
 	}));
 }
 
@@ -46,7 +45,7 @@ function scatter(count: number, seed: number, sizes: [number, number]): Star[] {
 const layers = [scatter(70, 11, [1, 1.5]), scatter(34, 23, [1.8, 2.6]), scatter(14, 37, [3, 4.4])];
 
 /**
- * One dot at its own place and size, with its own shimmer timing.
+ * One dot at its own place, size and brightness.
  * @param props The star.
  * @returns The dot.
  */
@@ -59,8 +58,9 @@ function Dot(props: DotProps) {
 				top: `${props.star.y}%`,
 				width: `${props.star.size}px`,
 				height: `${props.star.size}px`,
-				'animation-delay': `${props.star.delay}s`,
-				'animation-duration': `${props.star.duration}s`,
+				// Still, not shimmering: an opacity animation per star made each of the ~120 its own compositor layer,
+				// which ran Android Chrome out of tile memory and left the hero half-painted.
+				opacity: props.star.brightness,
 			}}
 		/>
 	);

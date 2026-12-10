@@ -150,6 +150,35 @@
 .chooser-panel {
 	--tint: var(--indigo);
 	--pan: 1;
+	/* A spring (response 0.42s, damping 0.86: a hair of overshoot) sampled into linear() by ui-sdk's
+	   springLinearEasing, so it runs on the compositor like any CSS transition, no frame loop on the main thread. */
+	--spring-pan: linear(
+		0,
+		0.0564,
+		0.1823,
+		0.3319,
+		0.4786,
+		0.6089,
+		0.7172,
+		0.803,
+		0.8682,
+		0.9159,
+		0.9495,
+		0.9724,
+		0.9872,
+		0.9963,
+		1.0014,
+		1.004,
+		1.0049,
+		1.0049,
+		1.0044,
+		1.0037,
+		1.0029,
+		1.0023,
+		1.0017,
+		1.0012,
+		1
+	);
 }
 .chooser-panel[data-activation-direction='left'] {
 	--pan: -1;
@@ -158,38 +187,58 @@
 	pointer-events: none;
 }
 .chooser-panel .phone-art {
-	transition: translate 380ms var(--ease-expo);
-}
-.chooser-panel[data-starting-style] .phone-art {
-	translate: calc(100cqw * var(--pan)) 0;
+	/* Its own layer ahead of time, so the first frame of a switch doesn't wait on rastering it. */
+	will-change: translate;
+	transition: translate 586ms var(--spring-pan);
 }
 .chooser-panel[data-ending-style] .phone-art {
 	translate: calc(-100cqw * var(--pan)) 0;
 }
-.chooser-panel .chooser-stage {
-	transition: background-color 380ms var(--ease-out);
+/* The tint is a layer of its own that fades, not a background-color that repaints the stage every frame. */
+.chooser-stage::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: oklch(from var(--tint, var(--violet)) l c h / 0.12);
+	transition: opacity 380ms var(--ease-out);
 }
-.chooser-panel[data-starting-style] .chooser-stage,
-.chooser-panel[data-ending-style] .chooser-stage {
-	background-color: transparent;
+.chooser-panel[data-ending-style] .chooser-stage::before {
+	opacity: 0;
 }
 .chooser-panel .chooser-body {
 	transition-property: opacity, filter, scale, translate;
 	transition-duration: 220ms;
 	transition-timing-function: var(--ease-out);
 }
-.chooser-panel[data-starting-style] .chooser-body,
 .chooser-panel[data-ending-style] .chooser-body {
 	opacity: 0;
 	filter: blur(6px);
 	scale: 0.97;
-}
-.chooser-panel[data-starting-style] .chooser-body {
-	translate: calc(32px * var(--pan)) 0;
-}
-.chooser-panel[data-ending-style] .chooser-body {
 	translate: calc(-32px * var(--pan)) 0;
 	transition-duration: 140ms;
+}
+/*
+ * The new panel enters from @starting-style, in the same frame the old one starts leaving: ui-sdk's
+ * data-starting-style only clears a frame later, which set the new phone off behind the old one.
+ * Only after a switch (a direction), so a panel shown on page load doesn't slide in.
+ */
+@starting-style {
+	.chooser-panel:is([data-activation-direction='left'], [data-activation-direction='right'])
+		.phone-art {
+		translate: calc(100cqw * var(--pan)) 0;
+	}
+	.chooser-panel:is([data-activation-direction='left'], [data-activation-direction='right'])
+		.chooser-stage::before {
+		opacity: 0;
+	}
+	.chooser-panel:is([data-activation-direction='left'], [data-activation-direction='right'])
+		.chooser-body {
+		opacity: 0;
+		filter: blur(6px);
+		scale: 0.97;
+		translate: calc(32px * var(--pan)) 0;
+	}
 }
 .chooser-panel[data-os='android'] {
 	--tint: var(--orchid);
@@ -200,8 +249,9 @@
 	overflow: hidden;
 	/* The phones pan by the stage's own width. */
 	container-type: inline-size;
+	position: relative;
+	isolation: isolate;
 	border-radius: calc(var(--r-xl) - 8px);
-	background: oklch(from var(--tint, var(--violet)) l c h / 0.12);
 	-webkit-mask-image: linear-gradient(#000 70%, transparent);
 	mask-image: linear-gradient(#000 70%, transparent);
 }
@@ -255,11 +305,19 @@
 	.chooser-panel .chooser-body {
 		transition: opacity 200ms var(--ease-out);
 	}
-	.chooser-panel[data-starting-style] :is(.phone-art, .chooser-body),
 	.chooser-panel[data-ending-style] :is(.phone-art, .chooser-body) {
 		opacity: 0;
 		translate: none;
 		filter: none;
 		scale: none;
+	}
+	@starting-style {
+		.chooser-panel:is([data-activation-direction='left'], [data-activation-direction='right'])
+			:is(.phone-art, .chooser-body) {
+			opacity: 0;
+			translate: none;
+			filter: none;
+			scale: none;
+		}
 	}
 }
