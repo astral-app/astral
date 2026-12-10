@@ -3,11 +3,11 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"lint": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware apps/web apps/site apps/vscode",
-		"lint:fix": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware --fix-dangerously apps/web apps/site apps/vscode",
+		"lint": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware apps/web apps/vscode",
+		"lint:fix": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware --fix-dangerously apps/web apps/vscode",
 		"lint:rules": "oxc-config-check .oxlintrc.json",
-		"fmt": "oxfmt --config .oxfmtrc.json apps/web apps/site apps/vscode",
-		"fmt:check": "oxfmt --config .oxfmtrc.json --check apps/web apps/site apps/vscode"
+		"fmt": "oxfmt --config .oxfmtrc.json apps/web apps/vscode",
+		"fmt:check": "oxfmt --config .oxfmtrc.json --check apps/web apps/vscode"
 	},
 	"devDependencies": {
 		"@marioparaschiv/oxc-config": "^0.2.0",

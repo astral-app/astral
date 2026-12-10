@@ -50,7 +50,6 @@
 		"crates/**",
 		"vendor/**",
 		"target/**",
-		"packages/**",
-		"apps/site/**"
+		"packages/**"
 	]
 }

@@ -2,10 +2,9 @@ use std::process::ExitCode;
 
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create, dev,
-    device, docs_site, doctor, e2e, extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa,
-    lint, lsp, mcp, palette, playground, pluto, readme, release, release_notes, render, sideload,
-    signing, site_meta, stage, stand_in, test, third_party, toml_get, vphone, watch, wire_diff,
-    worker,
+    device, doctor, e2e, extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp,
+    mcp, palette, playground, pluto, readme, release, release_notes, render, sideload, signing,
+    stage, stand_in, test, third_party, toml_get, vphone, watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -38,12 +37,6 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         apt_repo::run,
     ),
     ("bench", "bench [divan filter ...]", fuzz::bench),
-    ("docs-site", "docs-site <output directory>", docs_site::run),
-    (
-        "site-meta",
-        "site-meta [--base <url>] <site directory>",
-        site_meta::run,
-    ),
     (
         "bench-lua",
         "bench-lua [--runs N] [--write]",

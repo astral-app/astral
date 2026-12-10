@@ -32,7 +32,7 @@ fn truncated_screens_fail_to_decode() {
 #[test]
 fn shipped_playground_captures_decode() {
     let screens =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/site/public/screens");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/public/screens");
     let session = decode(&std::fs::read(screens.join("session.bin")).expect("session.bin"))
         .expect("session decodes");
     let flow =

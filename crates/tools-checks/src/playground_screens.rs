@@ -8,7 +8,7 @@ use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo;
 
-const SCREENS: [&str; 5] = ["apps", "site", "public", "screens", ""];
+const SCREENS: [&str; 5] = ["apps", "web", "public", "screens", ""];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
 const CDN: &str = "https://cdn.discordapp.com/";
 
