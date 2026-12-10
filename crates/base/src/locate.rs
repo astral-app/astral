@@ -1180,3 +1180,121 @@ pub unsafe extern "C" fn astral_locate_host_vtable(image: *const AstralImageView
         .and_then(|image| host_vtable_of(&image))
         .unwrap_or(0)
 }
+
+const MAX_FIELD_NAME: u64 = 64;
+const LOW_POINTER_BITS: u64 = 0xffff_ffff;
+
+fn is_field_name(bytes: &[u8]) -> bool {
+    bytes
+        .first()
+        .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+}
+
+fn field_name<'a>(image: &Image<'a>, entry: &[u8]) -> Option<&'a [u8]> {
+    let pointer = little64(entry, 0)?;
+    let length = little64(entry, 8)?;
+
+    if length == 0 || length > MAX_FIELD_NAME {
+        return None;
+    }
+
+    let address = if image.file.is_some() {
+        image.text_base.wrapping_add(pointer & LOW_POINTER_BITS)
+    } else {
+        pointer.wrapping_sub(image.slide as u64)
+    };
+
+    image
+        .bytes(address, length)
+        .filter(|bytes| is_field_name(bytes))
+}
+
+fn field_entries<'a>(image: &Image<'a>) -> std::collections::HashMap<u64, &'a [u8]> {
+    let mut entries = std::collections::HashMap::new();
+
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
+
+        for (index, _) in bytes.as_chunks::<8>().0.iter().enumerate() {
+            let offset = index * 8;
+
+            if let Some(name) = bytes
+                .get(offset..offset + 16)
+                .and_then(|entry| field_name(image, entry))
+            {
+                entries.insert(section.addr + offset as u64, name);
+            }
+        }
+    }
+
+    entries
+}
+
+fn serde_tables_of<'a>(image: &Image<'a>) -> Vec<(u64, Vec<&'a [u8]>)> {
+    let entries = field_entries(image);
+
+    let Some(words) = image.text_words() else {
+        return Vec::new();
+    };
+
+    let text = image.text.addr;
+    let mut starts: Vec<u64> = words
+        .iter()
+        .enumerate()
+        .filter_map(|(index, word)| {
+            decode_address_reference(words, index, u32::from_le_bytes(*word), text)
+        })
+        .filter(|target| entries.contains_key(target))
+        .collect();
+    starts.sort_unstable();
+    starts.dedup();
+
+    starts
+        .iter()
+        .map(|start| {
+            let names = (0..)
+                .map(|index| start + index * 16)
+                .take_while(|address| *address == *start || starts.binary_search(address).is_err())
+                .map_while(|address| entries.get(&address).copied())
+                .collect();
+            (*start, names)
+        })
+        .collect()
+}
+
+pub fn serde_tables(view: &AstralImageView) -> Vec<(u64, Vec<String>)> {
+    parse(view).map_or_else(Vec::new, |image| {
+        serde_tables_of(&image)
+            .into_iter()
+            .map(|(address, names)| {
+                let names = names
+                    .into_iter()
+                    .map(|name| String::from_utf8_lossy(name).into_owned())
+                    .collect();
+                (address, names)
+            })
+            .collect()
+    })
+}
+
+pub fn serde_struct(view: &AstralImageView, fields: &[&str]) -> Option<u64> {
+    let image = parse(view)?;
+    let mut matches = serde_tables_of(&image)
+        .into_iter()
+        .filter(|(_, names)| {
+            names.len() == fields.len()
+                && names
+                    .iter()
+                    .zip(fields)
+                    .all(|(name, field)| *name == field.as_bytes())
+        })
+        .map(|(address, _)| address);
+    let found = matches.next()?;
+
+    matches.next().is_none().then_some(found)
+}

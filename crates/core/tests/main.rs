@@ -69,6 +69,7 @@ mod reports;
 mod repositories;
 mod rich;
 mod secret_mask;
+mod serde_layout;
 mod settings_layout;
 mod settings_store;
 mod sheet_text;

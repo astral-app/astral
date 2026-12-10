@@ -20,7 +20,7 @@ astral is complete when every supported Phoenix behaviour works on iOS and Andro
 3. **Generic APIs.** Long-press on inserted nodes and Discord's markup view, once a plugin needs them.
 4. **API gaps.** Richer inserts (video, Lottie, markup, long-press), `files.info`, Discord settings overrides and a server long-press hook.
 5. **Port parity.** Close the gaps in [plugin-parity.md](plugin-parity.md#known-gaps) and mirror Unbound plugin fixes as they land.
-6. **Compatibility automation.** A per-build function map in CI, the guest kind in reports and a seam diff in compatibility scans. Each iOS instruction signature has a review window in `crates/tools-build/compat-signatures.toml` (the build it was last checked on and the build it is due by, about four Discord versions later); a scan of a build at or past that point still passes but files a "signatures due for review" issue, so a signature is rechecked while it still matches rather than after it breaks.
+6. **Compatibility automation.** A per-build function map in CI, the guest kind in reports and a seam diff in compatibility scans. Each iOS instruction signature has a review window in `crates/tools-build/compat-signatures.toml` (the build it was last checked on and the build it is due by, about four Discord versions later); a scan of a build at or past that point still passes but files a "signatures due for review" issue, so a signature is rechecked while it still matches rather than after it breaks. `locate::serde_struct` finds a Phoenix struct by its serde field names, which survive builds where code bytes do not; the scan reports how many field tables it found.
 7. **Release.** Document installation and recovery for each mode, then publish once the device matrix and CI pass.
 
 ## Rules

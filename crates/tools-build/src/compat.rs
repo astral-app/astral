@@ -29,6 +29,17 @@ pub fn signature_reviews() -> BTreeMap<String, SignatureReview> {
         .unwrap_or_default()
 }
 
+pub fn serde_table_count(phoenix: &[u8]) -> usize {
+    let view = astral_core::diagnostics::locate::AstralImageView {
+        image: phoenix.as_ptr(),
+        length: phoenix.len(),
+        slide: 0,
+        file: 1,
+    };
+
+    astral_core::diagnostics::locate::serde_tables(&view).len()
+}
+
 pub fn expiring_signatures(build: &str, patterns: &BTreeMap<String, usize>) -> Vec<String> {
     let Ok(build) = build.trim().parse::<u64>() else {
         return Vec::new();
@@ -77,6 +88,8 @@ pub struct CompatResult {
     pub patterns: BTreeMap<String, usize>,
     #[serde(default)]
     pub expiring: Vec<String>,
+    #[serde(default)]
+    pub serde_tables: usize,
     pub supported: bool,
 }
 
@@ -274,6 +287,11 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         report.push_str(&format!("| Pattern {name} | {} |\n", pattern_text(*count)));
     }
 
+    report.push_str(&format!(
+        "| Serde field tables | {} |\n",
+        result.serde_tables
+    ));
+
     if !result.expiring.is_empty() {
         let reviews = signature_reviews();
         let lines: Vec<String> = result
@@ -396,6 +414,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.access_gate = crate::phoenix::access_gate_evaluators(&phoenix);
     result.patterns = pattern_matches(&phoenix);
     result.expiring = expiring_signatures(&result.build, &result.patterns);
+    result.serde_tables = serde_table_count(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
