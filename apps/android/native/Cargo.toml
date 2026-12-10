@@ -10,18 +10,33 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
-mimalloc = { version = "0.1", default-features = false }
-astral-core = { path = "../../../crates/core" }
-jni = { version = "0.21", default-features = false }
 serde_json = "1"
 toml = "0.8"
 unicode-segmentation = "1"
 libc = "0.2"
 sha2 = "0.10"
-zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dependencies.mimalloc]
+version = "0.1"
+default-features = false
+
+[dependencies.astral-core]
+path = "../../../crates/core"
+
+[dependencies.jni]
+version = "0.21"
+default-features = false
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
 
 [build-dependencies]
-cc = { version = "1", features = ["parallel"] }
+
+[build-dependencies.cc]
+version = "1"
+features = ["parallel"]
 
 [lints.rust]
 nonstandard_style = "deny"

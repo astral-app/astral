@@ -12,9 +12,14 @@ cargo-fuzz = true
 ignored = ["astral-wire"]
 
 [dependencies]
-astral-core = { path = "..", default-features = false }
-astral-wire = { path = "../../wire" }
 libfuzzer-sys = "0.4"
+
+[dependencies.astral-core]
+path = ".."
+default-features = false
+
+[dependencies.astral-wire]
+path = "../../wire"
 
 [[bin]]
 name = "rewrite"

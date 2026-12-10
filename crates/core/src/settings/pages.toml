@@ -1,69 +1,161 @@
 [general]
 title = "astral"
-hero = { caption = "@version" }
-tiles = [
-	{ key = "soft-restart", title = "ASTRAL_RESTART", icon = "ic_mana_retry" },
-	{ key = "updates", title = "ASTRAL_UPDATES", icon = "ic_mana_download" },
-	{ key = "whats-new", title = "ASTRAL_WHATS_NEW", icon = "ic_mana_bell" },
-]
+
+[general.hero]
+caption = "@version"
+
+[[general.tiles]]
+key = "soft-restart"
+title = "ASTRAL_RESTART"
+icon = "ic_mana_retry"
+
+[[general.tiles]]
+key = "updates"
+title = "ASTRAL_UPDATES"
+icon = "ic_mana_download"
+
+[[general.tiles]]
+key = "whats-new"
+title = "ASTRAL_WHATS_NEW"
+icon = "ic_mana_bell"
 
 [[general.sections]]
-rows = [
-	{ key = "safe-mode", title = "ASTRAL_SAFE_MODE", icon = "ic_mana_shield", kind = "switch", subtitle = "ASTRAL_START_WITHOUT_PLUGINS_ON_THE_NEXT" },
-	{ key = "reload", title = "ASTRAL_RELOAD_PLUGINS", icon = "ic_mana_puzzle_piece", kind = "link" },
-	{ insert = "crashes" },
-	{ insert = "notification-log" },
-]
+
+[[general.sections.rows]]
+key = "safe-mode"
+title = "ASTRAL_SAFE_MODE"
+icon = "ic_mana_shield"
+kind = "switch"
+subtitle = "ASTRAL_START_WITHOUT_PLUGINS_ON_THE_NEXT"
+
+[[general.sections.rows]]
+key = "reload"
+title = "ASTRAL_RELOAD_PLUGINS"
+icon = "ic_mana_puzzle_piece"
+kind = "link"
+
+[[general.sections.rows]]
+insert = "crashes"
+
+[[general.sections.rows]]
+insert = "notification-log"
 
 [[general.sections]]
 title = "ASTRAL_APPEARANCE"
-rows = [{ insert = "built-in:astral.app-icons" }, { insert = "built-in:astral.cutout" }]
+
+[[general.sections.rows]]
+insert = "built-in:astral.app-icons"
+
+[[general.sections.rows]]
+insert = "built-in:astral.cutout"
 
 [[general.sections]]
 insert = "composer-buttons"
 
 [[general.sections]]
 title = "ASTRAL_BACKUP"
-rows = [
-	{ insert = "sync" },
-	{ key = "export-backup", title = "ASTRAL_EXPORT_SETTINGS", icon = "ic_mana_upload", kind = "link" },
-	{ key = "import-backup", title = "ASTRAL_IMPORT_SETTINGS", icon = "ic_mana_download", kind = "link" },
-]
+
+[[general.sections.rows]]
+insert = "sync"
+
+[[general.sections.rows]]
+key = "export-backup"
+title = "ASTRAL_EXPORT_SETTINGS"
+icon = "ic_mana_upload"
+kind = "link"
+
+[[general.sections.rows]]
+key = "import-backup"
+title = "ASTRAL_IMPORT_SETTINGS"
+icon = "ic_mana_download"
+kind = "link"
 
 [[general.sections]]
 title = "ASTRAL_DEVELOPER"
-rows = [
-	{ key = "developer-mode", title = "ASTRAL_DEVELOPER_MODE", icon = "ic_mana_wrench", kind = "switch", subtitle = "@developer-subtitle" },
-	{ key = "staff-devtools", title = "ASTRAL_STAFF_DEVTOOLS", icon = "ic_mana_staff_badge", kind = "switch", subtitle = "@staff-subtitle" },
-	{ key = "fps-overlay", title = "ASTRAL_FPS_OVERLAY", icon = "ic_mana_analytics", kind = "switch", subtitle = "ASTRAL_FPS_OVERLAY_SUBTITLE" },
-	{ insert = "built-in:astral.network-inspector" },
-]
+
+[[general.sections.rows]]
+key = "developer-mode"
+title = "ASTRAL_DEVELOPER_MODE"
+icon = "ic_mana_wrench"
+kind = "switch"
+subtitle = "@developer-subtitle"
+
+[[general.sections.rows]]
+key = "staff-devtools"
+title = "ASTRAL_STAFF_DEVTOOLS"
+icon = "ic_mana_staff_badge"
+kind = "switch"
+subtitle = "@staff-subtitle"
+
+[[general.sections.rows]]
+key = "fps-overlay"
+title = "ASTRAL_FPS_OVERLAY"
+icon = "ic_mana_analytics"
+kind = "switch"
+subtitle = "ASTRAL_FPS_OVERLAY_SUBTITLE"
+
+[[general.sections.rows]]
+insert = "built-in:astral.network-inspector"
 
 [[general.sections]]
 insert = "built-in"
 
 [updates]
 title = "ASTRAL_UPDATES"
-hero = { title = "@updates-title", caption = "@updates-caption", icon = "@updates-icon", tone = "@updates-tone" }
-tiles = [
-	{ key = "refresh", title = "ASTRAL_CHECK_FOR_UPDATES", icon = "ic_mana_refresh" },
-	{ key = "whats-new", title = "ASTRAL_WHATS_NEW", icon = "ic_mana_bell" },
-]
+
+[updates.hero]
+title = "@updates-title"
+caption = "@updates-caption"
+icon = "@updates-icon"
+tone = "@updates-tone"
+
+[[updates.tiles]]
+key = "refresh"
+title = "ASTRAL_CHECK_FOR_UPDATES"
+icon = "ic_mana_refresh"
+
+[[updates.tiles]]
+key = "whats-new"
+title = "ASTRAL_WHATS_NEW"
+icon = "ic_mana_bell"
 
 [[updates.sections]]
 title = "ASTRAL_INSTALLED"
-rows = [
-	{ key = "astral", title = "astral", icon = "res://astral_logo", kind = "info", detail = "@astral-version" },
-	{ key = "discord-build", title = "Discord", icon = "ic_mana_clyde", kind = "info", detail = "@discord-support", subtitle = "@discord-version" },
-]
+
+[[updates.sections.rows]]
+key = "astral"
+title = "astral"
+icon = "res://astral_logo"
+kind = "info"
+detail = "@astral-version"
+
+[[updates.sections.rows]]
+key = "discord-build"
+title = "Discord"
+icon = "ic_mana_clyde"
+kind = "info"
+detail = "@discord-support"
+subtitle = "@discord-version"
 
 [[updates.sections]]
 title = "ASTRAL_ADDONS"
-rows = [{ insert = "addon-updates" }]
+
+[[updates.sections.rows]]
+insert = "addon-updates"
 
 [[updates.sections]]
 title = "ASTRAL_SETTINGS"
-rows = [
-	{ key = "auto-update", title = "ASTRAL_UPDATE_AUTOMATICALLY", icon = "ic_mana_download", kind = "switch", on = "@auto-update" },
-	{ key = "update-notifications", title = "ASTRAL_UPDATE_NOTIFICATIONS", icon = "ic_mana_bell", kind = "switch", on = "@update-notifications" },
-]
+
+[[updates.sections.rows]]
+key = "auto-update"
+title = "ASTRAL_UPDATE_AUTOMATICALLY"
+icon = "ic_mana_download"
+kind = "switch"
+on = "@auto-update"
+
+[[updates.sections.rows]]
+key = "update-notifications"
+title = "ASTRAL_UPDATE_NOTIFICATIONS"
+icon = "ic_mana_bell"
+kind = "switch"
+on = "@update-notifications"

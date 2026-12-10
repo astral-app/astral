@@ -10,4 +10,10 @@ type = "divider"
 
 [[footer]]
 type = "buttons"
-buttons = [{ label = "Save" }, { label = "Remove", style = "danger" }]
+
+[[footer.buttons]]
+label = "Save"
+
+[[footer.buttons]]
+label = "Remove"
+style = "danger"

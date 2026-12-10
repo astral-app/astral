@@ -5,11 +5,24 @@ edition = "2024"
 publish = false
 
 [dependencies]
-astral-base = { path = "../base" }
-serde_json = { version = "1", features = ["raw_value"] }
 toml = "0.8"
-zstd = { version = "0.13", default-features = false }
-ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
+
+[dependencies.zstd]
+version = "0.13"
+default-features = false
+
+[dependencies.ureq]
+version = "3"
+default-features = false
+features = ["rustls"]
+optional = true
 
 [features]
 http = ["dep:ureq"]

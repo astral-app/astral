@@ -26,6 +26,7 @@ pub mod screen_text;
 pub mod settings_schema;
 pub mod stand_in;
 pub mod test;
+pub mod toml_tables;
 pub mod workflow_lint;
 pub mod workflows;
 pub mod yaml_format;

@@ -427,6 +427,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_format::check(&crate::lua_format::sdk_files()?)?;
     taplo(&strings(&["lint"]))?;
     taplo(&strings(&["format", "--check"]))?;
+    crate::toml_tables::check(&crate::toml_tables::tracked_files()?)?;
     check_pluto(&pluto_files()?)?;
     crate::lua_keywords::check(&keyword_files()?)?;
     typecheck_lua()?;
@@ -442,6 +443,7 @@ fn lint_lua() -> Result<(), String> {
 
 pub fn format(_: &[String]) -> Result<(), String> {
     crate::lua_format::fix(&crate::lua_format::sdk_files()?)?;
+    crate::toml_tables::fix(&crate::toml_tables::tracked_files()?)?;
     taplo(&strings(&["format"]))?;
     crate::lua_keywords::fix_files(&keyword_files()?)?;
     repo::run(&repo::path(&[]), "cargo", &strings(&["fmt", "--all"]))?;

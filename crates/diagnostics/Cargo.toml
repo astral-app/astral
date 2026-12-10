@@ -5,13 +5,24 @@ edition = "2024"
 publish = false
 
 [dependencies]
-astral-base = { path = "../base" }
 libc = "0.2"
-plist = { version = "1", default-features = false }
 regex-lite = "0.1"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
 toml = "0.8"
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.plist]
+version = "1"
+default-features = false
+
+[dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
 
 [lints.rust]
 nonstandard_style = "deny"

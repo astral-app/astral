@@ -7,6 +7,7 @@
 - Commit as `type(scope): subject`, with scope `ios`, `core`, `plugins`, `sdk`, `themes`, `catalog`, `tools` or `docs`.
 - Plugins are Lua only; new capabilities go into the `astral` API, never into native plugin code.
 - Pluto code writes `fn`, never `function`; `astral lint` fails on `function` and `astral format` rewrites it.
+- TOML uses sections, never inline tables: `[dependencies.serde]` rather than `serde = { ... }`, `[[plugins.authors]]` rather than `authors = [{ ... }]`. `astral lint` fails on an inline table and `astral format` rewrites it.
 - Keep Discord account data, screenshots, IPAs and decrypted binaries out of the repository.
 - Everything in `crates/tools` is Rust; new tooling becomes an `astral` subcommand, never a shell script.
 - Every install, jailed or jailbroken, runs the same code path; never add anything that needs a jailbreak (code patching, ElleKit, `/var/jb` only features).

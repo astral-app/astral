@@ -5,22 +5,41 @@ edition = "2024"
 publish = false
 
 [dependencies]
-astral-core = { path = "../core", default-features = false }
-astral-lint = { path = "../lint" }
 base64 = "0.22"
-ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
 flate2 = "1"
 glob = "0.3"
 plist = "1"
 regex = "1"
 ring = "0.17"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
 toml = "0.8"
-zstd = { version = "0.13", default-features = false, features = ["zdict_builder"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dependencies.astral-core]
+path = "../core"
+default-features = false
+
+[dependencies.astral-lint]
+path = "../lint"
+
+[dependencies.ed25519-dalek]
+version = "3"
+features = ["pkcs8", "pem"]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.zstd]
+version = "0.13"
+default-features = false
+features = ["zdict_builder"]
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
 
 [lints.rust]
 nonstandard_style = "deny"

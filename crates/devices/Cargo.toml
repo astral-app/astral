@@ -5,30 +5,68 @@ edition = "2024"
 publish = false
 
 [dependencies]
-addr2line = { version = "0.27", default-features = false, features = [
-	"rustc-demangle",
-	"std",
-	"fallible-iterator",
-	"smallvec",
-] }
-object = { version = "0.38", default-features = false, features = ["read", "std"] }
-russh = { version = "0.66", default-features = false, features = ["ring"] }
 toml = "0.8"
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "io-util", "time"] }
-astral-tools-build = { path = "../tools-build" }
-adb_client = { version = "4.0.1", default-features = false }
-astral-core = { path = "../core", default-features = false }
 base64 = "0.22"
 plist = "1"
-ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 regex = "1"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
-ureq = { version = "2", default-features = false, features = ["tls"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dependencies.addr2line]
+version = "0.27"
+default-features = false
+features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"]
+
+[dependencies.object]
+version = "0.38"
+default-features = false
+features = ["read", "std"]
+
+[dependencies.russh]
+version = "0.66"
+default-features = false
+features = ["ring"]
+
+[dependencies.tokio]
+version = "1"
+default-features = false
+features = ["rt-multi-thread", "net", "io-util", "time"]
+
+[dependencies.astral-tools-build]
+path = "../tools-build"
+
+[dependencies.adb_client]
+version = "4.0.1"
+default-features = false
+
+[dependencies.astral-core]
+path = "../core"
+default-features = false
+
+[dependencies.ratatui]
+version = "0.30"
+default-features = false
+features = ["crossterm"]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.tungstenite]
+version = "0.24"
+default-features = false
+features = ["handshake"]
+
+[dependencies.ureq]
+version = "2"
+default-features = false
+features = ["tls"]
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
 
 [lints.rust]
 nonstandard_style = "deny"

@@ -4,12 +4,22 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-ignore = [
-	{ id = "RUSTSEC-2025-0141", reason = "bincode comes in through syntect and two-face, which have no release without it yet" },
-	{ id = "RUSTSEC-2026-0543", reason = "chrono comes in through adb_client, a developer-only device tool" },
-	{ id = "RUSTSEC-2026-0206", reason = "rustybuzz has no maintained successor that resvg and the playground renderer accept yet" },
-	{ id = "RUSTSEC-2026-0192", reason = "ttf-parser has no maintained successor that resvg and the font resolver accept yet" },
-]
+
+[[advisories.ignore]]
+id = "RUSTSEC-2025-0141"
+reason = "bincode comes in through syntect and two-face, which have no release without it yet"
+
+[[advisories.ignore]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono comes in through adb_client, a developer-only device tool"
+
+[[advisories.ignore]]
+id = "RUSTSEC-2026-0206"
+reason = "rustybuzz has no maintained successor that resvg and the playground renderer accept yet"
+
+[[advisories.ignore]]
+id = "RUSTSEC-2026-0192"
+reason = "ttf-parser has no maintained successor that resvg and the font resolver accept yet"
 
 [licenses]
 version = 2

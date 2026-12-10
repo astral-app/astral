@@ -13,19 +13,35 @@ wasmtime = ["dep:wasmtime", "dep:wasmtime-wasi"]
 wasmi = ["dep:wasmi", "dep:wasmi_wasi"]
 
 [dependencies]
-astral-core = { path = "../../core", default-features = false, optional = true }
-serde_json = { version = "1", optional = true }
-wasmtime = { version = "51", default-features = false, features = [
-	"cranelift",
-	"pulley",
-	"runtime",
-	"std",
-	"gc",
-	"gc-drc",
-], optional = true }
-wasmtime-wasi = { version = "51", default-features = false, features = ["p1"], optional = true }
-wasmi = { version = "2", optional = true }
-wasmi_wasi = { version = "2", optional = true }
+
+[dependencies.astral-core]
+path = "../../core"
+default-features = false
+optional = true
+
+[dependencies.serde_json]
+version = "1"
+optional = true
+
+[dependencies.wasmtime]
+version = "51"
+default-features = false
+features = ["cranelift", "pulley", "runtime", "std", "gc", "gc-drc"]
+optional = true
+
+[dependencies.wasmtime-wasi]
+version = "51"
+default-features = false
+features = ["p1"]
+optional = true
+
+[dependencies.wasmi]
+version = "2"
+optional = true
+
+[dependencies.wasmi_wasi]
+version = "2"
+optional = true
 
 [build-dependencies]
 cc = "1"

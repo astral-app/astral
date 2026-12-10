@@ -7,17 +7,34 @@ publish = false
 [dependencies]
 libc = "0.2"
 memchr = "2"
-postcard = { version = "1", default-features = false, features = ["use-std"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
 toml = "0.8"
-zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dependencies.postcard]
+version = "1"
+default-features = false
+features = ["use-std"]
+
+[dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
 libsqlite3-sys = "0.40"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
-libsqlite3-sys = { version = "0.40", features = ["bundled"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies.libsqlite3-sys]
+version = "0.40"
+features = ["bundled"]
 
 [lints.rust]
 nonstandard_style = "deny"

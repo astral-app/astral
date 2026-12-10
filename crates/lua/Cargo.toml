@@ -6,20 +6,41 @@ publish = false
 autotests = false
 
 [dependencies]
-flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 libc = "0.2"
 regex-lite = "0.1"
-serde = { version = "1.0.229", features = ["derive"] }
 semver = "1"
-serde_json = { version = "1", features = ["raw_value"] }
 sonic-rs = "0.5"
 toml = "0.8"
 unicode-segmentation = "1"
-astral-diagnostics = { path = "../diagnostics" }
-astral-discord = { path = "../discord" }
-astral-graphics = { path = "../graphics", default-features = false }
-astral-base = { path = "../base" }
-astral-wire = { path = "../wire" }
+
+[dependencies.flate2]
+version = "1.1"
+default-features = false
+features = ["zlib-rs"]
+
+[dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
+
+[dependencies.astral-diagnostics]
+path = "../diagnostics"
+
+[dependencies.astral-discord]
+path = "../discord"
+
+[dependencies.astral-graphics]
+path = "../graphics"
+default-features = false
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.astral-wire]
+path = "../wire"
 
 [[test]]
 name = "lua"
