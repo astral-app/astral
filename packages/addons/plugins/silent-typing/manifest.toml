@@ -8,18 +8,6 @@ main = "main.lua"
 permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
 
 [[authors]]
-name = "V"
-id = "343383572805058560"
-
-[[authors]]
-name = "rini"
-id = "0"
-
-[[authors]]
-name = "Im_Banana"
-id = "635250116688871425"
-
-[[authors]]
 name = "adrian"
 id = "224617799434108928"
 
