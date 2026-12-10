@@ -210,6 +210,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     let _ = std::fs::create_dir_all(format!("{state}/plugins"));
     crate::support::image_cache::configure(&std::path::Path::new(&state).join("image-cache"));
     crate::discord::identity::configure(std::path::Path::new(&state));
+    crate::plugins::signature_cache::configure(std::path::Path::new(&state));
     let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
     let previous_exit = previous.kind;
     #[cfg(unix)]
