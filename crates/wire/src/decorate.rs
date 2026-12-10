@@ -4545,10 +4545,10 @@ fn build_bars_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) -> i32 {
     out.prop_string(properties.direction, b"row");
     out.prop_string(properties.align, b"end");
     out.prop_string(properties.justify, b"start");
-    out.prop_number(properties.width, 16.0);
+    out.prop_number(properties.width, 9.6);
     out.prop_number(properties.height, 20.0);
     out.prop_number(properties.gap, 1.2);
-    out.prop_quad(properties.padding, [0.0, 5.2, 5.2, 5.2]);
+    out.prop_quad(properties.padding, [0.0, 5.2, 0.0, 5.2]);
 
     if action.is_empty() {
         out.prop_bool(properties.accessibility_hidden, true);
@@ -4601,9 +4601,14 @@ pub(crate) fn build_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) ->
     let text = field(&tag.text);
     let sheen = tag.sheen != 0 && tag.gradient_count >= 2 && !plain;
     let pill = tag_id();
-    let pill_properties = if action.is_empty() { 6 } else { 9 } + u16::from(sheen);
+    let pill_properties =
+        if action.is_empty() { 6 } else { 9 } + u16::from(sheen) + u16::from(plain);
     out.create(pill, b"view", pill_properties);
     out.prop_string(properties.align, b"center");
+
+    if plain {
+        out.prop_number(properties.shrink, PLAIN_TAG_SHRINK);
+    }
 
     if tag.gradient_count >= 2 && !plain {
         let count = tag.gradient_count.min(3) as usize;
@@ -4640,7 +4645,16 @@ pub(crate) fn build_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) ->
     }
 
     let label = tag_id();
-    out.create(label, b"text", if original_poster { 8 } else { 7 });
+    out.create(
+        label,
+        b"text",
+        if original_poster { 8 } else { 7 } + u16::from(plain),
+    );
+
+    if plain {
+        out.prop_number(properties.shrink, PLAIN_TAG_SHRINK);
+    }
+
     out.prop_long(properties.color, i64::from(tag.foreground));
     out.prop_number(
         properties.font_size,
@@ -4688,6 +4702,7 @@ pub(crate) fn build_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) ->
 }
 
 const SHEEN_WIDTH: f64 = 18.0;
+const PLAIN_TAG_SHRINK: f64 = 100.0;
 const SHEEN_STOPS: [u32; 3] = [0x00FF_FFFF, 0x66FF_FFFF, 0x00FF_FFFF];
 const GLYPH_WIDTH_RATIO: f64 = 0.62;
 
