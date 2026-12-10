@@ -173,7 +173,7 @@ function ThemePreview(props: ThemePreviewProps) {
 				</div>
 				<Show when={theme().gradient || theme().radiusScale || theme().fontScale}>
 					<h3>Style</h3>
-					{/* Each trait drawn like a swatch: the gradient itself, a scaled corner, scaled text. */}
+					{/* A table of traits: a swatch-like tile (the gradient, a scaled corner, scaled text), its name and its value. */}
 					<div class='traits'>
 						<Show when={theme().gradient}>
 							{(gradient) => (
@@ -183,9 +183,13 @@ function ThemePreview(props: ThemePreviewProps) {
 										style={{
 											background: `linear-gradient(170deg, ${gradient()[0]}, ${gradient()[1]})`,
 										}}
-										title={`${gradient()[0]} to ${gradient()[1]}`}
 									/>
-									<figcaption>Background</figcaption>
+									<figcaption>
+										<span>Background</span>
+										<code>
+											{gradient()[0]} → {gradient()[1]}
+										</code>
+									</figcaption>
 								</figure>
 							)}
 						</Show>
@@ -195,7 +199,10 @@ function ThemePreview(props: ThemePreviewProps) {
 									<span class='trait-tile'>
 										<span class='trait-corner' style={{ '--scale': scale() }} />
 									</span>
-									<figcaption>Corners ×{scale()}</figcaption>
+									<figcaption>
+										<span>Corners</span>
+										<code>×{scale()}</code>
+									</figcaption>
 								</figure>
 							)}
 						</Show>
@@ -208,7 +215,10 @@ function ThemePreview(props: ThemePreviewProps) {
 									>
 										Aa
 									</span>
-									<figcaption>Text ×{scale()}</figcaption>
+									<figcaption>
+										<span>Text size</span>
+										<code>×{scale()}</code>
+									</figcaption>
 								</figure>
 							)}
 						</Show>

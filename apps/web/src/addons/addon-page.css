@@ -454,20 +454,26 @@
 .theme-facts h3:not(:first-child) {
 	margin-top: var(--s-5);
 }
+/* Rows of tile, name and value, each column lined up like a table. */
 .traits {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--s-4);
+	display: grid;
+	grid-template-columns: 40px auto auto;
+	justify-content: start;
+	align-items: center;
+	gap: 10px 14px;
 }
-.trait {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 6px;
-	margin: 0;
+.trait,
+.trait figcaption {
+	display: contents;
+}
+.trait figcaption span {
+	color: var(--fg-2);
+	font-weight: 600;
+}
+.trait code {
 	color: var(--fg-3);
-	font-size: 0.8125rem;
-	font-variant-numeric: tabular-nums;
+	font-family: var(--font-mono);
+	font-size: 0.875rem;
 }
 /* A swatch-sized tile on the card's own surface. */
 .trait-tile {
