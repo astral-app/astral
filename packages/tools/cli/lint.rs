@@ -10,7 +10,6 @@ pub const PLUTO_PATHS: [&str; 4] = [
     "packages/core/tests",
 ];
 pub const KEYWORD_PATHS: [&str; 2] = ["packages/tools/templates", "packages/playground"];
-const SDK_PATH: &str = "packages/sdk";
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
 for index = 1, #arg do
     local handle = assert(io.open(arg[index], "rb"))
@@ -350,8 +349,7 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
 }
 
 fn lint_lua() -> Result<(), String> {
-    let root = repo::path(&[]);
-    repo::run(&root, "stylua", &strings(&["--check", SDK_PATH]))?;
+    crate::lua_format::check(&crate::lua_format::sdk_files()?)?;
     taplo(&strings(&["lint"]))?;
     taplo(&strings(&["format", "--check"]))?;
     check_pluto(&pluto_files()?)?;
@@ -368,8 +366,7 @@ fn lint_lua() -> Result<(), String> {
 }
 
 pub fn format(_: &[String]) -> Result<(), String> {
-    let root = repo::path(&[]);
-    repo::run(&root, "stylua", &strings(&[SDK_PATH]))?;
+    crate::lua_format::fix(&crate::lua_format::sdk_files()?)?;
     taplo(&strings(&["format"]))?;
     crate::lua_keywords::fix_files(&keyword_files()?)?;
     repo::run(&repo::path(&[]), "cargo", &strings(&["fmt", "--all"]))?;

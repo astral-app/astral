@@ -105,12 +105,6 @@ fn apply_fixes(changed: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn with_files(command: &str, base: &[&str], files: &[String]) -> Result<(), String> {
-    let mut arguments = strings(base);
-    arguments.extend(files.iter().cloned());
-    repo::run(&repo::path(&[]), command, &arguments)
-}
-
 pub fn rules() -> Vec<Rule> {
     vec![
         Rule {
@@ -129,9 +123,9 @@ pub fn rules() -> Vec<Rule> {
             },
         },
         Rule {
-            name: "stylua",
+            name: "lua format",
             affects: |path| lua(path) && under(path, &["packages/sdk/"]),
-            run: |files, _| with_files("stylua", &["--check"], files),
+            run: |files, _| crate::lua_format::check(files),
         },
         Rule {
             name: "pluto",
@@ -289,7 +283,7 @@ fn file_scoped(name: &str) -> bool {
     matches!(
         name,
         "objc boolean boxing"
-            | "stylua"
+            | "lua format"
             | "pluto"
             | "lua casing"
             | "lua keywords"

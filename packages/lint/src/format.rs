@@ -259,8 +259,15 @@ fn collapse_blank_lines(text: &str) -> String {
 }
 
 pub fn format(source: &str) -> String {
-    let renamed = fix(&source.replace("\r\n", "\n"));
-    let masks = masked(&renamed);
+    layout(&fix(&source.replace("\r\n", "\n")))
+}
+
+pub fn format_plain_lua(source: &str) -> String {
+    layout(&source.replace("\r\n", "\n"))
+}
+
+fn layout(renamed: &str) -> String {
+    let masks = masked(renamed);
     let code_lines: Vec<&str> = masks.code.split('\n').collect();
     let value_lines: Vec<&str> = masks.values.split('\n').collect();
     let mut stack = Vec::new();

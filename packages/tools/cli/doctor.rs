@@ -16,9 +16,8 @@ use crate::vphone_ssh;
 const MINIMUM_FREE_GIGABYTES: i64 = 15;
 const ADHOC_ADMISSION: &str = "txm-exp-precheck_admission";
 
-pub const PINNED_TOOLS: [(&str, &str); 3] = [
+pub const PINNED_TOOLS: [(&str, &str); 2] = [
     ("zizmor", r"zizmor/releases/download/v([0-9.]+)/"),
-    ("stylua", r"StyLua/releases/download/v([0-9.]+)"),
     ("taplo", r"taplo/releases/download/([0-9.]+)/"),
 ];
 

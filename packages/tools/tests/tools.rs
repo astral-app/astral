@@ -199,8 +199,8 @@ fn doctor_matches_versions() {
     for (output, pinned, want) in [
         ("clang-format version 23.1.5", "23.1.5", true),
         ("clang-format version 23.1.6", "23.1.5", false),
-        ("stylua 2.6.0", "2.6.0", true),
-        ("stylua 12.6.0", "2.6.0", false),
+        ("taplo 0.10.0", "0.10.0", true),
+        ("taplo 10.10.0", "0.10.0", false),
         ("3.19.2", "3.19.2", true),
         ("3.19.20", "3.19.2", false),
     ] {
@@ -214,4 +214,20 @@ fn doctor_matches_versions() {
         "clang-format version 23.1.6",
         &format!("{}.[0-9]+", doctor::minor_of("23.1.5"))
     ));
+}
+
+#[test]
+fn the_sdk_library_is_formatted_by_the_plain_lua_formatter() {
+    let files = astral_tools::lua_format::sdk_files().expect("sdk files");
+    assert!(!files.is_empty());
+    astral_tools::lua_format::check(&files).expect("formatted");
+}
+
+#[test]
+fn the_plain_lua_formatter_keeps_function_and_indents_blocks() {
+    let source = "local t = {}\nfunction t.go(a)\nif a then\nreturn 1\nend\nend\n";
+    assert_eq!(
+        astral_lint::format::format_plain_lua(source),
+        "local t = {}\nfunction t.go(a)\n\tif a then\n\t\treturn 1\n\tend\nend\n"
+    );
 }

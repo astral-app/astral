@@ -44,7 +44,7 @@ fn raises_or_inserts_min_api_version() {
 fn raises_the_matching_catalog_entry_only() {
     let catalog = "[[plugins]]\nid = \"astral.a\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"\n\n[[plugins]]\nid = \"astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"\n";
     let raised = astral_tools::api_floor::raised_in_catalog(catalog, "astral.b", ApiVersion::new(0, 1, 9));
-    assert_eq!(raised, catalog.replacen("min_api_version = \"0.1.2\"\n\n", "min_api_version = \"0.1.2\"\n\n", 1).replace("astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"", "astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\""));
+    assert_eq!(raised, catalog.replace("astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.2\"", "astral.b\"\nversion = \"0.0.1\"\nmin_api_version = \"0.1.9\""));
 }
 
 #[test]

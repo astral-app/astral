@@ -57,6 +57,7 @@ pub mod lint;
 pub mod lsp;
 pub mod lua_casing;
 pub mod lua_enums;
+pub mod lua_format;
 pub mod lua_icons;
 pub mod lua_keywords;
 pub mod lua_permissions;
