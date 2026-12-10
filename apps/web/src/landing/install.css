@@ -121,38 +121,50 @@
 	align-items: center;
 	gap: var(--s-5);
 }
+/* The card lives on the stack, not the panels, so two panels crossing never stack two translucent fills. */
 .chooser-stack {
 	display: grid;
 	width: 100%;
 	max-width: 940px;
+	padding: 8px;
+	overflow: hidden;
+	border-radius: var(--r-xl);
+	background: oklch(from var(--surface) l c h / 0.6);
 }
 .chooser .chooser-panel {
 	grid-area: 1 / 1;
 	width: 100%;
-	padding: 8px;
-	border-radius: var(--r-xl);
-	background: oklch(from var(--surface) l c h / 0.6);
 }
 .chooser .chooser-panel:not([hidden]) {
 	display: grid;
 	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 }
+/* Switching swooshes: the old panel blurs, shrinks and slides out one way while the new one slides in sharp from the other, so the two read as one motion rather than an overlap. */
 .chooser-panel {
 	--tint: var(--indigo);
-	transition: opacity 220ms var(--ease-out);
+	--swoosh: 32px;
+	transition-property: opacity, filter, scale, translate;
+	transition-duration: 200ms;
+	transition-timing-function: var(--ease-out);
 }
-/* The new panel fades in over the old one, which holds still until it is removed, so the card never dims mid-switch. */
-.chooser-panel[data-starting-style] {
-	opacity: 0;
-}
-.chooser-panel:not([data-ending-style]) {
-	z-index: 1;
-}
+.chooser-panel[data-starting-style],
 .chooser-panel[data-ending-style] {
 	opacity: 0;
-	/* Hidden only once the new panel is in; the delayed transition keeps it mounted until then. */
-	transition: opacity 0s 220ms;
+	filter: blur(6px);
+	scale: 0.97;
+}
+.chooser-panel[data-ending-style] {
+	transition-duration: 140ms;
 	pointer-events: none;
+}
+/* Moving right, the new panel comes from the right and the old one leaves left; moving left, the reverse. */
+.chooser-panel[data-activation-direction='right'][data-starting-style],
+.chooser-panel[data-activation-direction='left'][data-ending-style] {
+	translate: var(--swoosh) 0;
+}
+.chooser-panel[data-activation-direction='left'][data-starting-style],
+.chooser-panel[data-activation-direction='right'][data-ending-style] {
+	translate: calc(var(--swoosh) * -1) 0;
 }
 .chooser-panel[data-os='android'] {
 	--tint: var(--orchid);
@@ -210,5 +222,9 @@
 @media (prefers-reduced-motion: reduce) {
 	.pa-apps .pa-astral {
 		animation: none !important;
+	}
+	/* A plain crossfade: no slide, scale or blur. */
+	.chooser-panel {
+		transition-property: opacity;
 	}
 }
