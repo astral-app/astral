@@ -132,6 +132,7 @@ pub struct Package {
     pub settings_schema: Option<Value>,
     pub strings: BTreeMap<String, String>,
     pub fallback_strings: BTreeMap<String, String>,
+    pub string_ids: Vec<String>,
     pub locale: String,
 }
 
@@ -197,6 +198,15 @@ fn load_strings(path: &Path) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+pub const STRING_ID_LOCALE: &str = "en-US";
+pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 1, 62);
+
+pub fn string_ids(folder: &Path) -> Vec<String> {
+    load_strings(&folder.join("i18n").join(format!("{STRING_ID_LOCALE}.toml")))
+        .into_keys()
+        .collect()
+}
+
 fn load_translations(package: &mut Package, preferred: &[String]) {
     let folder = Path::new(&package.directory).join("i18n");
     let available: Vec<String> = fs::read_dir(&folder)
@@ -232,6 +242,10 @@ fn load_translations(package: &mut Package, preferred: &[String]) {
 
     if let Some(fallback) = fallback {
         package.fallback_strings = load_strings(&folder.join(format!("{fallback}.toml")));
+
+        if fallback == STRING_ID_LOCALE {
+            package.string_ids = package.fallback_strings.keys().cloned().collect();
+        }
     }
 }
 

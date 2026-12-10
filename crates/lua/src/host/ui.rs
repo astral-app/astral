@@ -99,8 +99,20 @@ pub fn log(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+fn translation_key(lua: &mut Lua) -> Result<String, String> {
+    if lua.kind(1) != lua::TNUMBER {
+        return lua.check_text(1);
+    }
+
+    let id = lua.check_integer(1)?;
+
+    me(lua)
+        .string_key(id)
+        .ok_or_else(|| format!("astral.i18n.t: no string has id {id}"))
+}
+
 pub fn translate(lua: &mut Lua) -> Outcome {
-    let key = lua.check_text(1)?;
+    let key = translation_key(lua)?;
     let mut values = Vec::new();
 
     if lua.is_table(2) {

@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 astral-core = { path = "../core", default-features = false }
+astral-lint = { path = "../lint" }
 base64 = "0.22"
 ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
 flate2 = "1"

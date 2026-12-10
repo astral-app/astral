@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use astral_core::lua::platform_constants;
+use astral_core::lua::plugins::package;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::pkcs8::DecodePrivateKey;
@@ -22,6 +23,8 @@ pub struct Manifest {
     pub main: String,
     #[serde(default)]
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub min_api_version: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -99,6 +102,77 @@ fn platform_bytecode_path(source: &str, platform: &str) -> String {
     )
 }
 
+fn translation_call_starts(code: &str, source: &[u8]) -> Vec<usize> {
+    let pattern =
+        regex::Regex::new(r"(?:^|[^\w.:])(?:astral\.i18n\.)?t\s*\(").expect("valid pattern");
+
+    pattern
+        .find_iter(code)
+        .map(|found| {
+            let spaces = source[found.end()..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_whitespace())
+                .count();
+
+            found.end() + spaces
+        })
+        .collect()
+}
+
+fn quoted_key(source: &[u8], start: usize) -> Option<(usize, &str)> {
+    let quote = *source.get(start)?;
+
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+
+    let length = source[start + 1..].iter().position(|byte| *byte == quote)?;
+    let key = std::str::from_utf8(&source[start + 1..start + 1 + length]).ok()?;
+
+    key.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'.' || byte == b'-')
+        .then_some((start + length + 2, key))
+}
+
+fn understands_string_ids(folder: &Path) -> Result<bool, String> {
+    let manifest = read_manifest(folder)?;
+
+    Ok(package::ApiVersion::parse(&manifest.min_api_version)
+        .is_some_and(|minimum| minimum >= package::STRING_ID_API))
+}
+
+pub fn with_string_ids(source: &[u8], ids: &[String]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(source) else {
+        return source.to_vec();
+    };
+
+    if ids.is_empty() {
+        return source.to_vec();
+    }
+
+    let code = astral_lint::mask::code_mask(text);
+    let mut output = Vec::with_capacity(source.len());
+    let mut copied = 0;
+
+    for start in translation_call_starts(&code, source) {
+        let Some((end, key)) = quoted_key(source, start) else {
+            continue;
+        };
+
+        let Ok(id) = ids.binary_search_by(|known| known.as_str().cmp(key)) else {
+            continue;
+        };
+
+        output.extend_from_slice(&source[copied..start]);
+        output.extend_from_slice(id.to_string().as_bytes());
+        copied = end;
+    }
+
+    output.extend_from_slice(&source[copied..]);
+
+    output
+}
+
 fn compiled_variants(
     chunk: &str,
     source: &str,
@@ -127,6 +201,12 @@ fn module_variants(
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let source = folder.join(module);
     let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
+
+    let bytes = if understands_string_ids(folder)? {
+        with_string_ids(&bytes, &package::string_ids(folder))
+    } else {
+        bytes
+    };
 
     compiled_variants(chunk, module, &bytes).map_err(|error| format!("{module}: {error}"))
 }

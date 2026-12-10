@@ -23,4 +23,4 @@ pub mod shared_text;
 pub mod stripped_lines;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 1, 61);
+    crate::plugins::package::ApiVersion::new(0, 1, 62);

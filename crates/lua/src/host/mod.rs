@@ -393,6 +393,13 @@ impl Plugin {
         self.errors >= MAX_ERRORS && self.mark_failed()
     }
 
+    pub fn string_key(&self, id: i64) -> Option<String> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|index| self.package.string_ids.get(index))
+            .cloned()
+    }
+
     pub fn translate(&self, key: &str, values: &[(String, String)]) -> String {
         let text = self
             .package

@@ -1384,6 +1384,26 @@ fn settings_schema_draws_the_page(work: &Path) {
     stop_host();
 }
 
+fn translations_resolve_signed_string_ids(work: &Path) {
+    let root = work.join("string-ids-host");
+    plugin(
+        &root,
+        "ids",
+        &manifest("astral.ids", &[]),
+        "astral.state.seen = astral.i18n.t(0) .. '|' .. astral.i18n.t(1, { name = 'astral' }) .. '|' .. astral.i18n.t('ZED')\n",
+    );
+    write(
+        &root.join("plugins/ids/i18n/en-US.toml"),
+        "ZED = 'Last'\nALPHA = 'First'\nGREET = 'Hi {name}'\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        eval("astral.ids", "return astral.state.seen"),
+        "First|Hi astral|Last"
+    );
+    stop_host();
+}
+
 fn shared_modules(work: &Path) {
     let root = work.join("shared-host");
     plugin(
@@ -3238,6 +3258,7 @@ fn lua_host_scenarios() {
     bytecode_only_when_signed(&work);
     stripped_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
+    translations_resolve_signed_string_ids(&work);
     internal_plugins_stay_on(&work);
     shared_modules(&work);
     idle_start(&work);

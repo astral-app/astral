@@ -775,7 +775,7 @@ function astral.settings.apply_schema(entries) end
 astral.i18n = {}
 ---@type string
 astral.i18n.locale = ""
----@param key string
+---@param key string|integer A key from i18n/, or the integer id signing compiles a literal key to (API 0.1.62).
 ---@param values? table<string, string|number>
 ---@return string
 function astral.i18n.t(key, values) end

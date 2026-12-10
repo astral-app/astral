@@ -57,6 +57,7 @@ fn loads_a_plugin_package() {
     );
     assert_eq!(package.main_bytecode, vec![0, 1, 2]);
     assert_eq!(package.locale, "de");
+    assert_eq!(package.string_ids, vec!["HELLO", "ONLY"]);
     assert_eq!(
         package.strings.get("HELLO").map(String::as_str),
         Some("Hallo {name}")

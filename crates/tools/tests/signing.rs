@@ -27,6 +27,18 @@ fn write_plugin(name: &str) -> PathBuf {
 }
 
 #[test]
+fn translation_keys_become_string_ids() {
+    let ids = ["ALPHA".to_owned(), "GREET".to_owned(), "ZED".to_owned()];
+    let source = "local t = astral.i18n.t\nlocal a = t(\"GREET\", { name = 1 }) .. t( 'ZED' )\nlocal b = astral.i18n.t(\"ALPHA\")\nlocal c = t(\"MISSING\") .. other.t(\"ALPHA\") .. \"t(\\\"ALPHA\\\")\"\n-- t(\"ALPHA\")\n";
+    let rewritten = String::from_utf8(signing::with_string_ids(source.as_bytes(), &ids)).unwrap();
+
+    assert_eq!(
+        rewritten,
+        "local t = astral.i18n.t\nlocal a = t(1, { name = 1 }) .. t( 2 )\nlocal b = astral.i18n.t(0)\nlocal c = t(\"MISSING\") .. other.t(\"ALPHA\") .. \"t(\\\"ALPHA\\\")\"\n-- t(\"ALPHA\")\n"
+    );
+}
+
+#[test]
 fn signed_paths_cover_modules_but_not_tests() {
     let paths = signing::signed_paths(&write_plugin("paths")).unwrap();
     assert_eq!(
@@ -52,6 +64,27 @@ fn compile_plugin_writes_stripped_bytecode() {
             .any(|window| window == b"astral.sample/lib.util")
     );
     assert!(!folder.join("tests/sample.luac").exists());
+}
+
+fn compiled_main_mentions_key(name: &str, minimum: &str) -> bool {
+    let folder = write_plugin(name);
+    std::fs::write(
+        folder.join("manifest.toml"),
+        format!("id = \"astral.sample\"\nname = \"Sample\"\nmain = \"main.lua\"\nmin_api_version = \"{minimum}\"\n"),
+    )
+    .unwrap();
+    std::fs::write(folder.join("main.lua"), "return astral.i18n.t(\"HELLO\")\n").unwrap();
+    signing::compile_plugin(&folder).unwrap();
+
+    let bytecode = std::fs::read(folder.join("main.luac")).unwrap();
+
+    bytecode.windows(5).any(|window| window == b"HELLO")
+}
+
+#[test]
+fn only_plugins_on_the_string_id_api_get_ids() {
+    assert!(compiled_main_mentions_key("ids-old", "0.1.61"));
+    assert!(!compiled_main_mentions_key("ids-new", "0.1.62"));
 }
 
 #[test]
