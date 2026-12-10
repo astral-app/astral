@@ -248,6 +248,7 @@ gateway(astral.DispatchType.RelationshipRemove, { id = "u1", type = 1 })
 assert(last_toast() == "Alice removed you as a friend")
 local removal = toasts[#toasts]
 assert(removal.icon == "https://cdn.discordapp.com/avatars/u1/hash1.png?size=64" and removal.tinted_icon == false)
+assert(removal.duration == 8000)
 local closed = false
 removal.buttons[1].on_press({ close = fn() closed = true end })
 assert(closed and opened == "discord://-/users/u1")
@@ -263,6 +264,11 @@ gateway(astral.DispatchType.RelationshipRemove, { id = "u3", type = 3 })
 assert(last_toast() == "carol cancelled their friend request")
 gateway(astral.DispatchType.RelationshipRemove, { id = "u4", type = 4 })
 assert(last_toast() == "dave declined your friend request")
+
+values.notices = true
+gateway(astral.DispatchType.RelationshipRemove, { id = "u7", type = 3 })
+assert(toasts[#toasts].duration == 0)
+values.notices = nil
 
 -- Unblocking someone is not a removal.
 count = #toasts
