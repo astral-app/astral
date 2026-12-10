@@ -85,6 +85,7 @@ pub mod signing;
 pub mod site_meta;
 pub mod stage;
 pub mod stand_in;
+pub mod symbols;
 pub mod test;
 pub mod third_party;
 pub mod toml_get;

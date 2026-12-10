@@ -23,6 +23,8 @@ name = "astral-dev"
 path = "cli/author_main.rs"
 
 [dependencies]
+addr2line = { version = "0.27", default-features = false, features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"] }
+object = { version = "0.38", default-features = false, features = ["read", "std"] }
 astral-core = { path = "../core", default-features = false }
 base64 = "0.22"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
