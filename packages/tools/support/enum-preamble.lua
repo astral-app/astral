@@ -64,6 +64,32 @@ setmetatable(_G, {
 	end,
 })
 
+local platform = arg[5] or "ios"
+local system_dofile = dofile
+
+local function with_platform(source)
+	if not source:find("ASTRAL_IOS", 1, true) and not source:find("ASTRAL_ANDROID", 1, true) then
+		return source
+	end
+	return ("$define ASTRAL_IOS = %s $define ASTRAL_ANDROID = %s "):format(platform == "ios", platform == "android") .. source
+end
+
+dofile = function(path)
+	local file = path and io.open(path, "rb")
+	if not file then
+		return system_dofile(path)
+	end
+	local source = file:read("a")
+	file:close()
+	local chunk, problem = load(with_platform(source), "@" .. path)
+	if not chunk then
+		error(problem, 2)
+	end
+	return chunk()
+end
+
+ASTRAL_TEST_PLATFORM = platform
+
 local test = arg[2]
 arg = { [0] = test, arg[3], arg[4] }
 dofile(test)

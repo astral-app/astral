@@ -139,17 +139,30 @@ values.pickerButton = false
 assert(insert_build() == nil)
 values.pickerButton = nil
 
+local fn pick(moment)
+	if ASTRAL_TEST_PLATFORM == "android" then
+		picker.callback(moment)
+		assert(picker.spec.mode == "time" and picker.spec.title == "PICK_TIME" and picker.spec.initial == moment)
+	end
+	picker.callback(moment)
+end
+
 insert_action({ channel_id = "5" })
-assert(picker.spec.mode == "datetime" and picker.spec.initial == NOW)
+if ASTRAL_TEST_PLATFORM == "android" then
+	assert(picker.spec.mode == "date" and picker.spec.title == "PICK_DATE" and picker.spec.initial == NOW)
+else
+	assert(picker.spec.mode == "datetime" and picker.spec.initial == NOW)
+end
 picker.callback(nil)
 assert(#sheets == 0)
-picker.callback(CHRISTMAS_EVE_18_UTC + 42000)
+pick(CHRISTMAS_EVE_18_UTC + 42000)
 assert(#sheets == 1)
 local rows = sheets[1].spec.items
 assert(sheets[1].spec.subtitle == "STYLES_TITLE")
 assert(rows[1].action == "insert:R" and rows[1].items[1].items[2].text == "NAME_RELATIVE · <t:1798135200:R>")
 assert(rows[7].items[1].items[1].text == "Thursday, 24 December 2026 19:00")
 assert(rows[1].items[2].action == "copy:R" and rows[1].items[2].background != nil)
+assert(rows[1].items[2].label == "COPY_STYLE_LABEL:NAME_RELATIVE")
 
 sheet_handler("copy:F")
 assert(copied[1] == "<t:1798135200:F>" and toasts[1].content == "COPIED")

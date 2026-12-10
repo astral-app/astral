@@ -603,6 +603,10 @@ impl Renderer<'_> {
         if action.is_empty() || matches!(text_field(item, "type"), "buttons" | "input") {
             return Some(node);
         }
+        let node = match text_field(item, "label") {
+            "" => node,
+            label => node.with(self.properties.accessibility_label, Prop::Text(label.as_bytes().to_vec())),
+        };
         Some(self.press_target(node, action))
     }
 

@@ -189,18 +189,28 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
             .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
             .collect();
         tests.sort();
-        for test in tests {
-            repo::run(
-                &root,
-                &lua,
-                &[
-                    preamble.clone(),
-                    enums.clone(),
-                    repo::text(&test),
-                    repo::text(&folder.join(&manifest.main)),
-                    prelude.clone(),
-                ],
-            )?;
+        let main = folder.join(&manifest.main);
+        let source = std::fs::read(&main).unwrap_or_default();
+        let platforms: &[&str] = if astral_core::lua::platform_constants::uses_constants(&source) {
+            &astral_core::lua::platform_constants::PLATFORMS
+        } else {
+            &["ios"]
+        };
+        for platform in platforms {
+            for test in &tests {
+                repo::run(
+                    &root,
+                    &lua,
+                    &[
+                        preamble.clone(),
+                        enums.clone(),
+                        repo::text(test),
+                        repo::text(&main),
+                        prelude.clone(),
+                        (*platform).to_owned(),
+                    ],
+                )?;
+            }
         }
     }
     Ok(())

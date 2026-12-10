@@ -1,4 +1,4 @@
-local native, enum_source, folder, test, main, prelude_source, property_source = ...
+local native, enum_source, folder, test, main, prelude_source, property_source, platform = ...
 
 local PRELUDE = "astral:prelude"
 local enums = load("return " .. enum_source, "=enums")()
@@ -13,12 +13,31 @@ local function run_file(path, ...)
 	return chunk(...)
 end
 
+local function with_platform(source)
+	if not source:find("ASTRAL_IOS", 1, true) and not source:find("ASTRAL_ANDROID", 1, true) then
+		return source
+	end
+	return ("$define ASTRAL_IOS = %s $define ASTRAL_ANDROID = %s "):format(platform == "ios", platform == "android") .. source
+end
+
 dofile = function(path)
 	if path == PRELUDE then
 		return load(prelude_source, "=prelude")()
 	end
-	return system_dofile(path)
+	local file = io.open(path, "rb")
+	if not file then
+		return system_dofile(path)
+	end
+	local source = file:read("a")
+	file:close()
+	local chunk, problem = load(with_platform(source), "@" .. path)
+	if not chunk then
+		error(problem, 2)
+	end
+	return chunk()
 end
+
+ASTRAL_TEST_PLATFORM = platform
 
 local function reader(text)
 	local position = 1
