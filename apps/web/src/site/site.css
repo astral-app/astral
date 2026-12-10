@@ -436,7 +436,8 @@ html:has(.site[data-app]) {
 
 /* ---------- footer ---------- */
 .site-footer {
-	padding: 64px 0 48px;
+	/* The page runs under iOS Safari's floating toolbar (viewport-fit=cover); the last line clears it. */
+	padding: 64px 0 calc(48px + env(safe-area-inset-bottom));
 	background: var(--bg);
 	font-size: 0.875rem;
 	color: var(--fg-3);

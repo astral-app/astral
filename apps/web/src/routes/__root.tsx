@@ -17,7 +17,11 @@ export const Route = createRootRoute({
 	head: () => ({
 		meta: [
 			{ charset: 'utf-8' },
-			{ name: 'viewport', content: 'width=device-width, initial-scale=1' },
+			// viewport-fit=cover: without it iOS 26 Safari stops the page at the safe area and paints a solid bar under its toolbar.
+			{
+				name: 'viewport',
+				content: 'width=device-width, initial-scale=1, viewport-fit=cover',
+			},
 			{ title: 'astral' },
 		],
 		links: [

@@ -20,7 +20,8 @@
 	--s-6: 32px;
 	--s-7: 56px;
 	--s-8: 96px;
-	--gutter: clamp(16px, 4vw, 32px);
+	/* Clears the notch in landscape, now the page runs edge to edge (viewport-fit=cover). */
+	--gutter: max(clamp(16px, 4vw, 32px), env(safe-area-inset-left), env(safe-area-inset-right));
 	--r-xs: 10px;
 	--r-sm: 14px;
 	--r-md: 20px;
@@ -100,6 +101,8 @@ html {
 	/* Mobile browsers flash a blue box on tap; every control here has its own pressed state instead. */
 	-webkit-tap-highlight-color: transparent;
 	scrollbar-gutter: stable;
+	/* Safari tints its toolbars from the root when no fixed bar touches the edge; transparent gives a white band. */
+	background-color: var(--bg);
 }
 body {
 	margin: 0;
