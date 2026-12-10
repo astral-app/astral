@@ -36,6 +36,7 @@ pub mod playback;
 pub mod preview;
 pub mod profile_tabs;
 pub mod properties;
+pub mod capture;
 pub mod replay;
 pub mod rewrite;
 pub mod rewriter;

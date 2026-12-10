@@ -3,6 +3,7 @@ mod support;
 
 mod arrange;
 mod backup;
+mod captured_screen;
 mod changelog;
 mod cloud;
 mod cold_decorations;

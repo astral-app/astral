@@ -4,7 +4,7 @@ import { createPluto, type Pluto } from "./pluto.ts";
 
 export type PreviewFile = { name: string; text?: string; bytes?: Uint8Array };
 
-export type PreviewRequest = { id: number; kind: "start"; url: string } | { id: number; kind: "tool"; name: string; input: string } | { id: number; kind: "plugins"; root: string; files: PreviewFile[] };
+export type PreviewRequest = { id: number; kind: "start"; url: string } | { id: number; kind: "tool"; name: string; input: string } | { id: number; kind: "screen"; name: string; url: string } | { id: number; kind: "plugins"; root: string; files: PreviewFile[] };
 
 export type PreviewMessage =
 	| { id: number; value: unknown }
@@ -57,6 +57,12 @@ async function answer(request: PreviewRequest): Promise<unknown> {
 		}
 		case "tool":
 			return (await ready()).tool(request.name, request.input);
+		case "screen": {
+			const pluto = await ready();
+			const response = await fetch(request.url);
+			if (!response.ok) throw new Error(`Failed to load the captured screen ${request.name}: ${response.status}`);
+			return pluto.loadScreen(request.name, new Uint8Array(await response.arrayBuffer()));
+		}
 		case "plugins": {
 			const pluto = await ready();
 			files.contents.delete(request.root);
