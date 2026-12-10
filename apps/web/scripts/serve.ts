@@ -29,9 +29,10 @@ for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
 }
 
 Bun.serve({
+	hostname: env.HOST,
 	port: env.PORT,
 	routes,
 	fetch: (request: Request) => server.fetch(request),
 });
 
-console.log(`Serving ${Object.keys(routes).length} files and the API on port ${env.PORT}.`);
+console.log(`Serving ${Object.keys(routes).length} files and the API on ${env.HOST}:${env.PORT}.`);

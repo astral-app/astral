@@ -1,5 +1,7 @@
 /** The settings the server reads from the environment; see `.env.example`. */
 export type Env = {
+	/** The interface the server binds; loopback by default so only the reverse proxy reaches it. */
+	HOST: string;
 	PORT: number;
 	/** Where this app is reachable, e.g. `https://astral.llc`; Discord redirects back under it. */
 	PUBLIC_URL: string;
@@ -51,6 +53,7 @@ export function parseEnv(): Env {
 	}
 
 	return {
+		HOST: read('HOST', '127.0.0.1'),
 		PORT: port,
 		PUBLIC_URL: url('PUBLIC_URL'),
 		DATABASE_URL: url('DATABASE_URL'),
