@@ -88,6 +88,7 @@ pub mod stand_in;
 pub mod test;
 pub mod third_party;
 pub mod toml_get;
+pub mod usbmux;
 pub mod version_bump;
 pub mod vphone;
 pub mod vphone_client;

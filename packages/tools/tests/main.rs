@@ -54,6 +54,7 @@ mod settings_schema;
 mod signing;
 mod site_meta;
 mod tools;
+mod usbmux;
 mod version_bump;
 mod watch;
 mod worker;

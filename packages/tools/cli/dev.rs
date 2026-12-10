@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
@@ -13,6 +12,7 @@ use crate::files;
 use crate::flags::environment;
 use crate::repo;
 use crate::signing;
+use crate::usbmux;
 use crate::vphone_client::Client;
 use crate::vphone_ssh;
 
@@ -98,6 +98,7 @@ pub struct Dev {
     port: String,
     pairing: String,
     keep: Option<vphone_ssh::Forward>,
+    usb: Option<usbmux::Forward>,
 }
 
 fn pairing_path() -> PathBuf {
@@ -183,6 +184,7 @@ impl Dev {
             port,
             pairing: stored_pairing(),
             keep: None,
+            usb: None,
         }
     }
 
@@ -242,10 +244,7 @@ impl Dev {
                 Err("astral's development server is not reachable on the vphone; turn on Developer mode and relaunch Discord".into())
             };
         }
-        Command::new("iproxy")
-            .args([&self.port, &self.port, "-u", &device])
-            .spawn()
-            .map_err(|error| error.to_string())?;
+        self.usb = Some(usbmux::forward(&device, &self.port)?);
         if self.wait_reachable(10) {
             Ok(())
         } else {
