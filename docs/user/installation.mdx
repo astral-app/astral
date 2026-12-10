@@ -1,0 +1,57 @@
+---
+title: 'Installation'
+description: 'Get the right package for your phone.'
+icon: 'download'
+---
+
+<Warning>
+	astral is in beta. Every release is versioned `0.MINOR.PATCH` until 1.0.
+</Warning>
+
+## Packages
+
+Every package runs the same core, so jailed and jailbroken installs behave the same way.
+
+<Tabs groupId='platform' items={['iOS', 'Android']}>
+<Tab value='iOS'>
+
+| Install | Package |
+| --- | --- |
+| **Sideloaded** | The sideload IPA. Installs next to stock Discord |
+| **Jailbroken** | A `.deb`: `iphoneos-arm64` (rootless) or `iphoneos-arm64e` (roothide) |
+
+</Tab>
+<Tab value='Android'>
+
+| Install | Package |
+| --- | --- |
+| **Without root** | The patched Discord APK, `astral.apks` |
+| **With Xposed** | The astral module, scoped to Discord in Vector |
+
+</Tab>
+</Tabs>
+
+## Where to Get It
+
+| Source | Use it for |
+| --- | --- |
+| [GitHub Releases](https://github.com/astral-app/astral/releases) | Every package, newest first |
+| `https://astral.llc/app-repo.json` | A source for Feather, SideStore or AltStore, so updates arrive there |
+| `https://astral.llc/repo/` | An APT repo for Sileo, Zebra and other jailbroken package managers |
+| Obtainium | Tracks GitHub Releases for the Android app or module. Add it from the [install page](/install) |
+
+The [install page](/install) adds each source to its app in one tap.
+
+## After Installing
+
+<Steps>
+	<Step title='Open Discord'>
+		astral loads with it.
+	</Step>
+	<Step title='Open Settings'>
+		Scroll to the astral category.
+	</Step>
+	<Step title='Visit the marketplace'>
+		Install your first addon. See [Managing addons](/docs/user/managing-addons).
+	</Step>
+</Steps>

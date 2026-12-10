@@ -1,0 +1,17 @@
+---
+title: 'Platform Code'
+description: 'Code that runs only on iOS or only on Android.'
+icon: 'phone'
+---
+
+A file that mentions `ASTRAL_IOS` or `ASTRAL_ANDROID` gets both as compile-time constants, `true` on the platform it runs on. Wrap platform-only code in Pluto's compile-time `if`, and the other branch is never compiled:
+
+```lua main.lua
+$if ASTRAL_IOS then
+	astral.log("running on iOS")
+$else
+	astral.log("running on Android")
+$end
+```
+
+`astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, and each device loads its own. Files that don't mention the constants compile once.

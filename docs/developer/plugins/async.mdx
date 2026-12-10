@@ -1,0 +1,42 @@
+---
+title: 'Async Tasks'
+description: 'Wait on callbacks without nesting them.'
+icon: 'clock'
+---
+
+`astral.async(fn, ...)` runs `fn` as a task. Inside it, `astral.await(start, ...)` calls `start(..., done)` and pauses until `done` is called, returning what `done` received. Any API that takes its callback last reads top to bottom this way.
+
+```lua main.lua
+astral.async(fn()
+	local response = astral.await(astral.discord.request, { path = "/users/@me" })
+	if response.ok and astral.await(astral.ui.confirm, { title = "Continue?" }) then
+		astral.sleep(500)
+		astral.ui.toast("Done")
+	end
+end)
+```
+
+`astral.sleep(ms)` pauses the task. Both need API 0.1.21.
+
+## Timers
+
+```lua main.lua
+local timer = astral.time.every(1000, fn()
+	astral.log("tick")
+end)
+astral.time.cancel(timer)
+```
+
+`astral.time.after(ms, fn)` runs once, up to a day later. `astral.time.every(ms, fn)` repeats, at most every 16 ms. A plugin keeps at most 64 timers, and stopping it cancels them.
+
+## Task Groups
+
+`astral.task.group()` collects work so it can be cancelled together, such as when a feature is switched off (API 0.1.54):
+
+```lua main.lua
+local group = astral.task.group()
+group:every(5000, refresh)
+group:request({ url = "https://example.com/feed.json" }, on_feed)
+-- Later: stops the timer, cancels the request and skips its callback.
+group:cancel()
+```

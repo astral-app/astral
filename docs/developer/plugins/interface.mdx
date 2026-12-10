@@ -1,0 +1,64 @@
+---
+title: 'Changing the Interface'
+description: 'Restyle, decorate and add to the screens Discord draws.'
+icon: 'brush'
+---
+
+astral rewrites the views Discord sends to the screen, so a plugin changes Discord's own components rather than drawing over them.
+
+## Patching Nodes
+
+`astral.ui.patch(selector, fn)` restyles any node whose accessibility id starts with `selector.id`. `fn` returns the props to set, or nothing to put Discord's own values back.
+
+```lua main.lua
+astral.ui.patch("message-row", fn(node)
+	if node.author_id == muted_user then
+		return { opacity = 0.4 }
+	end
+end)
+```
+
+Props include `background`, `radius`, `opacity`, `padding`, `margin`, `border_color`, `text_color`, `text_scale`, `size_scale`, `gradient`, `reverse` and `hidden`. Needs `ui.patch`.
+
+## Inserting Nodes
+
+`astral.ui.insert(selector, build, on_press)` adds up to 32 nodes to every node matching the selector. `build(node)` returns a node or a list of `view`, `text`, `image`, `player`, `lottie` or `slider` nodes.
+
+A selector `{ id, path }` reaches a node near the match: `^` steps to the parent, `>` to the first child and `+` to the next sibling.
+
+### Entry Points
+
+Plugins add buttons to Discord's screens with these selectors. Give each node an explicit `type`, and set `position = astral.InsertPosition.Start` to go before Discord's own buttons.
+
+| Where | Selector |
+| --- | --- |
+| Channel header, beside Search | `{ id = "search.entry", path = "^" }` |
+| You bar on the home screen | `{ id = "you_bar_notifications_button", path = "^" }` |
+| You page dock, after Settings | `{ id = "you_tab_settings_button", path = "^" }` |
+| Account sheet | `{ id = "switch-account-", path = "^" }` |
+| Chat input, beside emoji | `{ id = "composer.expressions", path = "^" }` |
+
+## Decorations
+
+`astral.ui.decorate(astral.Target.MessageAuthor, fn)` shows pills after a message author's name:
+
+```lua main.lua
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
+	if node:is_bot() then return nil end
+	return astral.Pill("Mod"):color("#4E7FFF"):sheen()
+end)
+```
+
+`astral.ui.relabel(target, fn)` replaces text such as author names and channel names. Plugins chain.
+
+## Other Hooks
+
+| Call | Adds |
+| --- | --- |
+| `astral.ui.message_action` | A row in the message long-press menu |
+| `astral.ui.composer_button` | A button beside the chat input |
+| `astral.ui.profile_tab` | A tab on user profiles |
+| `astral.ui.message_background` | A colour or bubble behind messages |
+| `astral.ui.text_transform` | Rewritten message text, as styled spans |
+
+Each is in the [`astral.ui` reference](/docs/sdk/ui).

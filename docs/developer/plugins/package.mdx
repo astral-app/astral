@@ -1,0 +1,64 @@
+---
+title: 'Package Layout'
+description: 'The files a plugin is made of and what its manifest declares.'
+icon: 'box'
+---
+
+<Files>
+	<Folder name='my-plugin'>
+		<File name='manifest.toml'>id, name, version, permissions</File>
+		<File name='main.lua'>at most 256 KB</File>
+		<File name='settings.toml'>optional settings schema</File>
+		<Folder name='lib'>
+			<File name='util.lua'>loaded with require("lib.util")</File>
+		</Folder>
+		<Folder name='i18n'>
+			<File name='en-US.toml' />
+		</Folder>
+		<Folder name='tests'>
+			<File name='my-plugin-test.lua'>run by astral test</File>
+		</Folder>
+	</Folder>
+</Files>
+
+Modules other than `main.lua` load with `require("lib.util")` and may total 1 MB.
+
+## Manifest
+
+```toml manifest.toml
+id = "astral.character-counter"
+name = "Character Counter"
+description = "Shows the current message length and Discord's character limit in the composer."
+version = "0.0.5"
+min_api_version = "0.1.0"
+icon = "TextIcon"
+main = "main.lua"
+permissions = ["ui.composer", "ui.insert"]
+
+[[authors]]
+name = "thororen"
+id = "848339671629299742"
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Unique id, such as `astral.character-counter` |
+| `version` | The plugin's own semver |
+| `min_api_version` | The oldest astral API it runs on. A missing field means `0.0.0` |
+| `permissions` | What the plugin may use. See [Permissions](/docs/developer/permissions) |
+| `icon` | A Discord icon name, such as `TextIcon`. `iconSvg` carries a custom SVG instead |
+| `depends` | Plugins it needs, such as `["astral.other"]`. Marketplace installs fetch them first |
+| `shared_modules` | Modules other plugins may `require` as `"@<id>/lib.util"` |
+| `library` | `true` for a plugin that exists to share modules. It stays on and lists under Libraries |
+
+## API Versions
+
+astral skips a plugin whose `min_api_version` is newer than the running client's `astral.api`. `astral check` fails when a plugin calls a function newer than its minimum, and `astral check --fix` raises the manifest and catalog entry to match.
+
+## Shared Modules
+
+```lua main.lua
+local util = require("@astral.other/lib.util")
+```
+
+The module runs in the calling plugin's own state, with the caller's permissions. An unsigned owner needs Developer mode.

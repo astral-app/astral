@@ -1,0 +1,20 @@
+---
+title: 'Translations'
+description: 'Ship a plugin in every language Discord speaks.'
+icon: 'globe'
+---
+
+A plugin's strings live in `i18n/<locale>.toml`, one flat table per language. astral finds them by scanning the folder.
+
+```toml i18n/en-US.toml
+COUNTER_LABEL = "{length} of {limit} characters"
+SHOW_COUNTER = "Show the counter"
+```
+
+```lua main.lua
+local label = astral.i18n.t("COUNTER_LABEL", { length = 12, limit = 2000 })
+```
+
+`astral.i18n.t` picks the best of the device's preferred languages, falling back per key to English and then to the key itself. `astral.i18n.locale` names the table in use.
+
+Translations are part of the plugin's signature, and marketplace installs download and verify them with the code.

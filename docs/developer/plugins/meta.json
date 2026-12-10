@@ -1,0 +1,15 @@
+{
+	"title": "Plugins",
+	"icon": "plug",
+	"pages": [
+		"package",
+		"permissions",
+		"settings",
+		"translations",
+		"async",
+		"sheets",
+		"interface",
+		"testing",
+		"platform-code"
+	]
+}

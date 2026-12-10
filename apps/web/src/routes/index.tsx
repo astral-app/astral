@@ -1,31 +1,26 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { DevBand } from "~/landing/devband";
-import { Features } from "~/landing/features";
-import { Hero } from "~/landing/hero";
-import { InstallBand, installVariants } from "~/landing/install";
-import { PluginShelf, shelfVariants } from "~/landing/plugins";
-import { useVariant, VariantPicker } from "~/landing/variant-picker";
-import "~/landing/landing.css";
+import '~/landing/landing.css';
 
-export const Route = createFileRoute("/")({
-	head: () => ({ meta: [{ title: "astral · make Discord feel like yours" }] }),
+import { createFileRoute } from '@tanstack/solid-router';
+
+import { InstallBand } from '~/landing/install';
+import { PluginShelf } from '~/landing/plugins';
+import { Features } from '~/landing/features';
+import { DevBand } from '~/landing/devband';
+import { Hero } from '~/landing/hero';
+
+export const Route = createFileRoute('/')({
+	head: () => ({ meta: [{ title: 'astral · make Discord feel yours' }] }),
 	component: Landing,
 });
 
 function Landing() {
-	const [shelf, pickShelf] = useVariant("shelf", shelfVariants);
-	const [install, pickInstall] = useVariant("install", installVariants);
 	return (
 		<>
 			<Hero />
 			<Features />
-			<PluginShelf variant={shelfVariants[shelf()].key} />
-			<InstallBand variant={installVariants[install()].key} />
+			<PluginShelf />
+			<InstallBand />
 			<DevBand />
-			<div class="variant-pickers">
-				<VariantPicker label="Plugins" options={shelfVariants} index={shelf()} onPick={pickShelf} />
-				<VariantPicker label="Install" options={installVariants} index={install()} onPick={pickInstall} />
-			</div>
 		</>
 	);
 }

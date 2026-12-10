@@ -1,0 +1,506 @@
+/* Feature spotlight illustrations, continued: theming and the two phones. Shared pieces live in feature-art.css. */
+
+/* ---------- theme: a cursor clicks through swatches; colour, corners and font change together ---------- */
+/* Every position below is in the scene's own pixels: app 230 + gap 14, then the picker's 8px padding. */
+.art-theme {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	animation: fa-theme 8s var(--ease-out) infinite;
+}
+.fa-app {
+	display: flex;
+	gap: 8px;
+	width: 230px;
+	height: 180px;
+	padding: 8px;
+	border-radius: calc(var(--rr) + 6px);
+	background: linear-gradient(
+		160deg,
+		oklch(from var(--tone) 0.34 0.09 h),
+		oklch(from var(--tone) 0.22 0.06 h)
+	);
+	box-shadow: var(--sh-lift);
+	animation: fa-face 8s step-end infinite;
+}
+.fa-rail {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+.fa-server {
+	width: 26px;
+	height: 26px;
+	border-radius: var(--rr);
+	background: oklch(from var(--fg) l c h / 0.12);
+}
+.fa-server:first-child {
+	background: var(--tone);
+}
+.fa-room {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 9px;
+	min-width: 0;
+	padding: 8px;
+	border-radius: var(--rr);
+	background: oklch(0 0 0 / 0.24);
+}
+.fa-room-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	color: var(--fg-2);
+	font-size: 11px;
+	font-weight: 700;
+}
+.fa-font {
+	color: var(--tone);
+	font-size: 13px;
+}
+.fa-say {
+	--c: var(--tone);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.fa-say .fa-avatar {
+	border-radius: min(var(--rr), 9px);
+	background: oklch(from var(--tone) calc(l - var(--i) * 0.12) c h);
+}
+.fa-say .fa-text {
+	border-radius: min(var(--rr), 3px);
+}
+.fa-react {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: 4px;
+	padding: 2px 7px 2px 5px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--tone) l c h / 0.24);
+	color: var(--tone);
+	font-size: 10px;
+	font-weight: 700;
+}
+.fa-react svg {
+	width: 12px;
+	height: 12px;
+}
+.fa-composer {
+	height: 20px;
+	margin-top: auto;
+	border-radius: min(var(--rr), 10px);
+	background: oklch(from var(--fg) l c h / 0.08);
+}
+.fa-picker {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 8px;
+	border-radius: 16px;
+	background: var(--pop-bg);
+	box-shadow: var(--sh-lift);
+	color: var(--fg-3);
+}
+.fa-picker svg {
+	width: 16px;
+	height: 16px;
+}
+.fa-swatches {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.fa-pick {
+	position: relative;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: linear-gradient(135deg, var(--c), oklch(from var(--c) calc(l - 0.3) c h));
+}
+.fa-picked {
+	position: absolute;
+	top: -4px;
+	left: -4px;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: oklch(from var(--fg) l c h / 0.22);
+	animation: fa-picked 8s var(--ease-out) infinite;
+}
+/* Swatch centres sit at x 261 and y 61 + 28 × n; the arrow's tip is at its (1, 1). */
+.fa-cursor {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 16px;
+	height: 20px;
+	translate: 205px 150px;
+	fill: var(--fg);
+	stroke: var(--bg);
+	stroke-width: 1.2;
+	filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.5));
+	transform-origin: 1px 1px;
+	animation: fa-cursor 8s var(--ease-drift) infinite;
+}
+@keyframes fa-cursor {
+	0% {
+		translate: 205px 150px;
+		scale: 1;
+	}
+	9%,
+	11% {
+		translate: 260px 88px;
+		scale: 1;
+	}
+	12.5% {
+		scale: 0.8;
+	}
+	14%,
+	27% {
+		translate: 260px 88px;
+		scale: 1;
+	}
+	34%,
+	36% {
+		translate: 260px 116px;
+		scale: 1;
+	}
+	37.5% {
+		scale: 0.8;
+	}
+	39%,
+	52% {
+		translate: 260px 116px;
+		scale: 1;
+	}
+	59%,
+	61% {
+		translate: 260px 144px;
+		scale: 1;
+	}
+	62.5% {
+		scale: 0.8;
+	}
+	64%,
+	77% {
+		translate: 260px 144px;
+		scale: 1;
+	}
+	84%,
+	86% {
+		translate: 260px 60px;
+		scale: 1;
+	}
+	87.5% {
+		scale: 0.8;
+	}
+	89% {
+		translate: 260px 60px;
+		scale: 1;
+	}
+	100% {
+		translate: 205px 150px;
+		scale: 1;
+	}
+}
+@keyframes fa-theme {
+	0%,
+	12% {
+		--tone: var(--violet);
+		--rr: 12px;
+	}
+	16%,
+	37% {
+		--tone: var(--pink);
+		--rr: 3px;
+	}
+	41%,
+	62% {
+		--tone: var(--indigo);
+		--rr: 18px;
+	}
+	66%,
+	87% {
+		--tone: var(--orchid);
+		--rr: 7px;
+	}
+	91%,
+	100% {
+		--tone: var(--violet);
+		--rr: 12px;
+	}
+}
+@keyframes fa-picked {
+	0%,
+	12% {
+		translate: 0 0;
+	}
+	16%,
+	37% {
+		translate: 0 28px;
+	}
+	41%,
+	62% {
+		translate: 0 56px;
+	}
+	66%,
+	87% {
+		translate: 0 84px;
+	}
+	91%,
+	100% {
+		translate: 0 0;
+	}
+}
+@keyframes fa-face {
+	0% {
+		font-family: var(--font-body);
+	}
+	13% {
+		font-family: Georgia, serif;
+	}
+	38% {
+		font-family: var(--font-mono);
+	}
+	63% {
+		font-family: var(--font-display);
+	}
+	88% {
+		font-family: var(--font-body);
+	}
+}
+
+/* ---------- one core: a pulse reaches both phones, their switches flip on, then the badges pop ---------- */
+.art-core {
+	display: flex;
+	align-items: flex-start;
+	width: 300px;
+}
+.fa-phone {
+	--c: var(--indigo);
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+}
+.fa-screen + .fa-os {
+	margin-top: 6px;
+}
+.fa-os {
+	color: var(--fg-2);
+	font-size: 11px;
+	line-height: 1;
+}
+.fa-phone[data-os='android'] {
+	--c: var(--orchid);
+}
+.fa-screen {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	width: 82px;
+	height: 150px;
+	padding: 28px 9px 0;
+	rotate: -5deg;
+	border-radius: 13px;
+	background: linear-gradient(
+		170deg,
+		oklch(from var(--c) 0.36 0.09 h),
+		oklch(from var(--c) 0.22 0.05 h)
+	);
+	box-shadow: var(--sh-lift);
+}
+.fa-phone[data-os='android'] .fa-screen {
+	rotate: 5deg;
+	border-radius: 9px;
+}
+/* An island on iOS, a punch hole on Android. */
+.fa-cam {
+	position: absolute;
+	top: 10px;
+	left: 50%;
+	width: 24px;
+	height: 7px;
+	translate: -50% 0;
+	border-radius: 4px;
+	background: oklch(0.1 0.02 285);
+}
+.fa-phone[data-os='android'] .fa-cam {
+	width: 7px;
+}
+.fa-setting {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px;
+	border-radius: 6px;
+	background: oklch(1 0 0 / 0.07);
+}
+.fa-bar {
+	flex: 1;
+	height: 5px;
+	border-radius: 3px;
+	background: oklch(from var(--fg) l c h / 0.35);
+}
+.fa-setting:nth-child(3) .fa-bar {
+	margin-right: 10px;
+}
+.fa-setting .fa-toggle {
+	--w: 20px;
+	--h: 12px;
+	animation: fa-toggle-on 4s infinite;
+	animation-delay: calc(var(--i) * 0.12s);
+}
+.fa-setting .fa-toggle::after {
+	animation: fa-knob-on 4s var(--ease-out) infinite;
+	animation-delay: inherit;
+}
+@keyframes fa-toggle-on {
+	0%,
+	30% {
+		background: var(--soft);
+	}
+	36%,
+	94% {
+		background: var(--accent);
+	}
+	100% {
+		background: var(--soft);
+	}
+}
+@keyframes fa-knob-on {
+	0%,
+	30% {
+		left: 2px;
+	}
+	36%,
+	94% {
+		left: 10px;
+	}
+	100% {
+		left: 2px;
+	}
+}
+.fa-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px 3px 6px;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--success) l c h / 0.15);
+	color: var(--success);
+	font-size: 10px;
+	font-weight: 700;
+	white-space: nowrap;
+	animation: fa-badge 4s var(--ease-spring) infinite;
+}
+.fa-badge svg {
+	width: 11px;
+	height: 11px;
+	stroke-width: 3;
+}
+@keyframes fa-badge {
+	0%,
+	42% {
+		opacity: 0;
+		scale: 0.6;
+	}
+	52%,
+	94% {
+		opacity: 1;
+		scale: 1;
+	}
+	100% {
+		opacity: 0;
+		scale: 1;
+	}
+}
+.fa-core {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 60px;
+	height: 60px;
+	margin-top: 45px;
+}
+/* Pops in as the switches flip on both phones together. */
+.fa-synced {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 50%;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px 3px 6px;
+	translate: -50% 0;
+	border-radius: var(--r-pill);
+	background: oklch(from var(--accent) l c h / 0.16);
+	color: var(--accent);
+	font-size: 9.5px;
+	font-weight: 700;
+	white-space: nowrap;
+	animation: fa-badge 4s var(--ease-spring) infinite;
+	animation-delay: -0.3s;
+}
+.fa-synced svg {
+	width: 10px;
+	height: 10px;
+	stroke-width: 2.6;
+}
+.fa-core img {
+	width: 52px;
+	height: 52px;
+}
+.fa-wire {
+	position: relative;
+	flex: 1 1 0;
+	height: 2px;
+	margin: 74px 6px 0;
+	border-radius: 1px;
+	background: var(--soft);
+}
+/* Mirrored, so both pulses leave the core together. */
+.fa-wire[data-dir='left'] {
+	scale: -1 1;
+}
+.fa-wire::before {
+	content: '';
+	position: absolute;
+	top: -3px;
+	left: 0;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--accent);
+	box-shadow: 0 0 10px var(--accent);
+	opacity: 0;
+	animation: fa-pulse 4s var(--ease-drift) infinite;
+}
+@keyframes fa-pulse {
+	0%,
+	6% {
+		left: 0;
+		opacity: 0;
+	}
+	10% {
+		opacity: 1;
+	}
+	28% {
+		left: calc(100% - 8px);
+		opacity: 1;
+	}
+	32%,
+	100% {
+		left: calc(100% - 8px);
+		opacity: 0;
+	}
+}

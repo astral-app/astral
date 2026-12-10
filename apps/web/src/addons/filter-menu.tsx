@@ -1,8 +1,10 @@
 // Unbound's (and Linear's) filter menu: pick a field, then tick its values; typing at the top searches every value.
 import type { JSX } from "@solidjs/web";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, CommandPage } from "@ui-sdk/solid/command";
+import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/solid/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/solid/popover";
 import { For, Show, createSignal } from "solid-js";
+import { PHONE_QUERY, createMediaQuery } from "~/ui/media";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, TagIcon, UserIcon } from "~/ui/icons";
 import { Avatar } from "./card";
 import type { Addon } from "./catalog";
@@ -39,6 +41,7 @@ export type FilterMenuProps = {
 export function FilterMenu(props: FilterMenuProps) {
 	const [pages, setPages] = createSignal<string[]>(props.field ? [props.field] : []);
 	const [query, setQuery] = createSignal("");
+	const phone = createMediaQuery(PHONE_QUERY);
 	let outer!: HTMLDivElement;
 	let inner!: HTMLDivElement;
 
@@ -58,10 +61,12 @@ export function FilterMenu(props: FilterMenuProps) {
 		const forward = next.length > pages().length;
 		setPages(next);
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		// Phones skip the blur: a filter over a whole list costs more than a phone GPU spares.
+		const blur = phone() ? "none" : "blur(4px)";
 		inner.animate(
 			[
-				{ opacity: 0, filter: "blur(4px)", translate: `${forward ? 14 : -14}px 0` },
-				{ opacity: 1, filter: "blur(0)", translate: "0 0" },
+				{ opacity: 0, filter: blur, translate: `${forward ? 14 : -14}px 0` },
+				{ opacity: 1, filter: phone() ? "none" : "blur(0)", translate: "0 0" },
 			],
 			{ duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
 		);
@@ -109,63 +114,97 @@ export function FilterMenu(props: FilterMenuProps) {
 
 	const field = () => pages().at(-1) as FilterField | undefined;
 
+	// One body for both: a popover by the trigger on wide screens, a bottom sheet on phones, as Unbound does.
+	const body = () => (
+			<Command
+				pages={pages()}
+				onPagesChange={(next) => (props.field ? undefined : go(next))}
+				query={query()}
+				onQueryChange={setQuery}
+				filter="contains"
+				autoHighlight
+				loop
+			>
+				<div class="filter-head">
+					<Show when={pages().length > 0 && !props.field && !phone()}>
+						<button type="button" class="filter-back" aria-label="Back to filters" onClick={() => go([])}>
+							<ChevronLeftIcon />
+						</button>
+					</Show>
+					<CommandInput aria-label="Search filters" placeholder={field() ? `Search ${fields[field()!].plural}…` : "Filter…"} />
+				</div>
+				<CommandEmpty class="filter-empty">No matches</CommandEmpty>
+				<div class="filter-morph" ref={outer}>
+				<div ref={morph}>
+				<CommandList class="filter-list" data-view={field() ?? "root"}>
+					<CommandPage>
+						<For each={fieldOrder}>
+							{(entry) => (
+								<CommandItem value={`f:${entry}`} label={fields[entry].label} page={entry}>
+									<span class="opt-field">
+										<FieldIcon field={entry} />
+									</span>
+									<span class="opt-label">{fields[entry].label}</span>
+									<ChevronRightIcon class="opt-go" />
+								</CommandItem>
+							)}
+						</For>
+						<Show when={query().trim()}>
+							<For each={fieldOrder}>
+								{(entry) => <For each={optionsFor(entry, props.pool)}>{(option) => <ValueItem field={entry} option={option} prefixed />}</For>}
+							</For>
+						</Show>
+					</CommandPage>
+					<For each={fieldOrder}>
+						{(entry) => (
+							<CommandPage value={entry}>
+								<For each={optionsFor(entry, props.pool)}>{(option) => <ValueItem field={entry} option={option} />}</For>
+							</CommandPage>
+						)}
+					</For>
+				</CommandList>
+				</div>
+				</div>
+			</Command>
+	);
+
+	const title = () => (field() ? fields[field()!].label : "Filter");
+
 	return (
-		<Popover open={props.open} onOpenChange={changeOpen}>
-			<PopoverTrigger class={props.triggerClass} data-variant={props.triggerVariant} aria-label={props.triggerLabel}>
-				{props.children}
-			</PopoverTrigger>
-			<PopoverContent class="filter-pop" side="bottom" align="start" sideOffset={8}>
-				<Command
-					pages={pages()}
-					onPagesChange={(next) => (props.field ? undefined : go(next))}
-					query={query()}
-					onQueryChange={setQuery}
-					filter="contains"
-					autoHighlight
-					loop
-				>
-					<div class="filter-head">
+		<Show
+			when={phone()}
+			fallback={
+				<Popover open={props.open} onOpenChange={changeOpen}>
+					<PopoverTrigger class={props.triggerClass} data-variant={props.triggerVariant} aria-label={props.triggerLabel}>
+						{props.children}
+					</PopoverTrigger>
+					<PopoverContent class="filter-pop" side="bottom" align="start" sideOffset={8}>
+						{body()}
+					</PopoverContent>
+				</Popover>
+			}
+		>
+			<Drawer open={props.open} onOpenChange={changeOpen}>
+				<DrawerTrigger class={props.triggerClass} data-variant={props.triggerVariant} aria-label={props.triggerLabel}>
+					{props.children}
+				</DrawerTrigger>
+				<DrawerBackdrop class="filter-sheet-backdrop" />
+				{/* Focus stays off the search field, so opening the sheet doesn't also raise the keyboard. */}
+				<DrawerContent class="filter-pop filter-sheet" initialFocus="content">
+					<span class="filter-sheet-grip" aria-hidden="true" />
+					{/* On a phone the way back sits with the title, as in iOS sheets, not inside the search field. */}
+					<div class="filter-sheet-head" data-back={pages().length > 0 && !props.field ? "" : undefined}>
 						<Show when={pages().length > 0 && !props.field}>
 							<button type="button" class="filter-back" aria-label="Back to filters" onClick={() => go([])}>
 								<ChevronLeftIcon />
 							</button>
 						</Show>
-						<CommandInput aria-label="Search filters" placeholder={field() ? `Search ${fields[field()!].plural}…` : "Filter…"} />
+						<DrawerTitle>{title()}</DrawerTitle>
+						<DrawerClose class="filter-done">Done</DrawerClose>
 					</div>
-					<CommandEmpty class="filter-empty">No matches</CommandEmpty>
-					<div class="filter-morph" ref={outer}>
-					<div ref={morph}>
-					<CommandList class="filter-list" data-view={field() ?? "root"}>
-						<CommandPage>
-							<For each={fieldOrder}>
-								{(entry) => (
-									<CommandItem value={`f:${entry}`} label={fields[entry].label} page={entry}>
-										<span class="opt-field">
-											<FieldIcon field={entry} />
-										</span>
-										<span class="opt-label">{fields[entry].label}</span>
-										<ChevronRightIcon class="opt-go" />
-									</CommandItem>
-								)}
-							</For>
-							<Show when={query().trim()}>
-								<For each={fieldOrder}>
-									{(entry) => <For each={optionsFor(entry, props.pool)}>{(option) => <ValueItem field={entry} option={option} prefixed />}</For>}
-								</For>
-							</Show>
-						</CommandPage>
-						<For each={fieldOrder}>
-							{(entry) => (
-								<CommandPage value={entry}>
-									<For each={optionsFor(entry, props.pool)}>{(option) => <ValueItem field={entry} option={option} />}</For>
-								</CommandPage>
-							)}
-						</For>
-					</CommandList>
-					</div>
-					</div>
-				</Command>
-			</PopoverContent>
-		</Popover>
+					{body()}
+				</DrawerContent>
+			</Drawer>
+		</Show>
 	);
 }

@@ -1,0 +1,22 @@
+{
+	"name": "astral",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"lint": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware apps/web apps/site apps/vscode",
+		"lint:fix": "bun run lint:rules && oxlint --config .oxlintrc.json --type-aware --fix-dangerously apps/web apps/site apps/vscode",
+		"lint:rules": "oxc-config-check .oxlintrc.json",
+		"fmt": "oxfmt --config .oxfmtrc.json apps/web apps/site apps/vscode",
+		"fmt:check": "oxfmt --config .oxfmtrc.json --check apps/web apps/site apps/vscode"
+	},
+	"devDependencies": {
+		"@marioparaschiv/oxc-config": "^0.2.0",
+		"@stylistic/eslint-plugin": "^6.0.1",
+		"eslint-plugin-jsdoc": "^65.5.0",
+		"eslint-plugin-perfectionist": "^5.13.0",
+		"eslint-plugin-unicorn": "^80.0.0",
+		"oxfmt": "^0.79.0",
+		"oxlint": "^1.94.0",
+		"oxlint-tsgolint": "^7.0.2007"
+	}
+}

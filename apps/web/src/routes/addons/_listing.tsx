@@ -12,7 +12,7 @@ function AddonsLayout() {
 	return (
 		<div class="wrap addons">
 			{/* The site nav's own control, so the addon tabs read as one more level of it. */}
-			<SlidingNav class="nav-seg addon-tabs" aria-label="Addons" followHover={false}>
+			<SlidingNav class="nav-seg addon-tabs" aria-label="Addons">
 				<For each={tabs}>
 					{(tab) => (
 						<Link to={tab.path} class="nav-item" activeProps={{ "aria-current": "page" }}>

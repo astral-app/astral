@@ -1,0 +1,25 @@
+---
+title: 'Other Repositories'
+description: 'Add addons published outside the astral marketplace.'
+icon: 'globe'
+---
+
+Anyone can publish addons from their own repository, signed with their own key.
+
+<Steps>
+	<Step title='Open the repository link'>
+		It starts with `astral://repo/add`.
+	</Step>
+	<Step title='Check the key'>
+		astral asks whether to trust the repository and shows its key fingerprint.
+	</Step>
+	<Step title='Install from the marketplace'>
+		Its addons appear there, are checked against that repository's key when installed, and run as signed.
+	</Step>
+</Steps>
+
+To remove one, open Settings → **Marketplace** → **Repositories** and tap it.
+
+## Single Plugins
+
+An `astral://install/url?url=...` link installs one plugin from a folder holding its `manifest.toml` and `signature`. It installs only if astral's key or a repository you trust signed it.

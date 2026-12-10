@@ -1,0 +1,58 @@
+---
+title: 'Settings'
+description: 'Give a plugin a settings page, from a schema or from code.'
+icon: 'sliders'
+---
+
+A plugin's settings page is drawn with Discord's own rows. Declare it in `settings.toml`, or from code.
+
+## From a Schema
+
+```toml settings.toml
+[[setting]]
+key = "show_counter"
+type = "switch"
+title = "SHOW_COUNTER"
+subtitle = "SHOW_COUNTER_SUBTITLE"
+default = true
+
+[[setting]]
+key = "limit"
+type = "number"
+title = "LIMIT"
+min = 100
+max = 4000
+step = 100
+default = 2000
+```
+
+`type` is `switch`, `choice`, `number`, `text`, `color` or `notice`. Titles, subtitles and sections are [translation keys](/docs/developer/translations). astral applies the defaults before `main.lua` runs, and `astral lint` checks the keys, types, defaults and strings.
+
+## From Code
+
+```lua main.lua
+local general = astral.settings.section("General")
+local enabled = general:switch("enabled", "Enabled", true)
+local style = general:choice("style", "Style", {
+	astral.settings.option("pill", "Pill"),
+	astral.settings.option("text", "Plain text"),
+}, "pill")
+
+astral.settings.on_change("style", fn(value)
+	astral.ui.refresh()
+end)
+```
+
+Each row returns its current value, and `astral.settings.values` stays current as people change them.
+
+| Row | Declared with |
+| --- | --- |
+| Switch | `section:switch(key, title, default, subtitle)` |
+| Choice | `section:choice(key, title, options, default, subtitle)`, up to 64 options |
+| Number | `astral.settings.number(key, title, { min, max, step, default })` |
+| Text | `astral.settings.text(key, title, default, { max_length })`, edited in a sheet |
+| Colour | `astral.settings.color(key, title, default)`: `#RRGGBB`, `#AARRGGBB`, or empty for automatic |
+| Button | `astral.settings.button(key, title, fn, { icon, detail })` |
+| Notice | `astral.settings.notice(key, title, { tone = "danger" })` |
+
+Rows take an optional `icon`, a Discord icon name such as `PaintPaletteIcon` or a `res://` URI. The full list is on the [`astral.settings` reference](/docs/sdk/settings).

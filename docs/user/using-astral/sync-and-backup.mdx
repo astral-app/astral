@@ -1,0 +1,41 @@
+---
+title: 'Sync and Backup'
+description: 'Keep addons and settings the same on every device.'
+icon: 'refresh'
+---
+
+Both live under **General → Backup** on the astral page.
+
+## Sync
+
+Sign in with Discord and astral keeps your addons and settings the same on every signed-in device.
+
+<Steps>
+	<Step title='Sign in'>
+		Through the astral application on Discord.
+	</Step>
+	<Step title='Choose how to combine'>
+		The first sync asks whether to merge, keep this device's setup or keep the cloud's.
+	</Step>
+	<Step title='Done'>
+		Changes sync five seconds after you make them, and again when Discord comes back to the foreground.
+	</Step>
+</Steps>
+
+Edits made on two devices combine: sync merges each change against the last synced state.
+
+| Option | Result |
+| --- | --- |
+| **Download only** | This device follows the cloud |
+| **Upload only** | The cloud follows this device |
+| **Push** or **Pull** | Sync once in that direction |
+| **Sign out** | Stops syncing here. Nothing changes locally |
+| **Delete cloud data** | Removes your synced copy |
+
+### What Syncs
+
+Install links, which addons are on, the selected theme and packs, and settings. Addon files never sync, and neither do device-only settings such as safe mode, Developer mode or the catalog cache.
+
+## Backup
+
+**Export settings** writes `astral-backup.toml` through the share sheet: astral's settings, each plugin's on or off state and settings, and the marketplace addons you have. **Import settings** reads one back from Files, applies it and reinstalls missing addons from the marketplace.

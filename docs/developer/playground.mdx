@@ -1,0 +1,33 @@
+---
+title: 'Playground'
+description: 'Build plugins, themes and packs in the browser.'
+icon: 'sparkle'
+---
+
+[astral.llc/playground](https://astral.llc/playground/) runs a `main.lua` in the browser: Pluto compiled to WebAssembly, against a simulated Discord app whose `astral` API is generated from the SDK's own definitions. Every function and enum exists, and calls the simulation doesn't model are recorded under **Calls**.
+
+## What It Simulates
+
+| Part | What you get |
+| --- | --- |
+| **Screens** | Chat (`#general` with sample messages, the composer and its dock), Members, Profile with plugin tabs, and the plugin's settings page |
+| **Live preview** | Every edit re-runs the plugin. Settings, menus, sheets, alerts, toasts and composer buttons replay as real calls, so `on_change` listeners and `astral.async` code run as on a device |
+| **Timers** | Fire on real time. **Fire now** runs one early |
+| **Editor** | Pluto highlighting and completion of the `astral` API with signatures; Ctrl+Space opens it |
+| **Format and lint** | ⌘S re-indents with tabs and renames `function` to `fn`. **Problems** lists compile warnings, runtime errors and unknown `astral.*` names |
+
+## Blueprints
+
+The **Blueprint** tab builds a plugin from nodes instead of code. Events (start, messages, slash commands, message actions, composer buttons, timers, setting changes) start execution wires through actions and branches, while typed data pins carry values between them. Every change compiles to formatted Pluto in the **Code** tab.
+
+## Themes and Packs
+
+The mode tabs switch to builders for themes, icon packs and font packs, and the phone redraws as you edit. Previews stack, so a plugin runs inside the theme, icons and fonts you're building.
+
+## Export
+
+**Export** downloads `<id>.zip`: a plugin folder with `main.lua` and a `manifest.toml` whose permissions come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Copy link** puts the code in the URL to share it.
+
+<Note>
+	`require` and anything that depends on Discord's live data still need a device.
+</Note>

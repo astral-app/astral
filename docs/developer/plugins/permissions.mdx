@@ -1,0 +1,29 @@
+---
+title: 'Permissions'
+description: 'Declare what a plugin reads and does.'
+icon: 'lock'
+---
+
+A manifest declares what a plugin may use with `permissions = [...]`. Calls outside the list raise an error, and the plugin page lists them before anyone installs it.
+
+```toml manifest.toml
+permissions = ["discord.messages", "ui.toasts", "storage"]
+```
+
+`astral lint` fails when code calls an API its manifest doesn't declare, and the playground's **Export** writes the list from the calls it sees. The full map of calls to permissions is the [permission reference](/docs/sdk/manifest-permissions).
+
+## Message Events
+
+Message events are metadata only unless a plugin asks for more:
+
+| Permission | The callback receives |
+| --- | --- |
+| `events.messages` | `message.create`: ids, `from_me`, `mentioned`, `everyone`, `role_mentioned`, `direct` and `open`. Never content |
+| `events.messages.filter` | `message.filter`, synchronously, with `content`. Returning `true` drops the incoming message before Discord stores it |
+| `discord.messages.content` | Cached message text from `astral.discord.message` |
+
+Messages already on screen can be hidden with `astral.ui.patch("message-row", ...)`, whose target carries `message_id`, `author_id` and `channel_id`.
+
+## Internal
+
+`internal` unlocks APIs only astral's built-in plugins may call, such as `astral.client` and `astral.phoenix`. A marketplace plugin that declares it still gets an error from them.

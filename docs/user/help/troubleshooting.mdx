@@ -1,0 +1,32 @@
+---
+title: 'Troubleshooting'
+description: 'When a plugin misbehaves or Discord crashes.'
+icon: 'alert'
+---
+
+## Common Problems
+
+<Accordions>
+	<Accordion title='A plugin stopped working'>
+		After five errors a plugin stops, and its card on the **Plugins** page shows the last error. Turn it off and on again to retry. If it keeps failing, report it to its authors from the marketplace page.
+	</Accordion>
+	<Accordion title='A plugin is marked unsigned'>
+		It didn't come from the marketplace or a trusted repository. It runs only with **Developer mode** on.
+	</Accordion>
+	<Accordion title="A plugin doesn't appear in the marketplace">
+		astral skips plugins that need a newer version of it. Update astral and look again.
+	</Accordion>
+	<Accordion title="A plugin says it needs another plugin">
+		Install the one it names. Marketplace installs normally do this for you.
+	</Accordion>
+</Accordions>
+
+## Reporting a Crash
+
+The astral page lists the latest five crash reports. Tapping one copies the report and opens a pre-filled issue on [GitHub](https://github.com/astral-app/astral/issues).
+
+Reports carry the platform, install mode, Discord version, architecture, language and which plugins were running. Token-shaped strings, authorization values, URL query strings and common private paths are removed before anything is saved. Reports never include message contents or private files.
+
+<Note>
+	Ask in the [Discord server](https://discord.astral.llc) if you're stuck.
+</Note>
