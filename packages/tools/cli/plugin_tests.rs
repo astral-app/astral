@@ -219,7 +219,7 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-pub fn run_test(folder: &Path, test: &Path, main: &Path) -> Result<(), String> {
+pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Result<(), String> {
     let state = unsafe { lua::luaL_newstate() };
     if state.is_null() {
         return Err("out of memory".into());
@@ -242,10 +242,11 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path) -> Result<(), String> {
                 text(main),
                 PRELUDE.to_owned(),
                 PROPERTY.to_owned(),
+                platform.to_owned(),
             ] {
                 lua::push_str(state, &argument);
             }
-            lua::pcall(state, 7, 0)
+            lua::pcall(state, 8, 0)
         } else {
             loaded
         }
@@ -272,17 +273,28 @@ pub fn tests_of(folder: &Path) -> Vec<PathBuf> {
     tests
 }
 
+fn test_platforms(main: &Path) -> Vec<&'static str> {
+    let source = std::fs::read(main).unwrap_or_default();
+    if astral_core::lua::platform_constants::uses_constants(&source) {
+        astral_core::lua::platform_constants::PLATFORMS.to_vec()
+    } else {
+        vec![astral_core::lua::platform_constants::current()]
+    }
+}
+
 pub fn run_folder(folder: &Path) -> Result<usize, String> {
     let manifest = signing::read_manifest(folder)?;
     let main = folder.join(&manifest.main);
     let tests = tests_of(folder);
-    for test in &tests {
-        let name = test
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        run_test(folder, test, &main)
-            .map_err(|error| format!("{}/{name}: {error}", manifest.id))?;
+    for platform in test_platforms(&main) {
+        for test in &tests {
+            let name = test
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            run_test(folder, test, &main, platform)
+                .map_err(|error| format!("{}/{name} ({platform}): {error}", manifest.id))?;
+        }
     }
     Ok(tests.len())
 }

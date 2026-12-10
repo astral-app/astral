@@ -63,6 +63,7 @@ local fn style_row(moment, style, now, offset)
 				radius = 16,
 				padding = 7,
 				action = "copy:" .. style,
+				label = t("COPY_STYLE_LABEL", { style = name }),
 			},
 		},
 	}
@@ -113,12 +114,22 @@ local fn open_styles(moment)
 	)
 end
 
+local fn on_picked(picked)
+	if picked then
+		open_styles(picked - picked % 60000)
+	end
+end
+
 open_picker = fn(start)
-	astral.ui.pick_date({ title = t("PICKER_TITLE"), mode = "datetime", initial = start }, fn(picked)
-		if picked then
-			open_styles(picked - picked % 60000)
-		end
-	end)
+	$if ASTRAL_ANDROID then
+		astral.ui.pick_date({ title = t("PICK_DATE"), mode = "date", initial = start }, fn(day)
+			if day then
+				astral.ui.pick_date({ title = t("PICK_TIME"), mode = "time", initial = day }, on_picked)
+			end
+		end)
+	$else
+		astral.ui.pick_date({ title = t("PICKER_TITLE"), mode = "datetime", initial = start }, on_picked)
+	$end
 end
 
 astral.messages.transform(fn(content)
