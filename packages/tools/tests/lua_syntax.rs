@@ -5,6 +5,11 @@ use astral_lint::syntax::lexer::{Kind, tokenize};
 use astral_lint::syntax::tree::{Block, Statement};
 use astral_lint::syntax::{parse, print};
 
+fn uses_platform_constants(path: &Path) -> bool {
+    let source = std::fs::read_to_string(path).unwrap_or_default();
+    source.contains("ASTRAL_IOS") || source.contains("ASTRAL_ANDROID")
+}
+
 fn plugin_sources() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../addons/plugins");
     let mut found = Vec::new();
@@ -15,7 +20,9 @@ fn plugin_sources() -> Vec<PathBuf> {
             let tests = path.file_name().is_some_and(|name| name == "tests");
             if path.is_dir() && !tests {
                 pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "lua") {
+            } else if path.extension().is_some_and(|extension| extension == "lua")
+                && !uses_platform_constants(&path)
+            {
                 found.push(path);
             }
         }

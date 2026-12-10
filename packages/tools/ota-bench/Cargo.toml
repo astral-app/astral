@@ -15,7 +15,14 @@ wasmi = ["dep:wasmi", "dep:wasmi_wasi"]
 [dependencies]
 astral-core = { path = "../../core", default-features = false, optional = true }
 serde_json = { version = "1", optional = true }
-wasmtime = { version = "51", default-features = false, features = ["cranelift", "pulley", "runtime", "std", "gc", "gc-drc"], optional = true }
+wasmtime = { version = "51", default-features = false, features = [
+	"cranelift",
+	"pulley",
+	"runtime",
+	"std",
+	"gc",
+	"gc-drc",
+], optional = true }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p1"], optional = true }
 wasmi = { version = "2", optional = true }
 wasmi_wasi = { version = "2", optional = true }

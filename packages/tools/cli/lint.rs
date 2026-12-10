@@ -16,10 +16,19 @@ for index = 1, #arg do
     local handle = assert(io.open(arg[index], "rb"))
     local source = handle:read("a")
     handle:close()
-    local chunk, problem = load(source, "@" .. arg[index], "t")
-    if not chunk then
-        failures = failures + 1
-        io.stderr:write(problem, "\n")
+    local variants = { source }
+    if source:find("ASTRAL_IOS", 1, true) or source:find("ASTRAL_ANDROID", 1, true) then
+        variants = {}
+        for _, platform in ipairs({ "ios", "android" }) do
+            variants[#variants + 1] = ("$define ASTRAL_IOS = %s $define ASTRAL_ANDROID = %s "):format(platform == "ios", platform == "android") .. source
+        end
+    end
+    for _, variant in ipairs(variants) do
+        local chunk, problem = load(variant, "@" .. arg[index], "t")
+        if not chunk then
+            failures = failures + 1
+            io.stderr:write(problem, "\n")
+        end
     end
 end
 os.exit(failures == 0)

@@ -82,7 +82,6 @@ astral = {
 		end,
 	},
 	Event = { Gateway = "gateway" },
-	DispatchType = { MessageCreate = "MESSAGE_CREATE", MessageUpdate = "MESSAGE_UPDATE" },
 	ui = {
 		insert = fn(_, func, on_press)
 			build, press = func, on_press
@@ -111,7 +110,7 @@ now = 5
 assert(build({ message_id = "10", channel_id = "9" })[1].children[2].children[1].children[3].text == "TODAY_AT:16:32")
 now = 2 * 86400000
 
-assert(gateway_types[1] == "MESSAGE_CREATE" and gateway_types[2] == "MESSAGE_UPDATE")
+assert(gateway_types[1] == astral.DispatchType.MessageCreate and gateway_types[2] == astral.DispatchType.MessageUpdate)
 assert(build({ message_id = "30", channel_id = "9" }) == nil)
 local refreshed_before = refreshes
 assert(gateway({ data = { id = "30", content = "new https://discord.com/channels/1/2/3" } }) == nil)
