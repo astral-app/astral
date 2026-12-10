@@ -2,11 +2,12 @@ import { createStore, type NoFn } from 'solid-js';
 
 import type { Theme } from '~/playground/theme';
 
+import type { EmojiPack } from './emoji-pack';
 import type { FontPack } from './font-pack';
 import type { IconPack } from './icon-pack';
 
 /** The addons the studio builds, each held in a store. */
-export type Editable = Theme | IconPack | FontPack;
+export type Editable = Theme | IconPack | FontPack | EmojiPack;
 
 type Write = (change: (draft: Editable) => void) => void;
 

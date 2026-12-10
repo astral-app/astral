@@ -1,10 +1,28 @@
+import type { Happened } from './sim/timeline';
+import type { Positions } from './flow/scene';
+
+import {
+	loadPlugins,
+	onHostEvent,
+	onPluginUpdate,
+	type HostEvent,
+	type PluginFile,
+} from './engine/preview';
+import {
+	enumLiterals,
+	format,
+	lint,
+	type ApiEntry,
+	type EnumLiteral,
+	type Problem,
+} from './engine/tools';
 import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
 import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
-import { format, lint, type ApiEntry, type Problem } from './engine/tools';
-import { EMPTY_LAYOUT, setApi, type Layout } from './blueprint/engine';
-import { blueprintApi, completions, stripDocs } from './editor/sdk';
-import { engine, setWarningSink } from './engine/engine';
+import { completions, stripDocs } from './editor/sdk';
+import { SAMPLE_GATEWAY } from './sim/gateway';
+import { Runner } from './engine/runner';
 import { examples } from './examples';
+import { sharedLink } from './share';
 import { assetUrl } from './assets';
 import { cell } from './cell';
 
@@ -15,8 +33,21 @@ const TOAST_MS = 5000;
 // How long a closing toast stays to play its exit; matches `phone-lift` in phone-overlays.css.
 const TOAST_EXIT_MS = 200;
 const MOCK_API = /^\s*api = "([^"]+)",$/m;
+const CORE_SYNC_MS = 400;
+const CORE_ERROR_LEVEL = 3;
+const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
+const CORE_STOPPED = "The plugin stopped in astral's core.";
 
-export type ConsoleTab = 'log' | 'problems' | 'events' | 'timers' | 'calls' | 'report';
+export type ConsoleTab =
+	| 'log'
+	| 'timeline'
+	| 'device'
+	| 'wire'
+	| 'problems'
+	| 'events'
+	| 'timers'
+	| 'calls'
+	| 'report';
 export type RunReason = 'run' | 'edit' | 'interaction';
 
 export type ShownToast = {
@@ -72,14 +103,18 @@ export function fetchText(path: string): Promise<string> {
 		.catch(() => '');
 }
 
-function encodeShare(text: string): string {
-	return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
-}
+function failureText(event: HostEvent): string | undefined {
+	if ('platform' in event && event.platform === 'recordFailure') {
+		const reason = event.arguments[2];
 
-function decodeShare(text: string): string {
-	return new TextDecoder().decode(
-		Uint8Array.from(atob(text), (character) => character.charCodeAt(0)),
-	);
+		return typeof reason === 'string' ? reason : CORE_STOPPED;
+	}
+
+	if ('log' in event && event.log >= CORE_ERROR_LEVEL && event.category === 'plugin') {
+		return event.message;
+	}
+
+	return undefined;
 }
 
 /** One plugin run: its source, the simulated phone's state and the report Pluto returned. */
@@ -98,13 +133,20 @@ export class Session {
 	#ready = cell(false);
 	#entries = cell(new Map<string, ApiEntry>());
 	#sdkText = cell('');
-	#layout = cell<Layout>(EMPTY_LAYOUT);
-	#blueprintGeneration = cell(0);
+	#flowPositions = cell<Positions>({});
+	#happened = cell<Happened[]>([]);
+	#deviceNotice = cell<string | null>(null);
+	#coreRevision = cell(0);
+	#coreFailure = cell<string | null>(null);
 
 	settings: Settings = {};
 	private baseSettings: Settings = {};
 	private interactions: Interaction[] = [];
 	private generation = 0;
+	private generationStarted = performance.now();
+	private literals: EnumLiteral[] = [];
+	private runner = new Runner();
+	private coreTimer?: ReturnType<typeof setTimeout>;
 	private shownToasts = new Set<string>();
 	private startSignatures = '';
 	private timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -120,6 +162,9 @@ export class Session {
 	constructor() {
 		const profileTab = () => this.profileTab;
 
+		onHostEvent((event) => this.coreEvent(event));
+		onPluginUpdate(() => (this.coreRevision += 1));
+
 		this.context = {
 			push: (interaction) => this.push(interaction),
 			navigate: (route) => this.navigate(route),
@@ -131,11 +176,7 @@ export class Session {
 			},
 		};
 
-		const shared = location.hash.startsWith('#code=') ? location.hash.slice(6) : null;
-
-		this.source = shared
-			? decodeShare(decodeURIComponent(shared))
-			: examples[Object.keys(examples)[0]];
+		this.source = examples[Object.keys(examples)[0]];
 	}
 
 	get source() {
@@ -222,22 +263,38 @@ export class Session {
 	set sdkText(value: string) {
 		this.#sdkText.set(value);
 	}
-	get layout() {
-		return this.#layout.get();
+	get flowPositions() {
+		return this.#flowPositions.get();
 	}
-	set layout(value: Layout) {
-		this.#layout.set(value);
+	set flowPositions(value: Positions) {
+		this.#flowPositions.set(value);
 	}
-	get blueprintGeneration() {
-		return this.#blueprintGeneration.get();
+	get happened() {
+		return this.#happened.get();
 	}
-	set blueprintGeneration(value: number) {
-		this.#blueprintGeneration.set(value);
+	set happened(value: Happened[]) {
+		this.#happened.set(value);
+	}
+	get deviceNotice() {
+		return this.#deviceNotice.get();
+	}
+	set deviceNotice(value: string | null) {
+		this.#deviceNotice.set(value);
+	}
+	get coreRevision() {
+		return this.#coreRevision.get();
+	}
+	set coreRevision(value: number) {
+		this.#coreRevision.set(value);
+	}
+	get coreFailure() {
+		return this.#coreFailure.get();
+	}
+	set coreFailure(value: string | null) {
+		this.#coreFailure.set(value);
 	}
 
 	async load() {
-		setWarningSink(() => {});
-
 		const [mock, sdk, permissions] = await Promise.all([
 			fetchText('mock.lua'),
 			fetchText('astral.lua'),
@@ -250,9 +307,9 @@ export class Session {
 		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
 		this.entries = completions(sdk);
-		setApi(blueprintApi(this.entries));
+		this.literals = enumLiterals(sdk);
 		this.ready = true;
-		this.execute('run');
+		void this.execute('run');
 	}
 
 	navigate(route: string) {
@@ -273,6 +330,8 @@ export class Session {
 		this.generation += 1;
 		this.baseSettings = { ...this.settings };
 		this.interactions = [];
+		this.happened = [];
+		this.generationStarted = performance.now();
 
 		for (const timeout of this.timers.values()) clearTimeout(timeout);
 
@@ -293,7 +352,29 @@ export class Session {
 		}
 
 		this.interactions.push(interaction);
-		this.execute('interaction');
+		this.happened = [
+			...this.happened,
+			{ interaction, at: performance.now() - this.generationStarted },
+		];
+		void this.execute('interaction');
+	}
+
+	/** Plays a short gateway recording into the plugin, as Discord would deliver it. */
+	playGateway() {
+		const generation = this.generation;
+
+		for (const [index, { after, type, data }] of SAMPLE_GATEWAY.entries()) {
+			const key = `gateway:${index}`;
+			const timeout = setTimeout(() => {
+				this.timers.delete(key);
+
+				if (generation === this.generation) {
+					this.push({ kind: 'gateway', type, seq: index + 1, data });
+				}
+			}, after);
+
+			this.timers.set(key, timeout);
+		}
 	}
 
 	private scheduleTimers(report: Report) {
@@ -454,24 +535,31 @@ export class Session {
 	relint() {
 		this.problems = lint(this.source, {
 			entries: this.entries,
+			literals: this.literals,
 			warnings: this.warnings,
 			error: this.report?.error,
 		});
 	}
 
-	execute(reason: RunReason) {
+	async execute(reason: RunReason) {
 		if (!this.ready) {
 			return;
 		}
 
-		const lines: string[] = [];
+		const result = await this.runner.run(this.harness(), this.source);
 
-		setWarningSink((line) => lines.push(line));
+		if (!result) {
+			return;
+		}
 
 		let report: Report;
 
 		try {
-			report = JSON.parse(engine.run(this.harness(), this.source)) as Report;
+			if (result.failure !== undefined) {
+				throw new Error(result.failure);
+			}
+
+			report = JSON.parse(result.output ?? '') as Report;
 		} catch (failure) {
 			report = {
 				...this.report,
@@ -479,7 +567,7 @@ export class Session {
 			};
 		}
 
-		this.warnings = mainWarnings(lines);
+		this.warnings = mainWarnings(result.warnings);
 		this.report = report;
 		this.relint();
 
@@ -498,29 +586,28 @@ export class Session {
 		clearTimeout(this.pendingRun);
 		this.pendingRun = setTimeout(() => {
 			this.resetGeneration();
-			this.execute('edit');
+			void this.execute('edit');
 		}, LIVE_DELAY_MS);
 	}
 
 	replaceSource(source: string) {
 		this.source = source;
 		this.resetGeneration();
-		this.execute('edit');
+		void this.execute('edit');
 	}
 
 	run() {
 		this.resetGeneration();
-		this.execute('run');
+		void this.execute('run');
 	}
 
 	formatted(): string {
 		return format(this.source);
 	}
 
-	open(source: string, layout: Layout = EMPTY_LAYOUT) {
+	open(source: string, positions: Positions = {}) {
 		this.source = source;
-		this.layout = layout;
-		this.blueprintGeneration += 1;
+		this.flowPositions = positions;
 		this.settings = {};
 		this.run();
 	}
@@ -542,13 +629,101 @@ export class Session {
 		this.run();
 	}
 
-	async share(): Promise<string> {
-		const link = `${location.origin}${location.pathname}#code=${encodeURIComponent(encodeShare(this.source))}`;
+	async share(title: string): Promise<string> {
+		const link = await sharedLink({
+			title,
+			source: this.source,
+			positions: structuredClone(this.flowPositions),
+		});
 
 		history.replaceState(null, '', link);
 		await navigator.clipboard?.writeText(link).catch(() => {});
 
 		return link;
+	}
+
+	/**
+	 * Sends the plugin to a phone through `cargo astral dev bridge`.
+	 * @param name The plugin's name.
+	 * @returns True when the device took it.
+	 */
+	async pushToDevice(name: string): Promise<boolean> {
+		const built = manifest({
+			name,
+			api: this.apiVersion(),
+			permissions: this.permissionsOf(this.source),
+		});
+
+		try {
+			const response = await fetch(`${DEVICE_BRIDGE}/push`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ manifest: built.text, main: this.source }),
+			});
+			const reply = await response.text();
+
+			this.deviceNotice = response.ok
+				? `Pushed ${built.id} to the device.`
+				: `The device refused the push: ${reply}`;
+
+			return response.ok;
+		} catch {
+			this.deviceNotice =
+				'No device bridge is running. Start one with cargo astral dev bridge, then push again.';
+
+			return false;
+		}
+	}
+
+	/**
+	 * The plugin as the files core loads.
+	 * @param name The plugin's name.
+	 * @returns Its manifest and main file.
+	 */
+	pluginFiles(name = 'Playground'): PluginFile[] {
+		const built = manifest({
+			name,
+			api: this.apiVersion(),
+			permissions: this.permissionsOf(this.source),
+		});
+
+		return [
+			{ name: `${built.id}/manifest.toml`, text: built.text },
+			{ name: `${built.id}/main.lua`, text: this.source },
+		];
+	}
+
+	/**
+	 * Reloads the plugin into astral's core a moment after the last edit.
+	 * @param delay How long to wait, in milliseconds.
+	 */
+	syncCore(delay = CORE_SYNC_MS) {
+		clearTimeout(this.coreTimer);
+		this.coreTimer = setTimeout(() => void this.loadIntoCore(), delay);
+	}
+
+	private async loadIntoCore() {
+		this.coreFailure = null;
+
+		try {
+			const loaded = await loadPlugins(this.pluginFiles());
+
+			if (loaded.some((plugin) => plugin.failed) && !this.coreFailure) {
+				this.coreFailure = CORE_STOPPED;
+			}
+		} catch (failure) {
+			this.coreFailure = `astral's core could not load the plugin: ${(failure as Error).message}`;
+		}
+
+		this.coreRevision += 1;
+	}
+
+	private coreEvent(event: HostEvent) {
+		const failure = failureText(event);
+
+		if (failure !== undefined) {
+			this.coreFailure = failure;
+		}
 	}
 
 	exportPlugin(name: string) {

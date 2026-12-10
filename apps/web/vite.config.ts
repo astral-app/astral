@@ -3,6 +3,7 @@ import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'vite';
 
 import { astralAddons, repoRoot } from './build/addons.ts';
+import { astralPlayground } from './build/playground.ts';
 import { astralDocs } from './build/docs/index.ts';
 import { astralRelease } from './build/release.ts';
 
@@ -12,10 +13,12 @@ export default defineConfig({
 		astralDocs(),
 		astralAddons(),
 		astralRelease(),
+		astralPlayground(),
 		// Prerender every page to static HTML; the site ships as plain files.
 		tanstackStart({ prerender: { enabled: true, crawlLinks: true } }),
 		solid({ ssr: true, extensions: ['.mdx'] }),
 	],
+	resolve: { tsconfigPaths: true },
 	// ui-sdk's components and the core entries they import must share one copy of the core.
 	optimizeDeps: { exclude: ['@ui-sdk/core'] },
 	build: {

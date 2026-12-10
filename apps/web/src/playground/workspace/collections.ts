@@ -1,6 +1,6 @@
 import { createSignal, createStore, flush, snapshot } from 'solid-js';
 
-import { EMPTY_LAYOUT, type Layout } from '~/playground/blueprint/engine';
+import type { Positions } from '~/playground/flow/scene';
 
 import type { ImportedPlugin } from './archive';
 
@@ -10,7 +10,7 @@ export type SavedPlugin = {
 	id: string;
 	name: string;
 	source: string;
-	layout: Layout;
+	positions?: Positions;
 	updated: number;
 };
 export type Collection = {
@@ -296,14 +296,14 @@ export class Collections {
 	 * @param collectionId The collection's id.
 	 * @param name The name; a number is added if the collection already has it.
 	 * @param source The plugin's code.
-	 * @param layout Its blueprint layout.
+	 * @param positions Where its Flow nodes were dragged.
 	 * @returns The new plugin, or nothing when the collection is gone.
 	 */
 	addPlugin(
 		collectionId: string,
 		name: string,
 		source: string,
-		layout: Layout = EMPTY_LAYOUT,
+		positions: Positions = {},
 	): SavedPlugin | undefined {
 		const collection = this.collection(collectionId);
 
@@ -318,7 +318,7 @@ export class Collections {
 				collection.plugins.map((entry) => entry.name),
 			),
 			source,
-			layout: structuredClone(snapshot(layout)),
+			positions: structuredClone(snapshot(positions)),
 			updated: Date.now(),
 		};
 
@@ -339,17 +339,17 @@ export class Collections {
 	}
 
 	/**
-	 * Writes the editor's code and layout into a saved plugin.
+	 * Writes the editor's code and Flow positions into a saved plugin.
 	 * @param open Where the plugin lives.
 	 * @param source Its code.
-	 * @param layout Its blueprint layout.
+	 * @param positions Where its Flow nodes were dragged.
 	 */
-	save(open: OpenPlugin, source: string, layout: Layout) {
+	save(open: OpenPlugin, source: string, positions: Positions = {}) {
 		if (!this.find(open)) {
 			return;
 		}
 
-		const copy = structuredClone(snapshot(layout));
+		const copy = structuredClone(snapshot(positions));
 
 		this.update((draft) => {
 			const plugin = pluginIn(draft, open);
@@ -359,7 +359,7 @@ export class Collections {
 			}
 
 			plugin.source = source;
-			plugin.layout = copy;
+			plugin.positions = copy;
 			plugin.updated = Date.now();
 		});
 		this.persist();
@@ -396,7 +396,12 @@ export class Collections {
 		const plugin = this.find(open);
 
 		return plugin
-			? this.addPlugin(open.collection, `${plugin.name} copy`, plugin.source, plugin.layout)
+			? this.addPlugin(
+					open.collection,
+					`${plugin.name} copy`,
+					plugin.source,
+					plugin.positions,
+				)
 			: undefined;
 	}
 
@@ -436,7 +441,7 @@ export class Collections {
 		const collection = this.createCollection(name);
 
 		for (const plugin of plugins) {
-			this.addPlugin(collection.id, plugin.name, plugin.source, plugin.layout);
+			this.addPlugin(collection.id, plugin.name, plugin.source, plugin.positions);
 		}
 
 		return collection;

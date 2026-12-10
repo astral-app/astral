@@ -1,3 +1,12 @@
+import {
+	ConsoleStdout,
+	type Directory,
+	File,
+	OpenFile,
+	PreopenDirectory,
+	WASI,
+} from '@bjorn3/browser_wasi_shim';
+
 const ERRNO_SUCCESS = 0;
 const ERRNO_BADF = 8;
 const ERRNO_NOSYS = 52;
@@ -12,13 +21,27 @@ type Exports = {
 	playground_free(pointer: number, size: number): void;
 	playground_run(harness: number, source: number): number;
 	playground_tool(name: number, input: number): number;
+	playground_load_screen?(name: number, bytes: number, length: number): number;
 };
 
 type Reply = { value: unknown } | { error: string };
 
+type WasiImports = Record<string, WebAssembly.ImportValue>;
+
+function unwrap<T>(text: string): T {
+	const reply = JSON.parse(text) as Reply;
+
+	if ('error' in reply) {
+		throw new Error(reply.error);
+	}
+
+	return reply.value as T;
+}
+
 export type Pluto = {
 	run(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
+	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
 
 class Exit extends Error {
@@ -99,18 +122,42 @@ function isExports(value: WebAssembly.Exports): value is WebAssembly.Exports & E
 	return value.memory instanceof WebAssembly.Memory && typeof value.playground_run === 'function';
 }
 
+function fileSystem(root: Directory, printErr: (line: string) => void) {
+	const output = ConsoleStdout.lineBuffered(printErr);
+
+	return new WASI(
+		[],
+		[],
+		[new OpenFile(new File([])), output, output, new PreopenDirectory('/', root.contents)],
+	);
+}
+
 /**
- * Loads the Pluto wasm build and wraps its two entry points.
- * @param url Where pluto.wasm is served.
- * @param printErr Receives each line Pluto prints.
+ * Instantiates a compiled Pluto or preview engine and wraps its entry points.
+ * @param module The compiled pluto.wasm or preview.wasm.
+ * @param printErr Receives each line the engine prints.
+ * @param root A file system for the preview engine, which reads plugins and settings from disk.
  * @returns The engine.
  */
-export async function createPluto(url: string, printErr: (line: string) => void): Promise<Pluto> {
+export async function createPluto(
+	module: WebAssembly.Module,
+	printErr: (line: string) => void,
+	root?: Directory,
+): Promise<Pluto> {
 	const holder: { exports?: Exports } = {};
-	const imports = {
-		wasi_snapshot_preview1: wasi(() => (holder.exports as Exports).memory, printErr),
-	};
-	const { instance } = await WebAssembly.instantiateStreaming(fetch(url), imports);
+	const shim = root ? fileSystem(root, printErr) : undefined;
+	const system: WasiImports = shim
+		? { ...shim.wasiImport }
+		: wasi(() => (holder.exports as Exports).memory, printErr);
+
+	for (const { module: namespace, name, kind } of WebAssembly.Module.imports(module)) {
+		if (namespace === 'wasi_snapshot_preview1' && kind === 'function' && !(name in system)) {
+			system[name] = () => ERRNO_NOSYS;
+		}
+	}
+
+	const imports: WebAssembly.Imports = { wasi_snapshot_preview1: system };
+	const instance = await WebAssembly.instantiate(module, imports);
 
 	if (!isExports(instance.exports)) {
 		throw new Error('pluto.wasm is missing its playground exports');
@@ -119,7 +166,12 @@ export async function createPluto(url: string, printErr: (line: string) => void)
 	const ready: Exports = instance.exports;
 
 	holder.exports = ready;
-	ready._initialize();
+
+	if (shim) {
+		shim.initialize({ exports: ready });
+	} else {
+		ready._initialize();
+	}
 
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder();
@@ -157,13 +209,26 @@ export async function createPluto(url: string, printErr: (line: string) => void)
 	return {
 		run: (harness, source) => call('playground_run', harness, source),
 		tool<T>(name: string, input: string): T {
-			const reply = JSON.parse(call('playground_tool', name, input)) as Reply;
-
-			if ('error' in reply) {
-				throw new Error(reply.error);
+			return unwrap<T>(call('playground_tool', name, input));
+		},
+		loadScreen<T>(name: string, bytes: Uint8Array): T {
+			if (!ready.playground_load_screen) {
+				throw new Error('This engine build cannot load captured screens.');
 			}
 
-			return reply.value as T;
+			const label = cString(name);
+			const pointer = ready.playground_alloc(bytes.length);
+
+			try {
+				new Uint8Array(ready.memory.buffer, pointer, bytes.length).set(bytes);
+
+				return unwrap<T>(
+					readCString(ready.playground_load_screen(label.pointer, pointer, bytes.length)),
+				);
+			} finally {
+				ready.playground_free(pointer, bytes.length);
+				ready.playground_free(label.pointer, label.size);
+			}
 		},
 	};
 }

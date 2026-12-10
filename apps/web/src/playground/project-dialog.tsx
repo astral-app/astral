@@ -34,6 +34,7 @@ const DESCRIPTIONS: Record<Mode, string> = {
 	theme: 'Recolour Discord.',
 	'icon-pack': "Replace Discord's icons.",
 	'font-pack': "Replace Discord's fonts.",
+	'emoji-pack': "Replace Discord's emoji.",
 };
 
 const FIELDS: { key: TextKey; label: string }[] = [
@@ -86,7 +87,11 @@ export function ProjectDialog(props: ProjectDialogProps) {
 			return props.studio.iconPack;
 		}
 
-		return mode === 'font-pack' ? props.studio.fontPack : undefined;
+		if (mode === 'font-pack') {
+			return props.studio.fontPack;
+		}
+
+		return mode === 'emoji-pack' ? props.studio.emojiPack : undefined;
 	});
 	const starts = createMemo<Start[]>(() => {
 		if (props.studio.mode === 'plugin') {

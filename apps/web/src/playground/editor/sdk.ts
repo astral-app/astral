@@ -108,27 +108,6 @@ export function completions(sdk: string): Map<string, ApiEntry> {
 }
 
 /**
- * Each SDK function's parameter names, for the blueprint engine.
- * @param entries The SDK's API entries.
- * @returns Parameter names by function path.
- */
-export function blueprintApi(entries: Map<string, ApiEntry>): Record<string, string[]> {
-	const api: Record<string, string[]> = {};
-
-	for (const entry of entries.values()) {
-		if (entry.kind !== 'function') {
-			continue;
-		}
-
-		const inner = entry.detail.replace(/^\(|\)$/g, '').trim();
-
-		api[entry.path] = inner ? inner.split(',').map((name) => name.trim()) : [];
-	}
-
-	return api;
-}
-
-/**
  * Drops doc comments and blank lines from astral.lua, so the harness stays small.
  * @param text The SDK text.
  * @returns The stripped text.

@@ -434,7 +434,28 @@
 	border-radius: 6px;
 }
 
-.pg-phone .insert-placeholder {
+.pg-phone .insert-player {
+	display: block;
+	background: #000;
+}
+
+.insert-ring {
+	flex-shrink: 0;
+	min-width: 20px;
+	min-height: 20px;
+	border: 2px solid currentColor;
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: insert-ring-spin 0.8s linear infinite;
+}
+
+@keyframes insert-ring-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.insert-placeholder {
 	padding: 6px 10px;
 	border: 1px dashed var(--divider);
 	border-radius: 8px;

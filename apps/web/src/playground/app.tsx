@@ -10,6 +10,7 @@ import {
 	ExternalIcon,
 	FolderIcon,
 	LinkIcon,
+	PhoneIcon,
 	PopInIcon,
 	ResetIcon,
 	RestartIcon,
@@ -22,6 +23,7 @@ import { Segmented } from '~/ui';
 
 import { QuickOpen, QuickTitle } from './variants/quick/quick-open';
 import { CodeEditor, type EditorApi } from './editor/code-editor';
+import { EmojiPackBuilder } from './studio/emoji-pack-builder';
 import { createVariant, showPicker } from './variants/variant';
 import { FontPackBuilder } from './studio/font-pack-builder';
 import { IconPackBuilder } from './studio/icon-pack-builder';
@@ -30,7 +32,6 @@ import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
-import { Blueprint } from './blueprint/blueprint';
 import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
 import { ProjectDialog } from './project-dialog';
@@ -41,6 +42,7 @@ import { Dialogs } from './workspace/dialogs';
 import { accountActions } from './account';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
+import { Flow } from './flow/flow';
 import { Device } from './device';
 import { KEYS } from './keys';
 
@@ -96,9 +98,9 @@ export function PlaygroundApp() {
 		() => workspace.cloud.schedule(),
 	);
 
-	// Every edit saves: code and blueprint layout alike, a moment after the last change.
+	// Every edit saves: code and Flow positions alike, a moment after the last change.
 	createEffect(
-		() => [session.source, session.layout],
+		() => [session.source, session.flowPositions],
 		() => workspace.autosave(),
 	);
 
@@ -170,7 +172,13 @@ export function PlaygroundApp() {
 
 	async function share() {
 		format();
-		await session.share();
+		await session.share(workspace.title);
+	}
+
+	async function pushToDevice() {
+		format();
+		await session.pushToDevice(workspace.title);
+		layout.showPanel();
 	}
 
 	function toggleSidebar() {
@@ -210,6 +218,13 @@ export function PlaygroundApp() {
 				group: 'Project',
 				icon: LinkIcon,
 				run: () => void share(),
+			},
+			plugin && {
+				id: 'push',
+				label: 'Push to device',
+				group: 'Project',
+				icon: PhoneIcon,
+				run: () => void pushToDevice(),
 			},
 			plugin && {
 				id: 'restart',
@@ -411,9 +426,9 @@ export function PlaygroundApp() {
 									/>
 								</div>
 							</Match>
-							<Match when={studio.currentView === 'blueprint'}>
+							<Match when={studio.currentView === 'flow'}>
 								<div class='pane'>
-									<Blueprint session={session} />
+									<Flow session={session} />
 								</div>
 							</Match>
 							<Match when={studio.currentView === 'toml'}>
@@ -442,6 +457,11 @@ export function PlaygroundApp() {
 							<Match when={studio.mode === 'font-pack'}>
 								<div class='pane builder'>
 									<FontPackBuilder pack={studio.fontPack} />
+								</div>
+							</Match>
+							<Match when={studio.mode === 'emoji-pack'}>
+								<div class='pane builder'>
+									<EmojiPackBuilder pack={studio.emojiPack} />
 								</div>
 							</Match>
 						</Switch>

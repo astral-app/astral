@@ -3,14 +3,15 @@ import { createSignal } from 'solid-js';
 import { setIconOverrides } from '~/playground/sim/icons';
 
 import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from './theme';
+import { emptyEmojiPack, emojiPackFiles, isTemplate, type EmojiPack } from './studio/emoji-pack';
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
 import { EMPTY_PALETTE, loadPalette, type Palette } from './colors';
 import { download, slug, zip } from './export';
 import { editable } from './studio/editable';
 
-export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack';
-export type View = 'code' | 'blueprint' | 'form' | 'toml' | 'icons' | 'faces';
+export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack' | 'emoji-pack';
+export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji';
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
 
@@ -22,13 +23,14 @@ export const MODES: ModeEntry[] = [
 	{ mode: 'theme', label: 'Theme' },
 	{ mode: 'icon-pack', label: 'Icon pack' },
 	{ mode: 'font-pack', label: 'Font pack' },
+	{ mode: 'emoji-pack', label: 'Emoji pack' },
 ];
 
 /** The editor views each mode offers. */
 export const VIEWS: Record<Mode, ViewEntry[]> = {
 	plugin: [
 		{ view: 'code', label: 'Code' },
-		{ view: 'blueprint', label: 'Blueprint' },
+		{ view: 'flow', label: 'Flow' },
 	],
 	theme: [
 		{ view: 'form', label: 'Builder' },
@@ -36,6 +38,7 @@ export const VIEWS: Record<Mode, ViewEntry[]> = {
 	],
 	'icon-pack': [{ view: 'icons', label: 'Builder' }],
 	'font-pack': [{ view: 'faces', label: 'Builder' }],
+	'emoji-pack': [{ view: 'emoji', label: 'Builder' }],
 };
 
 /** The themes in `themes/` a new theme can start from. */
@@ -48,6 +51,7 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	theme: 'form',
 	'icon-pack': 'icons',
 	'font-pack': 'faces',
+	'emoji-pack': 'emoji',
 };
 
 function storedTheme(): Theme {
@@ -60,13 +64,14 @@ function storedTheme(): Theme {
 	}
 }
 
-/** The theme, icon pack and font pack being built, and which mode and view are showing. */
+/** The theme, icon pack, font pack and emoji pack being built, and which mode and view are showing. */
 export class Studio {
 	#mode = createSignal<Mode>('plugin');
 	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
 	#theme = createSignal<Theme>(editable(emptyTheme()));
 	#iconPack = createSignal<IconPack>(editable(emptyIconPack()));
 	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
+	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#themeText = createSignal('');
 	#themeInvalid = createSignal(false);
@@ -111,6 +116,15 @@ export class Studio {
 		this.#fontPack[1](editable(pack));
 	}
 
+	/** The emoji pack, a store like `theme`. */
+	get emojiPack(): EmojiPack {
+		return this.#emojiPack[0]();
+	}
+
+	set emojiPack(pack: EmojiPack) {
+		this.#emojiPack[1](editable(pack));
+	}
+
 	get palette(): Palette {
 		return this.#palette[0]();
 	}
@@ -139,6 +153,18 @@ export class Studio {
 	/** The CSS variables that preview the theme on the phone. */
 	get phoneStyle(): Record<string, string> {
 		return themeStyle(this.theme, this.palette);
+	}
+
+	/** The theme as TOML, for core to restyle Discord's real screens with. */
+	get themeSource(): string {
+		return themeToml(this.theme);
+	}
+
+	/** The emoji pack's static template while the emoji pack is showing, else empty. */
+	get emojiTemplate(): string {
+		return this.mode === 'emoji-pack' && isTemplate(this.emojiPack.static)
+			? this.emojiPack.static
+			: '';
 	}
 
 	/** The @font-face rules that preview the font pack on the phone. */
@@ -236,6 +262,10 @@ export class Studio {
 		if (this.mode === 'font-pack') {
 			this.fontPack = emptyFontPack();
 		}
+
+		if (this.mode === 'emoji-pack') {
+			this.emojiPack = emptyEmojiPack();
+		}
 	}
 
 	/** Downloads the current mode's addon: a theme's TOML, or a pack's zip. */
@@ -254,6 +284,11 @@ export class Studio {
 			download(
 				zip(fontPackFiles(this.fontPack)),
 				`${slug(this.fontPack.name, 'my-font')}.zip`,
+			);
+		} else if (this.mode === 'emoji-pack') {
+			download(
+				zip(emojiPackFiles(this.emojiPack)),
+				`${slug(this.emojiPack.name, 'my-emoji')}.zip`,
 			);
 		}
 	}

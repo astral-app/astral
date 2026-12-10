@@ -1,9 +1,9 @@
 import { createSignal, flush } from 'solid-js';
 
-import type { Layout } from '~/playground/blueprint/engine';
 import { download, slug } from '~/playground/export';
 import type { Session } from '~/playground/session';
 import { examples } from '~/playground/examples';
+import { readShared } from '~/playground/share';
 
 import { collectionArchive, readCollection } from './archive';
 import { Collections, type OpenPlugin } from './collections';
@@ -16,11 +16,6 @@ const DEFAULT_COLLECTION = 'My plugins';
 const AUTOSAVE_MS = 500;
 
 export type Baseline = { title: string; source: string };
-
-/** True when two layouts place every node in the same spot. */
-function sameLayout(left: Layout, right: Layout): boolean {
-	return JSON.stringify(left.positions) === JSON.stringify(right.positions);
-}
 
 /** Whether the sidebar was left open, defaulting to open. */
 function readSidebar(): boolean {
@@ -75,7 +70,8 @@ export class Workspace {
 		if (current) {
 			return (
 				this.session.source !== current.source ||
-				!sameLayout(this.session.layout, current.layout)
+				JSON.stringify(this.session.flowPositions) !==
+					JSON.stringify(current.positions ?? {})
 			);
 		}
 
@@ -87,25 +83,27 @@ export class Workspace {
 		return this.collections.current?.name ?? this.baseline?.title ?? 'Untitled';
 	}
 
-	/** Opens the last saved plugin unless a share link wins, saves on leaving, and starts sync. */
-	start() {
-		const current = this.collections.current;
-		const shared = location.hash.startsWith('#code=');
-
-		if (current && !shared) {
-			this.session.open(current.source, current.layout);
-		} else {
-			this.collections.select(null);
-			flush();
-			this.baseline = {
-				title: shared ? 'Shared plugin' : Object.keys(examples)[0],
-				source: this.session.source,
-			};
-		}
-
+	/** Opens a shared link or the last saved plugin, saves on leaving, and starts sync. */
+	async start() {
 		addEventListener('pagehide', () => this.saveNow());
 		addEventListener('blur', () => this.saveNow());
 		void this.cloud.start();
+
+		const shared = await readShared();
+		const current = this.collections.current;
+
+		if (shared) {
+			this.collections.select(null);
+			flush();
+			this.session.open(shared.source, shared.positions);
+			this.baseline = { title: shared.title || 'Shared plugin', source: shared.source };
+		} else if (current) {
+			this.session.open(current.source, current.positions);
+		} else {
+			this.collections.select(null);
+			flush();
+			this.baseline = { title: Object.keys(examples)[0], source: this.session.source };
+		}
 	}
 
 	/** Saves, then goes to the Discord sign-in. */
@@ -172,7 +170,7 @@ export class Workspace {
 		const open = this.collections.open;
 
 		if (open) {
-			this.collections.save(open, this.session.source, this.session.layout);
+			this.collections.save(open, this.session.source, this.session.flowPositions);
 		} else {
 			this.saveDraft(this.title);
 		}
@@ -187,7 +185,7 @@ export class Workspace {
 			home.id,
 			name,
 			this.session.source,
-			this.session.layout,
+			this.session.flowPositions,
 		);
 
 		if (!plugin) {
@@ -217,7 +215,7 @@ export class Workspace {
 
 		this.collections.select(open);
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.layout);
+		this.session.open(plugin.source, plugin.positions);
 	}
 
 	/**
@@ -257,7 +255,7 @@ export class Workspace {
 
 		this.collections.select({ collection, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.layout);
+		this.session.open(plugin.source, plugin.positions);
 	}
 
 	/** Asks for a name and adds an empty collection. */

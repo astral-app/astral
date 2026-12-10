@@ -407,3 +407,28 @@
 	gap: 14px;
 	padding: 0 16px 24px;
 }
+
+.emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	gap: 8px;
+}
+
+.emoji-cell {
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.04);
+	font-size: 28px;
+}
+
+.emoji-cell img {
+	width: 36px;
+	height: 36px;
+	object-fit: contain;
+}
+
+.builder-input.invalid {
+	border-color: #f23f43;
+}

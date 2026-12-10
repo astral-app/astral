@@ -1,11 +1,11 @@
 import { manifest, slug, zip, type ZipFile } from '~/playground/export';
-import type { Layout } from '~/playground/blueprint/engine';
+import type { Positions } from '~/playground/flow/scene';
 
 import type { Collection } from './collections';
 
 const INDEX = 'collection.json';
 
-type IndexEntry = { name: string; folder: string; layout?: Layout };
+type IndexEntry = { name: string; folder: string; positions?: Positions };
 type CollectionIndex = {
 	format: 'astral-collection';
 	version: 1;
@@ -13,7 +13,7 @@ type CollectionIndex = {
 	plugins: IndexEntry[];
 };
 type UnzippedFile = { name: string; text: string };
-export type ImportedPlugin = { name: string; source: string; layout?: Layout };
+export type ImportedPlugin = { name: string; source: string; positions?: Positions };
 export type ImportedCollection = { name: string; plugins: ImportedPlugin[] };
 
 /** Slugs each name into a folder, numbering repeats so no two plugins share one. */
@@ -56,7 +56,7 @@ export function collectionArchive(
 
 		files.push({ name: `${folder}/manifest.toml`, text });
 		files.push({ name: `${folder}/main.lua`, text: plugin.source });
-		entries.push({ name: plugin.name, folder, layout: plugin.layout });
+		entries.push({ name: plugin.name, folder, positions: plugin.positions });
 	}
 
 	const index: CollectionIndex = {
@@ -192,7 +192,9 @@ export async function readCollection(file: File): Promise<ImportedCollection> {
 		const plugins = index.plugins.flatMap((entry) => {
 			const source = files.get(`${prefix}${entry.folder}/main.lua`);
 
-			return source === undefined ? [] : [{ name: entry.name, source, layout: entry.layout }];
+			return source === undefined
+				? []
+				: [{ name: entry.name, source, positions: entry.positions }];
 		});
 
 		return { name: index.name, plugins };

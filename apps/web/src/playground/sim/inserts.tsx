@@ -2,6 +2,8 @@ import { For, Match, Show, Switch } from 'solid-js';
 
 import { leafOf, placed, textStyle, viewStyle, type Group, type Press } from './insert';
 import { css, list, type Context, type Insert, type InsertSpec } from './report';
+import { LottieView } from './lottie-view';
+import { RiveView } from './rive-view';
 import { Icon } from './icon';
 
 type InsertsProps = { specs?: InsertSpec[]; press: Press };
@@ -102,6 +104,51 @@ function InsertNode(props: NodeProps) {
 							Number(event.currentTarget.value) / steps(),
 						)
 					}
+				/>
+			</Match>
+			<Match
+				when={leaf() === 'placeholder' && props.spec.type === 'lottie' && props.spec.uri}
+			>
+				{(uri) => (
+					<LottieView src={uri()} style={`${viewStyle(props.spec, true)};z-index:auto`} />
+				)}
+			</Match>
+			<Match
+				when={leaf() === 'placeholder' && props.spec.type === 'player' && props.spec.uri}
+			>
+				{(uri) => (
+					<video
+						class='insert-player'
+						src={uri()}
+						style={`${viewStyle(props.spec, true)};object-fit:${props.spec.cover ? 'cover' : 'contain'}`}
+						autoplay
+						loop
+						playsinline
+						muted={props.spec.muted ?? false}
+					/>
+				)}
+			</Match>
+			<Match
+				when={
+					leaf() === 'placeholder' &&
+					props.spec.type === 'native' &&
+					props.spec.kind === 'rive'
+				}
+			>
+				<RiveView props={props.spec.props ?? {}} style={viewStyle(props.spec, true)} />
+			</Match>
+			<Match
+				when={
+					leaf() === 'placeholder' &&
+					props.spec.type === 'native' &&
+					props.spec.kind === 'ring'
+				}
+			>
+				<div
+					class='insert-ring'
+					style={viewStyle(props.spec, true)}
+					role='progressbar'
+					aria-label={props.spec.label}
 				/>
 			</Match>
 			<Match when={leaf() === 'placeholder'}>

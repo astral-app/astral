@@ -1,13 +1,14 @@
 import './phone.css';
 import './phone-overlays.css';
 
-import { For, Match, Show, Switch } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
 import { MembersScreen, ProfileScreen } from '~/playground/sim/people';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
+import { RealScreen } from '~/playground/sim/real-screen';
 import { Alert, Toast } from '~/playground/sim/overlays';
 import type { Session } from '~/playground/session';
 import type { Studio } from '~/playground/studio';
@@ -15,6 +16,11 @@ import { list } from '~/playground/sim/report';
 import { Sheet } from '~/playground/sim/sheet';
 
 export type PhoneProps = { session: Session; studio: Studio };
+
+type RealCut = { name: string; cut: number };
+
+const FLOW_CUTS: Record<string, number> = { chat: 10, home: 14 };
+const SESSION_CUTS: Record<string, number> = { profile: 36, members: 43 };
 
 function StatusBar() {
 	return (
@@ -49,6 +55,33 @@ function StatusBar() {
 export function Phone(props: PhoneProps) {
 	const report = () => props.session.report;
 	const world = () => report()?.world;
+	const [flowCut, setFlowCut] = createSignal<number | null>(null);
+
+	function realScreen(): RealCut | undefined {
+		const route = props.session.route;
+
+		if (route === 'home' || route === 'chat') {
+			return { name: 'flow', cut: flowCut() ?? FLOW_CUTS[route] };
+		}
+
+		return route in SESSION_CUTS ? { name: 'session', cut: SESSION_CUTS[route] } : undefined;
+	}
+
+	createEffect(
+		() => props.session.route,
+		() => {
+			setFlowCut(null);
+		},
+	);
+
+	createEffect(
+		() => [props.session.source, Boolean(realScreen())] as const,
+		([, real]) => {
+			if (real) {
+				props.session.syncCore();
+			}
+		},
+	);
 
 	function shown() {
 		const current = report();
@@ -87,6 +120,23 @@ export function Phone(props: PhoneProps) {
 				<Show when={props.studio.fontRules}>
 					<style id='font-pack-preview'>{props.studio.fontRules}</style>
 				</Show>
+				<Show when={props.session.route !== 'icons' && realScreen()}>
+					{(real) => (
+						<>
+							<RealScreen
+								name={real().name}
+								through={real().cut}
+								theme={props.studio.themeSource}
+								emoji={props.studio.emojiTemplate}
+								navigate={setFlowCut}
+								revision={props.session.coreRevision}
+							/>
+							<Show when={props.session.coreFailure}>
+								<p class='core-failure'>{props.session.coreFailure}</p>
+							</Show>
+						</>
+					)}
+				</Show>
 				<StatusBar />
 				<div class='island' />
 				<div class='display'>
@@ -94,7 +144,7 @@ export function Phone(props: PhoneProps) {
 						<Match when={props.session.route === 'icons'}>
 							<IconPreviewScreen pack={props.studio.iconPack} />
 						</Match>
-						<Match when={shown()}>
+						<Match when={!realScreen() && shown()}>
 							{(screen) => (
 								<Switch
 									fallback={

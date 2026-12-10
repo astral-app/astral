@@ -1,3 +1,5 @@
+import type { JsonObject } from '~/server/sync';
+
 export type Color = string | number;
 
 export type User = {
@@ -55,6 +57,8 @@ export type InsertSpec = {
 	uri?: string;
 	label?: string;
 	cover?: boolean;
+	muted?: boolean;
+	props?: JsonObject;
 	action?: string;
 	value?: number;
 	steps?: number;
@@ -210,7 +214,9 @@ export type Timer = {
 
 export type EventEntry = { index: number; event: string; active?: boolean };
 
-export type Call = { call: string; args?: unknown[] };
+export type GatewayEntry = { step: number; type: string; outcome: 'kept' | 'dropped' | 'replaced' };
+
+export type Call = { call: string; args?: unknown[]; step?: number };
 
 export type ProfileTab = { index: number; label: string; nodes?: InsertSpec[] };
 
@@ -221,10 +227,12 @@ export type Report = {
 	error?: string;
 	world?: World;
 	logs?: string[];
+	log_steps?: number[];
 	clipboard?: string | null;
 	events?: EventEntry[];
 	timers?: Timer[];
 	calls?: Call[];
+	gateway?: GatewayEntry[];
 	sheets?: SheetEntry[];
 	alerts?: AlertEntry[];
 	toasts?: ToastEntry[];

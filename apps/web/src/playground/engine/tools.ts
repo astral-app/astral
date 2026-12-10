@@ -22,6 +22,7 @@ export type TomlTable = Record<string, unknown>;
 
 export type LintOptions = {
 	entries?: Map<string, ApiEntry>;
+	literals?: EnumLiteral[];
 	warnings?: string[];
 	error?: string | null;
 };
@@ -54,6 +55,17 @@ export function indentOf(textBefore: string, line: string): string {
 	return engine.tool('indent_of', JSON.stringify([textBefore, line]));
 }
 
+export type EnumLiteral = [value: string, member: string];
+
+/**
+ * Lists the SDK's enum members with their string values, so the linter can suggest `astral.X.Y` for a bare string.
+ * @param sdk The SDK library's source.
+ * @returns Each value with its member.
+ */
+export function enumLiterals(sdk: string): EnumLiteral[] {
+	return engine.tool('enum_literals', sdk);
+}
+
 /**
  * Lints Pluto source against the SDK.
  * @param source The source.
@@ -70,6 +82,7 @@ export function lint(source: string, options: LintOptions): Problem[] {
 		JSON.stringify({
 			source,
 			entries: known,
+			literals: options.literals ?? [],
 			warnings: options.warnings ?? [],
 			error: options.error ?? null,
 		}),
