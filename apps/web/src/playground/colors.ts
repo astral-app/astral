@@ -6,6 +6,7 @@ export type Palette = { tokens: Record<string, string>; raw: Record<string, stri
 type SemanticEntry = { dark?: [string, number?] };
 type RawToml = { colors?: Record<string, string> };
 type SemanticToml = { colors?: Record<string, SemanticEntry> };
+type PhoenixToml = { colors?: Record<string, { dark?: string }> };
 
 /** The phone's CSS variables and the Discord token each one previews. */
 export const PREVIEW_TOKENS: Record<string, string> = {
@@ -152,15 +153,22 @@ function semanticDark(
 	return argbHex({ ...base, a: ownAlpha ? base.a : 255 * (opacity ?? 1) });
 }
 
+function phoenixDark(entry: { dark?: string } | undefined): string | undefined {
+	const color = entry?.dark ? rawHex(entry.dark) : undefined;
+
+	return color ? argbHex(color) : undefined;
+}
+
 /**
- * Loads Discord's raw and semantic palettes and resolves each token's dark value.
+ * Loads the tokens read from Phoenix's own binaries, then Discord's raw palette, resolving each token's dark value.
  * @param fetchText Reads a file from the playground's assets, empty when missing.
- * @returns The palette, falling back to built-in tokens.
+ * @returns The palette, falling back to the semantic table and built-in tokens.
  */
 export async function loadPalette(fetchText: (path: string) => Promise<string>): Promise<Palette> {
-	const [rawText, semanticText] = await Promise.all([
+	const [rawText, semanticText, phoenixText] = await Promise.all([
 		fetchText('palettes/discord-raw.toml'),
 		fetchText('palettes/discord-semantic.toml'),
+		fetchText('palettes/phoenix-tokens.toml'),
 	]);
 	const raw = rawText ? (parseToml<RawToml>(rawText).colors ?? {}) : {};
 	const semantic = semanticText ? (parseToml<SemanticToml>(semanticText).colors ?? {}) : {};
@@ -168,6 +176,16 @@ export async function loadPalette(fetchText: (path: string) => Promise<string>):
 
 	for (const [name, entry] of Object.entries(semantic)) {
 		const value = semanticDark(entry, raw);
+
+		if (value) {
+			tokens[name] = value;
+		}
+	}
+
+	const phoenix = phoenixText ? (parseToml<PhoenixToml>(phoenixText).colors ?? {}) : {};
+
+	for (const [name, entry] of Object.entries(phoenix)) {
+		const value = phoenixDark(entry);
 
 		if (value) {
 			tokens[name] = value;

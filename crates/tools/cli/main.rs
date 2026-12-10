@@ -138,7 +138,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "palette",
-        "palette semantic --source <generated-definitions.tsx> --origin <description> [--output <toml>]",
+        "palette <phoenix --ipa <Discord.ipa> [--apk <apk>] | semantic --source <generated-definitions.tsx> --origin <description>> [--output <toml>]",
         palette::run,
     ),
     (

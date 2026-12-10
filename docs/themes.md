@@ -14,7 +14,11 @@ A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stop
 
 ## Discord's palettes
 
-Phoenix sends colours as ARGB values, so a theme maps the values Discord draws with. Two tables, copied from Discord's source, say what those values are:
+Phoenix sends colours as ARGB values, so a theme maps the values Discord draws with.
+
+- [`palettes/phoenix-tokens.toml`](themes/palettes/phoenix-tokens.toml): every semantic token Phoenix itself draws with, read from its Rust binaries (`PhoenixFatClient` in the IPA, `libapp.so` in the APK), with its colour in each theme (`ash`, `dark`, `light`, `onyx`). Phoenix keeps one table of RGBA floats per theme in token order; `astral palette phoenix --ipa <Discord.ipa> --apk <arm64 split> --origin <description>` finds those tables, checks the two apps agree, and carries each token's name over from the previous file by matching values, so it keeps working once Discord drops React Native. Tokens Phoenix adds are written as `UNNAMED_<index>` until they are named in the file. The studio edits these tokens.
+
+Two older tables, copied from Discord's React Native source, name the raw colours:
 
 - [`palettes/discord-raw.toml`](themes/palettes/discord-raw.toml): every raw colour by name, such as `NEUTRAL_86 = "#1a1a1e"`.
 - [`palettes/discord-semantic.toml`](themes/palettes/discord-semantic.toml): every semantic token with its raw colour and opacity in the `ash`, `dark`, `light` and `onyx` themes. Regenerate it with `astral palette semantic --source <generated-definitions.tsx> --origin <description>`.

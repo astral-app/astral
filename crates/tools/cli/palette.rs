@@ -95,7 +95,11 @@ pub fn render(keys: &[String], entries: &BTreeMap<usize, Entry>, origin: &str) -
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let usage = "usage: astral palette semantic --source <generated-definitions.tsx> --origin <description> [--output <toml>]";
+    let usage = "usage: astral palette <phoenix --ipa <Discord.ipa> [--apk <apk>] | semantic --source <generated-definitions.tsx> --origin <description>> [--output <toml>]";
+
+    if arguments.first().map(String::as_str) == Some("phoenix") {
+        return crate::phoenix_palette::run(&arguments[1..]);
+    }
 
     if arguments.first().map(String::as_str) != Some("semantic") {
         return Err(usage.into());

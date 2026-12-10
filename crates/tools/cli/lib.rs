@@ -11,6 +11,7 @@ pub mod fuzz;
 pub mod i18n;
 pub mod mcp;
 pub mod palette;
+pub mod phoenix_palette;
 pub mod render;
 pub mod toml_get;
 pub mod watch;

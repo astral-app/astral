@@ -43,6 +43,7 @@ mod objc_boxing;
 mod phoenix_apk;
 mod phoenix_gate;
 mod phoenix_gate_android;
+mod phoenix_palette;
 mod platform_folding;
 mod playground;
 mod plugin_tests;
