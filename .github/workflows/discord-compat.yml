@@ -97,6 +97,20 @@ jobs:
           path: compat.toml
           retention-days: 90
 
+      - name: Report signatures due for review
+        if: steps.scan.outputs.outcome == 'supported'
+        run: |
+          set -euo pipefail
+          expiring=$(astral toml get compat.toml expiring --default "")
+          [ -n "$expiring" ] || exit 0
+          title="compat: signatures due for review ($CHANNEL): $expiring"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file report.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
+          fi
+
       - name: Report an unsupported build
         if: steps.scan.outputs.outcome == 'unsupported'
         run: |

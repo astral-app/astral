@@ -13,6 +13,7 @@ mod astral_lint;
 mod axml;
 mod changes;
 mod check;
+mod compat_signatures;
 mod create_templates;
 mod dap;
 mod deb_writer;

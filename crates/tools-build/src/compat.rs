@@ -10,6 +10,42 @@ use crate::macho;
 const USAGE: &str = "usage: astral compat --ipa <decrypted Discord.ipa> [--channel stable] [--baseline compat.toml] [--results compat.toml] [--report report.md]";
 const NO_PHOENIX: &str = "this Discord build ships no Phoenix engine";
 const LOAD_UUID: u32 = 0x1b;
+const SIGNATURES: &str = include_str!("../compat-signatures.toml");
+
+#[derive(Deserialize)]
+pub struct SignatureReview {
+    pub verified: u64,
+    pub expires: u64,
+}
+
+#[derive(Deserialize)]
+struct SignatureReviews {
+    signatures: BTreeMap<String, SignatureReview>,
+}
+
+pub fn signature_reviews() -> BTreeMap<String, SignatureReview> {
+    toml::from_str::<SignatureReviews>(SIGNATURES)
+        .map(|reviews| reviews.signatures)
+        .unwrap_or_default()
+}
+
+pub fn expiring_signatures(build: &str, patterns: &BTreeMap<String, usize>) -> Vec<String> {
+    let Ok(build) = build.trim().parse::<u64>() else {
+        return Vec::new();
+    };
+
+    let reviews = signature_reviews();
+
+    patterns
+        .keys()
+        .filter(|name| {
+            reviews
+                .get(*name)
+                .is_none_or(|review| build >= review.expires)
+        })
+        .cloned()
+        .collect()
+}
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +75,8 @@ pub struct CompatResult {
     pub access_gate: usize,
     #[serde(default)]
     pub patterns: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub expiring: Vec<String>,
     pub supported: bool,
 }
 
@@ -236,6 +274,29 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         report.push_str(&format!("| Pattern {name} | {} |\n", pattern_text(*count)));
     }
 
+    if !result.expiring.is_empty() {
+        let reviews = signature_reviews();
+        let lines: Vec<String> = result
+            .expiring
+            .iter()
+            .map(|name| {
+                reviews.get(name).map_or_else(
+                    || format!("{name}: never reviewed"),
+                    |review| {
+                        format!(
+                            "{name}: verified on build {}, due by build {}",
+                            review.verified, review.expires
+                        )
+                    },
+                )
+            })
+            .collect();
+        report.push_str(&format!(
+            "\nSignatures due for review on this build. They still match, but check each one against this Phoenix and move its `verified` and `expires` in `crates/tools-build/compat-signatures.toml`:\n\n- {}\n",
+            lines.join("\n- ")
+        ));
+    }
+
     let Some(baseline) = baseline else {
         return report;
     };
@@ -334,6 +395,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.probe = crate::wire_probe::probe(&phoenix);
     result.access_gate = crate::phoenix::access_gate_evaluators(&phoenix);
     result.patterns = pattern_matches(&phoenix);
+    result.expiring = expiring_signatures(&result.build, &result.patterns);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
