@@ -1,10 +1,11 @@
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/solid/field";
-import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
-import type { JSX } from "@solidjs/web";
-import { Show, omit, type ComponentProps } from "solid-js";
-import { XIcon } from "./icons";
+import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/solid/field';
+import { Input, InputClear, InputGroup } from '@ui-sdk/solid/input';
+import { Show, omit, type ComponentProps } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 
-export type TextFieldProps = Omit<ComponentProps<typeof Input>, "name"> & {
+import { XIcon } from './icons';
+
+export type TextFieldProps = Omit<ComponentProps<typeof Input>, 'name'> & {
 	name?: string;
 	label: JSX.Element;
 	description?: JSX.Element;
@@ -15,9 +16,23 @@ export type TextFieldProps = Omit<ComponentProps<typeof Input>, "name"> & {
 	clearable?: boolean;
 };
 
-/** A labelled text input with an optional icon, clear button, hint and error. */
+/**
+ * A labelled text input with an optional icon, clear button, hint and error.
+ * @param props The label, hint, error and input attributes.
+ * @returns The field.
+ */
 export function TextField(props: TextFieldProps) {
-	const rest = omit(props, "label", "description", "error", "invalid", "icon", "clearable", "name");
+	const rest = omit(
+		props,
+		'label',
+		'description',
+		'error',
+		'invalid',
+		'icon',
+		'clearable',
+		'name',
+	);
+
 	return (
 		<Field name={props.name} invalid={props.invalid}>
 			<FieldLabel>{props.label}</FieldLabel>
@@ -25,7 +40,7 @@ export function TextField(props: TextFieldProps) {
 				<Show when={props.icon}>{(icon) => icon()()}</Show>
 				<Input {...rest} />
 				<Show when={props.clearable}>
-					<InputClear aria-label="Clear">
+					<InputClear aria-label='Clear'>
 						<XIcon />
 					</InputClear>
 				</Show>

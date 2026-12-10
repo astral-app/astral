@@ -12,7 +12,11 @@ export type SegmentedProps = Omit<ComponentProps<typeof SegmentedControl>, 'chil
 	options: { value: string; label: JSX.Element }[];
 };
 
-/** Pick one of a few options; a pill slides to the choice. */
+/**
+ * Pick one of a few options; a pill slides to the choice.
+ * @param props The options and control attributes.
+ * @returns The control.
+ */
 export function Segmented(props: SegmentedProps) {
 	const rest = omit(props, 'options');
 

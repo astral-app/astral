@@ -1,0 +1,21 @@
+/* Variant 3: no file list on screen; the bar names the file and ⌘P finds another. */
+.qo-title {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.qo-title .pg-kbd {
+	margin-left: var(--s-1);
+}
+
+.qo[data-slot='dialog-content'] {
+	width: min(560px, calc(100vw - 24px));
+}
+
+.qo .fc-input {
+	height: 52px;
+	padding: 0 18px;
+	font: var(--pg-pane);
+	font-weight: 500;
+}

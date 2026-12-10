@@ -1,0 +1,105 @@
+import { Show, createSignal, onSettled } from 'solid-js';
+
+import { Segmented, Tooltip } from '~/ui';
+import { RestartIcon } from '~/ui/icons';
+
+import type { Session } from './session';
+import type { Studio } from './studio';
+
+import { createHint } from './commands';
+import { Phone } from './phone';
+import { KEYS } from './keys';
+
+type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
+
+/** The phone's outer size, frame included: a 390 × 800 display inside a 13px frame. */
+export const PHONE_WIDTH = 416;
+export const PHONE_HEIGHT = 826;
+// Below this the phone's text stops being readable; the column scrolls instead.
+const MIN_SCALE = 0.55;
+// Past this the phone looks blown up rather than full size.
+const MAX_SCALE = 1.25;
+
+/** The phone screens a tab bar switches between. */
+export const SCREENS = [
+	{ value: 'chat', label: 'Chat' },
+	{ value: 'members', label: 'Members' },
+	{ value: 'profile', label: 'Profile' },
+	{ value: 'settings', label: 'Settings' },
+];
+/** The screens while building an icon pack, which adds its preview. */
+export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
+
+/**
+ * The phone column: which screen shows, Restart, and the phone scaled to fill the column.
+ * @param props The session and the studio the phone draws with.
+ * @returns The column.
+ */
+export function Device(props: DeviceProps) {
+	const [scale, setScale] = createSignal(1);
+	const hint = createHint();
+	let stage: HTMLElement | undefined;
+
+	onSettled(() => {
+		if (!stage) {
+			return;
+		}
+
+		const observer = new ResizeObserver(([entry]) => {
+			const { width, height } = entry.contentRect;
+
+			setScale(
+				Math.max(
+					MIN_SCALE,
+					Math.min(MAX_SCALE, width / PHONE_WIDTH, height / PHONE_HEIGHT),
+				),
+			);
+		});
+
+		observer.observe(stage);
+
+		return () => observer.disconnect();
+	});
+
+	return (
+		<section class='device' aria-label='Phone'>
+			<div class='device-bar'>
+				<Segmented
+					class='pg-seg'
+					aria-label='Screen'
+					options={props.studio.mode === 'icon-pack' ? ICON_SCREENS : SCREENS}
+					value={props.session.route.split('/')[0]}
+					onValueChange={(route) => route && props.session.navigate(route)}
+				/>
+				<Show when={props.studio.mode === 'plugin'}>
+					<Tooltip
+						class='pg-icon-button device-restart'
+						label={hint('Restart', KEYS.run)}
+						side='bottom'
+						aria-label='Restart'
+						disabled={!props.session.ready}
+						onClick={() => props.session.reset()}
+					>
+						<RestartIcon />
+					</Tooltip>
+				</Show>
+				<Tooltip
+					class='pg-icon-button device-popout'
+					label={hint('Pop out phone', KEYS.popout)}
+					side='bottom'
+					aria-label='Pop out phone'
+					onClick={() => props.popOut()}
+				>
+					<svg viewBox='0 0 16 16' aria-hidden='true'>
+						<path d='M9 2.5h4.5V7M13.5 2.5 8 8M6.5 3.5h-3v9h9v-3' />
+					</svg>
+				</Tooltip>
+			</div>
+			<div class='device-stage' ref={(element) => (stage = element)}>
+				<div class='device-fit' style={{ zoom: String(scale()) }}>
+					<Phone session={props.session} studio={props.studio} />
+				</div>
+			</div>
+		</section>
+	);
+}

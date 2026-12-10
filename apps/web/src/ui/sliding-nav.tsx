@@ -2,14 +2,25 @@ import { omit, onSettled } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
 /**
- * A capsule of links where one pill marks the current link and slides to the next one picked; hover only brightens text.
- * Links mark themselves current with `aria-current` (TanStack's `activeProps`); the pill follows that attribute,
- * so route changes move it too. Before hydration the current link draws its own pill.
+ * A capsule of links where one pill marks the current link and slides to the next one picked.
+ * @param props The nav's attributes and its links, which mark themselves current with `aria-current`.
+ * @returns The nav.
  */
 export function SlidingNav(props: JSX.HTMLAttributes<HTMLElement>) {
 	const rest = omit(props, 'children');
 	let nav!: HTMLElement;
 	let pill!: HTMLSpanElement;
+
+	function setNav(el: HTMLElement) {
+		nav = el;
+	}
+
+	function setPill(el: HTMLSpanElement) {
+		pill = el;
+	}
+
+	// The pill follows `aria-current` (TanStack's `activeProps`), so route changes move it too; hover only brightens text.
+	// Before hydration the current link draws its own pill.
 
 	onSettled(() => {
 		function place(animate: boolean, picked?: HTMLElement): void {
@@ -59,8 +70,8 @@ export function SlidingNav(props: JSX.HTMLAttributes<HTMLElement>) {
 	});
 
 	return (
-		<nav {...rest} ref={nav}>
-			<span class='nav-pill' ref={pill} aria-hidden='true' />
+		<nav {...rest} ref={setNav}>
+			<span class='nav-pill' ref={setPill} aria-hidden='true' />
 			{props.children}
 		</nav>
 	);

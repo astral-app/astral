@@ -1,0 +1,260 @@
+import { createSignal } from 'solid-js';
+
+import { setIconOverrides } from '~/playground/sim/icons';
+
+import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from './theme';
+import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
+import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
+import { EMPTY_PALETTE, loadPalette, type Palette } from './colors';
+import { download, slug, zip } from './export';
+import { editable } from './studio/editable';
+
+export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack';
+export type View = 'code' | 'blueprint' | 'form' | 'toml' | 'icons' | 'faces';
+export type ModeEntry = { mode: Mode; label: string };
+export type ViewEntry = { view: View; label: string };
+
+type FetchText = (path: string) => Promise<string>;
+
+/** The kinds of addon the playground builds. */
+export const MODES: ModeEntry[] = [
+	{ mode: 'plugin', label: 'Plugin' },
+	{ mode: 'theme', label: 'Theme' },
+	{ mode: 'icon-pack', label: 'Icon pack' },
+	{ mode: 'font-pack', label: 'Font pack' },
+];
+
+/** The editor views each mode offers. */
+export const VIEWS: Record<Mode, ViewEntry[]> = {
+	plugin: [
+		{ view: 'code', label: 'Code' },
+		{ view: 'blueprint', label: 'Blueprint' },
+	],
+	theme: [
+		{ view: 'form', label: 'Builder' },
+		{ view: 'toml', label: 'TOML' },
+	],
+	'icon-pack': [{ view: 'icons', label: 'Builder' }],
+	'font-pack': [{ view: 'faces', label: 'Builder' }],
+};
+
+/** The themes in `themes/` a new theme can start from. */
+export const BUILT_IN_THEMES = ['astral', 'ember', 'mana', 'soft'];
+
+const THEME_KEY = 'astral.playground.theme';
+
+const DEFAULT_VIEWS: Record<Mode, View> = {
+	plugin: 'code',
+	theme: 'form',
+	'icon-pack': 'icons',
+	'font-pack': 'faces',
+};
+
+function storedTheme(): Theme {
+	try {
+		const text = localStorage.getItem(THEME_KEY);
+
+		return text ? themeFromToml(JSON.parse(text) as string) : emptyTheme();
+	} catch {
+		return emptyTheme();
+	}
+}
+
+/** The theme, icon pack and font pack being built, and which mode and view are showing. */
+export class Studio {
+	#mode = createSignal<Mode>('plugin');
+	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
+	#theme = createSignal<Theme>(editable(emptyTheme()));
+	#iconPack = createSignal<IconPack>(editable(emptyIconPack()));
+	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
+	#palette = createSignal<Palette>(EMPTY_PALETTE);
+	#themeText = createSignal('');
+	#themeInvalid = createSignal(false);
+
+	get mode(): Mode {
+		return this.#mode[0]();
+	}
+
+	set mode(mode: Mode) {
+		this.#mode[1](mode);
+	}
+
+	/** The view each mode last showed. */
+	get view(): Record<Mode, View> {
+		return this.#view[0]();
+	}
+
+	/** The theme, a store: edit it with `edit` from `studio/editable`, or replace it whole. */
+	get theme(): Theme {
+		return this.#theme[0]();
+	}
+
+	set theme(theme: Theme) {
+		this.#theme[1](editable(theme));
+	}
+
+	/** The icon pack, a store like `theme`. */
+	get iconPack(): IconPack {
+		return this.#iconPack[0]();
+	}
+
+	set iconPack(pack: IconPack) {
+		this.#iconPack[1](editable(pack));
+	}
+
+	/** The font pack, a store like `theme`. */
+	get fontPack(): FontPack {
+		return this.#fontPack[0]();
+	}
+
+	set fontPack(pack: FontPack) {
+		this.#fontPack[1](editable(pack));
+	}
+
+	get palette(): Palette {
+		return this.#palette[0]();
+	}
+
+	set palette(palette: Palette) {
+		this.#palette[1](palette);
+	}
+
+	/** The TOML view's text, which may not parse. */
+	get themeText(): string {
+		return this.#themeText[0]();
+	}
+
+	set themeText(text: string) {
+		this.#themeText[1](text);
+	}
+
+	get themeInvalid(): boolean {
+		return this.#themeInvalid[0]();
+	}
+
+	set themeInvalid(invalid: boolean) {
+		this.#themeInvalid[1](invalid);
+	}
+
+	/** The CSS variables that preview the theme on the phone. */
+	get phoneStyle(): Record<string, string> {
+		return themeStyle(this.theme, this.palette);
+	}
+
+	/** The @font-face rules that preview the font pack on the phone. */
+	get fontRules(): string {
+		return fontFaceRules(this.fontPack);
+	}
+
+	get currentView(): View {
+		return this.view[this.mode];
+	}
+
+	/**
+	 * Restores the saved theme and loads Discord's palette. Call it from an event or `onSettled`, not a component body.
+	 * @param fetchText Reads a file from the playground's assets.
+	 */
+	async load(fetchText: FetchText): Promise<void> {
+		this.theme = storedTheme();
+		this.palette = await loadPalette(fetchText);
+	}
+
+	/** Saves the theme to localStorage. */
+	persist(): void {
+		const text = themeToml(this.theme);
+
+		try {
+			localStorage.setItem(THEME_KEY, JSON.stringify(text));
+		} catch {
+			// Storage full or blocked: the theme stays in memory.
+		}
+	}
+
+	/** Points the phone's icons at the pack's images. */
+	syncIcons(): void {
+		setIconOverrides(iconOverrides(this.iconPack));
+	}
+
+	/**
+	 * Shows a view in the current mode; the TOML view starts from the theme as it is.
+	 * @param view The view.
+	 */
+	setView(view: View): void {
+		const mode = this.mode;
+
+		this.#view[1]((views) => ({ ...views, [mode]: view }));
+
+		if (!(view === 'toml')) {
+			return;
+		}
+
+		this.themeText = themeToml(this.theme);
+		this.themeInvalid = false;
+	}
+
+	/**
+	 * Takes the TOML view's text, applying it to the theme when it parses.
+	 * @param text The edited TOML.
+	 */
+	editThemeText(text: string): void {
+		this.themeText = text;
+
+		try {
+			this.theme = themeFromToml(text);
+			this.themeInvalid = false;
+		} catch {
+			this.themeInvalid = true;
+		}
+	}
+
+	/**
+	 * Replaces the theme with a built-in one and opens the builder.
+	 * @param id One of `BUILT_IN_THEMES`.
+	 * @param fetchText Reads a file from the playground's assets.
+	 */
+	async startFromTheme(id: string, fetchText: FetchText): Promise<void> {
+		const text = await fetchText(`themes/${id}.toml`);
+
+		if (!text) {
+			return;
+		}
+
+		this.theme = themeFromToml(text);
+		this.#view[1]((views) => ({ ...views, theme: 'form' }));
+	}
+
+	/** Clears the current mode's addon. */
+	reset(): void {
+		if (this.mode === 'theme') {
+			this.theme = emptyTheme();
+		}
+
+		if (this.mode === 'icon-pack') {
+			this.iconPack = emptyIconPack();
+		}
+
+		if (this.mode === 'font-pack') {
+			this.fontPack = emptyFontPack();
+		}
+	}
+
+	/** Downloads the current mode's addon: a theme's TOML, or a pack's zip. */
+	exportAddon(): void {
+		if (this.mode === 'theme') {
+			download(
+				new Blob([themeToml(this.theme)], { type: 'application/toml' }),
+				`${themeTable(this.theme).id}.toml`,
+			);
+		} else if (this.mode === 'icon-pack') {
+			download(
+				zip(iconPackFiles(this.iconPack)),
+				`${slug(this.iconPack.name, 'my-icons')}.zip`,
+			);
+		} else if (this.mode === 'font-pack') {
+			download(
+				zip(fontPackFiles(this.fontPack)),
+				`${slug(this.fontPack.name, 'my-font')}.zip`,
+			);
+		}
+	}
+}

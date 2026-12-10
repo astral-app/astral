@@ -1,0 +1,569 @@
+import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
+import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
+import { format, lint, type ApiEntry, type Problem } from './engine/tools';
+import { EMPTY_LAYOUT, setApi, type Layout } from './blueprint/engine';
+import { blueprintApi, completions, stripDocs } from './editor/sdk';
+import { engine, setWarningSink } from './engine/engine';
+import { examples } from './examples';
+import { assetUrl } from './assets';
+import { cell } from './cell';
+
+const LIVE_DELAY_MS = 350;
+const MAX_REPEATS = 20;
+const VISIBLE_TOASTS = 3;
+const TOAST_MS = 5000;
+// How long a closing toast stays to play its exit; matches `phone-lift` in phone-overlays.css.
+const TOAST_EXIT_MS = 200;
+const MOCK_API = /^\s*api = "([^"]+)",$/m;
+
+export type ConsoleTab = 'log' | 'problems' | 'events' | 'timers' | 'calls' | 'report';
+export type RunReason = 'run' | 'edit' | 'interaction';
+
+export type ShownToast = {
+	key: string;
+	entry: ToastEntry;
+	generation: number;
+	timeout?: ReturnType<typeof setTimeout>;
+	/** Set while the toast plays its exit, before it leaves the list. */
+	leaving?: boolean;
+};
+
+type Freshness = { closed?: boolean; step: number };
+/** A plugin setting's value as the simulated settings screen sets it. */
+type SettingValue = string | number | boolean | null;
+type Settings = Record<string, SettingValue>;
+
+function longString(text: string): string {
+	let level = 0;
+
+	while (text.includes(`]${'='.repeat(level)}]`)) level += 1;
+
+	const equals = '='.repeat(level);
+
+	return `[${equals}[\n${text}]${equals}]`;
+}
+
+function mainWarnings(lines: string[]): string[] {
+	const blocks: string[][] = [];
+
+	for (const line of lines) {
+		if (line.startsWith('Pluto warning:')) {
+			blocks.push([line]);
+		} else if (blocks.length > 0) {
+			blocks[blocks.length - 1].push(line);
+		}
+	}
+
+	return blocks.filter((block) => block[0].includes('main.lua')).map((block) => block.join('\n'));
+}
+
+function signatures(entries: ToastEntry[]): string {
+	return JSON.stringify(entries.map((entry) => [entry.title, entry.content, entry.tone]));
+}
+
+/**
+ * Fetches one of the playground's files as text, such as `mock.lua` or `themes/ember.toml`.
+ * @param path The file's name, as the Svelte playground fetched it.
+ * @returns The text, or an empty string when it could not be fetched.
+ */
+export function fetchText(path: string): Promise<string> {
+	return fetch(assetUrl(path), { cache: 'no-cache' })
+		.then((response) => (response.ok ? response.text() : ''))
+		.catch(() => '');
+}
+
+function encodeShare(text: string): string {
+	return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+
+function decodeShare(text: string): string {
+	return new TextDecoder().decode(
+		Uint8Array.from(atob(text), (character) => character.charCodeAt(0)),
+	);
+}
+
+/** One plugin run: its source, the simulated phone's state and the report Pluto returned. */
+export class Session {
+	#source = cell('');
+	#report = cell<Report | null>(null);
+	#warnings = cell<string[]>([]);
+	#problems = cell<Problem[]>([]);
+	#route = cell('chat');
+	#menu = cell<string | null>(null);
+	#sheet = cell<number | null>(null);
+	#alert = cell<number | null>(null);
+	#toasts = cell<ShownToast[]>([]);
+	#profileTab = cell('Activity');
+	#consoleTab = cell<ConsoleTab>('log');
+	#ready = cell(false);
+	#entries = cell(new Map<string, ApiEntry>());
+	#sdkText = cell('');
+	#layout = cell<Layout>(EMPTY_LAYOUT);
+	#blueprintGeneration = cell(0);
+
+	settings: Settings = {};
+	private baseSettings: Settings = {};
+	private interactions: Interaction[] = [];
+	private generation = 0;
+	private shownToasts = new Set<string>();
+	private startSignatures = '';
+	private timers = new Map<string, ReturnType<typeof setTimeout>>();
+	private mock = '';
+	private mockApi = '';
+	private sdk = '';
+	private permissions = new Map<string, string>();
+	private pendingRun?: ReturnType<typeof setTimeout>;
+	private pendingLint?: ReturnType<typeof setTimeout>;
+
+	readonly context: Context;
+
+	constructor() {
+		const profileTab = () => this.profileTab;
+
+		this.context = {
+			push: (interaction) => this.push(interaction),
+			navigate: (route) => this.navigate(route),
+			openMenu: (id) => (this.menu = id),
+			closeMenu: () => (this.menu = null),
+			selectProfileTab: (name) => (this.profileTab = name),
+			get profileTab() {
+				return profileTab();
+			},
+		};
+
+		const shared = location.hash.startsWith('#code=') ? location.hash.slice(6) : null;
+
+		this.source = shared
+			? decodeShare(decodeURIComponent(shared))
+			: examples[Object.keys(examples)[0]];
+	}
+
+	get source() {
+		return this.#source.get();
+	}
+	set source(value: string) {
+		this.#source.set(value);
+	}
+	get report() {
+		return this.#report.get();
+	}
+	set report(value: Report | null) {
+		this.#report.set(value);
+	}
+	get warnings() {
+		return this.#warnings.get();
+	}
+	set warnings(value: string[]) {
+		this.#warnings.set(value);
+	}
+	get problems() {
+		return this.#problems.get();
+	}
+	set problems(value: Problem[]) {
+		this.#problems.set(value);
+	}
+	get route() {
+		return this.#route.get();
+	}
+	set route(value: string) {
+		this.#route.set(value);
+	}
+	get menu() {
+		return this.#menu.get();
+	}
+	set menu(value: string | null) {
+		this.#menu.set(value);
+	}
+	get sheet() {
+		return this.#sheet.get();
+	}
+	set sheet(value: number | null) {
+		this.#sheet.set(value);
+	}
+	get alert() {
+		return this.#alert.get();
+	}
+	set alert(value: number | null) {
+		this.#alert.set(value);
+	}
+	get toasts() {
+		return this.#toasts.get();
+	}
+	set toasts(value: ShownToast[]) {
+		this.#toasts.set(value);
+	}
+	get profileTab() {
+		return this.#profileTab.get();
+	}
+	set profileTab(value: string) {
+		this.#profileTab.set(value);
+	}
+	get consoleTab() {
+		return this.#consoleTab.get();
+	}
+	set consoleTab(value: ConsoleTab) {
+		this.#consoleTab.set(value);
+	}
+	get ready() {
+		return this.#ready.get();
+	}
+	set ready(value: boolean) {
+		this.#ready.set(value);
+	}
+	get entries() {
+		return this.#entries.get();
+	}
+	set entries(value: Map<string, ApiEntry>) {
+		this.#entries.set(value);
+	}
+	get sdkText() {
+		return this.#sdkText.get();
+	}
+	set sdkText(value: string) {
+		this.#sdkText.set(value);
+	}
+	get layout() {
+		return this.#layout.get();
+	}
+	set layout(value: Layout) {
+		this.#layout.set(value);
+	}
+	get blueprintGeneration() {
+		return this.#blueprintGeneration.get();
+	}
+	set blueprintGeneration(value: number) {
+		this.#blueprintGeneration.set(value);
+	}
+
+	async load() {
+		setWarningSink(() => {});
+
+		const [mock, sdk, permissions] = await Promise.all([
+			fetchText('mock.lua'),
+			fetchText('astral.lua'),
+			fetchText('permissions.toml'),
+		]);
+
+		this.mock = mock;
+		this.mockApi = MOCK_API.exec(mock)?.[1] ?? '';
+		this.sdkText = sdk;
+		this.sdk = stripDocs(sdk);
+		this.permissions = permissionsMap(permissions);
+		this.entries = completions(sdk);
+		setApi(blueprintApi(this.entries));
+		this.ready = true;
+		this.execute('run');
+	}
+
+	navigate(route: string) {
+		this.route = route;
+	}
+
+	private harness(): string {
+		const state = JSON.stringify({
+			clock: Date.now(),
+			settings: this.baseSettings,
+			interactions: this.interactions,
+		});
+
+		return `PLAYGROUND_SDK, PLAYGROUND_STATE = ${longString(this.sdk)}, ${longString(state)}\n${this.mock}`;
+	}
+
+	resetGeneration() {
+		this.generation += 1;
+		this.baseSettings = { ...this.settings };
+		this.interactions = [];
+
+		for (const timeout of this.timers.values()) clearTimeout(timeout);
+
+		this.timers.clear();
+		this.menu = null;
+		this.sheet = null;
+		this.alert = null;
+
+		// closeToast replaces the list, so walk the one that was showing.
+		const showing = this.toasts;
+
+		for (const shown of showing) this.closeToast(shown, false);
+	}
+
+	push(interaction: Interaction) {
+		if (interaction.kind === 'setting' && typeof interaction.key === 'string') {
+			this.settings[interaction.key] = interaction.value as SettingValue;
+		}
+
+		this.interactions.push(interaction);
+		this.execute('interaction');
+	}
+
+	private scheduleTimers(report: Report) {
+		const generation = this.generation;
+
+		for (const timer of list(report.timers)) {
+			const done =
+				timer.cancelled ||
+				(!timer.repeating && timer.fired > 0) ||
+				timer.fired >= MAX_REPEATS;
+			const key = `${timer.index}:${timer.fired}`;
+
+			if (done || this.timers.has(key)) {
+				continue;
+			}
+
+			const timeout = setTimeout(
+				() => {
+					if (generation === this.generation) {
+						this.push({ kind: 'timer', index: timer.index });
+					}
+				},
+				Math.max(16, timer.ms),
+			);
+
+			this.timers.set(key, timeout);
+		}
+	}
+
+	private pickOverlays(report: Report, reason: RunReason) {
+		const step = this.interactions.length;
+
+		function fresh(entry: Freshness) {
+			return !entry.closed && entry.step === step && (step > 0 || reason !== 'edit');
+		}
+
+		const sheets = list(report.sheets);
+		const newestSheet = sheets.filter(fresh).at(-1);
+
+		if (newestSheet) {
+			this.sheet = newestSheet.id;
+		}
+
+		if (
+			this.sheet !== null &&
+			sheets.find((entry) => entry.id === this.sheet)?.closed !== false
+		) {
+			this.sheet = null;
+		}
+
+		const alerts = list(report.alerts);
+		const newestAlert = alerts.filter(fresh).at(-1);
+
+		if (newestAlert) {
+			this.alert = newestAlert.id;
+		}
+
+		if (
+			this.alert !== null &&
+			alerts.find((entry) => entry.id === this.alert)?.closed !== false
+		) {
+			this.alert = null;
+		}
+
+		const toasts = list(report.toasts);
+		const opening = toasts.filter((entry) => entry.step === 0);
+		const startChanged = signatures(opening) !== this.startSignatures;
+
+		this.startSignatures = signatures(opening);
+
+		for (const entry of toasts) {
+			const key = `${this.generation}:${entry.id}`;
+
+			if (this.shownToasts.has(key) || entry.closed) {
+				continue;
+			}
+
+			this.shownToasts.add(key);
+
+			if (entry.step === 0 && reason === 'edit' && !startChanged) {
+				continue;
+			}
+
+			this.showToast(entry, key);
+		}
+
+		for (const shown of this.toasts) {
+			const current = toasts.find((entry) => entry.id === shown.entry.id);
+
+			if (current && shown.generation === this.generation) {
+				this.refreshToast(shown, current);
+			}
+		}
+	}
+
+	closeToast(shown: ShownToast, notify: boolean) {
+		clearTimeout(shown.timeout);
+
+		if (!this.toasts.some((candidate) => candidate.key === shown.key && !candidate.leaving)) {
+			return;
+		}
+
+		this.toasts = this.toasts.map((candidate) =>
+			candidate.key === shown.key ? { ...candidate, leaving: true } : candidate,
+		);
+		setTimeout(() => {
+			this.toasts = this.toasts.filter((candidate) => candidate.key !== shown.key);
+		}, TOAST_EXIT_MS);
+
+		if (notify && shown.generation === this.generation && shown.entry.on_close) {
+			this.push({ kind: 'toast_closed', toast: shown.entry.id });
+		}
+	}
+
+	pressToast(shown: ShownToast, button: number) {
+		this.push({ kind: 'toast_button', toast: shown.entry.id, button });
+	}
+
+	private armToast(shown: ShownToast) {
+		clearTimeout(shown.timeout);
+
+		const duration = shown.entry.duration ?? TOAST_MS;
+
+		if (duration > 0 && typeof shown.entry.progress !== 'number') {
+			shown.timeout = setTimeout(() => this.closeToast(shown, true), duration);
+		}
+	}
+
+	private showToast(entry: ToastEntry, key: string) {
+		const shown: ShownToast = { key, entry, generation: this.generation };
+
+		this.toasts = [shown, ...this.toasts];
+		this.armToast(shown);
+
+		const staying = this.toasts.filter((candidate) => !candidate.leaving);
+
+		for (const extra of staying.slice(VISIBLE_TOASTS)) {
+			this.closeToast(extra, false);
+		}
+	}
+
+	private refreshToast(shown: ShownToast, entry: ToastEntry) {
+		if (entry.closed) {
+			this.closeToast(shown, false);
+
+			return;
+		}
+
+		if (JSON.stringify(entry) === JSON.stringify(shown.entry)) {
+			return;
+		}
+
+		shown.entry = entry;
+		this.toasts = [...this.toasts];
+		this.armToast(shown);
+	}
+
+	relint() {
+		this.problems = lint(this.source, {
+			entries: this.entries,
+			warnings: this.warnings,
+			error: this.report?.error,
+		});
+	}
+
+	execute(reason: RunReason) {
+		if (!this.ready) {
+			return;
+		}
+
+		const lines: string[] = [];
+
+		setWarningSink((line) => lines.push(line));
+
+		let report: Report;
+
+		try {
+			report = JSON.parse(engine.run(this.harness(), this.source)) as Report;
+		} catch (failure) {
+			report = {
+				...this.report,
+				error: `The playground failed: ${(failure as Error).message}`,
+			};
+		}
+
+		this.warnings = mainWarnings(lines);
+		this.report = report;
+		this.relint();
+
+		if (!report.world) {
+			return;
+		}
+
+		this.pickOverlays(report, reason);
+		this.scheduleTimers(report);
+	}
+
+	edited(source: string) {
+		this.source = source;
+		clearTimeout(this.pendingLint);
+		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
+		clearTimeout(this.pendingRun);
+		this.pendingRun = setTimeout(() => {
+			this.resetGeneration();
+			this.execute('edit');
+		}, LIVE_DELAY_MS);
+	}
+
+	replaceSource(source: string) {
+		this.source = source;
+		this.resetGeneration();
+		this.execute('edit');
+	}
+
+	run() {
+		this.resetGeneration();
+		this.execute('run');
+	}
+
+	formatted(): string {
+		return format(this.source);
+	}
+
+	open(source: string, layout: Layout = EMPTY_LAYOUT) {
+		this.source = source;
+		this.layout = layout;
+		this.blueprintGeneration += 1;
+		this.settings = {};
+		this.run();
+	}
+
+	loadExample(name: string) {
+		this.open(examples[name] ?? this.source);
+	}
+
+	apiVersion(): string {
+		return this.report?.api ?? this.mockApi;
+	}
+
+	permissionsOf(source: string): string[] {
+		return permissionsFor(source, this.permissions);
+	}
+
+	reset() {
+		this.settings = {};
+		this.run();
+	}
+
+	async share(): Promise<string> {
+		const link = `${location.origin}${location.pathname}#code=${encodeURIComponent(encodeShare(this.source))}`;
+
+		history.replaceState(null, '', link);
+		await navigator.clipboard?.writeText(link).catch(() => {});
+
+		return link;
+	}
+
+	exportPlugin(name: string) {
+		const built = manifest({
+			name,
+			api: this.apiVersion(),
+			permissions: this.permissionsOf(this.source),
+		});
+
+		download(
+			zip([
+				{ name: `${built.id}/manifest.toml`, text: built.text },
+				{ name: `${built.id}/main.lua`, text: this.source },
+			]),
+			`${built.id}.zip`,
+		);
+	}
+}

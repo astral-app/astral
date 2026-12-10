@@ -472,9 +472,12 @@
 
 [data-slot='menu-content'] {
 	min-width: 220px;
+	/* The room ui-sdk measured beside the trigger, so a long menu scrolls instead of running off screen. */
+	max-height: var(--available-height);
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	padding: 6px;
 	border-radius: var(--r-md);
-	background: var(--pop-bg);
 	color: var(--fg);
 	box-shadow: var(--sh-pop);
 	/* The menu takes focus when it opens; its items show the highlight, so the popup itself needs no ring. */
@@ -487,6 +490,26 @@
 [data-slot='menu-content']:is([data-starting-style], [data-ending-style]) {
 	opacity: 0;
 	scale: 0.97;
+}
+
+/* Scrolling popups: a soft shadow at an edge while there's more past it. The two covers scroll with
+   the content (`local`) and hide the fixed shadows (`scroll`) at either end. Unlike a mask, it keeps
+   the popup's own shadow. `--shade-bg` is the popup's colour. */
+:is([data-slot='menu-content'], .scroll-shade) {
+	--shade-bg: var(--pop-bg);
+	--shade: oklch(0 0 0 / 0.75);
+	background:
+		linear-gradient(var(--shade-bg) 20px, oklch(from var(--shade-bg) l c h / 0) 48px) top / 100%
+			48px no-repeat local,
+		linear-gradient(oklch(from var(--shade-bg) l c h / 0), var(--shade-bg) 28px) bottom / 100%
+			48px no-repeat local,
+		radial-gradient(farthest-side at 50% 0, var(--shade), transparent) top / 100% 18px no-repeat
+			scroll,
+		radial-gradient(farthest-side at 50% 100%, var(--shade), transparent) bottom / 100% 18px
+			no-repeat scroll,
+		var(--shade-bg);
+	scrollbar-width: thin;
+	scrollbar-color: oklch(from var(--fg) l c h / 0.22) transparent;
 }
 [data-slot='menu-item'],
 [data-slot='menu-radio-item'] {

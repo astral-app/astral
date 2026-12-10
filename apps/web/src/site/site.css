@@ -38,6 +38,24 @@
 	flex-direction: column;
 	padding: 48px 0 96px;
 }
+/* App pages such as the playground fill the whole window without the site's chrome and scroll inside. */
+.site[data-app] {
+	height: 100dvh;
+	background: var(--bg);
+}
+/* The page itself never scrolls, so it needs no reserved scrollbar gutter. */
+html:has(.site[data-app]) {
+	scrollbar-gutter: auto;
+	overflow: hidden;
+}
+.site[data-app] .site-main {
+	min-height: 0;
+	padding: 0;
+}
+.pg-loading {
+	margin: auto;
+	color: var(--fg-3);
+}
 
 /* ---------- header ---------- */
 .site-header {

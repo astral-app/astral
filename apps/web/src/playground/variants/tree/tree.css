@@ -1,0 +1,176 @@
+/* Variant 1: one plain tree. One row style for folders, plugins, the draft and the account; accent on the open file only. */
+.tree {
+	grid-area: side;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	margin-right: var(--pg-gap);
+	border-radius: var(--r-sm);
+	font: var(--pg-label);
+	transition: background-color 200ms var(--ease-out);
+}
+
+.tree[data-dropping] {
+	background: oklch(from var(--accent) l c h / 0.1);
+}
+
+.tree-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 44px;
+	padding-left: 10px;
+}
+
+.tree-title {
+	margin: 0 auto 0 0;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.tree-icon.pg-icon-button {
+	width: 28px;
+	height: 28px;
+}
+
+.tree-icon.pg-icon-button svg {
+	width: 15px;
+	height: 15px;
+}
+
+.tree-list,
+.tree-list ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tree-list {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+}
+
+.tree-list ul .tree-button,
+.tree-list ul .tree-empty {
+	padding-left: 28px;
+}
+
+.tree-row {
+	display: flex;
+	align-items: center;
+	border-radius: var(--r-xs);
+	transition: background-color 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.tree-row:hover {
+		background: var(--wash);
+	}
+}
+
+.tree-row[data-active] {
+	background: oklch(from var(--accent) l c h / 0.2);
+}
+
+.tree-row .ws-row-menu {
+	width: 26px;
+	height: 26px;
+	margin-right: 2px;
+	opacity: 0;
+}
+
+.tree-row:is(:hover, :focus-within) .ws-row-menu,
+.tree-row .ws-row-menu[data-open] {
+	opacity: 1;
+}
+
+.tree-button {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 30px;
+	padding: 0 10px;
+	border: 0;
+	background: none;
+	color: var(--fg-2);
+	font: var(--pg-label);
+	text-align: left;
+	cursor: pointer;
+}
+
+.tree-button:focus-visible {
+	outline: none;
+	color: var(--fg);
+}
+
+.tree-row[data-active] .tree-button {
+	color: var(--fg);
+	cursor: default;
+}
+
+.tree-folder .tree-button {
+	padding-left: 6px;
+}
+
+.tree-chevron {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--fg-3);
+	transition: rotate 200ms var(--ease-out);
+}
+
+[aria-expanded='true'] > .tree-chevron {
+	rotate: 90deg;
+}
+
+.tree-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* State words beside a name: muted, never a colour. */
+.tree-tag {
+	flex: none;
+	margin-left: auto;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.tree-empty {
+	height: 28px;
+	padding: 0 10px;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	line-height: 28px;
+}
+
+.tree-foot {
+	flex: none;
+	padding-top: var(--s-2);
+}
+
+.tree-account {
+	width: 100%;
+	color: var(--fg-3);
+}
+
+.tree-account svg {
+	flex: none;
+	width: 15px;
+	height: 15px;
+}
+
+.tree-avatar {
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+}

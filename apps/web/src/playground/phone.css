@@ -1,0 +1,931 @@
+/* The simulated Discord phone. Inside the display it keeps Discord's own colours, which a studio theme overrides; the frame follows the site. */
+
+/*
+ * The handset, after an iPhone 16 Pro: a 4px titanium band, a 9px black bezel, then the display.
+ * Radii stay concentric: display 53px (55pt at 402pt wide, scaled to 390), bezel 62px, frame 66px.
+ */
+.pg-handset {
+	position: relative;
+	width: 416px;
+	height: 826px;
+	padding: 13px;
+	border-radius: 66px;
+	background: linear-gradient(
+		135deg,
+		oklch(0.5 0.006 260),
+		oklch(0.3 0.006 260) 22%,
+		oklch(0.42 0.006 260) 50%,
+		oklch(0.28 0.006 260) 78%,
+		oklch(0.46 0.006 260)
+	);
+	box-shadow: var(--sh-lift);
+}
+
+/* The black glass around the display, drawn inside the titanium band. */
+.pg-handset::before {
+	content: '';
+	position: absolute;
+	inset: 4px;
+	border-radius: 62px;
+	background: #000;
+}
+
+.pg-phone {
+	--bg: #1c1d23;
+	--surface: #24252c;
+	--composer: #2b2c33;
+	--card: #26272e;
+	--text: #f2f3f5;
+	--muted: #94969c;
+	--blurple: #5865f2;
+	--green: #23a55a;
+	--red: #f23f43;
+	--divider: #33343c;
+	--mono: ui-monospace, 'SF Mono', Menlo, monospace;
+	position: relative;
+	width: 390px;
+	height: 800px;
+	flex-shrink: 0;
+	border-radius: 53px;
+	background: var(--bg);
+	color: var(--text);
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	/* Discord's gg sans where installed, else iOS's own SF Pro: never a rounded fallback. */
+	font-family:
+		'gg sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI',
+		Roboto, Arial, sans-serif;
+	font-size: 15px;
+	line-height: normal;
+	text-align: left;
+}
+
+.pg-phone .status-bar {
+	position: relative;
+	height: 54px;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 30px 0 44px;
+	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+	color: #fff;
+}
+
+.pg-phone .status-time {
+	width: 54px;
+	text-align: center;
+	font-size: 17px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.pg-phone .status-icons {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pg-phone .status-icons svg {
+	fill: currentColor;
+}
+
+.pg-phone .status-signal {
+	width: 18px;
+	height: 12px;
+}
+
+.pg-phone .status-wifi {
+	width: 16px;
+	height: 12px;
+}
+
+.pg-phone .status-battery {
+	position: relative;
+	width: 25px;
+	height: 12px;
+	padding: 1.5px;
+	border: 1px solid rgba(255, 255, 255, 0.4);
+	border-radius: 4px;
+}
+
+.pg-phone .status-battery::after {
+	content: '';
+	position: absolute;
+	right: -4px;
+	top: 3.5px;
+	width: 2px;
+	height: 4px;
+	border-radius: 0 1px 1px 0;
+	background: rgba(255, 255, 255, 0.4);
+}
+
+.pg-phone .status-battery-level {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 2px;
+	background: #fff;
+}
+
+.pg-phone .island {
+	position: absolute;
+	top: 11px;
+	left: 50%;
+	width: 124px;
+	height: 36px;
+	margin-left: -62px;
+	border-radius: 18px;
+	background: #000;
+	z-index: 40;
+	pointer-events: none;
+}
+
+.pg-phone .home-indicator {
+	position: absolute;
+	bottom: 8px;
+	left: 50%;
+	width: 130px;
+	height: 5px;
+	margin-left: -65px;
+	border-radius: 3px;
+	background: rgba(255, 255, 255, 0.85);
+	z-index: 30;
+	pointer-events: none;
+}
+
+.pg-phone .display {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+
+.pg-phone .screen {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.pg-phone .nav-bar {
+	display: grid;
+	grid-template-columns: 44px 1fr 44px;
+	align-items: center;
+	height: 46px;
+	padding: 0 8px;
+	border-bottom: 1px solid var(--divider);
+	flex-shrink: 0;
+}
+
+.pg-phone .nav-back,
+.pg-phone .nav-action {
+	border: 0;
+	background: none;
+	color: var(--text);
+	font-size: 26px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.pg-phone .nav-action {
+	font-size: 17px;
+}
+
+.pg-phone .nav-title {
+	text-align: center;
+	font-weight: 700;
+	font-size: 16px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.pg-phone .channel-title .hash {
+	color: var(--muted);
+	margin-right: 4px;
+}
+
+.pg-phone .decorated {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+}
+
+.pg-phone .deco {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	height: 16px;
+	padding: 0 6px;
+	border-radius: 8px;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.pg-phone .deco-op {
+	border-radius: 4px;
+	text-transform: uppercase;
+	padding: 0 4px;
+}
+
+.pg-phone .deco-text {
+	padding: 0;
+	font-size: 12px;
+}
+
+.pg-phone .deco-bars {
+	border-radius: 2px;
+}
+
+.pg-phone .deco.sheen {
+	background-size: 200% 100%;
+	animation: phone-sheen 2.4s linear infinite;
+}
+
+@keyframes phone-sheen {
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@keyframes phone-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+.pg-phone .app-tag {
+	margin-left: 4px;
+	padding: 0 4px;
+	border-radius: 4px;
+	background: var(--blurple);
+	color: #fff;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 15px;
+}
+
+.pg-phone .messages {
+	flex: 1;
+	overflow-y: auto;
+	padding-bottom: 8px;
+}
+
+.pg-phone .channel-welcome {
+	padding: 24px 16px 16px;
+}
+
+.pg-phone .welcome-hash {
+	width: 64px;
+	height: 64px;
+	border-radius: 50%;
+	background: var(--composer);
+	display: grid;
+	place-items: center;
+	font-size: 36px;
+	margin-bottom: 10px;
+}
+
+.pg-phone .welcome-title {
+	font-size: 22px;
+	font-weight: 800;
+}
+
+.pg-phone .welcome-text {
+	color: var(--muted);
+	font-size: 14px;
+	margin-top: 4px;
+}
+
+.pg-phone .message {
+	display: flex;
+	gap: 12px;
+	padding: 8px 16px 2px;
+	cursor: pointer;
+}
+
+.pg-phone .message.grouped {
+	padding-top: 2px;
+}
+
+.pg-phone .message:hover {
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.pg-phone .message.mentioned {
+	background: rgba(240, 178, 50, 0.1);
+	box-shadow: inset 2px 0 0 #f0b232;
+}
+
+.pg-phone .message.bubble {
+	margin: 4px 12px;
+	padding: 8px 12px;
+}
+
+.pg-phone .gutter {
+	width: 40px;
+	flex-shrink: 0;
+}
+
+/* Resets the site's own `.avatar` chip, which shares the class name. */
+.pg-phone .avatar {
+	position: relative;
+	border: 0;
+	line-height: normal;
+	text-box: normal;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	color: #fff;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.pg-phone .presence {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--green);
+	border: 3px solid var(--bg);
+}
+
+.pg-phone .presence.large {
+	width: 22px;
+	height: 22px;
+	border-width: 5px;
+}
+
+.pg-phone .message-body {
+	min-width: 0;
+	flex: 1;
+}
+
+.pg-phone .author-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+}
+
+.pg-phone .author {
+	font-weight: 600;
+}
+
+.pg-phone .timestamp {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.pg-phone .content {
+	line-height: 1.4;
+	word-wrap: break-word;
+}
+
+.pg-phone .content code {
+	background: var(--composer);
+	border-radius: 4px;
+	padding: 1px 4px;
+	font-family: var(--mono);
+	font-size: 13px;
+}
+
+.pg-phone .mention {
+	background: rgba(88, 101, 242, 0.3);
+	color: #c9cdfb;
+	border-radius: 3px;
+	padding: 0 2px;
+	font-weight: 500;
+}
+
+.pg-phone .message-inserts,
+.pg-phone .header-inserts,
+.pg-phone .composer-inserts {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pg-phone .message-inserts {
+	margin-top: 4px;
+}
+
+.pg-phone .composer-inserts {
+	flex-direction: row;
+	align-items: center;
+}
+
+.pg-phone .composer-inserts:empty {
+	display: none;
+}
+
+.pg-phone .insert-text {
+	color: var(--text);
+}
+
+.pg-phone .insert-image {
+	max-width: 100%;
+	border-radius: 6px;
+}
+
+.pg-phone .insert-placeholder {
+	padding: 6px 10px;
+	border: 1px dashed var(--divider);
+	border-radius: 8px;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.pg-phone .pressable {
+	cursor: pointer;
+}
+
+/* A stock icon: its shape as a mask, filled with the tint, like Discord's monochrome glyphs. */
+.icon-stock {
+	display: inline-block;
+	flex-shrink: 0;
+	background: currentColor;
+	mask: var(--icon) center / contain no-repeat;
+}
+
+.icon-glyph {
+	display: inline-block;
+	flex-shrink: 0;
+	border-radius: 30%;
+	background: currentColor;
+	mask:
+		radial-gradient(circle at 50% 50%, #000 38%, transparent 40%),
+		linear-gradient(#000 0 0) center / 70% 18% no-repeat;
+	opacity: 0.9;
+}
+
+.pg-phone .composer-wrap {
+	flex-shrink: 0;
+	padding-bottom: 26px;
+}
+
+.pg-phone .composer-dock {
+	display: flex;
+	flex-direction: column;
+}
+
+.pg-phone .composer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 12px;
+}
+
+.pg-phone .composer-round {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	border: 0;
+	background: var(--composer);
+	color: var(--text);
+	font-size: 22px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+.pg-phone .composer-round.mic {
+	font-size: 16px;
+}
+
+.pg-phone .composer-round.send {
+	background: var(--blurple);
+	font-size: 16px;
+}
+
+.pg-phone .composer-field {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	height: 40px;
+	padding: 0 6px 0 14px;
+	border-radius: 20px;
+	background: var(--composer);
+}
+
+.pg-phone .composer-input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+}
+
+.pg-phone .composer-input::placeholder {
+	color: var(--muted);
+}
+
+.pg-phone .composer-placeholder {
+	position: absolute;
+	right: 90px;
+	pointer-events: none;
+}
+
+.pg-phone .composer-controls {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.pg-phone .composer-icon {
+	width: 32px;
+	height: 32px;
+	display: grid;
+	place-items: center;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 20px;
+	cursor: pointer;
+}
+
+.pg-phone .composer-icon.plugin {
+	color: var(--text);
+}
+
+.pg-phone .list-scroll {
+	flex: 1;
+	overflow-y: auto;
+	padding: 8px 0 32px;
+}
+
+.pg-phone .list-heading {
+	padding: 12px 16px 6px;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+}
+
+.pg-phone .member-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 16px;
+}
+
+.pg-phone .member-line {
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+}
+
+.pg-phone .member-status {
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.pg-phone .profile {
+	overflow-y: auto;
+}
+
+.pg-phone .profile-banner {
+	height: 120px;
+	flex-shrink: 0;
+	position: relative;
+}
+
+.pg-phone .profile-gear {
+	position: absolute;
+	top: 10px;
+	right: 12px;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	border: 0;
+	background: rgba(0, 0, 0, 0.45);
+	color: #fff;
+	font-size: 18px;
+	cursor: pointer;
+}
+
+.pg-phone .profile-avatar {
+	margin: -48px 0 0 16px;
+	border: 6px solid var(--bg);
+	box-sizing: content-box;
+}
+
+.pg-phone .profile-card {
+	margin: 10px 16px 0;
+	padding: 14px;
+	border-radius: 14px;
+	background: var(--card);
+}
+
+.pg-phone .profile-name-line {
+	font-size: 22px;
+	font-weight: 800;
+}
+
+.pg-phone .profile-username {
+	color: var(--muted);
+	font-size: 14px;
+	margin: 2px 0 10px;
+}
+
+.pg-phone .profile-badges {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 12px;
+}
+
+.pg-phone .badge {
+	width: 22px;
+	height: 22px;
+	border-radius: 6px;
+	display: grid;
+	place-items: center;
+	font-size: 13px;
+	background: var(--composer);
+}
+
+.pg-phone .badge.nitro {
+	color: #ff73fa;
+}
+
+.pg-phone .badge.astral,
+.pg-phone .astral-star {
+	color: #9b84ff;
+}
+
+.pg-phone .profile-edit,
+.pg-phone .profile-open-chat {
+	width: 100%;
+	height: 38px;
+	border: 0;
+	border-radius: 19px;
+	background: var(--blurple);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.pg-phone .profile-open-chat {
+	width: auto;
+	margin: 16px;
+	background: var(--composer);
+}
+
+.pg-phone .profile-tabs {
+	display: flex;
+	gap: 18px;
+	margin: 16px 16px 0;
+	border-bottom: 1px solid var(--divider);
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.pg-phone .profile-tabs span {
+	padding-bottom: 8px;
+	cursor: pointer;
+}
+
+.pg-phone .profile-tabs span.active {
+	color: var(--text);
+	box-shadow: inset 0 -2px 0 var(--text);
+}
+
+.pg-phone .profile-pane {
+	margin: 12px 16px 0;
+	min-height: 60px;
+}
+
+.pg-phone .profile-empty {
+	color: var(--muted);
+	font-size: 14px;
+}
+
+.pg-phone .settings-group {
+	margin: 0 16px 20px;
+}
+
+.pg-phone .settings-group-title {
+	padding: 0 4px 8px;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+}
+
+.pg-phone .settings-card {
+	border-radius: 14px;
+	background: var(--card);
+	overflow: hidden;
+}
+
+.pg-phone .settings-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 50px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--divider);
+}
+
+.pg-phone .settings-row:last-child {
+	border-bottom: 0;
+}
+
+.pg-phone .settings-row.nav,
+.pg-phone .settings-row.kind-button {
+	cursor: pointer;
+}
+
+.pg-phone .settings-row-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.pg-phone .settings-row-title {
+	font-weight: 500;
+}
+
+.pg-phone .settings-row-subtitle {
+	color: var(--muted);
+	font-size: 13px;
+	margin-top: 2px;
+}
+
+.pg-phone .row-chevron {
+	color: var(--muted);
+	font-size: 15px;
+	white-space: nowrap;
+}
+
+.pg-phone .notice-mark,
+.pg-phone .plugin-mark,
+.pg-phone .astral-star {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	display: grid;
+	place-items: center;
+	background: var(--composer);
+	font-size: 15px;
+	flex-shrink: 0;
+}
+
+.pg-phone .plugin-mark {
+	background: var(--blurple);
+	font-weight: 700;
+	font-size: 13px;
+}
+
+.pg-phone .switch {
+	position: relative;
+	width: 50px;
+	height: 30px;
+	flex-shrink: 0;
+	border: 0;
+	border-radius: 15px;
+	background: #4e5058;
+	cursor: pointer;
+	transition: background 0.15s;
+}
+
+.pg-phone .switch.on {
+	background: var(--blurple);
+}
+
+.pg-phone .switch .knob {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: #fff;
+	transition: transform 0.15s;
+}
+
+.pg-phone .switch.on .knob {
+	transform: translateX(20px);
+}
+
+.pg-phone .row-select,
+.pg-phone .row-text {
+	max-width: 140px;
+	background: var(--composer);
+	color: var(--text);
+	border: 0;
+	border-radius: 8px;
+	padding: 6px 8px;
+	font: inherit;
+	font-size: 14px;
+}
+
+.pg-phone .row-number {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.pg-phone .row-number input {
+	width: 110px;
+	accent-color: var(--blurple);
+}
+
+.pg-phone .row-number-value {
+	min-width: 22px;
+	text-align: right;
+	color: var(--muted);
+	font-size: 14px;
+}
+
+.pg-phone .row-color {
+	width: 34px;
+	height: 28px;
+	border: 0;
+	background: none;
+	padding: 0;
+}
+
+.pg-phone .settings-empty {
+	padding: 40px 24px;
+	text-align: center;
+	color: var(--muted);
+}
+
+.pg-phone .toast-layer {
+	position: absolute;
+	top: 56px;
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	z-index: 25;
+	pointer-events: none;
+}
+
+.pg-phone.font-packed .display,
+.pg-phone.font-packed .toast-layer,
+.pg-phone.font-packed .overlay-layer {
+	font-family:
+		var(--pack-font), 'gg sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+}
+
+.pg-phone.themed .content {
+	font-size: calc(1em * var(--font-scale, 1));
+}
+
+.pg-phone .ephemeral-note {
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.pg-phone .command-picker {
+	margin: 0 10px 6px;
+	padding: 4px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.pg-phone .command-row {
+	display: flex;
+	width: 100%;
+	align-items: baseline;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pg-phone .command-row:hover {
+	background: rgba(255, 255, 255, 0.06);
+}
+
+.pg-phone .command-name {
+	font-weight: 600;
+	font-size: 14px;
+}
+
+.pg-phone .command-description {
+	font-size: 12px;
+	color: var(--muted);
+}

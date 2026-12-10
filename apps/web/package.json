@@ -13,12 +13,14 @@
 	"dependencies": {
 		"@better-auth/drizzle-adapter": "1.7.26",
 		"@solidjs/web": "^2",
+		"@tanstack/solid-hotkeys": "^0.34.0",
 		"@tanstack/solid-router": "2.0.0-rc.12",
 		"@tanstack/solid-start": "2.0.0-rc.12",
 		"@ui-sdk/core": "0.1.0-beta.24",
 		"@ui-sdk/solid": "0.1.0-beta.24",
 		"better-auth": "1.7.26",
 		"drizzle-orm": "1.0.0-rc.5",
+		"monaco-editor": "0.58.0",
 		"postgres": "^4.1.1",
 		"solid-js": "^2"
 	},

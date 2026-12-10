@@ -1,0 +1,409 @@
+/* Theme, icon pack and font pack builders, and the phone's icon preview. */
+
+/* Sections tile the pane: two columns when it's wide enough, wide sections across both. */
+.pane.builder {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+	align-content: start;
+	align-items: start;
+	gap: var(--s-6) var(--s-6);
+	overflow: auto;
+	padding: var(--s-2) var(--s-5) var(--s-5);
+}
+
+/* Sections sit flat on the pane: a title and spacing separate them, never another card. */
+.builder-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	min-width: 0;
+}
+
+.builder-section.wide {
+	grid-column: 1 / -1;
+}
+
+.builder-section-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--s-3);
+}
+
+.builder-section h3 {
+	margin: 0;
+	color: var(--fg);
+	font: var(--pg-label);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.builder-section-head .builder-meta {
+	margin-left: auto;
+}
+
+.builder-help,
+.builder-meta {
+	margin: 0;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.builder-help {
+	margin-top: calc(var(--s-2) * -1);
+}
+
+.builder-field {
+	display: grid;
+	grid-template-columns: 120px minmax(0, 1fr);
+	align-items: center;
+	gap: var(--s-3);
+}
+
+.builder-field.stacked {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 6px;
+}
+
+.builder-label,
+.builder-section [data-name='switch-label'] {
+	color: var(--fg-2);
+	font: var(--pg-label);
+}
+
+/* Name, version and description on one row while the pane has the width. */
+.builder-details {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr);
+	gap: var(--s-3);
+}
+
+@container (max-width: 560px) {
+	.builder-details {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.builder-input {
+	min-width: 0;
+	height: 36px;
+	padding: 0 var(--s-3);
+	border: 0;
+	border-radius: var(--r-xs);
+	background: var(--wash);
+	box-shadow: var(--sh-well);
+	color: var(--fg);
+	font: var(--pg-label);
+	transition: background-color 140ms var(--ease-out);
+}
+
+.builder-input::placeholder {
+	color: var(--fg-3);
+}
+
+.builder-input:focus-visible {
+	outline: none;
+	background: var(--surface-2);
+	box-shadow:
+		var(--sh-well),
+		0 0 0 3px var(--ring);
+}
+
+.builder-input:disabled {
+	opacity: 0.6;
+}
+
+.builder-color {
+	flex-shrink: 0;
+	width: 36px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	box-shadow: var(--sh-rest);
+	cursor: pointer;
+}
+
+.builder-color::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.builder-color::-webkit-color-swatch {
+	border: 0;
+	border-radius: var(--r-xs);
+}
+
+.builder-color::-moz-color-swatch {
+	border: 0;
+	border-radius: var(--r-xs);
+}
+
+.builder-range {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.builder-range input {
+	flex: 1;
+	min-width: 60px;
+	accent-color: var(--accent);
+}
+
+.builder-readout {
+	width: 36px;
+	font: 0.75rem var(--font-mono);
+	color: var(--fg-3);
+}
+
+.builder-rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+}
+
+.builder-rows:empty {
+	display: none;
+}
+
+.builder-color-row {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.builder-color-row .builder-input {
+	flex: 1;
+}
+
+.builder-color-row .builder-range {
+	flex: 0 0 120px;
+}
+
+/* The colour sits over a checkerboard, so a translucent one shows its alpha. */
+.builder-swatch {
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: 6px;
+	background:
+		linear-gradient(var(--swatch, transparent), var(--swatch, transparent)),
+		repeating-conic-gradient(oklch(0.4 0 0) 0 25%, oklch(0.6 0 0) 0 50%) 0 0 / 8px 8px;
+	box-shadow:
+		var(--rim),
+		0 1px 2px oklch(0 0 0 / 0.3);
+}
+
+.builder-arrow {
+	color: var(--fg-3);
+}
+
+.builder-add[data-variant][data-size] {
+	--h: 32px;
+	align-self: flex-start;
+	padding: 0 14px;
+	font: var(--pg-label);
+	font-weight: 600;
+}
+
+.builder-remove[data-variant='icon'] {
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+}
+
+.builder-remove[data-variant='icon'] svg {
+	width: 16px;
+	height: 16px;
+}
+
+.builder-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}
+
+.builder-chip {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 32px;
+	padding: 0 var(--s-3) 0 7px;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: var(--wash);
+	color: var(--fg-2);
+	font: var(--pg-meta);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+.builder-chip:hover {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+
+.builder-surface {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+}
+
+/* ---------- icon pack ---------- */
+.builder-filter {
+	display: flex;
+	align-items: center;
+	gap: var(--s-4);
+}
+
+.builder-filter .builder-input {
+	flex: 1;
+}
+
+.builder-filter [data-name='switch-row'] {
+	flex: none;
+	gap: var(--s-3);
+}
+
+.builder-drop {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: var(--s-4);
+	border: 0;
+	border-radius: var(--r-sm);
+	background: var(--wash);
+	box-shadow: var(--sh-well);
+	color: var(--fg-2);
+	font: var(--pg-label);
+	text-align: center;
+	cursor: pointer;
+	transition:
+		background-color 160ms var(--ease-out),
+		color 160ms var(--ease-out);
+}
+
+.builder-drop:hover,
+.builder-drop.over {
+	background: oklch(from var(--accent) l c h / 0.14);
+	color: var(--fg);
+}
+
+.icon-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+	gap: var(--s-2);
+}
+
+.icon-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 12px var(--s-1) 10px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: var(--wash);
+	color: var(--fg-3);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+.icon-cell:hover {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+
+.icon-cell.replaced {
+	background: oklch(from var(--accent) l c h / 0.18);
+	color: var(--fg);
+}
+
+.icon-cell-name {
+	width: 100%;
+	overflow: hidden;
+	font: var(--pg-meta);
+	font-size: 0.6875rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------- font pack: one card per weight ---------- */
+.font-faces {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+	gap: var(--s-3);
+}
+
+.font-face {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+	padding: var(--s-3);
+	border-radius: var(--r-xs);
+	background: var(--wash);
+}
+
+.font-face-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-2);
+	min-height: 32px;
+}
+
+.font-sample {
+	overflow: hidden;
+	font-size: 1.25rem;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The Icons tab inside the phone keeps Discord's colours, from the phone's own variables. */
+.icon-preview {
+	overflow: auto;
+}
+
+.icon-preview .screen-header {
+	padding: 12px 16px;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.icon-preview .settings-group {
+	margin: 0 16px;
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--card);
+}
+
+.icon-preview .settings-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	text-transform: capitalize;
+}
+
+.icon-preview-caption {
+	margin: 18px 16px 8px;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.icon-preview-grid {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	justify-items: center;
+	gap: 14px;
+	padding: 0 16px 24px;
+}

@@ -9,7 +9,7 @@ export const links = {
 	github: 'https://github.com/astral-app/astral',
 	releases: 'https://github.com/astral-app/astral/releases',
 	discord: 'https://discord.astral.llc',
-	playground: 'https://astral.llc/playground/',
+	playground: '/playground',
 	altstore: 'https://astral.llc/app-repo.json',
 	apt: 'https://astral.llc/repo/',
 	license: 'https://github.com/astral-app/astral/blob/main/LICENSE',

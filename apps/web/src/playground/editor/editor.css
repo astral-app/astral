@@ -1,0 +1,92 @@
+/* ---------- code editor (Monaco) ---------- */
+.code-editor {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--pg-code, var(--surface));
+	font-size: 13px;
+}
+
+.code-editor .monaco-editor {
+	outline: none;
+	--monaco-monospace-font: var(--font-mono);
+}
+
+/* Popups take the site's popover shape: rounded, lifted, no hairlines. */
+.code-editor .monaco-editor .suggest-widget,
+.code-editor .monaco-editor .monaco-hover,
+.code-editor .monaco-editor .find-widget,
+.code-editor .monaco-editor .parameter-hints-widget,
+.code-editor .monaco-editor .quick-input-widget,
+.code-editor .monaco-editor .monaco-menu {
+	border: 0;
+	border-radius: var(--r-sm);
+	box-shadow: var(--sh-pop);
+	overflow: hidden;
+}
+
+/* The hover's resizable frame is square with a hairline; the hover inside carries the shape instead. */
+.code-editor .monaco-editor .monaco-resizable-hover {
+	border: 0;
+	background: none;
+}
+
+.code-editor .monaco-editor .monaco-resizable-hover > .monaco-hover {
+	border-radius: var(--r-sm);
+}
+
+/* Key caps in the F1 palette look like the site's shortcut chips (.pg-kbd); Monaco sets their borders inline. */
+.code-editor .monaco-editor .monaco-keybinding-key {
+	padding: 0 6px;
+	border: 0 !important;
+	border-radius: 6px;
+	background: var(--wash) !important;
+	box-shadow: none !important;
+	color: var(--fg-3) !important;
+	font: var(--pg-meta);
+	line-height: 20px;
+}
+
+.code-editor .monaco-editor .monaco-hover,
+.code-editor .monaco-editor .parameter-hints-widget,
+.code-editor .monaco-editor .quick-input-widget,
+.code-editor .monaco-editor .suggest-widget .details {
+	font-family: var(--font-body);
+}
+
+.code-editor .monaco-editor .monaco-hover code,
+.code-editor .monaco-editor .monaco-hover .code {
+	font-family: var(--font-mono);
+}
+
+.code-editor .monaco-editor .monaco-inputbox {
+	border-radius: 8px;
+}
+
+/* The right-click menu shares the ⋯ menu's look (.pg-actions); a row without an icon keeps its column. */
+.pg-editor-menu .pg-editor-menu-gap {
+	flex: none;
+	width: 16px;
+}
+
+.code-editor .pg-line-error {
+	color: var(--danger) !important;
+}
+
+.code-editor .pg-line-warning {
+	color: var(--warn) !important;
+}
+
+.code-editor .pg-line-info {
+	color: var(--accent) !important;
+}
+
+.code-editor .pg-mark-error {
+	background: oklch(from var(--danger) l c h / 0.1);
+}
+
+.code-editor .pg-mark-warning {
+	background: oklch(from var(--warn) l c h / 0.08);
+}

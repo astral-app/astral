@@ -1,6 +1,8 @@
 import type { JSX } from '@solidjs/web';
 
-type IconProps = JSX.SvgSVGAttributes<SVGSVGElement>;
+export type IconProps = JSX.SvgSVGAttributes<SVGSVGElement>;
+/** Any icon here, for props that take one. */
+export type Icon = (props: IconProps) => JSX.Element;
 
 // paths is a function so every icon instance gets its own nodes.
 const icon = (paths: () => JSX.Element) => (props: IconProps) => (
@@ -349,6 +351,68 @@ export const PencilIcon = icon(() => (
 	<>
 		<path d='M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z' />
 		<path d='m13.5 6.5 4 4' />
+	</>
+));
+export const WandIcon = icon(() => (
+	<>
+		<path d='m3 21 10-10' />
+		<path d='M15 3v2' />
+		<path d='M15 11v2' />
+		<path d='M10 8h2' />
+		<path d='M18 8h2' />
+		<path d='m17.5 5.5 1.5-1.5' />
+		<path d='m12.5 5.5-1.5-1.5' />
+		<path d='m17.5 10.5 1.5 1.5' />
+	</>
+));
+export const SidebarIcon = icon(() => (
+	<>
+		<rect x='3' y='4' width='18' height='16' rx='3' />
+		<path d='M9.5 4v16' />
+	</>
+));
+export const PopInIcon = icon(() => (
+	<>
+		<path d='M19 5 12 12' />
+		<path d='M12 7v5h5' />
+		<path d='M18 15v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4' />
+	</>
+));
+export const SignInIcon = icon(() => (
+	<>
+		<path d='M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4' />
+		<path d='m10 8 4 4-4 4' />
+		<path d='M14 12H4' />
+	</>
+));
+export const SignOutIcon = icon(() => (
+	<>
+		<path d='M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4' />
+		<path d='m15 8 4 4-4 4' />
+		<path d='M19 12H9' />
+	</>
+));
+export const TrashIcon = icon(() => (
+	<>
+		<path d='M4 7h16' />
+		<path d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' />
+		<path d='m6 7 1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12' />
+		<path d='M10 11v6' />
+		<path d='M14 11v6' />
+	</>
+));
+/** Clockwise: start the same thing over. */
+export const RestartIcon = icon(() => (
+	<>
+		<path d='M20 12a8 8 0 1 1-2.3-5.7L20 8.5' />
+		<path d='M20 4v4.5h-4.5' />
+	</>
+));
+/** Counter-clockwise: back to how it started. */
+export const ResetIcon = icon(() => (
+	<>
+		<path d='M4 12a8 8 0 1 0 2.3-5.7L4 8.5' />
+		<path d='M4 4v4.5h4.5' />
 	</>
 ));
 export const RefreshIcon = icon(() => (
