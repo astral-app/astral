@@ -12,7 +12,7 @@ const RELEASE_FIELDS: [(&str, &str); 7] = [
     ("Codename", "ios"),
     ("Architectures", "iphoneos-arm64 iphoneos-arm64e"),
     ("Components", "main"),
-    ("Description", "astral alpha builds"),
+    ("Description", "astral beta builds"),
 ];
 
 fn hex(bytes: &[u8]) -> String {
