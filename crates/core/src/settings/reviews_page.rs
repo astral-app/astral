@@ -38,6 +38,10 @@ fn load_once(identifier: &str) {
 
     let owned = identifier.to_owned();
     reviews::load(identifier, move |result| {
+        if result.is_err() {
+            reviews::remember_listing(&owned, Listing::default());
+        }
+
         loading().remove(&owned);
         finished(result);
     });
