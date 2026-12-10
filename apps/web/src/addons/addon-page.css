@@ -451,13 +451,47 @@
 	margin: 0 0 var(--s-3);
 	font-size: 1.125rem;
 }
-.theme-facts p {
-	margin: var(--s-3) 0 0;
-	color: var(--fg-2);
+.theme-facts h3:not(:first-child) {
+	margin-top: var(--s-5);
 }
-.theme-facts code {
-	font-family: var(--font-mono);
-	font-size: 0.875em;
+.traits {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-4);
+}
+.trait {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	margin: 0;
+	color: var(--fg-3);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+}
+/* A swatch-sized tile on the card's own surface. */
+.trait-tile {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	overflow: hidden;
+	border-radius: var(--r-xs);
+	background: var(--surface-2);
+	box-shadow: var(--sh-rest);
+}
+/* One corner of a card, rounded by the theme's scale. */
+.trait-corner {
+	position: absolute;
+	inset: 11px -6px -6px 11px;
+	border: 2px solid var(--fg-2);
+	border-radius: calc(8px * var(--scale)) 0 0 0;
+}
+.trait-text {
+	color: var(--fg);
+	font-weight: 700;
+	font-size: calc(15px * var(--scale));
 }
 .swatches {
 	display: flex;

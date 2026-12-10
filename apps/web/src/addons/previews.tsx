@@ -171,19 +171,48 @@ function ThemePreview(props: ThemePreviewProps) {
 						)}
 					</For>
 				</div>
-				<Show when={theme().gradient}>
-					{(gradient) => (
-						<p>
-							Background fades from <code>{gradient()[0]}</code> to{' '}
-							<code>{gradient()[1]}</code>.
-						</p>
-					)}
-				</Show>
-				<Show when={theme().radiusScale}>
-					{(scale) => <p>Corners {scale()}× rounder.</p>}
-				</Show>
-				<Show when={theme().fontScale}>
-					{(scale) => <p>Text {Math.round((scale() - 1) * 100)}% larger.</p>}
+				<Show when={theme().gradient || theme().radiusScale || theme().fontScale}>
+					<h3>Style</h3>
+					{/* Each trait drawn like a swatch: the gradient itself, a scaled corner, scaled text. */}
+					<div class='traits'>
+						<Show when={theme().gradient}>
+							{(gradient) => (
+								<figure class='trait'>
+									<span
+										class='trait-tile trait-gradient'
+										style={{
+											background: `linear-gradient(170deg, ${gradient()[0]}, ${gradient()[1]})`,
+										}}
+										title={`${gradient()[0]} to ${gradient()[1]}`}
+									/>
+									<figcaption>Background</figcaption>
+								</figure>
+							)}
+						</Show>
+						<Show when={theme().radiusScale}>
+							{(scale) => (
+								<figure class='trait'>
+									<span class='trait-tile'>
+										<span class='trait-corner' style={{ '--scale': scale() }} />
+									</span>
+									<figcaption>Corners ×{scale()}</figcaption>
+								</figure>
+							)}
+						</Show>
+						<Show when={theme().fontScale}>
+							{(scale) => (
+								<figure class='trait'>
+									<span
+										class='trait-tile trait-text'
+										style={{ '--scale': scale() }}
+									>
+										Aa
+									</span>
+									<figcaption>Text ×{scale()}</figcaption>
+								</figure>
+							)}
+						</Show>
+					</div>
 				</Show>
 			</div>
 		</div>
