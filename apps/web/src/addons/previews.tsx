@@ -2,7 +2,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 
-import { ShieldIcon, SlidersIcon } from '~/ui/icons';
+import { ChevronLeftIcon, ShieldIcon, SlidersIcon, SmileIcon } from '~/ui/icons';
 
 import { type Addon, areaNames, areaOf } from './catalog';
 import { permissionWords } from './permissions';
@@ -90,15 +90,15 @@ function Permissions(props: AddonProps) {
 	);
 }
 
-/** A chat screen painted in the theme's own colours. */
+/** A phone open on a Discord chat, painted in the theme's own colours. */
 type ThemePreviewProps = { theme: NonNullable<Addon['theme']> };
 
 function ThemePreview(props: ThemePreviewProps) {
 	const theme = () => props.theme;
-	const bubbles = [
-		'Has anyone tried the new theme?',
-		"It's so soft on the eyes",
-		'Corners look rounder too',
+	const messages = [
+		{ name: 'mana', time: '9:38', text: 'Has anyone tried the new theme?' },
+		{ name: 'ember', time: '9:40', text: "It's so soft on the eyes" },
+		{ name: 'soft', time: '9:41', text: 'Corners look rounder too' },
 	];
 
 	return (
@@ -113,22 +113,53 @@ function ThemePreview(props: ThemePreviewProps) {
 					'--radius': theme().radiusScale ?? 1,
 				}}
 			>
-				<div class='theme-bar'>
-					<span class='theme-hash'>#</span> general
-				</div>
-				<For each={bubbles}>
-					{(text, index) => (
-						<div class='theme-msg' style={{ '--i': index() }}>
-							<span class='theme-avatar' />
-							<span>
-								<b>{['mana', 'ember', 'soft'][index()]}</b>
-								<p>{text}</p>
-							</span>
+				<div class='theme-screen'>
+					<span class='theme-island' />
+					<div class='theme-status'>
+						<span>9:41</span>
+						<span class='theme-signal'>
+							<i />
+							<i />
+							<i />
+							<i />
+							<span class='theme-battery' />
+						</span>
+					</div>
+					<div class='theme-bar'>
+						<ChevronLeftIcon />
+						<span class='theme-hash'>#</span>
+						<span>general</span>
+					</div>
+					<div class='theme-chat'>
+						<div class='theme-welcome'>
+							<span class='theme-welcome-icon'>#</span>
+							<b>Welcome to #general!</b>
+							<p>This is the start of the #general channel.</p>
 						</div>
-					)}
-				</For>
-				<div class='theme-input'>
-					Message #general <span class='theme-send' />
+						<For each={messages}>
+							{(message, index) => (
+								<div class='theme-msg' style={{ '--i': index() }}>
+									<span class='theme-avatar'>
+										{message.name.charAt(0).toUpperCase()}
+									</span>
+									<span>
+										<b>
+											{message.name} <small>Today at {message.time}</small>
+										</b>
+										<p>{message.text}</p>
+									</span>
+								</div>
+							)}
+						</For>
+					</div>
+					<div class='theme-composer'>
+						<span class='theme-plus'>+</span>
+						<span class='theme-input'>
+							Message #general
+							<SmileIcon />
+						</span>
+					</div>
+					<span class='theme-home' />
 				</div>
 			</div>
 			<div class='theme-facts'>
