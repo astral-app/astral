@@ -894,6 +894,65 @@ fn phoenix_preview(input: &str) -> Result<Value, String> {
     Ok(astral_core::app::phoenix_preview::to_json(&node))
 }
 
+#[cfg(feature = "preview")]
+static LOTTIES: std::sync::Mutex<Vec<astral_graphics::lottie::Animation>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct LottieLoad {
+    json: String,
+}
+
+#[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct LottieFrame {
+    id: usize,
+    frame: f64,
+    width: u16,
+    height: u16,
+}
+
+#[cfg(feature = "preview")]
+fn lottie_load(input: &str) -> Result<Value, String> {
+    let request: LottieLoad = read(input)?;
+    let animation = astral_graphics::lottie::Animation::parse(request.json.as_bytes())?;
+    let (width, height) = animation.size();
+    let frames = animation.frames();
+    let rate = animation.frame_rate();
+    let mut lotties = LOTTIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    lotties.push(animation);
+
+    Ok(json!({
+        "id": lotties.len() - 1,
+        "width": width,
+        "height": height,
+        "start": frames.start,
+        "end": frames.end,
+        "rate": rate,
+    }))
+}
+
+#[cfg(feature = "preview")]
+fn lottie_frame(input: &str) -> Result<Value, String> {
+    use base64::Engine;
+
+    let request: LottieFrame = read(input)?;
+    let mut lotties = LOTTIES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let animation = lotties
+        .get_mut(request.id)
+        .ok_or_else(|| format!("The Lottie animation {} is not loaded", request.id))?;
+    let png = animation.png(request.frame, request.width, request.height)?;
+
+    Ok(Value::String(
+        base64::engine::general_purpose::STANDARD.encode(png),
+    ))
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
@@ -910,6 +969,10 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .map_err(|error| error.to_string()),
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
+        #[cfg(feature = "preview")]
+        "lottie_load" => lottie_load(input),
+        #[cfg(feature = "preview")]
+        "lottie_frame" => lottie_frame(input),
         #[cfg(feature = "preview")]
         "wire_replay" => wire_replay(input),
         #[cfg(feature = "preview")]

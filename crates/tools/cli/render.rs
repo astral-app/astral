@@ -17,7 +17,7 @@ use ttf_parser::{Face, OutlineBuilder, Tag};
 
 use astral_tools_build::flags::Flags;
 
-const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]";
+const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]\n       astral render lottie <animation.json> [--output <png>] [--frame 0] [--size <width>x<height>]";
 const SHEET_BACKGROUND: u32 = 0xFF2B_2D31;
 const TOAST_BACKGROUND: u32 = 0xFF31_3338;
 const CHAT_BACKGROUND: u32 = 0xFF31_3338;
@@ -1114,6 +1114,52 @@ pub fn png(
         .map_err(|error| error.to_string())
 }
 
+fn lottie_size(text: &str, natural: (usize, usize)) -> Result<(u16, u16), String> {
+    if text.is_empty() {
+        let side = |value: usize| u16::try_from(value).unwrap_or(u16::MAX);
+
+        return Ok((side(natural.0), side(natural.1)));
+    }
+
+    let (width, height) = text
+        .split_once('x')
+        .ok_or("--size must look like 256x256")?;
+
+    let side = |value: &str| {
+        value
+            .parse::<u16>()
+            .map_err(|_| "--size must look like 256x256")
+    };
+
+    Ok((side(width)?, side(height)?))
+}
+
+fn render_lottie(source: &str, flags: &Flags) -> Result<(), String> {
+    let json =
+        std::fs::read(source).map_err(|error| format!("Failed to read {source}: {error}"))?;
+    let mut animation = astral_graphics::lottie::Animation::parse(&json)
+        .map_err(|error| format!("Failed to parse the Lottie animation {source}: {error}"))?;
+    let frame: f64 = flags
+        .get("frame")
+        .parse()
+        .map_err(|_| "--frame must be a number")?;
+    let (width, height) = lottie_size(&flags.get("size"), animation.size())?;
+    let png = animation.png(frame, width, height)?;
+
+    let output = match flags.get("output") {
+        path if path.is_empty() => Path::new(source)
+            .with_extension("png")
+            .to_string_lossy()
+            .into_owned(),
+        path => path,
+    };
+
+    std::fs::write(&output, png).map_err(|error| format!("Failed to write {output}: {error}"))?;
+    println!("{output}");
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("render")
         .string("output", "")
@@ -1122,11 +1168,17 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("font", "")
         .string("mono", "")
         .boolean("offline")
+        .string("frame", "0")
+        .string("size", "")
         .parse(arguments)?;
 
     let [kind, source] = flags.rest.as_slice() else {
         return Err(USAGE.into());
     };
+
+    if kind == "lottie" {
+        return render_lottie(source, &flags);
+    }
 
     let spec = read_spec(kind, source)?;
     let width: f32 = flags

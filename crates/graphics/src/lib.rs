@@ -25,6 +25,9 @@ pub mod image;
 
 pub mod image_assets;
 
+#[cfg(feature = "lottie")]
+pub mod lottie;
+
 #[cfg(feature = "graphics")]
 pub mod svg;
 

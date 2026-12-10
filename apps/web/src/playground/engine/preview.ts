@@ -44,6 +44,15 @@ export type DiscordSeed = {
 
 export type PluginFile = PreviewFile;
 
+export type LoadedLottie = {
+	id: number;
+	width: number;
+	height: number;
+	start: number;
+	end: number;
+	rate: number;
+};
+
 export type LoadedPlugin = {
 	id: string;
 	name?: string;
@@ -173,6 +182,32 @@ async function tool<T>(name: string, input: string): Promise<T> {
  */
 export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
 	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+}
+
+/**
+ * Parses a Lottie animation in the engine, which keeps it for frame requests.
+ * @param json The animation's JSON text.
+ * @returns Its handle, natural size, frame range and frame rate.
+ */
+export function lottieLoad(json: string): Promise<LoadedLottie> {
+	return tool<LoadedLottie>('lottie_load', JSON.stringify({ json }));
+}
+
+/**
+ * Renders one frame of a loaded Lottie animation with the same renderer as `astral render lottie`.
+ * @param id The handle lottieLoad returned.
+ * @param frame The frame number.
+ * @param width The PNG's width in pixels.
+ * @param height The PNG's height in pixels.
+ * @returns The frame as base64 PNG.
+ */
+export function lottieFrame(
+	id: number,
+	frame: number,
+	width: number,
+	height: number,
+): Promise<string> {
+	return tool<string>('lottie_frame', JSON.stringify({ id, frame, width, height }));
 }
 
 /**

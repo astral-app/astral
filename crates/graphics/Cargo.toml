@@ -23,6 +23,8 @@ image = { version = "0.25", default-features = false, features = [
 	"tiff",
 	"webp",
 ], optional = true }
+velato = { version = "0.13", default-features = false, optional = true }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "png", "u8_pipeline"], optional = true }
 ttf-parser = { version = "0.25", default-features = false, features = [
 	"std",
 	"variable-fonts",
@@ -33,6 +35,7 @@ ttf-parser = { version = "0.25", default-features = false, features = [
 default = ["highlight", "graphics"]
 highlight = ["dep:syntect", "dep:two-face"]
 graphics = ["dep:resvg", "dep:ttf-parser", "dep:image"]
+lottie = ["dep:velato", "dep:vello_cpu"]
 
 [lints.rust]
 nonstandard_style = "deny"
