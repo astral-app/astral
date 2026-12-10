@@ -107,9 +107,19 @@ fn astral.class(name, parent)
 	})
 end
 
-for name, members in native.enums do
-	astral[name] = astral.enum(name, members)
-end
+local enum_members = native.enums
+
+setmetatable(astral, {
+	__index = fn(namespace, name)
+		local members = enum_members[name]
+		if members == nil then
+			return nil
+		end
+		local enum = astral.enum(name, members)
+		rawset(namespace, name, enum)
+		return enum
+	end,
+})
 
 astral.Permission = astral.enum("Permission", native.permission)
 astral.discord.permission = nil

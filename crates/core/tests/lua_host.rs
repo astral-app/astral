@@ -1384,6 +1384,25 @@ fn settings_schema_draws_the_page(work: &Path) {
     stop_host();
 }
 
+fn enums_build_on_first_use(work: &Path) {
+    let root = work.join("lazy-enum-host");
+    plugin(
+        &root,
+        "lazy",
+        &manifest("astral.lazy", &[]),
+        "return true\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        eval(
+            "astral.lazy",
+            "local before = rawget(astral, 'TextStyle') == nil local style = astral.TextStyle return tostring(before) .. ':' .. style.Bold .. ':' .. tostring(rawget(astral, 'TextStyle') == style) .. ':' .. tostring(astral.NotAnEnum)"
+        ),
+        "true:1:true:nil"
+    );
+    stop_host();
+}
+
 fn platform_names_the_running_platform(work: &Path) {
     let root = work.join("platform-host");
     plugin(
@@ -3276,6 +3295,7 @@ fn lua_host_scenarios() {
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
+    enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);
     shared_modules(&work);
     idle_start(&work);
