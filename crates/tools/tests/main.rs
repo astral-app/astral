@@ -16,6 +16,7 @@ mod check;
 mod create_templates;
 mod dap;
 mod deb_writer;
+mod dependabot;
 mod dev_bridge;
 mod dev_tui;
 mod discord_types;

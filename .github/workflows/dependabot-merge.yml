@@ -24,43 +24,24 @@ jobs:
     concurrency:
       group: dependabot-merge-${{ github.event.workflow_run.head_sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: cli
+        with:
+          path: .astral-cli
+          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+
+      - if: steps.cli.outputs.cache-hit != 'true'
+        run: echo "::notice::No cached astral CLI for the default branch yet; a later CI run merges this update."
+
       - name: Merge patch, minor and submodule updates when every check passed
+        if: steps.cli.outputs.cache-hit == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: |-
-          set -euo pipefail
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$HEAD_BRANCH" --state open --author 'app/dependabot' --json number,headRefOid \
-            --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number")
-          if [ -z "$pr" ]; then
-            echo "No open Dependabot pull request at $HEAD_SHA."
-            exit 0
-          fi
-
-          files=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path')
-          message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message)
-          types=$(printf '%s\n' "$message" | sed -n 's/^ *update-type: *//p' | sort -u)
-          if [ -z "$types" ]; then
-            if grep -qv '^vendor/' <<<"$files"; then
-              echo "#$pr carries no update metadata and is not a submodule bump; leaving it for review."
-              exit 0
-            fi
-          elif grep -qv -e '^version-update:semver-patch$' -e '^version-update:semver-minor$' <<<"$types"; then
-            echo "#$pr includes a major or unknown update ($types); leaving it for review."
-            exit 0
-          fi
-
-          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.name != "Merge dependency updates once checks pass") | "\(.status) \(.conclusion // "none") \(.name)"')
-          if grep -qv '^completed ' <<<"$runs"; then
-            echo "#$pr still has checks running; a later run merges it."
-            exit 0
-          fi
-          if grep -qvE '^completed (success|skipped|neutral) ' <<<"$runs"; then
-            echo "#$pr has failing checks:"
-            printf '%s\n' "$runs" | grep -vE '^completed (success|skipped|neutral) '
-            exit 0
-          fi
-
-          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$HEAD_SHA"
+        run: .astral-cli/astral dependabot merge

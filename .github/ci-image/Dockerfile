@@ -76,7 +76,7 @@ ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK} \
 RUN rustup target add aarch64-linux-android x86_64-linux-android \
     && chmod -R a+rwX /opt/rustup
 
-COPY slim-ndk.sh /tmp/slim-ndk.sh
+COPY slim_ndk.rs /tmp/slim_ndk.rs
 
 RUN curl --fail --silent --show-error --location \
         "https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip" -o /tmp/ndk.zip \
@@ -84,5 +84,6 @@ RUN curl --fail --silent --show-error --location \
     && mkdir -p /opt/android-sdk/ndk \
     && unzip -q /tmp/ndk.zip -d /tmp/ndk \
     && mv "/tmp/ndk/android-ndk-${ANDROID_NDK_RELEASE}" "${ANDROID_NDK_HOME}" \
-    && sh /tmp/slim-ndk.sh "${ANDROID_NDK_HOME}" \
-    && rm -rf /tmp/ndk.zip /tmp/ndk /tmp/slim-ndk.sh
+    && rustc -O /tmp/slim_ndk.rs -o /tmp/slim-ndk \
+    && /tmp/slim-ndk "${ANDROID_NDK_HOME}" \
+    && rm -rf /tmp/ndk.zip /tmp/ndk /tmp/slim_ndk.rs /tmp/slim-ndk

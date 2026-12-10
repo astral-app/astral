@@ -1,5 +1,6 @@
 pub mod author;
 pub mod create;
+pub mod dependabot;
 pub mod discord_types;
 pub mod doctor;
 pub mod e2e;
