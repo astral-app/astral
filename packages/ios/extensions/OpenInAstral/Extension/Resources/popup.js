@@ -1,44 +1,54 @@
-const defaultSettings = {
+(() => {
+  // messages.ts
+  async function ask(request) {
+    return await browser.runtime.sendMessage({ logic: request });
+  }
+  var defaultSettings = {
     showBanner: true,
     instantOpen: false,
-    urlScheme: 'astral',
+    urlScheme: "astral",
     enableInvites: true,
     enableUsers: true,
     enableChannels: true,
     enableFavorites: true
-};
+  };
 
-document.addEventListener('DOMContentLoaded', async () => {
-    const stored = await browser.storage.local.get(defaultSettings);
-    const settings = { ...defaultSettings, ...stored };
-
-    const showBannerCheckbox = document.getElementById('showBanner');
-    const instantOpenCheckbox = document.getElementById('instantOpen');
-
-    Object.keys(settings).forEach(key => {
-        const element = document.getElementById(key);
-        if (element) {
-            if (element.type === 'checkbox') {
-                element.checked = settings[key];
-            } else {
-                element.value = settings[key];
-            }
-        }
+  // popup.ts
+  function checkbox(id) {
+    const element = document.getElementById(id);
+    return element instanceof HTMLInputElement ? element : undefined;
+  }
+  async function change(input) {
+    const value = input.type === "checkbox" ? input.checked : input.value;
+    if (typeof value !== "boolean") {
+      await browser.storage.local.set({ [input.id]: value });
+      return;
+    }
+    const updates = await ask({
+      op: "popup_change",
+      id: input.id,
+      value,
+      show_banner: checkbox("showBanner")?.checked ?? true,
+      instant_open: checkbox("instantOpen")?.checked ?? false
     });
-
-    document.querySelectorAll('input').forEach(input => {
-        input.addEventListener('change', () => {
-            const value = input.type === 'checkbox' ? input.checked : input.value;
-
-            if (input.id === 'showBanner' && !value && !instantOpenCheckbox.checked) {
-                instantOpenCheckbox.checked = true;
-                browser.storage.local.set({ instantOpen: true });
-            } else if (input.id === 'instantOpen' && !value && !showBannerCheckbox.checked) {
-                showBannerCheckbox.checked = true;
-                browser.storage.local.set({ showBanner: true });
-            }
-
-            browser.storage.local.set({ [input.id]: value });
-        });
-    });
-});
+    for (const [id, checked] of Object.entries(updates)) {
+      const target = checkbox(id);
+      if (target)
+        target.checked = checked;
+    }
+    await browser.storage.local.set(updates);
+  }
+  document.addEventListener("DOMContentLoaded", async () => {
+    const settings = { ...defaultSettings, ...await browser.storage.local.get(defaultSettings) };
+    for (const [key, value] of Object.entries(settings)) {
+      const element = checkbox(key);
+      if (!element)
+        continue;
+      if (element.type === "checkbox")
+        element.checked = Boolean(value);
+      else
+        element.value = String(value);
+    }
+    document.querySelectorAll("input").forEach((input) => input.addEventListener("change", () => void change(input)));
+  });
+})();
