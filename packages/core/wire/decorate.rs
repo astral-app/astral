@@ -1302,7 +1302,13 @@ fn media_facts(batch: &Batch, creation: &Span) -> MediaFacts {
         type_is(batch.bytes, creation, b"image"),
         type_is(batch.bytes, creation, b"player"),
     );
-    let source = if lottie { found.src } else if image || player { found.uri } else { None };
+    let source = if lottie {
+        found.src
+    } else if image || player {
+        found.uri
+    } else {
+        None
+    };
     let sticker = creation.op == Op::Create && source.is_some_and(|url| crate::support::bytes::contains(url, b"/stickers/"));
     MediaFacts {
         avatar: found.identifier.is_some_and(|id| id.starts_with(AVATAR_PREFIX)),
