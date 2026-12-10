@@ -1,8 +1,8 @@
 use core::ffi::CStr;
 
 use astral_core::wire::format::{
-    MAX_SPANS, Span, scan, type_is, wire_child, wire_color_property, wire_parent_of,
-    wire_string_property, wire_string_property_prefix,
+    MAX_SPANS, Span, find_string, scan, type_is, wire_child, wire_color_property, wire_parent_of,
+    wire_scan, wire_string_property, wire_string_property_prefix,
 };
 
 use astral_core::wire::out::{Out, wire_prop_int, wire_prop_string, wire_put_children, wire_put8};
@@ -175,4 +175,50 @@ fn set_children_drops_repeated_children() {
     let written = unsafe { core::slice::from_raw_parts(direct.bytes, direct.length) }.to_vec();
     unsafe { free(direct.bytes.cast()) };
     assert_eq!(&written[5..9], &2u32.to_le_bytes());
+}
+
+fn scanned_spans(bytes: &[u8]) -> Vec<Span> {
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut used = 0;
+    let status = unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut used) };
+    assert_eq!(status, 0);
+    spans.truncate(used);
+
+    spans
+}
+
+fn labelled(label: &CStr) -> Vec<u8> {
+    batch(|out| {
+        create(out, 7, "text", |out| {
+            unsafe { wire_prop_int(out, 90, 1) };
+            string(out, 9, label);
+            string(out, 12, c"second");
+            3
+        });
+    })
+}
+
+#[test]
+fn indexed_strings_follow_each_scan_of_a_buffer() {
+    let mut bytes = labelled(c"first");
+    let spans = scanned_spans(&bytes);
+
+    for _ in 0..3 {
+        assert_eq!(find_string(&bytes, &spans[0], 9), Some(b"first".as_slice()));
+        assert_eq!(
+            find_string(&bytes, &spans[0], 12),
+            Some(b"second".as_slice())
+        );
+        assert_eq!(find_string(&bytes, &spans[0], 90), None);
+    }
+
+    let prefix = &bytes[..spans[0].end];
+    assert_eq!(find_string(prefix, &spans[0], 9), Some(b"first".as_slice()));
+
+    let replaced = labelled(c"other");
+    assert_eq!(replaced.len(), bytes.len());
+    bytes.copy_from_slice(&replaced);
+    let spans = scanned_spans(&bytes);
+
+    assert_eq!(find_string(&bytes, &spans[0], 9), Some(b"other".as_slice()));
 }

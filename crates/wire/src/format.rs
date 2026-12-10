@@ -176,6 +176,8 @@ pub unsafe extern "C" fn wire_scan(
     let data = batch(bytes, length);
     let out = unsafe { core::slice::from_raw_parts_mut(pointer, MAX_SPANS) };
 
+    super::property_index::scanned(data);
+
     match scan(data, out) {
         Some(used) => {
             index::remember(pointer, used, data, &out[..used]);
@@ -331,25 +333,7 @@ pub fn property_cursor<'a>(bytes: &'a [u8], span: &Span) -> (Cursor<'a>, u16) {
 }
 
 pub fn find_string<'a>(bytes: &'a [u8], span: &Span, wanted: u16) -> Option<&'a [u8]> {
-    let (mut cursor, count) = property_cursor(bytes, span);
-
-    for _ in 0..count {
-        if cursor.failed() {
-            break;
-        }
-
-        let property = cursor.read16();
-        let tag = cursor.read8();
-
-        if property == wanted && tag == Tag::String {
-            let length = cursor.read32() as usize;
-            return cursor.take(length);
-        }
-
-        cursor.skip_value(tag, 0);
-    }
-
-    None
+    super::property_index::find_string(bytes, span, wanted)
 }
 
 pub fn find_flag(bytes: &[u8], span: &Span, wanted: u16) -> Option<bool> {
