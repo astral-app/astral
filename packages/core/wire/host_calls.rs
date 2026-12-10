@@ -106,6 +106,14 @@ pub fn claimed(frame: &[u8]) -> bool {
     if super::media_save::claimed(frame) {
         return true;
     }
+    if super::client_switch::leaves_phoenix(frame) {
+        crate::support::log::log(
+            crate::support::log::WARNING,
+            "phoenix",
+            "Failed to switch Discord's launch client: astral runs only in Phoenix",
+        );
+        return true;
+    }
     let Some(handler) = link_handler() else { return false };
     if frame.len() < CALL_HEADER || frame[0] != CALL_KIND || !opens_link(frame) {
         return false;

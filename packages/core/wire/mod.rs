@@ -1,6 +1,7 @@
 pub mod abi;
 pub mod backdrop;
 pub mod children;
+pub mod client_switch;
 pub mod clone;
 pub mod code_blocks;
 pub mod commands;

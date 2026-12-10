@@ -34,6 +34,9 @@ pub enum HostValue {
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_host_calls_set_invoker(invoker: Option<Invoker>) {
     INVOKER.set(invoker);
+    if invoker.is_some() {
+        super::client_switch::keep_phoenix();
+    }
 }
 
 fn invoker() -> Option<Invoker> {
@@ -47,6 +50,10 @@ pub extern "C" fn astral_host_calls_set_answering_invoker(invoker: Option<Answer
 
 fn answering_invoker() -> Option<AnsweringInvoker> {
     ANSWERING_INVOKER.get::<AnsweringInvoker>()
+}
+
+pub fn sends_calls() -> bool {
+    invoker().is_some()
 }
 
 pub fn answers_calls() -> bool {

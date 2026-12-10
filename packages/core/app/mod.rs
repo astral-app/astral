@@ -289,6 +289,7 @@ pub fn start() -> usize {
             recovery::prompt_safe_start();
         }
         links::open_early();
+        crate::wire::client_switch::keep_phoenix();
     }
     lua_host::plugins().len()
 }

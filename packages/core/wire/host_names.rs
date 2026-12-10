@@ -34,6 +34,7 @@ pub fn install(entries: impl IntoIterator<Item = (String, u16)>) -> usize {
     let count = table.len();
     if count > 0 {
         *TABLE.write().unwrap_or_else(PoisonError::into_inner) = Some(table);
+        super::client_switch::keep_phoenix();
     }
     count
 }
