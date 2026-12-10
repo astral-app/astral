@@ -181,7 +181,7 @@ function PageActions(props: PageProps) {
 				onClick={copy}
 			>
 				<CopyIcon />
-				Copy page
+				<span>Copy page</span>
 			</button>
 			<a
 				class='docs-action'
@@ -192,7 +192,7 @@ function PageActions(props: PageProps) {
 				rel='noreferrer'
 			>
 				<FileIcon />
-				Markdown
+				<span>Markdown</span>
 			</a>
 		</div>
 	);

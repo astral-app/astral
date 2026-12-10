@@ -124,7 +124,7 @@ export function AddonCard(props: AddonCardProps) {
 					data-variant='ghost'
 				>
 					<DownloadIcon />
-					Install
+					<span>Install</span>
 				</a>
 			</div>
 		</article>

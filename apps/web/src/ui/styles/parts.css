@@ -43,6 +43,11 @@
 	height: 20px;
 	flex: none;
 }
+/* Figtree's line box sits below its capitals, so a centred label rides ~1.5px above its icon.
+   Trimming the label to its cap height centres the capitals on the icon. Wrap labels in a span. */
+[data-variant] > span {
+	text-box: trim-both cap alphabetic;
+}
 [data-variant]:active:not([data-disabled], [data-pending]) {
 	transform: scale(0.94);
 	transition-duration: 120ms;
