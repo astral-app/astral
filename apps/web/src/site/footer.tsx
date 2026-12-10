@@ -29,19 +29,32 @@ export function Footer() {
 					</div>
 					<div class='foot-cols'>
 						<div>
-							<h3>Product</h3>
+							<h3>Get Started</h3>
 							<ul>
 								<li>
 									<Link to='/install'>Install</Link>
 								</li>
 								<li>
+									<Link {...docLink('user', 'overview')}>User Guide</Link>
+								</li>
+								<li>
+									<Link {...docLink('user', 'troubleshooting')}>
+										Troubleshooting
+									</Link>
+								</li>
+							</ul>
+						</div>
+						<div>
+							<h3>Addons</h3>
+							<ul>
+								<li>
 									<Link to='/addons/plugins'>Plugins</Link>
 								</li>
 								<li>
-									<Link to='/addons/themes'>Themes and packs</Link>
+									<Link to='/addons/themes'>Themes</Link>
 								</li>
 								<li>
-									<a href={links.releases}>Releases</a>
+									<Link to='/addons/packs'>Packs</Link>
 								</li>
 							</ul>
 						</div>
@@ -50,13 +63,11 @@ export function Footer() {
 							<ul>
 								<li>
 									<Link {...docLink('developer', 'first-plugin')}>
-										Your first plugin
+										Your First Plugin
 									</Link>
 								</li>
 								<li>
-									<Link {...docLink('developer', 'sandbox')}>
-										Sandbox and signing
-									</Link>
+									<Link {...docLink('sdk', 'astral')}>SDK Reference</Link>
 								</li>
 								<li>
 									<a href={links.playground}>Playground</a>
@@ -67,10 +78,13 @@ export function Footer() {
 							<h3>Project</h3>
 							<ul>
 								<li>
-									<a href={links.github}>Source code</a>
+									<a href={links.github}>Source Code</a>
 								</li>
 								<li>
-									<a href={links.license}>AGPL-3.0 license</a>
+									<a href={links.releases}>Releases</a>
+								</li>
+								<li>
+									<a href={links.license}>AGPL-3.0 License</a>
 								</li>
 							</ul>
 						</div>
@@ -78,7 +92,7 @@ export function Footer() {
 				</div>
 				<hr class='foot-sep' />
 				<div class='foot-bottom'>
-					<p>© 2026 astral. All rights reserved.</p>
+					<p>© 2026 astral. All Rights Reserved.</p>
 					<p>Beta</p>
 				</div>
 			</div>

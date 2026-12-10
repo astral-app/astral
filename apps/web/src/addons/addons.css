@@ -32,11 +32,10 @@
 	padding-top: var(--s-6);
 	padding-bottom: var(--s-8);
 }
+/* No overflow clipping: three tabs always fit, and a scroll box would cut off the focus ring. */
 .addon-tabs {
 	width: max-content;
 	max-width: 100%;
-	overflow-x: auto;
-	scrollbar-width: none;
 }
 .addon-tabs .nav-item {
 	height: 38px;
@@ -505,9 +504,6 @@
 .glyph-theme svg {
 	width: 52%;
 	height: 52%;
-}
-.addon-glyph:has(.glyph-img) {
-	background: oklch(0.2 0.04 285);
 }
 .glyph-img {
 	width: 62%;

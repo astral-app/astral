@@ -416,9 +416,9 @@ html:has(.site[data-app]) {
 	height: 22px;
 }
 .foot-cols {
-	flex: 1;
+	flex: 2;
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: var(--s-6);
 }
 .site-footer h3 {
@@ -512,7 +512,8 @@ html:has(.site[data-app]) {
 		grid-template-columns: 1fr auto;
 	}
 	.foot-cols {
-		gap: var(--s-4);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-5) var(--s-4);
 	}
 }
 @media (max-width: 640px) {
