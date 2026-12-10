@@ -603,22 +603,27 @@
 }
 
 /* ---------- toasts ---------- */
+/* Toasts drop in from the top. The region is fixed and nearly full width, which iOS Safari reads to tint its
+   toolbars: an empty one left a solid band behind the bottom bar, so it only exists while it holds a toast. */
 [data-slot='toast-region'] {
 	position: fixed;
-	bottom: 24px;
+	top: calc(16px + env(safe-area-inset-top));
 	left: 50%;
 	translate: -50% 0;
 	width: min(400px, calc(100vw - 24px));
 	height: var(--toast-front-height);
 }
+[data-slot='toast-region']:not(:has([data-slot='toast'])) {
+	display: none;
+}
 [data-slot='toast-region'][data-expanded] {
 	height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * 10px);
 }
 [data-slot='toast'] {
-	--y: calc(var(--toast-index) * -10px);
+	--y: calc(var(--toast-index) * 10px);
 	position: absolute;
 	inset-inline: 0;
-	bottom: 0;
+	top: 0;
 	z-index: calc(100 - var(--toast-index));
 	display: flex;
 	align-items: center;
@@ -641,14 +646,14 @@
 	height: var(--toast-front-height);
 }
 [data-slot='toast'][data-expanded] {
-	--y: calc(-1 * (var(--toast-offset) + var(--toast-index) * 10px));
+	--y: calc(var(--toast-offset) + var(--toast-index) * 10px);
 	scale: 1;
 }
 [data-slot='toast'][data-starting-style] {
 	transition: none;
 }
 [data-slot='toast'][data-starting-style][data-front] {
-	--y: 120%;
+	--y: -120%;
 }
 [data-slot='toast']:is([data-starting-style]:not([data-front]), [data-ending-style]) {
 	opacity: 0;

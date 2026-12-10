@@ -8,7 +8,7 @@ export { toast } from '@ui-sdk/solid/toast';
  */
 export function Toaster() {
 	return (
-		<ToastRegion side='bottom' align='center'>
+		<ToastRegion side='top' align='center'>
 			{() => (
 				<Toast>
 					<div data-name='toast-text'>
