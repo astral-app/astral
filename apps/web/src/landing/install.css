@@ -134,37 +134,62 @@
 .chooser .chooser-panel {
 	grid-area: 1 / 1;
 	width: 100%;
+	/* parts.css gives every tab panel a top gap; this one sits flush in the card. */
+	padding: 0;
 }
 .chooser .chooser-panel:not([hidden]) {
 	display: grid;
 	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 }
-/* Switching swooshes: the old panel blurs, shrinks and slides out one way while the new one slides in sharp from the other, so the two read as one motion rather than an overlap. */
+/*
+ * Switching pans one scene: the iPhone sits left of the Android phone, so the old phone slides out one side
+ * as the new one slides in from the other, in step, while the stage's tint crossfades under them.
+ * The text swooshes the same way, shorter and quicker, with a blur and scale so the two never read as an overlap.
+ * --pan is +1 when the new tab is to the right, -1 when it is to the left.
+ */
 .chooser-panel {
 	--tint: var(--indigo);
-	--swoosh: 32px;
+	--pan: 1;
+}
+.chooser-panel[data-activation-direction='left'] {
+	--pan: -1;
+}
+.chooser-panel[data-ending-style] {
+	pointer-events: none;
+}
+.chooser-panel .phone-art {
+	transition: translate 380ms var(--ease-expo);
+}
+.chooser-panel[data-starting-style] .phone-art {
+	translate: calc(100cqw * var(--pan)) 0;
+}
+.chooser-panel[data-ending-style] .phone-art {
+	translate: calc(-100cqw * var(--pan)) 0;
+}
+.chooser-panel .chooser-stage {
+	transition: background-color 380ms var(--ease-out);
+}
+.chooser-panel[data-starting-style] .chooser-stage,
+.chooser-panel[data-ending-style] .chooser-stage {
+	background-color: transparent;
+}
+.chooser-panel .chooser-body {
 	transition-property: opacity, filter, scale, translate;
-	transition-duration: 200ms;
+	transition-duration: 220ms;
 	transition-timing-function: var(--ease-out);
 }
-.chooser-panel[data-starting-style],
-.chooser-panel[data-ending-style] {
+.chooser-panel[data-starting-style] .chooser-body,
+.chooser-panel[data-ending-style] .chooser-body {
 	opacity: 0;
 	filter: blur(6px);
 	scale: 0.97;
 }
-.chooser-panel[data-ending-style] {
+.chooser-panel[data-starting-style] .chooser-body {
+	translate: calc(32px * var(--pan)) 0;
+}
+.chooser-panel[data-ending-style] .chooser-body {
+	translate: calc(-32px * var(--pan)) 0;
 	transition-duration: 140ms;
-	pointer-events: none;
-}
-/* Moving right, the new panel comes from the right and the old one leaves left; moving left, the reverse. */
-.chooser-panel[data-activation-direction='right'][data-starting-style],
-.chooser-panel[data-activation-direction='left'][data-ending-style] {
-	translate: var(--swoosh) 0;
-}
-.chooser-panel[data-activation-direction='left'][data-starting-style],
-.chooser-panel[data-activation-direction='right'][data-ending-style] {
-	translate: calc(var(--swoosh) * -1) 0;
 }
 .chooser-panel[data-os='android'] {
 	--tint: var(--orchid);
@@ -173,6 +198,8 @@
 	display: flex;
 	justify-content: center;
 	overflow: hidden;
+	/* The phones pan by the stage's own width. */
+	container-type: inline-size;
 	border-radius: calc(var(--r-xl) - 8px);
 	background: oklch(from var(--tint, var(--violet)) l c h / 0.12);
 	-webkit-mask-image: linear-gradient(#000 70%, transparent);
@@ -223,8 +250,16 @@
 	.pa-apps .pa-astral {
 		animation: none !important;
 	}
-	/* A plain crossfade: no slide, scale or blur. */
-	.chooser-panel {
-		transition-property: opacity;
+	/* A plain crossfade: no pan, slide, scale or blur. */
+	.chooser-panel .phone-art,
+	.chooser-panel .chooser-body {
+		transition: opacity 200ms var(--ease-out);
+	}
+	.chooser-panel[data-starting-style] :is(.phone-art, .chooser-body),
+	.chooser-panel[data-ending-style] :is(.phone-art, .chooser-body) {
+		opacity: 0;
+		translate: none;
+		filter: none;
+		scale: none;
 	}
 }
