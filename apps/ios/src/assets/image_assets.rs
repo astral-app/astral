@@ -8,6 +8,7 @@ use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSBundle, NSCache, NSData, NSString};
 
 use crate::assets::icon_packs::AstralIconPackImage;
+use crate::runtime::core_graphics::CGImage;
 use crate::runtime::shared::Shared;
 use crate::runtime::swizzle::{Kind, replace};
 
@@ -30,7 +31,7 @@ type NamedImage = unsafe extern "C-unwind" fn(
 ) -> *mut AnyObject;
 
 unsafe extern "C" {
-    fn CGImageGetWidth(image: *const AnyObject) -> usize;
+    fn CGImageGetWidth(image: *const CGImage) -> usize;
 }
 
 static IMAGES: OnceLock<Shared<NSCache<NSString, AnyObject>>> = OnceLock::new();
@@ -97,7 +98,7 @@ fn rendered_asset(name: &str) -> Option<Retained<AnyObject>> {
         unsafe { msg_send![class!(UIImage), imageWithData: &*data] };
 
     let decoded = decoded?;
-    let picture: *const AnyObject = unsafe { msg_send![&*decoded, CGImage] };
+    let picture: *const CGImage = unsafe { msg_send![&*decoded, CGImage] };
 
     if picture.is_null() {
         return None;
