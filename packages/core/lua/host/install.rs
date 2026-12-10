@@ -7,10 +7,10 @@ use crate::lua::host::client;
 use crate::lua::host::graphemes;
 use crate::lua::host::http;
 use crate::lua::host::images;
-use crate::lua::host::phoenix;
 use crate::lua::host::regex;
 use crate::lua::host::ui;
 use crate::lua::host::{self as host, Plugin};
+use crate::lua::host::{keys, phoenix};
 
 const PRELUDE_SOURCE: &str = include_str!("../prelude.lua");
 
@@ -116,6 +116,8 @@ entries! {
     client_storage => client::storage,
     phoenix_call => phoenix::call,
     phoenix_methods => phoenix::methods,
+    keys_register => keys::register,
+    keys_unregister => keys::unregister,
     protobuf_set_bool_path => api::protobuf_set_bool_path,
     images_prefetch => images::prefetch,
     images_pin => images::pin,
@@ -484,6 +486,12 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ],
         );
         group(state, plugin, "phoenix", &[("call", phoenix_call), ("methods", phoenix_methods)]);
+        group(
+            state,
+            plugin,
+            "keys",
+            &[("register", keys_register), ("unregister", keys_unregister)],
+        );
         group(state, plugin, "code", &[("highlight", api::astral_lua_code_highlight)]);
         group(
             state,

@@ -9,6 +9,7 @@ pub mod graphemes;
 pub mod hooks;
 pub mod http;
 pub mod images;
+pub mod keys;
 pub mod install;
 pub mod nodes;
 pub mod outgoing;
@@ -312,6 +313,7 @@ pub struct Plugin {
     pub confirm_requests: BTreeMap<u64, c_int>,
     pub date_requests: BTreeMap<u64, c_int>,
     pub phoenix_calls: BTreeMap<u64, c_int>,
+    pub key_commands: BTreeMap<u64, keys::KeyBinding>,
     pub edit_requests: BTreeMap<u64, c_int>,
     pub sheets: BTreeMap<u64, c_int>,
     pub toasts: BTreeMap<u64, c_int>,
@@ -699,6 +701,11 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     release_all(state, core::mem::take(&mut plugin_ref.confirm_requests).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.date_requests).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.phoenix_calls).into_values());
+    let key_commands = core::mem::take(&mut plugin_ref.key_commands);
+    if !key_commands.is_empty() {
+        release_all(state, key_commands.into_values().map(|binding| binding.reference));
+        keys::publish();
+    }
     release_all(state, core::mem::take(&mut plugin_ref.edit_requests).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.file_shares).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.image_conversions).into_values());

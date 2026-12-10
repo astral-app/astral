@@ -706,12 +706,12 @@ unsafe extern "C" fn invoke_answered_host_call(
                 length: 0,
             },
         };
-        deliver_answer(token, answer);
+        deliver_answer(token, &answer);
     });
     1
 }
 
-fn deliver_answer(token: u64, answer: HostAnswer) {
+fn deliver_answer(token: u64, answer: &HostAnswer) {
     if answer.capacity == NO_ANSWER || answer.bytes.is_null() {
         unsafe { host_send::astral_host_call_answered(token, core::ptr::null(), 0) };
         return;
