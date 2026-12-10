@@ -11,7 +11,7 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 toml = "0.8"
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 libsqlite3-sys = "0.40"

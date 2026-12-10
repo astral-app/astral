@@ -45,7 +45,7 @@ sha2 = "0.10"
 toml = "0.8"
 ttf-parser = "0.25"
 ureq = { version = "2", default-features = false, features = ["tls"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 astral-lint = { path = "../lint" }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 
