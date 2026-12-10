@@ -14,13 +14,21 @@ type Exports = {
 	playground_free(pointer: number, size: number): void;
 	playground_run(harness: number, source: number): number;
 	playground_tool(name: number, input: number): number;
+	playground_load_screen?(name: number, bytes: number, length: number): number;
 };
 
 type Reply = { value: unknown } | { error: string };
 
+function unwrap<T>(text: string): T {
+	const reply = JSON.parse(text) as Reply;
+	if ("error" in reply) throw new Error(reply.error);
+	return reply.value as T;
+}
+
 export type Pluto = {
 	run(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
+	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
 
 class Exit extends Error {
@@ -131,9 +139,20 @@ export async function createPluto(module: WebAssembly.Module, printErr: (line: s
 	return {
 		run: (harness, source) => call(ready.playground_run, harness, source),
 		tool<T>(name: string, input: string): T {
-			const reply = JSON.parse(call(ready.playground_tool, name, input)) as Reply;
-			if ("error" in reply) throw new Error(reply.error);
-			return reply.value as T;
+			return unwrap<T>(call(ready.playground_tool, name, input));
+		},
+		loadScreen<T>(name: string, bytes: Uint8Array): T {
+			const load = ready.playground_load_screen;
+			if (!load) throw new Error("This engine build cannot load captured screens.");
+			const label = cString(name);
+			const pointer = ready.playground_alloc(bytes.length);
+			try {
+				new Uint8Array(ready.memory.buffer, pointer, bytes.length).set(bytes);
+				return unwrap<T>(readCString(load(label.pointer, pointer, bytes.length)));
+			} finally {
+				ready.playground_free(pointer, bytes.length);
+				ready.playground_free(label.pointer, label.size);
+			}
 		},
 	};
 }

@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use base64::Engine;
-use serde_json::{Value, json};
+use astral_core::wire::capture::{CapturedScreen, Transition};
+use serde_json::Value;
 
 use crate::flags::{Flags, environment};
 use crate::repo;
@@ -238,7 +238,7 @@ pub fn screen(
     through: u64,
     sanitizer: &mut Sanitizer,
     policy: Option<&mut TextPolicy>,
-) -> Result<Value, String> {
+) -> Result<CapturedScreen, String> {
     let properties = property_names(capture)?;
     let names = name_list(&properties);
     let files = read_batches(capture, through)?;
@@ -246,15 +246,11 @@ pub fn screen(
         let private = private_pieces(&files, &names, sanitizer, policy);
         sanitizer.pieces = Some(Pieces::new(private));
     }
-    let mut batches = Vec::new();
     let mut outputs = Vec::new();
     for (file, bytes) in &files {
         let sanitized = sanitizer
             .batch(bytes, &names)
             .ok_or_else(|| format!("Failed to read the batch {}", file.display()))?;
-        batches.push(Value::String(
-            base64::engine::general_purpose::STANDARD.encode(&sanitized),
-        ));
         outputs.push(sanitized);
     }
     sanitizer.leak = sanitizer
@@ -262,13 +258,17 @@ pub fn screen(
         .as_ref()
         .and_then(|pieces| leaked(&outputs, pieces))
         .cloned();
-    if batches.is_empty() {
+    if outputs.is_empty() {
         return Err(format!("{} holds no .bin batches", capture.display()));
     }
-    Ok(json!({ "properties": properties, "batches": batches }))
+    Ok(CapturedScreen {
+        properties: names,
+        batches: outputs,
+        flow: Vec::new(),
+    })
 }
 
-fn flow(steps: &Path, through: u64) -> Result<Value, String> {
+fn flow(steps: &Path, through: u64) -> Result<Vec<Transition>, String> {
     let text =
         std::fs::read_to_string(steps).map_err(|error| format!("{}: {error}", steps.display()))?;
     let records: Vec<Value> = text
@@ -285,23 +285,20 @@ fn flow(steps: &Path, through: u64) -> Result<Value, String> {
         next.or_else(|| records[index]["after"].as_u64())
             .unwrap_or(0)
     };
-    let transitions: Vec<Value> = records
+    let text_of = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    Ok(records
         .iter()
         .enumerate()
         .filter(|(index, record)| record["kind"] != "none" && settled(*index) <= through)
-        .map(|(index, record)| {
-            let from = if index == 0 { 0 } else { settled(index - 1) };
-            json!({
-                "label": record["label"],
-                "kind": record["kind"],
-                "x": record["x"],
-                "y": record["y"],
-                "from": from,
-                "to": settled(index),
-            })
+        .map(|(index, record)| Transition {
+            label: text_of(&record["label"]),
+            kind: text_of(&record["kind"]),
+            x: record["x"].as_f64().unwrap_or_default(),
+            y: record["y"].as_f64().unwrap_or_default(),
+            from: if index == 0 { 0 } else { settled(index - 1) },
+            to: settled(index),
         })
-        .collect();
-    Ok(Value::Array(transitions))
+        .collect())
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -332,7 +329,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;
     let steps = flags.get("steps");
     if !steps.is_empty() {
-        screen["flow"] = flow(Path::new(&steps), through)?;
+        screen.flow = flow(Path::new(&steps), through)?;
     }
     if flags.flag("dump") {
         for (private, public) in sanitizer.pieces.iter().flat_map(Pieces::replacements) {
@@ -354,8 +351,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
     let directory = repo::path(&SCREENS);
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let target = directory.join(format!("{name}.json"));
-    std::fs::write(&target, screen.to_string())
+    let target = directory.join(format!("{name}.bin"));
+    std::fs::write(&target, astral_core::wire::capture::encode(&screen)?)
         .map_err(|error| format!("{}: {error}", target.display()))?;
     println!("{}", target.display());
     Ok(())

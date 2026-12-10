@@ -75,7 +75,7 @@ export async function wireDiff(before: string, beforeThrough: number, after: str
 
 export type Transition = { label: string; kind: "tap" | "long"; x: number; y: number; from: number; to: number };
 
-export type CapturedScreen = { properties: (string | null)[]; batches: string[]; flow?: Transition[] };
+export type CapturedScreen = { batches: number; flow: Transition[] };
 
 export type ScreenRender = { batches: number; tree: PhoenixNode | null };
 
@@ -84,10 +84,7 @@ const screens = new Map<string, Promise<CapturedScreen>>();
 export function capturedScreen(name: string): Promise<CapturedScreen> {
 	let loading = screens.get(name);
 	if (!loading) {
-		loading = fetch(`/screens/${name}.json`).then((response) => {
-			if (!response.ok) throw new Error(`Failed to load the captured screen ${name}: ${response.status}`);
-			return response.json() as Promise<CapturedScreen>;
-		});
+		loading = started().then(() => send<CapturedScreen>({ kind: "screen", name, url: `/screens/${name}.bin` }));
 		loading.catch(() => screens.delete(name));
 		screens.set(name, loading);
 	}
@@ -100,10 +97,10 @@ export type DiscordSeed = { me: string; guild: string; users: number; messages: 
 
 const seeded = new Map<string, Promise<DiscordSeed>>();
 
-export function seedDiscord(name: string, screen: CapturedScreen): Promise<DiscordSeed> {
+export function seedDiscord(name: string): Promise<DiscordSeed> {
 	let seeding = seeded.get(name);
 	if (!seeding) {
-		seeding = tool<DiscordSeed>("discord_seed", JSON.stringify({ properties: screen.properties, batches: screen.batches, through: screen.batches.length }));
+		seeding = tool<DiscordSeed>("discord_seed", JSON.stringify({ name }));
 		seeding.catch(() => seeded.delete(name));
 		seeded.clear();
 		seeded.set(name, seeding);
@@ -111,8 +108,8 @@ export function seedDiscord(name: string, screen: CapturedScreen): Promise<Disco
 	return seeding;
 }
 
-export async function screenRender(name: string, screen: CapturedScreen, { through, theme, emoji }: ScreenOptions): Promise<ScreenRender> {
-	return tool<ScreenRender>("screen_render", JSON.stringify({ name, properties: screen.properties, batches: screen.batches, through, theme, emoji }));
+export async function screenRender(name: string, { through, theme, emoji }: ScreenOptions): Promise<ScreenRender> {
+	return tool<ScreenRender>("screen_render", JSON.stringify({ name, through, theme, emoji }));
 }
 
 export type PluginFile = PreviewFile;

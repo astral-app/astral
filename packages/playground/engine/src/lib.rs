@@ -303,15 +303,57 @@ fn wire_replay(input: &str) -> Result<Value, String> {
 #[cfg(feature = "preview")]
 #[derive(serde::Deserialize)]
 struct ScreenRequest {
-    #[serde(default)]
     name: String,
-    properties: Vec<Option<String>>,
-    batches: Vec<String>,
     through: usize,
     #[serde(default)]
     theme: String,
     #[serde(default)]
     emoji: String,
+}
+
+#[cfg(feature = "preview")]
+static LOADED_SCREENS: std::sync::Mutex<
+    std::collections::BTreeMap<String, std::sync::Arc<astral_core::wire::capture::CapturedScreen>>,
+> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+#[cfg(feature = "preview")]
+fn loaded_screen(
+    name: &str,
+) -> Result<std::sync::Arc<astral_core::wire::capture::CapturedScreen>, String> {
+    LOADED_SCREENS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(name)
+        .cloned()
+        .ok_or_else(|| format!("The captured screen {name} is not loaded"))
+}
+
+#[cfg(feature = "preview")]
+fn load_screen(name: &str, bytes: &[u8]) -> Result<Value, String> {
+    let screen = astral_core::wire::capture::decode(bytes)?;
+    let summary = json!({ "batches": screen.batches.len(), "flow": json_value(&screen.flow)? });
+    LOADED_SCREENS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(name.to_owned(), std::sync::Arc::new(screen));
+    prepared_screens().retain(|key, _| !key.starts_with(&format!("{name}:")));
+    Ok(summary)
+}
+
+#[cfg(feature = "preview")]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn playground_load_screen(
+    name: *const c_char,
+    bytes: *const u8,
+    length: usize,
+) -> *const c_char {
+    let name = unsafe { CStr::from_ptr(name).to_string_lossy() };
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, length) };
+    let reply = match load_screen(&name, bytes) {
+        Ok(value) => json!({ "value": value }),
+        Err(error) => json!({ "error": error }),
+    };
+    store_reply(&reply.to_string())
 }
 
 #[cfg(feature = "preview")]
@@ -376,15 +418,10 @@ fn apply_screen_emoji(template: &str) {
 #[cfg(feature = "preview")]
 fn screen_render(input: &str) -> Result<Value, String> {
     let request: ScreenRequest = read(input)?;
+    let screen = loaded_screen(&request.name)?;
     apply_screen_theme(&request.theme);
     apply_screen_emoji(&request.emoji);
-    let key = format!(
-        "{}:{}:{}:{}",
-        request.name,
-        request.batches.len(),
-        request.theme,
-        request.emoji
-    );
+    let key = format!("{}:{}:{}", request.name, request.theme, request.emoji);
     let generation = PLUGIN_GENERATION.load(std::sync::atomic::Ordering::Acquire);
     let mut cache = prepared_screens();
     let entry = cache.entry(key).or_insert_with(|| PreparedScreen {
@@ -395,13 +432,12 @@ fn screen_render(input: &str) -> Result<Value, String> {
         entry.generation = generation;
         entry.batches.clear();
     }
-    let through = request.through.min(request.batches.len());
+    let through = request.through.min(screen.batches.len());
     while entry.batches.len() < through {
-        let encoded = &request.batches[entry.batches.len()];
-        let bytes = decode_batch(encoded)?;
+        let bytes = &screen.batches[entry.batches.len()];
         entry
             .batches
-            .push(astral_core::wire::replay::prepare(&bytes).unwrap_or(Value::Null));
+            .push(astral_core::wire::replay::prepare(bytes).unwrap_or(Value::Null));
     }
     let mut batches: Vec<Value> = entry.batches[..through]
         .iter()
@@ -417,17 +453,9 @@ fn screen_render(input: &str) -> Result<Value, String> {
         );
     }
     Ok(astral_core::wire::replay::render_prepared(
-        request.properties,
+        screen.properties.clone(),
         &batches,
     ))
-}
-
-#[cfg(feature = "preview")]
-fn decode_batch(encoded: &str) -> Result<Vec<u8>, String> {
-    use base64::Engine;
-    base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .map_err(|error| error.to_string())
 }
 
 #[cfg(feature = "preview")]
@@ -810,26 +838,14 @@ mod discord_seed {
 #[cfg(feature = "preview")]
 #[derive(Deserialize)]
 struct SeedRequest {
-    properties: Vec<Option<String>>,
-    batches: Vec<String>,
-    through: usize,
+    name: String,
 }
 
 #[cfg(feature = "preview")]
 fn discord_seed(input: &str) -> Result<Value, String> {
-    use base64::Engine;
     let request: SeedRequest = read(input)?;
-    let batches = request
-        .batches
-        .iter()
-        .take(request.through)
-        .map(|batch| {
-            base64::engine::general_purpose::STANDARD
-                .decode(batch)
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<Vec<u8>>, String>>()?;
-    discord_seed::seed(request.properties, &batches)
+    let screen = loaded_screen(&request.name)?;
+    discord_seed::seed(screen.properties.clone(), &screen.batches)
 }
 
 #[cfg(feature = "preview")]
