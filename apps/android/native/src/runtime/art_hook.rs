@@ -35,8 +35,8 @@ mod native {
     use jni::sys::{JNIEnv, jobject};
 
     unsafe extern "C" {
-        pub fn astral_hook_init(env: *mut JNIEnv) -> bool;
-        pub fn astral_hook_method(
+        pub fn astral_lsplant_init(env: *mut JNIEnv) -> bool;
+        pub fn astral_lsplant_hook(
             env: *mut JNIEnv,
             target: jobject,
             hooker: jobject,
@@ -47,7 +47,7 @@ mod native {
 
 #[cfg(target_os = "android")]
 pub fn init(env: &mut JNIEnv) -> bool {
-    unsafe { native::astral_hook_init(env.get_raw()) }
+    super::art_inline::open_art() && unsafe { native::astral_lsplant_init(env.get_raw()) }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -63,7 +63,7 @@ pub fn hook<'local>(
     callback: &JObject,
 ) -> Result<JObject<'local>> {
     let backup = unsafe {
-        native::astral_hook_method(
+        native::astral_lsplant_hook(
             env.get_raw(),
             target.as_raw(),
             hooker.as_raw(),

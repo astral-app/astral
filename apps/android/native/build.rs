@@ -460,11 +460,8 @@ fn build_hook(compiler: &str, output: &Path) {
 
     let mut hook = modern.clone();
     hook.flag("-fvisibility=hidden")
-        .include(vendor.join(LSPLANT_TEST))
-        .include(vendor.join(XDL).join("include"))
-        .include(vendor.join(DOBBY).join("include"))
-        .file("hook/hook.cpp");
-    println!("cargo:rerun-if-changed=hook/hook.cpp");
+        .file("hook/lsplant-adapter.cpp");
+    println!("cargo:rerun-if-changed=hook/lsplant-adapter.cpp");
     hook.compile("astral_hook");
 
     let mut xdl = toolchain.build(false);
