@@ -891,7 +891,7 @@ merge(table_at(api, "discord", "astral.discord"), {
 merge(api, {
 	log = log,
 	json = { encode = encode, decode = decode, array = |value| -> value or {} },
-	i18n = setmetatable({ t = fn(key, variables)
+	i18n = setmetatable({ locale = tostring(state.locale or "en-US"), t = fn(key, variables)
 		local text = tostring(key)
 		for name, value in pairs(type(variables) == "table" and variables or {}) do
 			text = text:gsub("{" .. name .. "}", tostring(value))

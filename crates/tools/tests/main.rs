@@ -21,6 +21,7 @@ mod dependabot;
 mod dev_bridge;
 mod dev_tui;
 mod discord_assets;
+mod discord_strings;
 mod discord_types;
 mod e2e;
 mod editor;

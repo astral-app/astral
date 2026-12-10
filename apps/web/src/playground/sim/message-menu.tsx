@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js';
 
 import { list, type Action, type Context, type Message, type Report, type World } from './report';
 import { Icon } from './icon';
+import { discordString } from '../discord-strings/strings';
 
 export type MessageMenuProps = { report: Report; world: World; messageId: string; ctx: Context };
 
@@ -24,7 +25,11 @@ function NativeRow(props: NativeRowProps) {
 	return (
 		<div class={['menu-row', 'native', { danger: props.danger }]}>
 			<Icon name={props.icon} size={18} />
-			<span>{props.title}</span>
+			<span>
+				{props.title === 'Reply'
+					? discordString('NOTIFICATION_REPLY', 'Reply')
+					: props.title}
+			</span>
 		</div>
 	);
 }

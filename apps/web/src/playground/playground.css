@@ -584,3 +584,10 @@
 	color: var(--fg-3);
 	font: 12px var(--font-mono);
 }
+
+.device-bar > .device-locale {
+	flex: none;
+	width: auto;
+	height: 28px;
+	padding: 0 6px;
+}

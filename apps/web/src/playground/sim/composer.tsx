@@ -12,6 +12,7 @@ import {
 import { InsertArea } from './inserts';
 import { Decorated } from './parts';
 import { Icon } from './icon';
+import { discordString } from '../discord-strings/strings';
 
 export type ComposerProps = { report: Report; world: World; ctx: Context };
 
@@ -137,7 +138,7 @@ export function Composer(props: ComposerProps) {
 				<button
 					class={['composer-round', typed() ? 'send' : 'mic']}
 					type='button'
-					aria-label={typed() ? 'Send' : 'Voice message'}
+					aria-label={typed() ? discordString('SEND', 'Send') : 'Voice message'}
 					onClick={send}
 				>
 					{typed() ? '➤' : '🎙'}

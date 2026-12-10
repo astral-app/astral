@@ -124,6 +124,7 @@ export class Session {
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
 	#route = cell('chat');
+	#locale = cell('en-US');
 	#menu = cell<string | null>(null);
 	#sheet = cell<number | null>(null);
 	#alert = cell<number | null>(null);
@@ -205,6 +206,13 @@ export class Session {
 	}
 	get route() {
 		return this.#route.get();
+	}
+	get locale() {
+		return this.#locale.get();
+	}
+	set locale(value: string) {
+		this.#locale.set(value);
+		this.run();
 	}
 	set route(value: string) {
 		this.#route.set(value);
@@ -319,6 +327,7 @@ export class Session {
 	private harness(): string {
 		const state = JSON.stringify({
 			clock: Date.now(),
+			locale: this.locale,
 			settings: this.baseSettings,
 			interactions: this.interactions,
 		});

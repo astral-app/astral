@@ -1,4 +1,4 @@
-import { Show, createSignal, onSettled } from 'solid-js';
+import { For, Show, createSignal, onSettled } from 'solid-js';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -9,6 +9,8 @@ import type { Studio } from './studio';
 import { createHint } from './commands';
 import { Phone } from './phone';
 import { KEYS } from './keys';
+import { DISCORD_LOCALES } from './discord-strings/locales';
+import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
@@ -71,6 +73,21 @@ export function Device(props: DeviceProps) {
 					value={props.session.route.split('/')[0]}
 					onValueChange={(route) => route && props.session.navigate(route)}
 				/>
+				<select
+					class='pg-input device-locale'
+					aria-label='Phone language'
+					value={props.session.locale}
+					onChange={(event) => {
+						const next = event.currentTarget.value;
+						props.session.locale = next;
+						void setDiscordLocale(next as (typeof DISCORD_LOCALES)[number]);
+					}}
+				>
+					<option value={DEFAULT_LOCALE}>{DEFAULT_LOCALE}</option>
+					<For each={DISCORD_LOCALES}>
+						{(locale) => <option value={locale}>{locale}</option>}
+					</For>
+				</select>
 				<Show when={props.studio.mode === 'plugin'}>
 					<Tooltip
 						class='pg-icon-button device-restart'

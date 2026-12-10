@@ -383,6 +383,7 @@ dependencies = [
  "ttf-parser",
  "ureq 2.12.1",
  "zip",
+ "zstd",
 ]
 
 [[package]]
