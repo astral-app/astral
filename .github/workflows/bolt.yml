@@ -58,7 +58,7 @@ jobs:
             mkdir -p "$work"
             "$bolt" "$binary" --strict --skip-funcs="$skipped" -instrument -instrumentation-file="$work/profile.fdata" -o "$work/instrumented"
             "$work/instrumented" --bench --sample-count 50 > /dev/null
-            "$bolt" "$binary" --strict --skip-funcs="$skipped" -data="$work/profile.fdata" -o "$work/optimised" \
+            "$bolt" "$binary" --strict --skip-funcs="$skipped" -use-old-text -data="$work/profile.fdata" -o "$work/optimised" \
               -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold \
               -icf=1 -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
             "$binary" --bench --sample-count 200 > "$work/baseline.txt"
