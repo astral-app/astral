@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "astral-core",
  "cc",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "divan",
  "ed25519-dalek 2.2.0",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "astral-core",
  "block2",
@@ -269,7 +269,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "adb_client",
  "addr2line",
