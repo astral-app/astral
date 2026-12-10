@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::url::{self, component_encode};
 
@@ -6,7 +6,7 @@ const DEFAULT_SCHEME: &str = "astral";
 const MAXIMUM_SCHEME_LENGTH: usize = 128;
 const FORBIDDEN_SCHEMES: [&str; 3] = ["javascript", "data", "file"];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub show_banner: bool,

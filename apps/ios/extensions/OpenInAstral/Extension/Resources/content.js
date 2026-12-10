@@ -3,15 +3,6 @@
   async function ask(request) {
     return await browser.runtime.sendMessage({ logic: request });
   }
-  var defaultSettings = {
-    showBanner: true,
-    instantOpen: false,
-    urlScheme: "astral",
-    enableInvites: true,
-    enableUsers: true,
-    enableChannels: true,
-    enableFavorites: true
-  };
 
   // content.ts
   var LOGIN_STORAGE_KEY = "browserLogin";

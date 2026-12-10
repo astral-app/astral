@@ -22,18 +22,6 @@ export type LogicRequest =
 
 export type LogicMessage = { logic: LogicRequest };
 
-export type StageMessage = { browserLoginStage: string };
-
 export async function ask<T>(request: LogicRequest): Promise<T> {
 	return (await browser.runtime.sendMessage({ logic: request } satisfies LogicMessage)) as T;
 }
-
-export const defaultSettings = {
-	showBanner: true,
-	instantOpen: false,
-	urlScheme: 'astral',
-	enableInvites: true,
-	enableUsers: true,
-	enableChannels: true,
-	enableFavorites: true
-};

@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "bun build background.ts content.ts popup.ts page-token.ts --outdir ../Extension/Resources --target browser --format iife",
+		"build": "bun build content.ts page-token.ts --outdir ../Extension/Resources --target browser --format iife",
 		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
