@@ -65,6 +65,7 @@
 "astral.net.release" = "net.discord"
 "astral.net.request" = "network"
 "astral.net.respond" = "net.discord"
+"astral.net.stream" = "network"
 "astral.secrets.delete" = "secrets"
 "astral.secrets.get" = "secrets"
 "astral.secrets.set" = "secrets"

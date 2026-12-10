@@ -1895,6 +1895,15 @@ function astral.storage.keys() end
 astral.net = {}
 ---Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). Needs `network`.
 function astral.net.request(options, callback) end
+---@class astral.StreamEvent
+---@field event string the event name, `message` when the server names none
+---@field data string the event's data lines joined with newlines
+---@field id string the last event id the server sent
+---Opens an https server-sent event stream with the same options as `request`. `callback` gets each event, then the final response as `request` gives it (`status`, `ok`, `headers`, `error`). Streams end after 16 MiB or 10 minutes; `cancel` stops one. API 0.1.61. Needs `network`.
+---@param options table
+---@param callback fun(message: astral.StreamEvent|table)
+---@return integer request
+function astral.net.stream(options, callback) end
 ---@class astral.DiscordRequest
 ---@field id string pass to release or respond after returning astral.net.HOLD
 ---@field method string

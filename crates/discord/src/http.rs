@@ -11,6 +11,8 @@ const DEFAULT_TIMEOUT_MS: u64 = 15_000;
 const FETCH_TIMEOUT_MS: u64 = 20_000;
 const MAX_HEADERS: usize = 64;
 const MAX_HEADER_VALUE: usize = 8_192;
+const MAX_STREAM_BYTES: usize = 16 << 20;
+const MAX_STREAM_MS: u64 = 10 * 60 * 1000;
 
 static CANCELLED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
 
@@ -91,14 +93,20 @@ fn failure(url: &str, error: &str) -> Value {
     json!({ "status": 0, "ok": false, "url": url, "headers": {}, "body": "", "error": error })
 }
 
-pub fn perform(options: &Value) -> Value {
+struct Prepared {
+    url: String,
+    timeout: Duration,
+    request: ureq::http::Request<Vec<u8>>,
+}
+
+fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, Value> {
     let url = options
         .get("url")
         .and_then(Value::as_str)
         .unwrap_or_default();
 
     if !url.starts_with("https://") {
-        return failure(url, "invalid https URL");
+        return Err(failure(url, "invalid https URL"));
     }
 
     let method = options
@@ -111,18 +119,26 @@ pub fn perform(options: &Value) -> Value {
         .unwrap_or(DEFAULT_TIMEOUT_MS);
 
     let Ok(method) = ureq::http::Method::from_bytes(method.as_bytes()) else {
-        return failure(url, "unsupported method");
+        return Err(failure(url, "unsupported method"));
     };
 
     let mut request = ureq::http::Request::builder().method(method).uri(url);
     let mut has_content_type = false;
+    let mut named = HashSet::new();
 
     if let Some(headers) = options.get("headers").and_then(Value::as_object) {
         for (name, value) in headers {
             if let Some(value) = value.as_str() {
                 has_content_type |= name.eq_ignore_ascii_case("content-type");
+                named.insert(name.to_ascii_lowercase());
                 request = request.header(name, value);
             }
+        }
+    }
+
+    for (name, value) in extra_headers {
+        if !named.contains(*name) {
+            request = request.header(*name, *value);
         }
     }
 
@@ -142,10 +158,29 @@ pub fn perform(options: &Value) -> Value {
     }
 
     let Ok(request) = request.body(body.unwrap_or_default()) else {
-        return failure(url, "invalid request");
+        return Err(failure(url, "invalid request"));
     };
 
-    let mut response = match agent(Duration::from_millis(timeout)).run(request) {
+    Ok(Prepared {
+        url: url.to_owned(),
+        timeout: Duration::from_millis(timeout),
+        request,
+    })
+}
+
+pub fn perform(options: &Value) -> Value {
+    let Prepared {
+        url,
+        timeout,
+        request,
+    } = match prepare(options, &[]) {
+        Ok(prepared) => prepared,
+        Err(failed) => return failed,
+    };
+
+    let url = url.as_str();
+
+    let mut response = match agent(timeout).run(request) {
         Ok(response) => response,
         Err(_) => return failure(url, "request failed"),
     };
@@ -187,6 +222,115 @@ pub fn start(request: u64, options: Value, complete: fn(u64, &Value)) -> bool {
         .name("astral-http".into())
         .spawn(move || {
             let result = perform(&options);
+
+            if !with_cancelled(|cancelled| cancelled.remove(&request)) {
+                complete(request, &result);
+            }
+        })
+        .is_ok()
+}
+
+fn stream_agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(timeout))
+        .timeout_recv_response(Some(timeout))
+        .timeout_recv_body(Some(Duration::from_millis(MAX_STREAM_MS)))
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .user_agent("astral")
+        .build()
+        .into()
+}
+
+fn cancelled(request: u64) -> bool {
+    with_cancelled(|cancelled| cancelled.contains(&request))
+}
+
+fn read_events(
+    request: u64,
+    response: &mut ureq::http::Response<ureq::Body>,
+    event: fn(u64, &Value),
+) -> Result<(), &'static str> {
+    let mut reader = response.body_mut().as_reader();
+    let mut parser = crate::event_stream::Parser::default();
+    let mut chunk = vec![0; 16 << 10];
+    let mut received = 0;
+
+    loop {
+        let read = reader.read(&mut chunk).map_err(|_| "stream interrupted")?;
+
+        if read == 0 || cancelled(request) {
+            return Ok(());
+        }
+
+        received += read;
+
+        if received > MAX_STREAM_BYTES {
+            return Err("stream exceeds 16 MiB");
+        }
+
+        let events = parser
+            .feed(&chunk[..read])
+            .map_err(|_| "stream line exceeds 1 MiB")?;
+
+        for parsed in events {
+            if cancelled(request) {
+                return Ok(());
+            }
+
+            event(request, &parsed.to_json());
+        }
+    }
+}
+
+fn run_stream(request: u64, options: &Value, event: fn(u64, &Value)) -> Value {
+    let Prepared {
+        url,
+        timeout,
+        request: prepared,
+    } = match prepare(options, &[("accept", "text/event-stream")]) {
+        Ok(prepared) => prepared,
+        Err(failed) => return failed,
+    };
+
+    let mut response = match stream_agent(timeout).run(prepared) {
+        Ok(response) => response,
+        Err(_) => return failure(&url, "request failed"),
+    };
+
+    let status = response.status().as_u16();
+    let headers = response_headers(&response);
+    let mut result =
+        json!({ "status": status, "ok": false, "url": url, "headers": headers, "body": "" });
+
+    if !(200..300).contains(&status) {
+        if let Ok((body, _)) = read_body(&mut response, MAX_RESPONSE_BYTES) {
+            result["body"] = json!(String::from_utf8_lossy(&body));
+        }
+
+        return result;
+    }
+
+    match read_events(request, &mut response, event) {
+        Ok(()) => result["ok"] = json!(true),
+        Err(error) => result["error"] = json!(error),
+    }
+
+    result
+}
+
+pub fn stream(
+    request: u64,
+    options: Value,
+    event: fn(u64, &Value),
+    complete: fn(u64, &Value),
+) -> bool {
+    with_cancelled(|cancelled| cancelled.remove(&request));
+
+    std::thread::Builder::new()
+        .name("astral-stream".into())
+        .spawn(move || {
+            let result = run_stream(request, &options, event);
 
             if !with_cancelled(|cancelled| cancelled.remove(&request)) {
                 complete(request, &result);

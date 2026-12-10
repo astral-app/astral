@@ -12,6 +12,15 @@ pub fn start(_request: u64, _options: Value, _complete: fn(u64, &Value)) -> bool
     false
 }
 
+pub fn stream(
+    _request: u64,
+    _options: Value,
+    _event: fn(u64, &Value),
+    _complete: fn(u64, &Value),
+) -> bool {
+    false
+}
+
 pub fn fetch(_url: &str) -> (i32, Vec<u8>) {
     (0, Vec::new())
 }
