@@ -64,7 +64,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 ## Known gaps
 
 - **Message Link Embeds:** the preview lacks the author's avatar, the timestamp and attachments.
-- **Chat Bubbles:** grouped corners and media shaping follow Unbound only partly.
+- **Chat Bubbles:** a right corner beside a narrower neighbour stays squared; Unbound rounds it, which needs laid-out bubble widths core does not see.
 
 ## Discord API calls
 
