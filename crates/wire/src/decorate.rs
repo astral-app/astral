@@ -4548,7 +4548,7 @@ fn build_bars_tag(out: &mut Out, tag: &AstralTag, nodes: &mut Vec<i32>) -> i32 {
     out.prop_number(properties.width, 16.0);
     out.prop_number(properties.height, 20.0);
     out.prop_number(properties.gap, 1.2);
-    out.prop_quad(properties.padding, [0.0, 5.2, 5.2, 1.2]);
+    out.prop_quad(properties.padding, [0.0, 5.2, 5.2, 5.2]);
 
     if action.is_empty() {
         out.prop_bool(properties.accessibility_hidden, true);
