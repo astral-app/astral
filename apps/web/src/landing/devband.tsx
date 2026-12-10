@@ -38,8 +38,8 @@ export function DevBand() {
 						simulated Discord, then hot-reload it on your phone.
 					</p>
 					<div class='devband-actions'>
-						<a href={links.playground} data-variant='primary'>
-							Open the playground
+						<a href={links.studio} data-variant='primary'>
+							Open addon studio
 						</a>
 						<Link {...docLink('developer', 'first-plugin')} data-variant='secondary'>
 							Read the guide

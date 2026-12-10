@@ -3,7 +3,7 @@
 	"group": "Getting started",
 	"pages": [
 		"first-plugin",
-		"playground",
+		"studio",
 		"tooling",
 		"plugins",
 		"security",

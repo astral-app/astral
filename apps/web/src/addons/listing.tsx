@@ -50,11 +50,11 @@ const sorts: { value: Sort; label: string }[] = [
 
 type Creator = { icon: () => JSX.Element; href?: string };
 
-// Each tab's Create button: plugins start from the guide, themes and packs in the playground's builders.
+// Each tab's Create button: plugins start from the guide, themes and packs in addon studio's builders.
 const creators = {
 	plugins: { icon: () => <PlugIcon /> },
-	themes: { icon: () => <PaletteIcon />, href: '/playground?mode=theme' },
-	packs: { icon: () => <GridIcon />, href: '/playground?mode=icon-pack' },
+	themes: { icon: () => <PaletteIcon />, href: '/studio?mode=theme' },
+	packs: { icon: () => <GridIcon />, href: '/studio?mode=icon-pack' },
 } satisfies Record<ListingTab, Creator>;
 
 export type ListingProps = {

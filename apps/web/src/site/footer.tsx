@@ -70,7 +70,7 @@ export function Footer() {
 									<Link {...docLink('sdk', 'astral')}>SDK Reference</Link>
 								</li>
 								<li>
-									<a href={links.playground}>Playground</a>
+									<a href={links.studio}>addon studio</a>
 								</li>
 							</ul>
 						</div>

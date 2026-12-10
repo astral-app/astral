@@ -6,9 +6,9 @@ icon: 'plug'
 
 Plugins are [Pluto](https://pluto-lang.org) files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and plain Lua still runs.
 
-## Start in the Playground
+## Start in addon studio
 
-The [playground](/docs/developer/playground) runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app. Every keystroke re-runs the plugin, and **Export** downloads a plugin folder with a manifest listing the permissions your code uses.
+[addon studio](/docs/developer/studio) runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app. Every keystroke re-runs the plugin, and **Export** downloads a plugin folder with a manifest listing the permissions your code uses.
 
 ```lua main.lua
 local b = astral.ui.build

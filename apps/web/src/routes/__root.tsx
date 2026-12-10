@@ -41,7 +41,7 @@ export const Route = createRootRoute({
 function SiteLayout() {
 	const location = useLocation();
 	// App pages fill the whole window and bring their own bar: no sky, header or footer around them.
-	const app = () => location().pathname.startsWith('/playground');
+	const app = () => ['/studio', '/playground'].some((path) => location().pathname.startsWith(path));
 
 	return (
 		<div class='site' data-app={app() ? '' : undefined}>

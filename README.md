@@ -12,10 +12,10 @@ Lua plugins, themes, icon packs and emoji packs, drawn by Discord's own componen
 
 [![Stars](https://img.shields.io/github/stars/astral-app/astral?style=for-the-badge&labelColor=0c0c0c&color=7c6cf2)](https://github.com/astral-app/astral/stargazers)
 [![Plugins](https://img.shields.io/badge/plugins-Pluto-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](packages/addons/plugins/README.md)
-[![Playground](https://img.shields.io/badge/try%20it-playground-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](https://astral.llc/playground/)
+[![addon studio](https://img.shields.io/badge/try%20it-addon%20studio-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](https://astral.llc/studio/)
 [![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](#installation)
 
-**[astral.llc](https://astral.llc)** · [Discord](https://discord.astral.llc) · [Plugins](packages/addons/plugins/README.md) · [Playground](https://astral.llc/playground/) · [Plugin API](docs/plugins.md) · [Roadmap](docs/roadmap.md)
+**[astral.llc](https://astral.llc)** · [Discord](https://discord.astral.llc) · [Plugins](packages/addons/plugins/README.md) · [addon studio](https://astral.llc/studio/) · [Plugin API](docs/plugins.md) · [Roadmap](docs/roadmap.md)
 
 </div>
 
@@ -49,7 +49,7 @@ Jailed and jailbroken installs run the same path. The one piece of code it patch
 | Themes and packs     | Themes, Liquid Glass icons and Fluent emoji.                                        |
 | Marketplace          | A signed catalog of plugins and themes.                                             |
 | Cross-platform       | iOS and Android share one core.                                                     |
-| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a flow, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
+| addon studio         | [Write a plugin in the browser](https://astral.llc/studio/), in code or as a flow, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
 
 ### Installation
 
@@ -66,7 +66,7 @@ astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the
 
 ### Writing Plugins
 
-Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
+Start in **[addon studio](https://astral.llc/studio/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
 
 On a device:
 

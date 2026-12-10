@@ -42,7 +42,7 @@ export function DesktopNotice() {
 		<div class='pg-notice'>
 			<img src={assets.logo} alt='' width='40' height='40' />
 			<h1>Desktop only</h1>
-			<p>The playground only works on desktop for now.</p>
+			<p>addon studio only works on desktop for now.</p>
 			<Link to='/' data-variant='primary' data-size='sm'>
 				Back to astral
 			</Link>

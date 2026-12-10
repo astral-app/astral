@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as InstallRouteImport } from './routes/install'
 import { Route as PlaygroundRouteImport } from './routes/playground'
+import { Route as StudioRouteImport } from './routes/studio'
 import { Route as AddonsIndexRouteImport } from './routes/addons/index'
 import { Route as AddonsIdRouteImport } from './routes/addons/$id'
 import { Route as AddonsListingRouteImport } from './routes/addons/_listing'
@@ -40,6 +41,11 @@ const InstallRoute = InstallRouteImport.update({
 const PlaygroundRoute = PlaygroundRouteImport.update({
   id: '/playground',
   path: '/playground',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioRoute = StudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AddonsIndexRoute = AddonsIndexRouteImport.update({
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/install': typeof InstallRoute
   '/playground': typeof PlaygroundRoute
+  '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons': typeof AddonsListingRouteWithChildren
   '/addons/': typeof AddonsIndexRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/install': typeof InstallRoute
   '/playground': typeof PlaygroundRoute
+  '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons': typeof AddonsIndexRoute
   '/docs': typeof DocsIndexRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/install': typeof InstallRoute
   '/playground': typeof PlaygroundRoute
+  '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons/_listing': typeof AddonsListingRouteWithChildren
   '/addons/': typeof AddonsIndexRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/'
     | '/install'
     | '/playground'
+    | '/studio'
     | '/addons/$id'
     | '/addons'
     | '/addons/'
@@ -195,6 +205,7 @@ export interface FileRouteTypes {
     | '/'
     | '/install'
     | '/playground'
+    | '/studio'
     | '/addons/$id'
     | '/addons'
     | '/docs'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/'
     | '/install'
     | '/playground'
+    | '/studio'
     | '/addons/$id'
     | '/addons/_listing'
     | '/addons/'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   InstallRoute: typeof InstallRoute
   PlaygroundRoute: typeof PlaygroundRoute
+  StudioRoute: typeof StudioRoute
   AddonsIdRoute: typeof AddonsIdRoute
   AddonsListingRoute: typeof AddonsListingRouteWithChildren
   AddonsIndexRoute: typeof AddonsIndexRoute
@@ -267,6 +280,13 @@ declare module '@tanstack/solid-router' {
       path: '/playground'
       fullPath: '/playground'
       preLoaderRoute: typeof PlaygroundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio': {
+      id: '/studio'
+      path: '/studio'
+      fullPath: '/studio'
+      preLoaderRoute: typeof StudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/addons/': {
@@ -390,6 +410,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   InstallRoute: InstallRoute,
   PlaygroundRoute: PlaygroundRoute,
+  StudioRoute: StudioRoute,
   AddonsIdRoute: AddonsIdRoute,
   AddonsListingRoute: AddonsListingRouteWithChildren,
   AddonsIndexRoute: AddonsIndexRoute,
