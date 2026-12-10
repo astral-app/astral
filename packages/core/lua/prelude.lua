@@ -616,6 +616,15 @@ fn astral.settings.color(key, title, default, options)
 	return values[key]
 end
 
+fn astral.settings.entities(key, title, kind, options)
+	local merged = { entities = kind, max_length = 8192 }
+	for name, value in options or {} do
+		merged[name] = value
+	end
+	values[key] = native.text(key, title, "", merged)
+	return values[key]
+end
+
 fn astral.settings.button(key, title, callback, options)
 	native.button(key, title, callback, options)
 end
@@ -668,6 +677,10 @@ end
 
 fn Section:color(key, title, default, options)
 	return astral.settings.color(key, title, default, self:options(options))
+end
+
+fn Section:entities(key, title, kind, options)
+	return astral.settings.entities(key, title, kind, self:options(options))
 end
 
 fn Section:number(key, title, options)

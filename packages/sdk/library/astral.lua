@@ -587,6 +587,13 @@ function Section:notice(key, title, options) end
 ---@return string
 function Section:color(key, title, default, options) end
 function Section:text(key, title, default, options) end
+---A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.1.57.
+---@param key string
+---@param title string
+---@param kind "users"|"channels"|"guilds"|"roles"
+---@param options? string|astral.SettingOptions
+---@return string
+function Section:entities(key, title, kind, options) end
 ---@param key string
 ---@param title string
 ---@param options astral.NumberOptions
@@ -712,6 +719,13 @@ function astral.settings.text(key, title, default, options) end
 ---@param options? astral.SettingOptions
 ---@return string
 function astral.settings.color(key, title, default, options) end
+---A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.1.57.
+---@param key string
+---@param title string
+---@param kind "users"|"channels"|"guilds"|"roles"
+---@param options? astral.SettingOptions
+---@return string
+function astral.settings.entities(key, title, kind, options) end
 ---Adds a tappable row to the plugin's settings page that calls `callback` when pressed.
 ---@param key string
 ---@param title string

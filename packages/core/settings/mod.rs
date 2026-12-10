@@ -1,3 +1,4 @@
+pub mod entity_picker_page;
 pub mod layout;
 pub mod navigator;
 pub mod pages;

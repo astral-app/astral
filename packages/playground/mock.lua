@@ -473,6 +473,9 @@ local fn define_rows(section_for)
 		color = fn(key, title, initial, options)
 			return add_row(section_for(options), { kind = "color", key = key, title = title, default = initial or "", subtitle = subtitle_of(options) })
 		end,
+		entities = fn(key, title, entity_kind, options)
+			return add_row(section_for(options), { kind = "text", key = key, title = title, default = "", subtitle = subtitle_of(options), entities = entity_kind })
+		end,
 		button = fn(key, title, callback, options)
 			setting_buttons[key] = callback
 			local section = section_for(options)
@@ -897,7 +900,7 @@ merge(api, {
 	end }, { __index = |_, key| -> proxy("astral.i18n." .. tostring(key)) }),
 	Color = Color,
 	Pill = Pill,
-	api = "0.1.56",
+	api = "0.1.57",
 	id = "playground",
 })
 

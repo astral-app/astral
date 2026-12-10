@@ -1,4 +1,5 @@
 use astral_core::discord::cache as discord;
+use astral_core::discord::entities;
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 use serde_json::json;
 
@@ -73,7 +74,12 @@ fn build_store() {
             "primary_guild": {"identity_enabled": true, "tag": "ADA", "badge": "badge", "identity_guild_id": GUILD}
         }),
     );
-    insert(&database, "channels", &format!("{}:{}", padded(GUILD), padded(CHANNEL)), &json!({}));
+    insert(
+        &database,
+        "channels",
+        &format!("{}:{}", padded(GUILD), padded(CHANNEL)),
+        &json!({"name": "general"}),
+    );
     insert(
         &database,
         "channels",
@@ -183,4 +189,29 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(discord::permissions(GUILD, USER, None), Some(1024 | 8192));
     assert_eq!(discord::permissions(GUILD, USER, Some(CHANNEL)), Some(8192 | 2048));
     assert_eq!(discord::guild("123"), None);
+    assert_entity_search();
+}
+
+fn assert_entity_search() {
+    let names = |kind: &str, query: &str| -> Vec<String> {
+        entities::search(kind, query, 10)
+            .iter()
+            .map(|entity| format!("{} {}", entity["name"].as_str().unwrap(), entity["detail"].as_str().unwrap()))
+            .collect()
+    };
+    assert_eq!(names("users", "tes"), ["Test @tester"]);
+    assert_eq!(names("users", USER), ["Test @tester"]);
+    assert_eq!(names("guilds", "BOT"), ["Botcave "]);
+    assert_eq!(names("channels", "#gen"), ["#general Botcave"]);
+    assert_eq!(names("roles", "mod"), ["Mods Botcave"]);
+    assert!(names("roles", "everyone").is_empty());
+    assert!(names("users", "").is_empty());
+    assert!(names("pets", "tes").is_empty());
+    assert_eq!(
+        entities::resolve("users", USER).unwrap()["image"],
+        "https://cdn.discordapp.com/embed/avatars/0.png"
+    );
+    let ids = entities::ids(&format!(" {USER}\nnot-an-id\n{USER}\n{ROLE}"));
+    assert_eq!(ids, [USER, ROLE]);
+    assert_eq!(entities::joined(&ids), format!("{USER}\n{ROLE}"));
 }

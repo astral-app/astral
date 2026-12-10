@@ -151,6 +151,7 @@ pub struct TextSetting {
     pub fallback: String,
     pub maximum_length: usize,
     pub color: bool,
+    pub entities: String,
     pub icon: String,
     pub order: usize,
 }
@@ -1266,7 +1267,8 @@ pub fn plugins_json() -> Value {
                 }
                 json!({
                     "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section, "value": value,
-                    "maxLength": entry.maximum_length, "color": entry.color, "icon": entry.icon, "order": entry.order,
+                    "maxLength": entry.maximum_length, "color": entry.color, "entities": entry.entities, "icon": entry.icon,
+                    "order": entry.order,
                 })
             })
             .collect();

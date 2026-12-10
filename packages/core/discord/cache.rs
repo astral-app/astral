@@ -1212,6 +1212,35 @@ pub fn stored(table: &str, key: &str) -> Option<Value> {
     })
 }
 
+pub fn stored_matching(table: &str, needle: &str, limit: usize) -> Vec<(String, Value)> {
+    let Some(table) = stored_table(table) else { return Vec::new() };
+    let needle = needle.trim();
+    if needle.is_empty() || needle.len() > MAX_STORED_KEY {
+        return Vec::new();
+    }
+    let escaped: String = needle
+        .chars()
+        .flat_map(|character| match character {
+            '%' | '_' | '\\' => vec!['\\', character],
+            _ => vec![character],
+        })
+        .collect();
+    let limit = limit.clamp(1, MAX_STORED_SCAN);
+    with(|state| {
+        let Some(database) = state.database() else { return Vec::new() };
+        let sql = format!("SELECT k, v FROM {table} WHERE v LIKE '%' || ?1 || '%' ESCAPE '\\' LIMIT {limit}");
+        let mut statement = database.prepare(&sql, &[escaped.as_bytes()]);
+        let mut rows = Vec::new();
+        while statement.step() == sqlite::ROW {
+            let key = unpadded_key(&String::from_utf8_lossy(&statement.text(0)));
+            if let Some(value) = stored_value(&statement.blob(1)) {
+                rows.push((key, value));
+            }
+        }
+        rows
+    })
+}
+
 pub fn stored_scan(table: &str, prefix: &str, limit: usize) -> Vec<(String, Value)> {
     let Some(table) = stored_table(table) else { return Vec::new() };
     if prefix.len() > MAX_STORED_KEY {

@@ -276,7 +276,7 @@ pub(super) fn page(title: &str, sections: Vec<Value>) -> Value {
     json!({"title": title, "sections": objects(Value::Array(filled))})
 }
 
-fn plugin_with_id(identifier: &str) -> Option<Value> {
+pub(super) fn plugin_with_id(identifier: &str) -> Option<Value> {
     plugins().into_iter().find(|plugin| string(plugin, "id") == identifier)
 }
 
@@ -1066,7 +1066,7 @@ fn color_row(entry: &Value) -> Value {
     )
 }
 
-fn text_setting_for(plugin: &Value, key: &str) -> Option<Value> {
+pub(super) fn text_setting_for(plugin: &Value, key: &str) -> Option<Value> {
     array(plugin, "textSettings").into_iter().find(|entry| string(entry, "key") == key)
 }
 
@@ -1203,6 +1203,8 @@ fn setting_row(entry: &Value, text_setting: bool) -> Value {
             row(&format!("button.{key}"), &title, &setting_icon(entry), ROW_LINK),
             json!({"detail": string(entry, "detail")}),
         )
+    } else if text_setting && !string(entry, "entities").is_empty() {
+        super::entity_picker_page::row_for(entry)
     } else if text_setting && flag(entry, "color") {
         color_row(entry)
     } else if text_setting {
@@ -2196,6 +2198,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
                 }),
             );
         }
+    } else if let Some(setting_key) = key.strip_prefix("entities.") {
+        return Some(super::entity_picker_page::open(identifier, setting_key));
     } else if let Some(setting_key) = key.strip_prefix("color.") {
         return Some(format!("{PLUGIN_COLOR_ROUTE}{identifier}:{setting_key}"));
     } else if let Some(setting_key) = key.strip_prefix("pick.") {
@@ -2342,6 +2346,9 @@ pub fn model(route: &str) -> Value {
     if let Some(target) = route.strip_prefix(PLUGIN_CHOICE_ROUTE) {
         return plugin_choice_page(target);
     }
+    if let Some(target) = route.strip_prefix(super::entity_picker_page::ROUTE) {
+        return super::entity_picker_page::model(target).unwrap_or_else(|| plugin_page(target));
+    }
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {
         return plugin_settings_page(identifier);
     }
@@ -2370,6 +2377,9 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
     if let Some(target) = route.strip_prefix(PLUGIN_CHOICE_ROUTE) {
         return plugin_choice_action(target, key, &changed);
+    }
+    if let Some(target) = route.strip_prefix(super::entity_picker_page::ROUTE) {
+        return super::entity_picker_page::action(target, key, &changed);
     }
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {
         return plugin_action(identifier, key, &changed);

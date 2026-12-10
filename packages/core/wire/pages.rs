@@ -556,6 +556,8 @@ fn put_list_with_astral(out: &mut Out, state: &State, batch: &Batch, list: i32) 
     put_children(out, list, &children);
 }
 
+const ROUND_RADIUS: f64 = 9999.0;
+
 fn corner(property: u16, rounded: bool) -> Change {
     if rounded {
         Change::number(property, 12.0)
@@ -1192,10 +1194,14 @@ impl Builder<'_> {
         let content = self.clone_role(Role::RowContent, &[]);
         let has_icon = row.icon.as_ref().is_none_or(|icon| !icon.is_empty());
         let icon_source = row.icon.clone().unwrap_or_else(|| b"res://ic_mana_sparkles".to_vec());
-        let image_icon = icon_source.starts_with(b"data:") || icon_source == LOGO_ICON;
+        let remote_icon = icon_source.starts_with(b"https:");
+        let image_icon = icon_source.starts_with(b"data:") || remote_icon || icon_source == LOGO_ICON;
         let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon_source))];
         if image_icon {
             icon_changes.push(Change::drop(properties.tint));
+        }
+        if remote_icon {
+            icon_changes.push(Change::number(properties.radius, ROUND_RADIUS));
         }
         let icon = if has_icon {
             self.clone_role(Role::RowIcon, &icon_changes)

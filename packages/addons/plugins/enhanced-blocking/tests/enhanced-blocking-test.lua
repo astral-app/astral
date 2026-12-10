@@ -13,6 +13,9 @@ astral = {
 				text = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,
+				entities = fn(_, key)
+					values[key] = ""
+				end,
 				switch = fn(_, key, _, fallback)
 					values[key] = fallback
 				end,

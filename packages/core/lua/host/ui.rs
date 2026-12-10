@@ -486,6 +486,10 @@ pub unsafe fn settings_text(state: *mut LuaState) -> Outcome {
         unsafe { lua::get_field(state, 4, "color") };
         entry.color = unsafe { lua::lua_toboolean(state, -1) } != 0;
         unsafe { lua::pop(state, 1) };
+        entry.entities = unsafe { field_string(state, 4, "entities") };
+        if !entry.entities.is_empty() && !crate::discord::entities::valid_kind(&entry.entities) {
+            return Err("astral.settings.entities: kind must be users, channels, guilds or roles".into());
+        }
         let requested = unsafe { field_number(state, 4, "max_length", MAXIMUM as f64) };
         if !requested.is_finite() || requested < 1.0 || requested > MAXIMUM as f64 || requested.floor() != requested {
             return Err("astral.settings.text: max_length must be between 1 and 16384".into());

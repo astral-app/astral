@@ -11,7 +11,7 @@ astral = {
 			return values[key]
 		end,
 		section = fn()
-			return { switch = fn() end, text = fn() end }
+			return { switch = fn() end, text = fn() end, entities = fn() end }
 		end,
 	},
 	net = {
