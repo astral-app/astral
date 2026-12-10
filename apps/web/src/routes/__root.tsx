@@ -72,6 +72,7 @@ function RootDocument(props: RootDocumentProps) {
 			<body>
 				{props.children}
 				<Toaster />
+				<div class='toolbar-tint' aria-hidden='true' />
 				<Scripts />
 			</body>
 		</html>

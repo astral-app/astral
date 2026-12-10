@@ -434,6 +434,25 @@ html:has(.site[data-app]) {
 	}
 }
 
+/* iOS 26+ Safari turns its floating toolbar opaque once a solid colour (the footer, the nav drawer) reaches the
+   bottom edge, and never turns it back. A transparent strip pinned over that edge is what Safari samples instead.
+   The negative margin keeps it from adding to the page's height. */
+.toolbar-tint {
+	display: none;
+}
+@supports (-webkit-touch-callout: none) {
+	.toolbar-tint {
+		display: block;
+		position: sticky;
+		bottom: -2px;
+		z-index: 999;
+		width: 100%;
+		height: 6px;
+		margin-top: -6px;
+		pointer-events: none;
+	}
+}
+
 /* ---------- footer ---------- */
 .site-footer {
 	/* The page runs under iOS Safari's floating toolbar (viewport-fit=cover); the last line clears it. */
