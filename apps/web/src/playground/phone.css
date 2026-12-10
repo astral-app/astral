@@ -41,7 +41,7 @@
 	--green: #23a55a;
 	--red: #f23f43;
 	--divider: #33343c;
-	--mono: ui-monospace, 'SF Mono', Menlo, monospace;
+	--mono: 'gg mono', ui-monospace, 'SF Mono', Menlo, monospace;
 	position: relative;
 	width: 390px;
 	height: 800px;
@@ -52,7 +52,7 @@
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
-	/* Discord's gg sans where installed, else iOS's own SF Pro: never a rounded fallback. */
+	/* Discord's gg sans, shipped from the app, else iOS's own SF Pro: never a rounded fallback. */
 	font-family:
 		'gg sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI',
 		Roboto, Arial, sans-serif;

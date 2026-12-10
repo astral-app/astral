@@ -1,3 +1,4 @@
+import './discord-fonts.css';
 import './real-screen.css';
 
 import { For, Show, createEffect, createSignal, flush } from 'solid-js';

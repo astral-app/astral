@@ -11,7 +11,7 @@
 	user-select: none;
 	view-transition-name: real-screen;
 	transform-origin: top left;
-	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+	font-family: 'gg sans', -apple-system, 'SF Pro Text', system-ui, sans-serif;
 }
 
 .real-screen-device > * {
