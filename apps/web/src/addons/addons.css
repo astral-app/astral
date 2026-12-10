@@ -553,7 +553,11 @@
 		min-width: 0;
 		justify-content: center;
 	}
+	/* The label is trimmed to its cap height, so clipping it at its own box would cut its descenders; the padding
+	   gives them room inside the clip and the margin takes it back out of the layout. */
 	.sort-btn span {
+		padding-block: 0.3em;
+		margin-block: -0.3em;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
