@@ -27,3 +27,15 @@ Core's divan benches (`cargo bench -p astral-core --bench rewrite --bench gatewa
 | thin LTO + PGO | 723 µs | 21.5 µs | 14.7 µs | 321 µs | 1.011 |
 
 On today's code PGO no longer pays: it is 4% faster on gateway parsing and 5 to 7% slower on rewrites, the hot path. Fat LTO stays; the 22% PGO gain above came from rewrite paths that have since been reworked. Releases build with fat LTO and no PGO since 2026-12-10, and the nightly training job is gone.
+
+## Codegen units, 2026-12-10
+
+Fat LTO with `codegen-units` 1, 4 and 16, same divan benches, each variant built clean and run twice; the table keeps the lower median. Other builds shared the Mac during these runs, so compare the variants with each other, not with the tables above.
+
+| codegen-units | rewrite 300 chat rows | rewrite 8 rows | themed overview | parsed member chunk | gateway messages | bench build |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1.17 ms | 34.5 µs | 24.5 µs | 533 µs | 295–362 µs | 404 s |
+| 4 | 1.24 ms | 37.0 µs | 26.7 µs | 527 µs | 295–363 µs | 367 s |
+| 16 | 1.27 ms | 37.5 µs | 27.7 µs | 527 µs | 296–363 µs | 404 s |
+
+Gateway parsing does not care. The rewrite path, the hot one, is 6 to 13% slower with more units, and 4 units saves only 37 s of a clean build while 16 saves nothing. Releases keep `codegen-units = 1`.
