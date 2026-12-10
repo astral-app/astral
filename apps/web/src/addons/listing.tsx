@@ -1,3 +1,5 @@
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import './addons.css';
 import './filters.css';
 
 import {
@@ -190,6 +192,8 @@ export function AddonListing(props: ListingProps) {
 							{...docLink('developer', 'first-plugin')}
 							data-variant='primary'
 							class='make-btn'
+							// The label hides on phones, so name the button for screen readers.
+							aria-label='Create'
 						>
 							{creator().icon()}
 							<span>Create</span>
@@ -197,7 +201,12 @@ export function AddonListing(props: ListingProps) {
 					}
 				>
 					{(href) => (
-						<a href={href()} data-variant='primary' class='make-btn'>
+						<a
+							href={href()}
+							data-variant='primary'
+							class='make-btn'
+							aria-label='Create'
+						>
 							{creator().icon()}
 							<span>Create</span>
 						</a>

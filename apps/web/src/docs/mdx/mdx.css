@@ -16,14 +16,6 @@
 	--shiki-token-punctuation: oklch(0.78 0.04 300);
 	--shiki-token-link: var(--indigo);
 }
-.code-block pre.shiki {
-	background: none !important;
-}
-.code-block pre code {
-	display: block;
-	width: max-content;
-	min-width: 100%;
-}
 
 /* ---------- steps ---------- */
 .doc-steps {

@@ -362,68 +362,6 @@
 	color: var(--fg-2);
 }
 
-/* ---------- code ---------- */
-.code-block {
-	margin: 0;
-	overflow: hidden;
-	border-radius: var(--r-lg);
-	background: oklch(0.22 0.065 290);
-	color: oklch(0.93 0.02 300);
-	box-shadow: 0 0 0 1px var(--hl);
-}
-.code-block figcaption {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 10px 10px 2px 18px;
-	font-size: 0.8125rem;
-	font-weight: 700;
-	color: oklch(0.78 0.04 300);
-}
-.code-copy {
-	display: grid;
-	place-items: center;
-	width: 32px;
-	height: 32px;
-	border: 0;
-	border-radius: 50%;
-	background: none;
-	color: inherit;
-	cursor: pointer;
-}
-.code-copy:hover {
-	background: oklch(1 0 0 / 0.08);
-}
-.code-copy svg {
-	width: 16px;
-	height: 16px;
-}
-.code-block pre {
-	margin: 0;
-	padding: 10px 18px 18px;
-	overflow-x: auto;
-	font-family: var(--font-mono);
-	font-size: 13.5px;
-	line-height: 1.7;
-	tab-size: 3;
-}
-.tk-kw {
-	color: var(--violet);
-}
-.tk-str {
-	color: var(--pink);
-}
-.tk-fn {
-	color: var(--indigo);
-}
-.tk-num {
-	color: var(--orchid);
-}
-.tk-comment {
-	color: oklch(0.62 0.04 300);
-	font-style: italic;
-}
-
 /* ---------- pager and toc ---------- */
 .docs-pager {
 	display: grid;

@@ -5,7 +5,16 @@ import { readSearch } from '~/addons/catalog';
 
 export const Route = createFileRoute('/addons/_listing/packs')({
 	validateSearch: readSearch,
-	head: () => ({ meta: [{ title: 'Packs ~ astral' }] }),
+	head: () => ({
+		meta: [
+			{ title: 'Packs ~ astral' },
+			{
+				name: 'description',
+				content:
+					'Icon, emoji and font packs for astral, the Discord client mod for iOS and Android.',
+			},
+		],
+	}),
 	component: () => {
 		// Hooks run here, in the component body: a JSX prop is a lazy getter that may run outside it.
 		const search = Route.useSearch();

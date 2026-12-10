@@ -1,3 +1,8 @@
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import '~/docs/docs.css';
+import '~/docs/mdx/mdx.css';
+import '~/docs/search.css';
+
 import {
 	Menu,
 	MenuContent,

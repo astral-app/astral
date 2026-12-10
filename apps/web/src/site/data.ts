@@ -1,3 +1,6 @@
+import marketplaceShotSmall from '../../../../docs/assets/screenshots/marketplace-320.webp';
+import settingsShotSmall from '../../../../docs/assets/screenshots/settings-320.webp';
+import pluginsShotSmall from '../../../../docs/assets/screenshots/plugins-320.webp';
 // Facts the site shows.
 import marketplaceShot from '../../../../docs/assets/screenshots/marketplace.webp';
 import settingsShot from '../../../../docs/assets/screenshots/settings.webp';
@@ -18,7 +21,19 @@ export const links = {
 // Counted from the catalog, so the site never drifts from what astral ships.
 export { pluginCount } from 'virtual:astral-addons/count';
 
-export const assets = { logo, iconBackground, marketplaceShot, pluginsShot, settingsShot };
+// Each screenshot at 320px and 640px wide, so a phone-sized slot fetches the small one.
+const shot = (small: string, large: string) => ({
+	src: large,
+	srcset: `${small} 320w, ${large} 640w`,
+});
+
+export const assets = {
+	logo,
+	iconBackground,
+	marketplaceShot: shot(marketplaceShotSmall, marketplaceShot),
+	pluginsShot: shot(pluginsShotSmall, pluginsShot),
+	settingsShot: shot(settingsShotSmall, settingsShot),
+};
 
 export const platforms = {
 	ios: [

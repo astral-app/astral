@@ -447,11 +447,11 @@
 .theme-facts {
 	justify-self: center;
 }
-.theme-facts h3 {
+.theme-facts h2 {
 	margin: 0 0 var(--s-3);
 	font-size: 1.125rem;
 }
-.theme-facts h3:not(:first-child) {
+.theme-facts h2:not(:first-child) {
 	margin-top: var(--s-5);
 }
 /* Rows of tile, name and value, each column lined up like a table. */

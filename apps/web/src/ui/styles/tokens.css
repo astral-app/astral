@@ -4,8 +4,8 @@
 /* astral design tokens: Stardust Pop components on the Nebula Glass background. */
 
 :root {
-	--font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-	--font-body: 'Figtree', system-ui, sans-serif;
+	--font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+	--font-body: 'Figtree Variable', system-ui, sans-serif;
 	--font-mono: 'Fira Code', ui-monospace, monospace;
 	--fs-display: clamp(2.8rem, 7vw, 5.4rem);
 	--fs-h2: clamp(1.8rem, 3.6vw, 2.6rem);

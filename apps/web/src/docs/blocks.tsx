@@ -1,4 +1,6 @@
 // Code blocks: the copy button docs pages share, and the highlighted Lua block the landing page shows.
+import './blocks.css';
+
 import { For, createSignal } from 'solid-js';
 
 import { CheckIcon, CopyIcon } from '~/ui/icons';

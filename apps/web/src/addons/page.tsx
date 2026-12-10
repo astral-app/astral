@@ -1,3 +1,7 @@
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import '~/addons/addons.css';
+import '~/addons/addon-page.css';
+
 import { Link } from '@tanstack/solid-router';
 import { For, Show } from 'solid-js';
 

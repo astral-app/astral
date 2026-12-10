@@ -1,5 +1,3 @@
-import '~/addons/addons.css';
-
 import { Link, Outlet, createFileRoute } from '@tanstack/solid-router';
 import { For } from 'solid-js';
 

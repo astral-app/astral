@@ -1,7 +1,3 @@
-import '~/docs/docs.css';
-import '~/docs/mdx/mdx.css';
-import '~/docs/search.css';
-
 import { createFileRoute, notFound } from '@tanstack/solid-router';
 import { Show } from 'solid-js';
 

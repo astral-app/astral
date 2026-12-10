@@ -163,7 +163,7 @@ function ThemePreview(props: ThemePreviewProps) {
 				</div>
 			</div>
 			<div class='theme-facts'>
-				<h3>Palette</h3>
+				<h2>Palette</h2>
 				<div class='swatches'>
 					<For each={theme().swatches}>
 						{(color) => (
@@ -172,7 +172,7 @@ function ThemePreview(props: ThemePreviewProps) {
 					</For>
 				</div>
 				<Show when={theme().gradient || theme().radiusScale || theme().fontScale}>
-					<h3>Style</h3>
+					<h2>Style</h2>
 					{/* A table of traits: a swatch-like tile (the gradient, a scaled corner, scaled text), its name and its value. */}
 					<div class='traits'>
 						<Show when={theme().gradient}>

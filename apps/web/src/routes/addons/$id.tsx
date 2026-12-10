@@ -1,6 +1,3 @@
-import '~/addons/addons.css';
-import '~/addons/addon-page.css';
-
 import { Link, createFileRoute, notFound } from '@tanstack/solid-router';
 import { For } from 'solid-js';
 

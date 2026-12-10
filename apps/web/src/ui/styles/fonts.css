@@ -1,0 +1,5 @@
+/* Self-hosted fonts: every face uses font-display: swap, and the root route preloads the latin files. */
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
+@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource/fira-code/400.css';
+@import '@fontsource/fira-code/500.css';

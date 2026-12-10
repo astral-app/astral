@@ -1,9 +1,15 @@
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import './landing.css';
+
 import { Link } from '@tanstack/solid-router';
 
 import { DownloadIcon, GridIcon, PaletteIcon, PlugIcon, SmileIcon } from '~/ui/icons';
 import { assets } from '~/site/data';
 
 import { StarSky } from './stars';
+
+// Matches .phone's width in landing.css.
+const phoneSizes = '(max-width: 600px) 40vw, clamp(190px, 25vw, 300px)';
 
 /**
  * The landing page hero: tagline, install button and phone showcase, under a starry sky.
@@ -31,21 +37,28 @@ export function Hero() {
 			<div class='showcase' aria-hidden='true'>
 				<img
 					class='phone phone-left'
-					src={assets.settingsShot}
+					src={assets.settingsShot.src}
+					srcset={assets.settingsShot.srcset}
+					sizes={phoneSizes}
 					alt=''
 					width='640'
 					height='1307'
 				/>
 				<img
 					class='phone phone-center'
-					src={assets.pluginsShot}
+					fetchpriority='high'
+					src={assets.pluginsShot.src}
+					srcset={assets.pluginsShot.srcset}
+					sizes={phoneSizes}
 					alt=''
 					width='640'
 					height='1307'
 				/>
 				<img
 					class='phone phone-right'
-					src={assets.marketplaceShot}
+					src={assets.marketplaceShot.src}
+					srcset={assets.marketplaceShot.srcset}
+					sizes={phoneSizes}
 					alt=''
 					width='640'
 					height='1307'
