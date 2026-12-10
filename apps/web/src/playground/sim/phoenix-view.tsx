@@ -100,6 +100,11 @@ function PhoenixBox(props: PhoenixViewProps) {
 				},
 			]}
 			style={`${styleOf(props.node)}${scrim()}`}
+			data-phoenix-id={
+				typeof props.node.props.accessibilityId === 'string'
+					? props.node.props.accessibilityId
+					: undefined
+			}
 			ref={setElement}
 		>
 			<For each={visibleChildren(props.node)} keyed={false}>

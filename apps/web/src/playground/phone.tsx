@@ -3,6 +3,7 @@ import './phone-overlays.css';
 
 import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 
+import { ASTRAL_ROW_ID, withAstralSection } from '~/playground/sim/settings-section';
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
 import { MembersScreen, ProfileScreen } from '~/playground/sim/people';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
@@ -21,6 +22,7 @@ type RealCut = { name: string; cut: number };
 
 const FLOW_CUTS: Record<string, number> = { chat: 10, home: 14 };
 const SESSION_CUTS: Record<string, number> = { profile: 36, members: 43 };
+const SETTINGS_CUT = 20;
 
 function StatusBar() {
 	return (
@@ -64,7 +66,21 @@ export function Phone(props: PhoneProps) {
 			return { name: 'flow', cut: flowCut() ?? FLOW_CUTS[route] };
 		}
 
+		if (route === 'settings') {
+			return { name: 'settings', cut: SETTINGS_CUT };
+		}
+
 		return route in SESSION_CUTS ? { name: 'session', cut: SESSION_CUTS[route] } : undefined;
+	}
+
+	function openAstralRow(id: string): boolean {
+		if (id !== ASTRAL_ROW_ID) {
+			return false;
+		}
+
+		props.session.navigate('settings/astral');
+
+		return true;
 	}
 
 	createEffect(
@@ -130,6 +146,8 @@ export function Phone(props: PhoneProps) {
 								emoji={props.studio.emojiTemplate}
 								navigate={setFlowCut}
 								revision={props.session.coreRevision}
+								extend={real().name === 'settings' ? withAstralSection : undefined}
+								open={openAstralRow}
 							/>
 							<Show when={props.session.coreFailure}>
 								<p class='core-failure'>{props.session.coreFailure}</p>

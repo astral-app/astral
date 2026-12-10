@@ -20,6 +20,8 @@ export type RealScreenProps = {
 	emoji?: string;
 	navigate?: (cut: number) => void;
 	revision?: number;
+	extend?: (tree: PhoenixNode) => PhoenixNode;
+	open?: (id: string) => boolean;
 };
 
 type Motion = 'push' | 'pop' | 'sheet';
@@ -206,8 +208,20 @@ export function RealScreen(props: RealScreenProps) {
 		return null;
 	}
 
+	function opened(target: Node): boolean {
+		const element = target instanceof Element ? target : target.parentElement;
+		const found = element?.closest('[data-phoenix-id]');
+		const id = found instanceof HTMLElement ? found.dataset.phoenixId : undefined;
+
+		return Boolean(id && props.open?.(id));
+	}
+
 	function follow(kind: Transition['kind'], target: EventTarget | null) {
-		if (!props.navigate || !(target instanceof Node)) {
+		if (!(target instanceof Node) || (kind === 'tap' && opened(target))) {
+			return;
+		}
+
+		if (!props.navigate) {
 			return;
 		}
 
@@ -382,7 +396,7 @@ export function RealScreen(props: RealScreenProps) {
 		render(request)
 			.then((result) => {
 				if (sameRequest(request, current())) {
-					show(result.tree);
+					show(result.tree && props.extend ? props.extend(result.tree) : result.tree);
 				}
 			})
 			.catch((error: Error) => setFailure(error.message));
