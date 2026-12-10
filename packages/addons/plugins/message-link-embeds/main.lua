@@ -20,6 +20,8 @@ local IMAGE_EMBED, GIFV_EMBED = "image", "gifv"
 local LOTTIE_STICKER, GIF_STICKER = 3, 4
 local STICKER_SIZE = 160
 local MAXIMUM_FETCHED = 200
+local FETCH_RETRIES = 3
+local FETCH_RETRY_MS = 2000
 local FILE_SURFACE = 0xFF1E1F22
 local DAY_MS = 86400000
 local MAXIMUM_RECENT = 100
@@ -351,11 +353,26 @@ local fn remember(key, message)
 	fetched_count += 1
 end
 
+local failed_fetches = {}
+
+local fn retry_fetch(key)
+	local count = (failed_fetches[key] or 0) + 1
+	failed_fetches[key] = count
+	if count > FETCH_RETRIES then
+		return
+	end
+	astral.time.after(FETCH_RETRY_MS * count, fn()
+		fetching[key] = nil
+		astral.ui.refresh()
+	end)
+end
+
 local fn fetch(link, key)
 	fetching[key] = true
 	local path = string.format("/channels/%s/messages?around=%s&limit=1", link.channel, link.message)
 	astral.discord.request({ method = "GET", path = path }, fn(response)
 		if not response.ok then
+			retry_fetch(key)
 			return
 		end
 		local ok, list = pcall(astral.json.decode, response.body)
