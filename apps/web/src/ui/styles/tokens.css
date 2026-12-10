@@ -97,6 +97,8 @@
 /* The scrollbar keeps its gutter, so locking scroll for a dialog doesn't widen the page and shift it sideways. */
 html {
 	-webkit-text-size-adjust: 100%;
+	/* Mobile browsers flash a blue box on tap; every control here has its own pressed state instead. */
+	-webkit-tap-highlight-color: transparent;
 	scrollbar-gutter: stable;
 }
 body {

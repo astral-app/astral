@@ -72,9 +72,13 @@
 	font-size: 0.9375rem;
 	color: var(--fg-3);
 }
-.addon-meta span + span::before {
+.addon-meta span {
+	white-space: nowrap;
+}
+/* The dot trails its item, so a wrapped line never starts with one. */
+.addon-meta span:not(:last-child)::after {
 	content: '·';
-	margin-right: 6px;
+	margin-left: 6px;
 }
 .addon-actions {
 	display: flex;

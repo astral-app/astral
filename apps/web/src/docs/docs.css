@@ -11,19 +11,22 @@
 	justify-content: space-between;
 	gap: var(--s-3);
 }
+/* On a phone the tabs fill the row beside the Pages button instead of being squeezed past their last label. */
 .docs-tabs {
-	width: max-content;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+/* Each tab grows from its own width, so a long label keeps its padding and the gaps stay even. */
+.docs-tabs .nav-item {
+	flex: 1 1 auto;
+	justify-content: center;
+	padding-inline: 10px;
 }
 /* Beside the sidebar the tabs span its column, so they line up with the search box under them. */
 @media (min-width: 801px) {
 	.docs-tabs {
+		flex: none;
 		width: 240px;
-	}
-	/* Each tab grows from its own width, so a long label keeps its padding. */
-	.docs-tabs .nav-item {
-		flex: 1 1 auto;
-		justify-content: center;
-		padding-inline: 10px;
 	}
 }
 .docs-pages-btn {
@@ -285,6 +288,30 @@
 }
 .doc-table td:first-child:has(strong) {
 	white-space: normal;
+}
+/* Types break at their spaces, never mid-word; a table that still doesn't fit scrolls sideways. */
+.doc-table :not(pre) > code {
+	overflow-wrap: normal;
+}
+@media (max-width: 640px) {
+	/* On a phone every column wraps, so the description keeps room beside the name and type. */
+	.doc-table td:first-child {
+		white-space: normal;
+	}
+	.doc-table th,
+	.doc-table td {
+		padding: 10px 12px;
+	}
+}
+/* On the narrowest phones the Pages button drops its label to leave the tabs room. */
+@media (max-width: 380px) {
+	.docs-pages-btn {
+		width: var(--h);
+		padding: 0 !important;
+	}
+	.docs-pages-btn span {
+		display: none;
+	}
 }
 
 .doc-callout {

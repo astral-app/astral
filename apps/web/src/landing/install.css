@@ -141,10 +141,17 @@
 	--tint: var(--indigo);
 	transition: opacity 220ms var(--ease-out);
 }
-.chooser-panel:is([data-starting-style], [data-ending-style]) {
+/* The new panel fades in over the old one, which holds still until it is removed, so the card never dims mid-switch. */
+.chooser-panel[data-starting-style] {
 	opacity: 0;
 }
+.chooser-panel:not([data-ending-style]) {
+	z-index: 1;
+}
 .chooser-panel[data-ending-style] {
+	opacity: 0;
+	/* Hidden only once the new panel is in; the delayed transition keeps it mounted until then. */
+	transition: opacity 0s 220ms;
 	pointer-events: none;
 }
 .chooser-panel[data-os='android'] {

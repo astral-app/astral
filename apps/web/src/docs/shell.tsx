@@ -251,7 +251,12 @@ export function DocsTop(props: PageProps) {
 				</For>
 			</SlidingNav>
 			<Menu>
-				<MenuTrigger class='docs-pages-btn' data-variant='secondary' data-size='sm'>
+				<MenuTrigger
+					class='docs-pages-btn'
+					data-variant='secondary'
+					data-size='sm'
+					aria-label='Pages'
+				>
 					<MenuIcon />
 					<span>Pages</span>
 				</MenuTrigger>

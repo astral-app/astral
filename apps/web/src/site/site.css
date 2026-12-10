@@ -567,6 +567,22 @@ html:has(.site[data-app]) {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--s-5) var(--s-4);
 	}
+	/* Bigger tap targets: the gap between links becomes their padding, so the rhythm stays the same. */
+	.site-footer ul {
+		gap: 0;
+		margin-block: -6px;
+	}
+	.site-footer li a {
+		display: block;
+		padding-block: 6px;
+	}
+	.foot-social {
+		gap: 0;
+		margin-inline: -9px;
+	}
+	.foot-social a {
+		padding: 9px;
+	}
 }
 @media (max-width: 640px) {
 	/* Less air under the header on a phone, where the first screen is short. */

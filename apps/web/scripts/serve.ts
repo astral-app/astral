@@ -8,31 +8,59 @@ const { default: server } = await import(join(dist, 'server', 'server.js'));
 
 // Vite content-hashes everything under assets/, so a URL there never changes content.
 const IMMUTABLE = { 'cache-control': 'public, max-age=31536000, immutable' };
-const routes: Record<string, Bun.BunFile | Response> = {};
+// Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
+const REVALIDATE = { 'cache-control': 'no-cache' };
+const routes: Record<string, Bun.BunFile | Response | (() => Response)> = {};
 
 for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
 	const file = Bun.file(join(dist, 'client', path));
 	const route = `/${path}`;
 
-	routes[route] = path.startsWith('assets/') ? new Response(file, { headers: IMMUTABLE }) : file;
+	if (path.startsWith('assets/')) {
+		routes[route] = new Response(file, { headers: IMMUTABLE });
+	} else if (path.endsWith('.html')) {
+		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
+		routes[route] = () => new Response(file, { headers: REVALIDATE });
+	} else {
+		routes[route] = file;
+	}
 
 	// Prerendered pages are `<page>/index.html`; serve them at `<page>` and `<page>/` too.
 	if (path === 'index.html' || path.endsWith('/index.html')) {
 		const page = route.slice(0, -'index.html'.length);
 
-		routes[page] = file;
+		routes[page] = routes[route];
 
 		if (page !== '/') {
-			routes[page.slice(0, -1)] = file;
+			routes[page.slice(0, -1)] = routes[route];
 		}
 	}
+}
+
+/**
+ * Serves an asset written after startup, so pages from a rebuild still load before the restart picks them up.
+ * @param request The request no route matched.
+ * @returns The asset, or the app's own response.
+ */
+async function fallback(request: Request): Promise<Response> {
+	const { pathname } = new URL(request.url);
+
+	if (pathname.startsWith('/assets/') && !pathname.includes('..')) {
+		const file = Bun.file(join(dist, 'client', pathname));
+
+		if (await file.exists()) {
+			return new Response(file, { headers: IMMUTABLE });
+		}
+	}
+
+	return server.fetch(request);
 }
 
 Bun.serve({
 	hostname: env.HOST,
 	port: env.PORT,
 	routes,
-	fetch: (request: Request) => server.fetch(request),
+	fetch: fallback,
 });
 
 console.log(`Serving ${Object.keys(routes).length} files and the API on ${env.HOST}:${env.PORT}.`);
