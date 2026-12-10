@@ -1,8 +1,13 @@
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::Duration;
 
+use russh::ChannelMsg;
+use russh::client;
+use russh::keys::PublicKeyOrCertificate;
 use serde_json::Value;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::runtime::Runtime;
 
 use crate::flags::{Flags, environment};
 
@@ -41,45 +46,109 @@ pub fn address(name: &str) -> Result<(String, String), String> {
         })
 }
 
-fn askpass() -> Result<std::path::PathBuf, String> {
-    let path = std::env::temp_dir().join(format!("astral-askpass-{}", std::process::id()));
-    if !path.exists() {
-        let mut file = std::fs::File::create(&path).map_err(|error| error.to_string())?;
-        writeln!(file, "#!/bin/sh\necho {PASSWORD}").map_err(|error| error.to_string())?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))
-            .map_err(|error| error.to_string())?;
+struct AcceptHostKey;
+
+impl client::Handler for AcceptHostKey {
+    type Error = russh::Error;
+
+    async fn check_server_key(&mut self, _: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
+        Ok(true)
     }
-    Ok(path)
 }
 
-fn ssh(name: &str) -> Result<Command, String> {
+type Session = client::Handle<AcceptHostKey>;
+
+const CONNECT_ATTEMPTS: usize = 10;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const RETRY_DELAY: Duration = Duration::from_secs(2);
+
+fn runtime() -> Result<Runtime, String> {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+async fn connect_once(host: &str, port: u16) -> Result<Session, String> {
+    let config = Arc::new(client::Config::default());
+    let connecting = client::connect(config, (host, port), AcceptHostKey);
+    let mut session = tokio::time::timeout(CONNECT_TIMEOUT, connecting)
+        .await
+        .map_err(|_| format!("{host}:{port}: timed out"))?
+        .map_err(|error| format!("{host}:{port}: {error}"))?;
+    let authenticated = session
+        .authenticate_password(USER, PASSWORD)
+        .await
+        .map_err(|error| error.to_string())?;
+    if authenticated.success() {
+        Ok(session)
+    } else {
+        Err(format!("{USER}@{host}: password refused"))
+    }
+}
+
+async fn connect(name: &str) -> Result<Session, String> {
     let (host, port) = address(name)?;
-    let mut command = Command::new("ssh");
-    command
-        .env("SSH_ASKPASS", askpass()?)
-        .env("SSH_ASKPASS_REQUIRE", "force")
-        .env("DISPLAY", ":0")
-        .stdin(Stdio::null())
-        .args([
-            "-p",
-            &port,
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "LogLevel=ERROR",
-        ])
-        .args([
-            "-o",
-            "PubkeyAuthentication=no",
-            "-o",
-            "PreferredAuthentications=password,keyboard-interactive",
-            "-o",
-            "ConnectTimeout=10",
-        ])
-        .arg(format!("{USER}@{host}"));
-    Ok(command)
+    let port: u16 = port.parse().map_err(|_| format!("bad SSH port {port}"))?;
+    let mut last = String::new();
+    for attempt in 0..CONNECT_ATTEMPTS {
+        match connect_once(&host, port).await {
+            Ok(session) => return Ok(session),
+            Err(error) => last = error,
+        }
+        if attempt + 1 < CONNECT_ATTEMPTS {
+            tokio::time::sleep(RETRY_DELAY).await;
+        }
+    }
+    Err(format!(
+        "ssh {USER}@{name}: {last} (is owngoal-bootstrap-vphone installed?)"
+    ))
+}
+
+pub struct Output {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub status: Option<u32>,
+}
+
+async fn execute(session: &Session, command: &str, input: Option<&[u8]>) -> Result<Output, String> {
+    let mut channel = session
+        .channel_open_session()
+        .await
+        .map_err(|error| error.to_string())?;
+    channel
+        .exec(true, command)
+        .await
+        .map_err(|error| error.to_string())?;
+    if let Some(bytes) = input {
+        channel
+            .data(bytes)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    channel.eof().await.map_err(|error| error.to_string())?;
+    let mut output = Output {
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+        status: None,
+    };
+    while let Some(message) = channel.wait().await {
+        match message {
+            ChannelMsg::Data { data } => output.stdout.extend_from_slice(&data),
+            ChannelMsg::ExtendedData { data, .. } => output.stderr.extend_from_slice(&data),
+            ChannelMsg::ExitStatus { exit_status } => output.status = Some(exit_status),
+            _ => {}
+        }
+    }
+    Ok(output)
+}
+
+fn exec(name: &str, command: &str, input: Option<&[u8]>) -> Result<Output, String> {
+    runtime()?.block_on(async {
+        let session = connect(name).await?;
+        execute(&session, command, input).await
+    })
 }
 
 pub fn run(name: &str, command: &str, root: bool) -> Result<String, String> {
@@ -91,94 +160,67 @@ pub fn run(name: &str, command: &str, root: bool) -> Result<String, String> {
     } else {
         command.to_owned()
     };
-    let mut last = String::new();
-    for attempt in 0..10 {
-        let result = ssh(name)?
-            .arg(&command)
-            .output()
-            .map_err(|error| error.to_string())?;
-        let output = format!(
-            "{}{}",
-            String::from_utf8_lossy(&result.stdout),
-            String::from_utf8_lossy(&result.stderr)
-        );
-        if result.status.code() == Some(255) && attempt < 9 {
-            last = output;
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            continue;
-        }
-        return if result.status.success() {
-            Ok(output)
-        } else {
-            Err(format!("{}: {}", result.status, output.trim()))
-        };
+    let result = exec(name, &command, None)?;
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    match result.status {
+        Some(0) => Ok(output),
+        status => Err(format!("exit status {status:?}: {}", output.trim())),
     }
-    Err(format!(
-        "ssh {USER}@vphone: {} (is owngoal-bootstrap-vphone installed?)",
-        last.trim()
-    ))
 }
 
 pub fn copy(name: &str, local: &std::path::Path, remote: &str) -> Result<(), String> {
-    let (host, port) = address(name)?;
-    let result = Command::new("scp")
-        .env("SSH_ASKPASS", askpass()?)
-        .env("SSH_ASKPASS_REQUIRE", "force")
-        .env("DISPLAY", ":0")
-        .stdin(Stdio::null())
-        .args(["-P", &port])
-        .args([
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "LogLevel=ERROR",
-        ])
-        .args([
-            "-o",
-            "PubkeyAuthentication=no",
-            "-o",
-            "PreferredAuthentications=password,keyboard-interactive",
-        ])
-        .arg(local)
-        .arg(format!("{USER}@{host}:{remote}"))
-        .output()
-        .map_err(|error| error.to_string())?;
-    if result.status.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "scp {}: {}",
+    let bytes = std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
+    let result = exec(
+        name,
+        &format!("cat > {}", shell_quote(remote)),
+        Some(&bytes),
+    )?;
+    match result.status {
+        Some(0) => Ok(()),
+        status => Err(format!(
+            "copy {} to {remote}: exit status {status:?}: {}",
             local.display(),
             String::from_utf8_lossy(&result.stderr).trim()
-        ))
+        )),
     }
 }
 
-pub struct Forward(Child);
+pub struct Forward {
+    _runtime: Runtime,
+}
 
-impl Drop for Forward {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+async fn tunnel(session: Arc<Session>, mut client: TcpStream, port: u16) {
+    let origin = client.peer_addr().map_or(0, |address| address.port());
+    let Ok(channel) = session
+        .channel_open_direct_tcpip("127.0.0.1", u32::from(port), "127.0.0.1", u32::from(origin))
+        .await
+    else {
+        return;
+    };
+    let mut stream = channel.into_stream();
+    let _ = tokio::io::copy_bidirectional(&mut client, &mut stream).await;
 }
 
 pub fn forward(name: &str, port: &str) -> Result<Forward, String> {
-    let child = ssh(name)?
-        .args([
-            "-N",
-            "-o",
-            "ExitOnForwardFailure=yes",
-            "-L",
-            &format!("127.0.0.1:{port}:127.0.0.1:{port}"),
-        ])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    Ok(Forward(child))
+    let number: u16 = port.parse().map_err(|_| format!("bad port {port}"))?;
+    let runtime = runtime()?;
+    let (session, listener) = runtime.block_on(async {
+        let session = connect(name).await?;
+        let listener = TcpListener::bind(("127.0.0.1", number))
+            .await
+            .map_err(|error| format!("127.0.0.1:{number}: {error}"))?;
+        Ok::<_, String>((Arc::new(session), listener))
+    })?;
+    runtime.spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            tokio::spawn(tunnel(Arc::clone(&session), client, number));
+        }
+    });
+    Ok(Forward { _runtime: runtime })
 }
 
 pub fn command(arguments: &[String]) -> Result<(), String> {
