@@ -79,6 +79,15 @@ astral ships no plugins. Every plugin comes from the marketplace and lives in `D
 
 Marketplace plugins and the catalog are signed with astral's Ed25519 key (`keys/plugin-signing.pub`, compiled into astral and checked with ed25519-dalek). A plugin's `signature` is a small TOML file listing the SHA-256 of `manifest.toml`, every Lua file outside `tests/` and every `i18n/*.toml`, with an Ed25519 signature over that list (`astral-plugin-v2`); marketplace installs read it first and download exactly the files it names. The catalog's `index.toml.sig` covers the catalog. `astral sign` signs everything and `astral test` fails on a stale signature. Bundled plugins ship inside the package; anything else that is unsigned stays off, marked "unsigned", unless Developer mode is on. Downloads are verified before they are written.
 
+A plugin version found to be harmful is pulled through the signed catalog: list it under `[[revoked]]` with `id`, `versions` and a `reason`, sign and merge. On the next catalog refresh every device running a listed version turns the plugin off and shows the reason, and the switch refuses to turn it back on until the plugin is updated to an unlisted version. Only astral's own catalog can revoke; third-party repositories cannot.
+
+```toml
+[[revoked]]
+id = "astral.example"
+versions = ["1.2.0", "1.2.1"]
+reason = "Deletes message drafts on Discord 360."
+```
+
 ## Platform constants
 
 A file that mentions `ASTRAL_IOS` or `ASTRAL_ANDROID` gets both as compile-time constants, `true` on the platform it runs on. Wrap platform-only code in Pluto's `$if ASTRAL_IOS then … $else … $end` and the other branch is never compiled: `astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, each device loads its own, and source loads define the constants on the first line, so error line numbers stay the same. Files that don't mention them compile once, as before. `astral.platform` (`"ios"` or `"android"`, API 0.1.62) works the same way: a file that reads it gets both bytecode files, each read becomes the platform's string, and an `if` whose every condition compares `astral.platform` with a string becomes a `$if`, so the other platform's branch is never compiled.

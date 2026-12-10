@@ -4,6 +4,7 @@ pub mod install_counts;
 pub mod marketplace;
 pub mod packs;
 pub mod repositories;
+pub mod revocations;
 pub mod rollback;
 pub mod signature_cache;
 pub mod signatures;

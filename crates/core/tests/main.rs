@@ -68,6 +68,7 @@ mod pressable;
 mod properties;
 mod reports;
 mod repositories;
+mod revocations;
 mod rich;
 mod secret_mask;
 mod serde_layout;

@@ -452,6 +452,60 @@ fn packs_themes_and_pages() {
     theme_parity(&work);
     singleton_page_collections();
     catalog_updates(&work);
+    revoked_plugins(&work);
+}
+
+fn revoked_plugins(work: &Path) {
+    use astral_core::settings::pages::refresh_catalog_if_due;
+    let root = work.join("revoked-plugins");
+    std::fs::create_dir_all(&root).expect("root");
+    let handle = settings(&root);
+    let (toggles, notices) = (support::recorder::<String>(), support::recorder::<String>());
+    on_page(
+        "catalog",
+        |_, _| json!({"revoked": [{"id": "astral.bad", "versions": ["1.0.0"], "reason": "Deletes drafts"}]}),
+    );
+    on_page("plugins", |_, _| {
+        json!([
+            {"id": "astral.bad", "name": "Bad", "version": "1.0.0", "enabled": true},
+            {"id": "astral.fixed", "name": "Fixed", "version": "1.0.1", "enabled": true}
+        ])
+    });
+    let toggled = toggles.clone();
+    on_page("setEnabled", move |arguments, _| {
+        toggled.lock().expect("toggles").push(format!(
+            "{}:{}",
+            arguments[0].as_str().unwrap_or_default(),
+            arguments[1]
+        ));
+        Value::Null
+    });
+    let noticed = notices.clone();
+    on_page("notify", move |arguments, _| {
+        noticed
+            .lock()
+            .expect("notices")
+            .push(arguments[1].as_str().unwrap_or_default().to_owned());
+        Value::Null
+    });
+    on_page("refreshCatalog", |_, reply| {
+        if let Some(reply) = reply {
+            reply(None);
+        }
+
+        Value::Null
+    });
+    configure_pages(handle, "0.0.1");
+    refresh_catalog_if_due(10_000, true, support::changed());
+    assert_eq!(
+        support::recorded(&toggles),
+        vec!["astral.bad:false".to_owned()]
+    );
+    assert_eq!(
+        support::recorded(&notices),
+        vec!["Deletes drafts".to_owned()]
+    );
+    reset_pages();
 }
 
 fn digest(contents: &[u8]) -> Vec<u8> {

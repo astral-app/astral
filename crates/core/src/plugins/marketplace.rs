@@ -350,6 +350,7 @@ impl Config {
         result.insert("icon-packs".into(), entries("icon-packs"));
         result.insert("emoji-packs".into(), entries("emoji-packs"));
         result.insert("font-packs".into(), entries("font-packs"));
+        result.insert("revoked".into(), super::revocations::entries(&parsed));
         Some(Value::Object(result))
     }
 

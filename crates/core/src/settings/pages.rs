@@ -2314,6 +2314,38 @@ fn notice_astral_update() {
     );
 }
 
+fn revocation(plugin: &Value) -> Option<String> {
+    crate::plugins::revocations::reason(
+        &catalog(),
+        &string(plugin, "id"),
+        &string(plugin, "version"),
+    )
+}
+
+fn notify_revoked(plugin: &Value) {
+    let reason = revocation(plugin)
+        .filter(|reason| !reason.is_empty())
+        .unwrap_or_else(|| tr("ASTRAL_PLUGIN_REVOKED_REASON").to_owned());
+    host(
+        "notify",
+        &json!([
+            tr_with("ASTRAL_PLUGIN_REVOKED", &[("name", string(plugin, "name"))]),
+            reason
+        ]),
+    );
+}
+
+fn disable_revoked_plugins() {
+    for plugin in plugins() {
+        if !flag(&plugin, "enabled") || revocation(&plugin).is_none() {
+            continue;
+        }
+
+        set_enabled(&string(&plugin, "id"), false);
+        notify_revoked(&plugin);
+    }
+}
+
 fn install_pending_updates(changed: &Changed) {
     if !capable("installPackage") {
         return;
@@ -2329,6 +2361,8 @@ fn catalog_refreshed(changed: &Changed) {
         changed();
         return;
     }
+
+    disable_revoked_plugins();
 
     if auto_updates() {
         install_pending_updates(changed);
@@ -2469,6 +2503,11 @@ pub(crate) fn set_enabled(identifier: &str, enabled: bool) {
 
 fn toggle_enabled(identifier: &str, plugin: &Value) {
     if flag(plugin, "internal") && !flag(plugin, "failed") {
+        return;
+    }
+
+    if !flag(plugin, "enabled") && revocation(plugin).is_some() {
+        notify_revoked(plugin);
         return;
     }
 
