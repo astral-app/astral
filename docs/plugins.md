@@ -97,6 +97,7 @@ Each plugin gets its own `lua_State` with `base`, `table`, `string`, `math`, `ut
 | `astral.settings.option(value, title, subtitle)` | One choice option; a setting can contain up to 64 options |
 | `astral.settings.number(key, title, { min, max, step, default, subtitle, section })` | A number drawn as Phoenix's slider row; returns the current value |
 | `astral.settings.text(key, title, default, { max_length, subtitle, section })` | A multiline value edited in a native sheet; text length is limited to 16 KiB by default |
+| `astral.settings.entities(key, title, kind, { subtitle, section, icon })` | A row showing how many users, channels, servers or roles (`kind` is `"users"`, `"channels"`, `"guilds"` or `"roles"`) are picked; it opens a page that searches Discord's local cache by name or ID, adds results and removes picked ones. The value is newline-separated IDs, so a `text` setting holding IDs keeps its data when it becomes `entities`; sections offer `:entities` too; API 0.1.57 |
 | `astral.settings.button(key, title, fn, { subtitle, section, icon, detail })` | A tappable row on the plugin's settings page that calls `fn()`; sections created with `astral.settings.section` offer `:button` too |
 | `astral.settings.notice(key, title, { subtitle, section, tone })` | A read-only row with an info icon, or a warning icon when `tone = "danger"`; calling it again with the same key updates the text; sections offer `:notice` too; API 0.1.44 |
 | `astral.settings.values` | Live values of every declared setting, kept current by astral |

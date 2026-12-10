@@ -251,7 +251,7 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.no-reply-mention"
 name = "No Reply Mention"
-version = "0.0.5"
+version = "0.0.6"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
 base = "plugins/astral.no-reply-mention/"
@@ -316,8 +316,8 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.8"
-min_api_version = "0.1.55"
+version = "0.0.9"
+min_api_version = "0.1.57"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
 base = "plugins/astral.enhanced-blocking/"

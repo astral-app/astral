@@ -5,7 +5,7 @@ local WIDE_PAGE = 100
 
 local settings = astral.settings.section(t("PLUGIN_NAME"))
 
-settings:text("users", t("HIDDEN_USERS"), "", { max_length = 8192, subtitle = t("HIDDEN_USERS_SUBTITLE") })
+settings:entities("users", t("HIDDEN_USERS"), "users", t("HIDDEN_USERS_SUBTITLE"))
 settings:text("keywords", t("HIDDEN_KEYWORDS"), "", { max_length = 8192, subtitle = t("HIDDEN_KEYWORDS_SUBTITLE") })
 settings:switch("replies", t("HIDE_REPLIES"), true, t("HIDE_REPLIES_SUBTITLE"))
 settings:switch("blocked", t("HIDE_BLOCKED"), true, t("HIDE_BLOCKED_SUBTITLE"))

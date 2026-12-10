@@ -4,7 +4,7 @@ local ON_COLOR = 0xFF949CF7
 local OFF_COLOR = 0xFF949BA4
 
 local exceptions = astral.settings.section(t("EXCEPTIONS"))
-exceptions:text("userList", t("ADD_USER"), "", { subtitle = t("ADD_USER_ID_SUBTITLE"), max_length = 4000 })
+exceptions:entities("userList", t("ADD_USER"), "users", { subtitle = t("ADD_USER_ID_SUBTITLE"), max_length = 4000 })
 local options = astral.settings.section(t("OPTIONS"))
 options:switch("shouldPingListed", t("ONLY_PING_LISTED"), false, t("ONLY_PING_LISTED_ON"))
 
