@@ -320,8 +320,10 @@ Anyone can publish addons from their own repository with their own Ed25519 key. 
 Authors outside this repository use `astral-dev`, which needs no checkout:
 
 ```sh
-cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev
+cargo binstall --git https://github.com/astral-app/astral astral-tools
 ```
+
+`cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux x86_64 and Apple silicon Macs, in seconds. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
 
 - `astral-dev create [--template decorator|sheet|command|interceptor] <id>` scaffolds a plugin from a working example with its test; `astral-dev lsp` is the editor language server.
 - `astral-dev test [<folder> ...]` runs each plugin's `tests/*.lua` against astral's own Pluto, with the same harness the repository's plugins use.

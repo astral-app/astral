@@ -22,6 +22,11 @@ path = "cli/main.rs"
 name = "astral-dev"
 path = "cli/author_main.rs"
 
+[package.metadata.binstall]
+pkg-url = "https://github.com/astral-app/astral/releases/download/v{ version }/astral-dev-{ target }.tgz"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
 [dependencies]
 astral-devices = { path = "../devices" }
 astral-tools-build = { path = "../tools-build" }

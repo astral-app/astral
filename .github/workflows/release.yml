@@ -139,6 +139,69 @@ jobs:
           ipa-url: ${{ steps.release.outputs.ipa_url }}
           description: astral ${{ needs.label.outputs.version }}
 
+  author-tools-linux:
+    name: Attach astral-dev for Linux
+    needs: publish
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    container:
+      image: ghcr.io/astral-app/astral-ci@sha256:8d7aa4e7e545fff2ce91fcf8699af69d4c97391149168d05035b79555855235b
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    permissions:
+      contents: write
+      packages: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build astral and astral-dev
+        env:
+          TARGET: x86_64-unknown-linux-gnu
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          mkdir -p dist
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.tgz --repo "$GITHUB_REPOSITORY" --clobber
+
+  author-tools-macos:
+    name: Attach astral-dev for macOS
+    needs: publish
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build astral and astral-dev
+        env:
+          TARGET: aarch64-apple-darwin
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          mkdir -p dist
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.tgz --repo "$GITHUB_REPOSITORY" --clobber
+
   pages:
     name: Deploy the feeds
     needs: publish

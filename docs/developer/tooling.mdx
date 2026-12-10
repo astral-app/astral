@@ -7,8 +7,10 @@ icon: 'terminal'
 Authors outside this repository use `astral-dev`, which needs no checkout:
 
 ```sh
-cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev
+cargo binstall --git https://github.com/astral-app/astral astral-tools
 ```
+
+`cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux x86_64 and Apple silicon Macs, in seconds. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
 
 Inside the repository the same commands are `cargo astral ...`.
 
