@@ -12,7 +12,7 @@ export const Route = createFileRoute('/playground')({
 	ssr: false,
 	head: () => ({
 		meta: [
-			{ title: 'astral · playground' },
+			{ title: 'astral ~ playground' },
 			{
 				name: 'description',
 				content:

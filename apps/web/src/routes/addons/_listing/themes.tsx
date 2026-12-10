@@ -5,7 +5,7 @@ import { readSearch } from '~/addons/catalog';
 
 export const Route = createFileRoute('/addons/_listing/themes')({
 	validateSearch: readSearch,
-	head: () => ({ meta: [{ title: 'Themes · astral' }] }),
+	head: () => ({ meta: [{ title: 'Themes ~ astral' }] }),
 	component: () => {
 		// Hooks run here, in the component body: a JSX prop is a lazy getter that may run outside it.
 		const search = Route.useSearch();

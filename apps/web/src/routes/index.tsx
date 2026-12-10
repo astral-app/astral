@@ -9,7 +9,7 @@ import { DevBand } from '~/landing/devband';
 import { Hero } from '~/landing/hero';
 
 export const Route = createFileRoute('/')({
-	head: () => ({ meta: [{ title: 'astral · make Discord feel yours' }] }),
+	head: () => ({ meta: [{ title: 'astral ~ make Discord feel yours' }] }),
 	component: Landing,
 });
 

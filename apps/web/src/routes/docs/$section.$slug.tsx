@@ -24,7 +24,7 @@ export const Route = createFileRoute('/docs/$section/$slug')({
 	},
 	head: ({ loaderData }) => ({
 		meta: [
-			{ title: loaderData ? `${loaderData.title} · astral docs` : 'astral docs' },
+			{ title: loaderData ? `${loaderData.title} ~ astral docs` : 'astral docs' },
 			...(loaderData?.description
 				? [{ name: 'description', content: loaderData.description }]
 				: []),

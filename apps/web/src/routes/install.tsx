@@ -5,7 +5,7 @@ import { InstallPage } from '~/install/page';
 export const Route = createFileRoute('/install')({
 	head: () => ({
 		meta: [
-			{ title: 'astral · install' },
+			{ title: 'astral ~ install' },
 			{
 				name: 'description',
 				content: 'Get astral for iOS and Android: every package and source.',

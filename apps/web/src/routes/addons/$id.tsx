@@ -20,10 +20,10 @@ export const Route = createFileRoute('/addons/$id')({
 	head: ({ loaderData }) => ({
 		meta: loaderData
 			? [
-					{ title: `${loaderData.name} · astral` },
+					{ title: `${loaderData.name} ~ astral` },
 					{ name: 'description', content: loaderData.description },
 				]
-			: [{ title: 'Addon not found · astral' }],
+			: [{ title: 'Addon not found ~ astral' }],
 	}),
 	component: Addon,
 	notFoundComponent: () => (

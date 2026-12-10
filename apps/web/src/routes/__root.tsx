@@ -8,6 +8,7 @@ import partsCss from '~/ui/styles/parts.css?url';
 import siteCss from '~/site/site.css?url';
 import { Footer } from '~/site/footer';
 import { Header } from '~/site/header';
+import { assets } from '~/site/data';
 import { Toaster } from '~/ui/toast';
 
 const fonts =
@@ -21,6 +22,7 @@ export const Route = createRootRoute({
 			{ title: 'astral' },
 		],
 		links: [
+			{ rel: 'icon', type: 'image/svg+xml', href: assets.logo },
 			{ rel: 'preconnect', href: 'https://fonts.googleapis.com' },
 			{ rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
 			{ rel: 'stylesheet', href: fonts },
