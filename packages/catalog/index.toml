@@ -205,7 +205,7 @@ authors = [{ name = "adrian", id = "224617799434108928" }]
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.1.55"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"

@@ -205,7 +205,7 @@ astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	local fill = details.fill
 	return Pill(details.display_delta or t("OLD_ANDROID_CLIENT"), {
 		colors = { COLORS[fill[1]], COLORS[fill[2]], COLORS[fill[3]] },
-	}):shaped(Shape.Bars):on_press("message-latency")
+	}):shaped(Shape.Bars):leading():on_press("message-latency")
 end, fn(node, action)
 	local record = action == "message-latency" and record_for(node)
 	local details = record and display_details(record)

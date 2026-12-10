@@ -111,6 +111,7 @@ pub struct AstralTag {
     pub sheen: u32,
     pub joins_badge: u32,
     pub trailing: u32,
+    pub leading: u32,
 }
 
 impl AstralTag {
@@ -128,6 +129,7 @@ impl AstralTag {
             sheen: 0,
             joins_badge: 0,
             trailing: 0,
+            leading: 0,
         }
     }
 }
@@ -242,6 +244,7 @@ struct Tags {
     nodes: Vec<i32>,
     roots: Vec<i32>,
     trailing: Vec<i32>,
+    leading: Vec<i32>,
     absorbed: i32,
     message: u64,
     signature: u64,
@@ -789,6 +792,7 @@ fn remove_tags(out: &mut Out, slot: &mut Tags) {
     slot.nodes.clear();
     slot.roots.clear();
     slot.trailing.clear();
+    slot.leading.clear();
     slot.absorbed = 0;
 }
 
@@ -4791,6 +4795,8 @@ fn put_tagged_children(out: &mut Out, parent: i32, children: &[i32], slot: &Tags
         .copied()
         .filter(|child| slot.absorbed == 0 || *child != slot.absorbed)
         .collect();
+    keep_author_width(out, &children);
+    let children = with_leading(&children, &slot.leading);
     let children = children.as_slice();
     let timestamp = timestamp_position(children);
 
@@ -4825,6 +4831,34 @@ fn put_tagged_children(out: &mut Out, parent: i32, children: &[i32], slot: &Tags
             ),
         );
     }
+}
+
+fn keep_author_width(out: &mut Out, children: &[i32]) {
+    let Some(author) = author_position(children).map(|position| children[position]) else {
+        return;
+    };
+
+    out.update(author, 1);
+    out.prop_number(properties::current().shrink, 0.0);
+}
+
+fn with_leading(children: &[i32], leading: &[i32]) -> Vec<i32> {
+    let author = author_position(children).unwrap_or(0);
+    let mut merged = Vec::with_capacity(children.len() + leading.len());
+    merged.extend_from_slice(&children[..author]);
+    merged.extend_from_slice(leading);
+    merged.extend_from_slice(&children[author..]);
+    merged
+}
+
+fn author_position(children: &[i32]) -> Option<usize> {
+    with_tracked(|tracked| {
+        children.iter().position(|node| {
+            tracked
+                .get(node)
+                .is_some_and(|slot| slot.kind == TRACK_AUTHOR)
+        })
+    })
 }
 
 fn timestamp_position(children: &[i32]) -> Option<usize> {
@@ -4893,7 +4927,9 @@ fn write_tags(
             continue;
         }
 
-        if tag.shape == TAG_TEXT || tag.trailing != 0 {
+        if tag.leading != 0 {
+            slot.leading.push(root);
+        } else if tag.shape == TAG_TEXT || tag.trailing != 0 {
             slot.trailing.push(root);
         } else {
             slot.roots.push(root);
@@ -4936,7 +4972,7 @@ fn defer_author_tags(
         };
 
         if slot.message == message {
-            if !(slot.roots.is_empty() && slot.trailing.is_empty()) {
+            if !(slot.roots.is_empty() && slot.trailing.is_empty() && slot.leading.is_empty()) {
                 put_original_once(out, batch.bytes, changed);
                 put_tagged_children(out, parent, children, slot);
             }

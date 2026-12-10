@@ -1490,6 +1490,7 @@ fn collect_tags(
                 }
 
                 tag.trailing = u32::from(field_flag(lua, "trailing"));
+                tag.leading = u32::from(field_flag(lua, "leading"));
                 write_tag_action(lua, tag, pressed);
                 lua.pop(1);
                 continue;
@@ -1524,6 +1525,7 @@ fn collect_tags(
                 tag.sheen = u32::from(field_flag(lua, "sheen"));
                 tag.joins_badge = u32::from(field_flag(lua, "joins_badge"));
                 tag.trailing = u32::from(field_flag(lua, "trailing"));
+                tag.leading = u32::from(field_flag(lua, "leading"));
 
                 tag.shape = match field_text(lua, "shape").as_deref() {
                     Some("op") => TAG_ORIGINAL_POSTER,

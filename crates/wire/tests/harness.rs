@@ -373,6 +373,56 @@ fn message_background_test() {
     astral_wire_set_message_background_decorator(None);
 }
 
+unsafe extern "C" fn tag_owner_before_name(
+    context: *const AstralDecorationContext,
+    tags: *mut AstralTag,
+    capacity: usize,
+) -> usize {
+    let written = unsafe { tag_owner(context, tags, capacity) };
+
+    if written == 1 {
+        unsafe { (*tags).leading = 1 };
+    }
+
+    written
+}
+
+fn leading_decoration_test() {
+    astral_wire_set_decorator(Some(tag_owner_before_name));
+    let mut first = batch();
+    first.create(1900, "view", 2);
+    first.short(13);
+    first.byte(2);
+    first.string(9, "navigation.channel:100000000000000002");
+    first.create(1910, "view", 1);
+    first.string(9, "message.avatar:100000000000000004");
+    first.create(1911, "image", 1);
+    first.string(
+        542,
+        "https://cdn.discordapp.com/avatars/100000000000000001/abc.webp?size=80",
+    );
+    first.create(1912, "stack", 0);
+    first.children(1910, &[1912]);
+    first.children(1912, &[1911]);
+    first.create(1920, "view", 0);
+    first.create(1921, "text", 1);
+    first.string(9, "message.author:100000000000000004");
+    first.create(1922, "view", 0);
+    first.create(1923, "text", 1);
+    first.string(9, "message.timestamp:100000000000000004");
+    first.children(1920, &[1921, 1922, 1923]);
+    let line = rewritten_line(&first);
+    let start = line.rfind("[3,1920,[").expect(&line) + "[3,1920,[".len();
+    let children: Vec<&str> = line[start..line[start..].find(']').unwrap() + start]
+        .split(',')
+        .collect();
+    assert_eq!(children.len(), 4, "{line}");
+    assert!(!["1921", "1922", "1923"].contains(&children[0]), "{line}");
+    assert_eq!(&children[1..], ["1921", "1922", "1923"], "{line}");
+    assert!(line.contains("[2,1921,[[460,"), "{line}");
+    astral_wire_set_decorator(None);
+}
+
 fn decoration_test() {
     astral_wire_set_decorator(Some(tag_owner));
     let mut first = batch();
@@ -1956,6 +2006,7 @@ fn wire_harness_scenarios() {
     source_size_patch_test();
     within_patch_test();
     decoration_test();
+    leading_decoration_test();
     gradient_tag_test();
     relabel_test();
     recycled_author_test();

@@ -253,6 +253,7 @@ fn Pill:init(text, options)
 	self.shines = options.sheen == true
 	self.joins = options.joins_badge == true
 	self.after_time = options.trailing == true
+	self.before_name = options.leading == true
 end
 
 fn Pill:color(color)
@@ -293,6 +294,11 @@ fn Pill:trailing(enabled)
 	return self
 end
 
+fn Pill:leading(enabled)
+	self.before_name = enabled != false
+	return self
+end
+
 fn Pill:on_press(action)
 	self.action = action
 	return self
@@ -310,6 +316,7 @@ fn Pill:build()
 			tint = self.tint and self.tint.value or nil,
 			action = self.action,
 			trailing = self.after_time or nil,
+			leading = self.before_name or nil,
 		}
 	end
 	if self.shape == astral.Shape.Text then
@@ -331,6 +338,7 @@ fn Pill:build()
 		sheen = self.shines or nil,
 		joins_badge = self.joins or nil,
 		trailing = self.after_time or nil,
+		leading = self.before_name or nil,
 	}
 	if #stops >= 2 then
 		built.colors = {}
