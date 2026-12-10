@@ -306,8 +306,12 @@ fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Resul
 }
 
 pub fn invoke_host(env: &mut JNIEnv, frame: &[u8]) -> bool {
+    invoke_host_answered(env, frame).is_some()
+}
+
+pub fn invoke_host_answered(env: &mut JNIEnv, frame: &[u8]) -> Option<Vec<u8>> {
     let (Some(host), Some(invoke)) = (host(), HOST_INVOKE.get()) else {
-        return false;
+        return None;
     };
     RESENDING.with(|resending| resending.set(true));
     let sent = env
@@ -316,15 +320,27 @@ pub fn invoke_host(env: &mut JNIEnv, frame: &[u8]) -> bool {
         .and_then(|array| reflection::invoke(env, invoke.as_obj(), host.as_obj(), &[&array]));
     RESENDING.with(|resending| resending.set(false));
     match sent {
-        Ok(_) => true,
+        Ok(answer) => Some(answer_bytes(env, answer)),
         Err(error) => {
             let described = java::describe_failure(env, &error);
             log(&format!(
                 "Failed to send a host call to Phoenix: {described}"
             ));
-            false
+            None
         }
     }
+}
+
+fn answer_bytes(env: &mut JNIEnv, answer: JObject) -> Vec<u8> {
+    if answer.is_null() {
+        return Vec::new();
+    }
+    let is_bytes = env.is_instance_of(&answer, "[B").unwrap_or(false);
+    if !is_bytes {
+        return Vec::new();
+    }
+    env.convert_byte_array(jni::objects::JByteArray::from(answer))
+        .unwrap_or_default()
 }
 
 fn hook_host_calls(env: &mut JNIEnv, class: &JClass) -> Result<()> {

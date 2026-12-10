@@ -91,18 +91,20 @@ pub fn pin(owner: &str, url: &str) -> bool {
     true
 }
 
-pub fn unpin(owner: &str, url: &str) {
+pub fn unpin(owner: &str, url: &str) -> bool {
     let mut guard = pins();
     let pinned = guard.get_or_insert_with(BTreeMap::new);
     let key = key(url);
-    let Some(owners) = pinned.get_mut(&key) else { return };
+    let Some(owners) = pinned.get_mut(&key) else { return false };
     if !owners.remove(owner) {
-        return;
+        return false;
     }
-    if owners.is_empty() {
+    let released = owners.is_empty();
+    if released {
         pinned.remove(&key);
     }
     save_pins(pinned);
+    released
 }
 
 pub fn forget_owner(owner: &str) {

@@ -311,6 +311,7 @@ pub struct Plugin {
     pub web_auth_requests: BTreeMap<u64, c_int>,
     pub confirm_requests: BTreeMap<u64, c_int>,
     pub date_requests: BTreeMap<u64, c_int>,
+    pub phoenix_calls: BTreeMap<u64, c_int>,
     pub edit_requests: BTreeMap<u64, c_int>,
     pub sheets: BTreeMap<u64, c_int>,
     pub toasts: BTreeMap<u64, c_int>,
@@ -697,6 +698,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     }
     release_all(state, core::mem::take(&mut plugin_ref.confirm_requests).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.date_requests).into_values());
+    release_all(state, core::mem::take(&mut plugin_ref.phoenix_calls).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.edit_requests).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.file_shares).into_values());
     release_all(state, core::mem::take(&mut plugin_ref.image_conversions).into_values());
@@ -1547,6 +1549,30 @@ pub fn complete_confirm(request: u64, accepted: bool) {
     let state = unsafe { push_callback(plugin, reference, true) };
     unsafe { lua::lua_pushboolean(state, c_int::from(accepted)) };
     call_or_stop(plugin, 1, 0, "confirm");
+}
+
+pub fn complete_phoenix_call(request: u64, answer: Result<Value, String>) {
+    let _held = lock();
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.phoenix_calls.remove(&request)) else {
+        return;
+    };
+    if !unsafe { (*plugin).running() } {
+        return;
+    }
+    let state = unsafe { push_callback(plugin, reference, true) };
+    match answer {
+        Ok(value) => {
+            if !unsafe { crate::lua::json::push_json_protected(state, &value, 0) } {
+                unsafe { lua::lua_pushnil(state) };
+            }
+            unsafe { lua::lua_pushnil(state) };
+        }
+        Err(error) => unsafe {
+            lua::lua_pushnil(state);
+            lua::push_str(state, &error);
+        },
+    }
+    call_or_stop(plugin, 2, 0, "Phoenix call");
 }
 
 pub fn complete_date(request: u64, picked: Option<i64>) {

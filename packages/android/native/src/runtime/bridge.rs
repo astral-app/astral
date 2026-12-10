@@ -79,6 +79,11 @@ impl JniBridge {
             .unwrap_or(false)
     }
 
+    pub fn invoke_host_answered(&self, frame: &[u8]) -> Option<Vec<u8>> {
+        self.with_env(|env| crate::phoenix::guest_host::invoke_host_answered(env, frame))
+            .flatten()
+    }
+
     fn done(&self, work: impl FnOnce(&mut jni::JNIEnv) -> jni::errors::Result<()>) -> Reply {
         match self.run(work) {
             Reply::Flag(false) => Reply::Flag(false),

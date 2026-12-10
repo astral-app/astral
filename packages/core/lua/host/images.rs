@@ -66,6 +66,7 @@ pub unsafe fn pin(state: *mut LuaState) -> Outcome {
     if !urls.iter().all(|url| image_cache::pin(&owner, url)) {
         return Err("astral.images.pin: a plugin may pin at most 512 images".into());
     }
+    crate::wire::image_pins::pin(&urls);
     image_cache::prefetch(urls, fetch);
     Ok(0)
 }
@@ -73,9 +74,8 @@ pub unsafe fn pin(state: *mut LuaState) -> Outcome {
 pub unsafe fn unpin(state: *mut LuaState) -> Outcome {
     let urls = unsafe { urls_at(state, 1, "astral.images.unpin") }?;
     let owner = owner(state);
-    for url in &urls {
-        image_cache::unpin(&owner, url);
-    }
+    let released: Vec<String> = urls.into_iter().filter(|url| image_cache::unpin(&owner, url)).collect();
+    crate::wire::image_pins::unpin(&released);
     Ok(0)
 }
 

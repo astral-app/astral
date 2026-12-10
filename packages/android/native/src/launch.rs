@@ -219,6 +219,9 @@ fn attach_bridge(env: &JNIEnv) {
     let bridge = Arc::new(JniBridge::new(vm));
     let _ = HOST_BRIDGE.set(Arc::clone(&bridge));
     astral_core::wire::host_send::astral_host_calls_set_invoker(Some(invoke_host));
+    astral_core::wire::host_send::astral_host_calls_set_answering_invoker(Some(
+        invoke_host_answered,
+    ));
     app::set_bridge(bridge);
 }
 
@@ -231,6 +234,31 @@ unsafe extern "C" fn invoke_host(frame: *const u8, length: usize) -> core::ffi::
     }
     let frame = unsafe { core::slice::from_raw_parts(frame, length) };
     core::ffi::c_int::from(bridge.invoke_host(frame))
+}
+
+unsafe extern "C" fn invoke_host_answered(
+    frame: *const u8,
+    length: usize,
+    token: u64,
+) -> core::ffi::c_int {
+    let Some(bridge) = HOST_BRIDGE.get() else {
+        return 0;
+    };
+    if frame.is_null() || length == 0 {
+        return 0;
+    }
+    let frame = unsafe { core::slice::from_raw_parts(frame, length) }.to_vec();
+    std::thread::spawn(move || {
+        let answer = bridge.invoke_host_answered(&frame).unwrap_or_default();
+        unsafe {
+            astral_core::wire::host_send::astral_host_call_answered(
+                token,
+                answer.as_ptr(),
+                answer.len(),
+            )
+        };
+    });
+    1
 }
 
 fn property_names(env: &mut JNIEnv, application: &Application) -> Vec<String> {

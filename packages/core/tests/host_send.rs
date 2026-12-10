@@ -1,5 +1,7 @@
 use astral_core::wire::host_names;
 use astral_core::wire::host_send::{self, HostValue};
+use astral_core::wire::image_pins;
+use astral_core::wire::out::AstralWireBuffer;
 
 #[test]
 fn encodes_a_call_frame_like_phoenix_guest() {
@@ -44,6 +46,58 @@ fn resolves_names_and_drops_conflicts() {
             .unwrap_err()
             .contains("bridge")
     );
+    host_send::astral_host_calls_set_answering_invoker(Some(answer_with_a_count));
+    let (sender, receiver) = std::sync::mpsc::channel();
+    host_send::call_json_answered(
+        "Clipboard.setString",
+        &serde_json::Value::Null,
+        &[],
+        Box::new(move |answer| sender.send(answer).unwrap()),
+    )
+    .unwrap();
+    host_send::astral_host_calls_set_answering_invoker(None);
+    assert_eq!(receiver.recv().unwrap(), serde_json::json!({ "text": 7 }));
+    merges_plugin_pins_into_discords_pin_call();
+}
+
+fn pinned_uris(frame: &[u8]) -> serde_json::Value {
+    let length = u32::from_le_bytes(frame[12..16].try_into().unwrap()) as usize;
+    astral_core::wire::host_log::decode_answer(&frame[16..16 + length])["uris"].clone()
+}
+
+fn merges_plugin_pins_into_discords_pin_call() {
+    host_names::install(vec![
+        ("ImageLoads".to_owned(), 32),
+        ("ImageLoads.pin".to_owned(), 1876),
+        ("ImageLoads.evict".to_owned(), 1435),
+        ("uris".to_owned(), 1436),
+    ]);
+    let discord = |uris: &[&str]| {
+        host_send::frame(
+            "ImageLoads.pin",
+            vec![(
+                "uris".into(),
+                HostValue::List(uris.iter().map(|uri| HostValue::Text((*uri).into())).collect()),
+            )],
+        )
+        .unwrap()
+    };
+    assert!(image_pins::rewrite_discord_pins(&discord(&["https://a"])).is_none());
+    image_pins::pin(&["https://b".to_owned(), "https://a".to_owned()]);
+    let mut buffer = AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+    assert!(
+        image_pins::rewrite_discord_pins(&discord(&["https://a", "https://c"]))
+            .unwrap()
+            .finish(&mut buffer)
+    );
+    let rewritten = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
+    unsafe { libc::free(buffer.bytes.cast()) };
+    assert_eq!(pinned_uris(&rewritten), serde_json::json!(["https://a", "https://c", "https://b"]));
+    image_pins::unpin(&["https://a".to_owned(), "https://b".to_owned()]);
+    assert!(image_pins::pinned_by_astral().is_empty());
 }
 
 #[test]
@@ -79,4 +133,12 @@ fn reads_host_names_from_a_phoenix_binary() {
     assert_eq!(find("Media.save"), Some(154));
     let vtable = astral_core::diagnostics::locate::host_vtable(&view).expect("host vtable");
     println!("host vtable {vtable:#x}");
+}
+
+unsafe extern "C" fn answer_with_a_count(_frame: *const u8, _length: usize, token: u64) -> core::ffi::c_int {
+    let mut answer = vec![8, 1, 0, 0, 0];
+    answer.extend_from_slice(&5u16.to_le_bytes());
+    answer.extend_from_slice(&[3, 7, 0, 0, 0]);
+    unsafe { host_send::astral_host_call_answered(token, answer.as_ptr(), answer.len()) };
+    1
 }
