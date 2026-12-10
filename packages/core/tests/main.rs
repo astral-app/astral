@@ -49,6 +49,7 @@ mod marketplace;
 mod media_save;
 mod message_identifiers;
 mod metrickit;
+mod name_owners;
 mod network_policy;
 mod pattern_locate;
 mod permissions;
