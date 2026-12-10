@@ -82,7 +82,10 @@ fn compiler_environment(toolchain: &Path, triple: &str) -> Vec<(String, String)>
     let compiler = repo::text(&toolchain.join(format!("{triple}{API_LEVEL}-clang")));
     let cxx = repo::text(&toolchain.join(format!("{triple}{API_LEVEL}-clang++")));
     let archiver = repo::text(&toolchain.join("llvm-ar"));
+    let versioned_target = format!("--target={triple}{API_LEVEL}");
     vec![
+        (target_variable("CFLAGS", triple), versioned_target.clone()),
+        (target_variable("CXXFLAGS", triple), versioned_target),
         (target_variable("CC", triple), compiler.clone()),
         (target_variable("CXX", triple), cxx),
         (target_variable("AR", triple), archiver),

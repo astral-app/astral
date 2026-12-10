@@ -1,8 +1,8 @@
 ARG LLVM_VERSION=21
 ARG LLVM_KEY_FINGERPRINT=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
-ARG ANDROID_NDK=27.3.13750724
-ARG ANDROID_NDK_RELEASE=r27d
-ARG ANDROID_NDK_SHA1=22105e410cf29afcf163760cc95522b9fb981121
+ARG ANDROID_NDK=30.0.16248370
+ARG ANDROID_NDK_RELEASE=r30
+ARG ANDROID_NDK_SHA1=5107f898313790e449e87eee2183d9a20602dee9
 ARG NODE_VERSION=22.23.5
 ARG NODE_SHA256=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
 ARG MBX_VERSION=1.31.0
@@ -69,24 +69,14 @@ FROM base AS android
 ARG ANDROID_NDK
 ARG ANDROID_NDK_RELEASE
 ARG ANDROID_NDK_SHA1
-ARG LLVM_VERSION
-ARG LLVM_KEY_FINGERPRINT
 
 ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK} \
     ANDROID_NDK_LATEST_HOME=/opt/android-sdk/ndk/${ANDROID_NDK}
 
-RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm.asc \
-    && gpg --show-keys --with-colons /tmp/llvm.asc | grep -q "^fpr:::::::::${LLVM_KEY_FINGERPRINT}:$" \
-    && install -m 0644 /tmp/llvm.asc /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
-    && echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-${LLVM_VERSION} main" > /etc/apt/sources.list.d/llvm.list \
-    && rm /tmp/llvm.asc
-
-RUN apt-get update -qq \
-    && apt-get install -y --no-install-recommends \
-        "clang-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
-    && rm -rf /var/lib/apt/lists/* \
-    && rustup target add aarch64-linux-android x86_64-linux-android \
+RUN rustup target add aarch64-linux-android x86_64-linux-android \
     && chmod -R a+rwX /opt/rustup
+
+COPY slim-ndk.sh /tmp/slim-ndk.sh
 
 RUN curl --fail --silent --show-error --location \
         "https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip" -o /tmp/ndk.zip \
@@ -94,4 +84,5 @@ RUN curl --fail --silent --show-error --location \
     && mkdir -p /opt/android-sdk/ndk \
     && unzip -q /tmp/ndk.zip -d /tmp/ndk \
     && mv "/tmp/ndk/android-ndk-${ANDROID_NDK_RELEASE}" "${ANDROID_NDK_HOME}" \
-    && rm -rf /tmp/ndk.zip /tmp/ndk
+    && sh /tmp/slim-ndk.sh "${ANDROID_NDK_HOME}" \
+    && rm -rf /tmp/ndk.zip /tmp/ndk /tmp/slim-ndk.sh
