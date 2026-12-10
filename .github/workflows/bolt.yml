@@ -22,8 +22,12 @@ jobs:
       - name: Install build dependencies and BOLT
         run: |
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev bolt-18
-          rustup show active-toolchain
+          sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" | sudo tee /etc/apt/sources.list.d/llvm-20.list
+          sudo apt-get -o Acquire::Retries=5 update -qq
+          sudo apt-get -o Acquire::Retries=5 install -y -qq bolt-20
+          llvm-bolt-20 --version | head -2
 
       - name: Build the benches with relocations kept
         env:
@@ -42,7 +46,7 @@ jobs:
       - name: Train, optimise and compare
         run: |
           set -euo pipefail
-          bolt=llvm-bolt-18
+          bolt=llvm-bolt-20
           {
             echo "## llvm-bolt on aarch64 Linux"
             echo
