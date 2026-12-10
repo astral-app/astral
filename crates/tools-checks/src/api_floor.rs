@@ -10,11 +10,23 @@ use astral_tools_build::{problems, repo};
 const PLUGINS: &str = "packages/addons/plugins/";
 
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^function (astral(?:\.[a-z_]+)+)\(").expect("declaration pattern")
+    Regex::new(
+        r"^(?:function (astral(?:\.[a-z_]+)+)\(|(astral\.[A-Z][A-Za-z]*) = |function [A-Za-z_.]+(:[a-z_]+)\()",
+    )
+    .expect("declaration pattern")
 });
 
-static CALL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b(astral(?:\.[a-z_]+)+)\s*\(").expect("call pattern"));
+static CALL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(astral(?:\.[a-z_]+)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(")
+        .expect("call pattern")
+});
+
+fn first_group(capture: &regex::Captures) -> String {
+    (1..capture.len())
+        .find_map(|group| capture.get(group))
+        .map(|found| found.as_str().to_owned())
+        .unwrap_or_default()
+}
 
 static MIN_API: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?m)^min_api_version[ \t]*=[ \t]*"([^"]*)"[ \t]*$"#).expect("min api pattern")
@@ -39,10 +51,30 @@ pub struct Snapshot {
     pub sdk: String,
 }
 
+static FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^---@field ([a-z_]+) ").expect("field pattern"));
+
 fn declared_functions(sdk: &str) -> BTreeSet<String> {
-    sdk.lines()
+    let names: Vec<String> = sdk
+        .lines()
         .filter_map(|line| DECLARATION.captures(line))
-        .map(|capture| capture[1].to_owned())
+        .map(|capture| first_group(&capture))
+        .collect();
+    let fields: BTreeSet<&str> = FIELD
+        .captures_iter(sdk)
+        .filter_map(|capture| capture.get(1))
+        .map(|name| name.as_str())
+        .collect();
+
+    names
+        .iter()
+        .filter(|name| match name.strip_prefix(':') {
+            Some(method) => {
+                !fields.contains(method) && names.iter().filter(|other| other == name).count() == 1
+            }
+            None => true,
+        })
+        .cloned()
         .collect()
 }
 
@@ -180,9 +212,9 @@ pub fn floor(
             let code = strip_lua_text(source);
             CALL.captures_iter(&code)
                 .filter_map(|capture| {
-                    introduced
-                        .get(&capture[1])
-                        .map(|version| (*version, capture[1].to_owned()))
+                    let name = first_group(&capture);
+
+                    introduced.get(&name).map(|version| (*version, name))
                 })
                 .collect::<Vec<_>>()
         })

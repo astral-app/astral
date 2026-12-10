@@ -88,3 +88,39 @@ fn rewrites_unambiguous_enum_literals() {
         "astral.events.on(astral.Event.AppForeground, fn() end)\n"
     );
 }
+
+#[test]
+fn enum_tables_and_class_methods_raise_the_floor() {
+    let released = [Snapshot {
+        api: ApiVersion::new(0, 1, 54),
+        sdk: "function Section:switch(key) end\nastral.Event = Event\n".to_owned(),
+    }];
+    let current = Snapshot {
+        api: ApiVersion::new(0, 1, 57),
+        sdk: "function Section:switch(key) end\nfunction Section:entities(key) end\nastral.Event = Event\nastral.DispatchType = DispatchType\n".to_owned(),
+    };
+    let found = introduced(&released, &current);
+
+    assert_eq!(
+        floor(
+            &["local x = astral.DispatchType.MessageCreate\n".to_owned()],
+            &found
+        ),
+        Some((ApiVersion::new(0, 1, 55), "astral.DispatchType".to_owned()))
+    );
+    assert_eq!(
+        floor(
+            &["section:entities(\"users\")\nsection:switch(\"on\")\n".to_owned()],
+            &found
+        ),
+        Some((ApiVersion::new(0, 1, 55), ":entities".to_owned()))
+    );
+    assert_eq!(
+        floor(
+            &["section:switch(\"on\")\nastral.Event.Message\n".to_owned()],
+            &found
+        )
+        .map(|(version, _)| version),
+        Some(ApiVersion::default())
+    );
+}
