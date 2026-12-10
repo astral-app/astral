@@ -54,6 +54,10 @@ pub fn lint_rust() -> Result<(), String> {
         unused_dependencies(&root)?;
     }
 
+    if repo::has_command("cargo-deny") {
+        supply_chain(&root)?;
+    }
+
     let scope = match changed.as_deref() {
         Some(files) => changes::affected_packages(files)?,
         None => None,
@@ -69,6 +73,19 @@ fn unused_dependencies(root: &std::path::Path) -> Result<(), String> {
 
     repo::run(root, "cargo-machete", &arguments)
         .map_err(|error| format!("unused dependencies; remove them or list them under [package.metadata.cargo-machete] ignored: {error}"))
+}
+
+fn supply_chain(root: &std::path::Path) -> Result<(), String> {
+    repo::run(
+        root,
+        "cargo-deny",
+        &strings(&["--log-level", "error", "check"]),
+    )
+    .map_err(|error| {
+        format!(
+            "cargo-deny found an advisory, license, ban or source problem; see deny.toml: {error}"
+        )
+    })
 }
 
 fn clippy(root: &std::path::Path, packages: Option<&[String]>) -> Result<(), String> {

@@ -28,7 +28,7 @@ astral-tools-build = { path = "../tools-build" }
 astral-tools-checks = { path = "../tools-checks" }
 astral-core = { path = "../core", default-features = false }
 base64 = "0.22"
-ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
+ed25519-dalek = { version = "3", features = ["pkcs8", "pem"] }
 flate2 = "1"
 plist = "1"
 regex = "1"
