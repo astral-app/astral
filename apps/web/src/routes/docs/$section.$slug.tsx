@@ -3,6 +3,7 @@ import { Show } from 'solid-js';
 
 import { findPage, pageBody } from '~/docs/registry';
 import { DocsShell, DocsTop } from '~/docs/shell';
+import { fonts, preloadFont } from '~/site/fonts';
 
 export const Route = createFileRoute('/docs/$section/$slug')({
 	loader: async ({ params }) => {
@@ -25,6 +26,8 @@ export const Route = createFileRoute('/docs/$section/$slug')({
 				? [{ name: 'description', content: loaderData.description }]
 				: []),
 		],
+		// Docs prose sets inline code in its opening lines, so the mono font holds up the first paint without this.
+		links: [preloadFont(fonts.mono)],
 	}),
 	component: DocPage,
 });
