@@ -438,6 +438,92 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
     result
 }
 
+const NOTIFICATION_LOG_ROUTE: &str = "notification-log";
+
+fn notification_log_row() -> Value {
+    let count = crate::app::notification_log::newest_first().len();
+    let log = row(
+        NOTIFICATION_LOG_ROUTE,
+        tr("ASTRAL_NOTIFICATION_LOG"),
+        "res://ic_mana_bell",
+        ROW_LINK,
+    );
+
+    if count == 0 {
+        log
+    } else {
+        with(log, json!({"detail": count.to_string()}))
+    }
+}
+
+fn notification_entry_row(index: usize, entry: &crate::app::notification_log::Entry) -> Value {
+    let kind = match entry.kind {
+        crate::app::notification_log::Kind::Toast => tr("ASTRAL_NOTIFICATION_LOG_TOAST"),
+        crate::app::notification_log::Kind::Notification => {
+            tr("ASTRAL_NOTIFICATION_LOG_NOTIFICATION")
+        }
+    };
+
+    let title = if entry.title.is_empty() {
+        kind
+    } else {
+        entry.title.as_str()
+    };
+
+    let subtitle = [
+        entry.body.as_str(),
+        &format!("{kind} · {}", local_time(entry.seconds)),
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n");
+
+    with(
+        row(
+            &format!("notification.{index}"),
+            title,
+            "res://ic_mana_bell",
+            ROW_INFO,
+        ),
+        json!({"subtitle": subtitle}),
+    )
+}
+
+fn notification_log_page() -> Value {
+    let entries = crate::app::notification_log::newest_first();
+    let mut rows: Vec<Value> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| notification_entry_row(index, entry))
+        .collect();
+
+    if rows.is_empty() {
+        rows.push(row(
+            "no-notifications",
+            tr("ASTRAL_NOTIFICATION_LOG_EMPTY"),
+            "res://ic_mana_circle_check",
+            ROW_INFO,
+        ));
+    }
+
+    let mut sections = vec![section(tr("ASTRAL_NOTIFICATION_LOG_SINCE_LAUNCH"), rows)];
+
+    if !entries.is_empty() {
+        sections.push(section(
+            "",
+            vec![row(
+                "notification-log-clear",
+                tr("ASTRAL_NOTIFICATION_LOG_CLEAR"),
+                "res://ic_mana_trash",
+                ROW_ACTION,
+            )],
+        ));
+    }
+
+    page(tr("ASTRAL_NOTIFICATION_LOG"), sections)
+}
+
 fn crashes_page() -> Value {
     let reports = host_list("crashReports");
     let installed = plugins();
@@ -540,9 +626,10 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 6] = [
+pub const LAYOUT_ROWS: [&str; 7] = [
     "sync",
     "crashes",
+    "notification-log",
     "addon-updates",
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
@@ -578,6 +665,7 @@ impl layout::Source for PageSource {
         match name {
             "sync" => vec![super::sync_page::general_row()],
             "crashes" => vec![crashes_row()],
+            NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             "addon-updates" => updates::addon_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
@@ -2669,6 +2757,7 @@ pub fn model(route: &str) -> Value {
         super::sync_page::ROUTE => super::sync_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
+        NOTIFICATION_LOG_ROUTE => notification_log_page(),
         _ => page("astral", Vec::new()),
     }
 }
@@ -2728,6 +2817,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return Some("marketplace".into());
     }
 
+    if key == NOTIFICATION_LOG_ROUTE {
+        return Some(NOTIFICATION_LOG_ROUTE.into());
+    }
+
     if key == "crashes" {
         host("refreshCrashIssues", &json!([]));
         return Some("crashes".into());
@@ -2736,6 +2829,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if key == "switch.crash-reports" {
         toggle("crash-reports");
         return simple("sendPendingCrashes", &json!([]));
+    }
+
+    if key == "notification-log-clear" {
+        crate::app::notification_log::clear();
+        return None;
     }
 
     if key == "crash-clear" {

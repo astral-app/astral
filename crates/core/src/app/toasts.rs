@@ -384,6 +384,14 @@ pub fn show(toast: u64, spec: &Value) -> bool {
     let previous = toasts.remove(&toast);
     let entering = previous.is_none();
 
+    if entering {
+        super::notification_log::record(
+            super::notification_log::Kind::Toast,
+            field(spec, "title"),
+            field(spec, "content"),
+        );
+    }
+
     if let Some(previous) = previous {
         detach(&mut out, root, previous.banner, &previous.nodes);
     }

@@ -234,7 +234,22 @@ fn current() -> Option<Arc<dyn Bridge>> {
         .clone()
 }
 
+fn notification_body(payload: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|parsed| parsed["body"].as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 pub fn request(request: Request) -> Reply {
+    if let Request::Notify { title, payload, .. } = &request {
+        super::notification_log::record(
+            super::notification_log::Kind::Notification,
+            title,
+            &notification_body(payload),
+        );
+    }
+
     current().map_or(Reply::Unsupported, |bridge| bridge.request(request))
 }
 

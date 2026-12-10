@@ -14,6 +14,7 @@ pub mod host;
 pub mod launch;
 pub mod links;
 pub mod network;
+pub mod notification_log;
 pub mod overlays;
 mod pages;
 pub mod phoenix_nodes;

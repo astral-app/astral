@@ -12,6 +12,7 @@ rows = [
 	{ key = "safe-mode", title = "ASTRAL_SAFE_MODE", icon = "ic_mana_shield", kind = "switch", subtitle = "ASTRAL_START_WITHOUT_PLUGINS_ON_THE_NEXT" },
 	{ key = "reload", title = "ASTRAL_RELOAD_PLUGINS", icon = "ic_mana_puzzle_piece", kind = "link" },
 	{ insert = "crashes" },
+	{ insert = "notification-log" },
 ]
 
 [[general.sections]]
