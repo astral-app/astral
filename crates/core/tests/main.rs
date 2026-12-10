@@ -78,6 +78,7 @@ mod settings_layout;
 mod settings_store;
 mod sheet_text;
 mod signature_cache;
+mod sigstore;
 mod star_prompt;
 mod sticker_identifiers;
 

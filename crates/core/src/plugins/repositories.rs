@@ -25,13 +25,28 @@ pub fn valid_url(url: &str) -> bool {
 }
 
 pub fn valid_key(key: &str) -> bool {
-    super::signatures::decode_key(key.as_bytes()).is_some_and(|bytes| bytes.len() == KEY_BYTES)
+    super::sigstore::repository(key).is_some()
+        || super::signatures::decode_key(key.as_bytes())
+            .is_some_and(|bytes| bytes.len() == KEY_BYTES)
 }
 
 pub fn fingerprint(key: &str) -> String {
     let digest = hex(&sha256(key.trim().as_bytes()));
 
     digest.chars().take(FINGERPRINT_LENGTH).collect()
+}
+
+pub fn key_label(key: &str) -> String {
+    match super::sigstore::repository(key) {
+        Some(repository) => crate::support::translations::tr_with(
+            "ASTRAL_REPOSITORY_SIGSTORE",
+            &[("repository", repository.to_owned())],
+        ),
+        None => crate::support::translations::tr_with(
+            "ASTRAL_REPOSITORY_SUBTITLE",
+            &[("fingerprint", fingerprint(key))],
+        ),
+    }
 }
 
 fn clean_name(name: &str, url: &str) -> String {

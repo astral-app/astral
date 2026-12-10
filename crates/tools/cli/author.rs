@@ -14,8 +14,8 @@ pub const USAGE: &str = "usage: astral-dev <command>
   editor folder <file> | save <file> | push|test|lint <file>
                                    what the VS Code extension runs: plugin actions by file
   keygen [<repo dir>]              write repo-signing.pem and repo-signing.pub
-  sign [--key <pem>] [<repo dir>]  compile and sign every addon in the repo, then index.toml
-  link --url <index.toml URL> [--public <pub>] [--name <name>]
+  sign [--key <pem> | --keyless] [<repo dir>]  compile and sign every addon in the repo, then index.toml
+  link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]
   status | push <folder> | watch <folder> | eval <id> <lua> | logs [-f] | restart | network ...
                                    talk to a device with Developer mode on (set DEVICE)";
 

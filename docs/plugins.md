@@ -327,7 +327,7 @@ Icon and font packs download whole. Emoji packs are kept at full quality and can
 
 ## Third-party repositories
 
-Anyone can publish addons from their own repository with their own Ed25519 key. A repository is a folder with `index.toml` (the same format as `packages/catalog/index.toml`, with `base` paths relative to it), `index.toml.sig`, and one folder per addon under `plugins/`, `icon-packs/`, `emoji-packs/` or `font-packs/`.
+Anyone can publish addons from their own repository, signed with their own Ed25519 key or keylessly with Sigstore from GitHub Actions. A repository is a folder with `index.toml` (the same format as `packages/catalog/index.toml`, with `base` paths relative to it), `index.toml.sig`, and one folder per addon under `plugins/`, `icon-packs/`, `emoji-packs/` or `font-packs/`.
 
 Authors outside this repository use `astral-dev`, which needs no checkout:
 
@@ -341,11 +341,29 @@ cargo binstall --git https://github.com/astral-app/astral astral-tools
 - `astral-dev test [<folder> ...]` runs each plugin's `tests/*.lua` against astral's own Pluto, with the same harness the repository's plugins use.
 - `astral-dev lint [<folder> ...]` compiles every module and checks permissions and `res://` images.
 - `astral-dev keygen <dir>` writes `repo-signing.pem` (keep it secret) and `repo-signing.pub`.
-- `astral-dev sign --key <pem> <dir>` compiles and signs every addon in the folder, then `index.toml`.
-- `astral-dev link --url <https URL of index.toml> --public <pub> --name <name>` prints an `astral://repo/add?...` link.
+- `astral-dev sign --key <pem> <dir>` compiles and signs every addon in the folder, then `index.toml`. `--keyless` signs with Sigstore instead (below).
+- `astral-dev link --url <https URL of index.toml> --public <pub> --name <name>` prints an `astral://repo/add?...` link; `--github <owner/repo>` in place of `--public` links a keyless repository.
 - `astral-dev push <folder>`, `eval`, `logs`, `status` and `network` reach a device with Developer mode on (`DEVICE=<ip>` or `DEVICE=android`).
 
 Inside this repository the same commands are `cargo astral repo keygen|sign|link` and `cargo astral dev ...`.
+
+### Keyless signing
+
+A repository on GitHub can skip key management: `astral-dev sign --keyless <dir>` runs `cosign sign-blob` for each signature, so in a GitHub Actions job with `id-token: write` Sigstore issues a short-lived certificate for the workflow and records every signature in its public Rekor log. The repository's key is then `sigstore:github:<owner>/<repo>`, which `link --github <owner>/<repo>` writes into the link.
+
+```yaml
+permissions:
+  contents: write
+  id-token: write
+steps:
+  - uses: actions/checkout@v5
+  - uses: sigstore/cosign-installer@v4
+  - uses: cargo-bins/cargo-binstall@main
+  - run: cargo binstall -y --git https://github.com/astral-app/astral astral-tools
+  - run: astral-dev sign --keyless .
+```
+
+astral checks each bundle offline against Sigstore's pinned Fulcio intermediate and Rekor key: the certificate was issued by Fulcio to a workflow in that GitHub repository through GitHub's OIDC issuer, the signature covers the signed file list, and Rekor's signed entry timestamp falls inside the certificate's ten-minute life. Signatures from forks or other repositories fail. The keys live in `keys/sigstore/`; when Sigstore rotates them, update those files.
 
 Opening the link asks the user to trust the repository and shows its key fingerprint. Its addons then appear in the marketplace, are verified with that repository's key when installed, and run as signed. Settings → Marketplace → Repositories lists them; tapping one removes it.
 

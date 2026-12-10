@@ -166,7 +166,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("sign", "sign [--key <pem>]", signing::run),
     (
         "repo",
-        "repo <keygen [<dir>] | sign [--key <pem>] [<dir>] | link --url <index.toml URL> [--public <pub>] [--name <name>]>",
+        "repo <keygen [<dir>] | sign [--key <pem> | --keyless] [<dir>] | link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]>",
         third_party::run,
     ),
     ("stage", "stage [--catalog] <directory>", stage::run),

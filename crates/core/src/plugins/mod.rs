@@ -10,6 +10,7 @@ pub mod revocations;
 pub mod rollback;
 pub mod signature_cache;
 pub mod signatures;
+pub mod sigstore;
 pub mod themes;
 
 pub use crate::lua::plugins::{capability, files, internal, package, storage, trace};

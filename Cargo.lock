@@ -227,11 +227,13 @@ dependencies = [
  "image",
  "libc",
  "resvg",
+ "ring",
  "semver",
  "serde",
  "serde_json",
  "toml",
  "ttf-parser",
+ "x509-parser",
  "zip",
  "zstd",
 ]

@@ -109,6 +109,16 @@ pub fn decode_key(text: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub fn verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    if let Some(repository) = std::str::from_utf8(public_key)
+        .ok()
+        .and_then(super::sigstore::repository)
+    {
+        return std::str::from_utf8(signature)
+            .ok()
+            .and_then(|text| crate::support::base64::decode_base64(text.trim()))
+            .is_some_and(|bundle| super::sigstore::verify(repository, message, &bundle));
+    }
+
     let (Some(key), Some(signature)) = (base64(public_key), base64(signature)) else {
         return false;
     };

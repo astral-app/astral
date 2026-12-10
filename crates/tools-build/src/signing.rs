@@ -476,22 +476,36 @@ pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn write_plugin_signature(folder: &Path, key: &SigningKey) -> Result<(), String> {
-    compile_plugin(folder)?;
+pub type SignMessage<'a> = &'a dyn Fn(&[u8]) -> Result<String, String>;
 
-    write_signature(folder, &plugin_files(folder)?, key)
+pub fn write_plugin_signature(folder: &Path, key: &SigningKey) -> Result<(), String> {
+    write_plugin_signature_with(folder, &|message| Ok(ed25519_signature(key, message)))
 }
 
 pub fn write_pack_signature(folder: &Path, key: &SigningKey) -> Result<(), String> {
-    write_signature(folder, &pack_files(folder)?, key)
+    write_pack_signature_with(folder, &|message| Ok(ed25519_signature(key, message)))
+}
+
+pub fn write_plugin_signature_with(folder: &Path, sign: SignMessage) -> Result<(), String> {
+    compile_plugin(folder)?;
+
+    write_signature(folder, &plugin_files(folder)?, sign)
+}
+
+pub fn write_pack_signature_with(folder: &Path, sign: SignMessage) -> Result<(), String> {
+    write_signature(folder, &pack_files(folder)?, sign)
+}
+
+fn ed25519_signature(key: &SigningKey, message: &[u8]) -> String {
+    STANDARD.encode(key.sign(message).to_bytes())
 }
 
 fn write_signature(
     folder: &Path,
     files: &BTreeMap<String, String>,
-    key: &SigningKey,
+    sign: SignMessage,
 ) -> Result<(), String> {
-    let signature = STANDARD.encode(key.sign(&signature_message(files)).to_bytes());
+    let signature = sign(&signature_message(files))?;
     let mut document = format!("signature = \"{signature}\"\n\n[files]\n");
 
     for (path, sum) in files {

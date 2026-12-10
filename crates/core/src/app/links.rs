@@ -189,7 +189,7 @@ fn prompt_repository(url: &str) {
 
     let details = [
         json!({"icon": "res://ic_mana_link", "text": tr_with("ASTRAL_LINK_REPOSITORY_SOURCE", &[("url", source.clone())])}),
-        json!({"icon": "res://ic_mana_key", "text": tr_with("ASTRAL_LINK_REPOSITORY_KEY", &[("fingerprint", crate::plugins::repositories::fingerprint(&key))])}),
+        json!({"icon": "res://ic_mana_key", "text": crate::plugins::repositories::key_label(&key)}),
     ];
     set_pending(Pending::Repository(source, key, name));
     confirm(
@@ -225,7 +225,7 @@ fn prompt_url(url: &str) {
                     .to_owned();
                 let details = [
                     json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())])}),
-                    json!({"icon": "res://ic_mana_key", "text": tr_with("ASTRAL_LINK_REPOSITORY_KEY", &[("fingerprint", found.fingerprint.clone())])}),
+                    json!({"icon": "res://ic_mana_key", "text": found.key_label.clone()}),
                 ];
                 set_pending(Pending::Url(found.package));
                 confirm(

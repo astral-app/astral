@@ -880,7 +880,7 @@ fn refresh(notify: Notify) {
 pub struct UrlPackage {
     pub package: Value,
     pub signer: String,
-    pub fingerprint: String,
+    pub key_label: String,
 }
 
 fn signer_of(config: &Config, signature: &[u8]) -> Option<(Option<Repository>, String)> {
@@ -959,7 +959,7 @@ pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
     Ok(UrlPackage {
         package,
         signer,
-        fingerprint: fingerprint(&key),
+        key_label: crate::plugins::repositories::key_label(&key),
     })
 }
 

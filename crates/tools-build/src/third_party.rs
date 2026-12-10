@@ -8,12 +8,15 @@ use ed25519_dalek::pkcs8::EncodePrivateKey;
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 
 use crate::flags::Flags;
-use crate::signing::{name_of, write_pack_signature, write_plugin_signature};
+use crate::signing::{
+    SignMessage, name_of, write_pack_signature_with, write_plugin_signature_with,
+};
 
 const PRIVATE_FILE: &str = "repo-signing.pem";
 const PUBLIC_FILE: &str = "repo-signing.pub";
 const CATALOG: &str = "index.toml";
 const PACK_FOLDERS: [&str; 3] = ["icon-packs", "emoji-packs", "font-packs"];
+const SIGSTORE_KEY_PREFIX: &str = "sigstore:github:";
 
 fn random_seed() -> Result<[u8; 32], String> {
     let mut seed = [0u8; 32];
@@ -61,20 +64,55 @@ fn folders(directory: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn sign(root: &Path, key_path: &str) -> Result<(), String> {
+fn key_signer(key_path: &str) -> Result<impl Fn(&[u8]) -> Result<String, String>, String> {
     let text = std::fs::read_to_string(key_path)
         .map_err(|error| format!("signing key not found: {error}"))?;
     let key = <SigningKey as ed25519_dalek::pkcs8::DecodePrivateKey>::from_pkcs8_pem(&text)
         .map_err(|error| format!("signing key is not an Ed25519 PKCS#8 PEM: {error}"))?;
 
+    Ok(move |message: &[u8]| {
+        Ok(STANDARD.encode(ed25519_dalek::Signer::sign(&key, message).to_bytes()))
+    })
+}
+
+fn sigstore_signature(message: &[u8]) -> Result<String, String> {
+    let work = std::env::temp_dir().join(format!("astral-sigstore-{}", std::process::id()));
+    std::fs::create_dir_all(&work).map_err(|error| error.to_string())?;
+    let (input, bundle) = (work.join("message"), work.join("bundle.json"));
+    std::fs::write(&input, message).map_err(|error| error.to_string())?;
+    let status = std::process::Command::new("cosign")
+        .args([
+            "sign-blob",
+            "--yes",
+            "--new-bundle-format",
+            "--use-signing-config=false",
+            "--bundle",
+        ])
+        .arg(&bundle)
+        .arg(&input)
+        .status()
+        .map_err(|error| format!("could not run cosign: {error}"))?;
+    let signed = std::fs::read(&bundle);
+    let _ = std::fs::remove_dir_all(&work);
+
+    if !status.success() {
+        return Err(format!("cosign sign-blob failed ({status})"));
+    }
+
+    signed
+        .map(|bundle| STANDARD.encode(bundle))
+        .map_err(|error| format!("cosign wrote no bundle: {error}"))
+}
+
+fn sign(root: &Path, sign: SignMessage) -> Result<(), String> {
     for folder in folders(&root.join("plugins")) {
-        write_plugin_signature(&folder, &key)
+        write_plugin_signature_with(&folder, sign)
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
 
     for kind in PACK_FOLDERS {
         for folder in folders(&root.join(kind)) {
-            write_pack_signature(&folder, &key)
+            write_pack_signature_with(&folder, sign)
                 .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
         }
     }
@@ -82,10 +120,13 @@ fn sign(root: &Path, key_path: &str) -> Result<(), String> {
     let catalog = root.join(CATALOG);
     let index =
         std::fs::read(&catalog).map_err(|error| format!("{}: {error}", catalog.display()))?;
-    let signature = STANDARD.encode(ed25519_dalek::Signer::sign(&key, &index).to_bytes());
 
-    std::fs::write(root.join(format!("{CATALOG}.sig")), signature)
+    std::fs::write(root.join(format!("{CATALOG}.sig")), sign(&index)?)
         .map_err(|error| error.to_string())
+}
+
+fn sigstore_key(repository: &str) -> String {
+    format!("{SIGSTORE_KEY_PREFIX}{repository}")
 }
 
 fn encoded(value: &str) -> String {
@@ -100,10 +141,7 @@ fn encoded(value: &str) -> String {
         .collect()
 }
 
-fn link(url: &str, key_path: &str, name: &str) -> Result<(), String> {
-    let key = std::fs::read_to_string(key_path)
-        .map_err(|error| format!("public key not found: {error}"))?;
-    let key = key.trim();
+fn link(url: &str, key: &str, name: &str) -> Result<(), String> {
     let mut link = format!(
         "astral://repo/add?url={}&key={}",
         encoded(url),
@@ -125,13 +163,25 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("public", PUBLIC_FILE)
         .string("url", "")
         .string("name", "")
+        .string("github", "")
+        .boolean("keyless")
         .parse(arguments)?;
     let directory = |index: usize| PathBuf::from(flags.rest.get(index).map_or(".", String::as_str));
 
     match flags.rest.first().map(String::as_str) {
         Some("keygen") => keygen(&directory(1)),
-        Some("sign") => sign(&directory(1), &flags.get("key")),
-        Some("link") if !flags.get("url").is_empty() => link(&flags.get("url"), &flags.get("public"), &flags.get("name")),
-        _ => Err("usage: repo keygen [<dir>] | repo sign [--key <pem>] [<dir>] | repo link --url <index.toml URL> [--public <pub>] [--name <name>]".into()),
+        Some("sign") if flags.flag("keyless") => sign(&directory(1), &sigstore_signature),
+        Some("sign") => sign(&directory(1), &key_signer(&flags.get("key"))?),
+        Some("link") if !flags.get("url").is_empty() => {
+            let key = match flags.get("github") {
+                repository if !repository.is_empty() => sigstore_key(&repository),
+                _ => std::fs::read_to_string(flags.get("public"))
+                    .map_err(|error| format!("public key not found: {error}"))?
+                    .trim()
+                    .to_owned(),
+            };
+            link(&flags.get("url"), &key, &flags.get("name"))
+        }
+        _ => Err("usage: repo keygen [<dir>] | repo sign [--key <pem> | --keyless] [<dir>] | repo link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]".into()),
     }
 }

@@ -2160,13 +2160,7 @@ fn repository_rows() -> Vec<Value> {
     crate::plugins::repositories::trusted()
         .iter()
         .map(|repository| {
-            let subtitle = tr_with(
-                "ASTRAL_REPOSITORY_SUBTITLE",
-                &[(
-                    "fingerprint",
-                    crate::plugins::repositories::fingerprint(&repository.key),
-                )],
-            );
+            let subtitle = crate::plugins::repositories::key_label(&repository.key);
             with(
                 row(
                     &format!("repository-info.{}", repository.url),
