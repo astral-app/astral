@@ -422,6 +422,22 @@ fn platform_route(request: &Request) -> Option<Response> {
     ))
 }
 
+const DEFAULT_SAMPLE_SECONDS: f64 = 5.0;
+const SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(5);
+
+fn sample_threads(request: &Request) -> Response {
+    let seconds = request.json["seconds"]
+        .as_f64()
+        .filter(|seconds| *seconds > 0.0)
+        .unwrap_or(DEFAULT_SAMPLE_SECONDS);
+    crate::support::trace::sample_threads(
+        std::time::Duration::from_secs_f64(seconds),
+        SAMPLE_INTERVAL,
+    );
+
+    response(200, crate::support::trace::chrome_trace())
+}
+
 pub fn handle(request: &mut Request, pairing: &str) -> Response {
     if !host("enabled", &json!([])).as_bool().unwrap_or(false) {
         return error(403, "turn on developer mode in astral's settings");
@@ -444,6 +460,7 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
         ("GET", "/status") => status(),
         ("GET", "/logs") => logs(request),
         ("GET", "/trace") => response(200, crate::support::trace::chrome_trace()),
+        ("POST", "/trace/threads") => sample_threads(request),
         ("PUT", "/plugin") => put_plugin(request),
         ("POST", "/eval") => eval(request),
         ("POST", "/plugin/enabled") => set_plugin_enabled(request),

@@ -19,6 +19,28 @@ static ORIGIN: OnceLock<Instant> = OnceLock::new();
 static SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
 static NEXT_THREAD: AtomicU64 = AtomicU64::new(1);
 static THREAD_NAMES: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
+static RUNTIME: Mutex<Vec<Busy>> = Mutex::new(Vec::new());
+static RUNTIME_NAMES: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
+static SAMPLING_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+
+const RUNTIME_PROCESS: u64 = 2;
+const RUNTIME_CAPACITY: usize = 16_384;
+const MAX_SAMPLING: Duration = Duration::from_secs(15);
+
+struct Busy {
+    thread: u64,
+    start: Duration,
+    duration: Duration,
+    cpu: Duration,
+}
+
+#[derive(Clone, Copy)]
+struct Open {
+    thread: u64,
+    start: Duration,
+    end: Duration,
+    cpu: Duration,
+}
 
 thread_local! {
     static THREAD: Cell<u64> = const { Cell::new(0) };
@@ -35,6 +57,101 @@ fn origin() -> Instant {
 
 fn recording() -> bool {
     origin().elapsed() < WINDOW
+        || SAMPLING_UNTIL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some_and(|until| Instant::now() < until)
+}
+
+fn close(open: Open, busy: &mut Vec<Busy>) {
+    if busy.len() < RUNTIME_CAPACITY {
+        busy.push(Busy {
+            thread: open.thread,
+            start: open.start,
+            duration: open.end.saturating_sub(open.start),
+            cpu: open.cpu,
+        });
+    }
+}
+
+fn remember_names(threads: &[crate::thread_samples::ThreadTime]) {
+    let mut names = RUNTIME_NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    for thread in threads {
+        if !names.iter().any(|(id, _)| *id == thread.id) {
+            let name = if thread.name.is_empty() {
+                format!("thread {}", thread.id)
+            } else {
+                thread.name.clone()
+            };
+
+            names.push((thread.id, name));
+        }
+    }
+}
+
+pub fn sample_threads(length: Duration, interval: Duration) {
+    let length = length.min(MAX_SAMPLING);
+    let stop = Instant::now() + length;
+    *SAMPLING_UNTIL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(stop);
+    let mut previous: std::collections::HashMap<u64, Duration> = crate::thread_samples::threads()
+        .into_iter()
+        .map(|thread| (thread.id, thread.cpu))
+        .collect();
+    let mut open: std::collections::HashMap<u64, Open> = std::collections::HashMap::new();
+    let mut finished = Vec::new();
+    let mut tick = origin().elapsed();
+
+    while Instant::now() < stop {
+        std::thread::sleep(interval);
+        let now = origin().elapsed();
+        let threads = crate::thread_samples::threads();
+        remember_names(&threads);
+
+        for thread in &threads {
+            let before = previous.get(&thread.id).copied().unwrap_or(thread.cpu);
+            let used = thread.cpu.saturating_sub(before);
+
+            if used.is_zero() {
+                if let Some(ended) = open.remove(&thread.id) {
+                    close(ended, &mut finished);
+                }
+
+                continue;
+            }
+
+            open.entry(thread.id)
+                .and_modify(|busy| {
+                    busy.end = now;
+                    busy.cpu += used;
+                })
+                .or_insert(Open {
+                    thread: thread.id,
+                    start: tick,
+                    end: now,
+                    cpu: used,
+                });
+        }
+
+        previous = threads
+            .into_iter()
+            .map(|thread| (thread.id, thread.cpu))
+            .collect();
+        tick = now;
+    }
+
+    for (_, ended) in open {
+        close(ended, &mut finished);
+    }
+
+    RUNTIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .extend(finished);
 }
 
 fn thread_number() -> u64 {
@@ -121,6 +238,36 @@ pub fn chrome_trace() -> Value {
             "tid": span.thread,
         })
     }));
+
+    let runtime_names = RUNTIME_NAMES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if !runtime_names.is_empty() {
+        events.push(json!({"name": "process_name", "ph": "M", "pid": RUNTIME_PROCESS, "args": {"name": "runtime threads"}}));
+    }
+
+    events.extend(runtime_names.iter().map(|(thread, name)| {
+        json!({"name": "thread_name", "ph": "M", "pid": RUNTIME_PROCESS, "tid": thread, "args": {"name": name}})
+    }));
+    events.extend(
+        RUNTIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|busy| {
+                json!({
+                    "name": "busy",
+                    "cat": "runtime",
+                    "ph": "X",
+                    "ts": micros(busy.start),
+                    "dur": micros(busy.duration),
+                    "pid": RUNTIME_PROCESS,
+                    "tid": busy.thread,
+                    "args": {"cpuMs": busy.cpu.as_secs_f64() * 1000.0},
+                })
+            }),
+    );
 
     json!({"traceEvents": events, "displayTimeUnit": "ms"})
 }

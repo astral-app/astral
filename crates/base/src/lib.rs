@@ -25,6 +25,7 @@ pub mod secret_mask;
 pub mod settings_store;
 pub mod sqlite_api;
 pub mod tag;
+pub mod thread_samples;
 pub mod toml_json;
 pub mod trace;
 pub mod translations;

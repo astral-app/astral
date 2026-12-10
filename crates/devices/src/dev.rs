@@ -39,6 +39,7 @@ const USAGE: &str = "usage: astral dev <command>
   presses [after]        the accessibility ids pressed since sequence [after], numbered
   frames [seconds]       record for 10 s (or [seconds]) while you use Discord, then list the plugin hooks that ran during dropped frames
   trace startup [file]   save core's startup spans as a Perfetto trace (startup-trace.json) and list the slowest
+  trace threads [seconds] [file]  record astral's spans and every runtime thread's busy time for up to 15 s (thread-trace.json)
   host <start|stop|clear|list|follow>  record the host calls Discord and astral send, decoded with field names
   host names [filter]    Phoenix host module, method and field numbers resolved on the device
   host call <M.method> [json] [body]  send a Phoenix host call; an object names its fields, other JSON is the argument; body is text
@@ -562,6 +563,18 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("trace", [startup, file @ ..]) if startup == "startup" => {
             trace_startup(&dev, file.first().map_or(STARTUP_TRACE, String::as_str))?
         }
+        ("trace", [threads, rest @ ..]) if threads == "threads" => {
+            let seconds = rest.first().map_or(Ok(THREAD_SECONDS), |seconds| {
+                seconds
+                    .parse::<f64>()
+                    .map_err(|_| format!("not a number of seconds: {seconds}"))
+            })?;
+            trace_threads(
+                &dev,
+                seconds,
+                rest.get(1).map_or(THREAD_TRACE, String::as_str),
+            )?
+        }
         ("gateway", [file]) => println!("{}", dev.request("POST", "/gateway", Some(read(file)?))?),
         ("restart", _) => println!("{}", dev.json("POST", "/reload", &json!({}))?),
         ("theme", [list]) if list == "list" => println!("{}", dev.request("GET", "/themes", None)?),
@@ -760,6 +773,43 @@ fn frame_summary(report: &Value) -> String {
 
 const STARTUP_TRACE: &str = "startup-trace.json";
 const SLOWEST_SPANS: usize = 12;
+
+const THREAD_SECONDS: f64 = 5.0;
+const THREAD_TRACE: &str = "thread-trace.json";
+const BUSIEST_THREADS: usize = 12;
+
+fn trace_threads(dev: &Dev, seconds: f64, file: &str) -> Result<(), String> {
+    let reply = dev.json("POST", "/trace/threads", &json!({ "seconds": seconds }))?;
+    let trace: Value = serde_json::from_str(&reply)
+        .map_err(|error| format!("Failed to read the thread trace: {error}"))?;
+    std::fs::write(file, &reply)
+        .map_err(|error| format!("Failed to write the thread trace {file}: {error}"))?;
+    let events = trace["traceEvents"].as_array().cloned().unwrap_or_default();
+    let names: std::collections::HashMap<u64, &str> = events
+        .iter()
+        .filter(|event| event["name"] == "thread_name" && event["pid"] == 2)
+        .filter_map(|event| Some((event["tid"].as_u64()?, event["args"]["name"].as_str()?)))
+        .collect();
+    let mut busy: std::collections::HashMap<u64, f64> = std::collections::HashMap::new();
+
+    for event in events.iter().filter(|event| event["cat"] == "runtime") {
+        if let (Some(thread), Some(cpu)) = (event["tid"].as_u64(), event["args"]["cpuMs"].as_f64())
+        {
+            *busy.entry(thread).or_default() += cpu;
+        }
+    }
+
+    let mut ranked: Vec<(u64, f64)> = busy.into_iter().collect();
+    ranked.sort_by(|left, right| right.1.total_cmp(&left.1));
+    println!("wrote {file}; open it at https://ui.perfetto.dev");
+
+    for (thread, milliseconds) in ranked.iter().take(BUSIEST_THREADS) {
+        let name = names.get(thread).copied().unwrap_or("?");
+        println!("{milliseconds:>9.2} ms cpu  {name}");
+    }
+
+    Ok(())
+}
 
 fn trace_startup(dev: &Dev, file: &str) -> Result<(), String> {
     let reply = dev.request("GET", "/trace", None)?;
