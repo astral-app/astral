@@ -146,6 +146,18 @@ const LSPLANT_TEST: &str = "lsplant/test/src/main/jni";
 const XDL: &str = "lsplant/test/src/main/jni/external/xDL/xdl/src/main/cpp";
 const DEX_BUILDER: &str = "lsplant/lsplant/src/main/jni/external/dex_builder";
 const DOBBY: &str = "dobby";
+const SHADOWHOOK: &str = "shadowhook/shadowhook/src/main/cpp";
+const SHADOWHOOK_DIRECTORIES: [&str; 3] = [".", "arch/arm64", "common"];
+const SHADOWHOOK_EXCLUDED: [&str; 1] = ["sh_jni.c"];
+
+const SHADOWHOOK_INCLUDES: [&str; 6] = [
+    ".",
+    "include",
+    "arch/arm64",
+    "common",
+    "third_party/bsd",
+    "third_party/lss",
+];
 
 const DOBBY_SOURCES: [&str; 54] = [
     "source/core/arch/CpuFeature.cc",
@@ -504,6 +516,54 @@ fn build_hook(compiler: &str, output: &Path) {
 
     dex.compile("dex_builder_static");
 
+    if arch == "aarch64" {
+        build_shadowhook(&toolchain, vendor);
+    } else {
+        build_dobby(&toolchain, vendor);
+    }
+
+    println!("cargo:rustc-link-lib=z");
+    println!("cargo:rustc-link-lib=dl");
+}
+
+fn shadowhook_sources(root: &Path) -> Vec<PathBuf> {
+    let mut sources: Vec<PathBuf> = SHADOWHOOK_DIRECTORIES
+        .iter()
+        .flat_map(|directory| {
+            std::fs::read_dir(root.join(directory))
+                .into_iter()
+                .flatten()
+                .flatten()
+        })
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "c" || extension == "S")
+        })
+        .filter(|path| {
+            !path
+                .file_name()
+                .is_some_and(|name| SHADOWHOOK_EXCLUDED.iter().any(|excluded| name == *excluded))
+        })
+        .collect();
+    sources.sort();
+    sources
+}
+
+fn build_shadowhook(toolchain: &HookToolchain, vendor: &Path) {
+    let root = vendor.join(SHADOWHOOK);
+    let mut shadowhook = toolchain.build(false);
+    shadowhook
+        .std("c11")
+        .flag("-fvisibility=hidden")
+        .flag("-Os")
+        .include(vendor.join(XDL).join("include"))
+        .includes(SHADOWHOOK_INCLUDES.iter().map(|include| root.join(include)))
+        .files(shadowhook_sources(&root));
+    shadowhook.compile("shadowhook");
+}
+
+fn build_dobby(toolchain: &HookToolchain, vendor: &Path) {
     let dobby = vendor.join(DOBBY);
     let dobby_sources: Vec<PathBuf> = DOBBY_SOURCES
         .iter()
@@ -528,8 +588,6 @@ fn build_hook(compiler: &str, output: &Path) {
 
     dobby_cpp.compile("dobby");
     dobby_c.compile("dobby_c");
-    println!("cargo:rustc-link-lib=z");
-    println!("cargo:rustc-link-lib=dl");
 }
 
 fn main() {

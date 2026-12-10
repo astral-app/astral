@@ -7,3 +7,6 @@
 [submodule "vendor/dobby"]
 	path = vendor/dobby
 	url = https://github.com/JingMatrix/Dobby
+[submodule "vendor/shadowhook"]
+	path = vendor/shadowhook
+	url = https://github.com/bytedance/android-inline-hook
