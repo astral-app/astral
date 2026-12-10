@@ -819,6 +819,39 @@ fn internal_plugins_stay_on(work: &Path) {
         )
         .contains("needs 'phoenix.StoreKit'")
     );
+    assert!(
+        eval(
+            "astral.clipper",
+            "return select(2, pcall(astral.keys.register, {input = 'k', title = 'Find'}, print))"
+        )
+        .contains("unavailable")
+    );
+    lua_host::keys::set_supported(true);
+    let id: u64 = eval(
+        "astral.clipper",
+        "PRESSED = 0 return astral.keys.register({input = 'K', modifiers = {'command', 'shift'}, title = 'Find'}, function() PRESSED = PRESSED + 1 end)",
+    )
+    .parse()
+    .unwrap();
+    let published = lua_host::keys::commands();
+    assert_eq!(published.len(), 1);
+    assert_eq!(
+        (published[0].input.as_str(), published[0].modifiers),
+        ("k", lua_host::keys::COMMAND | lua_host::keys::SHIFT)
+    );
+    assert!(lua_host::keys::press(id));
+    assert_eq!(eval("astral.clipper", "return PRESSED"), "1");
+    assert!(
+        eval(
+            "astral.clipper",
+            "return select(2, pcall(astral.keys.register, {input = 'kk', title = 'x'}, print))"
+        )
+        .contains("one character")
+    );
+    eval("astral.clipper", &format!("astral.keys.unregister({id}) return true"));
+    assert!(lua_host::keys::commands().is_empty());
+    assert!(!lua_host::keys::press(id));
+    lua_host::keys::set_supported(false);
     assert_eq!(
         eval(
             "astral.clipper",

@@ -1618,6 +1618,16 @@ function astral.phoenix.call(module, method, arguments, body, answered) end
 ---@return table<string, integer>
 function astral.phoenix.methods(filter) end
 
+astral.keys = {}
+---Registers a hardware keyboard shortcut; `fn()` runs when it is pressed, and Discord's shortcut list (hold Command) shows `title`. `input` is one character or `up`, `down`, `left`, `right`, `escape`, `tab`, `return`, `space` or `delete`; `modifiers` lists `command`, `shift`, `option` and `control`. At most 32 per plugin; iOS only for now, elsewhere it raises. API 0.1.60.
+---@param spec { input: string, modifiers?: ("command"|"shift"|"option"|"control")[], title: string }
+---@param fn fun()
+---@return integer id
+function astral.keys.register(spec, fn) end
+---Removes a shortcut `register` returned. API 0.1.60.
+---@param id integer
+function astral.keys.unregister(id) end
+
 astral.diagnostics = {}
 ---Returns astral's sanitized environment: versions, platform, install mode, device, report count and every plugin's state.
 ---@return table

@@ -283,6 +283,7 @@ fn start_plugins() {
         return;
     }
     crate::phoenix::dynamic_cutout::AstralInitializeDynamicCutout();
+    crate::phoenix::key_commands::AstralInstallKeyCommands();
     app::start();
     crate::phoenix::message_menu::AstralInstallMessageMenu();
     crate::interface::audio_rate::AstralInstallAudioRate();
