@@ -6,7 +6,7 @@ Plugins are [Pluto](https://pluto-lang.org) 0.13 files, a superset of Lua 5.5. a
 
 ## Translations
 
-A plugin's strings live in `i18n/<locale>.toml` (flat `KEY = "text"` tables); astral finds them by scanning the folder. `astral.i18n.t(key, { name = value })` returns the string for the best of the device's preferred languages, falling back per key to English and then to the key; `astral.i18n.locale` names the table in use. Translations are part of the plugin's signature, and marketplace installs download and verify them. The two first-party plugins carry Unbound's 32 locales.
+A plugin's strings live in `i18n/<locale>.toml` (flat `KEY = "text"` tables); astral finds them by scanning the folder. `astral.i18n.t(key, { name = value })` returns the string for the best of the device's preferred languages, falling back per key to English and then to the key; `astral.i18n.locale` names the table in use. Translations are part of the plugin's signature, and marketplace installs download and verify them. The two first-party plugins carry Unbound's 32 locales. `astral lint` fails when a settings label, toast, alert or UI field such as `title` or `subtitle` is a literal sentence instead of a `t()` call.
 
 ## Icons
 
