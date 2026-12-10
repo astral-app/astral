@@ -1,20 +1,14 @@
+local t = astral.i18n.t
+
 local DEFAULT_PAGE = 50
 local WIDE_PAGE = 100
 
-local settings = astral.settings.section("Enhanced Blocking")
+local settings = astral.settings.section(t("PLUGIN_NAME"))
 
-settings:text(
-	"users",
-	"Hidden user IDs",
-	"",
-	{ max_length = 8192, subtitle = "One Discord user ID per line, up to 400 users." }
-)
-settings:text("keywords", "Hidden keywords", "", {
-	max_length = 8192,
-	subtitle = "Hide messages containing any of the first 64 words or phrases, up to 128 bytes each.",
-})
-settings:switch("replies", "Hide replies", true, "Also hide replies to listed users")
-settings:switch("blocked", "Users you blocked", true, "Hide messages from people you blocked in Discord")
+settings:text("users", t("HIDDEN_USERS"), "", { max_length = 8192, subtitle = t("HIDDEN_USERS_SUBTITLE") })
+settings:text("keywords", t("HIDDEN_KEYWORDS"), "", { max_length = 8192, subtitle = t("HIDDEN_KEYWORDS_SUBTITLE") })
+settings:switch("replies", t("HIDE_REPLIES"), true, t("HIDE_REPLIES_SUBTITLE"))
+settings:switch("blocked", t("HIDE_BLOCKED"), true, t("HIDE_BLOCKED_SUBTITLE"))
 
 local cached_users
 local cached_keywords

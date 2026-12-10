@@ -3,6 +3,9 @@ local values = {}
 local timers, refreshes = {}, 0
 
 astral = {
+	i18n = {
+		t = |key| -> key,
+	},
 	settings = {
 		values = values,
 		section = fn()
