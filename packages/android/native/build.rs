@@ -85,13 +85,6 @@ const HOOK_LLVM_CANDIDATES: [&str; 6] = [
     "/usr/local/opt/llvm/bin",
 ];
 const HOOK_MIN_CLANG: u32 = 21;
-const HOOK_LIBRARIES: [(&str, &str); 4] = [
-    ("", "astral_hook"),
-    ("lsplant", "lsplant_static"),
-    ("lsplant/external/dex_builder", "dex_builder_static"),
-    ("dobby", "dobby"),
-];
-
 fn clang_major(directory: &Path) -> Option<u32> {
     let output = Command::new(directory.join("clang"))
         .arg("--version")
@@ -141,59 +134,373 @@ fn ndk_libc(compiler: &str) -> NdkLibc {
     NdkLibc { sysroot, api }
 }
 
-fn run(command: &mut Command, what: &str) {
+const LSPLANT_JNI: &str = "lsplant/lsplant/src/main/jni";
+const LSPLANT_TEST: &str = "lsplant/test/src/main/jni";
+const XDL: &str = "lsplant/test/src/main/jni/external/xDL/xdl/src/main/cpp";
+const DEX_BUILDER: &str = "lsplant/lsplant/src/main/jni/external/dex_builder";
+const DOBBY: &str = "dobby";
+
+const DOBBY_SOURCES: [&str; 54] = [
+    "source/core/arch/CpuFeature.cc",
+    "source/core/arch/CpuRegister.cc",
+    "source/core/assembler/assembler.cc",
+    "source/core/assembler/assembler-arm.cc",
+    "source/core/assembler/assembler-arm64.cc",
+    "source/core/assembler/assembler-ia32.cc",
+    "source/core/assembler/assembler-x64.cc",
+    "source/core/codegen/codegen-arm.cc",
+    "source/core/codegen/codegen-arm64.cc",
+    "source/core/codegen/codegen-ia32.cc",
+    "source/core/codegen/codegen-x64.cc",
+    "source/MemoryAllocator/CodeBuffer/CodeBufferBase.cc",
+    "source/MemoryAllocator/AssemblyCodeBuilder.cc",
+    "source/MemoryAllocator/MemoryAllocator.cc",
+    "source/InstructionRelocation/arm/InstructionRelocationARM.cc",
+    "source/InstructionRelocation/arm64/InstructionRelocationARM64.cc",
+    "source/InstructionRelocation/x86/InstructionRelocationX86.cc",
+    "source/InstructionRelocation/x86/InstructionRelocationX86Shared.cc",
+    "source/InstructionRelocation/x64/InstructionRelocationX64.cc",
+    "source/InstructionRelocation/x86/x86_insn_decode/x86_insn_decode.c",
+    "source/InterceptRouting/InterceptRouting.cpp",
+    "source/TrampolineBridge/Trampoline/arm/trampoline_arm.cc",
+    "source/TrampolineBridge/Trampoline/arm64/trampoline_arm64.cc",
+    "source/TrampolineBridge/Trampoline/x86/trampoline_x86.cc",
+    "source/TrampolineBridge/Trampoline/x64/trampoline_x64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/common_bridge_handler.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm/helper_arm.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm/closure_bridge_arm.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm/ClosureTrampolineARM.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm64/helper_arm64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm64/closure_bridge_arm64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/arm64/ClosureTrampolineARM64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x86/helper_x86.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x86/closure_bridge_x86.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x86/ClosureTrampolineX86.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x64/helper_x64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x64/closure_bridge_x64.cc",
+    "source/TrampolineBridge/ClosureTrampolineBridge/x64/ClosureTrampolineX64.cc",
+    "source/InterceptRouting/Routing/InstructionInstrument/InstructionInstrument.cc",
+    "source/InterceptRouting/Routing/InstructionInstrument/RoutingImpl.cc",
+    "source/InterceptRouting/Routing/InstructionInstrument/instrument_routing_handler.cc",
+    "source/InterceptRouting/Routing/FunctionInlineHook/FunctionInlineHook.cc",
+    "source/InterceptRouting/Routing/FunctionInlineHook/RoutingImpl.cc",
+    "source/InterceptRouting/RoutingPlugin/RoutingPlugin.cc",
+    "source/dobby.cpp",
+    "source/Interceptor.cpp",
+    "source/InterceptEntry.cpp",
+    "source/Backend/UserMode/PlatformUtil/Linux/ProcessRuntimeUtility.cc",
+    "source/Backend/UserMode/UnifiedInterface/platform-posix.cc",
+    "source/Backend/UserMode/ExecMemory/code-patch-tool-posix.cc",
+    "source/Backend/UserMode/ExecMemory/clear-cache-tool-all.c",
+    "source/InterceptRouting/RoutingPlugin/NearBranchTrampoline/near_trampoline_arm64.cc",
+    "source/InterceptRouting/RoutingPlugin/NearBranchTrampoline/NearBranchTrampoline.cc",
+    "source/MemoryAllocator/NearMemoryAllocator.cc",
+];
+const DOBBY_PLUGIN_SOURCES: [&str; 2] = [
+    "external/logging/logging.cc",
+    "builtin-plugin/SymbolResolver/elf/dobby_symbol_resolver.cc",
+];
+const DOBBY_INCLUDES: [&str; 8] = [
+    ".",
+    "include",
+    "source",
+    "source/dobby",
+    "external",
+    "external/logging",
+    "builtin-plugin",
+    "builtin-plugin/SymbolResolver",
+];
+const DOBBY_FLAGS: [&str; 8] = [
+    "-fno-rtti",
+    "-fno-exceptions",
+    "-fno-stack-protector",
+    "-fomit-frame-pointer",
+    "-fvisibility=hidden",
+    "-fvisibility-inlines-hidden",
+    "-DDOBBY_LOGGING_DISABLE",
+    "-D__DOBBY_BUILD_VERSION__=\"Dobby\"",
+];
+const DEX_BUILDER_SOURCES: [&str; 10] = [
+    "dex_builder.cc",
+    "dex_helper.cc",
+    "slicer/reader.cc",
+    "slicer/writer.cc",
+    "slicer/dex_ir.cc",
+    "slicer/common.cc",
+    "slicer/dex_format.cc",
+    "slicer/dex_utf8.cc",
+    "slicer/dex_bytecode.cc",
+    "slicer/sha1.cpp",
+];
+const XDL_SOURCES: [&str; 4] = ["xdl_iterate.c", "xdl_linker.c", "xdl_lzma.c", "xdl_util.c"];
+
+struct HookToolchain {
+    llvm: PathBuf,
+    triple: String,
+    sysroot: PathBuf,
+}
+
+impl HookToolchain {
+    fn build(&self, cpp: bool) -> cc::Build {
+        let mut build = cc::Build::new();
+        let compiler = if cpp { "clang++" } else { "clang" };
+        build
+            .compiler(self.llvm.join(compiler))
+            .archiver(self.llvm.join("llvm-ar"))
+            .ranlib(self.llvm.join("llvm-ranlib"))
+            .cpp(cpp)
+            .cpp_link_stdlib(None)
+            .opt_level(3)
+            .pic(true)
+            .warnings(false)
+            .define("NDEBUG", None)
+            .flag(format!("--target={}", self.triple))
+            .flag(format!("--sysroot={}", self.sysroot.display()));
+        build
+    }
+}
+
+type NamedFiles = Vec<(String, PathBuf)>;
+
+struct ModuleUnit {
+    source: PathBuf,
+    name: String,
+    imports: Vec<String>,
+}
+
+fn module_line<'a>(line: &'a str, keyword: &str) -> Option<&'a str> {
+    let line = line.trim();
+    let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
+    line.strip_prefix(keyword)?
+        .strip_prefix(' ')?
+        .strip_suffix(';')
+        .map(str::trim)
+}
+
+fn module_unit(source: &Path) -> Option<ModuleUnit> {
+    let text = std::fs::read_to_string(source).ok()?;
+    let name = text
+        .lines()
+        .find_map(|line| module_line(line, "module"))?
+        .to_owned();
+    let primary = name.split(':').next().unwrap_or(&name).to_owned();
+    let imports = text
+        .lines()
+        .filter_map(|line| module_line(line, "import"))
+        .map(|import| {
+            if import.starts_with(':') {
+                format!("{primary}{import}")
+            } else {
+                import.to_owned()
+            }
+        })
+        .collect();
+    Some(ModuleUnit {
+        source: source.to_path_buf(),
+        name,
+        imports,
+    })
+}
+
+fn ordered(mut pending: Vec<ModuleUnit>) -> Vec<ModuleUnit> {
+    let mut done: Vec<ModuleUnit> = Vec::new();
+    while !pending.is_empty() {
+        let ready = pending
+            .iter()
+            .position(|unit| {
+                unit.imports
+                    .iter()
+                    .all(|import| done.iter().any(|built| &built.name == import))
+            })
+            .unwrap_or_else(|| {
+                panic!("C++ modules import each other in a cycle or import an unknown module")
+            });
+        done.push(pending.remove(ready));
+    }
+    done
+}
+
+fn module_files(prebuilt: &[(String, PathBuf)]) -> Vec<String> {
+    prebuilt
+        .iter()
+        .map(|(name, pcm)| format!("-fmodule-file={name}={}", pcm.display()))
+        .collect()
+}
+
+fn run_compiler(build: &cc::Build, arguments: &[String], what: &Path) {
+    let mut command = build.get_compiler().to_command();
     let status = command
+        .args(arguments)
         .status()
-        .unwrap_or_else(|error| panic!("{what}: {error}"));
-    assert!(status.success(), "{what} failed");
+        .unwrap_or_else(|error| panic!("{}: {error}", what.display()));
+    assert!(status.success(), "could not compile {}", what.display());
+}
+
+fn compile_modules(
+    build: &cc::Build,
+    units: Vec<ModuleUnit>,
+    output: &Path,
+) -> (NamedFiles, NamedFiles) {
+    let mut prebuilt: NamedFiles = Vec::new();
+    let mut objects = Vec::new();
+    for unit in ordered(units) {
+        println!("cargo:rerun-if-changed={}", unit.source.display());
+        let file = unit.name.replace(':', "-");
+        let pcm = output.join(format!("{file}.pcm"));
+        let object = output.join(format!("{file}.o"));
+        let mut precompile = module_files(&prebuilt);
+        precompile.extend([
+            "-x".into(),
+            "c++-module".into(),
+            "--precompile".into(),
+            unit.source.display().to_string(),
+            "-o".into(),
+            pcm.display().to_string(),
+        ]);
+        run_compiler(build, &precompile, &unit.source);
+        let mut lower = module_files(&prebuilt);
+        lower.extend([
+            "-c".into(),
+            pcm.display().to_string(),
+            "-o".into(),
+            object.display().to_string(),
+        ]);
+        run_compiler(build, &lower, &unit.source);
+        prebuilt.push((unit.name.clone(), pcm));
+        objects.push((unit.name, object));
+    }
+    (prebuilt, objects)
+}
+
+fn module_sources(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() && !path.ends_with("external") {
+                pending.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "ixx" || extension == "cxx")
+            {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 fn build_hook(compiler: &str, output: &Path) {
-    let source = Path::new("hook");
-    for file in ["CMakeLists.txt", "hook.cpp"] {
-        println!("cargo:rerun-if-changed={}", source.join(file).display());
-    }
+    let vendor = Path::new(VENDOR);
     let NdkLibc { sysroot, api } = ndk_libc(compiler);
     let llvm = hook_llvm(&sysroot.with_file_name("bin"));
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
-    let triple = format!("{arch}-linux-android{api}");
-    let build = output.join("hook");
-    let path = |name: &str| llvm.join(name).display().to_string();
-    run(
-        Command::new("cmake")
-            .arg("-S")
-            .arg(source)
-            .arg("-B")
-            .arg(&build)
-            .args(["-G", "Ninja", "-Wno-dev", "-DCMAKE_BUILD_TYPE=Release"])
-            .arg("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY")
-            .arg("-DCMAKE_SYSTEM_NAME=Linux")
-            .arg("-DANDROID=ON")
-            .arg(format!("-DCMAKE_SYSTEM_PROCESSOR={arch}"))
-            .arg(format!("-DCMAKE_C_COMPILER={}", path("clang")))
-            .arg(format!("-DCMAKE_CXX_COMPILER={}", path("clang++")))
-            .arg(format!("-DCMAKE_AR={}", path("llvm-ar")))
-            .arg(format!("-DCMAKE_RANLIB={}", path("llvm-ranlib")))
-            .arg(format!("-DCMAKE_C_COMPILER_TARGET={triple}"))
-            .arg(format!("-DCMAKE_CXX_COMPILER_TARGET={triple}"))
-            .arg(format!("-DCMAKE_ASM_COMPILER_TARGET={triple}"))
-            .arg(format!("-DCMAKE_SYSROOT={}", sysroot.display())),
-        "configure astral's hook library",
+    let toolchain = HookToolchain {
+        llvm,
+        triple: format!("{arch}-linux-android{api}"),
+        sysroot,
+    };
+    let lsplant = vendor.join(LSPLANT_JNI);
+    let dex_builder = vendor.join(DEX_BUILDER);
+    let phmap = dex_builder.join("external/parallel_hashmap");
+    let modules_output = output.join("modules");
+    std::fs::create_dir_all(&modules_output).expect("module output directory");
+
+    let mut modern = toolchain.build(true);
+    modern
+        .std("c++23")
+        .include(lsplant.join("include"))
+        .include(&lsplant)
+        .include(dex_builder.join("include"))
+        .include(&dex_builder)
+        .include(&phmap);
+    let mut units: Vec<ModuleUnit> = module_sources(&lsplant)
+        .iter()
+        .filter_map(|source| module_unit(source))
+        .collect();
+    units.extend(
+        ["include/dex_builder.ixx", "include/dex_helper.ixx"]
+            .iter()
+            .filter_map(|source| module_unit(&dex_builder.join(source))),
     );
-    run(
-        Command::new("cmake")
-            .arg("--build")
-            .arg(&build)
-            .args(["--target", "astral_hook"]),
-        "build astral's hook library",
-    );
-    for (directory, library) in HOOK_LIBRARIES {
-        println!(
-            "cargo:rustc-link-search=native={}",
-            build.join(directory).display()
-        );
-        println!("cargo:rustc-link-lib=static={library}");
+    let (prebuilt, objects) = compile_modules(&modern, units, &modules_output);
+    for flag in module_files(&prebuilt) {
+        modern.flag(flag);
     }
+    let dex_modules = ["dex_builder", "dex_helper"];
+
+    let mut hook = modern.clone();
+    hook.flag("-fvisibility=hidden")
+        .include(vendor.join(LSPLANT_TEST))
+        .include(vendor.join(XDL).join("include"))
+        .include(vendor.join(DOBBY).join("include"))
+        .file("hook/hook.cpp");
+    println!("cargo:rerun-if-changed=hook/hook.cpp");
+    hook.compile("astral_hook");
+
+    let mut xdl = toolchain.build(false);
+    xdl.flag("-fvisibility=hidden")
+        .include(vendor.join(LSPLANT_TEST))
+        .include(vendor.join(XDL).join("include"))
+        .file(vendor.join(LSPLANT_TEST).join("xdl.c"))
+        .files(
+            XDL_SOURCES
+                .iter()
+                .map(|source| vendor.join(XDL).join(source)),
+        );
+    xdl.compile("astral_xdl");
+
+    let mut lsplant_library = modern.clone();
+    lsplant_library.file(lsplant.join("lsplant.cc"));
+    for (_, object) in objects
+        .iter()
+        .filter(|(name, _)| !dex_modules.contains(&name.as_str()))
+    {
+        lsplant_library.object(object);
+    }
+    lsplant_library.compile("lsplant_static");
+
+    let mut dex = modern;
+    dex.files(
+        DEX_BUILDER_SOURCES
+            .iter()
+            .map(|source| dex_builder.join(source)),
+    );
+    for (_, object) in objects
+        .iter()
+        .filter(|(name, _)| dex_modules.contains(&name.as_str()))
+    {
+        dex.object(object);
+    }
+    dex.compile("dex_builder_static");
+
+    let dobby = vendor.join(DOBBY);
+    let dobby_sources: Vec<PathBuf> = DOBBY_SOURCES
+        .iter()
+        .chain(DOBBY_PLUGIN_SOURCES.iter())
+        .map(|source| dobby.join(source))
+        .collect();
+    let (c_sources, cpp_sources): (Vec<PathBuf>, Vec<PathBuf>) = dobby_sources
+        .into_iter()
+        .partition(|source| source.extension().is_some_and(|extension| extension == "c"));
+    let mut dobby_cpp = toolchain.build(true);
+    dobby_cpp.std("c++11").files(cpp_sources);
+    let mut dobby_c = toolchain.build(false);
+    dobby_c.std("c11").files(c_sources);
+    for build in [&mut dobby_cpp, &mut dobby_c] {
+        build.includes(DOBBY_INCLUDES.iter().map(|include| dobby.join(include)));
+        for flag in DOBBY_FLAGS {
+            build.flag(flag);
+        }
+    }
+    dobby_cpp.compile("dobby");
+    dobby_c.compile("dobby_c");
     println!("cargo:rustc-link-lib=z");
     println!("cargo:rustc-link-lib=dl");
 }
