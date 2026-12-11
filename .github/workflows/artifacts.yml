@@ -80,10 +80,11 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: astral/release
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
+            mbx-release-
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
@@ -226,10 +227,11 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: astral/release
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
+            mbx-release-
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
