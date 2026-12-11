@@ -883,6 +883,58 @@ criteria = "safe-to-deploy"
 version = "0.3.107"
 criteria = "safe-to-deploy"
 
+[[exemptions.jxl-bitstream]]
+version = "1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-coding]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-color]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-frame]]
+version = "0.13.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-grid]]
+version = "0.6.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-image]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-jbr]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-modular]]
+version = "0.11.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-oxide]]
+version = "0.12.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-oxide-common]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-render]]
+version = "0.12.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-threadpool]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.jxl-vardct]]
+version = "0.11.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.kasuari]]
 version = "0.4.13"
 criteria = "safe-to-deploy"

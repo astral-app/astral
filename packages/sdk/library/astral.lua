@@ -136,7 +136,6 @@ local Event = {
 	PictureInPictureStop = "picture_in_picture.stop",
 	AudioPlayback = "audio.playback",
 	SoundPlay = "sound.play",
-	ShareReceive = "share.receive",
 }
 
 ---@enum astral.SheetItemType
