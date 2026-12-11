@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use crate::support::crypto::{hex, sha256};
 use crate::support::files::write_atomically;
 
-const CACHE_FILE: &str = "signatures.toml";
+const CACHE_FILE: &str = "signatures.bin";
 const MAX_ENTRIES: usize = 2048;
 const MAX_REMEMBERED: usize = 512;
 
@@ -49,8 +49,8 @@ fn remembered() -> MutexGuard<'static, Option<BTreeMap<String, String>>> {
     if guard.is_none() {
         let loaded = FILE
             .get()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| toml::from_str(&text).ok())
+            .and_then(|file| fs::read(file).ok())
+            .and_then(|bytes| postcard::from_bytes(&bytes).ok())
             .unwrap_or_default();
         *guard = Some(loaded);
     }
@@ -69,8 +69,8 @@ fn remember(entry: String, fingerprint: String) {
     known.insert(entry, fingerprint);
     let Some(file) = FILE.get() else { return };
 
-    if let Ok(text) = toml::to_string(known) {
-        let _ = write_atomically(file, text.as_bytes());
+    if let Ok(bytes) = postcard::to_stdvec(known) {
+        let _ = write_atomically(file, &bytes);
     }
 }
 

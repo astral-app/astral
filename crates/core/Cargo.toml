@@ -43,6 +43,11 @@ version = "3"
 default-features = false
 features = ["alloc"]
 
+[dependencies.postcard]
+version = "1"
+default-features = false
+features = ["use-std"]
+
 [dependencies.serde]
 version = "1.0.229"
 features = ["derive"]

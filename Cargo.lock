@@ -244,6 +244,7 @@ dependencies = [
  "ed25519-dalek",
  "image",
  "libc",
+ "postcard",
  "resvg",
  "ring",
  "semver",
