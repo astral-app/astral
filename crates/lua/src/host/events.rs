@@ -93,6 +93,39 @@ fn pick_emoji(emoji: &str) -> bool {
         .is_some_and(|text| pick_expression_value(Event::EmojiPick, "emoji", &text))
 }
 
+pub fn receive_share(share: &serde_json::Value) -> bool {
+    let _held = host::lock();
+
+    for plugin in host::plugins() {
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::ShareReceive)
+        {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.push_json(share, 0);
+
+            if !host::call_or_stop(plugin, 1, 1, Event::ShareReceive.value()) {
+                continue;
+            }
+
+            let handled = lua.is_true(-1);
+            lua.pop(1);
+
+            if handled {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
 pub fn open_link(url: &str) -> bool {
     let _held = host::lock();
 

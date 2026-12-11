@@ -1,0 +1,61 @@
+use serde_json::{Value, json};
+
+use crate::support::base64::encode_base64;
+
+pub const MAX_FILE_BYTES: usize = 8 << 20;
+pub const MAX_FILES: usize = 10;
+
+pub struct SharedFile {
+    pub name: String,
+    pub kind: String,
+    pub bytes: Option<Vec<u8>>,
+    pub size: u64,
+}
+
+pub struct Share {
+    pub text: Option<String>,
+    pub subject: Option<String>,
+    pub files: Vec<SharedFile>,
+}
+
+fn file_json(file: &SharedFile) -> Value {
+    let mut entry = json!({ "name": file.name, "type": file.kind, "size": file.size });
+
+    if let Some(bytes) = file
+        .bytes
+        .as_deref()
+        .filter(|bytes| bytes.len() <= MAX_FILE_BYTES)
+    {
+        entry["data_base64"] = json!(encode_base64(bytes));
+    }
+
+    entry
+}
+
+pub fn share_json(share: &Share) -> Value {
+    let mut value = json!({
+        "files": share.files.iter().take(MAX_FILES).map(file_json).collect::<Vec<_>>(),
+    });
+
+    if let Some(text) = share.text.as_deref().filter(|text| !text.is_empty()) {
+        value["text"] = json!(text);
+    }
+
+    if let Some(subject) = share
+        .subject
+        .as_deref()
+        .filter(|subject| !subject.is_empty())
+    {
+        value["subject"] = json!(subject);
+    }
+
+    value
+}
+
+pub fn receive(share: &Share) -> bool {
+    if share.text.is_none() && share.files.is_empty() {
+        return false;
+    }
+
+    crate::lua::host::events::receive_share(&share_json(share))
+}

@@ -136,6 +136,7 @@ local Event = {
 	PictureInPictureStop = "picture_in_picture.stop",
 	AudioPlayback = "audio.playback",
 	SoundPlay = "sound.play",
+	ShareReceive = "share.receive",
 }
 
 ---@enum astral.SheetItemType
@@ -1566,6 +1567,7 @@ astral.events = {}
 ---identify reaches it only as its presence (op 3), never with the token. Return `false` to drop the frame or a table to replace its data.
 ---`astral.Event.AudioPlayback` (needs `audio`, API 0.1.33) gets `{ state = "start"|"pause"|"stop"|"finish", id, url, title }` for Discord's voice message player.
 ---`astral.Event.SoundPlay` (needs `audio`, API 0.1.66) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
+---`astral.Event.ShareReceive` (needs `share.receive`, API 0.1.70) gets `{ text?, subject?, files }` when something is shared to Discord; each file has `name`, `type`, `size` and, up to 8 MB, `data_base64`. Returning `true` takes the share, so Discord skips its own share screen.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any

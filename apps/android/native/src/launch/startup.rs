@@ -321,12 +321,15 @@ pub fn route_incoming_links(env: &mut JNIEnv) -> Result<()> {
             .call_method(&activity, "getIntent", "()Landroid/content/Intent;", &[])?
             .l()?;
         claim_link(env, &intent)?;
+        crate::host::shares::claim_share(env, &activity, &intent)?;
         java::proceed(env, chain)
     })?;
     let new_intent = java::declared_method(env, &activity, "onNewIntent", &[&intent])?;
     java::hook(env, &new_intent, |env, chain| {
+        let activity = java::this_object(env, chain)?;
         let intent = java::argument(env, chain, 0)?;
         claim_link(env, &intent)?;
+        crate::host::shares::claim_share(env, &activity, &intent)?;
         java::proceed(env, chain)
     })
 }

@@ -518,6 +518,66 @@ fn discord_sounds(work: &Path) {
     stop_host();
 }
 
+fn received_shares(work: &Path) {
+    let root = work.join("share-host");
+    plugin(
+        &root,
+        "receiver",
+        &manifest("astral.share-test", &["share.receive"]),
+        "astral.events.on(astral.Event.ShareReceive, function(share)\n  astral.state.text = share.text\n  astral.state.files = #share.files\n  astral.state.first = share.files[1] and share.files[1].name or ''\n  astral.state.inline = share.files[1] and share.files[1].data_base64 or ''\n  return share.text == 'claim'\nend)\n",
+    );
+    plugin(
+        &root,
+        "restricted",
+        &manifest("astral.share-restricted", &["storage"]),
+        "astral.storage.set('allowed', pcall(astral.events.on, 'share.receive', function() return true end))\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let file = |bytes: Option<Vec<u8>>| astral_core::app::shares::SharedFile {
+        name: "note.txt".into(),
+        kind: "text/plain".into(),
+        size: bytes.as_ref().map_or(0, |bytes| bytes.len() as u64),
+        bytes,
+    };
+    let share = |text: &str, files| astral_core::app::shares::Share {
+        text: Some(text.into()),
+        subject: None,
+        files,
+    };
+    assert!(astral_core::app::shares::receive(&share(
+        "claim",
+        vec![file(Some(b"hi".to_vec()))]
+    )));
+    assert_eq!(eval("astral.share-test", "return astral.state.files"), "1");
+    assert_eq!(
+        eval("astral.share-test", "return astral.state.first"),
+        "note.txt"
+    );
+    assert_eq!(
+        eval("astral.share-test", "return astral.state.inline"),
+        "aGk="
+    );
+    assert!(!astral_core::app::shares::receive(&share("pass", vec![])));
+    assert_eq!(
+        eval("astral.share-test", "return astral.state.text"),
+        "pass"
+    );
+    let empty = astral_core::app::shares::Share {
+        text: None,
+        subject: None,
+        files: vec![],
+    };
+    assert!(!astral_core::app::shares::receive(&empty));
+    assert_eq!(
+        eval(
+            "astral.share-restricted",
+            "return astral.storage.get('allowed')"
+        ),
+        "false"
+    );
+    stop_host();
+}
+
 fn picked_uploads(work: &Path) {
     let root = work.join("picked-upload-host");
     plugin(
@@ -3607,6 +3667,7 @@ fn lua_host_scenarios() {
     media_save_albums(&work);
     composer_styles(&work);
     discord_sounds(&work);
+    received_shares(&work);
     picked_uploads(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);

@@ -254,7 +254,7 @@ fn last_segment(env: &mut JNIEnv, uri: &JObject) -> Result<Option<String>> {
     ))
 }
 
-fn picked_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> String {
+pub(crate) fn picked_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> String {
     if let Some(name) = java::attempt(env, |env| display_name(env, resolver, uri)).flatten() {
         return name;
     }

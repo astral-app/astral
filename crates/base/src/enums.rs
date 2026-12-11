@@ -135,6 +135,7 @@ lua_enums! {
         PictureInPictureStop = "picture_in_picture.stop",
         AudioPlayback = "audio.playback",
         SoundPlay = "sound.play",
+        ShareReceive = "share.receive",
     }
     SheetItemType {
         Heading = "heading",

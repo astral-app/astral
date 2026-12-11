@@ -57,8 +57,69 @@ fn key(class: &AnyClass, selector: Sel) -> String {
 }
 
 fn opened_by_astral(url: Option<&NSURL>) -> bool {
+    if url.is_some_and(shared_file) {
+        return true;
+    }
+
     url.and_then(NSURL::absoluteString)
         .is_some_and(|link| astral_core::app::links::open(&link.to_string()))
+}
+
+fn mime_type(extension: &str) -> String {
+    let kind: Option<Retained<AnyObject>> = unsafe {
+        msg_send![class!(UTType), typeWithFilenameExtension: &*NSString::from_str(extension)]
+    };
+    let mime: Option<Retained<NSString>> =
+        kind.and_then(|kind| unsafe { msg_send![&*kind, preferredMIMEType] });
+
+    mime.map_or_else(
+        || "application/octet-stream".to_owned(),
+        |mime| mime.to_string(),
+    )
+}
+
+fn shared_file(url: &NSURL) -> bool {
+    if !url.isFileURL() {
+        return false;
+    }
+
+    let Some(path) = url
+        .path()
+        .map(|path| std::path::PathBuf::from(path.to_string()))
+    else {
+        return false;
+    };
+
+    let scoped: Bool = unsafe { msg_send![url, startAccessingSecurityScopedResource] };
+    let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
+    let bytes = (size <= astral_core::app::shares::MAX_FILE_BYTES as u64)
+        .then(|| std::fs::read(&path).ok())
+        .flatten();
+
+    if scoped.as_bool() {
+        let _: () = unsafe { msg_send![url, stopAccessingSecurityScopedResource] };
+    }
+
+    let name = path.file_name().map_or_else(
+        || "file".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let share = astral_core::app::shares::Share {
+        text: None,
+        subject: None,
+        files: vec![astral_core::app::shares::SharedFile {
+            name,
+            kind: mime_type(&extension),
+            bytes,
+            size,
+        }],
+    };
+
+    astral_core::app::shares::receive(&share)
 }
 
 fn original_for(object: &AnyObject, selector: Sel) -> Option<Imp> {

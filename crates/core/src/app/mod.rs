@@ -29,6 +29,7 @@ pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
+pub mod shares;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
