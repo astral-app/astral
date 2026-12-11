@@ -193,6 +193,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  hwasan:
+    name: Run core under HWASan
+    runs-on: ${{ vars.ARM_RUNNER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+          rustup component add rust-src
+
+      - name: Test astral-core with tagged pointers
+        env:
+          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals
+          RUSTDOCFLAGS: -Zsanitizer=hwaddress
+          CFLAGS: -fsanitize=hwaddress
+          CXXFLAGS: -fsanitize=hwaddress
+          HWASAN_OPTIONS: abort_on_error=1
+        run: cargo test -Zbuild-std --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
+
   blaze:
     name: Check with blaze
     runs-on: ${{ vars.ARM_RUNNER || 'ubuntu-24.04-arm' }}
