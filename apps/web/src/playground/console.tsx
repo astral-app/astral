@@ -6,6 +6,7 @@ import { Segmented, Tooltip } from '~/ui';
 import type { ConsoleTab, Session } from './session';
 
 import { DevicePreview } from './sim/device-preview';
+import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
 import { timeline } from './sim/timeline';
 import { createHint } from './commands';
@@ -23,6 +24,7 @@ const TABS: Tab[] = [
 	{ tab: 'events', label: 'Events' },
 	{ tab: 'timers', label: 'Timers' },
 	{ tab: 'calls', label: 'Calls' },
+	{ tab: 'tests', label: 'Tests' },
 	{ tab: 'report', label: 'Report' },
 ];
 
@@ -30,6 +32,7 @@ const CONSOLE_TABS = new Set<string>(TABS.map((entry) => entry.tab));
 
 export type ConsoleProps = {
 	session: Session;
+	plugin: string;
 	hidden: boolean;
 	toggle: () => void;
 	reveal: (line: number) => void;
@@ -156,6 +159,9 @@ export function Console(props: ConsoleProps) {
 						<For each={props.session.warnings}>
 							{(warning) => <pre class='console-pre'>{warning}</pre>}
 						</For>
+					</Match>
+					<Match when={props.session.consoleTab === 'tests'}>
+						<TestsPanel session={props.session} plugin={props.plugin} />
 					</Match>
 					<Match when={props.session.consoleTab === 'wire'}>
 						<WireScreen />

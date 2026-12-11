@@ -20,6 +20,7 @@ type Exports = {
 	playground_alloc(size: number): number;
 	playground_free(pointer: number, size: number): void;
 	playground_run(harness: number, source: number): number;
+	playground_test?(harness: number, source: number): number;
 	playground_tool(name: number, input: number): number;
 	playground_load_screen?(name: number, bytes: number, length: number): number;
 };
@@ -40,6 +41,7 @@ function unwrap<T>(text: string): T {
 
 export type Pluto = {
 	run(harness: string, source: string): string;
+	test(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
@@ -196,11 +198,16 @@ export async function createPluto(
 		return decoder.decode(all.subarray(pointer, end));
 	}
 
-	function call(entry: 'playground_run' | 'playground_tool', first: string, second: string) {
+	function call(
+		entry: 'playground_run' | 'playground_test' | 'playground_tool',
+		first: string,
+		second: string,
+	) {
 		const strings = [cString(first), cString(second)];
+		const pointers = [strings[0].pointer, strings[1].pointer] as const;
 
 		try {
-			return readCString(ready[entry](strings[0].pointer, strings[1].pointer));
+			return readCString(ready[entry]?.(...pointers) ?? ready.playground_run(...pointers));
 		} finally {
 			for (const { pointer, size } of strings) ready.playground_free(pointer, size);
 		}
@@ -208,6 +215,7 @@ export async function createPluto(
 
 	return {
 		run: (harness, source) => call('playground_run', harness, source),
+		test: (harness, source) => call('playground_test', harness, source),
 		tool<T>(name: string, input: string): T {
 			return unwrap<T>(call('playground_tool', name, input));
 		},

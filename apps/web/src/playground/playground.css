@@ -591,3 +591,36 @@
 	height: 28px;
 	padding: 0 6px;
 }
+
+.tests-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.tests-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.tests-source {
+	min-height: 180px;
+	padding: 8px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--surface-2);
+	color: var(--fg);
+	font: 12px/1.5 var(--font-mono);
+	tab-size: 4;
+	resize: vertical;
+}
+
+.tests-result strong {
+	color: #23a55a;
+}
+
+.tests-result.failed strong,
+.tests-error {
+	color: #f23f43;
+}

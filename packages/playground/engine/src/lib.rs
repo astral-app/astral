@@ -17,6 +17,8 @@ const LUA_OK: c_int = 0;
 const LUA_MASKCOUNT: c_int = 1 << 3;
 const INSTRUCTION_BUDGET: c_int = 50_000_000;
 const RUNAWAY: &CStr = c"stopped after 50000000 instructions; does the plugin loop forever?";
+const TEST_BUDGET: c_int = 1_000_000_000;
+const TEST_RUNAWAY: &CStr = c"stopped after 1000000000 instructions; does the test loop forever?";
 const CHUNK_NAME: &CStr = c"=playground";
 const TEXT_MODE: &CStr = c"t";
 
@@ -76,10 +78,11 @@ const LIBRARIES: [(&CStr, OpenLibrary); 13] = [
 ];
 
 static mut REPLY: Option<CString> = None;
+static mut RUNAWAY_TEXT: &CStr = RUNAWAY;
 
 unsafe extern "C-unwind" fn stop_runaway(state: State, _: *mut c_void) {
     unsafe {
-        lua_pushstring(state, RUNAWAY.as_ptr());
+        lua_pushstring(state, (*ptr::addr_of!(RUNAWAY_TEXT)).as_ptr());
         lua_error(state);
     }
 }
@@ -98,14 +101,14 @@ unsafe fn error_reply(state: State) -> String {
     json!({ "error": message }).to_string()
 }
 
-unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
+unsafe fn run(state: State, harness: &CStr, source: *const c_char, budget: c_int) -> String {
     unsafe {
         for (name, open) in LIBRARIES {
             luaL_requiref(state, name.as_ptr(), open, 1);
             lua_settop(state, -2);
         }
 
-        lua_sethook(state, stop_runaway, LUA_MASKCOUNT, INSTRUCTION_BUDGET);
+        lua_sethook(state, stop_runaway, LUA_MASKCOUNT, budget);
         let bytes = harness.to_bytes();
 
         if luaL_loadbufferx(
@@ -129,24 +132,42 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
     }
 }
 
-#[unsafe(no_mangle)]
-unsafe extern "C" fn playground_run(
+unsafe fn run_fresh(
     harness: *const c_char,
     source: *const c_char,
+    budget: c_int,
+    runaway: &'static CStr,
 ) -> *const c_char {
     let reply = unsafe {
+        *ptr::addr_of_mut!(RUNAWAY_TEXT) = runaway;
         let state = luaL_newstate();
 
         if state.is_null() {
             "{\"error\":\"out of memory\"}".to_owned()
         } else {
-            let reply = run(state, CStr::from_ptr(harness), source);
+            let reply = run(state, CStr::from_ptr(harness), source, budget);
             lua_close(state);
             reply
         }
     };
 
     store_reply(&reply)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn playground_run(
+    harness: *const c_char,
+    source: *const c_char,
+) -> *const c_char {
+    unsafe { run_fresh(harness, source, INSTRUCTION_BUDGET, RUNAWAY) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn playground_test(
+    harness: *const c_char,
+    source: *const c_char,
+) -> *const c_char {
+    unsafe { run_fresh(harness, source, TEST_BUDGET, TEST_RUNAWAY) }
 }
 
 #[unsafe(no_mangle)]

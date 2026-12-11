@@ -47,6 +47,7 @@ export type ConsoleTab =
 	| 'events'
 	| 'timers'
 	| 'calls'
+	| 'tests'
 	| 'report';
 export type RunReason = 'run' | 'edit' | 'interaction';
 
@@ -64,7 +65,12 @@ type Freshness = { closed?: boolean; step: number };
 type SettingValue = string | number | boolean | null;
 type Settings = Record<string, SettingValue>;
 
-function longString(text: string): string {
+/**
+ * Text as a Lua long string literal, with enough `=` that the text cannot close it.
+ * @param text The text.
+ * @returns The literal.
+ */
+export function longString(text: string): string {
 	let level = 0;
 
 	while (text.includes(`]${'='.repeat(level)}]`)) level += 1;
