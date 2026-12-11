@@ -61,22 +61,25 @@ fn print_json(value: &Value) {
     );
 }
 
-const STOP_BATTERY_SYNC: &str = r#"tell application "System Events"
-    tell (first process whose bundle identifier is "com.vphone.bundle")
-        set syncItem to menu item "Sync with Host" of menu "Features" of menu bar item "Features" of menu bar 1
-        if value of attribute "AXMenuItemMarkChar" of syncItem is not missing value then click syncItem
-    end tell
-end tell"#;
+const VPHONE_APP: &str = "VPhone.bundle/Contents/MacOS/";
+const FEATURES_MENU: &str = "Features";
+const SYNC_WITH_HOST: &str = "Sync with Host";
+const ANDROID_EMULATOR: &str = "qemu-system";
+
+fn turn_off_sync_with_host() -> bool {
+    let Some(pid) = crate::host::find_process(VPHONE_APP) else {
+        return false;
+    };
+    let Some(item) = crate::menu::menu_item(pid, FEATURES_MENU, SYNC_WITH_HOST) else {
+        return false;
+    };
+
+    !crate::menu::is_checked(&item) || crate::menu::press(&item)
+}
 
 fn stop_battery_sync() {
     for _ in 0..10 {
-        let stopped = Command::new("osascript")
-            .args(["-e", STOP_BATTERY_SYNC])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success());
-
-        if stopped {
+        if turn_off_sync_with_host() {
             return;
         }
 
@@ -104,13 +107,7 @@ pub fn boot(name: &str) -> Result<(), String> {
         .unwrap_or_default();
 
     if token.is_empty() {
-        token = repo::output(
-            &repo::path(&[]),
-            "openssl",
-            &strings(&["rand", "-hex", "16"]),
-        )?
-        .trim()
-        .to_owned();
+        token = crate::host::random_hex()?;
 
         if let Some(parent) = token_path().parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -121,13 +118,7 @@ pub fn boot(name: &str) -> Result<(), String> {
         let _ = std::fs::set_permissions(token_path(), std::fs::Permissions::from_mode(0o600));
     }
 
-    if repo::output(
-        &repo::path(&[]),
-        "pgrep",
-        &strings(&["-f", "emulator.*-avd"]),
-    )
-    .is_ok_and(|running| !running.trim().is_empty())
-    {
+    if crate::host::find_process(ANDROID_EMULATOR).is_some() {
         return Err(
             "the Android emulator is running; stop it first (the Mac cannot run both)".into(),
         );
@@ -372,20 +363,7 @@ pub fn setup(arguments: &[String]) -> Result<(), String> {
 }
 
 pub fn free_gigabytes(directory: &Path) -> i64 {
-    let Ok(output) = Command::new("df")
-        .args(["-g", &repo::text(directory)])
-        .output()
-    else {
-        return 0;
-    };
-
-    let text = String::from_utf8_lossy(&output.stdout);
-    text.trim()
-        .lines()
-        .last()
-        .and_then(|line| line.split_whitespace().nth(3))
-        .and_then(|free| free.parse().ok())
-        .unwrap_or(0)
+    crate::host::free_gigabytes(directory)
 }
 
 fn adhoc_preset() -> Result<PathBuf, String> {

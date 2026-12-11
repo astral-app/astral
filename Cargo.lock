@@ -264,6 +264,7 @@ dependencies = [
  "astral-tools-build",
  "base64 0.22.1",
  "core-foundation",
+ "libc",
  "object 0.38.1",
  "plist",
  "ratatui",
