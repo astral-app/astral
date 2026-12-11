@@ -182,10 +182,36 @@ pub(super) fn body_text(env: &mut JNIEnv, body: &JObject) -> Result<String> {
     }
 
     let class = reflection::class_of(env, body)?;
-    let read = reflection::method_named(env, &class, "n", &[])?;
+    let read = text_reader(env, class)?;
     let text = reflection::invoke(env, &read, body, &[])?;
 
     java::text(env, &text)
+}
+
+fn text_reader<'local>(env: &mut JNIEnv<'local>, class: JClass<'local>) -> Result<JObject<'local>> {
+    let string = env.find_class("java/lang/String")?;
+    let mut current = Some(class);
+
+    while let Some(searched) = current {
+        for method in reflection::declared_methods(env, &searched)? {
+            if reflection::is_static(env, &method)?
+                || !reflection::parameter_types(env, &method)?.is_empty()
+                || reflection::to_text(env, &method)?.ends_with(".toString()")
+            {
+                continue;
+            }
+
+            let returned = reflection::return_type(env, &method)?;
+
+            if reflection::same(env, &returned, &string)? {
+                return Ok(method);
+            }
+        }
+
+        current = reflection::superclass(env, &searched)?;
+    }
+
+    Err(reflection::missing("Phoenix's response body text reader"))
 }
 
 pub(super) fn body_content_type(env: &mut JNIEnv, body: &JObject) -> Result<Option<String>> {

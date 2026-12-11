@@ -193,7 +193,9 @@ fn interceptor_of<'local>(
         let returned = reflection::return_type(env, &method)?;
         let mut parameters = reflection::parameter_types(env, &method)?;
 
-        if parameters.len() != 1 || !reflection::same(env, &returned, builder)? {
+        let chains = reflection::same(env, &returned, builder)?;
+
+        if parameters.len() != 1 || !(chains || returns_nothing(env, &returned)?) {
             continue;
         }
 
@@ -466,4 +468,10 @@ fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bo
     let returned = reflection::return_type(env, method)?;
 
     reflection::same_package(env, &returned, owner)
+}
+
+fn returns_nothing(env: &mut JNIEnv, returned: &JClass) -> Result<bool> {
+    let void = reflection::primitive(env, "java/lang/Void")?;
+
+    reflection::same(env, returned, &void)
 }

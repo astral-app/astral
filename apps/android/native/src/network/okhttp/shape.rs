@@ -188,14 +188,15 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
     let body_base = reflection::superclass(env, &response_body)?
         .ok_or_else(|| reflection::missing("Phoenix's response body base class"))?;
     let chain_request = reflection::typed_field(env, &chain, &request)?;
-    let chain_proceed = reflection::method_named(env, &chain, "b", &[&request])?;
+
     let request_url = reflection::typed_field(env, &request, &url)?;
     let request_method = reflection::typed_field(env, &request, &string)?;
     let request_headers = headers_field(env, &request)?
         .ok_or_else(|| reflection::missing("Phoenix's request headers field"))?;
     let request_body = body_field(env, &request)?;
-    let build = reflection::method_named(env, &builder, "a", &[])?;
+    let build = build_method(env, &builder)?;
     let response = reflection::return_type(env, &build)?;
+    let chain_proceed = proceed_method(env, &chain, &request, &response)?;
     let input_stream = env.find_class("java/io/InputStream")?;
     let source_of_stream = stream_source_factory(env, &okio, &input_stream)?;
     let stream = empty_stream(env, &[])?;
@@ -230,4 +231,53 @@ fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bo
     let returned = reflection::return_type(env, method)?;
 
     reflection::same_package(env, &returned, owner)
+}
+
+fn build_method<'local>(env: &mut JNIEnv<'local>, builder: &JClass) -> Result<JObject<'local>> {
+    for method in reflection::declared_methods(env, builder)? {
+        if reflection::is_static(env, &method)?
+            || !reflection::parameter_types(env, &method)?.is_empty()
+        {
+            continue;
+        }
+
+        let returned = reflection::return_type(env, &method)?;
+
+        if !reflection::is_primitive(env, &returned)?
+            && !reflection::same(env, &returned, builder)?
+            && reflection::same_package(env, &returned, builder)?
+            && !reflection::is_interface(env, &returned)?
+        {
+            return Ok(method);
+        }
+    }
+
+    Err(reflection::missing(
+        "Phoenix's response builder build method",
+    ))
+}
+
+fn proceed_method<'local>(
+    env: &mut JNIEnv<'local>,
+    chain: &JClass,
+    request: &JClass,
+    response: &JClass,
+) -> Result<JObject<'local>> {
+    for method in reflection::declared_methods(env, chain)? {
+        let parameters = reflection::parameter_types(env, &method)?;
+
+        if parameters.len() != 1 || !reflection::same(env, &parameters[0], request)? {
+            continue;
+        }
+
+        let returned = reflection::return_type(env, &method)?;
+
+        if reflection::same(env, &returned, response)? {
+            return Ok(method);
+        }
+    }
+
+    Err(reflection::missing(
+        "Phoenix's interceptor chain proceed method",
+    ))
 }

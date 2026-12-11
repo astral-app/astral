@@ -512,6 +512,7 @@ fn main() {
         println!("cargo:rustc-link-lib=static=c++_static");
         println!("cargo:rustc-link-lib=static=c++abi");
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
+        link_compactly();
     }
 
     println!(
@@ -522,4 +523,10 @@ fn main() {
         "cargo:rustc-env=ASTRAL_COMMIT={}",
         tool("ASTRAL_COMMIT", "unknown")
     );
+}
+
+fn link_compactly() {
+    println!("cargo:rustc-link-arg=-Wl,--pack-dyn-relocs=android+relr");
+    println!("cargo:rustc-link-arg=-Wl,--use-android-relr-tags");
+    println!("cargo:rustc-link-arg=-Wl,--icf=safe");
 }

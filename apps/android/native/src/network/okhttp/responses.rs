@@ -148,7 +148,7 @@ fn rebuilt_response<'local>(
     let headers = reflection::get(env, &headers_field, &builder)?;
     let headers_class = reflection::class_of(env, &headers)?;
     let string = string_class(env)?;
-    let remove = reflection::method_named(env, &headers_class, "g", &[&string])?;
+    let remove = header_remover(env, &headers_class, &string)?;
 
     for name in ["Content-Encoding", "Content-Length"] {
         let name = java::string(env, name)?;
@@ -205,4 +205,32 @@ pub(super) fn finished_response<'local>(
             rebuilt_response(env, response, status, kind.as_deref(), &changed.body)
         }
     }
+}
+
+fn header_remover<'local>(
+    env: &mut JNIEnv<'local>,
+    headers: &JObject,
+    string: &JObject,
+) -> Result<JObject<'local>> {
+    let void = reflection::primitive(env, "java/lang/Void")?;
+
+    for method in reflection::declared_methods(env, headers)? {
+        if reflection::is_static(env, &method)? {
+            continue;
+        }
+
+        let parameters = reflection::parameter_types(env, &method)?;
+
+        if parameters.len() != 1 || !reflection::same(env, &parameters[0], string)? {
+            continue;
+        }
+
+        let returned = reflection::return_type(env, &method)?;
+
+        if reflection::same(env, &returned, &void)? || reflection::same(env, &returned, headers)? {
+            return Ok(method);
+        }
+    }
+
+    Err(reflection::missing("Phoenix's header remover"))
 }

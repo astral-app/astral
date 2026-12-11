@@ -176,8 +176,18 @@ fn execute_discord_request(
         })
     });
 
+    let pending = env.exception_occurred()?;
+
+    if !pending.is_null() {
+        env.exception_clear()?;
+    }
+
     if env.is_instance_of(&response, "java/io/Closeable")? {
         content::close(env, &response);
+    }
+
+    if !pending.is_null() {
+        env.throw(pending)?;
     }
 
     read.map(Some)
