@@ -1,5 +1,6 @@
 use astral_core::diagnostics::reports::{
-    add, issue_url, list, mark_sent, plugin_failure, process_exit, text, unexpected_exit,
+    add, first_frame, issue_url, list, mark_sent, plugin_failure, process_exit, text,
+    unexpected_exit,
 };
 
 use serde_json::json;
@@ -50,6 +51,7 @@ fn reports_dedupe_cap_and_render() {
     ));
     assert!(unexpected_exit(
         "astral.b",
+        "events.on",
         environment.clone(),
         json!(["astral.b"])
     ));
@@ -59,7 +61,7 @@ fn reports_dedupe_cap_and_render() {
         2,
         "stuck",
         environment.clone(),
-        "astral.c",
+        ("astral.c", "node patch"),
         None
     ));
     assert!(!process_exit(
@@ -68,7 +70,7 @@ fn reports_dedupe_cap_and_render() {
         2,
         "stuck",
         environment.clone(),
-        "astral.c",
+        ("astral.c", ""),
         None
     ));
     assert!(!process_exit(
@@ -77,7 +79,7 @@ fn reports_dedupe_cap_and_render() {
         2,
         "",
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     assert!(!process_exit(
@@ -86,7 +88,7 @@ fn reports_dedupe_cap_and_render() {
         4,
         "  ",
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     let reports = list();
@@ -94,7 +96,9 @@ fn reports_dedupe_cap_and_render() {
         reports[0]["title"],
         "Discord stopped responding while astral.c was running"
     );
+    assert_eq!(reports[0]["hook"], "node patch");
     assert_eq!(reports[1]["environment"]["plugins"], json!(["astral.b"]));
+    assert_eq!(reports[1]["hook"], "events.on");
     assert_eq!(reports[2]["title"], "A stopped after errors");
     assert_eq!(reports[2]["environment"]["commit"], "2e2f2c756");
     assert_eq!(
@@ -151,7 +155,7 @@ fn reports_dedupe_cap_and_render() {
         4,
         trace,
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     assert!(process_exit(
@@ -160,7 +164,7 @@ fn reports_dedupe_cap_and_render() {
         4,
         trace,
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     assert!(!process_exit(
@@ -169,7 +173,7 @@ fn reports_dedupe_cap_and_render() {
         4,
         trace,
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     assert!(!process_exit(
@@ -178,7 +182,7 @@ fn reports_dedupe_cap_and_render() {
         6,
         "SIGSEGV at 0x0",
         environment.clone(),
-        "",
+        ("", ""),
         None
     ));
     let crashes = list();
@@ -192,7 +196,7 @@ fn reports_dedupe_cap_and_render() {
         7,
         discord_only,
         alpha.clone(),
-        "",
+        ("", ""),
         None
     ));
     assert!(process_exit(
@@ -201,7 +205,7 @@ fn reports_dedupe_cap_and_render() {
         7,
         discord_only,
         alpha.clone(),
-        "astral.c",
+        ("astral.c", ""),
         None
     ));
     assert!(process_exit(
@@ -210,8 +214,19 @@ fn reports_dedupe_cap_and_render() {
         11,
         "SIGSEGV\n#00 libastral.so+0x10",
         alpha,
-        "",
+        ("", ""),
         None
     ));
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_crash_summary_names_the_first_astral_frame() {
+    let trace = "SIGSEGV at 0x0\n#00 libsqlite.so+0x11ce34\n#01 libastral.so+0x10 (astral_lua_call)\n#02 libc.so";
+
+    assert_eq!(
+        first_frame(trace),
+        "#01 libastral.so+0x10 (astral_lua_call)"
+    );
+    assert_eq!(first_frame("SIGBUS\n#00 libsqlite.so+0x1"), "SIGBUS");
 }

@@ -13,7 +13,7 @@ use crate::support::os::OsStrExt;
 #[cfg(unix)]
 const FILE: &str = "plugin-trace";
 
-const MAGIC: [u8; 8] = *b"astrltr1";
+const MAGIC: [u8; 8] = *b"astrltr2";
 const MAX_DEPTH: usize = 16;
 
 #[repr(C)]
@@ -22,7 +22,8 @@ struct Record {
     started: i64,
     active: [u8; 128],
     last: [u8; 128],
-    running: [u8; 3840],
+    stage: [u8; 64],
+    running: [u8; 3776],
 }
 
 const _: () = assert!(core::mem::size_of::<Record>() == 4112);
@@ -32,13 +33,14 @@ struct Previous {
     started: i64,
     active: Vec<u8>,
     last: Vec<u8>,
+    stage: Vec<u8>,
     running: Vec<Vec<u8>>,
 }
 
 struct Trace {
     record: *mut Record,
     previous: Option<Previous>,
-    stack: Vec<Vec<u8>>,
+    stack: Vec<(Vec<u8>, Vec<u8>)>,
     depth: usize,
 }
 
@@ -56,6 +58,7 @@ pub struct AstralPreviousSession {
     pub started: i64,
     pub active: AstralRustString,
     pub last: AstralRustString,
+    pub stage: AstralRustString,
     pub running: AstralRustString,
 }
 
@@ -77,6 +80,20 @@ fn field(value: &[u8]) -> Vec<u8> {
         .iter()
         .all(|character| identifier_character(*character))
     {
+        text.to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+fn stage_character(character: u8) -> bool {
+    identifier_character(character) || character == b' '
+}
+
+fn stage_field(value: &[u8]) -> Vec<u8> {
+    let text = until_nul(value);
+
+    if text.iter().all(|character| stage_character(*character)) {
         text.to_vec()
     } else {
         Vec::new()
@@ -114,6 +131,7 @@ fn read(record: &Record) -> Option<Previous> {
         started: record.started,
         active: field(&record.active),
         last: field(&record.last),
+        stage: stage_field(&record.stage),
         running: list(&record.running),
     };
 
@@ -135,6 +153,7 @@ fn give(previous: Option<Previous>, into: *mut AstralPreviousSession) -> c_int {
             started: previous.started,
             active: AstralRustString::new(previous.active),
             last: AstralRustString::new(previous.last),
+            stage: AstralRustString::new(previous.stage),
             running: AstralRustString::list(&previous.running),
         };
     }
@@ -230,13 +249,29 @@ pub unsafe extern "C" fn astral_trace_previous(into: *mut AstralPreviousSession)
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_trace_enter(plugin: *const c_char, length: usize) {
+    unsafe { astral_trace_enter_stage(plugin, length, core::ptr::null(), 0) };
+}
+
+/// Records that `plugin` is running the callback named `stage`, so a crash report can name the hook point.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_trace_enter_stage(
+    plugin: *const c_char,
+    length: usize,
+    stage: *const c_char,
+    stage_length: usize,
+) {
     let plugin = bytes(plugin, length);
+    let stage = if stage.is_null() {
+        &[][..]
+    } else {
+        bytes(stage, stage_length)
+    };
     let mut trace = lock();
     let depth = trace.depth;
 
     if depth < MAX_DEPTH {
-        trace.stack.resize(depth, Vec::new());
-        trace.stack.push(plugin.to_vec());
+        trace.stack.resize(depth, (Vec::new(), Vec::new()));
+        trace.stack.push((plugin.to_vec(), stage.to_vec()));
     }
 
     trace.depth += 1;
@@ -244,6 +279,7 @@ pub unsafe extern "C" fn astral_trace_enter(plugin: *const c_char, length: usize
     if let Some(record) = unsafe { trace.record.as_mut() } {
         put(&mut record.active, plugin);
         put(&mut record.last, plugin);
+        put(&mut record.stage, stage);
     }
 }
 
@@ -258,14 +294,15 @@ pub extern "C" fn astral_trace_leave() {
     trace.depth -= 1;
     let depth = trace.depth;
 
-    let outer = if depth > 0 && depth <= MAX_DEPTH {
+    let (outer, outer_stage) = if depth > 0 && depth <= MAX_DEPTH {
         trace.stack.get(depth - 1).cloned().unwrap_or_default()
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
 
     if let Some(record) = unsafe { trace.record.as_mut() } {
         put(&mut record.active, &outer);
+        put(&mut record.stage, &outer_stage);
     }
 }
 

@@ -31,6 +31,7 @@ const INTAKE_TIMEOUT_MS: u64 = 15_000;
 struct PreviousSession {
     started: i64,
     active: String,
+    stage: String,
     running: Value,
 }
 
@@ -39,6 +40,7 @@ fn empty_session() -> AstralPreviousSession {
         started: 0,
         active: AstralRustString::new(Vec::new()),
         last: AstralRustString::new(Vec::new()),
+        stage: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
     }
 }
@@ -50,6 +52,7 @@ fn adopt(session: AstralPreviousSession) -> PreviousSession {
     PreviousSession {
         started: session.started,
         active: take(session.active),
+        stage: take(session.stage),
         running: Value::Array(
             running
                 .split('\0')
@@ -82,6 +85,7 @@ pub fn record_unexpected_exit(opened: OpenedSession) {
 
     crate::diagnostics::reports::unexpected_exit(
         &session.active,
+        &session.stage,
         report_environment(),
         session.running,
     );
@@ -207,11 +211,11 @@ pub fn record_process_exit(
         detail.push_str(trace);
     }
 
-    let (active, running) = match previous_session() {
+    let (active, stage, running) = match previous_session() {
         Some(session) if session.started > 0 && timestamp >= session.started => {
-            (session.active, Some(session.running))
+            (session.active, session.stage, Some(session.running))
         }
-        _ => (String::new(), None),
+        _ => (String::new(), String::new(), None),
     };
 
     crate::diagnostics::reports::process_exit(
@@ -220,7 +224,7 @@ pub fn record_process_exit(
         reason,
         &detail,
         report_environment(),
-        &active,
+        (&active, &stage),
         running,
     );
     send_pending();

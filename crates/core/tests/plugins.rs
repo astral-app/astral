@@ -621,6 +621,7 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)
         started: 0,
         active: AstralRustString::new(Vec::new()),
         last: AstralRustString::new(Vec::new()),
+        stage: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
     };
 

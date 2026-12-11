@@ -110,7 +110,7 @@ fn normalized(saved: &Value) -> Option<Value> {
     report.insert("title".into(), json!(title));
     report.insert("detail".into(), json!(detail));
 
-    for key in ["id", "plugin", "exit"] {
+    for key in ["id", "plugin", "exit", "hook", "frame"] {
         if let Some(value) = clean(saved.get(key)) {
             report.insert(key.into(), json!(value));
         }
@@ -252,9 +252,15 @@ pub fn plugin_failure(identifier: &str, name: &str, error: &str, environment: &V
     }))
 }
 
-pub fn unexpected_exit(identifier: &str, mut environment: Value, running: Value) -> bool {
+pub fn unexpected_exit(
+    identifier: &str,
+    stage: &str,
+    mut environment: Value,
+    running: Value,
+) -> bool {
     environment["plugins"] = running;
     add(&json!({
+        "hook": stage,
         "kind": "crash",
         "time": now(),
         "id": identifier,
@@ -295,6 +301,22 @@ fn already_reported_crash(time: i64) -> bool {
     })
 }
 
+/// The first stack frame inside astral, or the top frame when none is, for the crash issue's summary.
+pub fn first_frame(detail: &str) -> String {
+    let frames = || {
+        detail
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+    };
+
+    frames()
+        .find(|line| names_astral(line))
+        .or_else(|| frames().next())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 fn crash_signature(detail: &str) -> String {
     detail
         .lines()
@@ -311,7 +333,7 @@ pub fn process_exit(
     reason: i64,
     detail: &str,
     mut environment: Value,
-    active: &str,
+    (active, stage): (&str, &str),
     running: Option<Value>,
 ) -> bool {
     if (kind != "crash" && kind != "hang") || time <= 0 || detail.trim().is_empty() {
@@ -342,12 +364,14 @@ pub fn process_exit(
         "reason": reason,
         "detail": detail,
         "exit": format!("{kind}:{time}:{reason}"),
+        "frame": first_frame(detail),
         "fingerprint": fingerprint(&format!("exit:{kind}:{}", crash_signature(detail))),
         "environment": environment,
     });
 
     if !active.is_empty() {
         report["plugin"] = json!(active);
+        report["hook"] = json!(stage);
         title.push_str(&if kind == "hang" {
             format!(" while {active} was running")
         } else {
@@ -515,6 +539,7 @@ pub unsafe extern "C" fn astral_reports_unexpected_exit(
 ) -> c_int {
     c_int::from(unexpected_exit(
         string_of(identifier, identifier_length),
+        "",
         json_of(environment, environment_length),
         json_of(running, running_length),
     ))
@@ -542,7 +567,7 @@ pub unsafe extern "C" fn astral_reports_process_exit(
         reason,
         &sanitize(bytes(detail, detail_length)),
         json_of(environment, environment_length),
-        &sanitize(bytes(active, active_length)),
+        (&sanitize(bytes(active, active_length)), ""),
         running.is_array().then_some(running),
     ))
 }

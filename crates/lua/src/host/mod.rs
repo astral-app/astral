@@ -881,6 +881,17 @@ fn trace_enter(identifier: &str) {
     };
 }
 
+fn trace_enter_stage(identifier: &str, stage: &str) {
+    unsafe {
+        crate::plugins::trace::astral_trace_enter_stage(
+            identifier.as_ptr().cast(),
+            identifier.len(),
+            stage.as_ptr().cast(),
+            stage.len(),
+        )
+    };
+}
+
 fn trace_leave() {
     crate::plugins::trace::astral_trace_leave();
 }
@@ -888,7 +899,7 @@ fn trace_leave() {
 pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage: &str) -> bool {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
     let Some(sandbox) = sandbox else { return false };
-    trace_enter(&identifier);
+    trace_enter_stage(&identifier, stage);
     let started = std::time::Instant::now();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
     let finished = std::time::Instant::now();

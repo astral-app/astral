@@ -109,6 +109,8 @@ fn cleaned_report(raw: &Value) -> Option<Value> {
         "title": title,
         "detail": detail,
         "plugin": clipped(raw.get("plugin"), MAX_FIELD),
+        "hook": clipped(raw.get("hook"), MAX_FIELD),
+        "frame": clipped(raw.get("frame"), MAX_FIELD),
         "environment": environment,
     }))
 }
