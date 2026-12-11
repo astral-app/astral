@@ -54,11 +54,13 @@ pub fn lint_rust() -> Result<(), String> {
         unused_dependencies(&root)?;
     }
 
-    if repo::has_command("cargo-deny") {
+    let dependencies_changed = changes::dependencies_changed(changed.as_deref());
+
+    if dependencies_changed && repo::has_command("cargo-deny") {
         supply_chain(&root)?;
     }
 
-    if repo::has_command("cargo-vet") {
+    if dependencies_changed && repo::has_command("cargo-vet") {
         audited_dependencies(&root)?;
     }
 

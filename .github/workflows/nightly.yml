@@ -251,3 +251,23 @@ jobs:
             exit "$status"
           fi
           echo "::warning::blaze could not run every build script; it reported no errors"
+
+  supply-chain:
+    name: Audit dependencies
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          filter: blob:none
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-deny,cargo-vet
+
+      - name: Check advisories, licenses, bans and sources
+        run: cargo deny --log-level error check
+
+      - name: Check every dependency is audited
+        run: cargo vet --locked

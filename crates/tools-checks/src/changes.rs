@@ -49,6 +49,17 @@ pub fn changed_files() -> Option<Vec<String>> {
     Some(files.into_iter().collect())
 }
 
+pub fn dependencies_changed(files: Option<&[String]>) -> bool {
+    files.is_none_or(|files| {
+        files.iter().any(|file| {
+            file == "Cargo.lock"
+                || file == "deny.toml"
+                || file.ends_with("Cargo.toml")
+                || file.starts_with("supply-chain/")
+        })
+    })
+}
+
 fn touches_whole_workspace(files: &[String]) -> bool {
     files.iter().any(|file| {
         WHOLE_WORKSPACE
@@ -183,4 +194,38 @@ pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
         .map(|member| member.folder)
         .filter(|folder| !folder.is_empty())
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dependencies_changed;
+
+    fn files(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn audits_run_on_a_full_check() {
+        assert!(dependencies_changed(None));
+    }
+
+    #[test]
+    fn audits_run_when_dependencies_change() {
+        for changed in [
+            "Cargo.lock",
+            "deny.toml",
+            "crates/lua/Cargo.toml",
+            "supply-chain/audits.toml",
+        ] {
+            assert!(dependencies_changed(Some(&files(&[changed]))), "{changed}");
+        }
+    }
+
+    #[test]
+    fn audits_skip_source_only_changes() {
+        assert!(!dependencies_changed(Some(&files(&[
+            "crates/lua/src/lib.rs",
+            "docs/plugins.md"
+        ]))));
+    }
 }
