@@ -40,8 +40,14 @@
 	cursor: pointer;
 	transition: background-color 200ms var(--ease-out);
 }
-.spot-item:hover {
-	background: var(--wash);
+@media (hover: hover) and (pointer: fine) {
+	.spot-item:hover {
+		background: var(--wash);
+	}
+	/* Pausing on hover is for a mouse: a tap leaves touch hover stuck and the timer would never resume. */
+	.spot:hover .spot-progress::after {
+		animation-play-state: paused;
+	}
 }
 .spot-item[aria-selected='true'] {
 	background: oklch(from var(--surface) l c h / 0.72);
@@ -54,23 +60,37 @@
 .spot-item[aria-selected='true'] h3 {
 	color: var(--fg);
 }
-.spot-item p {
-	max-height: 0;
-	overflow: hidden;
+/* The body and bar open from 0fr to 1fr. Every item opens to the same height and the closing and opening
+   items share one transition, so their heights always sum to the same total. */
+.spot-more {
+	display: grid;
+	grid-template-rows: 0fr;
 	opacity: 0;
 	transition:
-		max-height 300ms var(--ease-out),
-		opacity 200ms,
-		margin 300ms var(--ease-out);
+		grid-template-rows 300ms var(--ease-out),
+		opacity 200ms;
 }
-.spot-item[aria-selected='true'] p {
-	max-height: 4em;
-	margin-top: 6px;
+.spot-item[aria-selected='true'] .spot-more {
+	grid-template-rows: 1fr;
 	opacity: 1;
+}
+.spot-more-inner {
+	min-height: 0;
+	overflow: hidden;
+}
+.spot-bodies {
+	display: grid;
+	padding-top: 6px;
+}
+.spot-bodies p {
+	grid-area: 1 / 1;
+}
+.spot-bodies .spot-ghost {
+	visibility: hidden;
 }
 /* A recessed track the bar fills, sunk into the card like the site's other wells. */
 .spot-progress {
-	display: none;
+	display: block;
 	height: 5px;
 	margin-top: var(--s-2);
 	overflow: hidden;
@@ -87,14 +107,8 @@
 	box-shadow: inset 0 1px oklch(1 0 0 / 0.25);
 	transform-origin: left;
 }
-.spot-item[aria-selected='true'] .spot-progress {
-	display: block;
-}
 .spot-item[aria-selected='true'] .spot-progress::after {
 	animation: spot-progress 4s linear both;
-}
-.spot:hover .spot-progress::after {
-	animation-play-state: paused;
 }
 @keyframes spot-progress {
 	from {

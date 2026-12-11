@@ -52,11 +52,29 @@ function Spotlight() {
 							onClick={() => setActive(i())}
 						>
 							<h3>{feature.title}</h3>
-							<p>{feature.body}</p>
-							<span
-								class='spot-progress'
-								onAnimationEnd={() => setActive((i() + 1) % features.length)}
-							/>
+							{/* Every body sits stacked in each item, only its own visible, so all items open to the tallest
+							    body's height and a switch trades the same height in and out: the page never shifts. */}
+							<div class='spot-more'>
+								<div class='spot-more-inner'>
+									<div class='spot-bodies'>
+										<For each={features}>
+											{(other, j) =>
+												j() === i() ? (
+													<p>{other.body}</p>
+												) : (
+													<p class='spot-ghost' aria-hidden='true'>
+														{other.body}
+													</p>
+												)
+											}
+										</For>
+									</div>
+									<span
+										class='spot-progress'
+										onAnimationEnd={() => setActive((i() + 1) % features.length)}
+									/>
+								</div>
+							</div>
 						</button>
 					)}
 				</For>
