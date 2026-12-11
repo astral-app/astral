@@ -67,10 +67,6 @@ fn pem_der(text: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("Failed to decode certificate PEM: {error}"))
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 fn post(url: &str, body: &Value) -> Result<Value, String> {
     ureq::post(url)
         .set("Content-Type", "application/json")
@@ -150,7 +146,7 @@ pub fn hashed_rekord(digest: &[u8], signature: &[u8], leaf_pem: &str) -> Value {
                 "content": STANDARD.encode(signature),
                 "publicKey": { "content": STANDARD.encode(leaf_pem) },
             },
-            "data": { "hash": { "algorithm": "sha256", "value": hex(digest) } },
+            "data": { "hash": { "algorithm": "sha256", "value": crate::hex::lower(digest) } },
         },
     })
 }

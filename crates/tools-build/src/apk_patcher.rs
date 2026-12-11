@@ -82,10 +82,6 @@ pub fn loader(library: &Path, resources: &Path) -> Result<Loader, String> {
     })
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 pub fn loader_manifest(manifest: &[u8]) -> Result<(Vec<u8>, Option<String>), String> {
     let raised = axml::raise_min_sdk(manifest, LOADER_MIN_SDK)?;
     axml::replace_attribute(
@@ -120,7 +116,7 @@ fn addition(name: String, data: Vec<u8>) -> Addition {
 
 pub fn embed_loader(apk: &Path, loader: &Loader) -> Result<(), String> {
     let original = read(apk)?;
-    let signature = hex(&apk_signing::signer_certificate(&original)?);
+    let signature = crate::hex::lower(&apk_signing::signer_certificate(&original)?);
     let mut opened = Ipa::open(apk)?;
     let (manifest, factory) = loader_manifest(&opened.read(MANIFEST)?)?;
     let mut additions = vec![

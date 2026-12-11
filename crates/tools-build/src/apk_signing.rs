@@ -516,7 +516,7 @@ fn verify_signer(signer: &[u8], scheme: u32, layout: &Layout) -> Result<String, 
         return Err("the APK contents do not match their signed digest".into());
     }
 
-    Ok(format!("{:x}", Sha256::digest(certificate)))
+    Ok(crate::hex::lower(&Sha256::digest(certificate)))
 }
 
 pub fn verify(apk: &[u8]) -> Result<Vec<String>, String> {

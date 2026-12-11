@@ -79,7 +79,8 @@ fn verify_accepts_a_signed_apk_and_names_its_certificate() {
     let directory = key_directory("verify");
     let signed = sign_v2(&unsigned_apk(), &debug_key_in(&directory).unwrap()).unwrap();
     let certificate = std::fs::read(directory.join("android-debug-certificate.der")).unwrap();
-    let expected = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&certificate));
+    let expected =
+        astral_tools_build::hex::lower(&<sha2::Sha256 as sha2::Digest>::digest(&certificate));
     assert_eq!(verify(&signed).unwrap(), vec![expected]);
     let _ = std::fs::remove_dir_all(directory);
 }

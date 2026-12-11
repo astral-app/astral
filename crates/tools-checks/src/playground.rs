@@ -83,7 +83,7 @@ fn sha256_file(path: &Path) -> Result<String, String> {
             .map_err(|error| format!("{}: {error}", path.display()))?;
 
         if read == 0 {
-            return Ok(format!("{:x}", hasher.finalize()));
+            return Ok(astral_tools_build::hex::lower(&hasher.finalize()));
         }
 
         hasher.update(&buffer[..read]);

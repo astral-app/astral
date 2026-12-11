@@ -14,7 +14,7 @@ toml = "0.8"
 unicode-segmentation = "1"
 
 [dependencies.tungstenite]
-version = "0.24"
+version = "0.30"
 default-features = false
 features = ["handshake"]
 

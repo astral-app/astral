@@ -19,6 +19,7 @@ pub mod dictionary;
 pub mod feed;
 pub mod files;
 pub mod flags;
+pub mod hex;
 pub mod ipa_archive;
 pub mod ipa_inject;
 pub mod java_keystore;

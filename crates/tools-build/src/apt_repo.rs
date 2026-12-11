@@ -15,16 +15,12 @@ const RELEASE_FIELDS: [(&str, &str); 7] = [
     ("Description", "astral beta builds"),
 ];
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 pub fn package_entry(control: &str, filename: &str, deb: &[u8]) -> String {
     format!(
         "{control}\nFilename: {filename}\nSize: {}\nSHA256: {}\nSHA512: {}\n",
         deb.len(),
-        hex(&Sha256::digest(deb)),
-        hex(&Sha512::digest(deb))
+        crate::hex::lower(&Sha256::digest(deb)),
+        crate::hex::lower(&Sha512::digest(deb))
     )
 }
 
@@ -39,9 +35,9 @@ pub fn release(files: &[(&str, &[u8])]) -> String {
 
         for (name, contents) in files {
             let sum = if digest == 0 {
-                hex(&Sha256::digest(contents))
+                crate::hex::lower(&Sha256::digest(contents))
             } else {
-                hex(&Sha512::digest(contents))
+                crate::hex::lower(&Sha512::digest(contents))
             };
 
             out.push_str(&format!(" {sum} {} {name}\n", contents.len()));

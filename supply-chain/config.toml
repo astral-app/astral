@@ -120,10 +120,6 @@ version = "2.13.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.block-buffer]]
-version = "0.10.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.block-buffer]]
 version = "0.12.2"
 criteria = "safe-to-deploy"
 
@@ -243,10 +239,6 @@ criteria = "safe-to-deploy"
 version = "0.1.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.cpufeatures]]
-version = "0.2.17"
-criteria = "safe-to-deploy"
-
 [[exemptions.crc]]
 version = "3.4.0"
 criteria = "safe-to-deploy"
@@ -289,10 +281,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.crypto-bigint]]
 version = "0.7.12"
-criteria = "safe-to-deploy"
-
-[[exemptions.crypto-common]]
-version = "0.1.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.crypto-common]]
@@ -381,10 +369,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.des]]
 version = "0.9.0"
-criteria = "safe-to-deploy"
-
-[[exemptions.digest]]
-version = "0.10.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.digest]]
@@ -493,10 +477,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.futures-util]]
 version = "0.3.34"
-criteria = "safe-to-deploy"
-
-[[exemptions.generic-array]]
-version = "0.14.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
@@ -1120,10 +1100,6 @@ version = "0.3.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.object]]
-version = "0.38.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.object]]
 version = "0.39.1"
 criteria = "safe-to-deploy"
 
@@ -1235,10 +1211,6 @@ criteria = "safe-to-deploy"
 version = "0.2.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.ppv-lite86]]
-version = "0.2.21"
-criteria = "safe-to-deploy"
-
 [[exemptions.proc-macro2]]
 version = "1.0.107"
 criteria = "safe-to-deploy"
@@ -1289,10 +1261,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.rancor]]
 version = "0.1.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.rand]]
-version = "0.8.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.rand]]
@@ -1497,10 +1465,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.serdect]]
 version = "0.4.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.sha1]]
-version = "0.10.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.sha1]]
@@ -1724,7 +1688,7 @@ version = "0.25.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.tungstenite]]
-version = "0.24.0"
+version = "0.30.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.two-face]]
