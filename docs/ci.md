@@ -15,3 +15,7 @@ Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build 
 ## Android native library
 
 `android-core` builds one job per ABI (`arm64-v8a`, `x86_64`) in parallel, each with its own mbx cache, and uploads `astral-native-android-<abi>`. `android-module` merges them before packaging.
+
+## Release natives
+
+With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.

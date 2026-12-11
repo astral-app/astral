@@ -62,17 +62,7 @@ fn add_linux_link_flags(
         .collect();
     let link_flags = link_flags.join(" ");
 
-    match variables.iter_mut().find(|(name, _)| name == "RUSTFLAGS") {
-        Some((_, flags)) => {
-            flags.push(' ');
-            flags.push_str(&link_flags);
-        }
-        None => {
-            let inherited = std::env::var("RUSTFLAGS").unwrap_or_default();
-            let flags = format!("{inherited} {link_flags}").trim().to_owned();
-            variables.push(("RUSTFLAGS".into(), flags));
-        }
-    }
+    repo::add_rustflags(variables, &link_flags);
 
     Ok(())
 }
@@ -140,25 +130,27 @@ fn cross_build_with_profile(
         add_linux_link_flags(&mut variables, minimum_ios)?;
     }
 
+    let mut arguments = strings(&[
+        "build",
+        "--profile",
+        profile,
+        "--quiet",
+        "--target",
+        TRIPLE,
+        "-p",
+        package,
+    ]);
+
+    if let Some((std, panic)) = repo::release_std(profile) {
+        arguments.push(std.to_owned());
+        repo::add_rustflags(&mut variables, panic);
+    }
+
     let borrowed: Vec<(&str, &str)> = variables
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(
-        &repo::path(&[]),
-        &borrowed,
-        "cargo",
-        &strings(&[
-            "build",
-            "--profile",
-            profile,
-            "--quiet",
-            "--target",
-            TRIPLE,
-            "-p",
-            package,
-        ]),
-    )?;
+    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
     Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 

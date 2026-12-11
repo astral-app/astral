@@ -62,6 +62,29 @@ pub fn has_command(name: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+pub const RELEASE_PROFILE: &str = "release";
+pub const RELEASE_STD: &str = "-Zbuild-std=std,panic_abort";
+pub const RELEASE_PANIC: &str = "-Zunstable-options -Cpanic=immediate-abort";
+
+pub fn release_std(profile: &str) -> Option<(&'static str, &'static str)> {
+    (profile == RELEASE_PROFILE && std::env::var("ASTRAL_PREBUILT_STD").as_deref() != Ok("1"))
+        .then_some((RELEASE_STD, RELEASE_PANIC))
+}
+
+pub fn add_rustflags(variables: &mut Vec<(String, String)>, extra: &str) {
+    match variables.iter_mut().find(|(name, _)| name == "RUSTFLAGS") {
+        Some((_, flags)) => {
+            flags.push(' ');
+            flags.push_str(extra);
+        }
+        None => {
+            let inherited = std::env::var("RUSTFLAGS").unwrap_or_default();
+            let flags = format!("{inherited} {extra}").trim().to_owned();
+            variables.push(("RUSTFLAGS".into(), flags));
+        }
+    }
+}
+
 pub fn rust_profile() -> String {
     Some(std::env::var("ASTRAL_RUST_PROFILE").unwrap_or_default())
         .filter(|profile| !profile.is_empty())

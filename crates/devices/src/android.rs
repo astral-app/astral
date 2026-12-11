@@ -125,6 +125,11 @@ pub fn build_natives(
         arguments.extend(strings(&["--target", triple]));
     }
 
+    if let Some((std, panic)) = repo::release_std(&profile) {
+        arguments.push(std.to_owned());
+        repo::add_rustflags(&mut environment, panic);
+    }
+
     let borrowed: Vec<(&str, &str)> = environment
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
