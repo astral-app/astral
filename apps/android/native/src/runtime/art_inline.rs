@@ -6,95 +6,16 @@ const XDL_DEFAULT: c_int = 0;
 
 static ART: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
-#[cfg(target_arch = "aarch64")]
 mod backend {
-    use std::collections::HashMap;
-    use std::ffi::{c_int, c_void};
-    use std::sync::{Mutex, Once};
-
-    const SHADOWHOOK_MODE_UNIQUE: c_int = 1;
-
-    static INIT: Once = Once::new();
-    static STUBS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
-
-    unsafe extern "C" {
-        fn shadowhook_init(mode: c_int, debuggable: bool) -> c_int;
-        fn shadowhook_hook_func_addr(
-            address: *mut c_void,
-            replacement: *mut c_void,
-            original: *mut *mut c_void,
-        ) -> *mut c_void;
-        fn shadowhook_unhook(stub: *mut c_void) -> c_int;
-    }
+    use std::ffi::c_void;
 
     pub fn hook(target: *mut c_void, replacement: *mut c_void) -> *mut c_void {
-        INIT.call_once(|| unsafe {
-            shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false);
-        });
-        let mut original = std::ptr::null_mut();
-        let stub = unsafe { shadowhook_hook_func_addr(target, replacement, &mut original) };
-
-        if stub.is_null() {
-            return std::ptr::null_mut();
-        }
-
-        STUBS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .get_or_insert_with(HashMap::new)
-            .insert(target as usize, stub as usize);
-
-        original
+        astral_hook::hook(target as usize, replacement as usize)
+            .map_or(std::ptr::null_mut(), |trampoline| trampoline as *mut c_void)
     }
 
     pub fn unhook(target: *mut c_void) -> bool {
-        let stub = STUBS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_mut()
-            .and_then(|stubs| stubs.remove(&(target as usize)));
-
-        stub.is_some_and(|stub| unsafe { shadowhook_unhook(stub as *mut c_void) } == 0)
-    }
-}
-
-#[cfg(not(target_arch = "aarch64"))]
-mod backend {
-    use std::ffi::{c_int, c_void};
-
-    unsafe extern "C" {
-        fn DobbyHook(
-            address: *mut c_void,
-            replacement: *mut c_void,
-            original: *mut *mut c_void,
-        ) -> c_int;
-        fn DobbyDestroy(address: *mut c_void) -> c_int;
-    }
-
-    fn make_writable(target: *mut c_void) -> bool {
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
-        let start = (target as usize) & !(page - 1);
-        let protection = libc::PROT_READ | libc::PROT_WRITE | libc::PROT_EXEC;
-
-        unsafe { libc::mprotect(start as *mut c_void, page * 2, protection) == 0 }
-    }
-
-    pub fn hook(target: *mut c_void, replacement: *mut c_void) -> *mut c_void {
-        if !make_writable(target) {
-            return std::ptr::null_mut();
-        }
-
-        let mut original = std::ptr::null_mut();
-
-        if unsafe { DobbyHook(target, replacement, &mut original) } == 0 {
-            original
-        } else {
-            std::ptr::null_mut()
-        }
-    }
-
-    pub fn unhook(target: *mut c_void) -> bool {
-        unsafe { DobbyDestroy(target) == 0 }
+        astral_hook::unhook(target as usize)
     }
 }
 

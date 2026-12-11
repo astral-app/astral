@@ -1,11 +1,12 @@
 # Android inline hooker
 
-LSPlant needs one inline hook primitive to patch ART. astral used Dobby for it and since 2026-12-10 uses ByteDance's shadowhook (`vendor/shadowhook`, 2.0.1) on arm64, the only ABI it ships; Dobby stays for x86_64 emulator builds.
+LSPlant needs one inline hook primitive to patch ART. astral used Dobby, then ByteDance's shadowhook on arm64, and since 2026-12-11 uses its own Rust hooker, `crates/hook`, on both ABIs.
 
-| | Dobby | shadowhook |
+| | shadowhook + Dobby | `astral-hook` |
 | --- | ---: | ---: |
-| stripped `libastral.so` (arm64) | 21,144,928 B | 21,207,264 B |
-| maintained | sporadic fork | released 2026-11 |
-| relocation | generic | arm64 instruction fixups, islands for short functions |
+| stripped `libastral.so` (arm64) | 21,207,264 B | 21,232,864 B |
+| C/C++ sources built | 54 (Dobby) + shadowhook | none |
+| arm64 relocation | arm64 fixups, islands | branches, conditional branches, `adr`/`adrp`, literal loads |
+| x86_64 relocation | Dobby | iced-x86 block encoder, trampoline within ±2 GB |
 
-shadowhook runs in unique mode, so a second hook on the same ART function fails instead of chaining, and it links against the xDL astral already builds, without its JNI glue. Checked on the AVD: Discord starts on Phoenix, the 20 Java hooks install and plugins draw.
+A hook overwrites the first 16 bytes (arm64: `ldr x17, #8; br x17; .quad target`) or 14 bytes (x86_64: `jmp [rip]; .quad target`), and the trampoline runs the relocated prologue then jumps back. A second hook on the same function is refused, as shadowhook's unique mode did. The relocated arm64 code is executed in a test on Apple silicon; the device check on the AVD is still to do.
