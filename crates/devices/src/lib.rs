@@ -15,7 +15,13 @@ pub mod ipa;
 pub mod ipa_groups;
 #[cfg(target_os = "macos")]
 pub mod keychain;
+#[cfg(not(target_os = "macos"))]
+#[path = "keychain_other.rs"]
+pub mod keychain;
 #[cfg(target_os = "macos")]
+pub mod menu;
+#[cfg(not(target_os = "macos"))]
+#[path = "menu_other.rs"]
 pub mod menu;
 pub mod sideload;
 pub mod stage;
