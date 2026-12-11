@@ -13,7 +13,10 @@ libc = "0.2"
 ring = "0.17"
 semver = "1"
 toml = "0.8"
-x509-cert = { version = "0.3.1", default-features = false }
+
+[dependencies.x509-cert]
+version = "0.3.1"
+default-features = false
 
 [dependencies.astral-base]
 path = "../base"
