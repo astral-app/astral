@@ -17,6 +17,7 @@ pub mod lua_keywords;
 pub mod lua_permissions;
 pub mod lua_strings;
 pub mod objc_boxing;
+pub mod phoenix_data;
 pub mod playground;
 pub mod playground_screens;
 pub mod plugin_tests;

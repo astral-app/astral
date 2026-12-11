@@ -30,6 +30,7 @@ mod feed;
 mod flow;
 mod ipa;
 mod json_files;
+mod phoenix_data;
 mod ipa_inject;
 mod jni_bindings;
 mod lint;

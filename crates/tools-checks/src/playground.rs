@@ -202,6 +202,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
         Some("screen") => crate::playground_screens::run(&arguments[1..]),
-        _ => Err("usage: playground build [--preview] | screen <capture directory> <name>".into()),
+        Some("data") if arguments.len() == 2 => {
+            crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
+        }
+        _ => Err("usage: playground build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory>".into()),
     }
 }

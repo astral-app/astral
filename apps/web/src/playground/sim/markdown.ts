@@ -1,3 +1,4 @@
+import { phoneZone } from '~/playground/discord-data/zones';
 import { engine } from '~/playground/engine/engine';
 
 import type { World } from './report';
@@ -91,10 +92,10 @@ export function timestampLabel(unix: number, format: string): string {
 	const date = new Date(unix * 1000);
 
 	if (format !== 'R') {
-		return new Intl.DateTimeFormat(
-			undefined,
-			TIMESTAMP_OPTIONS[format] ?? TIMESTAMP_OPTIONS.f,
-		).format(date);
+		return new Intl.DateTimeFormat(undefined, {
+			...(TIMESTAMP_OPTIONS[format] ?? TIMESTAMP_OPTIONS.f),
+			timeZone: phoneZone(),
+		}).format(date);
 	}
 
 	const seconds = Math.round((date.getTime() - Date.now()) / 1000);

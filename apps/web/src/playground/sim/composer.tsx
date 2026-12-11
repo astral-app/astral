@@ -1,5 +1,8 @@
 import { For, Show, createSignal } from 'solid-js';
 
+import { loadEmoji, replaceShortcodes } from '~/playground/discord-data/emoji';
+import { discordString } from '~/playground/discord-strings/strings';
+
 import {
 	decorations,
 	insertsAt,
@@ -9,10 +12,10 @@ import {
 	type Report,
 	type World,
 } from './report';
+import { EmojiPicker } from './emoji-picker';
 import { InsertArea } from './inserts';
 import { Decorated } from './parts';
 import { Icon } from './icon';
-import { discordString } from '../discord-strings/strings';
 
 export type ComposerProps = { report: Report; world: World; ctx: Context };
 
@@ -23,6 +26,7 @@ export type ComposerProps = { report: Report; world: World; ctx: Context };
  */
 export function Composer(props: ComposerProps) {
 	const [draft, setDraft] = createSignal('');
+	const [picking, setPicking] = createSignal(false);
 	const placeholderKey = () => `composer.placeholder:${props.world.channel.id}`;
 	const typed = () => draft() || (props.report.composer_text ?? '');
 	const dock = () => insertsAt(props.report, 'dock');
@@ -42,13 +46,14 @@ export function Composer(props: ComposerProps) {
 		);
 	}
 
-	function send() {
+	async function send() {
 		const value = typed();
 
 		setDraft('');
+		setPicking(false);
 
 		if (value.trim()) {
-			props.ctx.push({ kind: 'send', text: value });
+			props.ctx.push({ kind: 'send', text: replaceShortcodes(value, await loadEmoji()) });
 		}
 	}
 
@@ -69,6 +74,9 @@ export function Composer(props: ComposerProps) {
 						)}
 					</For>
 				</div>
+			</Show>
+			<Show when={picking()}>
+				<EmojiPicker pick={(emoji) => setDraft(`${typed()}${emoji.surrogates}`)} />
 			</Show>
 			<Show when={dock().length > 0}>
 				<InsertArea entries={dock()} ctx={props.ctx} extra='composer-dock' />
@@ -93,7 +101,7 @@ export function Composer(props: ComposerProps) {
 							}
 
 							event.preventDefault();
-							send();
+							void send();
 						}}
 					/>
 					<Show when={placeholderDecorations().length > 0 && !typed()}>
@@ -130,7 +138,12 @@ export function Composer(props: ComposerProps) {
 								</button>
 							)}
 						</For>
-						<button class='composer-icon' type='button'>
+						<button
+							class={['composer-icon', { active: picking() }]}
+							type='button'
+							aria-label='Emoji'
+							onClick={() => setPicking(!picking())}
+						>
 							☺
 						</button>
 					</div>
@@ -139,7 +152,7 @@ export function Composer(props: ComposerProps) {
 					class={['composer-round', typed() ? 'send' : 'mic']}
 					type='button'
 					aria-label={typed() ? discordString('SEND', 'Send') : 'Voice message'}
-					onClick={send}
+					onClick={() => void send()}
 				>
 					{typed() ? '➤' : '🎙'}
 				</button>

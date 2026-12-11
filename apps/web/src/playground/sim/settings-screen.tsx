@@ -1,5 +1,11 @@
-import { For, Match, Show, Switch } from 'solid-js';
+import { For, Match, Show, Switch, createSignal, onSettled } from 'solid-js';
 import type { JSX } from '@solidjs/web';
+
+import {
+	loadSettingLabels,
+	searchSettings,
+	type SettingLabel,
+} from '~/playground/discord-data/settings-search';
 
 import { list, type Context, type Report } from './report';
 import { SettingRow } from './setting-row';
@@ -26,6 +32,69 @@ const APP: [string, string][] = [
 	['Accessibility', 'ic_mana_accessibility'],
 	['Language', 'ic_mana_language'],
 ];
+
+type SettingsSearchProps = { report: Report; ctx: Context };
+type SearchEntryProps = { ctx: Context };
+
+function SearchEntry(props: SearchEntryProps) {
+	return (
+		<button
+			type='button'
+			class='settings-search-entry'
+			onClick={() => props.ctx.navigate('settings/search')}
+		>
+			<Icon name='ic_mana_magnifying_glass' size={16} color='text-muted' />
+			<span>Search</span>
+		</button>
+	);
+}
+
+function SettingsSearch(props: SettingsSearchProps) {
+	const [labels, setLabels] = createSignal<SettingLabel[]>([]);
+	const [query, setQuery] = createSignal('');
+	const discordTitles = () => searchSettings(labels(), query());
+	const pluginRows = () =>
+		list(props.report.settings)
+			.flatMap((section) => list(section.rows))
+			.filter(
+				(row) =>
+					query() &&
+					searchSettings([{ key: row.key, title: row.title ?? row.key }], query())
+						.length > 0,
+			);
+
+	onSettled(() => {
+		void loadSettingLabels().then(setLabels);
+	});
+
+	return (
+		<>
+			<NavBar title='Search' back={() => props.ctx.navigate('settings')} />
+			<input
+				class='settings-search-field'
+				placeholder='Search'
+				value={query()}
+				onInput={(event) => setQuery(event.currentTarget.value)}
+			/>
+			<div class='list-scroll'>
+				<Show when={pluginRows().length > 0}>
+					<SettingsGroup title='Playground'>
+						<For each={pluginRows()} keyed={(row) => row.key}>
+							{(row) => <SettingRow row={row()} ctx={props.ctx} />}
+						</For>
+					</SettingsGroup>
+				</Show>
+				<Show when={discordTitles().length > 0}>
+					<SettingsGroup title='Discord'>
+						<For each={discordTitles()}>
+							{(title) => <NavigationRow title={title} />}
+						</For>
+					</SettingsGroup>
+				</Show>
+			</div>
+		</>
+	);
+}
 
 function SettingsGroup(props: GroupProps) {
 	return (
@@ -75,6 +144,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
 				fallback={
 					<>
 						<NavBar title='Settings' back={() => props.ctx.navigate('profile')} />
+						<SearchEntry ctx={props.ctx} />
 						<div class='list-scroll'>
 							<SettingsGroup title='Account Settings'>
 								<IconRows entries={ACCOUNT} />
@@ -93,8 +163,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
 					</>
 				}
 			>
+				<Match when={props.route === 'settings/search'}>
+					<SettingsSearch report={props.report} ctx={props.ctx} />
+				</Match>
 				<Match when={props.route === 'settings/astral'}>
 					<NavBar title='astral' back={() => props.ctx.navigate('settings')} />
+					<SearchEntry ctx={props.ctx} />
 					<div class='list-scroll'>
 						<SettingsGroup title='Plugins'>
 							<NavigationRow

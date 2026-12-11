@@ -1,6 +1,8 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 
+import { defaultAvatar } from '~/playground/discord-data/avatars';
+
 import { css, hue, initials, list, type DecorationSpec, type User, type World } from './report';
 import { blocks, mentionLabel, timestampLabel, type Block, type Run } from './markdown';
 import { Icon } from './icon';
@@ -40,7 +42,12 @@ export function Avatar(props: AvatarProps) {
 				background: `hsl(${hue(props.user?.id ?? '')}, 55%, 52%)`,
 			}}
 		>
-			{initials(props.user?.global_name || props.user?.username)}
+			<Show
+				when={props.user?.id}
+				fallback={initials(props.user?.global_name || props.user?.username)}
+			>
+				{(id) => <img class='avatar-image' alt='' src={defaultAvatar(id())} />}
+			</Show>
 			{props.children}
 		</div>
 	);

@@ -418,9 +418,21 @@
 	display: grid;
 	place-items: center;
 	aspect-ratio: 1;
+	border: none;
 	border-radius: 8px;
 	background: rgba(255, 255, 255, 0.04);
+	color: inherit;
 	font-size: 28px;
+	cursor: pointer;
+}
+
+.emoji-cell:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.emoji-find {
+	width: 100%;
+	margin-bottom: 10px;
 }
 
 .emoji-cell img {

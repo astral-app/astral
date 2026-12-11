@@ -6,11 +6,12 @@ import { RestartIcon } from '~/ui/icons';
 import type { Session } from './session';
 import type { Studio } from './studio';
 
+import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
+import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
+import { DISCORD_LOCALES } from './discord-strings/locales';
 import { createHint } from './commands';
 import { Phone } from './phone';
 import { KEYS } from './keys';
-import { DISCORD_LOCALES } from './discord-strings/locales';
-import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
@@ -79,14 +80,23 @@ export function Device(props: DeviceProps) {
 					value={props.session.locale}
 					onChange={(event) => {
 						const next = event.currentTarget.value;
+
 						props.session.locale = next;
-						void setDiscordLocale(next as (typeof DISCORD_LOCALES)[number]);
+						void setDiscordLocale(next);
 					}}
 				>
 					<option value={DEFAULT_LOCALE}>{DEFAULT_LOCALE}</option>
 					<For each={DISCORD_LOCALES}>
 						{(locale) => <option value={locale}>{locale}</option>}
 					</For>
+				</select>
+				<select
+					class='pg-input device-zone'
+					aria-label='Phone time zone'
+					value={phoneZone()}
+					onChange={(event) => setPhoneZone(event.currentTarget.value)}
+				>
+					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
 				</select>
 				<Show when={props.studio.mode === 'plugin'}>
 					<Tooltip

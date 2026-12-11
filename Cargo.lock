@@ -487,6 +487,7 @@ dependencies = [
  "astral-lint",
  "astral-lsp",
  "astral-tools-build",
+ "base64 0.22.1",
  "memchr",
  "proc-macro2",
  "regex",

@@ -126,7 +126,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "playground",
-        "playground build [--preview]",
+        "playground build [--preview] | data <dir>",
         playground::run,
     ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),

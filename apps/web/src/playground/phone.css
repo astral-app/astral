@@ -1026,3 +1026,85 @@
 	font-size: 12px;
 	color: var(--muted);
 }
+
+.pg-phone .avatar-image {
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.pg-phone .emoji-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 260px;
+	padding: 8px;
+	background: var(--composer);
+	border-radius: 12px;
+	margin: 0 8px 6px;
+}
+
+.pg-phone .emoji-search,
+.pg-phone .settings-search-field {
+	background: var(--background, #1e1f22);
+	color: inherit;
+	border: none;
+	border-radius: 8px;
+	padding: 8px 10px;
+	font: inherit;
+}
+
+.pg-phone .settings-search-field {
+	margin: 0 12px 8px;
+}
+
+.pg-phone .emoji-tabs {
+	display: flex;
+	gap: 4px;
+	overflow-x: auto;
+}
+
+.pg-phone .emoji-tab {
+	background: none;
+	border: none;
+	color: var(--muted);
+	font-size: 11px;
+	text-transform: capitalize;
+	padding: 4px 6px;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+.pg-phone .emoji-tab.active {
+	color: inherit;
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.pg-phone .emoji-grid {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+	overflow-y: auto;
+}
+
+.pg-phone .emoji-cell {
+	background: none;
+	border: none;
+	font-size: 24px;
+	padding: 4px 0;
+	cursor: pointer;
+}
+
+.pg-phone .settings-search-entry {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 12px 8px;
+	padding: 8px 10px;
+	border: none;
+	border-radius: 8px;
+	background: var(--composer);
+	color: var(--muted);
+	font: inherit;
+	cursor: pointer;
+}

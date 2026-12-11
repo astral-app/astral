@@ -1,6 +1,8 @@
 import '~/playground/studio.css';
 
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+
+import { loadEmoji, searchEmoji, type EmojiEntry } from '~/playground/discord-data/emoji';
 
 import { SAMPLE_EMOJI, emojiCodepoints, type EmojiPack } from './emoji-pack';
 import { pickFiles, readFile } from './icon-pack';
@@ -12,6 +14,21 @@ export type EmojiPackBuilderProps = { pack: EmojiPack };
 const IMAGE = /\.(png|webp|gif)$/i;
 const STILL = /\.png$/i;
 const ACCEPT = 'image/png,image/webp,image/gif';
+const SEARCH_LIMIT = 96;
+
+function codepointsOf(surrogates: string): string {
+	const parts: string[] = [];
+	let index = 0;
+
+	while (index < surrogates.length) {
+		const point = surrogates.codePointAt(index) ?? 0;
+
+		parts.push(point.toString(16));
+		index += point > 0xffff ? 2 : 1;
+	}
+
+	return parts.join('-');
+}
 
 function droppedImages(event: DragEvent): File[] {
 	return [...(event.dataTransfer?.files ?? [])].filter((file) => IMAGE.test(file.name));
@@ -28,12 +45,54 @@ function imageType(file: File): string {
  */
 export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 	const [over, setOver] = createSignal(false);
+	const [query, setQuery] = createSignal('');
+	const [discordEmoji, setDiscordEmoji] = createSignal<EmojiEntry[]>([]);
+	const names = createMemo(
+		() =>
+			new Map(
+				discordEmoji().map((entry) => [codepointsOf(entry.surrogates), entry.names[0]]),
+			),
+	);
 
 	const shown = createMemo(() => {
+		if (query().trim()) {
+			return searchEmoji(discordEmoji(), query())
+				.slice(0, SEARCH_LIMIT)
+				.map((entry) => codepointsOf(entry.surrogates));
+		}
+
 		const samples = SAMPLE_EMOJI.map((sample) => sample.codepoints);
 
 		return [...new Set([...samples, ...Object.keys(props.pack.emoji)])];
 	});
+
+	onSettled(() => {
+		void loadEmoji().then(setDiscordEmoji);
+	});
+
+	function cellTitle(codepoints: string): string {
+		const name = names().get(codepoints);
+
+		return `${name ? `:${name}: ` : ''}${codepoints}: click to choose an image, right-click to remove`;
+	}
+
+	async function replaceOne(codepoints: string) {
+		const [file] = await pickFiles(ACCEPT, false);
+
+		if (!file) {
+			return;
+		}
+
+		const list = STILL.test(file.name) ? 'emoji' : 'animated';
+		const packed = await readFile(file, imageType(file));
+		const previous = props.pack[list][codepoints];
+
+		if (previous) {
+			URL.revokeObjectURL(previous.url);
+		}
+
+		edit(props.pack, (pack) => (pack[list][codepoints] = packed));
+	}
 
 	function glyph(codepoints: string): string {
 		return String.fromCodePoint(
@@ -114,12 +173,20 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 						Named by the emoji's codepoints: 1f600.png, animated 1f600.webp
 					</span>
 				</button>
+				<input
+					class='pg-input emoji-find'
+					placeholder="Find any of Discord's emoji by name"
+					value={query()}
+					onInput={(event) => setQuery(event.currentTarget.value)}
+				/>
 				<div class='emoji-grid'>
 					<For each={shown()}>
 						{(codepoints) => (
-							<div
+							<button
+								type='button'
 								class='emoji-cell'
-								title={`${codepoints}: right-click to remove`}
+								title={cellTitle(codepoints)}
+								onClick={() => void replaceOne(codepoints)}
 								onContextMenu={(event) => remove(event, codepoints)}
 							>
 								<Show
@@ -128,7 +195,7 @@ export function EmojiPackBuilder(props: EmojiPackBuilderProps) {
 								>
 									{(url) => <img src={url()} alt={glyph(codepoints)} />}
 								</Show>
-							</div>
+							</button>
 						)}
 					</For>
 				</div>
