@@ -239,6 +239,7 @@ dependencies = [
  "astral-discord",
  "astral-graphics",
  "astral-lua",
+ "astral-markdown",
  "astral-wire",
  "divan",
  "ed25519-dalek",
@@ -395,6 +396,14 @@ dependencies = [
  "tungstenite",
  "unicode-segmentation",
  "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "astral-markdown"
+version = "0.10.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

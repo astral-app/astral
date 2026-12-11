@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 
 import { css, hue, initials, list, type DecorationSpec, type User, type World } from './report';
-import { tokens, type Token } from './markdown';
+import { blocks, mentionLabel, timestampLabel, type Block, type Run } from './markdown';
 import { Icon } from './icon';
 
 type AvatarProps = { user?: User; size?: number; extra?: string; children?: JSX.Element };
@@ -118,20 +118,85 @@ export function Decorated(props: DecoratedProps) {
 	);
 }
 
-function run(token: Token): JSX.Element {
-	switch (token.kind) {
-		case 'strong':
-			return <strong>{token.text}</strong>;
-		case 'underline':
-			return <u>{token.text}</u>;
-		case 'code':
-			return <code>{token.text}</code>;
-		case 'mention':
-			return <span class='mention'>{token.text}</span>;
-		case 'emphasis':
-			return <em>{token.text}</em>;
+function styled(run: Run, inner: JSX.Element): JSX.Element {
+	const layers: [boolean | undefined, (child: JSX.Element) => JSX.Element][] = [
+		[run.code, (child) => <code>{child}</code>],
+		[run.bold, (child) => <strong>{child}</strong>],
+		[run.italic, (child) => <em>{child}</em>],
+		[run.underline, (child) => <u>{child}</u>],
+		[run.strike, (child) => <s>{child}</s>],
+		[run.spoiler, (child) => <span class='spoiler'>{child}</span>],
+	];
+
+	return layers.reduce((child, [on, wrap]) => (on ? wrap(child) : child), inner);
+}
+
+function runContent(run: Run, world: World | undefined): JSX.Element {
+	if (run.mention) {
+		return <span class='mention'>{mentionLabel(run, world)}</span>;
+	}
+
+	if (run.emoji) {
+		const extension = run.emoji.animated ? 'gif' : 'webp';
+
+		return (
+			<img
+				class='custom-emoji'
+				alt={`:${run.emoji.name}:`}
+				src={`https://cdn.discordapp.com/emojis/${run.emoji.id}.${extension}?size=48`}
+			/>
+		);
+	}
+
+	if (run.timestamp) {
+		return (
+			<span class='md-timestamp'>
+				{timestampLabel(run.timestamp.unix, run.timestamp.format)}
+			</span>
+		);
+	}
+
+	if (run.url) {
+		return (
+			<a class='md-link' href={run.url} target='_blank' rel='noreferrer'>
+				{run.text}
+			</a>
+		);
+	}
+
+	return run.text;
+}
+
+function runs(list: Run[], world: World | undefined): JSX.Element {
+	return <For each={list}>{(run) => styled(run, runContent(run, world))}</For>;
+}
+
+function block(item: Block, world: World | undefined): JSX.Element {
+	switch (item.kind) {
+		case 'heading':
+			return <div class={`md-heading md-h${item.level ?? 1}`}>{runs(item.runs, world)}</div>;
+		case 'subtext':
+			return <div class='md-subtext'>{runs(item.runs, world)}</div>;
+		case 'quote':
+			return <div class='md-quote'>{runs(item.runs, world)}</div>;
+		case 'bullet':
+		case 'ordered':
+			return (
+				<div class='md-item' style={{ 'padding-left': `${(item.level ?? 1) * 16}px` }}>
+					<span class='md-marker'>
+						{item.kind === 'ordered' ? `${item.number ?? 1}.` : '•'}
+					</span>
+					{runs(item.runs, world)}
+				</div>
+			);
+		case 'code_block':
+			return (
+				<pre class='md-code' data-language={item.language}>
+					{item.runs[0]?.text ?? ''}
+				</pre>
+			);
 		default:
-			return token.text;
+			return <div class='md-paragraph'>{runs(item.runs, world)}</div>;
 	}
 }
 
@@ -147,7 +212,7 @@ export function Markdown(props: MarkdownProps) {
 			data-color={props.color}
 			style={{ 'text-align': props.align as JSX.CSSProperties['text-align'] }}
 		>
-			<For each={tokens(props.text, props.world)}>{(token) => run(token)}</For>
+			<For each={blocks(props.text)}>{(item) => block(item, props.world)}</For>
 		</div>
 	);
 }

@@ -30,6 +30,9 @@ optional = true
 version = "0.22"
 optional = true
 
+[dependencies.astral-markdown]
+path = "../../../crates/markdown"
+
 [dependencies.astral-lint]
 path = "../../../crates/lint"
 features = ["ordered"]

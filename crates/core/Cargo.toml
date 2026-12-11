@@ -35,6 +35,9 @@ default-features = false
 [dependencies.astral-lua]
 path = "../lua"
 
+[dependencies.astral-markdown]
+path = "../markdown"
+
 [dependencies.astral-wire]
 path = "../wire"
 

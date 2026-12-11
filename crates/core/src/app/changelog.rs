@@ -79,30 +79,19 @@ fn run(start: usize, length: usize, style: &str) -> Value {
 fn styled(line: &str) -> (String, Vec<Value>) {
     let mut text = String::new();
     let mut runs = Vec::new();
-    let mut rest = line;
 
-    while !rest.is_empty() {
-        let next = [("`", "code"), ("**", "bold")]
-            .into_iter()
-            .filter_map(|(marker, style)| rest.find(marker).map(|at| (at, marker, style)))
-            .min_by_key(|(at, _, _)| *at);
-
-        let Some((at, marker, style)) = next else {
-            text.push_str(rest);
-            break;
+    for piece in astral_markdown::inline(line) {
+        let style = match piece.style {
+            astral_markdown::Style { code: true, .. } => Some("code"),
+            astral_markdown::Style { bold: true, .. } => Some("bold"),
+            _ => None,
         };
 
-        let after = &rest[at + marker.len()..];
+        if let Some(style) = style {
+            runs.push(run(text.len(), piece.text.len(), style));
+        }
 
-        let Some(close) = after.find(marker) else {
-            text.push_str(rest);
-            break;
-        };
-
-        text.push_str(&rest[..at]);
-        runs.push(run(text.len(), close, style));
-        text.push_str(&after[..close]);
-        rest = &after[close + marker.len()..];
+        text.push_str(&piece.text);
     }
 
     (text, runs)

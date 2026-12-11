@@ -1,63 +1,115 @@
+import { engine } from '~/playground/engine/engine';
+
 import type { World } from './report';
 
-export type Token = {
-	kind: 'text' | 'strong' | 'underline' | 'code' | 'emphasis' | 'mention';
+export type MentionKind = 'user' | 'channel' | 'role' | 'everyone' | 'here';
+
+export type Run = {
 	text: string;
+	bold?: boolean;
+	italic?: boolean;
+	underline?: boolean;
+	strike?: boolean;
+	spoiler?: boolean;
+	code?: boolean;
+	url?: string;
+	mention?: { kind: MentionKind; id?: string };
+	emoji?: { name: string; id: string; animated: boolean };
+	timestamp?: { unix: number; format: string };
 };
 
-const PATTERN = /(\*\*[^*]+\*\*|`[^`]+`|<@!?\d+>|\*[^*]+\*|__[^_]+__)/g;
+export type BlockKind =
+	| 'paragraph'
+	| 'heading'
+	| 'subtext'
+	| 'quote'
+	| 'bullet'
+	| 'ordered'
+	| 'code_block';
 
-function mention(token: string, world: World | undefined): string {
-	const user = world?.users?.[token.replace(/\D/g, '')];
+export type Block = {
+	kind: BlockKind;
+	level?: number;
+	number?: number;
+	language?: string;
+	runs: Run[];
+};
 
-	return `@${user?.global_name ?? user?.username ?? 'unknown'}`;
-}
+const TIMESTAMP_OPTIONS: Record<string, Intl.DateTimeFormatOptions> = {
+	t: { timeStyle: 'short' },
+	T: { timeStyle: 'medium' },
+	d: { dateStyle: 'short' },
+	D: { dateStyle: 'long' },
+	f: { dateStyle: 'long', timeStyle: 'short' },
+	F: { dateStyle: 'full', timeStyle: 'short' },
+};
 
-function tokenOf(token: string, world: World | undefined): Token {
-	if (token.startsWith('**')) {
-		return { kind: 'strong', text: token.slice(2, -2) };
-	}
-
-	if (token.startsWith('__')) {
-		return { kind: 'underline', text: token.slice(2, -2) };
-	}
-
-	if (token.startsWith('`')) {
-		return { kind: 'code', text: token.slice(1, -1) };
-	}
-
-	if (token.startsWith('<@')) {
-		return { kind: 'mention', text: mention(token, world) };
-	}
-
-	return { kind: 'emphasis', text: token.slice(1, -1) };
+/**
+ * Parses Discord markdown with astral's Rust parser, the one core uses.
+ * @param source The message text.
+ * @returns The blocks in order.
+ */
+export function blocks(source: string | undefined): Block[] {
+	return engine.tool<Block[]>('markdown', String(source ?? ''));
 }
 
 /**
- * Splits Discord's markdown subset into styled runs: bold, underline, code, italics and user mentions.
- * @param source The message text.
- * @param world The world, for the names mentions show.
- * @returns The runs in order.
+ * The text a mention shows, named from the world where it can be.
+ * @param run The mention run.
+ * @param world The world, for user and channel names.
+ * @returns The label.
  */
-export function tokens(source: string | undefined, world: World | undefined): Token[] {
-	const text = String(source ?? '');
-	const found: Token[] = [];
-	let last = 0;
+export function mentionLabel(run: Run, world: World | undefined): string {
+	const mention = run.mention;
 
-	for (const match of text.matchAll(PATTERN)) {
-		const index = match.index ?? 0;
+	switch (mention?.kind) {
+		case 'user': {
+			const user = world?.users?.[mention.id ?? ''];
 
-		if (index > last) {
-			found.push({ kind: 'text', text: text.slice(last, index) });
+			return `@${user?.global_name ?? user?.username ?? 'unknown'}`;
 		}
+		case 'channel':
+			return `#${world && world.channel.id === mention.id ? world.channel.name : 'channel'}`;
+		case 'role':
+			return '@role';
+		case 'everyone':
+			return '@everyone';
+		case 'here':
+			return '@here';
+		default:
+			return run.text;
+	}
+}
 
-		found.push(tokenOf(match[0], world));
-		last = index + match[0].length;
+/**
+ * A timestamp written the way Discord's format letter asks.
+ * @param unix Seconds since the epoch.
+ * @param format One of t, T, d, D, f, F or R.
+ * @returns The formatted time.
+ */
+export function timestampLabel(unix: number, format: string): string {
+	const date = new Date(unix * 1000);
+
+	if (format !== 'R') {
+		return new Intl.DateTimeFormat(
+			undefined,
+			TIMESTAMP_OPTIONS[format] ?? TIMESTAMP_OPTIONS.f,
+		).format(date);
 	}
 
-	if (last < text.length) {
-		found.push({ kind: 'text', text: text.slice(last) });
-	}
+	const seconds = Math.round((date.getTime() - Date.now()) / 1000);
+	const units: [Intl.RelativeTimeFormatUnit, number][] = [
+		['year', 31_536_000],
+		['month', 2_592_000],
+		['day', 86_400],
+		['hour', 3600],
+		['minute', 60],
+		['second', 1],
+	];
+	const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) ?? ['second', 1];
 
-	return found;
+	return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(
+		Math.round(seconds / size),
+		unit,
+	);
 }

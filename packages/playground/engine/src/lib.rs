@@ -969,6 +969,7 @@ fn lottie_frame(input: &str) -> Result<Value, String> {
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
+        "markdown" => json_value(&astral_markdown::parse(input)),
         "indent_after" => Ok(Value::String(format::indent_after(input))),
         "indent_of" => indent_of(input),
         "lint" => lint(input),
