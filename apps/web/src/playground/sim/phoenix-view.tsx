@@ -17,6 +17,7 @@ import {
 } from './phoenix-style';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
+import { rememberNode } from './phoenix-inspector';
 
 export type PhoenixViewProps = { node: PhoenixNode };
 
@@ -39,7 +40,11 @@ function stickToEnd(element: HTMLElement): () => void {
 
 function PhoenixText(props: PhoenixViewProps) {
 	return (
-		<span class='phoenix-text' style={styleOf(props.node)}>
+		<span
+			class='phoenix-text'
+			style={styleOf(props.node)}
+			ref={(element) => rememberNode(element, props.node)}
+		>
 			<For each={spans(props.node)} keyed={false}>
 				{(span) => (
 					<Show
@@ -71,6 +76,7 @@ function PhoenixIcon(props: PhoenixViewProps) {
 	return (
 		<div
 			class={['phoenix-icon', { 'phoenix-icon-missing': !source() }]}
+			ref={(element) => rememberNode(element, props.node)}
 			style={`${styleOf(props.node)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
 		/>
 	);
@@ -105,7 +111,10 @@ function PhoenixBox(props: PhoenixViewProps) {
 					? props.node.props.accessibilityId
 					: undefined
 			}
-			ref={setElement}
+			ref={(target) => {
+				rememberNode(target, props.node);
+				setElement(target);
+			}}
 		>
 			<For each={visibleChildren(props.node)} keyed={false}>
 				{(child) => <PhoenixView node={child()} />}
@@ -156,7 +165,13 @@ export function PhoenixView(props: PhoenixViewProps) {
 			</Match>
 			<Match when={isPicture(node()) && pictureSource(node())}>
 				{(source) => (
-					<img class='phoenix-picture' style={styleOf(node())} src={source()} alt='' />
+					<img
+						class='phoenix-picture'
+						style={styleOf(node())}
+						src={source()}
+						alt=''
+						ref={(element) => rememberNode(element, node())}
+					/>
 				)}
 			</Match>
 			<Match when={isPicture(node())}>

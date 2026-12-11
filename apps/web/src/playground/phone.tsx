@@ -10,6 +10,7 @@ import { SettingsScreen } from '~/playground/sim/settings-screen';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
+import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
 import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
 import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { Alert, Toast } from '~/playground/sim/overlays';
@@ -137,16 +138,20 @@ export function Phone(props: PhoneProps) {
 				<Show when={props.session.route !== 'icons' && realScreen()}>
 					{(real) => (
 						<>
-							<RealScreen
-								name={real().name}
-								through={real().cut}
-								theme={props.studio.themeSource}
-								emoji={props.studio.emojiImages}
-								navigate={setFlowCut}
-								revision={props.session.coreRevision}
-								extend={real().name === 'settings' ? withAstralSection : undefined}
-								open={openAstralRow}
-							/>
+							<PhoenixInspector>
+								<RealScreen
+									name={real().name}
+									through={real().cut}
+									theme={props.studio.themeSource}
+									emoji={props.studio.emojiImages}
+									navigate={setFlowCut}
+									revision={props.session.coreRevision}
+									extend={
+										real().name === 'settings' ? withAstralSection : undefined
+									}
+									open={openAstralRow}
+								/>
+							</PhoenixInspector>
 							<Show when={props.session.coreFailure}>
 								<p class='core-failure'>{props.session.coreFailure}</p>
 							</Show>

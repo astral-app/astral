@@ -101,3 +101,29 @@
 	display: block;
 	pointer-events: none;
 }
+
+.phoenix-inspected {
+	display: contents;
+}
+
+.phoenix-inspector {
+	position: fixed;
+	z-index: 50;
+	max-width: 300px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: oklch(0.18 0.02 270 / 0.96);
+	color: oklch(0.92 0 0);
+	font: 11px/1.45 var(--font-mono, monospace);
+	pointer-events: none;
+	box-shadow: 0 6px 24px oklch(0 0 0 / 0.4);
+}
+
+.phoenix-inspector pre {
+	margin: 6px 0 0;
+	max-height: 240px;
+	overflow: hidden;
+	white-space: pre-wrap;
+	word-break: break-all;
+	opacity: 0.8;
+}
