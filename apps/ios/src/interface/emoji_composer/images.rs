@@ -2,15 +2,17 @@ use core::ffi::c_void;
 
 use astral_core::support::crypto::{hex, sha256};
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSString, NSURL};
 
+use crate::runtime::shared::Sendable;
+
 use super::{
-    AstralRepaintEmojiComposers, CACHES_DIRECTORY, CFRelease, CGImageRelease,
+    AstralRepaintEmojiComposers, BROKEN, CACHES_DIRECTORY, CFRelease, CGImageRelease,
     CGImageSourceCopyPropertiesAtIndex, CGImageSourceCreateThumbnailAtIndex,
     CGImageSourceCreateWithData, CGImageSourceGetCount, DEFAULT_DELAY, HTTP_OK, IMAGES, LOADING,
     MAX_FRAMES, MINIMUM_DELAY, NSSearchPathForDirectoriesInDomains, ORIENTATION_UP, OVERLAY_PIXELS,
@@ -120,7 +122,7 @@ fn screen_scale() -> CGFloat {
     unsafe { msg_send![&*screen, scale] }
 }
 
-fn decoded_image(data: &AnyObject) -> Option<Retained<AnyObject>> {
+fn decoded_image(data: &AnyObject, scale: CGFloat) -> Option<Retained<AnyObject>> {
     let source = unsafe { CGImageSourceCreateWithData(data, core::ptr::null()) };
 
     if source.is_null() {
@@ -129,7 +131,6 @@ fn decoded_image(data: &AnyObject) -> Option<Retained<AnyObject>> {
 
     let count = unsafe { CGImageSourceGetCount(source) }.min(MAX_FRAMES);
     let options = thumbnail_options();
-    let scale = screen_scale();
     let mut frames: Vec<Retained<AnyObject>> = Vec::new();
     let mut duration = 0.0;
 
@@ -207,27 +208,67 @@ fn download(url: &str) {
     let _: () = unsafe { msg_send![&*task, resume] };
 }
 
+enum Decoded {
+    Missing,
+    Broken,
+    Image(Sendable<Retained<AnyObject>>),
+}
+
+fn finish_decode(url: String, decoded: Decoded) {
+    DispatchQueue::main().exec_async(move || {
+        LOADING.with_borrow_mut(|loading| loading.remove(&url));
+
+        let image = match decoded {
+            Decoded::Image(image) => image.into_inner(),
+            Decoded::Missing => return download(&url),
+            Decoded::Broken => {
+                BROKEN.with_borrow_mut(|broken| broken.insert(url));
+                return;
+            }
+        };
+
+        IMAGES.with_borrow(|images| {
+            if let Some(images) = images {
+                unsafe { images.setObject_forKey(&image, &NSString::from_str(&url)) };
+            }
+        });
+        AstralRepaintEmojiComposers();
+    });
+}
+
+fn decode_in_background(url: &str) {
+    LOADING.with_borrow_mut(|loading| loading.insert(url.to_owned()));
+    let url = url.to_owned();
+    let scale = screen_scale();
+
+    DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
+        DispatchQoS::UserInitiated,
+    ))
+    .exec_async(move || {
+        let path = NSString::from_str(&cache_path(&url));
+
+        let data: Option<Retained<AnyObject>> =
+            unsafe { msg_send![class!(NSData), dataWithContentsOfFile: &*path] };
+
+        let decoded = match data {
+            None => Decoded::Missing,
+            Some(data) => decoded_image(&data, scale)
+                .map_or(Decoded::Broken, |image| Decoded::Image(Sendable(image))),
+        };
+        finish_decode(url, decoded);
+    });
+}
+
 pub(super) fn image_for(url: &str) -> Option<Retained<AnyObject>> {
     if let Some(image) = cached(url) {
         return Some(image);
     }
 
-    let path = NSString::from_str(&cache_path(url));
+    let waiting = LOADING.with_borrow(|loading| loading.contains(url))
+        || BROKEN.with_borrow(|broken| broken.contains(url));
 
-    let data: Option<Retained<AnyObject>> =
-        unsafe { msg_send![class!(NSData), dataWithContentsOfFile: &*path] };
-
-    if let Some(image) = data.and_then(|data| decoded_image(&data)) {
-        IMAGES.with_borrow(|images| {
-            if let Some(images) = images {
-                unsafe { images.setObject_forKey(&image, &NSString::from_str(url)) };
-            }
-        });
-        return Some(image);
-    }
-
-    if !LOADING.with_borrow(|loading| loading.contains(url)) {
-        download(url);
+    if !waiting {
+        decode_in_background(url);
     }
 
     None

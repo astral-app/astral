@@ -96,6 +96,7 @@ static ORIGINAL_DID_MOVE: OnceLock<DidMoveToWindow> = OnceLock::new();
 thread_local! {
     static IMAGES: RefCell<Option<Retained<NSCache<NSString, AnyObject>>>> = const { RefCell::new(None) };
     static LOADING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static BROKEN: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static TEXT_VIEWS: RefCell<Option<Retained<NSHashTable<AnyObject>>>> = const { RefCell::new(None) };
 }
 
