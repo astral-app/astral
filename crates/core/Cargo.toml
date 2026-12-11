@@ -94,6 +94,11 @@ harness = false
 [dev-dependencies]
 divan = "0.1"
 
+[dev-dependencies.flate2]
+version = "1"
+default-features = false
+features = ["zlib-rs"]
+
 [dev-dependencies.tungstenite]
 version = "0.24"
 default-features = false

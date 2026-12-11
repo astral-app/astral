@@ -9,6 +9,8 @@ pub mod gateway_zstd;
 pub mod host_requests;
 
 #[cfg(feature = "http")]
+pub mod content_encoding;
+#[cfg(feature = "http")]
 pub mod http;
 
 #[cfg(feature = "http")]

@@ -69,24 +69,38 @@ pub fn cancel(request: u64) {
     with_cancelled(|cancelled| cancelled.insert(request));
 }
 
+fn content_encoding(response: &ureq::http::Response<ureq::Body>) -> String {
+    response
+        .headers()
+        .get("content-encoding")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 fn read_body(
     response: &mut ureq::http::Response<ureq::Body>,
     limit: u64,
 ) -> Result<(Vec<u8>, bool), String> {
-    let mut body = Vec::new();
+    let encoding = content_encoding(response);
+
+    if !crate::content_encoding::decodes(&encoding) {
+        return Err(format!("unsupported content encoding {encoding}"));
+    }
+
+    let mut raw = Vec::new();
     response
         .body_mut()
         .as_reader()
         .take(limit + 1)
-        .read_to_end(&mut body)
+        .read_to_end(&mut raw)
         .map_err(|error| error.to_string())?;
-    let too_large = body.len() as u64 > limit;
 
-    if too_large {
-        body.clear();
+    if raw.len() as u64 > limit {
+        return Ok((Vec::new(), true));
     }
 
-    Ok((body, too_large))
+    crate::content_encoding::decode(&encoding, &raw, limit)
 }
 
 fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
@@ -101,6 +115,10 @@ fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
                 joined.push_str(value);
             })
             .or_insert_with(|| value.to_owned());
+    }
+
+    if headers.remove("content-encoding").is_some() {
+        headers.remove("content-length");
     }
 
     let map: Map<String, Value> = headers
@@ -169,7 +187,9 @@ fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, 
     }
 
     let form = match options.get("form") {
-        Some(form) => Some(crate::multipart::from_options(form).map_err(|error| failure(url, error))?),
+        Some(form) => {
+            Some(crate::multipart::from_options(form).map_err(|error| failure(url, error))?)
+        }
         None => None,
     };
 
@@ -227,7 +247,10 @@ pub fn perform(options: &Value) -> Value {
         timeout,
         request,
         form,
-    } = match prepare(options, &[]) {
+    } = match prepare(
+        options,
+        &[("accept-encoding", crate::content_encoding::ACCEPTED)],
+    ) {
         Ok(prepared) => prepared,
         Err(failed) => return failed,
     };
@@ -410,7 +433,11 @@ pub fn fetch_https(url: &str, limit: u64) -> Option<Vec<u8>> {
         return None;
     }
 
-    let mut response = shared_agent().get(url).call().ok()?;
+    let mut response = shared_agent()
+        .get(url)
+        .header("accept-encoding", crate::content_encoding::ACCEPTED)
+        .call()
+        .ok()?;
 
     match read_body(&mut response, limit) {
         Ok((body, false)) if response.status().is_success() => Some(body),
@@ -419,7 +446,11 @@ pub fn fetch_https(url: &str, limit: u64) -> Option<Vec<u8>> {
 }
 
 pub fn fetch(url: &str) -> (i32, Vec<u8>) {
-    let Ok(mut response) = shared_agent().get(url).call() else {
+    let Ok(mut response) = shared_agent()
+        .get(url)
+        .header("accept-encoding", crate::content_encoding::ACCEPTED)
+        .call()
+    else {
         return (0, Vec::new());
     };
 

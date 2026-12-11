@@ -1,4 +1,5 @@
 mod chunking;
+mod content_encoding;
 mod dev_relay;
 mod discord_sounds;
 mod discord_strings;
