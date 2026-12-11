@@ -28,11 +28,13 @@ import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { EmojiPackBuilder } from './studio/emoji-pack-builder';
 import { createVariant, showPicker } from './variants/variant';
 import { AssetsDialog } from './discord-assets/assets-dialog';
+import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './studio/font-pack-builder';
 import { IconPackBuilder } from './studio/icon-pack-builder';
 import { Breadcrumb } from './variants/switcher/breadcrumb';
 import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { HistoryDialog } from './workspace/history-dialog';
+import { PublishDialog } from './publish/publish-dialog';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
@@ -64,6 +66,7 @@ export function PlaygroundApp() {
 	const [projectOpen, setProjectOpen] = createSignal(false);
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
 	const [historyOpen, setHistoryOpen] = createSignal(false);
+	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
@@ -235,6 +238,16 @@ export function PlaygroundApp() {
 					icon: ClockIcon,
 					run: () => setHistoryOpen(true),
 				},
+			plugin && {
+				id: 'publish',
+				label: 'Publish to GitHub…',
+				group: 'Project',
+				icon: ExternalIcon,
+				run: () => {
+					format();
+					setPublishOpen(true);
+				},
+			},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
@@ -567,6 +580,13 @@ export function PlaygroundApp() {
 				versions={workspace.history.versions(workspace.collections.open?.plugin ?? '')}
 				current={session.source}
 				restore={(source) => workspace.restoreVersion(source)}
+			/>
+			<PublishDialog
+				open={publishOpen()}
+				onOpenChange={setPublishOpen}
+				session={session}
+				name={workspace.title}
+				plugin={workspace.collections.open?.plugin ?? 'draft'}
 			/>
 			<Dialogs dialogs={workspace.dialogs} />
 			<Show when={showPicker}>

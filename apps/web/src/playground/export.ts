@@ -32,7 +32,7 @@ function header(size: number, fields: [number, number, number][]): Uint8Array<Ar
 }
 
 export type ZipFile = { name: string; text?: string; bytes?: Uint8Array<ArrayBuffer> };
-export type ManifestOptions = { name: string; api: string; permissions: string[] };
+export type ManifestOptions = { name: string; api: string; permissions: string[]; id?: string };
 export type Manifest = { id: string; text: string };
 
 /**
@@ -167,11 +167,15 @@ export function slug(name: string | undefined, fallback = 'my-plugin'): string {
 
 /**
  * A plugin's manifest.toml.
- * @param options The plugin's name, API version and permissions.
+ * @param options The plugin's name, API version, permissions and, when publishing, its ID.
  * @returns The plugin ID and the manifest text.
  */
-export function manifest({ name, api, permissions }: ManifestOptions): Manifest {
-	const id = `playground.${slug(name)}`;
+export function manifest({
+	name,
+	api,
+	permissions,
+	id = `playground.${slug(name)}`,
+}: ManifestOptions): Manifest {
 	const text = stringifyToml({
 		id,
 		name,

@@ -68,6 +68,15 @@ export class TestStore {
 	}
 
 	/**
+	 * Whether the plugin has a test of its own, not just the starter.
+	 * @param plugin The plugin's id, or `draft`.
+	 * @returns True once its test was edited.
+	 */
+	has(plugin: string): boolean {
+		return plugin in this.storedSignal[0]();
+	}
+
+	/**
 	 * Saves a plugin's test source.
 	 * @param plugin The plugin's id, or `draft`.
 	 * @param source The test source.

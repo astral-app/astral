@@ -710,6 +710,26 @@ export class Session {
 	}
 
 	/**
+	 * The plugin as a folder for a repository, under the ID it will be published as.
+	 * @param name The plugin's name.
+	 * @param id The plugin ID.
+	 * @returns The manifest and main file, by their names in the folder.
+	 */
+	publishFiles(name: string, id: string): PluginFile[] {
+		const built = manifest({
+			name,
+			id,
+			api: this.apiVersion(),
+			permissions: this.permissionsOf(this.source),
+		});
+
+		return [
+			{ name: 'manifest.toml', text: built.text },
+			{ name: 'main.lua', text: this.source },
+		];
+	}
+
+	/**
 	 * Reloads the plugin into astral's core a moment after the last edit.
 	 * @param delay How long to wait, in milliseconds.
 	 */
