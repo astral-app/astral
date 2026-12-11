@@ -202,6 +202,9 @@ pub enum Request<'a> {
         album: &'a str,
         since_ms: i64,
     },
+    TextEmbeddings {
+        texts: &'a [String],
+    },
 }
 
 pub enum Reply {

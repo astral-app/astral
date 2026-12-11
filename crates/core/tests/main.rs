@@ -89,6 +89,7 @@ mod repositories;
 mod reviews;
 mod revocations;
 mod rich;
+mod search_rank;
 mod secret_mask;
 mod serde_layout;
 mod settings_layout;
