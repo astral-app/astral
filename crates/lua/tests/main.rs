@@ -1,5 +1,6 @@
 mod crypto;
 mod error_boundary;
+mod freeze;
 mod gateway_event_kind;
 mod lua_bridge;
 mod lua_debugger;

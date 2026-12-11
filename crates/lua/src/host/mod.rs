@@ -9,6 +9,7 @@ pub mod crypto;
 pub mod debug_alt;
 pub mod events;
 pub mod exports;
+pub mod freeze;
 pub mod graphemes;
 pub mod hooks;
 pub mod http;
@@ -439,6 +440,7 @@ pub struct Plugin {
     pub package: Package,
     pub permissions: BTreeSet<Capability>,
     pub errors: i32,
+    pub slow_calls: u32,
     pub failed: bool,
     pub last_error: String,
     pub signed: bool,
@@ -511,6 +513,7 @@ impl Plugin {
 
     pub fn reset_health(&mut self) {
         self.errors = 0;
+        self.slow_calls = 0;
         self.failed = false;
         self.last_error.clear();
     }
@@ -830,6 +833,48 @@ pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
     }
 }
 
+/// Pauses a plugin whose callbacks keep Discord waiting: one over five seconds, or two over one.
+fn guard_against_freezes(plugin: *mut Plugin, stage: &str, held: std::time::Duration) {
+    let plugin = unsafe { &mut *plugin };
+
+    match freeze::verdict(plugin.slow_calls, held) {
+        freeze::Verdict::Fine => {}
+        freeze::Verdict::Slow => plugin.slow_calls += 1,
+        freeze::Verdict::Pause => {
+            plugin.slow_calls = 0;
+            plugin.last_error = freeze::message(stage, held);
+            crate::support::log::log(
+                crate::support::log::ERROR,
+                "plugin",
+                &format!("{} {}", plugin.identifier(), plugin.last_error),
+            );
+
+            if plugin.mark_failed() {
+                record_failure(plugin);
+                announce_pause(plugin, stage, held);
+            }
+        }
+    }
+}
+
+fn announce_pause(plugin: &Plugin, stage: &str, held: std::time::Duration) {
+    let title = crate::support::translations::tr_with(
+        "ASTRAL_PLUGIN_PAUSED_FOR_FREEZING",
+        &[("plugin", plugin.package.name.clone())],
+    );
+    let content = crate::support::translations::tr_with(
+        "ASTRAL_PLUGIN_PAUSED_FOR_FREEZING_DETAIL",
+        &[
+            ("part", stage.to_owned()),
+            ("seconds", format!("{:.1}", held.as_secs_f64())),
+        ],
+    );
+    platform(
+        "showToast",
+        &json!([0, {"title": title, "content": content}]),
+    );
+}
+
 fn trace_enter(identifier: &str) {
     unsafe {
         crate::plugins::trace::astral_trace_enter(identifier.as_ptr().cast(), identifier.len())
@@ -846,13 +891,10 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     trace_enter(&identifier);
     let started = std::time::Instant::now();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
-    crate::diagnostics::frame_blame::record_run(
-        &identifier,
-        stage,
-        started,
-        std::time::Instant::now(),
-    );
+    let finished = std::time::Instant::now();
+    crate::diagnostics::frame_blame::record_run(&identifier, stage, started, finished);
     trace_leave();
+    guard_against_freezes(plugin, stage, finished - started);
 
     match error {
         None => true,
