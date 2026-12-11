@@ -2,6 +2,7 @@ pub mod changelog;
 pub mod cloud;
 pub mod debug;
 mod dev;
+pub mod dev_relay;
 pub mod dev_server;
 mod discord;
 pub mod exchange;

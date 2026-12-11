@@ -15,12 +15,14 @@ const SETTINGS_ATTEMPTS: u32 = 20;
 const SETTINGS_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
 const REPOSITORY_ROUTE: &str = "repo/add";
 const URL_ROUTE: &str = "install/url";
+const DEV_PAIR_ROUTE: &str = "dev/pair";
 const KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];
 
 enum Pending {
     Package(String, String),
     Repository(String, String, String),
     Url(serde_json::Value),
+    DevPair(super::dev_relay::Pairing),
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -101,7 +103,11 @@ pub fn query(url: &str, name: &str) -> Option<String> {
 }
 
 fn handles(url: &str) -> bool {
-    install_target(url).is_some() || matches!(route(url), Some(REPOSITORY_ROUTE | URL_ROUTE))
+    install_target(url).is_some()
+        || matches!(
+            route(url),
+            Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE)
+        )
 }
 
 pub fn open(url: &str) -> bool {
@@ -207,6 +213,33 @@ fn prompt_repository(url: &str) {
     );
 }
 
+fn prompt_dev_pair(url: &str) {
+    if !super::dev_server::developer_mode() {
+        host::toast(tr("ASTRAL_LINK_DEV_PAIR_DEVELOPER_MODE"), "");
+        return;
+    }
+
+    let pairing = query(url, "bridge")
+        .zip(query(url, "token"))
+        .and_then(|(bridge, token)| super::dev_relay::parse_bridge(&bridge, &token));
+
+    let Some(pairing) = pairing else {
+        host::toast(tr("ASTRAL_LINK_DEV_PAIR_INVALID"), "");
+        return;
+    };
+
+    let address = format!("{}:{}", pairing.host, pairing.port);
+    set_pending(Pending::DevPair(pairing));
+    confirm(
+        tr("ASTRAL_LINK_DEV_PAIR_TITLE"),
+        &tr_with("ASTRAL_LINK_DEV_PAIR_MESSAGE", &[("address", address)]),
+        "res://ic_mana_link",
+        "",
+        &[],
+        tr("ASTRAL_LINK_DEV_PAIR"),
+    );
+}
+
 fn prompt_url(url: &str) {
     let Some(base) = query(url, "url") else {
         host::toast(tr("ASTRAL_LINK_URL_FAILED"), "");
@@ -251,6 +284,7 @@ fn prompt(url: &str) {
     match route(url) {
         Some(REPOSITORY_ROUTE) => return prompt_repository(url),
         Some(URL_ROUTE) => return prompt_url(url),
+        Some(DEV_PAIR_ROUTE) => return prompt_dev_pair(url),
         _ => {}
     }
 
@@ -338,6 +372,15 @@ pub fn answered(install: bool) {
     let pending = match pending.filter(|_| install) {
         Some(Pending::Repository(url, key, name)) => return add_repository(&url, &key, &name),
         Some(Pending::Url(package)) => return install_url_package(&package),
+        Some(Pending::DevPair(pairing)) => {
+            let address = format!("{}:{}", pairing.host, pairing.port);
+            super::dev_relay::pair(pairing);
+            host::toast(
+                &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
+                "",
+            );
+            return;
+        }
         Some(Pending::Package(kind, identifier)) => Some((kind, identifier)),
         None => None,
     };

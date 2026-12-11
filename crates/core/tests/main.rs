@@ -1,3 +1,4 @@
+mod dev_relay;
 mod discord_strings;
 mod sideloader_links;
 mod support;

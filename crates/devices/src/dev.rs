@@ -23,7 +23,7 @@ const USAGE: &str = "usage: astral dev <command>
   tui                    a live view: plugins (toggle with space), device status, the log and a Lua prompt
   status                 the device's astral version and plugins
   push <plugin folder>   install a plugin and hot reload it
-  bridge                 let the playground at astral.llc push its plugin to this device
+  bridge [--wireless]    let the studio at astral.llc push its plugin to this device; --wireless pairs a phone on this network by QR
   enable|disable <id>    turn an installed plugin on or off
   watch <plugin folder>  push the plugin every time a file in it changes
   eval <plugin id> <lua> run Lua inside a running plugin and print the result
@@ -437,6 +437,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     };
 
     let rest = &arguments[1..];
+
+    if command == "bridge" && rest.first().map(String::as_str) == Some("--wireless") {
+        return crate::dev_bridge::serve_wireless();
+    }
 
     if command == "pair" {
         let [code] = rest else {

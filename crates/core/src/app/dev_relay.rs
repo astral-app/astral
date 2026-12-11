@@ -1,0 +1,168 @@
+use std::io::{Read, Write};
+use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::dev_server::{self, Request};
+
+const POLL_TIMEOUT: Duration = Duration::from_secs(40);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const RETRY_DELAY: Duration = Duration::from_secs(2);
+const MAX_FAILURES: u32 = 15;
+const MAX_REPLY: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pairing {
+    pub host: String,
+    pub port: u16,
+    pub token: String,
+}
+
+static PAIRED: Mutex<Option<Pairing>> = Mutex::new(None);
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn private_address(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+pub fn parse_bridge(bridge: &str, token: &str) -> Option<Pairing> {
+    let authority = bridge.strip_prefix("http://")?.trim_end_matches('/');
+    let (host, port) = authority.rsplit_once(':')?;
+    let port: u16 = port.parse().ok()?;
+    let address: IpAddr = host.trim_matches(['[', ']']).parse().ok()?;
+    let token_valid =
+        (16..=64).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_alphanumeric());
+
+    (private_address(address) && token_valid).then(|| Pairing {
+        host: address.to_string(),
+        port,
+        token: token.to_owned(),
+    })
+}
+
+pub fn request_text(method: &str, path: &str, host: &str, body: &str) -> String {
+    format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+pub fn parse_reply(reply: &[u8]) -> Option<(u16, String)> {
+    let end = reply.windows(4).position(|window| window == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&reply[..end]).ok()?;
+    let status = head.split_whitespace().nth(1)?.parse().ok()?;
+
+    Some((
+        status,
+        String::from_utf8_lossy(&reply[end + 4..]).into_owned(),
+    ))
+}
+
+fn send(pairing: &Pairing, method: &str, path: &str, body: &str) -> Result<(u16, String), String> {
+    let address = (pairing.host.as_str(), pairing.port)
+        .to_socket_addrs()
+        .map_err(|error| error.to_string())?
+        .next()
+        .ok_or("the bridge has no address")?;
+    let mut stream =
+        TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).map_err(|error| error.to_string())?;
+    stream
+        .set_read_timeout(Some(POLL_TIMEOUT))
+        .map_err(|error| error.to_string())?;
+    let host = format!("{}:{}", pairing.host, pairing.port);
+    stream
+        .write_all(request_text(method, path, &host, body).as_bytes())
+        .map_err(|error| error.to_string())?;
+    let mut reply = Vec::new();
+    stream
+        .take(MAX_REPLY as u64)
+        .read_to_end(&mut reply)
+        .map_err(|error| error.to_string())?;
+
+    parse_reply(&reply).ok_or_else(|| "the bridge sent no HTTP reply".to_owned())
+}
+
+pub fn relayed_request(job: &Value) -> Request {
+    let text = |key: &str| {
+        job.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let body = text("body");
+
+    Request {
+        method: text("method"),
+        route: text("route"),
+        query: Default::default(),
+        json: serde_json::from_str(&body).unwrap_or(Value::Null),
+        body,
+    }
+}
+
+fn serve_one(pairing: &Pairing, job: &Value) -> Result<(), String> {
+    let id = job.get("id").and_then(Value::as_u64).unwrap_or_default();
+    let mut request = relayed_request(job);
+    let response = dev_server::handle(&mut request, &dev_server::pairing_code());
+    let reply = json!({"status": response.status, "body": response.body}).to_string();
+    let path = format!("/relay/reply?token={}&id={id}", pairing.token);
+
+    send(pairing, "POST", &path, &reply).map(|_| ())
+}
+
+fn relay(pairing: Pairing, generation: u64) {
+    let mut failures = 0;
+    let next = format!("/relay/next?token={}", pairing.token);
+
+    while GENERATION.load(Ordering::SeqCst) == generation && failures < MAX_FAILURES {
+        let polled = send(&pairing, "GET", &next, "").and_then(|(status, body)| match status {
+            200 => {
+                let job: Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
+                serve_one(&pairing, &job)
+            }
+            204 => Ok(()),
+            other => Err(format!("the bridge answered {other}")),
+        });
+
+        match polled {
+            Ok(()) => failures = 0,
+            Err(failure) => {
+                failures += 1;
+                dev_server::append_log(&format!(
+                    "Failed to reach the development bridge {}:{}: {failure}",
+                    pairing.host, pairing.port
+                ));
+                std::thread::sleep(RETRY_DELAY);
+            }
+        }
+    }
+
+    let mut paired = PAIRED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    if paired.as_ref() == Some(&pairing) {
+        *paired = None;
+    }
+}
+
+pub fn pair(pairing: Pairing) {
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    *PAIRED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pairing.clone());
+    std::thread::spawn(move || relay(pairing, generation));
+}
+
+pub fn paired() -> Option<Pairing> {
+    PAIRED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}

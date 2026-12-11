@@ -438,8 +438,12 @@ fn sample_threads(request: &Request) -> Response {
     response(200, crate::support::trace::chrome_trace())
 }
 
+pub fn developer_mode() -> bool {
+    host("enabled", &json!([])).as_bool().unwrap_or(false)
+}
+
 pub fn handle(request: &mut Request, pairing: &str) -> Response {
-    if !host("enabled", &json!([])).as_bool().unwrap_or(false) {
+    if !developer_mode() {
         return error(403, "turn on developer mode in astral's settings");
     }
 
