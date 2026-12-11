@@ -68,7 +68,7 @@ export function emptyFontPack(): FontPack {
 	return {
 		name: 'My Font',
 		version: '0.0.1',
-		description: 'Made in the astral playground.',
+		description: 'Made in the astral addon studio.',
 		faces,
 	};
 }

@@ -29,7 +29,7 @@ export function emptyIconPack(): IconPack {
 	return {
 		name: 'My Icons',
 		version: '0.0.1',
-		description: 'Made in the astral playground.',
+		description: 'Made in the astral addon studio.',
 		icons: {},
 		aliases: [],
 	};

@@ -36,7 +36,7 @@ export function emptyEmojiPack(): EmojiPack {
 	return {
 		name: 'My Emoji',
 		version: '0.0.1',
-		description: 'Made in the astral playground.',
+		description: 'Made in the astral addon studio.',
 		emoji: {},
 		animated: {},
 	};

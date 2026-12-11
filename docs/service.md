@@ -36,10 +36,10 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 - `GET /v1/account/oauth`: the client id, redirect URI and scopes the client authorizes with.
 - `POST /v1/account/sign-in` with `{code}`: returns `{token, user}`.
-- `GET /v1/account/web`: the playground's sign-in, which redirects back with the token in the fragment.
+- `GET /v1/account/web`: the addon studio's sign-in, which redirects back with the token in the fragment.
 - `GET /v1/account/me`, `DELETE /v1/account/session`: the signed-in user, and sign out.
 - `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`.
-- `GET`, `PUT`, `DELETE /v1/playground/workspace`: the playground's collections.
+- `GET`, `PUT`, `DELETE /v1/playground/workspace`: the addon studio's collections.
 
 ## Ratings and reviews
 

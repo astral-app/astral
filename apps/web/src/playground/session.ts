@@ -712,7 +712,7 @@ export class Session {
 	 * @param name The plugin's name.
 	 * @returns Its manifest and main file.
 	 */
-	pluginFiles(name = 'Playground'): PluginFile[] {
+	pluginFiles(name = 'Addon studio'): PluginFile[] {
 		const built = manifest({
 			name,
 			api: this.apiVersion(),

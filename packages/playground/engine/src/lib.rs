@@ -20,7 +20,7 @@ const RUNAWAY: &CStr = c"stopped after 50000000 instructions; does the plugin lo
 const TRACE_DEBUG: &CStr = c"PLAYGROUND_DEBUG";
 const TEST_BUDGET: c_int = 1_000_000_000;
 const TEST_RUNAWAY: &CStr = c"stopped after 1000000000 instructions; does the test loop forever?";
-const CHUNK_NAME: &CStr = c"=playground";
+const CHUNK_NAME: &CStr = c"=studio";
 const TEXT_MODE: &CStr = c"t";
 
 unsafe extern "C-unwind" {

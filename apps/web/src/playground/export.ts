@@ -40,7 +40,7 @@ export type ManifestOptions = {
 	description?: string;
 };
 
-export const DEFAULT_DESCRIPTION = 'Made in the astral playground.';
+export const DEFAULT_DESCRIPTION = 'Made in the astral addon studio.';
 export type Manifest = { id: string; text: string };
 
 /**
@@ -182,7 +182,7 @@ export function manifest({
 	name,
 	api,
 	permissions,
-	id = `playground.${slug(name)}`,
+	id = `studio.${slug(name)}`,
 	description = DEFAULT_DESCRIPTION,
 }: ManifestOptions): Manifest {
 	const text = stringifyToml({

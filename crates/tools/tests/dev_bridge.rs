@@ -53,7 +53,7 @@ mod relay {
             assert_eq!(job["route"], "/plugin");
             phone.reply(
                 job["id"].as_u64().unwrap_or_default(),
-                json!({"status": 200, "body": {"id": "playground.greeter"}}),
+                json!({"status": 200, "body": {"id": "studio.greeter"}}),
             );
         });
         let target = Target::Phone(Arc::clone(&relay));
@@ -61,7 +61,7 @@ mod relay {
             "POST",
             "/push",
             "https://astral.llc",
-            r#"{"manifest":"id = \"playground.greeter\"","main":"print(1)"}"#,
+            r#"{"manifest":"id = \"studio.greeter\"","main":"print(1)"}"#,
         );
         let (status, body) = handle(&target, &push);
 
@@ -69,7 +69,7 @@ mod relay {
         assert_eq!(status, "200 OK");
         assert_eq!(
             serde_json::from_str::<Value>(&body).unwrap_or_default()["id"],
-            "playground.greeter"
+            "studio.greeter"
         );
         assert!(relay.connected());
     }

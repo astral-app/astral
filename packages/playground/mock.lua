@@ -842,7 +842,7 @@ merge(table_at(api, "commands", "astral.commands"), {
 		for _, name in ipairs(command_order) do
 			local command = commands[name]
 			if command then
-				listed[#listed + 1] = { name = name, description = command.description or "", options = command.options or {}, plugin = "playground" }
+				listed[#listed + 1] = { name = name, description = command.description or "", options = command.options or {}, plugin = "studio" }
 			end
 		end
 		return listed
@@ -917,7 +917,7 @@ merge(api, {
 	Color = Color,
 	Pill = Pill,
 	api = "0.1.60",
-	id = "playground",
+	id = "studio",
 })
 
 astral = api

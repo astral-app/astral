@@ -78,7 +78,7 @@ function SettingsSearch(props: SettingsSearchProps) {
 			/>
 			<div class='list-scroll'>
 				<Show when={pluginRows().length > 0}>
-					<SettingsGroup title='Playground'>
+					<SettingsGroup title='Addon studio'>
 						<For each={pluginRows()} keyed={(row) => row.key}>
 							{(row) => <SettingRow row={row()} ctx={props.ctx} />}
 						</For>
@@ -172,7 +172,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
 					<div class='list-scroll'>
 						<SettingsGroup title='Plugins'>
 							<NavigationRow
-								title='Playground'
+								title='Addon studio'
 								detail='main.lua'
 								open={() => props.ctx.navigate('settings/plugin')}
 								mark={<span class='plugin-mark'>P</span>}
@@ -181,7 +181,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
 					</div>
 				</Match>
 				<Match when={props.route === 'settings/plugin'}>
-					<NavBar title='Playground' back={() => props.ctx.navigate('settings/astral')} />
+					<NavBar title='Addon studio' back={() => props.ctx.navigate('settings/astral')} />
 					<div class='list-scroll'>
 						<Show when={sections().length === 0}>
 							<div class='settings-empty'>This plugin has no settings.</div>

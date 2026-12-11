@@ -52,7 +52,7 @@ export function emptyTheme(): Theme {
 	return {
 		name: 'My Theme',
 		version: '0.0.1',
-		description: 'Made in the astral playground.',
+		description: 'Made in the astral addon studio.',
 		colors: [],
 		gradient: [],
 		image: '',
