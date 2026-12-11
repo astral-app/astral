@@ -85,6 +85,8 @@ Marketplace plugins and the catalog are signed with astral's Ed25519 key (`keys/
 
 A plugin version found to be harmful is pulled through the signed catalog: list it under `[[revoked]]` with `id`, `versions` and a `reason`, sign and merge. On the next catalog refresh every device running a listed version turns the plugin off and shows the reason, and the switch refuses to turn it back on until the plugin is updated to an unlisted version. Only astral's own catalog can revoke; third-party repositories cannot.
 
+A marketplace plugin whose files no longer match its signature is repaired on the next catalog refresh: astral reinstalls the catalog's copy once per launch, unless Developer mode is on, so local edits there are kept.
+
 A renamed plugin keeps its users through the catalog: give the new entry `replaces = "old.id"`. On the next catalog refresh a device with the old plugin installed copies its settings, enabled state and storage to the new id, installs the new plugin and then removes the old one. A device skips the rename when the new plugin asks for permissions the old one was not granted. Only astral's own catalog can rename; entries from third-party repositories cannot.
 
 ```toml

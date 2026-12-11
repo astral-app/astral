@@ -2393,6 +2393,52 @@ fn install_pending_updates(changed: &Changed) {
     }
 }
 
+static REPAIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn damaged(plugin: &Value) -> bool {
+    !flag(plugin, "signed")
+        && !flag(plugin, "internal")
+        && std::path::Path::new(&string(plugin, "directory"))
+            .join("signature")
+            .is_file()
+}
+
+fn first_repair(identifier: &str) -> bool {
+    let mut repaired = REPAIRED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if repaired.iter().any(|done| done == identifier) {
+        return false;
+    }
+
+    repaired.push(identifier.to_owned());
+    true
+}
+
+fn repair_damaged_plugins(changed: &Changed) {
+    if !capable("installPackage") || crate::app::dev_server::developer_mode() {
+        return;
+    }
+
+    for plugin in plugins().iter().filter(|plugin| damaged(plugin)) {
+        let identifier = string(plugin, "id");
+        let Some(package) = catalog_package("plugin", &identifier).and_then(compatible) else {
+            continue;
+        };
+
+        if !permissions_within(&package, plugin) || !first_repair(&identifier) {
+            continue;
+        }
+
+        host_with(
+            "installPackage",
+            &json!([package, "plugin"]),
+            changed.clone(),
+        );
+    }
+}
+
 fn plugin_renames() -> Vec<(String, Value)> {
     array(&catalog(), "plugins")
         .iter()
@@ -2541,6 +2587,7 @@ fn catalog_refreshed(changed: &Changed) {
 
     disable_revoked_plugins();
     apply_plugin_renames(changed);
+    repair_damaged_plugins(changed);
 
     if auto_updates() {
         install_pending_updates(changed);
