@@ -40,6 +40,17 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      # The astral-cli action builds the CLI with mbx when CI has none for this commit, as on pull requests.
+      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
+          cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-vscode-
+
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}

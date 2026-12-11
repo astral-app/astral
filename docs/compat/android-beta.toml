@@ -3,12 +3,7 @@ versionCode = 358112
 apks = ["base.apk"]
 phoenix = true
 supported = true
-dexFiles = [
-    "base.apk:classes.dex",
-    "base.apk:classes2.dex",
-    "base.apk:classes3.dex",
-    "base.apk:classes4.dex",
-]
+dexFiles = ["base.apk:classes.dex", "base.apk:classes2.dex", "base.apk:classes3.dex", "base.apk:classes4.dex"]
 propertiesFound = 110
 propertiesExpected = 110
 missingProperties = []
