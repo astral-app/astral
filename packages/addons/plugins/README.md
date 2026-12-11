@@ -1,6 +1,6 @@
 # Plugins
 
-88 first-party plugins for astral, each in its own folder here.
+89 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -18,6 +18,7 @@
 - <img src="../../assets/readme-icons/shop-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Currency Conversions](currency-conversions/): Adds approximate conversions to your currency next to prices in messages, like $25 (≈ €22.62).
 - <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Commands](custom-commands/): Create slash commands that send saved text, images, and videos.
 - <img src="../../assets/readme-icons/globe-earth-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom RPC](custom-rpc/): Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons.
+- <img src="../../assets/readme-icons/upload-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Upload Hosts](custom-upload-hosts/): Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Dashless](dashless/): Displays dashes in server channel names as spaces in the channel list.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Dearrow](dearrow/): Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Declutter](declutter/): Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more.
