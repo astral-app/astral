@@ -20,6 +20,7 @@ pub mod keys;
 pub mod nodes;
 pub mod outgoing;
 pub mod phoenix;
+pub mod picked_files;
 pub mod regex;
 pub mod sheet_style;
 pub mod sheet_text;
@@ -775,6 +776,7 @@ fn release_all(lua: Option<&mut Lua>, references: impl IntoIterator<Item = c_int
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
     boundary::forget(plugin);
+    picked_files::forget(unsafe { (*plugin).identifier() });
     let mut lua = unsafe { (*plugin).lua() };
 
     if let Some(lua) = &mut lua {
@@ -2156,6 +2158,32 @@ pub fn complete_image_conversion(
     call_or_stop(plugin, 1, 0, "image conversion");
 }
 
+pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: picked_files::Kept) {
+    let _held = lock();
+    picked_files::unwant(request);
+
+    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request))
+    else {
+        picked_files::discard(&kept.handle);
+        return;
+    };
+
+    let Some(mut lua) = running_callback(plugin, reference, true) else {
+        picked_files::discard(&kept.handle);
+        return;
+    };
+
+    picked_files::claim(unsafe { (*plugin).identifier() }, &kept.handle);
+    lua.create_table(0, 3);
+    lua.push_bytes(name);
+    lua.set_field(-2, "name");
+    lua.push_integer(kept.size as i64);
+    lua.set_field(-2, "size");
+    lua.set_text("handle", &kept.handle);
+
+    call_or_stop(plugin, 1, 0, "file picker callback");
+}
+
 pub fn complete_file_pick(
     request: u64,
     name: Option<&[u8]>,
@@ -2163,6 +2191,7 @@ pub fn complete_file_pick(
     error: Option<&str>,
 ) {
     let _held = lock();
+    picked_files::unwant(request);
 
     let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request))
     else {

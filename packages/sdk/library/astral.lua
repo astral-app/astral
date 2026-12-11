@@ -1520,8 +1520,17 @@ function astral.ui.screen() end
 function astral.ui.theme() end
 
 astral.files = {}
-function astral.files.pick(extensions, callback) end
+---Opens the system document picker. The callback gets `{ name, data }` for a file up to 1 MiB, or with `options.handle` (API 0.1.67) `{ name, size, handle }` for a file up to 1 GiB kept on disk until `release` or the plugin stops. Needs `files.read`.
+---@param extensions string[]
+---@param callback fun(file: { name: string, data?: string, size?: integer, handle?: string }?, reason: string?)
+---@param options? { handle?: boolean }
+---@return integer request
+function astral.files.pick(extensions, callback, options) end
 function astral.files.cancel(request) end
+---Deletes a picked file kept with `options.handle`. Needs `files.read`; API 0.1.67.
+---@param handle string
+---@return boolean released
+function astral.files.release(handle) end
 ---Saves bytes to a file of this plugin's own, up to 16 MiB across all its files and 256 files; the plugin's page shows how much it uses. Needs `storage`; API 0.1.42.
 ---@param name string 1 to 128 letters, digits, `.`, `_` or `-`, not starting with `.`
 ---@param data string
@@ -2048,7 +2057,7 @@ function astral.storage.remove(key) end
 function astral.storage.keys() end
 
 astral.net = {}
----Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). Needs `network`.
+---Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). `options.form = { fields, file = { field, handle, name, type } }` POSTs or PUTs a multipart form streamed from a file picked with `handle`, with `timeout_ms` up to 10 minutes (API 0.1.67). Needs `network`.
 function astral.net.request(options, callback) end
 ---@class astral.StreamEvent
 ---@field event string the event name, `message` when the server names none

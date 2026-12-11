@@ -122,6 +122,7 @@ struct Prepared {
     url: String,
     timeout: Duration,
     request: ureq::http::Request<Vec<u8>>,
+    form: Option<crate::multipart::Form>,
 }
 
 fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, Value> {
@@ -167,6 +168,17 @@ fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, 
         }
     }
 
+    let form = match options.get("form") {
+        Some(form) => Some(crate::multipart::from_options(form).map_err(|error| failure(url, error))?),
+        None => None,
+    };
+
+    if let Some(form) = &form {
+        request = request
+            .header("content-type", form.content_type.as_str())
+            .header("content-length", form.length.to_string());
+    }
+
     let body = options
         .get("body_base64")
         .and_then(Value::as_str)
@@ -178,7 +190,7 @@ fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, 
                 .map(|body| body.as_bytes().to_vec())
         });
 
-    if body.is_some() && !has_content_type {
+    if body.is_some() && form.is_none() && !has_content_type {
         request = request.header("content-type", "application/octet-stream");
     }
 
@@ -190,7 +202,23 @@ fn prepare(options: &Value, extra_headers: &[(&str, &str)]) -> Result<Prepared, 
         url: url.to_owned(),
         timeout: Duration::from_millis(timeout),
         request,
+        form,
     })
+}
+
+fn send(
+    timeout: Duration,
+    request: ureq::http::Request<Vec<u8>>,
+    form: Option<crate::multipart::Form>,
+) -> Result<ureq::http::Response<ureq::Body>, &'static str> {
+    let Some(form) = form else {
+        return agent(timeout).run(request).map_err(|_| "request failed");
+    };
+
+    let reader = form.reader().map_err(|_| "the picked file is gone")?;
+    let request = request.map(|_| ureq::SendBody::from_owned_reader(reader));
+
+    agent(timeout).run(request).map_err(|_| "request failed")
 }
 
 pub fn perform(options: &Value) -> Value {
@@ -198,6 +226,7 @@ pub fn perform(options: &Value) -> Value {
         url,
         timeout,
         request,
+        form,
     } = match prepare(options, &[]) {
         Ok(prepared) => prepared,
         Err(failed) => return failed,
@@ -205,9 +234,9 @@ pub fn perform(options: &Value) -> Value {
 
     let url = url.as_str();
 
-    let mut response = match agent(timeout).run(request) {
+    let mut response = match send(timeout, request, form) {
         Ok(response) => response,
-        Err(_) => return failure(url, "request failed"),
+        Err(error) => return failure(url, error),
     };
 
     let status = response.status().as_u16();
@@ -318,6 +347,7 @@ fn run_stream(request: u64, options: &Value, event: fn(u64, &Value)) -> Value {
         url,
         timeout,
         request: prepared,
+        ..
     } = match prepare(options, &[("accept", "text/event-stream")]) {
         Ok(prepared) => prepared,
         Err(failed) => return failed,

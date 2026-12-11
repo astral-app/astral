@@ -48,6 +48,7 @@
 "astral.files.list" = "storage"
 "astral.files.pick" = "files.read"
 "astral.files.read" = "storage"
+"astral.files.release" = "files.read"
 "astral.files.remove" = "storage"
 "astral.files.usage" = "storage"
 "astral.files.write" = "storage"

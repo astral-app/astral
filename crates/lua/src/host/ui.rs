@@ -1909,9 +1909,20 @@ pub fn pick_file(lua: &mut Lua) -> Outcome {
         return Err("astral.files.pick: file selection is unavailable on this build".into());
     }
 
+    let keeps_handle = lua.kind(3) == lua::TTABLE && {
+        lua.get_field(3, "handle");
+        let wanted = lua.kind(-1) == lua::TBOOLEAN && lua.to_bool(-1);
+        lua.pop(1);
+        wanted
+    };
     let request = start_request(|plugin| &mut plugin.file_picks, plugin, lua, 2);
 
+    if keeps_handle {
+        host::picked_files::want(request);
+    }
+
     if !host::platform_flag("pickFile", &json!([request, extensions])) {
+        host::picked_files::unwant(request);
         abandon_request(|plugin| &mut plugin.file_picks, me(lua), lua, request);
         return Err("astral.files.pick: could not open the file picker".into());
     }
@@ -1946,7 +1957,19 @@ fn cancel_request(
     push_flag(lua, true)
 }
 
+pub fn release_picked_file(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::FilesRead)?;
+    let handle = lua.check_text(1)?;
+    let released = host::picked_files::release(me(lua).identifier(), &handle);
+
+    push_flag(lua, released)
+}
+
 pub fn cancel_file_pick(lua: &mut Lua) -> Outcome {
+    if let Ok(request) = lua.check_integer(1) {
+        host::picked_files::unwant(request.max(0) as u64);
+    }
+
     cancel_request(
         lua,
         Capability::FilesRead,
@@ -3011,6 +3034,15 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
         }
     }
 
+    if let Some(form) = options.get("form") {
+        validate_form(form, &options, &method)?;
+    }
+
+    let longest = if options.get("form").is_some() {
+        MAX_FORM_TIMEOUT_MS
+    } else {
+        30000
+    };
     let mut timeout = 15000;
 
     if let Some(value) = options.get("timeout_ms") {
@@ -3022,8 +3054,12 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
             return Err("astral.net.request: timeout_ms must be an integer");
         };
 
-        if !(1000..=30000).contains(&requested) {
-            return Err("astral.net.request: timeout_ms must be between 1000 and 30000");
+        if !(1000..=longest).contains(&requested) {
+            return Err(if longest == 30000 {
+                "astral.net.request: timeout_ms must be between 1000 and 30000"
+            } else {
+                "astral.net.request: timeout_ms must be between 1000 and 600000 for a form"
+            });
         }
 
         timeout = requested;
@@ -3032,6 +3068,71 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
     options["timeout_ms"] = json!(timeout);
 
     Ok(options)
+}
+
+const MAX_FORM_TIMEOUT_MS: i64 = 10 * 60 * 1000;
+const MAX_FORM_FIELDS: usize = 32;
+
+fn short_text(value: Option<&Value>, longest: usize) -> Option<&str> {
+    value
+        .and_then(Value::as_str)
+        .filter(|text| text.len() <= longest && !text.contains(['\r', '\n']))
+}
+
+fn validate_form(form: &Value, options: &Value, method: &str) -> Result<(), &'static str> {
+    if options.get("body").is_some() || options.get("body_base64").is_some() {
+        return Err("astral.net.request: pass form or a body, not both");
+    }
+
+    if method != "POST" && method != "PUT" {
+        return Err("astral.net.request: a form needs POST or PUT");
+    }
+
+    match form.get("fields") {
+        None => {}
+        Some(Value::Object(fields)) if fields.len() <= MAX_FORM_FIELDS => {
+            for (name, value) in fields {
+                if short_text(Some(&Value::String(name.clone())), 256).is_none()
+                    || !value.as_str().is_some_and(|value| value.len() <= 4096)
+                {
+                    return Err("astral.net.request: form fields must be short text");
+                }
+            }
+        }
+        Some(_) => return Err("astral.net.request: form.fields must be an object with at most 32 entries"),
+    }
+
+    let Some(file) = form.get("file").filter(|file| file.is_object()) else {
+        return Err("astral.net.request: form.file is required");
+    };
+
+    if short_text(file.get("field"), 256).is_none_or(str::is_empty)
+        || short_text(file.get("handle"), 64).is_none()
+        || short_text(file.get("name"), 256).is_none_or(str::is_empty)
+        || file.get("type").is_some_and(|kind| short_text(Some(kind), 128).is_none())
+    {
+        return Err("astral.net.request: form.file needs field, handle and name");
+    }
+
+    Ok(())
+}
+
+fn resolve_form(plugin: &str, options: &mut Value) -> Result<(), &'static str> {
+    let Some(file) = options.get_mut("form").and_then(|form| form.get_mut("file")) else {
+        return Ok(());
+    };
+    let handle = file.get("handle").and_then(Value::as_str).unwrap_or_default();
+    let Some(path) = host::picked_files::path_of(plugin, handle) else {
+        return Err("astral.net.request: form.file.handle is not a file this plugin picked");
+    };
+
+    file["path"] = json!(path.to_string_lossy());
+
+    if file.get("type").is_none() {
+        file["type"] = json!("application/octet-stream");
+    }
+
+    Ok(())
 }
 
 fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
@@ -3043,8 +3144,9 @@ fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
 
     lua.check_type(1, lua::TTABLE)?;
     lua.check_type(2, lua::TFUNCTION)?;
-    let options =
+    let mut options =
         network_options(lua.to_json(1, 0).unwrap_or(Value::Null)).map_err(str::to_owned)?;
+    resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
     if matches!(

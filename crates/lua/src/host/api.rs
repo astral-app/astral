@@ -96,6 +96,10 @@ fn databases_root() -> Option<std::path::PathBuf> {
     files_root().and_then(|files| files.parent().map(|parent| parent.join("plugin-databases")))
 }
 
+pub fn picked_files_root() -> Option<std::path::PathBuf> {
+    files_root().and_then(|files| files.parent().map(|parent| parent.join("picked-files")))
+}
+
 fn files_root() -> Option<std::path::PathBuf> {
     let path = STORAGE_PATH
         .read()

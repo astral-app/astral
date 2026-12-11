@@ -841,6 +841,14 @@ pub fn read_picked_file(file: impl std::io::Read) -> Result<Vec<u8>, &'static st
 }
 
 pub fn complete_file_pick_from(request: u64, name: &str, file: impl std::io::Read) {
+    if lua_host::picked_files::wants(request) {
+        match lua_host::picked_files::keep(file) {
+            Ok(kept) => lua_host::complete_kept_file_pick(request, name.as_bytes(), kept),
+            Err(reason) => complete_file_pick(request, None, None, Some(reason)),
+        }
+        return;
+    }
+
     match read_picked_file(file) {
         Ok(contents) => complete_file_pick(request, Some(name.as_bytes()), Some(&contents), None),
         Err(reason) => complete_file_pick(request, None, None, Some(reason)),

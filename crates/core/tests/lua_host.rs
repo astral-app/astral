@@ -518,6 +518,75 @@ fn discord_sounds(work: &Path) {
     stop_host();
 }
 
+fn picked_uploads(work: &Path) {
+    let root = work.join("picked-upload-host");
+    plugin(
+        &root,
+        "uploader",
+        &manifest("astral.upload-test", &["files.read", "network"]),
+        "astral.state.request = astral.files.pick({ 'png' }, function(file, reason)\n  astral.state.file = file\n  astral.state.reason = reason\nend, { handle = true })\n",
+    );
+    plugin(
+        &root,
+        "stranger",
+        &manifest("astral.upload-stranger", &["network"]),
+        "return true",
+    );
+    let (picks, submitted) = (recorder::<u64>(), recorder::<Value>());
+    let record = picks.clone();
+    on("pickFile", move |arguments| {
+        push(&record, arguments[0].as_u64().unwrap_or(0));
+        json!(true)
+    });
+    let record = submitted.clone();
+    on("networkRequest", move |arguments| {
+        push(&record, arguments[1].clone());
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+    let request = last(&picks).expect("picked");
+    let contents = vec![7u8; (2 << 20) + 5];
+    astral_core::app::complete_file_pick_from(request, "big.png", contents.as_slice());
+    assert_eq!(
+        eval(
+            "astral.upload-test",
+            "return astral.state.file.name .. ' ' .. astral.state.file.size .. ' ' .. tostring(astral.state.file.data)"
+        ),
+        format!("big.png {} nil", contents.len())
+    );
+    let handle = eval("astral.upload-test", "return astral.state.file.handle");
+    assert!(handle.starts_with("picked-"));
+
+    eval(
+        "astral.upload-test",
+        "astral.net.request({ method = 'POST', url = 'https://files.test/upload', timeout_ms = 600000, form = { fields = { reqtype = 'fileupload' }, file = { field = 'fileToUpload', handle = astral.state.file.handle, name = 'big.png', type = 'image/png' } } }, function() end)",
+    );
+    let options = last(&submitted).expect("submitted");
+    let path = options["form"]["file"]["path"].as_str().unwrap_or_default().to_owned();
+    assert_eq!(std::fs::metadata(&path).map(|file| file.len()).ok(), Some(contents.len() as u64));
+    assert_eq!(options["timeout_ms"].as_i64(), Some(600000));
+
+    for (plugin, call) in [
+        ("astral.upload-stranger", format!("astral.net.request({{ method = 'POST', url = 'https://files.test/upload', form = {{ file = {{ field = 'f', handle = '{handle}', name = 'a.png' }} }} }}, function() end)")),
+        ("astral.upload-test", format!("astral.net.request({{ method = 'GET', url = 'https://files.test/upload', form = {{ file = {{ field = 'f', handle = '{handle}', name = 'a.png' }} }} }}, function() end)")),
+        ("astral.upload-test", format!("astral.net.request({{ method = 'POST', url = 'https://files.test/upload', body = 'x', form = {{ file = {{ field = 'f', handle = '{handle}', name = 'a.png' }} }} }}, function() end)")),
+        ("astral.upload-test", "astral.net.request({ method = 'POST', url = 'https://files.test/upload', timeout_ms = 600000, body = 'x' }, function() end)".to_owned()),
+    ] {
+        assert_eq!(
+            eval(plugin, &format!("return (pcall(function() {call} end))")),
+            "false",
+            "{plugin}: {call}"
+        );
+    }
+
+    assert_eq!(
+        eval("astral.upload-test", &format!("return astral.files.release('{handle}')")),
+        "true"
+    );
+    assert!(!Path::new(&path).exists());
+    stop_host();
+}
+
 fn live_markdown_instruction_budget(work: &Path) {
     let root = work.join("live-markdown-budget-host");
     let source = support::repository().join("packages/addons/plugins/live-markdown");
@@ -3509,6 +3578,7 @@ fn lua_host_scenarios() {
     media_save_albums(&work);
     composer_styles(&work);
     discord_sounds(&work);
+    picked_uploads(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);
     plugin_api_compatibility(&work);

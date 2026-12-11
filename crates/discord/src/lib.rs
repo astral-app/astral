@@ -19,6 +19,7 @@ pub mod resolver;
 pub mod http;
 
 pub mod identity;
+pub mod multipart;
 pub mod policy;
 pub mod protobuf;
 pub mod settings_override;
