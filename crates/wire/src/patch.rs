@@ -289,12 +289,16 @@ pub unsafe extern "C" fn astral_wire_set_patch_prefixes(
             .any(|prefix| within_inner(prefix).starts_with(TEXT_SUFFIX_PREFIX)),
         core::sync::atomic::Ordering::Relaxed,
     );
-    SOURCES.store(
-        prefixes
-            .iter()
-            .any(|prefix| within_inner(prefix).starts_with(SOURCE_PREFIX)),
-        core::sync::atomic::Ordering::Relaxed,
-    );
+    let sources: Vec<Vec<u8>> = prefixes
+        .iter()
+        .filter_map(|prefix| within_inner(prefix).strip_prefix(SOURCE_PREFIX))
+        .map(<[u8]>::to_vec)
+        .collect();
+    SOURCES.store(!sources.is_empty(), core::sync::atomic::Ordering::Relaxed);
+
+    if let Ok(mut stored) = SOURCE_PREFIXES.write() {
+        *stored = sources;
+    }
     let promoted = with_state(|state| {
         state.prefixes = prefixes;
         promote_seen(state)
@@ -441,6 +445,13 @@ const MAX_ANCHORS: usize = 64;
 
 static TEXT_SUFFIXES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static SOURCES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static SOURCE_PREFIXES: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
+
+fn source_is_patched(source: &[u8]) -> bool {
+    SOURCE_PREFIXES
+        .read()
+        .is_ok_and(|prefixes| prefixes.iter().any(|prefix| source.starts_with(prefix)))
+}
 
 fn within_inner(prefix: &[u8]) -> &[u8] {
     within_parts(prefix).map_or(prefix, |(_, inner)| inner)
@@ -596,6 +607,10 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
         }
 
         cursor.skip_value(tag, 0);
+    }
+
+    if let Some(source) = source.filter(|source| label.is_some() && source_is_patched(source)) {
+        return Some((source_identifier(source), kind));
     }
 
     if let Some(label) =

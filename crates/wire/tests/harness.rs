@@ -1451,6 +1451,30 @@ fn source_size_patch_test() {
     clear_patcher();
 }
 
+fn labelled_source_size_patch_test() {
+    set_prefixes(
+        &[c"source:https://cdn.example/stickers/"],
+        astral_wire_set_patch_prefixes,
+    );
+    astral_wire_set_node_patcher(Some(scale_sticker));
+    let mut batch = batch();
+    batch.create(1310, "view", 2);
+    batch.number(553, 160.0);
+    batch.number(235, 160.0);
+    batch.create(1311, "image", 4);
+    batch.string(11, "Sticker, Wave");
+    batch.string(542, "https://cdn.example/stickers/9.png");
+    batch.number(553, 160.0);
+    batch.number(235, 160.0);
+    batch.children(1310, &[1311]);
+    let line = rewritten_line(&batch);
+    assert!(
+        line.contains("[2,1311,[[553,5,240],[235,5,240]]]"),
+        "{line}"
+    );
+    clear_patcher();
+}
+
 static WITHIN_CALLS: AtomicI32 = AtomicI32::new(0);
 
 unsafe extern "C" fn hide_within_grid(
@@ -2004,6 +2028,7 @@ fn wire_harness_scenarios() {
     early_node_patch_test();
     late_text_selectable_test();
     source_size_patch_test();
+    labelled_source_size_patch_test();
     within_patch_test();
     decoration_test();
     leading_decoration_test();
