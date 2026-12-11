@@ -1,0 +1,17 @@
+id = "astral.currency-conversions"
+name = "Currency Conversions"
+description = "Adds approximate conversions to your currency next to prices in messages, like $25 (≈ €22.62)."
+version = "0.1.0"
+min_api_version = "0.1.66"
+icon = "ShopIcon"
+main = "main.lua"
+permissions = [
+	"events.lifecycle",
+	"network",
+	"storage",
+	"ui.text",
+]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
