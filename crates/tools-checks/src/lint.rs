@@ -10,7 +10,7 @@ pub const PLUTO_PATHS: [&str; 4] = [
     "crates/core/tests",
 ];
 
-pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "packages/playground"];
+pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/lua"];
 
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
 for index = 1, #arg do

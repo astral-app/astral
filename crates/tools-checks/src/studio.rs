@@ -30,10 +30,13 @@ const WASI_SDK_DIGESTS: [(&str, &str); 4] = [
 ];
 
 const TARGET: &str = "wasm32-wasip1";
-const ENGINE: [&str; 3] = ["packages", "playground", "engine"];
-const OUTPUT: [&str; 3] = ["packages", "playground", "pluto.wasm"];
-const PREVIEW_OUTPUT: [&str; 3] = ["packages", "playground", "preview.wasm"];
-const ARTIFACT: &str = "astral_playground_engine.wasm";
+const PACKAGE: &str = "astral-studio";
+const PROFILE: &str = "wasm";
+const SELECTED_FEATURES: &str = "resolver.feature-unification=\"selected\"";
+const ORDERED_LINT: &str = "astral-lint/ordered";
+const OUTPUT: [&str; 3] = ["target", "studio", "pluto.wasm"];
+const PREVIEW_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
+const ARTIFACT: &str = "astral_studio.wasm";
 const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
 const LANGUAGE_SERVER_OUTPUT: [&str; 4] = ["apps", "vscode", "server", "astral-lsp.wasm"];
 
@@ -158,31 +161,37 @@ fn copy_built(built: &std::path::Path, output: &std::path::Path) -> Result<(), S
 
 pub fn build(preview: bool) -> Result<(), String> {
     let sdk = wasi_sdk()?;
-    let engine = repo::path(&ENGINE);
-    let mut arguments = vec!["build", "--release", "--target", TARGET];
+    let root = repo::root()?;
+    let mut arguments = vec![
+        "build",
+        "--config",
+        SELECTED_FEATURES,
+        "--features",
+        ORDERED_LINT,
+        "--package",
+        PACKAGE,
+        "--profile",
+        PROFILE,
+        "--target",
+        TARGET,
+    ];
 
     if preview {
-        arguments.extend(["--features", "preview", "--target-dir", "target/preview"]);
+        arguments.extend(["--features", "preview", "--lib"]);
     }
 
     let status = std::process::Command::new("cargo")
         .args(&arguments)
-        .current_dir(&engine)
+        .current_dir(&root)
         .env("WASI_SDK_PATH", &sdk)
         .status()
-        .map_err(|error| format!("Failed to run cargo in {}: {error}", engine.display()))?;
+        .map_err(|error| format!("Failed to run cargo for {PACKAGE}: {error}"))?;
 
     if !status.success() {
-        return Err(format!(
-            "Failed to build the playground engine in {}",
-            engine.display()
-        ));
+        return Err(format!("Failed to build {PACKAGE}"));
     }
 
-    let release = engine
-        .join(if preview { "target/preview" } else { "target" })
-        .join(TARGET)
-        .join("release");
+    let release = root.join("target").join(TARGET).join(PROFILE);
     copy_built(
         &release.join(ARTIFACT),
         &repo::path(if preview { &PREVIEW_OUTPUT } else { &OUTPUT }),
@@ -205,6 +214,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: playground build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory>".into()),
+        _ => Err("usage: studio build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory>".into()),
     }
 }

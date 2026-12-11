@@ -461,6 +461,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-studio"
+version = "0.10.0"
+dependencies = [
+ "astral-core",
+ "astral-graphics",
+ "astral-lint",
+ "astral-lsp",
+ "astral-markdown",
+ "base64 0.23.1",
+ "cc",
+ "qrcode",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-tools"
 version = "0.14.0"
 dependencies = [

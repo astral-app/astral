@@ -184,8 +184,7 @@ pub fn rules() -> Vec<Rule> {
             "lua keywords",
             |path| {
                 pluto_lua(path)
-                    || lua(path)
-                        && under(path, &["crates/tools/templates/", "packages/playground/"])
+                    || lua(path) && under(path, &["crates/tools/templates/", "crates/studio/lua/"])
             },
             |files, _| crate::lua_keywords::check(files),
         ),

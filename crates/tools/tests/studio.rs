@@ -1,4 +1,4 @@
-use astral_tools::playground::{wasi_sdk_digest, wasi_sdk_name, wasi_sdk_url};
+use astral_tools::studio::{wasi_sdk_digest, wasi_sdk_name, wasi_sdk_url};
 
 #[test]
 fn every_host_has_a_pinned_wasi_sdk() {

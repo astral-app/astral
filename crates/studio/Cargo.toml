@@ -1,5 +1,5 @@
 [package]
-name = "astral-playground-engine"
+name = "astral-studio"
 version = "0.10.0"
 edition = "2024"
 publish = false
@@ -24,29 +24,28 @@ version = "0.14"
 default-features = false
 
 [dependencies.astral-core]
-path = "../../../crates/core"
+path = "../core"
 default-features = false
 optional = true
 
 [dependencies.astral-graphics]
-path = "../../../crates/graphics"
+path = "../graphics"
 default-features = false
 features = ["lottie"]
 optional = true
 
 [dependencies.base64]
-version = "0.22"
+version = "0.23"
 optional = true
 
 [dependencies.astral-lsp]
-path = "../../../crates/lsp"
+path = "../lsp"
 
 [dependencies.astral-markdown]
-path = "../../../crates/markdown"
+path = "../markdown"
 
 [dependencies.astral-lint]
-path = "../../../crates/lint"
-features = ["ordered"]
+path = "../lint"
 
 [dependencies.serde]
 version = "1"
@@ -54,10 +53,3 @@ features = ["derive"]
 
 [build-dependencies]
 cc = "1"
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

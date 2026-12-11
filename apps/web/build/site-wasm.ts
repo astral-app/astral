@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+
+import { studioOutput } from './studio-output.ts';
 
 type Exports = {
 	memory: WebAssembly.Memory;
@@ -19,13 +20,12 @@ export type Run = [text: string, token: string, flags: number];
 
 export type Highlighted = { found: boolean; lines: Run[][] };
 
-const wasmPath = resolve(import.meta.dirname, '../../../packages/site/site.wasm');
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 let loaded: Exports | undefined;
 
 function site(): Exports {
-	loaded ??= new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasmPath)), {})
+	loaded ??= new WebAssembly.Instance(new WebAssembly.Module(readFileSync(studioOutput('site.wasm', 'site-wasm'))), {})
 		.exports as Exports;
 
 	return loaded;

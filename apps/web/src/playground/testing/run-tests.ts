@@ -1,7 +1,7 @@
 import { fetchText, longString } from '~/playground/session';
 import { engine } from '~/playground/engine/engine';
 
-import harness from '../../../../../packages/playground/test-harness.lua?raw';
+import harness from '../../../../../crates/studio/lua/test-harness.lua?raw';
 import property from '../../../../../crates/tools/support/property.lua?raw';
 import prelude from '../../../../../crates/lua/src/prelude.lua?raw';
 

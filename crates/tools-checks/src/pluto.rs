@@ -80,7 +80,7 @@ fn update(arguments: &[String]) -> Result<(), String> {
     println!("Pluto {wanted} passes every plugin test, the stand-in and the compile check");
 
     if before != wanted {
-        crate::playground::build(false)?;
+        crate::studio::build(false)?;
     }
 
     Ok(())

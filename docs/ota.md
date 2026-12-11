@@ -115,7 +115,7 @@ Each phase is one PR and is proved on the vphone and the AVD.
 
 ## Phase 0 results
 
-Measured on 2026-12-09 with `packages/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `packages/playground/engine` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
+Measured on 2026-12-09 with `packages/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `crates/studio` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
 
 | Device | Engine | Launch | Batch p50 | Batch p95 | Batch p99 |
 | --- | --- | ---: | ---: | ---: | ---: |

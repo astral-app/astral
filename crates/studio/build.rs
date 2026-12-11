@@ -10,7 +10,7 @@ const TARGET: &str = "wasm32-wasip1";
 fn repository() -> PathBuf {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     manifest
-        .join("../../..")
+        .join("../..")
         .canonicalize()
         .expect("repository root")
 }
@@ -20,13 +20,16 @@ fn sysroot_libraries(sdk: &Path) -> PathBuf {
 }
 
 fn main() {
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("wasm32") {
+        return;
+    }
+
     let root = repository();
     let sources = std::fs::read_to_string(root.join(SOURCES)).expect("Pluto source list");
     println!("cargo:rerun-if-changed={}", root.join(SOURCES).display());
     println!("cargo:rerun-if-env-changed={SDK_VARIABLE}");
-    let sdk = PathBuf::from(
-        env::var(SDK_VARIABLE).expect("set WASI_SDK_PATH; astral playground build does"),
-    );
+    let sdk =
+        PathBuf::from(env::var(SDK_VARIABLE).expect("set WASI_SDK_PATH; astral studio build does"));
     let mut build = cc::Build::new();
     build
         .cpp(true)

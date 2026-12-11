@@ -13,3 +13,4 @@ rules:
       - nightly.yml
       - release.yml
       - toolchain-bump.yml
+      - vscode.yml

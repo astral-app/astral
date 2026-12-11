@@ -3,10 +3,9 @@ use std::process::ExitCode;
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
     dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
-    extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
-    playground, pluto, previous_versions, readme, release, release_notes, render, sideload,
-    site_wasm, stage, stand_in, test, third_party, toml_get, toolchain, vphone, watch, wire_diff,
-    worker,
+    extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette, pluto,
+    previous_versions, readme, release, release_notes, render, sideload, site_wasm, stage,
+    stand_in, studio, test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -101,7 +100,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("doctor", "doctor", doctor::run),
     (
         "site-wasm",
-        "site-wasm (rebuild packages/site/site.wasm, the site's TOML parser and highlighter)",
+        "site-wasm (rebuild target/studio/site.wasm, the site's TOML parser and highlighter)",
         site_wasm::run,
     ),
     (
@@ -136,9 +135,9 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         toml_get::run,
     ),
     (
-        "playground",
-        "playground build [--preview] | data <dir>",
-        playground::run,
+        "studio",
+        "studio build [--preview] | screen <capture> <name> | data <dir>",
+        studio::run,
     ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),

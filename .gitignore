@@ -14,13 +14,12 @@ apps/ios/extensions/OpenInAstral/build/
 /crates/tools/astral
 /.github/ci-image/ios-toolchain/
 crates/core/fuzz/target/
-packages/playground/engine/target/
 apps/ios/extensions/OpenInAstral/logic/target/
 apps/ios/extensions/OpenInAstral/web/node_modules/
 crates/core/fuzz/artifacts/
 crates/core/fuzz/coverage/
 mutants.out*/
-packages/playground/preview.wasm
+apps/vscode/server/
 .astral-cli/
 
 apps/web/.env

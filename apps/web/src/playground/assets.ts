@@ -1,7 +1,7 @@
 // The files the playground fetches at runtime, bundled from the repository so the site serves them next to the page.
 import permissionsUrl from '../../../../packages/sdk/permissions.toml?url';
 import sdkUrl from '../../../../packages/sdk/library/astral.lua?url';
-import mockUrl from '../../../../packages/playground/mock.lua?url';
+import mockUrl from '../../../../crates/studio/lua/mock.lua?url';
 
 const themes = import.meta.glob<string>('../../../../packages/addons/themes/*.toml', {
 	query: '?url',

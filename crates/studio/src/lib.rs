@@ -442,10 +442,10 @@ fn apply_screen_theme(theme: &str) {
     let parsed = astral_core::support::toml_json::parse(theme)
         .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
     let raw = palette_colors(include_str!(
-        "../../../../docs/themes/palettes/discord-raw.toml"
+        "../../../docs/themes/palettes/discord-raw.toml"
     ));
     let semantic = palette_colors(include_str!(
-        "../../../../docs/themes/palettes/discord-semantic.toml"
+        "../../../docs/themes/palettes/discord-semantic.toml"
     ));
     let style = astral_core::plugins::themes::theme_style(&parsed, &raw, &semantic);
     astral_core::app::theme::apply_style(&style);
