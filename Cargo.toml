@@ -30,6 +30,13 @@ panic = "abort"
 opt-level = 2
 debug = false
 
+[profile.cranelift]
+inherits = "test"
+codegen-backend = "cranelift"
+
+[profile.cranelift.package."*"]
+codegen-backend = "llvm"
+
 [profile.release]
 panic = "abort"
 opt-level = 3

@@ -8,6 +8,7 @@ feature-unification = "workspace"
 
 [unstable]
 feature-unification = true
+codegen-backend = true
 
 [build]
 rustc-wrapper = ""
