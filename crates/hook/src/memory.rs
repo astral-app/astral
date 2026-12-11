@@ -1,7 +1,10 @@
 use std::ffi::c_void;
 
+#[cfg(target_arch = "x86_64")]
 const NEAR_STEP: usize = 16 << 20;
+#[cfg(target_arch = "x86_64")]
 const NEAR_TRIES: usize = 128;
+#[cfg(target_arch = "x86_64")]
 const NEAR_LIMIT: u64 = 0x7000_0000;
 
 pub fn page_size() -> usize {
@@ -23,14 +26,17 @@ fn map_at(hint: usize, size: usize) -> Option<usize> {
     (address != libc::MAP_FAILED).then_some(address as usize)
 }
 
+#[cfg(target_arch = "x86_64")]
 fn unmap(address: usize, size: usize) {
     unsafe { libc::munmap(address as *mut c_void, size) };
 }
 
+#[cfg(target_arch = "aarch64")]
 pub fn allocate(size: usize) -> Option<usize> {
     map_at(0, size)
 }
 
+#[cfg(target_arch = "x86_64")]
 pub fn allocate_near(target: usize, size: usize) -> Option<usize> {
     for step in 1..=NEAR_TRIES {
         for hint in [

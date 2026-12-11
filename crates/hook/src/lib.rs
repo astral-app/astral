@@ -20,6 +20,7 @@ mod patching {
 
     static HOOKS: Mutex<Option<HashMap<usize, Installed>>> = Mutex::new(None);
 
+    #[cfg(target_arch = "aarch64")]
     fn words(bytes: &[u32]) -> Vec<u8> {
         bytes.iter().flat_map(|word| word.to_le_bytes()).collect()
     }
