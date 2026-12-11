@@ -2107,7 +2107,7 @@ const fn event_permission(event: Event) -> Capability {
         Event::LinkOpen | Event::PictureInPictureStart | Event::PictureInPictureStop => {
             Capability::UiNavigate
         }
-        Event::AudioPlayback => Capability::Audio,
+        Event::AudioPlayback | Event::SoundPlay => Capability::Audio,
     }
 }
 

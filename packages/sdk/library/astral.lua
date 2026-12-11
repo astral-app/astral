@@ -135,6 +135,7 @@ local Event = {
 	PictureInPictureStart = "picture_in_picture.start",
 	PictureInPictureStop = "picture_in_picture.stop",
 	AudioPlayback = "audio.playback",
+	SoundPlay = "sound.play",
 }
 
 ---@enum astral.SheetItemType
@@ -1551,6 +1552,7 @@ astral.events = {}
 ---`astral.Event.GatewaySend` (needs `gateway.send`, API 0.1.37) gets each frame Discord sends as an `astral.GatewayFrame`, or only the opcodes in `types` ("3");
 ---identify reaches it only as its presence (op 3), never with the token. Return `false` to drop the frame or a table to replace its data.
 ---`astral.Event.AudioPlayback` (needs `audio`, API 0.1.33) gets `{ state = "start"|"pause"|"stop"|"finish", id, url, title }` for Discord's voice message player.
+---`astral.Event.SoundPlay` (needs `audio`, API 0.1.66) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any

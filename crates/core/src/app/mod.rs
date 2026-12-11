@@ -433,6 +433,10 @@ fn guard_file(update: unsafe extern "C" fn(*const c_char, usize) -> core::ffi::c
     }
 }
 
+pub fn discord_sound_silenced(sound: &str) -> bool {
+    crate::lua::host::events::silence_sound(sound)
+}
+
 const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {

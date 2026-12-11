@@ -134,6 +134,7 @@ lua_enums! {
         PictureInPictureStart = "picture_in_picture.start",
         PictureInPictureStop = "picture_in_picture.stop",
         AudioPlayback = "audio.playback",
+        SoundPlay = "sound.play",
     }
     SheetItemType {
         Heading = "heading",

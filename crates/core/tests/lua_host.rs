@@ -475,6 +475,39 @@ fn composer_styles(work: &Path) {
     stop_host();
 }
 
+fn discord_sounds(work: &Path) {
+    let root = work.join("discord-sound-host");
+    plugin(
+        &root,
+        "silencer",
+        &manifest("astral.sound-test", &["audio"]),
+        "astral.events.on(astral.Event.SoundPlay, function(sound)\n  astral.state.last_sound = sound.sound\n  if sound.sound == 'message1' then return false end\nend)\n",
+    );
+    plugin(
+        &root,
+        "restricted",
+        &manifest("astral.sound-restricted", &["storage"]),
+        "astral.storage.set('allowed', pcall(astral.events.on, 'sound.play', function() return false end))\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(events::silence_sound("message1"));
+    assert!(!events::silence_sound("call_ringing"));
+    assert_eq!(
+        eval("astral.sound-test", "return astral.state.last_sound"),
+        "call_ringing"
+    );
+    assert_eq!(
+        eval(
+            "astral.sound-restricted",
+            "return astral.storage.get('allowed')"
+        ),
+        "false"
+    );
+    lua_host::set_enabled("astral.sound-test", false);
+    assert!(!events::silence_sound("message1"));
+    stop_host();
+}
+
 fn live_markdown_instruction_budget(work: &Path) {
     let root = work.join("live-markdown-budget-host");
     let source = support::repository().join("packages/addons/plugins/live-markdown");
@@ -3465,6 +3498,7 @@ fn lua_host_scenarios() {
     outgoing_message_transforms(&work);
     media_save_albums(&work);
     composer_styles(&work);
+    discord_sounds(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);
     plugin_api_compatibility(&work);

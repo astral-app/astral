@@ -1162,6 +1162,39 @@ pub fn composer_styles(text: &[u8]) -> Value {
     Value::Array(result)
 }
 
+pub fn silence_sound(sound: &str) -> bool {
+    let _held = host::lock();
+
+    for plugin in host::plugins() {
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::SoundPlay) {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 1);
+            lua.set_text("sound", sound);
+
+            if !host::call_or_stop(plugin, 1, 1, Event::SoundPlay.value()) {
+                continue;
+            }
+
+            let silenced = lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1);
+            lua.pop(1);
+
+            if silenced {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
 pub fn emit_audio_playback(
     change: crate::wire::playback::Change,
     playback: &crate::wire::playback::Playback,

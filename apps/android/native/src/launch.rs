@@ -20,7 +20,8 @@ use crate::runtime::bridge::{self, JniBridge};
 use crate::{
     assets::font_packs, assets::resource_images, assets::web_scripts, host::web_auth,
     interface::composer, interface::cutout_overlay, interface::documents,
-    interface::navigation_back, interface::picture_in_picture, interface::tooltips,
+    interface::discord_sounds, interface::navigation_back, interface::picture_in_picture,
+    interface::tooltips,
     network::cronet_hooks, network::gateway_session, network::host_names, network::okhttp,
     phoenix::classes, phoenix::guest_host, phoenix::property_table, runtime::java,
 };
@@ -332,6 +333,8 @@ fn install_startup_hooks(env: &mut JNIEnv, data_directory: &str, names: &[String
     java::log_failure(env, "route incoming astral links", links);
     let followed = activities::install(env);
     java::log_failure(env, "follow Discord's activities", followed);
+    let sounds = discord_sounds::install(env);
+    java::log_failure(env, "hook Discord's sounds", sounds);
     let back = navigation_back::install(env);
     java::log_failure(env, "route system back", back);
     let pip = picture_in_picture::install(env);
