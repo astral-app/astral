@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 const SOURCES: &str = "crates/lua/src/pluto/sources.txt";
 const INCLUDE: &str = "vendor/pluto/src";
 const SDK_VARIABLE: &str = "WASI_SDK_PATH";
+const TRACE_DEBUG_LIBRARY: &str = "vendor/pluto/src/ldblib.cpp";
 const TARGET: &str = "wasm32-wasip1";
 
 fn repository() -> PathBuf {
@@ -49,6 +50,7 @@ fn main() {
         .include(root.join(INCLUDE))
         .opt_level(2)
         .cpp_link_stdlib(None);
+    let mut trace = build.clone();
 
     for source in sources.split_whitespace() {
         let path = root.join(source);
@@ -57,6 +59,12 @@ fn main() {
     }
 
     build.compile("pluto");
+    let trace_source = root.join(TRACE_DEBUG_LIBRARY);
+    println!("cargo:rerun-if-changed={}", trace_source.display());
+    trace
+        .define("luaopen_debug", "luaopen_trace_debug")
+        .file(trace_source)
+        .compile("pluto-trace-debug");
     let libraries = sysroot_libraries(&sdk);
     println!("cargo:rustc-link-search=native={}", libraries.display());
 

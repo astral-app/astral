@@ -48,6 +48,7 @@ export type ConsoleTab =
 	| 'timers'
 	| 'calls'
 	| 'tests'
+	| 'debug'
 	| 'report';
 export type RunReason = 'run' | 'edit' | 'interaction';
 
@@ -330,7 +331,7 @@ export class Session {
 		this.route = route;
 	}
 
-	private harness(): string {
+	harness(): string {
 		const state = JSON.stringify({
 			clock: Date.now(),
 			locale: this.locale,

@@ -90,3 +90,24 @@
 .code-editor .pg-mark-warning {
 	background: oklch(from var(--warn) l c h / 0.08);
 }
+
+.code-editor .pg-breakpoint::before,
+.code-editor .pg-paused::before {
+	content: '';
+	display: block;
+	width: 10px;
+	height: 10px;
+	margin: 5px 0 0 4px;
+	border-radius: 50%;
+	background: #f23f43;
+}
+
+.code-editor .pg-paused::before {
+	border-radius: 2px;
+	background: #f0b232;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.code-editor .pg-paused-line {
+	background: rgb(240 178 50 / 18%);
+}

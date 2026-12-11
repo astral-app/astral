@@ -17,6 +17,7 @@ const LUA_OK: c_int = 0;
 const LUA_MASKCOUNT: c_int = 1 << 3;
 const INSTRUCTION_BUDGET: c_int = 50_000_000;
 const RUNAWAY: &CStr = c"stopped after 50000000 instructions; does the plugin loop forever?";
+const TRACE_DEBUG: &CStr = c"PLAYGROUND_DEBUG";
 const TEST_BUDGET: c_int = 1_000_000_000;
 const TEST_RUNAWAY: &CStr = c"stopped after 1000000000 instructions; does the test loop forever?";
 const CHUNK_NAME: &CStr = c"=playground";
@@ -59,6 +60,7 @@ unsafe extern "C-unwind" {
     fn luaopen_xml(state: State) -> c_int;
     fn luaopen_bigint(state: State) -> c_int;
     fn luaopen_buffer(state: State) -> c_int;
+    fn luaopen_trace_debug(state: State) -> c_int;
 }
 
 const LIBRARIES: [(&CStr, OpenLibrary); 13] = [
@@ -101,10 +103,21 @@ unsafe fn error_reply(state: State) -> String {
     json!({ "error": message }).to_string()
 }
 
-unsafe fn run(state: State, harness: &CStr, source: *const c_char, budget: c_int) -> String {
+unsafe fn run(
+    state: State,
+    harness: &CStr,
+    source: *const c_char,
+    budget: c_int,
+    traced: bool,
+) -> String {
     unsafe {
         for (name, open) in LIBRARIES {
             luaL_requiref(state, name.as_ptr(), open, 1);
+            lua_settop(state, -2);
+        }
+
+        if traced {
+            luaL_requiref(state, TRACE_DEBUG.as_ptr(), luaopen_trace_debug, 1);
             lua_settop(state, -2);
         }
 
@@ -137,6 +150,7 @@ unsafe fn run_fresh(
     source: *const c_char,
     budget: c_int,
     runaway: &'static CStr,
+    traced: bool,
 ) -> *const c_char {
     let reply = unsafe {
         *ptr::addr_of_mut!(RUNAWAY_TEXT) = runaway;
@@ -145,7 +159,7 @@ unsafe fn run_fresh(
         if state.is_null() {
             "{\"error\":\"out of memory\"}".to_owned()
         } else {
-            let reply = run(state, CStr::from_ptr(harness), source, budget);
+            let reply = run(state, CStr::from_ptr(harness), source, budget, traced);
             lua_close(state);
             reply
         }
@@ -159,7 +173,7 @@ unsafe extern "C" fn playground_run(
     harness: *const c_char,
     source: *const c_char,
 ) -> *const c_char {
-    unsafe { run_fresh(harness, source, INSTRUCTION_BUDGET, RUNAWAY) }
+    unsafe { run_fresh(harness, source, INSTRUCTION_BUDGET, RUNAWAY, false) }
 }
 
 #[unsafe(no_mangle)]
@@ -167,7 +181,15 @@ unsafe extern "C" fn playground_test(
     harness: *const c_char,
     source: *const c_char,
 ) -> *const c_char {
-    unsafe { run_fresh(harness, source, TEST_BUDGET, TEST_RUNAWAY) }
+    unsafe { run_fresh(harness, source, TEST_BUDGET, TEST_RUNAWAY, false) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn playground_trace(
+    harness: *const c_char,
+    source: *const c_char,
+) -> *const c_char {
+    unsafe { run_fresh(harness, source, INSTRUCTION_BUDGET, RUNAWAY, true) }
 }
 
 #[unsafe(no_mangle)]

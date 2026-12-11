@@ -624,3 +624,27 @@
 .tests-error {
 	color: #f23f43;
 }
+
+.debugger-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.debugger-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.debugger-state {
+	display: grid;
+	grid-template-columns: 2fr 1fr;
+	gap: 16px;
+}
+
+.debugger-state h4 {
+	margin: 0 0 6px;
+	font-size: 12px;
+}

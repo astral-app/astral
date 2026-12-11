@@ -43,6 +43,7 @@ import { MODES, Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
+import { Debugger } from './debugging/trace';
 import { accountActions } from './account';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
@@ -56,6 +57,7 @@ import { KEYS } from './keys';
  */
 export function PlaygroundApp() {
 	const session = new Session();
+	const debug = new Debugger();
 	const studio = new Studio();
 	const layout = new Layout();
 	const workspace = new Workspace(session);
@@ -443,6 +445,13 @@ export function PlaygroundApp() {
 										entries={session.entries}
 										problems={session.problems}
 										controls={(api) => (editor = api)}
+										breakpoints={debug.breakpoints}
+										pausedLine={
+											session.consoleTab === 'debug'
+												? debug.current?.line
+												: undefined
+										}
+										onToggleBreakpoint={(line) => debug.toggle(line)}
 										onInput={(value) => session.edited(value)}
 									/>
 								</div>
@@ -498,6 +507,7 @@ export function PlaygroundApp() {
 					<Console
 						session={session}
 						plugin={workspace.collections.open?.plugin ?? 'draft'}
+						debug={debug}
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
 						reveal={(line) => editor?.reveal(line)}

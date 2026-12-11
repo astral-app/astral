@@ -30,6 +30,9 @@ export type CodeEditorProps = {
 	onRun?: () => void;
 	onFormat?: () => void;
 	controls?: (api: EditorApi) => void;
+	breakpoints?: number[];
+	pausedLine?: number;
+	onToggleBreakpoint?: (line: number) => void;
 };
 
 function severityOf(monaco: Api, problem: Problem) {
@@ -86,6 +89,33 @@ function lineMarks(loaded: Loaded, problems: Problem[]): Monaco.editor.IModelDel
 				isWholeLine: true,
 				className: problem.severity === 'info' ? undefined : `pg-mark-${problem.severity}`,
 				lineNumberClassName: `pg-line-${problem.severity}`,
+			},
+		});
+	}
+
+	return marks;
+}
+
+function debugMarks(
+	loaded: Loaded,
+	breakpoints: readonly number[],
+	pausedLine: number | undefined,
+): Monaco.editor.IModelDeltaDecoration[] {
+	const last = loaded.model.getLineCount();
+	const marks: Monaco.editor.IModelDeltaDecoration[] = breakpoints
+		.filter((line) => line <= last)
+		.map((line) => ({
+			range: new loaded.monaco.Range(line, 1, line, 1),
+			options: { glyphMarginClassName: 'pg-breakpoint' },
+		}));
+
+	if (pausedLine !== undefined && pausedLine <= last) {
+		marks.push({
+			range: new loaded.monaco.Range(pausedLine, 1, pausedLine, 1),
+			options: {
+				isWholeLine: true,
+				className: 'pg-paused-line',
+				glyphMarginClassName: 'pg-paused',
 			},
 		});
 	}
@@ -246,6 +276,25 @@ export function CodeEditor(props: CodeEditorProps) {
 		},
 	);
 
+	createEffect(
+		() => [loaded(), [...(props.breakpoints ?? [])], props.pausedLine] as const,
+		([current, breakpoints, pausedLine]) => {
+			if (!current) {
+				return;
+			}
+
+			const marks = current.editor.createDecorationsCollection(
+				debugMarks(current, breakpoints, pausedLine),
+			);
+
+			if (pausedLine !== undefined) {
+				current.editor.revealLineInCenterIfOutsideViewport(pausedLine);
+			}
+
+			return () => marks.clear();
+		},
+	);
+
 	onSettled(() => {
 		let disposed = false;
 		let editor: Editor | undefined;
@@ -265,6 +314,17 @@ export function CodeEditor(props: CodeEditorProps) {
 				return;
 			}
 
+			editor.updateOptions({ glyphMargin: Boolean(props.onToggleBreakpoint) });
+			editor.onMouseDown((event) => {
+				const line = event.target.position?.lineNumber;
+
+				if (
+					line !== undefined &&
+					event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
+				) {
+					props.onToggleBreakpoint?.(line);
+				}
+			});
 			editor.onDidChangeModelContent(() => {
 				if (!syncing) {
 					props.onInput?.(model.getValue());

@@ -1,4 +1,6 @@
 local source = ...
+local trace_debug = rawget(_G, "PLAYGROUND_DEBUG")
+rawset(_G, "PLAYGROUND_DEBUG", nil)
 
 local report = {
 	logs = {},
@@ -1272,6 +1274,85 @@ local fn evaluate_surfaces()
 	end
 end
 
+local TRACE_LIMIT = 4000
+local TRACE_BUDGET = 50000
+local TRACE_RUNAWAY = "stopped after 50000000 instructions; does the plugin loop forever?"
+local TRACE_TEXT_LENGTH = 60
+
+local fn describe(value)
+	local kind = type(value)
+	if kind == "string" then
+		local shown = #value > TRACE_TEXT_LENGTH and value:sub(1, TRACE_TEXT_LENGTH) .. "..." or value
+		return '"' .. shown .. '"'
+	end
+	if kind == "table" then
+		local count = 0
+		for _ in pairs(value) do
+			count += 1
+		end
+		return ("table, %d %s"):format(count, count == 1 and "entry" or "entries")
+	end
+	return tostring(value)
+end
+
+local fn frame_locals(level)
+	local locals = {}
+	local index = 1
+	while true do
+		local name, value = trace_debug.getlocal(level, index)
+		if name == nil then
+			return locals
+		end
+		if name:sub(1, 1) ~= "(" then
+			locals[#locals + 1] = { name = name, value = describe(value) }
+		end
+		index += 1
+	end
+end
+
+local fn plugin_stack(level)
+	local stack = {}
+	while true do
+		local frame = trace_debug.getinfo(level, "Sln")
+		if frame == nil then
+			return stack
+		end
+		if frame.source == "=main.lua" then
+			stack[#stack + 1] = { name = frame.name or "main chunk", line = frame.currentline }
+		end
+		level += 1
+	end
+end
+
+local fn start_trace()
+	if not trace_debug then
+		return
+	end
+	local steps = {}
+	local counts = 0
+	report.trace = steps
+	trace_debug.sethook(fn(event, line)
+		if event == "count" then
+			counts += 1
+			if counts > TRACE_BUDGET then
+				error(TRACE_RUNAWAY, 2)
+			end
+			return
+		end
+		if #steps >= TRACE_LIMIT or trace_debug.getinfo(2, "S").source ~= "=main.lua" then
+			return
+		end
+		steps[#steps + 1] = { line = line, locals = frame_locals(3), stack = plugin_stack(3), step = report.step }
+	end, "l", 1000)
+end
+
+local fn stop_trace()
+	if trace_debug then
+		trace_debug.sethook()
+	end
+end
+
+start_trace()
 local chunk, failure = load(source, "=main.lua", "t")
 if chunk == nil then
 	report.error = failure
@@ -1291,6 +1372,7 @@ else
 	evaluate_inserts()
 	evaluate_surfaces()
 end
+stop_trace()
 
 report.commands = api.commands.list()
 report.world = {

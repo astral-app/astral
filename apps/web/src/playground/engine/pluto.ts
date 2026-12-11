@@ -21,6 +21,7 @@ type Exports = {
 	playground_free(pointer: number, size: number): void;
 	playground_run(harness: number, source: number): number;
 	playground_test?(harness: number, source: number): number;
+	playground_trace?(harness: number, source: number): number;
 	playground_tool(name: number, input: number): number;
 	playground_load_screen?(name: number, bytes: number, length: number): number;
 };
@@ -42,6 +43,7 @@ function unwrap<T>(text: string): T {
 export type Pluto = {
 	run(harness: string, source: string): string;
 	test(harness: string, source: string): string;
+	trace(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
@@ -199,7 +201,7 @@ export async function createPluto(
 	}
 
 	function call(
-		entry: 'playground_run' | 'playground_test' | 'playground_tool',
+		entry: 'playground_run' | 'playground_test' | 'playground_trace' | 'playground_tool',
 		first: string,
 		second: string,
 	) {
@@ -216,6 +218,7 @@ export async function createPluto(
 	return {
 		run: (harness, source) => call('playground_run', harness, source),
 		test: (harness, source) => call('playground_test', harness, source),
+		trace: (harness, source) => call('playground_trace', harness, source),
 		tool<T>(name: string, input: string): T {
 			return unwrap<T>(call('playground_tool', name, input));
 		},
