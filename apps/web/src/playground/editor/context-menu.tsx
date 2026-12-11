@@ -50,13 +50,44 @@ async function paste(editor: EditorView) {
 
 const GROUPS: EditorAction[][] = [
 	[
-		{ id: 'find', label: 'Find and replace', keys: 'Mod+F', icon: SearchIcon, run: (editor) => void openSearchPanel(editor) },
-		{ id: 'changeAll', label: 'Change all occurrences', keys: 'Mod+Shift+L', icon: PencilIcon, run: changeAll },
-		{ id: 'format', label: 'Format document', keys: 'Alt+Shift+F', icon: WandIcon, run: (_, props) => props.onFormat() },
+		{
+			id: 'find',
+			label: 'Find and replace',
+			keys: 'Mod+F',
+			icon: SearchIcon,
+			run: (editor) => void openSearchPanel(editor),
+		},
+		{
+			id: 'changeAll',
+			label: 'Change all occurrences',
+			keys: 'Mod+Shift+L',
+			icon: PencilIcon,
+			run: changeAll,
+		},
+		{
+			id: 'format',
+			label: 'Format document',
+			keys: 'Alt+Shift+F',
+			icon: WandIcon,
+			run: (_, props) => props.onFormat(),
+		},
 	],
 	[
-		{ id: 'cut', label: 'Cut', keys: 'Mod+X', needsSelection: true, run: () => void document.execCommand('cut') },
-		{ id: 'copy', label: 'Copy', keys: 'Mod+C', icon: CopyIcon, needsSelection: true, run: () => void document.execCommand('copy') },
+		{
+			id: 'cut',
+			label: 'Cut',
+			keys: 'Mod+X',
+			needsSelection: true,
+			run: () => void document.execCommand('cut'),
+		},
+		{
+			id: 'copy',
+			label: 'Copy',
+			keys: 'Mod+C',
+			icon: CopyIcon,
+			needsSelection: true,
+			run: () => void document.execCommand('copy'),
+		},
 		{
 			id: 'paste',
 			label: 'Paste',

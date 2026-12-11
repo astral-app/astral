@@ -181,7 +181,10 @@ export function SettingsScreen(props: SettingsScreenProps) {
 					</div>
 				</Match>
 				<Match when={props.route === 'settings/plugin'}>
-					<NavBar title='Addon studio' back={() => props.ctx.navigate('settings/astral')} />
+					<NavBar
+						title='Addon studio'
+						back={() => props.ctx.navigate('settings/astral')}
+					/>
 					<div class='list-scroll'>
 						<Show when={sections().length === 0}>
 							<div class='settings-empty'>This plugin has no settings.</div>

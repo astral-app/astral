@@ -808,6 +808,9 @@ a.author-row:hover {
 .source-btn {
 	width: 100%;
 }
+.source-btn + .source-btn {
+	margin-top: var(--s-2);
+}
 .source-btn svg {
 	width: 18px;
 	height: 18px;

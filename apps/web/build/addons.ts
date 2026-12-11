@@ -22,6 +22,8 @@ const countId = 'virtual:astral-addons/count';
 const publishedCatalog = 'https://astral.llc/catalog/';
 const fetchedOnUse = new Set(['emoji', 'animated']);
 const resolvedCountId = `\0${countId}`;
+const remixId = 'virtual:astral-addons/remix';
+const resolvedRemixId = `\0${remixId}`;
 
 // The parts of each TOML file the site reads. Every field is optional where a missing file reads as `{}`.
 type Strings = Partial<Record<string, string>>;
@@ -85,6 +87,48 @@ function folderOf(kind: AddonKind, entry: Entry): string {
 
 	// Plugin folders drop the `astral.` prefix the catalog keeps in `base`.
 	return join(addonsDir, 'plugins', entry.id.replace(/^astral\./, ''));
+}
+
+function pluginLuaFiles(path: string): string[] {
+	return readdirSync(path, { recursive: true, encoding: 'utf8' }).filter(
+		(name) => name.endsWith('.lua') && !name.startsWith('tests'),
+	);
+}
+
+function remixSource(kind: AddonKind, path: string): string | undefined {
+	if (kind !== 'plugin') {
+		return undefined;
+	}
+
+	const files = pluginLuaFiles(path);
+
+	return files.length === 1 && files[0] === 'main.lua'
+		? readFileSync(join(path, 'main.lua'), 'utf8')
+		: undefined;
+}
+
+function remixes(): Record<string, { name: string; authors: Author[]; source: string }> {
+	const catalog = readToml<CatalogIndex>(join(packages, 'catalog/index.toml'));
+	const entries = (catalog.plugins ?? []).flatMap((entry) => {
+		const path = folderOf('plugin', entry);
+		const source = remixSource('plugin', path);
+		const manifest = readToml<Manifest>(join(path, 'manifest.toml'));
+
+		return source
+			? [
+					[
+						entry.id,
+						{
+							name: entry.name,
+							authors: entry.authors ?? manifest.authors ?? [],
+							source,
+						},
+					],
+				]
+			: [];
+	});
+
+	return Object.fromEntries(entries);
 }
 
 function shippedSize(path: string): number {
@@ -330,6 +374,7 @@ async function load(assets: Assets): Promise<Addon[]> {
 				platforms: /\biOS only\b/.test(entry.description) ? ['iOS'] : ['iOS', 'Android'],
 				size: shippedSize(path),
 				source: `${github}/tree/main/${path.slice(repo.length + 1)}`,
+				remixable: remixSource(kind, path) !== undefined,
 				updated: history.recent[0]?.date,
 				created: history.created,
 				releases: history.recent,
@@ -359,12 +404,24 @@ export function astralAddons(): Plugin {
 	return {
 		name: 'astral-addons',
 		resolveId: (id) =>
-			id === virtualId ? resolvedId : id === countId ? resolvedCountId : undefined,
+			id === virtualId
+				? resolvedId
+				: id === countId
+					? resolvedCountId
+					: id === remixId
+						? resolvedRemixId
+						: undefined,
 		async load(id) {
 			if (id === resolvedCountId) {
 				const catalog = readToml<CatalogIndex>(join(packages, 'catalog/index.toml'));
 
 				return `export const pluginCount = ${(catalog.plugins ?? []).length};\n`;
+			}
+
+			if (id === resolvedRemixId) {
+				this.addWatchFile(join(packages, 'catalog/index.toml'));
+
+				return `export const remixes = ${JSON.stringify(remixes())};\n`;
 			}
 
 			if (id !== resolvedId) return;

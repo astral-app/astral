@@ -1,5 +1,6 @@
 import { createSignal, createStore, flush, snapshot } from 'solid-js';
 
+import type { Author } from '~/addons/types';
 import type { Positions } from '~/playground/flow/scene';
 
 import type { ImportedPlugin } from './archive';
@@ -11,6 +12,7 @@ export type SavedPlugin = {
 	name: string;
 	source: string;
 	positions?: Positions;
+	authors?: Author[];
 	updated: number;
 };
 export type Collection = {
@@ -297,6 +299,7 @@ export class Collections {
 	 * @param name The name; a number is added if the collection already has it.
 	 * @param source The plugin's code.
 	 * @param positions Where its Flow nodes were dragged.
+	 * @param authors The original authors of a remixed plugin.
 	 * @returns The new plugin, or nothing when the collection is gone.
 	 */
 	addPlugin(
@@ -304,6 +307,7 @@ export class Collections {
 		name: string,
 		source: string,
 		positions: Positions = {},
+		authors: Author[] = [],
 	): SavedPlugin | undefined {
 		const collection = this.collection(collectionId);
 
@@ -319,6 +323,7 @@ export class Collections {
 			),
 			source,
 			positions: structuredClone(snapshot(positions)),
+			...(authors.length ? { authors } : {}),
 			updated: Date.now(),
 		};
 
@@ -441,7 +446,13 @@ export class Collections {
 		const collection = this.createCollection(name);
 
 		for (const plugin of plugins) {
-			this.addPlugin(collection.id, plugin.name, plugin.source, plugin.positions);
+			this.addPlugin(
+				collection.id,
+				plugin.name,
+				plugin.source,
+				plugin.positions,
+				plugin.authors,
+			);
 		}
 
 		return collection;

@@ -27,6 +27,8 @@ export type Addon = {
 	/** Bytes astral downloads to install it. */
 	size: number;
 	source: string;
+	/** Whether the studio can open it as a new project: a plugin whose code is one `main.lua`. */
+	remixable?: boolean;
 	/** ISO date of the newest release, when git history is available. */
 	updated?: string;
 	/** ISO date of its first release. */

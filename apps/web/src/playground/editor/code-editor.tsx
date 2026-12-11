@@ -1,7 +1,18 @@
 import './editor.css';
 
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
+import {
+	autocompletion,
+	closeBrackets,
+	closeBracketsKeymap,
+	completionKeymap,
+} from '@codemirror/autocomplete';
+import {
+	defaultKeymap,
+	history,
+	historyKeymap,
+	indentWithTab,
+	toggleComment,
+} from '@codemirror/commands';
 import {
 	bracketMatching,
 	foldGutter,
@@ -105,7 +116,9 @@ function lineDecorations(state: EditorState, marks: Marks): DecorationSet {
 	}
 
 	if (marks.paused !== undefined && marks.paused <= state.doc.lines) {
-		ranges.push(Decoration.line({ class: 'pg-paused-line' }).range(state.doc.line(marks.paused).from));
+		ranges.push(
+			Decoration.line({ class: 'pg-paused-line' }).range(state.doc.line(marks.paused).from),
+		);
 	}
 
 	return Decoration.set(ranges, true);
@@ -118,11 +131,16 @@ const marksField = StateField.define<{ marks: Marks; lines: DecorationSet }>({
 	update(value, transaction) {
 		for (const effect of transaction.effects) {
 			if (effect.is(setMarks)) {
-				return { marks: effect.value, lines: lineDecorations(transaction.state, effect.value) };
+				return {
+					marks: effect.value,
+					lines: lineDecorations(transaction.state, effect.value),
+				};
 			}
 		}
 
-		return transaction.docChanged ? { ...value, lines: value.lines.map(transaction.changes) } : value;
+		return transaction.docChanged
+			? { ...value, lines: value.lines.map(transaction.changes) }
+			: value;
 	},
 	provide: (field) => EditorView.decorations.from(field, (value) => value.lines),
 });
@@ -133,19 +151,32 @@ function debugGutter(toggle: (line: number) => void) {
 		markers(view) {
 			const { marks } = view.state.field(marksField);
 			const ranges = [];
-			const lines = [...new Set(marks.breakpoints)].filter((line) => line <= view.state.doc.lines).sort((a, b) => a - b);
+			const lines = [...new Set(marks.breakpoints)]
+				.filter((line) => line <= view.state.doc.lines)
+				.sort((a, b) => a - b);
 
 			for (const line of lines) {
-				ranges.push((line === marks.paused ? PAUSED : BREAKPOINT).range(view.state.doc.line(line).from));
+				ranges.push(
+					(line === marks.paused ? PAUSED : BREAKPOINT).range(
+						view.state.doc.line(line).from,
+					),
+				);
 			}
 
-			if (marks.paused !== undefined && marks.paused <= view.state.doc.lines && !lines.includes(marks.paused)) {
+			if (
+				marks.paused !== undefined &&
+				marks.paused <= view.state.doc.lines &&
+				!lines.includes(marks.paused)
+			) {
 				ranges.push(PAUSED.range(view.state.doc.line(marks.paused).from));
 			}
 
 			return RangeSet.of(ranges, true);
 		},
-		lineMarkerChange: (update) => update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMarks))),
+		lineMarkerChange: (update) =>
+			update.transactions.some((transaction) =>
+				transaction.effects.some((effect) => effect.is(setMarks)),
+			),
 		initialSpacer: () => BREAKPOINT,
 		domEventHandlers: {
 			mousedown(view, block) {
@@ -161,7 +192,10 @@ function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnost
 		const line = clampLine(state, problem.line);
 		const column = problem.column ? Math.min(problem.column - 1, line.length) : undefined;
 		const word = column === undefined ? undefined : /^\w+/.exec(line.text.slice(column))?.[0];
-		const start = column === undefined ? line.from + (line.text.length - line.text.trimStart().length) : line.from + column;
+		const start =
+			column === undefined
+				? line.from + (line.text.length - line.text.trimStart().length)
+				: line.from + column;
 		const end = column === undefined ? line.to : start + Math.max(1, word?.length ?? 1);
 
 		return {
@@ -182,7 +216,8 @@ const plutoIndent = indentService.of((context, position) => {
 	}
 
 	const previous = context.state.doc.lineAt(Math.max(0, line.from - 1));
-	const base = /^\s*/.exec(previous.text)?.[0].replace(/\t/g, ' '.repeat(context.unit)).length ?? 0;
+	const base =
+		/^\s*/.exec(previous.text)?.[0].replace(/\t/g, ' '.repeat(context.unit)).length ?? 0;
 	const after = context.textAfterPos(position);
 	const opened = INCREASE_INDENT.test(previous.text) ? context.unit : 0;
 	const closed = DECREASE_INDENT.test(after) ? context.unit : 0;
@@ -213,7 +248,11 @@ export function CodeEditor(props: CodeEditorProps) {
 			end += 1;
 
 		current.dispatch({
-			changes: { from: start, to: old.length - end, insert: text.slice(start, text.length - end) },
+			changes: {
+				from: start,
+				to: old.length - end,
+				insert: text.slice(start, text.length - end),
+			},
 		});
 	}
 
@@ -296,7 +335,9 @@ export function CodeEditor(props: CodeEditorProps) {
 
 		return [
 			lineNumbers(),
-			...(props.onToggleBreakpoint ? [debugGutter((line) => props.onToggleBreakpoint?.(line))] : []),
+			...(props.onToggleBreakpoint
+				? [debugGutter((line) => props.onToggleBreakpoint?.(line))]
+				: []),
 			foldGutter(),
 			lintGutter(),
 			highlightActiveLineGutter(),
@@ -373,7 +414,9 @@ export function CodeEditor(props: CodeEditorProps) {
 
 			if (paused !== undefined && paused <= current.state.doc.lines) {
 				current.dispatch({
-					effects: EditorView.scrollIntoView(current.state.doc.line(paused).from, { y: 'nearest' }),
+					effects: EditorView.scrollIntoView(current.state.doc.line(paused).from, {
+						y: 'nearest',
+					}),
 				});
 			}
 		},

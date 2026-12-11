@@ -10,7 +10,7 @@ import { Show, createSignal } from 'solid-js';
 import { TEST_FILE, testStore } from '~/playground/testing/test-store';
 import { AddonCard } from '~/addons/card';
 import type { Addon } from '~/addons/types';
-import { DEFAULT_DESCRIPTION, download, slug, zip } from '~/playground/export';
+import { DEFAULT_DESCRIPTION, STUDIO_AUTHOR, download, slug, zip } from '~/playground/export';
 import '~/addons/addons.css';
 import type { Session } from '~/playground/session';
 import { Button, TextField } from '~/ui';
@@ -47,7 +47,7 @@ export function PublishDialog(props: PublishDialogProps) {
 		name: props.name,
 		description: description(),
 		version: '0.0.1',
-		authors: [{ name: 'you', id: '0' }],
+		authors: [...props.session.authors, STUDIO_AUTHOR],
 		platforms: ['ios', 'android'],
 		size: 0,
 		source: '',

@@ -1,11 +1,12 @@
 import { manifest, slug, zip, type ZipFile } from '~/playground/export';
+import type { Author } from '~/addons/types';
 import type { Positions } from '~/playground/flow/scene';
 
 import type { Collection } from './collections';
 
 const INDEX = 'collection.json';
 
-type IndexEntry = { name: string; folder: string; positions?: Positions };
+type IndexEntry = { name: string; folder: string; positions?: Positions; authors?: Author[] };
 type CollectionIndex = {
 	format: 'astral-collection';
 	version: 1;
@@ -13,7 +14,12 @@ type CollectionIndex = {
 	plugins: IndexEntry[];
 };
 type UnzippedFile = { name: string; text: string };
-export type ImportedPlugin = { name: string; source: string; positions?: Positions };
+export type ImportedPlugin = {
+	name: string;
+	source: string;
+	positions?: Positions;
+	authors?: Author[];
+};
 export type ImportedCollection = { name: string; plugins: ImportedPlugin[] };
 
 /** Slugs each name into a folder, numbering repeats so no two plugins share one. */
@@ -52,11 +58,17 @@ export function collectionArchive(
 			name: plugin.name,
 			api,
 			permissions: permissions(plugin.source),
+			authors: plugin.authors,
 		}).text;
 
 		files.push({ name: `${folder}/manifest.toml`, text });
 		files.push({ name: `${folder}/main.lua`, text: plugin.source });
-		entries.push({ name: plugin.name, folder, positions: plugin.positions });
+		entries.push({
+			name: plugin.name,
+			folder,
+			positions: plugin.positions,
+			authors: plugin.authors,
+		});
 	}
 
 	const index: CollectionIndex = {
@@ -154,6 +166,19 @@ function isIndex(value: unknown): value is CollectionIndex {
 }
 
 /** Parses the archive's index, or nothing when it has none or it doesn't parse. */
+function isAuthor(value: unknown): value is Author {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		typeof (value as Author).name === 'string' &&
+		typeof (value as Author).id === 'string'
+	);
+}
+
+function authorsOf(value: unknown): Author[] | undefined {
+	return Array.isArray(value) ? value.filter(isAuthor) : undefined;
+}
+
 function readIndex(files: Map<string, string>, prefix: string): CollectionIndex | undefined {
 	try {
 		const parsed: unknown = JSON.parse(files.get(`${prefix}${INDEX}`) ?? 'null');
@@ -194,7 +219,14 @@ export async function readCollection(file: File): Promise<ImportedCollection> {
 
 			return source === undefined
 				? []
-				: [{ name: entry.name, source, positions: entry.positions }];
+				: [
+						{
+							name: entry.name,
+							source,
+							positions: entry.positions,
+							authors: authorsOf(entry.authors),
+						},
+					];
 		});
 
 		return { name: index.name, plugins };

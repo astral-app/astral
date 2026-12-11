@@ -4,6 +4,7 @@ import { download, slug } from '~/playground/export';
 import type { Session } from '~/playground/session';
 import { examples } from '~/playground/examples';
 import { readShared } from '~/playground/share';
+import { readRemix, type Remix } from './remix';
 
 import { collectionArchive, readCollection } from './archive';
 import { Collections, type OpenPlugin } from './collections';
@@ -92,15 +93,18 @@ export class Workspace {
 		void this.cloud.start();
 
 		const shared = await readShared();
+		const remix = await readRemix();
 		const current = this.collections.current;
 
-		if (shared) {
+		if (remix) {
+			this.remix(remix);
+		} else if (shared) {
 			this.collections.select(null);
 			flush();
 			this.session.open(shared.source, shared.positions);
 			this.baseline = { title: shared.title || 'Shared plugin', source: shared.source };
 		} else if (current) {
-			this.session.open(current.source, current.positions);
+			this.session.open(current.source, current.positions, current.authors);
 		} else {
 			this.collections.select(null);
 			flush();
@@ -218,7 +222,7 @@ export class Workspace {
 
 		this.collections.select(open);
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions);
+		this.session.open(plugin.source, plugin.positions, plugin.authors);
 	}
 
 	/**
@@ -237,7 +241,7 @@ export class Workspace {
 		}
 
 		this.history.record(open.plugin, this.session.source, true);
-		this.session.open(source, this.session.flowPositions);
+		this.session.open(source, this.session.flowPositions, this.session.authors);
 		this.collections.save(open, source, this.session.flowPositions);
 		this.history.record(open.plugin, source, true);
 	}
@@ -248,6 +252,33 @@ export class Workspace {
 		this.session.loadExample(name);
 		flush();
 		this.baseline = { title: name, source: this.session.source };
+	}
+
+	/**
+	 * Copies a marketplace plugin into the default collection as a new project, keeping its authors, and opens it.
+	 * @param remix The plugin's name, authors and code.
+	 */
+	remix(remix: Remix) {
+		this.saveNow();
+
+		const home =
+			this.collections.collections.find((entry) => entry.name === DEFAULT_COLLECTION) ??
+			this.collections.createCollection(DEFAULT_COLLECTION);
+		const plugin = this.collections.addPlugin(
+			home.id,
+			remix.name,
+			remix.source,
+			{},
+			remix.authors,
+		);
+
+		if (!plugin) {
+			return;
+		}
+
+		this.collections.select({ collection: home.id, plugin: plugin.id });
+		this.baseline = null;
+		this.session.open(plugin.source, plugin.positions, plugin.authors);
 	}
 
 	/**
@@ -275,7 +306,7 @@ export class Workspace {
 
 		this.collections.select({ collection, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions);
+		this.session.open(plugin.source, plugin.positions, plugin.authors);
 	}
 
 	/** Asks for a name and adds an empty collection. */

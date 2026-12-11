@@ -70,7 +70,11 @@ const CHROME = EditorView.theme(
 		'.cm-completionInfo': { padding: '8px 10px', maxWidth: '420px' },
 		'.cm-panels': { backgroundColor: 'var(--pop-bg)', color: 'var(--fg)' },
 		'.cm-panels input, .cm-panels button': { borderRadius: '8px' },
-		'.cm-foldPlaceholder': { backgroundColor: 'var(--wash)', border: 'none', color: 'var(--fg-3)' },
+		'.cm-foldPlaceholder': {
+			backgroundColor: 'var(--wash)',
+			border: 'none',
+			color: 'var(--fg-3)',
+		},
 		'.cm-diagnostic-error': { borderLeftColor: 'var(--danger)' },
 		'.cm-diagnostic-warning': { borderLeftColor: 'var(--warn)' },
 		'.cm-diagnostic-info': { borderLeftColor: 'var(--accent)' },

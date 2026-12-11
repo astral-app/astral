@@ -2,7 +2,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 
-import { ChevronRightIcon, CommitIcon, GitHubIcon } from '~/ui/icons';
+import { ChevronRightIcon, CommitIcon, GitHubIcon, WandIcon } from '~/ui/icons';
 
 import type { Author, Release } from './types';
 
@@ -220,6 +220,17 @@ export function AddonSidebar(props: AddonSidebarProps) {
 					<GitHubIcon />
 					<span>View source</span>
 				</a>
+				<Show when={addon().remixable}>
+					<a
+						class='source-btn'
+						href={`/studio?remix=${encodeURIComponent(addon().id)}`}
+						data-variant='secondary'
+						title='Open a copy in the addon studio as a new project, crediting its authors'
+					>
+						<WandIcon />
+						<span>Remix in studio</span>
+					</a>
+				</Show>
 			</Card>
 		</aside>
 	);

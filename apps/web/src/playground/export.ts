@@ -1,4 +1,5 @@
 import { stringifyToml } from './engine/tools';
+import type { Author } from '~/addons/types';
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
 	let value = index;
@@ -38,8 +39,10 @@ export type ManifestOptions = {
 	permissions: string[];
 	id?: string;
 	description?: string;
+	authors?: Author[];
 };
 
+export const STUDIO_AUTHOR: Author = { name: 'you', id: '0' };
 export const DEFAULT_DESCRIPTION = 'Made in the astral addon studio.';
 export type Manifest = { id: string; text: string };
 
@@ -184,6 +187,7 @@ export function manifest({
 	permissions,
 	id = `studio.${slug(name)}`,
 	description = DEFAULT_DESCRIPTION,
+	authors = [],
 }: ManifestOptions): Manifest {
 	const text = stringifyToml({
 		id,
@@ -193,7 +197,7 @@ export function manifest({
 		min_api_version: api,
 		main: 'main.lua',
 		permissions,
-		authors: [{ name: 'you', id: '0' }],
+		authors: [...authors, STUDIO_AUTHOR],
 	});
 
 	return { id, text };

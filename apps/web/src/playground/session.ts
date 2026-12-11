@@ -1,5 +1,6 @@
 import type { Happened } from './sim/timeline';
 import type { Positions } from './flow/scene';
+import type { Author } from '~/addons/types';
 
 import {
 	loadPlugins,
@@ -146,6 +147,7 @@ export class Session {
 	#entries = cell(new Map<string, ApiEntry>());
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
+	#authors = cell<Author[]>([]);
 	#happened = cell<Happened[]>([]);
 	#deviceNotice = cell<string | null>(null);
 	#coreRevision = cell(0);
@@ -290,6 +292,11 @@ export class Session {
 	}
 	set flowPositions(value: Positions) {
 		this.#flowPositions.set(value);
+	}
+
+	/** The plugin's original authors when it was remixed from the marketplace, credited before the studio's author. */
+	get authors(): Author[] {
+		return this.#authors.get();
 	}
 	get happened() {
 		return this.#happened.get();
@@ -646,9 +653,10 @@ export class Session {
 		return format(this.source);
 	}
 
-	open(source: string, positions: Positions = {}) {
+	open(source: string, positions: Positions = {}, authors: Author[] = []) {
 		this.source = source;
 		this.flowPositions = positions;
+		this.#authors.set(authors);
 		this.settings = {};
 		this.run();
 	}
@@ -693,6 +701,7 @@ export class Session {
 			name,
 			api: this.apiVersion(),
 			permissions: this.permissionsOf(this.source),
+			authors: this.authors,
 		});
 
 		try {
@@ -758,6 +767,7 @@ export class Session {
 			name,
 			api: this.apiVersion(),
 			permissions: this.permissionsOf(this.source),
+			authors: this.authors,
 		});
 
 		return [
@@ -779,6 +789,7 @@ export class Session {
 			description,
 			api: this.apiVersion(),
 			permissions: this.permissionsOf(this.source),
+			authors: this.authors,
 		});
 
 		return [
@@ -825,6 +836,7 @@ export class Session {
 			name,
 			api: this.apiVersion(),
 			permissions: this.permissionsOf(this.source),
+			authors: this.authors,
 		});
 
 		download(
