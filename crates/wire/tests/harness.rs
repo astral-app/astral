@@ -1475,6 +1475,43 @@ fn labelled_source_size_patch_test() {
     clear_patcher();
 }
 
+unsafe extern "C" fn hide_status_backing(
+    target: *const AstralPatchTarget,
+    patch: *mut AstralNodePatch,
+) -> c_int {
+    let target = unsafe { &*target };
+
+    if !target_identifier(target).starts_with(b"source:res://rn_status_") {
+        return 0;
+    }
+
+    unsafe { (*patch).fields = PATCH_HIDDEN };
+
+    1
+}
+
+fn sibling_path_patch_test() {
+    set_prefixes(
+        &[c"source:res://rn_status_\x1e^+"],
+        astral_wire_set_patch_prefixes,
+    );
+    astral_wire_set_node_patcher(Some(hide_status_backing));
+    let mut batch = batch();
+    batch.create(1500, "stack", 0);
+    batch.create(1501, "view", 0);
+    batch.create(1502, "image", 1);
+    batch.string(542, "res://rn_status_idle");
+    batch.create(1503, "stack", 0);
+    batch.children(1501, &[1502]);
+    batch.children(1500, &[1501, 1503]);
+    let line = rewritten_line(&batch);
+    assert!(
+        line.contains("[2,1503,") && !line.contains("[2,1501,"),
+        "{line}"
+    );
+    clear_patcher();
+}
+
 static WITHIN_CALLS: AtomicI32 = AtomicI32::new(0);
 
 unsafe extern "C" fn hide_within_grid(
@@ -2029,6 +2066,7 @@ fn wire_harness_scenarios() {
     late_text_selectable_test();
     source_size_patch_test();
     labelled_source_size_patch_test();
+    sibling_path_patch_test();
     within_patch_test();
     decoration_test();
     leading_decoration_test();

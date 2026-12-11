@@ -980,7 +980,7 @@ fn sync_prefixes(
 }
 
 pub(crate) fn is_node_path(kind: &str) -> bool {
-    !kind.is_empty() && kind.bytes().all(|step| step == b'^')
+    !kind.is_empty() && kind.bytes().all(|step| matches!(step, b'^' | b'>' | b'+'))
 }
 
 fn wire_patch_prefix(patch: &NodePatch) -> String {

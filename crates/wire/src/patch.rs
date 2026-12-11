@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::abi::{
     AstralNodePatch, AstralPatchTarget, Callback, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT,
     PATCH_HIDDEN, PATCH_LABEL_COLOR, PATCH_LABEL_TEXT, PATCH_LABEL_TINT, PATCH_MARGIN,
-    PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SEE_THROUGH, PATCH_SELECTABLE,
-    PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE, current_channel, wire_message_author,
-    wire_row_message,
+    PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SEE_THROUGH,
+    PATCH_SELECTABLE, PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE, current_channel,
+    wire_message_author, wire_row_message,
 };
 
 use super::cursor::Cursor;
@@ -49,10 +49,11 @@ enum Slot {
     Flex,
     MinWidth,
     Hidden,
+    Holes,
 }
 
 impl Slot {
-    const ALL: [Slot; 15] = [
+    const ALL: [Slot; 16] = [
         Slot::Background,
         Slot::Radius,
         Slot::Opacity,
@@ -68,6 +69,7 @@ impl Slot {
         Slot::Flex,
         Slot::MinWidth,
         Slot::Hidden,
+        Slot::Holes,
     ];
 
     const fn index(self) -> usize {
@@ -94,6 +96,7 @@ impl Slot {
             Slot::Flex => properties.flex,
             Slot::MinWidth => properties.min_width,
             Slot::Hidden => properties.hidden,
+            Slot::Holes => properties.holes,
             Slot::Gradient => properties.background_gradient,
         }
     }
@@ -679,25 +682,10 @@ fn path_matches(prefixes: &[Vec<u8>], identifier: &[u8]) -> Vec<(usize, Vec<u8>)
             let (base, path) = (&prefix[..split], &prefix[split + 1..]);
             let valid = !path.is_empty()
                 && path.len() <= MAX_PATH_STEPS
-                && path.iter().all(|step| *step == b'^');
+                && path.iter().all(|step| matches!(step, b'^' | b'>' | b'+'));
             (valid && identifier.starts_with(base)).then(|| (base.len(), path.to_vec()))
         })
         .collect()
-}
-
-fn ancestor(bytes: *const u8, spans: &[Span], id: i32, steps: usize) -> i32 {
-    let mut current = id;
-
-    for _ in 0..steps {
-        current =
-            unsafe { super::format::wire_parent_of(bytes, spans.as_ptr(), spans.len(), current) };
-
-        if current <= 0 {
-            return 0;
-        }
-    }
-
-    current
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -714,7 +702,7 @@ fn patch_ancestors(
     let properties = properties::current();
 
     for (prefix, path) in path_matches(&state.prefixes, identifier) {
-        let target = ancestor(bytes, spans, span.id, path.len());
+        let target = super::insert::follow_path(bytes, spans, span.id, &path);
 
         let Some(creation) =
             (unsafe { wire_creation(spans.as_ptr(), spans.len(), target).as_ref() })
@@ -1156,6 +1144,7 @@ fn slot_mask(fields: u32) -> u32 {
         ),
         (PATCH_GRADIENT, Slot::Gradient.bit()),
         (PATCH_SIZE_SCALE, Slot::Width.bit() | Slot::Height.bit()),
+        (PATCH_NO_HOLES, Slot::Holes.bit()),
     ]
     .iter()
     .filter(|(field, _)| fields & field != 0)
@@ -1219,6 +1208,10 @@ fn put_patched(
         Slot::Clip | Slot::Hidden => {
             out.put16(property);
             out.put_tag(Tag::True);
+        }
+        Slot::Holes => {
+            out.put16(property);
+            out.put_tag(Tag::Null);
         }
         Slot::Gradient => unsafe {
             super::out::wire_prop_gradient(

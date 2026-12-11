@@ -10,8 +10,17 @@ pub fn unknown_images(known: &BTreeSet<String>, source: &str) -> BTreeSet<String
     reference
         .captures_iter(source)
         .map(|found| found[1].to_owned())
-        .filter(|name| !name.starts_with(ASTRAL_IMAGE_PREFIX) && !known.contains(name))
+        .filter(|name| !name.starts_with(ASTRAL_IMAGE_PREFIX) && !is_known(known, name))
         .collect()
+}
+
+fn is_known(known: &BTreeSet<String>, name: &str) -> bool {
+    known.contains(name)
+        || name.ends_with('_')
+            && known
+                .range(name.to_owned()..)
+                .next()
+                .is_some_and(|image| image.starts_with(name))
 }
 
 pub fn check_plugins() -> Result<(), String> {

@@ -48,6 +48,7 @@ fullScreenBack = 218
 gap = 220
 height = 235
 hidden = 236
+holes = 243
 image = 249
 includeFontPadding = 251
 italic = 257

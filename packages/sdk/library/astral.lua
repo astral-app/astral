@@ -1349,7 +1349,7 @@ function astral.ui.style_sheets(styler) end
 ---@field source? string patches only: matches image, player and Lottie nodes without an accessibilityId or label whose source URL starts with this text; API 0.1.19
 ---@field within? string patches only: matches only nodes under a node with this accessibilityId, such as "xp.grid"; API 0.1.20
 ---@field type? astral.PatchNodeType
----@field path? string steps from each matching node: inserts accept ">" (first child) and "^" (parent); patches accept "^" only, so "^^" patches the grandparent
+---@field path? string steps from each matching node: "^" (parent), ">" (first child) and "+" (next sibling), so "^^" patches the grandparent; patches take ">" and "+" from API 0.1.68
 
 ---@class astral.PatchTarget
 ---@field id string
@@ -1375,6 +1375,7 @@ function astral.ui.style_sheets(styler) end
 ---@field text_color? astral.Color|integer|string
 ---@field hidden? boolean
 ---@field reverse? boolean lays the node's children out in reverse order, so a row's buttons swap sides; API 0.1.40
+---@field no_holes? boolean fills the cutouts Phoenix punches into the node, such as an avatar's gap for its status dot; API 0.1.68
 ---@field text_scale? number 0.5 to 3, scales every text inside the node
 ---@field size_scale? number 0.25 to 3, multiplies the fixed width and height of the node and the single-child views wrapping it; API 0.1.19
 ---@field gradient? { angle?: number, colors: (astral.Color|integer|string)[] } a background gradient of up to 8 colours

@@ -1473,7 +1473,7 @@ fn next_sibling(bytes: *const u8, spans: &[Span], node: i32) -> i32 {
         .unwrap_or(0)
 }
 
-fn follow_path(bytes: *const u8, spans: &[Span], mut node: i32, steps: &[u8]) -> i32 {
+pub(super) fn follow_path(bytes: *const u8, spans: &[Span], mut node: i32, steps: &[u8]) -> i32 {
     for step in steps {
         if node <= 0 {
             break;

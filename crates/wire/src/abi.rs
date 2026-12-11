@@ -125,6 +125,7 @@ pub const PATCH_LABEL_COLOR: u32 = 1 << 13;
 pub const PATCH_LABEL_TINT: u32 = 1 << 14;
 pub const PATCH_SIZE_SCALE: u32 = 1 << 15;
 pub const PATCH_REVERSE: u32 = 1 << 16;
+pub const PATCH_NO_HOLES: u32 = 1 << 17;
 pub const PATCH_LABEL_CAPACITY: usize = 32;
 pub const PATCH_GRADIENT_STOPS: usize = 8;
 
