@@ -96,6 +96,35 @@ pub fn is_pluto_library(name: &str) -> bool {
     PLUTO_LIBRARIES.iter().any(|(library, _)| *library == name)
 }
 
+unsafe extern "C" fn open_pluto_library_on_use(state: *mut LuaState) -> c_int {
+    let mut lua = unsafe { Lua::from_raw(state) };
+    let wanted = lua
+        .bytes(2)
+        .and_then(|name| core::str::from_utf8(name).ok());
+    let library =
+        wanted.and_then(|name| PLUTO_LIBRARIES.iter().find(|(library, _)| *library == name));
+
+    match library {
+        Some((name, open)) => {
+            let name = std::ffi::CString::new(*name).unwrap_or_default();
+            lua.require_library(&name, *open);
+        }
+        None => lua.push_nil(),
+    }
+
+    1
+}
+
+/// Opens each Pluto library the first time a plugin reads its global, so plugins that never use one skip its cost.
+fn open_pluto_libraries_on_use(lua: &mut Lua) {
+    lua.raw_get_index(lua::REGISTRYINDEX, lua::RIDX_GLOBALS);
+    lua.new_table();
+    lua.push_function(open_pluto_library_on_use);
+    lua.set_field(-2, "__index");
+    lua.set_metatable(-2);
+    lua.pop(1);
+}
+
 fn open_safe_libraries(lua: &mut Lua) {
     let libraries: [(&str, lua::CFunction); 6] = [
         ("_G", lua::luaopen_base),
@@ -106,12 +135,14 @@ fn open_safe_libraries(lua: &mut Lua) {
         ("coroutine", lua::luaopen_coroutine),
     ];
 
-    for (name, open) in libraries.into_iter().chain(PLUTO_LIBRARIES) {
+    for (name, open) in libraries {
         let name = std::ffi::CString::new(name).unwrap_or_default();
 
         lua.require_library(&name, open);
         lua.pop(1);
     }
+
+    open_pluto_libraries_on_use(lua);
 
     for name in [
         c"dofile",

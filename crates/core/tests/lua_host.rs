@@ -1130,6 +1130,13 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
+            "local before = rawget(_G, 'bigint') == nil local used = bigint ~= nil return tostring(before) .. tostring(used) .. tostring(rawget(_G, 'bigint') ~= nil) .. tostring(_G.nothing_here == nil)"
+        ),
+        "truetruetruetrue"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
             "local pattern = regex.new([[/(\\w+)@(\\w+)/g]]) local found = pattern:match('a foo@bar') local from, to = pattern:search('a foo@bar') local broken = pcall(regex.new, '/(/') return found[1] .. found[2] .. from .. to .. pattern:substitute('a@b c@d', '$2$1') .. tostring(broken) .. base64.encode('hi') .. url.encode('a b') .. crypto.sha256('abc'):sub(1, 6)"
         ),
         "foobar39ba dcfalseaGk=a%20bba7816"
