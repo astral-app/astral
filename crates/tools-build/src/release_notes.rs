@@ -29,6 +29,27 @@ pub fn parse(subject: &str) -> Option<Change<'_>> {
     })
 }
 
+const COMMIT_SEPARATOR: char = '\u{1e}';
+const SQUASHED_PREFIX: &str = "* ";
+
+pub fn subjects_in(log: &str) -> Vec<String> {
+    log.split(COMMIT_SEPARATOR)
+        .flat_map(|message| {
+            let mut lines = message
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty());
+            let subject = lines.next().map(str::to_owned);
+            let squashed = lines
+                .filter_map(|line| line.strip_prefix(SQUASHED_PREFIX))
+                .filter(|line| parse(line).is_some())
+                .map(str::to_owned);
+
+            subject.into_iter().chain(squashed).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 fn line(change: &Change) -> String {
     match change.scope {
         Some(scope) => format!("- {scope}: {}", change.summary),

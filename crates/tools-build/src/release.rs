@@ -41,12 +41,14 @@ pub fn level_for(subjects: &[String]) -> Level {
 }
 
 fn subjects_since(tag: &str) -> Result<Vec<String>, String> {
-    Ok(
-        repo::git(&["log", "--no-merges", "--format=%s", &format!("{tag}..HEAD")])?
-            .lines()
-            .map(str::to_owned)
-            .collect(),
-    )
+    let log = repo::git(&[
+        "log",
+        "--no-merges",
+        "--format=%B%x1e",
+        &format!("{tag}..HEAD"),
+    ])?;
+
+    Ok(release_notes::subjects_in(&log))
 }
 
 fn set_value(parts: &[&str], from_section: &str, key: &str, version: &str) -> Result<(), String> {

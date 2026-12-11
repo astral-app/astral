@@ -35,3 +35,17 @@ fn groups_changes_and_counts_internal_ones() {
     );
     assert_eq!(notes(&[]), "No user-facing changes since the last release.");
 }
+
+#[test]
+fn squashed_commit_lists_count_as_their_own_changes() {
+    let log = "feat(settings): new settings UI (#930)\n\n* fix(core): keep message text visible\n* perf(discord): prefetch authors\n* not a change\n\nCo-authored-by: someone\n\u{1e}\nfix(tools): plain commit\n\nA body line.\n\u{1e}\n";
+    assert_eq!(
+        astral_tools_build::release_notes::subjects_in(log),
+        [
+            "feat(settings): new settings UI (#930)",
+            "fix(core): keep message text visible",
+            "perf(discord): prefetch authors",
+            "fix(tools): plain commit",
+        ]
+    );
+}
