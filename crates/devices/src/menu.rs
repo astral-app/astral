@@ -23,10 +23,15 @@ fn attribute(element: &CFType, name: &str) -> Option<CFType> {
     let mut value: CFTypeRef = std::ptr::null();
     let key = CFString::new(name);
     let status = unsafe {
-        AXUIElementCopyAttributeValue(element.as_CFTypeRef(), key.as_concrete_TypeRef(), &mut value)
+        AXUIElementCopyAttributeValue(
+            element.as_CFTypeRef(),
+            key.as_concrete_TypeRef(),
+            &mut value,
+        )
     };
 
-    (status == SUCCESS && !value.is_null()).then(|| unsafe { CFType::wrap_under_create_rule(value) })
+    (status == SUCCESS && !value.is_null())
+        .then(|| unsafe { CFType::wrap_under_create_rule(value) })
 }
 
 fn children(element: &CFType) -> Vec<CFType> {
@@ -67,5 +72,7 @@ pub fn is_checked(item: &CFType) -> bool {
 
 pub fn press(item: &CFType) -> bool {
     let action = CFString::new("AXPress");
-    unsafe { AXUIElementPerformAction(item.as_CFTypeRef(), action.as_concrete_TypeRef()) == SUCCESS }
+    unsafe {
+        AXUIElementPerformAction(item.as_CFTypeRef(), action.as_concrete_TypeRef()) == SUCCESS
+    }
 }

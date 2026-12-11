@@ -27,6 +27,10 @@ fn finds_its_own_process_by_path() {
 #[ignore = "needs a running vphone and Accessibility access"]
 fn reads_the_vphone_sync_menu_item() {
     let pid = find_process("VPhone.bundle/Contents/MacOS/").expect("vphone running");
-    let item = astral_devices::menu::menu_item(pid, "Features", "Sync with Host").expect("menu item");
-    println!("Sync with Host checked: {}", astral_devices::menu::is_checked(&item));
+    let item =
+        astral_devices::menu::menu_item(pid, "Features", "Sync with Host").expect("menu item");
+    println!(
+        "Sync with Host checked: {}",
+        astral_devices::menu::is_checked(&item)
+    );
 }

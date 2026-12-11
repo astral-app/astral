@@ -40,9 +40,8 @@ pub fn process_paths() -> Vec<(i32, String)> {
     pids.into_iter()
         .take(count)
         .filter_map(|pid| {
-            let length = unsafe {
-                libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32)
-            };
+            let length =
+                unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
             (length > 0).then(|| {
                 (
                     pid,
