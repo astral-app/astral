@@ -5,7 +5,7 @@ use astral_tools::{
     dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
     playground, pluto, readme, release, release_notes, render, sideload, signing, stage, stand_in,
-    test, third_party, toml_get, vphone, watch, wire_diff, worker,
+    test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -88,6 +88,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("deploy", "deploy [--device <udid>]", device::deploy),
     (
+        "toolchain",
+        "toolchain bump [--date <YYYY-MM-DD>] (move rust-toolchain.toml and every pin to the newest nightly with all components)",
+        toolchain::run,
+    ),
+    (
         "dev",
         "dev <status|push|watch|eval|logs|theme|backup> ...",
         dev::run,
@@ -111,7 +116,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "fuzz",
-        "fuzz [--seconds 60] [--corpus <directory>]",
+        "fuzz [--target rewrite] [--seconds 60] [--corpus <directory>]",
         fuzz::fuzz,
     ),
     ("lint", "lint [--only rust,lua,native]", lint::run),

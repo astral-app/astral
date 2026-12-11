@@ -12,3 +12,4 @@ rules:
       - discord-compat.yml
       - nightly.yml
       - release.yml
+      - toolchain-bump.yml
