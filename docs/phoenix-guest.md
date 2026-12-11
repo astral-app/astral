@@ -10,3 +10,9 @@ Whether the playground could run Discord's own Phoenix guest instead of replayin
 The crate names (`libdiscord_wasm_app_chat`, `_guild_settings`, `_premium` and about 30 more) and the bundled wasmi interpreter show the guest is written to run as wasm, but both apps ship it compiled for the CPU. Neither binary nor any other file in the IPA or APKs holds a `\0asm` module, so there is nothing to load in a browser.
 
 Running the real guest would need a wasm build Discord does not publish, and serving it would mean redistributing Discord's client. The playground keeps replaying captured batches through core's rewrite (`preview.wasm`), which already shows Discord's real screens with a plugin applied. Worth checking again if a release starts shipping `.wasm` guests, for example for over-the-air updates.
+
+## Reducer table
+
+`liblibdiscord_wasm_host.so` on Android (Discord 357.13) exports `LIBDISCORD_REDUCERS_TABLE`, a 16-byte `(pointer, count)` slice of 32 domains (`badges`, `connections`, … `threads`). Each domain entry is 32 bytes: name pointer, name length, reducer list pointer, reducer count. Each reducer entry is 24 bytes: dispatch type pointer, its length, and the reducer function, all relocated pointers in `.data.rel.ro`. A reducer takes the payload in `x1` and the domain's effect `Vec` (168-byte effects) in `x2`, and returns its result through `x8`; `-2` in the first word is `Ok`. `libdiscord_domain_hooks` returns a second static table of 30 entries.
+
+Swapping a reducer pointer is a data write, so it would work on jailed iOS too, but the replacement cannot tell which entry called it without one static trampoline per entry, and dropping one domain's reducer adds little over `astral.events.on(astral.Event.Gateway)`, which already drops or rewrites the whole dispatch. No plugin API uses the table yet.
