@@ -2,6 +2,7 @@ use std::path::Path;
 
 use astral_base::chunking;
 use astral_tools_build::files;
+use astral_tools_build::git_blobs;
 use astral_tools_build::repo;
 use astral_tools_build::signing;
 
@@ -47,6 +48,79 @@ fn stage_chunked(paths: Vec<String>, folder: &Path, destination: &Path) -> Resul
     Ok(())
 }
 
+#[derive(serde::Deserialize, Default)]
+struct PreviousVersion {
+    #[serde(default)]
+    commit: String,
+    #[serde(default)]
+    folder: String,
+    #[serde(default)]
+    base: String,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct ListedPlugin {
+    #[serde(default)]
+    previous: Vec<PreviousVersion>,
+}
+
+#[derive(serde::Deserialize, Default)]
+struct ListedCatalog {
+    #[serde(default)]
+    plugins: Vec<ListedPlugin>,
+}
+
+fn stage_previous(previous: &PreviousVersion, target: &Path) -> Result<(), String> {
+    let missing = || {
+        format!(
+            "{} at {}: signed files are missing",
+            previous.folder, previous.commit
+        )
+    };
+    let files = git_blobs::signed_files(&previous.commit, &previous.folder).ok_or_else(missing)?;
+    let destination = target.join(&previous.base);
+    let mut paths: Vec<String> = files.into_keys().collect();
+    paths.push("signature".into());
+
+    for path in &paths {
+        let bytes = git_blobs::blob(&previous.commit, &format!("{}/{path}", previous.folder))
+            .ok_or_else(missing)?;
+        let file = destination.join(path);
+
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("{}: {error}", parent.display()))?;
+        }
+
+        std::fs::write(&file, bytes).map_err(|error| format!("{}: {error}", file.display()))?;
+    }
+
+    for path in paths.iter().filter(|path| path.as_str() != "signature") {
+        write_chunks(&destination, path)?;
+    }
+
+    Ok(())
+}
+
+fn stage_previous_versions(target: &Path) -> Result<(), String> {
+    let catalog: ListedCatalog = toml::from_str(&repo::read(&repo::path(&[repo::CATALOG]))?)
+        .map_err(|error| format!("{}: {error}", repo::CATALOG))?;
+
+    for previous in catalog.plugins.iter().flat_map(|plugin| &plugin.previous) {
+        if previous.base.contains("..") || !previous.base.starts_with("plugins/") {
+            return Err(format!(
+                "{}: unexpected base {}",
+                repo::CATALOG,
+                previous.base
+            ));
+        }
+
+        stage_previous(previous, target)?;
+    }
+
+    Ok(())
+}
+
 pub fn stage_catalog(target: &Path) -> Result<(), String> {
     if target.exists() {
         std::fs::remove_dir_all(target).map_err(|error| error.to_string())?;
@@ -57,6 +131,8 @@ pub fn stage_catalog(target: &Path) -> Result<(), String> {
         let destination = target.join("plugins").join(&manifest.id);
         stage_chunked(signing::signed_paths(&folder)?, &folder, &destination)?;
     }
+
+    stage_previous_versions(target)?;
 
     for folder in repo::pack_folders()? {
         let manifest = signing::read_manifest(&folder)?;

@@ -2224,11 +2224,8 @@ fn remove_repository(url: &str) {
     crate::plugins::marketplace::refresh_catalog();
 }
 
-fn api_supported(package: &Value) -> bool {
-    let wanted = string(package, "min_api_version");
-    wanted.is_empty()
-        || crate::plugins::package::ApiVersion::parse(&wanted)
-            .is_some_and(|wanted| wanted <= crate::lua::API_VERSION)
+fn compatible(package: Value) -> Option<Value> {
+    crate::plugins::compatible::version_for(package, crate::lua::API_VERSION)
 }
 
 pub fn reinstall_plugin(identifier: &str) -> bool {
@@ -2236,7 +2233,7 @@ pub fn reinstall_plugin(identifier: &str) -> bool {
         return false;
     }
 
-    let Some(package) = catalog_package("plugin", identifier).filter(api_supported) else {
+    let Some(package) = catalog_package("plugin", identifier).and_then(compatible) else {
         return false;
     };
 
@@ -2254,9 +2251,9 @@ fn pending_updates() -> Vec<(Value, &'static str)> {
 
     for kind in ["plugin", "theme"] {
         for package in array(&packages, &format!("{kind}s")) {
-            if !api_supported(&package) {
+            let Some(package) = compatible(package) else {
                 continue;
-            }
+            };
 
             if installed_version(&string(&package, "id"), kind)
                 .is_some_and(|installed| version_is_newer(&string(&package, "version"), &installed))
@@ -2528,7 +2525,7 @@ fn install_package_key(key: &str, changed: &Changed, consented: bool) {
         return;
     }
 
-    let Some(package) = catalog_package(kind, identifier).filter(api_supported) else {
+    let Some(package) = catalog_package(kind, identifier).and_then(compatible) else {
         return;
     };
 

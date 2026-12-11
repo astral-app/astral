@@ -173,6 +173,10 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
     )
 }
 
+pub fn introduced_now() -> Result<BTreeMap<String, ApiVersion>, String> {
+    Ok(introduced(&released_snapshots()?, &current_snapshot()?))
+}
+
 fn current_snapshot() -> Result<Snapshot, String> {
     let source = repo::read(&repo::path(&[API_SOURCE]))?;
 
@@ -275,7 +279,7 @@ struct Shortfall {
 }
 
 fn shortfalls(files: &[String]) -> Result<Vec<Shortfall>, String> {
-    let introduced = introduced(&released_snapshots()?, &current_snapshot()?);
+    let introduced = introduced_now()?;
     let mut found = Vec::new();
 
     for folder in plugin_folders(files) {

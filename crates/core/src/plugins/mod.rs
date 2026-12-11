@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod compatible;
 pub mod crash_holds;
 pub mod css_theme;
 pub mod dictionary;

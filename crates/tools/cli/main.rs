@@ -4,8 +4,9 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
     dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
-    playground, pluto, readme, release, release_notes, render, sideload, signing, site_wasm, stage,
-    stand_in, test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
+    playground, pluto, previous_versions, readme, release, release_notes, render, sideload,
+    site_wasm, stage, stand_in, test, third_party, toml_get, toolchain, vphone, watch, wire_diff,
+    worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -183,7 +184,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]",
         sideload::run,
     ),
-    ("sign", "sign [--key <pem>] [--changed]", signing::run),
+    (
+        "sign",
+        "sign [--key <pem>] [--changed]",
+        previous_versions::sign,
+    ),
     (
         "repo",
         "repo <keygen [<dir>] | sign [--key <pem> | --keyless] [<dir>] | link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]>",

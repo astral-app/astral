@@ -18,6 +18,7 @@ mod captured_screen;
 mod changelog;
 mod cloud;
 mod cold_decorations;
+mod compatible;
 mod crash_capture;
 mod crash_holds;
 mod css_theme;
