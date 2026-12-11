@@ -11,6 +11,8 @@ path = "src/lib.rs"
 [[bin]]
 name = "astral-lsp"
 path = "src/bin/astral-lsp.rs"
+# Links the wasi-sdk's libc++ and Pluto built for wasm32-wasip1, so it only links there.
+test = false
 
 [features]
 preview = ["dep:astral-core", "dep:astral-graphics", "dep:base64"]
