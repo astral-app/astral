@@ -36,6 +36,7 @@ features = ["deflate-flate2-zlib-rs"]
 path = "../../../crates/hook"
 
 [build-dependencies]
+astral-native-cache = { path = "../../../crates/native-cache" }
 
 [build-dependencies.ar_archive_writer]
 version = "0.5"

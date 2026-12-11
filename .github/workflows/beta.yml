@@ -28,6 +28,8 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/native-cache
+
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"

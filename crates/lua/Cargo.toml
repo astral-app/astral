@@ -63,6 +63,7 @@ unreadable_literal = "deny"
 wildcard_imports = "deny"
 
 [build-dependencies]
+astral-native-cache = { path = "../native-cache" }
 
 [build-dependencies.ar_archive_writer]
 version = "0.5"

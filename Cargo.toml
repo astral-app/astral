@@ -9,6 +9,7 @@ members = [
 	"crates/graphics",
 	"crates/hook",
 	"crates/lua",
+	"crates/native-cache",
 	"crates/tools",
 	"crates/tools-build",
 	"crates/tools-checks",

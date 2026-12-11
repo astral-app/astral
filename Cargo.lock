@@ -204,6 +204,7 @@ dependencies = [
  "ar_archive_writer",
  "astral-core",
  "astral-hook",
+ "astral-native-cache",
  "cc",
  "jni",
  "libc",
@@ -377,6 +378,7 @@ dependencies = [
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
+ "astral-native-cache",
  "astral-wire",
  "flate2",
  "libc",
@@ -387,6 +389,13 @@ dependencies = [
  "sonic-rs",
  "toml",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "astral-native-cache"
+version = "0.1.0"
+dependencies = [
+ "sha2 0.10.9",
 ]
 
 [[package]]

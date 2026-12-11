@@ -59,6 +59,27 @@ fn pluto_sources() -> Vec<PathBuf> {
         .collect()
 }
 
+fn cached_pluto(compiler: &str, output: &Path, archive: &Path) {
+    let sources = pluto_sources();
+    let headers = astral_native_cache::headers_under(&Path::new(VENDOR).join("pluto/src"));
+    let flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+
+    for source in &sources {
+        println!("cargo:rerun-if-changed={}", source.display());
+    }
+
+    let inputs = astral_native_cache::Inputs {
+        name: "pluto",
+        compiler,
+        flags: &flags,
+        sources: &sources,
+        headers: &headers,
+    };
+    astral_native_cache::archive(&inputs, archive, |archive| {
+        archive_objects(archive, &compile_pluto(compiler, output));
+    });
+}
+
 fn compile_pluto(compiler: &str, output: &Path) -> Vec<PathBuf> {
     let include = Path::new(VENDOR).join("pluto/src");
     let include_flag = format!("-I{}", include.display());
@@ -423,7 +444,6 @@ fn build_hook(compiler: &str, output: &Path) {
     println!("cargo:rustc-link-lib=dl");
 }
 
-
 fn archive_objects(archive: &Path, objects: &[PathBuf]) {
     let kind = match env::var("CARGO_CFG_TARGET_VENDOR").as_deref() {
         Ok("apple") => ar_archive_writer::ArchiveKind::Darwin,
@@ -433,9 +453,14 @@ fn archive_objects(archive: &Path, objects: &[PathBuf]) {
         .iter()
         .map(|object| {
             ar_archive_writer::NewArchiveMember::new(
-                std::fs::read(object).unwrap_or_else(|error| panic!("{}: {error}", object.display())),
+                std::fs::read(object)
+                    .unwrap_or_else(|error| panic!("{}: {error}", object.display())),
                 &ar_archive_writer::DEFAULT_OBJECT_READER,
-                object.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                object
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
             )
         })
         .collect();
@@ -466,9 +491,8 @@ fn main() {
     let cxx = tool_variable("CXX").unwrap_or_else(|| {
         tool_variable("CC").map_or_else(|| "c++".to_owned(), |compiler| format!("{compiler}++"))
     });
-    let objects = compile_pluto(&cxx, &output);
     let archive = output.join("libastral_vendor.a");
-    archive_objects(&archive, &objects);
+    cached_pluto(&cxx, &output, &archive);
     println!("cargo:rustc-link-search=native={}", output.display());
     println!("cargo:rustc-link-lib=static=astral_vendor");
 

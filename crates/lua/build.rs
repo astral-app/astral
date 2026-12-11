@@ -30,8 +30,6 @@ fn pluto_sources(root: &Path) -> Vec<PathBuf> {
 }
 
 fn start_pluto(source: &Path, object: &Path, include: &Path) -> std::process::Child {
-    println!("cargo:rerun-if-changed={}", source.display());
-
     Command::new("c++")
         .args(PLUTO_FLAGS)
         .arg("-I")
@@ -55,7 +53,11 @@ fn archive_objects(archive: &Path, objects: &[PathBuf]) {
             ar_archive_writer::NewArchiveMember::new(
                 fs::read(object).unwrap_or_else(|error| panic!("{}: {error}", object.display())),
                 &ar_archive_writer::DEFAULT_OBJECT_READER,
-                object.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                object
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
             )
         })
         .collect();
@@ -64,6 +66,24 @@ fn archive_objects(archive: &Path, objects: &[PathBuf]) {
         .unwrap_or_else(|error| panic!("could not archive {}: {error}", archive.display()));
     fs::write(archive, output.into_inner())
         .unwrap_or_else(|error| panic!("{}: {error}", archive.display()));
+}
+
+fn compile_pluto(sources: &[PathBuf], include: &Path, directory: &Path, archive: &Path) {
+    let objects: Vec<PathBuf> = (0..sources.len())
+        .map(|index| directory.join(format!("pluto-{index}.o")))
+        .collect();
+    let compiles: Vec<_> = sources
+        .iter()
+        .zip(&objects)
+        .map(|(source, object)| (source, start_pluto(source, object, include)))
+        .collect();
+
+    for (source, mut compile) in compiles {
+        let status = compile.wait().expect("c++ for Pluto");
+        assert!(status.success(), "could not compile {}", source.display());
+    }
+
+    archive_objects(archive, &objects);
 }
 
 fn link_lua_for_host() {
@@ -75,24 +95,24 @@ fn link_lua_for_host() {
     let include = root.join("vendor/pluto/src");
     let directory = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let sources = pluto_sources(&root);
-    let objects: Vec<PathBuf> = sources
-        .iter()
-        .enumerate()
-        .map(|(index, _)| directory.join(format!("pluto-{index}.o")))
-        .collect();
-    let compiles: Vec<_> = sources
-        .iter()
-        .zip(&objects)
-        .map(|(source, object)| (source, start_pluto(source, object, &include)))
-        .collect();
+    let archive = directory.join("liblua_host.a");
+    let flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+    let headers = astral_native_cache::headers_under(&include);
 
-    for (source, mut compile) in compiles {
-        let status = compile.wait().expect("c++ for Pluto");
-        assert!(status.success(), "could not compile {}", source.display());
+    for source in &sources {
+        println!("cargo:rerun-if-changed={}", source.display());
     }
 
-    let archive = directory.join("liblua_host.a");
-    archive_objects(&archive, &objects);
+    let inputs = astral_native_cache::Inputs {
+        name: "pluto-host",
+        compiler: "c++",
+        flags: &flags,
+        sources: &sources,
+        headers: &headers,
+    };
+    astral_native_cache::archive(&inputs, &archive, |archive| {
+        compile_pluto(&sources, &include, &directory, archive);
+    });
     println!("cargo:rustc-link-search=native={}", directory.display());
     println!("cargo:rustc-link-lib=static=lua_host");
 
