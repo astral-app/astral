@@ -66,6 +66,8 @@ static MARKET_FILTER: Mutex<String> = Mutex::new(String::new());
 static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
+static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
+pub const UPDATE_CONSENT_PROMPT: u64 = crate::app::recovery::PROMPT - 5;
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
 
 struct DesignKind {
@@ -2374,7 +2376,58 @@ fn install_pending_updates(changed: &Changed) {
     }
 
     for (package, kind) in pending_updates() {
-        host_with("installPackage", &json!([package, kind]), changed.clone());
+        if added_permissions(&package, kind).is_empty() {
+            host_with("installPackage", &json!([package, kind]), changed.clone());
+        }
+    }
+}
+
+fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
+    if kind != "plugin" {
+        return Vec::new();
+    }
+
+    let Some(installed) = plugin_with_id(&string(package, "id")) else {
+        return Vec::new();
+    };
+    let granted = array(&installed, "permissions");
+
+    array(package, "permissions")
+        .iter()
+        .filter(|permission| !granted.contains(permission))
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Changed) {
+    let listed: Vec<String> = added
+        .iter()
+        .map(|permission| format!("• {}", permission_description(permission).0))
+        .collect();
+    let spec = json!({
+        "title": tr_with("ASTRAL_UPDATE_PERMISSIONS_TITLE", &[("name", string(package, "name"))]),
+        "message": format!("{}\n\n{}", tr("ASTRAL_UPDATE_PERMISSIONS_MESSAGE"), listed.join("\n")),
+        "image": "",
+        "confirm": tr("ASTRAL_UPDATE_PERMISSIONS_ALLOW"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": false,
+    });
+
+    *CONSENT_PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((key.to_owned(), changed.clone()));
+    crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
+}
+
+pub fn update_consent_answered(accepted: bool) {
+    let pending = CONSENT_PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+
+    if let Some((key, changed)) = pending.filter(|_| accepted) {
+        install_package_key(&key, &changed, true);
     }
 }
 
@@ -2409,6 +2462,10 @@ pub(crate) fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
 }
 
 fn install_from_key(key: &str, changed: &Changed) {
+    install_package_key(key, changed, false);
+}
+
+fn install_package_key(key: &str, changed: &Changed, consented: bool) {
     let Some((kind, identifier)) = key.split_once('.') else {
         return;
     };
@@ -2426,6 +2483,13 @@ fn install_from_key(key: &str, changed: &Changed) {
 
     if installed.is_none_or(|installed| version_is_newer(&string(&package, "version"), &installed))
     {
+        let added = added_permissions(&package, kind);
+
+        if !fresh && !consented && !added.is_empty() {
+            ask_update_consent(key, &package, &added, changed);
+            return;
+        }
+
         let mut package = package;
         package["fresh"] = json!(fresh);
         host_with("installPackage", &json!([package, kind]), changed.clone());

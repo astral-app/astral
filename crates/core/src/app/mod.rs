@@ -803,6 +803,8 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         cloud::account::answered(accepted);
     } else if request == cloud::CONFIRM {
         cloud::answered(accepted);
+    } else if request == crate::settings::pages::UPDATE_CONSENT_PROMPT {
+        crate::settings::pages::update_consent_answered(accepted);
     } else if request != 0 {
         lua_host::complete_confirm(request, accepted);
     }

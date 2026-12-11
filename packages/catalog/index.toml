@@ -11,6 +11,7 @@ name = "Fix GIF Download"
 version = "0.0.3"
 description = "Save Discord GIFs as GIF files instead of videos."
 icon = "GifIcon"
+permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
 base = "plugins/astral.fix-gif-download/"
 
 [[plugins.authors]]
@@ -24,6 +25,16 @@ version = "0.0.14"
 min_api_version = "0.1.55"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
 icon = "StickerIcon"
+permissions = [
+	"net.discord",
+	"messages.local",
+	"ui.insert",
+	"ui.composer",
+	"ui.navigate",
+	"discord.api",
+	"ui.patch",
+	"ui.toasts",
+]
 base = "plugins/astral.sticker-preview/"
 
 [[plugins.authors]]
@@ -37,6 +48,15 @@ version = "0.0.9"
 min_api_version = "0.1.55"
 description = "Makes GIF picker selections paste a link into the chat box instead of sending immediately."
 icon = "GifIcon"
+permissions = [
+	"net.discord",
+	"messages.local",
+	"discord.guilds",
+	"discord.messages",
+	"discord.messages.content",
+	"ui.composer",
+	"ui.navigate",
+]
 base = "plugins/astral.gif-paste/"
 
 [[plugins.authors]]
@@ -50,6 +70,19 @@ version = "0.0.10"
 min_api_version = "0.1.55"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
+permissions = [
+	"secrets",
+	"discord.api",
+	"network",
+	"storage",
+	"ui.web_auth",
+	"ui.toasts",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"events.gateway",
+	"discord.users",
+]
 base = "plugins/astral.reviewdb/"
 
 [[plugins.authors]]
@@ -63,6 +96,7 @@ version = "0.0.8"
 min_api_version = "0.1.10"
 description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
 icon = "ReactionIcon"
+permissions = ["discord.messages", "discord.guilds", "discord.settings", "ui.images"]
 base = "plugins/astral.always-animate/"
 
 [[plugins.authors]]
@@ -76,6 +110,7 @@ version = "0.1.2"
 min_api_version = "0.1.34"
 description = "Opens links and downloads files without Discord asking whether you trust them first."
 icon = "LinkIcon"
+permissions = ["ui.patch", "ui.press"]
 base = "plugins/astral.always-trust/"
 
 [[plugins.authors]]
@@ -89,6 +124,7 @@ version = "0.0.1"
 min_api_version = "0.1.38"
 description = "Puts the images and videos you save from Discord into their own Photos album instead of loose in your library."
 icon = "ImageIcon"
+permissions = ["media.save"]
 base = "plugins/astral.save-to-album/"
 
 [[plugins.authors]]
@@ -102,6 +138,7 @@ version = "0.0.5"
 min_api_version = "0.1.55"
 description = "Shows SVG, HEIC, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
 icon = "ImageIcon"
+permissions = ["events.gateway", "net.discord", "messages.local"]
 base = "plugins/astral.image-embeds/"
 
 [[plugins.authors]]
@@ -115,6 +152,7 @@ version = "0.0.3"
 min_api_version = "0.1.55"
 description = "Plays 30-second previews of Spotify, Apple Music, Deezer and Tidal links right in their messages, like desktop."
 icon = "MusicIcon"
+permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 base = "plugins/astral.music-previews/"
 
 [[plugins.authors]]
@@ -128,6 +166,7 @@ version = "0.0.1"
 min_api_version = "0.1.40"
 description = "Mirrors the chat input, so the send and emoji buttons sit on the left within reach of your thumb."
 icon = "ArrowsLeftRightIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.left-handed-mode/"
 
 [[plugins.authors]]
@@ -141,6 +180,7 @@ version = "0.1.0"
 min_api_version = "0.1.66"
 description = "Plays the in-app message sound only for the first unread message in a DM, until you read it."
 icon = "BellZIcon"
+permissions = ["audio", "events.gateway", "events.messages"]
 base = "plugins/astral.one-ping-per-dm/"
 
 [[plugins.authors]]
@@ -158,6 +198,7 @@ version = "0.1.0"
 min_api_version = "0.1.66"
 description = "Shows prices, weights, lengths, volumes, cooking measures, temperatures and speeds in the units you use, right where they are written. Long-press a message to see the originals."
 icon = "ArrowsLeftRightIcon"
+permissions = ["events.lifecycle", "network", "storage", "ui.message_actions", "ui.text", "ui.toasts"]
 base = "plugins/astral.unit-conversion/"
 
 [[plugins.authors]]
@@ -171,6 +212,7 @@ version = "0.1.0"
 min_api_version = "0.1.67"
 description = "Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message."
 icon = "UploadIcon"
+permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
 base = "plugins/astral.custom-upload-hosts/"
 
 [[plugins.authors]]
@@ -184,6 +226,17 @@ version = "0.0.3"
 min_api_version = "0.1.40"
 description = "Looks up the words of a message: definitions, pronunciation with audio, and a vocabulary list of words you save."
 icon = "LanguageIcon"
+permissions = [
+	"audio",
+	"commands",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.message_actions",
+	"ui.dialogs",
+	"ui.toasts",
+]
 base = "plugins/astral.dictionary/"
 
 [[plugins.authors]]
@@ -197,6 +250,7 @@ version = "0.0.6"
 min_api_version = "0.1.55"
 description = "Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background. iOS only."
 icon = "BellIcon"
+permissions = ["events.gateway", "events.lifecycle", "ui.notifications", "background", "discord.guilds", "discord.api"]
 base = "plugins/astral.local-notifications/"
 
 [[plugins.authors]]
@@ -210,6 +264,16 @@ version = "0.0.11"
 min_api_version = "0.1.55"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
+permissions = [
+	"ui.composer",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.toasts",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+	"events.gateway",
+]
 base = "plugins/astral.preview-message/"
 
 [[plugins.authors]]
@@ -223,6 +287,17 @@ version = "0.0.13"
 min_api_version = "0.1.55"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.members",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"ui.insert",
+	"ui.navigate",
+]
 base = "plugins/astral.message-link-embeds/"
 
 [[plugins.authors]]
@@ -236,6 +311,7 @@ version = "0.0.6"
 min_api_version = "0.1.42"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
+permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 base = "plugins/astral.gif-provider-switcher/"
 
 [[plugins.authors]]
@@ -248,6 +324,7 @@ name = "Cross Mod Badges"
 version = "0.0.4"
 description = "Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile."
 icon = "UserCircleIcon"
+permissions = ["network", "net.discord", "ui.images"]
 base = "plugins/astral.cross-mod-badges/"
 
 [[plugins.authors]]
@@ -261,6 +338,7 @@ version = "0.0.8"
 min_api_version = "0.1.0"
 description = "Adds pronouns to user messages using PronounDB."
 icon = "UserCircleIcon"
+permissions = ["network", "discord.api"]
 base = "plugins/astral.pronoundb/"
 
 [[plugins.authors]]
@@ -274,6 +352,7 @@ version = "0.0.18"
 min_api_version = "0.1.55"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
+permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 base = "plugins/astral.declutter/"
 
 [[plugins.authors]]
@@ -287,6 +366,22 @@ version = "0.0.14"
 min_api_version = "0.1.55"
 description = "Keeps deleted and edited messages in the chat, and lists deleted server channels."
 icon = "EyeSlashIcon"
+permissions = [
+	"events.gateway",
+	"discord.guilds",
+	"discord.relationships",
+	"discord.users",
+	"discord.messages",
+	"discord.messages.content",
+	"messages.local",
+	"ui.text",
+	"ui.message_actions",
+	"storage",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.patch",
+	"ui.toasts",
+]
 base = "plugins/astral.message-logger/"
 
 [[plugins.authors]]
@@ -300,6 +395,16 @@ version = "0.1.9"
 min_api_version = "0.1.55"
 description = "Shows animated typing dots and avatars beside channels where people are typing."
 icon = "ChatDotsIcon"
+permissions = [
+	"events.gateway",
+	"ui.insert",
+	"ui.toasts",
+	"ui.navigate",
+	"discord.relationships",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+]
 base = "plugins/astral.channel-typing-indicators/"
 
 [[plugins.authors]]
@@ -313,6 +418,7 @@ version = "0.0.10"
 min_api_version = "0.1.63"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
+permissions = ["discord.messages", "events.gateway", "ui.toasts"]
 base = "plugins/astral.message-latency/"
 
 [[plugins.authors]]
@@ -325,6 +431,7 @@ name = "New Member Sprout"
 version = "0.0.4"
 description = "Shows desktop's new member sprout beside people who joined the server in the last week, with its tooltip."
 icon = "UserPlusIcon"
+permissions = ["discord.guilds", "discord.members", "discord.messages", "ui.toasts"]
 base = "plugins/astral.new-member-sprout/"
 
 [[plugins.authors]]
@@ -337,6 +444,7 @@ name = "Force Owner Crown"
 version = "0.0.5"
 description = "Always show the owner crown on the server owner's messages."
 icon = "CrownIcon"
+permissions = ["discord.guilds", "ui.toasts"]
 base = "plugins/astral.force-owner-crown/"
 
 [[plugins.authors]]
@@ -349,6 +457,7 @@ name = "Unsuppress Embeds"
 version = "0.0.5"
 description = "Adds a message long-press row that brings back suppressed link embeds."
 icon = "EmbedIcon"
+permissions = ["discord.messages", "discord.api", "discord.permissions", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.unsuppress-embeds/"
 
 [[plugins.authors]]
@@ -362,6 +471,16 @@ version = "0.0.8"
 min_api_version = "0.1.45"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
 icon = "TextIcon"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"discord.messages",
+	"discord.messages.content",
+	"ui.message_actions",
+	"ui.clipboard",
+	"ui.dialogs",
+	"ui.toasts",
+]
 base = "plugins/astral.view-raw/"
 
 [[plugins.authors]]
@@ -375,6 +494,7 @@ version = "0.0.7"
 min_api_version = "0.1.60"
 description = "Disable reply mentions by default."
 icon = "ArrowAngleLeftUpIcon"
+permissions = ["net.discord", "discord.messages", "ui.patch"]
 base = "plugins/astral.no-reply-mention/"
 
 [[plugins.authors]]
@@ -387,6 +507,7 @@ name = "Tone Indicators"
 version = "0.0.3"
 description = "Turns tone tags such as /j and /srs into pills that spell out what they mean."
 icon = "TextIcon"
+permissions = ["ui.text"]
 base = "plugins/astral.tone-indicators/"
 
 [[plugins.authors]]
@@ -399,6 +520,7 @@ name = "Message Text Size"
 version = "0.0.3"
 description = "Makes the text of chat messages bigger or smaller, leaving the rest of Discord as it is."
 icon = "TextIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.message-text-size/"
 
 [[plugins.authors]]
@@ -412,6 +534,7 @@ version = "0.0.10"
 min_api_version = "0.1.35"
 description = "Draws a rounded bubble behind each message."
 icon = "ChatDotsIcon"
+permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 base = "plugins/astral.chat-bubbles/"
 
 [[plugins.authors]]
@@ -424,6 +547,7 @@ name = "Clear URLs"
 version = "0.0.3"
 description = "Removes tracking garbage from URLs before you send them."
 icon = "LinkIcon"
+permissions = ["discord.messages.send"]
 base = "plugins/astral.clear-urls/"
 
 [[plugins.authors]]
@@ -437,6 +561,7 @@ version = "0.0.6"
 min_api_version = "0.1.28"
 description = "Replace text in messages before you send them."
 icon = "TextIcon"
+permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
 base = "plugins/astral.text-replace/"
 
 [[plugins.authors]]
@@ -449,6 +574,7 @@ name = "Mention Haptics"
 version = "0.0.6"
 description = "Taps your phone when a new message mentions you or arrives in a DM while Discord is open."
 icon = "BellIcon"
+permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relationships"]
 base = "plugins/astral.mention-haptics/"
 
 [[plugins.authors]]
@@ -462,6 +588,15 @@ version = "0.0.10"
 min_api_version = "0.1.60"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
+permissions = [
+	"events.messages.filter",
+	"ui.patch",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.relationships",
+	"net.discord",
+	"events.gateway",
+]
 base = "plugins/astral.enhanced-blocking/"
 
 [[plugins.authors]]
@@ -474,6 +609,7 @@ name = "Highlight Replies"
 version = "0.0.3"
 description = "Highlights replies to your messages like mentions, even when the reply didn't ping you."
 icon = "ArrowAngleLeftUpIcon"
+permissions = ["discord.messages"]
 base = "plugins/astral.highlight-replies/"
 
 [[plugins.authors]]
@@ -487,6 +623,18 @@ version = "0.0.9"
 min_api_version = "0.1.31"
 description = "Translate messages."
 icon = "LanguageIcon"
+permissions = [
+	"secrets",
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"messages.display",
+	"ui.message_actions",
+	"ui.toasts",
+	"ui.web_auth",
+]
 base = "plugins/astral.translate/"
 
 [[plugins.authors]]
@@ -500,6 +648,7 @@ version = "0.0.6"
 min_api_version = "0.1.0"
 description = "Shows markdown as you type it in the message box: bold, italics, underline, strikethrough, code, spoilers, headings, quotes and custom emoji."
 icon = "TextIcon"
+permissions = ["discord.guilds", "ui.composer"]
 base = "plugins/astral.live-markdown/"
 
 [[plugins.authors]]
@@ -512,6 +661,14 @@ name = "More User Tags"
 version = "0.0.9"
 min_api_version = "0.1.55"
 description = "Adds tags for webhooks and moderative roles."
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.members",
+	"discord.messages",
+	"discord.permissions",
+	"events.gateway",
+]
 base = "plugins/astral.more-user-tags/"
 
 [[plugins.authors]]
@@ -524,6 +681,7 @@ name = "Show Me Your Name"
 version = "0.0.5"
 min_api_version = "0.1.0"
 description = "Display usernames next to display names, or show usernames only."
+permissions = ["discord.messages", "discord.relationships", "discord.users"]
 base = "plugins/astral.show-me-your-name/"
 
 [[plugins.authors]]
@@ -537,6 +695,7 @@ version = "0.0.4"
 min_api_version = "0.1.49"
 description = "Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain."
 icon = "PaintPaletteIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.settings-theme/"
 
 [[plugins.authors]]
@@ -549,6 +708,7 @@ name = "Mention Avatars"
 version = "0.0.3"
 description = "Shows user avatars and role icons inside mentions."
 icon = "UserCircleIcon"
+permissions = ["discord.messages", "discord.guilds"]
 base = "plugins/astral.mention-avatars/"
 
 [[plugins.authors]]
@@ -562,6 +722,7 @@ version = "0.0.6"
 min_api_version = "0.1.44"
 description = "Colors mentions, typing names, voice users, reaction users, poll voters, and role headers."
 icon = "PaintPaletteIcon"
+permissions = ["discord.messages", "discord.guilds", "discord.members"]
 base = "plugins/astral.role-color-everywhere/"
 
 [[plugins.authors]]
@@ -574,6 +735,7 @@ name = "Typing Avatars"
 version = "0.0.4"
 description = "Shows the avatars of people typing in the channel."
 icon = "UserCircleIcon"
+permissions = ["discord.members", "discord.users"]
 base = "plugins/astral.typing-avatars/"
 
 [[plugins.authors]]
@@ -587,6 +749,7 @@ version = "0.0.5"
 min_api_version = "0.1.55"
 description = "Shows the people who reacted beside each message reaction."
 icon = "ReactionIcon"
+permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
 base = "plugins/astral.reaction-avatars/"
 
 [[plugins.authors]]
@@ -599,6 +762,7 @@ name = "Anonymise Filenames"
 version = "0.0.5"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
 icon = "FileIcon"
+permissions = ["net.discord", "ui.patch", "ui.insert"]
 base = "plugins/astral.anonymise-filenames/"
 
 [[plugins.authors]]
@@ -612,6 +776,7 @@ version = "0.0.6"
 min_api_version = "0.1.55"
 description = "Blurs attachments and embedded media in age-restricted channels until you tap them."
 icon = "EyeSlashIcon"
+permissions = ["events.gateway", "net.discord"]
 base = "plugins/astral.blur-nsfw/"
 
 [[plugins.authors]]
@@ -624,6 +789,7 @@ name = "Selectable Bios"
 version = "0.0.2"
 description = "Lets you select and copy any part of someone's profile bio."
 icon = "TextIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.selectable-bios/"
 
 [[plugins.authors]]
@@ -637,6 +803,7 @@ version = "0.0.4"
 min_api_version = "0.1.55"
 description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
 icon = "ImageIcon"
+permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui.message_actions"]
 base = "plugins/astral.dearrow/"
 
 [[plugins.authors]]
@@ -650,6 +817,7 @@ min_api_version = "0.1.42"
 version = "0.0.8"
 description = "Create slash commands that send saved text, images, and videos."
 icon = "KeyboardIcon"
+permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
 base = "plugins/astral.custom-commands/"
 
 [[plugins.authors]]
@@ -663,6 +831,21 @@ version = "0.0.8"
 min_api_version = "0.1.13"
 description = "Useful tools for custom emojis and stickers."
 icon = "ReactionIcon"
+permissions = [
+	"discord.api",
+	"ui.insert",
+	"ui.patch",
+	"ui.clipboard",
+	"ui.toasts",
+	"ui.dialogs",
+	"discord.messages",
+	"discord.guilds",
+	"discord.permissions",
+	"network",
+	"media.offer",
+	"ui.press",
+	"ui.navigate",
+]
 base = "plugins/astral.expression-tools/"
 
 [[plugins.authors]]
@@ -675,6 +858,7 @@ name = "File Size On Picker"
 version = "0.0.4"
 description = "Shows file sizes on media picker thumbnails."
 icon = "ImageIcon"
+permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.file-size-on-picker/"
 
 [[plugins.authors]]
@@ -687,6 +871,7 @@ name = "IRC Colors"
 version = "0.0.4"
 description = "Gives everyone in chat their own username color, picked from their user id like in IRC clients."
 icon = "PaintPaletteIcon"
+permissions = ["discord.guilds", "discord.members", "ui.patch"]
 base = "plugins/astral.irc-colors/"
 
 [[plugins.authors]]
@@ -700,6 +885,7 @@ version = "0.0.5"
 min_api_version = "0.1.7"
 description = "Plays videos when you long-press them in the media picker, instead of showing a still frame."
 icon = "VideoIcon"
+permissions = ["media.picker", "ui.insert"]
 base = "plugins/astral.picker-video-previews/"
 
 [[plugins.authors]]
@@ -712,6 +898,15 @@ name = "Shiki Codeblocks"
 version = "0.0.6"
 description = "Highlights code blocks with VS Code-style syntax colors."
 icon = "TextIcon"
+permissions = [
+	"discord.messages",
+	"discord.messages.content",
+	"network",
+	"storage",
+	"ui.clipboard",
+	"ui.insert",
+	"ui.toasts",
+]
 base = "plugins/astral.shiki-codeblocks/"
 
 [[plugins.authors]]
@@ -725,6 +920,7 @@ version = "0.0.8"
 min_api_version = "0.1.23"
 description = "Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window."
 icon = "VideoIcon"
+permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 base = "plugins/astral.picture-in-picture/"
 
 [[plugins.authors]]
@@ -738,6 +934,7 @@ version = "0.0.9"
 min_api_version = "0.1.60"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
+permissions = ["ui.composer", "ui.insert", "events.gateway", "discord.users"]
 base = "plugins/astral.character-counter/"
 
 [[plugins.authors]]
@@ -751,6 +948,7 @@ version = "0.0.3"
 min_api_version = "0.0.0"
 description = "Shows how much longer a user's timeout will last."
 icon = "TimerIcon"
+permissions = ["discord.members", "ui.toasts"]
 base = "plugins/astral.show-timeout-duration/"
 
 [[plugins.authors]]
@@ -764,6 +962,7 @@ version = "0.0.5"
 min_api_version = "0.1.55"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
+permissions = ["events.gateway", "ui.insert"]
 base = "plugins/astral.platform-indicators/"
 
 [[plugins.authors]]
@@ -777,6 +976,7 @@ version = "0.0.3"
 min_api_version = "0.0.0"
 description = "Tells you when Discord itself is having an outage, from discordstatus.com, so you know it isn't your connection or astral."
 icon = "GlobeEarthIcon"
+permissions = ["network", "storage", "ui.toasts", "ui.navigate", "events.lifecycle"]
 base = "plugins/astral.discord-status/"
 
 [[plugins.authors]]
@@ -790,6 +990,14 @@ version = "0.0.3"
 min_api_version = "0.1.15"
 description = "Lists the files inside zip archives, such as .zip, .jar, .apk and .ipa, from the message's long-press menu, without downloading them."
 icon = "FolderIcon"
+permissions = [
+	"discord.api",
+	"network",
+	"ui.dialogs",
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+]
 base = "plugins/astral.zip-preview/"
 
 [[plugins.authors]]
@@ -803,6 +1011,7 @@ version = "0.0.3"
 min_api_version = "0.1.16"
 description = "Blocks ads in YouTube videos played inside Discord and in the Watch Together activity, using AdGuard's YouTube ad blocker."
 icon = "EyeSlashIcon"
+permissions = ["web.inject"]
 base = "plugins/astral.youtube-adblock/"
 
 [[plugins.authors]]
@@ -816,6 +1025,7 @@ version = "0.0.2"
 min_api_version = "0.1.17"
 description = "Tapping a Spotify, Apple Music, YouTube Music or Deezer link opens the song in the music service you use instead."
 icon = "MusicIcon"
+permissions = ["network", "ui.navigate"]
 base = "plugins/astral.song-link-converter/"
 
 [[plugins.authors]]
@@ -829,6 +1039,18 @@ version = "0.0.8"
 min_api_version = "0.1.55"
 description = "Plays voice messages faster or slower from a button in the player, and sends and shows audio files as voice messages."
 icon = "MicrophoneIcon"
+permissions = [
+	"audio",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"events.gateway",
+	"media.offer",
+	"net.discord",
+	"storage",
+	"ui.insert",
+	"ui.toasts",
+]
 base = "plugins/astral.voice-message-tools/"
 
 [[plugins.authors]]
@@ -842,6 +1064,7 @@ version = "0.0.4"
 min_api_version = "0.1.18"
 description = "Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs."
 icon = "StarIcon"
+permissions = ["discord.api", "discord.messages", "ui.insert", "ui.toasts"]
 base = "plugins/astral.media-favorites/"
 
 [[plugins.authors]]
@@ -855,6 +1078,7 @@ version = "0.0.4"
 min_api_version = "0.1.18"
 description = "Sort GIFs into your own collections and open them from the GIF picker."
 icon = "GifIcon"
+permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
 base = "plugins/astral.gif-collections/"
 
 [[plugins.authors]]
@@ -868,6 +1092,7 @@ version = "0.0.1"
 min_api_version = "0.1.19"
 description = "Rounds avatars to a corner radius you choose instead of circles."
 icon = "UserSquareIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.avatar-radius/"
 
 [[plugins.authors]]
@@ -881,6 +1106,7 @@ version = "0.0.1"
 min_api_version = "0.1.68"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"
+permissions = ["events.gateway", "ui.patch"]
 base = "plugins/astral.better-status-indicators/"
 
 [[plugins.authors]]
@@ -893,6 +1119,7 @@ name = "Message Colors"
 version = "0.0.1"
 description = "Shows hex, rgb() and hsl() colors in messages as pills tinted with that color."
 icon = "PaintPaletteIcon"
+permissions = ["ui.text"]
 base = "plugins/astral.message-colors/"
 
 [[plugins.authors]]
@@ -906,6 +1133,7 @@ version = "0.0.2"
 min_api_version = "0.1.19"
 description = "Shows stickers in chat at the size you pick."
 icon = "StickerIcon"
+permissions = ["ui.patch"]
 base = "plugins/astral.sticker-sizes/"
 
 [[plugins.authors]]
@@ -919,6 +1147,7 @@ version = "0.0.5"
 min_api_version = "0.1.20"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
+permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 base = "plugins/astral.hide-unusable-expressions/"
 
 [[plugins.authors]]
@@ -932,6 +1161,7 @@ version = "0.1.0"
 min_api_version = "0.1.54"
 description = "Asks before you join a voice channel or start a call, so a stray tap does not put you in one."
 icon = "MicrophoneIcon"
+permissions = ["gateway.send", "discord.api", "ui.dialogs"]
 base = "plugins/astral.call-join-confirmation/"
 
 [[plugins.authors]]
@@ -958,6 +1188,7 @@ version = "0.1.2"
 min_api_version = "0.1.55"
 description = "Stops Discord from hiding messages sent by people it marks as likely spammers."
 icon = "ChatDotsIcon"
+permissions = ["events.gateway", "net.discord"]
 base = "plugins/astral.i-love-spam/"
 
 [[plugins.authors]]
@@ -984,6 +1215,7 @@ version = "0.1.2"
 min_api_version = "0.1.23"
 description = "Lets you send while slowmode is cooling down: the message waits with a countdown you can cancel, then sends."
 icon = "HourglassIcon"
+permissions = ["net.discord", "discord.guilds", "discord.permissions", "ui.toasts"]
 base = "plugins/astral.slowmode-queue/"
 
 [[plugins.authors]]
@@ -997,6 +1229,7 @@ version = "0.1.0"
 min_api_version = "0.1.42"
 description = "Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out."
 icon = "ArrowAngleLeftUpIcon"
+permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "discord.users"]
 base = "plugins/astral.undo-send/"
 
 [[plugins.authors]]
@@ -1010,6 +1243,7 @@ version = "0.1.2"
 min_api_version = "0.1.55"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
+permissions = ["ui.patch", "discord.relationships", "discord.guilds", "events.gateway"]
 base = "plugins/astral.no-pending-count/"
 
 [[plugins.authors]]
@@ -1023,6 +1257,15 @@ version = "0.1.4"
 min_api_version = "0.1.58"
 description = "Turns times like `17:30` in your messages into timestamps everyone sees in their own time zone, with a picker for any date and time."
 icon = "HourglassIcon"
+permissions = [
+	"discord.messages.send",
+	"commands",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.composer",
+	"ui.clipboard",
+	"ui.toasts",
+]
 base = "plugins/astral.send-timestamps/"
 
 [[plugins.authors]]
@@ -1036,6 +1279,7 @@ version = "0.1.1"
 min_api_version = "0.1.16"
 description = "Plays YouTube videos that are blocked from playing in Discord, such as music videos from UMG, instead of showing an error."
 icon = "VideoIcon"
+permissions = ["web.inject"]
 base = "plugins/astral.fix-youtube-embeds/"
 
 [[plugins.authors]]
@@ -1049,6 +1293,7 @@ version = "0.1.3"
 min_api_version = "0.1.55"
 description = "Mutes servers you join and applies your notification defaults to them, or to any server from its long-press menu."
 icon = "BellIcon"
+permissions = ["events.gateway", "discord.api", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.new-guild-settings/"
 
 [[plugins.authors]]
@@ -1062,6 +1307,7 @@ version = "0.1.3"
 min_api_version = "0.1.55"
 description = "Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between."
 icon = "ChatDotsIcon"
+permissions = ["events.gateway", "net.discord", "discord.api"]
 base = "plugins/astral.message-burst/"
 
 [[plugins.authors]]
@@ -1075,6 +1321,15 @@ version = "0.1.3"
 min_api_version = "0.1.55"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
 icon = "TextIcon"
+permissions = [
+	"events.gateway",
+	"net.discord",
+	"discord.api",
+	"discord.guilds",
+	"discord.permissions",
+	"storage",
+	"ui.toasts",
+]
 base = "plugins/astral.split-large-messages/"
 
 [[plugins.authors]]
@@ -1088,6 +1343,7 @@ version = "0.1.2"
 min_api_version = "0.1.27"
 description = "Adds a file to a message you already sent, from its long-press menu."
 icon = "FileIcon"
+permissions = ["discord.api", "discord.messages", "files.read", "network", "ui.message_actions", "ui.toasts"]
 base = "plugins/astral.add-attachments/"
 
 [[plugins.authors]]
@@ -1101,6 +1357,20 @@ name = "Relationship Notifier"
 version = "0.2.4"
 description = "Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away."
 icon = "UserCircleIcon"
+permissions = [
+	"events.gateway",
+	"events.lifecycle",
+	"net.discord",
+	"discord.api",
+	"discord.users",
+	"discord.guilds",
+	"discord.relationships",
+	"storage",
+	"ui.toasts",
+	"ui.notifications",
+	"ui.dialogs",
+	"ui.navigate",
+]
 base = "plugins/astral.relationship-notifier/"
 
 [[plugins.authors]]
@@ -1114,6 +1384,16 @@ version = "0.2.3"
 min_api_version = "0.1.34"
 description = "Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it."
 icon = "ImageIcon"
+permissions = [
+	"ui.message_actions",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.members",
+	"discord.api",
+	"network",
+	"ui.toasts",
+	"ui.dialogs",
+]
 base = "plugins/astral.quote-card/"
 
 [[plugins.authors]]
@@ -1127,6 +1407,7 @@ version = "0.0.2"
 min_api_version = "0.1.42"
 description = "Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons."
 icon = "GlobeEarthIcon"
+permissions = ["gateway.send", "discord.api"]
 base = "plugins/astral.custom-rpc/"
 
 [[plugins.authors]]
@@ -1140,6 +1421,7 @@ version = "0.0.3"
 min_api_version = "0.1.55"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"
+permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 base = "plugins/astral.music-rich-presence/"
 
 [[plugins.authors]]
@@ -1153,6 +1435,17 @@ version = "0.0.6"
 min_api_version = "0.1.55"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
+permissions = [
+	"commands",
+	"discord.api",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.users",
+	"events.gateway",
+	"messages.local",
+	"net.discord",
+	"ui.patch",
+]
 base = "plugins/astral.valid-user/"
 
 [[plugins.authors]]

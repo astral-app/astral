@@ -19,6 +19,8 @@ struct Listing {
     icon: String,
     #[serde(default)]
     min_api_version: String,
+    #[serde(default)]
+    permissions: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -93,9 +95,22 @@ fn drift() -> Result<Vec<String>, String> {
                 ));
             }
         }
+
+        if sorted(&entry.permissions) != sorted(&manifest.permissions) {
+            drift.push(format!(
+                "{} permissions: catalog {:?}, manifest {:?}",
+                manifest.id, entry.permissions, manifest.permissions
+            ));
+        }
     }
 
     Ok(drift)
+}
+
+fn sorted(permissions: &[String]) -> Vec<&str> {
+    let mut sorted: Vec<&str> = permissions.iter().map(String::as_str).collect();
+    sorted.sort_unstable();
+    sorted
 }
 
 pub fn test() -> Result<(), String> {
