@@ -312,6 +312,48 @@ fn mentions_my_role(data: &Value, guild: &str, current_user: &str) -> bool {
         .any(|role| role.is_string() && mine.contains(role))
 }
 
+pub fn subscribed(event: Event) -> bool {
+    let _held = host::lock();
+
+    host::plugins().into_iter().any(|plugin| {
+        let running = unsafe { (*plugin).running() };
+
+        running && !subscriptions(plugin, |callback| callback.event == event).is_empty()
+    })
+}
+
+pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
+    let payload = serde_json::json!({
+        "channel_id": channel_id,
+        "older": older,
+        "messages": messages,
+    });
+
+    for plugin in plugin_snapshot() {
+        let Some(_turn) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        for subscription in subscriptions(plugin, |callback| callback.event == Event::MessagesAhead)
+        {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.push_json(&payload, 0);
+
+            if !host::call_or_stop(plugin, 1, 0, Event::MessagesAhead.value()) {
+                break;
+            }
+        }
+    }
+}
+
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
     for plugin in plugin_snapshot() {
         let Some(_turn) = plugin_turn(plugin) else {

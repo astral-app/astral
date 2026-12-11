@@ -132,6 +132,7 @@ local Event = {
 	AddonsChange = "addons.change",
 	MessageCreate = "message.create",
 	MessageFilter = "message.filter",
+	MessagesAhead = "messages.ahead",
 	Gateway = "gateway",
 	GatewaySend = "gateway.send",
 	NotificationReply = "notification.reply",

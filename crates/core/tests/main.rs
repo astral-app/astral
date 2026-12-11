@@ -113,6 +113,7 @@ mod value_cache;
 mod version_order;
 mod wire_edit_children;
 mod wire_mentions;
+mod wire_message_flow;
 mod wire_message_text;
 mod wire_preview;
 mod wire_profile_tabs;

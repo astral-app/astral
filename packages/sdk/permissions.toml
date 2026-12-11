@@ -16,6 +16,7 @@
 "astral.Event.LinkOpen" = "ui.navigate"
 "astral.Event.MessageCreate" = "events.messages"
 "astral.Event.MessageFilter" = "events.messages.filter"
+"astral.Event.MessagesAhead" = "discord.messages.content"
 "astral.Event.NetworkOffline" = "events.lifecycle"
 "astral.Event.NetworkOnline" = "events.lifecycle"
 "astral.Event.NotificationReply" = "ui.notifications"
