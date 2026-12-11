@@ -26,7 +26,8 @@ jobs:
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" | sudo tee /etc/apt/sources.list.d/llvm-20.list
           sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq bolt-20
+          sudo apt-get -o Acquire::Retries=5 install -y -qq bolt-20 linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=-1
           llvm-bolt-20 --version | head -2
 
       - name: Build the benches with relocations kept
@@ -56,8 +57,8 @@ jobs:
             binary="$(cat "$RUNNER_TEMP/$bench.path")"
             work="$RUNNER_TEMP/$bench"
             mkdir -p "$work"
-            "$bolt" "$binary" -relocs=0 --skip-funcs="$skipped" -instrument -instrumentation-file="$work/profile.fdata" -o "$work/instrumented"
-            "$work/instrumented" --bench --sample-count 50 > /dev/null
+            perf record -q -e cycles:u -o "$work/perf.data" -- "$binary" --bench --sample-count 50 > /dev/null
+            perf2bolt-20 -nl -p "$work/perf.data" -o "$work/profile.fdata" "$binary"
             "$bolt" "$binary" -relocs=0 --skip-funcs="$skipped" -data="$work/profile.fdata" -o "$work/optimised" \
               -reorder-blocks=ext-tsp -split-functions -split-all-cold \
               -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
