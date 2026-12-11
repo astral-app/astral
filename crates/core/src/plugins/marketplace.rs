@@ -369,6 +369,21 @@ impl Config {
     }
 }
 
+fn unchanged_file(installed: &Path, relative: &str, digest: &str) -> Option<Vec<u8>> {
+    let root = installed.to_string_lossy();
+    let resolved = resolve_inside(root.as_bytes(), relative.as_bytes())?;
+    let file = path(resolved.as_ptr().cast(), resolved.len()).to_path_buf();
+    let size = std::fs::metadata(&file).ok()?.len();
+
+    if size > FILE_LIMIT as u64 {
+        return None;
+    }
+
+    std::fs::read(&file)
+        .ok()
+        .filter(|contents| hex(&sha256(contents)) == digest)
+}
+
 fn catalog_value(contents: &[u8]) -> Option<Value> {
     let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
 
@@ -588,6 +603,7 @@ impl Config {
         &self,
         base: &str,
         staging: &Path,
+        installed: &Path,
         signature: &[u8],
         files: &[(String, String)],
         limit: usize,
@@ -618,8 +634,8 @@ impl Config {
 
                         drop(failed);
 
-                        if let Err(error) =
-                            self.stage_file(base, staging, relative, digest, &total, limit)
+                        if let Err(error) = self
+                            .stage_file(base, staging, installed, relative, digest, &total, limit)
                         {
                             failed = failure
                                 .lock()
@@ -641,12 +657,16 @@ impl Config {
         &self,
         base: &str,
         staging: &Path,
+        installed: &Path,
         relative: &str,
         digest: &str,
         total: &AtomicUsize,
         limit: usize,
     ) -> Result<(), String> {
-        let contents = self.fetch_package_path(base, relative, FILE_LIMIT)?;
+        let contents = match unchanged_file(installed, relative, digest) {
+            Some(contents) => contents,
+            None => self.fetch_package_path(base, relative, FILE_LIMIT)?,
+        };
 
         if total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > limit {
             return Err("package download exceeds the size limit".to_owned());
@@ -745,7 +765,11 @@ impl Config {
             })
             .collect();
 
-        if let Err(failure) = self.stage_files(&base, &staging, &signature, &files, PACK_LIMIT) {
+        let installed = root.join(&identifier);
+
+        if let Err(failure) =
+            self.stage_files(&base, &staging, &installed, &signature, &files, PACK_LIMIT)
+        {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(failure);
         }
@@ -806,7 +830,16 @@ impl Config {
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);
 
-        if let Err(failure) = self.stage_files(&base, &staging, &signature, &files, PLUGIN_LIMIT) {
+        let installed = root.join(identifier);
+
+        if let Err(failure) = self.stage_files(
+            &base,
+            &staging,
+            &installed,
+            &signature,
+            &files,
+            PLUGIN_LIMIT,
+        ) {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(failure);
         }

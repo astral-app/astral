@@ -268,11 +268,29 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
     );
     let status = unsafe { astral_marketplace_install_status("mana".as_ptr().cast(), 4) };
     assert!(take(status).is_none());
-    std::fs::write(
-        catalog.join("plugins/astral.fix-gif-download/main.lua"),
-        "return 1",
-    )
-    .unwrap();
+    let served_main = catalog.join("plugins/astral.fix-gif-download/main.lua");
+    let installed_main = state.join("plugins/astral.fix-gif-download/main.lua");
+    let original_main = std::fs::read(&installed_main).unwrap();
+    std::fs::remove_file(&served_main).unwrap();
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
+        (0, "astral.fix-gif-download".to_owned())
+    );
+    assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
+    std::fs::write(&served_main, "return 1").unwrap();
+    std::fs::write(&installed_main, "return 2").unwrap();
 
     unsafe {
         astral_marketplace_install(
