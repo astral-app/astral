@@ -37,6 +37,12 @@ default-features = false
 features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"]
 optional = true
 
+[dependencies.jxl-oxide]
+version = "0.12"
+default-features = false
+features = ["image"]
+optional = true
+
 [dependencies.velato]
 version = "0.13"
 default-features = false
@@ -57,7 +63,7 @@ optional = true
 [features]
 default = ["highlight", "graphics"]
 highlight = ["dep:syntect", "dep:two-face"]
-graphics = ["dep:resvg", "dep:ttf-parser", "dep:image"]
+graphics = ["dep:resvg", "dep:ttf-parser", "dep:image", "dep:jxl-oxide"]
 lottie = ["dep:velato", "dep:vello_cpu"]
 
 [lints.rust]

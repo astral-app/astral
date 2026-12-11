@@ -134,9 +134,9 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.image-embeds"
 name = "Image Embeds"
-version = "0.0.5"
-min_api_version = "0.1.55"
-description = "Shows SVG, HEIC, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
+version = "0.0.6"
+min_api_version = "0.1.69"
+description = "Shows SVG, HEIC, JPEG XL, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
 icon = "ImageIcon"
 permissions = ["events.gateway", "net.discord", "messages.local"]
 base = "plugins/astral.image-embeds/"

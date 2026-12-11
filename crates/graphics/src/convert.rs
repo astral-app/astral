@@ -103,7 +103,27 @@ fn svg_png(bytes: &[u8]) -> Option<Converted> {
     })
 }
 
+const JXL_CODESTREAM: &[u8] = &[0xff, 0x0a];
+const JXL_CONTAINER: &[u8] = b"\0\0\0\x0cJXL \r\n\x87\n";
+
+fn is_jpeg_xl(bytes: &[u8]) -> bool {
+    bytes.starts_with(JXL_CODESTREAM) || bytes.starts_with(JXL_CONTAINER)
+}
+
+fn decoded_jpeg_xl(bytes: &[u8]) -> Option<image::DynamicImage> {
+    let mut decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(MAX_DECODE_ALLOCATION);
+    image::ImageDecoder::set_limits(&mut decoder, limits).ok()?;
+
+    image::DynamicImage::from_decoder(decoder).ok()
+}
+
 fn decoded_raster(bytes: &[u8]) -> Option<image::DynamicImage> {
+    if is_jpeg_xl(bytes) {
+        return decoded_jpeg_xl(bytes);
+    }
+
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
