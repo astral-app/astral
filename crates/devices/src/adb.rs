@@ -1,20 +1,26 @@
 use std::fs::File;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use adb_client::ADBDeviceExt;
+use adb_client::emulator::ADBEmulatorDevice;
 use adb_client::server::ADBServer;
-use adb_client::server_device::ADBServerDevice;
+use adb_client::tcp::ADBTcpDevice;
 
 use astral_tools_build::flags::environment;
 use astral_tools_build::repo;
 
 const SERVER_PORT: u16 = 5037;
 const STAGING: &str = "/data/local/tmp";
+const DEFAULT_EMULATOR: &str = "emulator-5554";
+const EMULATOR_PREFIX: &str = "emulator-";
+const PROBE_TIMEOUT: Duration = Duration::from_millis(250);
 
 pub struct Device {
-    inner: ADBServerDevice,
+    inner: Box<dyn ADBDeviceExt>,
     serial: String,
+    direct: bool,
 }
 
 pub fn binary() -> String {
@@ -38,6 +44,54 @@ pub fn quote(argument: &str) -> String {
     format!("'{}'", argument.replace('\'', r"'\''"))
 }
 
+fn server_running() -> bool {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, SERVER_PORT));
+    TcpStream::connect_timeout(&address, PROBE_TIMEOUT).is_ok()
+}
+
+pub fn device_address(serial: &str) -> Option<SocketAddr> {
+    let serial = if serial.is_empty() { DEFAULT_EMULATOR } else { serial };
+
+    if let Some(console) = serial.strip_prefix(EMULATOR_PREFIX) {
+        let port = console.parse::<u16>().ok()?.checked_add(1)?;
+        return Some(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
+    }
+
+    serial.parse().ok()
+}
+
+fn open_direct(serial: &str) -> Result<Device, String> {
+    let address = device_address(serial)
+        .ok_or_else(|| format!("Failed to reach the Android device {serial}: no address"))?;
+    let inner = ADBTcpDevice::new(address)
+        .map_err(|error| format!("Failed to reach the Android device at {address}: {error}"))?;
+
+    Ok(Device {
+        inner: Box::new(inner),
+        serial: serial.to_owned(),
+        direct: true,
+    })
+}
+
+fn open_through_server(serial: &str) -> Result<Device, String> {
+    let mut server = server();
+
+    let found = if serial.is_empty() {
+        server.get_device()
+    } else {
+        server.get_device_by_name(serial)
+    };
+
+    let inner =
+        found.map_err(|error| format!("Failed to reach the Android device {serial}: {error}"))?;
+
+    Ok(Device {
+        inner: Box::new(inner),
+        serial: serial.to_owned(),
+        direct: false,
+    })
+}
+
 pub fn open(serial: &str) -> Result<Device, String> {
     let serial = if serial.is_empty() {
         environment("ANDROID_SERIAL")
@@ -45,18 +99,11 @@ pub fn open(serial: &str) -> Result<Device, String> {
         serial.to_owned()
     };
 
-    let mut server = server();
-
-    let found = if serial.is_empty() {
-        server.get_device()
+    if server_running() {
+        open_through_server(&serial)
     } else {
-        server.get_device_by_name(&serial)
-    };
-
-    let inner =
-        found.map_err(|error| format!("Failed to reach the Android device {serial}: {error}"))?;
-
-    Ok(Device { inner, serial })
+        open_direct(&serial)
+    }
 }
 
 impl Device {
@@ -100,7 +147,7 @@ impl Device {
 
     pub fn install(&self, apk: &Path) -> Result<(), String> {
         self.inner
-            .install(apk, None)
+            .install(&apk, None)
             .map_err(|error| format!("Failed to install {}: {error}", apk.display()))
     }
 
@@ -173,14 +220,19 @@ impl Device {
         let address = format!("tcp:{port}");
 
         self.inner
-            .forward(address.clone(), address)
+            .forward(&address, &address)
             .map(|_| ())
             .map_err(|error| format!("Failed to forward port {port}: {error}"))
     }
 
     pub fn kill_emulator(&self) -> Result<(), String> {
-        server()
-            .get_emulator_device_by_name(&self.serial_name()?)
+        let name = match (self.direct, self.serial.is_empty()) {
+            (true, true) => DEFAULT_EMULATOR.to_owned(),
+            (true, false) => self.serial.clone(),
+            (false, _) => self.serial_name()?,
+        };
+
+        ADBEmulatorDevice::new(name, None)
             .and_then(|mut emulator| emulator.send_raw_command("kill"))
             .map(|_| ())
             .map_err(|error| format!("Failed to stop the emulator {}: {error}", self.serial))
