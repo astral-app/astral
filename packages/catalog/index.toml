@@ -875,6 +875,18 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
+id = "astral.message-colors"
+name = "Message Colors"
+version = "0.0.1"
+description = "Shows hex, rgb() and hsl() colors in messages as pills tinted with that color."
+icon = "PaintPaletteIcon"
+base = "plugins/astral.message-colors/"
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins]]
 id = "astral.sticker-sizes"
 name = "Sticker Sizes"
 version = "0.0.2"
