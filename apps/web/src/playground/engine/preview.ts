@@ -260,6 +260,25 @@ export function wireDiff(
  * @param name The capture's name, such as `flow`.
  * @returns Its batch count and the taps that move between its states.
  */
+const screenUrls = new Map<string, string>();
+
+/**
+ * Drops a loaded capture and serves the name from `url` next time, such as a file opened from a bug report.
+ * @param name The capture's name.
+ * @param url Where its batches load from.
+ */
+export function forgetScreen(name: string, url: string) {
+	const previous = screenUrls.get(name);
+
+	if (previous) {
+		URL.revokeObjectURL(previous);
+	}
+
+	screens.delete(name);
+	seeded.delete(name);
+	screenUrls.set(name, url);
+}
+
 export function capturedScreen(name: string): Promise<CapturedScreen> {
 	const loaded = screens.get(name);
 
@@ -268,7 +287,11 @@ export function capturedScreen(name: string): Promise<CapturedScreen> {
 	}
 
 	const loading = started().then(() =>
-		send<CapturedScreen>({ kind: 'screen', name, url: `/screens/${name}.bin` }),
+		send<CapturedScreen>({
+			kind: 'screen',
+			name,
+			url: screenUrls.get(name) ?? `/screens/${name}.bin`,
+		}),
 	);
 
 	loading.catch(() => screens.delete(name));

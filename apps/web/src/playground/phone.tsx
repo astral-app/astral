@@ -11,6 +11,7 @@ import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
 import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
+import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { Alert, Toast } from '~/playground/sim/overlays';
 import type { Session } from '~/playground/session';
 import type { Studio } from '~/playground/studio';
@@ -56,6 +57,11 @@ export function Phone(props: PhoneProps) {
 
 	function realScreen(): RealCut | undefined {
 		const route = props.session.route;
+
+		if (route === 'capture') {
+			return openedCut() ? { name: OPENED_CAPTURE, cut: openedCut() } : undefined;
+		}
+
 		const real = REAL_CUTS[route];
 
 		if (real && (route === 'home' || route === 'chat')) {

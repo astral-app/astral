@@ -12,6 +12,7 @@ import { DISCORD_LOCALES } from './discord-strings/locales';
 import { createHint } from './commands';
 import { Phone } from './phone';
 import { KEYS } from './keys';
+import { openCapture } from './sim/opened-capture';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
@@ -53,6 +54,24 @@ export function Device(props: DeviceProps) {
 	const [scale, setScale] = createSignal(1);
 	const hint = createHint();
 	let stage: HTMLElement | undefined;
+	let capturePicker: HTMLInputElement | undefined;
+
+	async function openPicked(event: Event & { currentTarget: HTMLInputElement }) {
+		const file = event.currentTarget.files?.[0];
+
+		event.currentTarget.value = '';
+
+		if (!file) {
+			return;
+		}
+
+		try {
+			await openCapture(file);
+			props.session.navigate('capture');
+		} catch (error) {
+			props.session.deviceNotice = `Could not open ${file.name}: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
 
 	onSettled(() => {
 		if (!stage) {
@@ -89,6 +108,7 @@ export function Device(props: DeviceProps) {
 					class='pg-input device-more'
 					aria-label='More screens'
 					value={
+						props.session.route === 'capture' ||
 						MORE_SCREENS.some((screen) => screen.value === props.session.route)
 							? props.session.route
 							: ''
@@ -96,7 +116,10 @@ export function Device(props: DeviceProps) {
 					onChange={(event) => {
 						const next = event.currentTarget.value;
 
-						if (next) {
+						if (next === 'open') {
+							event.currentTarget.value = '';
+							capturePicker?.click();
+						} else if (next) {
 							props.session.navigate(next);
 						}
 					}}
@@ -105,7 +128,19 @@ export function Device(props: DeviceProps) {
 					<For each={MORE_SCREENS}>
 						{(screen) => <option value={screen.value}>{screen.label}</option>}
 					</For>
+					<Show when={props.session.route === 'capture'}>
+						<option value='capture'>Opened capture</option>
+					</Show>
+					<option value='open'>Open capture…</option>
 				</select>
+				<input
+					ref={capturePicker}
+					type='file'
+					accept='.bin,application/octet-stream'
+					aria-label='Open a captured screen'
+					hidden
+					onChange={(event) => void openPicked(event)}
+				/>
 				<select
 					class='pg-input device-locale'
 					aria-label='Phone language'
