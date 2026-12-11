@@ -23,6 +23,7 @@ type RealCut = { name: string; cut: number };
 const FLOW_CUTS: Record<string, number> = { chat: 10, home: 14 };
 const SESSION_CUTS: Record<string, number> = { profile: 36, members: 43 };
 const SETTINGS_CUT = 20;
+const VOICE_CUT = 19;
 const TOUR_CUTS: Record<string, number> = {
 	menu: 10,
 	emoji: 17,
@@ -77,6 +78,10 @@ export function Phone(props: PhoneProps) {
 
 		if (route === 'settings') {
 			return { name: 'settings', cut: SETTINGS_CUT };
+		}
+
+		if (route === 'voice') {
+			return { name: 'voice', cut: VOICE_CUT };
 		}
 
 		if (route in TOUR_CUTS) {

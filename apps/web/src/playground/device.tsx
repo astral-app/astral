@@ -39,6 +39,7 @@ export const MORE_SCREENS = [
 	{ value: 'dms', label: 'Direct messages' },
 	{ value: 'notifications', label: 'Notifications' },
 	{ value: 'you', label: 'Your profile' },
+	{ value: 'voice', label: 'Voice channel' },
 ];
 /** The screens while building an icon pack, which adds its preview. */
 export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
