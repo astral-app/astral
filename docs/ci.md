@@ -19,3 +19,5 @@ Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build 
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
+
+Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
