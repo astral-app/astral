@@ -8,6 +8,7 @@ import { readShared } from '~/playground/share';
 import { collectionArchive, readCollection } from './archive';
 import { Collections, type OpenPlugin } from './collections';
 import { Dialogs } from './dialog-state';
+import { History } from './history';
 import { Cloud } from './cloud';
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
@@ -37,6 +38,7 @@ export class Workspace {
 	readonly collections = new Collections();
 	readonly dialogs = new Dialogs();
 	readonly cloud = new Cloud(this.collections);
+	readonly history = new History();
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly baselineSignal = createSignal<Baseline | null>(null);
 	private pendingSave?: ReturnType<typeof setTimeout>;
@@ -171,6 +173,7 @@ export class Workspace {
 
 		if (open) {
 			this.collections.save(open, this.session.source, this.session.flowPositions);
+			this.history.record(open.plugin, this.session.source);
 		} else {
 			this.saveDraft(this.title);
 		}
@@ -222,6 +225,23 @@ export class Workspace {
 	 * Loads an example as a draft; its first edit saves it.
 	 * @param name The example's name.
 	 */
+	/**
+	 * Puts an earlier version back into the open plugin, keeping the current one as a version first.
+	 * @param source The version's source.
+	 */
+	restoreVersion(source: string) {
+		const open = this.collections.open;
+
+		if (!open) {
+			return;
+		}
+
+		this.history.record(open.plugin, this.session.source, true);
+		this.session.open(source, this.session.flowPositions);
+		this.collections.save(open, source, this.session.flowPositions);
+		this.history.record(open.plugin, source, true);
+	}
+
 	openExample(name: string) {
 		this.saveNow();
 		this.collections.select(null);
@@ -399,6 +419,7 @@ export class Workspace {
 		const name = plugin.name;
 
 		this.collections.removePlugin(open);
+		this.history.forget(open.plugin);
 
 		if (wasOpen) {
 			this.baseline = { title: name, source: this.session.source };

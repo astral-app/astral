@@ -6,6 +6,7 @@ import { createHotkeys } from '@tanstack/solid-hotkeys';
 
 import {
 	BookIcon,
+	ClockIcon,
 	DownloadIcon,
 	ExternalIcon,
 	FolderIcon,
@@ -26,17 +27,18 @@ import { QuickOpen, QuickTitle } from './variants/quick/quick-open';
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { EmojiPackBuilder } from './studio/emoji-pack-builder';
 import { createVariant, showPicker } from './variants/variant';
+import { AssetsDialog } from './discord-assets/assets-dialog';
 import { FontPackBuilder } from './studio/font-pack-builder';
 import { IconPackBuilder } from './studio/icon-pack-builder';
 import { Breadcrumb } from './variants/switcher/breadcrumb';
 import { TreeSidebar } from './variants/tree/tree-sidebar';
+import { HistoryDialog } from './workspace/history-dialog';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
 import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
 import { ProjectDialog } from './project-dialog';
-import { AssetsDialog } from './discord-assets/assets-dialog';
 import { MODES, Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
@@ -59,6 +61,7 @@ export function PlaygroundApp() {
 	const workspace = new Workspace(session);
 	const [projectOpen, setProjectOpen] = createSignal(false);
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
+	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
@@ -222,6 +225,14 @@ export function PlaygroundApp() {
 				icon: LinkIcon,
 				run: () => void share(),
 			},
+			plugin &&
+				Boolean(workspace.collections.open) && {
+					id: 'history',
+					label: 'Version history…',
+					group: 'Project',
+					icon: ClockIcon,
+					run: () => setHistoryOpen(true),
+				},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
@@ -539,6 +550,13 @@ export function PlaygroundApp() {
 			<Show when={variant() === 'quick'}>
 				<QuickOpen open={filesOpen()} onOpenChange={setFilesOpen} workspace={workspace} />
 			</Show>
+			<HistoryDialog
+				open={historyOpen()}
+				onOpenChange={setHistoryOpen}
+				versions={workspace.history.versions(workspace.collections.open?.plugin ?? '')}
+				current={session.source}
+				restore={(source) => workspace.restoreVersion(source)}
+			/>
 			<Dialogs dialogs={workspace.dialogs} />
 			<Show when={showPicker}>
 				<VariantPicker variant={variant()} pick={pick} />

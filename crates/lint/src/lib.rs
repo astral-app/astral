@@ -1,3 +1,4 @@
+pub mod diff;
 pub mod enums;
 pub mod flow;
 pub mod format;

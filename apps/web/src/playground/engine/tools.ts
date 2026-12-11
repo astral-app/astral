@@ -106,3 +106,15 @@ export function parseToml<T = TomlTable>(text: string): T {
 export function stringifyToml(table: TomlTable): string {
 	return engine.tool('toml_stringify', JSON.stringify(table));
 }
+
+export type DiffLine = { change: 'same' | 'added' | 'removed'; text: string };
+
+/**
+ * A line diff between two sources, from astral's Rust differ.
+ * @param before The older source.
+ * @param after The newer source.
+ * @returns Every line, marked kept, added or removed.
+ */
+export function diffLines(before: string, after: string): DiffLine[] {
+	return engine.tool<DiffLine[]>('diff', JSON.stringify([before, after]));
+}

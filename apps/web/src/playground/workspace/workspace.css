@@ -309,3 +309,58 @@
 .ws-dialog-spacer {
 	flex: 1;
 }
+
+/* ---------- version history ---------- */
+.history-dialog {
+	width: min(880px, 92vw);
+}
+.history-body {
+	display: grid;
+	grid-template-columns: 200px 1fr;
+	gap: var(--s-4);
+	margin: var(--s-4) 0;
+	max-height: 60vh;
+}
+.history-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+}
+.history-entry {
+	width: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: var(--r-md, 8px);
+	background: none;
+	color: var(--fg-2);
+	font: var(--pg-meta);
+	text-align: left;
+	cursor: pointer;
+}
+.history-entry.active {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+.history-diff {
+	overflow: auto;
+}
+.history-summary {
+	margin: 0 0 var(--s-2);
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+.history-diff pre {
+	margin: 0;
+	font-family: var(--mono, monospace);
+	font-size: 12px;
+}
+.history-line {
+	white-space: pre;
+}
+.history-line.added {
+	background: rgba(35, 165, 90, 0.18);
+}
+.history-line.removed {
+	background: rgba(242, 63, 67, 0.18);
+}

@@ -84,3 +84,39 @@ fn lint_reads_enum_literals_from_the_sdk() {
         "Use astral.DispatchType.MessageCreate instead of the string \"MESSAGE_CREATE\""
     );
 }
+
+#[test]
+fn diff_marks_added_removed_and_kept_lines() {
+    use astral_lint::diff::{Change, lines};
+
+    let changes: Vec<(Change, String)> = lines("a\nb\nc\nd", "a\nc\nx\nd")
+        .into_iter()
+        .map(|line| (line.change, line.text))
+        .collect();
+
+    assert_eq!(
+        changes,
+        vec![
+            (Change::Same, "a".into()),
+            (Change::Removed, "b".into()),
+            (Change::Same, "c".into()),
+            (Change::Added, "x".into()),
+            (Change::Same, "d".into()),
+        ]
+    );
+    assert!(
+        lines("same\n", "same\n")
+            .iter()
+            .all(|line| line.change == Change::Same)
+    );
+    assert_eq!(lines("", "new").len(), 1);
+
+    let replaced: Vec<Change> = lines("x\nold\ny", "x\nnew\ny")
+        .into_iter()
+        .map(|line| line.change)
+        .collect();
+    assert_eq!(
+        replaced,
+        vec![Change::Same, Change::Removed, Change::Added, Change::Same]
+    );
+}
