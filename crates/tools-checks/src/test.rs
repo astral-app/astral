@@ -172,7 +172,16 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         ],
     )?;
 
+    let selected = selected_plugin_folders()?;
+
     for folder in repo::all_plugin_folders()? {
+        if !selected
+            .as_ref()
+            .is_none_or(|names| names.contains(&signing::name_of(&folder)))
+        {
+            continue;
+        }
+
         let manifest = signing::read_manifest(&folder)?;
         let main = folder.join(&manifest.main);
         let source = std::fs::read(&main).unwrap_or_default();
@@ -204,6 +213,47 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn plugin_dependencies() -> Result<std::collections::BTreeMap<String, (String, Vec<String>)>, String>
+{
+    let mut plugins = std::collections::BTreeMap::new();
+
+    for folder in repo::all_plugin_folders()? {
+        let text = repo::read(&folder.join("manifest.toml"))?;
+        let manifest: toml::Table =
+            toml::from_str(&text).map_err(|error| format!("{}: {error}", folder.display()))?;
+        let id = manifest
+            .get("id")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        let depends = manifest
+            .get("depends")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.as_str().or_else(|| entry.get("id")?.as_str()))
+            .map(str::to_owned)
+            .collect();
+        plugins.insert(signing::name_of(&folder), (id.to_owned(), depends));
+    }
+
+    Ok(plugins)
+}
+
+fn selected_plugin_folders() -> Result<Option<std::collections::BTreeSet<String>>, String> {
+    let Some(changed) =
+        crate::changes::changed_plugin_folders(crate::changes::changed_files().as_deref())
+    else {
+        return Ok(None);
+    };
+    let selected = crate::changes::with_plugin_dependents(changed, &plugin_dependencies()?);
+    println!(
+        "lua: testing {} changed plugin(s) and their dependents",
+        selected.len()
+    );
+
+    Ok(Some(selected))
 }
 
 pub fn test_signatures() -> Result<(), String> {

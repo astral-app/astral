@@ -60,6 +60,69 @@ pub fn dependencies_changed(files: Option<&[String]>) -> bool {
     })
 }
 
+const PLUGIN_ROOTS: [&str; 2] = ["packages/addons/plugins/", "packages/addons/internal/"];
+const SHARED_BY_PLUGIN_TESTS: [&str; 5] = [
+    "crates/",
+    "packages/sdk/",
+    "vendor/",
+    "Cargo.lock",
+    ".cargo/",
+];
+
+fn plugin_folder_of(file: &str) -> Option<&str> {
+    PLUGIN_ROOTS.iter().find_map(|root| {
+        file.strip_prefix(root)
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(folder, _)| folder)
+    })
+}
+
+pub fn changed_plugin_folders(files: Option<&[String]>) -> Option<BTreeSet<String>> {
+    let files = files?;
+
+    if files.iter().any(|file| {
+        SHARED_BY_PLUGIN_TESTS
+            .iter()
+            .any(|shared| file.starts_with(shared))
+    }) {
+        return None;
+    }
+
+    Some(
+        files
+            .iter()
+            .filter_map(|file| plugin_folder_of(file))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+pub fn with_plugin_dependents(
+    mut selected: BTreeSet<String>,
+    plugins: &BTreeMap<String, (String, Vec<String>)>,
+) -> BTreeSet<String> {
+    loop {
+        let selected_ids: BTreeSet<&String> = plugins
+            .iter()
+            .filter(|(folder, _)| selected.contains(*folder))
+            .map(|(_, (id, _))| id)
+            .collect();
+        let dependents: Vec<String> = plugins
+            .iter()
+            .filter(|(folder, (_, depends))| {
+                !selected.contains(*folder) && depends.iter().any(|id| selected_ids.contains(id))
+            })
+            .map(|(folder, _)| folder.clone())
+            .collect();
+
+        if dependents.is_empty() {
+            return selected;
+        }
+
+        selected.extend(dependents);
+    }
+}
+
 fn touches_whole_workspace(files: &[String]) -> bool {
     files.iter().any(|file| {
         WHOLE_WORKSPACE
@@ -198,10 +261,52 @@ pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::dependencies_changed;
+    use std::collections::BTreeMap;
+
+    use super::{changed_plugin_folders, dependencies_changed, with_plugin_dependents};
 
     fn files(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn shared_code_tests_every_plugin() {
+        assert!(changed_plugin_folders(Some(&files(&["crates/lua/src/prelude.lua"]))).is_none());
+        assert!(changed_plugin_folders(None).is_none());
+    }
+
+    #[test]
+    fn plugin_changes_select_their_folders() {
+        let selected = changed_plugin_folders(Some(&files(&[
+            "packages/addons/plugins/dearrow/main.lua",
+            "packages/addons/internal/debug/manifest.toml",
+            "docs/plugins.md",
+        ])));
+        assert_eq!(
+            selected,
+            Some(["dearrow".to_owned(), "debug".to_owned()].into())
+        );
+    }
+
+    #[test]
+    fn dependents_follow_their_libraries() {
+        let plugins = BTreeMap::from([
+            ("lib".to_owned(), ("astral.lib".to_owned(), Vec::new())),
+            (
+                "user".to_owned(),
+                ("astral.user".to_owned(), vec!["astral.lib".to_owned()]),
+            ),
+            (
+                "chain".to_owned(),
+                ("astral.chain".to_owned(), vec!["astral.user".to_owned()]),
+            ),
+            ("other".to_owned(), ("astral.other".to_owned(), Vec::new())),
+        ]);
+        let selected = with_plugin_dependents(["lib".to_owned()].into(), &plugins);
+        assert_eq!(
+            selected,
+            ["chain".to_owned(), "lib".to_owned(), "user".to_owned()].into()
+        );
     }
 
     #[test]
