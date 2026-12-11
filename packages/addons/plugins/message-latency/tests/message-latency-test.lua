@@ -41,6 +41,10 @@ local fn pill(text, options)
 		self.action = action
 		return self
 	end
+	fn result:leading()
+		self.before_name = true
+		return self
+	end
 	return result
 end
 
