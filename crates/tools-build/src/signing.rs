@@ -621,7 +621,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let mut skipped = 0;
 
     for folder in repo::plugin_folders()? {
-        if only_changed && signed_as_is(&folder, &plugin_files(&folder)?, &key) {
+        if only_changed
+            && plugin_files(&folder).is_ok_and(|files| signed_as_is(&folder, &files, &key))
+        {
             skipped += 1;
             continue;
         }
@@ -631,7 +633,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     for folder in repo::pack_folders()? {
-        if only_changed && signed_as_is(&folder, &pack_files(&folder)?, &key) {
+        if only_changed
+            && pack_files(&folder).is_ok_and(|files| signed_as_is(&folder, &files, &key))
+        {
             skipped += 1;
             continue;
         }
