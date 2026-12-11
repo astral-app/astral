@@ -37,6 +37,21 @@ panic = "abort"
 opt-level = 2
 debug = false
 
+[profile.dev.package.objc2-ui-kit]
+hint-mostly-unused = true
+
+[profile.dev.package.objc2-foundation]
+hint-mostly-unused = true
+
+[profile.dev.package.objc2-web-kit]
+hint-mostly-unused = true
+
+[profile.dev.package.jni]
+hint-mostly-unused = true
+
+[profile.dev.package.windows-sys]
+hint-mostly-unused = true
+
 [profile.cranelift]
 inherits = "test"
 codegen-backend = "cranelift"

@@ -9,6 +9,8 @@ feature-unification = "workspace"
 [unstable]
 feature-unification = true
 codegen-backend = true
+embed-metadata = false
+profile-hint-mostly-unused = true
 
 [build]
 rustc-wrapper = ""
