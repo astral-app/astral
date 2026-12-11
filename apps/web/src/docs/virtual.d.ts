@@ -40,3 +40,14 @@ declare module 'virtual:astral-docs/search' {
 declare module 'virtual:astral-docs/sdk-links' {
 	export const sdkLinks: Record<string, string>;
 }
+
+declare module 'virtual:astral-docs/compat' {
+	export const compat: {
+		platform: 'ios' | 'android';
+		channel: string;
+		build: string;
+		supported: boolean;
+		missingProperties: string[];
+		missingHooks: string[];
+	}[];
+}

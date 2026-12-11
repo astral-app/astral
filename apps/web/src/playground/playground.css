@@ -760,3 +760,31 @@
 	padding: 0 14px;
 	font: var(--pg-label);
 }
+
+.plugin-facts {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-left: auto;
+	padding-right: 8px;
+	font: 11px/1 var(--font-mono);
+	white-space: nowrap;
+}
+
+.compat-status {
+	display: flex;
+	gap: 6px;
+}
+
+.compat-channel {
+	color: oklch(0.8 0.12 150);
+	text-decoration: none;
+}
+
+.compat-channel.broken {
+	color: var(--danger);
+}
+
+.plugin-bytecode {
+	opacity: 0.7;
+}

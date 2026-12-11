@@ -13,7 +13,7 @@ type Scan = {
 	phoenix?: boolean;
 	supported?: boolean;
 	phoenixUUID?: string;
-	probe?: { resolved?: number; properties?: Record<string, number> };
+	probe?: { resolved?: number; missing?: string; properties?: Record<string, number> };
 	patterns?: Record<string, number>;
 	propertiesFound?: number;
 	propertiesExpected?: number;
@@ -181,4 +181,44 @@ export function compatPage(repo: string): GeneratedPage | undefined {
 		from: folder,
 		mdx,
 	};
+}
+
+export type CompatStatus = {
+	platform: CompatScan['platform'];
+	channel: string;
+	build: string;
+	supported: boolean;
+	missingProperties: string[];
+	missingHooks: string[];
+};
+
+/**
+ * What the studio needs from each recorded scan: whether the build is supported and what astral could not find.
+ * @param repo The repository root.
+ * @returns One status per platform and channel.
+ */
+export function compatStatus(repo: string): CompatStatus[] {
+	return compatScans(repo).map((entry) => {
+		const { scan } = entry;
+		const hooks = { ...scan.methods, ...scan.events, ...scan.optionalNetworkHooks };
+		const missingHooks = [
+			...Object.entries(hooks)
+				.filter(([, found]) => !found)
+				.map(([name]) => name),
+			...(scan.missingHookAnchors ?? []),
+		];
+		const missingProperties =
+			entry.platform === 'ios'
+				? (scan.probe?.missing ?? '').split(/[\s,]+/).filter(Boolean)
+				: (scan.missingProperties ?? []);
+
+		return {
+			platform: entry.platform,
+			channel: entry.channel,
+			build: build(entry),
+			supported: scan.supported === true,
+			missingProperties,
+			missingHooks,
+		};
+	});
 }

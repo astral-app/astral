@@ -6,6 +6,7 @@ import type { Plugin } from 'vite';
 import { type SectionMeta, type SourcePage, collect, generatedDir } from './source.ts';
 import { compileDoc } from './mdx.ts';
 import { sdkFunctionLinks } from './sdk.ts';
+import { compatStatus } from './compat.ts';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const web = resolve(import.meta.dirname, '../..');
@@ -14,6 +15,7 @@ const origin = 'https://astral.llc';
 const mainId = 'virtual:astral-docs';
 const searchId = 'virtual:astral-docs/search';
 const linksId = 'virtual:astral-docs/sdk-links';
+const compatId = 'virtual:astral-docs/compat';
 const generatedRoot = join(repo, generatedDir);
 
 type Docs = { sections: SectionMeta[]; pages: SourcePage[] };
@@ -36,7 +38,7 @@ export function astralDocs(): Plugin {
 		name: 'astral-docs',
 		enforce: 'pre',
 		resolveId(id) {
-			if (id === mainId || id === searchId || id === linksId) {
+			if (id === mainId || id === searchId || id === linksId || id === compatId) {
 				return `\0${id}`;
 			}
 
@@ -46,6 +48,10 @@ export function astralDocs(): Plugin {
 			}
 		},
 		async load(id) {
+			if (id === `\0${compatId}`) {
+				return `export const compat = ${JSON.stringify(compatStatus(repo))};`;
+			}
+
 			if (id === `\0${linksId}`) {
 				this.addWatchFile(join(repo, 'packages/sdk/library/astral.lua'));
 

@@ -52,6 +52,7 @@ import { accountActions } from './account';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Flow } from './flow/flow';
+import { PluginFacts } from './plugin-facts';
 import { Device } from './device';
 import { KEYS } from './keys';
 
@@ -470,6 +471,9 @@ export function PlaygroundApp() {
 									value={studio.currentView}
 									onValueChange={(view) => pickView(view)}
 								/>
+							</Show>
+							<Show when={studio.mode === 'plugin'}>
+								<PluginFacts session={session} />
 							</Show>
 						</div>
 						<Switch>

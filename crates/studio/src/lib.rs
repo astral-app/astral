@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 type State = *mut c_void;
 type OpenLibrary = unsafe extern "C-unwind" fn(State) -> c_int;
 type Hook = unsafe extern "C-unwind" fn(State, *mut c_void);
+type Writer = unsafe extern "C-unwind" fn(State, *const c_void, usize, *mut c_void) -> c_int;
 
 const LUA_OK: c_int = 0;
 const LUA_MASKCOUNT: c_int = 1 << 3;
@@ -37,6 +38,7 @@ unsafe extern "C-unwind" {
         mode: *const c_char,
     ) -> c_int;
     fn lua_pushstring(state: State, text: *const c_char) -> *const c_char;
+    fn lua_dump(state: State, writer: Writer, data: *mut c_void, strip: c_int) -> c_int;
     fn lua_pcallk(
         state: State,
         arguments: c_int,
@@ -1020,9 +1022,87 @@ fn lottie_frame(input: &str) -> Result<Value, String> {
     ))
 }
 
+const BINARY_MODE: &CStr = c"b";
+const MAX_BYTECODE_LOADS: u64 = 64;
+
+unsafe extern "C-unwind" fn collect_bytecode(
+    _: State,
+    data: *const c_void,
+    size: usize,
+    into: *mut c_void,
+) -> c_int {
+    if !data.is_null() && size > 0 {
+        let into = unsafe { &mut *into.cast::<Vec<u8>>() };
+        into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
+    }
+
+    0
+}
+
+unsafe fn load_chunk(state: State, bytes: &[u8], mode: &CStr) -> Result<(), String> {
+    let status = unsafe {
+        luaL_loadbufferx(
+            state,
+            bytes.as_ptr().cast(),
+            bytes.len(),
+            CHUNK_NAME.as_ptr(),
+            mode.as_ptr(),
+        )
+    };
+
+    if status == LUA_OK {
+        return Ok(());
+    }
+
+    Err(unsafe { top_text(state) }.unwrap_or_else(|| "unknown error".to_owned()))
+}
+
+unsafe fn compile_and_load(state: State, source: &str, loads: u64) -> Result<Value, String> {
+    unsafe {
+        load_chunk(state, source.as_bytes(), TEXT_MODE)?;
+        let mut bytecode = Vec::new();
+        lua_dump(
+            state,
+            collect_bytecode,
+            (&mut bytecode as *mut Vec<u8>).cast(),
+            1,
+        );
+        lua_settop(state, 0);
+
+        for _ in 0..loads.min(MAX_BYTECODE_LOADS) {
+            load_chunk(state, &bytecode, BINARY_MODE)?;
+            lua_settop(state, 0);
+        }
+
+        Ok(json!({ "source": source.len(), "bytecode": bytecode.len() }))
+    }
+}
+
+fn bytecode(input: &str) -> Result<Value, String> {
+    #[derive(Deserialize)]
+    struct Request {
+        source: String,
+        #[serde(default)]
+        loads: u64,
+    }
+
+    let request: Request = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    let state = unsafe { luaL_newstate() };
+
+    if state.is_null() {
+        return Err("out of memory".into());
+    }
+
+    let result = unsafe { compile_and_load(state, &request.source, request.loads) };
+    unsafe { lua_close(state) };
+
+    result
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
+        "bytecode" => bytecode(input),
         "markdown" => json_value(&astral_markdown::parse(input)),
         "qr" => qr::svg(input).map(Value::String),
         "diff" => serde_json::from_str::<(String, String)>(input)

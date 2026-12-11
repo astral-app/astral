@@ -127,3 +127,31 @@ export function diffLines(before: string, after: string): DiffLine[] {
 export function qrSvg(text: string): string {
 	return engine.tool<string>('qr', text);
 }
+
+export type BytecodeCost = { source: number; bytecode: number; loadMs: number };
+
+type BytecodeSizes = { source: number; bytecode: number };
+
+const BYTECODE_LOADS = 64;
+
+/**
+ * Compiles the source to stripped Pluto bytecode, as `astral sign` ships it, and times loading it here.
+ * @param source The plugin's source.
+ * @returns Its sizes and the load time in this browser, or undefined when it does not compile.
+ */
+export function bytecodeCost(source: string): BytecodeCost | undefined {
+	try {
+		const started = performance.now();
+		const sizes = engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: 0 }));
+		const compiled = performance.now();
+
+		engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: BYTECODE_LOADS }));
+		const loaded = performance.now();
+		const loading = loaded - compiled - (compiled - started);
+
+		return { ...sizes, loadMs: Math.max(0, loading) / BYTECODE_LOADS };
+	} catch {
+		// A source that does not compile already shows its error in Problems.
+		return undefined;
+	}
+}

@@ -9,10 +9,12 @@ import {
 	type PluginFile,
 } from './engine/preview';
 import {
+	bytecodeCost,
 	enumLiterals,
 	format,
 	lint,
 	type ApiEntry,
+	type BytecodeCost,
 	type EnumLiteral,
 	type Problem,
 } from './engine/tools';
@@ -131,6 +133,7 @@ export class Session {
 	#report = cell<Report | null>(null);
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
+	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#route = cell('chat');
 	#locale = cell('en-US');
 	#menu = cell<string | null>(null);
@@ -208,6 +211,9 @@ export class Session {
 	}
 	get problems() {
 		return this.#problems.get();
+	}
+	get bytecode() {
+		return this.#bytecode.get();
 	}
 	set problems(value: Problem[]) {
 		this.#problems.set(value);
@@ -556,6 +562,7 @@ export class Session {
 			warnings: this.warnings,
 			error: this.report?.error,
 		});
+		this.#bytecode.set(bytecodeCost(this.source));
 	}
 
 	async execute(reason: RunReason) {
@@ -606,7 +613,9 @@ export class Session {
 
 		for (const entry of list(report.sounds)) {
 			if (entry.step === step && entry.sound && !entry.silenced) {
-				void new Audio(`/discord-assets/sounds/${entry.sound}.mp3`).play().catch(() => undefined);
+				void new Audio(`/discord-assets/sounds/${entry.sound}.mp3`)
+					.play()
+					.catch(() => undefined);
 			}
 		}
 	}
@@ -718,7 +727,9 @@ export class Session {
 				return false;
 			}
 
-			const bytes = Uint8Array.from(atob(reply.png_base64), (character) => character.charCodeAt(0));
+			const bytes = Uint8Array.from(atob(reply.png_base64), (character) =>
+				character.charCodeAt(0),
+			);
 			const link = document.createElement('a');
 			const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
