@@ -68,6 +68,9 @@ const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
 pub const UPDATE_CONSENT_PROMPT: u64 = crate::app::recovery::PROMPT - 5;
+pub const CLEAR_DATA_PROMPT: u64 = crate::app::recovery::PROMPT - 6;
+
+static CLEAR_DATA_PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
 
 struct DesignKind {
@@ -581,7 +584,9 @@ fn disable_blamed_plugin(index: usize) {
         return;
     };
 
-    set_enabled(&string(&plugin, "id"), false);
+    let identifier = string(&plugin, "id");
+    set_enabled(&identifier, false);
+    crate::plugins::crash_holds::hold(&identifier);
 }
 
 struct Context {
@@ -1230,6 +1235,15 @@ fn plugin_page(identifier: &str) -> Value {
 
     if !flag(&plugin, "internal") {
         manage.push(reset_row());
+        manage.push(with(
+            row(
+                "clear-data",
+                tr("ASTRAL_CLEAR_PLUGIN_DATA"),
+                "res://ic_mana_trash",
+                ROW_LINK,
+            ),
+            json!({"subtitle": tr("ASTRAL_CLEAR_PLUGIN_DATA_SUBTITLE")}),
+        ));
         manage.push(row(
             "uninstall",
             tr("ASTRAL_UNINSTALL"),
@@ -2420,6 +2434,46 @@ fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Ch
     crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
 }
 
+fn ask_to_clear_data(identifier: &str, plugin: &Value) {
+    *CLEAR_DATA_PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(identifier.to_owned());
+    let spec = json!({
+        "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
+        "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", string(plugin, "name"))]),
+        "image": "",
+        "confirm": tr("ASTRAL_CLEAR_PLUGIN_DATA_ACTION"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": true,
+    });
+    crate::app::confirm(CLEAR_DATA_PROMPT, &spec.to_string());
+}
+
+pub fn clear_data_answered(accepted: bool) {
+    let pending = CLEAR_DATA_PENDING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take();
+
+    let Some(identifier) = pending.filter(|_| accepted) else {
+        return;
+    };
+    let was_enabled = plugin_with_id(&identifier).is_some_and(|plugin| plugin_enabled(&plugin));
+
+    if was_enabled {
+        set_enabled(&identifier, false);
+    }
+
+    host("resetSettings", &json!([identifier]));
+    host("removeStorage", &json!([identifier]));
+
+    if was_enabled {
+        set_enabled(&identifier, true);
+    }
+
+    crate::app::refresh_settings();
+}
+
 pub fn update_consent_answered(accepted: bool) {
     let pending = CONSENT_PENDING
         .lock()
@@ -2569,6 +2623,7 @@ pub fn linked_installed(kind: &str, identifier: &str) -> bool {
 }
 
 pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
+    crate::plugins::crash_holds::release(identifier);
     let directory = std::path::PathBuf::from(string(plugin, "directory"));
     let _ = std::fs::remove_dir_all(&directory);
 
@@ -2684,6 +2739,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
+    } else if key == "clear-data" && !flag(&plugin, "internal") {
+        ask_to_clear_data(identifier, &plugin);
     } else if key == "uninstall" && !flag(&plugin, "internal") {
         uninstall_plugin(identifier, &plugin);
         changed();

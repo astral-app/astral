@@ -19,6 +19,7 @@ mod changelog;
 mod cloud;
 mod cold_decorations;
 mod crash_capture;
+mod crash_holds;
 mod css_theme;
 mod cutout;
 mod dependencies;

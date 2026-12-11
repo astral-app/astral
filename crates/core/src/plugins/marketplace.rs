@@ -1270,6 +1270,10 @@ fn install(package: Value, kind: c_int, notify: Notify) {
                         )
                     };
                 }
+
+                if kind == KIND_PLUGIN && super::crash_holds::release(&installed) {
+                    crate::settings::pages::set_enabled(&installed, true);
+                }
             }
             Err(failure) => log(
                 ERROR,
