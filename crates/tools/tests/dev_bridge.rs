@@ -17,7 +17,7 @@ mod relay {
     use std::time::Duration;
 
     use astral_tools::dev_bridge::{
-        Relay, Request, Target, handle, pairing_link, query_value, terminal_qr,
+        Relay, Request, Target, handle, local_host_name, pairing_link, query_value, terminal_qr,
     };
     use serde_json::{Value, json};
 
@@ -34,19 +34,28 @@ mod relay {
 
     #[test]
     fn links_and_queries_carry_the_bridge_and_token() {
-        let link = pairing_link("192.168.1.20:9325", TOKEN);
+        let link = pairing_link("192.168.1.20:9325", "", TOKEN);
 
         assert_eq!(
             link,
             "astral://dev/pair?bridge=http://192.168.1.20:9325&token=a1b2c3d4e5f6a7b8"
         );
+        assert_eq!(
+            pairing_link("studio-mac.local:9325", "192.168.1.20:9325", TOKEN),
+            "astral://dev/pair?bridge=http://studio-mac.local:9325&fallback=http://192.168.1.20:9325&token=a1b2c3d4e5f6a7b8"
+        );
+        assert_eq!(
+            local_host_name("Studio-Mac\n").as_deref(),
+            Some("studio-mac.local")
+        );
+        assert_eq!(local_host_name("bad name"), None);
         assert_eq!(query_value(&link, "token").as_deref(), Some(TOKEN));
         assert!(terminal_qr(&link).is_some_and(|code| code.lines().count() > 10));
     }
 
     #[test]
     fn a_push_waits_for_the_phone_to_take_and_answer_it() {
-        let relay = Arc::new(Relay::new("192.168.1.20:9325", TOKEN));
+        let relay = Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN));
         let phone = Arc::clone(&relay);
         let answering = std::thread::spawn(move || {
             let job = phone.next(Duration::from_secs(5)).expect("a queued job");
@@ -76,7 +85,7 @@ mod relay {
 
     #[test]
     fn the_relay_refuses_a_wrong_token_and_the_studio_needs_its_origin() {
-        let target = Target::Phone(Arc::new(Relay::new("192.168.1.20:9325", TOKEN)));
+        let target = Target::Phone(Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN)));
         let (status, _) = handle(&target, &request("GET", "/relay/next?token=wrong", "", ""));
         assert_eq!(status, "401 Unauthorized");
 

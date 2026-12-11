@@ -118,10 +118,10 @@ pub struct Relay {
 }
 
 impl Relay {
-    pub fn new(address: &str, token: &str) -> Relay {
+    pub fn new(address: &str, fallback: &str, token: &str) -> Relay {
         Relay {
             token: token.to_owned(),
-            link: pairing_link(address, token),
+            link: pairing_link(address, fallback, token),
             state: Mutex::default(),
             changed: Condvar::new(),
         }
@@ -243,8 +243,34 @@ impl Target {
     }
 }
 
-pub fn pairing_link(address: &str, token: &str) -> String {
-    format!("astral://dev/pair?bridge=http://{address}&token={token}")
+pub fn pairing_link(address: &str, fallback: &str, token: &str) -> String {
+    if fallback.is_empty() || fallback == address {
+        return format!("astral://dev/pair?bridge=http://{address}&token={token}");
+    }
+
+    format!("astral://dev/pair?bridge=http://{address}&fallback=http://{fallback}&token={token}")
+}
+
+pub fn local_host_name(name: &str) -> Option<String> {
+    let name = name.trim().trim_end_matches('.');
+    let name = name.strip_suffix(".local").unwrap_or(name);
+    let valid = !name.is_empty()
+        && name.len() <= 63
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+
+    valid.then(|| format!("{}.local", name.to_ascii_lowercase()))
+}
+
+fn this_host_name() -> Option<String> {
+    let output = std::process::Command::new("scutil")
+        .args(["--get", "LocalHostName"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+
+    local_host_name(&String::from_utf8_lossy(&output.stdout))
 }
 
 pub fn query_value(path: &str, name: &str) -> Option<String> {
@@ -433,8 +459,11 @@ pub fn serve(client: &DevClient) -> Result<(), String> {
 }
 
 pub fn serve_wireless() -> Result<(), String> {
-    let address = format!("{}:{BRIDGE_PORT}", local_address()?);
-    let relay = Arc::new(Relay::new(&address, &random_token()?));
+    let fallback = format!("{}:{BRIDGE_PORT}", local_address()?);
+    let address = this_host_name()
+        .filter(|_| astral_tools_build::flags::environment("ASTRAL_BRIDGE_HOST").is_empty())
+        .map_or_else(|| fallback.clone(), |name| format!("{name}:{BRIDGE_PORT}"));
+    let relay = Arc::new(Relay::new(&address, &fallback, &random_token()?));
 
     if let Some(code) = terminal_qr(&relay.link) {
         println!("{code}");

@@ -23,7 +23,10 @@ pub struct Pairing {
     pub host: String,
     pub port: u16,
     pub token: String,
+    pub fallback: Option<String>,
 }
+
+const LOCAL_SUFFIX: &str = ".local";
 
 static PAIRED: Mutex<Option<Pairing>> = Mutex::new(None);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -37,19 +40,105 @@ fn private_address(address: IpAddr) -> bool {
     }
 }
 
-pub fn parse_bridge(bridge: &str, token: &str) -> Option<Pairing> {
-    let authority = bridge.strip_prefix("http://")?.trim_end_matches('/');
+fn local_name(host: &str) -> bool {
+    host.len() <= 253
+        && host.strip_suffix(LOCAL_SUFFIX).is_some_and(|name| {
+            !name.is_empty()
+                && name.split('.').all(|label| {
+                    !label.is_empty()
+                        && label.len() <= 63
+                        && label
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                })
+        })
+}
+
+fn authority(url: &str) -> Option<(&str, u16)> {
+    let authority = url.strip_prefix("http://")?.trim_end_matches('/');
     let (host, port) = authority.rsplit_once(':')?;
-    let port: u16 = port.parse().ok()?;
-    let address: IpAddr = host.trim_matches(['[', ']']).parse().ok()?;
+
+    Some((host.trim_matches(['[', ']']), port.parse().ok()?))
+}
+
+fn private_literal(host: &str) -> Option<IpAddr> {
+    host.parse()
+        .ok()
+        .filter(|address| private_address(*address))
+}
+
+pub fn parse_bridge(bridge: &str, fallback: &str, token: &str) -> Option<Pairing> {
+    let (host, port) = authority(bridge)?;
     let token_valid =
         (16..=64).contains(&token.len()) && token.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    let host = match private_literal(host) {
+        Some(address) => address.to_string(),
+        None if local_name(host) => host.to_ascii_lowercase(),
+        None => return None,
+    };
+    let fallback = authority(fallback)
+        .filter(|(_, fallback_port)| *fallback_port == port)
+        .and_then(|(fallback, _)| private_literal(fallback))
+        .map(|address| address.to_string());
 
-    (private_address(address) && token_valid).then(|| Pairing {
-        host: address.to_string(),
+    token_valid.then(|| Pairing {
+        host,
         port,
         token: token.to_owned(),
+        fallback,
     })
+}
+
+fn bridge_addresses(pairing: &Pairing) -> Vec<std::net::SocketAddr> {
+    let resolved = (pairing.host.as_str(), pairing.port)
+        .to_socket_addrs()
+        .into_iter()
+        .flatten()
+        .filter(|address| private_address(address.ip()));
+    let fallback = pairing
+        .fallback
+        .iter()
+        .filter_map(|host| host.parse::<IpAddr>().ok())
+        .map(|address| std::net::SocketAddr::new(address, pairing.port));
+
+    resolved.chain(fallback).collect()
+}
+
+static REACHED: Mutex<Option<std::net::SocketAddr>> = Mutex::new(None);
+
+fn last_reached() -> Option<std::net::SocketAddr> {
+    *REACHED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn remember_reached(address: Option<std::net::SocketAddr>) {
+    *REACHED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = address;
+}
+
+fn connect(pairing: &Pairing) -> Result<TcpStream, String> {
+    if let Some(address) = last_reached().filter(|address| address.port() == pairing.port)
+        && let Ok(stream) = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
+    {
+        return Ok(stream);
+    }
+
+    remember_reached(None);
+    let mut last = "the bridge has no address on the local network".to_owned();
+
+    for address in bridge_addresses(pairing) {
+        match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
+            Ok(stream) => {
+                remember_reached(Some(address));
+                return Ok(stream);
+            }
+            Err(error) => last = format!("{address}: {error}"),
+        }
+    }
+
+    Err(last)
 }
 
 pub fn request_text(method: &str, path: &str, host: &str, body: &str) -> String {
@@ -71,13 +160,7 @@ pub fn parse_reply(reply: &[u8]) -> Option<(u16, String)> {
 }
 
 fn send(pairing: &Pairing, method: &str, path: &str, body: &str) -> Result<(u16, String), String> {
-    let address = (pairing.host.as_str(), pairing.port)
-        .to_socket_addrs()
-        .map_err(|error| error.to_string())?
-        .next()
-        .ok_or("the bridge has no address")?;
-    let mut stream =
-        TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).map_err(|error| error.to_string())?;
+    let mut stream = connect(pairing)?;
     stream
         .set_read_timeout(Some(POLL_TIMEOUT))
         .map_err(|error| error.to_string())?;
@@ -159,6 +242,7 @@ fn relay(pairing: &Pairing, generation: u64) {
 }
 
 pub fn pair(pairing: Pairing) {
+    remember_reached(None);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     *PAIRED
         .lock()

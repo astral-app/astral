@@ -219,9 +219,10 @@ fn prompt_dev_pair(url: &str) {
         return;
     }
 
+    let fallback = query(url, "fallback").unwrap_or_default();
     let pairing = query(url, "bridge")
         .zip(query(url, "token"))
-        .and_then(|(bridge, token)| super::dev_relay::parse_bridge(&bridge, &token));
+        .and_then(|(bridge, token)| super::dev_relay::parse_bridge(&bridge, &fallback, &token));
 
     let Some(pairing) = pairing else {
         host::toast(tr("ASTRAL_LINK_DEV_PAIR_INVALID"), "");
