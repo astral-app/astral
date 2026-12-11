@@ -187,19 +187,30 @@ fn token() -> Result<String, String> {
         .ok_or_else(|| format!("set {TOKEN_VARIABLE} to a Cloudflare API token with Workers Scripts, KV, D1 and Routes edit rights"))
 }
 
-fn checked(response: Result<ureq::Response, ureq::Error>, action: &str) -> Result<Value, String> {
-    let response = match response {
-        Ok(response) => response,
-        Err(ureq::Error::Status(code, response)) => {
-            let text = response.into_string().unwrap_or_default();
-            return Err(format!("Failed to {action}: HTTP {code}: {text}"));
-        }
-        Err(error) => return Err(format!("Failed to {action}: {error}")),
-    };
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
 
+fn checked(
+    response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+    action: &str,
+) -> Result<Value, String> {
+    let response = response.map_err(|error| format!("Failed to {action}: {error}"))?;
+    let code = response.status().as_u16();
     let text = response
-        .into_string()
+        .into_body()
+        .into_with_config()
+        .limit(u64::MAX)
+        .read_to_string()
         .map_err(|error| format!("Failed to {action}: {error}"))?;
+
+    if code >= 400 {
+        return Err(format!("Failed to {action}: HTTP {code}: {text}"));
+    }
+
     let value: Value =
         serde_json::from_str(&text).map_err(|error| format!("Failed to {action}: {error}"))?;
 
@@ -214,9 +225,10 @@ fn zone_id(token: &str, hostname: &str) -> Result<String, String> {
     let labels: Vec<&str> = hostname.split('.').collect();
     let zone = labels[labels.len().saturating_sub(2)..].join(".");
     let result = checked(
-        ureq::get(&format!("{API}/zones"))
+        agent()
+            .get(&format!("{API}/zones"))
             .query("name", &zone)
-            .set("Authorization", &format!("Bearer {token}"))
+            .header("Authorization", &format!("Bearer {token}"))
             .call(),
         &format!("look up the zone of {hostname}"),
     )?;
@@ -350,13 +362,14 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     let authorization = format!("Bearer {token}");
     let account = format!("{API}/accounts/{}", config.account_id);
     checked(
-        ureq::put(&format!("{account}/workers/scripts/{}", config.name))
-            .set("Authorization", &authorization)
-            .set(
+        agent()
+            .put(&format!("{account}/workers/scripts/{}", config.name))
+            .header("Authorization", &authorization)
+            .header(
                 "Content-Type",
                 &format!("multipart/form-data; boundary={BOUNDARY}"),
             )
-            .send_bytes(&multipart(&metadata, &modules)),
+            .send(&multipart(&metadata, &modules)),
         &format!("upload worker {}", config.name),
     )?;
     println!("uploaded {}", config.name);
@@ -367,23 +380,24 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         .map(|cron| json!({ "cron": cron }))
         .collect();
     checked(
-        ureq::put(&format!(
-            "{account}/workers/scripts/{}/schedules",
-            config.name
-        ))
-        .set("Authorization", &authorization)
-        .set("Content-Type", "application/json")
-        .send_string(&Value::Array(crons).to_string()),
+        agent()
+            .put(&format!(
+                "{account}/workers/scripts/{}/schedules",
+                config.name
+            ))
+            .header("Authorization", &authorization)
+            .header("Content-Type", "application/json")
+            .send(Value::Array(crons).to_string()),
         &format!("set the cron triggers of {}", config.name),
     )?;
 
     for route in config.routes.iter().filter(|route| route.custom_domain) {
         let zone = zone_id(&token, &route.pattern)?;
         checked(
-            ureq::put(&format!("{account}/workers/domains"))
-                .set("Authorization", &authorization)
-                .set("Content-Type", "application/json")
-            .send_string(&json!({ "hostname": route.pattern, "service": config.name, "environment": "production", "zone_id": zone }).to_string()),
+            agent().put(&format!("{account}/workers/domains"))
+                .header("Authorization", &authorization)
+                .header("Content-Type", "application/json")
+            .send(json!({ "hostname": route.pattern, "service": config.name, "environment": "production", "zone_id": zone }).to_string()),
             &format!("attach {} to {}", route.pattern, config.name),
         )?;
         println!("serving {}", route.pattern);
@@ -404,16 +418,13 @@ fn secret(arguments: &[String]) -> Result<(), String> {
         .map_err(|error| format!("Failed to read secret {name} from stdin: {error}"))?;
     let token = token()?;
     checked(
-        ureq::put(&format!(
+        agent().put(&format!(
             "{API}/accounts/{}/workers/scripts/{}/secrets",
             config.account_id, config.name
         ))
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/json")
-        .send_string(
-            &json!({ "name": name, "text": value.trim_end_matches('\n'), "type": "secret_text" })
-                .to_string(),
-        ),
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(json!({ "name": name, "text": value.trim_end_matches('\n'), "type": "secret_text" }).to_string()),
         &format!("store secret {name} on {}", config.name),
     )?;
     println!("stored {name} on {}", config.name);

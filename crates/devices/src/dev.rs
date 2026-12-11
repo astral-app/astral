@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -64,33 +63,24 @@ impl DevClient {
         path: &str,
         body: Option<Vec<u8>>,
     ) -> Result<String, String> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(20))
-            .build();
-        let mut request = agent.request(method, &format!("{}{path}", self.base));
+        let agent = crate::http::agent(Duration::from_secs(20));
+        let mut request = ureq::http::Request::builder()
+            .method(method)
+            .uri(format!("{}{path}", self.base));
 
         if !self.pairing.is_empty() {
-            request = request.set("X-Astral-Pairing", &self.pairing);
+            request = request.header("X-Astral-Pairing", &self.pairing);
         }
 
-        let result = match body {
-            Some(body) => request
-                .set("Content-Type", "application/json")
-                .send_bytes(&body),
-            None => request.call(),
-        };
+        if body.is_some() {
+            request = request.header("Content-Type", "application/json");
+        }
 
-        let response = match result {
-            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-            Err(error) => return Err(error.to_string()),
-        };
-
-        let mut text = String::new();
-        response
-            .into_reader()
-            .read_to_string(&mut text)
+        let request = request
+            .body(body.unwrap_or_default())
             .map_err(|error| error.to_string())?;
-        Ok(text)
+        let response = agent.run(request).map_err(|error| error.to_string())?;
+        crate::http::text(response)
     }
 
     pub fn json(&self, method: &str, path: &str, body: &Value) -> Result<String, String> {
@@ -203,16 +193,10 @@ impl Dev {
     }
 
     fn reachable(&self) -> bool {
-        match ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(1))
-            .build()
+        crate::http::agent(Duration::from_secs(1))
             .get(&format!("{}/status", self.base))
             .call()
-        {
-            Ok(_) => true,
-            Err(ureq::Error::Status(code, _)) => code < 500,
-            Err(_) => false,
-        }
+            .is_ok_and(|response| crate::http::status(&response) < 500)
     }
 
     fn wait_reachable(&self, attempts: usize) -> bool {

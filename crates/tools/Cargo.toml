@@ -78,9 +78,9 @@ version = "1"
 features = ["derive"]
 
 [dependencies.ureq]
-version = "2"
+version = "3"
 default-features = false
-features = ["tls"]
+features = ["rustls"]
 
 [dependencies.zstd]
 version = "0.13"

@@ -8,6 +8,7 @@ pub mod dev_bridge;
 pub mod dev_tui;
 pub mod device;
 pub mod host;
+pub mod http;
 pub mod ios_package;
 pub mod ios_sdk;
 pub mod ios_toolchain;

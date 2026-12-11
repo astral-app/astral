@@ -121,18 +121,31 @@ impl GitHub {
         format!("{}/repos/{}/{path}", self.api, self.repository)
     }
 
-    fn request(&self, method: &str, path: &str) -> ureq::Request {
-        ureq::request(method, &self.url(path))
-            .set("Authorization", &format!("Bearer {}", self.token))
-            .set("Accept", "application/vnd.github+json")
-            .set("User-Agent", "astral-dependabot")
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: String,
+    ) -> Result<ureq::http::Response<ureq::Body>, String> {
+        let request = ureq::http::Request::builder()
+            .method(method)
+            .uri(self.url(path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "astral-dependabot")
+            .header("Content-Type", "application/json")
+            .body(body)
+            .map_err(|error| error.to_string())?;
+        ureq::run(request).map_err(|error| error.to_string())
     }
 
     fn get(&self, path: &str) -> Result<Value, String> {
-        self.request("GET", path)
-            .call()
+        self.request("GET", path, String::new())
             .map_err(|error| format!("Failed to read {path}: {error}"))?
-            .into_string()
+            .into_body()
+            .into_with_config()
+            .limit(u64::MAX)
+            .read_to_string()
             .map_err(|error| format!("Failed to read {path}: {error}"))
             .and_then(|body| {
                 serde_json::from_str(&body)
@@ -230,9 +243,11 @@ fn merge(arguments: &[String]) -> Result<(), String> {
     match verdict(&message, &files, &runs) {
         Verdict::Merge => {
             github
-                .request("PUT", &format!("pulls/{number}/merge"))
-                .set("Content-Type", "application/json")
-                .send_string(&json!({ "merge_method": "squash", "sha": sha }).to_string())
+                .request(
+                    "PUT",
+                    &format!("pulls/{number}/merge"),
+                    json!({ "merge_method": "squash", "sha": sha }).to_string(),
+                )
                 .map_err(|error| format!("Failed to merge #{number}: {error}"))?;
             println!("Merged #{number}.");
         }

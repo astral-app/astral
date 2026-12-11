@@ -41,26 +41,27 @@ fn ranged_get(
     url: &str,
     first: u64,
     last: u64,
-) -> Result<ureq::Response, String> {
+) -> Result<crate::http::Response, String> {
     let mut failure = String::new();
 
     for attempt in 1..=ATTEMPTS {
         match agent
             .get(url)
-            .set("Range", &format!("bytes={first}-{last}"))
+            .header("Range", &format!("bytes={first}-{last}"))
             .call()
         {
-            Ok(response) if response.status() == PARTIAL_CONTENT => return Ok(response),
-            Ok(response) => {
+            Ok(response) if crate::http::status(&response) == PARTIAL_CONTENT => {
+                return Ok(response);
+            }
+            Ok(response) if crate::http::status(&response) < 500 => {
+                let url = crate::http::final_url(&response);
                 return Err(format!(
                     "{} answered HTTP {} instead of a byte range",
-                    host(response.get_url()).unwrap_or("the server"),
-                    response.status()
+                    host(&url).unwrap_or("the server"),
+                    crate::http::status(&response)
                 ));
             }
-            Err(ureq::Error::Status(code, _)) if code < 500 => {
-                return Err(format!("HTTP {code} for bytes {first}-{last}"));
-            }
+            Ok(response) => failure = format!("HTTP {}", crate::http::status(&response)),
             Err(error) => failure = error.to_string(),
         }
 
@@ -74,11 +75,9 @@ fn ranged_get(
 
 impl RangedFile {
     pub fn open(url: &str) -> Result<Self, String> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(TIMEOUT_SECONDS))
-            .build();
+        let agent = crate::http::agent(Duration::from_secs(TIMEOUT_SECONDS));
         let response = ranged_get(&agent, url, 0, 0)?;
-        let resolved = response.get_url().to_owned();
+        let resolved = crate::http::final_url(&response);
 
         if !is_trusted(&resolved) {
             return Err(format!(
@@ -87,8 +86,7 @@ impl RangedFile {
             ));
         }
 
-        let length = response
-            .header("Content-Range")
+        let length = crate::http::header(&response, "Content-Range")
             .and_then(total_length)
             .ok_or("the server sent no Content-Range length")?;
 
@@ -120,6 +118,7 @@ impl RangedFile {
         let response = ranged_get(&self.agent, &self.url, at, last).map_err(Error::other)?;
         let mut bytes = Vec::new();
         response
+            .into_body()
             .into_reader()
             .take(last - at + 1)
             .read_to_end(&mut bytes)?;

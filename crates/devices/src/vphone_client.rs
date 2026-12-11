@@ -117,9 +117,7 @@ impl Client {
     }
 
     fn agent(&self) -> ureq::Agent {
-        ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(1800))
-            .build()
+        crate::http::agent(Duration::from_secs(1800))
     }
 
     pub fn push(&self, local: &std::path::Path, remote: &str) -> Result<(), String> {
@@ -129,13 +127,13 @@ impl Client {
         match self
             .agent()
             .put(&self.content_url(remote))
-            .set("Authorization", &format!("Bearer {}", self.token))
+            .header("Authorization", &format!("Bearer {}", self.token))
             .send(file)
         {
-            Ok(_) => Ok(()),
-            Err(ureq::Error::Status(_, response)) => Err(format!(
+            Ok(response) if crate::http::status(&response) < 400 => Ok(()),
+            Ok(response) => Err(format!(
                 "upload {remote}: {}",
-                response.into_string().unwrap_or_default().trim()
+                crate::http::text(response).unwrap_or_default().trim()
             )),
             Err(error) => Err(format!("upload {remote}: {error}")),
         }
@@ -145,20 +143,21 @@ impl Client {
         match self
             .agent()
             .get(&self.content_url(remote))
-            .set("Authorization", &format!("Bearer {}", self.token))
+            .header("Authorization", &format!("Bearer {}", self.token))
             .call()
         {
-            Ok(response) => {
+            Ok(response) if crate::http::status(&response) < 400 => {
                 let mut bytes = Vec::new();
                 response
+                    .into_body()
                     .into_reader()
                     .read_to_end(&mut bytes)
                     .map_err(|error| error.to_string())?;
                 std::fs::write(local, bytes).map_err(|error| error.to_string())
             }
-            Err(ureq::Error::Status(_, response)) => Err(format!(
+            Ok(response) => Err(format!(
                 "download {remote}: {}",
-                response.into_string().unwrap_or_default().trim()
+                crate::http::text(response).unwrap_or_default().trim()
             )),
             Err(error) => Err(format!("download {remote}: {error}")),
         }

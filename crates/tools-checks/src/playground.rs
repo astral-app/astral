@@ -97,7 +97,7 @@ fn download(url: &str, destination: &Path) -> Result<(), String> {
         .map_err(|error| format!("Failed to download {url}: {error}"))?;
     let mut file = File::create(destination)
         .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
-    std::io::copy(&mut response.into_reader(), &mut file)
+    std::io::copy(&mut response.into_body().into_reader(), &mut file)
         .map_err(|error| format!("Failed to download {url}: {error}"))?;
 
     Ok(())

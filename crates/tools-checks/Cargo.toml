@@ -55,9 +55,9 @@ version = "2"
 features = ["full", "visit"]
 
 [dependencies.ureq]
-version = "2"
+version = "3"
 default-features = false
-features = ["tls"]
+features = ["rustls"]
 
 [lints.rust]
 nonstandard_style = "deny"

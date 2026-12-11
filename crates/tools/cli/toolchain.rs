@@ -154,7 +154,10 @@ fn manifest(date: &str) -> Result<Value, String> {
     let text = ureq::get(&format!("{MANIFEST_URL}/{date}/channel-rust-nightly.toml"))
         .call()
         .map_err(|error| error.to_string())?
-        .into_string()
+        .into_body()
+        .into_with_config()
+        .limit(u64::MAX)
+        .read_to_string()
         .map_err(|error| error.to_string())?;
 
     toml::from_str(&text).map_err(|error| error.to_string())

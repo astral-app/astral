@@ -69,10 +69,10 @@ fn pem_der(text: &str) -> Result<Vec<u8>, String> {
 
 fn post(url: &str, body: &Value) -> Result<Value, String> {
     ureq::post(url)
-        .set("Content-Type", "application/json")
-        .send_json(body.clone())
+        .send_json(body)
         .map_err(|error| format!("Failed to post to {url}: {error}"))?
-        .into_json()
+        .into_body()
+        .read_json()
         .map_err(|error| format!("Failed to read the reply from {url}: {error}"))
 }
 
@@ -82,10 +82,11 @@ fn github_token() -> Result<String, String> {
     let bearer = std::env::var("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
         .map_err(|_| "ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set")?;
     let reply: Value = ureq::get(&format!("{url}&audience={AUDIENCE}"))
-        .set("Authorization", &format!("Bearer {bearer}"))
+        .header("Authorization", &format!("Bearer {bearer}"))
         .call()
         .map_err(|error| format!("Failed to fetch the OIDC token: {error}"))?
-        .into_json()
+        .into_body()
+        .read_json()
         .map_err(|error| format!("Failed to read the OIDC token: {error}"))?;
 
     reply

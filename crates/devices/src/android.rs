@@ -331,21 +331,21 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
         .map(|_| ())
 }
 
-fn tracker_get(url: &str) -> Result<ureq::Response, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(600))
-        .build();
+fn tracker_get(url: &str) -> Result<crate::http::Response, String> {
+    let agent = crate::http::agent(Duration::from_secs(600));
     let mut last = String::new();
 
     for attempt in 1..=4u64 {
         match agent.get(url).call() {
-            Ok(response) => return Ok(response),
-            Err(ureq::Error::Status(code, response)) if code < 500 => {
+            Ok(response) if crate::http::status(&response) < 400 => return Ok(response),
+            Ok(response) if crate::http::status(&response) < 500 => {
+                let code = crate::http::status(&response);
                 return Err(format!(
                     "HTTP {code}: {}",
-                    response.into_string().unwrap_or_default()
+                    crate::http::text(response).unwrap_or_default()
                 ));
             }
+            Ok(response) => last = format!("HTTP {}", crate::http::status(&response)),
             Err(error) => last = error.to_string(),
         }
 
@@ -359,9 +359,8 @@ fn tracker_get(url: &str) -> Result<ureq::Response, String> {
 
 pub fn version_code(channel: &str) -> Result<i64, String> {
     let index: Value = tracker_get(&format!("{TRACKER}/index"))
-        .map_err(|error| format!("read the Discord APK index: {error}"))?
-        .into_string()
-        .map_err(|error| error.to_string())
+        .map_err(|error| format!("read the Discord APK index: {error}"))
+        .and_then(crate::http::text)
         .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
         .map_err(|error| format!("parse the Discord APK index: {error}"))?;
     let latest = index
@@ -395,6 +394,7 @@ fn download_split(code: i64, split: &str, directory: &Path) -> Result<PathBuf, S
         .map_err(|error| format!("download Discord {code} {split}: {error}"))?;
     let mut bytes = Vec::new();
     response
+        .into_body()
         .into_reader()
         .take(MAXIMUM_APK + 1)
         .read_to_end(&mut bytes)

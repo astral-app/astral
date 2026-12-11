@@ -42,7 +42,7 @@ fn download_verified(url: &str, digest: &str, destination: &Path) -> Result<(), 
     let mut file = std::fs::File::create(destination)
         .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
     let mut hashing = HashingReader {
-        inner: reply.into_reader(),
+        inner: reply.into_body().into_reader(),
         hasher: Sha256::new(),
     };
     std::io::copy(&mut hashing, &mut file)

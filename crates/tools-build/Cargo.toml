@@ -58,9 +58,9 @@ unreadable_literal = "deny"
 wildcard_imports = "deny"
 
 [dependencies.ureq]
-version = "2"
+version = "3"
 default-features = false
-features = ["tls", "json"]
+features = ["rustls", "json"]
 
 [dependencies.lzma-rs]
 version = "0.3"

@@ -941,12 +941,15 @@ impl Painter<'_> {
 
         let loaded = if uri.starts_with("https://") && !self.offline {
             ureq::get(uri)
-                .timeout(Duration::from_secs(5))
+                .config()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .build()
                 .call()
                 .ok()
                 .and_then(|response| {
                     let mut bytes = Vec::new();
-                    std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).ok()?;
+                    std::io::Read::read_to_end(&mut response.into_body().into_reader(), &mut bytes)
+                        .ok()?;
                     Pixmap::decode_png(&bytes).ok()
                 })
         } else if Path::new(uri).is_file() {
