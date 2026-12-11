@@ -1163,6 +1163,10 @@ fn refresh_emoji() {
 fn refresh_images(current: &App) {
     let pack_shown = current.active_pack(PackKind::Icons) != state::DEFAULT_PACK;
     state::PACK_ICONS_SHOWN.store(pack_shown, Ordering::Release);
+    state::PACKED_SIMPLE_LOGO.store(
+        pack_shown && !current.icon_path("astral_logo-simple").is_empty(),
+        Ordering::Release,
+    );
     let next = state::IMAGE_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     let generation = if pack_shown { next } else { 0 };
 

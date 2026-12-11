@@ -70,6 +70,12 @@ fn take_animated_switch(key: &[u8]) -> bool {
 const PACK_ICON_PREFIX: &[u8] = b"res://ic_";
 pub static IMAGE_GENERATION: AtomicU32 = AtomicU32::new(0);
 pub static PACK_ICONS_SHOWN: AtomicBool = AtomicBool::new(false);
+pub static PACKED_SIMPLE_LOGO: AtomicBool = AtomicBool::new(false);
+const SIMPLE_LOGO_ICON: &[u8] = b"res://astral_logo-simple";
+
+fn untinted_icon(icon: &[u8]) -> bool {
+    icon == LOGO_ICON || (icon == SIMPLE_LOGO_ICON && PACKED_SIMPLE_LOGO.load(Ordering::Acquire))
+}
 
 fn generational(uri: &[u8]) -> Vec<u8> {
     let generation = IMAGE_GENERATION.load(Ordering::Acquire);
@@ -772,7 +778,7 @@ fn category_row(
     let content = category_node(out, state, batch, source[1], &[]);
     let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon))];
 
-    if icon == LOGO_ICON {
+    if untinted_icon(&icon) {
         icon_changes.push(Change::drop(properties.tint));
     }
 
@@ -1502,7 +1508,7 @@ impl Builder<'_> {
             .unwrap_or_else(|| b"res://ic_mana_sparkles".to_vec());
         let remote_icon = icon_source.starts_with(b"https:");
         let image_icon =
-            icon_source.starts_with(b"data:") || remote_icon || icon_source == LOGO_ICON;
+            icon_source.starts_with(b"data:") || remote_icon || untinted_icon(&icon_source);
         let danger = row.kind == ROW_DANGER;
         let mut icon_changes = vec![Change::text(properties.uri, &generational(&icon_source))];
 

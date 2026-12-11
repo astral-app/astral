@@ -7,7 +7,7 @@ use serde_json::Value;
 use super::ffi::{raw, take, take_json};
 use crate::plugins::packs::{self as packs, AstralPacksHandle};
 use crate::settings::store::{self as settings, AstralSettingsHandle, Store};
-pub use crate::wire::pages::{IMAGE_GENERATION, PACK_ICONS_SHOWN};
+pub use crate::wire::pages::{IMAGE_GENERATION, PACK_ICONS_SHOWN, PACKED_SIMPLE_LOGO};
 
 const SETTINGS_RECHECK_MS: u64 = 500;
 pub const DEFAULT_PACK: &str = "discord";
