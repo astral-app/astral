@@ -34,3 +34,11 @@ fn fix_leaves_converted_files_alone() {
     let once = astral_tools::lua_keywords::fix("local function a(fn) return fn end\n");
     assert_eq!(astral_tools::lua_keywords::fix(&once), once);
 }
+
+#[test]
+fn fix_keeps_the_short_keyword_in_files_that_mix_both() {
+    let source = "local fn split(text)\n\treturn text\nend\nfunction M.parse(text)\n\treturn split(text)\nend\n";
+    let expected =
+        "local fn split(text)\n\treturn text\nend\nfn M.parse(text)\n\treturn split(text)\nend\n";
+    assert_eq!(fix(source), expected);
+}

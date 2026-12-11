@@ -101,6 +101,27 @@ fn is_table_key(mask: &[u8], word: &Word) -> bool {
     next == Some(b'=') && after != Some(b'=') && innermost_bracket(mask, word.start) == Some(b'{')
 }
 
+const FOLLOWING_KEYWORDS: [&str; 9] = [
+    "and", "or", "end", "then", "do", "else", "elseif", "until", "in",
+];
+
+fn declares_with_short_keyword(mask: &[u8], word: &Word) -> bool {
+    let rest = &mask[word.end..];
+    let gap = rest
+        .iter()
+        .take_while(|byte| **byte == b' ' || **byte == b'\t')
+        .count();
+    let name: Vec<u8> = rest[gap..]
+        .iter()
+        .copied()
+        .take_while(|byte| is_word_byte(*byte))
+        .collect();
+
+    gap > 0
+        && name.first().is_some_and(|byte| !byte.is_ascii_digit())
+        && !FOLLOWING_KEYWORDS.contains(&String::from_utf8_lossy(&name).as_ref())
+}
+
 pub fn fix(source: &str) -> String {
     let mask = code_mask(source);
     let long = words(&mask, LONG_KEYWORD);
@@ -110,11 +131,19 @@ pub fn fix(source: &str) -> String {
     }
 
     let bytes = mask.as_bytes();
-    let mut replacements: Vec<(usize, usize, &str)> = words(&mask, KEYWORD)
-        .into_iter()
-        .filter(|word| !is_table_key(bytes, word))
-        .map(|word| (word.start, word.end, RENAMED_IDENTIFIER))
-        .collect();
+    let short = words(&mask, KEYWORD);
+    let short_is_keyword = short
+        .iter()
+        .any(|word| declares_with_short_keyword(bytes, word));
+    let mut replacements: Vec<(usize, usize, &str)> = if short_is_keyword {
+        Vec::new()
+    } else {
+        short
+            .into_iter()
+            .filter(|word| !is_table_key(bytes, word))
+            .map(|word| (word.start, word.end, RENAMED_IDENTIFIER))
+            .collect()
+    };
     replacements.extend(long.into_iter().map(|word| (word.start, word.end, KEYWORD)));
     replacements.sort_by_key(|(start, _, _)| *start);
     let mut fixed = String::with_capacity(source.len());
