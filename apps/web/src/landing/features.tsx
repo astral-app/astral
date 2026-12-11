@@ -58,15 +58,14 @@ function Spotlight() {
 								<div class='spot-more-inner'>
 									<div class='spot-bodies'>
 										<For each={features}>
-											{(other, j) =>
-												j() === i() ? (
-													<p>{other.body}</p>
-												) : (
-													<p class='spot-ghost' aria-hidden='true'>
-														{other.body}
-													</p>
-												)
-											}
+											{(other, j) => (
+												<p
+													class={{ 'spot-ghost': j() !== i() }}
+													aria-hidden={j() !== i() ? 'true' : undefined}
+												>
+													{other.body}
+												</p>
+											)}
 										</For>
 									</div>
 									<span
