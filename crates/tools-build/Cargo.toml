@@ -61,3 +61,10 @@ wildcard_imports = "deny"
 version = "2"
 default-features = false
 features = ["tls", "json"]
+
+[dependencies.lzma-rs]
+version = "0.3"
+
+[dependencies.tar]
+version = "0.4"
+default-features = false

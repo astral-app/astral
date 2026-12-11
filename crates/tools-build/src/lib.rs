@@ -1,4 +1,5 @@
 pub mod adhoc_sign;
+pub mod archives;
 pub mod android_stub;
 pub mod apk_patcher;
 pub mod apk_signing;

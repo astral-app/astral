@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use astral_devices::android_module::tools_cache;
-use astral_tools_build::repo::{self, strings};
+use astral_tools_build::repo;
 
 const WASI_SDK_VERSION: &str = "34.0";
 const WASI_SDK_TAG: &str = "wasi-sdk-34";
@@ -127,11 +127,7 @@ pub fn wasi_sdk() -> Result<PathBuf, String> {
         return Err(format!("{url} does not match its pinned SHA-256"));
     }
 
-    let unpacked = repo::run(
-        &tools,
-        "tar",
-        &strings(&["-xzf", &repo::text(&archive), "-C", &repo::text(&tools)]),
-    );
+    let unpacked = astral_tools_build::archives::unpack_tar_gz(&archive, &tools);
     let _ = std::fs::remove_file(&archive);
     unpacked?;
 

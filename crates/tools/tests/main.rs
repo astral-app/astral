@@ -1,5 +1,6 @@
 mod addon_manifests;
 mod adhoc_sign;
+mod archives;
 mod android;
 mod android_compat;
 mod android_stub;

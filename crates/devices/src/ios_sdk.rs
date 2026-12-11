@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
+
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
@@ -34,18 +36,42 @@ fn digest_for(digests: &[(&str, &'static str)]) -> Result<&'static str, String> 
 }
 
 fn download_verified(url: &str, digest: &str, destination: &Path) -> Result<(), String> {
-    repo::run(
-        &repo::path(&[]),
-        "curl",
-        &strings(&["-fsSL", "--retry", "3", "-o", &repo::text(destination), url]),
-    )?;
-    let sum = repo::output(&repo::path(&[]), "sha256sum", &[repo::text(destination)])?;
+    let reply = ureq::get(url)
+        .call()
+        .map_err(|error| format!("Failed to download {url}: {error}"))?;
+    let mut file = std::fs::File::create(destination)
+        .map_err(|error| format!("Failed to create {}: {error}", destination.display()))?;
+    let mut hashing = HashingReader {
+        inner: reply.into_reader(),
+        hasher: Sha256::new(),
+    };
+    std::io::copy(&mut hashing, &mut file)
+        .map_err(|error| format!("Failed to download {url}: {error}"))?;
+    let sum: String = hashing
+        .hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
 
-    if sum.split_whitespace().next() != Some(digest) {
+    if sum != digest {
         return Err(format!("{url} does not match its pinned SHA-256"));
     }
 
     Ok(())
+}
+
+struct HashingReader<R> {
+    inner: R,
+    hasher: Sha256,
+}
+
+impl<R: std::io::Read> std::io::Read for HashingReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        self.hasher.update(&buffer[..count]);
+        Ok(count)
+    }
 }
 
 fn install_linux_toolchain(directory: &Path) -> Result<(), String> {
@@ -68,11 +94,7 @@ fn install_linux_toolchain(directory: &Path) -> Result<(), String> {
     download_verified(&url, digest_for(&TOOLCHAIN_DIGESTS)?, &archive)?;
     let _ = std::fs::remove_dir_all(toolchain.join("linux"));
     std::fs::create_dir_all(&toolchain).map_err(|error| error.to_string())?;
-    repo::run(
-        &toolchain,
-        "tar",
-        &strings(&["-xJf", &repo::text(&archive), "-C", &repo::text(&toolchain)]),
-    )?;
+    astral_tools_build::archives::unpack_tar_xz(&archive, &toolchain)?;
 
     if !clang.exists() {
         return Err(format!(
