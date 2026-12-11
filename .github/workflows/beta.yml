@@ -6,8 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: beta
@@ -18,6 +17,8 @@ jobs:
     name: Cut a beta from main
     runs-on: avrea-ubuntu-latest-2-vcpu
     environment: release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -60,47 +61,46 @@ jobs:
             echo "Nothing user-facing since the last beta." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Cut, sign and tag the beta
+      - name: Pick the next version
+        id: version
         if: steps.changes.outputs.cut == 'true'
         env:
-          ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: |-
+        run: |
           set -euo pipefail
-          if [ -z "$ASTRAL_SIGNING_KEY" ]; then
-            echo "::error::the release environment has no ASTRAL_SIGNING_KEY secret"
-            exit 1
-          fi
-          key="$RUNNER_TEMP/astral-plugin-signing.pem"
-          umask 077
-          printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
-          ASTRAL_SIGNING_KEY_FILE="$key" astral release
-          rm -f "$key"
-          version="$(cat version.txt)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
-            if git merge-base --is-ancestor "v${version}" HEAD; then
-              echo "v${version} is already on main; nothing to cut." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            git tag -d "v${version}"
-            git push -q "$remote" ":refs/tags/v${version}"
-          fi
-          git commit -qam "chore(release): astral ${version}"
-          for attempt in 1 2 3 4 5; do
-            git tag -f "v${version}"
-            if git push -q --atomic "$remote" HEAD:main "v${version}"; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "::error::main kept moving; v${version} was not cut"
-              exit 1
-            fi
-            git fetch -q "$remote" main
-            git rebase -q FETCH_HEAD
-          done
-          gh workflow run release.yml --ref "v${version}"
-          gh workflow run catalog.yml --ref main
-          echo "Cut v${version} and started its release." >> "$GITHUB_STEP_SUMMARY"
+          version="$(astral release --next)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing astral ${version}; it is tagged only once it publishes." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release
+    needs: beta
+    if: needs.beta.outputs.version != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.beta.outputs.version }}
+    secrets:
+      DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
+      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+      ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
+      ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
+      ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
+    permissions:
+      actions: read
+      contents: write
+      packages: read
+      pages: write
+      id-token: write
+
+  catalog:
+    name: Sign the catalog after the release
+    needs: release
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    permissions:
+      actions: write
+    steps:
+      - name: Start the catalog workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run catalog.yml --repo "$GITHUB_REPOSITORY" --ref main

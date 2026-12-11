@@ -19,6 +19,9 @@ on:
       build_suffix:
         type: string
         default: ""
+      version:
+        type: string
+        default: ""
     secrets:
       DKRYPT_API_KEY:
         required: true
@@ -87,6 +90,12 @@ jobs:
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
+
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
 
       - name: Build
         env:
@@ -167,6 +176,12 @@ jobs:
           artifact-id: ${{ steps.pin.outputs.artifact }}
           output: discord.ipa
 
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
+
       - name: Inject astral
         env:
           BUILD_SUFFIX: ${{ inputs.build_suffix }}
@@ -233,6 +248,12 @@ jobs:
 
       - name: Download the Discord APKs
         run: astral android download --channel "$CHANNEL" --output discord
+
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
 
       - name: Build
         env:

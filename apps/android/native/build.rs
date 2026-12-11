@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const VENDOR: &str = "../../../vendor";
+const VERSION_FILE: &str = "../../../version.txt";
 
 fn target_variable(name: &str) -> Option<String> {
     let target = env::var("TARGET").ok()?;
@@ -515,9 +516,11 @@ fn main() {
         link_compactly();
     }
 
+    println!("cargo:rerun-if-changed={VERSION_FILE}");
+    let version = std::fs::read_to_string(VERSION_FILE).expect("version.txt");
     println!(
         "cargo:rustc-env=ASTRAL_VERSION={}",
-        tool("ASTRAL_VERSION", env!("CARGO_PKG_VERSION"))
+        tool("ASTRAL_VERSION", version.trim())
     );
     println!(
         "cargo:rustc-env=ASTRAL_COMMIT={}",

@@ -63,7 +63,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("dictionary", "dictionary", dictionary::run),
     (
         "release",
-        "release [--minor | --patch] [--dry-run] | release --catalog <version> (offer a published release in the catalog)",
+        "release [--minor | --patch] [--dry-run] [--next | --last] | release --stamp <version> | release --record <version> | release --catalog <version>",
         release::run,
     ),
     (
