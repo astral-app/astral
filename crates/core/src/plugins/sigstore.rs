@@ -1,9 +1,11 @@
 use ring::signature::{ECDSA_P256_SHA256_ASN1, ECDSA_P384_SHA384_ASN1, UnparsedPublicKey};
 use serde_json::Value;
-use x509_parser::certificate::X509Certificate;
-use x509_parser::extensions::GeneralName;
-use x509_parser::prelude::FromDer;
-use x509_parser::x509::SubjectPublicKeyInfo;
+use x509_cert::Certificate;
+use x509_cert::der::asn1::ObjectIdentifier;
+use x509_cert::der::{Decode, Encode};
+use x509_cert::ext::pkix::SubjectAltName;
+use x509_cert::ext::pkix::name::GeneralName;
+use x509_cert::spki::SubjectPublicKeyInfoOwned;
 
 use crate::support::crypto::{hex, sha256};
 
@@ -12,8 +14,8 @@ const FULCIO_INTERMEDIATE: &[u8] =
     include_bytes!("../../../../keys/sigstore/fulcio-intermediate.der");
 const REKOR_KEY: &[u8] = include_bytes!("../../../../keys/sigstore/rekor.der");
 const GITHUB_ISSUER: &str = "https://token.actions.githubusercontent.com";
-const ISSUER_V2: &str = "1.3.6.1.4.1.57264.1.8";
-const ISSUER_V1: &str = "1.3.6.1.4.1.57264.1.1";
+const ISSUER_V2: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.4.1.57264.1.8");
+const ISSUER_V1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.4.1.57264.1.1");
 const MAX_REPOSITORY: usize = 140;
 const DER_UTF8_STRING: u8 = 0x0c;
 
@@ -39,7 +41,7 @@ pub fn verify(repository: &str, message: &[u8], bundle: &[u8]) -> bool {
 fn verified(repository: &str, message: &[u8], bundle: &[u8]) -> Option<()> {
     let bundle: Value = serde_json::from_slice(bundle).ok()?;
     let leaf_der = leaf_certificate(&bundle)?;
-    let (_, leaf) = X509Certificate::from_der(&leaf_der).ok()?;
+    let leaf = Certificate::from_der(&leaf_der).ok()?;
     let signature_text = bundle.pointer("/messageSignature/signature")?.as_str()?;
     let signature = decoded(signature_text.as_bytes())?;
     let digest = sha256(message);
@@ -50,9 +52,12 @@ fn verified(repository: &str, message: &[u8], bundle: &[u8]) -> Option<()> {
     signed_by_github_workflow(&leaf, repository)?;
     within_validity(&leaf, integrated_time)?;
     message_digest_matches(&bundle, &digest)?;
-    key_of(leaf.public_key(), &ECDSA_P256_SHA256_ASN1)
-        .verify(message, &signature)
-        .ok()?;
+    key_of(
+        leaf.tbs_certificate().subject_public_key_info(),
+        &ECDSA_P256_SHA256_ASN1,
+    )?
+    .verify(message, &signature)
+    .ok()?;
     logged_in_rekor(entry, integrated_time)?;
     body_matches(entry, &digest, signature_text, &leaf_der)
 }
@@ -78,48 +83,55 @@ fn number(value: &Value) -> Option<i64> {
 }
 
 fn key_of<'a>(
-    info: &'a SubjectPublicKeyInfo<'_>,
+    info: &'a SubjectPublicKeyInfoOwned,
     algorithm: &'static ring::signature::EcdsaVerificationAlgorithm,
-) -> UnparsedPublicKey<&'a [u8]> {
-    UnparsedPublicKey::new(algorithm, &info.subject_public_key.data)
+) -> Option<UnparsedPublicKey<&'a [u8]>> {
+    Some(UnparsedPublicKey::new(
+        algorithm,
+        info.subject_public_key.as_bytes()?,
+    ))
 }
 
-fn issued_by_fulcio(leaf: &X509Certificate<'_>) -> Option<()> {
-    let (_, intermediate) = X509Certificate::from_der(FULCIO_INTERMEDIATE).ok()?;
+fn issued_by_fulcio(leaf: &Certificate) -> Option<()> {
+    let intermediate = Certificate::from_der(FULCIO_INTERMEDIATE).ok()?;
+    let signed = leaf.tbs_certificate().to_der().ok()?;
 
-    (leaf.issuer() == intermediate.subject()).then_some(())?;
-    key_of(intermediate.public_key(), &ECDSA_P384_SHA384_ASN1)
-        .verify(leaf.tbs_certificate.as_ref(), &leaf.signature_value.data)
-        .ok()
+    (leaf.tbs_certificate().issuer() == intermediate.tbs_certificate().subject()).then_some(())?;
+    key_of(
+        intermediate.tbs_certificate().subject_public_key_info(),
+        &ECDSA_P384_SHA384_ASN1,
+    )?
+    .verify(&signed, leaf.signature().as_bytes()?)
+    .ok()
 }
 
-fn signed_by_github_workflow(leaf: &X509Certificate<'_>, repository: &str) -> Option<()> {
+fn signed_by_github_workflow(leaf: &Certificate, repository: &str) -> Option<()> {
     let workflows = format!("https://github.com/{repository}/.github/workflows/");
-    let identity_matches = leaf
-        .subject_alternative_name()
-        .ok()??
-        .value
-        .general_names
-        .iter()
-        .any(|name| match name {
-            GeneralName::URI(uri) => {
-                uri.len() > workflows.len()
-                    && uri.is_char_boundary(workflows.len())
-                    && uri[..workflows.len()].eq_ignore_ascii_case(&workflows)
-                    && uri.contains('@')
-            }
-            _ => false,
-        });
+    let (_, names) = leaf
+        .tbs_certificate()
+        .get_extension::<SubjectAltName>()
+        .ok()??;
+    let identity_matches = names.0.iter().any(|name| match name {
+        GeneralName::UniformResourceIdentifier(uri) => {
+            let uri = uri.as_str();
+            uri.len() > workflows.len()
+                && uri.is_char_boundary(workflows.len())
+                && uri[..workflows.len()].eq_ignore_ascii_case(&workflows)
+                && uri.contains('@')
+        }
+        _ => false,
+    });
 
     (identity_matches && oidc_issuer(leaf).as_deref() == Some(GITHUB_ISSUER)).then_some(())
 }
 
-fn oidc_issuer(leaf: &X509Certificate<'_>) -> Option<String> {
-    let extension = |oid: &str| {
-        leaf.extensions()
+fn oidc_issuer(leaf: &Certificate) -> Option<String> {
+    let extension = |oid: ObjectIdentifier| {
+        leaf.tbs_certificate()
+            .extensions()?
             .iter()
-            .find(|extension| extension.oid.to_id_string() == oid)
-            .map(|extension| extension.value)
+            .find(|extension| extension.extn_id == oid)
+            .map(|extension| extension.extn_value.as_bytes())
     };
 
     if let Some(value) = extension(ISSUER_V2) {
@@ -133,11 +145,13 @@ fn oidc_issuer(leaf: &X509Certificate<'_>) -> Option<String> {
     extension(ISSUER_V1).and_then(|value| String::from_utf8(value.to_vec()).ok())
 }
 
-fn within_validity(leaf: &X509Certificate<'_>, time: i64) -> Option<()> {
-    let validity = leaf.validity();
+fn within_validity(leaf: &Certificate, time: i64) -> Option<()> {
+    let validity = leaf.tbs_certificate().validity();
+    let seconds = |moment: x509_cert::time::Time| {
+        i64::try_from(moment.to_unix_duration().as_secs()).unwrap_or(i64::MAX)
+    };
 
-    (validity.not_before.timestamp() <= time && time <= validity.not_after.timestamp())
-        .then_some(())
+    (seconds(validity.not_before) <= time && time <= seconds(validity.not_after)).then_some(())
 }
 
 fn message_digest_matches(bundle: &Value, digest: &[u8]) -> Option<()> {
@@ -151,7 +165,7 @@ fn message_digest_matches(bundle: &Value, digest: &[u8]) -> Option<()> {
 }
 
 fn logged_in_rekor(entry: &Value, integrated_time: i64) -> Option<()> {
-    let (_, rekor) = SubjectPublicKeyInfo::from_der(REKOR_KEY).ok()?;
+    let rekor = SubjectPublicKeyInfoOwned::from_der(REKOR_KEY).ok()?;
     let log_id = sha256(REKOR_KEY);
     let stated_id = entry.pointer("/logId/keyId")?.as_str()?;
     let body = entry.get("canonicalizedBody")?.as_str()?;
@@ -171,7 +185,7 @@ fn logged_in_rekor(entry: &Value, integrated_time: i64) -> Option<()> {
         hex(&log_id)
     );
 
-    key_of(&rekor, &ECDSA_P256_SHA256_ASN1)
+    key_of(&rekor, &ECDSA_P256_SHA256_ASN1)?
         .verify(payload.as_bytes(), &decoded(promise.as_bytes())?)
         .ok()
 }
