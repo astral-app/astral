@@ -93,7 +93,7 @@ fn after_releases(released: &[Snapshot], current: ApiVersion) -> ApiVersion {
         .iter()
         .map(|snapshot| snapshot.api)
         .max()
-        .map_or(current, |newest| newest.next_patch().min(current))
+        .map_or(current, |newest| newest.next_feature().min(current))
 }
 
 pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String, ApiVersion> {
@@ -153,20 +153,24 @@ fn released_snapshots() -> Result<Vec<Snapshot>, String> {
     let repository = gix::open(repo::path(&[]))
         .map_err(|error| format!("Failed to open the repository: {error}"))?;
 
-    Ok(release_tags(&repository)?
-        .iter()
-        .filter_map(|tag| {
-            let blob = |path: &str| blob_at(&repository, tag, path);
-            let api = blob(API_SOURCE)
-                .or_else(|| blob(LEGACY_API_SOURCES[0]))
-                .or_else(|| blob(LEGACY_API_SOURCES[1]))?;
+    let published = crate::releases::published();
 
-            Some(Snapshot {
-                api: api_of(&api)?,
-                sdk: blob(SDK_PATH)?,
+    Ok(
+        crate::releases::shipped(release_tags(&repository)?, published.as_ref())
+            .iter()
+            .filter_map(|tag| {
+                let blob = |path: &str| blob_at(&repository, tag, path);
+                let api = blob(API_SOURCE)
+                    .or_else(|| blob(LEGACY_API_SOURCES[0]))
+                    .or_else(|| blob(LEGACY_API_SOURCES[1]))?;
+
+                Some(Snapshot {
+                    api: api_of(&api)?,
+                    sdk: blob(SDK_PATH)?,
+                })
             })
-        })
-        .collect())
+            .collect(),
+    )
 }
 
 fn current_snapshot() -> Result<Snapshot, String> {

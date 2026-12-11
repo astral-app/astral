@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use astral_core::plugins::package::ApiVersion;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::repo;
 
@@ -86,7 +87,21 @@ pub fn changes(base: &BTreeSet<String>, head: &BTreeSet<String>) -> ApiChanges {
 }
 
 pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> Result<(), String> {
-    if base_version != head_version || (changes.removed.is_empty() && changes.added.is_empty()) {
+    if changes.removed.is_empty() && changes.added.is_empty() {
+        return Ok(());
+    }
+
+    let (Some(base), Some(head)) = (
+        ApiVersion::parse(base_version),
+        ApiVersion::parse(head_version),
+    ) else {
+        return Err(format!(
+            "Failed to compare API versions {base_version} and {head_version}"
+        ));
+    };
+    let wanted = base.next_feature();
+
+    if head >= wanted {
         return Ok(());
     }
 
@@ -99,7 +114,7 @@ pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> 
         .join("\n");
 
     Err(format!(
-        "the SDK changed since the base but API_VERSION is still {head_version}; bump it in {VERSION_SOURCE}:\n{listed}"
+        "the SDK changed since {base_version} but API_VERSION is {head_version}; new or removed APIs bump the minor, so set it to at least {wanted} in {VERSION_SOURCE}:\n{listed}"
     ))
 }
 
@@ -112,10 +127,18 @@ fn release_version(tag: &str) -> Option<Vec<u32>> {
 
 fn latest_release() -> Result<String, String> {
     let listed = repo::git(&["ls-remote", "--tags", "--refs", "origin", "v*"])?;
-
-    listed
+    let tags: Vec<String> = listed
         .lines()
-        .filter_map(|line| line.split_once("refs/tags/").map(|(_, tag)| tag.trim()))
+        .filter_map(|line| {
+            line.split_once("refs/tags/")
+                .map(|(_, tag)| tag.trim().to_owned())
+        })
+        .collect();
+    let published = crate::releases::published();
+
+    crate::releases::shipped(tags, published.as_ref())
+        .iter()
+        .map(String::as_str)
         .filter_map(|tag| release_version(tag).map(|version| (version, tag.to_owned())))
         .max()
         .map(|(_, tag)| tag)

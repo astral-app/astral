@@ -45,7 +45,9 @@ fn fails_a_removal_without_a_bump() {
     assert_eq!(found.removed, ["enum astral.Shape.Square"]);
     let error = verdict(&found, "0.1.45", "0.1.45").unwrap_err();
     assert!(error.contains("- enum astral.Shape.Square"));
-    assert!(verdict(&found, "0.1.45", "0.1.46").is_ok());
+    assert!(error.contains("0.2.0"));
+    assert!(verdict(&found, "0.1.45", "0.1.46").is_err());
+    assert!(verdict(&found, "0.1.45", "0.2.0").is_ok());
 }
 
 #[test]

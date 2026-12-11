@@ -22,6 +22,7 @@ pub mod playground;
 pub mod playground_screens;
 pub mod plugin_tests;
 pub mod pluto;
+pub mod releases;
 pub mod rust_magic;
 pub mod rust_padding;
 pub mod screen_text;

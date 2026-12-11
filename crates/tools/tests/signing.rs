@@ -84,7 +84,7 @@ fn compiled_main_mentions_key(name: &str, minimum: &str) -> bool {
 #[test]
 fn only_plugins_on_the_string_id_api_get_ids() {
     assert!(compiled_main_mentions_key("ids-old", "0.1.61"));
-    assert!(!compiled_main_mentions_key("ids-new", "0.1.62"));
+    assert!(!compiled_main_mentions_key("ids-new", "0.2.0"));
 }
 
 #[test]

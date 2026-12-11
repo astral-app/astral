@@ -24,6 +24,10 @@ impl ApiVersion {
         Self::new(self.major, self.minor, self.patch.saturating_add(1))
     }
 
+    pub const fn next_feature(self) -> Self {
+        Self::new(self.major, self.minor.saturating_add(1), 0)
+    }
+
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
         Self {
             major,
@@ -200,7 +204,7 @@ fn load_strings(path: &Path) -> BTreeMap<String, String> {
 }
 
 pub const STRING_ID_LOCALE: &str = "en-US";
-pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 1, 62);
+pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 2, 0);
 
 pub fn string_ids(folder: &Path) -> Vec<String> {
     load_strings(&folder.join("i18n").join(format!("{STRING_ID_LOCALE}.toml")))

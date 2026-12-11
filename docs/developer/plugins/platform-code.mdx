@@ -16,7 +16,7 @@ $end
 
 `astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, and each device loads its own. Files that don't mention the constants compile once.
 
-`astral.platform` is `"ios"` or `"android"` at run time (API 0.1.62), and a file that reads it gets the same two bytecode files. Signing turns each read into the platform's string, and an `if` whose every condition compares `astral.platform` with a string becomes a compile-time `$if`, so a plain branch drops out of the other platform's bytecode too:
+`astral.platform` is `"ios"` or `"android"` at run time (API 0.2.0), and a file that reads it gets the same two bytecode files. Signing turns each read into the platform's string, and an `if` whose every condition compares `astral.platform` with a string becomes a compile-time `$if`, so a plain branch drops out of the other platform's bytecode too:
 
 ```lua main.lua
 if astral.platform == "ios" then
