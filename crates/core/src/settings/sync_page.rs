@@ -71,6 +71,7 @@ struct Status {
     missing: usize,
 }
 
+#[optimize(size)]
 fn status() -> Status {
     let signed_in = account::current().is_some();
     let last_synced = cloud::last_synced_ms();
@@ -93,6 +94,7 @@ fn status() -> Status {
     }
 }
 
+#[optimize(size)]
 fn synced_text(status: &Status) -> String {
     if status.last_synced.is_empty() {
         tr("ASTRAL_CLOUD_SYNC_NEVER_SYNCED").to_owned()
@@ -104,6 +106,7 @@ fn synced_text(status: &Status) -> String {
     }
 }
 
+#[optimize(size)]
 fn hero(status: &Status) -> (String, String, &'static str) {
     let (title, subtitle, icon): (String, String, &str) = if !status.signed_in {
         (
@@ -161,6 +164,7 @@ fn hero(status: &Status) -> (String, String, &'static str) {
     (title, subtitle, icon)
 }
 
+#[optimize(size)]
 fn hero_rows(status: &Status) -> Vec<Value> {
     let (title, subtitle, icon) = hero(status);
     let mut rows = vec![with(
@@ -196,6 +200,7 @@ fn hero_rows(status: &Status) -> Vec<Value> {
     rows
 }
 
+#[optimize(size)]
 fn list_ids(ids: &[String]) -> String {
     let listed = ids
         .iter()
@@ -210,6 +215,7 @@ fn list_ids(ids: &[String]) -> String {
     }
 }
 
+#[optimize(size)]
 pub fn describe_kind(summary: &KindSummary) -> String {
     let mut parts = Vec::new();
 
@@ -234,6 +240,7 @@ pub fn describe_kind(summary: &KindSummary) -> String {
     }
 }
 
+#[optimize(size)]
 fn cloud_rows() -> Vec<Value> {
     let summary = cloud::summary();
 
@@ -268,6 +275,7 @@ fn cloud_rows() -> Vec<Value> {
     rows
 }
 
+#[optimize(size)]
 fn mode_rows() -> Vec<Value> {
     let current = cloud::mode();
     MODES
@@ -290,6 +298,7 @@ fn mode_rows() -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn account_rows() -> Vec<Value> {
     let Some(signed_in) = account::current() else {
         return Vec::new();
@@ -321,6 +330,7 @@ fn account_rows() -> Vec<Value> {
     ]
 }
 
+#[optimize(size)]
 fn choice_rows(busy: bool) -> Vec<Value> {
     if busy {
         return Vec::new();
@@ -342,6 +352,7 @@ fn choice_rows(busy: bool) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 pub fn model() -> Value {
     let status = status();
     let title = tr("ASTRAL_CLOUD_SYNC");
@@ -403,6 +414,7 @@ pub fn model() -> Value {
     )
 }
 
+#[optimize(size)]
 pub fn general_row() -> Value {
     let detail = if account::current().is_none() {
         tr("ASTRAL_CLOUD_SYNC_SIGNED_OUT")
@@ -423,6 +435,7 @@ pub fn general_row() -> Value {
     )
 }
 
+#[optimize(size)]
 fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructive: bool) {
     let spec = json!({
         "title": title,
@@ -435,6 +448,7 @@ fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructi
     cloud::ask(pending, &spec);
 }
 
+#[optimize(size)]
 pub fn action(key: &str) -> Option<String> {
     match key {
         "cloud-sign-in" => account::sign_in(),

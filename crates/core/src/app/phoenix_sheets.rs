@@ -56,6 +56,7 @@ struct RunStyle {
     image: Option<String>,
 }
 
+#[optimize(size)]
 fn run_style(run: &Value) -> RunStyle {
     let mut style = RunStyle::default();
 
@@ -78,6 +79,7 @@ fn run_style(run: &Value) -> RunStyle {
     style
 }
 
+#[optimize(size)]
 fn spans(text: &str, runs: &[Value], base: u32) -> Vec<SpanRun> {
     let mut styles = vec![RunStyle::default(); text.encode_utf16().count()];
 
@@ -158,14 +160,17 @@ const INPUT_EVENTS: &[&str] = &["changeText", "submit"];
 
 static OPEN: Mutex<BTreeMap<u64, Open>> = Mutex::new(BTreeMap::new());
 
+#[optimize(size)]
 fn open_sheets() -> MutexGuard<'static, BTreeMap<u64, Open>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[optimize(size)]
 fn text_field<'a>(item: &'a Value, key: &str) -> &'a str {
     item[key].as_str().unwrap_or_default()
 }
 
+#[optimize(size)]
 fn color_value(value: &Value, fallback: u32) -> u32 {
     if let Some(number) = value.as_u64() {
         let argb = number as u32;
@@ -187,6 +192,7 @@ fn color_value(value: &Value, fallback: u32) -> u32 {
     }
 }
 
+#[optimize(size)]
 fn parse_hex(text: &str) -> Option<u32> {
     let digits = text.trim_start_matches('#');
     let value = u32::from_str_radix(digits, 16).ok()?;
@@ -206,6 +212,7 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
+    #[optimize(size)]
     fn text(&self, value: &str, size: f64, color: u32, weight: i32) -> Node {
         Node::new(b"text")
             .with(self.properties.text, Prop::Text(value.as_bytes().to_vec()))
@@ -214,6 +221,7 @@ impl Renderer<'_> {
             .with(self.properties.font_weight, Prop::Int(weight))
     }
 
+    #[optimize(size)]
     fn aligned(&self, node: Node, align: &str) -> Node {
         let cross = match align {
             "center" => b"center".as_slice(),
@@ -227,6 +235,7 @@ impl Renderer<'_> {
             .child(node)
     }
 
+    #[optimize(size)]
     fn label(&self, item: &Value, size: f64, color: u32, weight: i32) -> Node {
         let size = item["size"].as_f64().unwrap_or(size);
 
@@ -255,6 +264,7 @@ impl Renderer<'_> {
         self.aligned(node, text_field(item, "align"))
     }
 
+    #[optimize(size)]
     fn card(&self, node: Node, item: &Value) -> Node {
         let background = !item["background"].is_null();
         let border = !item["border"].is_null();
@@ -307,6 +317,7 @@ impl Renderer<'_> {
         card.child(node)
     }
 
+    #[optimize(size)]
     fn code(&self, item: &Value) -> Node {
         let text = Node::new(b"text")
             .with(
@@ -344,6 +355,7 @@ impl Renderer<'_> {
         block
     }
 
+    #[optimize(size)]
     fn icon(&self, item: &Value) -> Node {
         let size = item["size"].as_f64().unwrap_or(ICON_SIZE);
         let name = text_field(item, "name");
@@ -364,6 +376,7 @@ impl Renderer<'_> {
             )
     }
 
+    #[optimize(size)]
     fn video(&self, item: &Value) -> Option<Node> {
         let url = text_field(item, "url");
 
@@ -402,6 +415,7 @@ impl Renderer<'_> {
         Some(node)
     }
 
+    #[optimize(size)]
     fn attachment(&self, item: &Value) -> Node {
         Node::new(b"view")
             .with(self.properties.direction, Prop::Text(b"row".to_vec()))
@@ -428,6 +442,7 @@ impl Renderer<'_> {
             )
     }
 
+    #[optimize(size)]
     fn message(&mut self, item: &Value) -> Node {
         let author = &item["author"];
         let mut body = Node::new(b"view")
@@ -486,6 +501,7 @@ impl Renderer<'_> {
         row.child(body)
     }
 
+    #[optimize(size)]
     fn pill(&self, item: &Value) -> Node {
         Node::new(b"view")
             .with(
@@ -502,6 +518,7 @@ impl Renderer<'_> {
             ))
     }
 
+    #[optimize(size)]
     fn input(&mut self, item: &Value) -> Node {
         self.layout.inputs.push(InputSpec {
             key: text_field(item, "key").to_owned(),
@@ -568,6 +585,7 @@ impl Renderer<'_> {
             .child(send)
     }
 
+    #[optimize(size)]
     fn press_target(&mut self, node: Node, action: &str) -> Node {
         self.layout.actions.push(action.to_owned());
         let identifier = format!("{PREFIX}{}.{}", self.sheet, self.layout.actions.len());
@@ -579,6 +597,7 @@ impl Renderer<'_> {
         .with(self.properties.on, Prop::Events(&["press"]))
     }
 
+    #[optimize(size)]
     fn button(&mut self, spec: &Value, column: bool) -> Node {
         let background = match text_field(spec, "style") {
             "primary" => PRIMARY_BUTTON,
@@ -614,6 +633,7 @@ impl Renderer<'_> {
         self.press_target(node, &action)
     }
 
+    #[optimize(size)]
     fn buttons(&mut self, item: &Value) -> Node {
         let column = text_field(item, "direction") == "column";
 
@@ -635,6 +655,7 @@ impl Renderer<'_> {
         row
     }
 
+    #[optimize(size)]
     fn group(&mut self, item: &Value, horizontal: bool) -> Node {
         let direction = if horizontal {
             b"row".as_slice()
@@ -685,6 +706,7 @@ impl Renderer<'_> {
         node
     }
 
+    #[optimize(size)]
     fn image(&self, item: &Value) -> Option<Node> {
         let url = text_field(item, "url");
 
@@ -741,6 +763,7 @@ impl Renderer<'_> {
         )
     }
 
+    #[optimize(size)]
     fn item(&mut self, item: &Value) -> Option<Node> {
         let node = match text_field(item, "type") {
             "heading" => self.label(item, HEADING_SIZE, MUTED_TEXT, BOLD),
@@ -792,6 +815,7 @@ impl Renderer<'_> {
         Some(self.press_target(node, action))
     }
 
+    #[optimize(size)]
     fn section(&mut self, items: &Value) -> Option<Node> {
         let list = items.as_array().filter(|list| !list.is_empty())?;
         let mut node = Node::new(b"view")
@@ -807,6 +831,7 @@ impl Renderer<'_> {
         Some(node)
     }
 
+    #[optimize(size)]
     fn content(&mut self, spec: &Value) -> Node {
         let mut body = Node::new(b"view")
             .with(self.properties.width, Prop::Text(b"fill".to_vec()))
@@ -900,6 +925,7 @@ const SUPPORTED_ITEMS: [&str; 15] = [
     "message",
 ];
 
+#[optimize(size)]
 fn items_supported(items: &Value) -> bool {
     items.as_array().into_iter().flatten().all(|item| {
         SUPPORTED_ITEMS.contains(&text_field(item, "type"))
@@ -908,16 +934,19 @@ fn items_supported(items: &Value) -> bool {
     })
 }
 
+#[optimize(size)]
 pub fn supports(spec: &Value) -> bool {
     ["header", "items", "footer"]
         .iter()
         .all(|key| items_supported(&spec[*key]))
 }
 
+#[optimize(size)]
 pub fn is_open(sheet: u64) -> bool {
     open_sheets().contains_key(&sheet)
 }
 
+#[optimize(size)]
 fn value_key(input: &InputSpec, index: usize) -> String {
     if input.key.is_empty() {
         format!("#{index}")
@@ -926,6 +955,7 @@ fn value_key(input: &InputSpec, index: usize) -> String {
     }
 }
 
+#[optimize(size)]
 fn render(sheet: u64, spec: &Value, values: &HashMap<String, String>) -> (Node, Layout) {
     let mut layout = Layout::default();
 
@@ -942,10 +972,12 @@ fn render(sheet: u64, spec: &Value, values: &HashMap<String, String>) -> (Node, 
     (content, layout)
 }
 
+#[optimize(size)]
 pub fn preview(spec: &Value) -> Node {
     render(0, spec, &HashMap::new()).0
 }
 
+#[optimize(size)]
 fn options(spec: &Value) -> SheetOptions {
     SheetOptions {
         expanded: spec["expanded"].as_bool() == Some(true)
@@ -956,6 +988,7 @@ fn options(spec: &Value) -> SheetOptions {
     }
 }
 
+#[optimize(size)]
 pub fn open(sheet: u64, spec: &Value, events: EventHandler) -> bool {
     let (content, layout) = render(sheet, spec, &HashMap::new());
     open_sheets().insert(
@@ -979,6 +1012,7 @@ pub fn open(sheet: u64, spec: &Value, events: EventHandler) -> bool {
     presented
 }
 
+#[optimize(size)]
 pub fn update(sheet: u64, spec: &Value) -> bool {
     let Some(values) = open_sheets().get(&sheet).map(|open| open.values.clone()) else {
         return false;
@@ -999,11 +1033,13 @@ pub fn update(sheet: u64, spec: &Value) -> bool {
     updated
 }
 
+#[optimize(size)]
 fn input_target(identifier: &str) -> Option<(u64, usize)> {
     let (sheet, index) = identifier.strip_prefix(INPUT_PREFIX)?.split_once('.')?;
     Some((sheet.parse().ok()?, index.parse().ok()?))
 }
 
+#[optimize(size)]
 fn dispatch(events: EventHandler, action: String, value: String) {
     if action.is_empty() {
         return;
@@ -1012,6 +1048,7 @@ fn dispatch(events: EventHandler, action: String, value: String) {
     crate::support::executor::spawn(move || events(&action, &value, false));
 }
 
+#[optimize(size)]
 pub fn input_changed(identifier: &str, text: &str) -> bool {
     let Some((sheet, index)) = input_target(identifier) else {
         return false;
@@ -1038,6 +1075,7 @@ pub fn input_changed(identifier: &str, text: &str) -> bool {
 const SUBMIT_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
 static LAST_SUBMIT: Mutex<Option<(u64, usize, std::time::Instant)>> = Mutex::new(None);
 
+#[optimize(size)]
 fn repeated_submit(sheet: u64, index: usize) -> bool {
     let mut last = LAST_SUBMIT.lock().unwrap_or_else(PoisonError::into_inner);
     let now = std::time::Instant::now();
@@ -1050,6 +1088,7 @@ fn repeated_submit(sheet: u64, index: usize) -> bool {
     repeated
 }
 
+#[optimize(size)]
 fn submit_input(sheet: u64, index: usize) -> bool {
     if repeated_submit(sheet, index) {
         return true;
@@ -1076,6 +1115,7 @@ fn submit_input(sheet: u64, index: usize) -> bool {
     true
 }
 
+#[optimize(size)]
 pub fn input_event(node: i32, payload: Option<&[u8]>) -> bool {
     let Some(identifier) = crate::wire::identifiers::identifier(node) else {
         return false;
@@ -1092,6 +1132,7 @@ pub fn input_event(node: i32, payload: Option<&[u8]>) -> bool {
     }
 }
 
+#[optimize(size)]
 pub fn close(sheet: u64) -> bool {
     let events = open_sheets().remove(&sheet).map(|open| open.events);
     let closed = overlays::dismiss(sheet);
@@ -1103,6 +1144,7 @@ pub fn close(sheet: u64) -> bool {
     closed
 }
 
+#[optimize(size)]
 pub fn press(identifier: &str) -> bool {
     let Some((sheet, index)) = identifier
         .strip_prefix(PREFIX)
@@ -1143,6 +1185,7 @@ const CONFIRM_IMAGE: f64 = 64.0;
 static NEXT_CONFIRM: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(CONFIRM_SHEETS);
 
+#[optimize(size)]
 fn confirm_spec(spec: &Value) -> Value {
     let mut items = Vec::new();
     let image = text_field(spec, "image");
@@ -1185,6 +1228,7 @@ fn confirm_spec(spec: &Value) -> Value {
     })
 }
 
+#[optimize(size)]
 pub fn confirm(request: u64, spec: &Value, answered: Arc<dyn Fn(u64, bool) + Send + Sync>) -> bool {
     let sheet = NEXT_CONFIRM.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let answer = Arc::new(std::sync::atomic::AtomicBool::new(false));

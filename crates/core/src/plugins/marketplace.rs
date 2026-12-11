@@ -60,6 +60,7 @@ struct Notify {
 }
 
 impl Notify {
+    #[optimize(size)]
     fn changed(&self) {
         if let Some(call) = self.call {
             unsafe { call(self.context as *mut c_void) };
@@ -68,6 +69,7 @@ impl Notify {
 }
 
 impl Drop for Notify {
+    #[optimize(size)]
     fn drop(&mut self) {
         if let Some(release) = self.release {
             unsafe { release(self.context as *mut c_void) };
@@ -86,6 +88,7 @@ struct Catalog {
 static CONFIG: Mutex<Option<Arc<Config>>> = Mutex::new(None);
 static CATALOG: Mutex<Option<Catalog>> = Mutex::new(None);
 
+#[optimize(size)]
 fn config() -> Option<Arc<Config>> {
     CONFIG
         .lock()
@@ -93,6 +96,7 @@ fn config() -> Option<Arc<Config>> {
         .clone()
 }
 
+#[optimize(size)]
 fn catalog_state() -> MutexGuard<'static, Option<Catalog>> {
     let mut guard = CATALOG
         .lock()
@@ -107,11 +111,13 @@ fn catalog_state() -> MutexGuard<'static, Option<Catalog>> {
     guard
 }
 
+#[optimize(size)]
 fn with_catalog<T>(work: impl FnOnce(&mut Catalog) -> T) -> T {
     let mut guard = catalog_state();
     work(guard.as_mut().expect("catalog state initialised"))
 }
 
+#[optimize(size)]
 pub fn package_url(package: &Value) -> Option<String> {
     let base = package.get("base").and_then(Value::as_str)?;
 
@@ -122,10 +128,12 @@ pub fn package_url(package: &Value) -> Option<String> {
     resolve_against(PUBLISHED_CATALOG, base)
 }
 
+#[optimize(size)]
 pub fn current_catalog() -> Value {
     with_catalog(|catalog| catalog.entries.clone())
 }
 
+#[optimize(size)]
 pub fn valid_package_identifier(identifier: &str) -> bool {
     !identifier.is_empty()
         && identifier.len() <= 128
@@ -135,6 +143,7 @@ pub fn valid_package_identifier(identifier: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
+#[optimize(size)]
 pub fn valid_plugin_identifier(identifier: &str) -> bool {
     (3..=80).contains(&identifier.len())
         && !identifier.contains("..")
@@ -143,6 +152,7 @@ pub fn valid_plugin_identifier(identifier: &str) -> bool {
         })
 }
 
+#[optimize(size)]
 fn safe_relative(relative: &str) -> bool {
     !relative.is_empty()
         && relative.len() <= 512
@@ -154,6 +164,7 @@ fn safe_relative(relative: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+#[optimize(size)]
 fn https_authority_valid(url: &str) -> bool {
     let rest = &url[8..];
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
@@ -168,6 +179,7 @@ struct SignedPackage {
     files: Vec<(String, String)>,
 }
 
+#[optimize(size)]
 fn with_published(mut catalog: Value, published: Option<String>) -> Value {
     if let Some(published) = published
         && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
@@ -179,12 +191,14 @@ fn with_published(mut catalog: Value, published: Option<String>) -> Value {
 }
 
 impl Config {
+    #[optimize(size)]
     fn catalog_url(&self) -> String {
         unsafe { settings_store(self.settings as *const AstralSettingsHandle) }
             .and_then(|mut store| store.get_string("astral", "catalog"))
             .unwrap_or_else(|| PUBLISHED_CATALOG.to_owned())
     }
 
+    #[optimize(size)]
     fn bundled_catalog(&self) -> Option<Value> {
         let bundled = self.resources.join("catalog/index.toml");
         self.verified_file(
@@ -194,6 +208,7 @@ impl Config {
         )
     }
 
+    #[optimize(size)]
     fn fetch_content(&self, url: &str, maximum: usize) -> Result<Vec<u8>, String> {
         if let Some(file) = url.strip_prefix("file://") {
             let contents = std::fs::metadata(file)
@@ -239,11 +254,13 @@ impl Config {
         }
     }
 
+    #[optimize(size)]
     fn resolve_reference(&self, reference: &str) -> Option<String> {
         resolve_against(&self.catalog_url(), reference)
     }
 }
 
+#[optimize(size)]
 pub fn release_url(catalog_url: &str) -> Option<String> {
     let rest = catalog_url.strip_prefix("https://")?;
     let authority = rest
@@ -254,6 +271,7 @@ pub fn release_url(catalog_url: &str) -> Option<String> {
     https_authority_valid(&origin).then(|| format!("{origin}/release.json"))
 }
 
+#[optimize(size)]
 fn resolve_against(source: &str, reference: &str) -> Option<String> {
     {
         if reference.is_empty() || reference.len() > 4096 || reference.contains(['\\', '\0']) {
@@ -296,6 +314,7 @@ fn resolve_against(source: &str, reference: &str) -> Option<String> {
 }
 
 impl Config {
+    #[optimize(size)]
     fn fetch_package_path(
         &self,
         base: &str,
@@ -319,6 +338,7 @@ impl Config {
         })
     }
 
+    #[optimize(size)]
     fn fetch_preferring_compressed(
         &self,
         url: &str,
@@ -340,6 +360,7 @@ impl Config {
         }
     }
 
+    #[optimize(size)]
     fn parse_verified(&self, key: &[u8], contents: &[u8], signature: &[u8]) -> Option<Value> {
         if !verify(key, contents, signature) {
             return None;
@@ -348,6 +369,7 @@ impl Config {
         catalog_value(contents)
     }
 
+    #[optimize(size)]
     fn verified_file(&self, index: &Path, sig: &Path, cache: &Path) -> Option<Value> {
         let contents = read_text(index)?;
 
@@ -370,6 +392,7 @@ impl Config {
     }
 }
 
+#[optimize(size)]
 fn installed_file(installed: &Path, relative: &str) -> Option<Vec<u8>> {
     let root = installed.to_string_lossy();
     let resolved = resolve_inside(root.as_bytes(), relative.as_bytes())?;
@@ -392,6 +415,7 @@ struct PackageStage<'a> {
     limit: usize,
 }
 
+#[optimize(size)]
 fn catalog_value(contents: &[u8]) -> Option<Value> {
     let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
 
@@ -433,6 +457,7 @@ fn catalog_value(contents: &[u8]) -> Option<Value> {
 }
 
 impl Config {
+    #[optimize(size)]
     fn cache(&self) -> (PathBuf, PathBuf) {
         let directory = self.state.join("catalog");
         (
@@ -441,10 +466,12 @@ impl Config {
         )
     }
 
+    #[optimize(size)]
     fn published_cache(&self) -> PathBuf {
         self.state.join("catalog").join("published.txt")
     }
 
+    #[optimize(size)]
     fn download_catalog(&self, url: &str) -> Result<Value, String> {
         let catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
         let published = self.published_release(url);
@@ -456,12 +483,14 @@ impl Config {
         Ok(with_published(catalog, published))
     }
 
+    #[optimize(size)]
     fn cached_published(&self) -> Option<String> {
         read_text(&self.published_cache())
             .map(|text| String::from_utf8_lossy(&text).trim().to_owned())
             .filter(|text| !text.is_empty())
     }
 
+    #[optimize(size)]
     fn published_release(&self, catalog_url: &str) -> Option<String> {
         let url = release_url(catalog_url)?;
         let contents = self.fetch_content(&url, RELEASE_LIMIT).ok()?;
@@ -473,6 +502,7 @@ impl Config {
             .map(str::to_owned)
     }
 
+    #[optimize(size)]
     fn download_signed_catalog(
         &self,
         url: &str,
@@ -496,12 +526,14 @@ impl Config {
         Ok(catalog)
     }
 
+    #[optimize(size)]
     fn cached_catalog(&self) -> Option<Value> {
         let (index, sig) = self.cache();
         let catalog = self.verified_file(&index, &sig, &index.with_extension("bin"))?;
         Some(with_published(catalog, self.cached_published()))
     }
 
+    #[optimize(size)]
     fn repository_cache(&self, repository: &Repository) -> (PathBuf, PathBuf) {
         let directory = self
             .state
@@ -514,6 +546,7 @@ impl Config {
         )
     }
 
+    #[optimize(size)]
     fn repository_catalog(&self, repository: &Repository) -> Option<Value> {
         let cache = self.repository_cache(repository);
         let downloaded =
@@ -536,6 +569,7 @@ impl Config {
         })
     }
 
+    #[optimize(size)]
     fn package_key(&self, package: &Value) -> Result<Vec<u8>, String> {
         let Some(url) = package.get("repository").and_then(Value::as_str) else {
             return Ok(self.key.clone());
@@ -548,6 +582,7 @@ impl Config {
             .ok_or_else(|| "the package's repository is no longer trusted".to_owned())
     }
 
+    #[optimize(size)]
     fn stop_list_reason(&self, phoenix: &str) -> Option<String> {
         if phoenix.is_empty() {
             return None;
@@ -576,6 +611,7 @@ impl Config {
         })
     }
 
+    #[optimize(size)]
     fn install_theme(&self, package: &Value) -> Result<(), String> {
         let identifier = package.get("id").and_then(Value::as_str).unwrap_or("");
         let base = package.get("base").and_then(Value::as_str).unwrap_or("");
@@ -607,6 +643,7 @@ impl Config {
         Ok(())
     }
 
+    #[optimize(size)]
     fn stage_files(
         &self,
         stage: &PackageStage,
@@ -658,6 +695,7 @@ impl Config {
             .map_or(Ok(()), Err)
     }
 
+    #[optimize(size)]
     fn fetch_chunk(&self, base: &str, digest: &str, length: usize) -> Option<Vec<u8>> {
         let relative = format!("{}/{digest}", chunking::CHUNK_FOLDER);
         self.fetch_package_path(base, &relative, chunking::MAX_CHUNK)
@@ -665,6 +703,7 @@ impl Config {
             .filter(|chunk| chunk.len() == length && hex(&sha256(chunk)) == digest)
     }
 
+    #[optimize(size)]
     fn assemble_from_chunks(&self, base: &str, relative: &str, previous: &[u8]) -> Option<Vec<u8>> {
         let listing = self
             .fetch_package_path(
@@ -694,6 +733,7 @@ impl Config {
         Some(contents)
     }
 
+    #[optimize(size)]
     fn download_file(
         &self,
         stage: &PackageStage,
@@ -718,6 +758,7 @@ impl Config {
         self.fetch_package_path(stage.base, relative, FILE_LIMIT)
     }
 
+    #[optimize(size)]
     fn stage_file(&self, stage: &PackageStage, relative: &str, digest: &str) -> Result<(), String> {
         let contents = self.download_file(stage, relative, digest)?;
 
@@ -745,6 +786,7 @@ impl Config {
         Ok(())
     }
 
+    #[optimize(size)]
     fn replace_installed(root: &Path, identifier: &str, staging: &Path) -> Result<(), String> {
         let target = root.join(identifier);
         let previous = root.join(format!(".{identifier}.previous"));
@@ -768,6 +810,7 @@ impl Config {
         Ok(())
     }
 
+    #[optimize(size)]
     fn signed_package(&self, package: &Value) -> Result<SignedPackage, String> {
         let identifier = package.get("id").and_then(Value::as_str).unwrap_or("");
         let base = package.get("base").and_then(Value::as_str).unwrap_or("");
@@ -799,6 +842,7 @@ impl Config {
         })
     }
 
+    #[optimize(size)]
     fn install_pack(&self, package: &Value, folder: &str) -> Result<String, String> {
         let SignedPackage {
             identifier,
@@ -872,6 +916,7 @@ impl Config {
         Ok(identifier)
     }
 
+    #[optimize(size)]
     fn install_plugin(&self, package: &Value) -> Result<String, String> {
         let SignedPackage {
             key,
@@ -939,6 +984,7 @@ impl Config {
     }
 }
 
+#[optimize(size)]
 fn refresh(notify: Notify) {
     let Some(config) = config() else { return };
     let started = with_catalog(|catalog| {
@@ -1006,6 +1052,7 @@ pub struct UrlPackage {
     pub key_label: String,
 }
 
+#[optimize(size)]
 fn signer_of(config: &Config, signature: &[u8]) -> Option<(Option<Repository>, String)> {
     if signed_files(&config.key, signature).is_some() {
         return Some((None, String::from_utf8_lossy(&config.key).into_owned()));
@@ -1020,6 +1067,7 @@ fn signer_of(config: &Config, signature: &[u8]) -> Option<(Option<Repository>, S
         })
 }
 
+#[optimize(size)]
 pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
     let config = config().ok_or_else(|| "the marketplace is not ready".to_owned())?;
 
@@ -1086,6 +1134,7 @@ pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
     })
 }
 
+#[optimize(size)]
 pub fn refresh_catalog() {
     refresh(Notify {
         call: None,
@@ -1102,6 +1151,7 @@ const ENTRY_LISTS: [&str; 5] = [
     "font-packs",
 ];
 
+#[optimize(size)]
 pub fn merge_repository(official: &mut Value, extra: &Value, repository: &Repository) {
     for list in ENTRY_LISTS {
         let known: Vec<String> = official
@@ -1145,6 +1195,7 @@ pub fn merge_repository(official: &mut Value, extra: &Value, repository: &Reposi
 
 const DEPENDENCY_DEPTH: usize = 4;
 
+#[optimize(size)]
 fn catalog_plugin(identifier: &str) -> Option<Value> {
     with_catalog(|catalog| {
         catalog.entries["plugins"]
@@ -1155,6 +1206,7 @@ fn catalog_plugin(identifier: &str) -> Option<Value> {
     })
 }
 
+#[optimize(size)]
 pub fn dependencies(package: &Value) -> Vec<Dependency> {
     package["depends"]
         .as_array()
@@ -1164,14 +1216,17 @@ pub fn dependencies(package: &Value) -> Vec<Dependency> {
         .collect()
 }
 
+#[optimize(size)]
 fn installed_version(identifier: &str) -> Option<String> {
     crate::lua::host::find(identifier).map(|plugin| unsafe { (*plugin).package.version.clone() })
 }
 
+#[optimize(size)]
 pub fn unmet(dependency: &Dependency, installed: Option<&str>) -> bool {
     installed.is_none_or(|version| !dependency.accepts(version))
 }
 
+#[optimize(size)]
 pub fn resolve(dependency: &Dependency, listed: Option<Value>) -> Result<Value, String> {
     let Some(listed) = listed else {
         return Err(format!(
@@ -1192,6 +1247,7 @@ pub fn resolve(dependency: &Dependency, listed: Option<Value>) -> Result<Value, 
     Ok(listed)
 }
 
+#[optimize(size)]
 fn install_with_dependencies(
     config: &Config,
     package: &Value,
@@ -1213,6 +1269,7 @@ fn install_with_dependencies(
     config.install_plugin(package)
 }
 
+#[optimize(size)]
 fn install(package: Value, kind: c_int, notify: Notify) {
     let Some(config) = config() else { return };
     let identifier = package
@@ -1296,11 +1353,13 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     });
 }
 
+#[optimize(size)]
 fn text<'a>(data: *const c_char, length: usize) -> &'a str {
     std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_marketplace_configure(
     settings: *const AstralSettingsHandle,
     state: *const c_char,
@@ -1333,21 +1392,25 @@ pub unsafe extern "C" fn astral_marketplace_configure(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_marketplace_catalog() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.entries.to_string()).into_bytes())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_marketplace_state() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.state).as_bytes().to_vec())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_marketplace_error() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.error.clone()).into_bytes())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_marketplace_url() -> AstralRustString {
     AstralRustString::new(
         config()
@@ -1358,6 +1421,7 @@ pub extern "C" fn astral_marketplace_url() -> AstralRustString {
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_marketplace_install_status(
     identifier: *const c_char,
     length: usize,
@@ -1375,6 +1439,7 @@ pub unsafe extern "C" fn astral_marketplace_install_status(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_marketplace_refresh(
     changed: Option<Changed>,
     context: *mut c_void,
@@ -1388,6 +1453,7 @@ pub unsafe extern "C" fn astral_marketplace_refresh(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_marketplace_install(
     package: *const c_char,
     length: usize,
@@ -1410,6 +1476,7 @@ pub unsafe extern "C" fn astral_marketplace_install(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_marketplace_stop_list_reason(
     phoenix: *const c_char,
     length: usize,

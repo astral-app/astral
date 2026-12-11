@@ -20,6 +20,7 @@ const REMOVE_PREFIX: &str = "remove.";
 
 static QUERY: Mutex<String> = Mutex::new(String::new());
 
+#[optimize(size)]
 fn query() -> String {
     QUERY
         .lock()
@@ -27,12 +28,14 @@ fn query() -> String {
         .clone()
 }
 
+#[optimize(size)]
 fn set_query(text: &str) {
     *QUERY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = text.trim().to_owned();
 }
 
+#[optimize(size)]
 fn text(value: &Value, field: &str) -> String {
     value
         .get(field)
@@ -41,15 +44,18 @@ fn text(value: &Value, field: &str) -> String {
         .to_owned()
 }
 
+#[optimize(size)]
 fn target(route: &str) -> Option<(&str, &str)> {
     route.rsplit_once(':')
 }
 
+#[optimize(size)]
 fn setting(identifier: &str, key: &str) -> Option<Value> {
     text_setting_for(&plugin_with_id(identifier)?, key)
         .filter(|entry| !text(entry, "entities").is_empty())
 }
 
+#[optimize(size)]
 fn count_detail(kind: &str, count: usize) -> String {
     let (one, many) = match kind {
         "users" => ("ASTRAL_ENTITY_USER", "ASTRAL_ENTITY_USERS"),
@@ -64,6 +70,7 @@ fn count_detail(kind: &str, count: usize) -> String {
     )
 }
 
+#[optimize(size)]
 pub fn row_for(entry: &Value) -> Value {
     let key = text(entry, "key");
     let count = entities::ids(&text(entry, "value")).len();
@@ -83,6 +90,7 @@ pub fn row_for(entry: &Value) -> Value {
     )
 }
 
+#[optimize(size)]
 fn entity_row(prefix: &str, entity: &Value, kind: i64) -> Value {
     let mut result = row(
         &format!("{prefix}{}", text(entity, "id")),
@@ -99,10 +107,12 @@ fn entity_row(prefix: &str, entity: &Value, kind: i64) -> Value {
     result
 }
 
+#[optimize(size)]
 fn unknown(id: &str) -> Value {
     json!({ "id": id, "name": tr("ASTRAL_ENTITY_UNKNOWN"), "detail": id, "image": "res://ic_mana_circle_question" })
 }
 
+#[optimize(size)]
 pub fn model(route: &str) -> Option<Value> {
     let (identifier, key) = target(route)?;
     let entry = setting(identifier, key)?;
@@ -157,10 +167,12 @@ pub fn model(route: &str) -> Option<Value> {
     Some(page(&text(&entry, "title"), sections))
 }
 
+#[optimize(size)]
 fn store(identifier: &str, key: &str, ids: &[String]) {
     host("setText", &json!([identifier, key, entities::joined(ids)]));
 }
 
+#[optimize(size)]
 pub fn action(route: &str, key: &str, changed: &Changed) -> Option<String> {
     let (identifier, setting_key) = target(route)?;
     let entry = setting(identifier, setting_key)?;
@@ -201,6 +213,7 @@ pub fn action(route: &str, key: &str, changed: &Changed) -> Option<String> {
     None
 }
 
+#[optimize(size)]
 pub fn open(identifier: &str, key: &str) -> String {
     set_query("");
     format!("{ROUTE}{identifier}:{key}")

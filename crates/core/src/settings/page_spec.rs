@@ -10,6 +10,7 @@ use crate::wire::pages::{
     AstralTileSpec, AstralToolButtonSpec, AstralToolbarSpec,
 };
 
+#[optimize(size)]
 fn optional_text(object: &Value, key: &str) -> Option<CString> {
     object
         .get(key)
@@ -18,6 +19,7 @@ fn optional_text(object: &Value, key: &str) -> Option<CString> {
         .and_then(|text| CString::new(text).ok())
 }
 
+#[optimize(size)]
 fn any_text(object: &Value, key: &str) -> Option<CString> {
     object
         .get(key)
@@ -25,6 +27,7 @@ fn any_text(object: &Value, key: &str) -> Option<CString> {
         .and_then(|text| CString::new(text).ok())
 }
 
+#[optimize(size)]
 fn objects(value: Option<&Value>) -> Vec<&Value> {
     match value {
         Some(object @ Value::Object(_)) => vec![object],
@@ -33,19 +36,23 @@ fn objects(value: Option<&Value>) -> Vec<&Value> {
     }
 }
 
+#[optimize(size)]
 fn pointer(text: &Option<CString>) -> *const c_char {
     text.as_ref()
         .map_or(core::ptr::null(), |text| text.as_ptr())
 }
 
+#[optimize(size)]
 fn integer(object: &Value, key: &str) -> i64 {
     object.get(key).and_then(Value::as_i64).unwrap_or(0)
 }
 
+#[optimize(size)]
 fn boolean(object: &Value, key: &str) -> c_int {
     c_int::from(object.get(key).and_then(Value::as_bool).unwrap_or(false))
 }
 
+#[optimize(size)]
 pub fn with_spec(model: &Value, body: impl FnOnce(&AstralPageSpec)) {
     if !model.is_object() {
         return;

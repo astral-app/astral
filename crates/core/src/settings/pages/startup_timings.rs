@@ -14,10 +14,12 @@ const MAX_ROWS: usize = 40;
 const ELAPSED: char = '\u{2591}';
 const BUSY: char = '\u{2588}';
 
+#[optimize(size)]
 fn millis(duration: Duration) -> String {
     format!("{} ms", duration.as_millis())
 }
 
+#[optimize(size)]
 fn columns(part: Duration, total: Duration) -> usize {
     if total.is_zero() {
         return 0;
@@ -26,6 +28,7 @@ fn columns(part: Duration, total: Duration) -> usize {
     ((part.as_secs_f64() / total.as_secs_f64()) * BAR_COLUMNS as f64).round() as usize
 }
 
+#[optimize(size)]
 pub fn bar(phase: &Phase, total: Duration) -> String {
     let offset = columns(phase.start, total).min(BAR_COLUMNS - 1);
     let length = columns(phase.duration, total).clamp(1, BAR_COLUMNS - offset);
@@ -37,6 +40,7 @@ pub fn bar(phase: &Phase, total: Duration) -> String {
         .collect()
 }
 
+#[optimize(size)]
 pub fn timeline(phases: &[Phase]) -> Vec<Phase> {
     let mut seen_marks = Vec::new();
 
@@ -55,6 +59,7 @@ pub fn timeline(phases: &[Phase]) -> Vec<Phase> {
         .collect()
 }
 
+#[optimize(size)]
 fn total(phases: &[Phase]) -> Duration {
     phases
         .iter()
@@ -63,6 +68,7 @@ fn total(phases: &[Phase]) -> Duration {
         .unwrap_or_default()
 }
 
+#[optimize(size)]
 fn phase_row(index: usize, phase: &Phase, total: Duration) -> Value {
     let subtitle = if phase.duration.is_zero() {
         tr_with(
@@ -99,6 +105,7 @@ fn phase_row(index: usize, phase: &Phase, total: Duration) -> Value {
     )
 }
 
+#[optimize(size)]
 pub fn link_row() -> Value {
     let phases = timeline(&trace::recorded_phases());
     let link = row(
@@ -115,6 +122,7 @@ pub fn link_row() -> Value {
     }
 }
 
+#[optimize(size)]
 pub fn startup_timings_page() -> Value {
     let phases = timeline(&trace::recorded_phases());
     let total = total(&phases);

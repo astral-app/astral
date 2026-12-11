@@ -125,6 +125,7 @@ const MARKET_KINDS: [(&str, &str); 5] = [
     ("font-pack", "ASTRAL_MARKET_FONT_PACKS"),
 ];
 
+#[optimize(size)]
 fn platform<T>(read: impl FnOnce(&Platform) -> T) -> T {
     read(
         &PLATFORM
@@ -133,10 +134,12 @@ fn platform<T>(read: impl FnOnce(&Platform) -> T) -> T {
     )
 }
 
+#[optimize(size)]
 fn version() -> String {
     platform(|platform| platform.version.clone())
 }
 
+#[optimize(size)]
 fn version_with_commit() -> String {
     let commit = crate::app::state::app()
         .map(|app| app.commit.clone())
@@ -148,6 +151,7 @@ fn version_with_commit() -> String {
     }
 }
 
+#[optimize(size)]
 fn call_host(method: &str, arguments: &Value, callback: AstralCallback) -> Value {
     let Some(host) = platform(|platform| platform.host) else {
         drop(crate::support::host_callback::adopt_reply(callback));
@@ -174,24 +178,29 @@ fn call_host(method: &str, arguments: &Value, callback: AstralCallback) -> Value
     serde_json::from_slice(&text).unwrap_or(Value::Null)
 }
 
+#[optimize(size)]
 pub(crate) fn host(method: &str, arguments: &Value) -> Value {
     call_host(method, arguments, AstralCallback::none())
 }
 
+#[optimize(size)]
 fn host_with(method: &str, arguments: &Value, changed: Changed) -> Value {
     call_host(method, arguments, AstralCallback::from_changed(changed))
 }
 
+#[optimize(size)]
 pub(super) fn host_reply(method: &str, arguments: &Value, reply: Reply) -> Value {
     call_host(method, arguments, AstralCallback::from_reply(reply))
 }
 
+#[optimize(size)]
 pub(super) fn capable(name: &str) -> bool {
     host("capabilities", &json!([]))[name]
         .as_bool()
         .unwrap_or(false)
 }
 
+#[optimize(size)]
 pub(crate) fn host_text(method: &str) -> String {
     host(method, &json!([]))
         .as_str()
@@ -199,6 +208,7 @@ pub(crate) fn host_text(method: &str) -> String {
         .to_owned()
 }
 
+#[optimize(size)]
 pub(crate) fn host_list(method: &str) -> Vec<Value> {
     match host(method, &json!([])) {
         Value::Array(list) => list,
@@ -206,6 +216,7 @@ pub(crate) fn host_list(method: &str) -> Vec<Value> {
     }
 }
 
+#[optimize(size)]
 fn settings_handle() -> *const AstralSettingsHandle {
     match platform(|platform| platform.settings) {
         0 => crate::app::state::app().map_or(core::ptr::null(), |app| app.settings_handle()),
@@ -213,6 +224,7 @@ fn settings_handle() -> *const AstralSettingsHandle {
     }
 }
 
+#[optimize(size)]
 fn with_settings<T>(fallback: T, work: impl FnOnce(&mut crate::settings::store::Store) -> T) -> T {
     match unsafe { store(settings_handle()) } {
         Some(mut guard) => work(&mut guard),
@@ -220,22 +232,27 @@ fn with_settings<T>(fallback: T, work: impl FnOnce(&mut crate::settings::store::
     }
 }
 
+#[optimize(size)]
 fn has_settings() -> bool {
     platform(|platform| platform.settings != 0)
 }
 
+#[optimize(size)]
 fn setting(key: &str) -> bool {
     with_settings(false, |settings| settings.get_boolean("astral", key, false))
 }
 
+#[optimize(size)]
 pub fn stored_value(key: &str) -> Option<Value> {
     with_settings(None, |settings| settings.get("astral", key))
 }
 
+#[optimize(size)]
 pub fn store_value(key: &str, value: Value) {
     store_setting(key, value);
 }
 
+#[optimize(size)]
 fn store_setting(key: &str, value: Value) {
     with_settings((), |settings| {
         if settings.set("astral", key, value) {
@@ -244,6 +261,7 @@ fn store_setting(key: &str, value: Value) {
     });
 }
 
+#[optimize(size)]
 fn toggle(key: &str) {
     if has_settings() {
         store_setting(key, json!(!setting(key)));
@@ -251,6 +269,7 @@ fn toggle(key: &str) {
 }
 
 /// Plugins the user installed. Internal plugins are part of astral: their settings sit on the General page.
+#[optimize(size)]
 fn user_plugins() -> Vec<Value> {
     plugins()
         .into_iter()
@@ -258,6 +277,7 @@ fn user_plugins() -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn plugins() -> Vec<Value> {
     match host("plugins", &json!([])) {
         Value::Array(list) => by_name(list),
@@ -265,11 +285,13 @@ fn plugins() -> Vec<Value> {
     }
 }
 
+#[optimize(size)]
 fn by_name(mut list: Vec<Value>) -> Vec<Value> {
     list.sort_by_cached_key(|entry| string(entry, "name").to_lowercase());
     list
 }
 
+#[optimize(size)]
 fn objects(value: Value) -> Vec<Value> {
     match value {
         Value::Object(_) => vec![value],
@@ -278,6 +300,7 @@ fn objects(value: Value) -> Vec<Value> {
     }
 }
 
+#[optimize(size)]
 fn string(object: &Value, key: &str) -> String {
     object
         .get(key)
@@ -286,6 +309,7 @@ fn string(object: &Value, key: &str) -> String {
         .to_owned()
 }
 
+#[optimize(size)]
 fn string_or(object: &Value, key: &str, fallback: &str) -> String {
     object
         .get(key)
@@ -294,14 +318,17 @@ fn string_or(object: &Value, key: &str, fallback: &str) -> String {
         .to_owned()
 }
 
+#[optimize(size)]
 fn flag(object: &Value, key: &str) -> bool {
     object.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
+#[optimize(size)]
 fn number(object: &Value, key: &str) -> f64 {
     object.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
+#[optimize(size)]
 fn array(object: &Value, key: &str) -> Vec<Value> {
     object
         .get(key)
@@ -310,10 +337,12 @@ fn array(object: &Value, key: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+#[optimize(size)]
 pub(super) fn row(key: &str, title: &str, icon: &str, kind: i64) -> Value {
     json!({"key": key, "title": title, "icon": icon, "kind": kind})
 }
 
+#[optimize(size)]
 pub(super) fn with(mut base: Value, extra: Value) -> Value {
     if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), extra) {
         base.extend(extra);
@@ -322,10 +351,12 @@ pub(super) fn with(mut base: Value, extra: Value) -> Value {
     base
 }
 
+#[optimize(size)]
 pub(super) fn section(title: &str, rows: Vec<Value>) -> Value {
     json!({"title": title, "rows": objects(Value::Array(rows))})
 }
 
+#[optimize(size)]
 pub(super) fn page(title: &str, sections: Vec<Value>) -> Value {
     let filled: Vec<Value> = sections
         .into_iter()
@@ -334,12 +365,14 @@ pub(super) fn page(title: &str, sections: Vec<Value>) -> Value {
     json!({"title": title, "sections": objects(Value::Array(filled))})
 }
 
+#[optimize(size)]
 pub(super) fn plugin_with_id(identifier: &str) -> Option<Value> {
     plugins()
         .into_iter()
         .find(|plugin| string(plugin, "id") == identifier)
 }
 
+#[optimize(size)]
 pub(super) fn local_time(seconds: i64) -> String {
     let time = seconds as libc::time_t;
     let mut parts: libc::tm = unsafe { core::mem::zeroed() };
@@ -358,6 +391,7 @@ pub(super) fn local_time(seconds: i64) -> String {
     String::from_utf8_lossy(&buffer[..written]).into_owned()
 }
 
+#[optimize(size)]
 fn report_time(report: &Value) -> String {
     let when = string(report, "when");
 
@@ -368,6 +402,7 @@ fn report_time(report: &Value) -> String {
     local_time(number(report, "time") as i64)
 }
 
+#[optimize(size)]
 fn crashes_row() -> Value {
     let count = host_list("crashReports").len();
     let crashes = row(
@@ -384,6 +419,7 @@ fn crashes_row() -> Value {
     }
 }
 
+#[optimize(size)]
 fn blamed_plugin(report: &Value, installed: &[Value]) -> Option<Value> {
     let identifier = string(report, "plugin");
     installed
@@ -392,6 +428,7 @@ fn blamed_plugin(report: &Value, installed: &[Value]) -> Option<Value> {
         .cloned()
 }
 
+#[optimize(size)]
 fn crash_status(report: &Value) -> String {
     if let Some(number) = report
         .get("issue")
@@ -408,6 +445,7 @@ fn crash_status(report: &Value) -> String {
     tr("ASTRAL_CRASH_TAP_TO_REPORT").to_owned()
 }
 
+#[optimize(size)]
 fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
     let icon = if string(report, "kind") == "plugin" {
         "res://ic_mana_puzzle_piece"
@@ -446,6 +484,7 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
 
 const NOTIFICATION_LOG_ROUTE: &str = "notification-log";
 
+#[optimize(size)]
 fn notification_log_row() -> Value {
     let count = crate::app::notification_log::newest_first().len();
     let log = row(
@@ -462,6 +501,7 @@ fn notification_log_row() -> Value {
     }
 }
 
+#[optimize(size)]
 fn notification_entry_row(index: usize, entry: &crate::app::notification_log::Entry) -> Value {
     let kind = match entry.kind {
         crate::app::notification_log::Kind::Toast => tr("ASTRAL_NOTIFICATION_LOG_TOAST"),
@@ -496,6 +536,7 @@ fn notification_entry_row(index: usize, entry: &crate::app::notification_log::En
     )
 }
 
+#[optimize(size)]
 fn notification_log_page() -> Value {
     let entries = crate::app::notification_log::newest_first();
     let mut rows: Vec<Value> = entries
@@ -530,6 +571,7 @@ fn notification_log_page() -> Value {
     page(tr("ASTRAL_NOTIFICATION_LOG"), sections)
 }
 
+#[optimize(size)]
 fn crashes_page() -> Value {
     let reports = host_list("crashReports");
     let installed = plugins();
@@ -574,6 +616,7 @@ fn crashes_page() -> Value {
     page(tr("ASTRAL_RECENT_CRASHES"), sections)
 }
 
+#[optimize(size)]
 fn disable_blamed_plugin(index: usize) {
     let reports = host_list("crashReports");
 
@@ -594,6 +637,7 @@ struct Context {
     compatibility: String,
 }
 
+#[optimize(size)]
 fn context() -> Context {
     let value = host("context", &json!([]));
 
@@ -603,6 +647,7 @@ fn context() -> Context {
     }
 }
 
+#[optimize(size)]
 fn developer_subtitle() -> String {
     if setting("developer-mode") {
         tr_with("ASTRAL_PAIRING_CODE", &[("code", host_text("pairingCode"))])
@@ -611,6 +656,7 @@ fn developer_subtitle() -> String {
     }
 }
 
+#[optimize(size)]
 fn staff_subtitle() -> &'static str {
     if capable("restartGatewaySession") {
         tr("ASTRAL_UNLOCK_DISCORDS_STAFF_DEVTOOLS")
@@ -652,6 +698,7 @@ struct PageSource {
 }
 
 impl layout::Source for PageSource {
+    #[optimize(size)]
     fn value(&self, name: &str) -> Value {
         match name {
             "version" => json!(format!("v{}", version_with_commit())),
@@ -670,6 +717,7 @@ impl layout::Source for PageSource {
         }
     }
 
+    #[optimize(size)]
     fn rows(&self, name: &str) -> Vec<Value> {
         match name {
             "sync" => vec![super::sync_page::general_row()],
@@ -686,6 +734,7 @@ impl layout::Source for PageSource {
         }
     }
 
+    #[optimize(size)]
     fn section(&self, name: &str) -> Option<Value> {
         match name {
             "built-in" => built_in_section(),
@@ -694,19 +743,23 @@ impl layout::Source for PageSource {
         }
     }
 
+    #[optimize(size)]
     fn setting(&self, key: &str) -> bool {
         setting(key)
     }
 }
 
+#[optimize(size)]
 fn declared_page(route: &str, context: Context) -> Value {
     layout::render(route, &PageSource { context }).unwrap_or_else(|| page("astral", Vec::new()))
 }
 
+#[optimize(size)]
 fn plugin_enabled(plugin: &Value) -> bool {
     flag(plugin, "enabled") && !flag(plugin, "failed")
 }
 
+#[optimize(size)]
 fn option_lock(setting: &str) -> Option<&'static Mutex<String>> {
     match setting {
         "plugins.filter" => Some(&FILTER),
@@ -717,6 +770,7 @@ fn option_lock(setting: &str) -> Option<&'static Mutex<String>> {
     }
 }
 
+#[optimize(size)]
 fn selected_option(setting: &str, fallback: &str) -> String {
     let current = option_lock(setting)
         .map(|lock| {
@@ -733,10 +787,12 @@ fn selected_option(setting: &str, fallback: &str) -> String {
     }
 }
 
+#[optimize(size)]
 fn filter() -> String {
     selected_option("plugins.filter", "all")
 }
 
+#[optimize(size)]
 pub fn search(key: &str, text: &str) -> bool {
     let mut queries = QUERIES
         .lock()
@@ -755,6 +811,7 @@ pub fn search(key: &str, text: &str) -> bool {
     }
 }
 
+#[optimize(size)]
 fn query(key: &str) -> String {
     QUERIES
         .lock()
@@ -765,6 +822,7 @@ fn query(key: &str) -> String {
         .unwrap_or_default()
 }
 
+#[optimize(size)]
 fn matches_query(entry: &Value, query: &str) -> bool {
     let needle = query.trim().to_lowercase();
     needle.is_empty()
@@ -778,6 +836,7 @@ fn matches_query(entry: &Value, query: &str) -> bool {
         .any(|field| field.to_lowercase().contains(&needle))
 }
 
+#[optimize(size)]
 fn search_toolbar(key: &str, placeholder: &'static str, buttons: &Value) -> Value {
     json!({
         "search": {"key": key, "placeholder": tr(placeholder), "value": query(key)},
@@ -785,6 +844,7 @@ fn search_toolbar(key: &str, placeholder: &'static str, buttons: &Value) -> Valu
     })
 }
 
+#[optimize(size)]
 fn matches_filter(plugin: &Value, current: &str) -> bool {
     match current {
         "enabled" => plugin_enabled(plugin),
@@ -795,6 +855,7 @@ fn matches_filter(plugin: &Value, current: &str) -> bool {
 
 pub use crate::lua::host::ui::mana_asset;
 
+#[optimize(size)]
 fn plugin_icon(plugin: &Value) -> String {
     if !string(plugin, "iconSvg").is_empty()
         && let Some(registered) = host("pluginIconSVG", &json!([plugin])).as_str()
@@ -805,6 +866,7 @@ fn plugin_icon(plugin: &Value) -> String {
     mana_asset(&string(plugin, "icon"))
 }
 
+#[optimize(size)]
 fn permission_description(permission: &str) -> (String, &'static str) {
     if let Some(module) = crate::lua::host::phoenix::module_of_permission(permission) {
         return (
@@ -828,6 +890,7 @@ fn permission_description(permission: &str) -> (String, &'static str) {
     }
 }
 
+#[optimize(size)]
 fn author_names(plugin: &Value) -> String {
     array(plugin, "authors")
         .iter()
@@ -836,6 +899,7 @@ fn author_names(plugin: &Value) -> String {
         .join(", ")
 }
 
+#[optimize(size)]
 fn author_avatars(plugin: &Value) -> Vec<Value> {
     if flag(plugin, "internal") {
         return vec![json!(crate::app::network::ASTRAL_ICON_URL)];
@@ -857,6 +921,7 @@ fn author_avatars(plugin: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn has_plugin_settings(plugin: &Value) -> bool {
     !flag(plugin, "internal")
         && [
@@ -869,6 +934,7 @@ fn has_plugin_settings(plugin: &Value) -> bool {
         .any(|kind| !array(plugin, kind).is_empty())
 }
 
+#[optimize(size)]
 fn setting_entries(plugin: &Value) -> Vec<(Value, bool)> {
     let mut entries: Vec<(Value, bool)> = Vec::new();
     entries.extend(
@@ -899,6 +965,7 @@ fn setting_entries(plugin: &Value) -> Vec<(Value, bool)> {
     entries
 }
 
+#[optimize(size)]
 fn built_in_rows(plugin: &Value) -> Vec<Value> {
     let identifier = string(plugin, "id");
     setting_entries(plugin)
@@ -920,6 +987,7 @@ fn built_in_rows(plugin: &Value) -> Vec<Value> {
 }
 
 /// Internal plugins a page in pages.toml already places with a `built-in:<id>` row insert.
+#[optimize(size)]
 fn placed_built_ins() -> Vec<&'static str> {
     layout::pages()
         .values()
@@ -929,6 +997,7 @@ fn placed_built_ins() -> Vec<&'static str> {
         .collect()
 }
 
+#[optimize(size)]
 fn built_in_section() -> Option<Value> {
     let placed = placed_built_ins();
     let rows: Vec<Value> = plugins()
@@ -940,6 +1009,7 @@ fn built_in_section() -> Option<Value> {
     (!rows.is_empty()).then(|| section(tr("ASTRAL_BUILT_IN_FEATURES"), rows))
 }
 
+#[optimize(size)]
 fn composer_button_rows(plugin: &Value) -> Vec<Value> {
     let identifier = string(plugin, "id");
     let name = string(plugin, "name");
@@ -959,6 +1029,7 @@ fn composer_button_rows(plugin: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn composer_buttons_section() -> Option<Value> {
     let rows: Vec<Value> = plugins()
         .iter()
@@ -968,6 +1039,7 @@ fn composer_buttons_section() -> Option<Value> {
     (!rows.is_empty()).then(|| section(tr("ASTRAL_COMPOSER_BUTTONS"), rows))
 }
 
+#[optimize(size)]
 fn composer_pill_action(key: &str) -> Option<Option<String>> {
     let (identifier, button) = key.strip_prefix(COMPOSER_PILL_ROW)?.split_once('/')?;
     let pill = crate::lua::host::composer_in_pill(identifier, button);
@@ -976,6 +1048,7 @@ fn composer_pill_action(key: &str) -> Option<Option<String>> {
     Some(None)
 }
 
+#[optimize(size)]
 fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
     let (prefix, rest) = key.split_once(BUILT_IN_ROW)?;
     let (identifier, inner) = rest.split_once('/')?;
@@ -986,6 +1059,7 @@ fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
     ))
 }
 
+#[optimize(size)]
 fn plugin_card(plugin: &Value) -> Value {
     let mut card = json!({
         "key": format!("plugin.{}", string(plugin, "id")),
@@ -1024,6 +1098,7 @@ fn plugin_card(plugin: &Value) -> Value {
     card
 }
 
+#[optimize(size)]
 fn conflict_detail(plugin: &Value) -> Option<String> {
     let conflicts = array(plugin, "conflicts");
     let first = conflicts.first()?;
@@ -1042,6 +1117,7 @@ fn conflict_detail(plugin: &Value) -> Option<String> {
     ))
 }
 
+#[optimize(size)]
 fn sort_plugins(plugins: &mut [&Value]) {
     match selected_option("plugins.sort", "name").as_str() {
         "enabled" => plugins.sort_by_key(|plugin| !plugin_enabled(plugin)),
@@ -1050,6 +1126,7 @@ fn sort_plugins(plugins: &mut [&Value]) {
     }
 }
 
+#[optimize(size)]
 fn plugins_page() -> Value {
     let plugins = user_plugins();
     let current = filter();
@@ -1084,6 +1161,7 @@ fn plugins_page() -> Value {
     result
 }
 
+#[optimize(size)]
 fn missing_plugin_page() -> Value {
     let mut result = page(tr("ASTRAL_PLUGIN"), Vec::new());
     result["empty"] = json!({
@@ -1094,6 +1172,7 @@ fn missing_plugin_page() -> Value {
     result
 }
 
+#[optimize(size)]
 fn version_label(plugin: &Value) -> String {
     let version = string(plugin, "version");
 
@@ -1105,6 +1184,7 @@ fn version_label(plugin: &Value) -> String {
 }
 
 /// The top of a plugin's page, after Unbound's addon page header.
+#[optimize(size)]
 fn plugin_header(plugin: &Value) -> Value {
     json!({
         "key": format!("plugin.{}", string(plugin, "id")),
@@ -1117,6 +1197,7 @@ fn plugin_header(plugin: &Value) -> Value {
     })
 }
 
+#[optimize(size)]
 fn size_text(bytes: u64) -> String {
     const KILOBYTE: u64 = 1 << 10;
     const MEGABYTE: u64 = 1 << 20;
@@ -1128,6 +1209,7 @@ fn size_text(bytes: u64) -> String {
     }
 }
 
+#[optimize(size)]
 fn plugin_page(identifier: &str) -> Value {
     let Some(plugin) = plugin_with_id(identifier) else {
         return missing_plugin_page();
@@ -1267,6 +1349,7 @@ fn plugin_page(identifier: &str) -> Value {
     result
 }
 
+#[optimize(size)]
 fn reset_row() -> Value {
     with(
         row(
@@ -1279,6 +1362,7 @@ fn reset_row() -> Value {
     )
 }
 
+#[optimize(size)]
 fn setting_icon(entry: &Value) -> String {
     let icon = string(entry, "icon");
 
@@ -1306,18 +1390,22 @@ const COLOR_PRESETS: [(&str, u32); 14] = [
     ("ASTRAL_BLACK", 0xFF00_0000),
 ];
 
+#[optimize(size)]
 fn swatch(argb: u32) -> String {
     String::from_utf8_lossy(&swatch_uri(argb)).into_owned()
 }
 
+#[optimize(size)]
 pub(super) fn color_icon(value: &str) -> String {
     parse_color(value.as_bytes()).map_or_else(|| "res://ic_mana_paint_palette".to_owned(), swatch)
 }
 
+#[optimize(size)]
 fn is_color_text(value: &str) -> bool {
     value.is_empty() || parse_color(value.as_bytes()).is_some()
 }
 
+#[optimize(size)]
 fn color_row(entry: &Value) -> Value {
     let value = string(entry, "value");
 
@@ -1338,16 +1426,19 @@ fn color_row(entry: &Value) -> Value {
     )
 }
 
+#[optimize(size)]
 pub(super) fn text_setting_for(plugin: &Value, key: &str) -> Option<Value> {
     array(plugin, "textSettings")
         .into_iter()
         .find(|entry| string(entry, "key") == key)
 }
 
+#[optimize(size)]
 fn split_target(target: &str) -> Option<(&str, &str)> {
     target.rsplit_once(':')
 }
 
+#[optimize(size)]
 fn plugin_color_page(target: &str) -> Value {
     let Some((identifier, key)) = split_target(target) else {
         return plugin_page(target);
@@ -1397,6 +1488,7 @@ fn plugin_color_page(target: &str) -> Value {
     )
 }
 
+#[optimize(size)]
 fn plugin_color_action(target: &str, key: &str, changed: &Changed) -> Option<String> {
     let (identifier, setting_key) = split_target(target)?;
 
@@ -1432,10 +1524,12 @@ fn plugin_color_action(target: &str, key: &str, changed: &Changed) -> Option<Str
     None
 }
 
+#[optimize(size)]
 fn set_text(identifier: &str, key: &str, value: &str) {
     host("setText", &json!([identifier, key, value]));
 }
 
+#[optimize(size)]
 pub(super) fn format_number(value: f64) -> String {
     if value == value.floor() {
         return format!("{value:.0}");
@@ -1444,6 +1538,7 @@ pub(super) fn format_number(value: f64) -> String {
     general(value)
 }
 
+#[optimize(size)]
 fn trim_fraction(text: &str) -> &str {
     if text.contains('.') {
         text.trim_end_matches('0').trim_end_matches('.')
@@ -1452,6 +1547,7 @@ fn trim_fraction(text: &str) -> &str {
     }
 }
 
+#[optimize(size)]
 pub fn general(value: f64) -> String {
     if !value.is_finite() {
         return value.to_string();
@@ -1478,6 +1574,7 @@ pub fn general(value: f64) -> String {
 const GENERAL_DIGITS: i32 = 6;
 const GENERAL_MIN_EXPONENT: i32 = -4;
 
+#[optimize(size)]
 fn number_row(entry: &Value) -> Value {
     let (minimum, step, value) = (
         number(entry, "min"),
@@ -1497,6 +1594,7 @@ fn number_row(entry: &Value) -> Value {
     )
 }
 
+#[optimize(size)]
 fn setting_row(entry: &Value, text_setting: bool) -> Value {
     let key = string(entry, "key");
     let title = string(entry, "title");
@@ -1556,6 +1654,7 @@ fn setting_row(entry: &Value, text_setting: bool) -> Value {
     result
 }
 
+#[optimize(size)]
 fn notice_icon(tone: &str) -> &'static str {
     match tone {
         "danger" => "res://ic_mana_warning",
@@ -1563,6 +1662,7 @@ fn notice_icon(tone: &str) -> &'static str {
     }
 }
 
+#[optimize(size)]
 fn choice_setting_rows(entry: &Value) -> Vec<Value> {
     array(entry, "options")
         .iter()
@@ -1589,6 +1689,7 @@ fn choice_setting_rows(entry: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn selected_option_title(entry: &Value) -> String {
     let value = string(entry, "value");
     array(entry, "options")
@@ -1598,6 +1699,7 @@ fn selected_option_title(entry: &Value) -> String {
         .unwrap_or(value)
 }
 
+#[optimize(size)]
 fn searchable_choice_row(entry: &Value) -> Value {
     let mut result = with(
         row(
@@ -1617,11 +1719,13 @@ fn searchable_choice_row(entry: &Value) -> Value {
     result
 }
 
+#[optimize(size)]
 fn choice_query() -> &'static Mutex<String> {
     static QUERY: OnceLock<Mutex<String>> = OnceLock::new();
     QUERY.get_or_init(|| Mutex::new(String::new()))
 }
 
+#[optimize(size)]
 fn current_choice_query() -> String {
     choice_query()
         .lock()
@@ -1629,12 +1733,14 @@ fn current_choice_query() -> String {
         .unwrap_or_default()
 }
 
+#[optimize(size)]
 fn set_choice_query(text: &str) {
     if let Ok(mut query) = choice_query().lock() {
         *query = text.trim().to_owned();
     }
 }
 
+#[optimize(size)]
 fn option_matches(option: &Value, query: &str) -> bool {
     if query.is_empty() {
         return true;
@@ -1646,12 +1752,14 @@ fn option_matches(option: &Value, query: &str) -> bool {
         .any(|field| string(option, field).to_lowercase().contains(&needle))
 }
 
+#[optimize(size)]
 fn choice_setting_for(identifier: &str, key: &str) -> Option<Value> {
     array(&plugin_with_id(identifier)?, "switches")
         .into_iter()
         .find(|entry| string(entry, "key") == key)
 }
 
+#[optimize(size)]
 fn plugin_choice_page(target: &str) -> Value {
     let Some((identifier, key)) = split_target(target) else {
         return plugin_page(target);
@@ -1691,6 +1799,7 @@ fn plugin_choice_page(target: &str) -> Value {
     )
 }
 
+#[optimize(size)]
 fn plugin_choice_action(target: &str, key: &str, changed: &Changed) -> Option<String> {
     let (identifier, setting_key) = split_target(target)?;
     choice_setting_for(identifier, setting_key)?;
@@ -1717,6 +1826,7 @@ fn plugin_choice_action(target: &str, key: &str, changed: &Changed) -> Option<St
     Some("..".into())
 }
 
+#[optimize(size)]
 fn design_kind() -> &'static DesignKind {
     let current = DESIGN_KIND
         .lock()
@@ -1728,6 +1838,7 @@ fn design_kind() -> &'static DesignKind {
         .unwrap_or(&DESIGN_KINDS[0])
 }
 
+#[optimize(size)]
 fn pack_meta(pack: &Value) -> String {
     let version = string(pack, "version");
     let count = number(pack, "count") as u64;
@@ -1745,6 +1856,7 @@ fn pack_meta(pack: &Value) -> String {
     parts.join(" · ")
 }
 
+#[optimize(size)]
 fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Value {
     let identifier = string(pack, "id");
     let applied = identifier == active;
@@ -1762,6 +1874,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Value {
     })
 }
 
+#[optimize(size)]
 fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
     match kind.tab {
         "themes" => vec![section(
@@ -1795,6 +1908,7 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
     }
 }
 
+#[optimize(size)]
 fn design_page() -> Value {
     let state = pack_state();
     let current = design_kind();
@@ -1833,6 +1947,7 @@ fn design_page() -> Value {
     result
 }
 
+#[optimize(size)]
 fn design_action(key: &str, changed: Changed) -> Option<String> {
     if let Some(tab) = key.strip_prefix("design.") {
         *DESIGN_KIND
@@ -1869,6 +1984,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
     }
 }
 
+#[optimize(size)]
 fn plugin_settings_page(identifier: &str) -> Value {
     let Some(plugin) = plugin_with_id(identifier).filter(|plugin| !flag(plugin, "internal")) else {
         return plugin_page(identifier);
@@ -1946,6 +2062,7 @@ fn plugin_settings_page(identifier: &str) -> Value {
     page(&string(&plugin, "name"), sections)
 }
 
+#[optimize(size)]
 fn pack_state() -> Value {
     json!({
         "themes": host_list("themes"),
@@ -1962,10 +2079,12 @@ fn pack_state() -> Value {
     })
 }
 
+#[optimize(size)]
 fn set_emoji_animated(animated: bool) {
     host("setEmojiAnimated", &json!([animated]));
 }
 
+#[optimize(size)]
 pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
     let method = match kind {
         "theme" => "applyTheme",
@@ -1979,6 +2098,7 @@ pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
     true
 }
 
+#[optimize(size)]
 fn installed_version(identifier: &str, kind: &str) -> Option<String> {
     let listed = match kind {
         "theme" => "themes",
@@ -1998,12 +2118,14 @@ fn installed_version(identifier: &str, kind: &str) -> Option<String> {
     plugin_with_id(identifier).map(|plugin| string(&plugin, "version"))
 }
 
+#[optimize(size)]
 fn install_status(identifier: &str) -> Option<String> {
     host("installStatus", &json!([identifier]))
         .as_str()
         .map(str::to_owned)
 }
 
+#[optimize(size)]
 fn package_icon(package: &Value, identifier: &str) -> String {
     if let Some(plugin) = plugin_with_id(identifier) {
         return plugin_icon(&plugin);
@@ -2018,6 +2140,7 @@ fn package_icon(package: &Value, identifier: &str) -> String {
     }
 }
 
+#[optimize(size)]
 fn check_row(key: &str, title: &str) -> Value {
     let status = match host_text("catalogState").as_str() {
         "loading" => json!({"detail": tr("ASTRAL_LOADING_THE_CATALOG")}),
@@ -2030,11 +2153,13 @@ fn check_row(key: &str, title: &str) -> Value {
     with(row(key, title, "res://ic_mana_refresh", ROW_LINK), status)
 }
 
+#[optimize(size)]
 fn catalog() -> Value {
     let value = host("catalog", &json!([]));
     if value.is_object() { value } else { json!({}) }
 }
 
+#[optimize(size)]
 fn package_card(package: &Value, kind: &str) -> Value {
     let identifier = string(package, "id");
     let installed = installed_version(&identifier, kind);
@@ -2069,6 +2194,7 @@ fn package_card(package: &Value, kind: &str) -> Value {
     })
 }
 
+#[optimize(size)]
 fn package_meta(package: &Value, identifier: &str) -> String {
     let version = match crate::plugins::reviews::rating(identifier) {
         Some(rating) => format!(
@@ -2091,6 +2217,7 @@ fn package_meta(package: &Value, identifier: &str) -> String {
     }
 }
 
+#[optimize(size)]
 fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     let search = query("marketplace");
     let shown = selected_option("market.filter", "all");
@@ -2120,6 +2247,7 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     list
 }
 
+#[optimize(size)]
 fn market_kind() -> String {
     let current = MARKET_KIND
         .lock()
@@ -2133,6 +2261,7 @@ fn market_kind() -> String {
     }
 }
 
+#[optimize(size)]
 fn marketplace_page() -> Value {
     let packages = catalog();
     let current = market_kind();
@@ -2189,6 +2318,7 @@ fn marketplace_page() -> Value {
     result
 }
 
+#[optimize(size)]
 fn repository_rows() -> Vec<Value> {
     crate::plugins::repositories::trusted()
         .iter()
@@ -2214,6 +2344,7 @@ fn repository_rows() -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 fn remove_repository(url: &str) {
     let remaining =
         crate::plugins::repositories::removed(crate::plugins::repositories::trusted(), url);
@@ -2224,10 +2355,12 @@ fn remove_repository(url: &str) {
     crate::plugins::marketplace::refresh_catalog();
 }
 
+#[optimize(size)]
 fn compatible(package: Value) -> Option<Value> {
     crate::plugins::compatible::version_for(package, crate::lua::API_VERSION)
 }
 
+#[optimize(size)]
 pub fn reinstall_plugin(identifier: &str) -> bool {
     if !capable("installPackage") {
         return false;
@@ -2245,6 +2378,7 @@ pub fn reinstall_plugin(identifier: &str) -> bool {
     true
 }
 
+#[optimize(size)]
 fn pending_updates() -> Vec<(Value, &'static str)> {
     let packages = catalog();
     let mut pending = Vec::new();
@@ -2266,6 +2400,7 @@ fn pending_updates() -> Vec<(Value, &'static str)> {
     pending
 }
 
+#[optimize(size)]
 fn auto_updates() -> bool {
     with_settings(true, |settings| {
         settings.get_boolean("astral", "auto-update", true)
@@ -2275,12 +2410,14 @@ fn auto_updates() -> bool {
 const UPDATE_NOTIFICATIONS: &str = "update-notifications";
 const UPDATES_LINK: &str = "astral://settings/updates";
 
+#[optimize(size)]
 fn update_notifications() -> bool {
     with_settings(true, |settings| {
         settings.get_boolean("astral", UPDATE_NOTIFICATIONS, true)
     })
 }
 
+#[optimize(size)]
 fn post_update_notification(version: &str) {
     if !update_notifications() {
         return;
@@ -2299,6 +2436,7 @@ fn post_update_notification(version: &str) {
     });
 }
 
+#[optimize(size)]
 fn latest_astral_version() -> String {
     let catalog = catalog();
 
@@ -2309,6 +2447,7 @@ fn latest_astral_version() -> String {
     released_version(&string(astral, "version"), &string(astral, "published"))
 }
 
+#[optimize(size)]
 pub fn released_version(listed: &str, published: &str) -> String {
     if published.is_empty() {
         String::new()
@@ -2319,6 +2458,7 @@ pub fn released_version(listed: &str, published: &str) -> String {
     }
 }
 
+#[optimize(size)]
 fn notice_astral_update() {
     let latest = latest_astral_version();
 
@@ -2349,6 +2489,7 @@ fn notice_astral_update() {
     );
 }
 
+#[optimize(size)]
 fn revocation(plugin: &Value) -> Option<String> {
     crate::plugins::revocations::reason(
         &catalog(),
@@ -2357,6 +2498,7 @@ fn revocation(plugin: &Value) -> Option<String> {
     )
 }
 
+#[optimize(size)]
 fn notify_revoked(plugin: &Value) {
     let reason = revocation(plugin)
         .filter(|reason| !reason.is_empty())
@@ -2370,6 +2512,7 @@ fn notify_revoked(plugin: &Value) {
     );
 }
 
+#[optimize(size)]
 fn disable_revoked_plugins() {
     for plugin in plugins() {
         if !flag(&plugin, "enabled") || revocation(&plugin).is_none() {
@@ -2381,6 +2524,7 @@ fn disable_revoked_plugins() {
     }
 }
 
+#[optimize(size)]
 fn install_pending_updates(changed: &Changed) {
     if !capable("installPackage") {
         return;
@@ -2395,6 +2539,7 @@ fn install_pending_updates(changed: &Changed) {
 
 static REPAIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+#[optimize(size)]
 fn damaged(plugin: &Value) -> bool {
     !flag(plugin, "signed")
         && !flag(plugin, "internal")
@@ -2403,6 +2548,7 @@ fn damaged(plugin: &Value) -> bool {
             .is_file()
 }
 
+#[optimize(size)]
 fn first_repair(identifier: &str) -> bool {
     let mut repaired = REPAIRED
         .lock()
@@ -2416,6 +2562,7 @@ fn first_repair(identifier: &str) -> bool {
     true
 }
 
+#[optimize(size)]
 fn repair_damaged_plugins(changed: &Changed) {
     if !capable("installPackage") || crate::app::dev_server::developer_mode() {
         return;
@@ -2439,6 +2586,7 @@ fn repair_damaged_plugins(changed: &Changed) {
     }
 }
 
+#[optimize(size)]
 fn plugin_renames() -> Vec<(String, Value)> {
     array(&catalog(), "plugins")
         .iter()
@@ -2452,6 +2600,7 @@ fn plugin_renames() -> Vec<(String, Value)> {
         .collect()
 }
 
+#[optimize(size)]
 fn permissions_within(package: &Value, installed: &Value) -> bool {
     let granted = array(installed, "permissions");
 
@@ -2460,6 +2609,7 @@ fn permissions_within(package: &Value, installed: &Value) -> bool {
         .all(|permission| granted.contains(permission))
 }
 
+#[optimize(size)]
 fn apply_plugin_renames(changed: &Changed) {
     if !capable("installPackage") {
         return;
@@ -2490,6 +2640,7 @@ fn apply_plugin_renames(changed: &Changed) {
     }
 }
 
+#[optimize(size)]
 fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
     if kind != "plugin" {
         return Vec::new();
@@ -2508,6 +2659,7 @@ fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
         .collect()
 }
 
+#[optimize(size)]
 fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Changed) {
     let listed: Vec<String> = added
         .iter()
@@ -2528,6 +2680,7 @@ fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Ch
     crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
 }
 
+#[optimize(size)]
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
     *CLEAR_DATA_PENDING
         .lock()
@@ -2543,6 +2696,7 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
     crate::app::confirm(CLEAR_DATA_PROMPT, &spec.to_string());
 }
 
+#[optimize(size)]
 pub fn clear_data_answered(accepted: bool) {
     let pending = CLEAR_DATA_PENDING
         .lock()
@@ -2568,6 +2722,7 @@ pub fn clear_data_answered(accepted: bool) {
     crate::app::refresh_settings();
 }
 
+#[optimize(size)]
 pub fn update_consent_answered(accepted: bool) {
     let pending = CONSENT_PENDING
         .lock()
@@ -2579,6 +2734,7 @@ pub fn update_consent_answered(accepted: bool) {
     }
 }
 
+#[optimize(size)]
 fn catalog_refreshed(changed: &Changed) {
     if host_text("catalogState") == "loading" {
         changed();
@@ -2597,6 +2753,7 @@ fn catalog_refreshed(changed: &Changed) {
     changed();
 }
 
+#[optimize(size)]
 fn last_catalog_refresh() -> i64 {
     with_settings(None, |settings| {
         settings.get("astral", "catalog-refreshed-at")
@@ -2605,16 +2762,19 @@ fn last_catalog_refresh() -> i64 {
     .unwrap_or(0)
 }
 
+#[optimize(size)]
 pub(crate) fn catalog_package(kind: &str, identifier: &str) -> Option<Value> {
     array(&catalog(), &format!("{kind}s"))
         .into_iter()
         .find(|package| string(package, "id") == identifier)
 }
 
+#[optimize(size)]
 fn install_from_key(key: &str, changed: &Changed) {
     install_package_key(key, changed, false);
 }
 
+#[optimize(size)]
 fn install_package_key(key: &str, changed: &Changed, consented: bool) {
     let Some((kind, identifier)) = key.split_once('.') else {
         return;
@@ -2653,6 +2813,7 @@ pub struct LinkedPackage {
     pub byline: String,
 }
 
+#[optimize(size)]
 pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
     let package = catalog_package(kind, identifier)?;
     let authors: Vec<String> = array(&package, "authors")
@@ -2685,6 +2846,7 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
     })
 }
 
+#[optimize(size)]
 fn link_kind_icon(kind: &str) -> &'static str {
     match kind {
         "theme" => "res://ic_mana_paint_palette",
@@ -2695,6 +2857,7 @@ fn link_kind_icon(kind: &str) -> &'static str {
     }
 }
 
+#[optimize(size)]
 pub fn install_linked(kind: &str, identifier: &str, done: Changed) {
     let finished: Changed = Arc::new(move || {
         crate::settings::navigator::refresh();
@@ -2703,6 +2866,7 @@ pub fn install_linked(kind: &str, identifier: &str, done: Changed) {
     install_from_key(&format!("{kind}.{identifier}"), &finished);
 }
 
+#[optimize(size)]
 pub fn install_package(package: &Value, kind: &str, done: Changed) {
     let finished: Changed = Arc::new(move || {
         crate::settings::navigator::refresh();
@@ -2714,10 +2878,12 @@ pub fn install_package(package: &Value, kind: &str, done: Changed) {
     }
 }
 
+#[optimize(size)]
 pub fn linked_installed(kind: &str, identifier: &str) -> bool {
     installed_version(identifier, kind).is_some()
 }
 
+#[optimize(size)]
 pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
     crate::plugins::crash_holds::release(identifier);
     let directory = std::path::PathBuf::from(string(plugin, "directory"));
@@ -2734,10 +2900,12 @@ pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
     crate::lua::host::emit_event("addons.change");
 }
 
+#[optimize(size)]
 pub(crate) fn set_enabled(identifier: &str, enabled: bool) {
     host("setEnabled", &json!([identifier, enabled]));
 }
 
+#[optimize(size)]
 fn toggle_enabled(identifier: &str, plugin: &Value) {
     if flag(plugin, "internal") && !flag(plugin, "failed") {
         return;
@@ -2754,6 +2922,7 @@ fn toggle_enabled(identifier: &str, plugin: &Value) {
     );
 }
 
+#[optimize(size)]
 fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<String> {
     let Some(plugin) = plugin_with_id(identifier) else {
         return Some("..".into());
@@ -2846,6 +3015,7 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
     None
 }
 
+#[optimize(size)]
 fn leading_integer(text: &str) -> i64 {
     let trimmed = text.trim_start();
     let sign = if trimmed.starts_with('-') { -1 } else { 1 };
@@ -2857,10 +3027,12 @@ fn leading_integer(text: &str) -> i64 {
     digits.parse::<i64>().map_or(0, |value| value * sign)
 }
 
+#[optimize(size)]
 pub fn catalog_refresh_due(now: i64, last: i64) -> bool {
     last <= 0 || now < last || now - last >= CATALOG_REFRESH_SECONDS
 }
 
+#[optimize(size)]
 pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) -> bool {
     if !capable("refreshCatalog") || (!force && !catalog_refresh_due(now, last_catalog_refresh())) {
         return false;
@@ -2876,6 +3048,7 @@ pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) -> bool {
     true
 }
 
+#[optimize(size)]
 pub fn refresh_catalog_in_background(now: i64, finished: Changed) -> bool {
     refresh_catalog_if_due(
         now,
@@ -2888,6 +3061,7 @@ pub fn refresh_catalog_in_background(now: i64, finished: Changed) -> bool {
     )
 }
 
+#[optimize(size)]
 fn check_for_updates(changed: Changed) {
     if host_text("catalogState") == "loading" {
         host(
@@ -2927,6 +3101,7 @@ fn check_for_updates(changed: Changed) {
 }
 
 /// astral's rows in Discord's settings, lowercase like the astral name they sit under.
+#[optimize(size)]
 pub fn category() -> Value {
     let label = |key: &'static str| tr(key).to_lowercase();
 
@@ -2939,6 +3114,7 @@ pub fn category() -> Value {
     ]})
 }
 
+#[optimize(size)]
 pub fn version_is_newer(candidate: &str, installed: &str) -> bool {
     if candidate.is_empty() {
         return false;
@@ -2954,10 +3130,12 @@ pub fn version_is_newer(candidate: &str, installed: &str) -> bool {
     }
 }
 
+#[optimize(size)]
 fn semantic_version(text: &str) -> Option<semver::Version> {
     semver::Version::parse(text.trim().trim_start_matches('v')).ok()
 }
 
+#[optimize(size)]
 fn naturally_newer(candidate: &str, installed: &str) -> bool {
     let (left, right) = (candidate.as_bytes(), installed.as_bytes());
     let (mut left_index, mut right_index) = (0, 0);
@@ -3008,6 +3186,7 @@ fn naturally_newer(candidate: &str, installed: &str) -> bool {
     false
 }
 
+#[optimize(size)]
 fn digits_value(digits: &[u8]) -> u64 {
     std::str::from_utf8(digits)
         .ok()
@@ -3015,6 +3194,7 @@ fn digits_value(digits: &[u8]) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+#[optimize(size)]
 pub fn model(route: &str) -> Value {
     let context = context();
 
@@ -3063,11 +3243,13 @@ pub fn model(route: &str) -> Value {
     }
 }
 
+#[optimize(size)]
 fn simple(method: &str, arguments: &Value) -> Option<String> {
     host(method, arguments);
     None
 }
 
+#[optimize(size)]
 pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if let Some(search_key) = key.strip_prefix("search-clear.") {
         search(search_key, "");
@@ -3287,6 +3469,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     None
 }
 
+#[optimize(size)]
 pub fn configure(host: Option<HostCall>, settings: *const AstralSettingsHandle, version: String) {
     let mut platform = PLATFORM
         .write()
@@ -3299,11 +3482,13 @@ pub fn configure(host: Option<HostCall>, settings: *const AstralSettingsHandle, 
     };
 }
 
+#[optimize(size)]
 fn json_string(value: &Value) -> AstralRustString {
     AstralRustString::new(value.to_string().into_bytes())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_configure(
     host: Option<HostCall>,
     settings: *const AstralSettingsHandle,
@@ -3314,11 +3499,13 @@ pub unsafe extern "C" fn astral_settings_pages_configure(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_settings_pages_category() -> AstralRustString {
     json_string(&category())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_model(
     route: *const c_char,
     length: usize,
@@ -3327,6 +3514,7 @@ pub unsafe extern "C" fn astral_settings_pages_model(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_action(
     route: *const c_char,
     route_length: usize,
@@ -3345,6 +3533,7 @@ pub unsafe extern "C" fn astral_settings_pages_action(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_version_is_newer(
     candidate: *const c_char,
     candidate_length: usize,
@@ -3358,11 +3547,13 @@ pub unsafe extern "C" fn astral_settings_pages_version_is_newer(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_settings_pages_catalog_refresh_due(now: i64, last: i64) -> c_int {
     c_int::from(catalog_refresh_due(now, last))
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_refresh_catalog_if_due(
     now: i64,
     force: c_int,

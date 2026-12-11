@@ -19,10 +19,12 @@ const DEFAULT_AVATAR: &str = "res://ic_mana_user";
 
 static LOADING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
+#[optimize(size)]
 fn loading() -> std::sync::MutexGuard<'static, BTreeSet<String>> {
     LOADING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[optimize(size)]
 fn finished(result: Result<(), String>) {
     if let Err(message) = result {
         host("notify", &json!([tr("ASTRAL_REVIEWS"), message]));
@@ -31,6 +33,7 @@ fn finished(result: Result<(), String>) {
     crate::settings::navigator::refresh();
 }
 
+#[optimize(size)]
 fn load_once(identifier: &str) {
     if !loading().insert(identifier.to_owned()) {
         return;
@@ -47,10 +50,12 @@ fn load_once(identifier: &str) {
     });
 }
 
+#[optimize(size)]
 pub fn summary_text(identifier: &str) -> String {
     reviews::rating(identifier).map_or_else(|| tr("ASTRAL_NO_RATINGS").to_owned(), reviews::summary)
 }
 
+#[optimize(size)]
 pub fn open_row(identifier: &str) -> Value {
     with(
         row(
@@ -63,6 +68,7 @@ pub fn open_row(identifier: &str) -> Value {
     )
 }
 
+#[optimize(size)]
 fn summary_rows(listing: &Listing) -> Vec<Value> {
     let (title, subtitle) = if listing.rating.count == 0 {
         (tr("ASTRAL_NO_RATINGS").to_owned(), String::new())
@@ -82,6 +88,7 @@ fn summary_rows(listing: &Listing) -> Vec<Value> {
     )]
 }
 
+#[optimize(size)]
 fn rating_rows(own: Option<&Review>) -> Vec<Value> {
     if account::current().is_none() {
         return vec![row(
@@ -128,6 +135,7 @@ fn rating_rows(own: Option<&Review>) -> Vec<Value> {
     rows
 }
 
+#[optimize(size)]
 fn review_row(index: usize, review: &Review) -> Value {
     let icon = review
         .image
@@ -147,6 +155,7 @@ fn review_row(index: usize, review: &Review) -> Value {
     )
 }
 
+#[optimize(size)]
 pub fn model(identifier: &str) -> Value {
     let Some(listing) = reviews::listing(identifier) else {
         load_once(identifier);
@@ -181,11 +190,13 @@ pub fn model(identifier: &str) -> Value {
     )
 }
 
+#[optimize(size)]
 fn own_review(identifier: &str) -> Option<Review> {
     let account = account::current()?;
     reviews::listing(identifier).and_then(|listing| reviews::own_review(&listing, &account.id))
 }
 
+#[optimize(size)]
 fn write(identifier: &str, changed: &Changed) {
     let Some(own) = own_review(identifier).filter(|_| capable("editText")) else {
         return;
@@ -206,6 +217,7 @@ fn write(identifier: &str, changed: &Changed) {
     );
 }
 
+#[optimize(size)]
 pub fn action(identifier: &str, key: &str, changed: &Changed) -> Option<String> {
     if let Some(stars) = key
         .strip_prefix(RATE_PREFIX)

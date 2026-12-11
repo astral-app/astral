@@ -61,6 +61,7 @@ thread_local! {
     static PENDING_REFRESH: Cell<bool> = const { Cell::new(false) };
 }
 
+#[optimize(size)]
 fn enter<T>(fallback: T, work: impl FnOnce(&mut Navigator) -> T) -> T {
     if INSIDE.get() {
         return fallback;
@@ -82,17 +83,20 @@ fn enter<T>(fallback: T, work: impl FnOnce(&mut Navigator) -> T) -> T {
     result
 }
 
+#[optimize(size)]
 unsafe extern "C" fn run_work(context: *mut c_void) {
     if let Some(work) = unsafe { context.cast::<&mut dyn FnMut()>().as_mut() } {
         work();
     }
 }
 
+#[optimize(size)]
 fn starts(identifier: &str, prefix: &str) -> bool {
     identifier.starts_with(prefix)
 }
 
 impl Navigator {
+    #[optimize(size)]
     fn with_wire(&self, mut work: impl FnMut()) {
         match self.with_wire {
             Some(with_wire) => {
@@ -103,6 +107,7 @@ impl Navigator {
         }
     }
 
+    #[optimize(size)]
     fn build(delivery: Delivery, route: &str, merged: &mut Vec<u8>) -> bool {
         let mut buffer = AstralWireBuffer {
             bytes: core::ptr::null_mut(),
@@ -144,6 +149,7 @@ impl Navigator {
         made != 0
     }
 
+    #[optimize(size)]
     fn deliver(&self, bytes: &[u8]) {
         let Some(deliver) = self.deliver.filter(|_| !bytes.is_empty()) else {
             return;
@@ -155,6 +161,7 @@ impl Navigator {
         }
     }
 
+    #[optimize(size)]
     fn run(&self, steps: &[(Delivery, String)]) {
         let mut merged = Vec::new();
         self.with_wire(|| {
@@ -165,6 +172,7 @@ impl Navigator {
         self.deliver(&merged);
     }
 
+    #[optimize(size)]
     fn push(&mut self, route: &str) {
         self.routes.push(route.to_string());
         let depth = self.routes.len();
@@ -183,12 +191,14 @@ impl Navigator {
         self.deliver(&merged);
     }
 
+    #[optimize(size)]
     fn refresh_top(&self) {
         if let Some(route) = self.routes.last() {
             self.run(&[(Delivery::Refresh, route.clone())]);
         }
     }
 
+    #[optimize(size)]
     fn pop(&mut self) {
         if self.routes.pop().is_none() {
             return;
@@ -203,12 +213,14 @@ impl Navigator {
         }
     }
 
+    #[optimize(size)]
     fn synchronize(&mut self) {
         let mut depth = 0;
         self.with_wire(|| depth = astral_page_depth().max(0) as usize);
         self.routes.truncate(depth);
     }
 
+    #[optimize(size)]
     fn act(&mut self, key: &str) {
         let Some(route) = self.routes.last().cloned() else {
             return;
@@ -222,6 +234,7 @@ impl Navigator {
     }
 }
 
+#[optimize(size)]
 fn report_unopened(route: &str) {
     let reason = crate::wire::pages::push_blocker()
         .unwrap_or_else(|| "the page could not be built".to_string());
@@ -233,6 +246,7 @@ fn report_unopened(route: &str) {
     crate::app::host::toast(tr("ASTRAL_PAGE_OPEN_FAILED"), &reason);
 }
 
+#[optimize(size)]
 pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
     let mut navigator = NAVIGATOR
         .lock()
@@ -241,6 +255,7 @@ pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
     navigator.with_wire = with_wire;
 }
 
+#[optimize(size)]
 fn is_switch_row(route: &str, key: &str) -> bool {
     let model = settings_pages::model(route);
 
@@ -257,6 +272,7 @@ fn is_switch_row(route: &str, key: &str) -> bool {
         })
 }
 
+#[optimize(size)]
 fn toggled_recently(key: &str) -> bool {
     let mut last = LAST_SWITCH
         .lock()
@@ -273,6 +289,7 @@ fn toggled_recently(key: &str) -> bool {
     recent
 }
 
+#[optimize(size)]
 fn toggle_switch(navigator: &mut Navigator, key: &str) {
     if toggled_recently(key) {
         return;
@@ -282,10 +299,12 @@ fn toggle_switch(navigator: &mut Navigator, key: &str) {
     navigator.act(&format!("switch.{key}"));
 }
 
+#[optimize(size)]
 pub fn is_overview_row(identifier: &str) -> bool {
     identifier == OVERVIEW_ROW || starts(identifier, OVERVIEW_ROW_PREFIX)
 }
 
+#[optimize(size)]
 pub fn handles(identifier: &str) -> bool {
     is_overview_row(identifier)
         || identifier == BACK
@@ -294,6 +313,7 @@ pub fn handles(identifier: &str) -> bool {
         || starts(identifier, SLIDER_PREFIX)
 }
 
+#[optimize(size)]
 pub fn tap(identifier: &str) {
     enter((), |navigator| {
         if is_overview_row(identifier) {
@@ -322,6 +342,7 @@ pub fn tap(identifier: &str) {
     });
 }
 
+#[optimize(size)]
 fn slider_parts(identifier: &str) -> Option<(i32, &str)> {
     let rest = identifier.strip_prefix(SLIDER_PREFIX)?;
     let (steps, key) = rest.split_once('.')?;
@@ -335,6 +356,7 @@ fn slider_parts(identifier: &str) -> Option<(i32, &str)> {
     Some((steps, key))
 }
 
+#[optimize(size)]
 pub fn slide(identifier: &str, fraction: f64) {
     if identifier.starts_with(crate::app::pressable::INSERTED_SLIDER_PREFIX) {
         if fraction.is_finite() {
@@ -364,6 +386,7 @@ pub fn slide(identifier: &str, fraction: f64) {
     });
 }
 
+#[optimize(size)]
 pub fn slide_position(identifier: &str, position: f64) {
     if !position.is_finite() {
         return;
@@ -374,6 +397,7 @@ pub fn slide_position(identifier: &str, position: f64) {
     }
 }
 
+#[optimize(size)]
 pub fn back() -> bool {
     enter(false, |navigator| {
         if navigator.routes.is_empty() {
@@ -385,6 +409,7 @@ pub fn back() -> bool {
     })
 }
 
+#[optimize(size)]
 pub fn search(identifier: &str, text: &str) -> bool {
     let Some(key) = identifier.strip_prefix(SEARCH_PREFIX) else {
         return false;
@@ -399,6 +424,7 @@ pub fn search(identifier: &str, text: &str) -> bool {
     true
 }
 
+#[optimize(size)]
 pub fn refresh() {
     if INSIDE.get() {
         PENDING_REFRESH.set(true);
@@ -408,15 +434,18 @@ pub fn refresh() {
     enter((), |navigator| navigator.refresh_top());
 }
 
+#[optimize(size)]
 pub fn top_page() -> Option<Value> {
     let route = NAVIGATOR.lock().ok()?.routes.last()?.clone();
     Some(settings_pages::model(&route))
 }
 
+#[optimize(size)]
 pub fn open() -> bool {
     enter(false, |navigator| !navigator.routes.is_empty())
 }
 
+#[optimize(size)]
 pub fn open_routes(routes: &[String]) -> bool {
     enter(false, |navigator| {
         while !navigator.routes.is_empty() {
@@ -437,6 +466,7 @@ pub fn open_routes(routes: &[String]) -> bool {
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_navigator_configure(
     deliver: Option<Deliver>,
     with_wire: Option<WithWire>,
@@ -445,6 +475,7 @@ pub extern "C" fn astral_navigator_configure(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_navigator_handles(
     identifier: *const c_char,
     length: usize,
@@ -453,11 +484,13 @@ pub unsafe extern "C" fn astral_navigator_handles(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_navigator_tap(identifier: *const c_char, length: usize) {
     tap(&text(identifier, length));
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_navigator_slide(
     identifier: *const c_char,
     length: usize,
@@ -467,6 +500,7 @@ pub unsafe extern "C" fn astral_navigator_slide(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_navigator_slide_position(
     identifier: *const c_char,
     length: usize,
@@ -476,16 +510,19 @@ pub unsafe extern "C" fn astral_navigator_slide_position(
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_navigator_back() -> c_int {
     c_int::from(back())
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_navigator_refresh() {
     refresh();
 }
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub extern "C" fn astral_navigator_open() -> c_int {
     c_int::from(open())
 }
@@ -493,6 +530,7 @@ pub extern "C" fn astral_navigator_open() -> c_int {
 pub type SpecBody = unsafe extern "C" fn(context: *mut c_void, spec: *const AstralPageSpec);
 
 #[unsafe(no_mangle)]
+#[optimize(size)]
 pub unsafe extern "C" fn astral_settings_pages_with_spec(
     model: *const c_char,
     length: usize,

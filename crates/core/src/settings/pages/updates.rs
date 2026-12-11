@@ -27,6 +27,7 @@ enum Status {
     Current,
 }
 
+#[optimize(size)]
 fn status() -> Status {
     match host_text("catalogState").as_str() {
         "loading" => return Status::Checking,
@@ -46,6 +47,7 @@ fn status() -> Status {
     }
 }
 
+#[optimize(size)]
 fn checked() -> String {
     match last_catalog_refresh() {
         0 => tr("ASTRAL_UPDATES_NOT_CHECKED").to_owned(),
@@ -54,6 +56,7 @@ fn checked() -> String {
 }
 
 /// The hero's provided values: `TITLE`, `CAPTION`, `ICON` and `TONE`; `Null` for any other name.
+#[optimize(size)]
 pub(super) fn value(name: &str) -> Value {
     if ![TITLE, CAPTION, ICON, TONE].contains(&name) {
         return Value::Null;
@@ -100,6 +103,7 @@ pub(super) fn value(name: &str) -> Value {
 
 /// One row per pending addon update: its kind's icon, name and `vX → vY`, with an Update button until its
 /// install starts, then the install's status. More than one adds an Update All row first.
+#[optimize(size)]
 pub(super) fn addon_rows() -> Vec<Value> {
     let pending = pending_updates();
     let mut rows: Vec<Value> = pending

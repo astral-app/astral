@@ -33,6 +33,7 @@ const SIDELOADERS: [Sideloader; 3] = [
     },
 ];
 
+#[optimize(size)]
 fn url_encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
@@ -44,10 +45,12 @@ fn url_encode(text: &str) -> String {
         .collect()
 }
 
+#[optimize(size)]
 pub fn release_ipa(version: &str) -> String {
     format!("{RELEASES}/download/v{version}/astral-{version}.ipa")
 }
 
+#[optimize(size)]
 pub fn sideloader_links(ipa: &str, install: &str) -> Vec<(&'static str, String)> {
     let install = install.to_lowercase();
     let (detected, rest): (Vec<&Sideloader>, Vec<&Sideloader>) = SIDELOADERS
@@ -60,6 +63,7 @@ pub fn sideloader_links(ipa: &str, install: &str) -> Vec<(&'static str, String)>
         .collect()
 }
 
+#[optimize(size)]
 pub(super) fn astral_update_rows() -> Vec<Value> {
     let latest = latest_astral_version();
 
@@ -75,10 +79,12 @@ pub(super) fn astral_update_rows() -> Vec<Value> {
     )]
 }
 
+#[optimize(size)]
 fn open_url(url: &str) {
     crate::lua::host::platform_flag("openURL", &json!([url]));
 }
 
+#[optimize(size)]
 pub(super) fn update_astral() {
     let latest = latest_astral_version();
 

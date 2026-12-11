@@ -26,6 +26,7 @@ struct OptionGroup<'a> {
 
 /// One radio row of a Discord table group: the label, its count muted after it, and a checkmark that only
 /// shows on the picked row so picking never shifts the layout.
+#[optimize(size)]
 pub(super) fn option_row(action: &str, label: &str, count: Option<usize>, selected: bool) -> Value {
     let mut text = json!({"type": "text", "text": label, "size": OPTION_LABEL_SIZE, "grow": true});
 
@@ -42,6 +43,7 @@ pub(super) fn option_row(action: &str, label: &str, count: Option<usize>, select
 
 /// The sheet's title centred like Discord's sheet header, with Reset trailing it once a pick differs from
 /// its default.
+#[optimize(size)]
 fn options_header(groups: &[OptionGroup]) -> Value {
     let changed = groups
         .iter()
@@ -67,6 +69,7 @@ fn options_header(groups: &[OptionGroup]) -> Value {
     ]})
 }
 
+#[optimize(size)]
 fn options_spec(groups: &[OptionGroup]) -> Value {
     let mut items = Vec::new();
 
@@ -101,6 +104,7 @@ fn options_spec(groups: &[OptionGroup]) -> Value {
     json!({"compact": true, "header": [options_header(groups)], "items": items})
 }
 
+#[optimize(size)]
 fn choose_option(action: &str) -> bool {
     let Some((setting, value)) = action.rsplit_once('.') else {
         return false;
@@ -114,6 +118,7 @@ fn choose_option(action: &str) -> bool {
     true
 }
 
+#[optimize(size)]
 fn reset_options(action: &str) -> bool {
     let Some(settings) = action.strip_prefix(OPTION_RESET) else {
         return false;
@@ -130,6 +135,7 @@ fn reset_options(action: &str) -> bool {
 
 /// Opens the Sort & Filter sheet for the Marketplace or Plugins page and rebuilds it, and the page behind it,
 /// after every pick.
+#[optimize(size)]
 pub(super) fn open(marketplace: bool) {
     let build: fn() -> Value = if marketplace {
         market_options
@@ -149,6 +155,7 @@ pub(super) fn open(marketplace: bool) {
     crate::app::phoenix_sheets::open(OPTIONS_SHEET, &build(), events);
 }
 
+#[optimize(size)]
 fn plugin_options() -> Value {
     let plugins = user_plugins();
     let enabled = plugins
@@ -186,6 +193,7 @@ fn plugin_options() -> Value {
     ])
 }
 
+#[optimize(size)]
 fn market_options() -> Value {
     options_spec(&[
         OptionGroup {

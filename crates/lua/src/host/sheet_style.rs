@@ -9,6 +9,7 @@ pub struct SheetStyle {
     pub gradient: Option<(f64, Vec<u32>)>,
 }
 
+#[optimize(size)]
 fn color_at(lua: &Lua, index: i32) -> Option<u32> {
     if lua.kind(index) != lua::TNUMBER {
         return None;
@@ -17,6 +18,7 @@ fn color_at(lua: &Lua, index: i32) -> Option<u32> {
     u32::try_from(lua.to_integer(index)).ok()
 }
 
+#[optimize(size)]
 fn read_gradient(lua: &mut Lua) -> Option<(f64, Vec<u32>)> {
     if lua.kind(-1) != lua::TTABLE {
         return None;
@@ -46,6 +48,7 @@ fn read_gradient(lua: &mut Lua) -> Option<(f64, Vec<u32>)> {
     (colors.len() >= 2).then_some((angle, colors))
 }
 
+#[optimize(size)]
 fn merge(lua: &mut Lua, style: &mut SheetStyle) -> bool {
     if lua.kind(-1) != lua::TTABLE {
         return false;
@@ -63,6 +66,7 @@ fn merge(lua: &mut Lua, style: &mut SheetStyle) -> bool {
     background.is_some() || style.gradient.is_some()
 }
 
+#[optimize(size)]
 pub fn style() -> Option<SheetStyle> {
     let mut style = SheetStyle::default();
     let mut styled = false;

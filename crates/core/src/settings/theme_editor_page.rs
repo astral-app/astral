@@ -17,6 +17,7 @@ pub const OPEN_KEY: &str = "theme-editor";
 const TEXT_LIMIT: usize = 512;
 const RESET_PREFIX: &str = "reset.";
 
+#[optimize(size)]
 fn text_of(theme: &Value, field: Field) -> String {
     theme_editor::value(theme, field)
         .and_then(Value::as_str)
@@ -24,12 +25,14 @@ fn text_of(theme: &Value, field: Field) -> String {
         .to_owned()
 }
 
+#[optimize(size)]
 fn number_of(theme: &Value, field: Field, default: f64) -> f64 {
     theme_editor::value(theme, field)
         .and_then(Value::as_f64)
         .unwrap_or(default)
 }
 
+#[optimize(size)]
 fn detail(text: String) -> String {
     if text.is_empty() {
         tr("ASTRAL_AUTOMATIC").to_owned()
@@ -38,6 +41,7 @@ fn detail(text: String) -> String {
     }
 }
 
+#[optimize(size)]
 fn field_row(theme: &Value, field: Field) -> Value {
     match field.kind {
         Kind::Color => {
@@ -85,6 +89,7 @@ fn field_row(theme: &Value, field: Field) -> Value {
     }
 }
 
+#[optimize(size)]
 fn rows(theme: &Value, sections: &[&str]) -> Vec<Value> {
     FIELDS
         .into_iter()
@@ -93,6 +98,7 @@ fn rows(theme: &Value, sections: &[&str]) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 pub fn open_row() -> Value {
     row(
         OPEN_KEY,
@@ -102,6 +108,7 @@ pub fn open_row() -> Value {
     )
 }
 
+#[optimize(size)]
 pub fn model() -> Value {
     let Some(current) = app() else {
         return page(tr("ASTRAL_THEME_EDITOR"), Vec::new());
@@ -139,12 +146,14 @@ pub fn model() -> Value {
     page(tr("ASTRAL_THEME_EDITOR"), sections)
 }
 
+#[optimize(size)]
 fn save(field: Field, value: Option<Value>) {
     if let Some(current) = app() {
         theme_editor::set(current, field, value, tr("ASTRAL_THEME_EDITOR_NAME"));
     }
 }
 
+#[optimize(size)]
 fn edit_text(field: Field, changed: &Changed) {
     if !capable("editText") {
         return;
@@ -168,6 +177,7 @@ fn edit_text(field: Field, changed: &Changed) {
     );
 }
 
+#[optimize(size)]
 fn set_position(field: Field, position: &str) {
     let Kind::Number { min, max, step, .. } = field.kind else {
         return;
@@ -181,6 +191,7 @@ fn set_position(field: Field, position: &str) {
     save(field, Some(json!(value.clamp(min, max))));
 }
 
+#[optimize(size)]
 pub fn action(key: &str, changed: &Changed) -> Option<String> {
     if let Some(field) = key.strip_prefix("text.").and_then(theme_editor::field) {
         edit_text(field, changed);

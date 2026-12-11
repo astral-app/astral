@@ -84,6 +84,7 @@ pub trait Source {
     fn setting(&self, key: &str) -> bool;
 }
 
+#[optimize(size)]
 pub fn pages() -> &'static HashMap<String, Page> {
     static PAGES: OnceLock<HashMap<String, Page>> = OnceLock::new();
 
@@ -92,6 +93,7 @@ pub fn pages() -> &'static HashMap<String, Page> {
     })
 }
 
+#[optimize(size)]
 pub fn kind_number(kind: &str) -> Option<i64> {
     match kind {
         "link" => Some(0),
@@ -105,6 +107,7 @@ pub fn kind_number(kind: &str) -> Option<i64> {
     }
 }
 
+#[optimize(size)]
 fn text(source: &dyn Source, raw: &'static str) -> Value {
     if let Some(name) = raw.strip_prefix(PROVIDED_PREFIX) {
         return source.value(name);
@@ -117,6 +120,7 @@ fn text(source: &dyn Source, raw: &'static str) -> Value {
     json!(raw)
 }
 
+#[optimize(size)]
 fn icon(raw: &str) -> String {
     if raw.starts_with(ICON_PREFIX) {
         format!("res://{raw}")
@@ -125,6 +129,7 @@ fn icon(raw: &str) -> String {
     }
 }
 
+#[optimize(size)]
 fn declared_row(source: &dyn Source, row: &'static Row) -> Value {
     let kind = kind_number(&row.kind).unwrap_or(0);
     let mut built = json!({"key": row.key, "title": text(source, &row.title), "icon": icon(&row.icon), "kind": kind});
@@ -148,6 +153,7 @@ fn declared_row(source: &dyn Source, row: &'static Row) -> Value {
     built
 }
 
+#[optimize(size)]
 fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<Value> {
     declared
         .iter()
@@ -163,6 +169,7 @@ fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<Value> {
         .collect()
 }
 
+#[optimize(size)]
 pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
     let page = pages().get(route)?;
     let tiles: Vec<Value> = page

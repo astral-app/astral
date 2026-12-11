@@ -9,6 +9,7 @@ struct Run {
     bytes: (usize, usize),
 }
 
+#[optimize(size)]
 pub fn resolve_rich_text(value: &mut Value) {
     match value {
         Value::Object(item) => {
@@ -27,6 +28,7 @@ pub fn resolve_rich_text(value: &mut Value) {
     }
 }
 
+#[optimize(size)]
 fn resolve_item(item: &mut Map<String, Value>) {
     let text = item
         .get("text")
@@ -79,10 +81,12 @@ fn resolve_item(item: &mut Map<String, Value>) {
     item.insert("runs".into(), Value::Array(resolved));
 }
 
+#[optimize(size)]
 fn is_marker(run: &Run) -> bool {
     run.fields.get("style").and_then(Value::as_str) == Some(MARKER)
 }
 
+#[optimize(size)]
 fn located(text: &str, run: &Value) -> Option<Run> {
     let fields = run.as_object()?.clone();
     let start = usize::try_from(fields.get("start")?.as_i64()?)
@@ -110,10 +114,12 @@ fn located(text: &str, run: &Value) -> Option<Run> {
     })
 }
 
+#[optimize(size)]
 fn utf16_length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+#[optimize(size)]
 fn without_ranges(text: &str, ranges: &[(usize, usize)]) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut cursor = 0;
