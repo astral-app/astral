@@ -11,7 +11,7 @@ import {
 	InfoIcon,
 	SparkleIcon,
 } from '~/ui/icons';
-import { CopyButton } from '~/docs/blocks';
+import { CopyButton, StudioButton } from '~/docs/blocks';
 import { pluginCount } from '~/site/data';
 import { DocIcon } from '~/docs/icon';
 
@@ -27,6 +27,8 @@ const languages: Record<string, string> = {
 	text: 'Text',
 	ts: 'TypeScript',
 };
+
+const LUA_LANGUAGES = new Set(['lua', 'luals', 'pluto']);
 
 type Tone = 'info' | 'tip' | 'warn';
 type Route = { to: '/'; hash: string | undefined };
@@ -86,12 +88,18 @@ function Pre(props: PreProps) {
 		languages[props['data-language'] ?? ''] ??
 		props['data-language'] ??
 		'Code';
+	const isLua = () => LUA_LANGUAGES.has(props['data-language'] ?? '');
 
 	return (
 		<figure class='code-block'>
 			<figcaption>
 				<span>{label()}</span>
-				<CopyButton text={() => pre?.textContent ?? ''} />
+				<span class='code-actions'>
+					<Show when={isLua()}>
+						<StudioButton text={() => pre?.textContent ?? ''} title={label()} />
+					</Show>
+					<CopyButton text={() => pre?.textContent ?? ''} />
+				</span>
 			</figcaption>
 			<pre {...rest} ref={(element) => (pre = element)}>
 				{props.children}

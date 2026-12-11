@@ -16,6 +16,10 @@
 	font-weight: 700;
 	color: oklch(0.78 0.04 300);
 }
+.code-actions {
+	display: flex;
+	gap: 2px;
+}
 .code-copy {
 	display: grid;
 	place-items: center;

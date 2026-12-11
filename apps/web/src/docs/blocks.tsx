@@ -3,11 +3,13 @@ import './blocks.css';
 
 import { For, createSignal } from 'solid-js';
 
-import { CheckIcon, CopyIcon } from '~/ui/icons';
+import { CheckIcon, CopyIcon, ExternalIcon } from '~/ui/icons';
+import { sharedLink } from '~/playground/share';
 import { toast } from '~/ui';
 
 type CopyButtonProps = { text: () => string; label?: string };
 type CodeBlockProps = { code: string; title?: string };
+type StudioButtonProps = { text: () => string; title: string };
 
 /**
  * Copies `text()` and confirms with a tick.
@@ -32,6 +34,31 @@ export function CopyButton(props: CopyButtonProps) {
 			onClick={copy}
 		>
 			{copied() ? <CheckIcon /> : <CopyIcon />}
+		</button>
+	);
+}
+
+/**
+ * Opens a code sample as a plugin in the addon studio, in a new tab.
+ * @param props The sample's text and the project title it opens under.
+ * @returns The button.
+ */
+export function StudioButton(props: StudioButtonProps) {
+	async function open(): Promise<void> {
+		const link = await sharedLink({ title: props.title, source: props.text() }, '/studio');
+
+		window.open(link, '_blank', 'noopener');
+	}
+
+	return (
+		<button
+			type='button'
+			class='code-copy code-studio'
+			aria-label='Open in addon studio'
+			title='Open in addon studio'
+			onClick={() => void open()}
+		>
+			<ExternalIcon />
 		</button>
 	);
 }

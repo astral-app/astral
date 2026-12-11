@@ -47,15 +47,16 @@ function isShared(value: unknown): value is Shared {
 /**
  * Packs a plugin into a link that opens it in the playground.
  * @param shared The plugin's title, source and flow positions.
+ * @param path The page the link opens, this one by default.
  * @returns The link.
  */
-export async function sharedLink(shared: Shared): Promise<string> {
+export async function sharedLink(shared: Shared, path = location.pathname): Promise<string> {
 	const packed = await through(
 		new TextEncoder().encode(JSON.stringify(shared)),
 		new CompressionStream('deflate-raw'),
 	);
 
-	return `${location.origin}${location.pathname}${PREFIX}${toBase64Url(packed)}`;
+	return `${location.origin}${path}${PREFIX}${toBase64Url(packed)}`;
 }
 
 /**
