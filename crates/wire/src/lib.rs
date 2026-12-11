@@ -16,6 +16,7 @@ pub mod emoji;
 pub mod events;
 pub mod fast_map;
 pub mod format;
+pub mod gallery;
 pub mod host_calls;
 pub mod host_log;
 pub mod host_names;

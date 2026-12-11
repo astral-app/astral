@@ -10,6 +10,7 @@ import { SettingsScreen } from '~/playground/sim/settings-screen';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
+import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
 import { Alert, Toast } from '~/playground/sim/overlays';
 import type { Session } from '~/playground/session';
 import type { Studio } from '~/playground/studio';
@@ -17,22 +18,6 @@ import { list } from '~/playground/sim/report';
 import { Sheet } from '~/playground/sim/sheet';
 
 export type PhoneProps = { session: Session; studio: Studio };
-
-type RealCut = { name: string; cut: number };
-
-const FLOW_CUTS: Record<string, number> = { chat: 10, home: 14 };
-const SESSION_CUTS: Record<string, number> = { profile: 36, members: 43 };
-const SETTINGS_CUT = 20;
-const VOICE_CUT = 19;
-const TOUR_CUTS: Record<string, number> = {
-	menu: 10,
-	emoji: 17,
-	search: 29,
-	servers: 33,
-	dms: 38,
-	notifications: 41,
-	you: 49,
-};
 
 function StatusBar() {
 	return (
@@ -71,24 +56,13 @@ export function Phone(props: PhoneProps) {
 
 	function realScreen(): RealCut | undefined {
 		const route = props.session.route;
+		const real = REAL_CUTS[route];
 
-		if (route === 'home' || route === 'chat') {
-			return { name: 'flow', cut: flowCut() ?? FLOW_CUTS[route] };
+		if (real && (route === 'home' || route === 'chat')) {
+			return { name: real.name, cut: flowCut() ?? real.cut };
 		}
 
-		if (route === 'settings') {
-			return { name: 'settings', cut: SETTINGS_CUT };
-		}
-
-		if (route === 'voice') {
-			return { name: 'voice', cut: VOICE_CUT };
-		}
-
-		if (route in TOUR_CUTS) {
-			return { name: 'tour', cut: TOUR_CUTS[route] };
-		}
-
-		return route in SESSION_CUTS ? { name: 'session', cut: SESSION_CUTS[route] } : undefined;
+		return real;
 	}
 
 	function openAstralRow(id: string): boolean {

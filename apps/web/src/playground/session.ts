@@ -43,6 +43,7 @@ export type ConsoleTab =
 	| 'timeline'
 	| 'device'
 	| 'wire'
+	| 'components'
 	| 'problems'
 	| 'events'
 	| 'timers'

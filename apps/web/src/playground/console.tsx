@@ -6,6 +6,7 @@ import { Segmented, Tooltip } from '~/ui';
 import type { ConsoleTab, Session } from './session';
 import type { Debugger } from './debugging/trace';
 
+import { ComponentGallery } from './sim/component-gallery';
 import { DebuggerPanel } from './debugging/debugger-panel';
 import { DevicePreview } from './sim/device-preview';
 import { TestsPanel } from './testing/tests-panel';
@@ -22,6 +23,7 @@ const TABS: Tab[] = [
 	{ tab: 'timeline', label: 'Timeline' },
 	{ tab: 'device', label: 'Device' },
 	{ tab: 'wire', label: 'Wire' },
+	{ tab: 'components', label: 'Components' },
 	{ tab: 'problems', label: 'Problems' },
 	{ tab: 'events', label: 'Events' },
 	{ tab: 'timers', label: 'Timers' },
@@ -172,6 +174,9 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'wire'}>
 						<WireScreen />
+					</Match>
+					<Match when={props.session.consoleTab === 'components'}>
+						<ComponentGallery />
 					</Match>
 					<Match when={props.session.consoleTab === 'device'}>
 						<p class='console-muted'>

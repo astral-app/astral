@@ -519,6 +519,17 @@ fn screen_render(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+fn screen_components(input: &str) -> Result<Value, String> {
+    let request: ScreenRequest = read(input)?;
+    let rendered = screen_render(input)?;
+
+    Ok(astral_core::wire::gallery::components(
+        &rendered["tree"],
+        &request.name,
+    ))
+}
+
+#[cfg(feature = "preview")]
 struct PreparedScreen {
     generation: u64,
     batches: Vec<Value>,
@@ -1038,6 +1049,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "wire_replay" => wire_replay(input),
         #[cfg(feature = "preview")]
         "screen_render" => screen_render(input),
+        #[cfg(feature = "preview")]
+        "screen_components" => screen_components(input),
         #[cfg(feature = "preview")]
         "wire_diff" => wire_diff(input),
         #[cfg(feature = "preview")]

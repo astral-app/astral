@@ -34,6 +34,16 @@ export type ScreenRender = { batches: number; tree: PhoenixNode | null };
 
 export type ScreenOptions = { through: number; theme: string; emoji: string };
 
+export type CapturedComponent = {
+	name: string;
+	screen: string;
+	uses: number;
+	nodes: number;
+	kind: string;
+	props: JsonObject;
+	node: PhoenixNode | null;
+};
+
 export type DiscordSeed = {
 	me: string;
 	guild: string;
@@ -299,6 +309,24 @@ export function screenRender(
 	{ through, theme, emoji }: ScreenOptions,
 ): Promise<ScreenRender> {
 	return tool<ScreenRender>('screen_render', JSON.stringify({ name, through, theme, emoji }));
+}
+
+/**
+ * Lists the named Discord components a captured screen draws through a batch, one example each.
+ * @param name The capture's name.
+ * @param through The batch to render through.
+ * @returns Each component's name, use count, real props and an example node to draw.
+ */
+export async function screenComponents(
+	name: string,
+	through: number,
+): Promise<CapturedComponent[]> {
+	await capturedScreen(name);
+
+	return tool<CapturedComponent[]>(
+		'screen_components',
+		JSON.stringify({ name, through, theme: '', emoji: '' }),
+	);
 }
 
 /**
