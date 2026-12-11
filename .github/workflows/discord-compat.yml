@@ -97,6 +97,13 @@ jobs:
           path: compat.toml
           retention-days: 90
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('compat.toml') != ''
+        with:
+          name: compat-result-ios-${{ matrix.channel }}
+          path: compat.toml
+          retention-days: 7
+
       - name: Report signatures due for review
         if: steps.scan.outputs.outcome == 'supported'
         run: |
@@ -191,6 +198,13 @@ jobs:
           path: android-compat.toml
           retention-days: 90
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('android-compat.toml') != ''
+        with:
+          name: compat-result-android-${{ matrix.channel }}
+          path: android-compat.toml
+          retention-days: 7
+
       - name: Warn about an unsupported alpha
         if: steps.scan.outputs.outcome == 'unsupported' && matrix.channel == 'alpha'
         run: echo "::warning title=Alpha unsupported::Discord Android alpha $(astral toml get android-compat.toml versionCode) is not supported; alpha breakages are an early warning"
@@ -208,3 +222,56 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
           fi
           exit 1
+
+  record:
+    name: Record the results in the docs
+    needs: [scan, android]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: discord-compat-record
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: compat-result-*
+          path: results
+
+      - name: Commit changed results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            for folder in results/compat-result-*; do
+              [ -d "$folder" ] || continue
+              name="${folder#results/compat-result-}"
+              cp "$folder"/*.toml "docs/compat/${name}.toml"
+            done
+            if git diff --quiet -- docs/compat; then
+              echo "The recorded results are current" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+            git add docs/compat
+            git commit -qm "docs(compat): record the latest Discord compatibility scans"
+            if git push -q "$remote" HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::main kept moving; the results were not recorded"
+              exit 1
+            fi
+            git fetch -q "$remote" main
+            git reset -q --hard FETCH_HEAD
+          done

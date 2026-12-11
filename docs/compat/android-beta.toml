@@ -1,0 +1,34 @@
+channel = "beta"
+versionCode = 358112
+apks = ["base.apk"]
+phoenix = true
+supported = true
+dexFiles = [
+    "base.apk:classes.dex",
+    "base.apk:classes2.dex",
+    "base.apk:classes3.dex",
+    "base.apk:classes4.dex",
+]
+propertiesFound = 110
+propertiesExpected = 110
+missingProperties = []
+missingHookAnchors = []
+
+[classes]
+GuestHost = true
+MainActivity = true
+
+[methods]
+"GuestHost event callback" = true
+"GuestHost.applyOps([B, int)" = true
+"MainActivity.onActivityResult" = true
+"MainActivity.onPause" = true
+"MainActivity.onResume" = true
+
+[events]
+change = true
+press = true
+
+[optionalNetworkHooks]
+Cronet = true
+"Phoenix shaded OkHttp" = true

@@ -11,7 +11,8 @@ import { promisify } from 'node:util';
 import remarkGfm from 'remark-gfm';
 
 import { createSlugger } from './slug.ts';
-import { sdkPages } from './sdk.ts';
+import { type GeneratedPage, sdkPages } from './sdk.ts';
+import { compatPage } from './compat.ts';
 
 const run = promisify(execFile);
 
@@ -198,6 +199,15 @@ export async function collect(repo: string, web: string): Promise<Collected> {
 
 	const pages: SourcePage[] = [];
 	const sections: SectionMeta[] = [];
+	const generatedPages = (section: string): GeneratedPage[] => {
+		if (section === 'sdk') {
+			return sdkPages(repo);
+		}
+
+		const compat = section === 'developer' ? compatPage(repo) : undefined;
+
+		return compat ? [compat] : [];
+	};
 
 	for (const section of sectionKeys) {
 		const root = join(repo, 'docs', section);
@@ -251,24 +261,22 @@ export async function collect(repo: string, web: string): Promise<Collected> {
 				}
 		}
 
-		if (section === 'sdk') {
-			for (const page of sdkPages(repo)) {
-				const key = `sdk/${page.slug}`;
+		for (const page of generatedPages(section)) {
+			const key = `${section}/${page.slug}`;
 
-				pages.push({
-					section,
-					slug: page.slug,
-					title: page.title,
-					description: page.description,
-					icon: checkIcon(page.icon, page.from),
-					group: page.group,
-					id: join(repo, generatedDir, `${page.slug}.mdx`),
-					from: page.from,
-					generated: true,
-					body: page.mdx,
-					...outline(page.mdx, key),
-				});
-			}
+			pages.push({
+				section,
+				slug: page.slug,
+				title: page.title,
+				description: page.description,
+				icon: checkIcon(page.icon, page.from),
+				group: page.group,
+				id: join(repo, generatedDir, `${page.slug}.mdx`),
+				from: page.from,
+				generated: true,
+				body: page.mdx,
+				...outline(page.mdx, key),
+			});
 		}
 
 		const own = pages.filter((page) => page.section === section);
