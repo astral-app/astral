@@ -116,15 +116,15 @@ fn serve_one(pairing: &Pairing, job: &Value) -> Result<(), String> {
     send(pairing, "POST", &path, &reply).map(|_| ())
 }
 
-fn relay(pairing: Pairing, generation: u64) {
+fn relay(pairing: &Pairing, generation: u64) {
     let mut failures = 0;
     let next = format!("/relay/next?token={}", pairing.token);
 
     while GENERATION.load(Ordering::SeqCst) == generation && failures < MAX_FAILURES {
-        let polled = send(&pairing, "GET", &next, "").and_then(|(status, body)| match status {
+        let polled = send(pairing, "GET", &next, "").and_then(|(status, body)| match status {
             200 => {
                 let job: Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
-                serve_one(&pairing, &job)
+                serve_one(pairing, &job)
             }
             204 => Ok(()),
             other => Err(format!("the bridge answered {other}")),
@@ -147,7 +147,7 @@ fn relay(pairing: Pairing, generation: u64) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
 
-    if paired.as_ref() == Some(&pairing) {
+    if paired.as_ref() == Some(pairing) {
         *paired = None;
     }
 }
@@ -157,7 +157,7 @@ pub fn pair(pairing: Pairing) {
     *PAIRED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pairing.clone());
-    std::thread::spawn(move || relay(pairing, generation));
+    std::thread::spawn(move || relay(&pairing, generation));
 }
 
 pub fn paired() -> Option<Pairing> {

@@ -16,7 +16,11 @@ fn short_and_long_haystacks_agree_with_a_naive_search() {
 
     for (haystack, needle) in cases {
         let naive = (needle.len() <= haystack.len())
-            .then(|| haystack.windows(needle.len().max(1)).position(|window| window.starts_with(needle)))
+            .then(|| {
+                haystack
+                    .windows(needle.len().max(1))
+                    .position(|window| window.starts_with(needle))
+            })
             .flatten()
             .or(needle.is_empty().then_some(0));
 

@@ -2158,7 +2158,7 @@ pub fn complete_image_conversion(
     call_or_stop(plugin, 1, 0, "image conversion");
 }
 
-pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: picked_files::Kept) {
+pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: &picked_files::Kept) {
     let _held = lock();
     picked_files::unwant(request);
 

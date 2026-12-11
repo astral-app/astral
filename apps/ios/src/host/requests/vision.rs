@@ -39,7 +39,7 @@ fn recognized_lines(data: &[u8], fast: bool) -> Result<Vec<Value>, String> {
         let _: () = msg_send![&request, setRecognitionLevel: if fast { FAST } else { ACCURATE }];
         let _: () = msg_send![&request, setUsesLanguageCorrection: !fast];
     }
-    let requests = NSArray::from_retained_slice(&[request.clone()]);
+    let requests = NSArray::from_retained_slice(std::slice::from_ref(&request));
     let mut error: *mut AnyObject = null_mut();
     let performed: Bool =
         unsafe { msg_send![&handler, performRequests: &*requests, error: &mut error] };

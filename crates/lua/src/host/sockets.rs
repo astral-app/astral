@@ -147,8 +147,8 @@ fn waiting(error: &tungstenite::Error) -> bool {
     matches!(error, tungstenite::Error::Io(io) if matches!(io.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
 }
 
-fn deliver(request: u64, event: Value, finished: bool) -> bool {
-    super::socket_event(request, &event, finished)
+fn deliver(request: u64, event: &Value, finished: bool) -> bool {
+    super::socket_event(request, event, finished)
 }
 
 fn drain(
@@ -189,7 +189,7 @@ fn run(request: u64, url: &str, target: &Target, outgoing: &Receiver<Outgoing>) 
         Err(error) => return json!({ "event": "error", "data": error }),
     };
 
-    if !deliver(request, json!({ "event": "open" }), false) {
+    if !deliver(request, &json!({ "event": "open" }), false) {
         let _ = socket.close(None);
         return Value::Null;
     }
@@ -210,7 +210,7 @@ fn run(request: u64, url: &str, target: &Target, outgoing: &Receiver<Outgoing>) 
             }
             Ok(message) => {
                 if let Some(event) = incoming(message)
-                    && !deliver(request, event, false)
+                    && !deliver(request, &event, false)
                 {
                     let _ = socket.close(None);
                     return Value::Null;
@@ -262,7 +262,7 @@ pub fn open(lua: &mut Lua) -> Outcome {
             with_open(|open| open.remove(&request));
 
             if !last.is_null() {
-                deliver(request, last, true);
+                deliver(request, &last, true);
             }
         })
         .map_err(|error| format!("astral.net.socket: {error}"))?;

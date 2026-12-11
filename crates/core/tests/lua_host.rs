@@ -562,8 +562,14 @@ fn picked_uploads(work: &Path) {
         "astral.net.request({ method = 'POST', url = 'https://files.test/upload', timeout_ms = 600000, form = { fields = { reqtype = 'fileupload' }, file = { field = 'fileToUpload', handle = astral.state.file.handle, name = 'big.png', type = 'image/png' } } }, function() end)",
     );
     let options = last(&submitted).expect("submitted");
-    let path = options["form"]["file"]["path"].as_str().unwrap_or_default().to_owned();
-    assert_eq!(std::fs::metadata(&path).map(|file| file.len()).ok(), Some(contents.len() as u64));
+    let path = options["form"]["file"]["path"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(
+        std::fs::metadata(&path).map(|file| file.len()).ok(),
+        Some(contents.len() as u64)
+    );
     assert_eq!(options["timeout_ms"].as_i64(), Some(600000));
 
     for (plugin, call) in [
@@ -580,7 +586,10 @@ fn picked_uploads(work: &Path) {
     }
 
     assert_eq!(
-        eval("astral.upload-test", &format!("return astral.files.release('{handle}')")),
+        eval(
+            "astral.upload-test",
+            &format!("return astral.files.release('{handle}')")
+        ),
         "true"
     );
     assert!(!Path::new(&path).exists());

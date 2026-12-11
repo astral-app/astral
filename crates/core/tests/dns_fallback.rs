@@ -8,7 +8,15 @@ fn ip(text: &str) -> IpAddr {
 
 #[test]
 fn placeholder_answers_from_blockers_count_as_blocked() {
-    for address in ["0.0.0.0", "127.0.0.1", "10.0.0.8", "192.168.1.1", "::", "::1", "fd00::1"] {
+    for address in [
+        "0.0.0.0",
+        "127.0.0.1",
+        "10.0.0.8",
+        "192.168.1.1",
+        "::",
+        "::1",
+        "fd00::1",
+    ] {
         assert!(blocked(&ip(address)), "{address}");
     }
 

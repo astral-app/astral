@@ -87,8 +87,8 @@ fn finish(request: u64, result: &Value) {
     app::complete_platform_callback(request, result);
 }
 
-fn start_recognition(request: u64, file: PathBuf, language: String) {
-    let Some(recognizer) = recognizer(&language) else {
+fn start_recognition(request: u64, file: PathBuf, language: &str) {
+    let Some(recognizer) = recognizer(language) else {
         finish(
             request,
             &json!({ "error": "no recognizer for this language" }),
@@ -168,7 +168,7 @@ pub(super) fn transcribe(request: u64, data: &[u8], format: &str, language: &str
     let language = language.to_owned();
 
     if reason == "available" {
-        start_recognition(request, file, language);
+        start_recognition(request, file, &language);
         return Reply::Flag(true);
     }
 
@@ -177,7 +177,7 @@ pub(super) fn transcribe(request: u64, data: &[u8], format: &str, language: &str
     };
     let authorized = RcBlock::new(move |status: isize| {
         if status == AUTHORIZED {
-            start_recognition(request, file.clone(), language.clone());
+            start_recognition(request, file.clone(), &language);
         } else {
             let _ = std::fs::remove_file(&file);
             finish(
