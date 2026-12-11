@@ -437,6 +437,15 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     group(
         lua,
         plugin,
+        "db",
+        &[
+            ("query", api::astral_lua_db_query),
+            ("exec", api::astral_lua_db_exec),
+        ],
+    );
+    group(
+        lua,
+        plugin,
         "events",
         &[("on", subscribe), ("off", unsubscribe)],
     );

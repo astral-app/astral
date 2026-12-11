@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::api::{self as lua, LuaState};
 use crate::discord::cache as discord;
 use crate::handle::Lua;
+use crate::plugins::database::{self as plugin_database, Cell};
 use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
@@ -85,6 +86,14 @@ pub fn remove_storage(identifier: &str) {
     if let Some(root) = files_root() {
         plugin_files::remove_all(&root, identifier);
     }
+
+    if let Some(root) = databases_root() {
+        plugin_database::remove(&plugin_database::path(&root, identifier));
+    }
+}
+
+fn databases_root() -> Option<std::path::PathBuf> {
+    files_root().and_then(|files| files.parent().map(|parent| parent.join("plugin-databases")))
 }
 
 fn files_root() -> Option<std::path::PathBuf> {
@@ -100,10 +109,13 @@ fn files_root() -> Option<std::path::PathBuf> {
 
 pub fn storage_usage(identifier: &str) -> (u64, u64) {
     let files = files_root().map_or(0, |root| plugin_files::used(&root, identifier));
+    let database = databases_root().map_or(0, |root| {
+        plugin_database::used(&plugin_database::path(&root, identifier))
+    });
 
     (
-        storage().used(identifier) as u64 + files,
-        STORAGE_LIMIT as u64 + plugin_files::QUOTA,
+        storage().used(identifier) as u64 + files + database,
+        STORAGE_LIMIT as u64 + plugin_files::QUOTA + plugin_database::QUOTA,
     )
 }
 
@@ -537,6 +549,109 @@ fn files_remove(lua: &mut Lua) -> Outcome {
     let removed = plugin_files::remove(&root, &plugin, &name);
 
     flag(lua, removed)
+}
+
+enum Parameter {
+    Null,
+    Integer(i64),
+    Float(f64),
+    Text(Vec<u8>),
+}
+
+fn database_file(lua: &Lua, function: &str) -> Result<std::path::PathBuf, String> {
+    lua.require_permission(Capability::Storage)?;
+    let plugin = identifier(lua);
+
+    match databases_root() {
+        Some(root) if plugin_files::valid_name(&plugin) => {
+            Ok(plugin_database::path(&root, &plugin))
+        }
+        _ => Err(format!("{function}: the database is unavailable")),
+    }
+}
+
+fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
+    if lua.is_none_or_nil(2) {
+        return Ok(Vec::new());
+    }
+
+    lua.check_type(2, lua::TTABLE)?;
+    let count = lua.raw_len(2);
+    let mut found = Vec::with_capacity(count as usize);
+
+    for position in 1..=count as i64 {
+        let kind = lua.raw_get_index(2, position);
+        let parameter = match kind {
+            lua::TNIL => Parameter::Null,
+            lua::TBOOLEAN => Parameter::Integer(i64::from(lua.to_bool(-1))),
+            lua::TNUMBER if lua.is_integer(-1) => Parameter::Integer(lua.to_integer(-1)),
+            lua::TNUMBER => Parameter::Float(lua.to_number(-1)),
+            lua::TSTRING => Parameter::Text(lua.bytes(-1).unwrap_or_default().to_vec()),
+            _ => {
+                lua.pop(1);
+                return Err(format!(
+                    "{function}: parameter {position} must be nil, a boolean, a number or a string"
+                ));
+            }
+        };
+        lua.pop(1);
+        found.push(parameter);
+    }
+
+    Ok(found)
+}
+
+fn bound(parameters: &[Parameter]) -> Vec<crate::support::sqlite_api::Bound<'_>> {
+    use crate::support::sqlite_api::Bound;
+
+    parameters
+        .iter()
+        .map(|parameter| match parameter {
+            Parameter::Null => Bound::Null,
+            Parameter::Integer(number) => Bound::Integer(*number),
+            Parameter::Float(number) => Bound::Float(*number),
+            Parameter::Text(text) => Bound::Text(text),
+        })
+        .collect()
+}
+
+fn db_query(lua: &mut Lua) -> Outcome {
+    let file = database_file(lua, "astral.db.query")?;
+    let sql = lua.check_text(1)?;
+    let values = parameters(lua, "astral.db.query")?;
+    let rows = plugin_database::query(&file, &sql, &bound(&values))
+        .map_err(|error| format!("astral.db.query: {error}"))?;
+    lua.create_table(rows.len() as c_int, 0);
+
+    for (position, row) in rows.iter().enumerate() {
+        lua.create_table(0, row.len() as c_int);
+
+        for (name, cell) in row {
+            match cell {
+                Cell::Null => continue,
+                Cell::Integer(number) => lua.push_integer(*number),
+                Cell::Float(number) => lua.push_number(*number),
+                Cell::Text(text) => lua.push_bytes(text),
+            }
+
+            lua.set_field(-2, name);
+        }
+
+        lua.raw_set_index(-2, position as i64 + 1);
+    }
+
+    Ok(1)
+}
+
+fn db_exec(lua: &mut Lua) -> Outcome {
+    let file = database_file(lua, "astral.db.exec")?;
+    let sql = lua.check_text(1)?;
+    let values = parameters(lua, "astral.db.exec")?;
+    let changed = plugin_database::execute(&file, &sql, &bound(&values))
+        .map_err(|error| format!("astral.db.exec: {error}"))?;
+    lua.push_integer(changed);
+
+    Ok(1)
 }
 
 fn files_list(lua: &mut Lua) -> Outcome {
@@ -1572,6 +1687,8 @@ lua_function!(astral_lua_storage_set, storage_set);
 lua_function!(astral_lua_storage_remove, storage_remove);
 lua_function!(astral_lua_storage_keys, storage_keys);
 lua_function!(astral_lua_files_write, files_write);
+lua_function!(astral_lua_db_query, db_query);
+lua_function!(astral_lua_db_exec, db_exec);
 lua_function!(astral_lua_files_read, files_read);
 lua_function!(astral_lua_files_remove, files_remove);
 lua_function!(astral_lua_files_list, files_list);

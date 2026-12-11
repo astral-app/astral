@@ -849,6 +849,18 @@ function astral.base64.encode(text) end
 ---@return string?
 function astral.base64.decode(text) end
 
+astral.db = {}
+---Runs one SQL statement in the plugin's own SQLite database and returns its rows as tables keyed by column name (NULL columns are absent); at most 10,000 rows. `params` fill `?` placeholders. Needs `storage`; API 0.1.64.
+---@param sql string
+---@param params? (string|number|boolean|nil)[]
+---@return table<string, string|number>[]
+function astral.db.query(sql, params) end
+---Runs one SQL statement that changes the plugin's database, such as `CREATE TABLE`, `INSERT` or `UPDATE`, and returns how many rows it changed. The database holds up to 16 MiB, is removed with the plugin, and cannot attach other databases. Needs `storage`; API 0.1.64.
+---@param sql string
+---@param params? (string|number|boolean|nil)[]
+---@return integer
+function astral.db.exec(sql, params) end
+
 astral.crypto = {}
 ---SHA-256 of up to 2 MiB, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.1.64.
 ---@param data string

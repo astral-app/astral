@@ -17,6 +17,8 @@
 "astral.commands.list" = "commands"
 "astral.commands.register" = "commands"
 "astral.commands.unregister" = "commands"
+"astral.db.exec" = "storage"
+"astral.db.query" = "storage"
 "astral.device.silent_mode" = "audio"
 "astral.diagnostics.archive" = "internal"
 "astral.diagnostics.environment" = "diagnostics"

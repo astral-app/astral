@@ -15,6 +15,32 @@ pub const OPEN_CREATE: c_int = 0x0000_0004;
 pub const OPEN_URI: c_int = 0x0000_0040;
 pub const OPEN_NOMUTEX: c_int = 0x0000_8000;
 pub const OPEN_FULLMUTEX: c_int = 0x0001_0000;
+pub const INTEGER: c_int = 1;
+pub const FLOAT: c_int = 2;
+pub const TEXT: c_int = 3;
+pub const BLOB: c_int = 4;
+pub const NULL: c_int = 5;
+pub const DENY: c_int = 1;
+pub const ACTION_ATTACH: c_int = 24;
+pub const ACTION_DETACH: c_int = 25;
+pub const ACTION_FUNCTION: c_int = 31;
+
+pub enum Bound<'a> {
+    Null,
+    Integer(i64),
+    Float(f64),
+    Text(&'a [u8]),
+    Blob(&'a [u8]),
+}
+
+pub type Authorizer = unsafe extern "C" fn(
+    *mut c_void,
+    c_int,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+) -> c_int;
 
 type Destructor = isize;
 const TRANSIENT: Destructor = -1;
@@ -50,6 +76,27 @@ unsafe extern "C" {
         text: *const c_char,
         length: c_int,
         destructor: Destructor,
+    ) -> c_int;
+    fn sqlite3_bind_int64(statement: *mut Statement3, position: c_int, value: i64) -> c_int;
+    fn sqlite3_bind_double(statement: *mut Statement3, position: c_int, value: f64) -> c_int;
+    fn sqlite3_bind_null(statement: *mut Statement3, position: c_int) -> c_int;
+    fn sqlite3_bind_blob(
+        statement: *mut Statement3,
+        position: c_int,
+        data: *const c_void,
+        length: c_int,
+        destructor: Destructor,
+    ) -> c_int;
+    fn sqlite3_column_count(statement: *mut Statement3) -> c_int;
+    fn sqlite3_column_type(statement: *mut Statement3, column: c_int) -> c_int;
+    fn sqlite3_column_name(statement: *mut Statement3, column: c_int) -> *const c_char;
+    fn sqlite3_column_double(statement: *mut Statement3, column: c_int) -> f64;
+    fn sqlite3_changes(database: *mut Sqlite3) -> c_int;
+    fn sqlite3_errmsg(database: *mut Sqlite3) -> *const c_char;
+    fn sqlite3_set_authorizer(
+        database: *mut Sqlite3,
+        callback: Option<Authorizer>,
+        argument: *mut c_void,
     ) -> c_int;
     fn sqlite3_step(statement: *mut Statement3) -> c_int;
     fn sqlite3_finalize(statement: *mut Statement3) -> c_int;
@@ -137,6 +184,57 @@ impl Database {
     }
 }
 
+impl Database {
+    pub fn prepare_bound(&self, sql: &str, values: &[Bound<'_>]) -> Result<Statement, String> {
+        let mut statement = core::ptr::null_mut();
+        let text = CString::new(sql).map_err(|_| "SQL contains a NUL byte".to_owned())?;
+        let mut tail: *const c_char = core::ptr::null();
+
+        if unsafe { sqlite3_prepare_v2(self.0, text.as_ptr(), -1, &mut statement, &mut tail) } != OK
+            || statement.is_null()
+        {
+            unsafe { sqlite3_finalize(statement) };
+            return Err(self.error());
+        }
+
+        let statement = Statement(statement);
+        let rest = unsafe { std::ffi::CStr::from_ptr(tail) }.to_bytes();
+
+        if rest
+            .iter()
+            .any(|byte| !byte.is_ascii_whitespace() && *byte != b';')
+        {
+            return Err("run one SQL statement per call".to_owned());
+        }
+
+        for (index, value) in values.iter().enumerate() {
+            statement.bind(index as c_int + 1, value);
+        }
+
+        Ok(statement)
+    }
+
+    pub fn changes(&self) -> i64 {
+        i64::from(unsafe { sqlite3_changes(self.0) })
+    }
+
+    pub fn error(&self) -> String {
+        let message = unsafe { sqlite3_errmsg(self.0) };
+
+        if message.is_null() {
+            return "SQLite failed".to_owned();
+        }
+
+        unsafe { std::ffi::CStr::from_ptr(message) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn set_authorizer(&self, callback: Authorizer) {
+        unsafe { sqlite3_set_authorizer(self.0, Some(callback), core::ptr::null_mut()) };
+    }
+}
+
 impl Drop for Database {
     fn drop(&mut self) {
         unsafe { sqlite3_close(self.0) };
@@ -178,6 +276,56 @@ impl Statement {
 
     pub fn integer(&self, column: c_int) -> i64 {
         unsafe { sqlite3_column_int64(self.0, column) }
+    }
+}
+
+impl Statement {
+    fn bind(&self, position: c_int, value: &Bound<'_>) {
+        unsafe {
+            match value {
+                Bound::Null => sqlite3_bind_null(self.0, position),
+                Bound::Integer(number) => sqlite3_bind_int64(self.0, position, *number),
+                Bound::Float(number) => sqlite3_bind_double(self.0, position, *number),
+                Bound::Text(text) => sqlite3_bind_text(
+                    self.0,
+                    position,
+                    text.as_ptr().cast(),
+                    text.len() as c_int,
+                    TRANSIENT,
+                ),
+                Bound::Blob(data) => sqlite3_bind_blob(
+                    self.0,
+                    position,
+                    data.as_ptr().cast(),
+                    data.len() as c_int,
+                    TRANSIENT,
+                ),
+            };
+        }
+    }
+
+    pub fn column_count(&self) -> c_int {
+        unsafe { sqlite3_column_count(self.0) }
+    }
+
+    pub fn column_type(&self, column: c_int) -> c_int {
+        unsafe { sqlite3_column_type(self.0, column) }
+    }
+
+    pub fn column_name(&self, column: c_int) -> String {
+        let name = unsafe { sqlite3_column_name(self.0, column) };
+
+        if name.is_null() {
+            return String::new();
+        }
+
+        unsafe { std::ffi::CStr::from_ptr(name) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn float(&self, column: c_int) -> f64 {
+        unsafe { sqlite3_column_double(self.0, column) }
     }
 }
 

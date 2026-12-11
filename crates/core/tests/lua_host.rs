@@ -657,7 +657,7 @@ fn plugin_api_compatibility(work: &Path) {
     let root = work.join("plugin-api-host");
     let supported = format!(
         "{}min_api_version = '0.1.0'\n",
-        manifest("astral.api-supported", &["messages.local"])
+        manifest("astral.api-supported", &["messages.local", "storage"])
     );
     let future = format!(
         "{}min_api_version = '0.2.0'\n",
@@ -702,6 +702,13 @@ fn plugin_api_compatibility(work: &Path) {
             "return astral.crypto.sha256('abc') .. ' ' .. #astral.crypto.sha256('abc', 'raw') .. ' ' .. #astral.crypto.random_bytes(24) .. ' ' .. tostring(astral.crypto.equal(astral.crypto.hmac_sha256('k', 'm'), astral.crypto.hmac_sha256('k', 'm'))) .. ' ' .. #astral.crypto.uuid()"
         ),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad 32 24 true 36"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "astral.db.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT, score REAL)') local changed = astral.db.exec('INSERT INTO notes (body, score) VALUES (?, ?), (?, ?)', {'first', 1.5, 'second', nil}) local rows = astral.db.query('SELECT body, score FROM notes WHERE id > ? ORDER BY id', {0}) local attach = pcall(astral.db.exec, \"ATTACH DATABASE 'other.db' AS other\") local grow = pcall(astral.db.exec, 'PRAGMA max_page_count = 1000000') local two = pcall(astral.db.exec, 'SELECT 1; SELECT 2') return changed .. ' ' .. #rows .. ' ' .. rows[1].body .. ' ' .. rows[1].score .. ' ' .. tostring(rows[2].score) .. ' ' .. tostring(attach) .. ' ' .. tostring(grow) .. ' ' .. tostring(two)"
+        ),
+        "2 2 first 1.5 nil false false false"
     );
     assert_eq!(
         eval(
