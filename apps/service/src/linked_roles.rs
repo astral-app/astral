@@ -62,7 +62,7 @@ struct GitHubUser {
     login: Option<String>,
 }
 
-fn random_state() -> String {
+pub(crate) fn random_state() -> String {
     let mut bytes = [0u8; 24];
     getrandom::getrandom(&mut bytes).expect("the runtime provides randomness");
 
@@ -73,7 +73,7 @@ fn now_ms() -> f64 {
     worker::Date::now().as_millis() as f64
 }
 
-fn origin(request: &Request) -> Result<String> {
+pub(crate) fn origin(request: &Request) -> Result<String> {
     let url = request.url()?;
 
     Ok(url.origin().ascii_serialization())
@@ -215,7 +215,7 @@ async fn fresh_discord_tokens(env: &Env, tokens: DiscordTokens) -> Result<Discor
     .await
 }
 
-async fn github_token(env: &Env, code: &str, redirect_uri: &str) -> Result<String> {
+pub(crate) async fn github_token(env: &Env, code: &str, redirect_uri: &str) -> Result<String> {
     let client_id = env.secret("GITHUB_CLIENT_ID")?.to_string();
     let client_secret = env.secret("GITHUB_CLIENT_SECRET")?.to_string();
     let response: GitHubTokenResponse = send_json(
@@ -369,7 +369,7 @@ async fn push_role_connection(
     Ok(())
 }
 
-async fn take_state<T: DeserializeOwned>(
+pub(crate) async fn take_state<T: DeserializeOwned>(
     request: &Request,
     env: &Env,
     prefix: &str,
@@ -387,7 +387,7 @@ async fn take_state<T: DeserializeOwned>(
     Ok(stored.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-async fn put_state(env: &Env, key: &str, value: String) -> Result<()> {
+pub(crate) async fn put_state(env: &Env, key: &str, value: String) -> Result<()> {
     crate::oauth_state::put(env, key, &value).await
 }
 

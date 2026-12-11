@@ -9,6 +9,7 @@ pub mod invite_emojis;
 pub mod linked_roles;
 mod oauth_state;
 pub mod playground;
+pub mod publish_sign_in;
 pub mod reviews;
 pub mod roles;
 pub mod sponsorship;
@@ -31,7 +32,7 @@ async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) 
 
 #[event(fetch)]
 async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response> {
-    let router = linked_roles::routes(Router::new());
+    let router = publish_sign_in::routes(linked_roles::routes(Router::new()));
     let router = invite::routes(badges::routes(installs::routes(reviews::routes(router))));
     let router = account::routes(sync::routes(playground::routes(router)));
 
