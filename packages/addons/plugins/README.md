@@ -1,6 +1,6 @@
 # Plugins
 
-86 first-party plugins for astral, each in its own folder here.
+87 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -55,6 +55,7 @@
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Pending Count](no-pending-count/): Hides the red counts for incoming friend requests and message requests.
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Reply Mention](no-reply-mention/): Disable reply mentions by default.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Typing Animation](no-typing-animation/): Stops the typing dots from animating, so they sit still while someone is typing.
+- <img src="../../assets/readme-icons/bell-z-icon.svg" width="20" height="20" align="absmiddle" alt=""> [One Ping Per DM](one-ping-per-dm/): Plays the in-app message sound only for the first unread message in a DM, until you read it.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Picker Video Previews](picker-video-previews/): Plays videos when you long-press them in the media picker, instead of showing a still frame.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Picture In Picture](picture-in-picture/): Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window.
 - <img src="../../assets/readme-icons/platform-indicators.svg" width="20" height="20" align="absmiddle" alt=""> [Platform Indicators](platform-indicators/): Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages.

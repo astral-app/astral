@@ -1,0 +1,20 @@
+id = "astral.one-ping-per-dm"
+name = "One Ping Per DM"
+description = "Plays the in-app message sound only for the first unread message in a DM, until you read it."
+version = "0.1.0"
+min_api_version = "0.1.66"
+icon = "BellZIcon"
+main = "main.lua"
+permissions = [
+	"audio",
+	"events.gateway",
+	"events.messages",
+]
+
+[[authors]]
+name = "ProffDea"
+id = "609329952180928513"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

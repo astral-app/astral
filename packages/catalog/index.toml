@@ -135,6 +135,23 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
+id = "astral.one-ping-per-dm"
+name = "One Ping Per DM"
+version = "0.1.0"
+min_api_version = "0.1.66"
+description = "Plays the in-app message sound only for the first unread message in a DM, until you read it."
+icon = "BellZIcon"
+base = "plugins/astral.one-ping-per-dm/"
+
+[[plugins.authors]]
+name = "ProffDea"
+id = "609329952180928513"
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins]]
 id = "astral.dictionary"
 name = "Dictionary"
 version = "0.0.3"
@@ -267,7 +284,7 @@ id = "224617799434108928"
 id = "astral.message-latency"
 name = "Message Latency"
 version = "0.0.10"
-min_api_version = "0.1.55"
+min_api_version = "0.1.63"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
 base = "plugins/astral.message-latency/"
