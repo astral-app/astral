@@ -731,10 +731,11 @@ export class Session {
 	 * @param id The plugin ID.
 	 * @returns The manifest and main file, by their names in the folder.
 	 */
-	publishFiles(name: string, id: string): PluginFile[] {
+	publishFiles(name: string, id: string, description?: string): PluginFile[] {
 		const built = manifest({
 			name,
 			id,
+			description,
 			api: this.apiVersion(),
 			permissions: this.permissionsOf(this.source),
 		});

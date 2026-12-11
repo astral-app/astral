@@ -375,3 +375,8 @@
 	width: 100%;
 	height: auto;
 }
+
+.ws-listing-preview {
+	display: grid;
+	pointer-events: none;
+}

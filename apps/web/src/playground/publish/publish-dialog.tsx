@@ -8,7 +8,10 @@ import {
 import { Show, createSignal } from 'solid-js';
 
 import { TEST_FILE, testStore } from '~/playground/testing/test-store';
-import { download, slug, zip } from '~/playground/export';
+import { AddonCard } from '~/addons/card';
+import type { Addon } from '~/addons/types';
+import { DEFAULT_DESCRIPTION, download, slug, zip } from '~/playground/export';
+import '~/addons/addons.css';
 import type { Session } from '~/playground/session';
 import { Button, TextField } from '~/ui';
 
@@ -37,11 +40,26 @@ export function PublishDialog(props: PublishDialogProps) {
 	const [repository, setRepository] = createSignal(CATALOG);
 	const [folder, setFolder] = createSignal(() => `${CATALOG_FOLDER}/${slug(props.name)}`);
 	const [id, setId] = createSignal(() => `astral.${slug(props.name)}`);
+	const [description, setDescription] = createSignal(DEFAULT_DESCRIPTION);
+	const listing = (): Addon => ({
+		id: id(),
+		kind: 'plugin',
+		name: props.name,
+		description: description(),
+		version: '0.0.1',
+		authors: [{ name: 'you', id: '0' }],
+		platforms: ['ios', 'android'],
+		size: 0,
+		source: '',
+		releases: [],
+		permissions: [],
+		settings: [],
+	});
 	const [busy, setBusy] = createSignal(false);
 	const [outcome, setOutcome] = createSignal<Outcome>({});
 
 	function files(): PublishFile[] {
-		const own = props.session.publishFiles(props.name, id()).map((file) => ({
+		const own = props.session.publishFiles(props.name, id(), description()).map((file) => ({
 			path: `${folder()}/${file.name}`,
 			text: file.text ?? '',
 		}));
@@ -112,6 +130,14 @@ export function PublishDialog(props: PublishDialogProps) {
 						spellcheck={false}
 						onInput={(event) => setFolder(event.currentTarget.value.trim())}
 					/>
+					<TextField
+						label='Description'
+						value={description()}
+						onInput={(event) => setDescription(event.currentTarget.value)}
+					/>
+					<div class='ws-listing-preview' inert>
+						<AddonCard addon={listing()} />
+					</div>
 					<TextField
 						label='Plugin ID'
 						value={id()}

@@ -32,7 +32,15 @@ function header(size: number, fields: [number, number, number][]): Uint8Array<Ar
 }
 
 export type ZipFile = { name: string; text?: string; bytes?: Uint8Array<ArrayBuffer> };
-export type ManifestOptions = { name: string; api: string; permissions: string[]; id?: string };
+export type ManifestOptions = {
+	name: string;
+	api: string;
+	permissions: string[];
+	id?: string;
+	description?: string;
+};
+
+export const DEFAULT_DESCRIPTION = 'Made in the astral playground.';
 export type Manifest = { id: string; text: string };
 
 /**
@@ -175,11 +183,12 @@ export function manifest({
 	api,
 	permissions,
 	id = `playground.${slug(name)}`,
+	description = DEFAULT_DESCRIPTION,
 }: ManifestOptions): Manifest {
 	const text = stringifyToml({
 		id,
 		name,
-		description: 'Made in the astral playground.',
+		description,
 		version: '0.0.1',
 		min_api_version: api,
 		main: 'main.lua',
