@@ -1,4 +1,5 @@
 local values, patchers, changes, refreshes, requests, permissions, timers = {}, {}, {}, 0, {}, 0, {}
+local clock = 0
 local emojis = {
 	["11"] = { id = "11", guild_id = "1", animated = false, available = true },
 	["12"] = { id = "12", guild_id = "1", animated = true, available = true },
@@ -44,6 +45,7 @@ astral = {
 		permissions = || -> permissions,
 	},
 	time = {
+		now_ms = || -> clock,
 		after = fn(_, func)
 			timers[#timers + 1] = func
 		end,
@@ -98,6 +100,7 @@ assert(not hidden(emoji, "12"))
 assert(hidden(emoji, "31"))
 assert(hidden(emoji, "404") and header_hidden("Zen 👋"))
 permissions = (1 << 18) | (1 << 37)
+clock += 60000
 assert(not hidden(emoji, "31") and not hidden(sticker, "41"))
 assert(not hidden(emoji, "404") and not header_hidden("Zen 👋"))
 assert(not hidden(emoji, "31", "dm"))
