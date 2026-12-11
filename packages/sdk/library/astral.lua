@@ -849,6 +849,31 @@ function astral.base64.encode(text) end
 ---@return string?
 function astral.base64.decode(text) end
 
+astral.crypto = {}
+---SHA-256 of up to 2 MiB, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.1.64.
+---@param data string
+---@param format? "raw"
+---@return string
+function astral.crypto.sha256(data, format) end
+---HMAC-SHA-256 of `data` under `key`, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.1.64.
+---@param key string
+---@param data string
+---@param format? "raw"
+---@return string
+function astral.crypto.hmac_sha256(key, data, format) end
+---`length` (1 to 1024) bytes from the system's secure random source. API 0.1.64.
+---@param length integer
+---@return string
+function astral.crypto.random_bytes(length) end
+---A random version 4 UUID such as `"0f8fad5b-d9cb-469f-a165-70867728950e"`. API 0.1.64.
+---@return string
+function astral.crypto.uuid() end
+---Compares two strings in time that depends only on their length, for checking signatures and tokens. API 0.1.64.
+---@param left string
+---@param right string
+---@return boolean
+function astral.crypto.equal(left, right) end
+
 astral.text = {}
 ---Splits text into user-perceived characters (grapheme clusters), so an emoji with skin tone or a flag stays whole. API 0.1.42.
 ---@param text string up to 1 MiB

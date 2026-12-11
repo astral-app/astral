@@ -86,6 +86,11 @@ macro_rules! entries {
 entries! {
     base64_encode => api::base64_encode,
     base64_decode => api::base64_decode,
+    crypto_sha256 => super::crypto::sha256_hash,
+    crypto_hmac_sha256 => super::crypto::hmac_sha256,
+    crypto_random_bytes => super::crypto::random_bytes,
+    crypto_uuid => super::crypto::uuid,
+    crypto_equal => super::crypto::equal,
     text_graphemes => graphemes::graphemes,
     text_length => graphemes::length,
     text_truncate => graphemes::truncate,
@@ -293,6 +298,18 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         plugin,
         "base64",
         &[("encode", base64_encode), ("decode", base64_decode)],
+    );
+    group(
+        lua,
+        plugin,
+        "crypto",
+        &[
+            ("sha256", crypto_sha256),
+            ("hmac_sha256", crypto_hmac_sha256),
+            ("random_bytes", crypto_random_bytes),
+            ("uuid", crypto_uuid),
+            ("equal", crypto_equal),
+        ],
     );
     group(
         lua,

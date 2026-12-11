@@ -699,6 +699,13 @@ fn plugin_api_compatibility(work: &Path) {
     assert_eq!(
         eval(
             "astral.api-supported",
+            "return astral.crypto.sha256('abc') .. ' ' .. #astral.crypto.sha256('abc', 'raw') .. ' ' .. #astral.crypto.random_bytes(24) .. ' ' .. tostring(astral.crypto.equal(astral.crypto.hmac_sha256('k', 'm'), astral.crypto.hmac_sha256('k', 'm'))) .. ' ' .. #astral.crypto.uuid()"
+        ),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad 32 24 true 36"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
             "return astral.text.length('a👍🏽🇯🇵é') .. #astral.text.graphemes('👨‍👩‍👧x') .. astral.text.truncate('hello world', 5) .. astral.text.truncate('hi', 5) .. astral.text.truncate('👍🏽👍🏽👍🏽', 2, '')"
         ),
         "42hell…hi👍🏽👍🏽"

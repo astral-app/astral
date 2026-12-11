@@ -3,6 +3,7 @@ pub mod arrange;
 pub mod bus;
 pub mod client;
 pub mod conflicts;
+pub mod crypto;
 pub mod debug_alt;
 pub mod events;
 pub mod exports;
