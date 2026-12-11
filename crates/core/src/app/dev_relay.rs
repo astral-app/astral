@@ -13,6 +13,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const MAX_FAILURES: u32 = 15;
 const MAX_REPLY: usize = 16 * 1024 * 1024;
+const UNIQUE_LOCAL_MASK: u16 = 0xfe00;
+const UNIQUE_LOCAL_PREFIX: u16 = 0xfc00;
+const HTTP_OK: u16 = 200;
+const HTTP_NO_CONTENT: u16 = 204;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pairing {
@@ -27,7 +31,9 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 fn private_address(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
-        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || (v6.segments()[0] & UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX
+        }
     }
 }
 
@@ -122,11 +128,11 @@ fn relay(pairing: &Pairing, generation: u64) {
 
     while GENERATION.load(Ordering::SeqCst) == generation && failures < MAX_FAILURES {
         let polled = send(pairing, "GET", &next, "").and_then(|(status, body)| match status {
-            200 => {
+            HTTP_OK => {
                 let job: Value = serde_json::from_str(&body).map_err(|error| error.to_string())?;
                 serve_one(pairing, &job)
             }
-            204 => Ok(()),
+            HTTP_NO_CONTENT => Ok(()),
             other => Err(format!("the bridge answered {other}")),
         });
 

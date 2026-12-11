@@ -5,7 +5,7 @@ use astral_core::support::value_cache::{decode, encode};
 fn round_trips_a_catalog_shaped_value() {
     let catalog = serde_json::json!({
         "astral": { "version": "0.11.0", "minimum": 3 },
-        "plugins": [{ "id": "x", "name": "X", "base": "https://a", "size": 18446744073709551615u64, "ratio": 0.5, "tags": [] }],
+        "plugins": [{ "id": "x", "name": "X", "base": "https://a", "size": 18_446_744_073_709_551_615_u64, "ratio": 0.5, "tags": [] }],
         "revoked": null,
     });
     let source = sha256(b"index");

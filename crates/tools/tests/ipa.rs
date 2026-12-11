@@ -238,11 +238,15 @@ fn manifest_records_source_and_astral_extensions() {
         .collect();
     write_zip(&ipa, &borrowed);
     groups::add_extension_manifest(&ipa, &source, &groups::REQUIRED_EXTENSIONS).expect("manifest");
-    let manifest: toml::Table = String::from_utf8(read_zip(&ipa)[&entry("AstralExtensions.toml")].clone())
-        .expect("utf-8")
-        .parse()
-        .expect("toml");
-    let listed: Vec<String> = manifest["extensions"].clone().try_into().expect("extensions");
+    let manifest: toml::Table =
+        String::from_utf8(read_zip(&ipa)[&entry("AstralExtensions.toml")].clone())
+            .expect("utf-8")
+            .parse()
+            .expect("toml");
+    let listed: Vec<String> = manifest["extensions"]
+        .clone()
+        .try_into()
+        .expect("extensions");
     assert_eq!(
         listed,
         [

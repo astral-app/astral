@@ -181,7 +181,10 @@ fn code_resources(bundle: &Bundle) -> Result<Vec<u8>, String> {
         if path.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
             let target = std::fs::read_link(&path).map_err(|error| error.to_string())?;
             let mut link = Dictionary::new();
-            link.insert("symlink".into(), target.to_string_lossy().into_owned().into());
+            link.insert(
+                "symlink".into(),
+                target.to_string_lossy().into_owned().into(),
+            );
             files2.insert(name, Value::Dictionary(link));
             continue;
         }
@@ -209,8 +212,8 @@ fn code_resources(bundle: &Bundle) -> Result<Vec<u8>, String> {
 }
 
 fn sign_file(path: &Path, options: &SignOptions) -> Result<(), String> {
-    let data =
-        std::fs::read(path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
+    let data = std::fs::read(path)
+        .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
     let signed = crate::adhoc_sign::sign(&data, options)
         .map_err(|error| format!("Failed to sign {}: {error}", path.display()))?;
     std::fs::write(path, signed)

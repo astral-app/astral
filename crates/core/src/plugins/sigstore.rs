@@ -15,6 +15,7 @@ const GITHUB_ISSUER: &str = "https://token.actions.githubusercontent.com";
 const ISSUER_V2: &str = "1.3.6.1.4.1.57264.1.8";
 const ISSUER_V1: &str = "1.3.6.1.4.1.57264.1.1";
 const MAX_REPOSITORY: usize = 140;
+const DER_UTF8_STRING: u8 = 0x0c;
 
 pub fn repository(key: &str) -> Option<&str> {
     let repository = key.trim().strip_prefix(PREFIX)?;
@@ -124,7 +125,7 @@ fn oidc_issuer(leaf: &X509Certificate<'_>) -> Option<String> {
     if let Some(value) = extension(ISSUER_V2) {
         let (&tag, rest) = value.split_first()?;
         let (&length, text) = rest.split_first()?;
-        return (tag == 0x0c && usize::from(length) == text.len())
+        return (tag == DER_UTF8_STRING && usize::from(length) == text.len())
             .then(|| String::from_utf8(text.to_vec()).ok())
             .flatten();
     }

@@ -5,14 +5,7 @@ version = "0.1.0"
 min_api_version = "0.1.66"
 icon = "ArrowsLeftRightIcon"
 main = "main.lua"
-permissions = [
-	"events.lifecycle",
-	"network",
-	"storage",
-	"ui.message_actions",
-	"ui.text",
-	"ui.toasts",
-]
+permissions = ["events.lifecycle", "network", "storage", "ui.message_actions", "ui.text", "ui.toasts"]
 
 [[authors]]
 name = "adrian"

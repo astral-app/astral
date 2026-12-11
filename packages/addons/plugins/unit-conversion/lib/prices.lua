@@ -49,7 +49,7 @@ local fn split(text, separator)
 	return parts
 end
 
-function M.parse_amount(text)
+fn M.parse_amount(text)
 	local last_comma = text:find(",[^,]*$")
 	local last_dot = text:find("%.[^.]*$")
 	if last_comma and last_dot then
@@ -161,7 +161,7 @@ local fn suffix_price(text, first, last)
 	return { start = first, finish = finish, currency = currency, multiplier = 1 }
 end
 
-function M.find(text)
+fn M.find(text)
 	local prices = {}
 	local resume = 1
 	for first, token in text:gmatch("()(%d[%d.,]*)") do

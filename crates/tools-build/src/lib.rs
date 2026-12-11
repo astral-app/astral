@@ -1,14 +1,14 @@
 pub mod adhoc_sign;
-pub mod archives;
 pub mod android_stub;
 pub mod apk_patcher;
 pub mod apk_signing;
 pub mod apt_repo;
 pub mod apt_site;
+pub mod archives;
 pub mod axml;
 pub mod axml_writer;
-pub mod bundle_sign;
 pub mod bump;
+pub mod bundle_sign;
 pub mod catalog;
 pub mod compat;
 pub mod deb_reader;

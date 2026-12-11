@@ -11,7 +11,7 @@ local fn http_link(text)
 	return text:match("^https?://%S+$") != nil
 end
 
-function M.parse_lines(text, separator)
+fn M.parse_lines(text, separator)
 	local pairs_by_key = {}
 	for line in (tostring(text or "") .. "\n"):gmatch("(.-)\r?\n") do
 		local at = line:find(separator, 1, true)
@@ -23,7 +23,7 @@ function M.parse_lines(text, separator)
 	return pairs_by_key
 end
 
-function M.host_for(settings)
+fn M.host_for(settings)
 	if settings.host == "litterbox" then
 		return {
 			url = LITTERBOX,
@@ -69,7 +69,7 @@ local fn value_at(value, path)
 	return value
 end
 
-function M.read_link(body, host)
+fn M.read_link(body, host)
 	local link = trim(body)
 	if host.response == "json" then
 		local ok, decoded = pcall(astral.json.decode, body)

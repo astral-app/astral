@@ -5,13 +5,7 @@ version = "0.1.0"
 min_api_version = "0.1.67"
 icon = "UploadIcon"
 main = "main.lua"
-permissions = [
-	"files.read",
-	"network",
-	"ui.composer",
-	"ui.insert",
-	"ui.toasts",
-]
+permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
 
 [[authors]]
 name = "adrian"

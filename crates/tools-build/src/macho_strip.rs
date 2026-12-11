@@ -82,7 +82,8 @@ fn commands(data: &[u8]) -> Result<Commands, String> {
             }
             kind if DYLD_INFO.contains(&kind) => {
                 for field in (8..48).step_by(8) {
-                    let end = read(data, at + field)? as usize + read(data, at + field + 4)? as usize;
+                    let end =
+                        read(data, at + field)? as usize + read(data, at + field + 4)? as usize;
                     found.data_end = found.data_end.max(end);
                 }
             }
@@ -271,7 +272,13 @@ fn strip_fat(data: &[u8], entries: &[[u32; 5]]) -> Result<Vec<u8>, String> {
     for ([cpu, subtype, _, _, alignment], slice) in entries.iter().zip(&slices) {
         offset = align(offset, 1 << alignment);
 
-        for value in [*cpu, *subtype, offset as u32, slice.len() as u32, *alignment] {
+        for value in [
+            *cpu,
+            *subtype,
+            offset as u32,
+            slice.len() as u32,
+            *alignment,
+        ] {
             output.extend_from_slice(&value.to_be_bytes());
         }
 

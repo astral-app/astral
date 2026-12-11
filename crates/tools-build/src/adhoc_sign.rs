@@ -391,7 +391,11 @@ fn code_directory_size(directory: &Directory, special_slots: usize, code_slots: 
 fn signature_size(directory: &Directory, blobs: &Blobs, code_slots: usize) -> usize {
     let index = 12 + (blobs.special.len() + 2) * 8;
     let special: usize = blobs.special.iter().map(|(_, bytes)| bytes.len()).sum();
-    let cms = if directory.team.is_some() { CMS_RESERVE } else { 0 };
+    let cms = if directory.team.is_some() {
+        CMS_RESERVE
+    } else {
+        0
+    };
 
     index + code_directory_size(directory, blobs.special_slots(), code_slots) + special + 8 + cms
 }
@@ -411,7 +415,11 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
     let team_offset = identifier_offset + directory.identifier.len() + 1;
     let hash_offset = identifier_offset + strings_size(directory) + special_slots * HASH_SIZE;
     let length = code_directory_size(directory, special_slots, code_slots);
-    let flags = if directory.team.is_some() { 0 } else { FLAG_ADHOC };
+    let flags = if directory.team.is_some() {
+        0
+    } else {
+        FLAG_ADHOC
+    };
     let mut bytes = Vec::with_capacity(length);
 
     for value in [

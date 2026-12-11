@@ -65,7 +65,9 @@ pub struct Run {
     pub timestamp: Option<Timestamp>,
 }
 
-const DELIMITERS: [(&str, fn(&mut Style)); 6] = [
+type Apply = fn(&mut Style);
+
+const DELIMITERS: [(&str, Apply); 6] = [
     ("||", |style| style.spoiler = true),
     ("**", |style| style.bold = true),
     ("__", |style| style.underline = true),
@@ -265,8 +267,8 @@ fn closing(after: &str, marker: &str) -> Option<usize> {
     while index < after.len() {
         let rest = &after[index..];
 
-        if rest.starts_with('\\') {
-            index += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
+        if let Some(escaped) = rest.strip_prefix('\\') {
+            index += 1 + escaped.chars().next().map_or(0, char::len_utf8);
             continue;
         }
 
@@ -277,8 +279,8 @@ fn closing(after: &str, marker: &str) -> Option<usize> {
             continue;
         }
 
-        if rest.starts_with(marker) {
-            let doubled = marker.len() == 1 && rest[1..].starts_with(marker);
+        if let Some(past_marker) = rest.strip_prefix(marker) {
+            let doubled = marker.len() == 1 && past_marker.starts_with(marker);
             let followed = marker.len() > 1 && rest[marker.len()..].starts_with(&marker[..1]);
 
             if followed {

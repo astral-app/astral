@@ -20,8 +20,7 @@ use crate::runtime::bridge::{self, JniBridge};
 use crate::{
     assets::font_packs, assets::resource_images, assets::web_scripts, host::web_auth,
     interface::composer, interface::cutout_overlay, interface::documents,
-    interface::navigation_back, interface::picture_in_picture,
-    interface::tooltips,
+    interface::navigation_back, interface::picture_in_picture, interface::tooltips,
     network::cronet_hooks, network::gateway_session, network::host_names, network::okhttp,
     phoenix::classes, phoenix::guest_host, phoenix::property_table, runtime::java,
 };

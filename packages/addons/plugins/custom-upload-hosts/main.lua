@@ -59,7 +59,7 @@ end
 
 astral.ui.composer_button("upload", {
 	label = t("UPLOAD_BUTTON"),
-	icon = "res://ic_mana_cloud_upload",
+	icon = "res://ic_mana_upload",
 }, fn()
 	local host = hosts.host_for(settings)
 	if not host then

@@ -23,5 +23,9 @@ pub fn unpack_tar_xz(archive: &Path, destination: &Path) -> Result<(), String> {
 }
 
 pub fn unpack_tar_gz(archive: &Path, destination: &Path) -> Result<(), String> {
-    unpack(flate2::read::GzDecoder::new(open(archive)?), archive, destination)
+    unpack(
+        flate2::read::GzDecoder::new(open(archive)?),
+        archive,
+        destination,
+    )
 }

@@ -570,7 +570,7 @@ fn picked_uploads(work: &Path) {
         std::fs::metadata(&path).map(|file| file.len()).ok(),
         Some(contents.len() as u64)
     );
-    assert_eq!(options["timeout_ms"].as_i64(), Some(600000));
+    assert_eq!(options["timeout_ms"].as_i64(), Some(600_000));
 
     for (plugin, call) in [
         ("astral.upload-stranger", format!("astral.net.request({{ method = 'POST', url = 'https://files.test/upload', form = {{ file = {{ field = 'f', handle = '{handle}', name = 'a.png' }} }} }}, function() end)")),

@@ -3,7 +3,6 @@ local now = 1000
 local values = {}
 astral = {
 	Event = { MessageCreate = "message.create", Gateway = "gateway", SoundPlay = "sound.play" },
-	DispatchType = { MessageCreate = "MESSAGE_CREATE", MessageAck = "MESSAGE_ACK" },
 	i18n = { t = |key| -> key },
 	settings = {
 		get = fn(key, fallback)
@@ -48,7 +47,7 @@ dm("101")
 assert(not plays(), "later unread messages stay silent")
 assert(plays("call_ringing"), "other sounds are untouched")
 
-gateway("MESSAGE_ACK", { channel_id = "dm", message_id = "101" })
+gateway(astral.DispatchType.MessageAck, { channel_id = "dm", message_id = "101" })
 dm("102")
 assert(plays(), "reading the DM lets the next message ping")
 
@@ -68,7 +67,7 @@ assert(plays(), "allowed mentions always ping")
 values.allow_mentions = false
 
 values.channel_to_affect = "user_dm"
-gateway("MESSAGE_CREATE", { channel_id = "group", channel_type = 3 })
+gateway(astral.DispatchType.MessageCreate, { channel_id = "group", channel_type = 3 })
 dm("200", "group")
 dm("201", "group")
 assert(plays(), "group DMs are left alone when only user DMs are affected")

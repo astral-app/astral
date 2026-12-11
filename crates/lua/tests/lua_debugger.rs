@@ -72,7 +72,9 @@ fn names(variables: &Value) -> Vec<String> {
 
 #[test]
 fn pauses_at_breakpoints_and_inspects_the_frame() {
-    let _debugger = DEBUGGER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     command("attach", json!({}));
     command("breakpoints", json!({ "chunk": "probe", "lines": [4] }));
     let worker = std::thread::spawn(run_probe);
@@ -123,7 +125,9 @@ fn pauses_at_breakpoints_and_inspects_the_frame() {
 
 #[test]
 fn runs_freely_without_breakpoints() {
-    let _debugger = DEBUGGER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _debugger = DEBUGGER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     command("attach", json!({}));
     assert_eq!(run_probe(), 14);
     command("detach", json!({}));

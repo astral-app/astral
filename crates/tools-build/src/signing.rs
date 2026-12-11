@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use crate::flags::{Flags, environment};
 use crate::repo;
 
+const SHA256_HEX_LENGTH: usize = 64;
 const SIGNATURE_VERSION: &str = "astral-plugin-v2";
 
 #[derive(Deserialize, Default)]
@@ -246,7 +247,9 @@ fn lfs_digest(data: &[u8]) -> Option<String> {
 
     text.lines()
         .find_map(|line| line.strip_prefix("oid sha256:"))
-        .filter(|oid| oid.len() == 64 && oid.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .filter(|oid| {
+            oid.len() == SHA256_HEX_LENGTH && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
         .map(str::to_owned)
 }
 

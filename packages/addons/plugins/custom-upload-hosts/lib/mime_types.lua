@@ -22,7 +22,7 @@ M.EXTENSIONS = {
 	"png", "jpg", "jpeg", "gif", "webp", "heic", "mp4", "mov", "webm", "mp3", "m4a", "ogg", "pdf", "txt", "zip",
 }
 
-function M.of(filename)
+fn M.of(filename)
 	local extension = tostring(filename or ""):match("%.([^.]+)$")
 	return M.TYPES[extension and extension:lower() or ""] or "application/octet-stream"
 end

@@ -35,7 +35,23 @@ fn stripped_dylib_keeps_exports_and_still_loads() {
         "int exported_answer(void);\nint main(void) { return exported_answer() == 42 ? 0 : 1; }\n",
     )
     .expect("main");
-    run("cc", &["-g", "-arch", "arm64", "-arch", "x86_64", "-dynamiclib", "-install_name", "@executable_path/libprobe.dylib", "library.c", "-o", "libprobe.dylib"], &work);
+    run(
+        "cc",
+        &[
+            "-g",
+            "-arch",
+            "arm64",
+            "-arch",
+            "x86_64",
+            "-dynamiclib",
+            "-install_name",
+            "@executable_path/libprobe.dylib",
+            "library.c",
+            "-o",
+            "libprobe.dylib",
+        ],
+        &work,
+    );
 
     let library = work.join("libprobe.dylib");
     let original = std::fs::read(&library).expect("read");

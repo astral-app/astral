@@ -77,16 +77,16 @@ optional = true
 
 [features]
 http = [
-    "dep:ureq",
-    "dep:flate2",
-    "dep:brotli-decompressor",
-    "dep:quinn",
-    "dep:h3",
-    "dep:h3-quinn",
-    "dep:tokio",
-    "dep:bytes",
-    "dep:rustls",
-    "dep:webpki-roots",
+	"dep:ureq",
+	"dep:flate2",
+	"dep:brotli-decompressor",
+	"dep:quinn",
+	"dep:h3",
+	"dep:h3-quinn",
+	"dep:tokio",
+	"dep:bytes",
+	"dep:rustls",
+	"dep:webpki-roots",
 ]
 
 [lints.rust]

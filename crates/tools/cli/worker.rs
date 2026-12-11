@@ -257,7 +257,9 @@ pub fn exported_handlers(glue: &str) -> Vec<&'static str> {
 pub fn shim(handlers: &[&str]) -> String {
     let entries: String = handlers
         .iter()
-        .map(|handler| format!("  {handler}: (event, env, context) => glue.{handler}(event, env, context),\n"))
+        .map(|handler| {
+            format!("  {handler}: (event, env, context) => glue.{handler}(event, env, context),\n")
+        })
         .collect();
 
     format!(

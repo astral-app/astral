@@ -55,7 +55,7 @@ local fn unit_replacements(text, wanted, out)
 	end
 end
 
-function M.find(text, wanted)
+fn M.find(text, wanted)
 	local found = {}
 	price_replacements(text, wanted, found)
 	unit_replacements(text, wanted, found)

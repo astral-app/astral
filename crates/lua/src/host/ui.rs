@@ -3041,7 +3041,7 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
     let longest = if options.get("form").is_some() {
         MAX_FORM_TIMEOUT_MS
     } else {
-        30000
+        MAX_TIMEOUT_MS
     };
     let mut timeout = 15000;
 
@@ -3055,7 +3055,7 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
         };
 
         if !(1000..=longest).contains(&requested) {
-            return Err(if longest == 30000 {
+            return Err(if longest == MAX_TIMEOUT_MS {
                 "astral.net.request: timeout_ms must be between 1000 and 30000"
             } else {
                 "astral.net.request: timeout_ms must be between 1000 and 600000 for a form"
@@ -3070,6 +3070,7 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
     Ok(options)
 }
 
+const MAX_TIMEOUT_MS: i64 = 30_000;
 const MAX_FORM_TIMEOUT_MS: i64 = 10 * 60 * 1000;
 const MAX_FORM_FIELDS: usize = 32;
 
@@ -3099,7 +3100,11 @@ fn validate_form(form: &Value, options: &Value, method: &str) -> Result<(), &'st
                 }
             }
         }
-        Some(_) => return Err("astral.net.request: form.fields must be an object with at most 32 entries"),
+        Some(_) => {
+            return Err(
+                "astral.net.request: form.fields must be an object with at most 32 entries",
+            );
+        }
     }
 
     let Some(file) = form.get("file").filter(|file| file.is_object()) else {
@@ -3109,7 +3114,9 @@ fn validate_form(form: &Value, options: &Value, method: &str) -> Result<(), &'st
     if short_text(file.get("field"), 256).is_none_or(str::is_empty)
         || short_text(file.get("handle"), 64).is_none()
         || short_text(file.get("name"), 256).is_none_or(str::is_empty)
-        || file.get("type").is_some_and(|kind| short_text(Some(kind), 128).is_none())
+        || file
+            .get("type")
+            .is_some_and(|kind| short_text(Some(kind), 128).is_none())
     {
         return Err("astral.net.request: form.file needs field, handle and name");
     }
@@ -3118,10 +3125,16 @@ fn validate_form(form: &Value, options: &Value, method: &str) -> Result<(), &'st
 }
 
 fn resolve_form(plugin: &str, options: &mut Value) -> Result<(), &'static str> {
-    let Some(file) = options.get_mut("form").and_then(|form| form.get_mut("file")) else {
+    let Some(file) = options
+        .get_mut("form")
+        .and_then(|form| form.get_mut("file"))
+    else {
         return Ok(());
     };
-    let handle = file.get("handle").and_then(Value::as_str).unwrap_or_default();
+    let handle = file
+        .get("handle")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let Some(path) = host::picked_files::path_of(plugin, handle) else {
         return Err("astral.net.request: form.file.handle is not a file this plugin picked");
     };

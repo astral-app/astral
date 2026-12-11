@@ -9,6 +9,8 @@ pub const INDEX_EXTENSION: &str = ".chunks";
 pub const CHUNK_FOLDER: &str = "content-chunks";
 const BOUNDARY_BITS: u32 = 13;
 
+const SHA256_HEX_LENGTH: usize = 64;
+
 const fn gear_table() -> [u64; 256] {
     let mut table = [0u64; 256];
     let mut state = 0x9e37_79b9_7f4a_7c15u64;
@@ -78,7 +80,7 @@ pub fn index(data: &[u8]) -> String {
 }
 
 fn is_digest(text: &str) -> bool {
-    text.len() == 64
+    text.len() == SHA256_HEX_LENGTH
         && text
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))

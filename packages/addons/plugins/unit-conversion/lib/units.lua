@@ -89,7 +89,7 @@ local fn word_byte(byte)
 	return byte != nil and (byte >= 0x80 or string.char(byte):match("[%w_]") != nil)
 end
 
-function M.system_for(languages)
+fn M.system_for(languages)
 	for _, tag in ipairs(languages or {}) do
 		for part in tostring(tag):gmatch("[^%-_]+") do
 			if #part == 2 and part:match("^%u%u$") then
@@ -197,7 +197,7 @@ local fn covered(ranges, position)
 	return false
 end
 
-function M.find(text)
+fn M.find(text)
 	local compound = heights(text)
 	local measures, resume = {}, 1
 	for _, height in ipairs(compound) do
@@ -258,7 +258,7 @@ local fn temperature(value, from)
 	return from == "c" and value * 9 / 5 + 32 or (value - 32) * 5 / 9
 end
 
-function M.convert(measure, system, comma)
+fn M.convert(measure, system, comma)
 	local unit = UNITS[measure.unit]
 	if unit.system == system then
 		return nil

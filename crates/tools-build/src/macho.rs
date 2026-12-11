@@ -187,7 +187,9 @@ pub fn code_directory(data: &[u8]) -> Option<Vec<u8>> {
 
         let start = big(signature, entry + 4)? as usize;
         let length = big(signature, start + 4)? as usize;
-        signature.get(start..start.checked_add(length)?).map(<[u8]>::to_vec)
+        signature
+            .get(start..start.checked_add(length)?)
+            .map(<[u8]>::to_vec)
     })
 }
 

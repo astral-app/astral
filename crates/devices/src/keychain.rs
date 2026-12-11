@@ -128,7 +128,7 @@ impl CmsSigner for KeychainSigner {
             .set_signer_algorithm(DIGEST_SHA256)
             .map_err(failed)?;
         encoder
-            .add_signers(&[self.identity.clone()])
+            .add_signers(std::slice::from_ref(&self.identity))
             .map_err(failed)?;
         encoder.set_has_detached_content(true).map_err(failed)?;
         encoder

@@ -5,11 +5,7 @@ version = "0.1.0"
 min_api_version = "0.1.66"
 icon = "BellZIcon"
 main = "main.lua"
-permissions = [
-	"audio",
-	"events.gateway",
-	"events.messages",
-]
+permissions = ["audio", "events.gateway", "events.messages"]
 
 [[authors]]
 name = "ProffDea"

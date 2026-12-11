@@ -9,6 +9,8 @@ use crate::handle::Lua;
 
 pub const THEME_PATH: [u32; 2] = [13, 1];
 const SCHEMES: [&str; 4] = ["dark", "light", "ash", "onyx"];
+const RGB_DIGITS: usize = 6;
+const RGBA_DIGITS: usize = 8;
 
 type Tokens = BTreeMap<String, u32>;
 
@@ -48,10 +50,10 @@ pub fn hex_color(hex: &str) -> Option<u32> {
     let digits = hex.strip_prefix('#').unwrap_or(hex);
 
     match digits.len() {
-        6 => u32::from_str_radix(digits, 16)
+        RGB_DIGITS => u32::from_str_radix(digits, 16)
             .ok()
             .map(|rgb| 0xFF00_0000 | rgb),
-        8 => u32::from_str_radix(digits, 16)
+        RGBA_DIGITS => u32::from_str_radix(digits, 16)
             .ok()
             .map(|rgba| (rgba >> 8) | ((rgba & 0xFF) << 24)),
         _ => None,

@@ -37,7 +37,7 @@ for _, code in ipairs(prices.CURRENCIES) do
 	SUPPORTED[code] = true
 end
 
-function M.region(tag)
+fn M.region(tag)
 	for part in tostring(tag or ""):gmatch("[^%-_]+") do
 		if #part == 2 and part:match("^%u%u$") then
 			return part
@@ -46,7 +46,7 @@ function M.region(tag)
 	return nil
 end
 
-function M.currency_for(languages)
+fn M.currency_for(languages)
 	for _, tag in ipairs(languages or {}) do
 		local currency = REGION_CURRENCIES[M.region(tag) or ""]
 		if currency then
@@ -56,7 +56,7 @@ function M.currency_for(languages)
 	return "USD"
 end
 
-function M.target(setting, languages)
+fn M.target(setting, languages)
 	if setting != "auto" and SUPPORTED[setting] then
 		return setting
 	end
@@ -67,7 +67,7 @@ local fn rate_of(rates, currency)
 	return currency == rates.base and 1 or rates.rates[currency]
 end
 
-function M.convert(amount, from, to, rates)
+fn M.convert(amount, from, to, rates)
 	local from_rate = rate_of(rates, from)
 	local to_rate = rate_of(rates, to)
 	if not from_rate or not to_rate then
@@ -81,7 +81,7 @@ local fn grouped(digits, separator)
 	return out:sub(1, 1) == separator and out:sub(2) or out
 end
 
-function M.format(amount, currency, language)
+fn M.format(amount, currency, language)
 	local decimals = NO_DECIMALS[currency] and 0 or 2
 	local text = string.format("%." .. decimals .. "f", amount)
 	local whole, fraction = text:match("^(%d+)%.?(%d*)$")
@@ -95,7 +95,7 @@ function M.format(amount, currency, language)
 	return symbol and symbol .. number or currency .. NBSP .. number
 end
 
-function M.decimal_comma(language)
+fn M.decimal_comma(language)
 	return COMMA_DECIMAL[tostring(language or ""):match("^%a+") or ""] != nil
 end
 

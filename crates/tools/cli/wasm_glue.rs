@@ -2,6 +2,7 @@ use std::path::Path;
 
 use wasm_bindgen_cli_support::Bindgen;
 
+#[derive(Clone, Copy)]
 pub enum Target {
     NoModules,
     Web,

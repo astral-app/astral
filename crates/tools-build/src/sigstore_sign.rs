@@ -212,7 +212,7 @@ pub fn tlog_entry(entry: &Value) -> Result<Value, String> {
     Ok(tlog)
 }
 
-pub fn bundle(leaf_der: &[u8], digest: &[u8], signature: &[u8], tlog: Value) -> Value {
+pub fn bundle(leaf_der: &[u8], digest: &[u8], signature: &[u8], tlog: &Value) -> Value {
     json!({
         "mediaType": BUNDLE_MEDIA_TYPE,
         "verificationMaterial": {
@@ -238,7 +238,12 @@ pub fn sign_keyless(message: &[u8]) -> Result<Vec<u8>, String> {
         .as_object()
         .and_then(|entries| entries.values().next())
         .ok_or("Rekor returned no entry")?;
-    let document = bundle(&pem_der(leaf_pem)?, &digest, &signature, tlog_entry(entry)?);
+    let document = bundle(
+        &pem_der(leaf_pem)?,
+        &digest,
+        &signature,
+        &tlog_entry(entry)?,
+    );
 
     serde_json::to_vec(&document).map_err(|error| error.to_string())
 }
