@@ -1,0 +1,23 @@
+id = "astral.mark-all-as-read"
+name = "Mark All As Read"
+description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
+version = "0.0.1"
+min_api_version = "0.1.49"
+icon = "ChatCheckIcon"
+iconSvg = '''<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12.5l4.5 4.5L16 7.5M10.5 15.5l1.5 1.5L22 7"/></svg>'''
+main = "main.lua"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.permissions",
+	"ui.insert",
+	"ui.patch",
+	"ui.dialogs",
+	"ui.toasts",
+	"commands",
+	"messages.local",
+]
+
+[[authors]]
+name = "Vanity"
+id = "1288283101402763326"
