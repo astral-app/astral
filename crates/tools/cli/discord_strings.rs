@@ -16,7 +16,7 @@ const LISTING: [&str; 6] = [
     "src",
     "playground",
     "discord-strings",
-    "locales.ts",
+    "locales.toml",
 ];
 const MAXIMUM_ENTRY: usize = 16 << 20;
 
@@ -149,14 +149,12 @@ fn read_data(path: &Path) -> Result<(Vec<u8>, Vec<u8>), String> {
 }
 
 pub fn listing(locales: &Locales) -> String {
-    let mut out = String::from("export const DISCORD_LOCALES = [\n");
+    let names: String = locales
+        .keys()
+        .map(|locale| format!("\t\"{locale}\",\n"))
+        .collect();
 
-    for locale in locales.keys() {
-        out.push_str(&format!("\t'{locale}',\n"));
-    }
-
-    out.push_str("] as const;\n\nexport type DiscordLocale = (typeof DISCORD_LOCALES)[number];\n");
-    out
+    format!("locales = [\n{names}]\n")
 }
 
 fn write(locales: &Locales) -> Result<(), String> {

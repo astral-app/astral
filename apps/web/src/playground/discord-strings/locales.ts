@@ -1,34 +1,5 @@
-export const DISCORD_LOCALES = [
-	'bg',
-	'cs',
-	'da',
-	'de',
-	'el',
-	'en-GB',
-	'es-419',
-	'es-ES',
-	'fi',
-	'fr',
-	'hi',
-	'hr',
-	'hu',
-	'it',
-	'ja',
-	'ko',
-	'lt',
-	'nl',
-	'no',
-	'pl',
-	'pt-BR',
-	'ro',
-	'ru',
-	'sv-SE',
-	'th',
-	'tr',
-	'uk',
-	'vi',
-	'zh-CN',
-	'zh-TW',
-] as const;
+import listing from './locales.toml';
 
-export type DiscordLocale = (typeof DISCORD_LOCALES)[number];
+export const DISCORD_LOCALES = listing.locales as readonly string[];
+
+export type DiscordLocale = string;

@@ -12,7 +12,7 @@ const LISTING: [&str; 6] = [
     "src",
     "playground",
     "discord-assets",
-    "names.ts",
+    "names.toml",
 ];
 const RIVE_PREFIX: &str = "rive_";
 
@@ -148,22 +148,18 @@ pub fn collect(path: &Path) -> Result<Assets, String> {
 }
 
 pub fn listing(assets: &Assets) -> String {
-    let mut out = String::from(
-        "export type DiscordAssetKind = 'lottie' | 'rive' | 'svg';\n\nexport const DISCORD_ASSETS: Record<DiscordAssetKind, string[]> = {\n",
-    );
+    let mut tables = Vec::new();
 
     for kind in [Kind::Lottie, Kind::Rive, Kind::Svg] {
-        out.push_str(&format!("\t{}: [\n", kind.folder()));
-
-        for (_, name) in assets.keys().filter(|(entry, _)| *entry == kind) {
-            out.push_str(&format!("\t\t'{name}',\n"));
-        }
-
-        out.push_str("\t],\n");
+        let names: String = assets
+            .keys()
+            .filter(|(entry, _)| *entry == kind)
+            .map(|(_, name)| format!("\t\"{name}\",\n"))
+            .collect();
+        tables.push(format!("{} = [\n{names}]\n", kind.folder()));
     }
 
-    out.push_str("};\n");
-    out
+    tables.join("\n")
 }
 
 fn write(assets: &Assets) -> Result<(), String> {
