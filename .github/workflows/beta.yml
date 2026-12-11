@@ -47,6 +47,8 @@ jobs:
 
       - name: Look for user-facing changes
         id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           notes="$(astral release --dry-run)"

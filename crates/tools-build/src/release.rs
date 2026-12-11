@@ -12,11 +12,18 @@ const CRATES: [&[&str]; 5] = [
 ];
 
 pub fn last_release() -> Option<String> {
-    repo::git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"])
+    let tags: Vec<String> = repo::git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"])
         .ok()?
         .lines()
-        .find(|tag| !tag.contains('-'))
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty() && !tag.contains('-'))
         .map(str::to_owned)
+        .collect();
+    let published = crate::releases::published();
+
+    crate::releases::shipped(tags, published.as_ref())
+        .into_iter()
+        .next()
 }
 
 fn breaking_or_feature(subject: &str) -> bool {
