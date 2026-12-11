@@ -1,4 +1,4 @@
-import { LanguageClient } from 'vscode-languageclient/node';
+import { LanguageClient, TransportKind, type ServerOptions } from 'vscode-languageclient/node';
 import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
 
@@ -9,6 +9,7 @@ import {
 	commandLine,
 	deviceErrors,
 	languageServerCommand,
+	usesBundledServer,
 } from './command-line';
 
 const PUSH_DELAY_MS = 300;
@@ -167,23 +168,37 @@ function scheduleSave(document: vscode.TextDocument) {
 	);
 }
 
-async function startLanguageServer() {
-	const root = workspaceRoot();
-	const { program, args } = languageServerCommand(settings().get<string>('cli', ''), root);
+function serverOptions(context: vscode.ExtensionContext, root: string | undefined): ServerOptions {
+	const configured = settings().get<string>('cli', '');
+
+	if (usesBundledServer(configured, root)) {
+		output.appendLine('$ bundled astral-lsp.wasm');
+
+		return {
+			module: context.asAbsolutePath('dist/wasm-server.js'),
+			transport: TransportKind.stdio,
+			options: { cwd: root, execArgv: ['--no-warnings'] },
+		};
+	}
+
+	const { program, args } = languageServerCommand(configured, root);
 
 	output.appendLine(`$ ${program} ${args.join(' ')}`);
-	client = new LanguageClient(
-		'astral',
-		'astral',
-		{ command: program, args, options: { cwd: root } },
-		{ documentSelector: [{ scheme: 'file', language: 'lua' }], outputChannel: output },
-	);
+
+	return { command: program, args, options: { cwd: root } };
+}
+
+async function startLanguageServer(context: vscode.ExtensionContext) {
+	client = new LanguageClient('astral', 'astral', serverOptions(context, workspaceRoot()), {
+		documentSelector: [{ scheme: 'file', language: 'lua' }],
+		outputChannel: output,
+	});
 	await client.start();
 }
 
-async function restartLanguageServer() {
+async function restartLanguageServer(context: vscode.ExtensionContext) {
 	await client?.stop();
-	await startLanguageServer();
+	await startLanguageServer(context);
 }
 
 function createDebugAdapter(session: vscode.DebugSession): vscode.DebugAdapterDescriptor {
@@ -212,13 +227,15 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.push', fileCommand('push', 'pushed')),
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
-		vscode.commands.registerCommand('astral.restartLanguageServer', restartLanguageServer),
+		vscode.commands.registerCommand('astral.restartLanguageServer', () =>
+			restartLanguageServer(context),
+		),
 		vscode.debug.registerDebugAdapterDescriptorFactory('astral', {
 			createDebugAdapterDescriptor: createDebugAdapter,
 		}),
 		vscode.workspace.onDidSaveTextDocument(scheduleSave),
 	);
-	startLanguageServer();
+	startLanguageServer(context);
 }
 
 /**

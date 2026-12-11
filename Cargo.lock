@@ -374,6 +374,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-lsp"
+version = "0.10.0"
+dependencies = [
+ "astral-lint",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-lua"
 version = "0.11.0"
 dependencies = [
@@ -476,6 +485,7 @@ dependencies = [
  "astral-core",
  "astral-devices",
  "astral-lint",
+ "astral-lsp",
  "astral-tools-build",
  "memchr",
  "proc-macro2",

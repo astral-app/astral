@@ -105,6 +105,16 @@ export function languageServerCommand(configured: string, root: string | undefin
 }
 
 /**
+ * Whether the bundled wasm language server runs instead of `astral-dev lsp`: no CLI is configured and the folder is not the astral repository.
+ * @param configured The `astral.cli` setting.
+ * @param root The workspace folder, if any.
+ * @returns True when the bundled server should run.
+ */
+export function usesBundledServer(configured: string, root: string | undefined): boolean {
+	return !configured.trim() && !(root && insideAstralRepository(root));
+}
+
+/**
  * The debug adapter's environment: the defined variables, plus `DEVICE` when one is picked.
  * @param environment The extension host's environment.
  * @param device The device to debug on, or empty for the default.

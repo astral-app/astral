@@ -34,6 +34,8 @@ const ENGINE: [&str; 3] = ["packages", "playground", "engine"];
 const OUTPUT: [&str; 3] = ["packages", "playground", "pluto.wasm"];
 const PREVIEW_OUTPUT: [&str; 3] = ["packages", "playground", "preview.wasm"];
 const ARTIFACT: &str = "astral_playground_engine.wasm";
+const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
+const LANGUAGE_SERVER_OUTPUT: [&str; 4] = ["apps", "vscode", "server", "astral-lsp.wasm"];
 
 pub fn host() -> String {
     let architecture = if cfg!(target_arch = "aarch64") {
@@ -141,6 +143,19 @@ pub fn wasi_sdk() -> Result<PathBuf, String> {
     Ok(directory)
 }
 
+fn copy_built(built: &std::path::Path, output: &std::path::Path) -> Result<(), String> {
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
+    }
+
+    std::fs::copy(built, output)
+        .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
+    println!("wrote {}", repo::relative(output));
+
+    Ok(())
+}
+
 pub fn build(preview: bool) -> Result<(), String> {
     let sdk = wasi_sdk()?;
     let engine = repo::path(&ENGINE);
@@ -164,17 +179,23 @@ pub fn build(preview: bool) -> Result<(), String> {
         ));
     }
 
-    let built = engine
+    let release = engine
         .join(if preview { "target/preview" } else { "target" })
         .join(TARGET)
-        .join("release")
-        .join(ARTIFACT);
-    let output = repo::path(if preview { &PREVIEW_OUTPUT } else { &OUTPUT });
-    std::fs::copy(&built, &output)
-        .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
-    println!("wrote {}", repo::relative(&output));
+        .join("release");
+    copy_built(
+        &release.join(ARTIFACT),
+        &repo::path(if preview { &PREVIEW_OUTPUT } else { &OUTPUT }),
+    )?;
 
-    Ok(())
+    if preview {
+        return Ok(());
+    }
+
+    copy_built(
+        &release.join(LANGUAGE_SERVER),
+        &repo::path(&LANGUAGE_SERVER_OUTPUT),
+    )
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {

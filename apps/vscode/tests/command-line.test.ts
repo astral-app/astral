@@ -8,6 +8,7 @@ import {
 	deviceErrors,
 	insideAstralRepository,
 	languageServerCommand,
+	usesBundledServer,
 } from '../src/command-line';
 
 const repository = join(import.meta.dir, '..', '..', '..');
@@ -66,5 +67,14 @@ describe('languageServerCommand', () => {
 			args: ['lsp'],
 		});
 		expect(languageServerCommand('', repository).args.at(-1)).toBe('lsp');
+	});
+});
+
+describe('usesBundledServer', () => {
+	test('runs the bundled server only without a CLI outside the repository', () => {
+		expect(usesBundledServer('', '/')).toBe(true);
+		expect(usesBundledServer('', undefined)).toBe(true);
+		expect(usesBundledServer('astral-dev', '/')).toBe(false);
+		expect(usesBundledServer('', repository)).toBe(false);
 	});
 });

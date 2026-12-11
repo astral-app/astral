@@ -8,6 +8,10 @@ publish = false
 crate-type = ["cdylib"]
 path = "src/lib.rs"
 
+[[bin]]
+name = "astral-lsp"
+path = "src/bin/astral-lsp.rs"
+
 [features]
 preview = ["dep:astral-core", "dep:astral-graphics", "dep:base64"]
 bench = ["dep:astral-core"]
@@ -29,6 +33,9 @@ optional = true
 [dependencies.base64]
 version = "0.22"
 optional = true
+
+[dependencies.astral-lsp]
+path = "../../../crates/lsp"
 
 [dependencies.astral-markdown]
 path = "../../../crates/markdown"

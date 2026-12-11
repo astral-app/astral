@@ -30,6 +30,9 @@ path = "../devices"
 [dependencies.astral-lint]
 path = "../lint"
 
+[dependencies.astral-lsp]
+path = "../lsp"
+
 [dependencies.astral-tools-build]
 path = "../tools-build"
 
