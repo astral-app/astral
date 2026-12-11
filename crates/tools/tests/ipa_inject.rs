@@ -188,6 +188,11 @@ fn injects_the_package_into_the_app() {
         info.get("UISupportsDocumentBrowser"),
         Some(&Value::Boolean(true))
     );
+    assert!(
+        info.get("NSSpeechRecognitionUsageDescription")
+            .and_then(Value::as_string)
+            .is_some_and(|usage| !usage.is_empty())
+    );
 }
 
 #[test]

@@ -117,6 +117,11 @@ entries! {
     ui_theme => super::theme::theme,
     net_socket => super::sockets::open,
     events_tap => super::taps::tap,
+    ai_available => super::ai::available,
+    ai_generate => super::ai::generate,
+    vision_text => super::ai::vision_text,
+    speech_available => super::ai::speech_available,
+    speech_transcribe => super::ai::speech_transcribe,
     events_untap => super::taps::untap,
     net_send => super::sockets::send,
     net_close => super::sockets::close_socket,
@@ -466,6 +471,19 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("tap", events_tap),
             ("untap", events_untap),
         ],
+    );
+    group(
+        lua,
+        plugin,
+        "ai",
+        &[("available", ai_available), ("generate", ai_generate)],
+    );
+    group(lua, plugin, "vision", &[("text", vision_text)]);
+    group(
+        lua,
+        plugin,
+        "speech",
+        &[("available", speech_available), ("transcribe", speech_transcribe)],
     );
     group(
         lua,

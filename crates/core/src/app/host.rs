@@ -169,6 +169,27 @@ pub enum Request<'a> {
         value: &'a str,
     },
     Screen,
+    AiAvailability,
+    VisionText {
+        request: u64,
+        data: &'a [u8],
+        fast: bool,
+    },
+    SpeechAvailability {
+        language: &'a str,
+    },
+    SpeechTranscribe {
+        request: u64,
+        data: &'a [u8],
+        format: &'a str,
+        language: &'a str,
+    },
+    AiGenerate {
+        request: u64,
+        prompt: &'a str,
+        instructions: &'a str,
+        maximum_tokens: i64,
+    },
     InjectGateway {
         message: &'a str,
     },

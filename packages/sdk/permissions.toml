@@ -1,4 +1,6 @@
 [permissions]
+"astral.ai.available" = "ai"
+"astral.ai.generate" = "ai"
 "astral.audio.play" = "audio"
 "astral.audio.speak" = "audio"
 "astral.audio.stop" = "audio"
@@ -73,6 +75,8 @@
 "astral.secrets.delete" = "secrets"
 "astral.secrets.get" = "secrets"
 "astral.secrets.set" = "secrets"
+"astral.speech.available" = "ai"
+"astral.speech.transcribe" = "ai"
 "astral.storage.get" = "storage"
 "astral.storage.keys" = "storage"
 "astral.storage.remove" = "storage"
@@ -126,4 +130,5 @@
 "astral.ui.toast" = "ui.toasts"
 "astral.ui.tooltip" = "ui.toasts"
 "astral.ui.web_auth" = "ui.web_auth"
+"astral.vision.text" = "ai"
 "astral.web.inject" = "web.inject"

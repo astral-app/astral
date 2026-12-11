@@ -1730,6 +1730,64 @@ function astral.commands.execute(name, args, context) end
 ---@return { name: string, description: string, options: table[], plugin: string }[]
 function astral.commands.list() end
 
+astral.ai = {}
+---@class astral.AiAvailability
+---@field available boolean
+---@field reason "available"|"unsupported_system"|"device_not_eligible"|"intelligence_off"|"model_not_ready"|"unavailable"
+---@field provider? string `"apple"` for Apple Foundation Models
+---@class astral.AiOptions
+---@field instructions? string system instructions for the session, up to 8 KiB
+---@field max_tokens? integer response limit, 0 to 4096; 0 leaves it to the model
+---@class astral.AiResult
+---@field text? string the model's answer
+---@field error? string why generation failed
+---Reports whether the on-device language model can run. Needs `ai`; API 0.1.65.
+---@return astral.AiAvailability
+function astral.ai.available() end
+---Runs `prompt` through the on-device language model and calls `callback` once with the answer. Nothing leaves the device. Raises when the model is unavailable. Needs `ai`; API 0.1.65.
+---@param prompt string up to 32 KiB
+---@param options astral.AiOptions?
+---@param callback fun(result: astral.AiResult)
+---@return integer request
+function astral.ai.generate(prompt, options, callback) end
+astral.vision = {}
+---@class astral.RecognizedLine
+---@field text string
+---@field confidence number 0 to 1
+---@field x number left edge, 0 to 1 of the image width
+---@field y number top edge, 0 to 1 of the image height
+---@field width number
+---@field height number
+---@class astral.VisionResult
+---@field text? string every line, joined with newlines
+---@field lines? astral.RecognizedLine[]
+---@field error? string
+---@class astral.VisionOptions
+---@field level? "accurate"|"fast" defaults to `"accurate"`; `"fast"` skips language correction
+---Recognises the text in an image on the device and calls `callback` once; after 20 seconds without an answer it reports an error. Needs `ai`; API 0.1.65.
+---@param image string PNG, JPEG or HEIC bytes, up to 4 MiB
+---@param options astral.VisionOptions?
+---@param callback fun(result: astral.VisionResult)
+---@return integer request
+function astral.vision.text(image, options, callback) end
+astral.speech = {}
+---@class astral.SpeechAvailability
+---@field available boolean
+---@field reason "available"|"not_determined"|"denied"|"no_usage_description"|"no_on_device_model"|"unsupported_language"|"unsupported_system"
+---@field formats? string[]
+---Reports whether on-device speech recognition can run for `language` (the device language when nil). `not_determined` means the first transcription asks the user. Needs `ai`; API 0.1.65.
+---@param language string?
+---@return astral.SpeechAvailability
+function astral.speech.available(language) end
+---@class astral.SpeechOptions
+---@field format? "m4a"|"wav"|"caf"|"mp3"|"aiff"|"aac" defaults to `"m4a"`
+---@field language? string a BCP 47 tag; the device language when nil
+---Transcribes audio on the device, never on a server, and calls `callback` once with `{ text }` or `{ error }`. Needs `ai`; API 0.1.65.
+---@param audio string audio bytes, up to 4 MiB
+---@param options astral.SpeechOptions?
+---@param callback fun(result: astral.AiResult)
+---@return integer request
+function astral.speech.transcribe(audio, options, callback) end
 astral.secrets = {}
 ---Reads a value this plugin stored with `astral.secrets.set`, or nil. Needs `secrets`; API 0.1.29.
 ---@param key string 1 to 64 letters, digits, `_`, `-` or `.`

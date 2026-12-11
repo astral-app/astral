@@ -37,6 +37,7 @@ use presenting::{
 use press::press_identified_view;
 use secrets::{read_secret, write_secret};
 
+mod ai;
 mod app_actions;
 mod app_icons;
 mod audio;
@@ -48,6 +49,8 @@ mod notifications;
 mod presenting;
 mod press;
 mod secrets;
+mod speech;
+mod vision;
 
 const PERMILLE: f64 = 1000.0;
 const SILENCE_SAMPLE_RATE: u32 = 8000;
@@ -339,6 +342,25 @@ fn answer(request: &Request) -> Reply {
         Request::ReadSecret { name } => read_secret(name),
         Request::WriteSecret { name, value } => write_secret(name, value),
         Request::Screen => screen(),
+        Request::AiAvailability => ai::availability(),
+        Request::VisionText {
+            request,
+            data,
+            fast,
+        } => vision::recognize_text(request, data, fast),
+        Request::SpeechAvailability { language } => speech::availability(language),
+        Request::SpeechTranscribe {
+            request,
+            data,
+            format,
+            language,
+        } => speech::transcribe(request, data, format, language),
+        Request::AiGenerate {
+            request,
+            prompt,
+            instructions,
+            maximum_tokens,
+        } => ai::generate(request, prompt, instructions, maximum_tokens),
         Request::InjectGateway { message } => {
             Reply::Flag(network::AstralInjectGatewayMessage(&ns(message)).as_bool())
         }

@@ -129,10 +129,18 @@ fn is_dropped(dropped: &[String], name: &str) -> bool {
     })
 }
 
+pub const SPEECH_USAGE: &str = "astral plugins transcribe audio on this device when you allow it.";
+
 pub fn tweak_info(info: &mut Dictionary) {
     info.remove("UISupportedDevices");
     info.insert("UISupportsDocumentBrowser".into(), Value::Boolean(true));
     info.insert("UIFileSharingEnabled".into(), Value::Boolean(true));
+    if !info.contains_key("NSSpeechRecognitionUsageDescription") {
+        info.insert(
+            "NSSpeechRecognitionUsageDescription".into(),
+            Value::String(SPEECH_USAGE.into()),
+        );
+    }
 }
 
 fn patch_info(data: &[u8]) -> Result<Vec<u8>, String> {

@@ -87,4 +87,5 @@ capabilities! {
     Network = "network", "ASTRAL_PERMISSION_NETWORK", "res://ic_mana_link";
     Storage = "storage", "ASTRAL_PERMISSION_STORAGE", "res://ic_mana_download";
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
+    Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";
 }

@@ -5,7 +5,7 @@ use std::process::{Child, Command};
 
 const MINIMUM_IOS: &str = "16.0";
 
-const FRAMEWORKS: [&str; 20] = [
+const FRAMEWORKS: [&str; 22] = [
     "Foundation",
     "UIKit",
     "CoreGraphics",
@@ -26,6 +26,8 @@ const FRAMEWORKS: [&str; 20] = [
     "QuartzCore",
     "QuickLook",
     "AVFAudio",
+    "Vision",
+    "Speech",
 ];
 
 const WEAK_FRAMEWORKS: [&str; 1] = ["SafariServices"];
@@ -242,9 +244,89 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
     }
 }
 
+fn swift_compiler() -> Option<(String, Vec<String>, String)> {
+    println!("cargo:rerun-if-env-changed=IOS_SWIFTC");
+
+    if let Ok(program) = env::var("IOS_SWIFTC")
+        && !program.is_empty()
+    {
+        let sdk = env::var("SDKROOT").ok()?;
+
+        return Some((program, vec!["-sdk".into(), sdk.clone()], sdk));
+    }
+
+    let sdk = Command::new("xcrun")
+        .args(["--sdk", "iphoneos", "--show-sdk-path"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let sdk = String::from_utf8_lossy(&sdk.stdout).trim().to_owned();
+
+    Some((
+        "xcrun".into(),
+        vec![
+            "--sdk".into(),
+            "iphoneos".into(),
+            "swiftc".into(),
+            "-sdk".into(),
+            sdk.clone(),
+        ],
+        sdk,
+    ))
+}
+
+fn compile_swift(output: &Path) -> bool {
+    let source = PathBuf::from("swift/ai.swift");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let Some((program, arguments, sdk)) = swift_compiler() else {
+        return false;
+    };
+    let archive = output.join("libastral_swift.a");
+    let built = Command::new(program)
+        .args(arguments)
+        .args([
+            "-parse-as-library",
+            "-emit-library",
+            "-static",
+            "-module-name",
+            "AstralSwift",
+            "-O",
+            "-runtime-compatibility-version",
+            "none",
+            "-target",
+        ])
+        .arg(format!("arm64-apple-ios{MINIMUM_IOS}"))
+        .args([
+            "-Xfrontend",
+            "-disable-autolink-framework",
+            "-Xfrontend",
+            "FoundationModels",
+        ])
+        .arg("-o")
+        .arg(&archive)
+        .arg(&source)
+        .status()
+        .is_ok_and(|status| status.success());
+
+    if !built {
+        println!("cargo:warning=no Swift compiler for iOS; astral.ai reports unsupported");
+        return false;
+    }
+
+    println!("cargo:rustc-link-search=native={}", text(output));
+    println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
+    println!("cargo:rustc-cdylib-link-arg=-Wl,-rpath,/usr/lib/swift");
+    println!("cargo:rustc-link-lib=static=astral_swift");
+    println!("cargo:rustc-cdylib-link-arg=-Wl,-weak_framework,FoundationModels");
+    println!("cargo:rustc-cfg=astral_swift");
+
+    true
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(linux_host)");
+    println!("cargo::rustc-check-cfg=cfg(astral_swift)");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("ios") {
         return;
@@ -257,4 +339,5 @@ fn main() {
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let archive = compile_native(&output);
     link(&archive, compiler_runtime(&clang()));
+    compile_swift(&output);
 }

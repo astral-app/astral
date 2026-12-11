@@ -1225,6 +1225,12 @@ pub fn stop_list_reason(phoenix: &str) -> Option<String> {
     })
 }
 
+pub fn complete_platform_callback(request: u64, result: &Value) {
+    if request != 0 {
+        lua_host::socket_event(request, result, true);
+    }
+}
+
 pub fn complete_network_request(request: u64, response: &str) {
     if request == 0 {
         return;

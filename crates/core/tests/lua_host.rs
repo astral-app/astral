@@ -677,7 +677,13 @@ fn plugin_api_compatibility(work: &Path) {
         "{}min_api_version = '0.1.0'\n",
         manifest(
             "astral.api-supported",
-            &["messages.local", "storage", "network", "events.gateway"]
+            &[
+                "messages.local",
+                "storage",
+                "network",
+                "events.gateway",
+                "ai"
+            ]
         )
     );
     let future = format!(
@@ -793,6 +799,20 @@ fn plugin_api_compatibility(work: &Path) {
     }
 
     assert_eq!(tapped, "Browser.open https://astral.llc");
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local state = astral.ai.available() local ok, failure = pcall(astral.ai.generate, 'hi', nil, fn() end) return tostring(state.available) .. ' ' .. state.reason .. ' ' .. tostring(ok) .. ' ' .. tostring(failure:find('unsupported_system', 1, true) ~= nil)"
+        ),
+        "false unsupported_system false true"
+    );
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local state = astral.speech.available('en-US') local vision = pcall(astral.vision.text, 'png', nil, fn() end) local format = select(2, pcall(astral.speech.transcribe, 'x', { format = 'ogg' }, fn() end)) return state.reason .. ' ' .. tostring(vision) .. ' ' .. tostring(format:find('m4a', 1, true) ~= nil)"
+        ),
+        "unsupported_system false true"
+    );
     assert_eq!(
         eval(
             "astral.api-supported",

@@ -360,7 +360,12 @@ impl Bridge for JniBridge {
             | Request::KeepAlive { .. }
             | Request::OfferPick { .. }
             | Request::DismissSheets
-            | Request::RefreshSettings => Reply::Unsupported,
+            | Request::RefreshSettings
+            | Request::AiAvailability
+            | Request::AiGenerate { .. }
+            | Request::VisionText { .. }
+            | Request::SpeechAvailability { .. }
+            | Request::SpeechTranscribe { .. } => Reply::Unsupported,
         }
     }
 }

@@ -68,6 +68,11 @@ enum Method {
     ShareText,
     MeasureText,
     Screen,
+    AiAvailability,
+    AiGenerate,
+    VisionText,
+    SpeechAvailability,
+    SpeechTranscribe,
 }
 
 impl Method {
@@ -87,6 +92,11 @@ impl Method {
             "readSecret" => Method::ReadSecret,
             "writeSecret" => Method::WriteSecret,
             "speak" => Method::Speak,
+            "aiAvailability" => Method::AiAvailability,
+            "aiGenerate" => Method::AiGenerate,
+            "visionText" => Method::VisionText,
+            "speechAvailability" => Method::SpeechAvailability,
+            "speechTranscribe" => Method::SpeechTranscribe,
             "playSound" => Method::PlaySound,
             "stopAudio" => Method::StopAudio,
             "notify" => Method::Notify,
@@ -281,6 +291,31 @@ fn copy_image(arguments: &Arguments) -> Value {
     flag(&host::request(Request::WriteClipboardImage {
         data: &data,
         mime: arguments.text(1),
+    }))
+}
+
+fn recognize_text(arguments: &Arguments) -> Value {
+    let Some(data) = crate::lua::host::install::decode_base64(arguments.text(1)) else {
+        return value(json!(false));
+    };
+
+    flag(&host::request(Request::VisionText {
+        request: arguments.identifier(0),
+        data: &data,
+        fast: arguments.text(2) == "fast",
+    }))
+}
+
+fn transcribe(arguments: &Arguments) -> Value {
+    let Some(data) = crate::lua::host::install::decode_base64(arguments.text(1)) else {
+        return value(json!(false));
+    };
+
+    flag(&host::request(Request::SpeechTranscribe {
+        request: arguments.identifier(0),
+        data: &data,
+        format: arguments.text(2),
+        language: arguments.text(3),
     }))
 }
 
@@ -645,6 +680,20 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             weight: arguments.number(2) as i64,
         })),
         Method::Screen => value(json_reply(host::request(Request::Screen))),
+        Method::AiAvailability => value(json_reply(host::request(Request::AiAvailability))),
+        Method::VisionText => recognize_text(arguments),
+        Method::SpeechAvailability => {
+            value(json_reply(host::request(Request::SpeechAvailability {
+                language: arguments.text(0),
+            })))
+        }
+        Method::SpeechTranscribe => transcribe(arguments),
+        Method::AiGenerate => flag(&host::request(Request::AiGenerate {
+            request: arguments.identifier(0),
+            prompt: arguments.text(1),
+            instructions: arguments.text(2),
+            maximum_tokens: arguments.number(3) as i64,
+        })),
         Method::SetAudioRate => flag(&host::request(Request::SetAudioRate {
             rate_permille: scaled(arguments.number(0)),
         })),
