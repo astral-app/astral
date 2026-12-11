@@ -22,6 +22,16 @@ struct Slide {
     to_color: u32,
 }
 
+/// A segmented control's pill gliding between segments: the spacers before and after it trade flex, so it moves by
+/// whole segment widths without knowing the track's width.
+#[derive(Clone, Copy)]
+struct Glide {
+    after: i32,
+    from: f64,
+    to: f64,
+    last: f64,
+}
+
 #[derive(Clone, Copy)]
 struct Tween {
     node: i32,
@@ -33,6 +43,7 @@ struct Tween {
     slide: Option<Slide>,
     sweep: Option<(f64, f64)>,
     toast: Option<(f64, bool)>,
+    glide: Option<Glide>,
 }
 
 static TWEENS: Mutex<Vec<Tween>> = Mutex::new(Vec::new());
@@ -135,6 +146,15 @@ fn put_frame(out: &mut Out, tween: &Tween, amount: f64) {
 
     let properties = properties::current();
 
+    if let Some(glide) = tween.glide {
+        let at = glide.from + (glide.to - glide.from) * amount;
+        out.update(tween.node, 1);
+        out.prop_number(properties.flex, at);
+        out.update(glide.after, 1);
+        out.prop_number(properties.flex, glide.last - at);
+        return;
+    }
+
     if let Some(slide) = tween.slide {
         out.update(tween.node, 1);
         out.prop_number(
@@ -176,6 +196,7 @@ pub extern "C" fn wire_tween_in(node: i32, width: f64, inset: f64) {
         slide: None,
         sweep: None,
         toast: None,
+        glide: None,
     });
 }
 
@@ -192,6 +213,7 @@ pub extern "C" fn wire_tween_fade(node: i32) -> bool {
         slide: None,
         sweep: None,
         toast: None,
+        glide: None,
     })
 }
 
@@ -213,6 +235,7 @@ pub fn wire_tween_slide(thumb: i32, track: i32, from: (f64, u32), to: (f64, u32)
         }),
         sweep: None,
         toast: None,
+        glide: None,
     });
 }
 
@@ -231,6 +254,7 @@ pub fn wire_tween_pulse(node: i32, period: f64, delay: f64) {
         slide: None,
         sweep: None,
         toast: None,
+        glide: None,
     });
 }
 
@@ -246,6 +270,7 @@ pub fn wire_tween_sweep(node: i32, distance: f64, band: f64) {
         slide: None,
         sweep: Some((distance, band)),
         toast: None,
+        glide: None,
     });
 }
 
@@ -263,6 +288,30 @@ pub fn wire_tween_toast(node: i32, offset: f64, entering: bool) {
         slide: None,
         sweep: None,
         toast: Some((offset, entering)),
+        glide: None,
+    });
+}
+
+/// Glides a segmented control's pill from segment `from` to segment `to`: `before` and `after` are the flexible
+/// spacers around the pill, and `last` is the index of the last segment.
+pub fn wire_tween_glide(before: i32, after: i32, from: usize, to: usize, last: usize) {
+    forget(before);
+    start(Tween {
+        node: before,
+        width: 0.0,
+        inset: 0.0,
+        started: None,
+        fade_only: false,
+        pulse: None,
+        slide: None,
+        sweep: None,
+        toast: None,
+        glide: Some(Glide {
+            after,
+            from: from as f64,
+            to: to as f64,
+            last: last as f64,
+        }),
     });
 }
 
