@@ -165,6 +165,7 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
 
 pub const BACKGROUND_TASK: &str = "llc.astral.refresh";
 const BACKGROUND_FETCH_MODE: &str = "fetch";
+const LOCAL_NETWORK_USAGE: &str = "astral finds the addon studio's dev bridge on your network.";
 
 fn push_missing(info: &mut plist::Dictionary, key: &str, value: &str) -> bool {
     if !info
@@ -189,7 +190,7 @@ fn push_missing(info: &mut plist::Dictionary, key: &str, value: &str) -> bool {
     true
 }
 
-pub fn add_background_refresh(ipa_path: &Path) -> Result<(), String> {
+pub fn add_info_entries(ipa_path: &Path) -> Result<(), String> {
     let mut ipa = Ipa::open(ipa_path)?;
     let app = ipa.app()?;
     let info_path = format!("{app}Info.plist");
@@ -201,8 +202,21 @@ pub fn add_background_refresh(ipa_path: &Path) -> Result<(), String> {
         BACKGROUND_TASK,
     );
     let mode_added = push_missing(&mut info, "UIBackgroundModes", BACKGROUND_FETCH_MODE);
+    let bonjour_added = push_missing(
+        &mut info,
+        "NSBonjourServices",
+        crate::bonjour::BRIDGE_SERVICE,
+    );
+    let usage_added = !info.contains_key("NSLocalNetworkUsageDescription");
 
-    if !task_added && !mode_added {
+    if usage_added {
+        info.insert(
+            "NSLocalNetworkUsageDescription".into(),
+            plist::Value::String(LOCAL_NETWORK_USAGE.into()),
+        );
+    }
+
+    if !task_added && !mode_added && !bonjour_added && !usage_added {
         return Ok(());
     }
 
@@ -211,7 +225,7 @@ pub fn add_background_refresh(ipa_path: &Path) -> Result<(), String> {
 
     archive::rewrite(
         ipa_path,
-        "background-refresh",
+        "info-entries",
         |name| {
             if name != info_path {
                 return Action::Keep;
@@ -496,7 +510,7 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;
     add_alternate_icons(&built)
         .map_err(|error| format!("adding astral's app icons failed: {error}"))?;
-    add_background_refresh(&built)
+    add_info_entries(&built)
         .map_err(|error| format!("registering astral's background refresh failed: {error}"))?;
     let astral_version =
         astral_tools_build::deb_reader::control_field(&package, "Version")?.unwrap_or_default();

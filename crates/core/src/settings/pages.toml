@@ -84,6 +84,9 @@ kind = "switch"
 subtitle = "@developer-subtitle"
 
 [[general.sections.rows]]
+insert = "dev-bridges"
+
+[[general.sections.rows]]
 key = "staff-devtools"
 title = "ASTRAL_STAFF_DEVTOOLS"
 icon = "ic_mana_staff_badge"

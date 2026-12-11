@@ -382,6 +382,7 @@ fn answer(request: &Request) -> Reply {
         }
         Request::FileSavedMedia { album, since_ms } => file_saved_media(album, since_ms),
         Request::TextEmbeddings { texts } => embeddings::text_embeddings(texts),
+        Request::BrowseBridges { seconds } => crate::host::bridge_browser::browse(seconds),
     }
 }
 
