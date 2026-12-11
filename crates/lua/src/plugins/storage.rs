@@ -4,13 +4,37 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use crate::support::bridge::{AstralRustString, bytes};
-use crate::support::sqlite_api::{self as sqlite, Database};
+use crate::support::sqlite_api::{self as sqlite, Bound, Database};
 
 pub const SAVED: c_int = 0;
 pub const REMOVED: c_int = 1;
 pub const UNAVAILABLE: c_int = 2;
 pub const OVER_LIMIT: c_int = 3;
 pub const FAILED: c_int = 4;
+
+const COMPRESS_ABOVE: usize = 4096;
+const COMPRESSION_LEVEL: i32 = 3;
+const ZSTD_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
+
+pub fn encode(text: &str) -> Vec<u8> {
+    if text.len() <= COMPRESS_ABOVE {
+        return text.as_bytes().to_vec();
+    }
+
+    zstd::bulk::compress(text.as_bytes(), COMPRESSION_LEVEL)
+        .ok()
+        .filter(|compressed| compressed.len() < text.len())
+        .unwrap_or_else(|| text.as_bytes().to_vec())
+}
+
+pub fn decode(stored: &[u8]) -> Option<Value> {
+    if stored.starts_with(&ZSTD_MAGIC) {
+        let text = zstd::stream::decode_all(stored).ok()?;
+        return serde_json::from_slice(&text).ok();
+    }
+
+    serde_json::from_slice(stored).ok()
+}
 
 pub struct Storage {
     database: Option<Mutex<Database>>,
@@ -55,13 +79,13 @@ impl Storage {
                 return None;
             }
 
-            serde_json::from_slice(&statement.text(0)).ok()
+            decode(&statement.blob(0))
         })
     }
 
     fn bytes_except(database: &Database, plugin: &str, key: &str) -> usize {
         let mut statement = database.prepare(
-            "SELECT COALESCE(SUM(LENGTH(key) + LENGTH(value)), 0) FROM storage WHERE plugin = ? AND key != ?",
+            "SELECT COALESCE(SUM(LENGTH(CAST(key AS BLOB)) + LENGTH(CAST(value AS BLOB))), 0) FROM storage WHERE plugin = ? AND key != ?",
             &[plugin.as_bytes(), key.as_bytes()],
         );
 
@@ -86,16 +110,24 @@ impl Storage {
         }
 
         let text = value.to_string();
+        let stored = encode(&text);
+        let bound = if stored.len() == text.len() {
+            Bound::Text(&stored)
+        } else {
+            Bound::Blob(&stored)
+        };
 
         self.with(FAILED, |database| {
-            if Self::bytes_except(database, plugin, key) + key.len() + text.len() > self.limit {
+            if Self::bytes_except(database, plugin, key) + key.len() + stored.len() > self.limit {
                 return OVER_LIMIT;
             }
 
-            let mut statement = database.prepare(
+            let Ok(mut statement) = database.prepare_bound(
                 "INSERT INTO storage (plugin, key, value) VALUES (?, ?, ?) ON CONFLICT (plugin, key) DO UPDATE SET value = excluded.value",
-                &[plugin.as_bytes(), key.as_bytes(), text.as_bytes()],
-            );
+                &[Bound::Text(plugin.as_bytes()), Bound::Text(key.as_bytes()), bound],
+            ) else {
+                return FAILED;
+            };
             if statement.step() == sqlite::DONE { SAVED } else { FAILED }
         })
     }

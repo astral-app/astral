@@ -443,6 +443,7 @@ dependencies = [
  "tungstenite",
  "unicode-segmentation",
  "webpki-roots",
+ "zstd",
 ]
 
 [[package]]

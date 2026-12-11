@@ -59,6 +59,10 @@ path = "../wire"
 name = "lua"
 path = "tests/main.rs"
 
+[dependencies.zstd]
+version = "0.13"
+default-features = false
+
 [lints.rust]
 nonstandard_style = "deny"
 unsafe_op_in_unsafe_fn = "deny"

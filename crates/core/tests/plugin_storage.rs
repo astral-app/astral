@@ -1,4 +1,6 @@
-use astral_core::plugins::storage::{OVER_LIMIT, REMOVED, SAVED, Storage, UNAVAILABLE};
+use astral_core::plugins::storage::{
+    OVER_LIMIT, REMOVED, SAVED, Storage, UNAVAILABLE, decode, encode,
+};
 use serde_json::json;
 
 fn scratch(name: &str) -> String {
@@ -101,4 +103,27 @@ fn plugin_files_stay_inside_their_quota() {
     assert!(matches!(write(&root, "a", "again", b"x"), Written::Saved));
     remove_all(&root, "a");
     assert!(list(&root, "a").is_empty());
+}
+
+#[test]
+fn large_values_are_stored_compressed_and_read_back() {
+    let storage = Storage::open(&scratch("compressed"), 64 << 10);
+    let history: Vec<String> = (0..2000).map(|index| format!("entry {index}")).collect();
+    let value = json!({ "history": history });
+    let text = value.to_string();
+    assert!(text.len() > 20 << 10);
+    assert_eq!(storage.set("logger", "history", &value), SAVED);
+    assert_eq!(storage.get("logger", "history"), Some(value));
+    assert!(storage.used("logger") < text.len() / 4);
+}
+
+#[test]
+fn small_values_and_old_rows_stay_plain_json() {
+    let small = json!({"name": "dark"}).to_string();
+    assert_eq!(encode(&small), small.as_bytes());
+    assert_eq!(decode(small.as_bytes()), Some(json!({"name": "dark"})));
+    let large = "x".repeat(10_000);
+    let quoted = json!(large).to_string();
+    assert_eq!(decode(&encode(&quoted)), Some(json!(large)));
+    assert!(encode(&quoted).len() < quoted.len());
 }
