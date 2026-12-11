@@ -18,7 +18,7 @@ use astral_tools_build::repo::{self, strings};
 const USAGE: &str = "usage: astral vphone <command>
   create [--ipa <IPA>] [--build 24B156]  build a VM with the adhoc preset, bootstrap, ElleKit and optionally Discord and astral
   snapshot <save|revert|list> [name]      stop, snapshot or revert, and boot again
-  watch                            rebuild and deploy astral on every source change
+  watch                            swap astral.dylib on every code save, deploy on every resource save
   crashes [--process Discord]      the newest crash report, with astral frames symbolicated
   capture [--seconds 30] <dir>     record Phoenix's ViewWire batches while you use Discord, decoded to <dir>/wire.jsonl
   screenshot [file]                save the screen as a JPEG (vphone-screenshot.jpg by default)
@@ -620,30 +620,40 @@ fn newest_change(roots: &[PathBuf]) -> SystemTime {
 }
 
 fn watch(client: &Client) -> Result<(), String> {
-    let roots = [
-        repo::path(&["apps", "ios", "sources"]),
-        repo::path(&["crates", "core"]),
-        repo::path(&["crates", "lua"]),
-        repo::path(&["crates", "core"]),
+    let code = [
+        repo::path(&["apps", "ios", "src"]),
+        repo::path(&["apps", "ios", "swift"]),
+        repo::path(&["crates"]),
+    ];
+    let resources = [
         repo::path(&["packages", "addons", "themes"]),
         repo::path(&["docs", "themes", "palettes"]),
         repo::path(&["packages", "addons", "plugins"]),
     ];
-    let mut last = newest_change(&roots);
-    println!("watching ios, core, themes and plugins; every save rebuilds and deploys");
+    let mut code_seen = newest_change(&code);
+    let mut resources_seen = newest_change(&resources);
+    println!("watching code and resources; a code save swaps astral.dylib, a resource save deploys");
 
     loop {
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(250));
+        let code_changed = newest_change(&code) > code_seen;
+        let resources_changed = newest_change(&resources) > resources_seen;
 
-        if newest_change(&roots) <= last {
+        if !code_changed && !resources_changed {
             continue;
         }
 
-        std::thread::sleep(Duration::from_millis(300));
-        last = newest_change(&roots);
+        std::thread::sleep(Duration::from_millis(200));
+        code_seen = newest_change(&code);
+        resources_seen = newest_change(&resources);
+        let result = if resources_changed {
+            vphone_deploy::deploy(client)
+        } else {
+            vphone_deploy::swap(client)
+        };
 
-        if let Err(error) = vphone_deploy::deploy(client) {
-            println!("deploy failed: {error}");
+        if let Err(error) = result {
+            println!("redeploy failed: {error}");
         }
     }
 }

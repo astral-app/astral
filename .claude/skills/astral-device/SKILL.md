@@ -10,6 +10,7 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 ## iOS (vphone)
 
 - `cargo astral vphone boot`, then `cargo astral vphone deploy` builds the tweak, installs it and relaunches Discord (about two minutes). For Rust iteration `cargo astral vphone swap` builds unoptimised and replaces only `astral.dylib` (about 20 seconds); deploy again before measuring speed.
+- `cargo astral vphone swap` rebuilds astral.dylib unoptimised and swaps it in: about 10 seconds for a core change, 1.5 of them on the device. `cargo astral vphone watch` swaps on every code save and deploys on every theme, palette or plugin save.
 - `cargo astral vphone screenshot` writes `vphone-screenshot.jpg`; delete it afterwards, screenshots never go into the repository.
 - `cargo astral vphone shell` opens a shell; `push` and `pull` copy files.
 

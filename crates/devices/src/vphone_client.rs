@@ -225,13 +225,27 @@ impl Client {
             })
     }
 
+    fn running_within(&self, limit: Duration) -> bool {
+        let started = std::time::Instant::now();
+
+        while started.elapsed() < limit {
+            if self.discord_running() {
+                return true;
+            }
+
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        false
+    }
+
     pub fn launch_when_stopped(&self) -> Result<(), String> {
         for _ in 0..20 {
             if !self.discord_running() {
                 break;
             }
 
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(Duration::from_millis(50));
         }
 
         self.try_call("screen.unlock", json!({"timeout_ms": 10000}));
@@ -239,9 +253,8 @@ impl Client {
 
         for _ in 0..10 {
             last = self.call("apps.launch", json!({"bundle_id": DISCORD_BUNDLE_ID}));
-            std::thread::sleep(Duration::from_millis(700));
 
-            if last.is_ok() && self.discord_running() {
+            if last.is_ok() && self.running_within(Duration::from_millis(700)) {
                 return Ok(());
             }
         }

@@ -203,6 +203,33 @@ pub fn copy(name: &str, local: &std::path::Path, remote: &str) -> Result<(), Str
     }
 }
 
+pub fn install_as_root(
+    name: &str,
+    local: &std::path::Path,
+    staged: &str,
+    target: &str,
+) -> Result<(), String> {
+    let bytes = std::fs::read(local).map_err(|error| format!("{}: {error}", local.display()))?;
+    let (staged, target) = (shell_quote(staged), shell_quote(target));
+    let install = shell_quote(&format!(
+        "rm -f {target} && cp {staged} {target} && chmod 755 {target}; status=$?; rm -f {staged}; exit $status"
+    ));
+    let result = exec(
+        name,
+        &format!("cat > {staged} && echo {PASSWORD} | sudo -S -p '' sh -c {install}"),
+        Some(&bytes),
+    )?;
+
+    match result.status {
+        Some(0) => Ok(()),
+        status => Err(format!(
+            "install {} at {target}: exit status {status:?}: {}",
+            local.display(),
+            String::from_utf8_lossy(&result.stderr).trim()
+        )),
+    }
+}
+
 pub struct Forward {
     _runtime: Runtime,
 }

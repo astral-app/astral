@@ -148,28 +148,28 @@ pub fn swap(client: &Client) -> Result<(), String> {
     let root = jailbreak_root(client)?;
     let dylib = crate::ios_package::swap_dylib()?;
     let built = started.elapsed().as_secs_f64();
-    vphone_ssh::copy(VPHONE, &dylib, STAGED_DYLIB)?;
-    let target = vphone_ssh::shell_quote(&format!(
+    let target = format!(
         "{root}/{}/{}",
         crate::ios_package::TWEAK_DIRECTORY,
         crate::ios_package::DYLIB
-    ));
-    vphone_ssh::run(
-        VPHONE,
-        &format!(
-            "rm -f {target} && cp {STAGED_DYLIB} {target} && chmod 755 {target}; status=$?; rm -f {STAGED_DYLIB}; exit $status"
-        ),
-        true,
-    )?;
-    remember_installed("swapped");
-    client.try_call(
-        "apps.terminate",
-        serde_json::json!({"bundle_id": DISCORD_BUNDLE_ID}),
     );
+    let installed = std::thread::scope(|scope| {
+        let install =
+            scope.spawn(|| vphone_ssh::install_as_root(VPHONE, &dylib, STAGED_DYLIB, &target));
+        client.try_call(
+            "apps.terminate",
+            serde_json::json!({"bundle_id": DISCORD_BUNDLE_ID}),
+        );
+        install
+            .join()
+            .unwrap_or_else(|_| Err("the install thread panicked".into()))
+    });
+    installed?;
+    remember_installed("swapped");
     client.launch_when_stopped()?;
     println!(
         "built in {built:.1}s, swapped astral.dylib and relaunched Discord in {:.1}s",
-        started.elapsed().as_secs_f64()
+        started.elapsed().as_secs_f64() - built
     );
     Ok(())
 }
