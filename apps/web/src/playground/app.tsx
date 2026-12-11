@@ -38,6 +38,7 @@ import { PublishDialog } from './publish/publish-dialog';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
+import { PairDialog } from './publish/pair-dialog';
 import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
 import { ProjectDialog } from './project-dialog';
@@ -67,6 +68,7 @@ export function PlaygroundApp() {
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
+	const [pairOpen, setPairOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
@@ -254,6 +256,13 @@ export function PlaygroundApp() {
 				group: 'Project',
 				icon: PhoneIcon,
 				run: () => void pushToDevice(),
+			},
+			plugin && {
+				id: 'pair',
+				label: 'Pair a phone…',
+				group: 'Project',
+				icon: PhoneIcon,
+				run: () => setPairOpen(true),
 			},
 			plugin && {
 				id: 'discord-assets',
@@ -588,6 +597,7 @@ export function PlaygroundApp() {
 				name={workspace.title}
 				plugin={workspace.collections.open?.plugin ?? 'draft'}
 			/>
+			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} />
 			<Dialogs dialogs={workspace.dialogs} />
 			<Show when={showPicker}>
 				<VariantPicker variant={variant()} pick={pick} />

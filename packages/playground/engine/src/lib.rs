@@ -1013,6 +1013,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
         "markdown" => json_value(&astral_markdown::parse(input)),
+        "qr" => qr::svg(input).map(Value::String),
         "diff" => serde_json::from_str::<(String, String)>(input)
             .map_err(|error| error.to_string())
             .and_then(|(before, after)| json_value(&astral_lint::diff::lines(&before, &after))),
@@ -1079,3 +1080,4 @@ unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) 
 
 #[cfg(feature = "bench")]
 mod bench;
+mod qr;

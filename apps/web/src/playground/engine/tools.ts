@@ -118,3 +118,12 @@ export type DiffLine = { change: 'same' | 'added' | 'removed'; text: string };
 export function diffLines(before: string, after: string): DiffLine[] {
 	return engine.tool<DiffLine[]>('diff', JSON.stringify([before, after]));
 }
+
+/**
+ * A QR code as an SVG image, drawn by the playground's Rust engine.
+ * @param text What the code holds, such as a pairing link.
+ * @returns The SVG markup.
+ */
+export function qrSvg(text: string): string {
+	return engine.tool<string>('qr', text);
+}

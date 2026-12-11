@@ -364,3 +364,14 @@
 .history-line.removed {
 	background: rgba(242, 63, 67, 0.18);
 }
+.pair-code {
+	width: 220px;
+	margin: var(--s-4) auto 0;
+	border-radius: 12px;
+	overflow: hidden;
+}
+.pair-code svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
