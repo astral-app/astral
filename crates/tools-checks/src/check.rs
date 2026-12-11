@@ -222,6 +222,11 @@ pub fn rules() -> Vec<Rule> {
             |files, _| crate::lsp::check_errors(files),
         ),
         Rule::files(
+            "json files",
+            |path| repo::extension(path) == "json",
+            |files, _| crate::json_files::check(files),
+        ),
+        Rule::files(
             "toml tables",
             |path| repo::extension(path) == "toml" && !path.starts_with("vendor/"),
             |files, _| crate::toml_tables::check(files),

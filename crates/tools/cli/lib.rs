@@ -40,5 +40,5 @@ pub use astral_tools_checks::{
     lint, lsp, lua_casing, lua_enums, lua_format, lua_icons, lua_keywords, lua_permissions,
     lua_strings, objc_boxing, playground, playground_screens, plugin_tests, pluto, rust_magic,
     rust_padding, screen_text, settings_schema, stand_in, test, workflow_lint, workflows,
-    yaml_format,
+    json_files, yaml_format,
 };

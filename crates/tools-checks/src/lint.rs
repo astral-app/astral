@@ -428,6 +428,7 @@ fn lint_lua() -> Result<(), String> {
     taplo(&strings(&["lint"]))?;
     taplo(&strings(&["format", "--check"]))?;
     crate::toml_tables::check(&crate::toml_tables::tracked_files()?)?;
+    crate::json_files::check(&crate::json_files::tracked_files()?)?;
     check_pluto(&pluto_files()?)?;
     crate::lua_keywords::check(&keyword_files()?)?;
     typecheck_lua()?;

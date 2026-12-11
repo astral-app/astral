@@ -29,6 +29,7 @@ mod editor;
 mod feed;
 mod flow;
 mod ipa;
+mod json_files;
 mod ipa_inject;
 mod jni_bindings;
 mod lint;
