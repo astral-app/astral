@@ -199,9 +199,9 @@ fn put_spans(out: &mut Out, node: i32, spans: &[u8]) {
 }
 
 fn start_fade(out: &mut Out, node: i32) {
+    let opacity = if wire_tween_fade(node) { 0.0 } else { 1.0 };
     out.update(node, 1);
-    out.prop_number(properties::current().opacity, 0.0);
-    wire_tween_fade(node);
+    out.prop_number(properties::current().opacity, opacity);
 }
 
 fn provided_text(message: u64) -> Option<(Vec<u8>, Vec<u8>)> {

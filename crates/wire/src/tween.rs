@@ -37,14 +37,30 @@ struct Tween {
 
 static TWEENS: Mutex<Vec<Tween>> = Mutex::new(Vec::new());
 
-fn start(tween: Tween) {
+impl Tween {
+    fn endless(&self) -> bool {
+        self.pulse.is_some() || self.sweep.is_some()
+    }
+}
+
+fn start(tween: Tween) -> bool {
     let Ok(mut tweens) = TWEENS.lock() else {
-        return;
+        return false;
     };
 
-    if tweens.len() < MAX_TWEENS {
-        tweens.push(tween);
+    if tweens.len() >= MAX_TWEENS
+        && !tween.endless()
+        && let Some(oldest) = tweens.iter().position(Tween::endless)
+    {
+        tweens.remove(oldest);
     }
+
+    if tweens.len() >= MAX_TWEENS {
+        return false;
+    }
+
+    tweens.push(tween);
+    true
 }
 
 fn forget(node: i32) {
@@ -164,7 +180,7 @@ pub extern "C" fn wire_tween_in(node: i32, width: f64, inset: f64) {
 }
 
 #[unsafe(export_name = "wireTweenFade")]
-pub extern "C" fn wire_tween_fade(node: i32) {
+pub extern "C" fn wire_tween_fade(node: i32) -> bool {
     forget(node);
     start(Tween {
         node,
@@ -176,7 +192,7 @@ pub extern "C" fn wire_tween_fade(node: i32) {
         slide: None,
         sweep: None,
         toast: None,
-    });
+    })
 }
 
 pub fn wire_tween_slide(thumb: i32, track: i32, from: (f64, u32), to: (f64, u32)) {
@@ -351,6 +367,24 @@ mod tests {
         wire_tween_sweep(903, 60.0, 18.0);
         wire_tween_forget(903);
         assert!(!TWEENS.lock().unwrap().iter().any(|tween| tween.node == 903));
+    }
+
+    #[test]
+    fn fades_push_out_endless_tweens_when_the_table_is_full() {
+        let sweeps: Vec<i32> = (0..MAX_TWEENS as i32).map(|index| 5000 + index).collect();
+        sweeps
+            .iter()
+            .for_each(|node| wire_tween_sweep(*node, 60.0, 18.0));
+        assert!(wire_tween_fade(4999));
+        assert!(
+            TWEENS
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|tween| tween.node == 4999)
+        );
+        sweeps.iter().for_each(|node| wire_tween_forget(*node));
+        wire_tween_forget(4999);
     }
 
     #[test]
