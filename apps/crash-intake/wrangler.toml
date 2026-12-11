@@ -1,0 +1,27 @@
+name = "astral-crash-intake"
+main = "build/index.js"
+compatibility_date = "2026-11-01"
+account_id = "c0cf01be76d8a95ddd959cbe5d880869"
+
+[[routes]]
+pattern = "crash.astral.llc"
+custom_domain = true
+
+[[routes]]
+pattern = "astral-crash.dylib.dev"
+custom_domain = true
+
+[build]
+command = "cargo astral worker build ."
+
+[[kv_namespaces]]
+binding = "REPORTS"
+id = "98ec1aab2d9d465387f25790ce3c8525"
+
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 5
+period = 60

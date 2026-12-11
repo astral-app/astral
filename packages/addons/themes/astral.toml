@@ -23,3 +23,7 @@ gradient = ["#3B2380", "#120B2E"]
 color = "#8B5CF6"
 saturation = 0.45
 neutral = 0.3
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

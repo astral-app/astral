@@ -1,0 +1,41 @@
+---
+title: 'Testing'
+description: 'Run plugin tests against a mocked astral API.'
+icon: 'check'
+---
+
+Each `tests/*.lua` file runs with `astral-dev test`. It builds the `astral` table the plugin will see, mocking only what the plugin calls, then loads the plugin with `dofile(arg[1])` and asserts on what it did.
+
+```lua tests/my-plugin-test.lua
+local toasts = {}
+astral = {
+	i18n = { t = |key| -> key },
+	ui = { toast = fn(title) toasts[#toasts + 1] = title end },
+	settings = { values = {} },
+}
+
+dofile(arg[1])
+assert(#toasts == 1, "shows one toast on start")
+print("my-plugin ok")
+```
+
+## Properties
+
+Tests can state properties: `property.check` feeds generated values to a function and, when it returns false or errors, shrinks the input to the smallest failing case and reports it with the run number and seed.
+
+```lua tests/split-test.lua
+local long_text = property.text({ alphabet = "abc \n", max = 9000 })
+
+property.check("parts stay under the limit", { long_text }, fn(content)
+	for _, part in ipairs(split(content)) do
+		if utf8.len(part) > 2000 then return false end
+	end
+	return true
+end, { runs = 150 })
+```
+
+Generators: `property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })` and `property.map(generator, transform)`. The seed is fixed, so runs repeat.
+
+## Stand-in Discord
+
+In this repository, `cargo astral test` also starts every marketplace plugin in the real core against a stand-in Discord: a scripted gateway with messages, edits, typing, presence, reactions and deletes. A plugin that fails to start or logs an error fails the run.

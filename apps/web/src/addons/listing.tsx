@@ -1,21 +1,61 @@
-import { Link } from "@tanstack/solid-router";
-import { Menu, MenuContent, MenuItemIndicator, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@ui-sdk/solid/menu";
-import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
-import { docLink } from "~/site/doc-link";
-import { CheckIcon, FilterIcon, PlugIcon, SearchIcon, SortIcon, XIcon } from "~/ui/icons";
-import { AddonCard, AddonChip } from "./card";
-import { type ListingSearch, type ListingTab, type Sort, featured, listing, tabPool, tabs } from "./catalog";
-import { FilterChips } from "./filter-chips";
-import { FilterMenu } from "./filter-menu";
-import "./filters.css";
-import { animateRail } from "./rail";
-import { type AddonFilter, filtersFromSearch, searchFromFilters } from "./filters";
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import './addons.css';
+import './filters.css';
+
+import {
+	Menu,
+	MenuContent,
+	MenuItemIndicator,
+	MenuRadioGroup,
+	MenuRadioItem,
+	MenuTrigger,
+} from '@ui-sdk/solid/menu';
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { Link } from '@tanstack/solid-router';
+import type { JSX } from '@solidjs/web';
+
+import {
+	CheckIcon,
+	FilterIcon,
+	GridIcon,
+	PaletteIcon,
+	PlugIcon,
+	SearchIcon,
+	SortIcon,
+	XIcon,
+} from '~/ui/icons';
+import { EmptyState } from '~/site/empty-state';
+import { docLink } from '~/site/doc-link';
+
+import {
+	type ListingSearch,
+	type ListingTab,
+	type Sort,
+	featured,
+	listing,
+	tabPool,
+	tabs,
+} from './catalog';
+import { type AddonFilter, filtersFromSearch, searchFromFilters } from './filters';
+import { AddonCard, AddonChip } from './card';
+import { FilterChips } from './filter-chips';
+import { FilterMenu } from './filter-menu';
+import { animateRail } from './rail';
 
 const sorts: { value: Sort; label: string }[] = [
-	{ value: "updated", label: "Recently updated" },
-	{ value: "created", label: "Release date" },
-	{ value: "name", label: "Name" },
+	{ value: 'updated', label: 'Recently updated' },
+	{ value: 'created', label: 'Release date' },
+	{ value: 'name', label: 'Name' },
 ];
+
+type Creator = { icon: () => JSX.Element; href?: string };
+
+// Each tab's Create button: plugins start from the guide, themes and packs in addon studio's builders.
+const creators = {
+	plugins: { icon: () => <PlugIcon /> },
+	themes: { icon: () => <PaletteIcon />, href: '/studio?mode=theme' },
+	packs: { icon: () => <GridIcon />, href: '/studio?mode=icon-pack' },
+} satisfies Record<ListingTab, Creator>;
 
 export type ListingProps = {
 	tab: ListingTab;
@@ -23,64 +63,84 @@ export type ListingProps = {
 	onSearch: (next: ListingSearch) => void;
 };
 
-/** One tab of /addons: heading, featured rail, search, sort and filters over a card grid. */
+/**
+ * One tab of /addons: heading, featured rail, search, sort and filters over a card grid.
+ * @param props The tab and its search state.
+ * @returns The listing.
+ */
 export function AddonListing(props: ListingProps) {
 	const tab = () => tabs.find((entry) => entry.key === props.tab)!;
+	const creator = (): Creator => creators[props.tab];
 	const results = createMemo(() => listing(props.tab, props.search()));
 	const set = (patch: Partial<ListingSearch>) => props.onSearch({ ...props.search(), ...patch });
-	const sort = () => props.search().sort ?? "updated";
+	const sort = () => props.search().sort ?? 'updated';
 	const pool = createMemo(() => tabPool(props.tab));
 	const filters = createMemo(() => filtersFromSearch(props.search()));
 	const setFilters = (next: AddonFilter[]) => set(searchFromFilters(next));
 	const [menuOpen, setMenuOpen] = createSignal(false);
 	let rail: HTMLDivElement | undefined;
+
 	// Only the plugins tab has a featured rail.
 	onSettled(() => (rail ? animateRail(rail) : undefined));
 
 	// As in Unbound and Linear, F opens the filter menu from anywhere outside a text field.
 	onSettled(() => {
-		const keys = (event: KeyboardEvent) => {
-			if (event.key !== "f" || event.metaKey || event.ctrlKey || event.altKey) return;
-			if ((event.target as Element | null)?.closest("input, textarea, [contenteditable]")) return;
+		function keys(event: KeyboardEvent): void {
+			if (event.key !== 'f' || event.metaKey || event.ctrlKey || event.altKey) return;
+
+			if ((event.target as Element | null)?.closest('input, textarea, [contenteditable]'))
+				return;
+
 			event.preventDefault();
 			setMenuOpen(true);
-		};
-		window.addEventListener("keydown", keys);
-		return () => window.removeEventListener("keydown", keys);
+		}
+
+		window.addEventListener('keydown', keys);
+
+		return () => window.removeEventListener('keydown', keys);
 	});
 
 	return (
-		<div class="listing">
-			<header class="listing-head reveal" style={{ "--i": 0 }}>
+		<div class='listing'>
+			<header class='listing-head reveal' style={{ '--i': 0 }}>
 				<h1>{tab().title}</h1>
 				<p>{tab().lede}</p>
 			</header>
 
-			<Show when={props.tab === "plugins"}>
-				<section class="rail-wrap reveal" style={{ "--i": 1 }} aria-labelledby="featured">
-					<h2 id="featured">Featured</h2>
-					<div class="rail" ref={rail}>
+			<Show when={props.tab === 'plugins'}>
+				<section class='rail-wrap reveal' style={{ '--i': 1 }} aria-labelledby='featured'>
+					<h2 id='featured'>Featured</h2>
+					<div
+						class='rail'
+						ref={(element) => {
+							rail = element;
+						}}
+					>
 						<For each={featured}>{(addon) => <AddonChip addon={addon} />}</For>
 					</div>
 				</section>
 			</Show>
 
-			<div class="filter-bar reveal" style={{ "--i": 2 }}>
-				<label class="search-field">
+			<div class='filter-bar reveal' style={{ '--i': 2 }}>
+				<label class='search-field'>
 					<SearchIcon />
 					<input
-						type="search"
+						type='search'
 						placeholder={`Search ${tab().label.toLowerCase()}…`}
 						aria-label={`Search ${tab().label.toLowerCase()}`}
-						value={props.search().q ?? ""}
+						value={props.search().q ?? ''}
 						onInput={(event) => set({ q: event.currentTarget.value || undefined })}
 					/>
 					{/* The count sits at the end of the search it answers, instead of on a row of its own. */}
-					<span class="listing-count" aria-live="polite">
-						{results().length} {results().length === 1 ? "result" : "results"}
+					<span class='listing-count' aria-live='polite'>
+						{results().length} {results().length === 1 ? 'result' : 'results'}
 					</span>
 					<Show when={props.search().q || filters().length > 0}>
-						<button type="button" class="clear-btn" onClick={() => props.onSearch({ sort: props.search().sort })}>
+						<button
+							type='button'
+							class='clear-btn'
+							onClick={() => props.onSearch({ sort: props.search().sort })}
+						>
 							<XIcon />
 							Clear
 						</button>
@@ -92,21 +152,26 @@ export function AddonListing(props: ListingProps) {
 					onChange={setFilters}
 					open={menuOpen()}
 					onOpenChange={setMenuOpen}
-					triggerVariant="secondary"
-					triggerClass="filter-btn"
-					triggerLabel="Filter"
+					triggerVariant='secondary'
+					triggerClass='filter-btn'
+					triggerLabel='Filter'
 				>
 					<FilterIcon />
 					<span>Filter</span>
 					<kbd>F</kbd>
 				</FilterMenu>
 				<Menu>
-					<MenuTrigger data-variant="secondary" class="sort-btn">
+					<MenuTrigger data-variant='secondary' class='sort-btn'>
 						<SortIcon />
 						<span>{sorts.find((entry) => entry.value === sort())!.label}</span>
 					</MenuTrigger>
-					<MenuContent side="bottom" align="end" sideOffset={8}>
-						<MenuRadioGroup value={sort()} onValueChange={(value) => set({ sort: value === "updated" ? undefined : (value as Sort) })}>
+					<MenuContent side='bottom' align='end' sideOffset={8}>
+						<MenuRadioGroup
+							value={sort()}
+							onValueChange={(value) =>
+								set({ sort: value === 'updated' ? undefined : value })
+							}
+						>
 							<For each={sorts}>
 								{(entry) => (
 									<MenuRadioItem value={entry.value} closeOnSelect>
@@ -120,10 +185,33 @@ export function AddonListing(props: ListingProps) {
 						</MenuRadioGroup>
 					</MenuContent>
 				</Menu>
-				<Link {...docLink("developer", "first-plugin")} data-variant="primary" class="make-btn">
-					<PlugIcon />
-					<span>Make one</span>
-				</Link>
+				<Show
+					when={creator().href}
+					fallback={
+						<Link
+							{...docLink('developer', 'first-plugin')}
+							data-variant='primary'
+							class='make-btn'
+							// The label hides on phones, so name the button for screen readers.
+							aria-label='Create'
+						>
+							{creator().icon()}
+							<span>Create</span>
+						</Link>
+					}
+				>
+					{(href) => (
+						<a
+							href={href()}
+							data-variant='primary'
+							class='make-btn'
+							aria-label='Create'
+						>
+							{creator().icon()}
+							<span>Create</span>
+						</a>
+					)}
+				</Show>
 			</div>
 
 			<Show when={filters().length > 0}>
@@ -133,15 +221,17 @@ export function AddonListing(props: ListingProps) {
 			<Show
 				when={results().length > 0}
 				fallback={
-					<div class="listing-empty">
-						<SearchIcon />
-						<h3>Nothing matches</h3>
-						<p>Try another word, or clear the filters.</p>
-					</div>
+					<EmptyState icon={<SearchIcon />} title='Nothing matches'>
+						Try another word, or clear the filters.
+					</EmptyState>
 				}
 			>
-				<div class="addon-grid">
-					<For each={results()}>{(addon, index) => <AddonCard addon={addon} index={Math.min(index(), 12)} />}</For>
+				<div class='addon-grid'>
+					<For each={results()}>
+						{(addon, index) => (
+							<AddonCard addon={addon} index={Math.min(index(), 12)} />
+						)}
+					</For>
 				</div>
 			</Show>
 		</div>

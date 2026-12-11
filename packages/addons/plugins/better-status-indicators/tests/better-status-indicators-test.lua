@@ -1,0 +1,68 @@
+local values, patchers, changes, gateway, refreshes = {}, {}, {}, nil, 0
+
+astral = {
+	i18n = { t = |key| -> key },
+	Event = { Gateway = "gateway" },
+	events = {
+		on = fn(_, func)
+			gateway = func
+		end,
+	},
+	settings = {
+		values = values,
+		switch = fn(key, _, default)
+			values[key] = default
+		end,
+		number = fn(key, _, options)
+			values[key] = options.default
+		end,
+		on_change = fn(key, func)
+			changes[key] = func
+		end,
+	},
+	ui = {
+		patch = fn(selector, func)
+			patchers[selector.source .. (selector.path or "")] = func
+		end,
+		refresh = fn()
+			refreshes += 1
+		end,
+	},
+}
+dofile(arg[1])
+
+local ring = patchers["https://cdn.discordapp.com/avatars/"]
+local members = patchers["https://cdn.discordapp.com/guilds/"]
+local dot = patchers["res://rn_status_^"]
+
+gateway({
+	type = astral.DispatchType.Ready,
+	data = {
+		user = { id = "1" },
+		sessions = { { session_id = "a", status = "idle" }, { session_id = "all", status = "dnd" } },
+		merged_presences = {
+			friends = { { user_id = "2", status = "online" } },
+			guilds = { { { user = { id = "3" }, status = "offline" } } },
+		},
+	},
+})
+assert(refreshes == 1)
+assert(ring({ key = "1/hash.webp" }).border_color == 0xFFF23F43)
+assert(ring({ key = "2/hash.webp" }).border_width == 2)
+assert(ring({ key = "2/hash.webp" }).no_holes == true)
+assert(ring({ key = "3/hash.webp" }) == nil)
+values.offline = true
+assert(ring({ key = "3/hash.webp" }).border_color == 0xFF80848E)
+
+gateway({ type = astral.DispatchType.PresenceUpdate, data = { user = { id = "2" }, status = "online", activities = { { type = 1 } } } })
+assert(ring({ key = "2/hash.webp" }).border_color == 0xFF593695)
+assert(members({ key = "9/users/2/avatars/hash.webp" }).border_color == 0xFF593695)
+assert(ring({ key = "4/hash.webp" }) == nil)
+
+assert(dot({}).opacity == 0)
+values.keepDot = true
+assert(dot({}) == nil)
+assert(ring({ key = "2/hash.webp" }).no_holes == false)
+changes.thickness()
+assert(refreshes == 3)
+print("better-status-indicators ok")

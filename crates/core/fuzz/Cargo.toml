@@ -1,0 +1,31 @@
+[package]
+name = "astral-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# astral-wire is used by wire/tests/support/rewriter_setup.rs, pulled in with #[path].
+[package.metadata.cargo-machete]
+ignored = ["astral-wire"]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.astral-core]
+path = ".."
+default-features = false
+
+[dependencies.astral-wire]
+path = "../../wire"
+
+[[bin]]
+name = "rewrite"
+path = "fuzz_targets/rewrite.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

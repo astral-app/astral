@@ -1,0 +1,45 @@
+/* Variant 2: the breadcrumb in the top bar and its plugin popover. */
+.sw-crumb {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.sw-folder {
+	flex: none;
+	height: 32px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+.sw-folder:is(:hover, :focus-visible) {
+	outline: none;
+	background: var(--wash);
+	color: var(--fg-2);
+}
+
+.sw-slash {
+	color: var(--fg-3);
+	opacity: 0.6;
+}
+
+.sw-file[data-open] {
+	background: var(--wash);
+}
+
+.sw-pop[data-slot='popover-content'] {
+	width: 340px;
+	padding: 0;
+	overflow: hidden;
+	border-radius: var(--r-sm);
+	background: var(--pop-bg);
+	box-shadow: var(--sh-pop);
+}

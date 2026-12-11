@@ -1,0 +1,340 @@
+/* ---------- install page: the chooser, then every package and source ---------- */
+.install-page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-8);
+	padding-bottom: var(--s-8);
+}
+.install-page h3,
+.install-page h4 {
+	margin: 0;
+	color: var(--fg);
+	letter-spacing: -0.025em;
+}
+.install-page p {
+	margin: 0;
+}
+
+/* A compact page header on the content column: title and line on the left, the guide on the right. */
+.install-hero {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--s-4) var(--s-5);
+	width: 100%;
+	padding-top: var(--s-7);
+}
+.install-hero-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+}
+.install-hero-title {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+}
+.install-hero h1 {
+	margin: 0;
+	font-size: var(--fs-h2);
+	letter-spacing: -0.04em;
+}
+.install-hero-text > p {
+	color: var(--fg-2);
+}
+.install-hero-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+}
+
+/* The chooser follows the page header's left edge instead of centering like the landing band. */
+.install-page .install {
+	padding-top: 0;
+}
+.install-page .section-head {
+	align-items: flex-start;
+	text-align: left;
+}
+.install-page .section-head h2 {
+	font-size: 1.6rem;
+}
+.install-page .chooser [data-slot='tabs-list'] {
+	align-self: flex-start;
+}
+.install-page .chooser {
+	align-items: stretch;
+}
+/* The page uses the full container; the landing band keeps its narrower chooser. */
+.install-page .chooser-stack {
+	max-width: none;
+}
+
+.install-split {
+	display: flex;
+	align-items: center;
+	gap: var(--s-4);
+	color: var(--fg-3);
+	font-size: var(--fs-small);
+	font-weight: 600;
+}
+.install-split::before,
+.install-split::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: oklch(from var(--fg) l c h / 0.12);
+}
+
+/* Platforms: a large heading, the packages as tiles, then the sources to copy. */
+.plats {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-7);
+	width: 100%;
+}
+.plat {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+}
+.plat + .plat {
+	padding-top: var(--s-7);
+	border-top: 1px solid oklch(from var(--fg) l c h / 0.1);
+}
+.plat-title {
+	display: flex;
+	align-items: center;
+	gap: var(--s-4);
+}
+.plat-title h3 {
+	font-size: 1.6rem;
+}
+.plat-title p {
+	color: var(--fg-3);
+	font-size: var(--fs-small);
+}
+.plat-icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	color: var(--fg);
+}
+.plat-icon svg {
+	width: 24px;
+	height: 24px;
+}
+
+.pkgs {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--s-3);
+}
+.pkg {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: var(--s-5);
+	border-radius: var(--r-lg);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	color: var(--fg-2);
+}
+.pkg h4 {
+	font-size: 1.2rem;
+}
+.pkg code {
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	color: var(--fg);
+}
+.pkg-dls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+	margin-top: auto;
+	padding-top: var(--s-3);
+}
+.pkg-dl svg {
+	width: 16px;
+	height: 16px;
+}
+.pkg-app-icon {
+	width: 20px;
+	height: 20px;
+	flex: none;
+	border-radius: 6px;
+}
+.pkg-chevron {
+	rotate: 90deg;
+	transition: rotate 200ms var(--ease-out);
+}
+.pkg-managers[data-open] .pkg-chevron {
+	rotate: -90deg;
+}
+.pkg-menu [data-slot='menu-item'] {
+	color: var(--fg);
+}
+.pkg-dl small {
+	color: var(--fg-3);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+.pkg-get {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: var(--s-2);
+	color: var(--accent);
+	font-size: var(--fs-small);
+	font-weight: 700;
+}
+.pkg-get svg {
+	width: 16px;
+	height: 16px;
+}
+
+.srcs {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--s-4);
+}
+.src {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+}
+.src-label {
+	color: var(--fg-3);
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.src-detail {
+	color: var(--fg-3);
+	font-size: var(--fs-small);
+}
+.copy-field {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 44px;
+	padding: 0 6px 0 14px;
+	border-radius: var(--r-sm);
+	background: var(--wash);
+	box-shadow: var(--sh-well);
+}
+.copy-field code {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	color: var(--fg);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.copy-field .code-copy {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--fg-2);
+	cursor: pointer;
+}
+.copy-field .code-copy:hover {
+	background: oklch(1 0 0 / 0.08);
+	color: var(--fg);
+}
+.copy-field .code-copy svg {
+	width: 16px;
+	height: 16px;
+}
+
+.after {
+	width: 100%;
+}
+.after h2 {
+	margin: 0 0 var(--s-5);
+	font-size: 1.6rem;
+}
+.after ol {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--s-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: step;
+}
+.after li {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: var(--s-5);
+	border-radius: var(--r-md);
+	background: var(--wash);
+	counter-increment: step;
+}
+.after li::before {
+	content: counter(step);
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	margin-bottom: var(--s-2);
+	border-radius: 50%;
+	background: oklch(from var(--accent) l c h / 0.18);
+	color: var(--accent);
+	font-size: var(--fs-small);
+	font-weight: 800;
+}
+.after h3 {
+	font-size: 1.1rem;
+}
+.after p {
+	color: var(--fg-2);
+}
+
+.install-foot {
+	color: var(--fg-3);
+	font-size: var(--fs-small);
+	text-align: center;
+}
+.install-foot a {
+	color: var(--accent);
+}
+
+@media (max-width: 760px) {
+	.pkgs,
+	.srcs,
+	.after ol {
+		grid-template-columns: 1fr;
+	}
+	.install-hero {
+		padding-top: var(--s-6);
+	}
+	.install-hero-actions {
+		width: 100%;
+	}
+	/* Each download fills the card, an easy thumb target. */
+	.pkg-dls {
+		flex-direction: column;
+	}
+	.pkg-dl {
+		width: 100%;
+		justify-content: center;
+	}
+}

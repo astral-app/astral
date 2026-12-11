@@ -1,0 +1,46 @@
+---
+title: 'Managing Addons'
+description: 'Install, turn on, update and remove addons.'
+icon: 'grid'
+---
+
+astral ships no plugins of its own. Everything comes from the marketplace, and every marketplace entry is signed, so what you install is exactly what was published.
+
+## Installing
+
+<Steps>
+	<Step title='Open the marketplace'>
+		Settings → **Marketplace**. Addons are listed by kind: plugins, themes, icon packs, emoji packs and fonts.
+	</Step>
+	<Step title='Pick one'>
+		Its page shows what it does, who made it, its changelog and the permissions it asks for.
+	</Step>
+	<Step title='Install'>
+		A plugin that needs other plugins installs them first.
+	</Step>
+</Steps>
+
+## The Plugins Page
+
+Settings → **Plugins** lists what you have installed. Each card shows the plugin's icon, name, authors, description and version, with a switch to turn it on or off and a button for its settings.
+
+| You want to | Do this |
+| --- | --- |
+| Find a plugin | Search, or filter by tag, author or date |
+| Change a plugin's options | Tap its settings button |
+| See what went wrong | A plugin that keeps failing stops, and its card shows the error |
+| Remove it | Use the card's overflow menu |
+
+Plugins marked **Libraries** exist to share code with other plugins. They stay on while something needs them.
+
+## Permissions
+
+A plugin lists what it reads and does, such as `discord.messages` or `ui.notifications`. A call outside that list fails, and the plugin's page shows the full list before you install. The [permission reference](/docs/sdk/manifest-permissions) explains each one.
+
+## Unsigned Plugins
+
+Plugins from outside the marketplace stay off and are marked **unsigned**. They run only while **Developer mode** is on.
+
+## Notification Log
+
+**Notification Log**, on the astral page, lists the last 100 toasts and notifications that astral and your plugins showed since Discord opened, newest first, with the time and whether each was a toast or a system notification. **Clear Log** empties it.

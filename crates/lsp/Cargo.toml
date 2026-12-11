@@ -1,0 +1,12 @@
+[package]
+name = "astral-lsp"
+version = "0.10.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+regex = "1"
+serde_json = "1"
+
+[dependencies.astral-lint]
+path = "../lint"

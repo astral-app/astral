@@ -1,0 +1,66 @@
+/* Room under the page for the bar, so it never covers the console. Goes with the bar. */
+.pg:has(> .vp) {
+	padding-bottom: 44px;
+}
+
+/* A dev tool, not part of the product: small, mono, low contrast until hovered. */
+.vp {
+	position: fixed;
+	bottom: 10px;
+	left: 50%;
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--r-pill);
+	background: oklch(0.14 0.02 287 / 0.92);
+	box-shadow: var(--sh-pop);
+	font: 500 11px/1 var(--font-mono);
+	translate: -50% 0;
+	opacity: 0.55;
+	transition: opacity 160ms var(--ease-out);
+}
+
+.vp:is(:hover, :focus-within) {
+	opacity: 1;
+}
+
+.vp-label {
+	padding: 0 8px 0 10px;
+	color: var(--fg-3);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.vp-option {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: none;
+	color: var(--fg-3);
+	font: inherit;
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out);
+}
+
+.vp-option:hover,
+.vp-option:focus-visible {
+	outline: none;
+	color: var(--fg);
+}
+
+.vp-option[aria-pressed='true'] {
+	background: var(--wash);
+	color: var(--fg);
+}
+
+.vp-id {
+	color: var(--fg-3);
+}

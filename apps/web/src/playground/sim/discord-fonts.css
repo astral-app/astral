@@ -1,0 +1,95 @@
+@font-face {
+	font-family: 'gg sans';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-Normal.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-NormalItalic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-Medium.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: italic;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-MediumItalic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-Semibold.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: italic;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-SemiboldItalic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-Bold.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: italic;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-BoldItalic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: normal;
+	font-weight: 800;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-ExtraBold.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg sans';
+	font-style: italic;
+	font-weight: 800;
+	font-display: swap;
+	src: url('/discord-fonts/ggsans-ExtraBoldItalic.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg mono';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/discord-fonts/ggmono-Normal.woff2') format('woff2');
+}
+
+@font-face {
+	font-family: 'gg mono';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/discord-fonts/ggmono-Bold.woff2') format('woff2');
+}

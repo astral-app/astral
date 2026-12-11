@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/ci-image/**"
       - ".github/workflows/ci-image.yml"
-      - "packages/tools/cli/ios_sdk.rs"
+      - "crates/devices/src/ios_sdk.rs"
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   image:
     name: Build and push the CI image
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -59,10 +59,15 @@ jobs:
           SHA: ${{ github.sha }}
         run: |-
           set -euo pipefail
+          docker buildx create --use --driver docker-container --name zstd
           for target in base ios android; do
-            docker build --target "$target" --tag "$IMAGE:$target" --tag "$IMAGE:$target-$SHA" .github/ci-image
-            docker push "$IMAGE:$target-$SHA"
-            docker push "$IMAGE:$target"
+            docker buildx build --target "$target" \
+              --tag "$IMAGE:$target" --tag "$IMAGE:$target-$SHA" \
+              --cache-from "type=registry,ref=$IMAGE:cache-$target" \
+              --cache-to "type=registry,ref=$IMAGE:cache-$target,mode=max,compression=zstd" \
+              --output type=image,push=true,compression=zstd,compression-level=3,force-compression=true,oci-mediatypes=true \
+              --metadata-file "$RUNNER_TEMP/$target.json" \
+              .github/ci-image
           done
 
       - name: Report the digests to pin
@@ -74,7 +79,7 @@ jobs:
             echo "### CI images"
             echo
             for target in base ios android; do
-              digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$target-$SHA")
-              echo "- $target: \`${digest}\`"
+              digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$target.json")
+              echo "- $target: \`$IMAGE@${digest}\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"

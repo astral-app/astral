@@ -10,13 +10,14 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 ## iOS (vphone)
 
 - `cargo astral vphone boot`, then `cargo astral vphone deploy` builds the tweak, installs it and relaunches Discord (about two minutes). For Rust iteration `cargo astral vphone swap` builds unoptimised and replaces only `astral.dylib` (about 20 seconds); deploy again before measuring speed.
+- `cargo astral vphone swap` rebuilds astral.dylib unoptimised and swaps it in: about 10 seconds for a core change, 1.5 of them on the device. `cargo astral vphone watch` swaps on every code save and deploys on every theme, palette or plugin save.
 - `cargo astral vphone screenshot` writes `vphone-screenshot.jpg`; delete it afterwards, screenshots never go into the repository.
 - `cargo astral vphone shell` opens a shell; `push` and `pull` copy files.
 
 ## Android (AVD)
 
 - `cargo astral avd boot`, `cargo astral avd deploy`, `cargo astral avd launch`, `cargo astral avd screenshot`, `cargo astral avd tap <x> <y>`, `cargo astral avd logs`.
-- `avd deploy` builds only the AVD's ABI and signs the module in Rust; the entry-stub dex is written in Rust (`packages/tools/cli/android_stub.rs`), so no JDK or Android SDK is needed and a Rust change deploys in about 20 seconds. `cargo astral avd swap` pushes only `libastral.so` into the installed module.
+- `avd deploy` builds only the AVD's ABI and signs the module in Rust; the entry-stub dex is written in Rust (`crates/tools/cli/android_stub.rs`), so no JDK or Android SDK is needed and a Rust change deploys in about 20 seconds. `cargo astral avd swap` pushes only `libastral.so` into the installed module.
 - Discord drops back to React Native after three unhealthy launches; wait about 20 seconds after a launch before checking.
 
 ## Plugins on either device

@@ -17,7 +17,7 @@ local SETTLE_MS = 5000
 -- Discord's numeric relationship types, as they arrive on the gateway.
 local RELATIONSHIP_TYPES = { [1] = "friend", [2] = "blocked", [3] = "incoming", [4] = "outgoing" }
 
-local Kind = {
+local KIND = {
 	Friend = "friend",
 	Cancelled = "cancelled",
 	Declined = "declined",
@@ -26,19 +26,19 @@ local Kind = {
 }
 
 local KIND_SETTING = {
-	[Kind.Friend] = "friends",
-	[Kind.Cancelled] = "requests",
-	[Kind.Declined] = "requests",
-	[Kind.Guild] = "guilds",
-	[Kind.Group] = "groups",
+	[KIND.Friend] = "friends",
+	[KIND.Cancelled] = "requests",
+	[KIND.Declined] = "requests",
+	[KIND.Guild] = "guilds",
+	[KIND.Group] = "groups",
 }
 
 local KIND_TEXT = {
-	[Kind.Friend] = { "FRIEND_REMOVED_TITLE", "FRIEND_REMOVED" },
-	[Kind.Cancelled] = { "REQUEST_CANCELLED_TITLE", "REQUEST_CANCELLED" },
-	[Kind.Declined] = { "REQUEST_DECLINED_TITLE", "REQUEST_DECLINED" },
-	[Kind.Guild] = { "GUILD_REMOVED_TITLE", "GUILD_REMOVED" },
-	[Kind.Group] = { "GROUP_REMOVED_TITLE", "GROUP_REMOVED" },
+	[KIND.Friend] = { "FRIEND_REMOVED_TITLE", "FRIEND_REMOVED" },
+	[KIND.Cancelled] = { "REQUEST_CANCELLED_TITLE", "REQUEST_CANCELLED" },
+	[KIND.Declined] = { "REQUEST_DECLINED_TITLE", "REQUEST_DECLINED" },
+	[KIND.Guild] = { "GUILD_REMOVED_TITLE", "GUILD_REMOVED" },
+	[KIND.Group] = { "GROUP_REMOVED_TITLE", "GROUP_REMOVED" },
 }
 
 local notify_section = astral.settings.section(t("NOTIFY_WHEN"))
@@ -210,7 +210,7 @@ end
 
 local CDN = "https://cdn.discordapp.com"
 local DEFAULT_AVATARS = 6
-local USER_KINDS = { [Kind.Friend] = true, [Kind.Cancelled] = true, [Kind.Declined] = true }
+local USER_KINDS = { [KIND.Friend] = true, [KIND.Cancelled] = true, [KIND.Declined] = true }
 
 local fn user_picture(id)
 	local user = astral.discord.user(id)
@@ -232,7 +232,7 @@ end
 local fn picture(kind, id)
 	if USER_KINDS[kind] then
 		return user_picture(id)
-	elseif kind == Kind.Guild then
+	elseif kind == KIND.Guild then
 		return guild_picture(id)
 	end
 	return nil
@@ -259,8 +259,8 @@ local fn report(kind, id, name, offline)
 		return
 	end
 	local keys = KIND_TEXT[kind]
-	local fallback = (kind == Kind.Guild and t("UNKNOWN_SERVER"))
-		or (kind == Kind.Group and t("UNKNOWN_GROUP"))
+	local fallback = (kind == KIND.Guild and t("UNKNOWN_SERVER"))
+		or (kind == KIND.Group and t("UNKNOWN_GROUP"))
 		or t("UNKNOWN_USER")
 	local title = t(keys[1])
 	local body = t(keys[2], { name = name or fallback })
@@ -285,11 +285,11 @@ end
 
 local fn removal_kind(relationship)
 	if relationship == "friend" then
-		return Kind.Friend
+		return KIND.Friend
 	elseif relationship == "incoming" then
-		return Kind.Cancelled
+		return KIND.Cancelled
 	elseif relationship == "outgoing" then
-		return Kind.Declined
+		return KIND.Declined
 	end
 	return nil
 end
@@ -383,7 +383,7 @@ local fn diff(previous, seen, since)
 	end
 	for _, gone in ipairs(vanished("servers", previous.guilds, seen.guilds)) do
 		if not by_self(gone.id) and not covered("guilds", gone.id, since) then
-			report(Kind.Guild, gone.id, named(gone.value), true)
+			report(KIND.Guild, gone.id, named(gone.value), true)
 		end
 	end
 end
@@ -529,7 +529,7 @@ local fn on_guild_delete(data)
 	note_live("guilds", data.id, nil)
 	save_soon()
 	if not by_self(data.id) and (known or cached) then
-		report(Kind.Guild, data.id, name, false)
+		report(KIND.Guild, data.id, name, false)
 	end
 end
 
@@ -551,7 +551,7 @@ local fn removed_from_group(id, certain, name)
 	state.groups[id] = nil
 	save_soon()
 	if not by_self(id) then
-		report(Kind.Group, id, named(known) or name, false)
+		report(KIND.Group, id, named(known) or name, false)
 	end
 end
 
@@ -625,8 +625,8 @@ local fn history_items()
 	for _, entry in ipairs(entries) do
 		local keys = KIND_TEXT[entry.kind]
 		if keys then
-			local fallback = (entry.kind == Kind.Guild and t("UNKNOWN_SERVER"))
-				or (entry.kind == Kind.Group and t("UNKNOWN_GROUP"))
+			local fallback = (entry.kind == KIND.Guild and t("UNKNOWN_SERVER"))
+				or (entry.kind == KIND.Group and t("UNKNOWN_GROUP"))
 				or t("UNKNOWN_USER")
 			local line = t(keys[2], { name = entry.name or fallback })
 			if entry.offline then

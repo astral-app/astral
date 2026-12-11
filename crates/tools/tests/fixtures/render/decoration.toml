@@ -1,0 +1,15 @@
+author = "adrian"
+
+[[tags]]
+text = "DEV"
+color = 4283983346
+
+[[tags]]
+text = "OP"
+shape = "op"
+colors = [4294928384, 4294901930]
+
+[[tags]]
+text = "he/him"
+shape = "text"
+text_color = 4288258458

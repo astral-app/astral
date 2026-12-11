@@ -1,0 +1,12 @@
+{
+	"name": "open-in-astral-web",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "bun build content.ts page-token.ts --outdir ../Extension/Resources --target browser --format iife",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"typescript": "^6"
+	}
+}

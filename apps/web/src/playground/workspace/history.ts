@@ -1,0 +1,83 @@
+import { createSignal, flush } from 'solid-js';
+
+const STORAGE_KEY = 'astral.playground.history';
+const MAX_VERSIONS = 40;
+const AUTOMATIC_GAP_MS = 5 * 60 * 1000;
+
+export type Version = { at: number; source: string };
+
+type Stored = Record<string, Version[]>;
+
+/** The versions saved in this browser, or none on a first visit or unreadable storage. */
+function readStored(): Stored {
+	try {
+		const text = localStorage.getItem(STORAGE_KEY);
+
+		return text ? (JSON.parse(text) as Stored) : {};
+	} catch {
+		return {};
+	}
+}
+
+/** Saved versions of each plugin, newest first, kept in the browser. */
+export class History {
+	private readonly storedSignal = createSignal<Stored>(readStored());
+
+	private get stored(): Stored {
+		return this.storedSignal[0]();
+	}
+
+	private write(next: Stored) {
+		this.storedSignal[1](() => next);
+		flush();
+
+		try {
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+		} catch {
+			return;
+		}
+	}
+
+	/**
+	 * The versions of one plugin.
+	 * @param plugin The plugin's id.
+	 * @returns Newest first.
+	 */
+	versions(plugin: string): Version[] {
+		return this.stored[plugin] ?? [];
+	}
+
+	/**
+	 * Keeps the source as a version when it changed and the last one is old enough, or always when forced.
+	 * @param plugin The plugin's id.
+	 * @param source Its source now.
+	 * @param force Record even when the last version is recent.
+	 */
+	record(plugin: string, source: string, force = false) {
+		const versions = this.versions(plugin);
+		const latest = versions[0];
+
+		if (latest?.source === source) {
+			return;
+		}
+
+		if (!force && latest && Date.now() - latest.at < AUTOMATIC_GAP_MS) {
+			return;
+		}
+
+		this.write({
+			...this.stored,
+			[plugin]: [{ at: Date.now(), source }, ...versions].slice(0, MAX_VERSIONS),
+		});
+	}
+
+	/**
+	 * Drops a deleted plugin's versions.
+	 * @param plugin The plugin's id.
+	 */
+	forget(plugin: string) {
+		const { [plugin]: _dropped, ...rest } = this.stored;
+
+		this.write(rest);
+	}
+}

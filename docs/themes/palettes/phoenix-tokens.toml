@@ -1,0 +1,3244 @@
+name = "Phoenix semantic colours"
+source = "Discord 359.0 PhoenixFatClient (iOS) and 358.111 libapp.so (Android)"
+themes = ["ash", "dark", "light", "onyx"]
+
+[colors.ACTIVITY_TIMEBAR_PROGRESS_BACKGROUND]
+index = 0
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.ANDROID_NAVIGATION_BAR_BACKGROUND]
+index = 1
+ash = "#0c0c0dff"
+dark = "#0f1014ff"
+light = "#f9f9f9ff"
+onyx = "#0f1014ff"
+
+[colors.ANDROID_NAVIGATION_SCRIM_BACKGROUND]
+index = 2
+ash = "#0c0c0d80"
+dark = "#0f101480"
+light = "#f9f9f980"
+onyx = "#0f101480"
+
+[colors.APP_FRAME_BORDER]
+index = 3
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.APP_MESSAGE_EMBED_SECONDARY_TEXT]
+index = 4
+ash = "#ffffffb3"
+dark = "#ffffffb3"
+light = "#ffffffb3"
+onyx = "#ffffffb3"
+
+[colors.BACKGROUND_ACCENT]
+index = 5
+ash = "#41434aff"
+dark = "#383a43ff"
+light = "#6d6f78ff"
+onyx = "#2c2d35ff"
+
+[colors.BACKGROUND_APP_LAUNCHER_CARD_DEFAULT]
+index = 6
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f1f"
+onyx = "#97979f14"
+
+[colors.BACKGROUND_APP_LAUNCHER_ROW_DEFAULT]
+index = 7
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f1f"
+onyx = "#97979f14"
+
+[colors.BACKGROUND_BASE_LOW]
+index = 8
+ash = "#36373eff"
+dark = "#202024ff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.BACKGROUND_BASE_LOWER]
+index = 9
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.BACKGROUND_BASE_LOWEST]
+index = 10
+ash = "#2c2d32ff"
+dark = "#121214ff"
+light = "#f3f3f4ff"
+onyx = "#000000ff"
+
+[colors.BACKGROUND_BRAND]
+index = 11
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.BACKGROUND_CODE]
+index = 12
+ash = "#5865f214"
+dark = "#5865f214"
+light = "#5865f20a"
+onyx = "#5865f214"
+
+[colors.BACKGROUND_FEEDBACK_CRITICAL]
+index = 13
+ash = "#620615ff"
+dark = "#620615ff"
+light = "#620615ff"
+onyx = "#620615ff"
+
+[colors.BACKGROUND_FEEDBACK_INFO]
+index = 14
+ash = "#003064ff"
+dark = "#003064ff"
+light = "#003064ff"
+onyx = "#003064ff"
+
+[colors.BACKGROUND_FEEDBACK_MOD_CRITICAL]
+index = 15
+ash = "#d22d3914"
+dark = "#d22d3914"
+light = "#d22d3914"
+onyx = "#d22d3914"
+
+[colors.BACKGROUND_FEEDBACK_MOD_INFO]
+index = 16
+ash = "#0074e314"
+dark = "#0074e314"
+light = "#0074e314"
+onyx = "#0074e314"
+
+[colors.BACKGROUND_FEEDBACK_MOD_POSITIVE]
+index = 17
+ash = "#00854514"
+dark = "#00854514"
+light = "#00854514"
+onyx = "#00854514"
+
+[colors.BACKGROUND_FEEDBACK_MOD_WARNING]
+index = 18
+ash = "#f8a30014"
+dark = "#f8a30014"
+light = "#f8a30014"
+onyx = "#f8a30014"
+
+[colors.BACKGROUND_FEEDBACK_NOTIFICATION]
+index = 19
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.BACKGROUND_FEEDBACK_POSITIVE]
+index = 20
+ash = "#003d19ff"
+dark = "#003d19ff"
+light = "#003d19ff"
+onyx = "#003d19ff"
+
+[colors.BACKGROUND_FEEDBACK_WARNING]
+index = 21
+ash = "#e09000ff"
+dark = "#e09000ff"
+light = "#e09000ff"
+onyx = "#e09000ff"
+
+[colors.BACKGROUND_MOD_MUTED]
+index = 22
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f14"
+onyx = "#97979f14"
+
+[colors.BACKGROUND_MOD_NORMAL]
+index = 23
+ash = "#97979f29"
+dark = "#97979f29"
+light = "#97979f29"
+onyx = "#97979f33"
+
+[colors.BACKGROUND_MOD_STRONG]
+index = 24
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.BACKGROUND_MOD_SUBTLE]
+index = 25
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.BACKGROUND_SCRIM]
+index = 26
+ash = "#000000cc"
+dark = "#000000cc"
+light = "#000000a3"
+onyx = "#000000cc"
+
+[colors.BACKGROUND_SCRIM_LIGHTBOX]
+index = 27
+ash = "#000000eb"
+dark = "#000000eb"
+light = "#000000eb"
+onyx = "#000000eb"
+
+[colors.BACKGROUND_SECONDARY_ALT]
+index = 28
+ash = "#232428ff"
+dark = "#383a43ff"
+light = "#ebedefff"
+onyx = "#2c2d35ff"
+
+[colors.BACKGROUND_SURFACE_HIGH]
+index = 29
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.BACKGROUND_SURFACE_HIGHEST]
+index = 30
+ash = "#3f4048ff"
+dark = "#2c2d32ff"
+light = "#ffffffff"
+onyx = "#17181bff"
+
+[colors.BACKGROUND_TILE_GRADIENT_PINK_END]
+index = 31
+ash = "#6600664d"
+dark = "#6600664d"
+light = "#fd99e94d"
+onyx = "#6600664d"
+
+[colors.BACKGROUND_TILE_GRADIENT_PINK_START]
+index = 32
+ash = "#b3269c4d"
+dark = "#b3269c4d"
+light = "#fbe6ff4d"
+onyx = "#b3269c4d"
+
+[colors.BACKGROUND_VOICE_MUTED]
+index = 33
+ash = "#d22d391f"
+dark = "#d22d391f"
+light = "#d22d391f"
+onyx = "#d22d391f"
+
+[colors.BADGE_COMMON_BACKGROUND]
+index = 34
+ash = "#97979f3d"
+dark = "#97979f3d"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.BADGE_COMMON_BORDER]
+index = 35
+ash = "#81828aff"
+dark = "#81828aff"
+light = "#81828aff"
+onyx = "#81828aff"
+
+[colors.BADGE_COMMON_TEXT]
+index = 36
+ash = "#c9caceff"
+dark = "#c9caceff"
+light = "#5f606aff"
+onyx = "#c9caceff"
+
+[colors.BADGE_CRITICAL_BACKGROUND]
+index = 37
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.BADGE_CRITICAL_BORDER]
+index = 38
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.BADGE_CRITICAL_TEXT]
+index = 39
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.BADGE_EPIC_BACKGROUND]
+index = 40
+ash = "#a056f23d"
+dark = "#a056f23d"
+light = "#a056f23d"
+onyx = "#a056f23d"
+
+[colors.BADGE_EPIC_BORDER_GRADIENT_START]
+index = 41
+ash = "#ff4cd2ff"
+dark = "#ff4cd2ff"
+light = "#ff4cd2ff"
+onyx = "#ff4cd2ff"
+
+[colors.BADGE_EPIC_TEXT]
+index = 42
+ash = "#ca9ef9ff"
+dark = "#ca9ef9ff"
+light = "#612cafff"
+onyx = "#ca9ef9ff"
+
+[colors.BADGE_EXPRESSIVE_BACKGROUND]
+index = 43
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#5865f2ff"
+onyx = "#ffffffff"
+
+[colors.BADGE_EXPRESSIVE_BORDER]
+index = 44
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#5865f2ff"
+onyx = "#ffffffff"
+
+[colors.BADGE_EXPRESSIVE_TEXT]
+index = 45
+ash = "#2f3035ff"
+dark = "#2f3035ff"
+light = "#ffffffff"
+onyx = "#2f3035ff"
+
+[colors.BADGE_INVERTED_BACKGROUND]
+index = 46
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#000000ff"
+onyx = "#ffffffff"
+
+[colors.BADGE_INVERTED_BORDER]
+index = 47
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#000000ff"
+onyx = "#ffffffff"
+
+[colors.BADGE_INVERTED_TEXT]
+index = 48
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#ffffffff"
+onyx = "#000000ff"
+
+[colors.BADGE_MYTHIC_BACKGROUND]
+index = 49
+ash = "#fe6e0d3d"
+dark = "#fe6e0d3d"
+light = "#fe6e0d3d"
+onyx = "#fe6e0d3d"
+
+[colors.BADGE_MYTHIC_BORDER_GRADIENT_START]
+index = 50
+ash = "#ffe047ff"
+dark = "#ffe047ff"
+light = "#ffe047ff"
+onyx = "#ffe047ff"
+
+[colors.BADGE_MYTHIC_TEXT]
+index = 51
+ash = "#fe9242ff"
+dark = "#fe9242ff"
+light = "#f25e0cff"
+onyx = "#fe9242ff"
+
+[colors.BADGE_NOTIFICATION_BACKGROUND]
+index = 52
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.BADGE_NOTIFICATION_BORDER]
+index = 53
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.BADGE_NOTIFICATION_TEXT]
+index = 54
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.BADGE_PREMIUM_BACKGROUND_GRADIENT_END]
+index = 55
+ash = "#ab5d8aff"
+dark = "#ab5d8aff"
+light = "#ab5d8aff"
+onyx = "#ab5d8aff"
+
+[colors.BADGE_PREMIUM_BACKGROUND_GRADIENT_MID]
+index = 56
+ash = "#b845c1ff"
+dark = "#b845c1ff"
+light = "#b845c1ff"
+onyx = "#b845c1ff"
+
+[colors.BADGE_PREMIUM_BACKGROUND_GRADIENT_START]
+index = 57
+ash = "#8547c6ff"
+dark = "#8547c6ff"
+light = "#8547c6ff"
+onyx = "#8547c6ff"
+
+[colors.BADGE_PREMIUM_TEXT]
+index = 58
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.BADGE_PRIMARY_BACKGROUND]
+index = 59
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.BADGE_PRIMARY_BORDER]
+index = 60
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.BADGE_PRIMARY_TEXT]
+index = 61
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.BADGE_RARE_BACKGROUND]
+index = 62
+ash = "#5865f23d"
+dark = "#5865f23d"
+light = "#5865f23d"
+onyx = "#5865f23d"
+
+[colors.BADGE_RARE_BORDER_GRADIENT_START]
+index = 63
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.BADGE_RARE_TEXT]
+index = 64
+ash = "#a0a9faff"
+dark = "#a0a9faff"
+light = "#2d35adff"
+onyx = "#a0a9faff"
+
+[colors.BADGE_SECONDARY_BACKGROUND]
+index = 65
+ash = "#97979f29"
+dark = "#97979f29"
+light = "#97979f29"
+onyx = "#97979f33"
+
+[colors.BADGE_SECONDARY_BORDER]
+index = 66
+ash = "#97979f29"
+dark = "#97979f29"
+light = "#97979f29"
+onyx = "#97979f33"
+
+[colors.BADGE_SECONDARY_TEXT]
+index = 67
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.BADGE_SUCCESS_BACKGROUND]
+index = 68
+ash = "#008545ff"
+dark = "#008545ff"
+light = "#008545ff"
+onyx = "#008545ff"
+
+[colors.BADGE_SUCCESS_BORDER]
+index = 69
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.BADGE_SUCCESS_TEXT]
+index = 70
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.BADGE_WARNING_BACKGROUND]
+index = 71
+ash = "#faaa00ff"
+dark = "#faaa00ff"
+light = "#faaa00ff"
+onyx = "#faaa00ff"
+
+[colors.BADGE_WARNING_BORDER]
+index = 72
+ash = "#00000014"
+dark = "#00000014"
+light = "#00000014"
+onyx = "#00000014"
+
+[colors.BADGE_WARNING_TEXT]
+index = 73
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#000000ff"
+
+[colors.BG_SURFACE_RAISED]
+index = 74
+ash = "#383a40ff"
+dark = "#26272fff"
+light = "#ffffffff"
+onyx = "#131318ff"
+
+[colors.BLACK]
+index = 75
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#000000ff"
+
+[colors.BLUR_FALLBACK]
+index = 76
+ash = "#1e1f22f5"
+dark = "#2c2d35f5"
+light = "#41434af5"
+onyx = "#212229f5"
+
+[colors.BLUR_FALLBACK_PRESSED]
+index = 77
+ash = "#1a1b1ef5"
+dark = "#26272ff5"
+light = "#383a40f5"
+onyx = "#1c1d23f5"
+
+[colors.BORDER_FEEDBACK_CRITICAL]
+index = 78
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.BORDER_FEEDBACK_INFO]
+index = 79
+ash = "#8ebefaff"
+dark = "#66a5f3ff"
+light = "#0361bcff"
+onyx = "#4591ecff"
+
+[colors.BORDER_FEEDBACK_POSITIVE]
+index = 80
+ash = "#7ecb94ff"
+dark = "#5eb479ff"
+light = "#01713aff"
+onyx = "#41a063ff"
+
+[colors.BORDER_FEEDBACK_WARNING]
+index = 81
+ash = "#fcb529ff"
+dark = "#ea9800ff"
+light = "#945300ff"
+onyx = "#ce8100ff"
+
+[colors.BORDER_FOCUS]
+index = 82
+ash = "#6aa8f4ff"
+dark = "#6aa8f4ff"
+light = "#408eecff"
+onyx = "#6aa8f4ff"
+
+[colors.BORDER_MUTED]
+index = 83
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.BORDER_NORMAL]
+index = 84
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f66"
+onyx = "#97979f3d"
+
+[colors.BORDER_STRONG]
+index = 85
+ash = "#97979f70"
+dark = "#97979f70"
+light = "#97979f85"
+onyx = "#97979f70"
+
+[colors.BORDER_SUBTLE]
+index = 86
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.BORDER_VOICE_MUTED]
+index = 87
+ash = "#d22d391f"
+dark = "#d22d391f"
+light = "#d22d391f"
+onyx = "#d22d391f"
+
+[colors.BUTTON_DANGER_BACKGROUND_DISABLED]
+index = 88
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.BUTTON_OUTLINE_BRAND_BACKGROUND_HOVER]
+index = 89
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.BUTTON_OUTLINE_BRAND_BORDER_ACTIVE]
+index = 90
+ash = "#4752c4ff"
+dark = "#4752c4ff"
+light = "#4752c4ff"
+onyx = "#4752c4ff"
+
+[colors.BUTTON_OUTLINE_PRIMARY_TEXT]
+index = 91
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#000000ff"
+onyx = "#ffffffff"
+
+[colors.CARD_BACKGROUND_DEFAULT]
+index = 92
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.CARD_BORDER_DEFAULT]
+index = 93
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.CARD_MUTED_BG]
+index = 94
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f14"
+onyx = "#97979f14"
+
+[colors.CARD_MUTED_PRESSED_BG]
+index = 95
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.CARD_PRIMARY_PRESSED_BG]
+index = 96
+ash = "#282a2eff"
+dark = "#212229ff"
+light = "#ebedefff"
+onyx = "#0c0c10ff"
+
+[colors.CARD_SECONDARY_BACKGROUND_ACTIVE]
+index = 97
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.CARD_SECONDARY_BACKGROUND_DEFAULT]
+index = 98
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.CARD_SECONDARY_BG]
+index = 99
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.CARD_SECONDARY_PRESSED_BG]
+index = 100
+ash = "#282a2eff"
+dark = "#18191fff"
+light = "#ebedefff"
+onyx = "#08080bff"
+
+[colors.CHANNELS_DEFAULT]
+index = 101
+ash = "#999aa1ff"
+dark = "#81828aff"
+light = "#666770ff"
+onyx = "#7a7b83ff"
+
+[colors.CHANNELTEXTAREA_BACKGROUND]
+index = 102
+ash = "#383a40ff"
+dark = "#383a43ff"
+light = "#ebedefff"
+onyx = "#131318ff"
+
+[colors.CHANNEL_BACKGROUND_DEFAULT]
+index = 103
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.CHANNEL_ICON]
+index = 104
+ash = "#999aa1ff"
+dark = "#81828aff"
+light = "#666770ff"
+onyx = "#7a7b83ff"
+
+[colors.CHAT_BANNER_BG]
+index = 105
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.CHAT_BORDER]
+index = 106
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.CHAT_INPUT_ACTION_BUTTON_BACKGROUND]
+index = 107
+ash = "#00000000"
+dark = "#00000000"
+light = "#00000000"
+onyx = "#00000000"
+
+[colors.CHAT_INPUT_ACTION_BUTTON_ICON_DEFAULT_TINT]
+index = 108
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.CHAT_INPUT_ACTION_ICON_ACTIVE_TINT]
+index = 109
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.CHAT_INPUT_BACKGROUND]
+index = 110
+ash = "#00000014"
+dark = "#0000001f"
+light = "#00000005"
+onyx = "#0000001f"
+
+[colors.CHAT_INPUT_ICON_DEFAULT_TINT]
+index = 111
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.CHAT_INPUT_SEND_BUTTON_ACTIVE_BACKGROUND]
+index = 112
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.CHAT_INPUT_SEND_BUTTON_ICON_ACTIVE_TINT]
+index = 113
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CHECKBOX_BACKGROUND_DEFAULT]
+index = 114
+ash = "#00000014"
+dark = "#00000014"
+light = "#0000000a"
+onyx = "#00000014"
+
+[colors.CHECKBOX_BACKGROUND_SELECTED_DEFAULT]
+index = 115
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.CHECKBOX_BORDER_DEFAULT]
+index = 116
+ash = "#97979fa3"
+dark = "#97979fa3"
+light = "#84858dff"
+onyx = "#97979fa3"
+
+[colors.CHECKBOX_BORDER_SELECTED_DEFAULT]
+index = 117
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.CHECKBOX_ICON_ACTIVE]
+index = 118
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTENT_INVENTORY_OVERLAY_TEXT_PRIMARY]
+index = 119
+ash = "#ffffffd9"
+dark = "#ffffffd9"
+light = "#ffffffd9"
+onyx = "#ffffffd9"
+
+[colors.CONTENT_INVENTORY_OVERLAY_TEXT_SECONDARY]
+index = 120
+ash = "#ffffffb3"
+dark = "#ffffffb3"
+light = "#ffffffb3"
+onyx = "#ffffffb3"
+
+[colors.CONTEXT_MENU_BACKDROP_BACKGROUND]
+index = 121
+ash = "#000000cc"
+dark = "#000000cc"
+light = "#000000a3"
+onyx = "#000000b3"
+
+[colors.CONTROL_BRAND_FOREGROUND]
+index = 122
+ash = "#949cf7ff"
+dark = "#949cf7ff"
+light = "#5865f2ff"
+onyx = "#949cf7ff"
+
+[colors.CONTROL_BRAND_FOREGROUND_NEW]
+index = 123
+ash = "#949cf7ff"
+dark = "#949cf7ff"
+light = "#5865f2ff"
+onyx = "#949cf7ff"
+
+[colors.CONTROL_CONNECTED_BACKGROUND_ACTIVE]
+index = 124
+ash = "#005f30ff"
+dark = "#005f30ff"
+light = "#005f30ff"
+onyx = "#005f30ff"
+
+[colors.CONTROL_CONNECTED_BACKGROUND_DEFAULT]
+index = 125
+ash = "#008545ff"
+dark = "#008545ff"
+light = "#008545ff"
+onyx = "#008545ff"
+
+[colors.CONTROL_CONNECTED_BORDER_ACTIVE]
+index = 126
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_CONNECTED_BORDER_DEFAULT]
+index = 127
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_CONNECTED_TEXT_DEFAULT]
+index = 128
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_CRITICAL_PRIMARY_BACKGROUND_ACTIVE]
+index = 129
+ash = "#971d28ff"
+dark = "#971d28ff"
+light = "#971d28ff"
+onyx = "#971d28ff"
+
+[colors.CONTROL_CRITICAL_PRIMARY_BACKGROUND_DEFAULT]
+index = 130
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.CONTROL_CRITICAL_PRIMARY_BORDER_ACTIVE]
+index = 131
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_CRITICAL_PRIMARY_BORDER_DEFAULT]
+index = 132
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_CRITICAL_PRIMARY_TEXT_DEFAULT]
+index = 133
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_CRITICAL_SECONDARY_BACKGROUND_ACTIVE]
+index = 134
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.CONTROL_CRITICAL_SECONDARY_BACKGROUND_DEFAULT]
+index = 135
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.CONTROL_CRITICAL_SECONDARY_BORDER_ACTIVE]
+index = 136
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_CRITICAL_SECONDARY_BORDER_DEFAULT]
+index = 137
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_CRITICAL_SECONDARY_TEXT_DEFAULT]
+index = 138
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.CONTROL_EXPRESSIVE_BACKGROUND_DEFAULT]
+index = 139
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#5865f2ff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_EXPRESSIVE_TEXT_DEFAULT]
+index = 140
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#ffffffff"
+onyx = "#000000ff"
+
+[colors.CONTROL_ICON_ONLY_BACKGROUND_ACTIVE]
+index = 141
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.CONTROL_ICON_ONLY_BORDER_ACTIVE]
+index = 142
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_ICON_ONLY_ICON_ACTIVE]
+index = 143
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.CONTROL_ICON_ONLY_ICON_DEFAULT]
+index = 144
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.CONTROL_OVERLAY_PRIMARY_BACKGROUND_ACTIVE]
+index = 145
+ash = "#c2c2c7ff"
+dark = "#c2c2c7ff"
+light = "#c2c2c7ff"
+onyx = "#c2c2c7ff"
+
+[colors.CONTROL_OVERLAY_PRIMARY_BACKGROUND_DEFAULT]
+index = 146
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_OVERLAY_PRIMARY_BORDER_DEFAULT]
+index = 147
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#ffffff14"
+onyx = "#97979f33"
+
+[colors.CONTROL_OVERLAY_PRIMARY_TEXT_DEFAULT]
+index = 148
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#000000ff"
+
+[colors.CONTROL_OVERLAY_SECONDARY_BACKGROUND_ACTIVE]
+index = 149
+ash = "#0000008f"
+dark = "#0000008f"
+light = "#0000008f"
+onyx = "#0000008f"
+
+[colors.CONTROL_OVERLAY_SECONDARY_BACKGROUND_DEFAULT]
+index = 150
+ash = "#0000008f"
+dark = "#0000008f"
+light = "#0000008f"
+onyx = "#0000008f"
+
+[colors.CONTROL_OVERLAY_SECONDARY_BORDER_DEFAULT]
+index = 151
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_OVERLAY_SECONDARY_TEXT_DEFAULT]
+index = 152
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_PRIMARY_BACKGROUND_ACTIVE]
+index = 153
+ash = "#3a48a3ff"
+dark = "#3a48a3ff"
+light = "#3a48a3ff"
+onyx = "#3a48a3ff"
+
+[colors.CONTROL_PRIMARY_BACKGROUND_DEFAULT]
+index = 154
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.CONTROL_PRIMARY_BORDER_ACTIVE]
+index = 155
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_PRIMARY_BORDER_DEFAULT]
+index = 156
+ash = "#ffffff14"
+dark = "#ffffff14"
+light = "#ffffff14"
+onyx = "#ffffff14"
+
+[colors.CONTROL_PRIMARY_TEXT_DEFAULT]
+index = 157
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.CONTROL_SECONDARY_BACKGROUND_ACTIVE]
+index = 158
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.CONTROL_SECONDARY_BACKGROUND_DEFAULT]
+index = 159
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.CONTROL_SECONDARY_BORDER_ACTIVE]
+index = 160
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_SECONDARY_BORDER_DEFAULT]
+index = 161
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.CONTROL_SECONDARY_TEXT_DEFAULT]
+index = 162
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.CUSTOM_STATUS_BUBBLE_BG]
+index = 163
+ash = "#3f4048ff"
+dark = "#2c2d32ff"
+light = "#ffffffff"
+onyx = "#17181bff"
+
+[colors.DATEPICKER_RANGE_BACKGROUND_DEFAULT]
+index = 164
+ash = "#5865f266"
+dark = "#5865f266"
+light = "#5865f266"
+onyx = "#5865f266"
+
+[colors.DATEPICKER_RANGE_BACKGROUND_HOVER]
+index = 165
+ash = "#5865f299"
+dark = "#5865f299"
+light = "#5865f299"
+onyx = "#5865f299"
+
+[colors.EMBED_BACKGROUND]
+index = 166
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.EMBED_BACKGROUND_ALTERNATE]
+index = 167
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.EXPRESSIVE_GRADIENT_BLUE_END]
+index = 168
+ash = "#161a8a73"
+dark = "#161a8a4d"
+light = "#a0a9facc"
+onyx = "#161a8a40"
+
+[colors.EXPRESSIVE_GRADIENT_BLUE_START]
+index = 169
+ash = "#5865f273"
+dark = "#5865f24d"
+light = "#e6e8ffcc"
+onyx = "#5865f240"
+
+[colors.EXPRESSIVE_GRADIENT_GREEN_END]
+index = 170
+ash = "#00663873"
+dark = "#0066384d"
+light = "#8af7b5cc"
+onyx = "#00663840"
+
+[colors.EXPRESSIVE_GRADIENT_GREEN_START]
+index = 171
+ash = "#21bb6373"
+dark = "#21bb634d"
+light = "#e5fff0cc"
+onyx = "#21bb6340"
+
+[colors.EXPRESSIVE_GRADIENT_NITRO_GREEN_END]
+index = 172
+ash = "#1414cb80"
+dark = "#1414cb66"
+light = "#5865f2e6"
+onyx = "#1414cb4d"
+
+[colors.EXPRESSIVE_GRADIENT_NITRO_GREEN_START]
+index = 173
+ash = "#21bb6380"
+dark = "#21bb6366"
+light = "#e5fff0e6"
+onyx = "#21bb634d"
+
+[colors.EXPRESSIVE_GRADIENT_NITRO_PINK_END]
+index = 174
+ash = "#1414cb80"
+dark = "#1414cb66"
+light = "#5865f2e6"
+onyx = "#1414cb4d"
+
+[colors.EXPRESSIVE_GRADIENT_NITRO_PINK_START]
+index = 175
+ash = "#8c138180"
+dark = "#8c138166"
+light = "#fd99e9e6"
+onyx = "#8c13814d"
+
+[colors.EXPRESSIVE_GRADIENT_PINK_END]
+index = 176
+ash = "#66006673"
+dark = "#6600664d"
+light = "#fd99e9cc"
+onyx = "#66006640"
+
+[colors.EXPRESSIVE_GRADIENT_PINK_START]
+index = 177
+ash = "#b3269c73"
+dark = "#b3269c4d"
+light = "#fbe6ffcc"
+onyx = "#b3269c40"
+
+[colors.EXPRESSIVE_GRADIENT_PURPLE_END]
+index = 178
+ash = "#3e168973"
+dark = "#3e16894d"
+light = "#ca9ef9cc"
+onyx = "#3e168940"
+
+[colors.EXPRESSIVE_GRADIENT_PURPLE_START]
+index = 179
+ash = "#a056f273"
+dark = "#a056f24d"
+light = "#f3e6ffcc"
+onyx = "#a056f240"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_BRONZE_END]
+index = 180
+ash = "#d93d094d"
+dark = "#d93d094d"
+light = "#d93d094d"
+onyx = "#d93d094d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_BRONZE_START]
+index = 181
+ash = "#fe92424d"
+dark = "#fe92424d"
+light = "#fe92424d"
+onyx = "#fe92424d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_DIAMOND_END]
+index = 182
+ash = "#612caf4d"
+dark = "#612caf4d"
+light = "#612caf4d"
+onyx = "#612caf4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_DIAMOND_START]
+index = 183
+ash = "#a056f24d"
+dark = "#a056f24d"
+light = "#a056f24d"
+onyx = "#a056f24d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_EMERALD_END]
+index = 184
+ash = "#108e4d4d"
+dark = "#108e4d4d"
+light = "#108e4d4d"
+onyx = "#108e4d4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_EMERALD_START]
+index = 185
+ash = "#35ed7e4d"
+dark = "#35ed7e4d"
+light = "#35ed7e4d"
+onyx = "#35ed7e4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_GOLD_END]
+index = 186
+ash = "#fcb0144d"
+dark = "#fcb0144d"
+light = "#fcb0144d"
+onyx = "#fcb0144d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_GOLD_START]
+index = 187
+ash = "#f3ba2f4d"
+dark = "#f3ba2f4d"
+light = "#f3ba2f4d"
+onyx = "#f3ba2f4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_OPAL_END]
+index = 188
+ash = "#0074e34d"
+dark = "#0074e34d"
+light = "#0074e34d"
+onyx = "#0074e34d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_OPAL_START]
+index = 189
+ash = "#4cb5bf4d"
+dark = "#4cb5bf4d"
+light = "#4cb5bf4d"
+onyx = "#4cb5bf4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_PLATINUM_END]
+index = 190
+ash = "#006b754d"
+dark = "#006b754d"
+light = "#006b754d"
+onyx = "#006b754d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_PLATINUM_START]
+index = 191
+ash = "#79cdd64d"
+dark = "#79cdd64d"
+light = "#79cdd64d"
+onyx = "#79cdd64d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_RUBY_END]
+index = 192
+ash = "#6206154d"
+dark = "#6206154d"
+light = "#6206154d"
+onyx = "#6206154d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_RUBY_START]
+index = 193
+ash = "#de464a4d"
+dark = "#de464a4d"
+light = "#de464a4d"
+onyx = "#de464a4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_SILVER_END]
+index = 194
+ash = "#43434c4d"
+dark = "#43434c4d"
+light = "#43434c4d"
+onyx = "#43434c4d"
+
+[colors.EXPRESSIVE_GRADIENT_TENURE_BADGE_SILVER_START]
+index = 195
+ash = "#d4d5d84d"
+dark = "#d4d5d84d"
+light = "#d4d5d84d"
+onyx = "#d4d5d84d"
+
+[colors.GRADIENT_PROGRESS_PILL_BACKGROUND]
+index = 196
+ash = "#5c5d67ff"
+dark = "#46474fff"
+light = "#bebec3ff"
+onyx = "#36373eff"
+
+[colors.GUILD_FOLDER_BACKGROUND]
+index = 197
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.GUILD_NOTIFICATIONS_BOTTOM_SHEET_PILL_BACKGROUND]
+index = 198
+ash = "#1e1f22ff"
+dark = "#1e1f22ff"
+light = "#ffffffff"
+onyx = "#1e1f22ff"
+
+[colors.GUILD_PROFILE_BANNER_BACKGROUND_DEFAULT]
+index = 199
+ash = "#2c2d32ff"
+dark = "#121214ff"
+light = "#70717aff"
+onyx = "#000000ff"
+
+[colors.HEXAGON_CAMPAIGN_PROMO_GRADIENT_1]
+index = 200
+ash = "#5060c399"
+dark = "#5060c399"
+light = "#5060c399"
+onyx = "#5060c399"
+
+[colors.HEXAGON_CAMPAIGN_PROMO_GRADIENT_2]
+index = 201
+ash = "#9a56c399"
+dark = "#9a56c399"
+light = "#9a56c399"
+onyx = "#9a56c399"
+
+[colors.HEXAGON_CAMPAIGN_PROMO_GRADIENT_3]
+index = 202
+ash = "#e3809c99"
+dark = "#e3809c99"
+light = "#e3809c99"
+onyx = "#e3809c99"
+
+[colors.HEXAGON_CAMPAIGN_PROMO_GRADIENT_4]
+index = 203
+ash = "#e8a25299"
+dark = "#e8a25299"
+light = "#e8a25299"
+onyx = "#e8a25299"
+
+[colors.HEXAGON_CAMPAIGN_PROMO_GRADIENT_SHADE]
+index = 204
+ash = "#00000085"
+dark = "#00000085"
+light = "#00000085"
+onyx = "#00000085"
+
+[colors.ICON_BRAND]
+index = 205
+ash = "#94a8ffff"
+dark = "#798df9ff"
+light = "#525fe0ff"
+onyx = "#6374f4ff"
+
+[colors.ICON_DEFAULT]
+index = 206
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.ICON_FEEDBACK_CRITICAL]
+index = 207
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.ICON_FEEDBACK_INFO]
+index = 208
+ash = "#8ebefaff"
+dark = "#66a5f3ff"
+light = "#0361bcff"
+onyx = "#4591ecff"
+
+[colors.ICON_FEEDBACK_NOTIFICATION]
+index = 209
+ash = "#d22d39ff"
+dark = "#d22d39ff"
+light = "#d22d39ff"
+onyx = "#d22d39ff"
+
+[colors.ICON_FEEDBACK_POSITIVE]
+index = 210
+ash = "#7ecb94ff"
+dark = "#5eb479ff"
+light = "#01713aff"
+onyx = "#41a063ff"
+
+[colors.ICON_FEEDBACK_WARNING]
+index = 211
+ash = "#fcb529ff"
+dark = "#ea9800ff"
+light = "#945300ff"
+onyx = "#ce8100ff"
+
+[colors.ICON_MUTED]
+index = 212
+ash = "#abacb2ff"
+dark = "#96979eff"
+light = "#6c6d76ff"
+onyx = "#81828aff"
+
+[colors.ICON_OVERLAY_DARK]
+index = 213
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#000000ff"
+
+[colors.ICON_OVERLAY_LIGHT]
+index = 214
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.ICON_STATUS_DND]
+index = 215
+ash = "#dc4247ff"
+dark = "#dc4247ff"
+light = "#d22d39ff"
+onyx = "#dc4247ff"
+
+[colors.ICON_STATUS_IDLE]
+index = 216
+ash = "#ffcb6eff"
+dark = "#ffcb6eff"
+light = "#faaa00ff"
+onyx = "#ffcb6eff"
+
+[colors.ICON_STATUS_OFFLINE]
+index = 217
+ash = "#9d9ea5ff"
+dark = "#9d9ea5ff"
+light = "#5f606aff"
+onyx = "#9d9ea5ff"
+
+[colors.ICON_STATUS_ONLINE]
+index = 218
+ash = "#3d9e60ff"
+dark = "#3d9e60ff"
+light = "#01783eff"
+onyx = "#3d9e60ff"
+
+[colors.ICON_STRONG]
+index = 219
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.ICON_SUBTLE]
+index = 220
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.ICON_TRANSPARENT]
+index = 221
+ash = "#00000000"
+dark = "#00000000"
+light = "#00000000"
+onyx = "#00000000"
+
+[colors.ICON_VOICE_CONNECTED]
+index = 222
+ash = "#73c48bff"
+dark = "#53ad71ff"
+light = "#01783eff"
+onyx = "#3d9e60ff"
+
+[colors.ICON_VOICE_DISCONNECTED]
+index = 223
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.ICON_VOICE_MUTED]
+index = 224
+ash = "#da3e44ff"
+dark = "#da3e44ff"
+light = "#d22d39ff"
+onyx = "#da3e44ff"
+
+[colors.ICON_VOICE_SPEAKING]
+index = 225
+ash = "#3d9e60ff"
+dark = "#3d9e60ff"
+light = "#269153ff"
+onyx = "#3d9e60ff"
+
+[colors.INLINENOTICE_BORDER_CRITICAL]
+index = 226
+ash = "#d22d3985"
+dark = "#d22d3985"
+light = "#d22d3999"
+onyx = "#d22d3999"
+
+[colors.INLINENOTICE_BORDER_INFO]
+index = 227
+ash = "#0074e385"
+dark = "#0074e385"
+light = "#0074e399"
+onyx = "#0074e399"
+
+[colors.INLINENOTICE_BORDER_POSITIVE]
+index = 228
+ash = "#00854585"
+dark = "#00854585"
+light = "#00854599"
+onyx = "#00854599"
+
+[colors.INLINENOTICE_BORDER_WARNING]
+index = 229
+ash = "#f8a30052"
+dark = "#f8a30052"
+light = "#f8a3005c"
+onyx = "#f8a300b8"
+
+[colors.INPUT_BACKGROUND_DEFAULT]
+index = 230
+ash = "#00000014"
+dark = "#0000001f"
+light = "#00000005"
+onyx = "#0000001f"
+
+[colors.INPUT_BORDER_ACTIVE]
+index = 231
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.INPUT_BORDER_DEFAULT]
+index = 232
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f66"
+onyx = "#97979f3d"
+
+[colors.INPUT_BORDER_ERROR_DEFAULT]
+index = 233
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.INPUT_ICON_DEFAULT]
+index = 234
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.INPUT_PLACEHOLDER_TEXT_DEFAULT]
+index = 235
+ash = "#a4a5abff"
+dark = "#8f9097ff"
+light = "#696a73ff"
+onyx = "#7d7e87ff"
+
+[colors.INPUT_TEXT_DEFAULT]
+index = 236
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.INPUT_TEXT_ERROR_DEFAULT]
+index = 237
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.INTERACTIVE_ACCENT_BACKGROUND_ACTIVE]
+index = 238
+ash = "#3a48a3ff"
+dark = "#3a48a3ff"
+light = "#3a48a3ff"
+onyx = "#3a48a3ff"
+
+[colors.INTERACTIVE_ACCENT_BACKGROUND_DEFAULT]
+index = 239
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.INTERACTIVE_ACCENT_BACKGROUND_SELECTED]
+index = 240
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.INTERACTIVE_BACKGROUND_ACTIVE]
+index = 241
+ash = "#97979f29"
+dark = "#97979f29"
+light = "#97979f29"
+onyx = "#97979f33"
+
+[colors.INTERACTIVE_BACKGROUND_DEFAULT]
+index = 242
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f14"
+onyx = "#97979f14"
+
+[colors.INTERACTIVE_BACKGROUND_HOVER]
+index = 243
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.INTERACTIVE_BACKGROUND_SELECTED]
+index = 244
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.INTERACTIVE_ICON_ACTIVE]
+index = 245
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.INTERACTIVE_ICON_DEFAULT]
+index = 246
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.INTERACTIVE_ICON_HOVER]
+index = 247
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.INTERACTIVE_MUTED]
+index = 248
+ash = "#4e5058ff"
+dark = "#4d505bff"
+light = "#c4c9ceff"
+onyx = "#4d505bff"
+
+[colors.INTERACTIVE_TEXT_ACTIVE]
+index = 249
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.INTERACTIVE_TEXT_DEFAULT]
+index = 250
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.INTERACTIVE_TEXT_HOVER]
+index = 251
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.KEYWORD_HIGHLIGHT_BACKGROUND]
+index = 252
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.LEGACY_ANDROID_BLUR_OVERLAY_DEFAULT]
+index = 253
+ash = "#23242880"
+dark = "#23242880"
+light = "#f2f3f51a"
+onyx = "#23242880"
+
+[colors.LEGACY_ANDROID_BLUR_OVERLAY_ULTRA_THIN]
+index = 254
+ash = "#00000006"
+dark = "#00000006"
+light = "#ffffff40"
+onyx = "#00000006"
+
+[colors.LEGACY_BLUR_FALLBACK_DEFAULT]
+index = 255
+ash = "#232428f9"
+dark = "#232428f9"
+light = "#dbdee1f9"
+onyx = "#232428f9"
+
+[colors.LEGACY_BLUR_FALLBACK_ULTRA_THIN]
+index = 256
+ash = "#000000f2"
+dark = "#000000f2"
+light = "#fffffff2"
+onyx = "#000000f2"
+
+[colors.MENTION_BACKGROUND]
+index = 257
+ash = "#5865f23d"
+dark = "#5865f23d"
+light = "#5865f23d"
+onyx = "#5865f23d"
+
+[colors.MENTION_FOREGROUND]
+index = 258
+ash = "#cdd7ffff"
+dark = "#a9bbffff"
+light = "#2e3c88ff"
+onyx = "#8ca0fdff"
+
+[colors.MESSAGES_ITEM_CHANNEL_TEXT_DEFAULT]
+index = 259
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.MESSAGE_AUTOMOD_BACKGROUND_DEFAULT]
+index = 260
+ash = "#f23f430d"
+dark = "#fa777b14"
+light = "#f23f430d"
+onyx = "#fa777b14"
+
+[colors.MESSAGE_AUTOMOD_BACKGROUND_HOVER]
+index = 261
+ash = "#f23f431a"
+dark = "#f23f431a"
+light = "#f23f431a"
+onyx = "#f23f431a"
+
+[colors.MESSAGE_BACKGROUND_HOVER]
+index = 262
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.MESSAGE_HIGHLIGHT_BACKGROUND_DEFAULT]
+index = 263
+ash = "#5865f229"
+dark = "#5865f229"
+light = "#5865f229"
+onyx = "#5865f229"
+
+[colors.MESSAGE_HIGHLIGHT_BACKGROUND_HOVER]
+index = 264
+ash = "#5865f21f"
+dark = "#5865f21f"
+light = "#5865f233"
+onyx = "#5865f21f"
+
+[colors.MESSAGE_MENTIONED_BACKGROUND_DEFAULT]
+index = 265
+ash = "#f8a30014"
+dark = "#f8a30014"
+light = "#f8a30014"
+onyx = "#f8a30014"
+
+[colors.MESSAGE_MENTIONED_BACKGROUND_HOVER]
+index = 266
+ash = "#f8a3000a"
+dark = "#f8a3000a"
+light = "#f8a3001f"
+onyx = "#f8a3000a"
+
+[colors.MOBILE_ACTIONSHEET_BACKGROUND]
+index = 267
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_ACTIONSHEET_GRADIENT_BACKGROUND_DEFAULT]
+index = 268
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_ALERT_BACKGROUND_DEFAULT]
+index = 269
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_ANDROID_BUTTON_BACKGROUND_RIPPLE]
+index = 270
+ash = "#ffffff12"
+dark = "#ffffff12"
+light = "#0000001f"
+onyx = "#ffffff12"
+
+[colors.MOBILE_BACKGROUND_SCRIM_OPAQUE]
+index = 271
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#212229ff"
+
+[colors.MOBILE_CHANNEL_ITEM_BACKGROUND_SELECTED]
+index = 272
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.MOBILE_CHATINPUT_BACKGROUND_ACTIVE]
+index = 273
+ash = "#3b3c43ff"
+dark = "#242429ff"
+light = "#efeff1ff"
+onyx = "#19191cff"
+
+[colors.MOBILE_CHATINPUT_BACKGROUND_DEFAULT]
+index = 274
+ash = "#3b3c43ff"
+dark = "#242429ff"
+light = "#efeff1ff"
+onyx = "#19191cff"
+
+[colors.MOBILE_CHATINPUT_BORDER_ACTIVE]
+index = 275
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.MOBILE_CHATINPUT_BORDER_DEFAULT]
+index = 276
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.MOBILE_CHAT_NEW_MESSAGE_BORDER]
+index = 277
+ash = "#da3e4470"
+dark = "#da3e4470"
+light = "#d22d3970"
+onyx = "#da3e4470"
+
+[colors.MOBILE_CHAT_NEW_MESSAGE_TEXT]
+index = 278
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#f06a67ff"
+
+[colors.MOBILE_COACHMARK_BACKGROUND_DEFAULT]
+index = 279
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_COACHMARK_BORDER_DEFAULT]
+index = 280
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.MOBILE_COMMAND_BAR_BACKGROUND]
+index = 281
+ash = "#36373eff"
+dark = "#202024ff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.MOBILE_COMMAND_BAR_DIVIDER]
+index = 282
+ash = "#97979f0a"
+dark = "#97979f0a"
+light = "#97979f33"
+onyx = "#97979f29"
+
+[colors.MOBILE_COMMAND_CATEGORIES_BACKGROUND]
+index = 283
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_EMBED_BACKGROUND_DEFAULT]
+index = 284
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_EMOJI_BUTTON_BACKGROUND]
+index = 285
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.MOBILE_EXPRESSION_PICKER_BACKGROUND_DEFAULT]
+index = 286
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_FLOATINGBAR_BACKGROUND]
+index = 287
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_FLOATINGBAR_BACKGROUND_HIGHER]
+index = 288
+ash = "#3c3d45ff"
+dark = "#28282dff"
+light = "#ffffffff"
+onyx = "#121214ff"
+
+[colors.MOBILE_FLOATINGBAR_BACKGROUND_NAMEPLATE]
+index = 289
+ash = "#3f4048ff"
+dark = "#2c2d32ff"
+light = "#ffffffff"
+onyx = "#17181bff"
+
+[colors.MOBILE_FLOATINGBAR_BACKGROUND_SCRIM]
+index = 290
+ash = "#36373eff"
+dark = "#202024ff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.MOBILE_FLOATING_ACCESSORY_BACKGROUND]
+index = 291
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_FLOATING_ACCESSORY_BORDER]
+index = 292
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.MOBILE_GUILDBAR_ICON_BACKGROUND_DEFAULT]
+index = 293
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.MOBILE_GUILDBAR_ICON_DEFAULT]
+index = 294
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.MOBILE_HEADER_BORDER]
+index = 295
+ash = "#97979f70"
+dark = "#97979f70"
+light = "#97979f85"
+onyx = "#97979f70"
+
+[colors.MOBILE_HEADER_ICON_DEFAULT]
+index = 296
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.MOBILE_KEYBOARD_GAP_BACKGROUND]
+index = 297
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.MOBILE_KEYBOARD_PANEL_BACKGROUND]
+index = 298
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_LEGACY_BUTTON_SECONDARY_BACKGROUND_DEFAULT]
+index = 299
+ash = "#5c5e66ff"
+dark = "#383a43ff"
+light = "#6d6f78ff"
+onyx = "#2c2d35ff"
+
+[colors.MOBILE_LEGACY_BUTTON_SECONDARY_BORDER_DEFAULT]
+index = 300
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.MOBILE_LEGACY_BUTTON_SECONDARY_TEXT_DEFAULT]
+index = 301
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.MOBILE_SEARCHBAR_GRADIENT_BACKGROUND]
+index = 302
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.MOBILE_SEGMENTED_CONTROL_BACKGROUND]
+index = 303
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.MOBILE_SEGMENTED_CONTROL_INDICATOR_BACKGROUND]
+index = 304
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.MOBILE_TEXT_HEADING_PRIMARY]
+index = 305
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.MOBILE_THREAD_EMBED_BACKGROUND]
+index = 306
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_TOAST_BACKGROUND_DEFAULT]
+index = 307
+ash = "#3f4048ff"
+dark = "#2c2d32ff"
+light = "#ffffffff"
+onyx = "#17181bff"
+
+[colors.MOBILE_TYPING_INDICATOR_BACKGROUND_DEFAULT]
+index = 308
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.MOBILE_UNREADBAR_TEXT_DEFAULT]
+index = 309
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_LOCK_BACKGROUND_ACTIVE]
+index = 310
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_LOCK_BACKGROUND_DEFAULT]
+index = 311
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_LOCK_ICON_ACTIVE]
+index = 312
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_LOCK_ICON_DEFAULT]
+index = 313
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_SPINNER_COLOR]
+index = 314
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.MOBILE_VOICE_MESSAGE_RECORDING_WAVEFORM_BAR_BACKGROUND]
+index = 315
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.MOBILE_VOICE_PANEL_BACKGROUND]
+index = 316
+ash = "#2c2d32ff"
+dark = "#121214ff"
+light = "#f3f3f4ff"
+onyx = "#000000ff"
+
+[colors.MOBILE_VOICE_PANEL_BADGE_BACKGROUND]
+index = 317
+ash = "#00000000"
+dark = "#00000000"
+light = "#00000000"
+onyx = "#00000000"
+
+[colors.MODAL_BACKGROUND]
+index = 318
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.MODAL_FOOTER_BACKGROUND]
+index = 319
+ash = "#393a41ff"
+dark = "#242429ff"
+light = "#ffffffff"
+onyx = "#0a0a0cff"
+
+[colors.NAVIGATOR_HEADER_TINT]
+index = 320
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#4e5058ff"
+onyx = "#ffffffff"
+
+[colors.NOTICE_BACKGROUND_POSITIVE]
+index = 321
+ash = "#00431eff"
+dark = "#002b0eff"
+light = "#c8ffd8ff"
+onyx = "#001002ff"
+
+[colors.OVERLAY_BACKDROP_LIGHTBOX]
+index = 322
+ash = "#000000eb"
+dark = "#000000eb"
+light = "#000000eb"
+onyx = "#000000eb"
+
+[colors.PANEL_BG]
+index = 323
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.POLLS_NORMAL_IMAGE_BACKGROUND]
+index = 324
+ash = "#232428ff"
+dark = "#232428ff"
+light = "#ffffffff"
+onyx = "#232428ff"
+
+[colors.POLLS_VICTOR_FILL]
+index = 325
+ash = "#23a55a33"
+dark = "#23a55a33"
+light = "#24934e33"
+onyx = "#23a55a33"
+
+[colors.POLLS_VOTED_FILL]
+index = 326
+ash = "#5865f233"
+dark = "#5865f233"
+light = "#5865f233"
+onyx = "#5865f233"
+
+[colors.PREMIUM_NITRO_PINK_TEXT]
+index = 327
+ash = "#ff7ddeff"
+dark = "#fa4acdff"
+light = "#c639a2ff"
+onyx = "#da41b3ff"
+
+[colors.PROFILE_GRADIENT_NOTE_BACKGROUND]
+index = 328
+ash = "#0000004d"
+dark = "#0000004d"
+light = "#ffffff4d"
+onyx = "#0000004d"
+
+[colors.PROFILE_GRADIENT_OVERLAY]
+index = 329
+ash = "#00000099"
+dark = "#00000099"
+light = "#ffffff99"
+onyx = "#00000099"
+
+[colors.PROFILE_GRADIENT_OVERLAY_SYNCED_WITH_USER_THEME]
+index = 330
+ash = "#000000cc"
+dark = "#000000cc"
+light = "#ffffffcc"
+onyx = "#000000cc"
+
+[colors.PROFILE_GRADIENT_ROLE_PILL_BACKGROUND]
+index = 331
+ash = "#23242880"
+dark = "#23242880"
+light = "#ffffff80"
+onyx = "#23242880"
+
+[colors.PROFILE_GRADIENT_ROLE_PILL_BORDER]
+index = 332
+ash = "#ffffff33"
+dark = "#ffffff33"
+light = "#23242833"
+onyx = "#ffffff33"
+
+[colors.PROFILE_GRADIENT_SECTION_BOX]
+index = 333
+ash = "#00000073"
+dark = "#00000073"
+light = "#ffffff73"
+onyx = "#00000073"
+
+[colors.PROGRESSBAR_INDICATOR_BACKGROUND]
+index = 334
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.PROGRESSBAR_TRACK_BACKGROUND]
+index = 335
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.RADIO_BORDER_DEFAULT]
+index = 336
+ash = "#97979fa3"
+dark = "#97979fa3"
+light = "#84858dff"
+onyx = "#97979fa3"
+
+[colors.REACTION_BACKGROUND_DEFAULT]
+index = 337
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.REACTION_BACKGROUND_REACTED_DEFAULT]
+index = 338
+ash = "#5865f23d"
+dark = "#5865f23d"
+light = "#5865f23d"
+onyx = "#5865f23d"
+
+[colors.REACTION_BORDER_DEFAULT]
+index = 339
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.REACTION_BORDER_REACTED_DEFAULT]
+index = 340
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.REACTION_TEXT_ACTIVE]
+index = 341
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.REACTION_TEXT_DEFAULT]
+index = 342
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.REACTION_TEXT_HOVER]
+index = 343
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.REACTION_TEXT_REACTED_DEFAULT]
+index = 344
+ash = "#dfe4ffff"
+dark = "#b9c8ffff"
+light = "#273478ff"
+onyx = "#9aadffff"
+
+[colors.REDESIGN_ACTIVITY_CARD_BADGE_ICON]
+index = 345
+ash = "#949ba4ff"
+dark = "#818491ff"
+light = "#80848eff"
+onyx = "#6c6f7cff"
+
+[colors.REDESIGN_BUTTON_PREMIUM_PRIMARY_PINK_FOR_GRADIENT]
+index = 346
+ash = "#ab5d8aff"
+dark = "#ab5d8aff"
+light = "#ab5d8aff"
+onyx = "#ab5d8aff"
+
+[colors.REDESIGN_BUTTON_PREMIUM_PRIMARY_PRESSED_BACKGROUND]
+index = 347
+ash = "#0000001a"
+dark = "#0000001a"
+light = "#0000001a"
+onyx = "#0000001a"
+
+[colors.REDESIGN_BUTTON_PREMIUM_PRIMARY_PURPLE_FOR_GRADIENT]
+index = 348
+ash = "#8547c6ff"
+dark = "#8547c6ff"
+light = "#8547c6ff"
+onyx = "#8547c6ff"
+
+[colors.REDESIGN_BUTTON_PREMIUM_PRIMARY_PURPLE_FOR_GRADIENT_2]
+index = 349
+ash = "#b845c1ff"
+dark = "#b845c1ff"
+light = "#b845c1ff"
+onyx = "#b845c1ff"
+
+[colors.REDESIGN_BUTTON_TERTIARY_BACKGROUND]
+index = 350
+ash = "#97979f00"
+dark = "#97979f00"
+light = "#97979f00"
+onyx = "#97979f00"
+
+[colors.REDESIGN_BUTTON_TERTIARY_PRESSED_BACKGROUND]
+index = 351
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.REDESIGN_BUTTON_TERTIARY_PRESSED_TEXT]
+index = 352
+ash = "#b5bac1ff"
+dark = "#d3d5d9ff"
+light = "#4e5058ff"
+onyx = "#c7c8ceff"
+
+[colors.REDESIGN_BUTTON_TERTIARY_TEXT]
+index = 353
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.REDESIGN_CHANNEL_NAME_MUTED_TEXT]
+index = 354
+ash = "#abacb2ff"
+dark = "#96979eff"
+light = "#6c6d76ff"
+onyx = "#81828aff"
+
+[colors.REDESIGN_CHANNEL_NAME_TEXT]
+index = 355
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.REDESIGN_CHAT_INPUT_BACKGROUND]
+index = 356
+ash = "#1e1f22ff"
+dark = "#6c6f7c1f"
+light = "#00000014"
+onyx = "#0000001f"
+
+[colors.REDESIGN_IMAGE_BUTTON_PRESSED_BACKGROUND]
+index = 357
+ash = "#00000014"
+dark = "#00000014"
+light = "#00000014"
+onyx = "#00000014"
+
+[colors.REDESIGN_INPUT_CONTROL_ACTIVE_BG]
+index = 358
+ash = "#282a2eff"
+dark = "#31323bff"
+light = "#ffffffff"
+onyx = "#2c2d35ff"
+
+[colors.REDESIGN_INPUT_CONTROL_SELECTED]
+index = 359
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.SHARE_CHAT_INPUT_BACKGROUND]
+index = 360
+ash = "#35363cff"
+dark = "#212125ff"
+light = "#efeff1ff"
+onyx = "#101013ff"
+
+[colors.SLIDER_INDICATOR_BACKGROUND]
+index = 361
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.SLIDER_TRACK_BACKGROUND]
+index = 362
+ash = "#595a63ff"
+dark = "#474851ff"
+light = "#c5c6caff"
+onyx = "#383940ff"
+
+[colors.SPINE_DEFAULT]
+index = 363
+ash = "#595a63ff"
+dark = "#474851ff"
+light = "#c5c6caff"
+onyx = "#383940ff"
+
+[colors.SPOILER_HIDDEN_BACKGROUND]
+index = 364
+ash = "#7d7e87ff"
+dark = "#666770ff"
+light = "#8f9097ff"
+onyx = "#595a63ff"
+
+[colors.SPOILER_REVEALED_BACKGROUND]
+index = 365
+ash = "#232428ff"
+dark = "#6c6f7c29"
+light = "#ebedefff"
+onyx = "#6c6f7c29"
+
+[colors.STAGE_CARD_PILL_BG]
+index = 366
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.STANDALONE_CHANNEL_CONTENT_BACKGROUND]
+index = 367
+ash = "#323339ff"
+dark = "#1a1a1eff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.STANDALONE_CHANNEL_HEADER_BORDER]
+index = 368
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.STATUS_DANGER]
+index = 369
+ash = "#f23f43ff"
+dark = "#f23f43ff"
+light = "#da373cff"
+onyx = "#f23f43ff"
+
+[colors.STATUS_ONLINE]
+index = 370
+ash = "#23a55aff"
+dark = "#23a55aff"
+light = "#24934eff"
+onyx = "#23a55aff"
+
+[colors.STATUS_POSITIVE]
+index = 371
+ash = "#23a55aff"
+dark = "#23a55aff"
+light = "#24934eff"
+onyx = "#23a55aff"
+
+[colors.STATUS_POSITIVE_BACKGROUND]
+index = 372
+ash = "#248045ff"
+dark = "#248045ff"
+light = "#248045ff"
+onyx = "#248045ff"
+
+[colors.STATUS_POSITIVE_TEXT]
+index = 373
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.STATUS_SPEAKING]
+index = 374
+ash = "#23a55aff"
+dark = "#23a55aff"
+light = "#23a55aff"
+onyx = "#23a55aff"
+
+[colors.STATUS_WARNING]
+index = 375
+ash = "#f0b232ff"
+dark = "#f0b232ff"
+light = "#af7615ff"
+onyx = "#f0b232ff"
+
+[colors.STATUS_WARNING_BACKGROUND]
+index = 376
+ash = "#f0b232ff"
+dark = "#f0b232ff"
+light = "#af7615ff"
+onyx = "#f0b232ff"
+
+[colors.STATUS_WARNING_TEXT]
+index = 377
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#ffffffff"
+onyx = "#000000ff"
+
+[colors.STEAM_REVIEW_TEXT_MIXED]
+index = 378
+ash = "#ffc252ff"
+dark = "#f49f00ff"
+light = "#884800ff"
+onyx = "#d78900ff"
+
+[colors.STEAM_REVIEW_TEXT_NEGATIVE]
+index = 379
+ash = "#fd8c87ff"
+dark = "#f06a67ff"
+light = "#d22d39ff"
+onyx = "#e24d50ff"
+
+[colors.STEAM_REVIEW_TEXT_POSITIVE]
+index = 380
+ash = "#7ab2f7ff"
+dark = "#4d96eeff"
+light = "#006dd4ff"
+onyx = "#2781e7ff"
+
+[colors.SWITCH_BACKGROUND_DEFAULT]
+index = 381
+ash = "#0000001f"
+dark = "#0000001f"
+light = "#00000005"
+onyx = "#0000001f"
+
+[colors.SWITCH_BACKGROUND_SELECTED_DEFAULT]
+index = 382
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.SWITCH_BORDER_DEFAULT]
+index = 383
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#00000029"
+onyx = "#97979f33"
+
+[colors.SWITCH_BORDER_SELECTED_DEFAULT]
+index = 384
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f47"
+onyx = "#97979f33"
+
+[colors.SWITCH_THUMB_BACKGROUND_DEFAULT]
+index = 385
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#62636dff"
+onyx = "#ffffffff"
+
+[colors.SWITCH_THUMB_BACKGROUND_SELECTED_DEFAULT]
+index = 386
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.SWITCH_THUMB_ICON_ACTIVE]
+index = 387
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.SWITCH_THUMB_ICON_DEFAULT]
+index = 388
+ash = "#2f3035ff"
+dark = "#2f3035ff"
+light = "#ffffffff"
+onyx = "#2f3035ff"
+
+[colors.TABLEROW_BACKGROUND_DEFAULT]
+index = 389
+ash = "#97979f14"
+dark = "#97979f14"
+light = "#97979f1f"
+onyx = "#97979f14"
+
+[colors.TABLEROW_BACKGROUND_PRESSED]
+index = 390
+ash = "#97979f29"
+dark = "#97979f29"
+light = "#97979f3d"
+onyx = "#97979f33"
+
+[colors.TABLEROW_ICON_COLOR_DEFAULT]
+index = 391
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TAB_BAR_BACKGROUND]
+index = 392
+ash = "#36373eff"
+dark = "#202024ff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.TAB_LABEL_TEXT_DEFAULT]
+index = 393
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.TAB_LABEL_TEXT_FOCUSED]
+index = 394
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TEXT_BRAND]
+index = 395
+ash = "#94a8ffff"
+dark = "#798df9ff"
+light = "#525fe0ff"
+onyx = "#6374f4ff"
+
+[colors.TEXT_CODE]
+index = 396
+ash = "#ffffffff"
+dark = "#e4e4e6ff"
+light = "#36373eff"
+onyx = "#c9caceff"
+
+[colors.TEXT_DEFAULT]
+index = 406
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TEXT_FEEDBACK_CRITICAL]
+index = 407
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.TEXT_FEEDBACK_INFO]
+index = 408
+ash = "#8ebefaff"
+dark = "#66a5f3ff"
+light = "#0361bcff"
+onyx = "#4591ecff"
+
+[colors.TEXT_FEEDBACK_POSITIVE]
+index = 409
+ash = "#7ecb94ff"
+dark = "#5eb479ff"
+light = "#01713aff"
+onyx = "#41a063ff"
+
+[colors.TEXT_FEEDBACK_WARNING]
+index = 410
+ash = "#fcb529ff"
+dark = "#ea9800ff"
+light = "#945300ff"
+onyx = "#ce8100ff"
+
+[colors.TEXT_LINK]
+index = 411
+ash = "#76aff6ff"
+dark = "#4d96eeff"
+light = "#006dd4ff"
+onyx = "#2781e7ff"
+
+[colors.TEXT_MUTED]
+index = 412
+ash = "#abacb2ff"
+dark = "#96979eff"
+light = "#6c6d76ff"
+onyx = "#81828aff"
+
+[colors.TEXT_OVERLAY_DARK]
+index = 413
+ash = "#000000ff"
+dark = "#000000ff"
+light = "#000000ff"
+onyx = "#000000ff"
+
+[colors.TEXT_OVERLAY_LIGHT]
+index = 414
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"
+
+[colors.TEXT_STATUS_DND]
+index = 415
+ash = "#dc4247ff"
+dark = "#dc4247ff"
+light = "#d22d39ff"
+onyx = "#dc4247ff"
+
+[colors.TEXT_STATUS_IDLE]
+index = 416
+ash = "#ffcb6eff"
+dark = "#ffcb6eff"
+light = "#faaa00ff"
+onyx = "#ffcb6eff"
+
+[colors.TEXT_STATUS_OFFLINE]
+index = 417
+ash = "#9d9ea5ff"
+dark = "#9d9ea5ff"
+light = "#5f606aff"
+onyx = "#9d9ea5ff"
+
+[colors.TEXT_STATUS_ONLINE]
+index = 418
+ash = "#3d9e60ff"
+dark = "#3d9e60ff"
+light = "#01783eff"
+onyx = "#3d9e60ff"
+
+[colors.TEXT_STRONG]
+index = 419
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TEXT_SUBTLE]
+index = 420
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.TEXT_VOICE_CONNECTED]
+index = 421
+ash = "#73c48bff"
+dark = "#53ad71ff"
+light = "#01783eff"
+onyx = "#3d9e60ff"
+
+[colors.TEXT_VOICE_DISCONNECTED]
+index = 422
+ash = "#ffa09bff"
+dark = "#f87e7aff"
+light = "#b92733ff"
+onyx = "#eb5f5eff"
+
+[colors.TEXT_VOICE_SPEAKING]
+index = 423
+ash = "#3d9e60ff"
+dark = "#3d9e60ff"
+light = "#269153ff"
+onyx = "#3d9e60ff"
+
+[colors.THEME_LOCKED_BLUR_FALLBACK]
+index = 424
+ash = "#1e1f22f5"
+dark = "#1e1f22f5"
+light = "#1e1f22f5"
+onyx = "#1e1f22f5"
+
+[colors.THREAD_CHANNEL_SPINE]
+index = 425
+ash = "#4e5058ff"
+dark = "#4d505bff"
+light = "#c4c9ceff"
+onyx = "#4d505bff"
+
+[colors.TOAST_CRITICAL_BACKGROUND]
+index = 426
+ash = "#d22d3933"
+dark = "#d22d391f"
+light = "#d22d391f"
+onyx = "#d22d391f"
+
+[colors.TOAST_CRITICAL_BORDER]
+index = 427
+ash = "#e24d50ff"
+dark = "#e24d50ff"
+light = "#e24d50ff"
+onyx = "#e24d50ff"
+
+[colors.TOAST_SUCCESS_BACKGROUND]
+index = 428
+ash = "#00854533"
+dark = "#0085451f"
+light = "#0085451f"
+onyx = "#0085451f"
+
+[colors.TOAST_SUCCESS_BORDER]
+index = 429
+ash = "#34995bff"
+dark = "#34995bff"
+light = "#34995bff"
+onyx = "#34995bff"
+
+[colors.TOGGLEBUTTON_BACKGROUND_SELECTED]
+index = 430
+ash = "#5865f229"
+dark = "#5865f229"
+light = "#5865f229"
+onyx = "#5865f229"
+
+[colors.TOGGLEBUTTON_BACKGROUND_SELECTED_ACTIVE]
+index = 431
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.TOGGLEBUTTON_BACKGROUND_SELECTED_HOVER]
+index = 432
+ash = "#5865f23d"
+dark = "#5865f23d"
+light = "#5865f23d"
+onyx = "#5865f23d"
+
+[colors.TOGGLEBUTTON_BORDER_ACTIVE]
+index = 433
+ash = "#5865f2d6"
+dark = "#5865f2d6"
+light = "#5865f2d6"
+onyx = "#5865f2d6"
+
+[colors.TOGGLEBUTTON_BORDER_SELECTED]
+index = 434
+ash = "#5865f2ff"
+dark = "#5865f2ff"
+light = "#5865f2ff"
+onyx = "#5865f2ff"
+
+[colors.TOGGLEBUTTON_CRITICAL_BACKGROUND_SELECTED]
+index = 435
+ash = "#d22d391f"
+dark = "#d22d391f"
+light = "#d22d391f"
+onyx = "#d22d391f"
+
+[colors.TOGGLEBUTTON_CRITICAL_BACKGROUND_SELECTED_HOVER]
+index = 436
+ash = "#d22d3929"
+dark = "#d22d3929"
+light = "#d22d3929"
+onyx = "#d22d3929"
+
+[colors.TOGGLEBUTTON_CRITICAL_BORDER_ACTIVE]
+index = 437
+ash = "#d22d3952"
+dark = "#d22d3952"
+light = "#d22d3952"
+onyx = "#d22d3952"
+
+[colors.TOGGLEBUTTON_CRITICAL_ICON_ACTIVE]
+index = 438
+ash = "#da3e44ff"
+dark = "#da3e44ff"
+light = "#d22d39ff"
+onyx = "#da3e44ff"
+
+[colors.TOGGLEBUTTON_CRITICAL_ICON_DEFAULT]
+index = 439
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_CRITICAL_ICON_HOVER]
+index = 440
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_CRITICAL_ICON_SELECTED]
+index = 441
+ash = "#da3e44ff"
+dark = "#da3e44ff"
+light = "#d22d39ff"
+onyx = "#da3e44ff"
+
+[colors.TOGGLEBUTTON_CRITICAL_ICON_SELECTED_HOVER]
+index = 442
+ash = "#da3e44ff"
+dark = "#da3e44ff"
+light = "#d22d39ff"
+onyx = "#da3e44ff"
+
+[colors.TOGGLEBUTTON_ICON_ACTIVE]
+index = 443
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_ICON_DEFAULT]
+index = 444
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_ICON_HOVER]
+index = 445
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_ICON_ONLY_ICON_ACTIVE]
+index = 446
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TOGGLEBUTTON_ICON_ONLY_ICON_DEFAULT]
+index = 447
+ash = "#f3f3f4ff"
+dark = "#efeff1ff"
+light = "#2e2e34ff"
+onyx = "#d4d5d8ff"
+
+[colors.TOGGLEBUTTON_ICON_ONLY_ICON_HOVER]
+index = 448
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TOGGLEBUTTON_ICON_ONLY_ICON_SELECTED]
+index = 449
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TOGGLEBUTTON_ICON_ONLY_ICON_SELECTED_HOVER]
+index = 450
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TOGGLEBUTTON_ICON_SELECTED]
+index = 451
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.TOGGLEBUTTON_ICON_SELECTED_HOVER]
+index = 452
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.UNNAMED_397]
+index = 397
+ash = "#99e0adff"
+dark = "#7ac991ff"
+light = "#005f30ff"
+onyx = "#5bb277ff"
+
+[colors.UNNAMED_398]
+index = 398
+ash = "#ffc252ff"
+dark = "#f49f00ff"
+light = "#884800ff"
+onyx = "#dc8d00ff"
+
+[colors.UNNAMED_399]
+index = 399
+ash = "#b3b3b9ff"
+dark = "#999aa1ff"
+light = "#696a73ff"
+onyx = "#888991ff"
+
+[colors.UNNAMED_400]
+index = 400
+ash = "#ffbdb9ff"
+dark = "#ff9691ff"
+light = "#9e1f2aff"
+onyx = "#f67774ff"
+
+[colors.UNNAMED_401]
+index = 401
+ash = "#ffbdb9ff"
+dark = "#ff9691ff"
+light = "#a9232eff"
+onyx = "#f67774ff"
+
+[colors.UNNAMED_402]
+index = 402
+ash = "#8edae1ff"
+dark = "#63c1caff"
+light = "#00636eff"
+onyx = "#36abb6ff"
+
+[colors.UNNAMED_403]
+index = 403
+ash = "#96dda9ff"
+dark = "#73c48bff"
+light = "#006734ff"
+onyx = "#57af74ff"
+
+[colors.UNNAMED_404]
+index = 404
+ash = "#bccaffff"
+dark = "#9db0ffff"
+light = "#404eb1ff"
+onyx = "#8195fbff"
+
+[colors.UNNAMED_405]
+index = 405
+ash = "#ffb6edff"
+dark = "#ff8be2ff"
+light = "#9b277eff"
+onyx = "#ff59d5ff"
+
+[colors.USER_PROFILE_ABOUT_ME_HEADING_TEXT]
+index = 453
+ash = "#ffffffff"
+dark = "#fbfbfbff"
+light = "#28282dff"
+onyx = "#dcdcdfff"
+
+[colors.USER_PROFILE_CONTAINER_BACKGROUND]
+index = 454
+ash = "#97979f1f"
+dark = "#97979f1f"
+light = "#97979f1f"
+onyx = "#97979f1f"
+
+[colors.USER_PROFILE_GRADIENT_BACKGROUND]
+index = 455
+ash = "#2c2d32ff"
+dark = "#121214ff"
+light = "#f3f3f4ff"
+onyx = "#000000ff"
+
+[colors.VOICE_CHANNEL_USER_LIMIT_ACCENT_BACKGROUND]
+index = 456
+ash = "#97979f33"
+dark = "#97979f33"
+light = "#97979f3d"
+onyx = "#97979f3d"
+
+[colors.VOICE_CHANNEL_USER_LIMIT_BACKGROUND]
+index = 457
+ash = "#36373eff"
+dark = "#202024ff"
+light = "#fbfbfbff"
+onyx = "#000000ff"
+
+[colors.VOICE_CHANNEL_USER_LIMIT_ICON]
+index = 458
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.VOICE_CHANNEL_USER_LIMIT_TEXT]
+index = 459
+ash = "#c5c6caff"
+dark = "#abacb2ff"
+light = "#595a63ff"
+onyx = "#96979eff"
+
+[colors.VOICE_VIDEO_VIDEO_TILE_BACKGROUND]
+index = 460
+ash = "#2c2d3566"
+dark = "#2c2d3566"
+light = "#2c2d3566"
+onyx = "#2c2d3566"
+
+[colors.VOICE_VIDEO_VIDEO_TILE_BLUR_FALLBACK]
+index = 461
+ash = "#1e1f227a"
+dark = "#1e1f227a"
+light = "#1e1f227a"
+onyx = "#1e1f227a"
+
+[colors.WHITE]
+index = 462
+ash = "#ffffffff"
+dark = "#ffffffff"
+light = "#ffffffff"
+onyx = "#ffffffff"

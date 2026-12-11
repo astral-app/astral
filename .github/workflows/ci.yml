@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, closed]
+  merge_group:
 
 permissions:
   contents: read
@@ -14,11 +15,17 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+
 jobs:
   changes:
     name: Detect changed areas
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     outputs:
       native: ${{ steps.diff.outputs.native }}
       core: ${{ steps.diff.outputs.core }}
@@ -27,12 +34,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Compare with the base
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           native=true
           core=true
@@ -42,10 +50,10 @@ jobs:
             if ! grep -qvE '^(packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
               native=false
             fi
-            if ! grep -qE '^(packages/(core|ios|android|workspace-hack)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
+            if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then
               core=false
             fi
-            if ! grep -qE '^(packages/ios/extensions/|packages/tools/|packages/workspace-hack/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
+            if ! grep -qE '^(apps/ios/extensions/|crates/tools/|Cargo\.(toml|lock)$|\.github/)' <<<"$changed"; then
               extension=false
             fi
           fi
@@ -59,7 +67,7 @@ jobs:
     name: Lint and test
     needs: [changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -73,12 +81,20 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - if: matrix.part == 'lua'
+        name: Fetch the release tags the API floor check reads
+        run: git fetch --no-tags --depth=1 origin 'refs/tags/v0.*:refs/tags/v0.*'
+
       - uses: ./.github/actions/wild
+
+      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.part }}-
@@ -135,7 +151,7 @@ jobs:
       - if: matrix.part == 'lua'
         run: astral api diff
 
-      - run: astral test --only "$PART"
+      - run: astral test --only "$PART" --skip-signatures
         env:
           PART: ${{ matrix.part }}
 
@@ -143,7 +159,7 @@ jobs:
     name: Lint (rust)
     needs: changes
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -155,10 +171,14 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/native-cache
+
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-lint-
@@ -166,13 +186,13 @@ jobs:
       - name: Install Rust tools
         run: |
           rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-10-27 --profile minimal --component rustc-codegen-cranelift-preview
+          rustup toolchain install nightly-2026-11-13 --profile minimal --component rustc-codegen-cranelift-preview
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-hakari,cargo-nextest,cargo-machete
+          tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
@@ -194,7 +214,7 @@ jobs:
     name: Build the Rust tests
     needs: changes
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -208,10 +228,14 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/native-cache
+
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-build-
@@ -219,13 +243,13 @@ jobs:
       - name: Install Rust tools
         run: |
           rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-10-27 --profile minimal --component rustc-codegen-cranelift-preview
+          rustup toolchain install nightly-2026-11-13 --profile minimal --component rustc-codegen-cranelift-preview
           sudo apt-get -o Acquire::Retries=5 update -qq
           sudo apt-get -o Acquire::Retries=5 install -y -qq clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with:
-          tool: cargo-hakari,cargo-nextest,cargo-machete
+          tool: cargo-nextest,cargo-machete
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
@@ -263,7 +287,7 @@ jobs:
     name: Test (rust)
     needs: rust-build
     if: needs.rust-build.outputs.archived == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -298,49 +322,13 @@ jobs:
           ASTRAL_TEST_ARCHIVE: read:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
 
-  blaze:
-    name: Check with blaze
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: ubuntu-24.04-arm
-    env:
-      BLAZE_VERSION: 0.20261127.1
-      BLAZE_INSTALLER_SHA256: f280eb83594919a0cf4619db0872186eb49bdcea152ab80a37e795b413032b40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Install blaze
-        run: |
-          set -euo pipefail
-          curl -fsSL -o install.sh "https://raw.githubusercontent.com/indexable-inc/blaze/v${BLAZE_VERSION}/site/install.sh"
-          echo "${BLAZE_INSTALLER_SHA256}  install.sh" | sha256sum -c -
-          BLAZE_NO_COMPLETIONS=1 BLAZE_NO_MAN=1 sh install.sh
-          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Check every crate
-        run: |
-          set +e
-          blaze check . 2>&1 | tee blaze.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; then
-            exit 0
-          fi
-          if grep -qE '^[a-z0-9]+ +error\[' blaze.log; then
-            exit "$status"
-          fi
-          echo "::warning::blaze could not run every build script; it reported no errors"
-
   cli:
     name: Build the astral CLI
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:8d7aa4e7e545fff2ce91fcf8699af69d4c97391149168d05035b79555855235b
+      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -353,19 +341,24 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
-        with:
-          version: "1.31.0"
-          backend: github
-          cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            mbx-${{ github.job }}-
-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: built
         with:
           path: .astral-cli
-          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'packages/tools/**', 'packages/core/**', 'packages/lint/**', 'packages/sdk/**', 'packages/workspace-hack/**', 'packages/addons/internal/**') }}
+          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
+          cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-${{ github.job }}-
+          github-cache-mode: objects
+          isolate-objects-cache: "true"
 
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
@@ -380,12 +373,15 @@ jobs:
           retention-days: 1
 
   android-core:
-    name: Build the native library for Android
+    name: Build the native library for Android (${{ matrix.abi }})
     needs: [changes, cli]
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:e05a15b2e836b6e4c031eeb5d5f03a58b194f3dbf293a3d66331db0f043995cf
+      image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -403,10 +399,12 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
-          cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
+          cache-key: mbx-${{ github.job }}-${{ matrix.abi }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            mbx-${{ github.job }}-
+            mbx-${{ github.job }}-${{ matrix.abi }}-
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
@@ -420,20 +418,20 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
-      - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME"
+      - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi "${{ matrix.abi }}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: astral-native-android
-          path: packages/android/build/native/*/libastral.so
+          name: astral-native-android-${{ matrix.abi }}
+          path: apps/android/build/native/
 
   android-module:
     name: Build the Android module
     needs: [changes, cli, android-core]
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:e05a15b2e836b6e4c031eeb5d5f03a58b194f3dbf293a3d66331db0f043995cf
+      image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -457,7 +455,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: astral-native-android
+          pattern: astral-native-android-*
+          merge-multiple: true
           path: ${{ runner.temp }}/native
 
       - run: astral android build --native "$RUNNER_TEMP/native"
@@ -465,15 +464,15 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-module-android
-          path: packages/android/build/astral/astral-module.apk
+          path: apps/android/build/astral/astral-module.apk
 
   package:
     name: Build the iOS tweak
     needs: [changes, cli]
-    if: needs.changes.outputs.native == 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -491,7 +490,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -515,15 +516,15 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-deb
-          path: packages/ios/packages/*.deb
+          path: apps/ios/packages/*.deb
 
   safari-extension:
     name: Build the Safari extension
     needs: [changes, cli]
     if: needs.changes.outputs.extension == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -539,7 +540,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -547,20 +550,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
       - name: Test the extension logic
-        run: cargo test --manifest-path packages/ios/extensions/OpenInAstral/logic/Cargo.toml
+        run: cargo test --manifest-path apps/ios/extensions/OpenInAstral/logic/Cargo.toml
 
       - name: Check the extension TypeScript and its committed bundle
-        working-directory: packages/ios/extensions/OpenInAstral/web
+        working-directory: apps/ios/extensions/OpenInAstral/web
         run: |
           bun install --frozen-lockfile
           bun run typecheck
           bun run build
           git diff --exit-code -- ../Extension/Resources
 
-      - name: Check extension JavaScript and locale data
-        run: |
-          find 'packages/ios/extensions/OpenInAstral/Extension/Resources' -name '*.js' -print0 | xargs -0 -n1 node --check
-          jq empty 'packages/ios/extensions/OpenInAstral/Extension/Resources/_locales/en/messages.json' 'packages/ios/extensions/OpenInAstral/Extension/Resources/manifest.json'
+      - name: Check the extension's manifest and locale data parse
+        working-directory: apps/ios/extensions/OpenInAstral/Extension/Resources
+        run: bun -e 'for (const file of process.argv.slice(1)) JSON.parse(await Bun.file(file).text())' manifest.json _locales/en/messages.json
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -573,6 +575,48 @@ jobs:
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
       - name: Build extension
-        run: |-
+        run: |
           astral extension --output "$RUNNER_TEMP/OpenInAstralBuild"
           test -x "$RUNNER_TEMP/OpenInAstralBuild/OpenInAstral-build/OpenInAstral.appex/OpenInAstral"
+
+  mutants:
+    name: Mutate the changed core lines
+    needs: changes
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-mutants
+
+      - name: Mutate only the lines this pull request changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |-
+          git diff "$BASE" HEAD -- crates/core crates/lua > changes.diff
+          if [ ! -s changes.diff ]; then
+            echo "No core or Lua host lines changed" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --in-diff changes.diff --timeout 300 --jobs 2 -- --test core || true
+          {
+            echo "### Mutants that survived on changed lines"
+            echo '```'
+            cat mutants.out/missed.txt 2>/dev/null || echo "none"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,378 @@
+import type { JsonObject, JsonValue } from '~/server/sync';
+
+import type { PreviewFile, PreviewMessage, PreviewRequest } from './preview-worker';
+
+export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNode[] };
+
+export type PreviewKind = 'sheet' | 'toast' | 'insert' | 'decoration';
+
+export type WireReplay = { batches: number; tree: PhoenixNode | null };
+
+export type WireDifference = {
+	change: 'prop' | 'added' | 'removed';
+	path: string;
+	name?: string;
+	before?: JsonValue;
+	after?: JsonValue;
+	nodes?: number;
+};
+
+export type WireDiff = { differences: WireDifference[]; truncated: boolean };
+
+export type Transition = {
+	label: string;
+	kind: 'tap' | 'long';
+	x: number;
+	y: number;
+	from: number;
+	to: number;
+};
+
+export type CapturedScreen = { batches: number; flow: Transition[] };
+
+export type ScreenRender = { batches: number; tree: PhoenixNode | null };
+
+export type ScreenOptions = { through: number; theme: string; emoji: string };
+
+export type CapturedComponent = {
+	name: string;
+	screen: string;
+	uses: number;
+	nodes: number;
+	kind: string;
+	props: JsonObject;
+	node: PhoenixNode | null;
+};
+
+export type DiscordSeed = {
+	me: string;
+	guild: string;
+	users: number;
+	messages: number;
+	channels: number;
+};
+
+export type PluginFile = PreviewFile;
+
+export type LoadedLottie = {
+	id: number;
+	width: number;
+	height: number;
+	start: number;
+	end: number;
+	rate: number;
+};
+
+export type LoadedPlugin = {
+	id: string;
+	name?: string;
+	version?: string;
+	enabled?: boolean;
+	running?: boolean;
+	failed?: boolean;
+};
+
+export type HostEvent =
+	| { platform: string; arguments: JsonValue[] }
+	| { log: number; category: string; message: string };
+
+type Pumped = { updated: boolean; events: HostEvent[] };
+
+type LoadedPlugins = Pumped & { plugins: LoadedPlugin[] };
+
+type Pending = { resolve: (value: JsonValue) => void; reject: (error: Error) => void };
+
+type RequestBody = PreviewRequest extends infer Each
+	? Each extends PreviewRequest
+		? Omit<Each, 'id'>
+		: never
+	: never;
+
+const ROOT = 'astral';
+const ENGINE_URL = '/playground/preview.wasm';
+
+const pending = new Map<number, Pending>();
+const screens = new Map<string, Promise<CapturedScreen>>();
+const seeded = new Map<string, Promise<DiscordSeed>>();
+const pluginLog = new Set<(line: string) => void>();
+const hostEvents = new Set<(event: HostEvent) => void>();
+const pluginUpdates = new Set<() => void>();
+let nextId = 0;
+let worker: Worker | undefined;
+let starting: Promise<JsonValue> | undefined;
+
+function deliver(pumped: Pumped) {
+	for (const event of pumped.events) {
+		for (const listener of hostEvents) {
+			listener(event);
+		}
+	}
+
+	if (pumped.updated) {
+		for (const listener of pluginUpdates) {
+			listener();
+		}
+	}
+}
+
+function receive(message: PreviewMessage) {
+	if ('event' in message) {
+		if (message.event === 'log') {
+			for (const listener of pluginLog) {
+				listener(message.line);
+			}
+		} else {
+			deliver(message.pumped as Pumped);
+		}
+
+		return;
+	}
+
+	const waiting = pending.get(message.id);
+
+	if (!waiting) {
+		return;
+	}
+
+	pending.delete(message.id);
+
+	if ('error' in message) {
+		waiting.reject(new Error(message.error));
+	} else {
+		waiting.resolve(message.value);
+	}
+}
+
+function previewWorker(): Worker {
+	if (worker) {
+		return worker;
+	}
+
+	const created = new Worker(new URL('./preview-worker.ts', import.meta.url), { type: 'module' });
+
+	created.addEventListener('message', (event: MessageEvent<PreviewMessage>) =>
+		receive(event.data),
+	);
+	worker = created;
+
+	return created;
+}
+
+function send<T>(body: RequestBody): Promise<T> {
+	nextId += 1;
+
+	const request = { ...body, id: nextId };
+
+	return new Promise<T>((resolve, reject) => {
+		pending.set(request.id, { resolve: (value) => resolve(value as T), reject });
+		previewWorker().postMessage(request);
+	});
+}
+
+function started(): Promise<JsonValue> {
+	starting ??= send<JsonValue>({ kind: 'start', url: new URL(ENGINE_URL, location.origin).href });
+	starting.catch(() => {
+		starting = undefined;
+	});
+
+	return starting;
+}
+
+async function tool<T>(name: string, input: string): Promise<T> {
+	await started();
+
+	return send<T>({ kind: 'tool', name, input });
+}
+
+/**
+ * Builds the node tree core draws for a plugin's sheet, toast, insert or decoration.
+ * @param kind What the spec describes.
+ * @param spec The spec table the plugin passed.
+ * @returns The Phoenix node tree.
+ */
+export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
+	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+}
+
+/**
+ * Parses a Lottie animation in the engine, which keeps it for frame requests.
+ * @param json The animation's JSON text.
+ * @returns Its handle, natural size, frame range and frame rate.
+ */
+export function lottieLoad(json: string): Promise<LoadedLottie> {
+	return tool<LoadedLottie>('lottie_load', JSON.stringify({ json }));
+}
+
+/**
+ * Renders one frame of a loaded Lottie animation with the same renderer as `astral render lottie`.
+ * @param id The handle lottieLoad returned.
+ * @param frame The frame number.
+ * @param width The PNG's width in pixels.
+ * @param height The PNG's height in pixels.
+ * @returns The frame as base64 PNG.
+ */
+export function lottieFrame(
+	id: number,
+	frame: number,
+	width: number,
+	height: number,
+): Promise<string> {
+	return tool<string>('lottie_frame', JSON.stringify({ id, frame, width, height }));
+}
+
+/**
+ * Replays a wire dump through a batch.
+ * @param dump The captured dump.
+ * @param through The last batch to apply.
+ * @returns The tree after that batch.
+ */
+export function wireReplay(dump: string, through: number): Promise<WireReplay> {
+	return tool<WireReplay>('wire_replay', JSON.stringify({ dump, through }));
+}
+
+/**
+ * Compares two wire dumps, each replayed through a batch.
+ * @param before The first dump.
+ * @param beforeThrough The first dump's last batch.
+ * @param after The second dump.
+ * @param afterThrough The second dump's last batch.
+ * @returns What changed between them.
+ */
+export function wireDiff(
+	before: string,
+	beforeThrough: number,
+	after: string,
+	afterThrough: number,
+): Promise<WireDiff> {
+	return tool<WireDiff>(
+		'wire_diff',
+		JSON.stringify({
+			before,
+			before_through: beforeThrough,
+			after,
+			after_through: afterThrough,
+		}),
+	);
+}
+
+/**
+ * Loads a captured Discord screen into the preview engine once.
+ * @param name The capture's name, such as `flow`.
+ * @returns Its batch count and the taps that move between its states.
+ */
+export function capturedScreen(name: string): Promise<CapturedScreen> {
+	const loaded = screens.get(name);
+
+	if (loaded) {
+		return loaded;
+	}
+
+	const loading = started().then(() =>
+		send<CapturedScreen>({ kind: 'screen', name, url: `/screens/${name}.bin` }),
+	);
+
+	loading.catch(() => screens.delete(name));
+	screens.set(name, loading);
+
+	return loading;
+}
+
+/**
+ * Seeds core's Discord stores from a captured screen, so plugins read real users and messages.
+ * @param name The capture's name.
+ * @returns What was seeded.
+ */
+export function seedDiscord(name: string): Promise<DiscordSeed> {
+	const done = seeded.get(name);
+
+	if (done) {
+		return done;
+	}
+
+	const seeding = tool<DiscordSeed>('discord_seed', JSON.stringify({ name }));
+
+	seeding.catch(() => seeded.delete(name));
+	seeded.clear();
+	seeded.set(name, seeding);
+
+	return seeding;
+}
+
+/**
+ * Renders a captured screen through a batch, with running plugins' changes applied.
+ * @param name The capture's name.
+ * @param options The batch, theme and emoji style.
+ * @returns The tree to draw.
+ */
+export function screenRender(
+	name: string,
+	{ through, theme, emoji }: ScreenOptions,
+): Promise<ScreenRender> {
+	return tool<ScreenRender>('screen_render', JSON.stringify({ name, through, theme, emoji }));
+}
+
+/**
+ * Lists the named Discord components a captured screen draws through a batch, one example each.
+ * @param name The capture's name.
+ * @param through The batch to render through.
+ * @returns Each component's name, use count, real props and an example node to draw.
+ */
+export async function screenComponents(
+	name: string,
+	through: number,
+): Promise<CapturedComponent[]> {
+	await capturedScreen(name);
+
+	return tool<CapturedComponent[]>(
+		'screen_components',
+		JSON.stringify({ name, through, theme: '', emoji: '' }),
+	);
+}
+
+/**
+ * Starts plugins in astral's core, replacing the ones it ran before.
+ * @param plugins Each plugin's files, under its folder name.
+ * @returns What core loaded.
+ */
+export async function loadPlugins(plugins: PluginFile[]): Promise<LoadedPlugin[]> {
+	await started();
+
+	const loaded = await send<LoadedPlugins>({ kind: 'plugins', root: ROOT, files: plugins });
+
+	deliver(loaded);
+
+	return loaded.plugins;
+}
+
+/**
+ * Listens to the lines plugins print in core.
+ * @param listener Receives each line.
+ * @returns A function that stops listening.
+ */
+export function onPluginLog(listener: (line: string) => void): () => void {
+	pluginLog.add(listener);
+
+	return () => pluginLog.delete(listener);
+}
+
+/**
+ * Listens for core redrawing after a plugin changed something.
+ * @param listener Called on each update.
+ * @returns A function that stops listening.
+ */
+export function onPluginUpdate(listener: () => void): () => void {
+	pluginUpdates.add(listener);
+
+	return () => pluginUpdates.delete(listener);
+}
+
+/**
+ * Listens to the platform calls and logs core makes.
+ * @param listener Receives each event.
+ * @returns A function that stops listening.
+ */
+export function onHostEvent(listener: (event: HostEvent) => void): () => void {
+	hostEvents.add(listener);
+
+	return () => hostEvents.delete(listener);
+}

@@ -1,0 +1,55 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"extends": [
+		"./node_modules/@marioparaschiv/oxc-config/base.json",
+		"./node_modules/@marioparaschiv/oxc-config/jsdoc.json"
+	],
+	"plugins": ["unicorn", "typescript", "oxc", "import"],
+	"rules": {
+		"import/no-duplicates": "error",
+		"import/first": "error",
+		"import/no-self-import": "error",
+		"no-var": "error",
+		"prefer-const": "error",
+		"eqeqeq": "error",
+		"unicorn/prefer-node-protocol": "error",
+		"typescript/switch-exhaustiveness-check": [
+			"error",
+			{
+				"considerDefaultExhaustiveForUnions": true
+			}
+		],
+		"typescript/no-unnecessary-type-assertion": "error",
+		"typescript/no-misused-promises": [
+			"error",
+			{
+				"checksVoidReturn": {
+					"attributes": false
+				}
+			}
+		],
+		"oxc-config/consistent-import-paths": [
+			"error",
+			{
+				"alias": "~/",
+				"aliasRoots": ["apps/web/src"]
+			}
+		]
+	},
+	"overrides": [
+		{
+			// TanStack Router reads a leading `_` as a pathless layout route (`/addons/_listing`), so these names are routing syntax.
+			"files": ["apps/web/src/routes/**/_*.tsx"],
+			"rules": { "oxc-config/kebab-case-filename": "off" }
+		}
+	],
+	"ignorePatterns": [
+		"dist",
+		"*.gen.ts",
+		"**/drizzle/**",
+		"crates/**",
+		"vendor/**",
+		"target/**",
+		"packages/**"
+	]
+}

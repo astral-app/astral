@@ -1,0 +1,12 @@
+id = "astral.custom-upload-hosts"
+name = "Custom Upload Hosts"
+description = "Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message."
+version = "0.1.0"
+min_api_version = "0.2.0"
+icon = "UploadIcon"
+main = "main.lua"
+permissions = ["files.read", "network", "ui.composer", "ui.insert", "ui.toasts"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

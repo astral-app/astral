@@ -1,0 +1,178 @@
+use core::ffi::{c_char, c_int, c_void};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use crate::support::sqlite_api::{self as sqlite, Bound, Database};
+
+pub const PAGE_SIZE: u64 = 4096;
+pub const QUOTA: u64 = 16 << 20;
+pub const MAX_ROWS: usize = 10_000;
+const ACTION_PRAGMA: c_int = 19;
+const READ_ONLY_PRAGMAS: [&str; 7] = [
+    "table_info",
+    "table_list",
+    "index_list",
+    "index_info",
+    "foreign_key_list",
+    "user_version",
+    "foreign_keys",
+];
+
+type Connections = HashMap<PathBuf, Arc<Mutex<Database>>>;
+
+static OPEN: Mutex<Option<Connections>> = Mutex::new(None);
+
+pub enum Cell {
+    Null,
+    Integer(i64),
+    Float(f64),
+    Text(Vec<u8>),
+}
+
+pub type Row = Vec<(String, Cell)>;
+
+fn text_argument<'a>(argument: *const c_char) -> Option<&'a str> {
+    (!argument.is_null())
+        .then(|| unsafe { std::ffi::CStr::from_ptr(argument) }.to_str().ok())
+        .flatten()
+}
+
+unsafe extern "C" fn authorize(
+    _: *mut c_void,
+    action: c_int,
+    first: *const c_char,
+    second: *const c_char,
+    _: *const c_char,
+    _: *const c_char,
+) -> c_int {
+    match action {
+        sqlite::ACTION_ATTACH | sqlite::ACTION_DETACH => sqlite::DENY,
+        sqlite::ACTION_FUNCTION if text_argument(second) == Some("load_extension") => sqlite::DENY,
+        ACTION_PRAGMA => {
+            let pragma = text_argument(first)
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let writes = !second.is_null();
+            let allowed = READ_ONLY_PRAGMAS.contains(&pragma.as_str())
+                && (!writes || pragma == "user_version" || pragma == "foreign_keys");
+
+            if allowed { sqlite::OK } else { sqlite::DENY }
+        }
+        _ => sqlite::OK,
+    }
+}
+
+pub fn path(root: &Path, plugin: &str) -> PathBuf {
+    root.join(format!("{plugin}.sqlite"))
+}
+
+fn open_database(file: &Path) -> Result<Database, String> {
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+
+    let database = Database::open(
+        &file.to_string_lossy(),
+        sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE | sqlite::OPEN_FULLMUTEX,
+    )
+    .ok_or("could not open the database")?;
+    database.execute(&format!(
+        "PRAGMA page_size={PAGE_SIZE};PRAGMA journal_mode=WAL;PRAGMA max_page_count={}",
+        QUOTA / PAGE_SIZE
+    ));
+    database.busy_timeout(2000);
+    database.set_authorizer(authorize);
+
+    Ok(database)
+}
+
+fn connection(file: &Path) -> Result<Arc<Mutex<Database>>, String> {
+    let mut open = OPEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let connections = open.get_or_insert_with(HashMap::new);
+
+    if let Some(existing) = connections.get(file) {
+        return Ok(existing.clone());
+    }
+
+    let created = Arc::new(Mutex::new(open_database(file)?));
+    connections.insert(file.to_path_buf(), created.clone());
+
+    Ok(created)
+}
+
+fn cell(statement: &sqlite::Statement, column: c_int) -> Cell {
+    match statement.column_type(column) {
+        sqlite::INTEGER => Cell::Integer(statement.integer(column)),
+        sqlite::FLOAT => Cell::Float(statement.float(column)),
+        sqlite::TEXT => Cell::Text(statement.text(column)),
+        sqlite::BLOB => Cell::Text(statement.blob(column)),
+        _ => Cell::Null,
+    }
+}
+
+pub fn query(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<Vec<Row>, String> {
+    let shared = connection(file)?;
+    let database = shared
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut statement = database.prepare_bound(sql, values)?;
+    let columns: Vec<String> = (0..statement.column_count())
+        .map(|column| statement.column_name(column))
+        .collect();
+    let mut rows = Vec::new();
+
+    loop {
+        match statement.step() {
+            sqlite::ROW if rows.len() == MAX_ROWS => {
+                return Err(format!("a query returns at most {MAX_ROWS} rows"));
+            }
+            sqlite::ROW => rows.push(
+                columns
+                    .iter()
+                    .enumerate()
+                    .map(|(column, name)| (name.clone(), cell(&statement, column as c_int)))
+                    .collect(),
+            ),
+            sqlite::DONE => return Ok(rows),
+            _ => return Err(database.error()),
+        }
+    }
+}
+
+pub fn execute(file: &Path, sql: &str, values: &[Bound<'_>]) -> Result<i64, String> {
+    let shared = connection(file)?;
+    let database = shared
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut statement = database.prepare_bound(sql, values)?;
+
+    loop {
+        match statement.step() {
+            sqlite::ROW => {}
+            sqlite::DONE => return Ok(database.changes()),
+            _ => return Err(database.error()),
+        }
+    }
+}
+
+pub fn remove(file: &Path) {
+    OPEN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+        .map(|connections| connections.remove(file));
+
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", file.display()));
+    }
+}
+
+pub fn used(file: &Path) -> u64 {
+    ["", "-wal"]
+        .iter()
+        .filter_map(|suffix| std::fs::metadata(format!("{}{suffix}", file.display())).ok())
+        .map(|metadata| metadata.len())
+        .sum()
+}

@@ -21,6 +21,13 @@
 ---@field emojis { id: astral.Snowflake, name: string, animated: boolean, available: boolean }[]
 ---@field stickers { id: astral.Snowflake, name: string, available: boolean }[] API 0.1.20
 
+---@class astral.ReadState
+---@field ack_message_id? astral.Snowflake the last message you read
+---@field last_message_id? astral.Snowflake the newest message Discord knows of in the channel
+---@field unread boolean a message arrived after the last one you read
+---@field mention_count integer mentions of you since then
+---@field badge_count integer
+
 ---@class astral.Member
 ---@field roles astral.Snowflake[]
 ---@field nick? string
@@ -135,6 +142,9 @@ local Event = {
 	PictureInPictureStart = "picture_in_picture.start",
 	PictureInPictureStop = "picture_in_picture.stop",
 	AudioPlayback = "audio.playback",
+	SoundPlay = "sound.play",
+	ShareReceive = "share.receive",
+	BackgroundRefresh = "background.refresh",
 }
 
 ---@enum astral.SheetItemType
@@ -587,7 +597,7 @@ function Section:notice(key, title, options) end
 ---@return string
 function Section:color(key, title, default, options) end
 function Section:text(key, title, default, options) end
----A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.1.57.
+---A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.2.0.
 ---@param key string
 ---@param title string
 ---@param kind "users"|"channels"|"guilds"|"roles"
@@ -667,6 +677,10 @@ function astral.class(name, parent) end
 ---@param value astral.SettingValue
 function astral.on_setting(key, value) end
 
+---The platform the plugin runs on. Signing folds `if astral.platform == "ios" then … end` into each platform's bytecode, so the other branch is never compiled. API 0.2.0.
+---@type "ios"|"android"
+astral.platform = "ios"
+
 ---@type table<string, any>
 astral.state = {}
 
@@ -719,7 +733,7 @@ function astral.settings.text(key, title, default, options) end
 ---@param options? astral.SettingOptions
 ---@return string
 function astral.settings.color(key, title, default, options) end
----A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.1.57.
+---A row that opens a searchable picker of Discord users, channels, servers or roles; stores newline-separated IDs, API 0.2.0.
 ---@param key string
 ---@param title string
 ---@param kind "users"|"channels"|"guilds"|"roles"
@@ -775,10 +789,18 @@ function astral.settings.apply_schema(entries) end
 astral.i18n = {}
 ---@type string
 astral.i18n.locale = ""
----@param key string
+---The device's preferred languages, most preferred first, as BCP 47 tags that usually carry the region, such as `en-AT`. API 0.2.0.
+---@type string[]
+astral.i18n.languages = {}
+---@param key string|integer A key from i18n/, or the integer id signing compiles a literal key to (API 0.2.0).
 ---@param values? table<string, string|number>
 ---@return string
 function astral.i18n.t(key, values) end
+---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.2.0.
+---@param key string
+---@param values? table<string, string|number>
+---@return string?
+function astral.i18n.discord(key, values) end
 
 astral.audio = {}
 ---@param text string
@@ -844,6 +866,43 @@ function astral.base64.encode(text) end
 ---@param text string
 ---@return string?
 function astral.base64.decode(text) end
+
+astral.db = {}
+---Runs one SQL statement in the plugin's own SQLite database and returns its rows as tables keyed by column name (NULL columns are absent); at most 10,000 rows. `params` fill `?` placeholders. Needs `storage`; API 0.2.0.
+---@param sql string
+---@param params? (string|number|boolean|nil)[]
+---@return table<string, string|number>[]
+function astral.db.query(sql, params) end
+---Runs one SQL statement that changes the plugin's database, such as `CREATE TABLE`, `INSERT` or `UPDATE`, and returns how many rows it changed. The database holds up to 16 MiB, is removed with the plugin, and cannot attach other databases. Needs `storage`; API 0.2.0.
+---@param sql string
+---@param params? (string|number|boolean|nil)[]
+---@return integer
+function astral.db.exec(sql, params) end
+
+astral.crypto = {}
+---SHA-256 of up to 2 MiB, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.2.0.
+---@param data string
+---@param format? "raw"
+---@return string
+function astral.crypto.sha256(data, format) end
+---HMAC-SHA-256 of `data` under `key`, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.2.0.
+---@param key string
+---@param data string
+---@param format? "raw"
+---@return string
+function astral.crypto.hmac_sha256(key, data, format) end
+---`length` (1 to 1024) bytes from the system's secure random source. API 0.2.0.
+---@param length integer
+---@return string
+function astral.crypto.random_bytes(length) end
+---A random version 4 UUID such as `"0f8fad5b-d9cb-469f-a165-70867728950e"`. API 0.2.0.
+---@return string
+function astral.crypto.uuid() end
+---Compares two strings in time that depends only on their length, for checking signatures and tokens. API 0.2.0.
+---@param left string
+---@param right string
+---@return boolean
+function astral.crypto.equal(left, right) end
 
 astral.text = {}
 ---Splits text into user-perceived characters (grapheme clusters), so an emoji with skin tone or a flag stays whole. API 0.1.42.
@@ -970,7 +1029,7 @@ function astral.ui.pick_date(spec, callback) end
 ---@field lines? integer at most this many lines of text
 ---@field action? string sent to the handler when the item is tapped or the input is submitted; an `input` without it has no send button
 ---@field long_action? string sent to the handler when the item is held
----@field label? string what VoiceOver and TalkBack read for a tappable item, API 0.1.58
+---@field label? string what VoiceOver and TalkBack read for a tappable item, API 0.2.0
 ---@field change_action? string sent with the input's text on every edit
 ---@field key? string an `input` keeps its typed text and focus across `update` while its key stays the same
 ---@field height? number fixed height for `image` or `video`, or height of a scrolling `code` block (minimum with `fill`)
@@ -1239,6 +1298,10 @@ function astral.ui.share_file(url, name, callback) end
 ---@param weight? integer
 ---@return number?
 function astral.ui.text_width(text, size, weight) end
+---The size an insert node will take, estimated before inserting it: text through `text_width` (one line per newline, `max_lines` and `line_height` respected, no wrapping), images 24 points unless sized, views from their children (`row` lays them side by side, `absolute` ones take no space) plus padding; `width`, `height` and `margin` apply as in `astral.ui.insert`. `fills_width` and `fills_height` report `fill` and `fill_height`, which take whatever the parent gives. API 0.2.0.
+---@param node table an insert node, as `astral.ui.insert`'s build returns
+---@return { width: number, height: number, fills_width: boolean, fills_height: boolean }
+function astral.ui.measure(node) end
 ---@class astral.ComposerRun
 ---@field start integer 1-based byte offset into the composer text
 ---@field length integer bytes
@@ -1299,7 +1362,7 @@ function astral.ui.style_sheets(styler) end
 ---@field source? string patches only: matches image, player and Lottie nodes without an accessibilityId or label whose source URL starts with this text; API 0.1.19
 ---@field within? string patches only: matches only nodes under a node with this accessibilityId, such as "xp.grid"; API 0.1.20
 ---@field type? astral.PatchNodeType
----@field path? string steps from each matching node: inserts accept ">" (first child) and "^" (parent); patches accept "^" only, so "^^" patches the grandparent
+---@field path? string steps from each matching node: "^" (parent), ">" (first child) and "+" (next sibling), so "^^" patches the grandparent; patches take ">" and "+" from API 0.2.0
 
 ---@class astral.PatchTarget
 ---@field id string
@@ -1325,6 +1388,7 @@ function astral.ui.style_sheets(styler) end
 ---@field text_color? astral.Color|integer|string
 ---@field hidden? boolean
 ---@field reverse? boolean lays the node's children out in reverse order, so a row's buttons swap sides; API 0.1.40
+---@field no_holes? boolean fills the cutouts Phoenix punches into the node, such as an avatar's gap for its status dot; API 0.2.0
 ---@field text_scale? number 0.5 to 3, scales every text inside the node
 ---@field size_scale? number 0.25 to 3, multiplies the fixed width and height of the node and the single-child views wrapping it; API 0.1.19
 ---@field gradient? { angle?: number, colors: (astral.Color|integer|string)[] } a background gradient of up to 8 colours
@@ -1334,6 +1398,13 @@ function astral.ui.style_sheets(styler) end
 ---@param selector string|astral.PatchSelector
 ---@param patcher fun(node: astral.PatchTarget): astral.NodePatch?
 function astral.ui.patch(selector, patcher) end
+---Keeps every node the selector matches hidden across Phoenix redraws, without running Lua per node. Shares `astral.ui.patch`'s limit of 32 per plugin and ends when the plugin stops. Needs `ui.patch`; API 0.2.0.
+---@param selector string|astral.PatchSelector
+function astral.ui.hide(selector) end
+---Stops hiding what `astral.ui.hide(selector)` hid; false when nothing matched.
+---@param selector string|astral.PatchSelector
+---@return boolean
+function astral.ui.show(selector) end
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
 ---@field uri? string what a player plays: an https or content URL
@@ -1453,9 +1524,27 @@ function astral.ui.app_background() end
 ---@return astral.Screen?
 function astral.ui.screen() end
 
+---@class astral.Theme
+---@field scheme "dark" | "light" | "ash" | "onyx" the theme Discord draws with
+---@field appearance "dark" | "light" the system appearance
+---@field follows_system boolean true when Discord's theme follows the system appearance
+---@field tokens table<string, integer> each mana token, such as `BACKGROUND_BASE_LOWEST`, as 0xAARRGGBB for `scheme`
+---Discord's current colour scheme and the mana token colours it resolves to. `astral.Event.AppearanceChange` fires when the system appearance or Discord's theme changes. API 0.2.0.
+---@return astral.Theme
+function astral.ui.theme() end
+
 astral.files = {}
-function astral.files.pick(extensions, callback) end
+---Opens the system document picker. The callback gets `{ name, data }` for a file up to 1 MiB, or with `options.handle` (API 0.2.0) `{ name, size, handle }` for a file up to 1 GiB kept on disk until `release` or the plugin stops. Needs `files.read`.
+---@param extensions string[]
+---@param callback fun(file: { name: string, data?: string, size?: integer, handle?: string }?, reason: string?)
+---@param options? { handle?: boolean }
+---@return integer request
+function astral.files.pick(extensions, callback, options) end
 function astral.files.cancel(request) end
+---Deletes a picked file kept with `options.handle`. Needs `files.read`; API 0.2.0.
+---@param handle string
+---@return boolean released
+function astral.files.release(handle) end
 ---Saves bytes to a file of this plugin's own, up to 16 MiB across all its files and 256 files; the plugin's page shows how much it uses. Needs `storage`; API 0.1.42.
 ---@param name string 1 to 128 letters, digits, `.`, `_` or `-`, not starting with `.`
 ---@param data string
@@ -1489,6 +1578,9 @@ astral.events = {}
 ---`astral.Event.GatewaySend` (needs `gateway.send`, API 0.1.37) gets each frame Discord sends as an `astral.GatewayFrame`, or only the opcodes in `types` ("3");
 ---identify reaches it only as its presence (op 3), never with the token. Return `false` to drop the frame or a table to replace its data.
 ---`astral.Event.AudioPlayback` (needs `audio`, API 0.1.33) gets `{ state = "start"|"pause"|"stop"|"finish", id, url, title }` for Discord's voice message player.
+---`astral.Event.SoundPlay` (needs `audio`, API 0.2.0) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
+---`astral.Event.BackgroundRefresh` (needs `background`, API 0.2.0) fires when the system wakes Discord for background work: Discord's background sync job on Android, a BGAppRefreshTask in the sideloaded iOS app. astral refreshes the catalog and installs addon updates in the same slot, which lasts about 25 seconds.
+---`astral.Event.ShareReceive` (needs `share.receive`, API 0.2.0) gets `{ text?, subject?, files }` when something is shared to Discord; each file has `name`, `type`, `size` and, up to 8 MB, `data_base64`. Returning `true` takes the share, so Discord skips its own share screen.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any
@@ -1604,7 +1696,7 @@ function astral.client.clear_network() end
 function astral.client.storage() end
 
 astral.phoenix = {}
----Sends `Module.method` to Phoenix's host bridge with JSON-like arguments and an optional body; returns false and a reason when it can't. With `answered`, Phoenix's reply arrives later as `answered(reply, error)`. Needs `phoenix.<Module>` in the manifest's permissions (any module for internal plugins; billing, attestation and crypto modules are withheld), API 0.1.59.
+---Sends `Module.method` to Phoenix's host bridge with JSON-like arguments and an optional body; returns false and a reason when it can't. With `answered`, Phoenix's reply arrives later as `answered(reply, error)`. Needs `phoenix.<Module>` in the manifest's permissions (any module for internal plugins; billing, attestation and crypto modules are withheld), API 0.2.0.
 ---@param module string
 ---@param method string
 ---@param arguments? table|string|number|boolean
@@ -1613,18 +1705,18 @@ astral.phoenix = {}
 ---@return boolean sent
 ---@return string? reason
 function astral.phoenix.call(module, method, arguments, body, answered) end
----Returns the resolved Phoenix host names containing `filter` with their numbers, limited to the modules this plugin may call. API 0.1.59.
+---Returns the resolved Phoenix host names containing `filter` with their numbers, limited to the modules this plugin may call. API 0.2.0.
 ---@param filter? string
 ---@return table<string, integer>
 function astral.phoenix.methods(filter) end
 
 astral.keys = {}
----Registers a hardware keyboard shortcut; `callback()` runs when it is pressed, and Discord's shortcut list (hold Command) shows `title`. `input` is one character or `up`, `down`, `left`, `right`, `escape`, `tab`, `return`, `space` or `delete`; `modifiers` lists `command`, `shift`, `option` and `control`. At most 32 per plugin; iOS only for now, elsewhere it raises. API 0.1.60.
+---Registers a hardware keyboard shortcut; `callback()` runs when it is pressed, and Discord's shortcut list (hold Command) shows `title`. `input` is one character or `up`, `down`, `left`, `right`, `escape`, `tab`, `return`, `space` or `delete`; `modifiers` lists `command`, `shift`, `option` and `control`. At most 32 per plugin; iOS only for now, elsewhere it raises. API 0.2.0.
 ---@param spec { input: string, modifiers?: ("command"|"shift"|"option"|"control")[], title: string }
 ---@param callback fun()
 ---@return integer id
 function astral.keys.register(spec, callback) end
----Removes a shortcut `register` returned. API 0.1.60.
+---Removes a shortcut `register` returned. API 0.2.0.
 ---@param id integer
 function astral.keys.unregister(id) end
 
@@ -1668,6 +1760,81 @@ function astral.commands.execute(name, args, context) end
 ---@return { name: string, description: string, options: table[], plugin: string }[]
 function astral.commands.list() end
 
+astral.ai = {}
+---@class astral.AiAvailability
+---@field available boolean
+---@field reason "available"|"unsupported_system"|"device_not_eligible"|"intelligence_off"|"model_not_ready"|"unavailable"
+---@field provider? string `"apple"` for Apple Foundation Models
+---@class astral.AiOptions
+---@field instructions? string system instructions for the session, up to 8 KiB
+---@field max_tokens? integer response limit, 0 to 4096; 0 leaves it to the model
+---@class astral.AiResult
+---@field text? string the model's answer
+---@field error? string why generation failed
+---Reports whether the on-device language model can run. Needs `ai`; API 0.2.0.
+---@return astral.AiAvailability
+function astral.ai.available() end
+---Runs `prompt` through the on-device language model and calls `callback` once with the answer. Nothing leaves the device. Raises when the model is unavailable. Needs `ai`; API 0.2.0.
+---@param prompt string up to 32 KiB
+---@param options astral.AiOptions?
+---@param callback fun(result: astral.AiResult)
+---@return integer request
+function astral.ai.generate(prompt, options, callback) end
+astral.vision = {}
+---@class astral.RecognizedLine
+---@field text string
+---@field confidence number 0 to 1
+---@field x number left edge, 0 to 1 of the image width
+---@field y number top edge, 0 to 1 of the image height
+---@field width number
+---@field height number
+---@class astral.VisionResult
+---@field text? string every line, joined with newlines
+---@field lines? astral.RecognizedLine[]
+---@field error? string
+---@class astral.VisionOptions
+---@field level? "accurate"|"fast" defaults to `"accurate"`; `"fast"` skips language correction
+---Recognises the text in an image on the device and calls `callback` once; after 20 seconds without an answer it reports an error. Needs `ai`; API 0.2.0.
+---@param image string PNG, JPEG or HEIC bytes, up to 4 MiB
+---@param options astral.VisionOptions?
+---@param callback fun(result: astral.VisionResult)
+---@return integer request
+function astral.vision.text(image, options, callback) end
+astral.speech = {}
+---@class astral.SpeechAvailability
+---@field available boolean
+---@field reason "available"|"not_determined"|"denied"|"no_usage_description"|"no_on_device_model"|"unsupported_language"|"unsupported_system"
+---@field formats? string[]
+---Reports whether on-device speech recognition can run for `language` (the device language when nil). `not_determined` means the first transcription asks the user. Needs `ai`; API 0.2.0.
+---@param language string?
+---@return astral.SpeechAvailability
+function astral.speech.available(language) end
+---@class astral.SpeechOptions
+---@field format? "m4a"|"wav"|"caf"|"mp3"|"aiff"|"aac" defaults to `"m4a"`
+---@field language? string a BCP 47 tag; the device language when nil
+---Transcribes audio on the device, never on a server, and calls `callback` once with `{ text }` or `{ error }`. Needs `ai`; API 0.2.0.
+---@param audio string audio bytes, up to 4 MiB
+---@param options astral.SpeechOptions?
+---@param callback fun(result: astral.AiResult)
+---@return integer request
+function astral.speech.transcribe(audio, options, callback) end
+astral.intents = {}
+---@class astral.IntentCall
+---@field id string the intent's id
+---@class astral.Intent
+---@field id string 1 to 48 letters, digits, `-` or `_`, unique within the plugin
+---@field title string up to 64 characters
+---@field subtitle? string up to 64 characters
+---@field icon? string an SF Symbol name on iOS, such as `"bolt"`; Android shows the app icon
+---@field run fun(call: astral.IntentCall) runs when the user picks the action, also after a cold launch
+---Adds an action to the app icon's menu and, on iOS, offers it to Siri, Spotlight and Shortcuts. Registering an existing id replaces it. At most 4 per plugin. Needs `intents`; API 0.2.0.
+---@param intent astral.Intent
+---@return string link a `discord://` link that runs the action
+function astral.intents.register(intent) end
+---Removes one of this plugin's actions; false when it had none with that id.
+---@param id string
+---@return boolean
+function astral.intents.unregister(id) end
 astral.secrets = {}
 ---Reads a value this plugin stored with `astral.secrets.set`, or nil. Needs `secrets`; API 0.1.29.
 ---@param key string 1 to 64 letters, digits, `_`, `-` or `.`
@@ -1721,6 +1888,19 @@ function astral.toml.decode(text) end
 ---@return string
 function astral.toml.encode(value) end
 function astral.events.off(subscription) end
+---@class astral.TappedCall
+---@field module string the native module, such as `"Browser"`
+---@field method string the method, such as `"open"`
+---@field arguments any the decoded arguments
+---Calls `callback` with each call Phoenix's guest makes into a native module, such as storage, notifications, haptics or links, including local state changes that never reach the gateway. Calls arrive after the fact and cannot be changed. At most 8 taps per plugin. Needs `events.gateway`; API 0.2.0.
+---@param module string a native module name as Phoenix registers it
+---@param callback fun(call: astral.TappedCall)
+---@return integer tap
+function astral.events.tap(module, callback) end
+---Removes a tap; false when it was not this plugin's.
+---@param tap integer
+---@return boolean
+function astral.events.untap(tap) end
 
 astral.media = {}
 ---@class astral.MediaSave
@@ -1830,6 +2010,11 @@ function astral.discord.clear_setting(path) end
 ---The signed-in account's user ID.
 ---@return astral.Snowflake?
 function astral.discord.me() end
+---A user's avatar URL: the server avatar when `guild` (with `member`, or `discord.members` to look it up) has one, else the account avatar, else Discord's default.
+---@param user { id: astral.Snowflake, avatar: string?, discriminator: string? }
+---@param options { size: integer?, guild: astral.Snowflake?, member: { avatar: string? }?, animated: boolean?, format: string? }?
+---@return string?
+function astral.discord.avatar_url(user, options) end
 ---Every server in Discord's cache, as `{ id, name }`.
 ---@return { id: astral.Snowflake, name: string }[]
 function astral.discord.guilds() end
@@ -1877,6 +2062,9 @@ function astral.discord.ignored(id) end
 ---@param channel astral.Snowflake
 ---@return boolean muted whether the channel, or the server it belongs to, is muted right now
 function astral.discord.muted(channel) end
+---@param channel astral.Snowflake
+---@return astral.ReadState? state how far you have read the channel, as Discord last stored it; nil when it has none
+function astral.discord.read_state(channel) end
 
 astral.storage = {}
 ---@alias astral.StorageValue string|number|boolean|table
@@ -1893,8 +2081,17 @@ function astral.storage.remove(key) end
 function astral.storage.keys() end
 
 astral.net = {}
----Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). Needs `network`.
+---Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). `options.form = { fields, file = { field, handle, name, type } }` POSTs or PUTs a multipart form streamed from a file picked with `handle`, with `timeout_ms` up to 10 minutes (API 0.2.0). Needs `network`.
 function astral.net.request(options, callback) end
+---@class astral.StreamEvent
+---@field event string the event name, `message` when the server names none
+---@field data string the event's data lines joined with newlines
+---@field id string the last event id the server sent
+---Opens an https server-sent event stream with the same options as `request`. `callback` gets each event, then the final response as `request` gives it (`status`, `ok`, `headers`, `error`). Streams end after 16 MiB or 10 minutes; `cancel` stops one. API 0.2.0. Needs `network`.
+---@param options table
+---@param callback fun(message: astral.StreamEvent|table)
+---@return integer request
+function astral.net.stream(options, callback) end
 ---@class astral.DiscordRequest
 ---@field id string pass to release or respond after returning astral.net.HOLD
 ---@field method string
@@ -1924,6 +2121,27 @@ function astral.net.release(id, changes) end
 function astral.net.respond(id, response) end
 ---@type string
 astral.net.HOLD = "hold"
+
+---@class astral.SocketEvent
+---@field event "open" | "message" | "close" | "error"
+---@field data? string the message text, base64 for binary messages, the close reason or the error
+---@field binary? boolean true for a binary message
+---@field code? integer the close code
+---Opens a WebSocket to a `wss://` URL (`ws://` only to localhost) and calls `callback` with each event; after `close` or `error` it is not called again. At most 4 sockets per plugin; they close when the plugin stops. Needs `network`; API 0.2.0.
+---@param url string
+---@param callback fun(event: astral.SocketEvent)
+---@return integer socket
+function astral.net.socket(url, callback) end
+---Queues a message of up to 1 MiB on an open socket, as binary when `binary` is true; false when the socket is closed.
+---@param socket integer
+---@param data string
+---@param binary? boolean
+---@return boolean
+function astral.net.send(socket, data, binary) end
+---Closes a socket with code 1000; its callback then receives `close`.
+---@param socket integer
+---@return boolean
+function astral.net.close(socket) end
 function astral.net.cancel(request) end
 
 ---@param name string
@@ -1942,6 +2160,36 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---@class astral.LruCache
+---@field capacity integer
+local LruCache = {}
+---The value for `key`, marking it most recently used.
+---@param key any
+---@return any
+function LruCache:get(key) end
+---The value for `key` without changing its order.
+---@param key any
+---@return any
+function LruCache:peek(key) end
+---@param key any
+---@return boolean
+function LruCache:has(key) end
+---Stores `value`, evicting the least recently used entry past capacity; `nil` deletes.
+---@param key any
+---@param value any
+function LruCache:set(key, value) end
+---@param key any
+function LruCache:delete(key) end
+---@return integer
+function LruCache:size() end
+function LruCache:clear() end
+
+astral.cache = {}
+---A map that keeps at most `capacity` entries, dropping the least recently used.
+---@param capacity integer
+---@return astral.LruCache
+function astral.cache.lru(capacity) end
 
 astral.list = {}
 ---@generic T, R

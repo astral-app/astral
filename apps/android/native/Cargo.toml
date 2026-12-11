@@ -1,0 +1,62 @@
+[package]
+name = "astral-android"
+version = "0.14.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "astral"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+toml = "0.8"
+unicode-segmentation = "1"
+libc = "0.2"
+sha2 = "0.11"
+
+[dependencies.mimalloc]
+version = "0.1"
+default-features = false
+
+[dependencies.astral-core]
+path = "../../../crates/core"
+
+[dependencies.jni]
+version = "0.21"
+default-features = false
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+
+[target.'cfg(target_os = "android")'.dependencies.astral-hook]
+path = "../../../crates/hook"
+
+[build-dependencies.astral-native-cache]
+path = "../../../crates/native-cache"
+
+[build-dependencies.ar_archive_writer]
+version = "0.5"
+
+[build-dependencies.cc]
+version = "1"
+features = ["parallel"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

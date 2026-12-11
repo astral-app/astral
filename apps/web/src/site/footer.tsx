@@ -1,41 +1,60 @@
-import { Link } from "@tanstack/solid-router";
-import { docLink } from "./doc-link";
-import { DiscordIcon, GitHubIcon } from "~/ui/icons";
-import { Brand } from "./brand";
-import { links, version } from "./data";
+import { Link } from '@tanstack/solid-router';
 
+import { DiscordIcon, GitHubIcon } from '~/ui/icons';
+
+import { docLink } from './doc-link';
+import { Brand } from './brand';
+import { links } from './data';
+
+/**
+ * The site footer: brand, social links and link columns.
+ * @returns The section.
+ */
 export function Footer() {
 	return (
-		<footer class="site-footer">
-			<div class="wrap">
-				<div class="foot-top">
-					<div class="foot-brand">
+		<footer class='site-footer'>
+			<div class='wrap'>
+				<div class='foot-top'>
+					<div class='foot-brand'>
 						<Brand />
 						<p>Themes, plugins and more for Discord on iPhone and Android.</p>
-						<div class="foot-social">
-							<a href={links.github} aria-label="GitHub">
+						<div class='foot-social'>
+							<a href={links.github} aria-label='GitHub'>
 								<GitHubIcon />
 							</a>
-							<a href={links.discord} aria-label="Discord">
+							<a href={links.discord} aria-label='Discord'>
 								<DiscordIcon />
 							</a>
 						</div>
 					</div>
-					<div class="foot-cols">
+					<div class='foot-cols'>
 						<div>
-							<h3>Product</h3>
+							<h3>Get Started</h3>
 							<ul>
 								<li>
-									<Link {...docLink("user", "installation")}>Install</Link>
+									<Link to='/install'>Install</Link>
 								</li>
 								<li>
-									<Link to="/addons/plugins">Plugins</Link>
+									<Link {...docLink('user', 'overview')}>User Guide</Link>
 								</li>
 								<li>
-									<Link to="/addons/themes">Themes and packs</Link>
+									<Link {...docLink('user', 'troubleshooting')}>
+										Troubleshooting
+									</Link>
+								</li>
+							</ul>
+						</div>
+						<div>
+							<h3>Addons</h3>
+							<ul>
+								<li>
+									<Link to='/addons/plugins'>Plugins</Link>
 								</li>
 								<li>
-									<a href={links.releases}>Releases</a>
+									<Link to='/addons/themes'>Themes</Link>
+								</li>
+								<li>
+									<Link to='/addons/packs'>Packs</Link>
 								</li>
 							</ul>
 						</div>
@@ -43,13 +62,15 @@ export function Footer() {
 							<h3>Developers</h3>
 							<ul>
 								<li>
-									<Link {...docLink("developer", "first-plugin")}>Your first plugin</Link>
+									<Link {...docLink('developer', 'first-plugin')}>
+										Your First Plugin
+									</Link>
 								</li>
 								<li>
-									<Link {...docLink("developer", "sandbox")}>Sandbox and signing</Link>
+									<Link {...docLink('sdk', 'astral')}>SDK Reference</Link>
 								</li>
 								<li>
-									<a href={links.playground}>Playground</a>
+									<a href={links.studio}>addon studio</a>
 								</li>
 							</ul>
 						</div>
@@ -57,22 +78,22 @@ export function Footer() {
 							<h3>Project</h3>
 							<ul>
 								<li>
-									<a href={links.github}>Source code</a>
+									<a href={links.github}>Source Code</a>
 								</li>
 								<li>
-									<a href={links.license}>AGPL-3.0 license</a>
+									<a href={links.releases}>Releases</a>
 								</li>
 								<li>
-									<Link to="/design">Design system</Link>
+									<a href={links.license}>AGPL-3.0 License</a>
 								</li>
 							</ul>
 						</div>
 					</div>
 				</div>
-				<hr class="foot-sep" />
-				<div class="foot-bottom">
-					<p>© 2026 astral</p>
-					<p>Beta · v{version}</p>
+				<hr class='foot-sep' />
+				<div class='foot-bottom'>
+					<p>© 2026 astral. All Rights Reserved.</p>
+					<p>Beta</p>
 				</div>
 			</div>
 		</footer>

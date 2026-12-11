@@ -1,0 +1,100 @@
+.real-screen {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	background: #000;
+}
+
+.real-screen-device {
+	display: grid;
+	touch-action: none;
+	user-select: none;
+	view-transition-name: real-screen;
+	transform-origin: top left;
+	font-family: 'gg sans', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+}
+
+.real-screen-device > * {
+	grid-area: 1 / 1;
+}
+
+.real-screen-device .real-pressed {
+	filter: brightness(1.35);
+	transition: filter 0.08s ease-out;
+}
+
+::view-transition-old(real-screen),
+::view-transition-new(real-screen) {
+	animation-duration: 0.38s;
+	animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
+	animation-fill-mode: both;
+}
+
+[data-real-motion='push']::view-transition-new(real-screen) {
+	animation-name: real-enter-right;
+}
+
+[data-real-motion='push']::view-transition-old(real-screen) {
+	animation-name: real-leave-left;
+}
+
+[data-real-motion='pop']::view-transition-new(real-screen) {
+	animation-name: real-enter-left;
+}
+
+[data-real-motion='pop']::view-transition-old(real-screen) {
+	animation-name: real-leave-right;
+}
+
+[data-real-motion='sheet']::view-transition-old(real-screen),
+[data-real-motion='sheet']::view-transition-new(real-screen) {
+	animation-duration: 0.2s;
+}
+
+@keyframes real-enter-right {
+	from {
+		translate: 100% 0;
+	}
+}
+
+@keyframes real-leave-left {
+	to {
+		translate: -30% 0;
+		filter: brightness(0.7);
+	}
+}
+
+@keyframes real-enter-left {
+	from {
+		translate: -30% 0;
+		filter: brightness(0.7);
+	}
+}
+
+@keyframes real-leave-right {
+	to {
+		translate: 100% 0;
+	}
+}
+
+.real-screen-failure {
+	margin: auto;
+	padding: 16px;
+	color: var(--text-muted, #949ba4);
+	font-size: 13px;
+	text-align: center;
+}
+
+.core-failure {
+	position: absolute;
+	left: 12px;
+	right: 12px;
+	bottom: 96px;
+	z-index: 35;
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(218, 55, 60, 0.92);
+	color: #fff;
+	font-size: 12px;
+}

@@ -1,0 +1,15 @@
+signature = "pH3HP2y7I4tHK0v4QQntCfzCSEkYlvw0ox5TMAPh39PGE1DKTMtOOgcL8qSk6cT+jQUo43oAaZ4SKdHgi01WDg=="
+
+[files]
+"i18n/en-US.toml" = "61e193593ad4e678f374ebac9710829bfd828cedba0f25a135343b377241182e"
+"lib/conversions.lua" = "6ef72e81d9d8a572a37eb23bf8fc7e8628cfc72e8d50a495ed8121d3388bc5b7"
+"lib/conversions.luac" = "f82c277249cb029b702fb96f97f46fbefc7e45b9b54756cb226de77e99435f4c"
+"lib/money.lua" = "ed4cb035052e185a1f02fc1446460750d693ef17c5046419f7afaa2795008ff2"
+"lib/money.luac" = "e58a44b118e71f815f6abcb7ec918a16a1da26101b0990314ed60e1d4e349670"
+"lib/prices.lua" = "e0d7c8d46b2626bcbefb4847759cc68943bced4cc9e3ef337586ecc8a3707629"
+"lib/prices.luac" = "7b7c12a9ecca110399b58c6cc9c1e2a89bd510fa2ac6f64e615304c896d69ea6"
+"lib/units.lua" = "b5aef073ecac83a145fd28947536931cd012450b97eb4ec17be1cd72c5a91726"
+"lib/units.luac" = "45fccadffe1e54e1217ca20129cfa36a9fd20c3009da666e46a2f950ceb99f43"
+"main.lua" = "2508e6de06499262f0f9837c11006920fd19561bbc052fcd7633a44e792ff34a"
+"main.luac" = "252c2ec20239860de8418919b54919342e2748d9fdda57a348a3b3447d60bf04"
+"manifest.toml" = "1709797a05fc4b6a82decbf1017c1a953591776caad6e0af52389445aecf7f64"

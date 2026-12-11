@@ -1,0 +1,76 @@
+[package]
+name = "astral-tools-checks"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
+[package.metadata.cargo-machete]
+ignored = ["proc-macro2"]
+
+[dependencies]
+memchr = "2"
+regex = "1"
+serde_json = "1"
+base64 = "0.23"
+sha2 = "0.11"
+toml = "0.8"
+toml_edit = "0.22"
+
+[dependencies.gix]
+version = "0.91"
+default-features = false
+features = ["sha1"]
+
+[dependencies.saphyr]
+version = "0.4"
+default-features = false
+
+[dependencies.astral-core]
+path = "../core"
+default-features = false
+
+[dependencies.astral-devices]
+path = "../devices"
+
+[dependencies.astral-lint]
+path = "../lint"
+
+[dependencies.astral-lsp]
+path = "../lsp"
+
+[dependencies.astral-tools-build]
+path = "../tools-build"
+
+[dependencies.proc-macro2]
+version = "1"
+features = ["span-locations"]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.syn]
+version = "2"
+features = ["full", "visit"]
+
+[dependencies.ureq]
+version = "3"
+default-features = false
+features = ["rustls"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

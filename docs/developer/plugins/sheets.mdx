@@ -1,0 +1,51 @@
+---
+title: 'Sheets'
+description: 'Bottom sheets drawn from state.'
+icon: 'layers'
+---
+
+`astral.ui.sheet` opens a Discord-styled bottom sheet from a list of items. `astral.ui.mount` does the same from state, redrawing whenever an action changes it.
+
+## Declarative Sheets
+
+```lua main.lua
+local b = astral.ui.build
+astral.ui.mount(fn(state)
+	return {
+		title = "Counter",
+		items = { b.heading(tostring(state.count)), state.count > 3 and b.text("That's a lot") },
+		footer = { b.button("Add", "add") },
+	}
+end, { count = 0 }, {
+	add = fn(state)
+		return { count = state.count + 1 }
+	end,
+})
+```
+
+`render` returns the sheet. Item lists may nest lists and skip `false`. An action handler's returned table is merged into the state before the sheet redraws.
+
+The element helpers in [`astral.ui.build`](/docs/sdk/ui-build) cover `heading`, `text`, `code`, `row`, `column`, `image`, `icon`, `button`, `buttons`, `input`, `divider`, `spacer` and `web`.
+
+## Signals
+
+`astral.signal(value)` holds a value outside any one sheet. A mounted view that calls `signal:get()` while drawing redraws whenever the value changes.
+
+```lua main.lua
+local unread = astral.signal(0)
+astral.events.on(astral.Event.Gateway, fn()
+	unread:update(|count| -> count + 1)
+end, { "MESSAGE_CREATE" })
+astral.ui.mount(|| -> { title = $"Unread {unread:get()}", items = {} })
+```
+
+## Options
+
+| Field | Effect |
+| --- | --- |
+| `compact = true` | Sizes the sheet to its content |
+| `dismissable = false` | Swipe-down and outside taps don't close it |
+| `grabber = false` | Hides the drag handle |
+| `scrim = false` | Leaves Discord undimmed behind it |
+
+Sheets need the `ui.dialogs` permission. The full item list is on the [`astral.ui` reference](/docs/sdk/ui#astral-sheetitem).

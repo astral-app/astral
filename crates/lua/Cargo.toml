@@ -1,0 +1,82 @@
+[package]
+name = "astral-lua"
+version = "0.11.0"
+edition = "2024"
+publish = false
+autotests = false
+
+[dependencies]
+libc = "0.2"
+regex-lite = "0.1"
+semver = "1"
+sonic-rs = "0.5"
+toml = "0.8"
+unicode-segmentation = "1"
+
+[dependencies.tungstenite]
+version = "0.30"
+default-features = false
+features = ["handshake"]
+
+[dependencies.rustls]
+version = "0.23"
+default-features = false
+features = ["ring", "std", "tls12"]
+
+[dependencies.webpki-roots]
+version = "1"
+
+[dependencies.flate2]
+version = "1.1"
+default-features = false
+features = ["zlib-rs"]
+
+[dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
+
+[dependencies.astral-diagnostics]
+path = "../diagnostics"
+
+[dependencies.astral-discord]
+path = "../discord"
+
+[dependencies.astral-graphics]
+path = "../graphics"
+default-features = false
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.astral-wire]
+path = "../wire"
+
+[[test]]
+name = "lua"
+path = "tests/main.rs"
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"
+
+[build-dependencies.astral-native-cache]
+path = "../native-cache"
+
+[build-dependencies.ar_archive_writer]
+version = "0.5"

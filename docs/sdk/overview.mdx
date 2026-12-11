@@ -1,0 +1,45 @@
+---
+title: 'SDK Overview'
+description: 'The astral API every plugin is written against.'
+icon: 'code'
+---
+
+Every plugin talks to astral through one global, `astral`. The SDK describes it in [LuaLS annotations](https://luals.github.io/wiki/annotations/) in `packages/sdk/library/astral.lua`, and the reference on this site is generated from that file with every build, so it never drifts from what astral ships.
+
+```lua main.lua
+astral.log("hello from", astral.id, "on API", astral.api)
+```
+
+## How the Reference Is Organised
+
+<Cards>
+	<Card title='astral' href='/docs/sdk/astral' icon='code'>
+		Logging, classes, enums, signals and async tasks.
+	</Card>
+	<Card title='astral.ui' href='/docs/sdk/ui' icon='brush'>
+		Patching, decorating and inserting into Discord's screens, sheets and dialogs.
+	</Card>
+	<Card title='astral.discord' href='/docs/sdk/discord' icon='chat'>
+		Discord's cache and API as the signed-in account.
+	</Card>
+	<Card title='Permissions' href='/docs/sdk/manifest-permissions' icon='lock'>
+		Which manifest permission each call needs.
+	</Card>
+</Cards>
+
+Each namespace has a page under **API reference**, with its functions first and the types they take after. Shared types, enums and Discord's own payloads are under **Types**.
+
+## Reading an Entry
+
+```lua
+astral.ui.toast(title: string, content?: string): astral.Toast
+```
+
+- A `?` after a parameter name means it may be left out.
+- `fun(a: T): R` is a callback that takes a `T` and returns an `R`.
+- A **Needs** line names the permission the manifest must declare.
+- "API 0.1.21" in a description is the first API version with that call. Set `min_api_version` at least that high.
+
+## Editor Support
+
+The same file drives the language server, so the reference and your editor's completions always agree. See [Tooling](/docs/developer/tooling).

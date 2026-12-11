@@ -1,0 +1,1422 @@
+use core::ffi::{c_char, c_int, c_void};
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde_json::{Map, Value};
+
+use crate::plugins::repositories::{Repository, fingerprint, trusted};
+use crate::plugins::signatures::{signed_files, verify, verify_directory};
+use crate::settings::store::{AstralSettingsHandle, store as settings_store};
+use crate::support::bridge::{AstralRustString, bytes, optional, path};
+use crate::support::chunking;
+use crate::support::crypto::{hex, sha256};
+use crate::support::files::{read_text, resolve_inside, write_atomically};
+use crate::support::log::{ERROR, log};
+use crate::support::toml_json;
+use crate::support::value_cache;
+use astral_lua::plugins::dependency::Dependency;
+
+const CATALOG_LIMIT: usize = 512 << 10;
+const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/index.toml";
+const SIGNATURE_LIMIT: usize = 512;
+const RELEASE_LIMIT: usize = 4 << 10;
+const PLUGIN_SIGNATURE_LIMIT: usize = 2 << 20;
+const FILE_LIMIT: usize = 1 << 20;
+const PLUGIN_LIMIT: usize = 2 << 20;
+const PACK_LIMIT: usize = 16 << 20;
+const DOWNLOAD_WORKERS: usize = 8;
+const INSTALLING: &str = "Installing…";
+const FAILED: &str = "Failed";
+pub const KIND_PLUGIN: c_int = 0;
+pub const KIND_THEME: c_int = 1;
+pub const KIND_ICON_PACK: c_int = 2;
+pub const KIND_EMOJI_PACK: c_int = 3;
+pub const KIND_FONT_PACK: c_int = 4;
+
+pub type Fetch =
+    unsafe extern "C" fn(*mut c_void, *const c_char, usize, *mut AstralRustString) -> c_int;
+
+pub type Installed = unsafe extern "C" fn(*mut c_void, c_int, *const c_char, usize);
+pub type Changed = unsafe extern "C" fn(*mut c_void);
+pub type Release = unsafe extern "C" fn(*mut c_void);
+
+struct Config {
+    settings: usize,
+    state: PathBuf,
+    resources: PathBuf,
+    key: Vec<u8>,
+    fetch: Fetch,
+    fetch_context: usize,
+    installed: Option<Installed>,
+    installed_context: usize,
+}
+
+struct Notify {
+    call: Option<Changed>,
+    context: usize,
+    release: Option<Release>,
+}
+
+impl Notify {
+    fn changed(&self) {
+        if let Some(call) = self.call {
+            unsafe { call(self.context as *mut c_void) };
+        }
+    }
+}
+
+impl Drop for Notify {
+    fn drop(&mut self) {
+        if let Some(release) = self.release {
+            unsafe { release(self.context as *mut c_void) };
+        }
+    }
+}
+
+struct Catalog {
+    loading: bool,
+    state: &'static str,
+    error: String,
+    entries: Value,
+    installs: HashMap<String, &'static str>,
+}
+
+static CONFIG: Mutex<Option<Arc<Config>>> = Mutex::new(None);
+static CATALOG: Mutex<Option<Catalog>> = Mutex::new(None);
+
+fn config() -> Option<Arc<Config>> {
+    CONFIG
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+fn catalog_state() -> MutexGuard<'static, Option<Catalog>> {
+    let mut guard = CATALOG
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    guard.get_or_insert_with(|| Catalog {
+        loading: false,
+        state: "idle",
+        error: String::new(),
+        entries: Value::Object(Map::new()),
+        installs: HashMap::new(),
+    });
+    guard
+}
+
+fn with_catalog<T>(work: impl FnOnce(&mut Catalog) -> T) -> T {
+    let mut guard = catalog_state();
+    work(guard.as_mut().expect("catalog state initialised"))
+}
+
+pub fn package_url(package: &Value) -> Option<String> {
+    let base = package.get("base").and_then(Value::as_str)?;
+
+    if base.starts_with("https://") {
+        return Some(base.to_owned());
+    }
+
+    resolve_against(PUBLISHED_CATALOG, base)
+}
+
+pub fn current_catalog() -> Value {
+    with_catalog(|catalog| catalog.entries.clone())
+}
+
+pub fn valid_package_identifier(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && identifier.len() <= 128
+        && !identifier.contains("..")
+        && identifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+pub fn valid_plugin_identifier(identifier: &str) -> bool {
+    (3..=80).contains(&identifier.len())
+        && !identifier.contains("..")
+        && identifier.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-')
+        })
+}
+
+fn safe_relative(relative: &str) -> bool {
+    !relative.is_empty()
+        && relative.len() <= 512
+        && !relative.contains(['\\', '\0'])
+        && relative
+            .strip_suffix('/')
+            .unwrap_or(relative)
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn https_authority_valid(url: &str) -> bool {
+    let rest = &url[8..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    !authority.is_empty() && !authority.contains('@')
+}
+
+struct SignedPackage {
+    key: Vec<u8>,
+    identifier: String,
+    base: String,
+    signature: Vec<u8>,
+    files: Vec<(String, String)>,
+}
+
+fn with_published(mut catalog: Value, published: Option<String>) -> Value {
+    if let Some(published) = published
+        && let Some(astral) = catalog.get_mut("astral").and_then(Value::as_object_mut)
+    {
+        astral.insert("published".into(), Value::String(published));
+    }
+
+    catalog
+}
+
+impl Config {
+    fn catalog_url(&self) -> String {
+        unsafe { settings_store(self.settings as *const AstralSettingsHandle) }
+            .and_then(|mut store| store.get_string("astral", "catalog"))
+            .unwrap_or_else(|| PUBLISHED_CATALOG.to_owned())
+    }
+
+    fn bundled_catalog(&self) -> Option<Value> {
+        let bundled = self.resources.join("catalog/index.toml");
+        self.verified_file(
+            &bundled,
+            &bundled.with_extension("toml.sig"),
+            &self.state.join("catalog").join("bundled.bin"),
+        )
+    }
+
+    fn fetch_content(&self, url: &str, maximum: usize) -> Result<Vec<u8>, String> {
+        if let Some(file) = url.strip_prefix("file://") {
+            let contents = std::fs::metadata(file)
+                .ok()
+                .filter(|metadata| metadata.len() <= maximum as u64)
+                .and_then(|_| read_text(Path::new(file)))
+                .filter(|contents| contents.len() <= maximum);
+            return contents.ok_or_else(|| format!("could not read {file}"));
+        }
+
+        if !url.starts_with("https://") {
+            return Err("downloads must use https".to_owned());
+        }
+
+        if !https_authority_valid(url) || url.contains('\\') {
+            return Err("invalid https URL".to_owned());
+        }
+
+        let mut body = AstralRustString {
+            bytes: core::ptr::null_mut(),
+            length: 0,
+        };
+
+        let status = unsafe {
+            (self.fetch)(
+                self.fetch_context as *mut c_void,
+                url.as_ptr().cast(),
+                url.len(),
+                &mut body,
+            )
+        };
+
+        let data = bytes(body.bytes.cast(), body.length).to_vec();
+        unsafe { crate::support::bridge::astral_rust_string_free(body) };
+
+        match i64::from(status) {
+            crate::network::status::OK if data.len() > maximum => {
+                Err("download too large".to_owned())
+            }
+            crate::network::status::OK => Ok(data),
+            0 => Err("request failed".to_owned()),
+            status => Err(format!("HTTP {status}")),
+        }
+    }
+
+    fn resolve_reference(&self, reference: &str) -> Option<String> {
+        resolve_against(&self.catalog_url(), reference)
+    }
+}
+
+pub fn release_url(catalog_url: &str) -> Option<String> {
+    let rest = catalog_url.strip_prefix("https://")?;
+    let authority = rest
+        .split('/')
+        .next()
+        .filter(|authority| !authority.is_empty())?;
+    let origin = format!("https://{authority}");
+    https_authority_valid(&origin).then(|| format!("{origin}/release.json"))
+}
+
+fn resolve_against(source: &str, reference: &str) -> Option<String> {
+    {
+        if reference.is_empty() || reference.len() > 4096 || reference.contains(['\\', '\0']) {
+            return None;
+        }
+
+        if reference.contains("://") {
+            return Some(reference.to_owned());
+        }
+
+        if !safe_relative(reference) {
+            return None;
+        }
+
+        if let Some(file) = source.strip_prefix("file://") {
+            let parent = Path::new(file).parent().unwrap_or(Path::new("/"));
+            let resolved = parent.join(reference);
+
+            if resolved
+                .components()
+                .any(|part| part == Component::ParentDir)
+            {
+                return None;
+            }
+
+            return Some(format!("file://{}", resolved.display()));
+        }
+
+        if !source.starts_with("https://") || !https_authority_valid(source) {
+            return None;
+        }
+
+        let directory = match source.rfind('/') {
+            Some(slash) if slash >= 8 => &source[..=slash],
+            _ => return Some(format!("{source}/{reference}")),
+        };
+
+        Some(format!("{directory}{reference}"))
+    }
+}
+
+impl Config {
+    fn fetch_package_path(
+        &self,
+        base: &str,
+        relative: &str,
+        maximum: usize,
+    ) -> Result<Vec<u8>, String> {
+        let mut url = self
+            .resolve_reference(base)
+            .ok_or_else(|| "invalid package URL".to_owned())?;
+
+        if !relative.is_empty() {
+            if !url.ends_with('/') {
+                url.push('/');
+            }
+
+            url.push_str(relative);
+        }
+
+        self.fetch_preferring_compressed(&url, maximum, || {
+            with_catalog(|catalog| catalog.entries.clone())
+        })
+    }
+
+    fn fetch_preferring_compressed(
+        &self,
+        url: &str,
+        maximum: usize,
+        catalog: impl FnOnce() -> Value,
+    ) -> Result<Vec<u8>, String> {
+        let compressed = super::dictionary::bundled(&self.resources)
+            .filter(|dictionary| dictionary.advertised_by(&catalog()))
+            .and_then(|dictionary| {
+                let data = self
+                    .fetch_content(&format!("{url}{}", super::dictionary::EXTENSION), maximum)
+                    .ok()?;
+                dictionary.decompress(&data, maximum)
+            });
+
+        match compressed {
+            Some(contents) => Ok(contents),
+            None => self.fetch_content(url, maximum),
+        }
+    }
+
+    fn parse_verified(&self, key: &[u8], contents: &[u8], signature: &[u8]) -> Option<Value> {
+        if !verify(key, contents, signature) {
+            return None;
+        }
+
+        catalog_value(contents)
+    }
+
+    fn verified_file(&self, index: &Path, sig: &Path, cache: &Path) -> Option<Value> {
+        let contents = read_text(index)?;
+
+        if !verify(&self.key, &contents, &read_text(sig)?) {
+            return None;
+        }
+
+        let source = sha256(&contents);
+
+        if let Some(cached) = std::fs::read(cache)
+            .ok()
+            .and_then(|bytes| value_cache::decode(source, &bytes))
+        {
+            return Some(cached);
+        }
+
+        let parsed = catalog_value(&contents)?;
+        write_atomically(cache, &value_cache::encode(source, &parsed));
+        Some(parsed)
+    }
+}
+
+fn installed_file(installed: &Path, relative: &str) -> Option<Vec<u8>> {
+    let root = installed.to_string_lossy();
+    let resolved = resolve_inside(root.as_bytes(), relative.as_bytes())?;
+    let file = path(resolved.as_ptr().cast(), resolved.len()).to_path_buf();
+    let size = std::fs::metadata(&file).ok()?.len();
+
+    if size > FILE_LIMIT as u64 {
+        return None;
+    }
+
+    std::fs::read(&file).ok()
+}
+
+struct PackageStage<'a> {
+    identifier: &'a str,
+    base: &'a str,
+    staging: &'a Path,
+    installed: &'a Path,
+    total: AtomicUsize,
+    limit: usize,
+}
+
+fn catalog_value(contents: &[u8]) -> Option<Value> {
+    let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
+
+    let section = |name: &str| {
+        parsed
+            .get(name)
+            .filter(|value| value.is_object())
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()))
+    };
+
+    let entries = |name: &str| {
+        Value::Array(
+            parsed
+                .get(name)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    ["id", "name", "base"]
+                        .iter()
+                        .all(|field| entry.get(field).is_some_and(Value::is_string))
+                })
+                .cloned()
+                .collect(),
+        )
+    };
+
+    let mut result = Map::new();
+    result.insert("astral".into(), section("astral"));
+    result.insert("compatibility".into(), section("compatibility"));
+    result.insert("plugins".into(), entries("plugins"));
+    result.insert("themes".into(), entries("themes"));
+    result.insert("icon-packs".into(), entries("icon-packs"));
+    result.insert("emoji-packs".into(), entries("emoji-packs"));
+    result.insert("font-packs".into(), entries("font-packs"));
+    result.insert("revoked".into(), super::revocations::entries(&parsed));
+    Some(Value::Object(result))
+}
+
+impl Config {
+    fn cache(&self) -> (PathBuf, PathBuf) {
+        let directory = self.state.join("catalog");
+        (
+            directory.join("index.toml"),
+            directory.join("index.toml.sig"),
+        )
+    }
+
+    fn published_cache(&self) -> PathBuf {
+        self.state.join("catalog").join("published.txt")
+    }
+
+    fn download_catalog(&self, url: &str) -> Result<Value, String> {
+        let catalog = self.download_signed_catalog(url, &self.key, self.cache())?;
+        let published = self.published_release(url);
+
+        if let Some(published) = &published {
+            write_atomically(&self.published_cache(), published.as_bytes());
+        }
+
+        Ok(with_published(catalog, published))
+    }
+
+    fn cached_published(&self) -> Option<String> {
+        read_text(&self.published_cache())
+            .map(|text| String::from_utf8_lossy(&text).trim().to_owned())
+            .filter(|text| !text.is_empty())
+    }
+
+    fn published_release(&self, catalog_url: &str) -> Option<String> {
+        let url = release_url(catalog_url)?;
+        let contents = self.fetch_content(&url, RELEASE_LIMIT).ok()?;
+        let release: Value = serde_json::from_slice(&contents).ok()?;
+        release
+            .get("version")
+            .and_then(Value::as_str)
+            .filter(|version| !version.is_empty())
+            .map(str::to_owned)
+    }
+
+    fn download_signed_catalog(
+        &self,
+        url: &str,
+        key: &[u8],
+        (index, sig): (PathBuf, PathBuf),
+    ) -> Result<Value, String> {
+        let contents = self.fetch_preferring_compressed(url, CATALOG_LIMIT, || {
+            self.bundled_catalog().unwrap_or_default()
+        })?;
+        let signature = self.fetch_content(&format!("{url}.sig"), SIGNATURE_LIMIT)?;
+        let catalog = self
+            .parse_verified(key, &contents, &signature)
+            .ok_or_else(|| "catalog signature or TOML is invalid".to_owned())?;
+
+        if url.starts_with("https://") {
+            let _ = std::fs::create_dir_all(index.parent().unwrap_or(Path::new("/")));
+            write_atomically(&index, &contents);
+            write_atomically(&sig, &signature);
+        }
+
+        Ok(catalog)
+    }
+
+    fn cached_catalog(&self) -> Option<Value> {
+        let (index, sig) = self.cache();
+        let catalog = self.verified_file(&index, &sig, &index.with_extension("bin"))?;
+        Some(with_published(catalog, self.cached_published()))
+    }
+
+    fn repository_cache(&self, repository: &Repository) -> (PathBuf, PathBuf) {
+        let directory = self
+            .state
+            .join("catalog")
+            .join("repositories")
+            .join(fingerprint(&repository.key));
+        (
+            directory.join("index.toml"),
+            directory.join("index.toml.sig"),
+        )
+    }
+
+    fn repository_catalog(&self, repository: &Repository) -> Option<Value> {
+        let cache = self.repository_cache(repository);
+        let downloaded =
+            self.download_signed_catalog(&repository.url, repository.key.as_bytes(), cache.clone());
+
+        if let Err(failure) = &downloaded {
+            log(
+                ERROR,
+                "marketplace",
+                &format!("Failed to load repository {}: {failure}", repository.url),
+            );
+        }
+
+        downloaded.ok().or_else(|| {
+            self.parse_verified(
+                repository.key.as_bytes(),
+                &read_text(&cache.0)?,
+                &read_text(&cache.1)?,
+            )
+        })
+    }
+
+    fn package_key(&self, package: &Value) -> Result<Vec<u8>, String> {
+        let Some(url) = package.get("repository").and_then(Value::as_str) else {
+            return Ok(self.key.clone());
+        };
+
+        trusted()
+            .into_iter()
+            .find(|repository| repository.url == url)
+            .map(|repository| repository.key.into_bytes())
+            .ok_or_else(|| "the package's repository is no longer trusted".to_owned())
+    }
+
+    fn stop_list_reason(&self, phoenix: &str) -> Option<String> {
+        if phoenix.is_empty() {
+            return None;
+        }
+
+        let catalog = self.cached_catalog().or_else(|| self.bundled_catalog())?;
+        let passive = catalog.get("compatibility")?.get("passive")?.as_array()?;
+        passive.iter().find_map(|entry| {
+            let uuid = entry
+                .as_str()
+                .or_else(|| entry.get("phoenix").and_then(Value::as_str))?;
+
+            if !uuid.eq_ignore_ascii_case(phoenix) {
+                return None;
+            }
+
+            let reason = entry
+                .get("reason")
+                .and_then(Value::as_str)
+                .filter(|reason| !reason.is_empty());
+            Some(
+                reason
+                    .unwrap_or("listed as passive in the catalog")
+                    .to_owned(),
+            )
+        })
+    }
+
+    fn install_theme(&self, package: &Value) -> Result<(), String> {
+        let identifier = package.get("id").and_then(Value::as_str).unwrap_or("");
+        let base = package.get("base").and_then(Value::as_str).unwrap_or("");
+
+        if !valid_package_identifier(identifier) || base.is_empty() {
+            return Err("invalid theme package".to_owned());
+        }
+
+        let contents = self.fetch_package_path(base, "", FILE_LIMIT)?;
+        let theme = std::str::from_utf8(&contents)
+            .ok()
+            .and_then(toml_json::parse);
+        let matches = theme.as_ref().is_some_and(|theme| {
+            theme.get("id").and_then(Value::as_str) == Some(identifier)
+                && theme.get("colors").is_some_and(Value::is_object)
+        });
+
+        if !matches {
+            return Err("theme does not match the catalog".to_owned());
+        }
+
+        let directory = self.state.join("themes");
+        let _ = std::fs::create_dir_all(&directory);
+
+        if !write_atomically(&directory.join(format!("{identifier}.toml")), &contents) {
+            return Err("could not write theme".to_owned());
+        }
+
+        Ok(())
+    }
+
+    fn stage_files(
+        &self,
+        stage: &PackageStage,
+        signature: &[u8],
+        files: &[(String, String)],
+    ) -> Result<(), String> {
+        std::fs::create_dir_all(stage.staging)
+            .map_err(|_| "could not prepare package files".to_owned())?;
+
+        if !write_atomically(&stage.staging.join("signature"), signature) {
+            return Err("could not prepare package files".to_owned());
+        }
+
+        let next = AtomicUsize::new(0);
+        let failure: Mutex<Option<String>> = Mutex::new(None);
+        super::install_progress::expect(stage.identifier, files.len());
+        std::thread::scope(|scope| {
+            for _ in 0..DOWNLOAD_WORKERS.min(files.len()) {
+                scope.spawn(|| {
+                    while let Some((relative, digest)) =
+                        files.get(next.fetch_add(1, Ordering::Relaxed))
+                    {
+                        let mut failed = failure
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+                        if failed.is_some() {
+                            return;
+                        }
+
+                        drop(failed);
+
+                        if let Err(error) = self.stage_file(stage, relative, digest) {
+                            failed = failure
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            *failed = Some(error);
+                            return;
+                        }
+
+                        super::install_progress::advance(stage.identifier);
+                    }
+                });
+            }
+        });
+        failure
+            .into_inner()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .map_or(Ok(()), Err)
+    }
+
+    fn fetch_chunk(&self, base: &str, digest: &str, length: usize) -> Option<Vec<u8>> {
+        let relative = format!("{}/{digest}", chunking::CHUNK_FOLDER);
+        self.fetch_package_path(base, &relative, chunking::MAX_CHUNK)
+            .ok()
+            .filter(|chunk| chunk.len() == length && hex(&sha256(chunk)) == digest)
+    }
+
+    fn assemble_from_chunks(&self, base: &str, relative: &str, previous: &[u8]) -> Option<Vec<u8>> {
+        let listing = self
+            .fetch_package_path(
+                base,
+                &format!("{relative}{}", chunking::INDEX_EXTENSION),
+                FILE_LIMIT,
+            )
+            .ok()?;
+        let listed = chunking::parse_index(std::str::from_utf8(&listing).ok()?)?;
+        let reusable: HashMap<String, &[u8]> = chunking::chunks(previous)
+            .into_iter()
+            .map(|chunk| (chunk.digest, &previous[chunk.range]))
+            .collect();
+        let mut contents = Vec::new();
+
+        for (digest, length) in listed {
+            match reusable.get(&digest) {
+                Some(bytes) if bytes.len() == length => contents.extend_from_slice(bytes),
+                _ => contents.extend(self.fetch_chunk(base, &digest, length)?),
+            }
+
+            if contents.len() > FILE_LIMIT {
+                return None;
+            }
+        }
+
+        Some(contents)
+    }
+
+    fn download_file(
+        &self,
+        stage: &PackageStage,
+        relative: &str,
+        digest: &str,
+    ) -> Result<Vec<u8>, String> {
+        let previous = installed_file(stage.installed, relative);
+
+        if let Some(previous) = previous.as_deref() {
+            if hex(&sha256(previous)) == digest {
+                return Ok(previous.to_vec());
+            }
+
+            if let Some(assembled) = self
+                .assemble_from_chunks(stage.base, relative, previous)
+                .filter(|assembled| hex(&sha256(assembled)) == digest)
+            {
+                return Ok(assembled);
+            }
+        }
+
+        self.fetch_package_path(stage.base, relative, FILE_LIMIT)
+    }
+
+    fn stage_file(&self, stage: &PackageStage, relative: &str, digest: &str) -> Result<(), String> {
+        let contents = self.download_file(stage, relative, digest)?;
+
+        if stage.total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > stage.limit {
+            return Err("package download exceeds the size limit".to_owned());
+        }
+
+        if hex(&sha256(&contents)) != digest {
+            return Err("downloaded files do not match their signature".to_owned());
+        }
+
+        let staging_text = stage.staging.to_string_lossy();
+        let destination = resolve_inside(staging_text.as_bytes(), relative.as_bytes())
+            .ok_or_else(|| "could not write package files".to_owned())?;
+        let destination = path(destination.as_ptr().cast(), destination.len()).to_path_buf();
+        let written = destination
+            .parent()
+            .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
+            && write_atomically(&destination, &contents);
+
+        if !written {
+            return Err("could not write package files".to_owned());
+        }
+
+        Ok(())
+    }
+
+    fn replace_installed(root: &Path, identifier: &str, staging: &Path) -> Result<(), String> {
+        let target = root.join(identifier);
+        let previous = root.join(format!(".{identifier}.previous"));
+        let _ = std::fs::remove_dir_all(&previous);
+
+        if target.exists() && std::fs::rename(&target, &previous).is_err() {
+            let _ = std::fs::remove_dir_all(staging);
+            return Err("could not replace the installed package".to_owned());
+        }
+
+        if std::fs::rename(staging, &target).is_err() {
+            if previous.exists() {
+                let _ = std::fs::rename(&previous, &target);
+            }
+
+            let _ = std::fs::remove_dir_all(staging);
+            return Err("could not install the package".to_owned());
+        }
+
+        let _ = std::fs::remove_dir_all(&previous);
+        Ok(())
+    }
+
+    fn signed_package(&self, package: &Value) -> Result<SignedPackage, String> {
+        let identifier = package.get("id").and_then(Value::as_str).unwrap_or("");
+        let base = package.get("base").and_then(Value::as_str).unwrap_or("");
+
+        if !valid_package_identifier(identifier) || base.is_empty() {
+            return Err("invalid package".to_owned());
+        }
+
+        let key = self.package_key(package)?;
+        let signature = self.fetch_package_path(base, "signature", PLUGIN_SIGNATURE_LIMIT)?;
+        let files: Vec<(String, String)> = signed_files(&key, &signature)
+            .ok_or_else(|| "package signature is invalid".to_owned())?
+            .into_iter()
+            .collect();
+
+        if !files
+            .iter()
+            .any(|(relative, _)| relative == "manifest.toml")
+        {
+            return Err("package signature lists no manifest".to_owned());
+        }
+
+        Ok(SignedPackage {
+            key,
+            identifier: identifier.to_owned(),
+            base: base.to_owned(),
+            signature,
+            files,
+        })
+    }
+
+    fn install_pack(&self, package: &Value, folder: &str) -> Result<String, String> {
+        let SignedPackage {
+            identifier,
+            base,
+            signature,
+            files,
+            ..
+        } = self.signed_package(package)?;
+        let root = self.state.join(folder);
+        let staging = root.join(format!(".{identifier}.installing"));
+        let _ = std::fs::remove_dir_all(&staging);
+        let fetched_on_demand = folder == "emoji-packs";
+        let files: Vec<(String, String)> = files
+            .into_iter()
+            .filter(|(relative, _)| {
+                !fetched_on_demand || !super::packs::served_from_origin(relative)
+            })
+            .collect();
+
+        let installed = root.join(&identifier);
+
+        let stage = PackageStage {
+            identifier: &identifier,
+            base: &base,
+            staging: &staging,
+            installed: &installed,
+            total: AtomicUsize::new(0),
+            limit: PACK_LIMIT,
+        };
+
+        if let Err(failure) = self.stage_files(&stage, &signature, &files) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(failure);
+        }
+
+        if fetched_on_demand {
+            let origin = self
+                .resolve_reference(&base)
+                .map(|origin| {
+                    if origin.ends_with('/') {
+                        origin
+                    } else {
+                        format!("{origin}/")
+                    }
+                })
+                .filter(|origin| super::packs::served_origin(origin));
+
+            let written = origin.is_some_and(|origin| {
+                write_atomically(&staging.join(super::packs::ORIGIN_FILE), origin.as_bytes())
+            });
+
+            if !written {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err("could not record where the pack's images are served".to_owned());
+            }
+        }
+
+        let matches = read_text(&staging.join("manifest.toml"))
+            .and_then(|text| String::from_utf8(text).ok())
+            .and_then(|text| toml_json::parse(&text))
+            .is_some_and(|manifest| {
+                manifest.get("id").and_then(Value::as_str) == Some(identifier.as_str())
+            });
+
+        if !matches {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err("pack does not match the catalog".to_owned());
+        }
+
+        Self::replace_installed(&root, &identifier, &staging)?;
+        Ok(identifier)
+    }
+
+    fn install_plugin(&self, package: &Value) -> Result<String, String> {
+        let SignedPackage {
+            key,
+            identifier,
+            base,
+            signature,
+            files,
+        } = self.signed_package(package)?;
+
+        if !valid_plugin_identifier(&identifier) {
+            return Err("invalid plugin package".to_owned());
+        }
+
+        let identifier = identifier.as_str();
+        let root = self.state.join("plugins");
+        let staging = root.join(format!(".{identifier}.installing"));
+        let _ = std::fs::remove_dir_all(&staging);
+
+        let installed = root.join(identifier);
+
+        let stage = PackageStage {
+            identifier,
+            base: &base,
+            staging: &staging,
+            installed: &installed,
+            total: AtomicUsize::new(0),
+            limit: PLUGIN_LIMIT,
+        };
+
+        if let Err(failure) = self.stage_files(&stage, &signature, &files) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(failure);
+        }
+
+        let manifest = read_text(&staging.join("manifest.toml"))
+            .and_then(|text| String::from_utf8(text).ok())
+            .and_then(|text| toml_json::parse(&text));
+        let main = manifest
+            .as_ref()
+            .map(|manifest| {
+                manifest
+                    .get("main")
+                    .and_then(Value::as_str)
+                    .unwrap_or("main.lua")
+                    .to_owned()
+            })
+            .unwrap_or_default();
+        let staging_text = staging.to_string_lossy().into_owned();
+        let valid = manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.get("id").and_then(Value::as_str) == Some(identifier))
+            && !main.contains('/')
+            && files.iter().any(|(relative, _)| *relative == main)
+            && verify_directory(&key, staging_text.as_bytes(), &main, |contents| {
+                hex(&sha256(contents)).into_bytes()
+            });
+
+        if !valid {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err("downloaded plugin files do not match their signature".to_owned());
+        }
+
+        super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
+        Ok(identifier.to_owned())
+    }
+}
+
+fn refresh(notify: Notify) {
+    let Some(config) = config() else { return };
+    let started = with_catalog(|catalog| {
+        if catalog.loading {
+            return false;
+        }
+
+        catalog.loading = true;
+        catalog.state = "loading";
+        catalog.error.clear();
+        true
+    });
+
+    if !started {
+        return;
+    }
+
+    notify.changed();
+    super::install_counts::refresh(crate::settings::navigator::refresh);
+    super::reviews::refresh_ratings(crate::settings::navigator::refresh);
+    crate::support::executor::spawn(move || {
+        let url = config.catalog_url();
+        let downloaded = config.download_catalog(&url);
+        let failure = downloaded.as_ref().err().cloned().unwrap_or_default();
+        let result = downloaded
+            .ok()
+            .or_else(|| config.cached_catalog())
+            .or_else(|| config.bundled_catalog());
+
+        if !failure.is_empty() {
+            log(
+                ERROR,
+                "marketplace",
+                &format!("Failed to load catalog: {failure}"),
+            );
+        }
+
+        let mut result = result;
+
+        if let Some(official) = result.as_mut() {
+            for repository in trusted() {
+                if let Some(extra) = config.repository_catalog(&repository) {
+                    merge_repository(official, &extra, &repository);
+                }
+            }
+        }
+
+        with_catalog(|catalog| {
+            if let Some(result) = result {
+                catalog.entries = result;
+            }
+
+            let empty = catalog.entries.as_object().is_none_or(Map::is_empty);
+            catalog.state = if empty { "failed" } else { "ready" };
+            catalog.error = failure;
+            catalog.loading = false;
+        });
+        notify.changed();
+    });
+}
+
+pub struct UrlPackage {
+    pub package: Value,
+    pub signer: String,
+    pub key_label: String,
+}
+
+fn signer_of(config: &Config, signature: &[u8]) -> Option<(Option<Repository>, String)> {
+    if signed_files(&config.key, signature).is_some() {
+        return Some((None, String::from_utf8_lossy(&config.key).into_owned()));
+    }
+
+    trusted()
+        .into_iter()
+        .find(|repository| signed_files(repository.key.as_bytes(), signature).is_some())
+        .map(|repository| {
+            let key = repository.key.clone();
+            (Some(repository), key)
+        })
+}
+
+pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
+    let config = config().ok_or_else(|| "the marketplace is not ready".to_owned())?;
+
+    let base = if base.ends_with('/') {
+        base.to_owned()
+    } else {
+        format!("{base}/")
+    };
+
+    if !(base.starts_with("https://") && https_authority_valid(&base))
+        && !base.starts_with("file://")
+    {
+        return Err("plugin links must use https".to_owned());
+    }
+
+    let signature = config.fetch_content(&format!("{base}signature"), PLUGIN_SIGNATURE_LIMIT)?;
+    let (repository, key) = signer_of(&config, &signature)
+        .ok_or_else(|| "the plugin is not signed by a trusted key".to_owned())?;
+    let files = signed_files(key.as_bytes(), &signature).unwrap_or_default();
+    let digest = files
+        .get("manifest.toml")
+        .ok_or_else(|| "the signature lists no manifest".to_owned())?;
+    let manifest_bytes = config.fetch_content(&format!("{base}manifest.toml"), FILE_LIMIT)?;
+
+    if hex(&sha256(&manifest_bytes)) != *digest {
+        return Err("the manifest does not match its signature".to_owned());
+    }
+
+    let manifest = std::str::from_utf8(&manifest_bytes)
+        .ok()
+        .and_then(toml_json::parse)
+        .ok_or_else(|| "the manifest is not valid TOML".to_owned())?;
+    let identifier = manifest
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    if !valid_plugin_identifier(identifier) {
+        return Err("the manifest has an invalid id".to_owned());
+    }
+
+    let mut package = serde_json::json!({
+        "id": identifier,
+        "name": manifest.get("name").and_then(Value::as_str).unwrap_or(identifier),
+        "description": manifest.get("description").and_then(Value::as_str).unwrap_or_default(),
+        "version": manifest.get("version").and_then(Value::as_str).unwrap_or_default(),
+        "icon": manifest.get("icon").and_then(Value::as_str).unwrap_or_default(),
+        "authors": manifest.get("authors").cloned().unwrap_or(Value::Array(Vec::new())),
+        "base": base,
+    });
+
+    let signer = match &repository {
+        Some(repository) => {
+            package["repository"] = Value::String(repository.url.clone());
+            repository.name.clone()
+        }
+        None => "astral".to_owned(),
+    };
+
+    Ok(UrlPackage {
+        package,
+        signer,
+        key_label: crate::plugins::repositories::key_label(&key),
+    })
+}
+
+pub fn refresh_catalog() {
+    refresh(Notify {
+        call: None,
+        context: 0,
+        release: None,
+    });
+}
+
+const ENTRY_LISTS: [&str; 5] = [
+    "plugins",
+    "themes",
+    "icon-packs",
+    "emoji-packs",
+    "font-packs",
+];
+
+pub fn merge_repository(official: &mut Value, extra: &Value, repository: &Repository) {
+    for list in ENTRY_LISTS {
+        let known: Vec<String> = official
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        let additions: Vec<Value> = extra
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| !known.iter().any(|known| known == id))
+            })
+            .filter_map(|entry| {
+                let base =
+                    resolve_against(&repository.url, entry.get("base").and_then(Value::as_str)?)?;
+                let mut entry = entry.clone();
+                let object = entry.as_object_mut()?;
+                object.insert("base".into(), Value::String(base));
+                object.insert("repository".into(), Value::String(repository.url.clone()));
+                object.insert(
+                    "repository_name".into(),
+                    Value::String(repository.name.clone()),
+                );
+                Some(entry)
+            })
+            .collect();
+
+        if let Some(entries) = official.get_mut(list).and_then(Value::as_array_mut) {
+            entries.extend(additions);
+        }
+    }
+}
+
+const DEPENDENCY_DEPTH: usize = 4;
+
+fn catalog_plugin(identifier: &str) -> Option<Value> {
+    with_catalog(|catalog| {
+        catalog.entries["plugins"]
+            .as_array()?
+            .iter()
+            .find(|entry| entry["id"].as_str() == Some(identifier))
+            .cloned()
+    })
+}
+
+pub fn dependencies(package: &Value) -> Vec<Dependency> {
+    package["depends"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Dependency::from_json)
+        .collect()
+}
+
+fn installed_version(identifier: &str) -> Option<String> {
+    crate::lua::host::find(identifier).map(|plugin| unsafe { (*plugin).package.version.clone() })
+}
+
+pub fn unmet(dependency: &Dependency, installed: Option<&str>) -> bool {
+    installed.is_none_or(|version| !dependency.accepts(version))
+}
+
+pub fn resolve(dependency: &Dependency, listed: Option<Value>) -> Result<Value, String> {
+    let Some(listed) = listed else {
+        return Err(format!(
+            "needs {}, which the catalog does not list",
+            dependency.id
+        ));
+    };
+
+    let version = listed["version"].as_str().unwrap_or_default();
+
+    if !dependency.accepts(version) {
+        return Err(format!(
+            "needs {}, but the catalog has {version}",
+            dependency.describe()
+        ));
+    }
+
+    Ok(listed)
+}
+
+fn install_with_dependencies(
+    config: &Config,
+    package: &Value,
+    depth: usize,
+) -> Result<String, String> {
+    for dependency in dependencies(package) {
+        if !unmet(&dependency, installed_version(&dependency.id).as_deref()) {
+            continue;
+        }
+
+        let listed = catalog_plugin(&dependency.id).filter(|_| depth > 0);
+        let resolved = resolve(&dependency, listed)?;
+
+        install_with_dependencies(config, &resolved, depth - 1).map_err(|failure| {
+            format!("Failed to install dependency {}: {failure}", dependency.id)
+        })?;
+    }
+
+    config.install_plugin(package)
+}
+
+fn install(package: Value, kind: c_int, notify: Notify) {
+    let Some(config) = config() else { return };
+    let identifier = package
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let fresh = package.get("fresh").and_then(Value::as_bool) == Some(true);
+
+    if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_FONT_PACK).contains(&kind) {
+        return;
+    }
+
+    let claimed = with_catalog(|catalog| {
+        if catalog.installs.get(&identifier) == Some(&INSTALLING) {
+            return false;
+        }
+
+        catalog.installs.insert(identifier.clone(), INSTALLING);
+        true
+    });
+
+    if !claimed {
+        return;
+    }
+
+    notify.changed();
+    let notify = Arc::new(notify);
+    let listener = Arc::clone(&notify);
+    super::install_progress::begin(&identifier, Arc::new(move || listener.changed()));
+    crate::support::executor::spawn(move || {
+        let result = match kind {
+            KIND_THEME => config.install_theme(&package).map(|()| identifier.clone()),
+            KIND_ICON_PACK => config.install_pack(&package, "icon-packs"),
+            KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
+            KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
+            _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
+        };
+
+        super::install_progress::finish(&identifier);
+        with_catalog(|catalog| match &result {
+            Ok(_) => {
+                catalog.installs.remove(&identifier);
+            }
+            Err(_) => {
+                catalog.installs.insert(identifier.clone(), FAILED);
+            }
+        });
+
+        match result {
+            Ok(installed) => {
+                crate::lua::host::emit_event("addons.change");
+
+                if fresh {
+                    super::install_counts::count(&identifier);
+                }
+
+                if let Some(callback) = config.installed {
+                    unsafe {
+                        callback(
+                            config.installed_context as *mut c_void,
+                            kind,
+                            installed.as_ptr().cast(),
+                            installed.len(),
+                        )
+                    };
+                }
+
+                if kind == KIND_PLUGIN && super::crash_holds::release(&installed) {
+                    crate::settings::pages::set_enabled(&installed, true);
+                }
+            }
+            Err(failure) => log(
+                ERROR,
+                "marketplace",
+                &format!("Failed to install {identifier}: {failure}"),
+            ),
+        }
+
+        notify.changed();
+    });
+}
+
+fn text<'a>(data: *const c_char, length: usize) -> &'a str {
+    std::str::from_utf8(bytes(data, length)).unwrap_or("")
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_marketplace_configure(
+    settings: *const AstralSettingsHandle,
+    state: *const c_char,
+    state_length: usize,
+    resources: *const c_char,
+    resources_length: usize,
+    key: *const c_char,
+    key_length: usize,
+    fetch: Option<Fetch>,
+    fetch_context: *mut c_void,
+    installed: Option<Installed>,
+    installed_context: *mut c_void,
+) {
+    let Some(fetch) = fetch else { return };
+
+    let configured = Config {
+        settings: settings as usize,
+        state: path(state, state_length).to_path_buf(),
+        resources: path(resources, resources_length).to_path_buf(),
+        key: bytes(key, key_length).to_vec(),
+        fetch,
+        fetch_context: fetch_context as usize,
+        installed,
+        installed_context: installed_context as usize,
+    };
+
+    *CONFIG
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::new(configured));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_marketplace_catalog() -> AstralRustString {
+    AstralRustString::new(with_catalog(|catalog| catalog.entries.to_string()).into_bytes())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_marketplace_state() -> AstralRustString {
+    AstralRustString::new(with_catalog(|catalog| catalog.state).as_bytes().to_vec())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_marketplace_error() -> AstralRustString {
+    AstralRustString::new(with_catalog(|catalog| catalog.error.clone()).into_bytes())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_marketplace_url() -> AstralRustString {
+    AstralRustString::new(
+        config()
+            .map(|config| config.catalog_url())
+            .unwrap_or_default()
+            .into_bytes(),
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_marketplace_install_status(
+    identifier: *const c_char,
+    length: usize,
+) -> AstralRustString {
+    let identifier = text(identifier, length);
+    optional(with_catalog(|catalog| {
+        catalog.installs.get(identifier).map(|status| {
+            let shown = match super::install_progress::percent_of(identifier) {
+                Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
+                _ => (*status).to_owned(),
+            };
+            shown.into_bytes()
+        })
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_marketplace_refresh(
+    changed: Option<Changed>,
+    context: *mut c_void,
+    release: Option<Release>,
+) {
+    refresh(Notify {
+        call: changed,
+        context: context as usize,
+        release,
+    });
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_marketplace_install(
+    package: *const c_char,
+    length: usize,
+    kind: c_int,
+    changed: Option<Changed>,
+    context: *mut c_void,
+    release: Option<Release>,
+) {
+    let notify = Notify {
+        call: changed,
+        context: context as usize,
+        release,
+    };
+
+    let Ok(package) = serde_json::from_slice::<Value>(bytes(package, length)) else {
+        return;
+    };
+
+    install(package, kind, notify);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_marketplace_stop_list_reason(
+    phoenix: *const c_char,
+    length: usize,
+) -> AstralRustString {
+    optional(
+        config()
+            .and_then(|config| config.stop_list_reason(text(phoenix, length)))
+            .map(String::into_bytes),
+    )
+}

@@ -12,10 +12,10 @@ Lua plugins, themes, icon packs and emoji packs, drawn by Discord's own componen
 
 [![Stars](https://img.shields.io/github/stars/astral-app/astral?style=for-the-badge&labelColor=0c0c0c&color=7c6cf2)](https://github.com/astral-app/astral/stargazers)
 [![Plugins](https://img.shields.io/badge/plugins-Pluto-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](packages/addons/plugins/README.md)
-[![Playground](https://img.shields.io/badge/try%20it-playground-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](https://astral.llc/playground/)
+[![addon studio](https://img.shields.io/badge/try%20it-addon%20studio-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](https://astral.llc/studio/)
 [![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20Android-7c6cf2?style=for-the-badge&labelColor=0c0c0c)](#installation)
 
-**[astral.llc](https://astral.llc)** · [Discord](https://discord.astral.llc) · [Plugins](packages/addons/plugins/README.md) · [Playground](https://astral.llc/playground/) · [Plugin API](docs/plugins.md) · [Roadmap](docs/roadmap.md)
+**[astral.llc](https://astral.llc)** · [Discord](https://discord.astral.llc) · [Plugins](packages/addons/plugins/README.md) · [addon studio](https://astral.llc/studio/) · [Plugin API](docs/plugins.md) · [Roadmap](docs/roadmap.md)
 
 </div>
 
@@ -49,7 +49,7 @@ Jailed and jailbroken installs run the same path. The one piece of code it patch
 | Themes and packs     | Themes, Liquid Glass icons and Fluent emoji.                                        |
 | Marketplace          | A signed catalog of plugins and themes.                                             |
 | Cross-platform       | iOS and Android share one core.                                                     |
-| Playground           | [Write a plugin in the browser](https://astral.llc/playground/), in code or as a flow, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
+| addon studio         | [Write a plugin in the browser](https://astral.llc/studio/), in code or as a flow, build themes, icon packs and font packs, and watch them on a simulated Discord app. |
 
 ### Installation
 
@@ -66,7 +66,7 @@ astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the
 
 ### Writing Plugins
 
-Start in the **[playground](https://astral.llc/playground/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
+Start in **[addon studio](https://astral.llc/studio/)**: no install, no device. It runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app, with the chat, member list, profile and settings screens drawn the way Discord draws them. Every keystroke re-runs the plugin; tap a message for its menu, flip settings, press sheet buttons, emit events and watch timers fire. The editor highlights Pluto, completes the `astral` API, formats on ⌘S and lints as you type, and Export downloads a plugin folder with a manifest listing the permissions your code uses.
 
 On a device:
 
@@ -78,16 +78,20 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 
 ### Developing astral
 
-Requirements: Rust and [mr-boxington](https://mr-boxington.jdx.dev/). Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android. With [blaze](https://github.com/indexable-inc/blaze) installed, `astral lint` type-checks the workspace with it first for sub-second errors (`ASTRAL_BLAZE=0` skips it).
+Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Forge](https://github.com/0xtlt/forge) for local builds and tests, and [mr-boxington](https://mr-boxington.jdx.dev/) for device and release builds. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
 git submodule update --init
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh
+forge doctor
 cargo install mbx --locked --version 1.31.0
 mbx setup --yes
-cargo install cargo-nextest --locked
-mbx astral test
+cargo astral doctor
+forge astral test
 mbx astral build-deb
 ```
+
+Use `forge` wherever you would type `cargo` (`forge build`, `forge clippy`, `forge test --fast`): it compiles with the Forge backend instead of LLVM, which builds the workspace about 17% faster from cold and rebuilds after an edit about 16% faster. `cargo astral check` and `cargo astral test` use Forge on their own when it is installed; `ASTRAL_FORGE=0` turns it off. Crates Forge cannot compile yet fall back to LLVM with a `forge: warning:` line. iOS and Android packages and CI still build with LLVM through mbx.
 
 `cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, and core or native edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
@@ -111,14 +115,17 @@ Add the Cargo shim directory printed by `mbx setup` to your shell's `PATH` so pl
 
 Click the diagram to open it on Excalidraw.
 
-| Path                                         | Contents                                            |
-| -------------------------------------------- | --------------------------------------------------- |
-| [`packages/core`](packages/core)             | ViewWire rewriter, Lua host, settings pages.        |
-| [`packages/ios`](packages/ios), [`packages/android`](packages/android) | Platform layers.          |
-| [`packages/addons`](packages/addons)         | Bundled plugins, themes, icon and emoji packs.      |
-| [`packages/catalog`](packages/catalog)       | The default marketplace catalog.                    |
-| [`packages/sdk`](packages/sdk)               | The plugin API description `astral lsp` reads.      |
-| [`packages/tools`](packages/tools)           | The `astral` CLI, in Rust.                          |
+| Path                                                             | Contents                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`crates/core`](crates/core)                                     | The native library the platform layers link: app state, settings pages, plugin management. |
+| [`crates/lua`](crates/lua)                                       | Lua host and the Pluto VM build.                                                           |
+| [`crates/wire`](crates/wire)                                     | ViewWire rewriter.                                                                         |
+| [`crates/base`](crates/base), [`crates/discord`](crates/discord) | Shared types and support code, Discord data and networking.                                |
+| [`crates/tools`](crates/tools)                                   | The `astral` CLI, in Rust, with `tools-build`, `tools-checks` and `devices`.               |
+| [`apps/ios`](apps/ios), [`apps/android`](apps/android)           | Platform layers.                                                                           |
+| [`packages/addons`](packages/addons)                             | Bundled plugins, themes, icon and emoji packs.                                             |
+| [`packages/catalog`](packages/catalog)                           | The default marketplace catalog.                                                           |
+| [`packages/sdk`](packages/sdk)                                   | The plugin API description `astral lsp` reads.                                             |
 
 ## Project
 

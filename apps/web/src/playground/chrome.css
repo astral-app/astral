@@ -1,0 +1,497 @@
+/* The playground's chrome: the top bar, its menus, the command menu and the project dialog. */
+
+.pg-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* ---------- top bar: no surface, it sits on the page ---------- */
+.pg-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-1);
+	height: 52px;
+	min-width: 0;
+}
+
+.pg-home {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--r-xs);
+	transition: background-color 140ms var(--ease-out);
+}
+
+.pg-home img {
+	width: 20px;
+	height: 20px;
+}
+
+/* The project: the bar's one bright label; its type stays a muted word beside it. */
+.pg-project-button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s-2);
+	min-width: 0;
+	height: 32px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		transform 160ms var(--ease-out);
+}
+
+.pg-project-button:active {
+	transform: scale(0.98);
+}
+
+.pg-project-name {
+	overflow: hidden;
+	color: var(--fg);
+	font-size: 0.875rem;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-project-kind {
+	flex: none;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+/* The file's state beside its name: a muted word, never a colour. */
+.pg-state {
+	flex: none;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.pg-caret {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: var(--fg-3);
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.pg-bar-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
+
+/* Bar buttons: shorter than the site's, so the bar stays quiet beside the content. */
+.pg-btn[data-variant] {
+	--h: 32px;
+	margin: 0;
+	padding: 0 14px;
+	font: var(--pg-pane);
+}
+
+.pg-btn[data-variant='ghost'] {
+	color: var(--fg-2);
+}
+
+.pg-icon-button {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	color: var(--fg-3);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out),
+		transform 160ms var(--ease-out);
+}
+
+.pg-icon-button svg {
+	width: 18px;
+	height: 18px;
+}
+
+.pg-icon-button:active {
+	transform: scale(0.94);
+}
+
+.pg-icon-button[data-open] {
+	background: var(--wash);
+	color: var(--fg);
+}
+
+/* Keyboard focus lights the control's wash instead of drawing a ring. */
+:is(.pg-home, .pg-project-button, .pg-icon-button):focus-visible {
+	outline: none;
+	background: oklch(from var(--fg) l c h / 0.1);
+	color: var(--fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	:is(.pg-home, .pg-project-button, .pg-icon-button):hover {
+		background: var(--wash);
+	}
+
+	.pg-icon-button:hover {
+		color: var(--fg);
+	}
+}
+
+/* ---------- shortcuts ---------- */
+.pg-kbd {
+	flex: none;
+	margin-left: auto;
+	padding: 0 6px;
+	border-radius: 6px;
+	background: var(--wash);
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	line-height: 20px;
+	letter-spacing: 0.02em;
+}
+
+/* ---------- actions menu ---------- */
+.pg-actions[data-slot='menu-content'] {
+	min-width: 248px;
+	max-height: min(var(--available-height), 560px);
+	border-radius: var(--r-sm);
+}
+
+/* Group labels in the ⋯ and ⌘K menus. */
+.pg-actions-label {
+	padding: 8px 10px 4px;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.pg-actions [data-slot='menu-item'] {
+	height: 32px;
+	border-radius: var(--r-xs);
+	font: var(--pg-label);
+}
+
+.pg-actions [data-slot='menu-item'][data-danger],
+.pg-command-item[data-danger] {
+	color: var(--danger);
+}
+
+/* Each row leads with a muted icon in one column, brightening with the row; danger rows keep their red. */
+:is(.pg-actions [data-slot='menu-item'], .pg-command-item) > svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--fg-3);
+	transition: color 120ms var(--ease-out);
+}
+
+:is(.pg-actions [data-slot='menu-item'], .pg-command-item):is([data-highlighted], [data-danger])
+	> svg {
+	color: currentColor;
+}
+
+.pg-actions [data-slot='menu-separator'] {
+	margin: 4px 6px;
+	background: var(--wash);
+}
+
+/* ---------- command menu (⌘K) ---------- */
+.pg-command[data-slot='dialog-content'] {
+	width: min(520px, calc(100vw - 24px));
+	margin: 14dvh auto auto;
+	padding: 0;
+	overflow: hidden;
+	border-radius: var(--r-md);
+	background: var(--pop-bg);
+	box-shadow: var(--sh-float);
+	transition:
+		opacity 150ms var(--ease-out),
+		scale 150ms var(--ease-out);
+}
+
+.pg-command[data-slot='dialog-content']:is([data-starting-style], [data-ending-style]) {
+	scale: 0.98;
+}
+
+.pg-command-input {
+	width: 100%;
+	height: 52px;
+	padding: 0 18px;
+	border: 0;
+	outline: none;
+	background: var(--wash);
+	color: var(--fg);
+	font: var(--pg-pane);
+	font-weight: 500;
+}
+
+.pg-command-input::placeholder {
+	color: var(--fg-3);
+}
+
+.pg-command-list {
+	max-height: min(56dvh, 380px);
+	overflow: auto;
+	padding: 6px;
+}
+
+.pg-command-item {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 36px;
+	padding: 0 10px;
+	border-radius: var(--r-xs);
+	color: var(--fg-2);
+	font: var(--pg-label);
+	cursor: pointer;
+}
+
+.pg-command-item[data-highlighted] {
+	background: oklch(from var(--fg) l c h / 0.07);
+	color: var(--fg);
+}
+
+.pg-command-item mark {
+	background: none;
+	color: var(--fg);
+	font-weight: 600;
+}
+
+.pg-command-empty {
+	padding: 18px;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	text-align: center;
+}
+
+/* ---------- project dialog ---------- */
+.pg-project[data-slot='dialog-content'] {
+	width: min(600px, calc(100vw - 24px));
+	max-height: calc(100dvh - 48px);
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+	padding: var(--s-5);
+	border-radius: var(--r-lg);
+	font: var(--pg-label);
+}
+
+.pg-project-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.pg-project-title[data-slot='dialog-title'] {
+	margin: 0;
+	font-size: 1.25rem;
+}
+
+.pg-section-label {
+	margin: 0 0 var(--s-2);
+	color: var(--fg);
+	font: var(--pg-section);
+	letter-spacing: 0;
+}
+
+.pg-types {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--s-2);
+}
+
+.pg-type {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 12px 14px;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: var(--wash);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		transform 160ms var(--ease-out);
+}
+
+.pg-type:active {
+	transform: scale(0.98);
+}
+
+/* Focus brightens the wash instead of drawing a ring; the picked type keeps the accent wash. */
+.pg-type:focus-visible {
+	outline: none;
+	background: oklch(from var(--fg) l c h / 0.1);
+}
+
+.pg-type[aria-checked='true'] {
+	background: oklch(from var(--accent) l c h / 0.22);
+}
+
+.pg-type[aria-checked='true']:focus-visible {
+	background: oklch(from var(--accent) l c h / 0.32);
+}
+
+.pg-type-name {
+	color: var(--fg);
+	font: var(--pg-pane);
+}
+
+.pg-type-text {
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.pg-fields {
+	display: grid;
+	gap: var(--s-2);
+}
+
+.pg-field {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr);
+	align-items: center;
+	gap: var(--s-3);
+}
+
+.pg-field-label {
+	color: var(--fg-2);
+}
+
+.pg-input {
+	height: 36px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: oklch(0 0 0 / 0.18);
+	box-shadow: var(--sh-well);
+	color: var(--fg);
+	font: var(--pg-label);
+}
+
+.pg-starts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 2px var(--s-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pg-start {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	width: 100%;
+	height: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms var(--ease-out);
+}
+
+.pg-start:hover,
+.pg-start:focus-visible {
+	outline: none;
+	background: var(--wash);
+}
+
+.pg-start-name {
+	color: var(--fg);
+	font: var(--pg-pane);
+}
+
+.pg-start-text {
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.pg-project-foot {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* ---------- discord assets dialog ---------- */
+.pg-assets[data-slot='dialog-content'] {
+	width: min(860px, calc(100vw - 24px));
+}
+
+.pg-asset-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+	gap: var(--s-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pg-asset {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 8px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	cursor: pointer;
+	transition: background-color 140ms var(--ease-out);
+}
+
+.pg-asset:hover,
+.pg-asset:focus-visible {
+	outline: none;
+	background: var(--wash);
+}
+
+.pg-asset-art {
+	display: grid;
+	place-items: center;
+	width: 72px;
+	height: 72px;
+	overflow: hidden;
+}
+
+.pg-asset-art img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+.pg-asset-name {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--fg-2);
+	font: var(--pg-meta);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-asset-count {
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
