@@ -222,6 +222,16 @@ export type ProfileTab = { index: number; label: string; nodes?: InsertSpec[] };
 
 export type Background = { color?: Color; radius?: number; bubble?: boolean };
 
+export type SoundEntry = {
+	step: number;
+	sound?: string;
+	silenced?: boolean;
+	file?: string;
+	volume?: number;
+	stop?: boolean;
+	speech?: string;
+};
+
 export type Report = {
 	api?: string;
 	error?: string;
@@ -233,6 +243,7 @@ export type Report = {
 	timers?: Timer[];
 	calls?: Call[];
 	gateway?: GatewayEntry[];
+	sounds?: SoundEntry[];
 	sheets?: SheetEntry[];
 	alerts?: AlertEntry[];
 	toasts?: ToastEntry[];

@@ -54,8 +54,9 @@ jobs:
         id: extract
         run: |
           set -euo pipefail
-          astral discord-assets --ipa discord.ipa | tee extract.log
-          rm -f discord.ipa
+          astral android download --channel stable --output apks
+          astral discord-assets --ipa discord.ipa --apk apks/base.apk | tee extract.log
+          rm -rf discord.ipa apks
           if [ -n "$(git status --porcelain -- apps/web)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -71,7 +72,7 @@ jobs:
           git commit -m "chore(studio): refresh Discord assets"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BRANCH"
           {
-            echo "Re-extracted the studio's Discord icons, Lottie and Rive files from the newest App Store build."
+            echo "Re-extracted the studio's Discord icons, Lottie and Rive files and sounds from the newest stable iOS and Android builds."
             echo
             echo '```'
             tail -40 extract.log

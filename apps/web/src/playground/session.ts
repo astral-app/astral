@@ -594,6 +594,21 @@ export class Session {
 
 		this.pickOverlays(report, reason);
 		this.scheduleTimers(report);
+		this.playSounds(report, reason);
+	}
+
+	private playSounds(report: Report, reason: RunReason) {
+		const step = this.interactions.length;
+
+		if (reason === 'edit' || step === 0) {
+			return;
+		}
+
+		for (const entry of list(report.sounds)) {
+			if (entry.step === step && entry.sound && !entry.silenced) {
+				void new Audio(`/discord-assets/sounds/${entry.sound}.mp3`).play().catch(() => undefined);
+			}
+		}
 	}
 
 	edited(source: string) {

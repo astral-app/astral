@@ -13,6 +13,7 @@ local report = {
 	timers = {},
 	events = {},
 	gateway = {},
+	sounds = {},
 	decorations = {},
 	relabels = {},
 	backgrounds = {},
@@ -872,6 +873,19 @@ merge(table_at(api, "events", "astral.events"), {
 	end,
 })
 
+merge(table_at(api, "audio", "astral.audio"), {
+	play = fn(file, options)
+		local volume = type(options) == "table" and options.volume or 1
+		report.sounds[#report.sounds + 1] = { step = report.step, file = tostring(file), volume = volume }
+	end,
+	stop = fn()
+		report.sounds[#report.sounds + 1] = { step = report.step, stop = true }
+	end,
+	speak = fn(text)
+		report.sounds[#report.sounds + 1] = { step = report.step, speech = tostring(text) }
+	end,
+})
+
 merge(table_at(api, "discord", "astral.discord"), {
 	me = || -> ME,
 	user = |id| -> users[id or ""],
@@ -1026,6 +1040,20 @@ local fn apply_dispatch(kind, data)
 	end
 end
 
+local fn play_discord_sound(name)
+	local silenced = false
+	for _, handler in ipairs(event_handlers) do
+		if handler.active and handler.event == "sound.play" and handler.callback({ sound = name }) == false then
+			silenced = true
+		end
+	end
+	report.sounds[#report.sounds + 1] = { step = report.step, sound = name, silenced = silenced }
+end
+
+local fn from_someone_else(kind, data)
+	return kind == "MESSAGE_CREATE" and type(data) == "table" and type(data.author) == "table" and data.author.id != ME
+end
+
 local fn deliver_dispatch(step)
 	local kind = tostring(step.type or "")
 	local event = { type = kind, seq = step.seq, data = step.data }
@@ -1045,6 +1073,9 @@ local fn deliver_dispatch(step)
 	report.gateway[#report.gateway + 1] = { step = report.step, type = kind, outcome = outcome }
 	if outcome ~= "dropped" then
 		apply_dispatch(kind, event.data)
+		if from_someone_else(kind, event.data) then
+			play_discord_sound("message1")
+		end
 	end
 end
 

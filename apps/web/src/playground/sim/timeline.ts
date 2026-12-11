@@ -1,9 +1,9 @@
-import { list, type Call, type Interaction, type Report } from './report';
+import { list, type Call, type Interaction, type Report, type SoundEntry } from './report';
 
 export type Happened = { interaction: Interaction; at: number };
 
 export type TimelineEntry = {
-	kind: 'log' | 'call' | 'gateway' | 'toast' | 'sheet' | 'alert';
+	kind: 'log' | 'call' | 'gateway' | 'toast' | 'sheet' | 'alert' | 'sound';
 	text: string;
 };
 
@@ -21,6 +21,18 @@ function callText(call: Call): string {
 	const args = list(call.args).map((arg) => JSON.stringify(arg));
 
 	return `${call.call}(${args.join(', ')})`;
+}
+
+function soundText(entry: SoundEntry): string {
+	if (entry.sound) {
+		return entry.silenced ? `${entry.sound} silenced` : entry.sound;
+	}
+
+	if (entry.stop) {
+		return 'stop';
+	}
+
+	return entry.speech === undefined ? `play ${entry.file ?? ''}` : `speak ${entry.speech}`;
 }
 
 function entriesAt(report: Report, step: number): TimelineEntry[] {
@@ -42,6 +54,12 @@ function entriesAt(report: Report, step: number): TimelineEntry[] {
 	for (const dispatch of list(report.gateway)) {
 		if (dispatch.step === step) {
 			entries.push({ kind: 'gateway', text: `${dispatch.type} ${dispatch.outcome}` });
+		}
+	}
+
+	for (const sound of list(report.sounds)) {
+		if (sound.step === step) {
+			entries.push({ kind: 'sound', text: soundText(sound) });
 		}
 	}
 

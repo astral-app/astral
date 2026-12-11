@@ -97,3 +97,17 @@ svg = [
 	"nitro_upsell_graphic",
 	"rn_activity_announcement",
 ]
+
+sounds = [
+	"bit_message1",
+	"call_ringing",
+	"deafen",
+	"disconnect",
+	"halloween_call_ringing",
+	"message1",
+	"mute",
+	"ptt_start",
+	"ptt_stop",
+	"undeafen",
+	"unmute",
+]

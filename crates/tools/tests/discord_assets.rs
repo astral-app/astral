@@ -22,6 +22,10 @@ fn assets_keep_the_names_discord_gives_them() {
         ),
         Some((Kind::Svg, "conjure_home_trivia".into()))
     );
+    assert_eq!(
+        asset_name("res/raw/message1.mp3"),
+        Some((Kind::Sound, "message1".into()))
+    );
     assert_eq!(asset_name("Payload/Discord.app/Info.plist"), None);
 }
 

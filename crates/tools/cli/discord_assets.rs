@@ -15,12 +15,14 @@ const LISTING: [&str; 6] = [
     "names.toml",
 ];
 const RIVE_PREFIX: &str = "rive_";
+const KINDS: [Kind; 4] = [Kind::Lottie, Kind::Rive, Kind::Svg, Kind::Sound];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Lottie,
     Rive,
     Svg,
+    Sound,
 }
 
 impl Kind {
@@ -29,6 +31,7 @@ impl Kind {
             "lottie" => Some(Self::Lottie),
             "riv" => Some(Self::Rive),
             "svg" => Some(Self::Svg),
+            "mp3" => Some(Self::Sound),
             _ => None,
         }
     }
@@ -38,6 +41,7 @@ impl Kind {
             Self::Lottie => "lottie",
             Self::Rive => "rive",
             Self::Svg => "svg",
+            Self::Sound => "sounds",
         }
     }
 
@@ -46,6 +50,7 @@ impl Kind {
             Self::Lottie => "json",
             Self::Rive => "riv",
             Self::Svg => "svg",
+            Self::Sound => "mp3",
         }
     }
 }
@@ -74,7 +79,7 @@ pub fn asset_name(entry: &str) -> Option<(Kind, String)> {
     let name = match kind {
         Kind::Lottie => stem.to_owned(),
         Kind::Rive => format!("{RIVE_PREFIX}{}", snake(stem)),
-        Kind::Svg => stem.replace('-', "_"),
+        Kind::Svg | Kind::Sound => stem.replace('-', "_"),
     };
 
     Some((kind, name))
@@ -150,7 +155,7 @@ pub fn collect(path: &Path) -> Result<Assets, String> {
 pub fn listing(assets: &Assets) -> String {
     let mut tables = Vec::new();
 
-    for kind in [Kind::Lottie, Kind::Rive, Kind::Svg] {
+    for kind in KINDS {
         let names: String = assets
             .keys()
             .filter(|(entry, _)| *entry == kind)
@@ -221,7 +226,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     write(&assets)?;
 
-    for kind in [Kind::Lottie, Kind::Rive, Kind::Svg] {
+    for kind in KINDS {
         println!(
             "{}: {}",
             kind.folder(),
