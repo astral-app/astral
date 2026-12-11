@@ -1,3 +1,4 @@
+mod discord_strings;
 mod sideloader_links;
 mod support;
 

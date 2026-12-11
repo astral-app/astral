@@ -111,8 +111,7 @@ fn translation_key(lua: &mut Lua) -> Result<String, String> {
         .ok_or_else(|| format!("astral.i18n.t: no string has id {id}"))
 }
 
-pub fn translate(lua: &mut Lua) -> Outcome {
-    let key = translation_key(lua)?;
+fn placeholder_values(lua: &mut Lua) -> Vec<(String, String)> {
     let mut values = Vec::new();
 
     if lua.is_table(2) {
@@ -129,8 +128,27 @@ pub fn translate(lua: &mut Lua) -> Outcome {
         }
     }
 
+    values
+}
+
+pub fn translate(lua: &mut Lua) -> Outcome {
+    let key = translation_key(lua)?;
+    let values = placeholder_values(lua);
     let text = me(lua).translate(&key, &values);
     lua.push_str(&text);
+
+    Ok(1)
+}
+
+pub fn translate_discord(lua: &mut Lua) -> Outcome {
+    let key = lua.check_text(1)?;
+    let values = placeholder_values(lua);
+    let preferred = &super::host().config.preferred_languages;
+
+    match crate::discord::strings::lookup(preferred, &key) {
+        Some(text) => lua.push_str(&crate::support::locale::fill_placeholders(&text, &values)),
+        None => lua.push_nil(),
+    }
 
     Ok(1)
 }

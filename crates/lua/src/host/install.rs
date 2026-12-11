@@ -113,6 +113,7 @@ entries! {
     keys_unregister => keys::unregister,
     log => ui::log,
     translate => ui::translate,
+    translate_discord => ui::translate_discord,
     settings_switch => ui::settings_switch,
     settings_button => ui::settings_button,
     ui_composer_button => ui::ui_composer_button,
@@ -267,6 +268,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     );
     lua.new_table();
     function(lua, plugin, "t", translate);
+    function(lua, plugin, "discord", translate_discord);
     lua.push_str(&locale);
     lua.set_field(-2, "locale");
     lua.set_field(-2, "i18n");

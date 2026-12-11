@@ -297,11 +297,21 @@ fn is_recovering() -> bool {
     app::state::app().is_some_and(|current| current.recovering())
 }
 
+fn use_discord_strings() {
+    let data =
+        std::path::PathBuf::from(bundle_path()).join("Frameworks/PhoenixFatClient.framework/Data");
+    astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Pack {
+        pack: data.join("strings.pack"),
+        data,
+    });
+}
+
 fn start_plugins() {
     if !app::launch::claim_start() {
         return;
     }
 
+    use_discord_strings();
     crate::phoenix::dynamic_cutout::AstralInitializeDynamicCutout();
     crate::phoenix::key_commands::AstralInstallKeyCommands();
     app::start();

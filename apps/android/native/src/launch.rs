@@ -314,6 +314,9 @@ fn initialize(
         environment: environment(env),
     };
 
+    astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Archive(
+        application.source_directory.clone().into(),
+    ));
     app::initialize_in_background(launch)
 }
 

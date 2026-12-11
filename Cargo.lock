@@ -307,6 +307,7 @@ dependencies = [
  "serde_json",
  "toml",
  "ureq 3.5.2",
+ "zip",
  "zstd",
 ]
 

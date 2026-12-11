@@ -783,6 +783,11 @@ astral.i18n.locale = ""
 ---@param values? table<string, string|number>
 ---@return string
 function astral.i18n.t(key, values) end
+---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.1.64.
+---@param key string
+---@param values? table<string, string|number>
+---@return string?
+function astral.i18n.discord(key, values) end
 
 astral.audio = {}
 ---@param text string
