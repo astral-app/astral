@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde_json::{Value, json};
+use serde_json::json;
 
+use super::model::{Page, Row};
 use super::pages::{
     ROW_ACTION, ROW_DANGER, ROW_INFO, ROW_SELECTED, capable, host, host_reply, page, row, section,
-    with,
 };
 use crate::app::cloud::account;
 use crate::plugins::reviews::{self, Listing, MAX_RATING, Review};
@@ -56,20 +56,18 @@ pub fn summary_text(identifier: &str) -> String {
 }
 
 #[optimize(size)]
-pub fn open_row(identifier: &str) -> Value {
-    with(
-        row(
-            "reviews",
-            tr("ASTRAL_RATINGS_AND_REVIEWS"),
-            "res://ic_mana_star",
-            super::pages::ROW_LINK,
-        ),
-        json!({"detail": summary_text(identifier)}),
+pub fn open_row(identifier: &str) -> Row {
+    row(
+        "reviews",
+        tr("ASTRAL_RATINGS_AND_REVIEWS"),
+        "res://ic_mana_star",
+        super::pages::ROW_LINK,
     )
+    .detail(summary_text(identifier))
 }
 
 #[optimize(size)]
-fn summary_rows(listing: &Listing) -> Vec<Value> {
+fn summary_rows(listing: &Listing) -> Vec<Row> {
     let (title, subtitle) = if listing.rating.count == 0 {
         (tr("ASTRAL_NO_RATINGS").to_owned(), String::new())
     } else {
@@ -82,14 +80,11 @@ fn summary_rows(listing: &Listing) -> Vec<Value> {
         )
     };
 
-    vec![with(
-        row("summary", &title, "res://ic_mana_star", ROW_INFO),
-        json!({"subtitle": subtitle}),
-    )]
+    vec![row("summary", &title, "res://ic_mana_star", ROW_INFO).subtitle(subtitle)]
 }
 
 #[optimize(size)]
-fn rating_rows(own: Option<&Review>) -> Vec<Value> {
+fn rating_rows(own: Option<&Review>) -> Vec<Row> {
     if account::current().is_none() {
         return vec![row(
             "sign-in",
@@ -100,7 +95,7 @@ fn rating_rows(own: Option<&Review>) -> Vec<Value> {
     }
 
     let chosen = own.map_or(0, |review| review.rating);
-    let mut rows: Vec<Value> = (1..=MAX_RATING)
+    let mut rows: Vec<Row> = (1..=MAX_RATING)
         .rev()
         .map(|stars| {
             let kind = if stars == chosen {
@@ -136,7 +131,7 @@ fn rating_rows(own: Option<&Review>) -> Vec<Value> {
 }
 
 #[optimize(size)]
-fn review_row(index: usize, review: &Review) -> Value {
+fn review_row(index: usize, review: &Review) -> Row {
     let icon = review
         .image
         .clone()
@@ -149,14 +144,13 @@ fn review_row(index: usize, review: &Review) -> Value {
         format!("{}\n{date}", review.body)
     };
 
-    with(
-        row(&format!("review.{index}"), &review.author, &icon, ROW_INFO),
-        json!({"subtitle": subtitle, "detail": reviews::stars(review.rating)}),
-    )
+    row(&format!("review.{index}"), &review.author, &icon, ROW_INFO)
+        .subtitle(subtitle)
+        .detail(reviews::stars(review.rating))
 }
 
 #[optimize(size)]
-pub fn model(identifier: &str) -> Value {
+pub fn model(identifier: &str) -> Page {
     let Some(listing) = reviews::listing(identifier) else {
         load_once(identifier);
         return page(
@@ -169,7 +163,7 @@ pub fn model(identifier: &str) -> Value {
     };
 
     let own = account::current().and_then(|account| reviews::own_review(&listing, &account.id));
-    let mut list: Vec<Value> = listing
+    let mut list: Vec<Row> = listing
         .reviews
         .iter()
         .enumerate()

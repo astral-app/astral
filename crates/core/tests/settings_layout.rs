@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use astral_core::settings::layout::{Source, kind_number, pages, render};
+use astral_core::settings::model::{Row, Section};
 use astral_core::settings::pages::{LAYOUT_ROWS, LAYOUT_SECTIONS, LAYOUT_VALUES};
 use astral_core::support::translations::tr;
 use serde_json::{Value, json};
@@ -21,16 +22,16 @@ impl Source for Recording {
         json!(format!("<{name}>"))
     }
 
-    fn rows(&self, name: &str) -> Vec<Value> {
+    fn rows(&self, name: &str) -> Vec<Row> {
         self.rows.borrow_mut().insert(name.to_owned());
 
-        vec![json!({"key": name})]
+        vec![Row::new(name, "", "", 0)]
     }
 
-    fn section(&self, name: &str) -> Option<Value> {
+    fn section(&self, name: &str) -> Option<Section> {
         self.sections.borrow_mut().insert(name.to_owned());
 
-        Some(json!({"title": name, "rows": [{"key": name}]}))
+        Some(Section::new(name, vec![Row::new(name, "", "", 0)]))
     }
 
     fn setting(&self, key: &str) -> bool {
@@ -46,7 +47,9 @@ fn every_declared_page_uses_only_names_pages_rs_provides() {
     };
 
     for route in pages().keys() {
-        let page = render(route, &source).expect(route).to_string();
+        let page = serde_json::to_value(render(route, &source).expect(route))
+            .unwrap()
+            .to_string();
         assert!(
             !page.contains("ASTRAL_"),
             "{route} shows an untranslated key: {page}"
@@ -95,7 +98,9 @@ fn row_keys(section: &Value) -> Vec<&str> {
 
 #[test]
 fn general_page_groups_rows_under_appearance_backup_and_developer() {
-    let page = render("general", &Recording::default()).expect("general page");
+    let page =
+        serde_json::to_value(render("general", &Recording::default()).expect("general page"))
+            .unwrap();
     assert_eq!(
         section_titles(&page),
         [
@@ -160,7 +165,9 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
 
 #[test]
 fn updates_page_leads_with_a_status_hero_and_check_tile() {
-    let page = render("updates", &Recording::default()).expect("updates page");
+    let page =
+        serde_json::to_value(render("updates", &Recording::default()).expect("updates page"))
+            .unwrap();
     assert_eq!(page["hero"]["title"], "<updates-title>");
     assert_eq!(page["hero"]["caption"], "<updates-caption>");
     assert_eq!(page["hero"]["icon"], "<updates-icon>");

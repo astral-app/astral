@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::model::{Page, Row};
 use super::pages::{
     ROW_ACTION, ROW_LINK, ROW_NUMBER, capable, color_icon, format_number, host_reply, page, row,
-    section, with,
+    section,
 };
 
 use crate::app::state::app;
@@ -42,29 +43,25 @@ fn detail(text: String) -> String {
 }
 
 #[optimize(size)]
-fn field_row(theme: &Value, field: Field) -> Value {
+fn field_row(theme: &Value, field: Field) -> Row {
     match field.kind {
         Kind::Color => {
             let value = text_of(theme, field);
-            with(
-                row(
-                    &format!("text.{}", field.key),
-                    tr(field.title),
-                    &color_icon(&value),
-                    ROW_LINK,
-                ),
-                json!({ "detail": detail(value) }),
-            )
-        }
-        Kind::Text => with(
             row(
                 &format!("text.{}", field.key),
                 tr(field.title),
-                "res://ic_mana_image",
+                &color_icon(&value),
                 ROW_LINK,
-            ),
-            json!({ "detail": detail(text_of(theme, field)) }),
-        ),
+            )
+            .detail(detail(value))
+        }
+        Kind::Text => row(
+            &format!("text.{}", field.key),
+            tr(field.title),
+            "res://ic_mana_image",
+            ROW_LINK,
+        )
+        .detail(detail(text_of(theme, field))),
         Kind::Number {
             min,
             max,
@@ -72,25 +69,23 @@ fn field_row(theme: &Value, field: Field) -> Value {
             default,
         } => {
             let value = number_of(theme, field, default).clamp(min, max);
-            with(
-                row(
-                    &format!("number.{}", field.key),
-                    tr(field.title),
-                    "res://ic_mana_settings",
-                    ROW_NUMBER,
-                ),
-                json!({
-                    "detail": format_number(value),
-                    "steps": ((max - min) / step).round() as i32,
-                    "position": ((value - min) / step).round() as i32,
-                }),
+            row(
+                &format!("number.{}", field.key),
+                tr(field.title),
+                "res://ic_mana_settings",
+                ROW_NUMBER,
+            )
+            .detail(format_number(value))
+            .stepper(
+                ((max - min) / step).round() as i32,
+                ((value - min) / step).round() as i32,
             )
         }
     }
 }
 
 #[optimize(size)]
-fn rows(theme: &Value, sections: &[&str]) -> Vec<Value> {
+fn rows(theme: &Value, sections: &[&str]) -> Vec<Row> {
     FIELDS
         .into_iter()
         .filter(|field| sections.contains(&field.section))
@@ -99,7 +94,7 @@ fn rows(theme: &Value, sections: &[&str]) -> Vec<Value> {
 }
 
 #[optimize(size)]
-pub fn open_row() -> Value {
+pub fn open_row() -> Row {
     row(
         OPEN_KEY,
         tr("ASTRAL_THEME_EDITOR"),
@@ -109,13 +104,13 @@ pub fn open_row() -> Value {
 }
 
 #[optimize(size)]
-pub fn model() -> Value {
+pub fn model() -> Page {
     let Some(current) = app() else {
         return page(tr("ASTRAL_THEME_EDITOR"), Vec::new());
     };
 
     let theme = theme_editor::starting_point(current);
-    let resets: Vec<Value> = FIELDS
+    let resets: Vec<Row> = FIELDS
         .into_iter()
         .filter(|field| theme_editor::value(&theme, *field).is_some())
         .map(|field| {

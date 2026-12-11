@@ -3460,7 +3460,7 @@ fn text_settings(work: &Path) {
     });
     support::configure_pages(handle, "0.0.1");
     let route = format!("plugin-settings:{plugin_id}");
-    let page = model(&route);
+    let page = serde_json::to_value(model(&route)).unwrap();
     assert_eq!(
         page["sections"][1]["rows"][39]["key"],
         "choice.language.lang-40"
@@ -3476,7 +3476,8 @@ fn text_settings(work: &Path) {
         action(&route, "color.tint", support::changed()).as_deref(),
         Some("plugin-color:astral.text-setting-test:tint")
     );
-    let color_page = model("plugin-color:astral.text-setting-test:tint");
+    let color_page =
+        serde_json::to_value(model("plugin-color:astral.text-setting-test:tint")).unwrap();
     assert!(
         color_page["sections"][0]["rows"][1]["icon"]
             .as_str()

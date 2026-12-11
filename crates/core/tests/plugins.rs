@@ -27,7 +27,6 @@ use support::{configure_pages, on_page, reset_pages, setting_flag, settings, wri
 const PACK_ICONS: core::ffi::c_int = 0;
 const PACK_EMOJI: core::ffi::c_int = 1;
 const PACK_FONTS: core::ffi::c_int = 2;
-const ROW_INFO: i64 = 2;
 const SURFACE_TEXT: usize = 1;
 const SIX_HOURS: i64 = 6 * 60 * 60;
 
@@ -327,7 +326,7 @@ fn theme_parity(work: &Path) {
     on_page("activeTheme", move |_, _| json!(active));
     configure_pages(handle, "0.0.1");
     let design = astral_core::settings::pages::model("design");
-    assert_eq!(design["title"].as_str(), Some("Design"));
+    assert_eq!(design.title, "Design");
     let mut converted = false;
     astral_core::settings::navigator::with_spec(&design, |spec| {
         let title = unsafe { core::ffi::CStr::from_ptr(spec.title) };
@@ -336,28 +335,6 @@ fn theme_parity(work: &Path) {
     });
     assert!(converted);
     reset_pages();
-}
-
-fn singleton_page_collections() {
-    let row = json!({"key": "theme-note", "title": "Theme note", "kind": ROW_INFO});
-    let mut model =
-        json!({"title": "Design", "sections": {"title": "How themes apply", "rows": row}});
-    let mut converted = false;
-    astral_core::settings::navigator::with_spec(&model, |spec| {
-        let section = unsafe { &*spec.sections };
-        let first = unsafe { &*section.rows };
-        assert_eq!((spec.count, section.count), (1, 1));
-        assert_eq!(
-            unsafe { core::ffi::CStr::from_ptr(first.title) }.to_str(),
-            Ok("Theme note")
-        );
-        converted = true;
-    });
-    assert!(converted);
-    model["sections"] = json!(["invalid", {"rows": [row, "invalid"]}]);
-    astral_core::settings::navigator::with_spec(&model, |spec| {
-        assert_eq!((spec.count, unsafe { &*spec.sections }.count), (1, 1));
-    });
 }
 
 fn catalog_updates(work: &Path) {
@@ -460,7 +437,6 @@ fn packs_themes_and_pages() {
     let work = support::work("plugins");
     shared_packs(&work);
     theme_parity(&work);
-    singleton_page_collections();
     catalog_updates(&work);
     revoked_plugins(&work);
 }

@@ -147,7 +147,7 @@ fn route(current: &App, request: &Value) -> Value {
             match crate::wire::view_tree::dump(root) {
                 Some(mut tree) => {
                     if let Some(page) = crate::settings::navigator::top_page() {
-                        tree["page"] = page;
+                        tree["page"] = serde_json::to_value(page).unwrap_or_default();
                     }
 
                     response(OK, tree)
