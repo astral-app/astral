@@ -110,7 +110,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
     let sections = page["sections"].as_array().unwrap();
     assert_eq!(
         row_keys(&sections[0]),
-        ["safe-mode", "reload", "crashes", "notification-log"]
+        ["safe-mode", "reload", "crashes", "notification-log", "startup-timings"]
     );
     let safe_mode = &sections[0]["rows"][0];
     assert_eq!(safe_mode["kind"], 1);

@@ -271,3 +271,69 @@ pub fn chrome_trace() -> Value {
 
     json!({"traceEvents": events, "displayTimeUnit": "ms"})
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Phase {
+    pub name: String,
+    pub thread: u64,
+    pub start: Duration,
+    pub duration: Duration,
+}
+
+impl Phase {
+    fn end(&self) -> Duration {
+        self.start + self.duration
+    }
+
+    fn inside(&self, other: &Phase) -> bool {
+        self.thread == other.thread
+            && other.duration > self.duration
+            && other.start <= self.start
+            && self.end() <= other.end()
+    }
+}
+
+pub fn mark(name: &str) {
+    if !recording() {
+        return;
+    }
+
+    let span = Span {
+        name: name.to_owned(),
+        start: Instant::now().saturating_duration_since(origin()),
+        duration: Duration::ZERO,
+        thread: thread_number(),
+    };
+    let mut spans = SPANS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if spans.len() < CAPACITY {
+        spans.push(span);
+    }
+}
+
+pub fn outermost(phases: &[Phase], shortest: Duration) -> Vec<Phase> {
+    let mut kept: Vec<Phase> = phases
+        .iter()
+        .filter(|phase| phase.duration.is_zero() || phase.duration >= shortest)
+        .filter(|phase| !phases.iter().any(|other| phase.inside(other)))
+        .cloned()
+        .collect();
+    kept.sort_by_key(|phase| phase.start);
+    kept
+}
+
+pub fn recorded_phases() -> Vec<Phase> {
+    SPANS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .map(|span| Phase {
+            name: span.name.clone(),
+            thread: span.thread,
+            start: span.start,
+            duration: span.duration,
+        })
+        .collect()
+}

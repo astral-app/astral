@@ -40,6 +40,9 @@ insert = "crashes"
 [[general.sections.rows]]
 insert = "notification-log"
 
+[[general.sections.rows]]
+insert = "startup-timings"
+
 [[general.sections]]
 title = "ASTRAL_APPEARANCE"
 

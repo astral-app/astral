@@ -23,6 +23,7 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 mod empty;
 mod options;
 mod sideload;
+pub mod startup_timings;
 mod updates;
 
 pub use sideload::{release_ipa, sideloader_links};
@@ -626,10 +627,11 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 7] = [
+pub const LAYOUT_ROWS: [&str; 8] = [
     "sync",
     "crashes",
     "notification-log",
+    startup_timings::ROUTE,
     "addon-updates",
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
@@ -666,6 +668,7 @@ impl layout::Source for PageSource {
             "sync" => vec![super::sync_page::general_row()],
             "crashes" => vec![crashes_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
+            startup_timings::ROUTE => vec![startup_timings::link_row()],
             "addon-updates" => updates::addon_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
@@ -2810,6 +2813,7 @@ pub fn model(route: &str) -> Value {
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
         NOTIFICATION_LOG_ROUTE => notification_log_page(),
+        startup_timings::ROUTE => startup_timings::startup_timings_page(),
         _ => page("astral", Vec::new()),
     }
 }

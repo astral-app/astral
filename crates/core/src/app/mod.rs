@@ -433,7 +433,10 @@ fn guard_file(update: unsafe extern "C" fn(*const c_char, usize) -> core::ffi::c
     }
 }
 
+const FIRST_FRAME_MARK: &str = "first frame";
+
 pub fn mark_visible() {
+    crate::support::trace::mark(FIRST_FRAME_MARK);
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
 
     if STARTED.load(Ordering::Acquire) {

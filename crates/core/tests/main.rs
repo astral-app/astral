@@ -2,6 +2,7 @@ mod dev_relay;
 mod discord_strings;
 mod gateway_watchdog;
 mod sideloader_links;
+mod startup_timings;
 mod support;
 
 mod arrange;

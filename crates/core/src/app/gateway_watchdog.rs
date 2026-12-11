@@ -3,13 +3,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use super::host::{self, Request};
-use crate::network::gateway_watchdog::{Stall, Watchdog};
+use crate::network::gateway_watchdog::{Stage, Stall, Watchdog};
 use crate::support::bridge::epoch_ms;
 use crate::support::executor;
 
 const CHECK_EVERY: Duration = Duration::from_secs(5);
 const FOREGROUND_GRACE: Duration = Duration::from_secs(5);
 const RESTART_COOLDOWN_MS: u64 = 60_000;
+const GATEWAY_READY_MARK: &str = "gateway ready";
 
 static WATCHDOG: Mutex<Watchdog> = Mutex::new(Watchdog::new());
 static TICKING: AtomicBool = AtomicBool::new(false);
@@ -66,7 +67,16 @@ fn keep_ticking() {
 }
 
 pub fn inbound(message: &str) {
-    with_watchdog(|watchdog| watchdog.inbound(message.as_bytes(), now()));
+    let went_live = with_watchdog(|watchdog| {
+        let before = watchdog.stage;
+        watchdog.inbound(message.as_bytes(), now());
+        before == Stage::Identifying && watchdog.stage == Stage::Live
+    });
+
+    if went_live {
+        crate::support::trace::mark(GATEWAY_READY_MARK);
+    }
+
     keep_ticking();
 }
 
