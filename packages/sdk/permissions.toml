@@ -41,6 +41,7 @@
 "astral.discord.request" = "discord.api"
 "astral.discord.sticker" = "discord.guilds"
 "astral.discord.user" = "discord.users"
+"astral.events.tap" = "events.gateway"
 "astral.files.cancel" = "files.read"
 "astral.files.list" = "storage"
 "astral.files.pick" = "files.read"

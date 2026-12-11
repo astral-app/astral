@@ -20,6 +20,7 @@ pub mod host_calls;
 pub mod host_log;
 pub mod host_names;
 pub mod host_send;
+pub mod host_taps;
 pub mod identifiers;
 pub mod ids;
 pub mod image_pins;

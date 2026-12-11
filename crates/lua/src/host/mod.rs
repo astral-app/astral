@@ -22,6 +22,7 @@ pub mod sheet_style;
 pub mod sheet_text;
 pub mod sockets;
 pub mod spans;
+pub mod taps;
 pub mod text_style;
 pub mod theme;
 pub mod timers;
@@ -932,6 +933,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.composer_decorators.clear();
     plugin_ref.message_background_decorators.clear();
     plugin_ref.node_patches.clear();
+    taps::forget_plugin(plugin_ref.identifier());
     conflicts::forget(plugin_ref.identifier());
     sync_patch_prefixes();
     let plugin_ref = unsafe { &mut *plugin };
@@ -1803,6 +1805,14 @@ pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
     };
 
     request
+}
+
+pub fn release_callback(lua: &mut Lua, request: u64) {
+    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+
+    if let Some(reference) = plugin.network_requests.remove(&request) {
+        lua.release(reference);
+    }
 }
 
 pub fn socket_event(request: u64, event: &Value, finished: bool) -> bool {

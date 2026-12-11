@@ -1783,6 +1783,19 @@ function astral.toml.decode(text) end
 ---@return string
 function astral.toml.encode(value) end
 function astral.events.off(subscription) end
+---@class astral.TappedCall
+---@field module string the native module, such as `"Browser"`
+---@field method string the method, such as `"open"`
+---@field arguments any the decoded arguments
+---Calls `callback` with each call Phoenix's guest makes into a native module, such as storage, notifications, haptics or links, including local state changes that never reach the gateway. Calls arrive after the fact and cannot be changed. At most 8 taps per plugin. Needs `events.gateway`; API 0.1.64.
+---@param module string a native module name as Phoenix registers it
+---@param callback fun(call: astral.TappedCall)
+---@return integer tap
+function astral.events.tap(module, callback) end
+---Removes a tap; false when it was not this plugin's.
+---@param tap integer
+---@return boolean
+function astral.events.untap(tap) end
 
 astral.media = {}
 ---@class astral.MediaSave

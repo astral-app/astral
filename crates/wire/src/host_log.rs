@@ -196,6 +196,26 @@ pub fn describe(frame: &[u8]) -> Option<Value> {
     }))
 }
 
+pub fn tapped_call(frame: &[u8]) -> Option<(u16, u16, Value)> {
+    if frame.len() < HEADER || frame[0] != 1 {
+        return None;
+    }
+
+    let names = host_names::matching("");
+    let module = u16::from_le_bytes([frame[2], frame[3]]);
+    let method = u16::from_le_bytes([frame[4], frame[5]]);
+    let arguments_length = u32::from_le_bytes(frame[12..16].try_into().ok()?) as usize;
+    let end = HEADER.checked_add(arguments_length)?.min(frame.len());
+    let mut cursor = Cursor::new(&frame[..end], HEADER);
+    let arguments = if arguments_length == 0 {
+        Value::Null
+    } else {
+        decode(&mut cursor, &names, 0, Labels::Plain, MAX_TEXT)
+    };
+
+    Some((module, method, arguments))
+}
+
 pub fn record(frame: &[u8], origin: &str) {
     if !recording() {
         return;

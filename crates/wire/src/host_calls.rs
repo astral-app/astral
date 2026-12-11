@@ -117,6 +117,7 @@ fn first_link(arguments: &[u8]) -> Option<&[u8]> {
 
 pub fn claimed(frame: &[u8]) -> bool {
     super::host_log::record(frame, "discord");
+    super::host_taps::observe(frame);
     super::playback::observe(frame);
 
     if super::media_save::claimed(frame) {

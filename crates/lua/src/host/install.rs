@@ -116,6 +116,8 @@ entries! {
     translate_discord => ui::translate_discord,
     ui_theme => super::theme::theme,
     net_socket => super::sockets::open,
+    events_tap => super::taps::tap,
+    events_untap => super::taps::untap,
     net_send => super::sockets::send,
     net_close => super::sockets::close_socket,
     settings_switch => ui::settings_switch,
@@ -458,7 +460,12 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         lua,
         plugin,
         "events",
-        &[("on", subscribe), ("off", unsubscribe)],
+        &[
+            ("on", subscribe),
+            ("off", unsubscribe),
+            ("tap", events_tap),
+            ("untap", events_untap),
+        ],
     );
     group(
         lua,

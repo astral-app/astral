@@ -677,7 +677,7 @@ fn plugin_api_compatibility(work: &Path) {
         "{}min_api_version = '0.1.0'\n",
         manifest(
             "astral.api-supported",
-            &["messages.local", "storage", "network"]
+            &["messages.local", "storage", "network", "events.gateway"]
         )
     );
     let future = format!(
@@ -753,6 +753,53 @@ fn plugin_api_compatibility(work: &Path) {
     }
 
     assert_eq!(events, "open:nil,message:echo ping,close:nil");
+    astral_core::wire::host_names::install([
+        ("Browser".to_owned(), 13),
+        ("Browser.open".to_owned(), 96),
+        ("Linking".to_owned(), 37),
+    ]);
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "tapped = {} tap = astral.events.tap('Browser', fn(call) table.insert(tapped, call.module .. '.' .. call.method .. ' ' .. tostring(call.arguments[1])) end) return type(tap)",
+        ),
+        "number"
+    );
+    let frame = astral_core::wire::host_send::encode_call(
+        13,
+        96,
+        &astral_core::wire::host_send::HostValue::List(vec![
+            astral_core::wire::host_send::HostValue::Text("https://astral.llc".to_owned()),
+        ]),
+        &[],
+    );
+    let other = astral_core::wire::host_send::encode_call(
+        37,
+        1,
+        &astral_core::wire::host_send::HostValue::Null,
+        &[],
+    );
+    astral_core::wire::host_calls::claimed(&other);
+    astral_core::wire::host_calls::claimed(&frame);
+    let mut tapped = String::new();
+
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        tapped = eval("astral.api-supported", "return table.concat(tapped, ',')");
+
+        if !tapped.is_empty() {
+            break;
+        }
+    }
+
+    assert_eq!(tapped, "Browser.open https://astral.llc");
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return tostring(astral.events.untap(tap)) .. tostring(pcall(astral.events.tap, 'NoSuchModule', fn() end))"
+        ),
+        "truefalse"
+    );
     assert!(
         eval(
             "astral.api-supported",
