@@ -2393,6 +2393,57 @@ fn install_pending_updates(changed: &Changed) {
     }
 }
 
+fn plugin_renames() -> Vec<(String, Value)> {
+    array(&catalog(), "plugins")
+        .iter()
+        .filter(|package| package.get("repository").is_none())
+        .filter_map(|package| {
+            let replaced = string(package, "replaces");
+            let package = compatible(package.clone())?;
+            (!replaced.is_empty() && replaced != string(&package, "id"))
+                .then_some((replaced, package))
+        })
+        .collect()
+}
+
+fn permissions_within(package: &Value, installed: &Value) -> bool {
+    let granted = array(installed, "permissions");
+
+    array(package, "permissions")
+        .iter()
+        .all(|permission| granted.contains(permission))
+}
+
+fn apply_plugin_renames(changed: &Changed) {
+    if !capable("installPackage") {
+        return;
+    }
+
+    for (replaced, package) in plugin_renames() {
+        let Some(old) = plugin_with_id(&replaced) else {
+            continue;
+        };
+        let identifier = string(&package, "id");
+
+        if plugin_with_id(&identifier).is_some() {
+            uninstall_plugin(&replaced, &old);
+            crate::lua::host::forget_plugin_state(&replaced);
+            continue;
+        }
+
+        if !permissions_within(&package, &old) {
+            continue;
+        }
+
+        crate::lua::host::copy_plugin_state(&replaced, &identifier);
+        host_with(
+            "installPackage",
+            &json!([package, "plugin"]),
+            changed.clone(),
+        );
+    }
+}
+
 fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
     if kind != "plugin" {
         return Vec::new();
@@ -2489,6 +2540,7 @@ fn catalog_refreshed(changed: &Changed) {
     }
 
     disable_revoked_plugins();
+    apply_plugin_renames(changed);
 
     if auto_updates() {
         install_pending_updates(changed);

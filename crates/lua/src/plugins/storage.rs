@@ -160,6 +160,18 @@ impl Storage {
         })
     }
 
+    pub fn copy(&self, from: &str, to: &str) -> bool {
+        self.with(false, |database| {
+            database
+                .prepare(
+                    "INSERT OR IGNORE INTO storage (plugin, key, value) SELECT ?, key, value FROM storage WHERE plugin = ?",
+                    &[to.as_bytes(), from.as_bytes()],
+                )
+                .step()
+                == sqlite::DONE
+        })
+    }
+
     pub fn used(&self, plugin: &str) -> usize {
         self.with(0, |database| Self::bytes_except(database, plugin, ""))
     }

@@ -127,3 +127,15 @@ fn small_values_and_old_rows_stay_plain_json() {
     assert_eq!(decode(&encode(&quoted)), Some(json!(large)));
     assert!(encode(&quoted).len() < quoted.len());
 }
+
+#[test]
+fn copying_keeps_values_the_new_plugin_already_has() {
+    let storage = Storage::open(&scratch("copy"), 512 << 10);
+    storage.set("astral.old", "theme", &json!("dark"));
+    storage.set("astral.old", "count", &json!(3));
+    storage.set("astral.new", "count", &json!(9));
+    assert!(storage.copy("astral.old", "astral.new"));
+    assert_eq!(storage.get("astral.new", "theme"), Some(json!("dark")));
+    assert_eq!(storage.get("astral.new", "count"), Some(json!(9)));
+    assert_eq!(storage.get("astral.old", "theme"), Some(json!("dark")));
+}

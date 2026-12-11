@@ -1819,6 +1819,32 @@ fn switch(identifier: &str, enabled: bool) {
     }
 }
 
+pub fn copy_plugin_state(from: &str, to: &str) {
+    let _held = lock();
+
+    with_store((), |store| {
+        if store.get("plugins", to).is_some() {
+            return;
+        }
+
+        if let Some(state) = store.get("plugins", from) {
+            store.set("plugins", to, state);
+            store.save();
+        }
+    });
+
+    api::storage().copy(from, to);
+}
+
+pub fn forget_plugin_state(identifier: &str) {
+    let _held = lock();
+
+    with_store((), |store| {
+        store.remove("plugins", identifier);
+        store.save();
+    });
+}
+
 pub fn reset_settings(identifier: &str) {
     let _held = lock();
 

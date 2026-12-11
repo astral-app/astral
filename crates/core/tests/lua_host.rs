@@ -306,6 +306,49 @@ fn network_requests(work: &Path) {
     );
 }
 
+fn plugin_renames(work: &Path) {
+    let root = work.join("plugin-renames");
+    plugin(
+        &root,
+        "old",
+        &manifest("astral.rename-old", &["storage"]),
+        "astral.storage.set('history', { 'kept' })\n",
+    );
+    plugin(
+        &root,
+        "new",
+        &manifest("astral.rename-new", &["storage"]),
+        "",
+    );
+    let handle = support::developer_settings(&root);
+    support::set_setting(
+        handle,
+        "plugins",
+        "astral.rename-old.setting.color",
+        json!("red"),
+    );
+    start_host(&root, handle, None);
+    lua_host::copy_plugin_state("astral.rename-old", "astral.rename-new");
+    assert_eq!(
+        eval(
+            "astral.rename-new",
+            "return astral.storage.get('history')[1]"
+        ),
+        "kept"
+    );
+    assert_eq!(
+        lua_host::stored("astral.rename-new.setting.color"),
+        Some(json!("red"))
+    );
+    lua_host::forget_plugin_state("astral.rename-old");
+    assert_eq!(lua_host::stored("astral.rename-old.setting.color"), None);
+    assert_eq!(
+        lua_host::stored("astral.rename-new.setting.color"),
+        Some(json!("red"))
+    );
+    stop_host();
+}
+
 fn outgoing_message_transforms(work: &Path) {
     let root = work.join("message-transform-host");
     plugin(
@@ -905,7 +948,7 @@ fn plugin_api_compatibility(work: &Path) {
         )
     );
     let future = format!(
-        "{}min_api_version = '0.2.0'\n",
+        "{}min_api_version = '0.99.0'\n",
         manifest("astral.api-future", &[])
     );
     plugin(
@@ -1119,7 +1162,7 @@ fn plugin_api_compatibility(work: &Path) {
         find("astral.api-future")["error"]
             .as_str()
             .unwrap_or_default()
-            .contains("requires Astral API v0.2.0")
+            .contains("requires Astral API v0.99.0")
     );
 
     let context = AstralDecorationContext {
@@ -3700,6 +3743,7 @@ fn lua_host_scenarios() {
     plugin_images(&work);
     network_requests(&work);
     outgoing_message_transforms(&work);
+    plugin_renames(&work);
     media_save_albums(&work);
     composer_styles(&work);
     discord_sounds(&work);
