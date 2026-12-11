@@ -273,7 +273,7 @@ local messages = {
 	message("1300000000000000001", NELLY, "has anyone tried the new **astral** build?", 1),
 	message("1300000000000000002", PHIBI, "yes, the composer dock is great", 2),
 	message("1300000000000000003", CLYDE, "Build `0.10.0` is ready to install.", 3),
-	message("1300000000000000004", ME, "Hello from the playground", 4),
+	message("1300000000000000004", ME, "Hello from the addon studio", 4),
 	message("1300000000000000005", NELLY, "nice, <@" .. ME .. "> what does your plugin do?", 5, { mentions = { users[ME] } }),
 }
 

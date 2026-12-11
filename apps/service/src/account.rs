@@ -315,7 +315,7 @@ pub async fn web_callback(
     if cookie_state(request)?.as_deref() != Some(state.as_str()) {
         return page(
             "Sign-in failed",
-            "This sign-in expired. Start again from the playground.",
+            "This sign-in expired. Start again from the addon studio.",
             400,
         )
         .map(Some);

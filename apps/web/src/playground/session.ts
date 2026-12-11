@@ -594,7 +594,7 @@ export class Session {
 		} catch (failure) {
 			report = {
 				...this.report,
-				error: `The playground failed: ${(failure as Error).message}`,
+				error: `The addon studio failed: ${(failure as Error).message}`,
 			};
 		}
 

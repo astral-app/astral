@@ -333,7 +333,7 @@ fn flow(steps: &Path, through: u64) -> Result<Vec<Transition>, String> {
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
-    let flags = Flags::new("playground screen")
+    let flags = Flags::new("studio screen")
         .boolean("dump")
         .string("interface", "")
         .string("through", "")
@@ -348,7 +348,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     };
 
     let [capture, name] = flags.rest.as_slice() else {
-        return Err("usage: astral playground screen <capture directory> <name>".into());
+        return Err("usage: astral studio screen <capture directory> <name>".into());
     };
 
     let redactions = redactions()?;
