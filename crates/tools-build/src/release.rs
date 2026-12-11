@@ -75,7 +75,6 @@ fn set_control_version(version: &str) -> Result<(), String> {
 fn write_version(version: &str) -> Result<(), String> {
     std::fs::write(repo::path(&["version.txt"]), format!("{version}\n"))
         .map_err(|error| format!("version.txt: {error}"))?;
-    set_value(&[repo::CATALOG], "\n[astral]", "version", version)?;
     set_control_version(version)?;
 
     for parts in CRATES {
@@ -90,12 +89,28 @@ fn write_version(version: &str) -> Result<(), String> {
     .map(drop)
 }
 
+fn announce(version: &str) -> Result<(), String> {
+    set_value(&[repo::CATALOG], "\n[astral]", "version", version)?;
+    crate::signing::run(&[])?;
+    println!("the catalog now offers astral {version}");
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("release")
         .boolean("minor")
         .boolean("patch")
         .boolean("dry-run")
+        .string("catalog", "")
         .parse(arguments)?;
+
+    let catalog = flags.get("catalog");
+
+    if !catalog.is_empty() {
+        return announce(&catalog);
+    }
+
     let current = repo::read(&repo::path(&["version.txt"]))?.trim().to_owned();
     let previous = last_release();
 

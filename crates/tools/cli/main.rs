@@ -4,8 +4,8 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
     dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
-    playground, pluto, readme, release, release_notes, render, sideload, signing, stage, stand_in,
-    test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
+    playground, pluto, readme, release, release_notes, render, sideload, signing, site_wasm, stage,
+    stand_in, test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -63,7 +63,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("dictionary", "dictionary", dictionary::run),
     (
         "release",
-        "release [--minor | --patch] [--dry-run]",
+        "release [--minor | --patch] [--dry-run] | release --catalog <version> (offer a published release in the catalog)",
         release::run,
     ),
     (
@@ -98,6 +98,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         dev::run,
     ),
     ("doctor", "doctor", doctor::run),
+    (
+        "site-wasm",
+        "site-wasm (rebuild packages/site/site.wasm, the site's TOML parser and highlighter)",
+        site_wasm::run,
+    ),
     (
         "e2e",
         "e2e [--device vphone|avd] [--output <dir>] <scenario.toml>... | e2e [--seconds 60] record <scenario.toml>",

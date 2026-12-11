@@ -139,6 +139,61 @@ jobs:
           ipa-url: ${{ steps.release.outputs.ipa_url }}
           description: astral ${{ needs.label.outputs.version }}
 
+  catalog:
+    name: Offer the release in the catalog
+    needs: [label, publish]
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    environment: release
+    concurrency:
+      group: catalog
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: astral-cli-linux
+          path: ${{ runner.temp }}/astral-cli
+
+      - name: Point the catalog at the published release
+        env:
+          ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.label.outputs.version }}
+        run: |-
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          key="$RUNNER_TEMP/astral-plugin-signing.pem"
+          umask 077
+          printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            ASTRAL_SIGNING_KEY_FILE="$key" "$RUNNER_TEMP/astral-cli/astral" release --catalog "$VERSION"
+            if git diff --quiet; then
+              echo "The catalog already offers astral $VERSION" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+            git commit -qam "chore(catalog): offer astral ${VERSION}"
+            if git push -q "$remote" HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::main kept moving; the catalog still offers the previous release"
+              exit 1
+            fi
+            git fetch -q "$remote" main
+            git reset -q --hard FETCH_HEAD
+          done
+          rm -f "$key"
+
   author-tools-linux:
     name: Attach astral-dev for Linux
     needs: publish
