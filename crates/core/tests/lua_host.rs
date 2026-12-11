@@ -3529,6 +3529,23 @@ fn plugin_conflicts(work: &Path) {
     assert_eq!(conflicts("astral.conflict-reader"), json!([]));
 }
 
+fn with_event_permissions(permissions: &str) -> String {
+    let (_, members) = astral_core::support::enums::ALL
+        .iter()
+        .find(|(name, _)| *name == "Event")
+        .expect("the Event enum");
+    let mut lines: Vec<String> = permissions.lines().map(str::to_owned).collect();
+
+    for (member, value) in *members {
+        let event = astral_core::support::enums::Event::parse(value).expect("a known event");
+        let permission = astral_core::lua::host::ui::event_permission(event).value();
+        lines.push(format!("\"astral.Event.{member}\" = \"{permission}\""));
+    }
+
+    lines.sort();
+    lines.join("\n")
+}
+
 fn runtime_surface_matches_the_sdk(work: &Path) {
     let root = work.join("surface-host");
     plugin(
@@ -3562,7 +3579,10 @@ fn runtime_surface_matches_the_sdk(work: &Path) {
         env!("CARGO_MANIFEST_DIR"),
         "/../../packages/sdk/permissions.toml"
     );
-    let expected = format!("{PERMISSION_MAP_HEADER}{permissions}\n");
+    let expected = format!(
+        "{PERMISSION_MAP_HEADER}{}\n",
+        with_event_permissions(&permissions)
+    );
 
     if std::env::var_os("ASTRAL_UPDATE_PERMISSIONS").is_some() {
         std::fs::write(map_path, &expected).expect("write permissions.toml");
