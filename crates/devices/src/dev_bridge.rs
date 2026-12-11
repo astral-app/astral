@@ -282,6 +282,14 @@ pub fn query_value(path: &str, name: &str) -> Option<String> {
         .map(|(_, value)| value.to_owned())
 }
 
+pub fn log_route(path: &str) -> String {
+    let since: u64 = query_value(path, "since")
+        .and_then(|since| since.parse().ok())
+        .unwrap_or(0);
+
+    format!("/logs?since={since}")
+}
+
 fn route_of(path: &str) -> &str {
     path.split('?').next().unwrap_or_default()
 }
@@ -350,6 +358,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         },
         ("GET", "/status") => target.call("GET", "/status", &Value::Null),
         ("GET", "/screenshot") => target.call("GET", "/screenshot", &Value::Null),
+        ("GET", "/logs") => target.call("GET", &log_route(&request.path), &Value::Null),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         _ => {
             return (

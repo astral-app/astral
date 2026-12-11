@@ -21,6 +21,7 @@ type Tab = { tab: ConsoleTab; label: string };
 
 const TABS: Tab[] = [
 	{ tab: 'log', label: 'Log' },
+	{ tab: 'phone', label: 'Phone log' },
 	{ tab: 'timeline', label: 'Timeline' },
 	{ tab: 'device', label: 'Device' },
 	{ tab: 'wire', label: 'Wire' },
@@ -59,6 +60,7 @@ export function Console(props: ConsoleProps) {
 	const hint = createHint();
 	const counts = createMemo<Partial<Record<ConsoleTab, number>>>(() => ({
 		log: list(report()?.logs).length,
+		phone: props.session.phoneLog.length,
 		problems: props.session.problems.filter((problem) => problem.severity !== 'info').length,
 		events: list(report()?.events).length,
 		timers: list(report()?.timers).length,
@@ -171,6 +173,36 @@ export function Console(props: ConsoleProps) {
 						</pre>
 						<For each={props.session.warnings}>
 							{(warning) => <pre class='console-pre'>{warning}</pre>}
+						</For>
+					</Match>
+					<Match when={props.session.consoleTab === 'phone'}>
+						<For
+							each={props.session.phoneLog}
+							fallback={
+								<div class='console-empty'>
+									Push to a device to follow this plugin's log there.
+								</div>
+							}
+						>
+							{(entry) => (
+								<Show
+									when={entry.source}
+									fallback={
+										<pre class='console-pre phone-line'>{entry.text}</pre>
+									}
+								>
+									{(source) => (
+										<button
+											class='problem-row phone-line'
+											type='button'
+											onClick={() => props.reveal(source())}
+										>
+											<span class='problem-line'>main.lua:{source()}</span>
+											<span class='problem-message'>{entry.text}</span>
+										</button>
+									)}
+								</Show>
+							)}
 						</For>
 					</Match>
 					<Match when={props.session.consoleTab === 'debug'}>

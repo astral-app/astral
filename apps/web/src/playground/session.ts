@@ -28,6 +28,7 @@ import { examples } from './examples';
 import { sharedLink } from './share';
 import { assetUrl } from './assets';
 import { cell } from './cell';
+import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -39,10 +40,12 @@ const MOCK_API = /^\s*api = "([^"]+)",$/m;
 const CORE_SYNC_MS = 400;
 const CORE_ERROR_LEVEL = 3;
 const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
+const PHONE_LOG_POLL_MS = 1500;
 const CORE_STOPPED = "The plugin stopped in astral's core.";
 
 export type ConsoleTab =
 	| 'log'
+	| 'phone'
 	| 'timeline'
 	| 'device'
 	| 'wire'
@@ -150,6 +153,7 @@ export class Session {
 	#authors = cell<Author[]>([]);
 	#happened = cell<Happened[]>([]);
 	#deviceNotice = cell<string | null>(null);
+	#phoneLog = cell<PhoneLine[]>([]);
 	#coreRevision = cell(0);
 	#coreFailure = cell<string | null>(null);
 
@@ -170,6 +174,8 @@ export class Session {
 	private permissions = new Map<string, string>();
 	private pendingRun?: ReturnType<typeof setTimeout>;
 	private pendingLint?: ReturnType<typeof setTimeout>;
+	private phoneLogTimer?: ReturnType<typeof setTimeout>;
+	private phoneLogGeneration = 0;
 
 	readonly context: Context;
 
@@ -262,6 +268,9 @@ export class Session {
 	}
 	set profileTab(value: string) {
 		this.#profileTab.set(value);
+	}
+	get phoneLog() {
+		return this.#phoneLog.get();
 	}
 	get consoleTab() {
 		return this.#consoleTab.get();
@@ -705,6 +714,7 @@ export class Session {
 		});
 
 		try {
+			const since = await this.latestPhoneLogId().catch(() => 0);
 			const response = await fetch(`${DEVICE_BRIDGE}/push`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -716,6 +726,10 @@ export class Session {
 				? `Pushed ${built.id} to the device.`
 				: `The device refused the push: ${reply}`;
 
+			if (response.ok) {
+				void this.followPhoneLog(built.id, since);
+			}
+
 			return response.ok;
 		} catch {
 			this.deviceNotice =
@@ -723,6 +737,43 @@ export class Session {
 
 			return false;
 		}
+	}
+
+	private async latestPhoneLogId(): Promise<number> {
+		const response = await fetch(`${DEVICE_BRIDGE}/logs?since=0`);
+		const entries = (await response.json()) as DeviceLogEntry[];
+
+		return entries.at(-1)?.id ?? 0;
+	}
+
+	private async followPhoneLog(id: string, from: number) {
+		const generation = ++this.phoneLogGeneration;
+
+		clearTimeout(this.phoneLogTimer);
+		this.#phoneLog.set([]);
+
+		let since = from;
+		const poll = async () => {
+			if (generation !== this.phoneLogGeneration) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`${DEVICE_BRIDGE}/logs?since=${since}`);
+				const entries = (await response.json()) as DeviceLogEntry[];
+
+				if (Array.isArray(entries) && entries.length > 0) {
+					since = entries.at(-1)?.id ?? since;
+					this.#phoneLog.set(appendPluginLines(this.#phoneLog.get(), entries, id));
+				}
+			} catch {
+				return;
+			}
+
+			this.phoneLogTimer = setTimeout(() => void poll(), PHONE_LOG_POLL_MS);
+		};
+
+		await poll();
 	}
 
 	async captureDeviceScreen(name: string): Promise<boolean> {
