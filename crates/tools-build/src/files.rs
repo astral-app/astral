@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::repo::{self, strings};
+use crate::repo;
 
 pub fn copy(source: &Path, destination: &Path) -> Result<(), String> {
     if let Some(parent) = destination.parent() {
@@ -105,54 +105,6 @@ pub fn unzip(archive: &Path, destination: &Path) -> Result<(), String> {
     }
 
     Ok(())
-}
-
-pub fn sign_bundle(app: &Path, identity: &str, entitlements: &Path) -> Result<(), String> {
-    let mut nested = Vec::new();
-    let frameworks = app.join("Frameworks");
-
-    if let Ok(entries) = std::fs::read_dir(&frameworks) {
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-        paths.sort();
-
-        for path in paths {
-            let name = repo::text(&path);
-
-            if (path.is_dir() && name.ends_with(".framework"))
-                || (!path.is_dir() && name.ends_with(".dylib"))
-            {
-                nested.push(path);
-            }
-        }
-    }
-
-    for item in nested {
-        repo::run(
-            app,
-            "codesign",
-            &strings(&[
-                "--force",
-                "--sign",
-                identity,
-                "--timestamp=none",
-                &repo::text(&item),
-            ]),
-        )?;
-    }
-
-    repo::run(
-        app,
-        "codesign",
-        &strings(&[
-            "--force",
-            "--sign",
-            identity,
-            "--timestamp=none",
-            "--entitlements",
-            &repo::text(entitlements),
-            &repo::text(app),
-        ]),
-    )
 }
 
 pub fn newest(pattern: &Path) -> Option<PathBuf> {

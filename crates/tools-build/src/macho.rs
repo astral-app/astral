@@ -173,6 +173,24 @@ pub fn code_signature_blob(data: &[u8]) -> Option<&[u8]> {
     parse(data).ok()?.code_signature()
 }
 
+pub fn code_directory(data: &[u8]) -> Option<Vec<u8>> {
+    let thin = thin_arm64(data);
+    let signature = code_signature_blob(&thin)?;
+    let count = big(signature, 8)? as usize;
+
+    (0..count).find_map(|index| {
+        let entry = 12 + index * 8;
+
+        if big(signature, entry)? != 0 {
+            return None;
+        }
+
+        let start = big(signature, entry + 4)? as usize;
+        let length = big(signature, start + 4)? as usize;
+        signature.get(start..start.checked_add(length)?).map(<[u8]>::to_vec)
+    })
+}
+
 pub fn loads_dylib(data: &[u8], name: &str) -> bool {
     parse(data).is_ok_and(|file| file.loads_dylib(name))
 }

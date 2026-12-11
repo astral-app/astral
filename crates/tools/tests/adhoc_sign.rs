@@ -56,6 +56,7 @@ fn sign_file(path: &Path, entitlements: Option<&Dictionary>, keep_existing: bool
             identifier: "app.astral.test",
             entitlements,
             keep_existing,
+            ..Default::default()
         },
     )
     .expect("signed");

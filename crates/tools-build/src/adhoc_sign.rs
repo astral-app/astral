@@ -18,7 +18,9 @@ const ENTITLEMENTS: u32 = 0xfade_7171;
 const DER_ENTITLEMENTS: u32 = 0xfade_7172;
 const BLOB_WRAPPER: u32 = 0xfade_0b01;
 const SLOT_CODE_DIRECTORY: u32 = 0;
+const SLOT_INFO: u32 = 1;
 const SLOT_REQUIREMENTS: u32 = 2;
+const SLOT_RESOURCES: u32 = 3;
 const SLOT_ENTITLEMENTS: u32 = 5;
 const SLOT_DER_ENTITLEMENTS: u32 = 7;
 const SIGN_BIT: u8 = 0x80;
@@ -26,6 +28,9 @@ const NEGATIVE_PADDING: u8 = 0xff;
 const SLOT_SIGNATURE: u32 = 0x1_0000;
 const CODE_DIRECTORY_VERSION: u32 = 0x2_0400;
 const CODE_DIRECTORY_HEADER: usize = 88;
+const TEAM_OFFSET_FIELD: usize = 48;
+const CMS_RESERVE: usize = 16 * 1024;
+const CDHASH_SIZE: usize = 20;
 const HASH_SIZE: usize = 32;
 const HASH_SHA256: u8 = 2;
 const FLAG_ADHOC: u32 = 0x2;
@@ -35,10 +40,31 @@ const GET_TASK_ALLOW: &str = "get-task-allow";
 const TEXT_SEGMENT: &[u8] = b"__TEXT";
 const LINKEDIT_SEGMENT: &[u8] = b"__LINKEDIT";
 
+pub trait CmsSigner {
+    fn team(&self) -> &str;
+    fn sign(&self, code_directory: &[u8], cdhash: &[u8]) -> Result<Vec<u8>, String>;
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Seal {
+    pub info: [u8; HASH_SIZE],
+    pub resources: [u8; HASH_SIZE],
+}
+
+#[derive(Default)]
 pub struct SignOptions<'a> {
     pub identifier: &'a str,
     pub entitlements: Option<&'a Dictionary>,
     pub keep_existing: bool,
+    pub seal: Option<Seal>,
+    pub signer: Option<&'a dyn CmsSigner>,
+}
+
+pub fn cdhash(code_directory: &[u8]) -> [u8; CDHASH_SIZE] {
+    let digest = Sha256::digest(code_directory);
+    let mut truncated = [0u8; CDHASH_SIZE];
+    truncated.copy_from_slice(&digest[..CDHASH_SIZE]);
+    truncated
 }
 
 fn read_le(data: &[u8], offset: usize) -> Result<u32, String> {
@@ -283,10 +309,47 @@ fn final_entitlements(data: &[u8], options: &SignOptions) -> Option<Dictionary> 
 
 struct Blobs {
     special: Vec<(u32, Vec<u8>)>,
+    sealed: Vec<(u32, [u8; HASH_SIZE])>,
     exec_flags: u64,
 }
 
-fn special_blobs(entitlements: Option<&Dictionary>, file_type: u32) -> Result<Blobs, String> {
+impl Blobs {
+    fn special_slots(&self) -> usize {
+        self.special
+            .iter()
+            .map(|(slot, _)| *slot)
+            .chain(self.sealed.iter().map(|(slot, _)| *slot))
+            .max()
+            .unwrap_or(0) as usize
+    }
+
+    fn slot_hash(&self, slot: usize) -> [u8; HASH_SIZE] {
+        let blob = self
+            .special
+            .iter()
+            .find(|(kind, _)| *kind as usize == slot)
+            .map(|(_, bytes)| Sha256::digest(bytes).into());
+        let sealed = || {
+            self.sealed
+                .iter()
+                .find(|(kind, _)| *kind as usize == slot)
+                .map(|(_, hash)| *hash)
+        };
+
+        blob.or_else(sealed).unwrap_or([0u8; HASH_SIZE])
+    }
+}
+
+fn sealed_hashes(seal: Option<Seal>) -> Vec<(u32, [u8; HASH_SIZE])> {
+    seal.map(|seal| vec![(SLOT_INFO, seal.info), (SLOT_RESOURCES, seal.resources)])
+        .unwrap_or_default()
+}
+
+fn special_blobs(
+    entitlements: Option<&Dictionary>,
+    file_type: u32,
+    seal: Option<Seal>,
+) -> Result<Blobs, String> {
     let mut special = vec![(SLOT_REQUIREMENTS, blob(REQUIREMENTS, &0u32.to_be_bytes()))];
 
     let mut exec_flags = if file_type == FILE_TYPE_EXECUTE {
@@ -312,53 +375,50 @@ fn special_blobs(entitlements: Option<&Dictionary>, file_type: u32) -> Result<Bl
 
     Ok(Blobs {
         special,
+        sealed: sealed_hashes(seal),
         exec_flags,
     })
 }
 
-fn code_directory_size(identifier: &str, special_slots: usize, code_slots: usize) -> usize {
-    CODE_DIRECTORY_HEADER + identifier.len() + 1 + (special_slots + code_slots) * HASH_SIZE
+fn strings_size(directory: &Directory) -> usize {
+    directory.identifier.len() + 1 + directory.team.map_or(0, |team| team.len() + 1)
 }
 
-fn signature_size(identifier: &str, blobs: &Blobs, code_slots: usize) -> usize {
-    let special_slots = blobs
-        .special
-        .iter()
-        .map(|(slot, _)| *slot as usize)
-        .max()
-        .unwrap_or(0);
+fn code_directory_size(directory: &Directory, special_slots: usize, code_slots: usize) -> usize {
+    CODE_DIRECTORY_HEADER + strings_size(directory) + (special_slots + code_slots) * HASH_SIZE
+}
+
+fn signature_size(directory: &Directory, blobs: &Blobs, code_slots: usize) -> usize {
     let index = 12 + (blobs.special.len() + 2) * 8;
     let special: usize = blobs.special.iter().map(|(_, bytes)| bytes.len()).sum();
+    let cms = if directory.team.is_some() { CMS_RESERVE } else { 0 };
 
-    index + code_directory_size(identifier, special_slots, code_slots) + special + 8
+    index + code_directory_size(directory, blobs.special_slots(), code_slots) + special + 8 + cms
 }
 
 struct Directory<'a> {
     identifier: &'a str,
+    team: Option<&'a str>,
     code_limit: usize,
     text: (u64, u64),
     exec_flags: u64,
 }
 
 fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> {
-    let special_slots = blobs
-        .special
-        .iter()
-        .map(|(slot, _)| *slot as usize)
-        .max()
-        .unwrap_or(0);
+    let special_slots = blobs.special_slots();
     let code_slots = directory.code_limit.div_ceil(PAGE_SIZE);
     let identifier_offset = CODE_DIRECTORY_HEADER;
-    let hash_offset =
-        identifier_offset + directory.identifier.len() + 1 + special_slots * HASH_SIZE;
-    let length = code_directory_size(directory.identifier, special_slots, code_slots);
+    let team_offset = identifier_offset + directory.identifier.len() + 1;
+    let hash_offset = identifier_offset + strings_size(directory) + special_slots * HASH_SIZE;
+    let length = code_directory_size(directory, special_slots, code_slots);
+    let flags = if directory.team.is_some() { 0 } else { FLAG_ADHOC };
     let mut bytes = Vec::with_capacity(length);
 
     for value in [
         CODE_DIRECTORY,
         length as u32,
         CODE_DIRECTORY_VERSION,
-        FLAG_ADHOC,
+        flags,
         hash_offset as u32,
         identifier_offset as u32,
         special_slots as u32,
@@ -377,15 +437,15 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
     bytes.extend_from_slice(directory.identifier.as_bytes());
     bytes.push(0);
 
+    if let Some(team) = directory.team {
+        bytes[TEAM_OFFSET_FIELD..TEAM_OFFSET_FIELD + 4]
+            .copy_from_slice(&(team_offset as u32).to_be_bytes());
+        bytes.extend_from_slice(team.as_bytes());
+        bytes.push(0);
+    }
+
     for slot in (1..=special_slots).rev() {
-        match blobs
-            .special
-            .iter()
-            .find(|(kind, _)| *kind as usize == slot)
-        {
-            Some((_, special)) => bytes.extend_from_slice(&Sha256::digest(special)),
-            None => bytes.extend_from_slice(&[0u8; HASH_SIZE]),
-        }
+        bytes.extend_from_slice(&blobs.slot_hash(slot));
     }
 
     for page in data[..directory.code_limit].chunks(PAGE_SIZE) {
@@ -395,10 +455,10 @@ fn code_directory(data: &[u8], directory: &Directory, blobs: &Blobs) -> Vec<u8> 
     bytes
 }
 
-fn super_blob(directory: Vec<u8>, blobs: &Blobs) -> Vec<u8> {
+fn super_blob(directory: Vec<u8>, blobs: &Blobs, cms: &[u8]) -> Vec<u8> {
     let mut entries: Vec<(u32, Vec<u8>)> = vec![(SLOT_CODE_DIRECTORY, directory)];
     entries.extend(blobs.special.iter().cloned());
-    entries.push((SLOT_SIGNATURE, blob(BLOB_WRAPPER, &[])));
+    entries.push((SLOT_SIGNATURE, blob(BLOB_WRAPPER, cms)));
     let index_size = 12 + entries.len() * 8;
     let total = index_size + entries.iter().map(|(_, bytes)| bytes.len()).sum::<usize>();
     let mut bytes = Vec::with_capacity(total);
@@ -447,9 +507,12 @@ fn add_signature_command(data: &mut [u8], layout: &Layout) -> Result<usize, Stri
 
 fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
     let layout = layout(data)?;
-    let identifier = existing_identifier(data).unwrap_or_else(|| options.identifier.to_owned());
+    let identifier = match options.seal {
+        Some(_) => options.identifier.to_owned(),
+        None => existing_identifier(data).unwrap_or_else(|| options.identifier.to_owned()),
+    };
     let entitlements = final_entitlements(data, options);
-    let blobs = special_blobs(entitlements.as_ref(), layout.file_type)?;
+    let blobs = special_blobs(entitlements.as_ref(), layout.file_type, options.seal)?;
     let linkedit_offset = read_le64(data, layout.linkedit + 40)? as usize;
     let mut signed = data.to_vec();
 
@@ -462,8 +525,15 @@ fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
     };
 
     signed.resize(code_limit, 0);
+    let directory = Directory {
+        identifier: &identifier,
+        team: options.signer.map(CmsSigner::team),
+        code_limit,
+        text: layout.text,
+        exec_flags: blobs.exec_flags,
+    };
     let size = align(
-        signature_size(&identifier, &blobs, code_limit.div_ceil(PAGE_SIZE)),
+        signature_size(&directory, &blobs, code_limit.div_ceil(PAGE_SIZE)),
         16,
     );
     write_le(&mut signed, command + 8, code_limit as u32);
@@ -474,14 +544,21 @@ fn sign_thin(data: &[u8], options: &SignOptions) -> Result<Vec<u8>, String> {
         .max(linkedit_size.div_ceil(SEGMENT_ALIGNMENT) * SEGMENT_ALIGNMENT);
     write_le64(&mut signed, layout.linkedit + 32, virtual_size);
 
-    let directory = Directory {
-        identifier: &identifier,
-        code_limit,
-        text: layout.text,
-        exec_flags: blobs.exec_flags,
+    let code_directory = code_directory(&signed, &directory, &blobs);
+    let cms = match options.signer {
+        Some(signer) => signer.sign(&code_directory, &cdhash(&code_directory))?,
+        None => Vec::new(),
     };
 
-    let mut signature = super_blob(code_directory(&signed, &directory, &blobs), &blobs);
+    let mut signature = super_blob(code_directory, &blobs, &cms);
+
+    if signature.len() > size {
+        return Err(format!(
+            "code signature needs {} bytes but {size} were reserved",
+            signature.len()
+        ));
+    }
+
     signature.resize(size, 0);
     signed.extend(signature);
 

@@ -115,6 +115,7 @@ pub fn sign_ad_hoc(path: &Path, entitlements: Option<&Path>) -> Result<(), Strin
         identifier: &identifier,
         entitlements: values.as_ref(),
         keep_existing: false,
+        ..Default::default()
     };
 
     let signed = astral_tools_build::adhoc_sign::sign(&data, &options)

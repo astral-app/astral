@@ -6,6 +6,7 @@ pub mod apt_repo;
 pub mod apt_site;
 pub mod axml;
 pub mod axml_writer;
+pub mod bundle_sign;
 pub mod bump;
 pub mod catalog;
 pub mod compat;

@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use plist::{Dictionary, Value};
-use sha1::{Digest, Sha1};
 
 use crate::ipa;
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
+use astral_tools_build::bundle_sign;
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::ipa_archive::{self as archive};
@@ -120,15 +120,12 @@ impl Profile {
 }
 
 pub fn read_profile(path: &Path) -> Result<Profile, String> {
-    let decoded = repo::output(
-        &repo::path(&[]),
-        "security",
-        &strings(&["cms", "-D", "-i", &repo::text(path)]),
-    )?;
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let decoded = crate::keychain::decode_profile(&bytes)?;
 
     Ok(Profile::from_plist(
         path.to_owned(),
-        &archive::read_plist(decoded.as_bytes())?,
+        &archive::read_plist(&decoded)?,
     ))
 }
 
@@ -155,42 +152,11 @@ fn find_profile(bundle_id: &str, device: &str) -> Result<Profile, String> {
     Ok(matching.swap_remove(0))
 }
 
-fn signing_identity(profile: &Profile) -> Result<String, String> {
-    let listing = repo::output(
-        &repo::path(&[]),
-        "security",
-        &strings(&["find-identity", "-v", "-p", "codesigning"]),
-    )?;
-    let pattern = regex::Regex::new(r#"\) ([0-9A-F]{40}) ""#).map_err(|error| error.to_string())?;
-    let available: Vec<String> = listing
-        .lines()
-        .filter(|line| !line.contains("CSSMERR"))
-        .filter_map(|line| pattern.captures(line).map(|found| found[1].to_owned()))
-        .collect();
-
-    profile
-        .certificates
-        .iter()
-        .map(|certificate| {
-            Sha1::digest(certificate)
-                .iter()
-                .map(|byte| format!("{byte:02X}"))
-                .collect::<String>()
-        })
-        .find(|hash| available.contains(hash))
-        .ok_or_else(|| {
-            format!(
-                "no signing identity in the keychain matches {}",
-                profile.name
-            )
-        })
+fn signing_identity(profile: &Profile) -> Result<crate::keychain::KeychainSigner, String> {
+    crate::keychain::find_identity(&profile.certificates, profile.team_id())
 }
 
-pub fn entitlements_for(
-    profile: &Profile,
-    bundle_id: &str,
-    directory: &Path,
-) -> Result<PathBuf, String> {
+fn entitlement_values(profile: &Profile, bundle_id: &str) -> Dictionary {
     let mut entitlements = profile.entitlements.clone();
     let team = profile.team_id();
     let identifier = format!("{team}.{bundle_id}");
@@ -207,11 +173,7 @@ pub fn entitlements_for(
         }
     }
 
-    let path = directory.join("entitlements.plist");
-    std::fs::write(&path, archive::write_plist(entitlements, false)?)
-        .map_err(|error| error.to_string())?;
-
-    Ok(path)
+    entitlements
 }
 
 fn edit_info(bundle: &Path, edit: impl FnOnce(&mut Dictionary)) -> Result<(), String> {
@@ -316,7 +278,6 @@ struct Signing<'a> {
     bundle_id: &'a str,
     profile: &'a Profile,
     device: &'a str,
-    work: &'a Path,
 }
 
 fn sign_extensions(signing: &Signing) -> Result<(), String> {
@@ -354,10 +315,8 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
             values.insert("CFBundleIdentifier".into(), Value::String(target.clone()));
         })?;
         files::copy(&profile.path, &bundle.join("embedded.mobileprovision"))?;
-        let directory = signing.work.join(name.trim_end_matches(".appex"));
-        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        let entitlements = entitlements_for(&profile, &target, &directory)?;
-        files::sign_bundle(&bundle, &identity, &entitlements)?;
+        let entitlements = entitlement_values(&profile, &target);
+        bundle_sign::sign_bundle(&bundle, &identity, Some(&entitlements))?;
     }
 
     Ok(())
@@ -460,11 +419,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         bundle_id: &bundle_id,
         profile: &profile,
         device: &device,
-        work: &work.0,
     })?;
     files::copy(&profile.path, &app.join("embedded.mobileprovision"))?;
-    let entitlements = entitlements_for(&profile, &bundle_id, &work.0)?;
-    files::sign_bundle(app, &identity, &entitlements)?;
+    let entitlements = entitlement_values(&profile, &bundle_id);
+    bundle_sign::sign_bundle(app, &identity, Some(&entitlements))?;
     groups::validate_signed_extensions(app)?;
     groups::validate_signed_group_wiring(app)?;
     repo::run(

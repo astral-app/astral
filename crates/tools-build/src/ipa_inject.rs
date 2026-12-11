@@ -31,6 +31,7 @@ pub fn sign_ad_hoc(data: &[u8], entitlements: Option<&Dictionary>) -> Result<Vec
         identifier: FALLBACK_IDENTIFIER,
         entitlements,
         keep_existing: true,
+        ..Default::default()
     };
 
     crate::adhoc_sign::sign(data, &options)
