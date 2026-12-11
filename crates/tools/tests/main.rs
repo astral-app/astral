@@ -67,4 +67,5 @@ mod usbmux;
 mod version_bump;
 mod watch;
 mod worker;
+mod worker_build;
 mod workflows;

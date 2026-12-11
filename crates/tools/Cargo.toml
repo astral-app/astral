@@ -105,6 +105,9 @@ struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
 
+[dependencies.wasm-bindgen-cli-support]
+version = "=0.2.130"
+
 [dev-dependencies]
 lzma-rs = "0.3"
 

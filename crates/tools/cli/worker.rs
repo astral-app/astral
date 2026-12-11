@@ -12,10 +12,14 @@ const TOKEN_VARIABLE: &str = "CLOUDFLARE_API_TOKEN";
 const CONFIG_FILE: &str = "wrangler.toml";
 const BUILD_DIRECTORY: &str = "build";
 const MAIN_MODULE: &str = "index.js";
+const GLUE_NAME: &str = "glue";
+const WASM_TARGET: &str = "wasm32-unknown-unknown";
+const EVENT_HANDLERS: [&str; 4] = ["fetch", "scheduled", "queue", "tail"];
 const BOUNDARY: &str = "astral-worker-upload-7d3f1c";
 
 const USAGE: &str = "usage: astral worker <command> <worker directory>
-  deploy [--dry-run] [--skip-build] <directory>   build with worker-build and upload the script, crons and custom domains
+  build <directory>                               build the wasm, its glue and the module shim into build/
+  deploy [--dry-run] [--skip-build] <directory>   build, then upload the script, crons and custom domains
   secret <directory> <NAME>                       read a secret from stdin and store it on the worker";
 
 #[derive(Deserialize)]
@@ -135,42 +139,43 @@ pub fn multipart(metadata: &Value, modules: &[(String, Vec<u8>)]) -> Vec<u8> {
     body
 }
 
+fn collect_modules(root: &Path, folder: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = std::fs::read_dir(folder)
+        .map_err(|error| format!("Failed to read {}: {error}", folder.display()))?;
+
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            collect_modules(root, &path, found)?;
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "js" || extension == "wasm")
+        {
+            found.push(path.strip_prefix(root).unwrap_or(&path).to_owned());
+        }
+    }
+
+    Ok(())
+}
+
 pub fn modules(build: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let entries = std::fs::read_dir(build)
-        .map_err(|error| format!("Failed to read {}: {error}", build.display()))?;
-    let mut paths: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.is_file()
-                && path
-                    .extension()
-                    .is_some_and(|extension| extension == "js" || extension == "wasm")
-        })
-        .collect();
+    let mut paths = Vec::new();
+    collect_modules(build, build, &mut paths)?;
     paths.sort();
 
-    if !paths
-        .iter()
-        .any(|path| path.file_name().is_some_and(|name| name == MAIN_MODULE))
-    {
+    if !paths.iter().any(|path| path == Path::new(MAIN_MODULE)) {
         return Err(format!(
-            "{} has no {MAIN_MODULE}; run worker-build first",
+            "{} has no {MAIN_MODULE}; run astral worker build first",
             build.display()
         ));
     }
 
     paths
         .into_iter()
-        .map(|path| {
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            std::fs::read(&path)
+        .map(|relative| {
+            let name = relative.to_string_lossy().replace('\\', "/");
+            std::fs::read(build.join(&relative))
                 .map(|bytes| (name, bytes))
-                .map_err(|error| format!("Failed to read {}: {error}", path.display()))
+                .map_err(|error| format!("Failed to read {}: {error}", relative.display()))
         })
         .collect()
 }
@@ -222,19 +227,81 @@ fn zone_id(token: &str, hostname: &str) -> Result<String, String> {
         .ok_or_else(|| format!("Failed to look up the zone of {hostname}: no zone named {zone}"))
 }
 
+fn wasm_artifact(directory: &Path) -> Result<PathBuf, String> {
+    let manifest = directory.join("Cargo.toml");
+    let text = std::fs::read_to_string(&manifest)
+        .map_err(|error| format!("Failed to read {}: {error}", manifest.display()))?;
+    let parsed: toml::Table = text
+        .parse()
+        .map_err(|error| format!("Failed to parse {}: {error}", manifest.display()))?;
+    let name = parsed
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str)
+        .ok_or_else(|| format!("{} has no package name", manifest.display()))?;
+
+    Ok(directory
+        .join("target")
+        .join(WASM_TARGET)
+        .join("release")
+        .join(format!("{}.wasm", name.replace('-', "_"))))
+}
+
+pub fn exported_handlers(glue: &str) -> Vec<&'static str> {
+    EVENT_HANDLERS
+        .into_iter()
+        .filter(|handler| glue.contains(&format!("export function {handler}(")))
+        .collect()
+}
+
+pub fn shim(handlers: &[&str]) -> String {
+    let entries: String = handlers
+        .iter()
+        .map(|handler| format!("  {handler}: (event, env, context) => glue.{handler}(event, env, context),\n"))
+        .collect();
+
+    format!(
+        "import * as glue from \"./{GLUE_NAME}.js\";\nimport module from \"./{GLUE_NAME}_bg.wasm\";\n\nglue.initSync({{ module }});\n\nexport default {{\n{entries}}};\n"
+    )
+}
+
 fn build_worker(directory: &Path) -> Result<(), String> {
-    let status = Command::new("worker-build")
-        .arg("--release")
+    let status = Command::new("cargo")
+        .args(["build", "--release", "--target", WASM_TARGET])
         .current_dir(directory)
         .status()
-        .map_err(|error| {
-            format!("Failed to run worker-build (cargo install worker-build): {error}")
-        })?;
+        .map_err(|error| format!("Failed to run cargo in {}: {error}", directory.display()))?;
 
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("worker-build failed in {}", directory.display()))
+    if !status.success() {
+        return Err(format!("cargo build failed in {}", directory.display()));
+    }
+
+    let build = directory.join(BUILD_DIRECTORY);
+    let _ = std::fs::remove_dir_all(&build);
+    std::fs::create_dir_all(&build).map_err(|error| error.to_string())?;
+    crate::wasm_glue::generate(
+        &wasm_artifact(directory)?,
+        &build,
+        GLUE_NAME,
+        crate::wasm_glue::Target::Web,
+    )?;
+    let glue = std::fs::read_to_string(build.join(format!("{GLUE_NAME}.js")))
+        .map_err(|error| error.to_string())?;
+    let handlers = exported_handlers(&glue);
+
+    if handlers.is_empty() {
+        return Err(format!("{} exports no event handler", directory.display()));
+    }
+
+    std::fs::write(build.join(MAIN_MODULE), shim(&handlers)).map_err(|error| error.to_string())
+}
+
+fn build(arguments: &[String]) -> Result<(), String> {
+    let [directory] = arguments else {
+        return Err(USAGE.into());
+    };
+
+    build_worker(Path::new(directory))
 }
 
 fn load(directory: &Path) -> Result<WorkerConfig, String> {
@@ -354,6 +421,7 @@ fn secret(arguments: &[String]) -> Result<(), String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
+        Some("build") => build(&arguments[1..]),
         Some("deploy") => deploy(&arguments[1..]),
         Some("secret") => secret(&arguments[1..]),
         _ => Err(USAGE.into()),

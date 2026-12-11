@@ -64,22 +64,7 @@ pub fn build() -> Result<(), String> {
         .join("release")
         .join(WASM_ARTIFACT);
     let resources = extension_path(&["Extension", "Resources"]);
-    let built = built.to_string_lossy();
-    let resources_text = resources.to_string_lossy();
-    run(
-        "wasm-bindgen",
-        &[
-            "--target",
-            "no-modules",
-            "--no-typescript",
-            "--out-name",
-            GLUE_NAME,
-            "--out-dir",
-            &resources_text,
-            &built,
-        ],
-        &logic,
-    )?;
+    crate::wasm_glue::generate(&built, &resources, GLUE_NAME, crate::wasm_glue::Target::NoModules)?;
     write_stub(&resources, "background.js", BACKGROUND_STUB)?;
     write_stub(&resources, "popup.js", POPUP_STUB)?;
 

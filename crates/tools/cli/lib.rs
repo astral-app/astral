@@ -16,6 +16,7 @@ pub mod palette;
 pub mod phoenix_palette;
 pub mod render;
 pub mod toml_get;
+pub mod wasm_glue;
 pub mod watch;
 pub mod wire_diff;
 pub mod worker;
