@@ -52,4 +52,4 @@ Each answers with the updated listing. A plugin's page in astral opens Ratings &
 
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
 
-Deploy with `cargo astral worker deploy apps/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
+Deploy with `cargo astral worker deploy apps/service`: it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.
