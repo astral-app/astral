@@ -8,6 +8,10 @@
 
 GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`) and `ARM_RUNNER` (default `ubuntu-24.04-arm`). To move them to Ubicloud, install the Ubicloud GitHub App on the organization and set `LINUX_RUNNER` to `ubicloud-standard-4` and `ARM_RUNNER` to `ubicloud-standard-4-arm`; unset them to go back. Releases stay on Avrea.
 
+The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
+
+Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build scripts keep the archive in `~/.cache/astral/native` (`ASTRAL_NATIVE_CACHE`, off with `ASTRAL_NATIVE_CACHE_OFF`), and `.github/actions/native-cache` restores that folder.
+
 ## Android native library
 
 `android-core` builds one job per ABI (`arm64-v8a`, `x86_64`) in parallel, each with its own mbx cache, and uploads `astral-native-android-<abi>`. `android-module` merges them before packaging.
