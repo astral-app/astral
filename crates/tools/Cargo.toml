@@ -59,6 +59,11 @@ features = ["lottie"]
 version = "3"
 features = ["pkcs8", "pem"]
 
+[dependencies.gix]
+version = "0.91"
+default-features = false
+features = ["sha1"]
+
 [dependencies.resvg]
 version = "0.45"
 default-features = false

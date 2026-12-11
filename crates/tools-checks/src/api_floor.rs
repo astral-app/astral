@@ -121,74 +121,50 @@ pub fn introduced(released: &[Snapshot], current: &Snapshot) -> BTreeMap<String,
     found
 }
 
-fn batch_objects(requests: &[String]) -> Result<Vec<Option<String>>, String> {
-    use std::io::{Read, Write};
-    let mut child = std::process::Command::new("git")
-        .args(["cat-file", "--batch"])
-        .current_dir(repo::path(&[]))
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("git cat-file: {error}"))?;
-    let mut input = child.stdin.take().ok_or("git cat-file: no stdin")?;
-    let lines = requests.join("\n") + "\n";
-    let writer = std::thread::spawn(move || input.write_all(lines.as_bytes()));
-    let mut output = Vec::new();
-    child
-        .stdout
-        .take()
-        .ok_or("git cat-file: no stdout")?
-        .read_to_end(&mut output)
-        .map_err(|error| format!("git cat-file: {error}"))?;
-    let _ = writer.join();
-    let _ = child.wait();
-    let mut objects = Vec::new();
-    let mut rest = output.as_slice();
+fn blob_at(repository: &gix::Repository, tag: &str, path: &str) -> Option<String> {
+    let tree = repository
+        .find_reference(&format!("refs/tags/{tag}"))
+        .ok()?
+        .peel_to_tree()
+        .ok()?;
+    let entry = tree.lookup_entry_by_path(path).ok()??;
+    let blob = entry.object().ok()?;
 
-    while let Some(newline) = rest.iter().position(|byte| *byte == b'\n') {
-        let header = String::from_utf8_lossy(&rest[..newline]).into_owned();
-        rest = &rest[newline + 1..];
-        let size = header
-            .split(' ')
-            .nth(2)
-            .and_then(|size| size.parse::<usize>().ok());
+    (blob.kind == gix::object::Kind::Blob).then(|| String::from_utf8_lossy(&blob.data).into_owned())
+}
 
-        match size {
-            Some(size) if header.split(' ').nth(1) == Some("blob") && rest.len() > size => {
-                objects.push(Some(String::from_utf8_lossy(&rest[..size]).into_owned()));
-                rest = &rest[size + 1..];
-            }
-            _ => objects.push(None),
-        }
-    }
+fn release_tags(repository: &gix::Repository) -> Result<Vec<String>, String> {
+    let references = repository
+        .references()
+        .map_err(|error| format!("Failed to read tags: {error}"))?;
+    let mut tags: Vec<String> = references
+        .tags()
+        .map_err(|error| format!("Failed to read tags: {error}"))?
+        .filter_map(Result::ok)
+        .map(|reference| reference.name().shorten().to_string())
+        .filter(|name| name.starts_with("v0."))
+        .collect();
+    tags.sort();
 
-    Ok(objects)
+    Ok(tags)
 }
 
 fn released_snapshots() -> Result<Vec<Snapshot>, String> {
-    let tags = repo::git(&["tag", "-l", "v0.*"])?;
-    let tags: Vec<&str> = tags.lines().filter(|tag| !tag.is_empty()).collect();
-    let requests: Vec<String> = tags
-        .iter()
-        .flat_map(|tag| {
-            [
-                format!("{tag}:{API_SOURCE}"),
-                format!("{tag}:{}", LEGACY_API_SOURCES[0]),
-                format!("{tag}:{}", LEGACY_API_SOURCES[1]),
-                format!("{tag}:{SDK_PATH}"),
-            ]
-        })
-        .collect();
-    let objects = batch_objects(&requests)?;
+    let repository = gix::open(repo::path(&[]))
+        .map_err(|error| format!("Failed to open the repository: {error}"))?;
 
-    Ok(objects
-        .chunks(4)
-        .filter_map(|objects| match objects {
-            [source, packages, legacy, Some(sdk)] => Some(Snapshot {
-                api: api_of(source.as_ref().or(packages.as_ref()).or(legacy.as_ref())?)?,
-                sdk: sdk.clone(),
-            }),
-            _ => None,
+    Ok(release_tags(&repository)?
+        .iter()
+        .filter_map(|tag| {
+            let blob = |path: &str| blob_at(&repository, tag, path);
+            let api = blob(API_SOURCE)
+                .or_else(|| blob(LEGACY_API_SOURCES[0]))
+                .or_else(|| blob(LEGACY_API_SOURCES[1]))?;
+
+            Some(Snapshot {
+                api: api_of(&api)?,
+                sdk: blob(SDK_PATH)?,
+            })
         })
         .collect())
 }

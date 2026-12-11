@@ -17,6 +17,11 @@ sha2 = "0.10"
 [dependencies.astral-base]
 path = "../base"
 
+[dependencies.sysinfo]
+version = "0.40"
+default-features = false
+features = ["system"]
+
 [dependencies.qrcode]
 version = "0.14"
 default-features = false

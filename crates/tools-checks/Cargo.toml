@@ -17,6 +17,11 @@ sha2 = "0.10"
 toml = "0.8"
 toml_edit = "0.22"
 
+[dependencies.gix]
+version = "0.91"
+default-features = false
+features = ["sha1"]
+
 [dependencies.saphyr]
 version = "0.4"
 default-features = false

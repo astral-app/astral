@@ -287,10 +287,7 @@ fn check_vphone_discord() -> Result<String, String> {
 }
 
 fn running(name: &str) -> bool {
-    Command::new("pgrep")
-        .args(["-f", name])
-        .output()
-        .is_ok_and(|output| output.status.success())
+    astral_devices::host::process_running(name)
 }
 
 fn check_single_vm() -> Result<String, String> {

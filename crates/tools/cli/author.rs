@@ -136,11 +136,21 @@ fn create(arguments: &[String]) -> Result<(), String> {
 }
 
 fn author_name() -> String {
-    std::process::Command::new("git")
-        .args(["config", "user.name"])
-        .output()
-        .ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    let from_repository = gix::discover(".").ok().and_then(|repository| {
+        repository
+            .config_snapshot()
+            .string("user.name")
+            .map(|name| name.to_string())
+    });
+    let from_globals = || {
+        gix::config::File::from_globals()
+            .ok()
+            .and_then(|config| config.string("user.name").map(|name| name.to_string()))
+    };
+
+    from_repository
+        .or_else(from_globals)
+        .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "you".into())
 }

@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use regex::Regex;
@@ -67,12 +67,7 @@ fn prepare_screen() -> Result<(), String> {
 fn boot(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("avd boot").string("name", "").parse(arguments)?;
 
-    if Command::new("pgrep")
-        .args(["-f", "vphone-cli boot"])
-        .stdout(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-    {
+    if crate::host::process_running("vphone-cli boot") {
         return Err("the vphone is running; stop it first (vphone-cli vm stop vphone): the Mac cannot run both".into());
     }
 

@@ -74,3 +74,26 @@ pub fn find_process(fragment: &str) -> Option<i32> {
         .find(|(_, path)| path.contains(fragment))
         .map(|(pid, _)| pid)
 }
+
+pub fn process_running(pattern: &str) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+
+    system.processes().values().any(|process| {
+        let command_line: Vec<String> = process
+            .cmd()
+            .iter()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect();
+
+        command_line.join(" ").contains(pattern)
+    })
+}
