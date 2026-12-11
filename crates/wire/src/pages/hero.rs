@@ -19,7 +19,7 @@ const TILE_ICON_SIZE: f64 = 24.0;
 const TILE_RADIUS: f64 = 16.0;
 const MAX_TILES: usize = 4;
 
-#[derive(Debug)]
+#[derive(Hash)]
 pub(super) struct Hero {
     title: Vec<u8>,
     caption: Vec<u8>,
@@ -42,7 +42,7 @@ fn tone_colors(tone: &[u8]) -> (u32, Option<u32>) {
     }
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 pub(super) struct Tile {
     key: Vec<u8>,
     title: Vec<u8>,

@@ -64,11 +64,12 @@ pub fn has_command(name: &str) -> bool {
 
 pub const RELEASE_PROFILE: &str = "release";
 pub const RELEASE_STD: &str = "-Zbuild-std=std,panic_abort";
-pub const RELEASE_PANIC: &str = "-Zunstable-options -Cpanic=immediate-abort";
+pub const RELEASE_FLAGS: &str =
+    "-Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none -Zfmt-debug=none";
 
 pub fn release_std(profile: &str) -> Option<(&'static str, &'static str)> {
     (profile == RELEASE_PROFILE && std::env::var("ASTRAL_PREBUILT_STD").as_deref() != Ok("1"))
-        .then_some((RELEASE_STD, RELEASE_PANIC))
+        .then_some((RELEASE_STD, RELEASE_FLAGS))
 }
 
 pub fn add_rustflags(variables: &mut Vec<(String, String)>, extra: &str) {

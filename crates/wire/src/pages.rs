@@ -1,6 +1,7 @@
 use super::tag::{Op, Tag};
 use core::ffi::{CStr, c_char, c_int};
 use std::ffi::CString;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 
@@ -284,7 +285,7 @@ fn list<'a, T>(pointer: *const T, count: usize) -> &'a [T] {
     }
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Row {
     key: Vec<u8>,
     title: Vec<u8>,
@@ -298,38 +299,45 @@ struct Row {
     button: Option<RowButton>,
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct RowButton {
     key: Vec<u8>,
     title: Vec<u8>,
     destructive: bool,
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Section {
     title: Vec<u8>,
     rows: Vec<Row>,
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Chip {
     key: Vec<u8>,
     title: Vec<u8>,
     selected: bool,
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Search {
     key: Vec<u8>,
     placeholder: Vec<u8>,
     value: Vec<u8>,
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Toolbar {
     chips: Vec<Chip>,
     buttons: Vec<(Vec<u8>, Vec<u8>)>,
     search: Option<Search>,
+}
+
+fn signature(kind: &str, value: &impl Hash) -> String {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+
+    format!("{kind} {:016x}", hasher.finish())
 }
 
 impl Toolbar {
@@ -339,7 +347,7 @@ impl Toolbar {
             .as_ref()
             .map(|search| (&search.key, &search.placeholder));
 
-        format!("controls {search:?} {:?} {:?}", self.buttons, self.chips)
+        signature("controls", &(search, &self.buttons, &self.chips))
     }
 
     fn has_controls(&self) -> bool {
@@ -347,7 +355,7 @@ impl Toolbar {
     }
 }
 
-#[derive(Debug)]
+#[derive(Hash)]
 struct Card {
     key: Vec<u8>,
     title: Vec<u8>,
@@ -370,7 +378,7 @@ struct Card {
 }
 
 /// Unbound's addon tag variants: a muted label, a brand-coloured label, or a red pill with a white label.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
 enum TagVariant {
     Muted,
     Brand,
@@ -1956,7 +1964,8 @@ impl Builder<'_> {
                 );
             }
 
-            children.push(self.reuse_or_build(format!("{card:?}"), |builder| builder.card(card)));
+            children
+                .push(self.reuse_or_build(signature("card", card), |builder| builder.card(card)));
         }
 
         let list = self.node(b"view", 4);
@@ -1997,20 +2006,19 @@ impl Builder<'_> {
         let mut sections = Vec::new();
 
         if let Some(header) = &page.header {
-            sections.push(
-                self.reuse_or_build(format!("header {header:?}"), |builder| {
-                    builder.plugin_header(header)
-                }),
-            );
+            sections.push(self.reuse_or_build(signature("header", header), |builder| {
+                builder.plugin_header(header)
+            }));
         }
 
         if let Some(hero) = &page.hero {
-            sections.push(self.reuse_or_build(format!("{hero:?}"), |builder| builder.hero(hero)));
+            sections
+                .push(self.reuse_or_build(signature("hero", hero), |builder| builder.hero(hero)));
         }
 
         if !page.tiles.is_empty() {
             sections.push(
-                self.reuse_or_build(format!("tiles {:?}", page.tiles), |builder| {
+                self.reuse_or_build(signature("tiles", &page.tiles), |builder| {
                     builder.tiles(&page.tiles)
                 }),
             );
@@ -2025,9 +2033,9 @@ impl Builder<'_> {
         if !page.cards.is_empty() {
             sections.push(self.card_list(page));
         } else if let Some(empty) = &page.empty {
-            sections.push(
-                self.reuse_or_build(format!("{empty:?}"), |builder| builder.empty_state(empty)),
-            );
+            sections.push(self.reuse_or_build(signature("empty", empty), |builder| {
+                builder.empty_state(empty)
+            }));
         }
 
         for section in &page.sections {
@@ -2036,7 +2044,9 @@ impl Builder<'_> {
             }
 
             sections.push(
-                self.reuse_or_build(format!("{section:?}"), |builder| builder.section(section)),
+                self.reuse_or_build(signature("section", section), |builder| {
+                    builder.section(section)
+                }),
             );
         }
 

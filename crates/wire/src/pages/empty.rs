@@ -6,7 +6,7 @@ use super::{AstralPageSpec, Builder, Role, SWITCH_ON, TRANSLUCENT_FILL, text, te
 
 const BADGE_SIZE: f64 = 60.0;
 
-#[derive(Debug)]
+#[derive(Hash)]
 pub(super) struct Empty {
     icon: Vec<u8>,
     title: Vec<u8>,

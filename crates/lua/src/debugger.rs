@@ -424,7 +424,7 @@ fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
         lua::TNUMBER => (lua.to_number(index).to_string(), "number"),
         lua::TSTRING => {
             let text = lua.text(index).unwrap_or_default();
-            (format!("{:?}", shortened(&text)), "string")
+            (quoted(&shortened(&text)), "string")
         }
         lua::TTABLE => {
             let length = lua.raw_len(index);
@@ -736,4 +736,26 @@ pub fn handle(request: &Value) -> Value {
         "stack" | "scopes" | "variables" | "evaluate" => forward(request),
         other => json!({ "error": format!("unknown debugger command {other}") }),
     }
+}
+
+fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if control.is_control() => {
+                out.push_str(&format!("\\u{{{:x}}}", u32::from(control)))
+            }
+            other => out.push(other),
+        }
+    }
+
+    out.push('"');
+    out
 }

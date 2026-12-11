@@ -10,6 +10,8 @@ use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
 
 const API_LEVEL: &str = "28";
+
+const COMPACT_LINK: &str = "-Clink-arg=-Wl,--pack-dyn-relocs=android+relr -Clink-arg=-Wl,--use-android-relr-tags -Clink-arg=-Wl,--icf=safe";
 const NATIVE_LIBRARY: &str = "libastral.so";
 
 const ABIS: [(&str, &str); 2] = [
@@ -124,6 +126,8 @@ pub fn build_natives(
     for (_, triple) in targets {
         arguments.extend(strings(&["--target", triple]));
     }
+
+    repo::add_rustflags(&mut environment, COMPACT_LINK);
 
     if let Some((std, panic)) = repo::release_std(&profile) {
         arguments.push(std.to_owned());
