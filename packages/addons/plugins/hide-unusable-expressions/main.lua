@@ -11,29 +11,9 @@ local settings = astral.settings.section(t("EMOJIS"))
 settings:switch("emojis", t("EMOJIS"), true, t("EMOJIS_SUBTITLE"))
 settings:switch("stickers", t("STICKERS"), true, t("STICKERS_SUBTITLE"))
 
-local CACHE_LIMIT = 512
-
-local fn memo()
-	local entries, count = {}, 0
-	return {
-		get = fn(_, key)
-			return entries[key]
-		end,
-		set = fn(_, key, value)
-			if entries[key] == nil then
-				if count >= CACHE_LIMIT then
-					entries, count = {}, 0
-				end
-				count += 1
-			end
-			entries[key] = value
-		end,
-	}
-end
-
-local items = memo()
-local channel_guilds = memo()
-local external_uses = memo()
+local items = astral.cache.lru(512)
+local channel_guilds = astral.cache.lru(256)
+local external_uses = astral.cache.lru(256)
 local guild_names = nil
 local guild_names_at = 0
 

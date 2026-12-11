@@ -44,6 +44,19 @@ astral = {
 		end,
 		permissions = || -> permissions,
 	},
+	cache = {
+		lru = fn()
+			local entries = {}
+			return {
+				get = fn(_, key)
+					return entries[key]
+				end,
+				set = fn(_, key, value)
+					entries[key] = value
+				end,
+			}
+		end,
+	},
 	time = {
 		now_ms = || -> clock,
 		after = fn(_, func)

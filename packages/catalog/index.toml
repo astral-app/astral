@@ -1831,7 +1831,7 @@ id = "224617799434108928"
 id = "astral.hide-unusable-expressions"
 name = "Hide Unusable Expressions"
 version = "0.0.6"
-min_api_version = "0.1.20"
+min_api_version = "0.2.0"
 description = "Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked."
 icon = "ReactionIcon"
 permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
@@ -1840,6 +1840,14 @@ base = "plugins/astral.hide-unusable-expressions/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.1.20"
+commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
+folder = "packages/addons/plugins/hide-unusable-expressions"
+base = "plugins/astral.hide-unusable-expressions@0.0.5/"
+permissions = ["discord.api", "discord.guilds", "discord.messages", "discord.permissions", "ui.patch"]
 
 [[plugins]]
 id = "astral.call-join-confirmation"
