@@ -493,16 +493,21 @@ extern "C" fn bootstrap() {
     let _ = ENGINE.set(dictionary_json(
         crate::launch::engine_selection::AstralForcePhoenix().cast(),
     ));
+    let state_directory = create_state_directory();
+
+    if let Some(directory) = &state_directory {
+        let _ = STATE_DIRECTORY.set(directory.clone());
+    }
+
     crate::launch::access_gate::arm();
     crate::assets::image_assets::AstralInstallImageAssets();
     crate::assets::font_packs::AstralInstallFontPacks();
     crate::assets::web_scripts::AstralInstallWebScripts();
 
-    let Some(state_directory) = create_state_directory() else {
+    let Some(state_directory) = state_directory else {
         return;
     };
 
-    let _ = STATE_DIRECTORY.set(state_directory.clone());
     crate::launch::virtual_session::AstralSyncVirtualSession(&NSString::from_str(&state_directory));
     crate::host::requests::attach();
     prepare(&state_directory);

@@ -27,6 +27,8 @@ use super::{
     hooks_path, log, phoenix_uuid,
 };
 
+const HOST_VTABLE_CACHE: &str = "host_vtable";
+
 fn image_view(image: *const c_void) -> AstralImageView {
     AstralImageView {
         image: image.cast(),
@@ -186,9 +188,27 @@ unsafe extern "C" fn intercept_host_vtable_call(
     unsafe { original(callbacks, frame, length) }
 }
 
+fn locate_host_vtable(image: *const c_void) -> u64 {
+    let uuid = phoenix_uuid();
+    let path = hooks_path();
+
+    if !uuid.is_empty()
+        && let Some(found) = app::hook_cache::offsets(&path, &uuid, HOST_VTABLE_CACHE)
+    {
+        return found[0];
+    }
+
+    let offset = unsafe { astral_locate_host_vtable(&image_view(image)) };
+
+    if !uuid.is_empty() {
+        app::hook_cache::remember_offsets(&path, &uuid, HOST_VTABLE_CACHE, &[offset]);
+    }
+
+    offset
+}
+
 fn install_host_vtable(image: *const c_void) {
-    let view = image_view(image);
-    let offset = unsafe { astral_locate_host_vtable(&view) };
+    let offset = locate_host_vtable(image);
 
     if offset == 0 {
         log("phoenix: host callbacks vtable not found; astral cannot send host calls");

@@ -49,7 +49,34 @@ fn record(status: Value) {
     }
 }
 
+const CACHE_NAME: &str = "access_gate";
+
+fn cache_path() -> Option<std::path::PathBuf> {
+    let directory = crate::launch::bootstrap::state_directory();
+
+    (!directory.is_empty()).then(|| std::path::Path::new(directory).join("hooks.toml"))
+}
+
 fn evaluators(image: *const c_void) -> Vec<u64> {
+    let build = crate::phoenix::image::image_uuid(image);
+    let path = cache_path().filter(|_| !build.is_empty());
+
+    if let Some(path) = &path
+        && let Some(found) = astral_core::app::hook_cache::offsets(path, &build, CACHE_NAME)
+    {
+        return found;
+    }
+
+    let found = scan_evaluators(image);
+
+    if let Some(path) = &path {
+        astral_core::app::hook_cache::remember_offsets(path, &build, CACHE_NAME, &found);
+    }
+
+    found
+}
+
+fn scan_evaluators(image: *const c_void) -> Vec<u64> {
     let view = AstralImageView {
         image: image.cast(),
         length: 0,

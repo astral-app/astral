@@ -1,4 +1,6 @@
-use astral_core::app::hook_cache::{flag, hook_points, remember_hook_points, set_flag};
+use astral_core::app::hook_cache::{
+    flag, hook_points, offsets, remember_hook_points, remember_offsets, set_flag,
+};
 
 #[test]
 fn hook_points_and_flags_round_trip_per_build() {
@@ -14,6 +16,23 @@ fn hook_points_and_flags_round_trip_per_build() {
     assert!(!flag(&path, "rewriteDisabled.build-a.abc"));
     assert!(set_flag(&path, "rewriteDisabled.build-a.abc"));
     assert!(flag(&path, "rewriteDisabled.build-a.abc"));
+    assert_eq!(hook_points(&path, "build-a"), Some((0x1234, 0x5678)));
+    assert_eq!(offsets(&path, "build-a", "access_gate"), None);
+    assert!(remember_offsets(
+        &path,
+        "build-a",
+        "access_gate",
+        &[0x10, 0x20]
+    ));
+    assert!(remember_offsets(&path, "build-a", "host_vtable", &[0x30]));
+    assert!(!remember_offsets(&path, "build-a", "empty", &[]));
+    assert!(!remember_offsets(&path, "build-a", "zero", &[0]));
+    assert_eq!(
+        offsets(&path, "build-a", "access_gate"),
+        Some(vec![0x10, 0x20])
+    );
+    assert_eq!(offsets(&path, "build-a", "host_vtable"), Some(vec![0x30]));
+    assert_eq!(offsets(&path, "build-b", "access_gate"), None);
     assert_eq!(hook_points(&path, "build-a"), Some((0x1234, 0x5678)));
     std::fs::write(&path, "not toml {").unwrap();
     assert_eq!(hook_points(&path, "build-a"), None);
