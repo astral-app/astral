@@ -3,6 +3,7 @@ mod support;
 
 mod arrange;
 mod backup;
+mod byte_search;
 mod captured_screen;
 mod changelog;
 mod cloud;

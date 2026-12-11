@@ -1,5 +1,15 @@
+const SHORT_HAYSTACK: usize = 512;
+
 pub fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    memchr::memmem::find(haystack, needle)
+    match needle {
+        [] => Some(0),
+        [byte] => memchr::memchr(*byte, haystack),
+        [first, rest @ ..] if haystack.len() <= SHORT_HAYSTACK => {
+            memchr::memchr_iter(*first, haystack)
+                .find(|&index| haystack[index + 1..].starts_with(rest))
+        }
+        _ => memchr::memmem::find(haystack, needle),
+    }
 }
 
 pub fn contains(haystack: &[u8], needle: &[u8]) -> bool {
