@@ -89,19 +89,11 @@ fn held_bytes(env: &mut JNIEnv, body: &JObject, depth: usize) -> Result<Option<V
     Ok(Some(bytes.get(offset..end).unwrap_or_default().to_vec()))
 }
 
-fn obfuscated_names() -> impl Iterator<Item = String> {
-    let letters = || (b'a'..=b'z').map(char::from);
-
-    letters().map(String::from).chain(
-        letters().flat_map(move |first| letters().map(move |second| format!("{first}{second}"))),
-    )
-}
-
 fn find_buffer_class(env: &mut JNIEnv) -> Result<GlobalRef> {
     let package = &classes::classes()?.okio_package;
     let channel = env.find_class("java/nio/channels/ByteChannel")?;
 
-    for name in obfuscated_names() {
+    for name in classes::obfuscated_names() {
         let Some(class) = java::discord_class(env, &format!("{package}.{name}"), false)? else {
             continue;
         };

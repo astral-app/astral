@@ -99,18 +99,41 @@ fn buffered_source_factory<'local>(
     source: &JObject,
 ) -> Result<JObject<'local>> {
     for method in reflection::public_methods(env, okio)? {
-        if !reflection::is_static(env, &method)? || reflection::member_name(env, &method)? != "d" {
+        if !reflection::is_static(env, &method)? {
             continue;
         }
 
         let parameters = reflection::parameter_types(env, &method)?;
 
-        if parameters.len() == 1 && reflection::is_instance(env, &parameters[0], source)? {
+        if parameters.len() == 1
+            && reflection::is_instance(env, &parameters[0], source)?
+            && returns_from(env, &method, okio)?
+        {
             return Ok(method);
         }
     }
 
     Err(reflection::missing("Phoenix's buffered source factory"))
+}
+
+fn stream_source_factory<'local>(
+    env: &mut JNIEnv<'local>,
+    okio: &JClass,
+    input_stream: &JClass,
+) -> Result<JObject<'local>> {
+    for method in reflection::public_methods(env, okio)? {
+        let parameters = reflection::parameter_types(env, &method)?;
+
+        if reflection::is_static(env, &method)?
+            && parameters.len() == 1
+            && reflection::same(env, &parameters[0], input_stream)?
+            && returns_from(env, &method, okio)?
+        {
+            return Ok(method);
+        }
+    }
+
+    Err(reflection::missing("Phoenix's stream source factory"))
 }
 
 fn body_constructor<'local>(
@@ -174,7 +197,7 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
     let build = reflection::method_named(env, &builder, "a", &[])?;
     let response = reflection::return_type(env, &build)?;
     let input_stream = env.find_class("java/io/InputStream")?;
-    let source_of_stream = reflection::method_named(env, &okio, "m", &[&input_stream])?;
+    let source_of_stream = stream_source_factory(env, &okio, &input_stream)?;
     let stream = empty_stream(env, &[])?;
     let source = reflection::invoke(env, &source_of_stream, &JObject::null(), &[&stream])?;
     let buffered_source = buffered_source_factory(env, &okio, &source)?;
@@ -201,4 +224,10 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
         buffered_source: global(env, &buffered_source)?,
         body_constructor: global(env, &body_constructor)?,
     })
+}
+
+fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bool> {
+    let returned = reflection::return_type(env, method)?;
+
+    reflection::same_package(env, &returned, owner)
 }

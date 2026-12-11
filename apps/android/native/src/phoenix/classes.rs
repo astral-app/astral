@@ -10,6 +10,8 @@ use crate::runtime::bridge::log;
 use crate::{runtime::java, runtime::reflection};
 
 const CACHE: &str = "files/astral/phoenix-classes.toml";
+const OKIO_CACHE: &str = "files/astral/phoenix-okio.toml";
+const OBFUSCATED_NUMBERS: u32 = 10;
 const CLIENT_ANCHOR: &str = "Null interceptor: ";
 const REQUEST_ANCHOR: &str = "Request{method=";
 const CHAIN_ANCHOR: &str = "network interceptor ";
@@ -77,6 +79,17 @@ pub fn classes() -> Result<&'static Classes> {
     CLASSES
         .get()
         .ok_or(Error::NullPtr("Phoenix's OkHttp classes are not resolved"))
+}
+
+pub fn obfuscated_names() -> impl Iterator<Item = String> {
+    let letters = || (b'a'..=b'z').map(char::from);
+
+    let numbered = (0..OBFUSCATED_NUMBERS)
+        .flat_map(move |number| letters().map(move |letter| format!("{letter}{number}")));
+    let paired =
+        letters().flat_map(move |first| letters().map(move |second| format!("{first}{second}")));
+
+    letters().map(String::from).chain(numbered).chain(paired)
 }
 
 pub fn local<'local>(env: &mut JNIEnv<'local>, class: &GlobalRef) -> Result<JClass<'local>> {
@@ -225,6 +238,147 @@ fn named(env: &mut JNIEnv, class: &JClass) -> Result<String> {
     reflection::class_name(env, class)
 }
 
+struct OkioNames {
+    response_body: String,
+    okio_source: String,
+    okio: String,
+}
+
+fn body_source_of(env: &mut JNIEnv, class: &JClass) -> Result<Option<String>> {
+    if reflection::is_interface(env, class)? {
+        return Ok(None);
+    }
+
+    let long = reflection::primitive(env, "java/lang/Long")?;
+    let int = reflection::primitive(env, "java/lang/Integer")?;
+
+    for constructor in reflection::declared_constructors(env, class)? {
+        let parameters = reflection::parameter_types(env, &constructor)?;
+
+        if parameters.len() == 4
+            && !reflection::is_primitive(env, &parameters[0])?
+            && reflection::same(env, &parameters[1], &long)?
+            && reflection::is_interface(env, &parameters[2])?
+            && !reflection::same_package(env, &parameters[2], class)?
+            && reflection::same(env, &parameters[3], &int)?
+        {
+            return Ok(Some(named(env, &parameters[2])?));
+        }
+    }
+
+    Ok(None)
+}
+
+fn opens_streams(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
+    let stream = env.find_class("java/io/InputStream")?;
+
+    for method in reflection::public_methods(env, class)? {
+        let parameters = reflection::parameter_types(env, &method)?;
+
+        if reflection::is_static(env, &method)?
+            && parameters.len() == 1
+            && reflection::same(env, &parameters[0], &stream)?
+            && returns_from(env, &method, class)?
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+fn first_in_package(
+    env: &mut JNIEnv,
+    package: &str,
+    matches: fn(&mut JNIEnv, &JClass) -> Result<Option<String>>,
+) -> Result<Option<(String, String)>> {
+    for name in obfuscated_names() {
+        let class_name = format!("{package}.{name}");
+        let found = env.with_local_frame(32, |env| -> Result<Option<String>> {
+            match java::discord_class(env, &class_name, false)? {
+                Some(class) => matches(env, &class),
+                None => Ok(None),
+            }
+        })?;
+
+        if let Some(found) = found {
+            return Ok(Some((class_name, found)));
+        }
+    }
+
+    Ok(None)
+}
+
+fn okio_names(env: &mut JNIEnv, client: &str) -> Result<Option<OkioNames>> {
+    let Some((response_body, okio_source)) =
+        first_in_package(env, reflection::package_of(client), body_source_of)?
+    else {
+        return Ok(None);
+    };
+    let okio = first_in_package(env, reflection::package_of(&okio_source), |env, class| {
+        Ok(opens_streams(env, class)?.then(String::new))
+    })?;
+
+    Ok(okio.map(|(okio, _)| OkioNames {
+        response_body,
+        okio_source,
+        okio,
+    }))
+}
+
+fn cached_okio(cache: &Path, key: &str) -> Option<OkioNames> {
+    let stored: Value = toml::from_str(&std::fs::read_to_string(cache).ok()?).ok()?;
+    let text = |field: &str| stored.get(field).and_then(Value::as_str).map(str::to_owned);
+
+    (text("key")? == key).then_some(())?;
+
+    Some(OkioNames {
+        response_body: text("response_body")?,
+        okio_source: text("okio_source")?,
+        okio: text("okio")?,
+    })
+}
+
+fn resolve_okio(env: &mut JNIEnv, names: &mut Names, source_dir: &str, data_dir: &str) {
+    let cache = Path::new(data_dir).join(OKIO_CACHE);
+    let key = apk_key(Path::new(source_dir)).unwrap_or_default();
+    let found = match cached_okio(&cache, &key) {
+        Some(found) => Some(found),
+        None => match okio_names(env, &names.client) {
+            Ok(Some(found)) => {
+                let stored = json!({
+                    "key": key,
+                    "response_body": found.response_body,
+                    "okio_source": found.okio_source,
+                    "okio": found.okio,
+                });
+                let written = toml::to_string(&stored)
+                    .map_err(|error| error.to_string())
+                    .and_then(|text| {
+                        std::fs::write(&cache, text).map_err(|error| error.to_string())
+                    });
+
+                if let Err(error) = written {
+                    log(&format!("Failed to cache Discord's okio classes: {error}"));
+                }
+
+                Some(found)
+            }
+            Ok(None) => None,
+            Err(error) => {
+                java::log_failure(env, "scan Discord's okio classes", Err::<(), _>(error));
+                None
+            }
+        },
+    };
+
+    if let Some(found) = found {
+        names.response_body = found.response_body;
+        names.okio_source = found.okio_source;
+        names.okio = found.okio;
+    }
+}
+
 fn refine(env: &mut JNIEnv, names: &mut Names, found: &Value) -> Result<()> {
     if let Some(client) = first_anchored(env, found, CLIENT_ANCHOR, any_class)? {
         names.client = named(env, &client)?;
@@ -288,8 +442,9 @@ pub fn resolve(env: &mut JNIEnv, source_dir: &str, data_dir: &str) -> Result<()>
     let found = anchored(source_dir, data_dir);
     let refined = refine(env, &mut names, &found);
     java::log_failure(env, "scan Discord's classes", refined);
+    resolve_okio(env, &mut names, source_dir, data_dir);
     log(&format!(
-        "Found Phoenix's OkHttp classes: client {}, builder {}, interceptor {}, request {}, url {}, chain {}, response builder {}, protocol {}",
+        "Found Phoenix's OkHttp classes: client {}, builder {}, interceptor {}, request {}, url {}, chain {}, response builder {}, protocol {}, response body {}, okio {}, okio source {}",
         names.client,
         names.builder,
         names.interceptor,
@@ -297,9 +452,18 @@ pub fn resolve(env: &mut JNIEnv, source_dir: &str, data_dir: &str) -> Result<()>
         names.url,
         names.chain,
         names.response_builder,
-        names.protocol
+        names.protocol,
+        names.response_body,
+        names.okio,
+        names.okio_source
     ));
     let classes = loaded(env, &names)?;
     let _ = CLASSES.set(classes);
     Ok(())
+}
+
+fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bool> {
+    let returned = reflection::return_type(env, method)?;
+
+    reflection::same_package(env, &returned, owner)
 }
