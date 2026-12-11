@@ -14,9 +14,9 @@ pub mod ios_toolchain;
 pub mod ipa;
 pub mod ipa_groups;
 #[cfg(target_os = "macos")]
-pub mod menu;
-#[cfg(target_os = "macos")]
 pub mod keychain;
+#[cfg(target_os = "macos")]
+pub mod menu;
 pub mod sideload;
 pub mod stage;
 pub mod symbols;

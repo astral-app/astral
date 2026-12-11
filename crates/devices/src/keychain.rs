@@ -118,11 +118,18 @@ impl CmsSigner for KeychainSigner {
 
     fn sign(&self, code_directory: &[u8], cdhash: &[u8]) -> Result<Vec<u8>, String> {
         let failed = |error: security_framework::base::Error| {
-            format!("Failed to sign code directory for team {}: {error}", self.team)
+            format!(
+                "Failed to sign code directory for team {}: {error}",
+                self.team
+            )
         };
         let encoder = CMSEncoder::create().map_err(failed)?;
-        encoder.set_signer_algorithm(DIGEST_SHA256).map_err(failed)?;
-        encoder.add_signers(&[self.identity.clone()]).map_err(failed)?;
+        encoder
+            .set_signer_algorithm(DIGEST_SHA256)
+            .map_err(failed)?;
+        encoder
+            .add_signers(&[self.identity.clone()])
+            .map_err(failed)?;
         encoder.set_has_detached_content(true).map_err(failed)?;
         encoder
             .add_signed_attributes(
@@ -138,7 +145,9 @@ impl CmsSigner for KeychainSigner {
         };
 
         if status != 0 {
-            return Err(format!("Failed to add the cdhash attribute: OSStatus {status}"));
+            return Err(format!(
+                "Failed to add the cdhash attribute: OSStatus {status}"
+            ));
         }
 
         encoder

@@ -632,7 +632,9 @@ fn watch(client: &Client) -> Result<(), String> {
     ];
     let mut code_seen = newest_change(&code);
     let mut resources_seen = newest_change(&resources);
-    println!("watching code and resources; a code save swaps astral.dylib, a resource save deploys");
+    println!(
+        "watching code and resources; a code save swaps astral.dylib, a resource save deploys"
+    );
 
     loop {
         std::thread::sleep(Duration::from_millis(250));

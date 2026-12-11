@@ -50,7 +50,11 @@ fn server_running() -> bool {
 }
 
 pub fn device_address(serial: &str) -> Option<SocketAddr> {
-    let serial = if serial.is_empty() { DEFAULT_EMULATOR } else { serial };
+    let serial = if serial.is_empty() {
+        DEFAULT_EMULATOR
+    } else {
+        serial
+    };
 
     if let Some(console) = serial.strip_prefix(EMULATOR_PREFIX) {
         let port = console.parse::<u16>().ok()?.checked_add(1)?;

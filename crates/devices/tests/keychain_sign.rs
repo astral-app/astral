@@ -54,15 +54,27 @@ fn signed_bundle_passes_codesign_verify() {
     std::fs::create_dir_all(app.join("en.lproj")).expect("lproj");
     std::fs::write(app.join("en.lproj/Main.strings"), "\"a\" = \"b\";").expect("strings");
     std::fs::write(app.join("asset.txt"), "hello").expect("asset");
-    std::fs::write(app.join("Info.plist"), info_plist("app.astral.signtest", "Test")).expect("info");
+    std::fs::write(
+        app.join("Info.plist"),
+        info_plist("app.astral.signtest", "Test"),
+    )
+    .expect("info");
     std::fs::write(
         framework.join("Info.plist"),
         info_plist("app.astral.signtest.inner", "Inner"),
     )
     .expect("framework info");
     compile("int main(void) { return 0; }", &app.join("Test"), &[]);
-    compile("int inner(void) { return 1; }", &framework.join("Inner"), &["-dynamiclib"]);
-    compile("int extra(void) { return 2; }", &app.join("Frameworks/libextra.dylib"), &["-dynamiclib"]);
+    compile(
+        "int inner(void) { return 1; }",
+        &framework.join("Inner"),
+        &["-dynamiclib"],
+    );
+    compile(
+        "int extra(void) { return 2; }",
+        &app.join("Frameworks/libextra.dylib"),
+        &["-dynamiclib"],
+    );
 
     let signer = astral_devices::keychain::find_identity(&development_certificates(), "TESTTEAM00")
         .expect("identity");
