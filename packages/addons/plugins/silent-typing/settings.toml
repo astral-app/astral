@@ -1,0 +1,13 @@
+[[setting]]
+key = "hideTyping"
+type = "switch"
+title = "HIDE_TYPING"
+subtitle = "HIDE_TYPING_SUBTITLE"
+default = true
+
+[[setting]]
+key = "showButton"
+type = "switch"
+title = "SHOW_BUTTON"
+subtitle = "SHOW_BUTTON_SUBTITLE"
+default = true

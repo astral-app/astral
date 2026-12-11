@@ -2336,6 +2336,20 @@ base = "plugins/astral.mark-all-as-read/"
 name = "Vanity"
 id = "1288283101402763326"
 
+[[plugins]]
+id = "astral.silent-typing"
+name = "Silent Typing"
+version = "0.0.1"
+min_api_version = "0.1.51"
+description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
+icon = "KeyboardIcon"
+permissions = ["net.discord", "ui.insert", "ui.haptics", "ui.toasts"]
+base = "plugins/astral.silent-typing/"
+
+[[plugins.authors]]
+name = "neoarz"
+id = "218675193592283137"
+
 [[themes]]
 id = "astral"
 name = "astral"
