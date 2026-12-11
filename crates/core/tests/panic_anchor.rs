@@ -1,3 +1,5 @@
+#![cfg(target_os = "macos")]
+
 use core::ffi::c_void;
 
 use astral_core::diagnostics::locate::{AstralImageView, panic_location_functions};
@@ -41,7 +43,6 @@ fn own_image() -> (AstralImageView, usize) {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
 fn functions_are_found_by_the_panic_location_they_reference() {
     assert_eq!(anchored(Some(7)), 7);
     let (view, offset) = own_image();

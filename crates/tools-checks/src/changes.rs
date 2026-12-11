@@ -138,9 +138,10 @@ struct Member {
 
 fn members() -> Result<BTreeMap<String, Member>, String> {
     let root = repo::path(&[]);
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let bytes = repo::output_bytes(
         &root,
-        "cargo",
+        &cargo,
         &strings(&["metadata", "--no-deps", "--format-version", "1"]),
     )?;
     let text = String::from_utf8(bytes).map_err(|error| format!("cargo metadata: {error}"))?;

@@ -20,7 +20,7 @@ fn history() -> std::collections::BTreeMap<String, ApiVersion> {
         snapshot(ApiVersion::new(0, 1, 20), &["astral.net.request"]),
     ];
     let current = snapshot(
-        ApiVersion::new(0, 1, 54),
+        ApiVersion::new(0, 2, 0),
         &["astral.ui.sheet", "astral.net.request", "astral.bus.emit"],
     );
 
@@ -40,7 +40,7 @@ fn a_function_dates_from_the_oldest_release_that_declares_it() {
     );
     assert_eq!(
         found.get("astral.bus.emit"),
-        Some(&ApiVersion::new(0, 1, 31))
+        Some(&ApiVersion::new(0, 2, 0))
     );
     assert_eq!(
         api_of("pub const API_VERSION: ApiVersion = ApiVersion::new(0, 1, 7);"),
@@ -97,7 +97,7 @@ fn enum_tables_and_class_methods_raise_the_floor() {
     }];
 
     let current = Snapshot {
-        api: ApiVersion::new(0, 1, 57),
+        api: ApiVersion::new(0, 2, 0),
         sdk: "function Section:switch(key) end\nfunction Section:entities(key) end\nastral.Event = Event\nastral.DispatchType = DispatchType\n".to_owned(),
     };
 
@@ -108,14 +108,14 @@ fn enum_tables_and_class_methods_raise_the_floor() {
             &["local x = astral.DispatchType.MessageCreate\n".to_owned()],
             &found
         ),
-        Some((ApiVersion::new(0, 1, 55), "astral.DispatchType".to_owned()))
+        Some((ApiVersion::new(0, 2, 0), "astral.DispatchType".to_owned()))
     );
     assert_eq!(
         floor(
             &["section:entities(\"users\")\nsection:switch(\"on\")\n".to_owned()],
             &found
         ),
-        Some((ApiVersion::new(0, 1, 55), ":entities".to_owned()))
+        Some((ApiVersion::new(0, 2, 0), ":entities".to_owned()))
     );
     assert_eq!(
         floor(
