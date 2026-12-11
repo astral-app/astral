@@ -60,7 +60,7 @@ jobs:
             perf record -q -F 20000 -e cycles:u -o "$work/perf.data" -- "$binary" --bench --sample-count 400 > /dev/null
             perf2bolt-20 -nl -p "$work/perf.data" -o "$work/profile.fdata" "$binary"
             "$bolt" "$binary" -relocs=0 --skip-funcs="$skipped" -data="$work/profile.fdata" -o "$work/optimised" \
-              -reorder-blocks=ext-tsp -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
+              -reorder-blocks=ext-tsp -jump-tables=none -simplify-conditional-tail-calls=0 -peepholes=none -icf=0 -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
             "$binary" --bench --sample-count 200 > "$work/baseline.txt"
             "$work/optimised" --bench --sample-count 200 > "$work/bolted.txt"
             {
