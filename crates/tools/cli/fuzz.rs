@@ -10,22 +10,26 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("fuzz")
         .string("seconds", "60")
         .string("corpus", "")
+        .string("target", "rewrite")
         .parse(arguments)?;
+    let target = flags.get("target").to_owned();
     let work = repo::scratch()?;
     let crate_root = repo::path(&["crates", "core", "fuzz"]);
 
     let corpus = if flags.get("corpus").is_empty() {
-        let corpus = work.0.join("corpus");
-        std::fs::create_dir_all(&corpus).map_err(|error| error.to_string())?;
-
-        for seed in files::glob(&crate_root.join("corpus").join("rewrite").join("*")) {
-            files::copy(&seed, &corpus.join(seed.file_name().unwrap_or_default()))?;
-        }
-
-        corpus
+        work.0.join("corpus")
     } else {
         PathBuf::from(flags.get("corpus"))
     };
+    std::fs::create_dir_all(&corpus).map_err(|error| error.to_string())?;
+
+    for seed in files::glob(&crate_root.join("corpus").join(&target).join("*")) {
+        let destination = corpus.join(seed.file_name().unwrap_or_default());
+
+        if !destination.exists() {
+            files::copy(&seed, &destination)?;
+        }
+    }
 
     let artifacts = work.0.join("artifacts");
     std::fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
@@ -36,7 +40,7 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
             FUZZ_TOOLCHAIN.to_owned(),
             "fuzz".into(),
             "run".into(),
-            "rewrite".into(),
+            target.clone(),
             repo::text(&corpus),
             "--".into(),
             format!("-max_total_time={}", flags.get("seconds")),
@@ -55,7 +59,7 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
 
         let names: Vec<String> = crashes.iter().map(|crash| repo::text(crash)).collect();
         return Err(format!(
-            "the rewriter crashed on {} input(s), saved in fuzz-crashes/: {}",
+            "the {target} target crashed on {} input(s), saved in fuzz-crashes/: {}",
             crashes.len(),
             names.join(", ")
         ));
