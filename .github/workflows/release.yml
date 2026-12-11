@@ -199,7 +199,7 @@ jobs:
     needs: publish
     runs-on: avrea-ubuntu-latest-2-vcpu
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:8d7aa4e7e545fff2ce91fcf8699af69d4c97391149168d05035b79555855235b
+      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}

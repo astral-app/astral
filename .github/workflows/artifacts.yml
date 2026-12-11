@@ -48,7 +48,7 @@ jobs:
     name: Build the iOS tweak
     runs-on: avrea-ubuntu-latest-8-vcpu-16gb
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -109,7 +109,7 @@ jobs:
     needs: deb
     runs-on: avrea-ubuntu-latest-2-vcpu
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -175,7 +175,7 @@ jobs:
     name: Build the Android module and patched APKs
     runs-on: avrea-ubuntu-latest-8-vcpu-16gb
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:e05a15b2e836b6e4c031eeb5d5f03a58b194f3dbf293a3d66331db0f043995cf
+      image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
