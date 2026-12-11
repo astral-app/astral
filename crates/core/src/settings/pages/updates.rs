@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use super::{
     ROW_LINK, host_text, install_status, installed_version, last_catalog_refresh,
     latest_astral_version, local_time, pending_updates, row, string, version, version_is_newer,
-    with,
 };
+use crate::settings::model::Row;
 
 use crate::support::translations::{tr, tr_with};
 
@@ -104,9 +104,9 @@ pub(super) fn value(name: &str) -> Value {
 /// One row per pending addon update: its kind's icon, name and `vX → vY`, with an Update button until its
 /// install starts, then the install's status. More than one adds an Update All row first.
 #[optimize(size)]
-pub(super) fn addon_rows() -> Vec<Value> {
+pub(super) fn addon_rows() -> Vec<Row> {
     let pending = pending_updates();
-    let mut rows: Vec<Value> = pending
+    let mut rows: Vec<Row> = pending
         .iter()
         .map(|(package, kind)| {
             let identifier = string(package, "id");
@@ -120,14 +120,12 @@ pub(super) fn addon_rows() -> Vec<Value> {
 
             let installed = installed_version(&identifier, kind).unwrap_or_default();
             let jump = format!("v{installed} → v{}", string(package, "version"));
-            let mut built = with(row(&key, &string(package, "name"), icon, ROW_LINK), json!({"subtitle": jump}));
+            let built = row(&key, &string(package, "name"), icon, ROW_LINK).subtitle(jump);
 
             match install_status(&identifier) {
-                Some(status) => built["detail"] = json!(status),
-                None => built["button"] = json!({"key": format!("{UPDATE_BUTTON}{key}"), "title": tr("ASTRAL_UPDATE")}),
+                Some(status) => built.detail(status),
+                None => built.button(format!("{UPDATE_BUTTON}{key}"), tr("ASTRAL_UPDATE"), false),
             }
-
-            built
         })
         .collect();
     rows.splice(0..0, super::sideload::astral_update_rows());

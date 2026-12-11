@@ -1134,10 +1134,7 @@ fn secrets_get(lua: &mut Lua) -> Outcome {
 }
 
 fn write_secret(lua: &mut Lua, name: &str, value: &str, function: &str) -> Outcome {
-    match platform(crate::host::platform_call::Call::WriteSecret {
-        name,
-        value,
-    }) {
+    match platform(crate::host::platform_call::Call::WriteSecret { name, value }) {
         Platform::Missing => Err(format!(
             "{function}: secure storage is unavailable on this build"
         )),

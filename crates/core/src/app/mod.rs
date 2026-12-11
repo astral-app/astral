@@ -1265,7 +1265,7 @@ pub fn page_category() -> String {
 }
 
 pub fn page_model(route: &str) -> String {
-    host::json_text(&crate::settings::pages::model(route))
+    serde_json::to_string(&crate::settings::pages::model(route)).unwrap_or_default()
 }
 
 pub fn page_action(route: &str, key: &str) -> Option<String> {
