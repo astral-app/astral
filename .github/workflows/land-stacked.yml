@@ -35,7 +35,7 @@ jobs:
             git fetch -q origin "$branch"
             head=$(git rev-parse FETCH_HEAD)
             author_email=$(gh api "users/$author" --jq '"\(.id)+\(.login)@users.noreply.github.com"')
-            base_tip=$(git log origin/main.."$head" --format='%H %ae' | awk -v own="$author_email" '$2 != own { print $1; exit }')
+            base_tip=$(git log origin/main.."$head" --format='%H %ae' | awk -v own="$author_email" '$2 != own && !found { print $1; found = 1 }')
 
             if [ -n "$base_tip" ] && ! git merge-base --is-ancestor "$base_tip" origin/main; then
               merged_tree=$(git merge-tree --write-tree origin/main "$base_tip" 2>/dev/null | head -n 1 || true)
