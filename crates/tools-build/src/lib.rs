@@ -24,6 +24,7 @@ pub mod ipa_inject;
 pub mod java_keystore;
 pub mod jni_bindings;
 pub mod macho;
+pub mod macho_strip;
 pub mod phoenix;
 pub mod platform_folding;
 pub mod problems;

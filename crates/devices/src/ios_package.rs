@@ -193,7 +193,10 @@ fn prepare_dylib(built: &Path, work: &Path) -> Result<PathBuf, String> {
         &tool("dsymutil")?,
         &[repo::text(&dylib), "-o".into(), repo::text(&symbols)],
     )?;
-    repo::run(work, &tool("strip")?, &["-x".into(), repo::text(&dylib)])?;
+    let unstripped = std::fs::read(&dylib).map_err(|error| error.to_string())?;
+    let stripped = astral_tools_build::macho_strip::strip_local_symbols(&unstripped)
+        .map_err(|error| format!("Failed to strip {}: {error}", dylib.display()))?;
+    std::fs::write(&dylib, stripped).map_err(|error| error.to_string())?;
     ios_toolchain::sign_ad_hoc(&dylib, None)?;
     Ok(dylib)
 }

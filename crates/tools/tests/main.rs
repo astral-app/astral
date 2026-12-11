@@ -34,6 +34,7 @@ mod jni_bindings;
 mod lint;
 mod lottie;
 mod lsp;
+mod macho_strip;
 mod lua_casing;
 mod lua_enums;
 mod lua_icons;
