@@ -8,6 +8,7 @@ astral = {
 		end,
 	},
 	ui = {
+		text_width = |text, size| -> #text * size / 2,
 		message_background = fn(decorator)
 			registered.message_background = decorator
 		end,
@@ -277,3 +278,24 @@ property.check("reverse twice", { property.list(property.integer(-5, 5)) }, fn(l
 end)
 
 print("prelude ok")
+
+local label = astral.ui.measure({ type = "text", text = "abcd", size = 10 })
+assert(label.width == 20 and label.height == 12.5)
+local two_lines = astral.ui.measure({ type = "text", text = "ab\nabcd", size = 10, line_height = 14 })
+assert(two_lines.width == 20 and two_lines.height == 28)
+local chip = astral.ui.measure({
+	type = "view",
+	row = true,
+	padding = 4,
+	margin = { 1, 2, 3, 4 },
+	children = {
+		{ type = "image", icon = "res://x" },
+		{ type = "text", text = "ab", size = 10 },
+		{ type = "view", absolute = true, width = 500, height = 500 },
+	},
+})
+assert(chip.width == 24 + 10 + 8 + 1 + 3, chip.width)
+assert(chip.height == 24 + 8 + 2 + 4, chip.height)
+local stacked = astral.ui.measure({ type = "view", width = 100, fill_height = true, children = { { type = "view", height = 10 }, { type = "view", height = 6 } } })
+assert(stacked.width == 100 and stacked.height == 16 and stacked.fills_height)
+assert(not pcall(astral.ui.measure, "text"))

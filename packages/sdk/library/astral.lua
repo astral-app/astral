@@ -1298,6 +1298,10 @@ function astral.ui.share_file(url, name, callback) end
 ---@param weight? integer
 ---@return number?
 function astral.ui.text_width(text, size, weight) end
+---The size an insert node will take, estimated before inserting it: text through `text_width` (one line per newline, `max_lines` and `line_height` respected, no wrapping), images 24 points unless sized, views from their children (`row` lays them side by side, `absolute` ones take no space) plus padding; `width`, `height` and `margin` apply as in `astral.ui.insert`. `fills_width` and `fills_height` report `fill` and `fill_height`, which take whatever the parent gives. API 0.2.0.
+---@param node table an insert node, as `astral.ui.insert`'s build returns
+---@return { width: number, height: number, fills_width: boolean, fills_height: boolean }
+function astral.ui.measure(node) end
 ---@class astral.ComposerRun
 ---@field start integer 1-based byte offset into the composer text
 ---@field length integer bytes

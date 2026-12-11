@@ -686,6 +686,81 @@ astral.cache = {
 	lru = |capacity| -> Lru.new(capacity),
 }
 
+local DEFAULT_TEXT_SIZE = 16
+local LINE_HEIGHT = 1.25
+local DEFAULT_ICON_SIZE = 24
+
+local fn edges(value)
+	if type(value) == "number" then
+		return value, value, value, value
+	end
+	if type(value) == "table" and #value == 4 then
+		return value[1], value[2], value[3], value[4]
+	end
+	return 0, 0, 0, 0
+end
+
+local fn measure_text(node)
+	local size = node.size or DEFAULT_TEXT_SIZE
+	local text = tostring(node.text or "")
+	local widest = 0
+	local lines = 0
+	for line in (text .. "\n"):gmatch("(.-)\n") do
+		widest = math.max(widest, astral.ui.text_width(line, size, node.bold and 600 or 400) or 0)
+		lines += 1
+	end
+	if node.max_lines then
+		lines = math.min(lines, node.max_lines)
+	end
+	return widest, lines * (node.line_height or size * LINE_HEIGHT)
+end
+
+local measure_node
+
+local fn measure_children(node)
+	local row = node.row == true
+	local width, height = 0, 0
+	for _, child in ipairs(node.children or {}) do
+		if not child.absolute then
+			local child_width, child_height = measure_node(child)
+			if row then
+				width += child_width
+				height = math.max(height, child_height)
+			else
+				width = math.max(width, child_width)
+				height += child_height
+			end
+		end
+	end
+	return width, height
+end
+
+measure_node = fn(node)
+	local width, height
+	if node.type == "text" then
+		width, height = measure_text(node)
+	elseif node.type == "image" or node.type == "player" or node.type == "lottie" then
+		width, height = DEFAULT_ICON_SIZE, DEFAULT_ICON_SIZE
+	else
+		width, height = measure_children(node)
+		local left, top, right, bottom = edges(node.padding)
+		width += left + right
+		height += top + bottom
+	end
+	width = node.width or width
+	height = node.height or height
+	local left, top, right, bottom = edges(node.margin)
+	return width + left + right, height + top + bottom
+end
+
+astral.ui.measure = fn(node)
+	if type(node) ~= "table" then
+		error("astral.ui.measure: expected an insert node table", 2)
+	end
+	local width, height = measure_node(node)
+	return { width = width, height = height, fills_width = node.fill == true, fills_height = node.fill_height == true }
+end
+
 astral.list = {
 	map = fn(items, transform)
 		local result = {}
