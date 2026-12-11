@@ -12,6 +12,7 @@ mod css_theme;
 mod cutout;
 mod dependencies;
 mod dex;
+mod dns_fallback;
 mod discord_cache;
 mod discord_identity;
 mod discord_settings_override;

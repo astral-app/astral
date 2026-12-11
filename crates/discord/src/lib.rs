@@ -10,6 +10,9 @@ pub mod host_requests;
 #[cfg(feature = "http")]
 pub mod http;
 
+#[cfg(feature = "http")]
+pub mod resolver;
+
 #[cfg(not(feature = "http"))]
 #[path = "http_off.rs"]
 pub mod http;

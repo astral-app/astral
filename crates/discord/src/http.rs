@@ -16,20 +16,45 @@ const MAX_STREAM_MS: u64 = 10 * 60 * 1000;
 
 static CANCELLED: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
 
+static AGENTS: Mutex<Option<HashMap<(bool, Duration), ureq::Agent>>> = Mutex::new(None);
+
+fn with_fallback_dns(config: ureq::config::Config) -> ureq::Agent {
+    ureq::Agent::with_parts(
+        config,
+        ureq::unversioned::transport::DefaultConnector::new(),
+        crate::resolver::FallbackResolver::default(),
+    )
+}
+
+fn pooled(streaming: bool, timeout: Duration, build: fn(Duration) -> ureq::Agent) -> ureq::Agent {
+    AGENTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_or_insert_with(HashMap::new)
+        .entry((streaming, timeout))
+        .or_insert_with(|| build(timeout))
+        .clone()
+}
+
+fn build_agent(timeout: Duration) -> ureq::Agent {
+    with_fallback_dns(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(timeout))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .user_agent("astral")
+            .build(),
+    )
+}
+
 fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .user_agent("astral")
-        .build()
-        .into()
+    pooled(false, timeout, build_agent)
 }
 
 fn shared_agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
 
-    AGENT.get_or_init(|| agent(Duration::from_millis(FETCH_TIMEOUT_MS)))
+    AGENT.get_or_init(|| build_agent(Duration::from_millis(FETCH_TIMEOUT_MS)))
 }
 
 fn with_cancelled<T>(work: impl FnOnce(&mut HashSet<u64>) -> T) -> T {
@@ -230,16 +255,21 @@ pub fn start(request: u64, options: Value, complete: fn(u64, &Value)) -> bool {
         .is_ok()
 }
 
+fn build_stream_agent(timeout: Duration) -> ureq::Agent {
+    with_fallback_dns(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(timeout))
+            .timeout_recv_response(Some(timeout))
+            .timeout_recv_body(Some(Duration::from_millis(MAX_STREAM_MS)))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .user_agent("astral")
+            .build(),
+    )
+}
+
 fn stream_agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(timeout))
-        .timeout_recv_response(Some(timeout))
-        .timeout_recv_body(Some(Duration::from_millis(MAX_STREAM_MS)))
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .user_agent("astral")
-        .build()
-        .into()
+    pooled(true, timeout, build_stream_agent)
 }
 
 fn cancelled(request: u64) -> bool {
