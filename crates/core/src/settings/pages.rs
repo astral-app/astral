@@ -2881,6 +2881,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return Some(NOTIFICATION_LOG_ROUTE.into());
     }
 
+    if key == startup_timings::ROUTE {
+        return Some(startup_timings::ROUTE.into());
+    }
+
     if key == "crashes" {
         host("refreshCrashIssues", &json!([]));
         return Some("crashes".into());

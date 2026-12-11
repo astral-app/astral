@@ -58,3 +58,14 @@ fn draws_a_bar_where_the_phase_sits_in_the_launch() {
     assert!(bar(&phase("late", 1, 900, 100), total).ends_with('\u{2588}'));
     assert_eq!(bar(&phase("instant", 1, 0, 0), total).chars().count(), 20);
 }
+
+#[test]
+fn the_general_row_opens_the_timings() {
+    let destination = astral_core::settings::pages::action(
+        "general",
+        "startup-timings",
+        std::sync::Arc::new(|| {}),
+    );
+
+    assert_eq!(destination.as_deref(), Some("startup-timings"));
+}
