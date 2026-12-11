@@ -86,6 +86,7 @@ mod sticker_identifiers;
 mod svg_png;
 
 mod theme_editor;
+mod value_cache;
 mod toasts;
 mod tooltip_placement;
 mod trace;

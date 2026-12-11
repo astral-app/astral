@@ -29,3 +29,4 @@ pub mod thread_samples;
 pub mod toml_json;
 pub mod trace;
 pub mod translations;
+pub mod value_cache;

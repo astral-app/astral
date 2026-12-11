@@ -14,6 +14,7 @@ use crate::support::crypto::{hex, sha256};
 use crate::support::files::{read_text, resolve_inside, write_atomically};
 use crate::support::log::{ERROR, log};
 use crate::support::toml_json;
+use crate::support::value_cache;
 use astral_lua::plugins::dependency::Dependency;
 
 const CATALOG_LIMIT: usize = 512 << 10;
@@ -185,7 +186,11 @@ impl Config {
 
     fn bundled_catalog(&self) -> Option<Value> {
         let bundled = self.resources.join("catalog/index.toml");
-        self.verified_file(&bundled, &bundled.with_extension("toml.sig"))
+        self.verified_file(
+            &bundled,
+            &bundled.with_extension("toml.sig"),
+            &self.state.join("catalog").join("bundled.bin"),
+        )
     }
 
     fn fetch_content(&self, url: &str, maximum: usize) -> Result<Vec<u8>, String> {
@@ -339,45 +344,72 @@ impl Config {
             return None;
         }
 
-        let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
-
-        let section = |name: &str| {
-            parsed
-                .get(name)
-                .filter(|value| value.is_object())
-                .cloned()
-                .unwrap_or_else(|| Value::Object(Map::new()))
-        };
-
-        let entries = |name: &str| {
-            Value::Array(
-                parsed
-                    .get(name)
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter(|entry| {
-                        ["id", "name", "base"]
-                            .iter()
-                            .all(|field| entry.get(field).is_some_and(Value::is_string))
-                    })
-                    .cloned()
-                    .collect(),
-            )
-        };
-
-        let mut result = Map::new();
-        result.insert("astral".into(), section("astral"));
-        result.insert("compatibility".into(), section("compatibility"));
-        result.insert("plugins".into(), entries("plugins"));
-        result.insert("themes".into(), entries("themes"));
-        result.insert("icon-packs".into(), entries("icon-packs"));
-        result.insert("emoji-packs".into(), entries("emoji-packs"));
-        result.insert("font-packs".into(), entries("font-packs"));
-        result.insert("revoked".into(), super::revocations::entries(&parsed));
-        Some(Value::Object(result))
+        catalog_value(contents)
     }
 
+    fn verified_file(&self, index: &Path, sig: &Path, cache: &Path) -> Option<Value> {
+        let contents = read_text(index)?;
+
+        if !verify(&self.key, &contents, &read_text(sig)?) {
+            return None;
+        }
+
+        let source = sha256(&contents);
+
+        if let Some(cached) = std::fs::read(cache)
+            .ok()
+            .and_then(|bytes| value_cache::decode(source, &bytes))
+        {
+            return Some(cached);
+        }
+
+        let parsed = catalog_value(&contents)?;
+        write_atomically(cache, &value_cache::encode(source, &parsed));
+        Some(parsed)
+    }
+}
+
+fn catalog_value(contents: &[u8]) -> Option<Value> {
+    let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
+
+    let section = |name: &str| {
+        parsed
+            .get(name)
+            .filter(|value| value.is_object())
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()))
+    };
+
+    let entries = |name: &str| {
+        Value::Array(
+            parsed
+                .get(name)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    ["id", "name", "base"]
+                        .iter()
+                        .all(|field| entry.get(field).is_some_and(Value::is_string))
+                })
+                .cloned()
+                .collect(),
+        )
+    };
+
+    let mut result = Map::new();
+    result.insert("astral".into(), section("astral"));
+    result.insert("compatibility".into(), section("compatibility"));
+    result.insert("plugins".into(), entries("plugins"));
+    result.insert("themes".into(), entries("themes"));
+    result.insert("icon-packs".into(), entries("icon-packs"));
+    result.insert("emoji-packs".into(), entries("emoji-packs"));
+    result.insert("font-packs".into(), entries("font-packs"));
+    result.insert("revoked".into(), super::revocations::entries(&parsed));
+    Some(Value::Object(result))
+}
+
+impl Config {
     fn cache(&self) -> (PathBuf, PathBuf) {
         let directory = self.state.join("catalog");
         (
@@ -441,13 +473,9 @@ impl Config {
         Ok(catalog)
     }
 
-    fn verified_file(&self, index: &Path, sig: &Path) -> Option<Value> {
-        self.parse_verified(&self.key, &read_text(index)?, &read_text(sig)?)
-    }
-
     fn cached_catalog(&self) -> Option<Value> {
         let (index, sig) = self.cache();
-        let catalog = self.verified_file(&index, &sig)?;
+        let catalog = self.verified_file(&index, &sig, &index.with_extension("bin"))?;
         Some(with_published(catalog, self.cached_published()))
     }
 
