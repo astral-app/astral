@@ -422,7 +422,29 @@ fn author_slot(message: u64) -> usize {
 
 const MAX_UNAUTHORED: usize = 256;
 
-fn remember_author(message: u64, user: u64) {
+pub type AuthorPrefetch = unsafe extern "C" fn(users: *const u64, count: usize);
+
+static AUTHOR_PREFETCH: Callback = Callback::new();
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_wire_set_author_prefetch(prefetch: Option<AuthorPrefetch>) {
+    AUTHOR_PREFETCH.set(prefetch);
+}
+
+fn prefetch_authors(users: &mut Vec<u64>) {
+    users.sort_unstable();
+    users.dedup();
+
+    if users.is_empty() {
+        return;
+    }
+
+    if let Some(prefetch) = AUTHOR_PREFETCH.get::<AuthorPrefetch>() {
+        unsafe { prefetch(users.as_ptr(), users.len()) };
+    }
+}
+
+fn remember_author(message: u64, user: u64) -> bool {
     let mut authors = lock(&AUTHORS);
 
     if authors.is_empty() {
@@ -432,7 +454,7 @@ fn remember_author(message: u64, user: u64) {
     let slot = &mut authors[author_slot(message)];
 
     if *slot == (message, user) {
-        return;
+        return false;
     }
 
     *slot = (message, user);
@@ -441,6 +463,8 @@ fn remember_author(message: u64, user: u64) {
     if forget_unauthored(message) {
         AUTHORS_LEARNED.store(true, Ordering::Release);
     }
+
+    true
 }
 
 fn note_unauthored(message: u64) {
@@ -745,6 +769,8 @@ fn observed_kind(accessibility: bool, text: &[u8]) -> Option<(u8, u64)> {
 }
 
 fn propagate_avatars(batch: &Batch) {
+    let mut learned = Vec::new();
+
     with_tracked(|tracked| {
         for _ in 0..3 {
             for span in batch.spans {
@@ -765,7 +791,10 @@ fn propagate_avatars(batch: &Batch) {
 
                     match holder.map_or(TRACK_NONE, |holder| holder.kind) {
                         TRACK_AVATAR => {
-                            remember_author(holder.map_or(0, |holder| holder.value), image.value)
+                            if remember_author(holder.map_or(0, |holder| holder.value), image.value)
+                            {
+                                learned.push(image.value);
+                            }
                         }
                         TRACK_NONE | TRACK_AVATAR_IMAGE => {
                             track(tracked, span.id, TRACK_AVATAR_IMAGE, image.value)
@@ -778,6 +807,8 @@ fn propagate_avatars(batch: &Batch) {
             }
         }
     });
+
+    prefetch_authors(&mut learned);
 }
 
 fn remove_tags(out: &mut Out, slot: &mut Tags) {
@@ -5364,7 +5395,7 @@ mod tests {
     #[test]
     fn learning_an_unauthored_rows_author_asks_for_a_refresh() {
         super::take_authors_learned();
-        super::remember_author(9_100_000_000_000_001, 42);
+        assert!(super::remember_author(9_100_000_000_000_001, 42));
         assert!(!super::take_authors_learned());
         super::note_unauthored(9_100_000_000_000_002);
         super::remember_author(9_100_000_000_000_002, 42);

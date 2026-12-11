@@ -48,6 +48,7 @@ pub fn on_retry(retry: fn()) {
     let _ = RETRY.set(retry);
 }
 
+const PREFETCH_LIMIT: usize = 64;
 const GUILD_FIELDS: [&str; 4] = ["properties", "roles", "emojis", "stickers"];
 const MEMBER_FIELDS: [&str; 6] = [
     "roles",
@@ -132,6 +133,50 @@ fn fields_query(table: &str, filter: &str, fields: &[&str]) -> String {
         "SELECT json_object({}) FROM {table} WHERE {filter}",
         pairs.join(", ")
     )
+}
+
+fn member_from(user_id: &str, record: &Value) -> Value {
+    let roles: Vec<Value> = array(record, "roles")
+        .iter()
+        .filter(|role| role.is_string())
+        .cloned()
+        .collect();
+    let mut found = Map::new();
+    found.insert("user_id".into(), json!(user_id));
+    found.insert("roles".into(), Value::Array(roles));
+    found.insert("nick".into(), string_or(record, "nick", ""));
+    copy_strings(
+        record,
+        &mut found,
+        &["joined_at", "avatar", "communication_disabled_until"],
+    );
+
+    if let Some(flags) = record
+        .get("flags")
+        .filter(|flags| flags.is_i64() || flags.is_u64())
+    {
+        found.insert("flags".into(), flags.clone());
+    }
+
+    Value::Object(found)
+}
+
+fn user_from(user_id: &str, record: &Value) -> Value {
+    let mut found = Map::new();
+    found.insert("id".into(), json!(user_id));
+    copy_strings(record, &mut found, &["avatar", "username", "global_name"]);
+
+    for field in ["avatar_decoration_data", "primary_guild"] {
+        if let Some(value) = record.get(field).filter(|value| value.is_object()) {
+            found.insert(field.into(), value.clone());
+        }
+    }
+
+    if let Some(premium) = record.get("premium_type").filter(|value| value.is_u64()) {
+        found.insert("premium_type".into(), premium.clone());
+    }
+
+    Value::Object(found)
 }
 
 fn string_field(object: &Value, name: &str) -> Option<String> {
@@ -509,29 +554,84 @@ impl State {
             return self.remember(cache_key, None);
         };
 
-        let roles: Vec<Value> = array(&record, "roles")
-            .iter()
-            .filter(|role| role.is_string())
-            .cloned()
-            .collect();
-        let mut found = Map::new();
-        found.insert("user_id".into(), json!(user_id));
-        found.insert("roles".into(), Value::Array(roles));
-        found.insert("nick".into(), string_or(&record, "nick", ""));
-        copy_strings(
-            &record,
-            &mut found,
-            &["joined_at", "avatar", "communication_disabled_until"],
-        );
+        self.remember(cache_key, Some(member_from(user_id, &record)))
+    }
 
-        if let Some(flags) = record
-            .get("flags")
-            .filter(|flags| flags.is_i64() || flags.is_u64())
-        {
-            found.insert("flags".into(), flags.clone());
+    fn rows_in(&mut self, table: &str, fields: &[&str], keys: &[String]) -> Vec<(String, Value)> {
+        let Some(database) = self.database() else {
+            return Vec::new();
+        };
+
+        let placeholders = vec!["?"; keys.len()].join(", ");
+        let sql = fields_query(table, &format!("k IN ({placeholders})"), fields).replacen(
+            "SELECT json_object(",
+            "SELECT k, json_object(",
+            1,
+        );
+        let values: Vec<&[u8]> = keys.iter().map(String::as_bytes).collect();
+        let mut statement = database.prepare(&sql, &values);
+        let mut rows = Vec::new();
+
+        while statement.step() == sqlite::ROW {
+            let found_key = String::from_utf8_lossy(&statement.text(0)).into_owned();
+
+            if let Some(record) = parsed(Some(statement.blob(1)), true) {
+                rows.push((found_key, record));
+            }
         }
 
-        self.remember(cache_key, Some(Value::Object(found)))
+        rows
+    }
+
+    fn uncached<'a>(&self, prefix: &str, ids: &'a [String]) -> Vec<&'a String> {
+        let mut wanted: Vec<&String> = ids
+            .iter()
+            .filter(|id| snowflake(id) && self.cached(&format!("{prefix}{id}")).is_none())
+            .collect();
+        wanted.sort();
+        wanted.dedup();
+        wanted.truncate(PREFETCH_LIMIT);
+        wanted
+    }
+
+    fn prefetch_users(&mut self, ids: &[String]) {
+        let wanted = self.uncached("user:", ids);
+
+        if wanted.is_empty() {
+            return;
+        }
+
+        let keys: Vec<String> = wanted.iter().map(|id| key(id)).collect();
+
+        for (found_key, record) in self.rows_in("users", &USER_FIELDS, &keys) {
+            let user_id = unpadded(&found_key);
+            let found = user_from(&user_id, &record);
+            self.remember(format!("user:{user_id}"), Some(found));
+        }
+    }
+
+    fn prefetch_members(&mut self, guild_id: &str, ids: &[String]) {
+        if !snowflake(guild_id) {
+            return;
+        }
+
+        let wanted = self.uncached(&format!("member:{guild_id}:"), ids);
+
+        if wanted.is_empty() {
+            return;
+        }
+
+        let guild_key = key(guild_id);
+        let keys: Vec<String> = wanted
+            .iter()
+            .map(|id| format!("{guild_key}:{}", key(id)))
+            .collect();
+
+        for (found_key, record) in self.rows_in("members", &MEMBER_FIELDS, &keys) {
+            let user_id = unpadded(last_part(&found_key));
+            let found = member_from(&user_id, &record);
+            self.remember(format!("member:{guild_id}:{user_id}"), Some(found));
+        }
     }
 
     fn member_where(&mut self, sql: &str, guild_key: &str, name: &str) -> Option<String> {
@@ -679,21 +779,7 @@ impl State {
             return self.remember(cache_key, None);
         };
 
-        let mut found = Map::new();
-        found.insert("id".into(), json!(user_id));
-        copy_strings(&record, &mut found, &["avatar", "username", "global_name"]);
-
-        for field in ["avatar_decoration_data", "primary_guild"] {
-            if let Some(value) = record.get(field).filter(|value| value.is_object()) {
-                found.insert(field.into(), value.clone());
-            }
-        }
-
-        if let Some(premium) = record.get("premium_type").filter(|value| value.is_u64()) {
-            found.insert("premium_type".into(), premium.clone());
-        }
-
-        self.remember(cache_key, Some(Value::Object(found)))
+        self.remember(cache_key, Some(user_from(user_id, &record)))
     }
 
     fn friend_nickname(&mut self, user_id: &str) -> Option<String> {
@@ -1367,6 +1453,16 @@ pub fn channel_guild(channel_id: &str) -> Option<String> {
 
 pub fn user(user_id: &str) -> Option<Value> {
     with(|state| state.user(user_id))
+}
+
+pub fn prefetch_authors(guild_id: Option<&str>, user_ids: &[String]) {
+    with(|state| {
+        state.prefetch_users(user_ids);
+
+        if let Some(guild_id) = guild_id {
+            state.prefetch_members(guild_id, user_ids);
+        }
+    });
 }
 
 pub fn friend_nickname(user_id: &str) -> Option<String> {

@@ -200,9 +200,26 @@ unsafe extern "C" fn silence_discord_sound(name: *const u8, length: usize) -> co
     core::ffi::c_int::from(discord_sound_silenced(&name))
 }
 
+unsafe extern "C" fn prefetch_authors(users: *const u64, count: usize) {
+    if users.is_null() || count == 0 {
+        return;
+    }
+
+    let users: Vec<String> = unsafe { core::slice::from_raw_parts(users, count) }
+        .iter()
+        .map(u64::to_string)
+        .collect();
+    let channel = crate::wire::ids::current_channel();
+    let guild = (channel != 0)
+        .then(|| crate::discord::cache::channel_guild(&channel.to_string()))
+        .flatten();
+    crate::discord::cache::prefetch_authors(guild.as_deref(), &users);
+}
+
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
+    wire::decorate::astral_wire_set_author_prefetch(Some(prefetch_authors));
     wire::decorate::astral_wire_set_message_background_decorator(Some(
         nodes::astral_lua_message_background,
     ));

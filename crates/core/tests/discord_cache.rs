@@ -174,6 +174,14 @@ fn reads_records_and_resolves_permissions() {
     let guild = discord::guild(GUILD).unwrap();
     assert_eq!(guild["name"], "Botcave");
     assert_eq!(guild["roles"][ROLE]["colors"]["primary_color"], 255);
+    discord::prefetch_authors(
+        Some(GUILD),
+        &[
+            USER.to_owned(),
+            "400000000000000009".to_owned(),
+            "bad".to_owned(),
+        ],
+    );
     assert_eq!(discord::member(GUILD, USER).unwrap()["nick"], "Tester");
     assert_eq!(
         discord::stored("members", &format!("{GUILD}:{USER}")).unwrap()["nick"],
