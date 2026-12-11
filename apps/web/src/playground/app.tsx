@@ -12,6 +12,7 @@ import {
 	FolderIcon,
 	GridIcon,
 	LinkIcon,
+	ImageIcon,
 	PhoneIcon,
 	PopInIcon,
 	ResetIcon,
@@ -194,6 +195,11 @@ export function PlaygroundApp() {
 		layout.showPanel();
 	}
 
+	async function captureDeviceScreen() {
+		await session.captureDeviceScreen(workspace.title);
+		layout.showPanel();
+	}
+
 	function toggleSidebar() {
 		workspace.toggleSidebar();
 	}
@@ -256,6 +262,13 @@ export function PlaygroundApp() {
 				group: 'Project',
 				icon: PhoneIcon,
 				run: () => void pushToDevice(),
+			},
+			{
+				id: 'capture',
+				label: 'Capture phone screen',
+				group: 'Project',
+				icon: ImageIcon,
+				run: () => void captureDeviceScreen(),
 			},
 			plugin && {
 				id: 'pair',

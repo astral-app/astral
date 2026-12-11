@@ -442,6 +442,13 @@ pub fn developer_mode() -> bool {
     host("enabled", &json!([])).as_bool().unwrap_or(false)
 }
 
+fn screenshot() -> Response {
+    match super::host::request(super::host::Request::CaptureScreen) {
+        super::host::Reply::Text(Some(png)) => response(200, json!({ "png_base64": png })),
+        _ => response(503, json!({ "error": "the screen could not be captured" })),
+    }
+}
+
 pub fn handle(request: &mut Request, pairing: &str) -> Response {
     if !developer_mode() {
         return error(403, "turn on developer mode in astral's settings");
@@ -462,6 +469,7 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
 
     match (request.method.as_str(), request.route.as_str()) {
         ("GET", "/status") => status(),
+        ("GET", "/screenshot") => screenshot(),
         ("GET", "/logs") => logs(request),
         ("GET", "/trace") => response(200, crate::support::trace::chrome_trace()),
         ("POST", "/trace/threads") => sample_threads(request),

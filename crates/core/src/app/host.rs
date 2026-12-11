@@ -169,6 +169,7 @@ pub enum Request<'a> {
         value: &'a str,
     },
     Screen,
+    CaptureScreen,
     AiAvailability,
     SetIntents {
         intents: &'a str,

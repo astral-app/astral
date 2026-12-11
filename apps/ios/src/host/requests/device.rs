@@ -127,3 +127,25 @@ pub(super) fn screen() -> Reply {
 
     Reply::Text(screen.flatten())
 }
+
+pub(super) fn capture_screen() -> Reply {
+    let png = on_main_within(|| {
+        let window = crate::phoenix::image::window()?;
+        let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
+        let renderer: Retained<AnyObject> = unsafe {
+            msg_send![msg_send![class!(UIGraphicsImageRenderer), alloc], initWithBounds: bounds]
+        };
+        let target = window.clone();
+        let draw = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| {
+            let _: objc2::runtime::Bool = unsafe {
+                msg_send![&*target, drawViewHierarchyInRect: bounds, afterScreenUpdates: objc2::runtime::Bool::NO]
+            };
+        });
+        let data: Option<Retained<objc2_foundation::NSData>> =
+            unsafe { msg_send![&*renderer, PNGDataWithActions: &*draw] };
+
+        data.map(|data| astral_core::support::base64::encode_base64(&data.to_vec()))
+    });
+
+    Reply::Text(png.flatten())
+}

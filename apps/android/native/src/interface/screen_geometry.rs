@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::{launch::activities, runtime::java};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
 const ANDROID_R: i32 = 30;
 const ORIENTATION_PORTRAIT: i32 = 1;
 const ORIENTATION_LANDSCAPE: i32 = 2;
@@ -304,4 +305,128 @@ pub fn screen(env: &mut JNIEnv) -> Option<String> {
         })
     })
     .flatten()
+}
+
+const PIXEL_COPY_SUCCESS: i32 = 0;
+
+fn request_copy(
+    env: &mut JNIEnv,
+    activity: &JObject,
+    finished: std::sync::mpsc::Sender<bool>,
+) -> Result<Option<jni::objects::GlobalRef>> {
+    let window = env
+        .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .l()?;
+    let decor = env
+        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+        .l()?;
+    let width = env.call_method(&decor, "getWidth", "()I", &[])?.i()?;
+    let height = env.call_method(&decor, "getHeight", "()I", &[])?.i()?;
+
+    if width <= 0 || height <= 0 {
+        return Ok(None);
+    }
+
+    let config = env
+        .get_static_field(
+            "android/graphics/Bitmap$Config",
+            "ARGB_8888",
+            "Landroid/graphics/Bitmap$Config;",
+        )?
+        .l()?;
+    let bitmap = env
+        .call_static_method(
+            "android/graphics/Bitmap",
+            "createBitmap",
+            "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
+            &[
+                JValue::Int(width),
+                JValue::Int(height),
+                JValue::Object(&config),
+            ],
+        )?
+        .l()?;
+    let interface =
+        java::framework_class(env, "android/view/PixelCopy$OnPixelCopyFinishedListener")?;
+    let listener = java::proxy(
+        env,
+        &interface,
+        std::sync::Arc::new(move |env, invocation| {
+            let boxed = java::element(env, &invocation.arguments, 0)?;
+            let result = env.call_method(&boxed, "intValue", "()I", &[])?.i()?;
+            let _ = finished.send(result == PIXEL_COPY_SUCCESS);
+            Ok(JObject::null())
+        }),
+    )?;
+    let looper = env
+        .call_static_method(
+            "android/os/Looper",
+            "getMainLooper",
+            "()Landroid/os/Looper;",
+            &[],
+        )?
+        .l()?;
+    let handler = env.new_object(
+        "android/os/Handler",
+        "(Landroid/os/Looper;)V",
+        &[JValue::Object(&looper)],
+    )?;
+    env.call_static_method(
+        "android/view/PixelCopy",
+        "request",
+        "(Landroid/view/Window;Landroid/graphics/Bitmap;Landroid/view/PixelCopy$OnPixelCopyFinishedListener;Landroid/os/Handler;)V",
+        &[
+            JValue::Object(&window),
+            JValue::Object(&bitmap),
+            JValue::Object(&listener),
+            JValue::Object(&handler),
+        ],
+    )?;
+
+    Ok(Some(env.new_global_ref(&bitmap)?))
+}
+
+fn encode_png(env: &mut JNIEnv, bitmap: &JObject) -> Result<String> {
+    let format = env
+        .get_static_field(
+            "android/graphics/Bitmap$CompressFormat",
+            "PNG",
+            "Landroid/graphics/Bitmap$CompressFormat;",
+        )?
+        .l()?;
+    let output = env.new_object("java/io/ByteArrayOutputStream", "()V", &[])?;
+    env.call_method(
+        bitmap,
+        "compress",
+        "(Landroid/graphics/Bitmap$CompressFormat;ILjava/io/OutputStream;)Z",
+        &[
+            JValue::Object(&format),
+            JValue::Int(100),
+            JValue::Object(&output),
+        ],
+    )?;
+    env.call_method(bitmap, "recycle", "()V", &[])?;
+    let bytes = env.call_method(&output, "toByteArray", "()[B", &[])?.l()?;
+    let bytes = env.convert_byte_array(jni::objects::JByteArray::from(bytes))?;
+
+    Ok(astral_core::support::base64::encode_base64(&bytes))
+}
+
+pub fn capture(env: &mut JNIEnv) -> Option<String> {
+    let activity = java::attempt(env, |env| activities::main(env)).flatten()?;
+    let activity = java::attempt(env, |env| env.new_global_ref(&activity))?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let bitmap = java::attempt(env, |env| {
+        java::on_main_sync(env, CAPTURE_TIMEOUT, move |env| {
+            request_copy(env, activity.as_obj(), sender)
+        })
+    })
+    .flatten()
+    .flatten()?;
+
+    if !receiver.recv_timeout(CAPTURE_TIMEOUT).unwrap_or(false) {
+        return None;
+    }
+
+    java::attempt(env, |env| encode_png(env, bitmap.as_obj()))
 }

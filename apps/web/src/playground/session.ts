@@ -707,6 +707,36 @@ export class Session {
 		}
 	}
 
+	async captureDeviceScreen(name: string): Promise<boolean> {
+		try {
+			const response = await fetch(`${DEVICE_BRIDGE}/screenshot`);
+			const reply = (await response.json()) as { png_base64?: string; error?: string };
+
+			if (!response.ok || !reply.png_base64) {
+				this.deviceNotice = `The phone could not capture its screen: ${reply.error ?? response.statusText}`;
+
+				return false;
+			}
+
+			const bytes = Uint8Array.from(atob(reply.png_base64), (character) => character.charCodeAt(0));
+			const link = document.createElement('a');
+			const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+
+			link.href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+			link.download = `${name || 'screen'}-${stamp}.png`;
+			link.click();
+			URL.revokeObjectURL(link.href);
+			this.deviceNotice = `Saved ${link.download}.`;
+
+			return true;
+		} catch {
+			this.deviceNotice =
+				'No device bridge is running. Start one with cargo astral dev bridge, then capture again.';
+
+			return false;
+		}
+	}
+
 	/**
 	 * The plugin as the files core loads.
 	 * @param name The plugin's name.

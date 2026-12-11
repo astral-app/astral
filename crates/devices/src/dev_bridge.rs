@@ -11,7 +11,7 @@ use crate::dev::DevClient;
 
 pub const BRIDGE_PORT: &str = "9325";
 const MAXIMUM_BODY: usize = 8 * 1024 * 1024;
-const PLAYGROUND_ORIGIN: &str = "https://astral.llc";
+const STUDIO_ORIGIN: &str = "https://astral.llc";
 const POLL_WAIT: Duration = Duration::from_secs(25);
 const REPLY_WAIT: Duration = Duration::from_secs(30);
 const CONNECTED_WITHIN: Duration = Duration::from_secs(60);
@@ -26,7 +26,7 @@ pub struct Request {
 }
 
 pub fn allowed_origin(origin: &str) -> bool {
-    origin == PLAYGROUND_ORIGIN
+    origin == STUDIO_ORIGIN
         || ["http://localhost:", "http://127.0.0.1:"]
             .iter()
             .any(|prefix| {
@@ -312,7 +312,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
     if !allowed_origin(&request.origin) {
         return (
             "403 Forbidden",
-            json!({"error": "only the astral playground may push through this bridge"}).to_string(),
+            json!({"error": "only the astral addon studio may use this bridge"}).to_string(),
         );
     }
 
@@ -323,6 +323,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
             Target::Device(_) => Err("this bridge forwards to a device over USB or SSH; start it with --wireless to pair by QR".into()),
         },
         ("GET", "/status") => target.call("GET", "/status", &Value::Null),
+        ("GET", "/screenshot") => target.call("GET", "/screenshot", &Value::Null),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         _ => {
             return (
@@ -426,7 +427,7 @@ fn listen(target: Target, address: &str) -> Result<(), String> {
 
 pub fn serve(client: &DevClient) -> Result<(), String> {
     let address = format!("127.0.0.1:{BRIDGE_PORT}");
-    println!("the playground can push to this device through http://{address}; stop with Ctrl-C");
+    println!("the addon studio can reach this device through http://{address}; stop with Ctrl-C");
 
     listen(Target::Device(client.clone()), &address)
 }

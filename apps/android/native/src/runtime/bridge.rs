@@ -299,6 +299,10 @@ impl Bridge for JniBridge {
                 self.with_env(crate::interface::screen_geometry::screen)
                     .flatten(),
             ),
+            Request::CaptureScreen => Reply::Text(
+                self.with_env(crate::interface::screen_geometry::capture)
+                    .flatten(),
+            ),
             Request::EditMedia { request, url } => match self.vm_handle() {
                 Some(vm) => {
                     crate::interface::media_editor::edit(vm, request, url.to_owned());

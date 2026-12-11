@@ -25,7 +25,9 @@ use app_icons::{app_icon_state, set_app_icon};
 use audio::{play_sound, set_keep_alive, speak, stop_audio};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
-use device::{announce, haptic, keep_awake, open_link, screen, show_alert, silent_mode};
+use device::{
+    announce, capture_screen, haptic, keep_awake, open_link, screen, show_alert, silent_mode,
+};
 use main_thread::{main_async, on_main};
 use notifications::{notify, read_push_registered};
 
@@ -342,6 +344,7 @@ fn answer(request: &Request) -> Reply {
         Request::ReadSecret { name } => read_secret(name),
         Request::WriteSecret { name, value } => write_secret(name, value),
         Request::Screen => screen(),
+        Request::CaptureScreen => capture_screen(),
         Request::AiAvailability => ai::availability(),
         Request::SetIntents { intents } => crate::host::intents::publish(intents),
         Request::VisionText {
