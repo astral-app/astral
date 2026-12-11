@@ -126,6 +126,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ar_archive_writer"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
+dependencies = [
+ "object 0.39.1",
+]
+
+[[package]]
 name = "arraydeque"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -186,6 +195,7 @@ dependencies = [
 name = "astral-android"
 version = "0.14.0"
 dependencies = [
+ "ar_archive_writer",
  "astral-core",
  "cc",
  "jni",
@@ -248,7 +258,7 @@ dependencies = [
  "astral-tools-build",
  "base64 0.22.1",
  "core-foundation",
- "object",
+ "object 0.38.1",
  "plist",
  "ratatui",
  "regex",
@@ -345,6 +355,7 @@ dependencies = [
 name = "astral-lua"
 version = "0.11.0"
 dependencies = [
+ "ar_archive_writer",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",
@@ -375,7 +386,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "lzma-rs",
- "object",
+ "object 0.38.1",
  "plist",
  "ratatui",
  "regex",
@@ -2407,6 +2418,15 @@ name = "object"
 version = "0.38.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "271638cd5fa9cca89c4c304675ca658efc4e64a66c716b7cfe1afb4b9611dbbc"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "object"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
 dependencies = [
  "memchr",
 ]

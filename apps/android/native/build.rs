@@ -590,6 +590,28 @@ fn build_dobby(toolchain: &HookToolchain, vendor: &Path) {
     dobby_c.compile("dobby_c");
 }
 
+fn archive_objects(archive: &Path, objects: &[PathBuf]) {
+    let kind = match env::var("CARGO_CFG_TARGET_VENDOR").as_deref() {
+        Ok("apple") => ar_archive_writer::ArchiveKind::Darwin,
+        _ => ar_archive_writer::ArchiveKind::Gnu,
+    };
+    let members: Vec<ar_archive_writer::NewArchiveMember<'_>> = objects
+        .iter()
+        .map(|object| {
+            ar_archive_writer::NewArchiveMember::new(
+                std::fs::read(object).unwrap_or_else(|error| panic!("{}: {error}", object.display())),
+                &ar_archive_writer::DEFAULT_OBJECT_READER,
+                object.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    let mut output = std::io::Cursor::new(Vec::new());
+    ar_archive_writer::write_archive_to_stream(&mut output, &members, kind, false, None)
+        .unwrap_or_else(|error| panic!("could not archive {}: {error}", archive.display()));
+    std::fs::write(archive, output.into_inner())
+        .unwrap_or_else(|error| panic!("{}: {error}", archive.display()));
+}
+
 fn main() {
     println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rerun-if-env-changed=CXX");
@@ -607,20 +629,12 @@ fn main() {
     println!("cargo:rerun-if-env-changed=ASTRAL_COMMIT");
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let compiler = tool("CC", "cc");
-    let archiver = tool("AR", "ar");
     let cxx = tool_variable("CXX").unwrap_or_else(|| {
         tool_variable("CC").map_or_else(|| "c++".to_owned(), |compiler| format!("{compiler}++"))
     });
     let objects = compile_pluto(&cxx, &output);
     let archive = output.join("libastral_vendor.a");
-    let _ = std::fs::remove_file(&archive);
-    let status = Command::new(&archiver)
-        .arg("rcs")
-        .arg(&archive)
-        .args(&objects)
-        .status()
-        .unwrap_or_else(|error| panic!("{archiver}: {error}"));
-    assert!(status.success(), "could not archive Pluto");
+    archive_objects(&archive, &objects);
     println!("cargo:rustc-link-search=native={}", output.display());
     println!("cargo:rustc-link-lib=static=astral_vendor");
 

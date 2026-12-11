@@ -44,6 +44,28 @@ fn start_pluto(source: &Path, object: &Path, include: &Path) -> std::process::Ch
         .expect("c++ for Pluto")
 }
 
+fn archive_objects(archive: &Path, objects: &[PathBuf]) {
+    let kind = match env::var("CARGO_CFG_TARGET_VENDOR").as_deref() {
+        Ok("apple") => ar_archive_writer::ArchiveKind::Darwin,
+        _ => ar_archive_writer::ArchiveKind::Gnu,
+    };
+    let members: Vec<ar_archive_writer::NewArchiveMember<'_>> = objects
+        .iter()
+        .map(|object| {
+            ar_archive_writer::NewArchiveMember::new(
+                fs::read(object).unwrap_or_else(|error| panic!("{}: {error}", object.display())),
+                &ar_archive_writer::DEFAULT_OBJECT_READER,
+                object.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    let mut output = std::io::Cursor::new(Vec::new());
+    ar_archive_writer::write_archive_to_stream(&mut output, &members, kind, false, None)
+        .unwrap_or_else(|error| panic!("could not archive {}: {error}", archive.display()));
+    fs::write(archive, output.into_inner())
+        .unwrap_or_else(|error| panic!("{}: {error}", archive.display()));
+}
+
 fn link_lua_for_host() {
     if env::var("TARGET").ok() != env::var("HOST").ok() {
         return;
@@ -70,14 +92,7 @@ fn link_lua_for_host() {
     }
 
     let archive = directory.join("liblua_host.a");
-    let _ = fs::remove_file(&archive);
-    let status = Command::new("ar")
-        .arg("rcs")
-        .arg(&archive)
-        .args(&objects)
-        .status()
-        .expect("ar for liblua_host.a");
-    assert!(status.success(), "could not archive Pluto");
+    archive_objects(&archive, &objects);
     println!("cargo:rustc-link-search=native={}", directory.display());
     println!("cargo:rustc-link-lib=static=lua_host");
 

@@ -61,3 +61,8 @@ redundant_else = "deny"
 struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
+
+[build-dependencies]
+
+[build-dependencies.ar_archive_writer]
+version = "0.5"
