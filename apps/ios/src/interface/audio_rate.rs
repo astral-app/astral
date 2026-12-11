@@ -61,30 +61,8 @@ unsafe extern "C-unwind" fn prepare(player: *mut AnyObject, selector: Sel) -> Bo
         .map_or(Bool::NO, |original| unsafe { original(player, selector) })
 }
 
-fn bundled_sound(player: &AnyObject) -> Option<String> {
-    let url: Option<Retained<NSURL>> = unsafe { msg_send![player, url] };
-    let url = url.and_then(|url| url.URLByStandardizingPath())?;
-
-    if !url.path()?.hasPrefix(&NSBundle::mainBundle().bundlePath()) {
-        return None;
-    }
-
-    let file = url.lastPathComponent()?.to_string();
-
-    Some(
-        file.rsplit_once('.')
-            .map_or(file.clone(), |(stem, _)| stem.to_owned()),
-    )
-}
-
 unsafe extern "C-unwind" fn play(player: *mut AnyObject, selector: Sel) -> Bool {
     if let Some(current) = unsafe { player.as_ref() } {
-        if bundled_sound(current)
-            .is_some_and(|sound| astral_core::app::discord_sound_silenced(&sound))
-        {
-            return Bool::NO;
-        }
-
         apply(current);
     }
 
