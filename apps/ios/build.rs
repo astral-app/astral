@@ -67,18 +67,46 @@ fn clang() -> Clang {
                 ],
             }
         }
-        _ => Clang {
-            program: "xcrun".into(),
-            arguments: vec![
-                "-sdk".into(),
-                "iphoneos".into(),
-                "clang".into(),
-                "-arch".into(),
-                "arm64".into(),
-                format!("-miphoneos-version-min={MINIMUM_IOS}"),
-            ],
-        },
+        _ => {
+            let developer = developer_directory();
+
+            Clang {
+                program: text(&toolchain_tool(&developer, "clang")),
+                arguments: vec![
+                    "-isysroot".into(),
+                    text(&iphone_sdk(&developer)),
+                    "-arch".into(),
+                    "arm64".into(),
+                    format!("-miphoneos-version-min={MINIMUM_IOS}"),
+                ],
+            }
+        }
     }
+}
+
+const XCODE_SELECT_LINK: &str = "/var/db/xcode_select_link";
+const DEFAULT_DEVELOPER: &str = "/Applications/Xcode.app/Contents/Developer";
+const IPHONE_SDK: &str = "Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk";
+const TOOLCHAIN_BIN: &str = "Toolchains/XcodeDefault.xctoolchain/usr/bin";
+
+fn developer_directory() -> PathBuf {
+    println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
+
+    env::var_os("DEVELOPER_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(fs::read_link(XCODE_SELECT_LINK).ok())
+        .chain(std::iter::once(PathBuf::from(DEFAULT_DEVELOPER)))
+        .find(|directory| directory.join(IPHONE_SDK).exists())
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_DEVELOPER))
+}
+
+fn iphone_sdk(developer: &Path) -> PathBuf {
+    developer.join(IPHONE_SDK)
+}
+
+fn toolchain_tool(developer: &Path, name: &str) -> PathBuf {
+    developer.join(TOOLCHAIN_BIN).join(name)
 }
 
 fn archiver() -> String {
@@ -255,24 +283,15 @@ fn swift_compiler() -> Option<(String, Vec<String>, String)> {
         return Some((program, vec!["-sdk".into(), sdk.clone()], sdk));
     }
 
-    let sdk = Command::new("xcrun")
-        .args(["--sdk", "iphoneos", "--show-sdk-path"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())?;
-    let sdk = String::from_utf8_lossy(&sdk.stdout).trim().to_owned();
+    let developer = developer_directory();
+    let sdk = iphone_sdk(&developer);
+    let swiftc = toolchain_tool(&developer, "swiftc");
 
-    Some((
-        "xcrun".into(),
-        vec![
-            "--sdk".into(),
-            "iphoneos".into(),
-            "swiftc".into(),
-            "-sdk".into(),
-            sdk.clone(),
-        ],
-        sdk,
-    ))
+    (sdk.exists() && swiftc.exists()).then(|| {
+        let sdk = text(&sdk);
+
+        (text(&swiftc), vec!["-sdk".into(), sdk.clone()], sdk)
+    })
 }
 
 fn compile_swift(output: &Path) -> bool {

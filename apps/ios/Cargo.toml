@@ -8,10 +8,8 @@ publish = false
 name = "astral_ios"
 crate-type = ["cdylib"]
 
-[dependencies]
-toml = "0.8"
-
 [target.'cfg(target_os = "ios")'.dependencies]
+toml = "0.8"
 libc = "0.2"
 serde_json = "1"
 block2 = "0.6"
