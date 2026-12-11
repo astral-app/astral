@@ -4,6 +4,7 @@ mod dev_relay;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;
+mod hook_points;
 mod http3;
 mod multipart;
 mod sideloader_links;

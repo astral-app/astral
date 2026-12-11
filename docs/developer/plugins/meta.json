@@ -9,6 +9,7 @@
 		"async",
 		"sheets",
 		"interface",
+		"hook-points",
 		"testing",
 		"platform-code"
 	]

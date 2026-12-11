@@ -2109,7 +2109,7 @@ pub fn cancel_web_auth(lua: &mut Lua) -> Outcome {
     )
 }
 
-const fn event_permission(event: Event) -> Capability {
+pub const fn event_permission(event: Event) -> Capability {
     match event {
         Event::AppForeground
         | Event::AppBackground
