@@ -238,16 +238,19 @@ fn manifest_records_source_and_astral_extensions() {
         .collect();
     write_zip(&ipa, &borrowed);
     groups::add_extension_manifest(&ipa, &source, &groups::REQUIRED_EXTENSIONS).expect("manifest");
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&read_zip(&ipa)[&entry("AstralExtensions.json")]).expect("json");
+    let manifest: toml::Table = String::from_utf8(read_zip(&ipa)[&entry("AstralExtensions.toml")].clone())
+        .expect("utf-8")
+        .parse()
+        .expect("toml");
+    let listed: Vec<String> = manifest["extensions"].clone().try_into().expect("extensions");
     assert_eq!(
-        manifest["extensions"],
-        serde_json::json!([
+        listed,
+        [
             "BroadcastUpload.appex",
             "NotificationService.appex",
             "OpenInAstral.appex",
             "Share.appex"
-        ])
+        ]
     );
 }
 
@@ -256,8 +259,8 @@ fn signed_app_reports_missing_manifest_extensions() {
     let directory = temporary("signed-manifest");
     let app = &directory.0;
     std::fs::write(
-        app.join("AstralExtensions.json"),
-        br#"{"extensions":["BroadcastUpload.appex","OpenInAstral.appex","Share.appex"]}"#,
+        app.join("AstralExtensions.toml"),
+        "extensions = [\"BroadcastUpload.appex\", \"OpenInAstral.appex\", \"Share.appex\"]\n",
     )
     .expect("manifest");
 

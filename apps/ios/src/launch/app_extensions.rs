@@ -7,11 +7,10 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSString};
-use serde_json::Value;
 
 use crate::runtime::shared::Sendable;
 
-const MANIFEST: &str = "AstralExtensions.json";
+const MANIFEST: &str = "AstralExtensions.toml";
 const SCHEME: &str = "astral";
 const DEFAULT_EXTENSIONS: [&str; 2] = ["OpenInAstral.appex", "Share.appex"];
 const TITLE: &str = "Your installer removed some features";
@@ -29,7 +28,7 @@ fn unreadable() -> Vec<String> {
     vec![MANIFEST.to_owned()]
 }
 
-fn validated(extensions: &[Value]) -> Vec<String> {
+fn validated(extensions: &[toml::Value]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
 
     for item in extensions {
@@ -51,14 +50,14 @@ fn validated(extensions: &[Value]) -> Vec<String> {
 }
 
 fn from_manifest(path: &str) -> Vec<String> {
-    let parsed: Option<Value> = std::fs::read(path)
+    let parsed: Option<toml::Table> = std::fs::read_to_string(path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        .and_then(|text| text.parse().ok());
 
     match parsed
         .as_ref()
         .and_then(|manifest| manifest.get("extensions"))
-        .and_then(Value::as_array)
+        .and_then(toml::Value::as_array)
     {
         Some(extensions) => validated(extensions),
         None => unreadable(),
@@ -93,7 +92,7 @@ fn registers_astral_scheme() -> bool {
 
 fn expected_extensions() -> Vec<String> {
     let manifest: Option<Retained<NSString>> = unsafe {
-        msg_send![&*NSBundle::mainBundle(), pathForResource: &*NSString::from_str("AstralExtensions"), ofType: &*NSString::from_str("json")]
+        msg_send![&*NSBundle::mainBundle(), pathForResource: &*NSString::from_str("AstralExtensions"), ofType: &*NSString::from_str("toml")]
     };
 
     if let Some(manifest) = manifest {

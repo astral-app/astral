@@ -9,6 +9,7 @@ name = "astral_ios"
 crate-type = ["cdylib"]
 
 [dependencies]
+toml = "0.8"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 libc = "0.2"

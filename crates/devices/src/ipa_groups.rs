@@ -10,7 +10,7 @@ pub const GROUP_REMAP_FRAMEWORK: &str = "Frameworks/AstralGroups.dylib";
 pub const GROUP_REMAP_INSTALL: &str = "@rpath/AstralGroups.dylib";
 pub const OPEN_IN_ASTRAL: &str = "OpenInAstral.appex";
 pub const REQUIRED_EXTENSIONS: [&str; 2] = [OPEN_IN_ASTRAL, "Share.appex"];
-const MANIFEST: &str = "AstralExtensions.json";
+const MANIFEST: &str = "AstralExtensions.toml";
 
 pub fn is_own_extension(name: &str) -> bool {
     name == OPEN_IN_ASTRAL
@@ -376,7 +376,13 @@ pub fn extension_manifest(source: &[String], required: &[&str]) -> Result<Vec<u8
         return Err("the source IPA contains no app extensions".into());
     }
 
-    serde_json::to_vec(&serde_json::json!({ "extensions": expected }))
+    let mut manifest = toml::Table::new();
+    manifest.insert(
+        "extensions".into(),
+        toml::Value::Array(expected.into_iter().map(toml::Value::String).collect()),
+    );
+    toml::to_string(&manifest)
+        .map(String::into_bytes)
         .map_err(|error| error.to_string())
 }
 
@@ -410,10 +416,11 @@ pub fn add_extension_manifest(
 pub fn validate_signed_extensions(app: &Path) -> Result<(), String> {
     let data = std::fs::read(app.join(MANIFEST))
         .map_err(|error| format!("signed app extension manifest is unavailable: {error}"))?;
-    let listed: Vec<String> = serde_json::from_slice::<serde_json::Value>(&data)
+    let listed: Vec<String> = std::str::from_utf8(&data)
         .ok()
-        .and_then(|value| value.get("extensions").cloned())
-        .and_then(|value| serde_json::from_value(value).ok())
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|manifest| manifest.get("extensions").cloned())
+        .and_then(|value| value.try_into().ok())
         .filter(|listed: &Vec<String>| !listed.is_empty())
         .ok_or("signed app extension manifest is invalid")?;
     let mut expected = BTreeSet::new();
