@@ -213,6 +213,35 @@ pub fn set_varint_path_created(
     set_varint_path_checked(bytes, path, true, value)
 }
 
+pub fn varint_at_path(bytes: &[u8], path: &[u32]) -> Option<u64> {
+    let (last, parents) = path.split_last()?;
+    let mut message = bytes;
+
+    for number in parents {
+        let field = last_field(message, *number, WIRE_TYPE_LENGTH_DELIMITED)?;
+        message = &message[field.payload_start..field.payload_end];
+    }
+
+    last_field(message, *last, WIRE_TYPE_VARINT).map(|field| field.value)
+}
+
+fn last_field(bytes: &[u8], number: u32, wire: u8) -> Option<Field> {
+    let mut position = 0;
+    let mut found = None;
+
+    while position < bytes.len() {
+        let field = read_field(bytes, position)?;
+
+        if field.number == number && field.wire == wire {
+            found = Some(field);
+        }
+
+        position = field.end;
+    }
+
+    found
+}
+
 pub fn valid_path(path: &[u32]) -> bool {
     !path.is_empty()
         && path.len() <= MAX_PATH_DEPTH

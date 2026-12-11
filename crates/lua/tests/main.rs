@@ -1,3 +1,4 @@
+mod theme;
 mod crypto;
 mod gateway_event_kind;
 mod lua_bridge;

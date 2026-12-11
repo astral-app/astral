@@ -114,6 +114,7 @@ entries! {
     log => ui::log,
     translate => ui::translate,
     translate_discord => ui::translate_discord,
+    ui_theme => super::theme::theme,
     settings_switch => ui::settings_switch,
     settings_button => ui::settings_button,
     ui_composer_button => ui::ui_composer_button,
@@ -420,6 +421,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("style_sheets", style_sheets),
             ("message_action", message_action),
             ("menu_action", menu_action),
+            ("theme", ui_theme),
         ],
     );
     group(

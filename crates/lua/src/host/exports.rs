@@ -131,6 +131,7 @@ pub unsafe extern "C" fn astral_lua_host_start(
         ),
         storage_path: field("storagePath"),
         discord_directory: field("discordDirectory"),
+        resource_directory: field("resourceDirectory"),
         internal_plugins: configuration
             .get("internalPlugins")
             .and_then(Value::as_bool)

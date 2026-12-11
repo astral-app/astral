@@ -1499,6 +1499,15 @@ function astral.ui.app_background() end
 ---@return astral.Screen?
 function astral.ui.screen() end
 
+---@class astral.Theme
+---@field scheme "dark" | "light" | "ash" | "onyx" the theme Discord draws with
+---@field appearance "dark" | "light" the system appearance
+---@field follows_system boolean true when Discord's theme follows the system appearance
+---@field tokens table<string, integer> each mana token, such as `BACKGROUND_BASE_LOWEST`, as 0xAARRGGBB for `scheme`
+---Discord's current colour scheme and the mana token colours it resolves to. `astral.Event.AppearanceChange` fires when the system appearance or Discord's theme changes. API 0.1.64.
+---@return astral.Theme
+function astral.ui.theme() end
+
 astral.files = {}
 function astral.files.pick(extensions, callback) end
 function astral.files.cancel(request) end

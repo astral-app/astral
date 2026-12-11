@@ -677,9 +677,18 @@ fn override_settings(envelope: &mut Value) -> bool {
         .unwrap_or_default()
         .to_owned();
 
-    envelope
+    let before = super::theme::current_setting();
+    let rewritten = envelope
         .get_mut("d")
-        .is_some_and(|data| crate::discord::settings_override::rewrite_event(&kind, data))
+        .is_some_and(|data| crate::discord::settings_override::rewrite_event(&kind, data));
+
+    if super::theme::current_setting() != before {
+        crate::support::executor::spawn(|| {
+            super::emit_event(crate::enums::Event::AppearanceChange.value());
+        });
+    }
+
+    rewritten
 }
 
 fn refresh_own_identity(envelope: &mut Value) -> bool {

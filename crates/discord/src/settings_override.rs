@@ -73,6 +73,15 @@ pub fn clear_plugin(plugin: &str) -> bool {
     })
 }
 
+pub fn current_varint(path: &[u32]) -> Option<u64> {
+    with(|state| {
+        let original = state.original.clone()?;
+        let proto = apply(state, &original).unwrap_or(original);
+
+        crate::protobuf::varint_at_path(&decode_base64(&proto)?, path)
+    })
+}
+
 pub fn active() -> bool {
     with(|state| !state.overrides.is_empty())
 }

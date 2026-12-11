@@ -22,6 +22,7 @@ pub mod sheet_style;
 pub mod sheet_text;
 pub mod spans;
 pub mod text_style;
+pub mod theme;
 pub mod timers;
 pub mod ui;
 pub mod web_scripts;
@@ -425,6 +426,7 @@ pub struct Config {
     pub preferred_languages: Vec<String>,
     pub storage_path: String,
     pub discord_directory: String,
+    pub resource_directory: String,
     pub internal_plugins: bool,
 }
 
@@ -1416,6 +1418,8 @@ pub fn start(
     if !host.config.discord_directory.is_empty() {
         crate::discord::cache::set_data_directory(&host.config.discord_directory);
     }
+
+    theme::set_resource_directory(&host.config.resource_directory);
 
     crate::host::api::set_storage_path(&host.config.storage_path);
     scan();
