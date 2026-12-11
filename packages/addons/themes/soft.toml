@@ -16,3 +16,7 @@ scale = 1.06
 color = "#7C83F7"
 saturation = 0.2
 neutral = 0.3
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

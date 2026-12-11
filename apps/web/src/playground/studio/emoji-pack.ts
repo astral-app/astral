@@ -1,0 +1,108 @@
+import { stringifyToml, type TomlTable } from '~/playground/engine/tools';
+import { slug, type ZipFile } from '~/playground/export';
+
+import type { PackedFile } from './icon-pack';
+
+export type EmojiPack = {
+	name: string;
+	version: string;
+	description: string;
+	emoji: Record<string, PackedFile>;
+	animated: Record<string, PackedFile>;
+};
+
+export type SampleEmoji = { glyph: string; codepoints: string };
+
+export const SAMPLE_EMOJI: SampleEmoji[] = [
+	{ glyph: '😀', codepoints: '1f600' },
+	{ glyph: '😂', codepoints: '1f602' },
+	{ glyph: '🥹', codepoints: '1f979' },
+	{ glyph: '😍', codepoints: '1f60d' },
+	{ glyph: '🔥', codepoints: '1f525' },
+	{ glyph: '👍', codepoints: '1f44d' },
+	{ glyph: '🎉', codepoints: '1f389' },
+	{ glyph: '❤️', codepoints: '2764-fe0f' },
+	{ glyph: '🚀', codepoints: '1f680' },
+	{ glyph: '🐱', codepoints: '1f431' },
+	{ glyph: '🌈', codepoints: '1f308' },
+	{ glyph: '✨', codepoints: '2728' },
+];
+
+/**
+ * An emoji pack that replaces nothing yet.
+ * @returns A fresh default pack.
+ */
+export function emptyEmojiPack(): EmojiPack {
+	return {
+		name: 'My Emoji',
+		version: '0.0.1',
+		description: 'Made in the astral addon studio.',
+		emoji: {},
+		animated: {},
+	};
+}
+
+/**
+ * The emoji an image replaces, from its file name.
+ * @param fileName A name like 1f600.png or 2764-FE0F.webp.
+ * @returns The codepoints, lowercase and joined with dashes, or an empty string for any other name.
+ */
+export function emojiCodepoints(fileName: string): string {
+	const codepoints = fileName.replace(/\.(png|webp|gif)$/i, '').toLowerCase();
+
+	return /^[0-9a-f]{2,6}(-[0-9a-f]{2,6})*$/.test(codepoints) ? codepoints : '';
+}
+
+/**
+ * The image URL the pack shows for each emoji, animated where it has one.
+ * @param pack The emoji pack.
+ * @returns Codepoints to blob URL.
+ */
+export function emojiImages(pack: EmojiPack): Record<string, string> {
+	const images = Object.fromEntries(
+		Object.entries(pack.emoji).map(([codepoints, file]) => [codepoints, file.url]),
+	);
+
+	for (const [codepoints, file] of Object.entries(pack.animated)) {
+		if (images[codepoints]) {
+			images[codepoints] = file.url;
+		}
+	}
+
+	return images;
+}
+
+function emojiPackManifest(pack: EmojiPack): string {
+	const table: TomlTable = {
+		id: slug(pack.name, 'my-emoji'),
+		name: pack.name,
+		description: pack.description,
+		version: pack.version,
+		authors: [{ name: 'you', id: '0' }],
+	};
+
+	return stringifyToml(table);
+}
+
+function extension(file: PackedFile, fallback: string): string {
+	return file.type?.split('/')[1] ?? fallback;
+}
+
+/**
+ * The files of an emoji pack's download: its manifest and an image per emoji.
+ * @param pack The pack.
+ * @returns The zip entries, in the pack's folder.
+ */
+export function emojiPackFiles(pack: EmojiPack): ZipFile[] {
+	const id = slug(pack.name, 'my-emoji');
+	const still = Object.entries(pack.emoji).map(([codepoints, file]) => ({
+		name: `${id}/emoji/${codepoints}.${extension(file, 'png')}`,
+		bytes: file.bytes,
+	}));
+	const animated = Object.entries(pack.animated).map(([codepoints, file]) => ({
+		name: `${id}/animated/${codepoints}.${extension(file, 'webp')}`,
+		bytes: file.bytes,
+	}));
+
+	return [{ name: `${id}/manifest.toml`, text: emojiPackManifest(pack) }, ...still, ...animated];
+}

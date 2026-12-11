@@ -1,0 +1,38 @@
+---
+title: 'Repositories'
+description: 'Publish addons from your own signed repository.'
+icon: 'server'
+---
+
+A repository is a folder anyone can host over https:
+
+<Files>
+	<Folder name='my-repo'>
+		<File name='index.toml'>the catalog</File>
+		<File name='index.toml.sig' />
+		<Folder name='plugins'>
+			<Folder name='my-plugin' defaultOpen={false} />
+		</Folder>
+		<Folder name='icon-packs' defaultOpen={false} />
+		<Folder name='emoji-packs' defaultOpen={false} />
+		<Folder name='font-packs' defaultOpen={false} />
+	</Folder>
+</Files>
+
+`index.toml` uses the same format as astral's own `packages/catalog/index.toml`, with `base` paths relative to it.
+
+## Publishing
+
+<Steps>
+	<Step title='Make a key'>
+		`astral-dev keygen <dir>` writes `repo-signing.pem` and `repo-signing.pub`. Keep the `.pem` secret.
+	</Step>
+	<Step title='Sign'>
+		`astral-dev sign --key <pem> <dir>` compiles and signs every addon in the folder, then `index.toml`.
+	</Step>
+	<Step title='Share the link'>
+		`astral-dev link --url <https URL of index.toml> --public <pub> --name <name>` prints an `astral://repo/add?...` link.
+	</Step>
+</Steps>
+
+Opening the link asks the user to trust the repository and shows its key fingerprint. Its addons then appear in the marketplace, are verified with your key when installed, and run as signed.

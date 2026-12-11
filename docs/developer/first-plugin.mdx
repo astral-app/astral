@@ -1,0 +1,79 @@
+---
+title: 'Your First Plugin'
+description: 'Write a plugin in the browser, then run it on your phone.'
+icon: 'plug'
+---
+
+Plugins are [Pluto](https://pluto-lang.org) files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and plain Lua still runs.
+
+## Start in addon studio
+
+[addon studio](/docs/developer/studio) runs your `main.lua` in Pluto compiled to WebAssembly against a simulated Discord app. Every keystroke re-runs the plugin, and **Export** downloads a plugin folder with a manifest listing the permissions your code uses.
+
+```lua main.lua
+local b = astral.ui.build
+astral.ui.mount(fn(state)
+	return {
+		title = "Counter",
+		items = { b.heading(tostring(state.count)), state.count > 3 and b.text("That's a lot") },
+		footer = { b.button("Add", "add") },
+	}
+end, { count = 0 }, {
+	add = fn(state)
+		return { count = state.count + 1 }
+	end,
+})
+```
+
+`astral.ui.mount` keeps a sheet in step with state: an action's returned table is merged into the state before the sheet redraws. More in [Sheets](/docs/developer/sheets).
+
+## On a Device
+
+<Warning>
+	Turn on **Developer mode** first. Developer pushes are unsigned, and unsigned plugins only run with it on.
+</Warning>
+
+<Tabs groupId='checkout' items={['astral-dev', 'In this repository']}>
+<Tab value='astral-dev'>
+
+```sh
+astral-dev create my-plugin
+astral-dev push my-plugin
+```
+
+</Tab>
+<Tab value='In this repository'>
+
+```sh
+cargo astral create --name "My Plugin" astral.my-plugin
+cargo astral dev push packages/addons/plugins/my-plugin
+```
+
+</Tab>
+</Tabs>
+
+<Steps>
+	<Step title='Scaffold a plugin'>
+		`create` writes a working example and its test. `--template decorator|sheet|command|interceptor` picks the starting point.
+	</Step>
+	<Step title='Write it'>
+		Against the [astral API](/docs/sdk/overview). Your editor completes it with [the language server](/docs/developer/tooling).
+	</Step>
+	<Step title='Push it'>
+		`push` hot-reloads the plugin on the phone. Set `DEVICE=<ip>` or `DEVICE=android` to pick one.
+	</Step>
+</Steps>
+
+## Waiting on Things
+
+Calls that take a callback can be awaited inside `astral.async`, so a plugin reads top to bottom. See [Async tasks](/docs/developer/async).
+
+```lua main.lua
+astral.async(fn()
+	local response = astral.await(astral.discord.request, { path = "/users/@me" })
+	if response.ok and astral.await(astral.ui.confirm, { title = "Continue?" }) then
+		astral.sleep(500)
+		astral.ui.toast("Done")
+	end
+end)
+```

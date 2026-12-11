@@ -21,7 +21,7 @@ jobs:
   scan:
     name: scan
     if: inputs.channel != 'alpha'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
       actions: read
@@ -53,14 +53,11 @@ jobs:
 
       - name: Download Discord for iOS
         timeout-minutes: 42
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        uses: ./.github/actions/discord-ipa
         with:
           api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
           api-key: ${{ secrets.DKRYPT_API_KEY }}
-          bundle-id: com.hammerandchisel.discord
           channel: ${{ env.IOS_SOURCE }}
-          output: discord.ipa
-          timeout-seconds: "1800"
 
       - name: Restore the previous scan
         run: |
@@ -97,6 +94,27 @@ jobs:
           path: compat.toml
           retention-days: 90
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('compat.toml') != ''
+        with:
+          name: compat-result-ios-${{ matrix.channel }}
+          path: compat.toml
+          retention-days: 7
+
+      - name: Report signatures due for review
+        if: steps.scan.outputs.outcome == 'supported'
+        run: |
+          set -euo pipefail
+          expiring=$(astral toml get compat.toml expiring --default "")
+          [ -n "$expiring" ] || exit 0
+          title="compat: signatures due for review ($CHANNEL): $expiring"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file report.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
+          fi
+
       - name: Report an unsupported build
         if: steps.scan.outputs.outcome == 'unsupported'
         run: |
@@ -114,7 +132,7 @@ jobs:
 
   android:
     name: android
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -144,20 +162,8 @@ jobs:
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
-      - name: Look up the Discord APK version
-        id: discord-android
-        run: echo "code=$(astral android version --channel "$CHANNEL" || true)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: steps.discord-android.outputs.code != ''
-        with:
-          path: discord-apks
-          key: discord-apks-${{ steps.discord-android.outputs.code }}
-
       - name: Scan
         id: scan
-        env:
-          ASTRAL_APK_CACHE: discord-apks
         run: |
           set +e
           astral android-compat --channel "$CHANNEL" --results android-compat.toml --report report.md
@@ -168,13 +174,13 @@ jobs:
           version=$(astral toml get android-compat.toml versionCode --default unknown)
           missing=$(astral toml get android-compat.toml missingHookAnchors)
           if [ -n "$missing" ]; then
-            echo "::warning title=Phoenix OkHttp anchors moved::Discord Android $CHANNEL no longer has $missing; update packages/android/native/src/phoenix/classes.rs"
+            echo "::warning title=Phoenix OkHttp anchors moved::Discord Android $CHANNEL no longer has $missing; update apps/android/native/src/phoenix/classes.rs"
           fi
           if [ "$status" -eq 0 ]; then
             echo "outcome=supported" >> "$GITHUB_OUTPUT"
           elif [ ! -f android-compat.toml ]; then
             echo "outcome=failed" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Android scan failed::The $CHANNEL APKs could not be downloaded or verified"
+            echo "::warning title=Android scan failed::The $CHANNEL APKs could not be read from Google Play"
           elif [ "$phoenix" = "false" ]; then
             echo "outcome=no-phoenix" >> "$GITHUB_OUTPUT"
             echo "::warning title=No Phoenix::Discord Android $CHANNEL ($version) ships no Phoenix engine"
@@ -188,6 +194,13 @@ jobs:
           name: android-compat-${{ matrix.channel }}
           path: android-compat.toml
           retention-days: 90
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && hashFiles('android-compat.toml') != ''
+        with:
+          name: compat-result-android-${{ matrix.channel }}
+          path: android-compat.toml
+          retention-days: 7
 
       - name: Warn about an unsupported alpha
         if: steps.scan.outputs.outcome == 'unsupported' && matrix.channel == 'alpha'
@@ -206,3 +219,56 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file report.md
           fi
           exit 1
+
+  record:
+    name: Record the results in the docs
+    needs: [scan, android]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: discord-compat-record
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: compat-result-*
+          path: results
+
+      - name: Commit changed results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            for folder in results/compat-result-*; do
+              [ -d "$folder" ] || continue
+              name="${folder#results/compat-result-}"
+              cp "$folder"/*.toml "docs/compat/${name}.toml"
+            done
+            if git diff --quiet -- docs/compat; then
+              echo "The recorded results are current" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+            git add docs/compat
+            git commit -qm "docs(compat): record the latest Discord compatibility scans"
+            if git push -q "$remote" HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::main kept moving; the results were not recorded"
+              exit 1
+            fi
+            git fetch -q "$remote" main
+            git reset -q --hard FETCH_HEAD
+          done

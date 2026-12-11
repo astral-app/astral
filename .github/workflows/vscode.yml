@@ -4,11 +4,17 @@ on:
   push:
     branches: [main]
     paths:
-      - "packages/vscode/**"
+      - "apps/vscode/**"
+      - "crates/lint/**"
+      - "crates/lsp/**"
+      - "crates/studio/**"
       - ".github/workflows/vscode.yml"
   pull_request:
     paths:
-      - "packages/vscode/**"
+      - "apps/vscode/**"
+      - "crates/lint/**"
+      - "crates/lsp/**"
+      - "crates/studio/**"
       - ".github/workflows/vscode.yml"
   workflow_dispatch:
     inputs:
@@ -18,19 +24,50 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   extension:
     name: Check, package and publish
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
-        working-directory: packages/vscode
+        working-directory: apps/vscode
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          submodules: recursive
           persist-credentials: false
+
+      # The astral-cli action builds the CLI with mbx when CI has none for this commit, as on pull requests.
+      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
+          cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-vscode-
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+
+      - name: Restore the language server
+        id: language-server
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apps/vscode/server/astral-lsp.wasm
+          key: astral-lsp-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'vendor/pluto/src/**', 'crates/lua/src/pluto/**', 'crates/studio/**', 'crates/lsp/**', 'crates/lint/**', 'crates/markdown/**', 'packages/sdk/**') }}
+
+      - name: Build the language server
+        if: steps.language-server.outputs.cache-hit != 'true'
+        working-directory: ${{ github.workspace }}
+        run: |
+          rustup target add wasm32-wasip1
+          astral studio build
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 

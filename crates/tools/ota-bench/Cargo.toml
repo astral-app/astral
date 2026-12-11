@@ -1,0 +1,51 @@
+[package]
+name = "astral-ota-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["native", "wasmtime", "wasmi"]
+native = ["dep:astral-core", "dep:serde_json"]
+wasmtime = ["dep:wasmtime", "dep:wasmtime-wasi"]
+wasmi = ["dep:wasmi", "dep:wasmi_wasi"]
+
+[dependencies]
+
+[dependencies.astral-core]
+path = "../../core"
+default-features = false
+optional = true
+
+[dependencies.serde_json]
+version = "1"
+optional = true
+
+[dependencies.wasmtime]
+version = "51"
+default-features = false
+features = ["cranelift", "pulley", "runtime", "std", "gc", "gc-drc"]
+optional = true
+
+[dependencies.wasmtime-wasi]
+version = "51"
+default-features = false
+features = ["p1"]
+optional = true
+
+[dependencies.wasmi]
+version = "2"
+optional = true
+
+[dependencies.wasmi_wasi]
+version = "2"
+optional = true
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

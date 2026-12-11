@@ -1,0 +1,64 @@
+---
+title: 'Conventions'
+description: 'Naming, classes, enums and colours across the API.'
+icon: 'book'
+---
+
+## Naming
+
+Locals, parameters, functions and fields are `snake_case`, and constants are `UPPER_SNAKE`. `PascalCase` is only for classes, enums and their members, such as `astral.Color.Blurple` and `astral.MessageType.Reply`. `astral check` enforces this.
+
+Pluto code writes `fn`, never `function`. `fn` is a keyword, so it can't name a variable.
+
+```lua main.lua
+local fn add(a, b)
+	return a + b
+end
+```
+
+## Enums
+
+Enums such as [`astral.Event`](/docs/sdk/enums#astral-event) are read-only. Reading a member that doesn't exist is an error, so a typo fails loudly instead of passing `nil`.
+
+```lua main.lua
+astral.events.on(astral.Event.AppForeground, fn()
+	astral.log("back")
+end)
+```
+
+`astral.enum(name, members)` makes your own.
+
+## Classes
+
+`astral.class(name, parent)` makes a class with `.new` or call construction, `init`, `is` and inheritance.
+
+```lua main.lua
+local Counter = astral.class("Counter")
+fn Counter:init(start)
+	self.value = start or 0
+end
+fn Counter:bump()
+	self.value += 1
+end
+
+local counter = Counter(5)
+counter:bump()
+```
+
+## Colours
+
+APIs that take a colour accept an [`astral.Color`](/docs/sdk/types#astral-color), an ARGB integer such as `0xFF5865F2`, or a hex string.
+
+```lua main.lua
+local blurple = astral.Color.hex("#5865F2")
+local faded = blurple:with_alpha(128)
+local readable = astral.Color.contrasting({ blurple })
+```
+
+## Pills
+
+[`astral.Pill`](/docs/sdk/types#astral-pill) builds the tags `astral.ui.decorate` shows. The text colour defaults to the best contrast.
+
+```lua main.lua
+astral.Pill("Mod"):gradient({ "#4E7FFF", "#B57CFF" }):sheen():trailing()
+```

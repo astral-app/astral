@@ -28,7 +28,7 @@ RUN apt-get update -qq \
     && git config --system --add safe.directory '*'
 
 RUN curl --fail --silent --show-error --location https://sh.rustup.rs -o /tmp/rustup.sh \
-    && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain stable \
+    && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain nightly-2026-11-13 \
     && rustup component add clippy rustfmt \
     && chmod -R a+rwX /opt/rustup /opt/cargo \
     && rm /tmp/rustup.sh
@@ -45,15 +45,9 @@ RUN curl --fail --silent --show-error --location \
     && tar -xzf /tmp/mbx.tar.gz -C /usr/local/bin mbx \
     && rm /tmp/mbx.tar.gz
 
-FROM base AS ios
-
+FROM base AS llvm
 ARG LLVM_VERSION
 ARG LLVM_KEY_FINGERPRINT
-
-ENV IOS_TOOLCHAIN=/opt/ios-toolchain
-
-RUN rustup target add aarch64-apple-ios && chmod -R a+rwX /opt/rustup
-
 RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm.asc \
     && gpg --show-keys --with-colons /tmp/llvm.asc | grep -q "^fpr:::::::::${LLVM_KEY_FINGERPRINT}:$" \
     && install -m 0644 /tmp/llvm.asc /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
@@ -62,9 +56,17 @@ RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snaps
     && apt-get install -y --no-install-recommends "clang-${LLVM_VERSION}" "lld-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
     && rm -rf /var/lib/apt/lists/* /tmp/llvm.asc
 
+ENV ASTRAL_HOOK_LLVM=/usr/lib/llvm-${LLVM_VERSION}/bin
+
+FROM llvm AS ios
+
+ENV IOS_TOOLCHAIN=/opt/ios-toolchain
+
+RUN rustup target add aarch64-apple-ios && chmod -R a+rwX /opt/rustup
+
 COPY ios-toolchain /opt/ios-toolchain
 
-FROM base AS android
+FROM llvm AS android
 
 ARG ANDROID_NDK
 ARG ANDROID_NDK_RELEASE
@@ -76,7 +78,7 @@ ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK} \
 RUN rustup target add aarch64-linux-android x86_64-linux-android \
     && chmod -R a+rwX /opt/rustup
 
-COPY slim-ndk.sh /tmp/slim-ndk.sh
+COPY slim_ndk.rs /tmp/slim_ndk.rs
 
 RUN curl --fail --silent --show-error --location \
         "https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip" -o /tmp/ndk.zip \
@@ -84,5 +86,6 @@ RUN curl --fail --silent --show-error --location \
     && mkdir -p /opt/android-sdk/ndk \
     && unzip -q /tmp/ndk.zip -d /tmp/ndk \
     && mv "/tmp/ndk/android-ndk-${ANDROID_NDK_RELEASE}" "${ANDROID_NDK_HOME}" \
-    && sh /tmp/slim-ndk.sh "${ANDROID_NDK_HOME}" \
-    && rm -rf /tmp/ndk.zip /tmp/ndk /tmp/slim-ndk.sh
+    && rustc -O /tmp/slim_ndk.rs -o /tmp/slim-ndk \
+    && /tmp/slim-ndk "${ANDROID_NDK_HOME}" \
+    && rm -rf /tmp/ndk.zip /tmp/ndk /tmp/slim_ndk.rs /tmp/slim-ndk

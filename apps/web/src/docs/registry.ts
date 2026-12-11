@@ -1,77 +1,69 @@
-import type { JSX } from "@solidjs/web";
-import { FirstPlugin, Sandbox } from "./pages/developer";
-import { Installation, Overview } from "./pages/user";
+import { loaders, pages, sections, type PageBody } from 'virtual:astral-docs';
+// The docs pages, read from `docs/` at build time (see `build/docs`).
+import { lazy } from 'solid-js';
 
-export type DocPage = {
-	section: "user" | "developer";
-	slug: string;
-	group: string;
-	title: string;
-	lede: string;
-	/** The page's H2s, in order, for "On this page". */
-	toc: { id: string; title: string }[];
-	body: () => JSX.Element;
-};
+export type DocPage = (typeof pages)[number];
+export type DocSection = DocPage['section'];
+export { pages, sections };
 
-export const sections = [
-	{ key: "user", label: "User", home: "overview" },
-	{ key: "developer", label: "Developer", home: "first-plugin" },
-] as const;
+type PageRef = Pick<DocPage, 'section' | 'slug'>;
+type Body = ReturnType<typeof lazy<PageBody>>;
+type Group = { group: string; icon: string | undefined; pages: DocPage[] };
 
-export const pages: DocPage[] = [
-	{
-		section: "user",
-		slug: "overview",
-		group: "User guide",
-		title: "Overview",
-		lede: "What astral is and where to start.",
-		toc: [
-			{ id: "concepts", title: "Concepts" },
-			{ id: "where-it-lives", title: "Where it lives" },
-			{ id: "start-here", title: "Start here" },
-		],
-		body: Overview,
-	},
-	{
-		section: "user",
-		slug: "installation",
-		group: "User guide",
-		title: "Installation",
-		lede: "Get the right package for your phone.",
-		toc: [
-			{ id: "packages", title: "Packages" },
-			{ id: "sources", title: "Where to get it" },
-			{ id: "after-installing", title: "After installing" },
-		],
-		body: Installation,
-	},
-	{
-		section: "developer",
-		slug: "first-plugin",
-		group: "Plugins",
-		title: "Your first plugin",
-		lede: "Write a plugin in the browser, then run it on your phone.",
-		toc: [
-			{ id: "playground", title: "Start in the playground" },
-			{ id: "on-a-device", title: "On a device" },
-			{ id: "async", title: "Waiting on things" },
-		],
-		body: FirstPlugin,
-	},
-	{
-		section: "developer",
-		slug: "sandbox",
-		group: "Plugins",
-		title: "Sandbox and signing",
-		lede: "What a plugin can do, and how astral checks it.",
-		toc: [
-			{ id: "limits", title: "Limits" },
-			{ id: "package", title: "Package layout" },
-			{ id: "signing", title: "Signing" },
-		],
-		body: Sandbox,
-	},
-];
+/**
+ * A page's `section/slug`.
+ * @param page The page.
+ * @returns Its key.
+ */
+export const pageKey = (page: PageRef) => `${page.section}/${page.slug}`;
 
-export const findPage = (section: string, slug: string) => pages.find((page) => page.section === section && page.slug === slug);
+/**
+ * The page at a route's params.
+ * @param section The section's key.
+ * @param slug The page's slug.
+ * @returns The page, if there is one.
+ */
+export const findPage = (section: string, slug: string) =>
+	pages.find((page) => page.section === section && page.slug === slug);
+
+/**
+ * The page's URL.
+ * @param page The page.
+ * @returns Its path.
+ */
 export const pagePath = (page: DocPage) => `/docs/${page.section}/${page.slug}`;
+
+const bodies = new Map<string, Body>();
+
+/**
+ * The page's compiled MDX, split into its own chunk and loaded on first use.
+ * @param page The page.
+ * @returns Its body component.
+ */
+export function pageBody(page: DocPage): Body {
+	const key = pageKey(page);
+	let body = bodies.get(key);
+
+	if (!body) {
+		body = lazy(loaders[key]);
+		bodies.set(key, body);
+	}
+
+	return body;
+}
+
+/**
+ * A section's pages, grouped as the sidebar shows them.
+ * @param section The section's key.
+ * @param list The pages to group.
+ * @returns The groups in order.
+ */
+export function groupsOf(section: string, list: DocPage[] = pages): Group[] {
+	const own = list.filter((page) => page.section === section);
+
+	return [...new Set(own.map((page) => page.group))].map((group) => ({
+		group,
+		icon: own.find((page) => page.group === group)?.groupIcon,
+		pages: own.filter((page) => page.group === group),
+	}));
+}

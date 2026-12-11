@@ -1,0 +1,123 @@
+use std::borrow::Cow;
+
+use addr2line::gimli;
+use object::macho::{CPU_SUBTYPE_ARM64E, CPU_SUBTYPE_MASK, CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+use object::read::macho::{FatArch, MachOFatFile32, MachOFatFile64};
+use object::{Object, ObjectSection, ObjectSegment};
+
+const CPU_TYPE_OFFSET: usize = 4;
+const UUID_HEX_DIGITS: usize = 32;
+const CPU_SUBTYPE_OFFSET: usize = 8;
+
+pub struct Slice<'data> {
+    pub arch: String,
+    pub uuid: String,
+    pub data: &'data [u8],
+}
+
+pub fn arch_name(cputype: u32, cpusubtype: u32) -> String {
+    match (cputype, cpusubtype & !CPU_SUBTYPE_MASK) {
+        (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E) => "arm64e".to_owned(),
+        (CPU_TYPE_ARM64, _) => "arm64".to_owned(),
+        (CPU_TYPE_X86_64, _) => "x86_64".to_owned(),
+        (other, subtype) => format!("cpu{other}.{subtype}"),
+    }
+}
+
+pub fn normalized_uuid(value: &str) -> Option<String> {
+    let hex: String = value
+        .chars()
+        .filter(|character| *character != '-')
+        .collect();
+    (hex.len() == UUID_HEX_DIGITS && hex.chars().all(|character| character.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
+fn header_word(data: &[u8], offset: usize) -> Option<u32> {
+    let bytes = data.get(offset..offset + 4)?;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+fn thin(data: &[u8]) -> Option<Slice<'_>> {
+    let uuid = object::File::parse(data).ok()?.mach_uuid().ok()??;
+    let hex: String = uuid.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(Slice {
+        arch: arch_name(
+            header_word(data, CPU_TYPE_OFFSET)?,
+            header_word(data, CPU_SUBTYPE_OFFSET)?,
+        ),
+        uuid: hex,
+        data,
+    })
+}
+
+fn fat_slices<'data, Arch: FatArch>(data: &'data [u8], arches: &[Arch]) -> Vec<Slice<'data>> {
+    arches
+        .iter()
+        .filter_map(|arch| thin(arch.data(data).ok()?))
+        .collect()
+}
+
+pub fn slices(data: &[u8]) -> Vec<Slice<'_>> {
+    if let Ok(fat) = MachOFatFile32::parse(data) {
+        return fat_slices(data, fat.arches());
+    }
+
+    if let Ok(fat) = MachOFatFile64::parse(data) {
+        return fat_slices(data, fat.arches());
+    }
+
+    thin(data).into_iter().collect()
+}
+
+pub fn uuid_for_arch(data: &[u8], arch: &str) -> Option<String> {
+    slices(data)
+        .into_iter()
+        .find(|slice| slice.arch == arch)
+        .map(|slice| slice.uuid)
+}
+
+pub fn symbolicate(
+    data: &[u8],
+    image: &str,
+    arch: &str,
+    uuid: &str,
+    offset: u64,
+) -> Option<String> {
+    let expected = normalized_uuid(uuid)?;
+    let slice = slices(data)
+        .into_iter()
+        .find(|slice| slice.arch == arch && slice.uuid == expected)?;
+    let file = object::File::parse(slice.data).ok()?;
+    let text = file
+        .segments()
+        .find(|segment| segment.name().ok().flatten() == Some("__TEXT"))
+        .map_or(0, |segment| segment.address());
+
+    let endian = if file.is_little_endian() {
+        gimli::RunTimeEndian::Little
+    } else {
+        gimli::RunTimeEndian::Big
+    };
+
+    let sections = gimli::DwarfSections::load(|id| -> Result<Cow<[u8]>, gimli::Error> {
+        Ok(file
+            .section_by_name(id.name())
+            .and_then(|section| section.uncompressed_data().ok())
+            .unwrap_or(Cow::Borrowed(&[])))
+    })
+    .ok()?;
+    let dwarf = sections.borrow(|section| gimli::EndianSlice::new(section, endian));
+    let context = addr2line::Context::from_dwarf(dwarf).ok()?;
+    let mut frames = context.find_frames(text + offset).skip_all_loads().ok()?;
+    let frame = frames.next().ok()??;
+    let name = frame.function.as_ref()?.demangle().ok()?.into_owned();
+    let location = frame
+        .location
+        .and_then(|location| {
+            let file = location.file?.rsplit('/').next()?.to_owned();
+            Some(format!(" ({file}:{})", location.line.unwrap_or(0)))
+        })
+        .unwrap_or_default();
+    Some(format!("{name} (in {image}){location}"))
+}

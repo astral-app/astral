@@ -1,0 +1,761 @@
+use core::ffi::{CStr, c_char, c_int, c_void};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::api::{self as lua, LuaDebug};
+use super::handle::Lua;
+
+const ID_SIZE: usize = 60;
+const IDLE_RESUME: Duration = Duration::from_secs(300);
+const REPLY_WAIT: Duration = Duration::from_secs(5);
+const MAX_CHILDREN: usize = 200;
+const MAX_TEXT: usize = 200;
+const MAX_FRAMES: c_int = 64;
+const TFUNCTION: c_int = 6;
+const NAMED_CHUNK: u8 = b'=';
+const TEMPORARY: u8 = b'(';
+
+/// A `lua_Debug` record. Only [`Lua::frame`] and a debug hook hand one out, so `i_ci` always
+/// points at a live call frame when [`Lua::frame_info`] or [`Lua::get_local`] reads it.
+#[repr(C)]
+pub struct DebugRecord {
+    event: c_int,
+    name: *const c_char,
+    namewhat: *const c_char,
+    what: *const c_char,
+    source: *const c_char,
+    srclen: usize,
+    currentline: c_int,
+    linedefined: c_int,
+    lastlinedefined: c_int,
+    nups: u8,
+    nparams: u8,
+    isvararg: c_char,
+    extraargs: u8,
+    istailcall: c_char,
+    ftransfer: c_int,
+    ntransfer: c_int,
+    short_src: [c_char; ID_SIZE],
+    i_ci: *mut c_void,
+}
+
+impl DebugRecord {
+    /// # Safety
+    ///
+    /// The record has no call frame; pass it only to `lua_getstack`.
+    pub(crate) unsafe fn empty() -> DebugRecord {
+        unsafe { core::mem::zeroed() }
+    }
+
+    /// # Safety
+    ///
+    /// `debug` must be null or the record Lua passed to the running hook.
+    pub unsafe fn from_hook<'a>(debug: *mut LuaDebug) -> Option<&'a mut DebugRecord> {
+        unsafe { debug.cast::<DebugRecord>().as_mut() }
+    }
+
+    pub(crate) fn raw(&mut self) -> *mut LuaDebug {
+        (self as *mut DebugRecord).cast()
+    }
+
+    pub(crate) fn as_raw(&self) -> *const LuaDebug {
+        (self as *const DebugRecord).cast()
+    }
+
+    pub fn event(&self) -> c_int {
+        self.event
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Step {
+    Run,
+    Pause,
+    Into,
+    Over(usize),
+    Out(usize),
+}
+
+#[derive(Clone)]
+enum Key {
+    Integer(i64),
+    Text(Vec<u8>),
+}
+
+#[derive(Clone)]
+enum Holder {
+    Locals(c_int),
+    Upvalues(c_int),
+    Local(c_int, c_int),
+    Upvalue(c_int, c_int),
+    Stored(c_int),
+    Field(usize, Key),
+}
+
+struct Paused {
+    number: u64,
+    chunk: String,
+    line: c_int,
+    depth: usize,
+    reason: &'static str,
+}
+
+struct Shared {
+    breakpoints: HashMap<String, BTreeSet<c_int>>,
+    step: Step,
+    paused: Option<Paused>,
+    request: Option<Value>,
+    reply: Option<Value>,
+    resume: bool,
+    holders: Vec<Holder>,
+    pauses: u64,
+}
+
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| {
+    Mutex::new(Shared {
+        breakpoints: HashMap::new(),
+        step: Step::Run,
+        paused: None,
+        request: None,
+        reply: None,
+        resume: false,
+        holders: Vec::new(),
+        pauses: 0,
+    })
+});
+
+static WAKE: Condvar = Condvar::new();
+
+fn shared() -> MutexGuard<'static, Shared> {
+    SHARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Relaxed)
+}
+
+pub(crate) fn text_of(pointer: *const c_char) -> String {
+    if pointer.is_null() {
+        return String::new();
+    }
+
+    unsafe { CStr::from_ptr(pointer) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn chunk_of(record: &DebugRecord) -> Option<String> {
+    if record.source.is_null() {
+        return None;
+    }
+
+    let source = unsafe { CStr::from_ptr(record.source) }.to_bytes();
+    let (first, rest) = source.split_first()?;
+
+    (*first == NAMED_CHUNK).then(|| String::from_utf8_lossy(rest).into_owned())
+}
+
+fn stack_depth(lua: &Lua) -> usize {
+    let mut depth = 0;
+
+    while lua.frame(depth).is_some() {
+        depth += 1;
+    }
+
+    depth as usize
+}
+
+fn pause_reason(
+    shared: &Shared,
+    chunk: &str,
+    line: c_int,
+    depth: impl Fn() -> usize,
+) -> Option<&'static str> {
+    if shared
+        .breakpoints
+        .get(chunk)
+        .is_some_and(|lines| lines.contains(&line))
+    {
+        return Some("breakpoint");
+    }
+
+    match shared.step {
+        Step::Run => None,
+        Step::Pause => Some("pause"),
+        Step::Into => Some("step"),
+        Step::Over(at) => (depth() <= at).then_some("step"),
+        Step::Out(at) => (depth() < at).then_some("step"),
+    }
+}
+
+pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
+    if !lua.frame_info(record, c"Sl") {
+        return;
+    }
+
+    let Some(chunk) = chunk_of(record) else {
+        return;
+    };
+
+    let line = record.currentline;
+    let mut guard = shared();
+
+    let Some(reason) = pause_reason(&guard, &chunk, line, || stack_depth(lua)) else {
+        return;
+    };
+
+    let depth = stack_depth(lua);
+    guard.pauses += 1;
+    guard.paused = Some(Paused {
+        number: guard.pauses,
+        chunk,
+        line,
+        depth,
+        reason,
+    });
+    guard.step = Step::Run;
+    guard.resume = false;
+    WAKE.notify_all();
+    wait_while_paused(lua, guard);
+}
+
+fn wait_while_paused(lua: &mut Lua, mut guard: MutexGuard<'static, Shared>) {
+    loop {
+        let (next, waited) = WAKE
+            .wait_timeout_while(guard, IDLE_RESUME, |shared| {
+                shared.request.is_none() && !shared.resume
+            })
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard = next;
+
+        if waited.timed_out() {
+            ACTIVE.store(false, Ordering::Relaxed);
+            guard.breakpoints.clear();
+            guard.step = Step::Run;
+            guard.resume = true;
+        }
+
+        if guard.resume {
+            release_stored(lua, &guard.holders);
+            guard.holders.clear();
+            guard.paused = None;
+            guard.resume = false;
+            WAKE.notify_all();
+            return;
+        }
+
+        if let Some(request) = guard.request.take() {
+            let reply = answer(lua, &mut guard, &request);
+            guard.reply = Some(reply);
+            WAKE.notify_all();
+        }
+    }
+}
+
+fn release_stored(lua: &mut Lua, holders: &[Holder]) {
+    for holder in holders {
+        if let Holder::Stored(reference) = holder {
+            lua.release(*reference);
+        }
+    }
+}
+
+fn number(request: &Value, key: &str) -> c_int {
+    request[key]
+        .as_i64()
+        .and_then(|value| c_int::try_from(value).ok())
+        .unwrap_or(0)
+}
+
+fn answer(lua: &mut Lua, shared: &mut Shared, request: &Value) -> Value {
+    let top = lua.top();
+
+    let reply = match request["command"].as_str().unwrap_or_default() {
+        "stack" => stack(lua),
+        "scopes" => scopes(shared, number(request, "frame")),
+        "variables" => {
+            let reference = request["reference"].as_u64().unwrap_or(0) as usize;
+            variables(lua, shared, reference)
+        }
+        "evaluate" => evaluate(
+            lua,
+            shared,
+            number(request, "frame"),
+            request["expression"].as_str().unwrap_or_default(),
+        ),
+        other => json!({ "error": format!("unknown debugger command {other}") }),
+    };
+
+    lua.set_top(top);
+
+    reply
+}
+
+fn frame_name(record: &DebugRecord) -> String {
+    let name = text_of(record.name);
+
+    if !name.is_empty() {
+        return name;
+    }
+
+    if text_of(record.what) == "main" {
+        return "main chunk".into();
+    }
+
+    format!("function at line {}", record.linedefined)
+}
+
+fn stack(lua: &mut Lua) -> Value {
+    let mut frames = Vec::new();
+    let mut level = 0;
+
+    while level < MAX_FRAMES
+        && let Some(mut record) = lua.frame(level)
+    {
+        if lua.frame_info(&mut record, c"Snl") {
+            frames.push(json!({
+                "id": level,
+                "name": frame_name(&record),
+                "chunk": chunk_of(&record),
+                "line": record.currentline,
+            }));
+        }
+
+        level += 1;
+    }
+
+    Value::Array(frames)
+}
+
+fn register(shared: &mut Shared, holder: Holder) -> usize {
+    shared.holders.push(holder);
+
+    shared.holders.len()
+}
+
+fn scopes(shared: &mut Shared, frame: c_int) -> Value {
+    let locals = register(shared, Holder::Locals(frame));
+    let upvalues = register(shared, Holder::Upvalues(frame));
+
+    json!([
+        { "name": "Locals", "reference": locals },
+        { "name": "Upvalues", "reference": upvalues },
+    ])
+}
+
+fn push_frame_function(lua: &mut Lua, level: c_int) -> bool {
+    let Some(mut record) = lua.frame(level) else {
+        return false;
+    };
+
+    lua.frame_info(&mut record, c"f")
+}
+
+fn push_holder(lua: &mut Lua, holders: &[Holder], index: usize) -> bool {
+    match holders.get(index) {
+        Some(Holder::Local(level, slot)) => lua
+            .frame(*level)
+            .is_some_and(|record| lua.get_local(&record, *slot).is_some()),
+        Some(Holder::Upvalue(level, slot)) => {
+            if !push_frame_function(lua, *level) {
+                return false;
+            }
+
+            let found = lua.get_upvalue(-1, *slot).is_some();
+
+            if found {
+                lua.remove(-2);
+            } else {
+                lua.pop(1);
+            }
+
+            found
+        }
+        Some(Holder::Stored(reference)) => {
+            lua.push_reference(*reference);
+            true
+        }
+        Some(Holder::Field(parent, key)) => {
+            if !push_holder(lua, holders, *parent) {
+                return false;
+            }
+
+            if !lua.is_table(-1) {
+                lua.pop(1);
+                return false;
+            }
+
+            match key {
+                Key::Integer(value) => lua.push_integer(*value),
+                Key::Text(text) => lua.push_bytes(text),
+            }
+
+            lua.raw_get(-2);
+            lua.remove(-2);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn shortened(text: &str) -> String {
+    if text.chars().count() <= MAX_TEXT {
+        return text.to_owned();
+    }
+
+    format!("{}…", text.chars().take(MAX_TEXT).collect::<String>())
+}
+
+fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
+    let index = lua.absolute(index);
+
+    match lua.kind(index) {
+        lua::TNIL => ("nil".into(), "nil"),
+        lua::TBOOLEAN => (lua.to_bool(index).to_string(), "boolean"),
+        lua::TNUMBER if lua.is_integer(index) => (lua.to_integer(index).to_string(), "number"),
+        lua::TNUMBER => (lua.to_number(index).to_string(), "number"),
+        lua::TSTRING => {
+            let text = lua.text(index).unwrap_or_default();
+            (quoted(&shortened(&text)), "string")
+        }
+        lua::TTABLE => {
+            let length = lua.raw_len(index);
+            (
+                if length > 0 {
+                    format!("table [{length}]")
+                } else {
+                    "table".into()
+                },
+                "table",
+            )
+        }
+        TFUNCTION => ("function".into(), "function"),
+        _ => (shortened(&lua.display(index)), "userdata"),
+    }
+}
+
+fn variable(lua: &mut Lua, shared: &mut Shared, name: &str, holder: Option<Holder>) -> Value {
+    let (value, kind) = describe(lua, -1);
+
+    let reference = match holder {
+        Some(holder) if kind == "table" => register(shared, holder),
+        _ => 0,
+    };
+
+    json!({ "name": name, "value": value, "type": kind, "reference": reference })
+}
+
+fn scope_variables(lua: &mut Lua, shared: &mut Shared, level: c_int, upvalues: bool) -> Vec<Value> {
+    let mut found = Vec::new();
+
+    let Some(record) = lua.frame(level) else {
+        return found;
+    };
+
+    if upvalues && !push_frame_function(lua, level) {
+        return found;
+    }
+
+    for slot in 1..=MAX_CHILDREN as c_int {
+        let name = if upvalues {
+            lua.get_upvalue(-1, slot)
+        } else {
+            lua.get_local(&record, slot)
+        };
+
+        let Some(name) = name else {
+            break;
+        };
+
+        if !name.as_bytes().starts_with(&[TEMPORARY]) {
+            let holder = if upvalues {
+                Holder::Upvalue(level, slot)
+            } else {
+                Holder::Local(level, slot)
+            };
+
+            found.push(variable(lua, shared, &name, Some(holder)));
+        }
+
+        lua.pop(1);
+    }
+
+    found
+}
+
+fn table_variables(lua: &mut Lua, shared: &mut Shared, parent: usize) -> Vec<Value> {
+    let mut found = Vec::new();
+
+    if !push_holder(lua, &shared.holders.clone(), parent) || !lua.is_table(-1) {
+        return found;
+    }
+
+    let table = lua.top();
+    lua.push_nil();
+
+    while found.len() < MAX_CHILDREN && lua.next(table) {
+        let key = match lua.kind(-2) {
+            lua::TNUMBER if lua.is_integer(-2) => Some(Key::Integer(lua.to_integer(-2))),
+            lua::TSTRING => lua.bytes(-2).map(|bytes| Key::Text(bytes.to_vec())),
+            _ => None,
+        };
+
+        let name = match &key {
+            Some(Key::Integer(value)) => format!("[{value}]"),
+            Some(Key::Text(text)) => String::from_utf8_lossy(text).into_owned(),
+            None => format!("[{}]", describe(lua, -2).0),
+        };
+
+        let holder = key.map(|key| Holder::Field(parent, key));
+        found.push(variable(lua, shared, &name, holder));
+        lua.pop(1);
+    }
+
+    found
+}
+
+fn variables(lua: &mut Lua, shared: &mut Shared, reference: usize) -> Value {
+    let Some(holder) = reference
+        .checked_sub(1)
+        .and_then(|index| shared.holders.get(index))
+        .cloned()
+    else {
+        return json!({ "error": format!("no variables under reference {reference}") });
+    };
+
+    let found = match holder {
+        Holder::Locals(level) => scope_variables(lua, shared, level, false),
+        Holder::Upvalues(level) => scope_variables(lua, shared, level, true),
+        _ => table_variables(lua, shared, reference - 1),
+    };
+
+    Value::Array(found)
+}
+
+fn copy_scope(lua: &mut Lua, environment: c_int, level: c_int, upvalues: bool) {
+    let Some(record) = lua.frame(level) else {
+        return;
+    };
+
+    if upvalues && !push_frame_function(lua, level) {
+        return;
+    }
+
+    for slot in 1..=MAX_CHILDREN as c_int {
+        let name = if upvalues {
+            lua.get_upvalue(-1, slot)
+        } else {
+            lua.get_local(&record, slot)
+        };
+
+        let Some(name) = name else {
+            break;
+        };
+
+        if name.as_bytes().starts_with(&[TEMPORARY]) || name == "_ENV" {
+            lua.pop(1);
+        } else {
+            lua.set_field(environment, &name);
+        }
+    }
+
+    if upvalues {
+        lua.pop(1);
+    }
+}
+
+fn load_expression(lua: &mut Lua, expression: &str) -> Result<(), String> {
+    for code in [format!("return {expression}"), expression.to_owned()] {
+        if lua.load(code.as_bytes(), c"=debugger", c"t") == lua::OK {
+            return Ok(());
+        }
+
+        lua.pop(1);
+    }
+
+    Err(format!("Failed to compile {expression}"))
+}
+
+fn evaluate(lua: &mut Lua, shared: &mut Shared, frame: c_int, expression: &str) -> Value {
+    if let Err(error) = load_expression(lua, expression) {
+        return json!({ "error": error });
+    }
+
+    let function = lua.top();
+    lua.new_table();
+    let environment = lua.top();
+
+    copy_scope(lua, environment, frame, true);
+    copy_scope(lua, environment, frame, false);
+    lua.new_table();
+    lua.raw_get_index(lua::REGISTRYINDEX, lua::RIDX_GLOBALS);
+    lua.set_field(-2, "__index");
+    lua.set_metatable(environment);
+    lua.set_upvalue(function, 1);
+
+    if lua.pcall(0, 1) != lua::OK {
+        let message = lua.text(-1).unwrap_or_default();
+        return json!({ "error": message });
+    }
+
+    let (value, kind) = describe(lua, -1);
+
+    let reference = if kind == "table" {
+        let stored = lua.reference_at(-1);
+        register(shared, Holder::Stored(stored))
+    } else {
+        0
+    };
+
+    json!({ "value": value, "type": kind, "reference": reference })
+}
+
+fn forward(request: &Value) -> Value {
+    let mut guard = shared();
+
+    if guard.paused.is_none() {
+        return json!({ "error": "the plugins are not paused" });
+    }
+
+    guard = WAKE
+        .wait_timeout_while(guard, REPLY_WAIT, |shared| shared.request.is_some())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .0;
+    guard.reply = None;
+    guard.request = Some(request.clone());
+    WAKE.notify_all();
+    let (mut guard, waited) = WAKE
+        .wait_timeout_while(guard, REPLY_WAIT, |shared| {
+            shared.reply.is_none() && shared.paused.is_some()
+        })
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if waited.timed_out() {
+        guard.request = None;
+        return json!({ "error": "the paused plugin did not answer" });
+    }
+
+    guard
+        .reply
+        .take()
+        .unwrap_or_else(|| json!({ "error": "the plugins resumed" }))
+}
+
+fn resume(step: impl FnOnce(usize) -> Step) -> Value {
+    let mut guard = shared();
+
+    let Some(depth) = guard.paused.as_ref().map(|paused| paused.depth) else {
+        return json!({ "error": "the plugins are not paused" });
+    };
+
+    guard.step = step(depth);
+    guard.resume = true;
+    guard.paused = None;
+    WAKE.notify_all();
+
+    json!({})
+}
+
+fn set_breakpoints(request: &Value) -> Value {
+    let Some(chunk) = request["chunk"].as_str().filter(|chunk| !chunk.is_empty()) else {
+        return json!({ "error": "chunk is required" });
+    };
+
+    let lines: BTreeSet<c_int> = request["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_i64)
+        .filter_map(|line| c_int::try_from(line).ok())
+        .collect();
+    let reply = json!({ "lines": lines.iter().collect::<Vec<_>>() });
+    let mut guard = shared();
+
+    if lines.is_empty() {
+        guard.breakpoints.remove(chunk);
+    } else {
+        guard.breakpoints.insert(chunk.to_owned(), lines);
+    }
+
+    reply
+}
+
+fn state() -> Value {
+    match &shared().paused {
+        Some(paused) => json!({
+            "paused": true,
+            "pause": paused.number,
+            "chunk": paused.chunk,
+            "line": paused.line,
+            "reason": paused.reason,
+        }),
+        None => json!({ "paused": false, "attached": active() }),
+    }
+}
+
+fn detach() -> Value {
+    ACTIVE.store(false, Ordering::Relaxed);
+    let mut guard = shared();
+    guard.breakpoints.clear();
+    guard.step = Step::Run;
+
+    if guard.paused.take().is_some() {
+        guard.resume = true;
+    }
+
+    WAKE.notify_all();
+
+    json!({})
+}
+
+pub fn handle(request: &Value) -> Value {
+    match request["command"].as_str().unwrap_or_default() {
+        "attach" => {
+            ACTIVE.store(true, Ordering::Relaxed);
+            json!({})
+        }
+        "detach" => detach(),
+        "breakpoints" => set_breakpoints(request),
+        "state" => state(),
+        "pause" => {
+            shared().step = Step::Pause;
+            json!({})
+        }
+        "continue" => resume(|_| Step::Run),
+        "next" => resume(Step::Over),
+        "stepIn" => resume(|_| Step::Into),
+        "stepOut" => resume(Step::Out),
+        "stack" | "scopes" | "variables" | "evaluate" => forward(request),
+        other => json!({ "error": format!("unknown debugger command {other}") }),
+    }
+}
+
+fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if control.is_control() => {
+                out.push_str(&format!("\\u{{{:x}}}", u32::from(control)))
+            }
+            other => out.push(other),
+        }
+    }
+
+    out.push('"');
+    out
+}

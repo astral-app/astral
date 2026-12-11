@@ -1,0 +1,69 @@
+use astral_core::network::gateway_watchdog::{Stage, Stall, Watchdog, opcode};
+
+const HELLO: &[u8] = br#"{"t":null,"s":null,"op":10,"d":{"heartbeat_interval":41250}}"#;
+const IDENTIFY: &[u8] = br#"{"op":2,"d":{"token":"x"}}"#;
+const RESUME: &[u8] = br#"{"op":6,"d":{"session_id":"x","seq":4}}"#;
+const READY: &[u8] = br#"{"t":"READY","s":1,"op":0,"d":{"v":10}}"#;
+const RESUMED: &[u8] = br#"{"t":"RESUMED","s":5,"op":0,"d":{}}"#;
+const ACK: &[u8] = br#"{"op":11}"#;
+
+#[test]
+fn reads_the_opcode_from_either_end_of_a_frame() {
+    assert_eq!(opcode(HELLO), Some(10));
+    assert_eq!(opcode(ACK), Some(11));
+    let late = format!(
+        r#"{{"d":{{"x":"{}"}},"op":0,"t":"MESSAGE_CREATE"}}"#,
+        "y".repeat(500)
+    );
+    assert_eq!(opcode(late.as_bytes()), Some(0));
+    assert_eq!(opcode(b"not json"), None);
+}
+
+#[test]
+fn a_socket_that_never_identifies_after_hello_is_stalled() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+
+    assert_eq!(watchdog.check(9_000), None);
+    assert_eq!(watchdog.check(12_000), Some(Stall::NeverIdentified));
+
+    watchdog.outbound(IDENTIFY, 5_000);
+    assert_eq!(watchdog.stage, Stage::Identifying);
+    assert_eq!(watchdog.check(12_000), None);
+}
+
+#[test]
+fn an_identify_without_ready_is_stalled_and_ready_goes_live() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 0);
+    watchdog.outbound(RESUME, 1_000);
+
+    assert_eq!(watchdog.check(32_000), Some(Stall::NoReady));
+
+    watchdog.inbound(RESUMED, 2_000);
+    assert_eq!(watchdog.stage, Stage::Live);
+    assert_eq!(watchdog.check(32_000), None);
+}
+
+#[test]
+fn a_live_gateway_that_stops_answering_heartbeats_is_silent() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 0);
+    watchdog.outbound(IDENTIFY, 0);
+    watchdog.inbound(READY, 1_000);
+    watchdog.inbound(ACK, 40_000);
+
+    assert_eq!(watchdog.check(140_000), None);
+    assert_eq!(watchdog.check(150_000), Some(Stall::Silent));
+
+    watchdog.restarted();
+    assert_eq!(watchdog.check(500_000), None);
+}
+
+#[test]
+fn a_watchdog_started_mid_session_goes_live_on_traffic() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(ACK, 10_000);
+
+    assert_eq!(watchdog.stage, Stage::Live);
+}

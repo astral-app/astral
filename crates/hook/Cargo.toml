@@ -1,0 +1,24 @@
+[package]
+name = "astral-hook"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies.iced-x86]
+version = "1.22"
+default-features = false
+features = ["std", "decoder", "block_encoder", "instr_info"]
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc = "0.2"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[dev-dependencies]
+libc = "0.2"
+
+[dev-dependencies.iced-x86]
+version = "1.22"
+default-features = false
+features = ["std", "decoder", "encoder", "instr_info"]

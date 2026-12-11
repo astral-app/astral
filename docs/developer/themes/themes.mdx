@@ -1,0 +1,60 @@
+---
+title: 'Themes'
+description: 'Recolour Discord with one TOML file.'
+icon: 'palette'
+---
+
+A theme is one TOML file in `packages/addons/themes`. Discord sends colours as ARGB values, so a theme maps the values Discord draws with to new ones.
+
+```toml themes/dusk.toml
+[colors]
+FF1A1A1E = "FF1B1626"
+FFEFEFF1 = "FFF4EEFF"
+FF5865F2 = "FFB57CFF"
+
+[background]
+gradient = ["#1B1626", "#2A1E3D"]
+image = "https://example.com/wallpaper.jpg"
+opacity = 0.35
+
+[radius]
+scale = 1.2
+
+[font]
+scale = 1.05
+```
+
+| Table | Effect |
+| --- | --- |
+| `[colors]` | Maps ARGB colours to ARGB colours, gradient stops included |
+| `[background] gradient` | Replaces the stops of Discord's background gradients, which Nitro app themes draw with |
+| `[background] image` | A picture behind the messages of every chat, at `opacity` 0 to 1 |
+| `[radius] scale` | Scales corner radii |
+| `[font] scale` | Scales font sizes and line heights |
+
+astral applies all of it before Discord's host decodes each screen, so Discord draws its own views with the theme.
+
+## Discord's Palettes
+
+To recolour a token, look up the raw colour it uses in the theme you target and use that ARGB value as the key. Two tables copied from Discord's source list them: `docs/themes/palettes/discord-raw.toml` (every raw colour by name) and `discord-semantic.toml` (every semantic token in the `ash`, `dark`, `light` and `onyx` themes).
+
+| Token | Dark | Light |
+| --- | --- | --- |
+| `BACKGROUND_BASE_LOWEST` | `FF121214` | `FFF3F3F4` |
+| `BACKGROUND_BASE_LOWER` | `FF1A1A1E` | `FFFBFBFB` |
+| `BACKGROUND_BASE_LOW` | `FF202024` | `FFFBFBFB` |
+| `BACKGROUND_SURFACE_HIGH` | `FF242429` | `FFFFFFFF` |
+| `TEXT_STRONG` | `FFFBFBFB` | `FF28282D` |
+| `TEXT_DEFAULT` | `FFEFEFF1` | `FF2E2E34` |
+| `TEXT_MUTED` | `FF96979E` | `FF6C6D76` |
+| `TEXT_LINK` | `FF4D96EE` | `FF006DD4` |
+| `CONTROL_BRAND_FOREGROUND` | `FF949CF7` | `FF5865F2` |
+| `STATUS_POSITIVE` | `FF23A55A` | `FF24934E` |
+
+## Importing Unbound Themes
+
+**Import theme** on the Design page, or `astral dev theme import`, converts an Unbound theme's `raw` and `semanticColors` overrides, or a Vencord or BetterDiscord `.css` theme's `--name` custom properties, into colour mappings through the same tables. CSS variable names map to the Discord token of the same name, so `--background-primary` overrides `BACKGROUND_PRIMARY`; hex, `rgb()`, `hsl()` and `var()` values resolve.
+
+<Tip>
+	[addon studio](/docs/developer/studio)'s theme builder maps tokens to colours with a live phone preview and exports the TOML.
+</Tip>

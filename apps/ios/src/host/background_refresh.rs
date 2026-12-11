@@ -1,0 +1,117 @@
+use std::ptr::NonNull;
+
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::{class, msg_send};
+use objc2_foundation::{NSArray, NSString};
+
+pub const TASK_IDENTIFIER: &str = "llc.astral.refresh";
+const PERMITTED_IDENTIFIERS: &str = "BGTaskSchedulerPermittedIdentifiers";
+const EARLIEST_BEGIN_SECONDS: f64 = 4.0 * 60.0 * 60.0;
+
+unsafe extern "C" {
+    static UIApplicationDidEnterBackgroundNotification: &'static NSString;
+}
+
+fn scheduler_class() -> Option<&'static AnyClass> {
+    unsafe {
+        libc::dlopen(
+            c"/System/Library/Frameworks/BackgroundTasks.framework/BackgroundTasks".as_ptr(),
+            libc::RTLD_LAZY,
+        )
+    };
+
+    AnyClass::get(c"BGTaskScheduler")
+}
+
+fn permitted() -> bool {
+    let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
+    let identifiers: Option<Retained<NSArray<NSString>>> = unsafe {
+        msg_send![&*bundle, objectForInfoDictionaryKey: &*NSString::from_str(PERMITTED_IDENTIFIERS)]
+    };
+
+    identifiers.is_some_and(|identifiers| {
+        identifiers
+            .iter()
+            .any(|identifier| identifier.to_string() == TASK_IDENTIFIER)
+    })
+}
+
+fn shared_scheduler(class: &AnyClass) -> Option<Retained<AnyObject>> {
+    unsafe { msg_send![class, sharedScheduler] }
+}
+
+fn schedule(class: &AnyClass) {
+    let (Some(scheduler), Some(request_class)) = (
+        shared_scheduler(class),
+        AnyClass::get(c"BGAppRefreshTaskRequest"),
+    ) else {
+        return;
+    };
+
+    let identifier = NSString::from_str(TASK_IDENTIFIER);
+    let request: Retained<AnyObject> =
+        unsafe { msg_send![msg_send![request_class, alloc], initWithIdentifier: &*identifier] };
+    let begin: Retained<AnyObject> =
+        unsafe { msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: EARLIEST_BEGIN_SECONDS] };
+    let _: () = unsafe { msg_send![&*request, setEarliestBeginDate: &*begin] };
+    let error: *mut *mut AnyObject = core::ptr::null_mut();
+    let _: Bool = unsafe { msg_send![&*scheduler, submitTaskRequest: &*request, error: error] };
+}
+
+fn run(class: &'static AnyClass, task: NonNull<AnyObject>) {
+    schedule(class);
+    let Some(task) = (unsafe { Retained::retain(task.as_ptr()) }) else {
+        return;
+    };
+
+    let task = Retained::into_raw(task) as usize;
+    let completed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let complete = move || {
+        if completed.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+
+        let Some(task) = (unsafe { Retained::from_raw(task as *mut AnyObject) }) else {
+            return;
+        };
+
+        let _: () = unsafe { msg_send![&*task, setTaskCompletedWithSuccess: Bool::YES] };
+    };
+    let expired = RcBlock::new(complete.clone());
+    let _: () = unsafe { msg_send![task as *mut AnyObject, setExpirationHandler: &*expired] };
+    astral_core::app::background::refresh(complete);
+}
+
+fn observe_backgrounding(class: &'static AnyClass) {
+    let center: Retained<AnyObject> =
+        unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+    let nothing: *mut AnyObject = core::ptr::null_mut();
+    let handler = RcBlock::new(move |_: NonNull<AnyObject>| schedule(class));
+    let _: Option<Retained<AnyObject>> = unsafe {
+        msg_send![&*center, addObserverForName: UIApplicationDidEnterBackgroundNotification, object: nothing, queue: nothing, usingBlock: &*handler]
+    };
+}
+
+pub fn install() {
+    if !permitted() {
+        return;
+    }
+
+    let Some(class) = scheduler_class() else {
+        return;
+    };
+
+    let Some(scheduler) = shared_scheduler(class) else {
+        return;
+    };
+
+    let identifier = NSString::from_str(TASK_IDENTIFIER);
+    let nothing: *mut AnyObject = core::ptr::null_mut();
+    let handler = RcBlock::new(move |task: NonNull<AnyObject>| run(class, task));
+    let _: Bool = unsafe {
+        msg_send![&*scheduler, registerForTaskWithIdentifier: &*identifier, usingQueue: nothing, launchHandler: &*handler]
+    };
+    observe_backgrounding(class);
+}

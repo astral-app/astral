@@ -25,3 +25,7 @@ neutral = 0.3
 [tint.text]
 color = "#FFEDD5"
 saturation = 0.45
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

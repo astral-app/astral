@@ -1,0 +1,130 @@
+use core::ffi::c_int;
+
+use crate::api as lua;
+use crate::enums::TextKind;
+use crate::handle::Lua;
+use crate::host::hooks::{opaque, running_plugins};
+use crate::host::{self as host, Plugin};
+use crate::plugins::capability::Capability;
+
+pub enum Field<'a> {
+    Text(&'a str),
+    Integer(i64),
+    RepliesToMe(bool),
+    Flag(bool),
+}
+
+#[derive(Default)]
+pub struct TextStyle {
+    pub color: Option<u32>,
+    pub image: Option<String>,
+    pub round: Option<bool>,
+    pub hide_at: bool,
+    pub after: bool,
+    pub still: bool,
+}
+
+pub fn wanted() -> bool {
+    running_plugins()
+        .into_iter()
+        .any(|plugin| unsafe { !(*plugin).text_stylers.is_empty() })
+}
+
+fn push_fields(lua: &mut Lua, plugin: *mut Plugin, kind: TextKind, fields: &[(&str, Field)]) {
+    lua.create_table(0, c_int::try_from(fields.len() + 1).unwrap_or(0));
+    set_text(lua, "kind", kind.value());
+
+    for (name, field) in fields {
+        match field {
+            Field::Text(text) if !text.is_empty() => set_text(lua, name, text),
+            Field::Text(_) => {}
+            Field::Integer(number) => {
+                lua.push_integer(*number);
+                lua.set_field(-2, name);
+            }
+            Field::Flag(flag) => {
+                lua.push_bool(*flag);
+                lua.set_field(-2, name);
+            }
+            Field::RepliesToMe(replies) => {
+                if unsafe { (*plugin).permissions.contains(&Capability::DiscordMessages) } {
+                    lua.push_bool(*replies);
+                    lua.set_field(-2, name);
+                }
+            }
+        }
+    }
+}
+
+fn set_text(lua: &mut Lua, key: &str, value: &str) {
+    lua.push_str(value);
+    lua.set_field(-2, key);
+}
+
+fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
+    if !lua.is_table(-1) {
+        return false;
+    }
+
+    lua.get_field(-1, "color");
+
+    if style.color.is_none() && lua.is_integer(-1) {
+        style.color = Some(opaque(lua.to_integer(-1)));
+    }
+
+    lua.pop(1);
+    lua.get_field(-1, "image");
+    let image = lua.text(-1).unwrap_or_default();
+    lua.pop(1);
+
+    if style.image.is_none()
+        && (image.starts_with("https://") || image.starts_with("res://astral_tinted_"))
+    {
+        lua.get_field(-1, "round");
+        style.round = Some(lua.kind(-1) == lua::TNIL || lua.to_bool(-1));
+        lua.pop(1);
+        style.image = Some(image);
+    }
+
+    for (name, slot) in [
+        ("hide_at", &mut style.hide_at),
+        ("after", &mut style.after),
+        ("still", &mut style.still),
+    ] {
+        lua.get_field(-1, name);
+        *slot |= lua.to_bool(-1);
+        lua.pop(1);
+    }
+
+    true
+}
+
+pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
+    let mut style = TextStyle::default();
+    let mut styled = false;
+
+    for plugin in running_plugins() {
+        let stylers = unsafe { &*plugin }.text_stylers.clone();
+
+        for reference in stylers {
+            let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+            lua.push_reference(reference);
+            push_fields(&mut lua, plugin, kind, fields);
+
+            if host::call(plugin, 1, 1, "style_text") {
+                styled |= merge(&mut lua, &mut style);
+                lua.pop(1);
+            }
+
+            if unsafe { (*plugin).failed } {
+                break;
+            }
+        }
+
+        if unsafe { (*plugin).failed } {
+            host::stop_plugin(plugin);
+        }
+    }
+
+    styled.then_some(style)
+}

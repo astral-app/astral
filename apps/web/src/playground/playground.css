@@ -1,0 +1,800 @@
+/* The playground shell: the editor and phone columns, splitters, the code editor and the console. */
+
+/* The type scale, used by every playground surface, dialogs and menus included: pane, section, label, meta. */
+:root {
+	--pg-pane: 600 0.875rem/1.3 var(--font-body);
+	--pg-section: 600 0.9375rem/1.3 var(--font-body);
+	--pg-label: 500 0.8125rem/1.4 var(--font-body);
+	--pg-meta: 500 0.75rem/1.4 var(--font-body);
+}
+
+/* The code and the phone are the content; chrome recedes. Two surfaces only: the page and one panel colour. */
+.pg {
+	--pg-gap: 8px;
+	--pg-panel: oklch(0.195 0.045 287);
+	--pg-code: var(--pg-panel);
+	--ink-muted: var(--fg-3);
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0 var(--s-3) var(--s-3);
+	font: var(--pg-label);
+}
+
+.pg[data-resizing] {
+	user-select: none;
+}
+
+.pg[data-resizing] :is(iframe, .graph-host) {
+	pointer-events: none;
+}
+
+/* Pane tabs, at the pane title's size: plain text, the picked one brighter on a faint wash that slides between them. */
+.pg-seg[data-slot='segmented-control'] {
+	min-width: 0;
+	padding: 0;
+	grid-auto-columns: auto;
+	background: none;
+	box-shadow: none;
+}
+
+.pg-seg [data-slot='segmented-control-item'] {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 12px;
+	border-radius: var(--r-xs);
+	color: var(--fg-3);
+	font: var(--pg-pane);
+	font-weight: 500;
+	white-space: nowrap;
+	transition: color 140ms var(--ease-out);
+}
+
+.pg-seg [data-slot='segmented-control-item']:hover {
+	color: var(--fg-2);
+}
+
+.pg-seg [data-slot='segmented-control-item'][data-checked] {
+	color: var(--fg);
+}
+
+.pg-seg [data-slot='segmented-control-indicator'] {
+	border-radius: var(--r-xs);
+	background: oklch(from var(--fg) l c h / 0.08);
+	box-shadow: none;
+}
+
+.pg-count {
+	min-width: 18px;
+	padding: 0 6px;
+	border-radius: var(--r-pill);
+	background: var(--wash);
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	font-weight: 600;
+	line-height: 18px;
+	text-align: center;
+}
+
+.pg-count.alert {
+	background: var(--danger);
+	color: var(--accent-fg);
+}
+
+/* ---------- main grid: sidebar, editor column, splitter, phone ---------- */
+.pg-main {
+	--sidebar-column: 0px;
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	/* The phone column is as wide as the phone drawn at the window's height, so it fills the column top to bottom. */
+	grid-template-columns:
+		var(--sidebar-column) var(--editor-column, minmax(0, 1fr)) 12px
+		var(--device-column, clamp(360px, calc((100dvh - 140px) * 0.5036 + 32px), 40vw));
+	grid-template-areas: 'side editor split device';
+	transition: grid-template-columns 240ms var(--ease-out);
+}
+
+.pg[data-sidebar='shown'] .pg-main {
+	--sidebar-column: 232px;
+}
+
+/* The phone is in its own window: the editor takes the whole width. */
+.pg[data-phone='popped'] .pg-main {
+	grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 0 0;
+}
+
+.pg[data-resizing] .pg-main {
+	transition: none;
+}
+
+.pg-main > .ws-sidebar {
+	grid-area: side;
+	margin-right: var(--pg-gap);
+}
+
+.pg-column {
+	grid-area: editor;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+/* The one surface: the content sits on it, the page around it stays flat. */
+.pg-panel {
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: var(--r-sm);
+	background: var(--pg-panel);
+	box-shadow: var(--sh-rest);
+}
+
+/* ---------- splitters: a grip at rest, a full-length accent bar while hovered or dragged ---------- */
+.splitter {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	touch-action: none;
+}
+
+/* A wider grab area than the gap it sits in. */
+.splitter::before {
+	content: '';
+	position: absolute;
+}
+
+.splitter-vertical::before {
+	inset: 0 -8px;
+}
+
+.splitter-horizontal::before {
+	inset: -6px 0;
+}
+
+.splitter::after {
+	content: '';
+	position: absolute;
+	border-radius: var(--r-pill);
+	background: var(--hl);
+	transition:
+		inset 200ms var(--ease-out),
+		background-color 140ms var(--ease-out);
+}
+
+.splitter-vertical {
+	grid-area: split;
+	cursor: col-resize;
+}
+
+.splitter-vertical::after {
+	inset: calc(50% - 16px) 4px;
+}
+
+.splitter-horizontal {
+	height: var(--pg-gap);
+	cursor: row-resize;
+}
+
+.splitter-horizontal::after {
+	inset: 2px calc(50% - 16px);
+}
+
+.pg[data-panel='hidden'] .splitter-horizontal {
+	visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.splitter-vertical:hover::after {
+		inset: 0 5px;
+	}
+
+	.splitter-horizontal:hover::after {
+		inset: 3px 0;
+	}
+
+	.splitter:hover::after {
+		background: oklch(from var(--accent) l c h / 0.6);
+	}
+}
+
+.pg[data-resizing] .splitter:active::after {
+	background: var(--accent);
+}
+
+.pg[data-resizing] .splitter-vertical:active::after {
+	inset: 0 5px;
+}
+
+.pg[data-resizing] .splitter-horizontal:active::after {
+	inset: 3px 0;
+}
+
+/* ---------- editor ---------- */
+.editor {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+
+.pane-tabs {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 44px;
+	padding: 0 6px;
+}
+
+.editor .graph-shell {
+	padding: 0 var(--s-2) var(--s-2) 0;
+}
+
+.pane-title {
+	margin: 0;
+	padding: 0 12px;
+	color: var(--fg);
+	font: var(--pg-pane);
+	letter-spacing: 0;
+}
+
+.pane {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.toml-source {
+	flex: 1;
+	margin: 0;
+	padding: 14px;
+	border: 0;
+	outline: none;
+	resize: none;
+	background: var(--pg-code);
+	color: var(--fg);
+	font: 13px/1.55 var(--font-mono);
+	tab-size: 4;
+}
+
+.toml-source.invalid {
+	box-shadow: inset 3px 0 var(--danger);
+}
+
+/* ---------- phone column: no surface, the phone is the object ---------- */
+.device {
+	grid-area: device;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.device-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-1);
+	max-width: 100%;
+	margin-top: 6px;
+}
+
+.device-bar > .pg-seg {
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.device-restart svg {
+	width: 15px;
+	height: 15px;
+}
+
+.device-popout svg {
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Fills what's left of the column; device.tsx zooms the phone to fit it, keeping its proportions. */
+.device-stage {
+	flex: 1;
+	min-height: 0;
+	align-self: stretch;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	/* Room on every side, so the phone never meets the window's edge. */
+	padding: 0 var(--s-4) var(--s-2);
+}
+
+.device-fit {
+	flex: none;
+}
+
+/* ---------- console ---------- */
+.console {
+	flex: none;
+	height: var(--panel-height, 200px);
+	display: flex;
+	flex-direction: column;
+}
+
+.pg[data-panel='hidden'] .console {
+	height: auto;
+}
+
+.console-tabs {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 44px;
+	padding: 0 6px;
+}
+
+.console-tabs > .pg-seg {
+	flex: 0 1 auto;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.panel-toggle {
+	margin-left: auto;
+}
+
+.panel-toggle svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	transition: transform 200ms var(--ease-out);
+}
+
+.pg[data-panel='hidden'] .panel-toggle svg {
+	transform: rotate(180deg);
+}
+
+.pg[data-panel='hidden'] :is(.console-body, .error-banner) {
+	display: none;
+}
+
+.console-body {
+	flex: 1;
+	overflow: auto;
+	padding: 10px 14px;
+}
+
+.console-pre {
+	margin: 0 0 10px;
+	font: 12px/1.5 var(--font-mono);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.console-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 4px 0;
+	box-shadow: inset 0 -1px var(--wash);
+}
+
+.console-row code {
+	font: 12px var(--font-mono);
+}
+
+.console-muted,
+.console-empty {
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	word-break: break-all;
+}
+
+.console-fire[data-variant] {
+	--h: 30px;
+	margin-left: auto;
+	padding: 0 14px;
+	font: var(--pg-label);
+	font-weight: 600;
+}
+
+.error-banner {
+	margin: 10px 14px 0;
+	padding: 10px 12px;
+	border-radius: var(--r-xs);
+	background: oklch(from var(--danger) l c h / 0.16);
+	color: oklch(0.88 0.08 20);
+	font: 12px/1.5 var(--font-mono);
+	white-space: pre-wrap;
+}
+
+.device-banner {
+	display: block;
+	width: calc(100% - 28px);
+	margin: 10px 14px 0;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: oklch(from var(--accent) l c h / 0.16);
+	color: var(--fg);
+	font: var(--pg-meta);
+	text-align: left;
+	cursor: pointer;
+}
+
+.timeline-step {
+	padding-bottom: 6px;
+}
+
+.timeline-entry {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	padding: 3px 0 3px 14px;
+	font: var(--pg-meta);
+}
+
+.timeline-entry code {
+	font: 12px var(--font-mono);
+	word-break: break-all;
+}
+
+.timeline-kind {
+	flex: none;
+	width: 64px;
+	color: var(--fg-3);
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.timeline-gateway,
+.timeline-toast,
+.timeline-sheet,
+.timeline-alert {
+	color: var(--accent);
+}
+
+.wire-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin: 8px 0;
+}
+
+.wire-open {
+	padding: 4px 10px;
+	border-radius: var(--r-xs);
+	background: var(--wash);
+	font: var(--pg-label);
+	cursor: pointer;
+}
+
+.wire-diff {
+	max-height: 220px;
+	margin: 0 0 10px;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+	font: 12px/1.5 var(--font-mono);
+}
+
+.wire-diff-added {
+	color: oklch(0.8 0.17 150);
+}
+
+.wire-diff-removed {
+	color: var(--danger);
+}
+
+.wire-diff-prop {
+	color: var(--warn);
+}
+
+.wire-phone {
+	width: 390px;
+	height: 844px;
+	overflow: auto;
+	border-radius: 24px;
+	background: #1e1f22;
+	color: #f2f3f5;
+	font:
+		15px/1.25 -apple-system,
+		'SF Pro Text',
+		system-ui,
+		sans-serif;
+}
+
+.gallery {
+	display: grid;
+	grid-template-columns: minmax(200px, 280px) 1fr;
+	gap: 12px;
+	min-height: 0;
+}
+
+.gallery-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-height: 0;
+	overflow: auto;
+}
+
+.gallery-list ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gallery-item {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--fg);
+	font: 12px var(--font-mono);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gallery-item[aria-pressed='true'] {
+	background: var(--surface-2);
+}
+
+.gallery-meta {
+	flex: none;
+	color: var(--fg-3);
+}
+
+.gallery-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	overflow: auto;
+}
+
+.gallery-detail h3 {
+	margin: 0;
+	font: 600 14px var(--font-mono);
+}
+
+.gallery-stage {
+	position: relative;
+	width: 393px;
+	max-height: 360px;
+	overflow: auto;
+	border-radius: 12px;
+	background: #1e1f22;
+	color: #f2f3f5;
+}
+
+.gallery-props {
+	border-collapse: collapse;
+	font: 12px var(--font-mono);
+}
+
+.gallery-props th,
+.gallery-props td {
+	padding: 2px 8px 2px 0;
+	vertical-align: top;
+	text-align: left;
+	word-break: break-all;
+}
+
+.gallery-props th {
+	color: var(--fg-3);
+	font-weight: 400;
+}
+
+.wire-phone .phoenix-navigator > :not(:last-child) {
+	display: none;
+}
+
+.device-preview {
+	margin: 10px 0;
+}
+
+.device-frame {
+	width: 390px;
+	max-width: 100%;
+	padding: 12px;
+	border-radius: 16px;
+	background: #2b2d31;
+	color: #f2f3f5;
+	font:
+		15px/1.25 -apple-system,
+		'SF Pro Text',
+		system-ui,
+		sans-serif;
+}
+
+.problem-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 32px;
+	padding: 6px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: transparent;
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+}
+
+.problem-row:hover {
+	background: var(--wash);
+}
+
+.problem-icon {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+
+.problem-error .problem-icon {
+	background: var(--danger);
+}
+
+.problem-warning .problem-icon {
+	background: var(--warn);
+}
+
+.problem-line {
+	flex: none;
+	color: var(--fg-3);
+	font: 12px var(--font-mono);
+}
+
+.device-bar > .device-locale,
+.device-bar > .device-more {
+	flex: none;
+	width: auto;
+	height: 28px;
+	padding: 0 6px;
+}
+
+.tests-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.tests-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.tests-source {
+	min-height: 180px;
+	padding: 8px;
+	border: 0;
+	border-radius: 8px;
+	background: var(--surface-2);
+	color: var(--fg);
+	font: 12px/1.5 var(--font-mono);
+	tab-size: 4;
+	resize: vertical;
+}
+
+.tests-result strong {
+	color: #23a55a;
+}
+
+.tests-result.failed strong,
+.tests-error {
+	color: #f23f43;
+}
+
+.debugger-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.debugger-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.debugger-state {
+	display: grid;
+	grid-template-columns: 2fr 1fr;
+	gap: 16px;
+}
+
+.debugger-state h4 {
+	margin: 0 0 6px;
+	font-size: 12px;
+}
+
+.sdk-link {
+	color: inherit;
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+}
+
+.sdk-link:hover {
+	text-decoration-style: solid;
+}
+
+.problem-item {
+	display: flex;
+	align-items: center;
+}
+
+.problem-item > .problem-row {
+	flex: 1;
+	min-width: 0;
+}
+
+.problem-docs {
+	padding: 0 14px;
+	font: var(--pg-label);
+}
+
+.plugin-facts {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-left: auto;
+	padding-right: 8px;
+	font: 11px/1 var(--font-mono);
+	white-space: nowrap;
+}
+
+.compat-status {
+	display: flex;
+	gap: 6px;
+}
+
+.compat-channel {
+	color: oklch(0.8 0.12 150);
+	text-decoration: none;
+}
+
+.compat-channel.broken {
+	color: var(--danger);
+}
+
+.plugin-bytecode {
+	opacity: 0.7;
+}
+
+.manifest-problems {
+	flex: none;
+	margin: 0;
+	padding: 10px 14px 10px 30px;
+	background: var(--pg-code);
+	border-top: 1px solid var(--line);
+	color: var(--danger);
+	font: 12px/1.5 var(--font-mono);
+}

@@ -1,0 +1,93 @@
+use std::io::BufReader;
+
+use astral_lint::lint::{ApiEntries, Problem, Severity};
+
+pub use astral_lsp::{ApiEntry, api_entries, completions, path_before, sdk_source};
+
+const CHUNK: &[u8] = b"main.lua";
+const SANDBOX_MEMORY: usize = 64 << 20;
+
+const USAGE: &str = "usage: astral lsp                 language server on stdin and stdout
+       astral lsp --check <files>   print the diagnostics the server would show";
+
+fn compile_error(source: &str) -> Option<String> {
+    let pointer = astral_core::lua::sandbox::astral_lua_sandbox_new(SANDBOX_MEMORY, 1, 1);
+    let error = unsafe { pointer.as_mut() }
+        .and_then(|sandbox| unsafe { sandbox.load(source.as_bytes(), CHUNK, b"t\0") });
+    unsafe { astral_core::lua::sandbox::astral_lua_sandbox_free(pointer) };
+
+    error.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+pub fn syntax_error(source: &str) -> Option<String> {
+    astral_lsp::syntax_error(source, compile_error)
+}
+
+pub fn diagnostics(source: &str, entries: &ApiEntries) -> Vec<Problem> {
+    astral_lsp::diagnostics(source, entries, compile_error)
+}
+
+fn serve(version: &'static str) -> Result<(), String> {
+    let mut input = BufReader::new(std::io::stdin().lock());
+    let mut output = std::io::stdout().lock();
+    astral_lsp::serve(compile_error, version, &mut input, &mut output);
+
+    Ok(())
+}
+
+fn file_problems(files: &[String]) -> Result<Vec<(String, Problem)>, String> {
+    let entries = astral_lsp::lint_entries();
+    let mut found = Vec::new();
+
+    for file in files {
+        let path = astral_tools_build::repo::path(&[file.as_str()]);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("Failed to read {file}: {error}"))?;
+        found.extend(
+            diagnostics(&text, &entries)
+                .into_iter()
+                .map(|problem| (file.clone(), problem)),
+        );
+    }
+
+    Ok(found)
+}
+
+fn failures(found: &[(String, Problem)]) -> Result<(), String> {
+    let errors: Vec<String> = found
+        .iter()
+        .filter(|(_, problem)| problem.severity == Severity::Error)
+        .map(|(file, problem)| format!("{file}:{}: {}", problem.line, problem.message))
+        .collect();
+
+    if errors.is_empty() {
+        return Ok(());
+    }
+
+    Err(errors.join("\n"))
+}
+
+pub fn check_errors(files: &[String]) -> Result<(), String> {
+    failures(&file_problems(files)?)
+}
+
+pub fn check_files(files: &[String]) -> Result<(), String> {
+    let found = file_problems(files)?;
+
+    for (file, problem) in found
+        .iter()
+        .filter(|(_, problem)| problem.severity != Severity::Error)
+    {
+        println!("{file}:{}: {}", problem.line, problem.message);
+    }
+
+    failures(&found)
+}
+
+pub fn run(arguments: &[String], version: &'static str) -> Result<(), String> {
+    match arguments.first().map(String::as_str) {
+        None => serve(version),
+        Some("--check") if arguments.len() > 1 => check_files(&arguments[1..]),
+        _ => Err(USAGE.into()),
+    }
+}

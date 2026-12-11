@@ -4,12 +4,33 @@ local USE_EXTERNAL_EMOJIS = 1 << 18
 local USE_EXTERNAL_STICKERS = 1 << 37
 local PREMIUM_ATTEMPTS = 12
 local PREMIUM_RETRY_MS = 5000
+local PERMISSION_TTL_MS = 10000
+local GUILD_NAMES_TTL_MS = 30000
 
 local settings = astral.settings.section(t("EMOJIS"))
 settings:switch("emojis", t("EMOJIS"), true, t("EMOJIS_SUBTITLE"))
 settings:switch("stickers", t("STICKERS"), true, t("STICKERS_SUBTITLE"))
 
-local fn lookup(kind, id)
+local items = astral.cache.lru(512)
+local channel_guilds = astral.cache.lru(256)
+local external_uses = astral.cache.lru(256)
+local guild_names = nil
+local guild_names_at = 0
+
+local fn guild_of(channel_id)
+	if not channel_id then
+		return nil
+	end
+	local cached = channel_guilds:get(channel_id)
+	if cached != nil then
+		return cached or nil
+	end
+	local guild = astral.discord.channel_guild(channel_id)
+	channel_guilds:set(channel_id, guild or false)
+	return guild
+end
+
+local fn fetch(kind, id)
 	local item
 	if kind == "emojis" then
 		item = astral.discord.emoji(id)
@@ -20,6 +41,17 @@ local fn lookup(kind, id)
 		return nil
 	end
 	return { guild = item.guild_id, animated = item.animated, available = item.available != false }
+end
+
+local fn lookup(kind, id)
+	local key = kind .. ":" .. tostring(id)
+	local cached = items:get(key)
+	if cached != nil then
+		return cached or nil
+	end
+	local item = fetch(kind, id)
+	items:set(key, item or false)
+	return item
 end
 
 local premium
@@ -43,16 +75,24 @@ local fn has_nitro()
 end
 
 local fn may_use_external(guild, channel_id, permission)
+	local key = tostring(channel_id) .. ":" .. tostring(permission)
+	local now = astral.time.now_ms()
+	local cached = external_uses:get(key)
+	if cached and now - cached.at < PERMISSION_TTL_MS then
+		return cached.allowed
+	end
 	local me = astral.discord.me()
 	local permissions = me and astral.discord.permissions(guild, me, channel_id)
-	return not permissions or (permissions & permission) != 0
+	local allowed = not permissions or (permissions & permission) != 0
+	external_uses:set(key, { allowed = allowed, at = now })
+	return allowed
 end
 
 local fn usable(item, kind, channel_id, permission)
 	if not item.available then
 		return false
 	end
-	local guild = channel_id and astral.discord.channel_guild(channel_id)
+	local guild = guild_of(channel_id)
 	if item.guild == guild then
 		return kind != "emojis" or not item.animated or has_nitro()
 	end
@@ -66,7 +106,7 @@ local fn external_blocked(channel_id, permission)
 	if not has_nitro() then
 		return true
 	end
-	local guild = channel_id and astral.discord.channel_guild(channel_id)
+	local guild = guild_of(channel_id)
 	return guild != nil and not may_use_external(guild, channel_id, permission)
 end
 
@@ -87,14 +127,17 @@ local fn hide_unless(kind, setting, permission)
 end
 
 local fn servers_named(text)
-	local wanted = text:lower()
-	local found = {}
-	for _, guild in ipairs(astral.discord.guilds()) do
-		if guild.name:lower() == wanted then
-			found[#found + 1] = guild.id
+	local now = astral.time.now_ms()
+	if not guild_names or now - guild_names_at >= GUILD_NAMES_TTL_MS then
+		guild_names = {}
+		guild_names_at = now
+		for _, guild in ipairs(astral.discord.guilds()) do
+			local name = guild.name:lower()
+			guild_names[name] = guild_names[name] or {}
+			table.insert(guild_names[name], guild.id)
 		end
 	end
-	return found
+	return guild_names[text:lower()] or {}
 end
 
 local fn hide_unusable_header(node)
@@ -102,7 +145,7 @@ local fn hide_unusable_header(node)
 	if not values.emojis or not values.stickers or premium == nil or (node.text ?? "") == "" then
 		return nil
 	end
-	local current = node.channel_id and astral.discord.channel_guild(node.channel_id)
+	local current = guild_of(node.channel_id)
 	local servers = servers_named(node.text)
 	if #servers == 0 then
 		return nil

@@ -1,21 +1,29 @@
 [workspace]
 resolver = "3"
 members = [
-	"packages/core",
-	"packages/tools",
-	"packages/ios",
-	"packages/ios/groups",
-	"packages/ios/extensions/OpenInAstral",
-	"packages/android/native",
-	"packages/workspace-hack",
+	"crates/addon-rules",
+	"crates/base",
+	"crates/core",
+	"crates/devices",
+	"crates/diagnostics",
+	"crates/discord",
+	"crates/graphics",
+	"crates/hook",
+	"crates/lsp",
+	"crates/lua",
+	"crates/markdown",
+	"crates/native-cache",
+	"crates/tools",
+	"crates/tools-build",
+	"crates/tools-checks",
+	"crates/wire",
+	"apps/ios",
+	"apps/ios/groups",
+	"apps/ios/extensions/OpenInAstral",
+	"apps/android/native",
+	"crates/studio",
 ]
-exclude = [
-	"packages/core/fuzz",
-	"packages/crash-intake",
-	"packages/lint",
-	"packages/playground/engine",
-	"packages/service",
-]
+exclude = ["apps/crash-intake", "apps/service", "crates/core/fuzz", "crates/lint", "crates/site"]
 
 [profile.dev]
 panic = "abort"
@@ -24,12 +32,39 @@ panic = "abort"
 opt-level = 2
 debug = false
 
+[profile.dev.package.objc2-ui-kit]
+hint-mostly-unused = true
+
+[profile.dev.package.objc2-foundation]
+hint-mostly-unused = true
+
+[profile.dev.package.objc2-web-kit]
+hint-mostly-unused = true
+
+[profile.dev.package.jni]
+hint-mostly-unused = true
+
+[profile.dev.package.windows-sys]
+hint-mostly-unused = true
+
+[profile.cranelift]
+inherits = "test"
+codegen-backend = "cranelift"
+
+[profile.cranelift.package."*"]
+codegen-backend = "llvm"
+
 [profile.release]
 panic = "abort"
 opt-level = 3
 lto = true
 codegen-units = 1
 debug = false
+
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+strip = true
 
 [profile.ci]
 inherits = "dev"

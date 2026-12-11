@@ -19,7 +19,7 @@ env:
 jobs:
   resolve:
     name: Find the newest TestFlight build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -66,7 +66,7 @@ jobs:
     name: Scan and pin it for releases
     needs: resolve
     if: needs.resolve.outputs.due == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 75
     permissions:
       actions: read
@@ -96,14 +96,12 @@ jobs:
       - name: Download the TestFlight build
         id: ipa
         timeout-minutes: 60
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        uses: ./.github/actions/discord-ipa
         with:
           api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
           api-key: ${{ secrets.DKRYPT_API_KEY }}
-          bundle-id: ${{ env.BUNDLE_ID }}
           channel: testflight
           version: ${{ needs.resolve.outputs.version }}
-          output: discord.ipa
           timeout-seconds: "3300"
 
       - name: Restore the previous beta scan

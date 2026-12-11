@@ -1,0 +1,108 @@
+use astral_tools::dev_bridge::allowed_origin;
+
+#[test]
+fn only_the_playground_and_local_pages_may_push() {
+    assert!(allowed_origin("https://astral.llc"));
+    assert!(allowed_origin("http://localhost:5173"));
+    assert!(allowed_origin("http://127.0.0.1:4173"));
+    assert!(!allowed_origin("https://astral.llc.example.com"));
+    assert!(!allowed_origin("http://localhost:5173.evil.test"));
+    assert!(!allowed_origin("http://localhost:"));
+    assert!(!allowed_origin("https://example.com"));
+    assert!(!allowed_origin(""));
+}
+
+mod relay {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use astral_tools::dev_bridge::{
+        Relay, Request, Target, handle, local_host_name, log_route, pairing_link, query_value,
+        terminal_qr,
+    };
+    use serde_json::{Value, json};
+
+    const TOKEN: &str = "a1b2c3d4e5f6a7b8";
+
+    fn request(method: &str, path: &str, origin: &str, body: &str) -> Request {
+        Request {
+            method: method.into(),
+            path: path.into(),
+            origin: origin.into(),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn links_and_queries_carry_the_bridge_and_token() {
+        let link = pairing_link("192.168.1.20:9325", "", TOKEN);
+
+        assert_eq!(
+            link,
+            "astral://dev/pair?bridge=http://192.168.1.20:9325&token=a1b2c3d4e5f6a7b8"
+        );
+        assert_eq!(
+            pairing_link("studio-mac.local:9325", "192.168.1.20:9325", TOKEN),
+            "astral://dev/pair?bridge=http://studio-mac.local:9325&fallback=http://192.168.1.20:9325&token=a1b2c3d4e5f6a7b8"
+        );
+        assert_eq!(
+            local_host_name("Studio-Mac\n").as_deref(),
+            Some("studio-mac.local")
+        );
+        assert_eq!(local_host_name("bad name"), None);
+        assert_eq!(log_route("/logs?since=42"), "/logs?since=42");
+        assert_eq!(log_route("/logs?since=4%26x"), "/logs?since=0");
+        assert_eq!(query_value(&link, "token").as_deref(), Some(TOKEN));
+        assert!(terminal_qr(&link).is_some_and(|code| code.lines().count() > 10));
+    }
+
+    #[test]
+    fn a_push_waits_for_the_phone_to_take_and_answer_it() {
+        let relay = Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN));
+        let phone = Arc::clone(&relay);
+        let answering = std::thread::spawn(move || {
+            let job = phone.next(Duration::from_secs(5)).expect("a queued job");
+            assert_eq!(job["route"], "/plugin");
+            phone.reply(
+                job["id"].as_u64().unwrap_or_default(),
+                json!({"status": 200, "body": {"id": "studio.greeter"}}),
+            );
+        });
+        let target = Target::Phone(Arc::clone(&relay));
+        let push = request(
+            "POST",
+            "/push",
+            "https://astral.llc",
+            r#"{"manifest":"id = \"studio.greeter\"","main":"print(1)"}"#,
+        );
+        let (status, body) = handle(&target, &push);
+
+        answering.join().expect("the phone thread");
+        assert_eq!(status, "200 OK");
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap_or_default()["id"],
+            "studio.greeter"
+        );
+        assert!(relay.connected());
+    }
+
+    #[test]
+    fn the_relay_refuses_a_wrong_token_and_the_studio_needs_its_origin() {
+        let target = Target::Phone(Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN)));
+        let (status, _) = handle(&target, &request("GET", "/relay/next?token=wrong", "", ""));
+        assert_eq!(status, "401 Unauthorized");
+
+        let (status, body) = handle(
+            &target,
+            &request("GET", "/pairing", "http://localhost:5197", ""),
+        );
+        assert_eq!(status, "200 OK");
+        assert!(body.contains("astral://dev/pair"));
+
+        let (status, _) = handle(
+            &target,
+            &request("GET", "/pairing", "https://evil.example", ""),
+        );
+        assert_eq!(status, "403 Forbidden");
+    }
+}

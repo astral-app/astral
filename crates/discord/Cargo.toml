@@ -1,0 +1,106 @@
+[package]
+name = "astral-discord"
+version = "0.11.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+toml = "0.8"
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.serde_json]
+version = "1"
+features = ["raw_value"]
+
+[dependencies.zstd]
+version = "0.13"
+default-features = false
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+
+[dependencies.flate2]
+version = "1"
+default-features = false
+features = ["zlib-rs"]
+optional = true
+
+[dependencies.brotli-decompressor]
+version = "5"
+default-features = false
+features = ["std"]
+optional = true
+
+[dependencies.quinn]
+version = "0.11"
+default-features = false
+features = ["runtime-tokio", "rustls-ring"]
+optional = true
+
+[dependencies.h3]
+version = "0.0.8"
+optional = true
+
+[dependencies.h3-quinn]
+version = "0.0.10"
+optional = true
+
+[dependencies.tokio]
+version = "1"
+default-features = false
+features = ["rt", "rt-multi-thread", "time", "net"]
+optional = true
+
+[dependencies.bytes]
+version = "1"
+optional = true
+
+[dependencies.rustls]
+version = "0.23"
+default-features = false
+features = ["ring", "std", "tls12"]
+optional = true
+
+[dependencies.webpki-roots]
+version = "1"
+optional = true
+
+[dependencies.ureq]
+version = "3"
+default-features = false
+features = ["rustls"]
+optional = true
+
+[features]
+http = [
+	"dep:ureq",
+	"dep:flate2",
+	"dep:brotli-decompressor",
+	"dep:quinn",
+	"dep:h3",
+	"dep:h3-quinn",
+	"dep:tokio",
+	"dep:bytes",
+	"dep:rustls",
+	"dep:webpki-roots",
+]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"

@@ -16,10 +16,11 @@ jobs:
   file:
     name: File reported crashes
     if: vars.CRASH_INTAKE_URL != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       issues: write
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       INTAKE: ${{ vars.CRASH_INTAKE_URL }}
@@ -29,17 +30,29 @@ jobs:
         run: |-
           set -euo pipefail
           gh label create crash --repo "$GITHUB_REPOSITORY" --color B60205 --description "Reported by astral" --force >/dev/null
+          gh label create "outdated client" --repo "$GITHUB_REPOSITORY" --color BFD4F2 --description "Only reported by astral builds older than the newest release" --force >/dev/null
+          current=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0] // "" | ltrimstr("v")')
           curl --fail --silent --show-error -H "Authorization: Bearer $SYNC_TOKEN" "$INTAKE/v1/pending" > pending.json
           jq -c '.reports[]' pending.json | while read -r entry; do
             fingerprint=$(jq -r .fingerprint <<<"$entry")
             platform=$(jq -r '.report.environment.platform' <<<"$entry")
             label=$([ "$platform" = ios ] && echo iOS || echo Android)
+            newest=$(jq -r '.versions | join("\n")' <<<"$entry" | sort -V | tail -1)
+            outdated=false
+            if [ -n "$current" ] && [ -n "$newest" ] && [ "$newest" != "$current" ] \
+              && [ "$(printf '%s\n%s\n' "$newest" "$current" | sort -V | tail -1)" = "$current" ]; then
+              outdated=true
+            fi
             gh label create "$label" --repo "$GITHUB_REPOSITORY" --force >/dev/null
             jq -r '
               "<!-- astral-crash:\(.fingerprint) -->",
               "**\(.report.kind)** · reported \(.count) time(s) · astral \(.versions | join(", "))",
               "",
-              (if .report.plugin != "" then "Plugin: `\(.report.plugin)`\n" else empty end),
+              (if (.report.plugin // "") != "" then "- Plugin: `\(.report.plugin)`" else empty end),
+              (if (.report.hook // "") != "" then "- Hook point: `\(.report.hook)`" else empty end),
+              (if (.report.frame // "") != "" then "- Frame: `\(.report.frame)`" else empty end),
+              (if (.report.environment.discord // "") != "" then "- Discord: \(.report.environment.discord)\(if (.report.environment.phoenix // "") != "" then " · Phoenix \(.report.environment.phoenix)" else "" end)" else empty end),
+              "",
               "```",
               .report.detail,
               "```",
@@ -56,6 +69,11 @@ jobs:
               title="crash: $(jq -r .report.title <<<"$entry")"
               url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "${title:0:240}" --body-file body.md --label crash --label "$label")
               number=${url##*/}
+              if [ "$outdated" = true ]; then
+                gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --add-label "outdated client" >/dev/null
+                gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason "not planned" \
+                  --comment "Only astral $newest reported this, older than the newest release $current." >/dev/null
+              fi
             else
               gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md >/dev/null
               url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/$number"

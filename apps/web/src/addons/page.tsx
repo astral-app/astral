@@ -1,19 +1,28 @@
-import { Link } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
-import { Tooltip, toast } from "~/ui";
-import { ChevronLeftIcon, DownloadIcon, LinkIcon } from "~/ui/icons";
-import { AddonCard, AddonGlyph, Tag } from "./card";
-import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from "./catalog";
-import { AddonBody } from "./previews";
-import { AddonSidebar } from "./sidebar";
+// Here, not in the route file: a route file's CSS ships with the root bundle on every page.
+import '~/addons/addons.css';
+import '~/addons/addon-page.css';
+
+import { Link } from '@tanstack/solid-router';
+import { For, Show } from 'solid-js';
+
+import { ChevronLeftIcon, DownloadIcon, LinkIcon } from '~/ui/icons';
+import { Tooltip, toast } from '~/ui';
+
+import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from './catalog';
+import { AddonCard, AddonGlyph, Tag } from './card';
+import { AddonSidebar } from './sidebar';
+import { AddonBody } from './previews';
+
+type BlurTitleProps = { text: string };
+export type AddonPageProps = { addon: Addon };
 
 /** The title, a word at a time out of a blur. */
-function BlurTitle(props: { text: string }) {
+function BlurTitle(props: BlurTitleProps) {
 	return (
-		<h1 class="blur-title" aria-label={props.text}>
-			<For each={props.text.split(" ")}>
+		<h1 class='blur-title' aria-label={props.text}>
+			<For each={props.text.split(' ')}>
 				{(word, index) => (
-					<span aria-hidden="true" style={{ "--w": index() }}>
+					<span aria-hidden='true' style={{ '--w': index() }}>
 						{word}
 					</span>
 				)}
@@ -24,70 +33,92 @@ function BlurTitle(props: { text: string }) {
 
 async function copyLink() {
 	await navigator.clipboard.writeText(location.href);
-	toast.success("Link copied");
+	toast.success('Link copied');
 }
 
 /** Up to three other addons of the same kind that share the first area, most recently updated first. */
 function related(addon: Addon) {
 	const area = tagsOf(addon)[0];
+
 	return addons
-		.filter((other) => other.id !== addon.id && other.kind === addon.kind && (!area || tagsOf(other).includes(area)))
-		.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))
+		.filter(
+			(other) =>
+				other.id !== addon.id &&
+				other.kind === addon.kind &&
+				(!area || tagsOf(other).includes(area)),
+		)
+		.sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''))
 		.slice(0, 3);
 }
 
-export function AddonPage(props: { addon: Addon }) {
+/**
+ * An addon's page: header, body, sidebar and related addons.
+ * @param props The addon.
+ * @returns The page.
+ */
+export function AddonPage(props: AddonPageProps) {
 	const addon = () => props.addon;
 	const tab = () => tabOf(addon().kind);
+
 	return (
-		<div class="addon-page wrap">
-			<header class="addon-header">
-				<Link to={tab().path} class="crumb reveal" style={{ "--i": 0 }}>
+		<div class='addon-page wrap'>
+			<header class='addon-header'>
+				<Link to={tab().path} class='crumb reveal' style={{ '--i': 0 }}>
 					<ChevronLeftIcon />
 					{tab().label}
 				</Link>
-				<div class="addon-id">
-					<span class="reveal" style={{ "--i": 0 }}>
-						<AddonGlyph addon={addon()} size="lg" />
+				<div class='addon-id'>
+					<span class='reveal' style={{ '--i': 0 }}>
+						<AddonGlyph addon={addon()} size='lg' />
 					</span>
-					<div class="addon-title">
+					<div class='addon-title'>
 						<BlurTitle text={addon().name} />
-						<p class="addon-meta reveal" style={{ "--i": 1 }}>
+						<p class='addon-meta reveal' style={{ '--i': 1 }}>
 							<span>v{addon().version}</span>
-							<Show when={addon().updated}>{(updated) => <span>Updated {formatDate(updated())}</span>}</Show>
+							<Show when={addon().updated}>
+								{(updated) => <span>Updated {formatDate(updated())}</span>}
+							</Show>
 							<span>{formatSize(addon().size)}</span>
 						</p>
 					</div>
-					<div class="addon-actions reveal" style={{ "--i": 2 }}>
-						<Tooltip label="Copy link" aria-label="Copy link" data-variant="icon" side="bottom" onClick={copyLink}>
+					<div class='addon-actions reveal' style={{ '--i': 2 }}>
+						<Tooltip
+							label='Copy link'
+							aria-label='Copy link'
+							data-variant='icon'
+							side='bottom'
+							onClick={copyLink}
+						>
 							<LinkIcon />
 						</Tooltip>
-						<a href={installUrl(addon())} data-variant="primary">
+						<a href={installUrl(addon())} data-variant='primary'>
 							<DownloadIcon />
 							<span>Install</span>
 						</a>
 					</div>
 				</div>
-				<p class="addon-lede reveal" style={{ "--i": 2 }}>
+				<p class='addon-lede reveal' style={{ '--i': 2 }}>
 					{addon().description}
 				</p>
-				<div class="tags reveal" style={{ "--i": 3 }}>
+				<div class='tags reveal' style={{ '--i': 3 }}>
 					<For each={tagsOf(addon())}>{(tag) => <Tag name={tag} />}</For>
 				</div>
 			</header>
 
-			<div class="addon-layout">
-				<div class="addon-main reveal" style={{ "--i": 4 }}>
+			<div class='addon-layout'>
+				<div class='addon-main reveal' style={{ '--i': 4 }}>
 					<AddonBody addon={addon()} />
 				</div>
 				<AddonSidebar addon={addon()} />
 			</div>
 
 			<Show when={related(addon()).length > 0}>
-				<section class="related" aria-labelledby="related">
-					<h2 id="related">More like this</h2>
-					<div class="addon-grid">
-						<For each={related(addon())}>{(other, index) => <AddonCard addon={other} index={index()} />}</For>
+				<section class='related' aria-labelledby='related'>
+					<h2 id='related'>More like this</h2>
+					<div class='addon-grid'>
+						<For each={related(addon())}>
+							{(other, index) => <AddonCard addon={other} index={index()} />}
+						</For>
 					</div>
 				</section>
 			</Show>

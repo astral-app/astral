@@ -1,6 +1,6 @@
 # Plugins
 
-86 first-party plugins for astral, each in its own folder here.
+94 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -8,6 +8,9 @@
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Always Animate](always-animate/): Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs.
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Always Trust](always-trust/): Opens links and downloads files without Discord asking whether you trust them first.
 - <img src="../../assets/readme-icons/file-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Anonymise Filenames](anonymise-filenames/): Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension.
+- <img src="../../assets/readme-icons/user-square-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Avatar Radius](avatar-radius/): Rounds avatars to a corner radius you choose instead of circles.
+- <img src="../../assets/readme-icons/better-ban-reasons.svg" width="20" height="20" align="absmiddle" alt=""> [Better Ban Reasons](better-ban-reasons/): Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen.
+- <img src="../../assets/readme-icons/user-plus-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Better Status Indicators](better-status-indicators/): Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Blur NSFW](blur-nsfw/): Blurs attachments and embedded media in age-restricted channels until you tap them.
 - <img src="../../assets/readme-icons/microphone-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Call Join Confirmation](call-join-confirmation/): Asks before you join a voice channel or start a call, so a stray tap does not put you in one.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Channel Typing Indicators](channel-typing-indicators/): Shows animated typing dots and avatars beside channels where people are typing.
@@ -17,6 +20,7 @@
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Cross Mod Badges](cross-mod-badges/): Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile.
 - <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Commands](custom-commands/): Create slash commands that send saved text, images, and videos.
 - <img src="../../assets/readme-icons/globe-earth-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom RPC](custom-rpc/): Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons.
+- <img src="../../assets/readme-icons/upload-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Upload Hosts](custom-upload-hosts/): Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Dashless](dashless/): Displays dashes in server channel names as spaces in the channel list.
 - <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Dearrow](dearrow/): Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Declutter](declutter/): Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more.
@@ -34,15 +38,17 @@
 - <img src="../../assets/readme-icons/reaction-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Hide Unusable Expressions](hide-unusable-expressions/): Leaves emojis and stickers you can't send out of the pickers, instead of showing them locked.
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Highlight Replies](highlight-replies/): Highlights replies to your messages like mentions, even when the reply didn't ping you.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [I Love Spam](i-love-spam/): Stops Discord from hiding messages sent by people it marks as likely spammers.
-- <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Image Embeds](image-embeds/): Shows SVG, HEIC, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files.
+- <img src="../../assets/readme-icons/image-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Image Embeds](image-embeds/): Shows SVG, HEIC, JPEG XL, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files.
 - <img src="../../assets/readme-icons/paint-palette-icon.svg" width="20" height="20" align="absmiddle" alt=""> [IRC Colors](irc-colors/): Gives everyone in chat their own username color, picked from their user id like in IRC clients.
 - <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Left Handed Mode](left-handed-mode/): Mirrors the chat input, so the send and emoji buttons sit on the left within reach of your thumb.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Live Markdown](live-markdown/): Shows markdown as you type it in the message box: bold, italics, underline, strikethrough, code, spoilers, headings, quotes and custom emoji.
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Local Notifications](local-notifications/): Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background. iOS only.
+- <img src="../../assets/readme-icons/mark-all-as-read.svg" width="20" height="20" align="absmiddle" alt=""> [Mark All As Read](mark-all-as-read/): Adds a Read all button under the Messages button that marks every channel in every server as read.
 - <img src="../../assets/readme-icons/star-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Media Favorites](media-favorites/): Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Mention Avatars](mention-avatars/): Shows user avatars and role icons inside mentions.
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Mention Haptics](mention-haptics/): Taps your phone when a new message mentions you or arrives in a DM while Discord is open.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Message Burst](message-burst/): Merges a quick follow-up into your previous message as an edit, when nobody else wrote in between.
+- <img src="../../assets/readme-icons/paint-palette-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Message Colors](message-colors/): Shows hex, rgb() and hsl() colors in messages as pills tinted with that color.
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Message Latency](message-latency/): Marks messages that took at least the selected threshold to send.
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Message Link Embeds](message-link-embeds/): Adds previews to messages that link to other Discord messages.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Message Logger](message-logger/): Keeps deleted and edited messages in the chat, and lists deleted server channels.
@@ -55,6 +61,7 @@
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Pending Count](no-pending-count/): Hides the red counts for incoming friend requests and message requests.
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Reply Mention](no-reply-mention/): Disable reply mentions by default.
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [No Typing Animation](no-typing-animation/): Stops the typing dots from animating, so they sit still while someone is typing.
+- <img src="../../assets/readme-icons/bell-z-icon.svg" width="20" height="20" align="absmiddle" alt=""> [One Ping Per DM](one-ping-per-dm/): Plays the in-app message sound only for the first unread message in a DM, until you read it.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Picker Video Previews](picker-video-previews/): Plays videos when you long-press them in the media picker, instead of showing a still frame.
 - <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Picture In Picture](picture-in-picture/): Adds a picture in picture button to videos and video embeds such as YouTube in the media viewer, so they keep playing in a floating window.
 - <img src="../../assets/readme-icons/platform-indicators.svg" width="20" height="20" align="absmiddle" alt=""> [Platform Indicators](platform-indicators/): Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages.
@@ -73,6 +80,7 @@
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Shiki Codeblocks](shiki-codeblocks/): Highlights code blocks with VS Code-style syntax colors.
 - <img src="../../assets/readme-icons/show-me-your-name.svg" width="20" height="20" align="absmiddle" alt=""> [Show Me Your Name](show-me-your-name/): Display usernames next to display names, or show usernames only.
 - <img src="../../assets/readme-icons/show-timeout-duration.svg" width="20" height="20" align="absmiddle" alt=""> [Show Timeout Duration](show-timeout-duration/): Shows how much longer a user's timeout will last.
+- <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Silent Typing](silent-typing/): Hides that you are typing, with a toggle in the chat input to turn it on and off.
 - <img src="../../assets/readme-icons/hourglass-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Slowmode Queue](slowmode-queue/): Lets you send while slowmode is cooling down: the message waits with a countdown you can cancel, then sends.
 - <img src="../../assets/readme-icons/song-link-converter.svg" width="20" height="20" align="absmiddle" alt=""> [Song Link Converter](song-link-converter/): Tapping a Spotify, Apple Music, YouTube Music or Deezer link opens the song in the music service you use instead.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Split Large Messages](split-large-messages/): Sends a message over Discord's length limit as several messages instead of failing.
@@ -83,7 +91,7 @@
 - <img src="../../assets/readme-icons/language-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Translate](translate/): Translate messages.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Typing Avatars](typing-avatars/): Shows the avatars of people typing in the channel.
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Undo Send](undo-send/): Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out.
-- <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unit Converter](unit-converter/): Adds metric or imperial conversions next to measurements in messages, like 5 ft (≈ 1.52 m).
+- <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unit Conversion](unit-conversion/): Shows prices, weights, lengths, volumes, cooking measures, temperatures and speeds in the units you use, right where they are written. Long-press a message to see the originals.
 - <img src="../../assets/readme-icons/embed-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unsuppress Embeds](unsuppress-embeds/): Adds a message long-press row that brings back suppressed link embeds.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Valid User](valid-user/): Resolves unknown user mentions in messages and adds /resolveuser.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [View Raw](view-raw/): View and copy raw data for messages, channels, guilds, and user profiles.

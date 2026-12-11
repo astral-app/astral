@@ -1,0 +1,25 @@
+---
+title: 'Signing'
+description: 'How astral checks a plugin before it runs.'
+icon: 'lock'
+---
+
+Marketplace plugins and the catalog are signed with astral's Ed25519 key, which is compiled into astral.
+
+## What a Signature Covers
+
+A plugin's `signature` is a small TOML file listing the SHA-256 of `manifest.toml`, every Lua file outside `tests/` and every translation, with an Ed25519 signature over that list. Marketplace installs read it first and download exactly the files it names. Downloads are verified before they're written.
+
+## Bytecode
+
+`astral sign` compiles every plugin `.lua` file to Lua bytecode beside it (`main.luac`), stripped of debug information, and signs both. The shipped `.lua` sources map errors back to lines, so error messages still name the plugin, module and line.
+
+astral runs bytecode only for plugins it signed. Unsigned and developer-pushed plugins always load from source, because Lua doesn't verify bytecode.
+
+<Warning>
+	Unsigned plugins stay off, marked "unsigned", unless Developer mode is on.
+</Warning>
+
+## Your Own Key
+
+Third-party repositories sign with their own key. See [Repositories](/docs/developer/repositories).

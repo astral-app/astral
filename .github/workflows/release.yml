@@ -1,9 +1,30 @@
 name: Release
 
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    secrets:
+      DKRYPT_API_KEY:
+        required: true
+      MBX_R2_ACCESS_KEY_ID:
+        required: false
+      MBX_R2_SECRET_ACCESS_KEY:
+        required: false
+      ASTRAL_ANDROID_SIGNING_KEY:
+        required: false
+      ASTRAL_ANDROID_SIGNING_CERTIFICATE:
+        required: false
+      ASTRAL_SIGNING_KEY:
+        required: false
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, normally from astral release --next
+        type: string
+        required: true
 
 permissions:
   actions: read
@@ -28,18 +49,25 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check the tag against version.txt
+      - name: Name the version and the release it follows
         id: label
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          version="$(cat version.txt)"
-          if [ "v${version}" != "$TAG" ]; then
-            echo "::error::tag $TAG does not match version.txt ${version}; run cargo astral release first"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$VERSION is not a version"
             exit 1
           fi
-          previous="$(git tag --list 'v[0-9]*' --sort=-v:refname --merged HEAD^ | grep -v -- '-' | head -1 || true)"
+          version="$VERSION"
+          draft="$(gh release view "v${version}" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$draft" = "false" ]; then
+            echo "::error::astral ${version} is already published"
+            exit 1
+          fi
+          published="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 500 --exclude-drafts --json tagName --jq '.[].tagName')"
+          previous="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -- '-' | grep -Fx -f <(printf '%s\n' "$published") | head -1 || true)"
           {
             echo "version=$version"
             echo "order=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)"
@@ -52,8 +80,11 @@ jobs:
     with:
       android_channel: alpha
       build_suffix: ${{ needs.label.outputs.order }}
+      version: ${{ needs.label.outputs.version }}
     secrets:
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
+      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
 
@@ -88,11 +119,11 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.label.outputs.version }}
           PREVIOUS: ${{ needs.label.outputs.previous }}
         run: |
           set -euo pipefail
+          TAG="v${VERSION}"
           mkdir -p assets
           release="astral-${VERSION}"
           cp "$(find artifacts/astral-deb -name '*_iphoneos-arm64.deb' | head -1)" "assets/${release}.deb"
@@ -109,9 +140,15 @@ jobs:
 
           ${changes}
 
-          - iOS: sideload the IPA, add the AltStore source https://astral.llc/app-repo.json, or add the APT repo https://astral.llc/repo/ on a jailbroken device (the -roothide deb is for roothide jailbreaks).
-          - Android: install astral.apks with SAI or another split installer, or the module APK with Vector (recommended) or another Xposed framework."
-          gh release create "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
+          - iOS: sideload the IPA, add the source https://astral.llc/app-repo.json to Feather, SideStore or AltStore, or add the APT repo https://astral.llc/repo/ to Sileo or Zebra on a jailbroken device (the -roothide deb is for roothide jailbreaks).
+          - Android: install astral.apks with SAI or another split installer, or the module APK with Vector (recommended) or another Xposed framework. Obtainium can track either one from this repository's releases for updates."
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = "true" ]; then
+            gh release delete "$TAG" --yes
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+          fi
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "astral ${VERSION}" --notes "$notes"
           gh release upload "$TAG" assets/*
           gh release edit "$TAG" --draft=false
           ipa="assets/${release}.ipa"
@@ -138,6 +175,125 @@ jobs:
           ipa: ${{ steps.release.outputs.ipa }}
           ipa-url: ${{ steps.release.outputs.ipa_url }}
           description: astral ${{ needs.label.outputs.version }}
+
+  catalog:
+    name: Offer the release in the catalog
+    needs: [label, publish]
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    environment: release
+    concurrency:
+      group: catalog
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: astral-cli-linux
+          path: ${{ runner.temp }}/astral-cli
+
+      - name: Point the catalog at the published release
+        env:
+          ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.label.outputs.version }}
+        run: |-
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          key="$RUNNER_TEMP/astral-plugin-signing.pem"
+          umask 077
+          printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            "$RUNNER_TEMP/astral-cli/astral" release --record "$VERSION"
+            ASTRAL_SIGNING_KEY_FILE="$key" "$RUNNER_TEMP/astral-cli/astral" release --catalog "$VERSION"
+            if git diff --quiet; then
+              echo "main already records astral $VERSION" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+            git commit -qam "chore(release): astral ${VERSION}"
+            if git push -q "$remote" HEAD:main; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::main kept moving; the catalog still offers the previous release"
+              exit 1
+            fi
+            git fetch -q "$remote" main
+            git reset -q --hard FETCH_HEAD
+          done
+          rm -f "$key"
+
+  author-tools-linux:
+    name: Attach astral-dev for Linux
+    needs: publish
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    container:
+      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    permissions:
+      contents: write
+      packages: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build astral and astral-dev
+        env:
+          TARGET: x86_64-unknown-linux-gnu
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          mkdir -p dist
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.tgz --repo "$GITHUB_REPOSITORY" --clobber
+
+  author-tools-macos:
+    name: Attach astral-dev for macOS
+    needs: publish
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build astral and astral-dev
+        env:
+          TARGET: aarch64-apple-darwin
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          mkdir -p dist
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.tgz --repo "$GITHUB_REPOSITORY" --clobber
 
   pages:
     name: Deploy the feeds

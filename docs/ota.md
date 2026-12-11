@@ -38,7 +38,7 @@ The interface between bundle and loader is the import and export list of `astral
 ## The bundle
 
 - `astral-core` and the glue in `packages/ios` and `packages/android` move to `wasm32-wasip1` and are written against the bridges instead of `objc2` and `jni`. Platform branches become runtime checks of `loader.platform()`, so one file holds both.
-- Threads: the bundle runs on one WASM thread with an event loop pumped by the loader. Timers, the Lua scheduler and background work are loader callbacks, the same pump the playground's `preview.wasm` needs.
+- Threads: the bundle runs on one WASM thread with an event loop pumped by the loader. Timers, the Lua scheduler and background work are loader callbacks, the same pump the addon studio's `preview.wasm` needs.
 - Size target: under 8 MB zstd-compressed.
 
 ## Update flow
@@ -104,7 +104,7 @@ astral → Updates holds:
 
 Each phase is one PR and is proved on the vphone and the AVD.
 
-0. **Measure.** Build `astral-core` for `wasm32-wasip1` (the playground already does) and replay a captured session through it with `cargo astral replay` on the vphone and the AVD. Compare native, Cranelift, Pulley and wasmi on time per batch and on launch time. Pass mark: Pulley under 2 ms per batch at the 95th percentile, and launch within 150 ms of native.
+0. **Measure.** Build `astral-core` for `wasm32-wasip1` (the addon studio already does) and replay a captured session through it with `cargo astral replay` on the vphone and the AVD. Compare native, Cranelift, Pulley and wasmi on time per batch and on launch time. Pass mark: Pulley under 2 ms per batch at the 95th percentile, and launch within 150 ms of native.
 1. **ABI.** Add `packages/loader/abi` with the import and export definitions and the generated host and guest bindings.
 2. **Loader.** Add `packages/loader/{core,ios,android}` with wasmtime, the bridges and the updater, running a bundle that only logs and reports healthy.
 3. **Core into the bundle.** Core runs in WASM behind the Phoenix wire bridge. The native glue still calls it through the ABI, so the app works throughout the move.
@@ -115,7 +115,7 @@ Each phase is one PR and is proved on the vphone and the AVD.
 
 ## Phase 0 results
 
-Measured on 2026-12-09 with `packages/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `packages/playground/engine` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
+Measured on 2026-12-09 with `packages/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `crates/studio` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
 
 | Device | Engine | Launch | Batch p50 | Batch p95 | Batch p99 |
 | --- | --- | ---: | ---: | ---: | ---: |

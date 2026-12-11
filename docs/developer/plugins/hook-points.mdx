@@ -1,0 +1,65 @@
+---
+title: 'Hook Points'
+description: 'Every place a plugin can attach code, and the permission each needs.'
+icon: 'link'
+---
+
+A plugin changes Discord only through these hooks. Events arrive through `astral.events.on(astral.Event.<Name>, fn)`; every other hook is an API that takes a callback. This page is generated from astral's source by `cargo test -p astral-core --test core hook_points`; rerun it with `ASTRAL_UPDATE_DOCS=1` after adding a hook.
+
+## Events
+
+| Event | Name | Permission |
+| --- | --- | --- |
+| `astral.Event.AppForeground` | `app.foreground` | `events.lifecycle` |
+| `astral.Event.AppBackground` | `app.background` | `events.lifecycle` |
+| `astral.Event.AppInactive` | `app.inactive` | `events.lifecycle` |
+| `astral.Event.AppearanceChange` | `appearance.change` | `events.lifecycle` |
+| `astral.Event.FontScaleChange` | `font_scale.change` | `events.lifecycle` |
+| `astral.Event.AppMemoryWarning` | `app.memory_warning` | `events.lifecycle` |
+| `astral.Event.AppScreenshot` | `app.screenshot` | `events.lifecycle` |
+| `astral.Event.ScreenChange` | `screen.change` | `events.lifecycle` |
+| `astral.Event.NetworkOnline` | `network.online` | `events.lifecycle` |
+| `astral.Event.NetworkOffline` | `network.offline` | `events.lifecycle` |
+| `astral.Event.AddonsChange` | `addons.change` | `events.lifecycle` |
+| `astral.Event.MessageCreate` | `message.create` | `events.messages` |
+| `astral.Event.MessageFilter` | `message.filter` | `events.messages.filter` |
+| `astral.Event.Gateway` | `gateway` | `events.gateway` |
+| `astral.Event.GatewaySend` | `gateway.send` | `gateway.send` |
+| `astral.Event.NotificationReply` | `notification.reply` | `ui.notifications` |
+| `astral.Event.StickerPick` | `picker.sticker` | `ui.composer` |
+| `astral.Event.EmojiPick` | `picker.emoji` | `ui.composer` |
+| `astral.Event.GifPick` | `picker.gif` | `ui.composer` |
+| `astral.Event.LinkOpen` | `link.open` | `ui.navigate` |
+| `astral.Event.PictureInPictureStart` | `picture_in_picture.start` | `ui.navigate` |
+| `astral.Event.PictureInPictureStop` | `picture_in_picture.stop` | `ui.navigate` |
+| `astral.Event.AudioPlayback` | `audio.playback` | `audio` |
+| `astral.Event.SoundPlay` | `sound.play` | `audio` |
+| `astral.Event.ShareReceive` | `share.receive` | `share.receive` |
+| `astral.Event.BackgroundRefresh` | `background.refresh` | `background` |
+
+## Other hooks
+
+Each registers a function astral calls whenever its moment comes, until the plugin stops. The [API reference](https://github.com/astral-app/astral/blob/main/docs/plugins.md) says when it runs and which permission it needs.
+
+| API |
+| --- |
+| `astral.settings.button(key, title, fn, { subtitle, section, icon, detail })` |
+| `astral.settings.on_change(key, fn)` |
+| `astral.ui.decorate(Target.MessageAuthor, fn)` |
+| `astral.ui.relabel(target, fn)` |
+| `astral.ui.message_background(fn)` |
+| `astral.ui.message_action(label, fn, { icon, danger, when, keep_menu, place })` |
+| `astral.ui.menu_action(label, fn, { icon, danger, when })` |
+| `astral.ui.composer_button(key, { label, icon, color, visible }, fn)` |
+| `astral.ui.style_sheets(fn)` |
+| `astral.ui.style_text(fn)` |
+| `astral.media.on_save(fn)` |
+| `astral.bus.on(topic, fn)` |
+| `astral.ui.text_transform(fn)` |
+| `astral.ui.image_rewrite(prefix, fn)` |
+| `astral.ui.composer(fn)` |
+| `astral.events.tap(module, fn)` |
+| `astral.net.intercept{path, method?, request?, response?}` |
+| `astral.commands.register{name, description, options?, execute}` |
+| `astral.keys.register({ input, modifiers?, title }, fn)` |
+| `astral.messages.transform(fn)` |

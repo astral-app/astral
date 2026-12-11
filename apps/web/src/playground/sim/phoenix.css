@@ -1,0 +1,129 @@
+.phoenix-stack > *,
+.phoenix-navigator > * {
+	grid-area: 1 / 1;
+}
+
+.phoenix-paging {
+	container-type: inline-size;
+}
+
+.phoenix-paging > * > * {
+	flex: 0 0 100cqw;
+	width: 100cqw;
+}
+
+.phoenix-sheet {
+	margin-top: 116px;
+	height: calc(100% - 116px);
+	overflow: hidden;
+	animation: phoenix-sheet-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.phoenix-page-sheet {
+	margin-top: 62px;
+	height: calc(100% - 62px) !important;
+	border-radius: 38px 38px 0 0;
+	overflow: hidden;
+	animation: phoenix-sheet-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.phoenix-fit-sheet {
+	align-self: end;
+	justify-self: stretch;
+	width: 100% !important;
+	height: auto !important;
+	max-height: calc(100% - 116px);
+	margin-top: 0;
+	box-shadow: 0 0 0 100vmax var(--scrim, rgba(0, 0, 0, 0.6));
+}
+
+@keyframes phoenix-sheet-in {
+	from {
+		translate: 0 100%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.phoenix-sheet,
+	.phoenix-page-sheet {
+		animation: none;
+	}
+}
+
+.phoenix-list,
+.phoenix-scroll,
+.phoenix-hscroll {
+	scrollbar-width: none;
+}
+
+.phoenix-icon {
+	flex: none;
+	background-color: var(--icon-tint);
+	mask: var(--icon-source) center / contain no-repeat;
+}
+
+.phoenix-icon-missing {
+	mask: none;
+	border-radius: 30%;
+	scale: 0.6;
+	opacity: 0.5;
+}
+
+.phoenix-picture,
+.phoenix-player {
+	object-fit: cover;
+}
+
+.phoenix-text {
+	white-space: pre-wrap;
+}
+
+.phoenix-picture-hidden {
+	background: #4e505899;
+}
+
+.phoenix-emoji {
+	width: 20px;
+	height: 20px;
+	vertical-align: middle;
+}
+
+.phoenix-lottie {
+	pointer-events: none;
+	z-index: -1;
+}
+
+*:has(> .phoenix-lottie) {
+	isolation: isolate;
+}
+
+.phoenix-rive {
+	display: block;
+	pointer-events: none;
+}
+
+.phoenix-inspected {
+	display: contents;
+}
+
+.phoenix-inspector {
+	position: fixed;
+	z-index: 50;
+	max-width: 300px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: oklch(0.18 0.02 270 / 0.96);
+	color: oklch(0.92 0 0);
+	font: 11px/1.45 var(--font-mono, monospace);
+	pointer-events: none;
+	box-shadow: 0 6px 24px oklch(0 0 0 / 0.4);
+}
+
+.phoenix-inspector pre {
+	margin: 6px 0 0;
+	max-height: 240px;
+	overflow: hidden;
+	white-space: pre-wrap;
+	word-break: break-all;
+	opacity: 0.8;
+}

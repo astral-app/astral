@@ -9,6 +9,7 @@ local FORMATS = {
 	tiff = { limit = MAX_IMAGE_BYTES },
 	bmp = { limit = MAX_IMAGE_BYTES },
 	ico = { limit = MAX_IMAGE_BYTES },
+	jxl = { limit = MAX_IMAGE_BYTES },
 	heic = { limit = MAX_IMAGE_BYTES, proxied = true },
 	heif = { limit = MAX_IMAGE_BYTES, proxied = true },
 }
@@ -18,6 +19,7 @@ local PATHS = {
 	"%.[tT][iI][fF][fF]?$",
 	"%.[bB][mM][pP]$",
 	"%.[iI][cC][oO]$",
+	"%.[jJ][xX][lL]$",
 	"%.[hH][eE][iI][cCfF]$",
 }
 

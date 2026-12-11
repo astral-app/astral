@@ -1,0 +1,27 @@
+/* The small-screen notice: one centred column on the page. */
+.pg-notice {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--s-3);
+	padding: var(--s-6) var(--gutter);
+	text-align: center;
+}
+
+.pg-notice img {
+	margin-bottom: var(--s-2);
+}
+
+.pg-notice h1 {
+	margin: 0;
+	font-size: 1.75rem;
+}
+
+.pg-notice p {
+	max-width: 30ch;
+	margin: 0 0 var(--s-3);
+	color: var(--fg-2);
+	font-size: var(--fs-body);
+}

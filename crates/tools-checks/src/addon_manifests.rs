@@ -1,0 +1,114 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub use astral_addon_rules::{
+    AddonKind, description_problems, expected_id, manifest_problems, name_problems,
+};
+use astral_tools_build::{problems, repo};
+
+const ADDONS: [&str; 2] = ["packages", "addons"];
+const CATALOG_FIELDS: [&str; 4] = ["name", "description", "depends", "library"];
+
+fn stem(path: &Path) -> String {
+    path.file_stem()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn folders(kind: &str) -> Vec<PathBuf> {
+    let directory = repo::path(&[ADDONS[0], ADDONS[1], kind]);
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    found.sort();
+
+    found
+}
+
+fn addons() -> Vec<(AddonKind, String, PathBuf)> {
+    let mut found = Vec::new();
+
+    for (directory, kind) in [
+        ("plugins", AddonKind::Plugin),
+        ("internal", AddonKind::Internal),
+        ("icon-packs", AddonKind::Pack),
+        ("font-packs", AddonKind::Pack),
+        ("emoji-packs", AddonKind::Pack),
+    ] {
+        for folder in folders(directory) {
+            let manifest = folder.join("manifest.toml");
+
+            if manifest.is_file() {
+                found.push((kind, stem(&folder), manifest));
+            }
+        }
+    }
+
+    for theme in folders("themes") {
+        if theme
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+        {
+            found.push((AddonKind::Theme, stem(&theme), theme));
+        }
+    }
+
+    found
+}
+
+pub fn catalog_entries(text: &str) -> Result<BTreeMap<String, toml::Table>, String> {
+    let catalog: toml::Table =
+        toml::from_str(text).map_err(|error| format!("Failed to read the catalog: {error}"))?;
+
+    Ok(catalog
+        .into_iter()
+        .filter_map(|(_, value)| value.as_array().cloned())
+        .flatten()
+        .filter_map(|entry| entry.as_table().cloned())
+        .filter_map(|entry| Some((entry.get("id")?.as_str()?.to_owned(), entry)))
+        .collect())
+}
+
+pub fn catalog_problems(
+    manifest_text: &str,
+    catalog: &BTreeMap<String, toml::Table>,
+) -> Vec<String> {
+    let Ok(manifest) = toml::from_str::<toml::Table>(manifest_text) else {
+        return Vec::new();
+    };
+
+    let Some(entry) = manifest
+        .get("id")
+        .and_then(toml::Value::as_str)
+        .and_then(|id| catalog.get(id))
+    else {
+        return Vec::new();
+    };
+
+    CATALOG_FIELDS
+        .iter()
+        .filter(|field| manifest.get(**field) != entry.get(**field))
+        .map(|field| format!("{field} differs from packages/catalog/index.toml"))
+        .collect()
+}
+
+pub fn check() -> Result<(), String> {
+    let catalog = catalog_entries(&repo::read(&repo::path(&[repo::CATALOG]))?)?;
+    let mut problems = Vec::new();
+
+    for (kind, folder, manifest) in addons() {
+        let text = repo::read(&manifest)?;
+        let found = manifest_problems(kind, &folder, &text)
+            .into_iter()
+            .chain(catalog_problems(&text, &catalog));
+
+        for problem in found {
+            problems.push(format!("{}: {problem}", repo::relative(&manifest)));
+        }
+    }
+
+    problems::report("addon manifests", &problems)
+}

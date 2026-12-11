@@ -1,0 +1,450 @@
+import './editor.css';
+
+import {
+	autocompletion,
+	closeBrackets,
+	closeBracketsKeymap,
+	completionKeymap,
+} from '@codemirror/autocomplete';
+import {
+	defaultKeymap,
+	history,
+	historyKeymap,
+	indentWithTab,
+	toggleComment,
+} from '@codemirror/commands';
+import {
+	bracketMatching,
+	foldGutter,
+	foldKeymap,
+	indentOnInput,
+	indentService,
+	indentUnit,
+} from '@codemirror/language';
+import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import {
+	Decoration,
+	EditorView,
+	GutterMarker,
+	crosshairCursor,
+	drawSelection,
+	dropCursor,
+	gutter,
+	highlightActiveLine,
+	highlightActiveLineGutter,
+	highlightSpecialChars,
+	keymap,
+	lineNumbers,
+	rectangularSelection,
+	type DecorationSet,
+} from '@codemirror/view';
+import { createEffect, createSignal, onSettled } from 'solid-js';
+import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
+
+import type { ApiEntry, Problem } from '~/playground/engine/tools';
+import { KEYS } from '~/playground/keys';
+
+import { EditorMenu } from './context-menu';
+import { intellisense } from './intellisense';
+import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
+import { astralTheme } from './theme';
+
+const APP_KEYS = Object.values(KEYS);
+
+export type EditorApi = {
+	replace(text: string): void;
+	reveal(line: number): void;
+	insert(text: string): void;
+};
+
+export type CodeEditorProps = {
+	value: string;
+	entries: Map<string, ApiEntry>;
+	problems: Problem[];
+	onInput?: (value: string) => void;
+	onRun?: () => void;
+	onFormat?: () => void;
+	controls?: (api: EditorApi) => void;
+	breakpoints?: number[];
+	pausedLine?: number;
+	onToggleBreakpoint?: (line: number) => void;
+};
+
+type Marks = { breakpoints: readonly number[]; paused?: number; problems: readonly Problem[] };
+
+const setMarks = StateEffect.define<Marks>();
+
+class DotMarker extends GutterMarker {
+	constructor(readonly kind: 'breakpoint' | 'paused') {
+		super();
+	}
+
+	override eq(other: GutterMarker) {
+		return other instanceof DotMarker && other.kind === this.kind;
+	}
+
+	override toDOM() {
+		const dot = document.createElement('div');
+
+		dot.className = `pg-${this.kind}`;
+		return dot;
+	}
+}
+
+const BREAKPOINT = new DotMarker('breakpoint');
+const PAUSED = new DotMarker('paused');
+
+function clampLine(state: EditorState, line: number) {
+	return state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
+}
+
+function lineDecorations(state: EditorState, marks: Marks): DecorationSet {
+	const ranges = [];
+	const seen = new Set<number>();
+
+	for (const problem of marks.problems) {
+		const line = clampLine(state, problem.line);
+
+		if (seen.has(line.number) || problem.severity === 'info') {
+			continue;
+		}
+
+		seen.add(line.number);
+		ranges.push(Decoration.line({ class: `pg-mark-${problem.severity}` }).range(line.from));
+	}
+
+	if (marks.paused !== undefined && marks.paused <= state.doc.lines) {
+		ranges.push(
+			Decoration.line({ class: 'pg-paused-line' }).range(state.doc.line(marks.paused).from),
+		);
+	}
+
+	return Decoration.set(ranges, true);
+}
+
+const EMPTY_MARKS: Marks = { breakpoints: [], problems: [] };
+
+const marksField = StateField.define<{ marks: Marks; lines: DecorationSet }>({
+	create: () => ({ marks: EMPTY_MARKS, lines: Decoration.none }),
+	update(value, transaction) {
+		for (const effect of transaction.effects) {
+			if (effect.is(setMarks)) {
+				return {
+					marks: effect.value,
+					lines: lineDecorations(transaction.state, effect.value),
+				};
+			}
+		}
+
+		return transaction.docChanged
+			? { ...value, lines: value.lines.map(transaction.changes) }
+			: value;
+	},
+	provide: (field) => EditorView.decorations.from(field, (value) => value.lines),
+});
+
+function debugGutter(toggle: (line: number) => void) {
+	return gutter({
+		class: 'pg-debug-gutter',
+		markers(view) {
+			const { marks } = view.state.field(marksField);
+			const ranges = [];
+			const lines = [...new Set(marks.breakpoints)]
+				.filter((line) => line <= view.state.doc.lines)
+				.sort((a, b) => a - b);
+
+			for (const line of lines) {
+				ranges.push(
+					(line === marks.paused ? PAUSED : BREAKPOINT).range(
+						view.state.doc.line(line).from,
+					),
+				);
+			}
+
+			if (
+				marks.paused !== undefined &&
+				marks.paused <= view.state.doc.lines &&
+				!lines.includes(marks.paused)
+			) {
+				ranges.push(PAUSED.range(view.state.doc.line(marks.paused).from));
+			}
+
+			return RangeSet.of(ranges, true);
+		},
+		lineMarkerChange: (update) =>
+			update.transactions.some((transaction) =>
+				transaction.effects.some((effect) => effect.is(setMarks)),
+			),
+		initialSpacer: () => BREAKPOINT,
+		domEventHandlers: {
+			mousedown(view, block) {
+				toggle(view.state.doc.lineAt(block.from).number);
+				return true;
+			},
+		},
+	});
+}
+
+function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnostic[] {
+	return problems.map((problem) => {
+		const line = clampLine(state, problem.line);
+		const column = problem.column ? Math.min(problem.column - 1, line.length) : undefined;
+		const word = column === undefined ? undefined : /^\w+/.exec(line.text.slice(column))?.[0];
+		const start =
+			column === undefined
+				? line.from + (line.text.length - line.text.trimStart().length)
+				: line.from + column;
+		const end = column === undefined ? line.to : start + Math.max(1, word?.length ?? 1);
+
+		return {
+			from: Math.min(start, line.to),
+			to: Math.min(end, line.to),
+			severity: problem.severity,
+			message: problem.message,
+			source: 'astral',
+		};
+	});
+}
+
+const plutoIndent = indentService.of((context, position) => {
+	const line = context.lineAt(position, -1);
+
+	if (line.from === 0) {
+		return 0;
+	}
+
+	const previous = context.state.doc.lineAt(Math.max(0, line.from - 1));
+	const base =
+		/^\s*/.exec(previous.text)?.[0].replace(/\t/g, ' '.repeat(context.unit)).length ?? 0;
+	const after = context.textAfterPos(position);
+	const opened = INCREASE_INDENT.test(previous.text) ? context.unit : 0;
+	const closed = DECREASE_INDENT.test(after) ? context.unit : 0;
+
+	return Math.max(0, base + opened - closed);
+});
+
+export function CodeEditor(props: CodeEditorProps) {
+	let host!: HTMLDivElement;
+	let syncing = false;
+	const wrapping = new Compartment();
+	const [view, setView] = createSignal<EditorView | undefined>(undefined, { ownedWrite: true });
+
+	function write(current: EditorView, text: string) {
+		const old = current.state.doc.toString();
+
+		if (old === text) {
+			return;
+		}
+
+		let start = 0;
+		let end = 0;
+		const shortest = Math.min(old.length, text.length);
+
+		while (start < shortest && old[start] === text[start]) start += 1;
+
+		while (end < shortest - start && old[old.length - 1 - end] === text[text.length - 1 - end])
+			end += 1;
+
+		current.dispatch({
+			changes: {
+				from: start,
+				to: old.length - end,
+				insert: text.slice(start, text.length - end),
+			},
+		});
+	}
+
+	function replace(text: string) {
+		const current = view();
+
+		if (current) {
+			write(current, text);
+		} else {
+			props.onInput?.(text);
+		}
+	}
+
+	function insert(text: string) {
+		const current = view();
+
+		if (!current) {
+			return;
+		}
+
+		current.dispatch(current.state.replaceSelection(text));
+		current.focus();
+	}
+
+	function reveal(line: number) {
+		const current = view();
+
+		if (!current) {
+			return;
+		}
+
+		const target = clampLine(current.state, line);
+		const first = target.from + (target.text.length - target.text.trimStart().length);
+
+		current.dispatch({
+			selection: { anchor: first, head: target.to },
+			effects: EditorView.scrollIntoView(first, { y: 'center' }),
+		});
+		current.focus();
+	}
+
+	function keydown(event: KeyboardEvent) {
+		if (matchesKeyboardEvent(event, 'Shift+F10')) {
+			event.preventDefault();
+			event.stopPropagation();
+			event.target?.dispatchEvent(
+				new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }),
+			);
+
+			return;
+		}
+
+		const hotkey = APP_KEYS.find((keys) => matchesKeyboardEvent(event, keys));
+
+		if (!hotkey) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if (hotkey === KEYS.run && props.onRun) {
+			props.onRun();
+		} else if (hotkey === KEYS.format && props.onFormat) {
+			props.onFormat();
+		} else {
+			host.parentElement?.dispatchEvent(new KeyboardEvent('keydown', event));
+		}
+	}
+
+	function toggleWrap(current: EditorView) {
+		const wrapped = wrapping.get(current.state) === EditorView.lineWrapping;
+
+		current.dispatch({ effects: wrapping.reconfigure(wrapped ? [] : EditorView.lineWrapping) });
+		return true;
+	}
+
+	function extensions() {
+		const smarts = intellisense(() => props.entries);
+
+		return [
+			lineNumbers(),
+			...(props.onToggleBreakpoint
+				? [debugGutter((line) => props.onToggleBreakpoint?.(line))]
+				: []),
+			foldGutter(),
+			lintGutter(),
+			highlightActiveLineGutter(),
+			highlightSpecialChars(),
+			history(),
+			drawSelection(),
+			dropCursor(),
+			EditorState.allowMultipleSelections.of(true),
+			indentOnInput(),
+			indentUnit.of('\t'),
+			EditorState.tabSize.of(4),
+			plutoIndent,
+			bracketMatching(),
+			closeBrackets(),
+			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
+			rectangularSelection(),
+			crosshairCursor(),
+			highlightActiveLine(),
+			highlightSelectionMatches(),
+			pluto,
+			astralTheme,
+			marksField,
+			wrapping.of([]),
+			...smarts.extensions,
+			keymap.of([
+				{ key: 'Alt-z', run: toggleWrap },
+				{ key: 'Mod-/', run: toggleComment },
+				...closeBracketsKeymap,
+				...defaultKeymap,
+				...searchKeymap,
+				...historyKeymap,
+				...foldKeymap,
+				...completionKeymap,
+				indentWithTab,
+			]),
+			EditorView.contentAttributes.of({ 'aria-label': 'Plugin source' }),
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged && !syncing) {
+					props.onInput?.(update.state.doc.toString());
+				}
+			}),
+		];
+	}
+
+	createEffect(
+		() => [view(), props.value] as const,
+		([current, value]) => {
+			if (!current || current.state.doc.toString() === value) {
+				return;
+			}
+
+			syncing = true;
+			write(current, value);
+			syncing = false;
+		},
+	);
+
+	createEffect(
+		() =>
+			[
+				view(),
+				props.problems.map((problem) => ({ ...problem })),
+				[...(props.breakpoints ?? [])],
+				props.pausedLine,
+			] as const,
+		([current, problems, breakpoints, paused]) => {
+			if (!current) {
+				return;
+			}
+
+			current.dispatch(setDiagnostics(current.state, diagnostics(current.state, problems)), {
+				effects: setMarks.of({ problems, breakpoints, paused }),
+			});
+
+			if (paused !== undefined && paused <= current.state.doc.lines) {
+				current.dispatch({
+					effects: EditorView.scrollIntoView(current.state.doc.line(paused).from, {
+						y: 'nearest',
+					}),
+				});
+			}
+		},
+	);
+
+	onSettled(() => {
+		host.addEventListener('keydown', keydown, true);
+		props.controls?.({ replace, reveal, insert });
+
+		const editor = new EditorView({
+			parent: host,
+			state: EditorState.create({ doc: props.value, extensions: extensions() }),
+		});
+
+		setView(editor);
+
+		return () => {
+			host.removeEventListener('keydown', keydown, true);
+			editor.destroy();
+		};
+	});
+
+	return (
+		<EditorMenu
+			editor={() => view()}
+			onFormat={() => props.onFormat?.()}
+			ref={(element) => (host = element)}
+			class='code-editor'
+		/>
+	);
+}

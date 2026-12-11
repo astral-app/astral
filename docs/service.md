@@ -1,6 +1,6 @@
 # astral service
 
-The `astral-api` worker (`packages/service`) at `https://api.astral.llc` backs the astral Discord application and the astral GitHub App.
+The `astral-api` worker (`apps/service`) at `https://api.astral.llc` backs the astral Discord application and the astral GitHub App.
 
 ## Linked roles
 
@@ -24,7 +24,7 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 3. Secrets, with `CLOUDFLARE_API_TOKEN` set to a token with Workers Scripts, KV, D1 and Routes edit rights:
 
    ```bash
-   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret packages/service "$name"; done
+   for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret apps/service "$name"; done
    ```
 
 4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3.
@@ -36,11 +36,20 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 - `GET /v1/account/oauth`: the client id, redirect URI and scopes the client authorizes with.
 - `POST /v1/account/sign-in` with `{code}`: returns `{token, user}`.
-- `GET /v1/account/web`: the playground's sign-in, which redirects back with the token in the fragment.
+- `GET /v1/account/web`: the addon studio's sign-in, which redirects back with the token in the fragment.
 - `GET /v1/account/me`, `DELETE /v1/account/session`: the signed-in user, and sign out.
 - `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`.
-- `GET`, `PUT`, `DELETE /v1/playground/workspace`: the playground's collections.
+- `GET`, `PUT`, `DELETE /v1/playground/workspace`: the addon studio's collections.
 
-Accounts, sessions, OAuth state, sync documents and workspaces live in D1.
+## Ratings and reviews
 
-Deploy with `cargo astral worker deploy packages/service`: it runs `worker-build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `packages/crash-intake`.
+- `GET /v1/addons/ratings`: every rated addon's `{count, average}`, cached for five minutes; marketplace cards show it next to the version.
+- `GET /v1/addons/:id/reviews`: the addon's rating and its 50 newest reviews with author name, avatar, stars, text and time.
+- `PUT /v1/addons/:id/reviews` with `{rating, body}` (signed in): 1 to 5 stars and up to 1000 characters; one review per account and addon, replaced on edit.
+- `DELETE /v1/addons/:id/reviews` (signed in): removes your review.
+
+Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. The table comes from `migrations/0004_reviews.sql`.
+
+Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
+
+Deploy with `cargo astral worker deploy apps/service`: it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

@@ -1,0 +1,11591 @@
+[[emoji]]
+surrogates = "😀"
+names = ["grinning", "grinning_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😃"
+names = ["smiley"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😄"
+names = ["smile"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😁"
+names = ["grin"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😆"
+names = ["laughing", "satisfied"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥹"
+names = ["face_holding_back_tears"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😅"
+names = ["sweat_smile"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😂"
+names = ["joy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤣"
+names = ["rofl", "rolling_on_the_floor_laughing"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥲"
+names = ["smiling_face_with_tear"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☺️"
+names = ["relaxed", "smiling_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😊"
+names = ["blush"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😇"
+names = ["innocent"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙂"
+names = ["slight_smile", "slightly_smiling_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙃"
+names = ["upside_down", "upside_down_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😉"
+names = ["wink", "winking_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😌"
+names = ["relieved", "relieved_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😍"
+names = ["heart_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥰"
+names = ["smiling_face_with_3_hearts"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😘"
+names = ["kissing_heart"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😗"
+names = ["kissing", "kissing_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😙"
+names = ["kissing_smiling_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😚"
+names = ["kissing_closed_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😋"
+names = ["yum"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😛"
+names = ["stuck_out_tongue"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😝"
+names = ["stuck_out_tongue_closed_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😜"
+names = ["stuck_out_tongue_winking_eye"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤪"
+names = ["zany_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤨"
+names = ["face_with_raised_eyebrow"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧐"
+names = ["face_with_monocle"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤓"
+names = ["nerd", "nerd_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😎"
+names = ["sunglasses"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥸"
+names = ["disguised_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤩"
+names = ["star_struck"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥳"
+names = ["partying_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙂‍↕️"
+names = ["head_shaking_vertically"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😏"
+names = ["smirk", "smirking_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😒"
+names = ["unamused", "unamused_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙂‍↔️"
+names = ["head_shaking_horizontally"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😞"
+names = ["disappointed"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😔"
+names = ["pensive", "pensive_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😟"
+names = ["worried", "worried_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😕"
+names = ["confused", "confused_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙁"
+names = ["slight_frown", "slightly_frowning_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☹️"
+names = ["frowning2", "white_frowning_face", "frowning_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😣"
+names = ["persevere"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😖"
+names = ["confounded"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😫"
+names = ["tired_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😩"
+names = ["weary", "weary_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥺"
+names = ["pleading_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😢"
+names = ["cry", "crying_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😭"
+names = ["sob"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😤"
+names = ["triumph"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😠"
+names = ["angry", "angry_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😡"
+names = ["rage", "pouting_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤬"
+names = ["face_with_symbols_over_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤯"
+names = ["exploding_head"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😳"
+names = ["flushed", "flushed_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥵"
+names = ["hot_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥶"
+names = ["cold_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😶‍🌫️"
+names = ["face_in_clouds"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😱"
+names = ["scream"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😨"
+names = ["fearful", "fearful_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😰"
+names = ["cold_sweat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😥"
+names = ["disappointed_relieved"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😓"
+names = ["sweat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤗"
+names = ["hugging", "hugging_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤔"
+names = ["thinking", "thinking_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫣"
+names = ["face_with_peeking_eye"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤭"
+names = ["face_with_hand_over_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫢"
+names = ["face_with_open_eyes_and_hand_over_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫡"
+names = ["saluting_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤫"
+names = ["shushing_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫠"
+names = ["melting_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤥"
+names = ["lying_face", "liar"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😶"
+names = ["no_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫥"
+names = ["dotted_line_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😐"
+names = ["neutral_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫤"
+names = ["face_with_diagonal_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😑"
+names = ["expressionless"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫨"
+names = ["shaking_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😬"
+names = ["grimacing"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙄"
+names = ["rolling_eyes", "face_with_rolling_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😯"
+names = ["hushed", "hushed_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😦"
+names = ["frowning"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😧"
+names = ["anguished"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😮"
+names = ["open_mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😲"
+names = ["astonished"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥱"
+names = ["yawning_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫩"
+names = ["face_with_bags_under_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😴"
+names = ["sleeping", "sleeping_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤤"
+names = ["drooling_face", "drool"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😪"
+names = ["sleepy", "sleepy_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😮‍💨"
+names = ["face_exhaling"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😵"
+names = ["dizzy_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😵‍💫"
+names = ["face_with_spiral_eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤐"
+names = ["zipper_mouth", "zipper_mouth_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥴"
+names = ["woozy_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤢"
+names = ["nauseated_face", "sick"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤮"
+names = ["face_vomiting"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤧"
+names = ["sneezing_face", "sneeze"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😷"
+names = ["mask"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤒"
+names = ["thermometer_face", "face_with_thermometer"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤕"
+names = ["head_bandage", "face_with_head_bandage"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤑"
+names = ["money_mouth", "money_mouth_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤠"
+names = ["cowboy", "face_with_cowboy_hat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😈"
+names = ["smiling_imp"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👿"
+names = ["imp"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👹"
+names = ["japanese_ogre", "ogre"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👺"
+names = ["japanese_goblin", "goblin"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤡"
+names = ["clown", "clown_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💩"
+names = ["poop", "shit", "hankey", "poo", "pile_of_poo"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👻"
+names = ["ghost"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💀"
+names = ["skull", "skeleton"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☠️"
+names = ["skull_crossbones", "skull_and_crossbones"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👽"
+names = ["alien"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👾"
+names = ["space_invader", "alien_monster"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤖"
+names = ["robot", "robot_face"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎃"
+names = ["jack_o_lantern"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😺"
+names = ["smiley_cat", "grinning_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😸"
+names = ["smile_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😹"
+names = ["joy_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😻"
+names = ["heart_eyes_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😼"
+names = ["smirk_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😽"
+names = ["kissing_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙀"
+names = ["scream_cat", "weary_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😿"
+names = ["crying_cat_face", "crying_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "😾"
+names = ["pouting_cat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤝"
+names = ["handshake", "shaking_hands"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫶"
+names = ["heart_hands"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤲"
+names = ["palms_up_together"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👐"
+names = ["open_hands"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙌"
+names = ["raised_hands", "raising_hands"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👏"
+names = ["clap"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👍"
+names = ["thumbsup", "+1", "thumbup", "thumbs_up"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👎"
+names = ["thumbsdown", "-1", "thumbdown", "thumbs_down"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👊"
+names = ["punch", "oncoming_fist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "✊"
+names = ["fist", "raised_fist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤛"
+names = ["left_facing_fist", "left_fist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤜"
+names = ["right_facing_fist", "right_fist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫷"
+names = ["leftwards_pushing_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫸"
+names = ["rightwards_pushing_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤞"
+names = ["fingers_crossed", "hand_with_index_and_middle_finger_crossed"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "✌️"
+names = ["v", "victory_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫰"
+names = ["hand_with_index_finger_and_thumb_crossed"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤟"
+names = ["love_you_gesture"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤘"
+names = ["metal", "sign_of_the_horns"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👌"
+names = ["ok_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤌"
+names = ["pinched_fingers"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤏"
+names = ["pinching_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫳"
+names = ["palm_down_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫴"
+names = ["palm_up_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👈"
+names = ["point_left"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👉"
+names = ["point_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👆"
+names = ["point_up_2"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👇"
+names = ["point_down"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "☝️"
+names = ["point_up"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "✋"
+names = ["raised_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤚"
+names = ["raised_back_of_hand", "back_of_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🖐️"
+names = ["hand_splayed", "raised_hand_with_fingers_splayed"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🖖"
+names = ["vulcan", "raised_hand_with_part_between_middle_and_ring_fingers", "vulcan_salute"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👋"
+names = ["wave", "waving_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤙"
+names = ["call_me", "call_me_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫲"
+names = ["leftwards_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫱"
+names = ["rightwards_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💪"
+names = ["muscle", "flexed_biceps"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦾"
+names = ["mechanical_arm"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖕"
+names = ["middle_finger", "reversed_hand_with_middle_finger_extended"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "✍️"
+names = ["writing_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙏"
+names = ["pray", "folded_hands"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫵"
+names = ["index_pointing_at_the_viewer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦶"
+names = ["foot"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦵"
+names = ["leg"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦿"
+names = ["mechanical_leg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💄"
+names = ["lipstick"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💋"
+names = ["kiss", "kiss_mark"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👄"
+names = ["lips", "mouth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫦"
+names = ["biting_lip"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦷"
+names = ["tooth"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👅"
+names = ["tongue"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👂"
+names = ["ear"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦻"
+names = ["ear_with_hearing_aid"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👃"
+names = ["nose"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫆"
+names = ["fingerprint"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👣"
+names = ["footprints"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👁️"
+names = ["eye"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👀"
+names = ["eyes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫀"
+names = ["anatomical_heart"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫁"
+names = ["lungs"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧠"
+names = ["brain"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗣️"
+names = ["speaking_head", "speaking_head_in_silhouette"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👤"
+names = ["bust_in_silhouette"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👥"
+names = ["busts_in_silhouette"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫂"
+names = ["people_hugging"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👶"
+names = ["baby"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧒"
+names = ["child"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👧"
+names = ["girl"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👦"
+names = ["boy"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑"
+names = ["adult", "person"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩"
+names = ["woman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨"
+names = ["man"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦱"
+names = ["person_curly_hair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦱"
+names = ["woman_curly_haired"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦱"
+names = ["man_curly_haired"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦰"
+names = ["person_red_hair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦰"
+names = ["woman_red_haired"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦰"
+names = ["man_red_haired", "man_red_hair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👱"
+names = ["blond_haired_person", "person_with_blond_hair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👱‍♀️"
+names = ["blond_haired_woman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👱‍♂️"
+names = ["blond_haired_man"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦳"
+names = ["person_white_hair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦳"
+names = ["woman_white_haired"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦳"
+names = ["man_white_haired"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦲"
+names = ["person_bald"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦲"
+names = ["woman_bald"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦲"
+names = ["man_bald"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧔"
+names = ["bearded_person", "person_beard"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧔‍♀️"
+names = ["woman_beard"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧔‍♂️"
+names = ["man_beard"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧓"
+names = ["older_adult", "older_person"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👵"
+names = ["older_woman", "grandma", "old_woman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👴"
+names = ["older_man", "old_man"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👲"
+names = ["man_with_chinese_cap", "man_with_gua_pi_mao"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👳"
+names = ["person_wearing_turban", "man_with_turban"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👳‍♀️"
+names = ["woman_wearing_turban"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👳‍♂️"
+names = ["man_wearing_turban"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧕"
+names = ["woman_with_headscarf"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👮"
+names = ["police_officer", "cop"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👮‍♀️"
+names = ["woman_police_officer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👮‍♂️"
+names = ["man_police_officer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👷"
+names = ["construction_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👷‍♀️"
+names = ["woman_construction_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👷‍♂️"
+names = ["man_construction_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💂"
+names = ["guard", "guardsman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💂‍♀️"
+names = ["woman_guard"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💂‍♂️"
+names = ["man_guard"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🕵️"
+names = ["detective", "spy", "sleuth_or_spy"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🕵️‍♀️"
+names = ["woman_detective"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🕵️‍♂️"
+names = ["man_detective"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍⚕️"
+names = ["health_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍⚕️"
+names = ["woman_health_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍⚕️"
+names = ["man_health_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🌾"
+names = ["farmer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🌾"
+names = ["woman_farmer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🌾"
+names = ["man_farmer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🍳"
+names = ["cook"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🍳"
+names = ["woman_cook"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🍳"
+names = ["man_cook"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🎓"
+names = ["student"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🎓"
+names = ["woman_student"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🎓"
+names = ["man_student"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🎤"
+names = ["singer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🎤"
+names = ["woman_singer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🎤"
+names = ["man_singer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🏫"
+names = ["teacher"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🏫"
+names = ["woman_teacher"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🏫"
+names = ["man_teacher"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🏭"
+names = ["factory_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🏭"
+names = ["woman_factory_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🏭"
+names = ["man_factory_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍💻"
+names = ["technologist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍💻"
+names = ["woman_technologist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍💻"
+names = ["man_technologist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍💼"
+names = ["office_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍💼"
+names = ["woman_office_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍💼"
+names = ["man_office_worker"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🔧"
+names = ["mechanic"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🔧"
+names = ["woman_mechanic"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🔧"
+names = ["man_mechanic"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🔬"
+names = ["scientist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🔬"
+names = ["woman_scientist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🔬"
+names = ["man_scientist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🎨"
+names = ["artist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🎨"
+names = ["woman_artist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🎨"
+names = ["man_artist"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🚒"
+names = ["firefighter"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🚒"
+names = ["woman_firefighter"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🚒"
+names = ["man_firefighter"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍✈️"
+names = ["pilot"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍✈️"
+names = ["woman_pilot"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍✈️"
+names = ["man_pilot"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🚀"
+names = ["astronaut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🚀"
+names = ["woman_astronaut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🚀"
+names = ["man_astronaut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍⚖️"
+names = ["judge"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍⚖️"
+names = ["woman_judge"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍⚖️"
+names = ["man_judge"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👰"
+names = ["person_with_veil"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👰‍♀️"
+names = ["woman_with_veil", "bride_with_veil"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👰‍♂️"
+names = ["man_with_veil"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤵"
+names = ["person_in_tuxedo"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤵‍♀️"
+names = ["woman_in_tuxedo"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤵‍♂️"
+names = ["man_in_tuxedo"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫅"
+names = ["person_with_crown"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👸"
+names = ["princess"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤴"
+names = ["prince"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦸"
+names = ["superhero"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦸‍♀️"
+names = ["woman_superhero"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦸‍♂️"
+names = ["man_superhero"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦹"
+names = ["supervillain"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦹‍♀️"
+names = ["woman_supervillain"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🦹‍♂️"
+names = ["man_supervillain"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🥷"
+names = ["ninja"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🎄"
+names = ["mx_claus"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤶"
+names = ["mrs_claus", "mother_christmas"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🎅"
+names = ["santa", "santa_claus"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧙"
+names = ["mage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧙‍♀️"
+names = ["woman_mage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧙‍♂️"
+names = ["man_mage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧝"
+names = ["elf"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧝‍♀️"
+names = ["woman_elf"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧝‍♂️"
+names = ["man_elf"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧌"
+names = ["troll"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧛"
+names = ["vampire"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧛‍♀️"
+names = ["woman_vampire"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧛‍♂️"
+names = ["man_vampire"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧟"
+names = ["zombie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧟‍♀️"
+names = ["woman_zombie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧟‍♂️"
+names = ["man_zombie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧞"
+names = ["genie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧞‍♀️"
+names = ["woman_genie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧞‍♂️"
+names = ["man_genie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧜"
+names = ["merperson"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧜‍♀️"
+names = ["mermaid"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧜‍♂️"
+names = ["merman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧚"
+names = ["fairy"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧚‍♀️"
+names = ["woman_fairy"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧚‍♂️"
+names = ["man_fairy"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👼"
+names = ["angel", "baby_angel"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫄"
+names = ["pregnant_person"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤰"
+names = ["pregnant_woman", "expecting_woman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🫃"
+names = ["pregnant_man"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤱"
+names = ["breast_feeding"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🍼"
+names = ["person_feeding_baby"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🍼"
+names = ["woman_feeding_baby"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🍼"
+names = ["man_feeding_baby"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙇"
+names = ["person_bowing", "bow"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙇‍♀️"
+names = ["woman_bowing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙇‍♂️"
+names = ["man_bowing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💁"
+names = ["person_tipping_hand", "information_desk_person"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💁‍♀️"
+names = ["woman_tipping_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💁‍♂️"
+names = ["man_tipping_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙅"
+names = ["person_gesturing_no", "no_good"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙅‍♀️"
+names = ["woman_gesturing_no"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙅‍♂️"
+names = ["man_gesturing_no"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙆"
+names = ["person_gesturing_ok"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙆‍♀️"
+names = ["woman_gesturing_ok"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙆‍♂️"
+names = ["man_gesturing_ok"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙋"
+names = ["person_raising_hand", "raising_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙋‍♀️"
+names = ["woman_raising_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙋‍♂️"
+names = ["man_raising_hand"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧏"
+names = ["deaf_person"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧏‍♀️"
+names = ["deaf_woman"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧏‍♂️"
+names = ["deaf_man"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤦"
+names = ["person_facepalming", "face_palm", "facepalm"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤦‍♀️"
+names = ["woman_facepalming"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤦‍♂️"
+names = ["man_facepalming"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤷"
+names = ["person_shrugging", "shrug"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤷‍♀️"
+names = ["woman_shrugging"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤷‍♂️"
+names = ["man_shrugging"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙎"
+names = ["person_pouting", "person_with_pouting_face"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙎‍♀️"
+names = ["woman_pouting"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙎‍♂️"
+names = ["man_pouting"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙍"
+names = ["person_frowning"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙍‍♀️"
+names = ["woman_frowning"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🙍‍♂️"
+names = ["man_frowning"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💇"
+names = ["person_getting_haircut", "haircut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💇‍♀️"
+names = ["woman_getting_haircut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💇‍♂️"
+names = ["man_getting_haircut"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💆"
+names = ["person_getting_massage", "massage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💆‍♀️"
+names = ["woman_getting_face_massage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💆‍♂️"
+names = ["man_getting_face_massage"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧖"
+names = ["person_in_steamy_room"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧖‍♀️"
+names = ["woman_in_steamy_room"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧖‍♂️"
+names = ["man_in_steamy_room"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💅"
+names = ["nail_care", "nail_polish"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤳"
+names = ["selfie"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "💃"
+names = ["dancer", "woman_dancing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🕺"
+names = ["man_dancing", "male_dancer"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👯"
+names = ["people_with_bunny_ears_partying", "dancers"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👯‍♀️"
+names = ["women_with_bunny_ears_partying"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👯‍♂️"
+names = ["men_with_bunny_ears_partying"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕴️"
+names = ["levitate", "man_in_business_suit_levitating"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦽"
+names = ["person_in_manual_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦽"
+names = ["woman_in_manual_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦽"
+names = ["man_in_manual_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦽‍➡️"
+names = ["person_in_manual_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦽‍➡️"
+names = ["woman_in_manual_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦽‍➡️"
+names = ["man_in_manual_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦼"
+names = ["person_in_motorized_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦼"
+names = ["woman_in_motorized_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦼"
+names = ["man_in_motorized_wheelchair"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦼‍➡️"
+names = ["person_in_motorized_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦼‍➡️"
+names = ["woman_in_motorized_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦼‍➡️"
+names = ["man_in_motorized_wheelchair_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶"
+names = ["person_walking", "walking"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶‍♀️"
+names = ["woman_walking"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶‍♂️"
+names = ["man_walking"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶‍➡️"
+names = ["person_walking_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶‍♀️‍➡️"
+names = ["woman_walking_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚶‍♂️‍➡️"
+names = ["man_walking_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦯"
+names = ["person_with_probing_cane"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦯"
+names = ["woman_with_probing_cane"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦯"
+names = ["man_with_probing_cane"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🦯‍➡️"
+names = ["person_with_white_cane_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👩‍🦯‍➡️"
+names = ["woman_with_white_cane_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "👨‍🦯‍➡️"
+names = ["man_with_white_cane_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎"
+names = ["person_kneeling"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎‍♀️"
+names = ["woman_kneeling"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎‍♂️"
+names = ["man_kneeling"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎‍➡️"
+names = ["person_kneeling_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎‍♀️‍➡️"
+names = ["woman_kneeling_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧎‍♂️‍➡️"
+names = ["man_kneeling_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃"
+names = ["person_running", "runner"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃‍♀️"
+names = ["woman_running"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃‍♂️"
+names = ["man_running"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃‍➡️"
+names = ["person_running_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃‍♀️‍➡️"
+names = ["woman_running_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏃‍♂️‍➡️"
+names = ["man_running_facing_right"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧍"
+names = ["person_standing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧍‍♀️"
+names = ["woman_standing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧍‍♂️"
+names = ["man_standing"]
+category = "people"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧑‍🤝‍🧑"
+names = ["people_holding_hands"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👫"
+names = ["couple"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👭"
+names = ["two_women_holding_hands"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👬"
+names = ["two_men_holding_hands"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💑"
+names = ["couple_with_heart"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍❤️‍👨"
+names = ["couple_with_heart_woman_man"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍❤️‍👩"
+names = ["couple_ww", "couple_with_heart_ww"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍❤️‍👨"
+names = ["couple_mm", "couple_with_heart_mm"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💏"
+names = ["couplekiss"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍❤️‍💋‍👨"
+names = ["kiss_woman_man"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍❤️‍💋‍👩"
+names = ["kiss_ww", "couplekiss_ww"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍❤️‍💋‍👨"
+names = ["kiss_mm", "couplekiss_mm", "kiss_man_man"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧑‍🧑‍🧒"
+names = ["family_adult_adult_child"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧑‍🧑‍🧒‍🧒"
+names = ["family_adult_adult_child_child"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧑‍🧒‍🧒"
+names = ["family_adult_child_child"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧑‍🧒"
+names = ["family_adult_child"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👪"
+names = ["family"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👩‍👦"
+names = ["family_man_woman_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👩‍👧"
+names = ["family_mwg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👩‍👧‍👦"
+names = ["family_mwgb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👩‍👦‍👦"
+names = ["family_mwbb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👩‍👧‍👧"
+names = ["family_mwgg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👩‍👦"
+names = ["family_wwb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👩‍👧"
+names = ["family_wwg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👩‍👧‍👦"
+names = ["family_wwgb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👩‍👦‍👦"
+names = ["family_wwbb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👩‍👧‍👧"
+names = ["family_wwgg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👨‍👦"
+names = ["family_mmb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👨‍👧"
+names = ["family_mmg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👨‍👧‍👦"
+names = ["family_mmgb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👨‍👦‍👦"
+names = ["family_mmbb"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👨‍👧‍👧"
+names = ["family_mmgg"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👦"
+names = ["family_woman_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👧"
+names = ["family_woman_girl"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👧‍👦"
+names = ["family_woman_girl_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👦‍👦"
+names = ["family_woman_boy_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👩‍👧‍👧"
+names = ["family_woman_girl_girl"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👦"
+names = ["family_man_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👧"
+names = ["family_man_girl"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👧‍👦"
+names = ["family_man_girl_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👦‍👦"
+names = ["family_man_boy_boy"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👨‍👧‍👧"
+names = ["family_man_girl_girl"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪢"
+names = ["knot"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧶"
+names = ["yarn"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧵"
+names = ["thread"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪡"
+names = ["sewing_needle"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧥"
+names = ["coat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥼"
+names = ["lab_coat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦺"
+names = ["safety_vest"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👚"
+names = ["womans_clothes"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👕"
+names = ["shirt", "t_shirt"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👖"
+names = ["jeans"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩲"
+names = ["briefs"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩳"
+names = ["shorts"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👔"
+names = ["necktie"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👗"
+names = ["dress"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👙"
+names = ["bikini"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩱"
+names = ["one_piece_swimsuit"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👘"
+names = ["kimono"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥻"
+names = ["sari"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩴"
+names = ["thong_sandal"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥿"
+names = ["womans_flat_shoe", "flat_shoe"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👠"
+names = ["high_heel"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👡"
+names = ["sandal", "womans_sandal"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👢"
+names = ["boot", "womans_boot"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👞"
+names = ["mans_shoe"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👟"
+names = ["athletic_shoe", "running_shoe"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥾"
+names = ["hiking_boot"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧦"
+names = ["socks"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧤"
+names = ["gloves"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧣"
+names = ["scarf"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎩"
+names = ["tophat", "top_hat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧢"
+names = ["billed_cap"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👒"
+names = ["womans_hat"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎓"
+names = ["mortar_board"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛑️"
+names = ["helmet_with_cross", "helmet_with_white_cross"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪖"
+names = ["military_helmet"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👑"
+names = ["crown"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💍"
+names = ["ring"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👝"
+names = ["pouch", "clutch_bag"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👛"
+names = ["purse"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👜"
+names = ["handbag"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💼"
+names = ["briefcase"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎒"
+names = ["school_satchel", "backpack"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧳"
+names = ["luggage"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👓"
+names = ["eyeglasses", "glasses"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕶️"
+names = ["dark_sunglasses"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥽"
+names = ["goggles"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌂"
+names = ["closed_umbrella"]
+category = "people"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐶"
+names = ["dog", "dog_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐱"
+names = ["cat", "cat_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐭"
+names = ["mouse", "mouse_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐹"
+names = ["hamster"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐰"
+names = ["rabbit", "rabbit_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦊"
+names = ["fox", "fox_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐻"
+names = ["bear"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐼"
+names = ["panda_face", "panda"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐻‍❄️"
+names = ["polar_bear"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐨"
+names = ["koala"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐯"
+names = ["tiger", "tiger_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦁"
+names = ["lion_face", "lion"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐮"
+names = ["cow", "cow_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐷"
+names = ["pig", "pig_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐽"
+names = ["pig_nose"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐸"
+names = ["frog"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐵"
+names = ["monkey_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙈"
+names = ["see_no_evil"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙉"
+names = ["hear_no_evil"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🙊"
+names = ["speak_no_evil"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐒"
+names = ["monkey"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐔"
+names = ["chicken"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐧"
+names = ["penguin"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐦"
+names = ["bird"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐤"
+names = ["baby_chick"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐣"
+names = ["hatching_chick"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐥"
+names = ["hatched_chick"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪿"
+names = ["goose"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦆"
+names = ["duck"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐦‍⬛"
+names = ["black_bird"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦅"
+names = ["eagle"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦉"
+names = ["owl"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦇"
+names = ["bat"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐺"
+names = ["wolf"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐗"
+names = ["boar"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐴"
+names = ["horse", "horse_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦄"
+names = ["unicorn", "unicorn_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫎"
+names = ["moose"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐝"
+names = ["bee", "honeybee"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪱"
+names = ["worm"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐛"
+names = ["bug"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦋"
+names = ["butterfly"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐌"
+names = ["snail"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐞"
+names = ["lady_beetle"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐜"
+names = ["ant"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪰"
+names = ["fly"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪲"
+names = ["beetle"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪳"
+names = ["cockroach"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦟"
+names = ["mosquito"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦗"
+names = ["cricket"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕷️"
+names = ["spider"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕸️"
+names = ["spider_web"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦂"
+names = ["scorpion"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐢"
+names = ["turtle"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐍"
+names = ["snake"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦎"
+names = ["lizard"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦖"
+names = ["t_rex"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦕"
+names = ["sauropod"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐙"
+names = ["octopus"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦑"
+names = ["squid"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪼"
+names = ["jellyfish"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦐"
+names = ["shrimp"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦞"
+names = ["lobster"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦀"
+names = ["crab"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐡"
+names = ["blowfish"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐠"
+names = ["tropical_fish"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐟"
+names = ["fish"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐬"
+names = ["dolphin"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐳"
+names = ["whale"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐋"
+names = ["whale2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦈"
+names = ["shark"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦭"
+names = ["seal"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐊"
+names = ["crocodile"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐅"
+names = ["tiger2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐆"
+names = ["leopard"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦓"
+names = ["zebra"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦍"
+names = ["gorilla"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦧"
+names = ["orangutan"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦣"
+names = ["mammoth"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐘"
+names = ["elephant"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦛"
+names = ["hippopotamus"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦏"
+names = ["rhino", "rhinoceros"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐪"
+names = ["dromedary_camel"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐫"
+names = ["camel"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦒"
+names = ["giraffe"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦘"
+names = ["kangaroo"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦬"
+names = ["bison"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐃"
+names = ["water_buffalo"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐂"
+names = ["ox"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐄"
+names = ["cow2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫏"
+names = ["donkey"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐎"
+names = ["racehorse"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐖"
+names = ["pig2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐏"
+names = ["ram"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐑"
+names = ["sheep", "ewe"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦙"
+names = ["llama"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐐"
+names = ["goat"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦌"
+names = ["deer"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐕"
+names = ["dog2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐩"
+names = ["poodle"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦮"
+names = ["guide_dog"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐕‍🦺"
+names = ["service_dog"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐈"
+names = ["cat2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐈‍⬛"
+names = ["black_cat"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪶"
+names = ["feather"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪽"
+names = ["wing"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐓"
+names = ["rooster"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦃"
+names = ["turkey"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦤"
+names = ["dodo"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦚"
+names = ["peacock"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦜"
+names = ["parrot"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦢"
+names = ["swan"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦩"
+names = ["flamingo"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕊️"
+names = ["dove", "dove_of_peace"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐇"
+names = ["rabbit2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦝"
+names = ["raccoon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦨"
+names = ["skunk"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦡"
+names = ["badger"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦫"
+names = ["beaver"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦦"
+names = ["otter"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦥"
+names = ["sloth"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐁"
+names = ["mouse2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐀"
+names = ["rat"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐿️"
+names = ["chipmunk"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦔"
+names = ["hedgehog"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐾"
+names = ["feet", "paw_prints"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐉"
+names = ["dragon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐲"
+names = ["dragon_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐦‍🔥"
+names = ["phoenix"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌵"
+names = ["cactus"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎄"
+names = ["christmas_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌲"
+names = ["evergreen_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌳"
+names = ["deciduous_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌴"
+names = ["palm_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪾"
+names = ["leafless_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪵"
+names = ["wood"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌱"
+names = ["seedling"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌿"
+names = ["herb"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☘️"
+names = ["shamrock"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍀"
+names = ["four_leaf_clover"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎍"
+names = ["bamboo"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪴"
+names = ["potted_plant"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎋"
+names = ["tanabata_tree"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍃"
+names = ["leaves"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍂"
+names = ["fallen_leaf"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍁"
+names = ["maple_leaf"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪺"
+names = ["nest_with_eggs"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪹"
+names = ["empty_nest"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍄"
+names = ["mushroom"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍄‍🟫"
+names = ["brown_mushroom"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🐚"
+names = ["shell", "spiral_shell"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪸"
+names = ["coral"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪨"
+names = ["rock"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌾"
+names = ["ear_of_rice", "sheaf_of_rice"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💐"
+names = ["bouquet"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌷"
+names = ["tulip"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌹"
+names = ["rose"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥀"
+names = ["wilted_rose", "wilted_flower"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪻"
+names = ["hyacinth"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪷"
+names = ["lotus"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌺"
+names = ["hibiscus"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌸"
+names = ["cherry_blossom"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌼"
+names = ["blossom"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌻"
+names = ["sunflower"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌞"
+names = ["sun_with_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌝"
+names = ["full_moon_with_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌛"
+names = ["first_quarter_moon_with_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌜"
+names = ["last_quarter_moon_with_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌚"
+names = ["new_moon_with_face", "new_moon_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌕"
+names = ["full_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌖"
+names = ["waning_gibbous_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌗"
+names = ["last_quarter_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌘"
+names = ["waning_crescent_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌑"
+names = ["new_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌒"
+names = ["waxing_crescent_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌓"
+names = ["first_quarter_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌔"
+names = ["waxing_gibbous_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌙"
+names = ["crescent_moon"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌎"
+names = ["earth_americas"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌍"
+names = ["earth_africa"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌏"
+names = ["earth_asia"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪐"
+names = ["ringed_planet"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💫"
+names = ["dizzy"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⭐"
+names = ["star"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌟"
+names = ["star2", "glowing_star"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✨"
+names = ["sparkles"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚡"
+names = ["zap", "high_voltage"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☄️"
+names = ["comet"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💥"
+names = ["boom", "collision"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔥"
+names = ["fire", "flame"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌪️"
+names = ["cloud_tornado", "cloud_with_tornado", "tornado"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌈"
+names = ["rainbow"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☀️"
+names = ["sunny", "sun"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌤️"
+names = ["white_sun_small_cloud", "white_sun_with_small_cloud"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛅"
+names = ["partly_sunny"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌥️"
+names = ["white_sun_cloud", "white_sun_behind_cloud"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☁️"
+names = ["cloud"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌦️"
+names = ["white_sun_rain_cloud", "white_sun_behind_cloud_with_rain"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌧️"
+names = ["cloud_rain", "cloud_with_rain"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛈️"
+names = ["thunder_cloud_rain", "thunder_cloud_and_rain"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌩️"
+names = ["cloud_lightning", "cloud_with_lightning"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌨️"
+names = ["cloud_snow", "cloud_with_snow"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❄️"
+names = ["snowflake"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☃️"
+names = ["snowman2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛄"
+names = ["snowman"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌬️"
+names = ["wind_blowing_face", "wind_face"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💨"
+names = ["dash", "dashing_away"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💧"
+names = ["droplet"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💦"
+names = ["sweat_drops"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫧"
+names = ["bubbles"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☔"
+names = ["umbrella"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☂️"
+names = ["umbrella2"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌊"
+names = ["ocean", "water_wave"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌫️"
+names = ["fog"]
+category = "nature"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍏"
+names = ["green_apple"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍎"
+names = ["apple", "red_apple"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍐"
+names = ["pear"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍊"
+names = ["tangerine"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍋"
+names = ["lemon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍋‍🟩"
+names = ["lime"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍌"
+names = ["banana"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍉"
+names = ["watermelon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍇"
+names = ["grapes"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍓"
+names = ["strawberry"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫐"
+names = ["blueberries"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍈"
+names = ["melon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍒"
+names = ["cherries"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍑"
+names = ["peach"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥭"
+names = ["mango"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍍"
+names = ["pineapple"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥥"
+names = ["coconut"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥝"
+names = ["kiwi", "kiwifruit", "kiwi_fruit"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍅"
+names = ["tomato"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍆"
+names = ["eggplant"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥑"
+names = ["avocado"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫛"
+names = ["pea_pod"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥦"
+names = ["broccoli"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥬"
+names = ["leafy_green"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥒"
+names = ["cucumber"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌶️"
+names = ["hot_pepper"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫑"
+names = ["bell_pepper"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌽"
+names = ["corn", "ear_of_corn"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥕"
+names = ["carrot"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫒"
+names = ["olive"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧄"
+names = ["garlic"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧅"
+names = ["onion"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥔"
+names = ["potato"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫜"
+names = ["root_vegetable"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍠"
+names = ["sweet_potato"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫚"
+names = ["ginger_root"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥐"
+names = ["croissant"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥯"
+names = ["bagel"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍞"
+names = ["bread"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥖"
+names = ["french_bread", "baguette_bread"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥨"
+names = ["pretzel"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧀"
+names = ["cheese", "cheese_wedge"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥚"
+names = ["egg"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍳"
+names = ["cooking"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧈"
+names = ["butter"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥞"
+names = ["pancakes"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧇"
+names = ["waffle"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥓"
+names = ["bacon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥩"
+names = ["cut_of_meat"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍗"
+names = ["poultry_leg"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍖"
+names = ["meat_on_bone"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦴"
+names = ["bone"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌭"
+names = ["hotdog", "hot_dog"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍔"
+names = ["hamburger"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍟"
+names = ["fries", "french_fries"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍕"
+names = ["pizza"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫓"
+names = ["flatbread"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥪"
+names = ["sandwich"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥙"
+names = ["stuffed_flatbread", "stuffed_pita"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧆"
+names = ["falafel"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌮"
+names = ["taco"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌯"
+names = ["burrito"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫔"
+names = ["tamale"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥗"
+names = ["salad", "green_salad"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥘"
+names = ["shallow_pan_of_food", "paella"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫕"
+names = ["fondue"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥫"
+names = ["canned_food"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫙"
+names = ["jar"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍝"
+names = ["spaghetti"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍜"
+names = ["ramen", "steaming_bowl"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍲"
+names = ["stew", "pot_of_food"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍛"
+names = ["curry", "curry_rice"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍣"
+names = ["sushi"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍱"
+names = ["bento", "bento_box"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥟"
+names = ["dumpling"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦪"
+names = ["oyster"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍤"
+names = ["fried_shrimp"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍙"
+names = ["rice_ball"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍚"
+names = ["rice", "cooked_rice"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍘"
+names = ["rice_cracker"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍥"
+names = ["fish_cake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥠"
+names = ["fortune_cookie"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥮"
+names = ["moon_cake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍢"
+names = ["oden"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍡"
+names = ["dango"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍧"
+names = ["shaved_ice"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍨"
+names = ["ice_cream"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍦"
+names = ["icecream"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥧"
+names = ["pie"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧁"
+names = ["cupcake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍰"
+names = ["cake", "shortcake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎂"
+names = ["birthday", "birthday_cake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍮"
+names = ["custard", "pudding", "flan"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍭"
+names = ["lollipop"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍬"
+names = ["candy"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍫"
+names = ["chocolate_bar"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍿"
+names = ["popcorn"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍩"
+names = ["doughnut"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍪"
+names = ["cookie"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌰"
+names = ["chestnut"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥜"
+names = ["peanuts", "shelled_peanut"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫘"
+names = ["beans"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍯"
+names = ["honey_pot"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥛"
+names = ["milk", "glass_of_milk"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫗"
+names = ["pouring_liquid"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍼"
+names = ["baby_bottle"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫖"
+names = ["teapot"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☕"
+names = ["coffee", "hot_beverage"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍵"
+names = ["tea"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧉"
+names = ["mate"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧃"
+names = ["beverage_box"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥤"
+names = ["cup_with_straw"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧋"
+names = ["bubble_tea"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍶"
+names = ["sake"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍺"
+names = ["beer", "beer_mug"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍻"
+names = ["beers"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥂"
+names = ["champagne_glass", "clinking_glass"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍷"
+names = ["wine_glass"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥃"
+names = ["tumbler_glass", "whisky"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍸"
+names = ["cocktail"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍹"
+names = ["tropical_drink"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍾"
+names = ["champagne", "bottle_with_popping_cork"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧊"
+names = ["ice_cube"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥄"
+names = ["spoon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍴"
+names = ["fork_and_knife"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🍽️"
+names = ["fork_knife_plate", "fork_and_knife_with_plate"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥣"
+names = ["bowl_with_spoon"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥡"
+names = ["takeout_box"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥢"
+names = ["chopsticks"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧂"
+names = ["salt"]
+category = "food"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚽"
+names = ["soccer", "soccer_ball", "actual_football"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏀"
+names = ["basketball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏈"
+names = ["football"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚾"
+names = ["baseball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥎"
+names = ["softball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎾"
+names = ["tennis"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏐"
+names = ["volleyball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏉"
+names = ["rugby_football"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥏"
+names = ["flying_disc"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎱"
+names = ["8ball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪀"
+names = ["yo_yo"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏓"
+names = ["ping_pong", "table_tennis"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏸"
+names = ["badminton"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏒"
+names = ["hockey", "ice_hockey"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏑"
+names = ["field_hockey"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥍"
+names = ["lacrosse"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏏"
+names = ["cricket_game", "cricket_bat_ball"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪃"
+names = ["boomerang"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥅"
+names = ["goal", "goal_net"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛳"
+names = ["golf", "flag_in_hole"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪁"
+names = ["kite"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛝"
+names = ["playground_slide"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏹"
+names = ["bow_and_arrow", "archery"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎣"
+names = ["fishing_pole_and_fish", "fishing_pole"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤿"
+names = ["diving_mask"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥊"
+names = ["boxing_glove", "boxing_gloves"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥋"
+names = ["martial_arts_uniform", "karate_uniform"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎽"
+names = ["running_shirt_with_sash", "running_shirt"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛹"
+names = ["skateboard"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛼"
+names = ["roller_skate"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛷"
+names = ["sled"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛸️"
+names = ["ice_skate"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥌"
+names = ["curling_stone"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎿"
+names = ["ski", "skis"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛷️"
+names = ["skier"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏂"
+names = ["snowboarder"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🪂"
+names = ["parachute"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏋️"
+names = ["person_lifting_weights", "lifter", "weight_lifter"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏋️‍♀️"
+names = ["woman_lifting_weights"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏋️‍♂️"
+names = ["man_lifting_weights"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤼"
+names = ["people_wrestling", "wrestlers", "wrestling"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤼‍♀️"
+names = ["women_wrestling"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤼‍♂️"
+names = ["men_wrestling"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤸"
+names = ["person_doing_cartwheel", "cartwheel"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤸‍♀️"
+names = ["woman_cartwheeling"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤸‍♂️"
+names = ["man_cartwheeling"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "⛹️"
+names = ["person_bouncing_ball", "basketball_player", "person_with_ball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "⛹️‍♀️"
+names = ["woman_bouncing_ball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "⛹️‍♂️"
+names = ["man_bouncing_ball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤺"
+names = ["person_fencing", "fencer", "fencing"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤾"
+names = ["person_playing_handball", "handball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤾‍♀️"
+names = ["woman_playing_handball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤾‍♂️"
+names = ["man_playing_handball"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏌️"
+names = ["person_golfing", "golfer"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏌️‍♀️"
+names = ["woman_golfing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏌️‍♂️"
+names = ["man_golfing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏇"
+names = ["horse_racing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧘"
+names = ["person_in_lotus_position"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧘‍♀️"
+names = ["woman_in_lotus_position"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧘‍♂️"
+names = ["man_in_lotus_position"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏄"
+names = ["person_surfing", "surfer"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏄‍♀️"
+names = ["woman_surfing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏄‍♂️"
+names = ["man_surfing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏊"
+names = ["person_swimming", "swimmer"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏊‍♀️"
+names = ["woman_swimming"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏊‍♂️"
+names = ["man_swimming"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤽"
+names = ["person_playing_water_polo", "water_polo"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤽‍♀️"
+names = ["woman_playing_water_polo"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤽‍♂️"
+names = ["man_playing_water_polo"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚣"
+names = ["person_rowing_boat", "rowboat"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚣‍♀️"
+names = ["woman_rowing_boat"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚣‍♂️"
+names = ["man_rowing_boat"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧗"
+names = ["person_climbing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧗‍♀️"
+names = ["woman_climbing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧗‍♂️"
+names = ["man_climbing"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚵"
+names = ["person_mountain_biking", "mountain_bicyclist"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚵‍♀️"
+names = ["woman_mountain_biking"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚵‍♂️"
+names = ["man_mountain_biking"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚴"
+names = ["person_biking", "bicyclist"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚴‍♀️"
+names = ["woman_biking"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🚴‍♂️"
+names = ["man_biking"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🏆"
+names = ["trophy"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥇"
+names = ["first_place", "first_place_medal"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥈"
+names = ["second_place", "second_place_medal"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥉"
+names = ["third_place", "third_place_medal"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏅"
+names = ["medal", "sports_medal"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎖️"
+names = ["military_medal"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏵️"
+names = ["rosette"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎗️"
+names = ["reminder_ribbon"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎫"
+names = ["ticket"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎟️"
+names = ["tickets", "admission_tickets"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎪"
+names = ["circus_tent"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤹"
+names = ["person_juggling", "juggling", "juggler"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤹‍♀️"
+names = ["woman_juggling"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🤹‍♂️"
+names = ["man_juggling"]
+category = "activity"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🎭"
+names = ["performing_arts"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩰"
+names = ["ballet_shoes"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎨"
+names = ["art"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🫟"
+names = ["splatter"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎬"
+names = ["clapper", "clapper_board"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎤"
+names = ["microphone"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎧"
+names = ["headphones", "headphone"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎼"
+names = ["musical_score"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎹"
+names = ["musical_keyboard"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪇"
+names = ["maracas"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🥁"
+names = ["drum", "drum_with_drumsticks"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪘"
+names = ["long_drum"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎷"
+names = ["saxophone"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎺"
+names = ["trumpet"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪗"
+names = ["accordion"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎸"
+names = ["guitar"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪕"
+names = ["banjo"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪉"
+names = ["harp"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎻"
+names = ["violin"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪈"
+names = ["flute"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎲"
+names = ["game_die"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♟️"
+names = ["chess_pawn"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎯"
+names = ["dart", "direct_hit"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎳"
+names = ["bowling"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎮"
+names = ["video_game"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎰"
+names = ["slot_machine"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧩"
+names = ["jigsaw", "puzzle_piece"]
+category = "activity"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚗"
+names = ["red_car", "automobile"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚕"
+names = ["taxi"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚙"
+names = ["blue_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛻"
+names = ["pickup_truck"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚐"
+names = ["minibus"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚌"
+names = ["bus"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚎"
+names = ["trolleybus"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏎️"
+names = ["race_car", "racing_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚓"
+names = ["police_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚑"
+names = ["ambulance"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚒"
+names = ["fire_engine"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚚"
+names = ["truck"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚛"
+names = ["articulated_lorry"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚜"
+names = ["tractor"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦯"
+names = ["probing_cane"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦽"
+names = ["manual_wheelchair"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦼"
+names = ["motorized_wheelchair"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩼"
+names = ["crutch"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛴"
+names = ["scooter", "kick_scooter"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚲"
+names = ["bike", "bicycle"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛵"
+names = ["motor_scooter", "motorbike"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏍️"
+names = ["motorcycle", "racing_motorcycle"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛺"
+names = ["auto_rickshaw"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛞"
+names = ["wheel"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚨"
+names = ["rotating_light"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚔"
+names = ["oncoming_police_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚍"
+names = ["oncoming_bus"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚘"
+names = ["oncoming_automobile"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚖"
+names = ["oncoming_taxi"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚡"
+names = ["aerial_tramway"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚠"
+names = ["mountain_cableway"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚟"
+names = ["suspension_railway"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚃"
+names = ["railway_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚋"
+names = ["train", "tram_car"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚞"
+names = ["mountain_railway"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚝"
+names = ["monorail"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚄"
+names = ["bullettrain_side"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚅"
+names = ["bullettrain_front", "bullet_train"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚈"
+names = ["light_rail"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚂"
+names = ["steam_locomotive", "locomotive"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚆"
+names = ["train2"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚇"
+names = ["metro"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚊"
+names = ["tram"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚉"
+names = ["station"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✈️"
+names = ["airplane"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛫"
+names = ["airplane_departure"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛬"
+names = ["airplane_arriving"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛩️"
+names = ["airplane_small", "small_airplane"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💺"
+names = ["seat"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛰️"
+names = ["satellite_orbital"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚀"
+names = ["rocket"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛸"
+names = ["flying_saucer"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚁"
+names = ["helicopter"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛶"
+names = ["canoe", "kayak"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛵"
+names = ["sailboat"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚤"
+names = ["speedboat"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛥️"
+names = ["motorboat", "motor_boat"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛳️"
+names = ["cruise_ship", "passenger_ship"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛴️"
+names = ["ferry"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚢"
+names = ["ship"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛟"
+names = ["ring_buoy"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚓"
+names = ["anchor"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪝"
+names = ["hook"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛽"
+names = ["fuelpump", "fuel_pump"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚧"
+names = ["construction"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚦"
+names = ["vertical_traffic_light"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚥"
+names = ["traffic_light"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚏"
+names = ["busstop", "bus_stop"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗺️"
+names = ["map", "world_map"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗿"
+names = ["moyai", "moai"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗽"
+names = ["statue_of_liberty"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗼"
+names = ["tokyo_tower"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏰"
+names = ["european_castle", "castle"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏯"
+names = ["japanese_castle"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏟️"
+names = ["stadium"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎡"
+names = ["ferris_wheel"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎢"
+names = ["roller_coaster"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎠"
+names = ["carousel_horse"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛲"
+names = ["fountain"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛱️"
+names = ["beach_umbrella", "umbrella_on_ground"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏖️"
+names = ["beach", "beach_with_umbrella"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏝️"
+names = ["island", "desert_island"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏜️"
+names = ["desert"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌋"
+names = ["volcano"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛰️"
+names = ["mountain"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏔️"
+names = ["mountain_snow", "snow_capped_mountain"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗻"
+names = ["mount_fuji"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏕️"
+names = ["camping"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛺"
+names = ["tent"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏠"
+names = ["house"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏡"
+names = ["house_with_garden"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏘️"
+names = ["homes", "house_buildings", "houses"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏚️"
+names = ["house_abandoned", "derelict_house_building"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛖"
+names = ["hut"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏗️"
+names = ["construction_site", "building_construction"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏭"
+names = ["factory"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏢"
+names = ["office"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏬"
+names = ["department_store"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏣"
+names = ["post_office"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏤"
+names = ["european_post_office"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏥"
+names = ["hospital"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏦"
+names = ["bank"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏨"
+names = ["hotel"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏪"
+names = ["convenience_store"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏫"
+names = ["school"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏩"
+names = ["love_hotel"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💒"
+names = ["wedding"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏛️"
+names = ["classical_building"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛪"
+names = ["church"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕌"
+names = ["mosque"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕍"
+names = ["synagogue"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛕"
+names = ["hindu_temple"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕋"
+names = ["kaaba"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛩️"
+names = ["shinto_shrine"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛤️"
+names = ["railway_track", "railroad_track"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛣️"
+names = ["motorway"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗾"
+names = ["japan", "map_of_japan"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎑"
+names = ["rice_scene"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏞️"
+names = ["park", "national_park"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌅"
+names = ["sunrise"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌄"
+names = ["sunrise_over_mountains"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌠"
+names = ["stars", "shooting_star"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎇"
+names = ["sparkler"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎆"
+names = ["fireworks"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌇"
+names = ["city_sunset", "city_sunrise", "sunset"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌆"
+names = ["city_dusk"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏙️"
+names = ["cityscape"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌃"
+names = ["night_with_stars"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌌"
+names = ["milky_way"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌉"
+names = ["bridge_at_night"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌁"
+names = ["foggy"]
+category = "travel"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⌚"
+names = ["watch"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📱"
+names = ["mobile_phone", "iphone"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📲"
+names = ["calling"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💻"
+names = ["computer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⌨️"
+names = ["keyboard"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖥️"
+names = ["desktop", "desktop_computer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖨️"
+names = ["printer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖱️"
+names = ["mouse_three_button", "three_button_mouse"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖲️"
+names = ["trackball"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕹️"
+names = ["joystick"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗜️"
+names = ["compression", "clamp"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💽"
+names = ["minidisc", "computer_disk"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💾"
+names = ["floppy_disk"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💿"
+names = ["cd", "optical_disk"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📀"
+names = ["dvd"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📼"
+names = ["vhs", "videocassette"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📷"
+names = ["camera"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📸"
+names = ["camera_with_flash"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📹"
+names = ["video_camera"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎥"
+names = ["movie_camera"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📽️"
+names = ["projector", "film_projector"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎞️"
+names = ["film_frames"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📞"
+names = ["telephone_receiver"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☎️"
+names = ["telephone"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📟"
+names = ["pager"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📠"
+names = ["fax", "fax_machine"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📺"
+names = ["tv", "television"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📻"
+names = ["radio"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎙️"
+names = ["microphone2", "studio_microphone"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎚️"
+names = ["level_slider"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎛️"
+names = ["control_knobs"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧭"
+names = ["compass"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏱️"
+names = ["stopwatch"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏲️"
+names = ["timer", "timer_clock"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏰"
+names = ["alarm_clock"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕰️"
+names = ["clock", "mantlepiece_clock"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⌛"
+names = ["hourglass"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏳"
+names = ["hourglass_flowing_sand"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📡"
+names = ["satellite"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔋"
+names = ["battery"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪫"
+names = ["low_battery"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔌"
+names = ["electric_plug"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💡"
+names = ["bulb", "light_bulb"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔦"
+names = ["flashlight"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕯️"
+names = ["candle"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪔"
+names = ["diya_lamp"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧯"
+names = ["fire_extinguisher"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛢️"
+names = ["oil", "oil_drum"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💸"
+names = ["money_with_wings"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💵"
+names = ["dollar"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💴"
+names = ["yen", "yen_banknote"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💶"
+names = ["euro", "euro_banknote"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💷"
+names = ["pound"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪙"
+names = ["coin"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💰"
+names = ["moneybag", "money_bag"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💳"
+names = ["credit_card"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪪"
+names = ["identification_card"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💎"
+names = ["gem", "gem_stone"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚖️"
+names = ["scales", "balance_scale"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪜"
+names = ["ladder"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧰"
+names = ["toolbox"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪛"
+names = ["screwdriver"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔧"
+names = ["wrench"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔨"
+names = ["hammer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚒️"
+names = ["hammer_pick", "hammer_and_pick"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛠️"
+names = ["tools", "hammer_and_wrench"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛏️"
+names = ["pick"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪏"
+names = ["shovel"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪚"
+names = ["carpentry_saw"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔩"
+names = ["nut_and_bolt"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚙️"
+names = ["gear"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪤"
+names = ["mouse_trap"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧱"
+names = ["bricks", "brick"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛓️"
+names = ["chains"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛓️‍💥"
+names = ["broken_chain"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧲"
+names = ["magnet"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔫"
+names = ["gun", "pistol"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💣"
+names = ["bomb"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧨"
+names = ["firecracker"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪓"
+names = ["axe"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔪"
+names = ["knife", "kitchen_knife"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗡️"
+names = ["dagger", "dagger_knife"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚔️"
+names = ["crossed_swords"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛡️"
+names = ["shield"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚬"
+names = ["smoking", "cigarette"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚰️"
+names = ["coffin"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪦"
+names = ["headstone"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚱️"
+names = ["urn", "funeral_urn"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏺"
+names = ["amphora"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔮"
+names = ["crystal_ball"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📿"
+names = ["prayer_beads"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧿"
+names = ["nazar_amulet"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪬"
+names = ["hamsa"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💈"
+names = ["barber", "barber_pole"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚗️"
+names = ["alembic"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔭"
+names = ["telescope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔬"
+names = ["microscope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕳️"
+names = ["hole"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩻"
+names = ["x_ray"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩹"
+names = ["adhesive_bandage"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩺"
+names = ["stethoscope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💊"
+names = ["pill"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💉"
+names = ["syringe"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩸"
+names = ["drop_of_blood"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧬"
+names = ["dna"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🦠"
+names = ["microbe"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧫"
+names = ["petri_dish"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧪"
+names = ["test_tube"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌡️"
+names = ["thermometer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧹"
+names = ["broom"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪠"
+names = ["plunger"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧺"
+names = ["basket"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧻"
+names = ["roll_of_paper"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚽"
+names = ["toilet"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚰"
+names = ["potable_water"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚿"
+names = ["shower"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛁"
+names = ["bathtub"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛀"
+names = ["bath"]
+category = "objects"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧼"
+names = ["soap"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪥"
+names = ["toothbrush"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪒"
+names = ["razor"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪮"
+names = ["hair_pick"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧽"
+names = ["sponge"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪣"
+names = ["bucket"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧴"
+names = ["squeeze_bottle", "lotion_bottle"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛎️"
+names = ["bellhop", "bellhop_bell"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔑"
+names = ["key"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗝️"
+names = ["key2", "old_key"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚪"
+names = ["door"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪑"
+names = ["chair"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛋️"
+names = ["couch", "couch_and_lamp"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛏️"
+names = ["bed"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛌"
+names = ["sleeping_accommodation", "person_in_bed"]
+category = "objects"
+skin_tones = true
+
+[[emoji]]
+surrogates = "🧸"
+names = ["teddy_bear"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪆"
+names = ["nesting_dolls"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖼️"
+names = ["frame_photo", "frame_with_picture"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪞"
+names = ["mirror"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪟"
+names = ["window"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛍️"
+names = ["shopping_bags"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛒"
+names = ["shopping_cart", "shopping_trolley"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎁"
+names = ["gift", "wrapped_gift"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎈"
+names = ["balloon"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎏"
+names = ["flags", "carp_streamer"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎀"
+names = ["ribbon"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪄"
+names = ["magic_wand"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪅"
+names = ["piñata", "pinata"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎊"
+names = ["confetti_ball"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎉"
+names = ["tada", "party_popper"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎎"
+names = ["dolls"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪭"
+names = ["folding_hand_fan"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏮"
+names = ["izakaya_lantern"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎐"
+names = ["wind_chime"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪩"
+names = ["mirror_ball"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧧"
+names = ["red_envelope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✉️"
+names = ["envelope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📩"
+names = ["envelope_with_arrow"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📨"
+names = ["incoming_envelope"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📧"
+names = ["e_mail", "email"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💌"
+names = ["love_letter"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📥"
+names = ["inbox_tray"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📤"
+names = ["outbox_tray"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📦"
+names = ["package"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏷️"
+names = ["label"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪧"
+names = ["placard"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📪"
+names = ["mailbox_closed"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📫"
+names = ["mailbox"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📬"
+names = ["mailbox_with_mail"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📭"
+names = ["mailbox_with_no_mail"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📮"
+names = ["postbox"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📯"
+names = ["postal_horn"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📜"
+names = ["scroll"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📃"
+names = ["page_with_curl"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📄"
+names = ["page_facing_up"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📑"
+names = ["bookmark_tabs"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧾"
+names = ["receipt"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📊"
+names = ["bar_chart"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📈"
+names = ["chart_with_upwards_trend"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📉"
+names = ["chart_with_downwards_trend"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗒️"
+names = ["notepad_spiral", "spiral_note_pad"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗓️"
+names = ["calendar_spiral", "spiral_calendar_pad"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📆"
+names = ["calendar"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📅"
+names = ["date"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗑️"
+names = ["wastebasket"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📇"
+names = ["card_index"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗃️"
+names = ["card_box", "card_file_box"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗳️"
+names = ["ballot_box", "ballot_box_with_ballot"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗄️"
+names = ["file_cabinet"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📋"
+names = ["clipboard"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📁"
+names = ["file_folder"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📂"
+names = ["open_file_folder"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗂️"
+names = ["dividers", "card_index_dividers"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗞️"
+names = ["newspaper2", "rolled_up_newspaper"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📰"
+names = ["newspaper"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📓"
+names = ["notebook"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📔"
+names = ["notebook_with_decorative_cover"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📒"
+names = ["ledger"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📕"
+names = ["closed_book"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📗"
+names = ["green_book"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📘"
+names = ["blue_book"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📙"
+names = ["orange_book"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📚"
+names = ["books"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📖"
+names = ["book", "open_book"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔖"
+names = ["bookmark"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧷"
+names = ["safety_pin"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔗"
+names = ["link"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📎"
+names = ["paperclip"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖇️"
+names = ["paperclips", "linked_paperclips"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📐"
+names = ["triangular_ruler"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📏"
+names = ["straight_ruler"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧮"
+names = ["abacus"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📌"
+names = ["pushpin"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📍"
+names = ["round_pushpin"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✂️"
+names = ["scissors"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖊️"
+names = ["pen_ballpoint", "lower_left_ballpoint_pen", "pen"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖋️"
+names = ["pen_fountain", "lower_left_fountain_pen", "fountain_pen"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✒️"
+names = ["black_nib"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖌️"
+names = ["paintbrush", "lower_left_paintbrush"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖍️"
+names = ["crayon", "lower_left_crayon"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📝"
+names = ["pencil", "memo"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✏️"
+names = ["pencil2"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔍"
+names = ["mag"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔎"
+names = ["mag_right"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔏"
+names = ["lock_with_ink_pen"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔐"
+names = ["closed_lock_with_key"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔒"
+names = ["lock", "locked"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔓"
+names = ["unlock", "unlocked"]
+category = "objects"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩷"
+names = ["pink_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❤️"
+names = ["heart", "red_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🧡"
+names = ["orange_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💛"
+names = ["yellow_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💚"
+names = ["green_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩵"
+names = ["light_blue_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💙"
+names = ["blue_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💜"
+names = ["purple_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🖤"
+names = ["black_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🩶"
+names = ["grey_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤍"
+names = ["white_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🤎"
+names = ["brown_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💔"
+names = ["broken_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❣️"
+names = ["heart_exclamation", "heavy_heart_exclamation_mark_ornament"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💕"
+names = ["two_hearts"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💞"
+names = ["revolving_hearts"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💓"
+names = ["heartbeat", "beating_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💗"
+names = ["heartpulse", "growing_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💖"
+names = ["sparkling_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💘"
+names = ["cupid"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💝"
+names = ["gift_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❤️‍🩹"
+names = ["mending_heart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❤️‍🔥"
+names = ["heart_on_fire"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💟"
+names = ["heart_decoration"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☮️"
+names = ["peace", "peace_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✝️"
+names = ["cross", "latin_cross"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☪️"
+names = ["star_and_crescent"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕉️"
+names = ["om_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☸️"
+names = ["wheel_of_dharma"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🪯"
+names = ["khanda"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✡️"
+names = ["star_of_david"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔯"
+names = ["six_pointed_star"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕎"
+names = ["menorah"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☯️"
+names = ["yin_yang"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☦️"
+names = ["orthodox_cross"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛐"
+names = ["place_of_worship", "worship_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛎"
+names = ["ophiuchus"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♈"
+names = ["aries"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♉"
+names = ["taurus"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♊"
+names = ["gemini"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♋"
+names = ["cancer"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♌"
+names = ["leo"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♍"
+names = ["virgo"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♎"
+names = ["libra"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♏"
+names = ["scorpius", "scorpio"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♐"
+names = ["sagittarius"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♑"
+names = ["capricorn"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♒"
+names = ["aquarius"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♓"
+names = ["pisces"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆔"
+names = ["id"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚛️"
+names = ["atom", "atom_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🉑"
+names = ["accept"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☢️"
+names = ["radioactive", "radioactive_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☣️"
+names = ["biohazard", "biohazard_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📴"
+names = ["mobile_phone_off"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📳"
+names = ["vibration_mode"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈶"
+names = ["u6709"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈚"
+names = ["u7121"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈸"
+names = ["u7533"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈺"
+names = ["u55b6"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈷️"
+names = ["u6708"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✴️"
+names = ["eight_pointed_black_star"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆚"
+names = ["vs"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💮"
+names = ["white_flower"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🉐"
+names = ["ideograph_advantage"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "㊙️"
+names = ["secret"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "㊗️"
+names = ["congratulations"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈴"
+names = ["u5408"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈵"
+names = ["u6e80"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈹"
+names = ["u5272"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈲"
+names = ["u7981"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🅰️"
+names = ["a"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🅱️"
+names = ["b"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆎"
+names = ["ab"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆑"
+names = ["cl"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🅾️"
+names = ["o2"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆘"
+names = ["sos"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❌"
+names = ["x", "cross_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⭕"
+names = ["o"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛑"
+names = ["octagonal_sign", "stop_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⛔"
+names = ["no_entry"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📛"
+names = ["name_badge"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚫"
+names = ["no_entry_sign", "prohibited"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💯"
+names = ["100"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💢"
+names = ["anger"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♨️"
+names = ["hotsprings", "hot_springs"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚷"
+names = ["no_pedestrians"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚯"
+names = ["do_not_litter", "no_littering"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚳"
+names = ["no_bicycles"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚱"
+names = ["non_potable_water"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔞"
+names = ["underage"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📵"
+names = ["no_mobile_phones"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚭"
+names = ["no_smoking"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❗"
+names = ["exclamation"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❕"
+names = ["grey_exclamation"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❓"
+names = ["question", "question_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❔"
+names = ["grey_question"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "‼️"
+names = ["bangbang"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⁉️"
+names = ["interrobang"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔅"
+names = ["low_brightness"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔆"
+names = ["high_brightness"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "〽️"
+names = ["part_alternation_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚠️"
+names = ["warning"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚸"
+names = ["children_crossing"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔱"
+names = ["trident"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚜️"
+names = ["fleur_de_lis"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔰"
+names = ["beginner"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♻️"
+names = ["recycle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✅"
+names = ["white_check_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈯"
+names = ["u6307"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💹"
+names = ["chart"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❇️"
+names = ["sparkle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✳️"
+names = ["eight_spoked_asterisk"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "❎"
+names = ["negative_squared_cross_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌐"
+names = ["globe_with_meridians"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💠"
+names = ["diamond_shape_with_a_dot_inside"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "Ⓜ️"
+names = ["m", "circled_m"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🌀"
+names = ["cyclone"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💤"
+names = ["zzz"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏧"
+names = ["atm"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚾"
+names = ["wc", "water_closet"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♿"
+names = ["wheelchair"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🅿️"
+names = ["parking"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛗"
+names = ["elevator"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈳"
+names = ["u7a7a"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈂️"
+names = ["sa"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛂"
+names = ["passport_control"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛃"
+names = ["customs"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛄"
+names = ["baggage_claim"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛅"
+names = ["left_luggage"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🛜"
+names = ["wireless"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚹"
+names = ["mens", "mens_room"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚺"
+names = ["womens", "womens_room"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚼"
+names = ["baby_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚻"
+names = ["restroom"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚮"
+names = ["put_litter_in_its_place"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎦"
+names = ["cinema"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📶"
+names = ["signal_strength", "antenna_bars"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🈁"
+names = ["koko"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔣"
+names = ["symbols", "input_symbols"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "ℹ️"
+names = ["information_source", "information"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔤"
+names = ["abc"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔡"
+names = ["abcd"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔠"
+names = ["capital_abcd"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆖"
+names = ["ng"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆗"
+names = ["ok"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆙"
+names = ["up"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆒"
+names = ["cool"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆕"
+names = ["new"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🆓"
+names = ["free"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "0️⃣"
+names = ["zero", "number_0"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "1️⃣"
+names = ["one", "number_1"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "2️⃣"
+names = ["two", "number_2"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "3️⃣"
+names = ["three", "number_3"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "4️⃣"
+names = ["four", "number_4"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "5️⃣"
+names = ["five", "number_5"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "6️⃣"
+names = ["six", "number_6"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "7️⃣"
+names = ["seven", "number_7"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "8️⃣"
+names = ["eight", "number_8"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "9️⃣"
+names = ["nine", "number_9"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔟"
+names = ["keycap_ten", "number_10"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔢"
+names = ["1234", "input_numbers"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "#️⃣"
+names = ["hash"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "*️⃣"
+names = ["asterisk", "keycap_asterisk"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏏️"
+names = ["eject", "eject_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "▶️"
+names = ["arrow_forward"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏸️"
+names = ["pause_button", "double_vertical_bar"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏯️"
+names = ["play_pause"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏹️"
+names = ["stop_button"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏺️"
+names = ["record_button"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏭️"
+names = ["track_next", "next_track"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏮️"
+names = ["track_previous", "previous_track"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏩"
+names = ["fast_forward"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏪"
+names = ["rewind"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏫"
+names = ["arrow_double_up"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⏬"
+names = ["arrow_double_down"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "◀️"
+names = ["arrow_backward"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔼"
+names = ["arrow_up_small"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔽"
+names = ["arrow_down_small"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➡️"
+names = ["arrow_right", "right_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⬅️"
+names = ["arrow_left", "left_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⬆️"
+names = ["arrow_up", "up_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⬇️"
+names = ["arrow_down", "down_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↗️"
+names = ["arrow_upper_right"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↘️"
+names = ["arrow_lower_right"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↙️"
+names = ["arrow_lower_left"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↖️"
+names = ["arrow_upper_left", "up_left_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↕️"
+names = ["arrow_up_down", "up_down_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↔️"
+names = ["left_right_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↪️"
+names = ["arrow_right_hook"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "↩️"
+names = ["leftwards_arrow_with_hook"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⤴️"
+names = ["arrow_heading_up"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⤵️"
+names = ["arrow_heading_down"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔀"
+names = ["twisted_rightwards_arrows"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔁"
+names = ["repeat"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔂"
+names = ["repeat_one"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔄"
+names = ["arrows_counterclockwise"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔃"
+names = ["arrows_clockwise"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎵"
+names = ["musical_note"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎶"
+names = ["notes", "musical_notes"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➕"
+names = ["heavy_plus_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➖"
+names = ["heavy_minus_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➗"
+names = ["heavy_division_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✖️"
+names = ["heavy_multiplication_x"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟰"
+names = ["heavy_equals_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♾️"
+names = ["infinity"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💲"
+names = ["heavy_dollar_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💱"
+names = ["currency_exchange"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "™"
+names = ["tm", "trade_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "©"
+names = ["copyright", "c"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "®"
+names = ["registered", "r"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "〰️"
+names = ["wavy_dash"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➰"
+names = ["curly_loop"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "➿"
+names = ["loop"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔚"
+names = ["end", "end_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔙"
+names = ["back", "back_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔛"
+names = ["on", "on_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔝"
+names = ["top", "top_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔜"
+names = ["soon", "soon_arrow"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "✔️"
+names = ["heavy_check_mark", "check_mark"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "☑️"
+names = ["ballot_box_with_check"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔘"
+names = ["radio_button"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚪"
+names = ["white_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚫"
+names = ["black_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔴"
+names = ["red_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔵"
+names = ["blue_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟤"
+names = ["brown_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟣"
+names = ["purple_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟢"
+names = ["green_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟡"
+names = ["yellow_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟠"
+names = ["orange_circle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔺"
+names = ["small_red_triangle"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔻"
+names = ["small_red_triangle_down"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔸"
+names = ["small_orange_diamond"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔹"
+names = ["small_blue_diamond"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔶"
+names = ["large_orange_diamond"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔷"
+names = ["large_blue_diamond"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔳"
+names = ["white_square_button"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔲"
+names = ["black_square_button"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "▪️"
+names = ["black_small_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "▫️"
+names = ["white_small_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "◾"
+names = ["black_medium_small_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "◽"
+names = ["white_medium_small_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "◼️"
+names = ["black_medium_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "◻️"
+names = ["white_medium_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⬛"
+names = ["black_large_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⬜"
+names = ["white_large_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟧"
+names = ["orange_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟦"
+names = ["blue_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟥"
+names = ["red_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟫"
+names = ["brown_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟪"
+names = ["purple_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟩"
+names = ["green_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🟨"
+names = ["yellow_square"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔈"
+names = ["speaker"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔇"
+names = ["mute", "muted_speaker"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔉"
+names = ["sound"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔊"
+names = ["loud_sound"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔔"
+names = ["bell"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🔕"
+names = ["no_bell"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📣"
+names = ["mega", "megaphone"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "📢"
+names = ["loudspeaker"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗨️"
+names = ["speech_left", "left_speech_bubble"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "👁‍🗨"
+names = ["eye_in_speech_bubble"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💬"
+names = ["speech_balloon"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "💭"
+names = ["thought_balloon"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🗯️"
+names = ["anger_right", "right_anger_bubble"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♠️"
+names = ["spades", "spade_suit"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♣️"
+names = ["clubs", "club_suit"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♥️"
+names = ["hearts", "heart_suit"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♦️"
+names = ["diamonds", "diamond_suit"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🃏"
+names = ["black_joker", "joker"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎴"
+names = ["flower_playing_cards"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🀄"
+names = ["mahjong"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕐"
+names = ["clock1", "one_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕑"
+names = ["clock2", "two_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕒"
+names = ["clock3", "three_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕓"
+names = ["clock4", "four_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕔"
+names = ["clock5", "five_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕕"
+names = ["clock6", "six_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕖"
+names = ["clock7", "seven_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕗"
+names = ["clock8", "eight_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕘"
+names = ["clock9", "nine_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕙"
+names = ["clock10", "ten_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕚"
+names = ["clock11", "eleven_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕛"
+names = ["clock12", "twelve_oclock"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕜"
+names = ["clock130", "one_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕝"
+names = ["clock230", "two_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕞"
+names = ["clock330", "three_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕟"
+names = ["clock430", "four_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕠"
+names = ["clock530", "five_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕡"
+names = ["clock630", "six_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕢"
+names = ["clock730", "seven_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕣"
+names = ["clock830", "eight_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕤"
+names = ["clock930", "nine_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕥"
+names = ["clock1030", "ten_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕦"
+names = ["clock1130", "eleven_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🕧"
+names = ["clock1230", "twelve_thirty"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♀️"
+names = ["female_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "♂️"
+names = ["male_sign"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚧"
+names = ["transgender_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "⚕️"
+names = ["medical_symbol"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇿"
+names = ["regional_indicator_z"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇾"
+names = ["regional_indicator_y"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇽"
+names = ["regional_indicator_x"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇼"
+names = ["regional_indicator_w"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻"
+names = ["regional_indicator_v"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺"
+names = ["regional_indicator_u"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹"
+names = ["regional_indicator_t"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸"
+names = ["regional_indicator_s"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷"
+names = ["regional_indicator_r"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇶"
+names = ["regional_indicator_q"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵"
+names = ["regional_indicator_p"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇴"
+names = ["regional_indicator_o"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳"
+names = ["regional_indicator_n"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲"
+names = ["regional_indicator_m"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱"
+names = ["regional_indicator_l"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰"
+names = ["regional_indicator_k"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇯"
+names = ["regional_indicator_j"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮"
+names = ["regional_indicator_i"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭"
+names = ["regional_indicator_h"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬"
+names = ["regional_indicator_g"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫"
+names = ["regional_indicator_f"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪"
+names = ["regional_indicator_e"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩"
+names = ["regional_indicator_d"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨"
+names = ["regional_indicator_c"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧"
+names = ["regional_indicator_b"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦"
+names = ["regional_indicator_a"]
+category = "symbols"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏳️"
+names = ["flag_white"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏴"
+names = ["flag_black"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏴‍☠️"
+names = ["pirate_flag"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏁"
+names = ["checkered_flag"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🚩"
+names = ["triangular_flag_on_post"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏳️‍🌈"
+names = ["rainbow_flag", "gay_pride_flag"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏳️‍⚧️"
+names = ["transgender_flag"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇳"
+names = ["united_nations"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇫"
+names = ["flag_af"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇽"
+names = ["flag_ax"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇱"
+names = ["flag_al"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇿"
+names = ["flag_dz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇸"
+names = ["flag_as"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇩"
+names = ["flag_ad"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇴"
+names = ["flag_ao"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇮"
+names = ["flag_ai"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇶"
+names = ["flag_aq"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇬"
+names = ["flag_ag"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇷"
+names = ["flag_ar"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇲"
+names = ["flag_am"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇼"
+names = ["flag_aw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇺"
+names = ["flag_au"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇹"
+names = ["flag_at"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇿"
+names = ["flag_az"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇸"
+names = ["flag_bs"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇭"
+names = ["flag_bh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇩"
+names = ["flag_bd"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇧"
+names = ["flag_bb"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇾"
+names = ["flag_by"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇪"
+names = ["flag_be"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇿"
+names = ["flag_bz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇯"
+names = ["flag_bj"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇲"
+names = ["flag_bm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇹"
+names = ["flag_bt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇴"
+names = ["flag_bo"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇦"
+names = ["flag_ba"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇼"
+names = ["flag_bw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇷"
+names = ["flag_br"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇴"
+names = ["flag_io"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇬"
+names = ["flag_vg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇳"
+names = ["flag_bn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇬"
+names = ["flag_bg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇫"
+names = ["flag_bf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇮"
+names = ["flag_bi"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇭"
+names = ["flag_kh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇲"
+names = ["flag_cm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇦"
+names = ["flag_ca"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇨"
+names = ["flag_ic"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇻"
+names = ["flag_cv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇶"
+names = ["flag_bq"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇾"
+names = ["flag_ky"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇫"
+names = ["flag_cf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇩"
+names = ["flag_td"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇱"
+names = ["flag_cl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇳"
+names = ["flag_cn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇽"
+names = ["flag_cx"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇨"
+names = ["flag_cc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇴"
+names = ["flag_co"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇲"
+names = ["flag_km"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇬"
+names = ["flag_cg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇩"
+names = ["flag_cd"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇰"
+names = ["flag_ck"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇷"
+names = ["flag_cr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇮"
+names = ["flag_ci"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇷"
+names = ["flag_hr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇺"
+names = ["flag_cu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇼"
+names = ["flag_cw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇾"
+names = ["flag_cy"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇿"
+names = ["flag_cz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇰"
+names = ["flag_dk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇯"
+names = ["flag_dj"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇲"
+names = ["flag_dm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇴"
+names = ["flag_do"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇨"
+names = ["flag_ec"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇬"
+names = ["flag_eg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇻"
+names = ["flag_sv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇶"
+names = ["flag_gq"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇷"
+names = ["flag_er"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇪"
+names = ["flag_ee"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇹"
+names = ["flag_et"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇺"
+names = ["flag_eu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇰"
+names = ["flag_fk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇴"
+names = ["flag_fo"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇯"
+names = ["flag_fj"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇮"
+names = ["flag_fi"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇷"
+names = ["flag_fr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇫"
+names = ["flag_gf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇫"
+names = ["flag_pf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇫"
+names = ["flag_tf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇦"
+names = ["flag_ga"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇲"
+names = ["flag_gm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇪"
+names = ["flag_ge"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇪"
+names = ["flag_de"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇭"
+names = ["flag_gh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇮"
+names = ["flag_gi"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇷"
+names = ["flag_gr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇱"
+names = ["flag_gl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇩"
+names = ["flag_gd"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇵"
+names = ["flag_gp"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇺"
+names = ["flag_gu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇹"
+names = ["flag_gt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇬"
+names = ["flag_gg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇳"
+names = ["flag_gn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇼"
+names = ["flag_gw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇾"
+names = ["flag_gy"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇹"
+names = ["flag_ht"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇳"
+names = ["flag_hn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇰"
+names = ["flag_hk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇺"
+names = ["flag_hu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇸"
+names = ["flag_is"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇳"
+names = ["flag_in"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇩"
+names = ["flag_id"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇷"
+names = ["flag_ir"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇶"
+names = ["flag_iq"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇪"
+names = ["flag_ie"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇲"
+names = ["flag_im"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇱"
+names = ["flag_il"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇮🇹"
+names = ["flag_it"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇯🇲"
+names = ["flag_jm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇯🇵"
+names = ["flag_jp"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🎌"
+names = ["crossed_flags"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇯🇪"
+names = ["flag_je"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇯🇴"
+names = ["flag_jo"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇿"
+names = ["flag_kz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇪"
+names = ["flag_ke"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇮"
+names = ["flag_ki"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇽🇰"
+names = ["flag_xk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇼"
+names = ["flag_kw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇬"
+names = ["flag_kg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇦"
+names = ["flag_la"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇻"
+names = ["flag_lv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇧"
+names = ["flag_lb"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇸"
+names = ["flag_ls"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇷"
+names = ["flag_lr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇾"
+names = ["flag_ly"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇮"
+names = ["flag_li"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇹"
+names = ["flag_lt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇺"
+names = ["flag_lu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇴"
+names = ["flag_mo"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇰"
+names = ["flag_mk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇬"
+names = ["flag_mg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇼"
+names = ["flag_mw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇾"
+names = ["flag_my"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇻"
+names = ["flag_mv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇱"
+names = ["flag_ml"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇹"
+names = ["flag_mt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇭"
+names = ["flag_mh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇶"
+names = ["flag_mq"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇷"
+names = ["flag_mr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇺"
+names = ["flag_mu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇾🇹"
+names = ["flag_yt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇽"
+names = ["flag_mx"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇫🇲"
+names = ["flag_fm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇩"
+names = ["flag_md"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇨"
+names = ["flag_mc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇳"
+names = ["flag_mn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇪"
+names = ["flag_me"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇸"
+names = ["flag_ms"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇦"
+names = ["flag_ma"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇿"
+names = ["flag_mz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇲"
+names = ["flag_mm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇦"
+names = ["flag_na"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇷"
+names = ["flag_nr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇵"
+names = ["flag_np"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇱"
+names = ["flag_nl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇨"
+names = ["flag_nc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇿"
+names = ["flag_nz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇮"
+names = ["flag_ni"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇪"
+names = ["flag_ne"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇬"
+names = ["flag_ng"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇺"
+names = ["flag_nu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇫"
+names = ["flag_nf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇵"
+names = ["flag_kp"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇵"
+names = ["flag_mp"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇳🇴"
+names = ["flag_no"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇴🇲"
+names = ["flag_om"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇰"
+names = ["flag_pk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇼"
+names = ["flag_pw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇸"
+names = ["flag_ps"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇦"
+names = ["flag_pa"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇬"
+names = ["flag_pg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇾"
+names = ["flag_py"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇪"
+names = ["flag_pe"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇭"
+names = ["flag_ph"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇳"
+names = ["flag_pn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇱"
+names = ["flag_pl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇹"
+names = ["flag_pt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇷"
+names = ["flag_pr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇶🇦"
+names = ["flag_qa"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷🇪"
+names = ["flag_re"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷🇴"
+names = ["flag_ro"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷🇺"
+names = ["flag_ru"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷🇼"
+names = ["flag_rw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇼🇸"
+names = ["flag_ws"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇲"
+names = ["flag_sm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇹"
+names = ["flag_st"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇶"
+names = ["flag_sark"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇦"
+names = ["flag_sa"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇳"
+names = ["flag_sn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇷🇸"
+names = ["flag_rs"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇨"
+names = ["flag_sc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇱"
+names = ["flag_sl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇬"
+names = ["flag_sg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇽"
+names = ["flag_sx"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇰"
+names = ["flag_sk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇮"
+names = ["flag_si"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇸"
+names = ["flag_gs"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇧"
+names = ["flag_sb"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇴"
+names = ["flag_so"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇿🇦"
+names = ["flag_za"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇷"
+names = ["flag_kr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇸"
+names = ["flag_ss"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇸"
+names = ["flag_es"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇰"
+names = ["flag_lk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇱"
+names = ["flag_bl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇭"
+names = ["flag_sh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇰🇳"
+names = ["flag_kn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇱🇨"
+names = ["flag_lc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇵🇲"
+names = ["flag_pm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇨"
+names = ["flag_vc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇩"
+names = ["flag_sd"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇷"
+names = ["flag_sr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇿"
+names = ["flag_sz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇪"
+names = ["flag_se"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇭"
+names = ["flag_ch"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇾"
+names = ["flag_sy"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇼"
+names = ["flag_tw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇯"
+names = ["flag_tj"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇿"
+names = ["flag_tz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇭"
+names = ["flag_th"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇱"
+names = ["flag_tl"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇬"
+names = ["flag_tg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇰"
+names = ["flag_tk"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇴"
+names = ["flag_to"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇹"
+names = ["flag_tt"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇳"
+names = ["flag_tn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇷"
+names = ["flag_tr"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇲"
+names = ["flag_tm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇨"
+names = ["flag_tc"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇮"
+names = ["flag_vi"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇻"
+names = ["flag_tv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇬"
+names = ["flag_ug"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇦"
+names = ["flag_ua"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇪"
+names = ["flag_ae"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇬🇧"
+names = ["flag_gb"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+names = ["england"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
+names = ["scotland"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🏴󠁧󠁢󠁷󠁬󠁳󠁿"
+names = ["wales"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇸"
+names = ["flag_us"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇾"
+names = ["flag_uy"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇿"
+names = ["flag_uz"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇺"
+names = ["flag_vu"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇦"
+names = ["flag_va"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇪"
+names = ["flag_ve"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇻🇳"
+names = ["flag_vn"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇼🇫"
+names = ["flag_wf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇭"
+names = ["flag_eh"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇾🇪"
+names = ["flag_ye"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇿🇲"
+names = ["flag_zm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇿🇼"
+names = ["flag_zw"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇦🇨"
+names = ["flag_ac"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇧🇻"
+names = ["flag_bv"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇨🇵"
+names = ["flag_cp"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇪🇦"
+names = ["flag_ea"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇩🇬"
+names = ["flag_dg"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇭🇲"
+names = ["flag_hm"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇲🇫"
+names = ["flag_mf"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇸🇯"
+names = ["flag_sj"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇹🇦"
+names = ["flag_ta"]
+category = "flags"
+skin_tones = false
+
+[[emoji]]
+surrogates = "🇺🇲"
+names = ["flag_um"]
+category = "flags"
+skin_tones = false

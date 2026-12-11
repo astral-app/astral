@@ -1,0 +1,72 @@
+/* ---------- code editor (CodeMirror) ---------- */
+.code-editor {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--pg-code, var(--surface));
+	font-size: 13px;
+}
+
+.code-editor .cm-editor {
+	height: 100%;
+}
+
+.code-editor .pg-doc {
+	max-width: 420px;
+	padding: 8px 10px;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.code-editor .pg-doc code {
+	display: block;
+	font-family: var(--font-mono);
+	white-space: pre-wrap;
+}
+
+.code-editor .pg-doc p {
+	margin: 6px 0 0;
+	color: var(--fg-2);
+}
+
+.code-editor .pg-debug-gutter {
+	width: 18px;
+	cursor: pointer;
+}
+
+/* The right-click menu shares the ⋯ menu's look (.pg-actions); a row without an icon keeps its column. */
+.pg-editor-menu .pg-editor-menu-gap {
+	flex: none;
+	width: 16px;
+}
+
+.code-editor .pg-mark-error {
+	background: oklch(from var(--danger) l c h / 0.1);
+}
+
+.code-editor .pg-mark-warning {
+	background: oklch(from var(--warn) l c h / 0.08);
+}
+
+.code-editor .pg-breakpoint::before,
+.code-editor .pg-paused::before {
+	content: '';
+	display: block;
+	width: 10px;
+	height: 10px;
+	margin: 5px 0 0 3px;
+	border-radius: 50%;
+	background: #f23f43;
+}
+
+.code-editor .pg-paused::before {
+	border-radius: 2px;
+	background: #f0b232;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.code-editor .pg-paused-line {
+	background: rgb(240 178 50 / 18%);
+}

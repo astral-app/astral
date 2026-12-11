@@ -1,0 +1,12 @@
+id = "astral.better-status-indicators"
+name = "Better Status Indicators"
+description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
+version = "0.0.1"
+min_api_version = "0.2.0"
+icon = "UserPlusIcon"
+main = "main.lua"
+permissions = ["events.gateway", "ui.patch"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

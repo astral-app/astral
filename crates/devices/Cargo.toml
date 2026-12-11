@@ -1,0 +1,107 @@
+[package]
+name = "astral-devices"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+libc = "0.2"
+toml = "0.8"
+base64 = "0.23"
+plist = "1"
+regex = "1"
+serde_json = "1"
+sha1 = "0.11"
+sha2 = "0.11"
+
+[dependencies.astral-base]
+path = "../base"
+
+[dependencies.sysinfo]
+version = "0.40"
+default-features = false
+features = ["system"]
+
+[dependencies.qrcode]
+version = "0.14"
+default-features = false
+
+[dependencies.addr2line]
+version = "0.27"
+default-features = false
+features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"]
+
+[dependencies.object]
+version = "0.39"
+default-features = false
+features = ["read", "std"]
+
+[dependencies.russh]
+version = "0.66"
+default-features = false
+features = ["ring"]
+
+[dependencies.tokio]
+version = "1"
+default-features = false
+features = ["rt-multi-thread", "net", "io-util", "time"]
+
+[dependencies.astral-tools-build]
+path = "../tools-build"
+
+[dependencies.adb_client]
+version = "4.0.1"
+default-features = false
+
+[dependencies.astral-core]
+path = "../core"
+default-features = false
+
+[dependencies.ratatui]
+version = "0.30"
+default-features = false
+features = ["crossterm"]
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[dependencies.tungstenite]
+version = "0.30"
+default-features = false
+features = ["handshake"]
+
+[dependencies.ureq]
+version = "3"
+default-features = false
+features = ["rustls"]
+
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cast_lossless = "deny"
+enum_glob_use = "deny"
+many_single_char_names = "deny"
+match_same_arms = "deny"
+min_ident_chars = "deny"
+needless_pass_by_value = "deny"
+redundant_else = "deny"
+struct_field_names = "deny"
+unreadable_literal = "deny"
+wildcard_imports = "deny"
+
+[target.'cfg(target_os = "macos")'.dependencies.security-framework]
+version = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies.core-foundation]
+version = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies.security-framework-sys]
+version = "2"

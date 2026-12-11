@@ -1,0 +1,77 @@
+/* The plugin finder shared by variants 2 and 3: one row style, accent on the open file only. */
+.fc {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.fc-input {
+	flex: none;
+	width: 100%;
+	height: 44px;
+	padding: 0 14px;
+	border: 0;
+	outline: none;
+	background: var(--wash);
+	color: var(--fg);
+	font: var(--pg-label);
+}
+
+.fc-input::placeholder {
+	color: var(--fg-3);
+}
+
+.fc-list {
+	max-height: min(56dvh, 380px);
+	overflow: auto;
+	padding: 4px 6px 6px;
+}
+
+.fc-label {
+	padding: 10px 10px 4px;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.fc-item {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	height: 32px;
+	padding: 0 10px;
+	border-radius: var(--r-xs);
+	color: var(--fg-2);
+	font: var(--pg-label);
+	cursor: pointer;
+}
+
+.fc-item[data-highlighted] {
+	background: var(--wash);
+	color: var(--fg);
+}
+
+.fc-item[data-active] {
+	background: oklch(from var(--accent) l c h / 0.2);
+	color: var(--fg);
+}
+
+.fc-item mark {
+	background: none;
+	color: var(--fg);
+	font-weight: 600;
+}
+
+.fc-empty-line {
+	margin: 0;
+	padding: 0 10px;
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	line-height: 28px;
+}
+
+.fc-empty {
+	padding: 18px;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	text-align: center;
+}

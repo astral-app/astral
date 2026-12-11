@@ -1,0 +1,145 @@
+//! The Updates page, after Unbound's: a status block saying what the last catalog check found, coloured by how
+//! it went, and one row per pending addon update with its version jump and an Update button.
+
+use serde_json::{Value, json};
+
+use super::{
+    ROW_LINK, host_text, install_status, installed_version, last_catalog_refresh,
+    latest_astral_version, local_time, pending_updates, row, string, version, version_is_newer,
+    with,
+};
+
+use crate::support::translations::{tr, tr_with};
+
+pub(super) const TITLE: &str = "updates-title";
+pub(super) const CAPTION: &str = "updates-caption";
+pub(super) const ICON: &str = "updates-icon";
+pub(super) const TONE: &str = "updates-tone";
+
+/// The prefix of a pending row's Update button key; the rest is the row's `kind.id` key.
+pub(super) const UPDATE_BUTTON: &str = "update.";
+
+enum Status {
+    Checking,
+    Failed(String),
+    Astral(String),
+    Addons(usize),
+    Current,
+}
+
+#[optimize(size)]
+fn status() -> Status {
+    match host_text("catalogState").as_str() {
+        "loading" => return Status::Checking,
+        "failed" => return Status::Failed(host_text("catalogError")),
+        _ => {}
+    }
+
+    let latest = latest_astral_version();
+
+    if version_is_newer(&latest, &version()) {
+        return Status::Astral(latest);
+    }
+
+    match pending_updates().len() {
+        0 => Status::Current,
+        count => Status::Addons(count),
+    }
+}
+
+#[optimize(size)]
+fn checked() -> String {
+    match last_catalog_refresh() {
+        0 => tr("ASTRAL_UPDATES_NOT_CHECKED").to_owned(),
+        seconds => tr_with("ASTRAL_UPDATES_CHECKED", &[("time", local_time(seconds))]),
+    }
+}
+
+/// The hero's provided values: `TITLE`, `CAPTION`, `ICON` and `TONE`; `Null` for any other name.
+#[optimize(size)]
+pub(super) fn value(name: &str) -> Value {
+    if ![TITLE, CAPTION, ICON, TONE].contains(&name) {
+        return Value::Null;
+    }
+
+    let status = status();
+
+    let text = match name {
+        TITLE => match &status {
+            Status::Checking => tr("ASTRAL_CHECKING_FOR_UPDATES").to_owned(),
+            Status::Failed(_) => tr("ASTRAL_UPDATES_CHECK_FAILED").to_owned(),
+            Status::Astral(latest) => {
+                tr_with("ASTRAL_UPDATE_AVAILABLE", &[("version", latest.clone())])
+            }
+            Status::Addons(1) => tr("ASTRAL_ONE_UPDATE").to_owned(),
+            Status::Addons(count) => {
+                tr_with("ASTRAL_UPDATE_COUNT", &[("count", count.to_string())])
+            }
+            Status::Current => tr("ASTRAL_EVERYTHING_IS_UP_TO_DATE").to_owned(),
+        },
+        CAPTION => match status {
+            Status::Failed(error) if !error.is_empty() => error,
+            _ => checked(),
+        },
+        ICON => match status {
+            Status::Checking => "ic_mana_refresh",
+            Status::Failed(_) => "ic_mana_warning",
+            Status::Astral(_) | Status::Addons(_) => "ic_mana_download",
+            Status::Current => "ic_mana_circle_check",
+        }
+        .to_owned(),
+        TONE => match status {
+            Status::Checking => "neutral",
+            Status::Failed(_) => "critical",
+            Status::Astral(_) | Status::Addons(_) => "brand",
+            Status::Current => "positive",
+        }
+        .to_owned(),
+        _ => return Value::Null,
+    };
+
+    json!(text)
+}
+
+/// One row per pending addon update: its kind's icon, name and `vX → vY`, with an Update button until its
+/// install starts, then the install's status. More than one adds an Update All row first.
+#[optimize(size)]
+pub(super) fn addon_rows() -> Vec<Value> {
+    let pending = pending_updates();
+    let mut rows: Vec<Value> = pending
+        .iter()
+        .map(|(package, kind)| {
+            let identifier = string(package, "id");
+            let key = format!("{kind}.{identifier}");
+
+            let icon = if *kind == "theme" {
+                "res://ic_mana_paintbrush_thick"
+            } else {
+                "res://ic_mana_puzzle_piece"
+            };
+
+            let installed = installed_version(&identifier, kind).unwrap_or_default();
+            let jump = format!("v{installed} → v{}", string(package, "version"));
+            let mut built = with(row(&key, &string(package, "name"), icon, ROW_LINK), json!({"subtitle": jump}));
+
+            match install_status(&identifier) {
+                Some(status) => built["detail"] = json!(status),
+                None => built["button"] = json!({"key": format!("{UPDATE_BUTTON}{key}"), "title": tr("ASTRAL_UPDATE")}),
+            }
+
+            built
+        })
+        .collect();
+    rows.splice(0..0, super::sideload::astral_update_rows());
+
+    if pending.len() > 1 {
+        let title = tr_with("ASTRAL_UPDATE_ALL", &[("count", pending.len().to_string())]);
+        let at = rows.len() - pending.len();
+        rows.insert(
+            at,
+            row("update-all", &title, "res://ic_mana_download", ROW_LINK),
+        );
+    }
+
+    rows
+}

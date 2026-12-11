@@ -1,0 +1,2083 @@
+[[settings]]
+key = "USER_SETTINGS_PROFILES"
+title = "Profiles"
+
+[[settings]]
+key = "EDIT_PROFILES"
+title = "Edit Profiles"
+
+[[settings]]
+key = "MAIN_PROFILE"
+title = "Main Profile"
+
+[[settings]]
+key = "USER_SETTINGS_USER_PROFILE"
+title = "User Profile"
+
+[[settings]]
+key = "EDIT_PROFILE_CATEGORY_GUILD_IDENTITY"
+title = "Per-server Profiles"
+
+[[settings]]
+key = "USER_SETTINGS_AVATAR"
+title = "Avatar"
+
+[[settings]]
+key = "USER_SETTINGS_PROFILE_BANNER"
+title = "Profile Banner"
+
+[[settings]]
+key = "USER_SETTINGS_PROFILE_THEME"
+title = "Profile Theme"
+
+[[settings]]
+key = "USER_SETTINGS_USER_SECTION"
+title = "General"
+
+[[settings]]
+key = "ACCOUNT"
+title = "Account"
+
+[[settings]]
+key = "USER_SETTINGS_ACCOUNT_INFO"
+title = "Account Info"
+
+[[settings]]
+key = "USER_SETTINGS_LABEL_USERNAME"
+title = "Username"
+
+[[settings]]
+key = "USER_SETTINGS_LABEL_EMAIL"
+title = "Email"
+
+[[settings]]
+key = "USER_SETTINGS_LABEL_PHONE_NUMBER"
+title = "Phone Number"
+
+[[settings]]
+key = "TIGGER_PAWTECT_AGE_GROUP"
+title = "Age group"
+
+[[settings]]
+key = "USER_SETTINGS_ACCOUNT_PASSWORD_AND_SECURITY"
+title = "Password & Security"
+
+[[settings]]
+key = "FORM_LABEL_PASSWORD"
+title = "Password"
+
+[[settings]]
+key = "SETTINGS_TWO_FA"
+title = "Multi-Factor Authentication"
+
+[[settings]]
+key = "USER_SETTINGS_MFA_SECURITY_KEYS_TITLE"
+title = "Security Keys"
+
+[[settings]]
+key = "USER_SETTINGS_MFA_AUTH_APP_TITLE"
+title = "Authenticator App"
+
+[[settings]]
+key = "USER_SETTINGS_MFA_ENABLED"
+title = "Enabled"
+
+[[settings]]
+key = "USER_SETTINGS_MFA_SMS_AUTH_TITLE"
+title = "SMS Authentication"
+
+[[settings]]
+key = "USER_SETTINGS_MFA_BACKUP_CODES_TITLE"
+title = "Backup Codes"
+
+[[settings]]
+key = "USER_SETTINGS_SESSIONS_TITLE"
+title = "Logged-in Devices"
+
+[[settings]]
+key = "AUTH_SESSIONS"
+title = "Devices"
+
+[[settings]]
+key = "AUTH_SESSIONS_CURRENT"
+title = "Current Device"
+
+[[settings]]
+key = "AUTH_SESSIONS_OTHERS"
+title = "Other Devices"
+
+[[settings]]
+key = "SESSIONS"
+title = "Sessions"
+
+[[settings]]
+key = "AUTH_SESSIONS_OTHERS_LOG_OUT_TITLE"
+title = "Log out of all known devices"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_TAB_TITLE_ACCOUNT_STANDING"
+title = "Account Standing"
+
+[[settings]]
+key = "FAMILY_CENTER_TITLE"
+title = "Family Center"
+
+[[settings]]
+key = "FAMILY_CENTER_SETTINGS_NAVIGATOR_TITLE_INITIALIZED"
+title = "Activity Summary"
+
+[[settings]]
+key = "FAMILY_CENTER_ACTIVITY_TAB"
+title = "Activity"
+
+[[settings]]
+key = "FAMILY_CENTER_REQUESTS_TAB"
+title = "My Family"
+
+[[settings]]
+key = "FAMILY_CENTER_CONTROLLED_SETTINGS_HEADER"
+title = "Parental Controls"
+
+[[settings]]
+key = "FAMILY_CENTER_REQUESTS_LINKING_BANNER_TEEN_BUTTON_V2"
+title = "Connect with Guardian"
+
+[[settings]]
+key = "DISABLE_YOUR_ACCOUNT"
+title = "Disable your account"
+
+[[settings]]
+key = "CLOSE_YOUR_ACCOUNT"
+title = "Close your account"
+
+[[settings]]
+key = "DISPLAY_NAME"
+title = "Display Name"
+
+[[settings]]
+key = "TWO_FA_ENABLE"
+title = "Enable Authenticator App"
+
+[[settings]]
+key = "TWO_FA_REMOVE"
+title = "Remove Authenticator App"
+
+[[settings]]
+key = "MFA_SMS_AUTH"
+title = "SMS Backup Authentication"
+
+[[settings]]
+key = "AGE_ASSURANCE_AGE_GROUP_REVERIFY_TITLE"
+title = "Confirm age group"
+
+[[settings]]
+key = "AGE_ASSURANCE_AGE_GROUP_RESET_TITLE"
+title = "Remove assigned age group"
+
+[[settings]]
+key = "DATA_AND_PRIVACY"
+title = "Data & Privacy"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_DATA_USAGE_CATEGORY_TITLE_REDESIGN"
+title = "How Discord Uses My Data"
+
+[[settings]]
+key = "DATA_PRIVACY_CONTROLS_BASIC_SERVICE_TITLE"
+title = "Use data to make Discord work"
+
+[[settings]]
+key = "DATA_PRIVACY_CONTROLS_USAGE_STATISTICS_TITLE"
+title = "Use data to improve Discord"
+
+[[settings]]
+key = "DATA_PRIVACY_CONTROLS_PERSONALIZATION_TITLE"
+title = "Use data to personalize my Discord experience"
+
+[[settings]]
+key = "USER_DROPS_SETTINGS_DROPS_OPTED_OUT"
+title = "In-game rewards (aka Quests)"
+
+[[settings]]
+key = "USER_DROPS_SETTINGS_DROPS_OPTED_OUT_V2"
+title = "Use my Discord activity to personalize Sponsored Content"
+
+[[settings]]
+key = "DATA_PRIVACY_CONTROLS_3P_DATA_OPTED_OUT"
+title = "Use third-party data to personalize Sponsored Content"
+
+[[settings]]
+key = "PINOT_MEMBER_SETTING_TITLE"
+title = "Show my message content from Discoverable channels on web pages"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_VOICE_RECORDING"
+title = "Use my voice in others’ Clips"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_DATA_USAGE_HARVESTER_REQUEST_TITLE"
+title = "Request my data"
+
+[[settings]]
+key = "SPONSORED_CONTENT_PREFERENCES_SCREEN_TITLE"
+title = "Sponsored Content"
+
+[[settings]]
+key = "MANAGE_SPONSORED_CONTENT_ROW_TITLE"
+title = "Manage Sponsored Content"
+
+[[settings]]
+key = "PROFILE_PRIVACY_CATEGORY_TITLE"
+title = "Profile Privacy"
+
+[[settings]]
+key = "PROFILE_PRIVACY_TITLE"
+title = "Share my full profile with"
+
+[[settings]]
+key = "NOTIFY_FRIENDS_ABOUT_PROFILE_UPDATES"
+title = "Share when I update my profile"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_VOICE_SECURITY_CATEGORY_TITLE_REDESIGN"
+title = "Voice End-to-end Encryption"
+
+[[settings]]
+key = "E2EE_ENABLE_PERSISTENT_CODES"
+title = "Enable persistent verification codes"
+
+[[settings]]
+key = "E2EE_VERIFIED_DEVICES"
+title = "Verified Devices"
+
+[[settings]]
+key = "USER_SETTINGS_PRIVACY_SAFETY_PRIVACY_POLICY"
+title = "Privacy policy"
+
+[[settings]]
+key = "USER_SETTINGS_PRIVACY_SAFETY_TERMS_OF_SERVICE"
+title = "Terms of service"
+
+[[settings]]
+key = "DATA_AND_PRIVACY_VERIFIED_DEVICES_TITLE"
+title = "Verified devices"
+
+[[settings]]
+key = "MESSAGING_PERMISSIONS"
+title = "Messaging Permissions"
+
+[[settings]]
+key = "CONTENT_FILTERS_CATEGORY_TITLE"
+title = "Content Filters"
+
+[[settings]]
+key = "USER_SETTINGS_SENSITIVE_CONTENT_FILTERS_TITLE"
+title = "Sensitive content filters"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SEARCH_TERM_FILTER"
+title = "Filter"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SEARCH_TERM_BLUR"
+title = "Blur"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SEARCH_TERM_SENSITIVE_CONTENT"
+title = "Sensitive Content"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SEARCH_TERM_EXPLICIT"
+title = "Sexually Explicit"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SEARCH_TERM_GORE"
+title = "Graphic media"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SETTING_FRIENDS_V3"
+title = "Direct messages from friends"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SETTING_NON_FRIENDS_V3"
+title = "Direct messages from others"
+
+[[settings]]
+key = "OBSCURED_CONTENT_SETTING_GUILDS_V2"
+title = "Messages in server channels"
+
+[[settings]]
+key = "SAFETY_ALERTS_SETTING_TITLE"
+title = "Show alerts in direct messages"
+
+[[settings]]
+key = "NSFW_DM_COMMANDS_TITLE"
+title = "Allow access to age-restricted commands from apps in DMs"
+
+[[settings]]
+key = "NSFW_GUILDS_TOGGLE_HEADER"
+title = "Allow access to age-restricted servers on iOS"
+
+[[settings]]
+key = "DM_SPAM_FILTERS_CATEGORY_TITLE"
+title = "Spam Filters"
+
+[[settings]]
+key = "SETTINGS_DM_SPAM_FILTER"
+title = "DM Spam Filter"
+
+[[settings]]
+key = "SETTINGS_DM_SPAM_FILTER_SEARCH_TERM_MESSAGES"
+title = "Messages"
+
+[[settings]]
+key = "SETTINGS_DM_SPAM_FILTER_SEARCH_TERM_INBOX"
+title = "Inbox"
+
+[[settings]]
+key = "DM_SPAM_FILTER_TITLE"
+title = "Automatically filter suspected spam messages"
+
+[[settings]]
+key = "DM_PERMISSIONS_CATEGORY_TITLE"
+title = "Direct Message (DM) Permissions"
+
+[[settings]]
+key = "DIRECT_MESSAGES"
+title = "Direct Messages"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_SOCIAL_PERMISSIONS_DM_AND_FRIENDS_SETTING_TITLE"
+title = "Direct Messages and Friend Requests"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_SOCIAL_PERMISSIONS_MESSAGE_REQUESTS_SETTING_TITLE"
+title = "Message requests"
+
+[[settings]]
+key = "FRIEND_REQUEST_CATEGORY_TITLE"
+title = "Friend Request Permissions"
+
+[[settings]]
+key = "FRIEND_REQUESTS"
+title = "Friend Requests"
+
+[[settings]]
+key = "ALLOW_FRIEND_REQUESTS_FROM_FIELDSET_TITLE"
+title = "Allow Friend Requests from..."
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_FRIEND_REQUESTS_SOURCE_ALL"
+title = "Everyone"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_FRIEND_REQUESTS_SOURCE_MUTUAL_FRIENDS"
+title = "Friend of friends"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_FRIEND_REQUESTS_SOURCE_MUTUAL_GUILDS"
+title = "Server members"
+
+[[settings]]
+key = "PRIVACY_AND_SAFETY_FRIEND_REQUEST_NOTE_TITLE"
+title = "Show personalized messages"
+
+[[settings]]
+key = "CONNECTED_GAMES"
+title = "Connected Games"
+
+[[settings]]
+key = "CONNECTED_GAMES_CATEGORY_TITLE"
+title = "Messaging in Connected Games"
+
+[[settings]]
+key = "GAME_FRIEND"
+title = "Game Friend"
+
+[[settings]]
+key = "GAME_FRIEND_DM_SETTING_TITLE"
+title = "Allow friends from games to send direct messages and invites"
+
+[[settings]]
+key = "IN_GAME_DM_SETTING_TITLE"
+title = "Show Direct Messages in games"
+
+[[settings]]
+key = "NO_GAMES_CONNECTED"
+title = "No games Connected"
+
+[[settings]]
+key = "AUTHORIZED_APPS"
+title = "Authorized Apps"
+
+[[settings]]
+key = "IGNORE_AND_BLOCK_CATEGORY_TITLE"
+title = "Ignore & Block"
+
+[[settings]]
+key = "USER_SETTINGS_BLOCKED_USERS_V2"
+title = "Blocked accounts"
+
+[[settings]]
+key = "USER_SETTINGS_IGNORED_USERS"
+title = "Ignored accounts"
+
+[[settings]]
+key = "DISCORD"
+title = "Discord"
+
+[[settings]]
+key = "ACTIVITY_PRIVACY_AUTO_SHARE_WITH"
+title = "Automatically share my activity with"
+
+[[settings]]
+key = "USER_SETTINGS_ACTIVITY_JOINING_TITLE"
+title = "Activity joining"
+
+[[settings]]
+key = "USER_SETTINGS_ACTIVITY_STATUS_TITLE"
+title = "Activity status"
+
+[[settings]]
+key = "NOTIFY_FRIENDS_WHEN_I_COME_ONLINE_TITLE"
+title = "Share when I come online"
+
+[[settings]]
+key = "NOTIFY_SERVER_MEMBERS_WHEN_I_START_STREAMING_TITLE"
+title = "Share when I start streaming"
+
+[[settings]]
+key = "CONTACT_SYNC_SETTING_LABEL"
+title = "Sync Contacts"
+
+[[settings]]
+key = "ALLOW_GAME_FRIEND_DMS_SETTING_TITLE_V2"
+title = "Stay connected with in-game friends on Discord"
+
+[[settings]]
+key = "IOS_SHARE_SUGGESTIONS_TOGGLE"
+title = "iOS Conversation Suggestions"
+
+[[settings]]
+key = "NSFW_DM_COMMANDS_HEADER_MOBILE_V2"
+title = "Enable age-restricted commands"
+
+[[settings]]
+key = "NOTIFY_FRIENDS_WHEN_I_UPDATE_MY_CUSTOM_STATUS_TITLE"
+title = "Share when I update my custom status"
+
+[[settings]]
+key = "FRIENDS_COLUMN_NAME"
+title = "Name"
+
+[[settings]]
+key = "NOTIFICATIONS"
+title = "Notifications"
+
+[[settings]]
+key = "OVERVIEW"
+title = "Overview"
+
+[[settings]]
+key = "DESKTOP_NOTIFICATIONS_ENABLE"
+title = "Enable Desktop Notifications"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SHOW_FLASH_LABEL"
+title = "Enable Taskbar Flashing"
+
+[[settings]]
+key = "NOTIFICATION_SELECTION_TITLE"
+title = "Notify me when..."
+
+[[settings]]
+key = "GO_LIVE_NOTIFICATIONS_TITLE"
+title = "People I know start streaming in small servers"
+
+[[settings]]
+key = "PREMIUM_GIFTING_INTENT_FRIEND_ANNIVERSARY_NOTIFICATIONS"
+title = "Friend Anniversary Notifications"
+
+[[settings]]
+key = "PREMIUM_GIFTING_INTENT_FRIEND_ANNIVERSARY_NOTIFICATIONS_TITLE"
+title = "A friend and I reach a friendship anniversary"
+
+[[settings]]
+key = "FRIEND_ONLINE_NOTIFICATIONS_TITLE"
+title = "Friends come online"
+
+[[settings]]
+key = "SERVER_TRENDING_NOTIFICATIONS_TITLE"
+title = "A server I’m in is heating up!"
+
+[[settings]]
+key = "UPCOMING_SERVER_EVENT_NOTIFICATIONS_TITLE"
+title = "A server has an upcoming event"
+
+[[settings]]
+key = "PROFILE_UPDATES_NOTIFICATIONS_TITLE"
+title = "Friends update their profile"
+
+[[settings]]
+key = "REACTION_NOTIFICATIONS_TITLE"
+title = "Someone reacts to my messages"
+
+[[settings]]
+key = "EXPERIMENTAL_UNREADS_TITLE"
+title = "Experimental Unreads"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SCREEN_DOWNTIME_SCHEDULE_UPDATED_LABEL"
+title = "Downtime schedule updated"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SCREEN_DOWNTIME_REMINDER_LABEL"
+title = "Downtime starting soon"
+
+[[settings]]
+key = "NOTIFICATION_SOUNDS"
+title = "Sounds"
+
+[[settings]]
+key = "ENABLE_NOTIFICATION_SOUNDPACK"
+title = "Enable **{soundpack} Sound Pack**"
+
+[[settings]]
+key = "NEW_MESSAGE"
+title = "New Message"
+
+[[settings]]
+key = "USER_SETTINGS_CURRENT_CHANNEL_NOTIFICATION_SETTING"
+title = "New Message in the channel I’m currently reading"
+
+[[settings]]
+key = "SOUND_INCOMING_RING"
+title = "Incoming Ring"
+
+[[settings]]
+key = "SOUND_DISABLE_ALL"
+title = "Disable All Notification Sounds"
+
+[[settings]]
+key = "USER_SETTINGS_VOICE_AND_VIDEO_SOUNDS_NAVIGATOR_DESCRIPTION"
+title = "Enable/disable sounds that play when you’re in a call, like Mute, Unmute, Deafen, and more."
+
+[[settings]]
+key = "BADGES"
+title = "Badges"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SHOW_BADGE_LABEL"
+title = "Enable Unread Message Badge"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_CATEGORY_COMMUNICATION"
+title = "Communication Emails"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_CATEGORY_SOCIAL"
+title = "Social Emails"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_CATEGORY_UPDATES_AND_ANNOUNCEMENTS"
+title = "Announcements and Update Emails"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_CATEGORY_TIPS"
+title = "Tip Emails"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_CATEGORY_RECOMMENDATIONS_AND_EVENTS"
+title = "Recommendations Emails"
+
+[[settings]]
+key = "USER_SETTINGS_EMAIL_NOTIFICATIONS_UNSUB_MARKETING"
+title = "Unsubscribe from all marketing emails"
+
+[[settings]]
+key = "NOTIFICATION_SETTINGS_ADVANCED"
+title = "Advanced"
+
+[[settings]]
+key = "SHOW_ADVANCED_NOTIFICATION_SETTINGS"
+title = "Show Advanced Notification Settings"
+
+[[settings]]
+key = "MOBILE_NOTIFICATION_DELAY"
+title = "Mobile Notification Delay"
+
+[[settings]]
+key = "TTS_COMMAND_SETTING_TITLE"
+title = "Allow playback and usage of /tts command"
+
+[[settings]]
+key = "TTS_NOTIFICATIONS_SETTING_TITLE"
+title = "Speak all messages out loud"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_INAPP_DESC"
+title = "Get notifications within Discord."
+
+[[settings]]
+key = "IN_APP_NOTIFICATIONS_TITLE"
+title = "In-app notifications"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_SYSTEM_DESC"
+title = "Get notifications outside of Discord."
+
+[[settings]]
+key = "FRIEND_IS_ONLINE_NOTIFICATIONS"
+title = "Friends Online"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_STREAM_DESC"
+title = "Get notifications when your friends stream"
+
+[[settings]]
+key = "FRIEND_GAMING_ACTIVITY_NOTIFICATIONS"
+title = "Friend Gaming Activity"
+
+[[settings]]
+key = "PREMIUM_GIFTING_INTENT_FRIEND_ANNIVERSARY_NOTIFICATIONS_MOBILE_TITLE"
+title = "Friendship Anniversary"
+
+[[settings]]
+key = "FORM_LABEL_CUSTOM_STATUS_NOTIFICATIONS"
+title = "Status Notifications"
+
+[[settings]]
+key = "PROFILE_UPDATES_NOTIFICATIONS"
+title = "Profile Updates"
+
+[[settings]]
+key = "VOICE_ACTIVITY_NOTIFICATIONS"
+title = "Voice Activity Notifications"
+
+[[settings]]
+key = "REACTION_NOTIFICATIONS"
+title = "Reaction Notifications"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_EVERY_TIME_DESC"
+title = "Notify on every new message in conversations"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_BLINK"
+title = "Disable notifications light."
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_SOUND_DISABLE"
+title = "Disable Sounds"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_VIBRATIONS"
+title = "Disable notifications vibration."
+
+[[settings]]
+key = "FORM_LABEL_IN_APP_MESSAGE_SOUNDS"
+title = "In-app message sounds"
+
+[[settings]]
+key = "FORM_LABEL_MOBILE_NOTIFICATIONS_CALL_DESC"
+title = "Integrate calls with Phone app."
+
+[[settings]]
+key = "GUILD_COMMUNITY_ALERTS_HEADER"
+title = "Community Activity Alerts"
+
+[[settings]]
+key = "SUMMARIES_NOTIFICATIONS_HEADER"
+title = "Highlight Notifications"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SCREEN_DOWNTIME_REMINDER_LABEL_MOBILE"
+title = "Downtime Starting Soon"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATIONS_SCREEN_DOWNTIME_SCHEDULE_UPDATED_LABEL_MOBILE"
+title = "Downtime Schedule Updated"
+
+[[settings]]
+key = "SUMMARY_REMINDER_NOTIFICATIONS"
+title = "Summary Notifications"
+
+[[settings]]
+key = "UPCOMING_SERVER_EVENT_NOTIFICATIONS"
+title = "Upcoming Server Events"
+
+[[settings]]
+key = "ALERT_FOR_EVERY_MESSAGE_TITLE"
+title = "Alert for every message notification"
+
+[[settings]]
+key = "NOTIF_REDESIGN_ANDROID_NOTIFICATION_LIGHT"
+title = "Disable notification light"
+
+[[settings]]
+key = "NOTIF_REDESIGN_ANDROID_NOTIFICATION_SOUNDS"
+title = "Disable sounds"
+
+[[settings]]
+key = "NOTIF_REDESIGN_ANDROID_NOTIFICATION_VIBRATION"
+title = "Disable notification vibration"
+
+[[settings]]
+key = "NOTIF_REDESIGN_PHONE_INTEGRATION_LABEL"
+title = "Integrate calls with Phone app"
+
+[[settings]]
+key = "NOTIF_REDESIGN_COMMUNITY_ACTIVITY_ALERTS_TITLE"
+title = "Community activity alerts"
+
+[[settings]]
+key = "NOTIF_REDESIGN_HIGHLIGHTS_TITLE"
+title = "Highlights"
+
+[[settings]]
+key = "NOTIF_REDESIGN_FRIENDSHIP_ANNIVERSARY_TITLE"
+title = "I have a friendship anniversary"
+
+[[settings]]
+key = "BILLING"
+title = "Billing"
+
+[[settings]]
+key = "PREMIUM"
+title = "Nitro"
+
+[[settings]]
+key = "PREMIUM_GUILD_SUBSCRIPTION_TITLE"
+title = "Server Boost"
+
+[[settings]]
+key = "PREMIUM_GUILD_SUBSCRIPTION_TITLE_PLURAL"
+title = "Server Boosts"
+
+[[settings]]
+key = "SUBSCRIPTIONS_TITLE"
+title = "Subscriptions"
+
+[[settings]]
+key = "BILLING_SUBSCRIPTION_CREDIT"
+title = "Subscription Credit"
+
+[[settings]]
+key = "GIFT_INVENTORY"
+title = "Gift Inventory"
+
+[[settings]]
+key = "GIFT_INVENTORY_REDEEM_CODES"
+title = "Redeem Codes"
+
+[[settings]]
+key = "GIFT_INVENTORY_MY_GIFTS"
+title = "My Gifts"
+
+[[settings]]
+key = "GIFTING_BADGE_USER_SETTINGS_TITLE"
+title = "The Gifting Badge"
+
+[[settings]]
+key = "GIFT_INVENTORY_PURCHASED_GIFTS"
+title = "Gifts I Purchased"
+
+[[settings]]
+key = "REGION_BLOCKED_PAYMENTS_HEADER"
+title = "Billing is paused in your country"
+
+[[settings]]
+key = "BILLING_PAYMENT_SOURCES"
+title = "Payment Methods"
+
+[[settings]]
+key = "BILLING_STORE_COUNTRY"
+title = "Country/Region"
+
+[[settings]]
+key = "BILLING_PAYMENT_HISTORY"
+title = "Transaction History"
+
+[[settings]]
+key = "NITRO_TAB_TITLE_NITRO_HOME"
+title = "Nitro Home"
+
+[[settings]]
+key = "PREMIUM_SETTINGS_MANAGE"
+title = "Manage Nitro"
+
+[[settings]]
+key = "PREMIUM_RESTORE_SUBSCRIPTION_IOS"
+title = "Restore App Store Subscriptions"
+
+[[settings]]
+key = "COLLECTIBLES_SHOP"
+title = "Shop"
+
+[[settings]]
+key = "QUESTS"
+title = "Quests"
+
+[[settings]]
+key = "QUESTS_PREVIEW_TOOL_QUEST_HOME"
+title = "Quest Preview"
+
+[[settings]]
+key = "USER_SETTINGS_EXPERIENCE_SECTION"
+title = "Experience"
+
+[[settings]]
+key = "VOICE_AND_VIDEO"
+title = "Voice & Video"
+
+[[settings]]
+key = "FORM_LABEL_INPUT_DEVICE"
+title = "Input Device"
+
+[[settings]]
+key = "INPUT_SEARCH_TERM_MICROPHONE"
+title = "Microphone"
+
+[[settings]]
+key = "FORM_LABEL_OUTPUT_DEVICE"
+title = "Output Device"
+
+[[settings]]
+key = "OUTPUT_SEARCH_TERM_SPEAKERS"
+title = "Speakers"
+
+[[settings]]
+key = "OUTPUT_SEARCH_TERM_HEADPHONES"
+title = "Headphones"
+
+[[settings]]
+key = "FORM_LABEL_OUTPUT_VOLUME"
+title = "Output Volume"
+
+[[settings]]
+key = "FORM_LABEL_MICROPHONE_VOLUME"
+title = "Microphone Volume"
+
+[[settings]]
+key = "FORM_LABEL_SPEAKER_VOLUME"
+title = "Speaker Volume"
+
+[[settings]]
+key = "VOICE"
+title = "Voice"
+
+[[settings]]
+key = "INPUT_PROFILE_STUDIO"
+title = "Studio"
+
+[[settings]]
+key = "INPUT_PROFILE_VOICE_ISOLATION"
+title = "Voice Isolation"
+
+[[settings]]
+key = "FORM_LABEL_INPUT_PROFILE"
+title = "Input Profile"
+
+[[settings]]
+key = "FORM_LABEL_INPUT_SENSITIVTY"
+title = "Input Sensitivity"
+
+[[settings]]
+key = "FORM_LABEL_AUTOMATIC_VAD"
+title = "Automatically determine input sensitivity"
+
+[[settings]]
+key = "NOISE_SUPPRESSION"
+title = "Noise Suppression"
+
+[[settings]]
+key = "NOISE_CANCELLATION_SEARCH_TERM_KRISP"
+title = "Krisp"
+
+[[settings]]
+key = "ECHO_CANCELLATION"
+title = "Echo Cancellation"
+
+[[settings]]
+key = "SPATIAL_AUDIO_SETTING_TITLE"
+title = "Spatial Audio"
+
+[[settings]]
+key = "FORM_LABEL_INPUT_MODE"
+title = "Input Mode"
+
+[[settings]]
+key = "USER_SETTINGS_INPUT_MODE_PTT_LABEL"
+title = "Push to Talk"
+
+[[settings]]
+key = "USER_SETTINGS_INPUT_MODE_PTT_RELEASE_DELAY_LABEL"
+title = "Push to Talk Release Delay"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_ADVANCED_VOICE_SETTINGS"
+title = "Show Advanced Voice Settings"
+
+[[settings]]
+key = "AUTOMATIC_GAIN_CONTROL"
+title = "Automatic Gain Control"
+
+[[settings]]
+key = "ADVANCED_VOICE_ACTIVITY"
+title = "Advanced Voice Activity"
+
+[[settings]]
+key = "SYSTEM_AUDIO_PROCESSING_BYPASS"
+title = "Bypass System Audio Input Processing"
+
+[[settings]]
+key = "USER_SETTINGS_AUDIO_DEVICE_SUGGESTIONS_TITLE"
+title = "Audio Device Suggestions"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_SILENCE_WARNING_TITLE"
+title = "No Audio Detected Warning"
+
+[[settings]]
+key = "USER_SETTINGS_SWITCH_CHANNEL_ALERT"
+title = "Switch Voice Channel Warning"
+
+[[settings]]
+key = "FORM_LABEL_ATTENUATION"
+title = "Global Attenuation"
+
+[[settings]]
+key = "FORM_LABEL_ATTENUATION_STRENGTH"
+title = "Attenuation Strength"
+
+[[settings]]
+key = "ATTENUATE_WHILE_SPEAKING_SELF"
+title = "When I speak"
+
+[[settings]]
+key = "ATTENUATE_WHILE_SPEAKING_OTHERS"
+title = "When others speak"
+
+[[settings]]
+key = "FORM_LABEL_SUBSYSTEM"
+title = "Audio Subsystem"
+
+[[settings]]
+key = "FORM_LABEL_QOS"
+title = "Quality Of Service"
+
+[[settings]]
+key = "CAMERA"
+title = "Camera"
+
+[[settings]]
+key = "TEST_VIDEO"
+title = "Test Video"
+
+[[settings]]
+key = "CAMERA_PREVIEW_ALWAYS_PREVIEW"
+title = "Always preview video"
+
+[[settings]]
+key = "CAMERA_PREVIEW_VIDEO_BACKGROUND"
+title = "Video Background"
+
+[[settings]]
+key = "SETTINGS_STREAMING"
+title = "Streaming"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_STREAM_PREVIEWS"
+title = "Show Stream Previews"
+
+[[settings]]
+key = "STREAM_DRAWING_ENABLE"
+title = "Enable stream drawing"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_STREAM_ADVANCED_SETTINGS"
+title = "Show Advanced Stream Settings"
+
+[[settings]]
+key = "SIDECHAIN_COMPRESSION"
+title = "Stream Attenuation"
+
+[[settings]]
+key = "SIDECHAIN_COMPRESSION_STRENGTH"
+title = "Stream Attenuation Strength"
+
+[[settings]]
+key = "USER_SETTINGS_VOICE_SYSTEM_PICKER_TITLE"
+title = "Screen Capture Source"
+
+[[settings]]
+key = "USER_SETTINGS_VOICE_EXPERIMENTAL_SOUNDSHARE_LABEL"
+title = "Use an experimental method to capture audio from applications"
+
+[[settings]]
+key = "FORM_HELP_VIDEO_HOOK"
+title = "Our signed DLL is injected into the application to capture frames."
+
+[[settings]]
+key = "USER_SETTINGS_VOICE_VIDEO_HOOK_LABEL"
+title = "Use our advanced technology to capture your screen"
+
+[[settings]]
+key = "SOUND_DEAFEN"
+title = "Deafen"
+
+[[settings]]
+key = "SOUND_UNDEAFEN"
+title = "Undeafen"
+
+[[settings]]
+key = "MUTE"
+title = "Mute"
+
+[[settings]]
+key = "UNMUTE"
+title = "Unmute"
+
+[[settings]]
+key = "SOUND_CAMERA_ON"
+title = "Camera On"
+
+[[settings]]
+key = "SOUND_CAMERA_OFF"
+title = "Camera Off"
+
+[[settings]]
+key = "SOUND_VOICE_DISCONNECTED"
+title = "Voice Disconnected"
+
+[[settings]]
+key = "SOUND_PTT_ACTIVATE"
+title = "PTT Activate"
+
+[[settings]]
+key = "SOUND_PTT_DEACTIVATE"
+title = "PTT Deactivate"
+
+[[settings]]
+key = "SOUND_USER_JOIN"
+title = "User Join"
+
+[[settings]]
+key = "SOUND_USER_LEAVE"
+title = "User Leave"
+
+[[settings]]
+key = "SOUND_USER_MOVED"
+title = "User Moved"
+
+[[settings]]
+key = "SOUND_OUTGOING_RING"
+title = "Outgoing Ring"
+
+[[settings]]
+key = "SOUND_STREAM_STARTED"
+title = "Stream Started"
+
+[[settings]]
+key = "SOUND_STREAM_STOPPED"
+title = "Stream Stopped"
+
+[[settings]]
+key = "SOUND_VIEWER_JOIN"
+title = "Viewer Join"
+
+[[settings]]
+key = "SOUND_VIEWER_LEAVE"
+title = "Viewer Leave"
+
+[[settings]]
+key = "SOUND_ACTIVITY_START"
+title = "Activity Start"
+
+[[settings]]
+key = "SOUND_ACTIVITY_END"
+title = "Activity End"
+
+[[settings]]
+key = "SOUND_ACTIVITY_USER_JOIN"
+title = "Activity User Join"
+
+[[settings]]
+key = "SOUND_ACTIVITY_USER_LEAVE"
+title = "Activity User Leave"
+
+[[settings]]
+key = "SOUND_INVITED_TO_SPEAK"
+title = "Invited to Speak"
+
+[[settings]]
+key = "HOLIDAY_SOUNDPACK_LABEL"
+title = "Event Sound Pack"
+
+[[settings]]
+key = "USER_SETTINGS_NOTIFICATION_SOUNDS_NAVIGATOR_DESCRIPTION"
+title = "Enable/disable sounds for new messages and incoming calls."
+
+[[settings]]
+key = "SOUNDBOARD"
+title = "Soundboard"
+
+[[settings]]
+key = "USER_SETTINGS_SOUNDBOARD_VOLUME"
+title = "Soundboard Volume"
+
+[[settings]]
+key = "USER_SETTINGS_SOUNDMOJI_SOUND_VOLUME"
+title = "Soundmoji Volume"
+
+[[settings]]
+key = "CALL_SOUNDS_SETTINGS"
+title = "Entrance Sounds"
+
+[[settings]]
+key = "GUILD_ROOMS"
+title = "Living Room"
+
+[[settings]]
+key = "GUILD_ROOM_SETTINGS_REMEMBER_LAST_VIEW_LABEL"
+title = "Remember my last view"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_VOICE_VIDEO_DIAGNOSTICS_LABEL"
+title = "Show Diagnostic Settings"
+
+[[settings]]
+key = "FORM_LABEL_STREAM_INFO_OVERLAY"
+title = "Stream Info Overlay"
+
+[[settings]]
+key = "FORM_CHECKBOX_AEC_DUMP"
+title = "Diagnostic Audio Recording"
+
+[[settings]]
+key = "FORM_CHECKBOX_CONNECTION_LOG"
+title = "Save Connection Replay Log"
+
+[[settings]]
+key = "OPEN_CONNECTION_REPLAY"
+title = "Open Connection Replay"
+
+[[settings]]
+key = "FORM_CHECKBOX_DEBUG_LOGGING"
+title = "Debug Logging"
+
+[[settings]]
+key = "UPLOAD_LOGS"
+title = "Upload Logs"
+
+[[settings]]
+key = "SHOW_FOLDER"
+title = "Show Folder"
+
+[[settings]]
+key = "USER_SETTINGS_RESET_VOICE_VIDEO_SETTINGS_LABEL"
+title = "Reset all Voice & Video settings"
+
+[[settings]]
+key = "FORM_LABEL_AUTOMATIC_VAD_MOBILE"
+title = "Auto Sensitivity"
+
+[[settings]]
+key = "USER_SETTINGS_DISABLE_STREAM_PREVIEWS"
+title = "Hide Stream Previews"
+
+[[settings]]
+key = "OVERLAY_MOBILE_TOGGLE_LABEL"
+title = "Enable Mobile Voice Overlay"
+
+[[settings]]
+key = "FORM_LABEL_STREAM_VOLUME"
+title = "Stream Volume"
+
+[[settings]]
+key = "APPEARANCE"
+title = "Appearance"
+
+[[settings]]
+key = "THEME"
+title = "Theme"
+
+[[settings]]
+key = "MOBILE_SAME_AS_DEVICE_THEME"
+title = "Same as Device Theme"
+
+[[settings]]
+key = "MOBILE_LIGHT_MODE_THEME"
+title = "Light Mode"
+
+[[settings]]
+key = "MOBILE_DARK_MODE_THEME"
+title = "Dark Mode"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_DARK_SIDEBAR"
+title = "Dark sidebar"
+
+[[settings]]
+key = "HEXAGON_CAMPAIGN_LIMITED_TIME_COLOR_THEME"
+title = "Limited Time Color Theme"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_SYNC_THEME"
+title = "Sync theme across my devices"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_SYNC_PROFILE_THEMES"
+title = "Apply theme to other users' profiles"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_THEME_ACCESSIBILITY_NAVIGATOR"
+title = "Change saturation of colors, enable high-contrast mode, and more"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_IN_APP_ICON_TITLE"
+title = "App Icon"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_IN_APP_ICON"
+title = "In-app icon"
+
+[[settings]]
+key = "HEXAGON_CAMPAIGN_LIMITED_TIME_APP_ICON"
+title = "Limited Time App Icon"
+
+[[settings]]
+key = "CHAT"
+title = "Chat"
+
+[[settings]]
+key = "INLINE_MEDIA_TITLE"
+title = "Show images, videos, and lolcats..."
+
+[[settings]]
+key = "INLINE_EMBED_MEDIA"
+title = "When posted as links to chat"
+
+[[settings]]
+key = "INLINE_ATTACHMENT_MEDIA"
+title = "When uploaded directly to Discord"
+
+[[settings]]
+key = "RENDER_EMBEDS_TITLE"
+title = "Show embeds and link previews"
+
+[[settings]]
+key = "RENDER_REACTIONS_TITLE"
+title = "Show emoji reactions"
+
+[[settings]]
+key = "SHOW_SPOILER_CONTENT"
+title = "Show spoiler content"
+
+[[settings]]
+key = "USE_THREADS_SIDEBAR_DESCRIPTION"
+title = "Open threads in split view"
+
+[[settings]]
+key = "SHOW_COMPACT_AVATARS_TITLE"
+title = "Show user avatars"
+
+[[settings]]
+key = "FAVORITES_GUILD_SETTINGS_TOGGLE_TITLE"
+title = "Show Favorites server"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_CHAT_ACCESSIBILITY_NAVIGATOR"
+title = "Adjust the visual density of chat messages and UI"
+
+[[settings]]
+key = "SETTINGS_SWIPE_RIGHT_TO_LEFT"
+title = "Swipe right to left"
+
+[[settings]]
+key = "CHAT_SWIPE_RTL_ADDITIONAL_SEARCH_TERMS"
+title = "Reply Member List Search"
+
+[[settings]]
+key = "CHAT_SWIPE_RTL"
+title = "Swiping Right to Left"
+
+[[settings]]
+key = "DATA_SAVING_MODE_SETTING"
+title = "Data Saving Mode"
+
+[[settings]]
+key = "SAVE_CAMERA_UPLOADS_TO_DEVICE_SETTING"
+title = "Save to device"
+
+[[settings]]
+key = "VIDEO_UPLOAD_QUALITY_SETTING_TITLE"
+title = "Video Uploads"
+
+[[settings]]
+key = "INLINE_EMOJI_SUGGESTIONS_TITLE"
+title = "Show emoji suggestions as you type"
+
+[[settings]]
+key = "DOUBLE_TAP_TO_REACT_SETTING_LABEL"
+title = "Double tap to react to messages"
+
+[[settings]]
+key = "SETTINGS_DOUBLE_TAP_LABEL"
+title = "Double tap to react emoji"
+
+[[settings]]
+key = "SYNC_ACROSS_CLIENTS_TEXT"
+title = "Sync across clients."
+
+[[settings]]
+key = "FORM_LABEL_ACCESSIBILITY_CHAT_INPUT"
+title = "Chat Input"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_CHAT_BOX"
+title = "Chat Box"
+
+[[settings]]
+key = "PREVIEW_MARKDOWN_DESCRIPTION"
+title = "Preview emoji, mentions, and markdown syntax as you type"
+
+[[settings]]
+key = "CONVERT_EMOTICONS"
+title = "Automatically convert emoticons in your messages to emoji"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_STICKERS_AUTOCOMPLETE"
+title = "Show stickers in autocomplete results"
+
+[[settings]]
+key = "USER_SETTINGS_DISPLAY_GAME_MENTIONS_AUTOCOMPLETE"
+title = "Show games in autocomplete results"
+
+[[settings]]
+key = "SHOW_SEND_MESSAGE_BUTTON"
+title = "Show send message button"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_ADVANCED_CHAT_BAR_SETTINGS"
+title = "Show Advanced Chat Bar Settings"
+
+[[settings]]
+key = "SHOW_APPS_BUTTON"
+title = "Show apps button"
+
+[[settings]]
+key = "EXPRESSION_PICKER_FIELD_SET_TITLE"
+title = "Expression picker"
+
+[[settings]]
+key = "EXPRESSION_PICKER_FORMAT"
+title = "Expression picker format"
+
+[[settings]]
+key = "CONDENSE_PICKER_WHEN_NARROW"
+title = "Condense expression picker when narrow"
+
+[[settings]]
+key = "SHOW_EMOJI_BUTTON"
+title = "Show emoji button"
+
+[[settings]]
+key = "SHOW_GIF_BUTTON"
+title = "Show GIF button"
+
+[[settings]]
+key = "SHOW_STICKER_BUTTON"
+title = "Show sticker button"
+
+[[settings]]
+key = "SEARCH"
+title = "Search"
+
+[[settings]]
+key = "USER_SETTINGS_MESSAGE_SEARCH_ALL_DMS"
+title = "Search All DMs"
+
+[[settings]]
+key = "DISPLAY_DEFAULT_DM_SEARCH_BEHAVIOR_TITLE"
+title = "By default, searching in DMs..."
+
+[[settings]]
+key = "STREAMER_MODE"
+title = "Streamer Mode"
+
+[[settings]]
+key = "USER_SETTINGS_ENABLE_STREAMER_MODE"
+title = "Enable Streamer Mode"
+
+[[settings]]
+key = "USER_SETTINGS_AUTO_STREAMER_MODE_LABEL"
+title = "Automatically enable Streamer Mode if OBS or XSplit are running"
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_OPTIONS_TITLE"
+title = "If Streamer Mode is enabled..."
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_HIDE_PERSONAL_INFORMATION_JOINT_TITLE"
+title = "Hide my personal information, such as email, connected accounts, and notes"
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_HIDE_INVITES_LABEL"
+title = "Hide invite links to my Discord servers"
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_DISABLE_SOUNDS_LABEL"
+title = "Disable all sound effects"
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_DISABLE_NOTIFICATIONS_LABEL"
+title = "Disable notifications"
+
+[[settings]]
+key = "HIDE_WINDOW_FROM_STREAM_LABEL"
+title = "Hide Discord Window from Screen Capture"
+
+[[settings]]
+key = "USER_SETTINGS_STREAMER_MODE_HIDE_OVERLAY_WIDGETS"
+title = "Hide overlay widgets"
+
+[[settings]]
+key = "USER_SETTINGS_SHOW_LIBRARY"
+title = "Show Game Library"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_CHANNEL_LIST_PREVIEWS"
+title = "DM List Message Previews"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_HAPPENING_NOW_CARDS_DISABLED"
+title = "Disable Activity Cards"
+
+[[settings]]
+key = "USER_SETTINGS_EXACT_SEARCH_RESULT_COUNT"
+title = "Show exact search result counts"
+
+[[settings]]
+key = "ACCESSIBILITY_FONT_SCALE_CLASSIC_LABEL"
+title = "Classic chat text size"
+
+[[settings]]
+key = "ACCESSIBILITY_ZOOM_LEVEL_LABEL"
+title = "Zoom level"
+
+[[settings]]
+key = "ACCESSIBILITY"
+title = "Accessibility"
+
+[[settings]]
+key = "ACCESSIBILITY_TEXT_READABILITY"
+title = "Text Readability"
+
+[[settings]]
+key = "ACCESSIBILITY_CHAT_TEXT_SIZE_LABEL"
+title = "Text size in chat"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_ALWAYS_SHOW_LINK_DECORATIONS_LABEL"
+title = "Always underline links"
+
+[[settings]]
+key = "DISPLAY_NAME_STYLES_SETTING_TITLE"
+title = "Display Name Styles"
+
+[[settings]]
+key = "ACCESSIBILITY_VISUAL_DENSITY"
+title = "Visual Density"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_SPACING_TITLE"
+title = "UI Density"
+
+[[settings]]
+key = "MESSAGE_DISPLAY_MODE_LABEL"
+title = "Message Display"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_MESSAGE_DISPLAY_TITLE"
+title = "Chat Message Display"
+
+[[settings]]
+key = "ACCESSIBILITY_MESSAGE_GROUP_SPACING"
+title = "Space Between Message Groups"
+
+[[settings]]
+key = "USER_SETTINGS_APPEARANCE_ZOOM_DESCRIPTION"
+title = "Control the zoom level to adjust the size of the interface"
+
+[[settings]]
+key = "ACCESSIBILITY_COLOR_AND_CONTRAST"
+title = "Color & Contrast"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_SATURATION_TITLE"
+title = "Saturation"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_DESATURATE_CUSTOM_COLORS_TITLE"
+title = "Apply saturation setting to custom colors"
+
+[[settings]]
+key = "ACCESSIBILITY_HIGH_CONTRAST_MODE_ENABLE"
+title = "Enable High Contrast Mode"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_CUSTOM_CURSOR_LABEL"
+title = "Enable custom cursor in shop"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_SYNC_FORCED_COLORS_LABEL"
+title = "Sync contrast settings"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_HDR_DESCRIPTION"
+title = "Control how HDR images are displayed on HDR-capable monitors."
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_HDR_TITLE"
+title = "High Dynamic Range"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_ROLE_STYLE_TITLE"
+title = "Role Colors"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_OFFICIAL_MESSAGE_STYLE_TITLE"
+title = "Official Messages"
+
+[[settings]]
+key = "ACCESSIBILITY_SWITCH_ICONS_ENABLE"
+title = "Show on/off indicators"
+
+[[settings]]
+key = "ACCESSIBILITY_PREFERS_REDUCED_MOTION"
+title = "Reduced Motion"
+
+[[settings]]
+key = "ACCESSIBILITY_PREFERS_REDUCED_MOTION_ENABLE"
+title = "Enable Reduced Motion"
+
+[[settings]]
+key = "ACCESSIBILITY_PREFERS_REDUCED_MOTION_AUTO_LABEL"
+title = "Sync with computer setting"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_TOAST_DURATION_TITLE"
+title = "Minimum notification duration"
+
+[[settings]]
+key = "GIF_AUTO_PLAY_TITLE"
+title = "Play GIFs when Discord is focused"
+
+[[settings]]
+key = "ANIMATE_EMOJI"
+title = "Play animated emoji"
+
+[[settings]]
+key = "STICKERS_AUTO_PLAY_TITLE"
+title = "Play sticker animations"
+
+[[settings]]
+key = "ACCESSIBILITY_AUDIO_AND_SCREEN_READER"
+title = "Audio & Screen Reader"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_TTS_RATE_LABEL"
+title = "Text-to-Speech rate"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_SHOW_IMAGE_DESCRIPTIONS_TITLE"
+title = "Show image descriptions"
+
+[[settings]]
+key = "LEGACY_CHAT_INPUT"
+title = "Use the legacy chat input"
+
+[[settings]]
+key = "ACCESSIBILITY_SETTINGS_CONTRAST"
+title = "Contrast"
+
+[[settings]]
+key = "GUILD_SETTINGS_STICKERS"
+title = "Stickers"
+
+[[settings]]
+key = "ACCESSIBILITY_DISABLE_YOU_BAR_AVATAR_DECO_ANIMATION_SETTING"
+title = "Animate my Avatar Decoration"
+
+[[settings]]
+key = "ACCESSIBILITY_DISABLE_YOU_BAR_NAMEPLATE_ANIMATION_SETTING"
+title = "Animate my Nameplate"
+
+[[settings]]
+key = "POGGERMODE"
+title = "Party Mode"
+
+[[settings]]
+key = "POGGERMODE_CONFETTI_CUSTOMIZATION"
+title = "Confetti"
+
+[[settings]]
+key = "POGGERMODE_SCREENSHAKE_CUSTOMIZATION"
+title = "Screenshake"
+
+[[settings]]
+key = "POGGERMODE_COMBOS_CUSTOMIZATION"
+title = "Combos"
+
+[[settings]]
+key = "POGGERMODE_COMBO_SOUNDS_ENABLED"
+title = "Enable Sounds"
+
+[[settings]]
+key = "POGGERMODE_ACHIEVEMENT_TITLE"
+title = "Achievements"
+
+[[settings]]
+key = "POGGERMODE_CONFETTI_ENABLED"
+title = "Enable Confetti"
+
+[[settings]]
+key = "SYSTEM"
+title = "System"
+
+[[settings]]
+key = "USER_SETTINGS_OPEN_ON_STARTUP_TITLE"
+title = "Automatically open Discord when your computer starts up"
+
+[[settings]]
+key = "USER_SETTINGS_START_MINIMIZED_TITLE"
+title = "Start Discord minimized"
+
+[[settings]]
+key = "USER_SETTINGS_MINIMIZE_TO_TRAY_TITLE"
+title = "Minimize Discord to System Tray"
+
+[[settings]]
+key = "USER_SETTINGS_KEYBINDS_CUSTOM_KEYBINDS_TITLE"
+title = "Custom Keybinds"
+
+[[settings]]
+key = "USER_SETTINGS_KEYBINDS_DEFAULT_KEYBINDS_TITLE"
+title = "Default Keybinds"
+
+[[settings]]
+key = "SYSTEM_HELPER"
+title = "System Helper"
+
+[[settings]]
+key = "USER_SETTINGS_SYSTEM_SERVICE_LABEL"
+title = "Discord System Helper"
+
+[[settings]]
+key = "GAME_MODE_TITLE"
+title = "Game Mode"
+
+[[settings]]
+key = "GAME_MODE_ENABLE_TITLE"
+title = "Enable Game Mode"
+
+[[settings]]
+key = "USER_SETTINGS_CAPTURE_PERFORMANCE_TRACE_LABEL"
+title = "Capture Performance Trace"
+
+[[settings]]
+key = "LANGUAGE_AND_TIME"
+title = "Language & Time"
+
+[[settings]]
+key = "LANGUAGE"
+title = "Language"
+
+[[settings]]
+key = "TIMESTAMP_HOUR_CYCLE"
+title = "Time format"
+
+[[settings]]
+key = "WEB_BROWSER"
+title = "Web Browser"
+
+[[settings]]
+key = "WEB_BROWSER_CLEAR_DATA"
+title = "Clear Browser Data"
+
+[[settings]]
+key = "EARLY_ACCESS"
+title = "Early Access"
+
+[[settings]]
+key = "PHOENIX"
+title = "Phoenix"
+
+[[settings]]
+key = "CUSTOM_TYPING_INDICATOR_TITLE"
+title = "Typing Indicator"
+
+[[settings]]
+key = "USER_SETTINGS_GAMES_AND_APPS_SECTION"
+title = "Games & Apps"
+
+[[settings]]
+key = "REGISTERED_GAMES"
+title = "Registered Games"
+
+[[settings]]
+key = "SETTINGS_GAMES_CURRENT_GAME_LABEL"
+title = "Current Game"
+
+[[settings]]
+key = "SETTINGS_GAMES_ADDED_GAMES_LABEL"
+title = "Added Games"
+
+[[settings]]
+key = "ACTIVITY_PRIVACY"
+title = "Activity Privacy"
+
+[[settings]]
+key = "ACTIVITY_STATUS"
+title = "Activity Status"
+
+[[settings]]
+key = "WHAT_ACTIVITY_I_SHARE"
+title = "What Activity I Share"
+
+[[settings]]
+key = "ACTIVITY_SHARING_SHARE_MY_ACTIVITY"
+title = "Share my activity"
+
+[[settings]]
+key = "WHERE_I_SHARE_ACTIVITY"
+title = "Where I Share Activity"
+
+[[settings]]
+key = "ACTIVITY_SHARING_AUTOMATICALLY_SHARE"
+title = "Automatically share my activity when joining a server"
+
+[[settings]]
+key = "ACTIVITY_PARTY_PRIVACY"
+title = "Rich Presence"
+
+[[settings]]
+key = "ACTIVITY_SHARING_WHO_CAN_JOIN_CATEGORY_TITLE"
+title = "Activity Joining"
+
+[[settings]]
+key = "ACTIVITY_SHARING_ALLOW_FRIENDS_TO_JOIN_MY_GAME"
+title = "Allow friends to join my game"
+
+[[settings]]
+key = "ACTIVITY_SHARING_ALLOW_VC_JOIN_WITHOUT_REQUEST"
+title = "Allow voice channel participants to join my game"
+
+[[settings]]
+key = "CLIPS"
+title = "Clips"
+
+[[settings]]
+key = "CLIPS_CLIPPING"
+title = "Clipping"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_CAPTURE_MODE"
+title = "Clips Capture Mode"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_OFF"
+title = "Clips Off"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_MANUAL"
+title = "Manual"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_AUTO"
+title = "Auto & Manual"
+
+[[settings]]
+key = "CLIPS_SETTINGS_ENABLE_CLIPS"
+title = "Enable Clipping"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_KEYBIND"
+title = "Manual Clips Keybind"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_KEYBIND_HELP"
+title = "Press this keybind anytime to capture a Clip."
+
+[[settings]]
+key = "CLIPS_SETTINGS_KEYBIND"
+title = "Clipping Keybind"
+
+[[settings]]
+key = "CLIPS_SETTINGS_KEYBIND_HELP"
+title = "Set up your keybind to capture clips. The default is ALT + C."
+
+[[settings]]
+key = "CLIPS_SETTINGS_SCREENSHOT_KEYBIND"
+title = "Screenshot Keybind"
+
+[[settings]]
+key = "CLIPS_SETTINGS_SCREENSHOT_KEYBIND_HELP"
+title = "Set up your keybind to capture screenshots. The default is F12."
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_QUALITY"
+title = "Quality"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_LENGTH"
+title = "Clip Length"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_FRAMERATE"
+title = "Clip Frame Rate"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_RESOLUTION"
+title = "Clip Resolution"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_BITRATE"
+title = "Clip Quality"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_REMINDERS"
+title = "Clipped Reminders"
+
+[[settings]]
+key = "CLIPS_SETTINGS_STORAGE"
+title = "Storage"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_STORAGE_LOCATION"
+title = "Storage Location"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_STORAGE_LOCATION_HELP"
+title = "Choose where your Clips are stored locally."
+
+[[settings]]
+key = "CLIPS_SETTINGS_STORAGE_LOCATION_HELP"
+title = "Choose where to store your clips."
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_DEBUG_TOOLTIPS"
+title = "Show Clips debug tooltips"
+
+[[settings]]
+key = "CLIPS_SETTINGS_REDESIGN_POV_CLIPS"
+title = "Show POV Clips in Library"
+
+[[settings]]
+key = "OVERLAY"
+title = "Game Overlay"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_OOP_TITLE"
+title = "Enable Overlay"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_BUG_REPORTER_TITLE"
+title = "Report a Problem"
+
+[[settings]]
+key = "KEYBIND_TOGGLE_OVERLAY_INPUT_LOCK"
+title = "Toggle Overlay Lock"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_LIMITED_INTERACTION_OVERRIDE"
+title = "Use Compatibility Mode"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_ENABLE_CLICKABLE_REGIONS"
+title = "Enable overlay clickable regions"
+
+[[settings]]
+key = "OVERLAY_WIDGETS_BROWSE"
+title = "Widgets"
+
+[[settings]]
+key = "OVERLAY_WIDGET_QUICK_ACTIONS"
+title = "Quick Actions"
+
+[[settings]]
+key = "FRIENDS"
+title = "Friends"
+
+[[settings]]
+key = "OVERLAY_V3_VIDEO"
+title = "Video"
+
+[[settings]]
+key = "OVERLAY_V3_STREAMS"
+title = "Streams"
+
+[[settings]]
+key = "OVERLAY_WIDGETS_SECTION_APPS"
+title = "Your Apps"
+
+[[settings]]
+key = "OVERLAY_RESET_DEFAULT_LAYOUT"
+title = "Reset Default Layout"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_VOICE_WIDGET"
+title = "Voice Widget"
+
+[[settings]]
+key = "FORM_LABEL_AVATAR_SIZE"
+title = "Avatar Size"
+
+[[settings]]
+key = "FORM_LABEL_DISPLAY_NAMES"
+title = "Display Names"
+
+[[settings]]
+key = "FORM_LABEL_DISPLAY_USERS"
+title = "Display Users"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_VOICE_WIDGET_MAX_USERS_DISPLAYED"
+title = "Max Users Displayed"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_NOTIFICATIONS_WELCOME_GENERAL"
+title = "Welcome"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_NOTIFICATIONS_GO_LIVE_NUDGE"
+title = "Go Live"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_NOTIFICATIONS_GAME_ACTIVITY"
+title = "Game Activity"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_NOTIFICATIONS_NOW_PLAYING"
+title = "Now Playing"
+
+[[settings]]
+key = "USER_SETTINGS_OVERLAY_NOTIFICATIONS_NOW_PLAYING_DIFFERENT_GAMES"
+title = "Now Playing - Other Games You Play"
+
+[[settings]]
+key = "CONNECTED_APPS"
+title = "Connected Apps"
+
+[[settings]]
+key = "CONNECTIONS"
+title = "Connections"
+
+[[settings]]
+key = "ADD_NEW_CONNECTION"
+title = "Add New Connection"
+
+[[settings]]
+key = "CONNECTIONS_VIEW_MORE"
+title = "View more"
+
+[[settings]]
+key = "CONNECTED_ACCOUNTS"
+title = "Connected Accounts"
+
+[[settings]]
+key = "DISCONNECT_ACCOUNT"
+title = "Unlink"
+
+[[settings]]
+key = "DISPLAY_ON_PROFILE"
+title = "Display on profile"
+
+[[settings]]
+key = "DISPLAY_DETAILS_ON_PROFILE"
+title = "Display details on profile"
+
+[[settings]]
+key = "SYNC_FRIENDS"
+title = "Sync friends to Discord"
+
+[[settings]]
+key = "USER_SETTINGS_STAFF_ONLY_SECTION"
+title = "Staff Only"
+
+[[settings]]
+key = "USER_SETTINGS_UTILITY_SECTION"
+title = "Other"
+
+[[settings]]
+key = "DEVELOPER_MODE"
+title = "Developer Mode"
+
+[[settings]]
+key = "DEVELOPER_APPLICATION_TEST_MODE"
+title = "Application Test Mode"
+
+[[settings]]
+key = "LAUNCH_PAD"
+title = "LaunchPad"
+
+[[settings]]
+key = "BUG_REPORTER"
+title = "Bug Reporter"
+
+[[settings]]
+key = "APP_BUG_REPORTER_SHAKE_SEARCH_TERM"
+title = "Shake to report a bug"
+
+[[settings]]
+key = "APP_BUG_REPORTER_CREATE_FROM_SHAKE"
+title = "Create bug report by shaking"
+
+[[settings]]
+key = "LOGOUT"
+title = "Log Out"
+
+[[settings]]
+key = "WHATS_NEW"
+title = "What's New"
+
+[[settings]]
+key = "USER_SETTINGS_SCAN_QR_CODE"
+title = "Scan QR Code"
+
+[[settings]]
+key = "SUPPORT"
+title = "Support"
+
+[[settings]]
+key = "UPLOAD_DEBUG_LOGS"
+title = "Upload debug logs to Discord Support"
+
+[[settings]]
+key = "ACKNOWLEDGEMENTS"
+title = "Acknowledgements"
+
+[[settings]]
+key = "DEVELOPER_SETTINGS_APP_VERSION"
+title = "App Version"
+
+[[settings]]
+key = "DEVELOPER_SETTINGS_DEVICE_INFO"
+title = "Device Info"
+
+[[settings]]
+key = "DEVELOPER_SETTINGS_CLIENT_INFO"
+title = "Client Info"
+
+[[settings]]
+key = "DEVELOPER_SETTINGS_LOGS"
+title = "Logs"
+
+[[settings]]
+key = "DEVELOPER_SETTINGS_CACHE_ACTIONS"
+title = "Cache Actions"
+
+[[settings]]
+key = "BUILD_OVERRIDE_ACTIVE"
+title = "Build Override Active"

@@ -1,0 +1,156 @@
+/* The astral account: a tertiary control in the top bar, and its menu in every variant. */
+.pg-sign-in {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	margin-left: 2px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	cursor: pointer;
+	transition:
+		background-color 140ms var(--ease-out),
+		color 140ms var(--ease-out),
+		transform 160ms var(--ease-out);
+}
+
+.pg-sign-in svg {
+	width: 15px;
+	height: 15px;
+}
+
+.pg-sign-in:active {
+	transform: scale(0.97);
+}
+
+.pg-sign-in:focus-visible {
+	outline: none;
+	background: oklch(from var(--fg) l c h / 0.1);
+	color: var(--fg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.pg-sign-in:hover {
+		background: var(--wash);
+		color: var(--fg);
+	}
+}
+
+.pg-account.pg-icon-button {
+	position: relative;
+	margin-left: 2px;
+}
+
+.pg-avatar {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.pg-avatar-lg {
+	width: 32px;
+	height: 32px;
+}
+
+.pg-avatar-initial {
+	display: inline-grid;
+	place-items: center;
+	background: oklch(from var(--accent) l c h / 0.24);
+	color: var(--fg);
+	font: var(--pg-meta);
+	font-weight: 600;
+}
+
+.pg-avatar-lg.pg-avatar-initial {
+	font: var(--pg-label);
+	font-weight: 600;
+}
+
+.tree-avatar.pg-avatar-initial {
+	font-size: 0.625rem;
+}
+
+/* Sync state on the avatar's corner: green once synced, red on failure, a soft pulse while syncing. */
+.pg-sync-dot {
+	position: absolute;
+	right: 3px;
+	bottom: 3px;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--fg-3);
+	box-shadow: 0 0 0 2px var(--bg);
+	opacity: 0;
+	transition:
+		opacity 200ms var(--ease-out),
+		background-color 200ms var(--ease-out);
+}
+
+.pg-sync-dot:is([data-state='synced'], [data-state='syncing'], [data-state='failed']) {
+	opacity: 1;
+}
+
+.pg-sync-dot[data-state='synced'] {
+	background: var(--success);
+}
+
+.pg-sync-dot[data-state='failed'] {
+	background: var(--danger);
+}
+
+.pg-sync-dot[data-state='syncing'] {
+	animation: pg-sync-pulse 1.2s var(--ease-out) infinite;
+}
+
+@keyframes pg-sync-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pg-sync-dot[data-state='syncing'] {
+		animation: none;
+	}
+}
+
+.pg-account-menu[data-slot='menu-content'] {
+	min-width: 232px;
+}
+
+.pg-account-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 10px 10px;
+}
+
+.pg-account-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.pg-account-name {
+	overflow: hidden;
+	color: var(--fg);
+	font: var(--pg-pane);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pg-account-status {
+	color: var(--fg-3);
+	font: var(--pg-meta);
+}
+
+.pg-account-status[data-state='failed'] {
+	color: var(--danger);
+}

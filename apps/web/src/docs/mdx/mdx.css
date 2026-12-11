@@ -1,0 +1,246 @@
+/* The components MDX pages use: steps, callouts, tabs, accordions, file trees, and Shiki's colours. */
+
+/* ---------- Shiki: the css-variables theme, in the code block's palette ---------- */
+/* On the whole page, since inline code (the SDK reference's types) is highlighted too. */
+.prose,
+.code-block {
+	--shiki-foreground: oklch(0.93 0.02 300);
+	--shiki-background: transparent;
+	--shiki-token-keyword: var(--violet);
+	--shiki-token-string: var(--pink);
+	--shiki-token-string-expression: var(--pink);
+	--shiki-token-function: var(--indigo);
+	--shiki-token-constant: var(--orchid);
+	--shiki-token-parameter: oklch(0.88 0.05 300);
+	--shiki-token-comment: oklch(0.62 0.04 300);
+	--shiki-token-punctuation: oklch(0.78 0.04 300);
+	--shiki-token-link: var(--indigo);
+}
+
+/* ---------- steps ---------- */
+.doc-steps {
+	counter-reset: step;
+	list-style: none;
+	margin: 0;
+	padding: 0 0 0 4px;
+	display: grid;
+}
+.doc-step {
+	position: relative;
+	counter-increment: step;
+	padding: 0 0 var(--s-4) 44px;
+}
+.doc-step::before {
+	content: counter(step);
+	position: absolute;
+	left: 0;
+	top: 0;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--accent-fg);
+	font-size: 13px;
+	font-weight: 800;
+}
+/* A rail joins each number to the next. */
+.doc-step:not(:last-child)::after {
+	content: '';
+	position: absolute;
+	left: 13px;
+	top: 34px;
+	bottom: 6px;
+	width: 2px;
+	border-radius: 1px;
+	background: var(--hl);
+}
+.doc-step:last-child {
+	padding-bottom: 0;
+}
+.doc-step-title {
+	margin: 2px 0 4px !important;
+	font-weight: 700;
+	color: var(--fg) !important;
+}
+.doc-step-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	color: var(--fg-2);
+}
+.doc-step-body > p {
+	margin: 0;
+}
+
+/* ---------- callouts ---------- */
+.doc-callout[data-tone='info'] {
+	background: oklch(from var(--accent) l c h / 0.12);
+}
+.doc-callout[data-tone='info'] svg {
+	color: var(--accent);
+}
+.doc-callout > div {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+}
+.doc-callout p {
+	margin: 0;
+	color: var(--fg-2);
+}
+.doc-callout .doc-callout-title {
+	font-weight: 700;
+	color: var(--fg);
+}
+
+/* ---------- tabs ---------- */
+.doc-tabs {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+}
+.doc-tabs-list {
+	align-self: flex-start;
+}
+.doc-tab {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+}
+.doc-tab[hidden] {
+	display: none;
+}
+
+/* ---------- accordions ---------- */
+.doc-accordions {
+	display: flex;
+	flex-direction: column;
+	border-radius: var(--r-md);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	overflow: hidden;
+}
+.doc-accordion + .doc-accordion {
+	border-top: 1px solid var(--hl);
+}
+.doc-accordion summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-3);
+	padding: 14px var(--s-5);
+	font-weight: 700;
+	cursor: pointer;
+	list-style: none;
+	transition: background-color 140ms;
+}
+.doc-accordion summary::-webkit-details-marker {
+	display: none;
+}
+.doc-accordion summary:hover {
+	background: var(--wash);
+}
+.doc-accordion summary svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--fg-3);
+	transition: rotate 240ms var(--ease-out);
+}
+.doc-accordion[open] summary svg {
+	rotate: 90deg;
+}
+.doc-accordion-body {
+	padding: 0 var(--s-5) var(--s-4);
+	color: var(--fg-2);
+}
+
+/* Accordions and folders open and close by sliding their height, as the site's panels do. Browsers without
+   `::details-content` or `interpolate-size` just toggle. */
+.doc-accordion,
+.doc-files details {
+	interpolate-size: allow-keywords;
+}
+.doc-accordion::details-content,
+.doc-files details::details-content {
+	block-size: 0;
+	opacity: 0;
+	overflow: clip;
+	transition:
+		block-size 420ms var(--ease-expo),
+		opacity 240ms var(--ease-out),
+		content-visibility 420ms allow-discrete;
+}
+.doc-accordion[open]::details-content,
+.doc-files details[open]::details-content {
+	block-size: auto;
+	opacity: 1;
+}
+
+/* ---------- file trees ---------- */
+.doc-files {
+	margin: 0;
+	padding: var(--s-3) var(--s-4);
+	border-radius: var(--r-md);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	font-family: var(--font-mono);
+	font-size: 0.875rem;
+	list-style: none;
+}
+.doc-files ul {
+	margin: 0;
+	padding-left: 22px;
+	list-style: none;
+	border-left: 1px solid var(--hl);
+	margin-left: 8px;
+}
+.doc-files summary,
+.doc-file {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 6px;
+	border-radius: 8px;
+}
+.doc-files summary {
+	cursor: pointer;
+	list-style: none;
+	font-weight: 600;
+	color: var(--fg);
+}
+.doc-files summary::-webkit-details-marker {
+	display: none;
+}
+.doc-files summary:hover {
+	background: var(--wash);
+}
+.doc-files svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--fg-3);
+}
+.doc-files summary svg {
+	color: var(--accent);
+}
+.doc-file {
+	color: var(--fg-2);
+}
+.doc-file-note {
+	margin-left: auto;
+	padding-left: var(--s-3);
+	font-family: var(--font-body);
+	font-size: 0.8125rem;
+	color: var(--fg-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.doc-accordion::details-content,
+	.doc-files details::details-content {
+		transition: none;
+	}
+}

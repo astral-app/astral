@@ -1,0 +1,11 @@
+id = "astral.message-colors"
+name = "Message Colors"
+description = "Shows hex, rgb() and hsl() colors in messages as pills tinted with that color."
+version = "0.0.1"
+icon = "PaintPaletteIcon"
+main = "main.lua"
+permissions = ["ui.text"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

@@ -13,9 +13,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Plan tonight's runs
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+      miri: ${{ steps.plan.outputs.miri }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: List fuzz targets and decide on Miri
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          targets=$(find crates/core/fuzz/fuzz_targets -name '*.rs' -exec basename {} .rs \; | sort | jq -Rnc '[inputs]')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          miri=false
+          if [ "$EVENT" = "workflow_dispatch" ] || [ "$(date -u +%u)" = "7" ]; then
+            miri=true
+          elif [ -n "$(git log --since='25 hours ago' --format=%H -- crates/base crates/wire crates/core crates/lua vendor/pluto Cargo.lock)" ]; then
+            miri=true
+          fi
+          echo "miri=$miri" >> "$GITHUB_OUTPUT"
+
   fuzz:
-    name: Fuzz and benchmark the rewriter
-    runs-on: ubuntu-latest
+    name: Fuzz ${{ matrix.target }}
+    needs: plan
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -33,15 +67,59 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
-          rustup toolchain install nightly-2026-10-27 --profile minimal
+          rustup toolchain install nightly-2026-11-13 --profile minimal
           cargo install cargo-fuzz --locked
 
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
 
-      - name: Fuzz the rewriter
-        run: astral fuzz --seconds 120
+      - name: Restore the corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: fuzz-corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+        run: astral fuzz --target "$TARGET" --corpus "fuzz-corpus/$TARGET" --seconds 120
+
+      - name: Keep the grown corpus
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: fuzz-corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: fuzz-crashes-${{ matrix.target }}
+          path: fuzz-crashes
+          if-no-files-found: ignore
+          retention-days: 14
+
+  bench:
+    name: Benchmark the rewriter
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/wild
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
 
       - name: Benchmark the rewriter
         run: |
@@ -54,7 +132,9 @@ jobs:
 
   miri:
     name: Run the rewriter under Miri
-    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.miri == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,17 +145,21 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
-          rustup toolchain install nightly-2026-10-27 --profile minimal --component miri,rust-src
+          rustup toolchain install nightly-2026-11-13 --profile minimal --component miri,rust-src
 
       - name: Run the wire harness
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
-        run: cargo +nightly-2026-10-27 miri test -p astral-core --test core -- --exact wire_harness::wire_harness_scenarios
+        run: cargo +nightly-2026-11-13 miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
-    name: Find untested core code with cargo-mutants
-    runs-on: ubuntu-latest
+    name: Mutate shard ${{ matrix.half }} of tonight's pair
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -90,12 +174,14 @@ jobs:
           sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           cargo install cargo-mutants --locked
 
-      - name: Mutate tonight's shard of astral-core
+      - name: Mutate tonight's shard of astral-core and astral-lua
+        env:
+          HALF: ${{ matrix.half }}
         run: |
-          shard=$(( 10#$(date -u +%j) % 8 ))
-          cargo mutants -p astral-core --shard "$shard/8" --timeout 300 --jobs 2 --no-shuffle -- --test core || true
+          shard=$(( (10#$(date -u +%j) % 8) * 2 + HALF ))
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --shard "$shard/16" --timeout 300 --jobs 2 --no-shuffle -- --test core || true
           {
-            echo "### Missed mutants, shard $shard of 8"
+            echo "### Missed mutants, shard $shard of 16"
             echo '```'
             cat mutants.out/missed.txt 2>/dev/null || echo "none"
             echo '```'
@@ -103,14 +189,39 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: astral-mutants
+          name: astral-mutants-${{ matrix.half }}
           path: mutants.out/*.txt
           if-no-files-found: ignore
           retention-days: 14
 
+  hwasan:
+    name: Run core under HWASan
+    runs-on: ${{ vars.ARM_RUNNER || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+          rustup component add rust-src
+
+      - name: Test astral-core with tagged pointers
+        env:
+          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals
+          RUSTDOCFLAGS: -Zsanitizer=hwaddress
+          CFLAGS: -fsanitize=hwaddress
+          CXXFLAGS: -fsanitize=hwaddress
+          HWASAN_OPTIONS: abort_on_error=1
+        run: cargo test -Zbuild-std --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
+
   blaze:
     name: Check with blaze
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ vars.ARM_RUNNER || 'ubuntu-24.04-arm' }}
     env:
       BLAZE_VERSION: 0.20261127.1
       BLAZE_INSTALLER_SHA256: f280eb83594919a0cf4619db0872186eb49bdcea152ab80a37e795b413032b40
@@ -141,3 +252,23 @@ jobs:
             exit "$status"
           fi
           echo "::warning::blaze could not run every build script; it reported no errors"
+
+  supply-chain:
+    name: Audit dependencies
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          filter: blob:none
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+        with:
+          tool: cargo-deny,cargo-vet
+
+      - name: Check advisories, licenses, bans and sources
+        run: cargo deny --log-level error check
+
+      - name: Check every dependency is audited
+        run: cargo vet --locked

@@ -1,14 +1,31 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import { readSearch } from "~/addons/catalog";
-import { AddonListing } from "~/addons/listing";
+import { createFileRoute } from '@tanstack/solid-router';
 
-export const Route = createFileRoute("/addons/_listing/packs")({
+import { AddonListing } from '~/addons/listing';
+import { readSearch } from '~/addons/catalog';
+
+export const Route = createFileRoute('/addons/_listing/packs')({
 	validateSearch: readSearch,
-	head: () => ({ meta: [{ title: "Packs · astral" }] }),
+	head: () => ({
+		meta: [
+			{ title: 'Packs ~ astral' },
+			{
+				name: 'description',
+				content:
+					'Icon, emoji and font packs for astral, the Discord client mod for iOS and Android.',
+			},
+		],
+	}),
 	component: () => {
 		// Hooks run here, in the component body: a JSX prop is a lazy getter that may run outside it.
 		const search = Route.useSearch();
 		const navigate = Route.useNavigate();
-		return <AddonListing tab="packs" search={search} onSearch={(next) => navigate({ search: next, replace: true })} />;
+
+		return (
+			<AddonListing
+				tab='packs'
+				search={search}
+				onSearch={(next) => navigate({ search: next, replace: true })}
+			/>
+		);
 	},
 });

@@ -20,4 +20,5 @@ versions = []
 
 [apps.appPermissions]
 entitlements = []
-privacy = {}
+
+[apps.appPermissions.privacy]

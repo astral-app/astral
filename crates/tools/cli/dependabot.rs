@@ -1,0 +1,279 @@
+use serde_json::{Value, json};
+
+const USAGE: &str =
+    "usage: astral dependabot merge (reads GITHUB_REPOSITORY, GH_TOKEN, HEAD_SHA and HEAD_BRANCH)";
+
+const MERGE_JOB: &str = "Merge dependency updates once checks pass";
+
+const SAFE_UPDATES: [&str; 2] = ["version-update:semver-patch", "version-update:semver-minor"];
+
+const PASSING_CONCLUSIONS: [&str; 3] = ["success", "skipped", "neutral"];
+
+const PAGE_SIZE: usize = 100;
+
+const MAX_PAGES: usize = 30;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckRun {
+    pub name: String,
+    pub status: String,
+    pub conclusion: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Merge,
+    NoMetadata,
+    MajorUpdate(Vec<String>),
+    Running,
+    Failing(Vec<String>),
+}
+
+pub fn update_types(message: &str) -> Vec<String> {
+    let mut types: Vec<String> = message
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("update-type:"))
+        .map(|kind| kind.trim().to_owned())
+        .filter(|kind| !kind.is_empty())
+        .collect();
+
+    types.sort();
+    types.dedup();
+
+    types
+}
+
+fn only_submodules(files: &[String]) -> bool {
+    !files.is_empty() && files.iter().all(|file| file.starts_with("vendor/"))
+}
+
+fn failing(runs: &[CheckRun]) -> Vec<String> {
+    runs.iter()
+        .filter(|run| {
+            let conclusion = run.conclusion.as_deref().unwrap_or("none");
+
+            !PASSING_CONCLUSIONS.contains(&conclusion)
+        })
+        .map(|run| {
+            format!(
+                "{} {}",
+                run.conclusion.as_deref().unwrap_or("none"),
+                run.name
+            )
+        })
+        .collect()
+}
+
+pub fn verdict(message: &str, files: &[String], runs: &[CheckRun]) -> Verdict {
+    let types = update_types(message);
+
+    if types.is_empty() && !only_submodules(files) {
+        return Verdict::NoMetadata;
+    }
+
+    if types
+        .iter()
+        .any(|kind| !SAFE_UPDATES.contains(&kind.as_str()))
+    {
+        return Verdict::MajorUpdate(types);
+    }
+
+    let runs: Vec<CheckRun> = runs
+        .iter()
+        .filter(|run| run.name != MERGE_JOB)
+        .cloned()
+        .collect();
+
+    if runs.iter().any(|run| run.status != "completed") {
+        return Verdict::Running;
+    }
+
+    let failed = failing(&runs);
+
+    if failed.is_empty() {
+        Verdict::Merge
+    } else {
+        Verdict::Failing(failed)
+    }
+}
+
+struct GitHub {
+    api: String,
+    repository: String,
+    token: String,
+}
+
+fn environment(name: &str) -> Result<String, String> {
+    std::env::var(name).map_err(|_| format!("{name} is not set; {USAGE}"))
+}
+
+impl GitHub {
+    fn from_environment() -> Result<GitHub, String> {
+        Ok(GitHub {
+            api: std::env::var("GITHUB_API_URL")
+                .unwrap_or_else(|_| "https://api.github.com".to_owned()),
+            repository: environment("GITHUB_REPOSITORY")?,
+            token: environment("GH_TOKEN")?,
+        })
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}/repos/{}/{path}", self.api, self.repository)
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: String,
+    ) -> Result<ureq::http::Response<ureq::Body>, String> {
+        let request = ureq::http::Request::builder()
+            .method(method)
+            .uri(self.url(path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "astral-dependabot")
+            .header("Content-Type", "application/json")
+            .body(body)
+            .map_err(|error| error.to_string())?;
+        ureq::run(request).map_err(|error| error.to_string())
+    }
+
+    fn get(&self, path: &str) -> Result<Value, String> {
+        self.request("GET", path, String::new())
+            .map_err(|error| format!("Failed to read {path}: {error}"))?
+            .into_body()
+            .into_with_config()
+            .limit(u64::MAX)
+            .read_to_string()
+            .map_err(|error| format!("Failed to read {path}: {error}"))
+            .and_then(|body| {
+                serde_json::from_str(&body)
+                    .map_err(|error| format!("Failed to parse {path}: {error}"))
+            })
+    }
+
+    fn pages(&self, path: &str, field: Option<&str>) -> Result<Vec<Value>, String> {
+        let mut items = Vec::new();
+
+        for page in 1..=MAX_PAGES {
+            let separator = if path.contains('?') { '&' } else { '?' };
+            let body = self.get(&format!(
+                "{path}{separator}per_page={PAGE_SIZE}&page={page}"
+            ))?;
+
+            let list = match field {
+                Some(field) => body.get(field).cloned().unwrap_or(Value::Null),
+                None => body,
+            };
+
+            let batch = list.as_array().cloned().unwrap_or_default();
+            let done = batch.len() < PAGE_SIZE;
+
+            items.extend(batch);
+
+            if done {
+                break;
+            }
+        }
+
+        Ok(items)
+    }
+}
+
+fn text(value: &Value, pointer: &str) -> String {
+    value
+        .pointer(pointer)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn pull_request(github: &GitHub, branch: &str, sha: &str) -> Result<Option<u64>, String> {
+    let owner = github.repository.split('/').next().unwrap_or_default();
+    let pulls = github.pages(&format!("pulls?state=open&head={owner}:{branch}"), None)?;
+
+    Ok(pulls
+        .iter()
+        .find(|pull| {
+            text(pull, "/user/login") == "dependabot[bot]" && text(pull, "/head/sha") == sha
+        })
+        .and_then(|pull| pull.get("number").and_then(Value::as_u64)))
+}
+
+fn check_runs(github: &GitHub, sha: &str) -> Result<Vec<CheckRun>, String> {
+    let runs = github.pages(&format!("commits/{sha}/check-runs"), Some("check_runs"))?;
+
+    Ok(runs
+        .iter()
+        .map(|run| CheckRun {
+            name: text(run, "/name"),
+            status: text(run, "/status"),
+            conclusion: run
+                .get("conclusion")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        })
+        .collect())
+}
+
+fn merge(arguments: &[String]) -> Result<(), String> {
+    if !arguments.is_empty() {
+        return Err(USAGE.into());
+    }
+
+    let github = GitHub::from_environment()?;
+    let sha = environment("HEAD_SHA")?;
+    let branch = environment("HEAD_BRANCH")?;
+
+    let Some(number) = pull_request(&github, &branch, &sha)? else {
+        println!("No open Dependabot pull request at {sha}.");
+
+        return Ok(());
+    };
+
+    let files: Vec<String> = github
+        .pages(&format!("pulls/{number}/files"), None)?
+        .iter()
+        .map(|file| text(file, "/filename"))
+        .collect();
+    let message = text(&github.get(&format!("commits/{sha}"))?, "/commit/message");
+    let runs = check_runs(&github, &sha)?;
+
+    match verdict(&message, &files, &runs) {
+        Verdict::Merge => {
+            github
+                .request(
+                    "PUT",
+                    &format!("pulls/{number}/merge"),
+                    json!({ "merge_method": "squash", "sha": sha }).to_string(),
+                )
+                .map_err(|error| format!("Failed to merge #{number}: {error}"))?;
+            println!("Merged #{number}.");
+        }
+        Verdict::NoMetadata => {
+            println!(
+                "#{number} carries no update metadata and is not a submodule bump; leaving it for review."
+            )
+        }
+        Verdict::MajorUpdate(types) => {
+            println!(
+                "#{number} includes a major or unknown update ({}); leaving it for review.",
+                types.join(", ")
+            )
+        }
+        Verdict::Running => println!("#{number} still has checks running; a later run merges it."),
+        Verdict::Failing(failed) => {
+            println!("#{number} has failing checks:\n{}", failed.join("\n"))
+        }
+    }
+
+    Ok(())
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    match arguments.split_first() {
+        Some((command, rest)) if command == "merge" => merge(rest),
+        _ => Err(USAGE.into()),
+    }
+}

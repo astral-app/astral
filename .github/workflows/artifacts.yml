@@ -19,9 +19,16 @@ on:
       build_suffix:
         type: string
         default: ""
+      version:
+        type: string
+        default: ""
     secrets:
       DKRYPT_API_KEY:
         required: true
+      MBX_R2_ACCESS_KEY_ID:
+        required: false
+      MBX_R2_SECRET_ACCESS_KEY:
+        required: false
       ASTRAL_ANDROID_SIGNING_KEY:
         required: false
       ASTRAL_ANDROID_SIGNING_CERTIFICATE:
@@ -39,6 +46,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
   ASTRAL_RUST_PROFILE: release
   CARGO_PROFILE_RELEASE_DEBUG: "1"
   RETENTION_DAYS: 14
@@ -48,7 +59,7 @@ jobs:
     name: Build the iOS tweak
     runs-on: avrea-ubuntu-latest-8-vcpu-16gb
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -62,14 +73,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/native-cache
+
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/release
+          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-release-${{ github.job }}-
+            mbx-release-
+          github-cache-mode: objects
+          isolate-objects-cache: "true"
 
       - uses: ./.github/actions/astral-cli
         with:
           token: ${{ github.token }}
+
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
 
       - name: Build
         env:
@@ -80,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-deb
-          path: packages/ios/packages/*.deb
+          path: apps/ios/packages/*.deb
           retention-days: ${{ env.RETENTION_DAYS }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -102,7 +129,7 @@ jobs:
     needs: deb
     runs-on: avrea-ubuntu-latest-2-vcpu
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:073458d5182bda955517e78cf9e80be23e4989defc628d61d9e494154782b0d2
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -150,6 +177,12 @@ jobs:
           artifact-id: ${{ steps.pin.outputs.artifact }}
           output: discord.ipa
 
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
+
       - name: Inject astral
         env:
           BUILD_SUFFIX: ${{ inputs.build_suffix }}
@@ -168,7 +201,7 @@ jobs:
     name: Build the Android module and patched APKs
     runs-on: avrea-ubuntu-latest-8-vcpu-16gb
     container:
-      image: ghcr.io/astral-app/astral-ci@sha256:e05a15b2e836b6e4c031eeb5d5f03a58b194f3dbf293a3d66331db0f043995cf
+      image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -187,10 +220,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/native-cache
+
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/release
+          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-release-${{ github.job }}-
+            mbx-release-
+          github-cache-mode: objects
+          isolate-objects-cache: "true"
 
       - uses: ./.github/actions/astral-cli
         with:
@@ -207,6 +250,12 @@ jobs:
 
       - name: Download the Discord APKs
         run: astral android download --channel "$CHANNEL" --output discord
+
+      - name: Stamp the release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: astral release --stamp "$VERSION"
 
       - name: Build
         env:

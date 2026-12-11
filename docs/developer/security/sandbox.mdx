@@ -1,0 +1,29 @@
+---
+title: 'Sandbox'
+description: 'What a plugin can do, and what it never can.'
+icon: 'shield'
+---
+
+astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and can't crash Discord.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| **State** | Each plugin gets its own `lua_State` with `base`, `table`, `string`, `math`, `utf8` and `coroutine` |
+| **Memory** | An 8 MB heap per plugin |
+| **Time** | 200,000 instructions per call |
+| **Errors** | Five errors stop the plugin, and its card shows the error |
+| **Removed** | `dofile`, `loadfile`, `load`, `require` and `collectgarbage` |
+
+`require` comes back in astral's own form, loading only the plugin's modules and other plugins' shared modules.
+
+## Pluto Libraries
+
+Pluto's safe libraries are globals: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint`, `buffer` and `debug`, reduced to `debug.getinfo` and `debug.traceback`. [`regex`](/docs/sdk/regex) takes JavaScript-style patterns and runs on a linear-time engine, so a user's pattern can't stall Discord.
+
+Libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest) aren't available, and neither are Pluto's `json` and `assert`. Use `astral.json` and Lua's `assert`.
+
+## Network and Discord
+
+A plugin reaches the network through `astral.net.request` and Discord's API through `astral.discord.request`. Discord requests go out through Discord's own client, so the account token is never exposed to plugin code. Each needs a [permission](/docs/developer/permissions).

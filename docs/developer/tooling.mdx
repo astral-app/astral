@@ -1,0 +1,44 @@
+---
+title: 'Tooling'
+description: 'The astral-dev command line and the editor language server.'
+icon: 'terminal'
+---
+
+Authors outside this repository use `astral-dev`, which needs no checkout:
+
+```sh
+cargo binstall --git https://github.com/astral-app/astral astral-tools
+```
+
+`cargo binstall` downloads the prebuilt `astral-dev` that every release attaches for Linux x86_64 and Apple silicon Macs, in seconds. Elsewhere, or without cargo-binstall, build it: `cargo install --locked --git https://github.com/astral-app/astral astral-tools --bin astral-dev`.
+
+Inside the repository the same commands are `cargo astral ...`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `astral-dev create <id>` | Scaffolds a plugin with its test. `--template decorator\|sheet\|command\|interceptor` |
+| `astral-dev test [<folder> ...]` | Runs each plugin's `tests/*.lua` against astral's own Pluto |
+| `astral-dev lint [<folder> ...]` | Compiles every module and checks permissions and `res://` images |
+| `astral-dev lsp` | The editor language server, on stdio |
+| `astral-dev push <folder>` | Hot-reloads a plugin on a device with Developer mode on |
+| `astral-dev eval`, `logs`, `status`, `network` | Run code in a plugin, follow logs, list plugin errors, watch requests |
+| `astral-dev trace threads [seconds]` | Record astral's spans next to the busy time of every thread in Discord, its own runtime workers included, as a Perfetto trace |
+
+`DEVICE=<ip>` or `DEVICE=android` picks the device.
+
+## Language Server
+
+`packages/sdk/library/astral.lua` describes the whole API, and `astral-dev lsp` is a language server built from it. It:
+
+- reports Pluto syntax errors from Pluto's own parser
+- flags `astral.*` calls the API lacks, and `function` where Pluto wants `fn`
+- completes the API with signatures and docs, and shows them on hover
+- formats documents the way `astral format` does
+
+The VS Code extension starts it. Any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics.
+
+## Lint
+
+`astral lint` compiles every plugin with Pluto and fails on its warnings: unused locals, shadowed names and type-hint mismatches such as `local count: number = "three"`. It also fails when a plugin calls an API whose permission its manifest doesn't declare, and when a `res://` image doesn't exist in Discord.

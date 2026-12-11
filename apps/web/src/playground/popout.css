@@ -1,0 +1,57 @@
+/* The phone's own window: screen tabs on top, the phone centred and scaled to fit below. */
+.pp-body {
+	margin: 0;
+	overflow: hidden;
+	background: var(--bg);
+	color: var(--fg);
+	font: var(--pg-label);
+}
+
+.pp {
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+}
+
+.pp-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 40px;
+	padding: 0 8px;
+}
+
+.pp-tab {
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--r-xs);
+	background: none;
+	color: var(--fg-3);
+	font: var(--pg-label);
+	cursor: pointer;
+}
+
+.pp-tab:hover,
+.pp-tab:focus-visible {
+	outline: none;
+	color: var(--fg);
+}
+
+.pp-tab[aria-pressed='true'] {
+	background: var(--wash);
+	color: var(--fg);
+}
+
+.pp-back {
+	margin-left: auto;
+}
+
+.pp-stage {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+}
