@@ -4,6 +4,7 @@ pub mod crash_holds;
 pub mod css_theme;
 pub mod dictionary;
 pub mod install_counts;
+pub mod install_progress;
 pub mod marketplace;
 pub mod packs;
 pub mod repositories;

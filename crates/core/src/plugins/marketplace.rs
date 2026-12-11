@@ -384,6 +384,7 @@ fn installed_file(installed: &Path, relative: &str) -> Option<Vec<u8>> {
 }
 
 struct PackageStage<'a> {
+    identifier: &'a str,
     base: &'a str,
     staging: &'a Path,
     installed: &'a Path,
@@ -621,6 +622,7 @@ impl Config {
 
         let next = AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
+        super::install_progress::expect(stage.identifier, files.len());
         std::thread::scope(|scope| {
             for _ in 0..DOWNLOAD_WORKERS.min(files.len()) {
                 scope.spawn(|| {
@@ -644,6 +646,8 @@ impl Config {
                             *failed = Some(error);
                             return;
                         }
+
+                        super::install_progress::advance(stage.identifier);
                     }
                 });
             }
@@ -817,6 +821,7 @@ impl Config {
         let installed = root.join(&identifier);
 
         let stage = PackageStage {
+            identifier: &identifier,
             base: &base,
             staging: &staging,
             installed: &installed,
@@ -888,6 +893,7 @@ impl Config {
         let installed = root.join(identifier);
 
         let stage = PackageStage {
+            identifier,
             base: &base,
             staging: &staging,
             installed: &installed,
@@ -1234,6 +1240,9 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     }
 
     notify.changed();
+    let notify = Arc::new(notify);
+    let listener = Arc::clone(&notify);
+    super::install_progress::begin(&identifier, Arc::new(move || listener.changed()));
     crate::support::executor::spawn(move || {
         let result = match kind {
             KIND_THEME => config.install_theme(&package).map(|()| identifier.clone()),
@@ -1243,6 +1252,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
         };
 
+        super::install_progress::finish(&identifier);
         with_catalog(|catalog| match &result {
             Ok(_) => {
                 catalog.installs.remove(&identifier);
@@ -1354,10 +1364,13 @@ pub unsafe extern "C" fn astral_marketplace_install_status(
 ) -> AstralRustString {
     let identifier = text(identifier, length);
     optional(with_catalog(|catalog| {
-        catalog
-            .installs
-            .get(identifier)
-            .map(|status| status.as_bytes().to_vec())
+        catalog.installs.get(identifier).map(|status| {
+            let shown = match super::install_progress::percent_of(identifier) {
+                Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
+                _ => (*status).to_owned(),
+            };
+            shown.into_bytes()
+        })
     }))
 }
 

@@ -6,6 +6,7 @@ mod discord_strings;
 mod gateway_watchdog;
 mod hook_points;
 mod http3;
+mod install_progress;
 mod multipart;
 mod sideloader_links;
 mod startup_timings;
