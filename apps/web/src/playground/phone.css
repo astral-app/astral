@@ -2,14 +2,14 @@
 
 /*
  * The handset, after an iPhone 16 Pro: a 4px titanium band, a 9px black bezel, then the display.
- * Radii stay concentric: display 53px (55pt at 402pt wide, scaled to 390), bezel 62px, frame 66px.
+ * The display is 393 × 852, the size real screens were captured at. Radii stay concentric: display 54px, bezel 63px, frame 67px.
  */
 .pg-handset {
 	position: relative;
-	width: 416px;
-	height: 826px;
+	width: 419px;
+	height: 878px;
 	padding: 13px;
-	border-radius: 66px;
+	border-radius: 67px;
 	background: linear-gradient(
 		135deg,
 		oklch(0.5 0.006 260),
@@ -26,7 +26,7 @@
 	content: '';
 	position: absolute;
 	inset: 4px;
-	border-radius: 62px;
+	border-radius: 63px;
 	background: #000;
 }
 
@@ -43,10 +43,10 @@
 	--divider: #33343c;
 	--mono: 'gg mono', ui-monospace, 'SF Mono', Menlo, monospace;
 	position: relative;
-	width: 390px;
-	height: 800px;
+	width: 393px;
+	height: 852px;
 	flex-shrink: 0;
-	border-radius: 53px;
+	border-radius: 54px;
 	background: var(--bg);
 	color: var(--text);
 	overflow: hidden;

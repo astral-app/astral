@@ -16,9 +16,9 @@ import { openCapture } from './sim/opened-capture';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
-/** The phone's outer size, frame included: a 390 × 800 display inside a 13px frame. */
-export const PHONE_WIDTH = 416;
-export const PHONE_HEIGHT = 826;
+/** The phone's outer size, frame included: a 393 × 852 display inside a 13px frame. */
+export const PHONE_WIDTH = 419;
+export const PHONE_HEIGHT = 878;
 // Below this the phone's text stops being readable; the column scrolls instead.
 const MIN_SCALE = 0.55;
 // Past this the phone looks blown up rather than full size.
