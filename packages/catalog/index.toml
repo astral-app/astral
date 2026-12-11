@@ -875,6 +875,19 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
+id = "astral.better-status-indicators"
+name = "Better Status Indicators"
+version = "0.0.1"
+min_api_version = "0.1.68"
+description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
+icon = "UserPlusIcon"
+base = "plugins/astral.better-status-indicators/"
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins]]
 id = "astral.message-colors"
 name = "Message Colors"
 version = "0.0.1"
