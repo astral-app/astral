@@ -30,7 +30,7 @@ local raw = {
 	},
 }
 local now = 2 * 86400000
-local gateway, gateway_types
+local gateway, gateway_types, ahead
 astral = {
 	log = fn() end,
 	i18n = {
@@ -77,11 +77,15 @@ astral = {
 		end,
 	},
 	events = {
-		on = fn(_, func, types)
+		on = fn(event, func, types)
+			if event == "messages.ahead" then
+				ahead = func
+				return
+			end
 			gateway, gateway_types = func, types
 		end,
 	},
-	Event = { Gateway = "gateway" },
+	Event = { Gateway = "gateway", MessagesAhead = "messages.ahead" },
 	ui = {
 		insert = fn(_, func, on_press)
 			build, press = func, on_press
@@ -164,4 +168,12 @@ for _ = 1, 6 do
 	table.remove(scheduled, 1)()
 end
 assert(#scheduled == 0 and refreshes == 6)
+local before = #requests
+ahead({ channel_id = "9", older = true, messages = {
+	{ id = "20", content = "see https://discord.com/channels/1/7/8" },
+	{ id = "21", content = "plain" },
+} })
+assert(#requests == before + 1 and requests[#requests].options.path == "/channels/7/messages?around=8&limit=1")
+ahead({ channel_id = "9", older = true, messages = { { id = "20", content = "https://discord.com/channels/1/7/8" } } })
+assert(#requests == before + 1)
 print("message-link-embeds ok")

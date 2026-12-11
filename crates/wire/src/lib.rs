@@ -34,6 +34,7 @@ pub mod labels;
 pub mod media;
 pub mod media_save;
 pub mod mentions;
+pub mod message_flow;
 pub mod message_menu;
 pub mod message_text;
 pub mod names;

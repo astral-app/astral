@@ -20,7 +20,7 @@ Message events are metadata only unless a plugin asks for more:
 | --- | --- |
 | `events.messages` | `message.create`: ids, `from_me`, `mentioned`, `everyone`, `role_mentioned`, `direct` and `open`. Never content |
 | `events.messages.filter` | `message.filter`, synchronously, with `content`. Returning `true` drops the incoming message before Discord stores it |
-| `discord.messages.content` | Cached message text from `astral.discord.message` |
+| `discord.messages.content` | Cached message text from `astral.discord.message`, and `messages.ahead` events with the cached messages past the visible ones |
 
 Messages already on screen can be hidden with `astral.ui.patch("message-row", ...)`, whose target carries `message_id`, `author_id` and `channel_id`.
 

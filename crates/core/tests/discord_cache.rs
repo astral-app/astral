@@ -136,6 +136,21 @@ fn build_store() {
         &format!("{}:{}", padded(CHANNEL), padded(MESSAGE)),
         &json!({"content": format!("hi <a:party_blob:{EMOJI}>"), "author": {"id": USER, "email": "x", "username": "tester"}, "edit_history": []}),
     );
+
+    for (channel, message) in [
+        (CHANNEL, "500000000000000002"),
+        (CHANNEL, "500000000000000003"),
+        (CHANNEL, "500000000000000004"),
+        (DM_CHANNEL, "500000000000000005"),
+    ] {
+        insert(
+            &database,
+            "messages",
+            &format!("{}:{}", padded(channel), padded(message)),
+            &json!({"id": message, "channel_id": channel, "content": format!("message {message}"), "embeds": [{"url": "https://example.com"}], "author": {"id": USER}}),
+        );
+    }
+
     drop(database);
 
     let other_account = directory.join("store").join(OTHER_ACCOUNT);
@@ -273,6 +288,26 @@ fn reads_records_and_resolves_permissions() {
     );
     assert_eq!(discord::guild("123"), None);
     assert_entity_search();
+    assert_messages_beside();
+}
+
+fn assert_messages_beside() {
+    let ids = |older: bool, anchor: &str, limit: usize| -> Vec<String> {
+        discord::messages_beside(CHANNEL, anchor, older, limit)
+            .iter()
+            .filter_map(|message| message["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    assert_eq!(
+        ids(true, "500000000000000004", 10),
+        ["500000000000000003", "500000000000000002"]
+    );
+    assert_eq!(ids(false, "500000000000000002", 1), ["500000000000000003"]);
+    assert_eq!(ids(false, "500000000000000004", 10), Vec::<String>::new());
+    let first = &discord::messages_beside(CHANNEL, "500000000000000003", true, 1)[0];
+    assert_eq!(first["embeds"][0]["url"], "https://example.com");
+    assert!(first.get("author").is_none());
 }
 
 fn assert_entity_search() {

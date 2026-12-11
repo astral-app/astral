@@ -217,10 +217,33 @@ unsafe extern "C" fn prefetch_authors(users: *const u64, count: usize) {
     crate::discord::cache::prefetch_authors(guild.as_deref(), &users);
 }
 
+unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
+    use crate::lua::host::events;
+
+    if !events::subscribed(Event::MessagesAhead) {
+        return;
+    }
+
+    crate::support::executor::spawn(move || {
+        let channel = channel.to_string();
+        let messages = crate::discord::cache::messages_beside(
+            &channel,
+            &anchor.to_string(),
+            older,
+            count as usize,
+        );
+
+        if !messages.is_empty() {
+            events::emit_messages_ahead(&channel, older, &messages);
+        }
+    });
+}
+
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
     wire::decorate::astral_wire_set_author_prefetch(Some(prefetch_authors));
+    wire::message_flow::astral_wire_set_messages_ahead(Some(messages_ahead));
     wire::decorate::astral_wire_set_message_background_decorator(Some(
         nodes::astral_lua_message_background,
     ));

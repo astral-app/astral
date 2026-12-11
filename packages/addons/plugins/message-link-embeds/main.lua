@@ -484,6 +484,14 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	return nil
 end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 
+astral.events.on(astral.Event.MessagesAhead, fn(ahead)
+	for _index, message in ipairs(ahead.messages) do
+		for _, link in ipairs(links_in(message.content)) do
+			linked_message(link)
+		end
+	end
+end)
+
 astral.ui.insert({ id = "message.content:" }, fn(node)
 	local message = node.message_id and node.channel_id and astral.discord.message(node.channel_id, node.message_id)
 	local content = message and message.content or recent[node.message_id]

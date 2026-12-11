@@ -725,6 +725,10 @@ fn observe_properties(bytes: &[u8], span: &Span) {
                 observed_kind(property == properties.accessibility_id, text)
             {
                 with_tracked(|tracked| track(tracked, span.id, kind, value));
+
+                if kind == TRACK_TIMESTAMP {
+                    super::message_flow::note(value);
+                }
             }
 
             continue;
@@ -5249,6 +5253,7 @@ pub unsafe extern "C" fn wire_decorate(
     let batch = batch_of_length(bytes, pointer, count, length);
     name_sticker_buttons(&batch, out, changed);
     propagate_avatars(&batch);
+    super::message_flow::flush();
     message_backgrounds(&batch, out, changed);
 
     if let Some(decorator) = decorator {
