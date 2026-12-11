@@ -48,6 +48,24 @@ pub fn on_retry(retry: fn()) {
     let _ = RETRY.set(retry);
 }
 
+const GUILD_FIELDS: [&str; 4] = ["properties", "roles", "emojis", "stickers"];
+const MEMBER_FIELDS: [&str; 6] = [
+    "roles",
+    "nick",
+    "joined_at",
+    "avatar",
+    "communication_disabled_until",
+    "flags",
+];
+const USER_FIELDS: [&str; 6] = [
+    "avatar",
+    "username",
+    "global_name",
+    "avatar_decoration_data",
+    "primary_guild",
+    "premium_type",
+];
+
 fn start_miss_retries() {
     #[cfg(not(target_os = "wasi"))]
     RETRY_LOOP.call_once(|| {
@@ -103,6 +121,17 @@ fn first_part(value: &str) -> &str {
 
 fn last_part(value: &str) -> &str {
     value.rsplit(':').next().unwrap_or(value)
+}
+
+fn fields_query(table: &str, filter: &str, fields: &[&str]) -> String {
+    let pairs: Vec<String> = fields
+        .iter()
+        .map(|field| format!("'{field}', json_extract(v, '$.{field}')"))
+        .collect();
+    format!(
+        "SELECT json_object({}) FROM {table} WHERE {filter}",
+        pairs.join(", ")
+    )
 }
 
 fn string_field(object: &Value, name: &str) -> Option<String> {
@@ -359,7 +388,11 @@ impl State {
             return hit;
         }
 
-        let record = self.record("SELECT v FROM guilds WHERE k = ?", &key(guild_id), true);
+        let record = self.record(
+            &fields_query("guilds", "k = ?", &GUILD_FIELDS),
+            &key(guild_id),
+            true,
+        );
 
         let Some(properties) = record
             .as_ref()
@@ -469,7 +502,7 @@ impl State {
         }
 
         let Some(record) = self.record(
-            "SELECT v FROM members WHERE k = ?",
+            &fields_query("members", "k = ?", &MEMBER_FIELDS),
             &format!("{}:{}", key(guild_id), key(user_id)),
             true,
         ) else {
@@ -611,13 +644,10 @@ impl State {
             return hit;
         }
 
-        let name = self
-            .record(
-                "SELECT v FROM channels WHERE k LIKE '%:' || ?",
-                &key(channel_id),
-                true,
-            )
-            .and_then(|record| string_field(&record, "name"));
+        let name = self.column_text(
+            "SELECT json_extract(v, '$.name') FROM channels WHERE k LIKE '%:' || ?",
+            &key(channel_id),
+        );
 
         self.remember_text(cache_key, name)
     }
@@ -641,8 +671,11 @@ impl State {
             return hit;
         }
 
-        let Some(record) = self.record("SELECT v FROM users WHERE k = ?", &key(user_id), true)
-        else {
+        let Some(record) = self.record(
+            &fields_query("users", "k = ?", &USER_FIELDS),
+            &key(user_id),
+            true,
+        ) else {
             return self.remember(cache_key, None);
         };
 
@@ -675,12 +708,10 @@ impl State {
         }
 
         let nickname = self
-            .record(
-                "SELECT v FROM relationships WHERE k = ?",
+            .column_text(
+                "SELECT json_extract(v, '$.nickname') FROM relationships WHERE k = ?",
                 &key(user_id),
-                true,
             )
-            .and_then(|record| string_field(&record, "nickname"))
             .filter(|nickname| !nickname.is_empty());
 
         self.remember_text(cache_key, nickname)
@@ -691,13 +722,12 @@ impl State {
             return None;
         }
 
-        self.record(
-            "SELECT v FROM relationships WHERE k = ?",
+        self.column_text(
+            "SELECT json_extract(v, '$.type') FROM relationships WHERE k = ?",
             &key(user_id),
-            true,
         )?
-        .get("type")?
-        .as_i64()
+        .parse()
+        .ok()
     }
 
     fn user_ignored(&mut self, user_id: &str) -> bool {
@@ -705,15 +735,14 @@ impl State {
             return false;
         }
 
-        self.record(
-            "SELECT v FROM relationships WHERE k = ?",
+        self.column_text(
+            &format!(
+                "SELECT 1 FROM relationships WHERE k = ? AND json_type(v, '$.user_ignored') = 'true' \
+                 AND coalesce(json_extract(v, '$.type'), -1) != {RELATIONSHIP_BLOCKED}"
+            ),
             &key(user_id),
-            true,
         )
-        .is_some_and(|record| {
-            record.get("user_ignored").and_then(Value::as_bool) == Some(true)
-                && record.get("type").and_then(Value::as_i64) != Some(RELATIONSHIP_BLOCKED)
-        })
+        .is_some()
     }
 
     fn channel_muted(&mut self, channel_id: &str, now: &str) -> bool {

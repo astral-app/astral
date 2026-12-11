@@ -114,6 +114,18 @@ fn build_store() {
     );
     insert(
         &database,
+        "relationships",
+        &padded("400000000000000001"),
+        &json!({"type": 0, "user_ignored": true}),
+    );
+    insert(
+        &database,
+        "relationships",
+        &padded("400000000000000002"),
+        &json!({"type": 2, "user_ignored": true}),
+    );
+    insert(
+        &database,
         "channel_overwrites",
         &format!("{}:{}", padded(GUILD), padded(CHANNEL)),
         &json!([{"id": GUILD, "allow": "0", "deny": "1024"}, {"id": USER, "allow": "2048", "deny": "0"}]),
@@ -197,6 +209,9 @@ fn reads_records_and_resolves_permissions() {
     );
     assert_eq!(discord::friend_nickname(USER).as_deref(), Some("Pal"));
     assert_eq!(discord::relationship_type(USER), Some(1));
+    assert!(discord::user_ignored("400000000000000001"));
+    assert!(!discord::user_ignored("400000000000000002"));
+    assert!(!discord::user_ignored(USER));
     assert_eq!(discord::current_user().as_deref(), Some(OWNER));
     assert_eq!(
         discord::guilds(),
