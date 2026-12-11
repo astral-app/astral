@@ -682,7 +682,8 @@ fn plugin_api_compatibility(work: &Path) {
                 "storage",
                 "network",
                 "events.gateway",
-                "ai"
+                "ai",
+                "intents"
             ]
         )
     );
@@ -812,6 +813,39 @@ fn plugin_api_compatibility(work: &Path) {
             "local state = astral.speech.available('en-US') local vision = pcall(astral.vision.text, 'png', nil, fn() end) local format = select(2, pcall(astral.speech.transcribe, 'x', { format = 'ogg' }, fn() end)) return state.reason .. ' ' .. tostring(vision) .. ' ' .. tostring(format:find('m4a', 1, true) ~= nil)"
         ),
         "unsupported_system false true"
+    );
+    assert!(astral_core::app::links::open(
+        "discord://-/astral/intent/astral.api-supported/early"
+    ));
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "ran = {} local link = astral.intents.register({ id = 'early', title = 'Early', run = fn(call) table.insert(ran, call.id) end }) astral.intents.register({ id = 'later', title = 'Later', icon = 'bolt', run = fn(call) table.insert(ran, call.id) end }) return link",
+        ),
+        "discord://-/astral/intent/astral.api-supported/early"
+    );
+    astral_core::app::links::open("discord://-/astral/intent/astral.api-supported/later");
+    let mut ran = String::new();
+
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        ran = eval(
+            "astral.api-supported",
+            "table.sort(ran) return table.concat(ran, ',')",
+        );
+
+        if ran == "early,later" {
+            break;
+        }
+    }
+
+    assert_eq!(ran, "early,later");
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "local removed = astral.intents.unregister('later') local bad = pcall(astral.intents.register, { id = 'has space', title = 'x', run = fn() end }) return tostring(removed) .. tostring(bad)"
+        ),
+        "truefalse"
     );
     assert_eq!(
         eval(

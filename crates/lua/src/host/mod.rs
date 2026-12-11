@@ -13,6 +13,7 @@ pub mod hooks;
 pub mod http;
 pub mod images;
 pub mod inspector;
+pub mod intents;
 pub mod install;
 pub mod keys;
 pub mod nodes;
@@ -935,6 +936,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.message_background_decorators.clear();
     plugin_ref.node_patches.clear();
     taps::forget_plugin(plugin_ref.identifier());
+    intents::forget_plugin(plugin_ref.identifier());
     conflicts::forget(plugin_ref.identifier());
     sync_patch_prefixes();
     let plugin_ref = unsafe { &mut *plugin };

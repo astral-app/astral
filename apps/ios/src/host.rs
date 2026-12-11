@@ -1,6 +1,7 @@
 pub mod browser_auth;
 pub mod browser_login;
 pub mod incoming_links;
+pub mod intents;
 pub mod network_filter;
 pub mod notification_taps;
 pub mod privacy_screen;

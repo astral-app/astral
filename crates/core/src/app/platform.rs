@@ -71,6 +71,7 @@ enum Method {
     AiAvailability,
     AiGenerate,
     VisionText,
+    SetIntents,
     SpeechAvailability,
     SpeechTranscribe,
 }
@@ -95,6 +96,7 @@ impl Method {
             "aiAvailability" => Method::AiAvailability,
             "aiGenerate" => Method::AiGenerate,
             "visionText" => Method::VisionText,
+            "setIntents" => Method::SetIntents,
             "speechAvailability" => Method::SpeechAvailability,
             "speechTranscribe" => Method::SpeechTranscribe,
             "playSound" => Method::PlaySound,
@@ -682,6 +684,9 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::Screen => value(json_reply(host::request(Request::Screen))),
         Method::AiAvailability => value(json_reply(host::request(Request::AiAvailability))),
         Method::VisionText => recognize_text(arguments),
+        Method::SetIntents => flag(&host::request(Request::SetIntents {
+            intents: arguments.text(0),
+        })),
         Method::SpeechAvailability => {
             value(json_reply(host::request(Request::SpeechAvailability {
                 language: arguments.text(0),

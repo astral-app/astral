@@ -54,6 +54,7 @@
 "astral.gateway.dispatch" = "messages.local"
 "astral.gateway.resend_presence" = "gateway.send"
 "astral.gateway.send" = "gateway.send"
+"astral.intents.register" = "intents"
 "astral.media.edit" = "media.save"
 "astral.media.offer_pick" = "media.offer"
 "astral.media.on_save" = "media.save"

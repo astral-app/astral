@@ -4,6 +4,7 @@ pub mod host_events;
 pub mod intents;
 pub mod media_store;
 pub mod notifications;
+pub mod shortcuts;
 pub mod plugin_secrets;
 pub mod system_actions;
 pub mod web_auth;

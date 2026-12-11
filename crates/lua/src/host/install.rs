@@ -118,6 +118,8 @@ entries! {
     net_socket => super::sockets::open,
     events_tap => super::taps::tap,
     ai_available => super::ai::available,
+    intents_register => super::intents::register,
+    intents_unregister => super::intents::unregister,
     ai_generate => super::ai::generate,
     vision_text => super::ai::vision_text,
     speech_available => super::ai::speech_available,
@@ -479,6 +481,15 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         &[("available", ai_available), ("generate", ai_generate)],
     );
     group(lua, plugin, "vision", &[("text", vision_text)]);
+    group(
+        lua,
+        plugin,
+        "intents",
+        &[
+            ("register", intents_register),
+            ("unregister", intents_unregister),
+        ],
+    );
     group(
         lua,
         plugin,

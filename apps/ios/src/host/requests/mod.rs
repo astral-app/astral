@@ -343,6 +343,7 @@ fn answer(request: &Request) -> Reply {
         Request::WriteSecret { name, value } => write_secret(name, value),
         Request::Screen => screen(),
         Request::AiAvailability => ai::availability(),
+        Request::SetIntents { intents } => crate::host::intents::publish(intents),
         Request::VisionText {
             request,
             data,

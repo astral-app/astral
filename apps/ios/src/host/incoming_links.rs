@@ -21,6 +21,22 @@ type OpenUrlHandler = unsafe extern "C-unwind" fn(
 type OpenContextsHandler =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
 
+type ShortcutHandler = unsafe extern "C-unwind" fn(
+    *mut AnyObject,
+    Sel,
+    *mut AnyObject,
+    *mut AnyObject,
+    *mut AnyObject,
+);
+
+type ConnectHandler = unsafe extern "C-unwind" fn(
+    *mut AnyObject,
+    Sel,
+    *mut AnyObject,
+    *mut AnyObject,
+    *mut AnyObject,
+);
+
 unsafe extern "C" {
     static UISceneWillConnectNotification: &'static NSString;
     static UIApplicationDidFinishLaunchingNotification: &'static NSString;
@@ -121,6 +137,144 @@ unsafe extern "C-unwind" fn open_contexts(
     unsafe { original(this, selector, scene, Retained::as_ptr(&set).cast_mut()) };
 }
 
+fn opened_intent(url: Option<String>) -> bool {
+    url.is_some_and(|url| astral_core::app::links::open(&url))
+}
+
+unsafe extern "C-unwind" fn perform_shortcut(
+    this: *mut AnyObject,
+    selector: Sel,
+    scene: *mut AnyObject,
+    item: *mut AnyObject,
+    completion: *mut AnyObject,
+) {
+    let url = unsafe { item.as_ref() }.and_then(crate::host::intents::shortcut_url);
+
+    if opened_intent(url) {
+        if let Some(completion) =
+            unsafe { completion.cast::<block2::Block<dyn Fn(Bool)>>().as_ref() }
+        {
+            completion.call((Bool::YES,));
+        }
+
+        return;
+    }
+
+    let Some(original) =
+        (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
+    else {
+        return;
+    };
+    let original: ShortcutHandler = unsafe { core::mem::transmute(original) };
+    unsafe { original(this, selector, scene, item, completion) };
+}
+
+unsafe extern "C-unwind" fn continue_activity(
+    this: *mut AnyObject,
+    selector: Sel,
+    scene: *mut AnyObject,
+    activity: *mut AnyObject,
+) {
+    let url = unsafe { activity.as_ref() }.and_then(crate::host::intents::activity_url);
+
+    if opened_intent(url) {
+        return;
+    }
+
+    let Some(original) =
+        (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
+    else {
+        return;
+    };
+    let original: OpenContextsHandler = unsafe { core::mem::transmute(original) };
+    unsafe { original(this, selector, scene, activity) };
+}
+
+fn open_launch_intents(options: &AnyObject) {
+    let item: Option<Retained<AnyObject>> = unsafe { msg_send![options, shortcutItem] };
+
+    if let Some(item) = item {
+        opened_intent(crate::host::intents::shortcut_url(&item));
+    }
+
+    let activities: Option<Retained<AnyObject>> = unsafe { msg_send![options, userActivities] };
+    let activities: Option<Retained<NSArray<AnyObject>>> =
+        activities.map(|set| unsafe { msg_send![&*set, allObjects] });
+
+    for activity in activities.iter().flat_map(|list| list.iter()) {
+        opened_intent(crate::host::intents::activity_url(&activity));
+    }
+}
+
+unsafe extern "C-unwind" fn will_connect(
+    this: *mut AnyObject,
+    selector: Sel,
+    scene: *mut AnyObject,
+    session: *mut AnyObject,
+    options: *mut AnyObject,
+) {
+    if let Some(options) = unsafe { options.as_ref() } {
+        open_launch_intents(options);
+    }
+
+    let Some(original) =
+        (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
+    else {
+        return;
+    };
+    let original: ConnectHandler = unsafe { core::mem::transmute(original) };
+    unsafe { original(this, selector, scene, session, options) };
+}
+
+fn route_scene_class(class: &'static AnyClass) {
+    let open: OpenContextsHandler = open_contexts;
+    route(
+        class,
+        sel!(scene:openURLContexts:),
+        unsafe { core::mem::transmute::<OpenContextsHandler, Imp>(open) },
+        c"v@:@@",
+    );
+    let shortcut: ShortcutHandler = perform_shortcut;
+    route(
+        class,
+        sel!(windowScene:performActionForShortcutItem:completionHandler:),
+        unsafe { core::mem::transmute::<ShortcutHandler, Imp>(shortcut) },
+        c"v@:@@@?",
+    );
+    let activity: OpenContextsHandler = continue_activity;
+    route(
+        class,
+        sel!(scene:continueUserActivity:),
+        unsafe { core::mem::transmute::<OpenContextsHandler, Imp>(activity) },
+        c"v@:@@",
+    );
+    let connect: ConnectHandler = will_connect;
+    route(
+        class,
+        sel!(scene:willConnectToSession:options:),
+        unsafe { core::mem::transmute::<ConnectHandler, Imp>(connect) },
+        c"v@:@@@",
+    );
+}
+
+fn entry(dictionary: &AnyObject, key: &str) -> Option<Retained<AnyObject>> {
+    unsafe { msg_send![dictionary, objectForKey: &*NSString::from_str(key)] }
+}
+
+fn declared_scene_delegate() -> Option<&'static AnyClass> {
+    let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
+    let manifest: Option<Retained<AnyObject>> = unsafe {
+        msg_send![&*bundle, objectForInfoDictionaryKey: &*NSString::from_str("UIApplicationSceneManifest")]
+    };
+    let configurations = entry(&*manifest?, "UISceneConfigurations")?;
+    let roles = entry(&configurations, "UIWindowSceneSessionRoleApplication")?;
+    let first: Option<Retained<AnyObject>> = unsafe { msg_send![&*roles, firstObject] };
+    let name = entry(&*first?, "UISceneDelegateClassName")?;
+    let name = std::ffi::CString::new(name.downcast_ref::<NSString>()?.to_string()).ok()?;
+
+    AnyClass::get(&name)
+}
+
 fn defines(class: &AnyClass, selector: Sel) -> bool {
     class
         .instance_methods()
@@ -194,13 +348,7 @@ fn route_delegate(delegate: Option<Retained<AnyObject>>) {
     let class = delegate.class();
 
     if conforms(&delegate, c"UISceneDelegate") {
-        let replacement: OpenContextsHandler = open_contexts;
-        route(
-            class,
-            sel!(scene:openURLContexts:),
-            unsafe { core::mem::transmute::<OpenContextsHandler, Imp>(replacement) },
-            c"v@:@@",
-        );
+        route_scene_class(class);
     }
 
     if conforms(&delegate, c"UIApplicationDelegate") {
@@ -242,6 +390,11 @@ fn observe(name: &NSString, handler: &RcBlock<dyn Fn(NonNull<AnyObject>)>) {
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralRouteIncomingLinks() {
     originals();
+
+    if let Some(class) = declared_scene_delegate() {
+        route_scene_class(class);
+    }
+
     observe(
         unsafe { UISceneWillConnectNotification },
         &RcBlock::new(|notification: NonNull<AnyObject>| {

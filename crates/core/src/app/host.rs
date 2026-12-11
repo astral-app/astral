@@ -170,6 +170,9 @@ pub enum Request<'a> {
     },
     Screen,
     AiAvailability,
+    SetIntents {
+        intents: &'a str,
+    },
     VisionText {
         request: u64,
         data: &'a [u8],

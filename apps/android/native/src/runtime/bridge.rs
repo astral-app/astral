@@ -351,6 +351,9 @@ impl Bridge for JniBridge {
                 })
                 .flatten(),
             ),
+            Request::SetIntents { intents } => {
+                self.flag_from(|env| crate::host::shortcuts::publish(env, intents))
+            }
             Request::SetAudioRate { .. } => Reply::Flag(false),
             Request::PictureInPicture { width, height } => self.flag_from(|env| {
                 crate::interface::picture_in_picture::enter(env, signed(width), signed(height))

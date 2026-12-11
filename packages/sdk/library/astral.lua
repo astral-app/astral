@@ -1788,6 +1788,23 @@ function astral.speech.available(language) end
 ---@param callback fun(result: astral.AiResult)
 ---@return integer request
 function astral.speech.transcribe(audio, options, callback) end
+astral.intents = {}
+---@class astral.IntentCall
+---@field id string the intent's id
+---@class astral.Intent
+---@field id string 1 to 48 letters, digits, `-` or `_`, unique within the plugin
+---@field title string up to 64 characters
+---@field subtitle? string up to 64 characters
+---@field icon? string an SF Symbol name on iOS, such as `"bolt"`; Android shows the app icon
+---@field run fun(call: astral.IntentCall) runs when the user picks the action, also after a cold launch
+---Adds an action to the app icon's menu and, on iOS, offers it to Siri, Spotlight and Shortcuts. Registering an existing id replaces it. At most 4 per plugin. Needs `intents`; API 0.1.65.
+---@param intent astral.Intent
+---@return string link a `discord://` link that runs the action
+function astral.intents.register(intent) end
+---Removes one of this plugin's actions; false when it had none with that id.
+---@param id string
+---@return boolean
+function astral.intents.unregister(id) end
 astral.secrets = {}
 ---Reads a value this plugin stored with `astral.secrets.set`, or nil. Needs `secrets`; API 0.1.29.
 ---@param key string 1 to 64 letters, digits, `_`, `-` or `.`

@@ -105,6 +105,11 @@ fn handles(url: &str) -> bool {
 }
 
 pub fn open(url: &str) -> bool {
+    if let Some(key) = crate::lua::host::intents::key_of(url) {
+        crate::lua::host::intents::invoke(key);
+        return true;
+    }
+
     if let Some(routes) = settings_routes(url) {
         open_settings(routes);
         return true;

@@ -88,4 +88,5 @@ capabilities! {
     Storage = "storage", "ASTRAL_PERMISSION_STORAGE", "res://ic_mana_download";
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
     Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";
+    Intents = "intents", "ASTRAL_PERMISSION_INTENTS", "res://ic_mana_touch";
 }
