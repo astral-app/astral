@@ -1,13 +1,14 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use jni::JNIEnv;
 use jni::errors::Result;
-use jni::objects::{JObject, JValue};
+use jni::objects::{GlobalRef, JObject, JValue};
 use serde_json::{Value, json};
 
 use crate::{launch::activities, runtime::java};
 
-const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
 const ANDROID_R: i32 = 30;
 const ORIENTATION_PORTRAIT: i32 = 1;
@@ -295,16 +296,52 @@ fn screen_of(env: &mut JNIEnv, activity: &JObject) -> Result<String> {
     Ok(screen.to_string())
 }
 
+static LAST_SCREEN: Mutex<Option<String>> = Mutex::new(None);
+static REFRESH_QUEUED: AtomicBool = AtomicBool::new(false);
+
+fn remember_screen(screen: &str) {
+    *LAST_SCREEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(screen.to_owned());
+}
+
+fn last_screen() -> Option<String> {
+    LAST_SCREEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn queue_screen_refresh(env: &mut JNIEnv, activity: GlobalRef) {
+    if REFRESH_QUEUED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
+    let queued = java::attempt(env, |env| {
+        java::on_main(env, move |env| {
+            REFRESH_QUEUED.store(false, Ordering::Release);
+            remember_screen(&screen_of(env, activity.as_obj())?);
+            Ok(())
+        })
+    });
+
+    if queued.is_none() {
+        REFRESH_QUEUED.store(false, Ordering::Release);
+    }
+}
+
 pub fn screen(env: &mut JNIEnv) -> Option<String> {
     let activity = java::attempt(env, |env| activities::main(env)).flatten()?;
-    let activity = java::attempt(env, |env| env.new_global_ref(&activity))?;
 
-    java::attempt(env, |env| {
-        java::on_main_sync(env, READ_TIMEOUT, move |env| {
-            screen_of(env, activity.as_obj())
-        })
-    })
-    .flatten()
+    if java::attempt(env, java::is_main_thread)? {
+        let screen = java::attempt(env, |env| screen_of(env, &activity))?;
+        remember_screen(&screen);
+
+        return Some(screen);
+    }
+
+    let activity = java::attempt(env, |env| env.new_global_ref(&activity))?;
+    queue_screen_refresh(env, activity);
+
+    last_screen()
 }
 
 const PIXEL_COPY_SUCCESS: i32 = 0;

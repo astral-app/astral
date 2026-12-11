@@ -12,7 +12,7 @@ pub use classes::{
 };
 
 pub use hooks::{hook, hook_passthrough};
-pub use main_thread::{on_main, on_main_after, on_main_sync, post_delayed};
+pub use main_thread::{is_main_thread, on_main, on_main_after, on_main_sync, post_delayed};
 pub use methods::{declared_method, declared_methods_named, element, public_method};
 pub use proxies::{argument, invoke, proceed, proxy, release, shim, this_object};
 pub use values::{boxed_bool, boxed_int, class_array, string, text};

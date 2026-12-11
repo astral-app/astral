@@ -81,6 +81,7 @@ pub fn lock_wait_stats() -> Value {
         "lockWaitMs": nanos_to_ms(LOCK_WAIT_NANOS.load(Ordering::Relaxed)),
         "lockWaitMaxMs": nanos_to_ms(LOCK_WAIT_MAX_NANOS.load(Ordering::Relaxed)),
         "busyFallbacks": hooks::busy_fallbacks(),
+        "longHolds": long_holds(),
     })
 }
 
@@ -105,14 +106,82 @@ pub(crate) fn plugin_generation() -> u64 {
 thread_local! {
     static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
+    static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
+}
+
+const LONG_HOLD: std::time::Duration = std::time::Duration::from_millis(8);
+
+type Caller = &'static std::panic::Location<'static>;
+
+#[derive(Clone, Copy)]
+struct Hold {
+    started: std::time::Instant,
+    caller: Caller,
+}
+
+impl Hold {
+    #[track_caller]
+    fn now() -> Self {
+        Self {
+            started: std::time::Instant::now(),
+            caller: std::panic::Location::caller(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct HoldTotals {
+    count: u64,
+    total_ms: f64,
+    max_ms: f64,
+}
+
+static HOLDS: Mutex<Option<std::collections::HashMap<String, HoldTotals>>> = Mutex::new(None);
+
+fn note_hold(Hold { started, caller }: Hold) {
+    let held = started.elapsed();
+
+    if held < LONG_HOLD {
+        return;
+    }
+
+    let millis = held.as_secs_f64() * 1000.0;
+
+    let mut holds = HOLDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = holds
+        .get_or_insert_with(std::collections::HashMap::new)
+        .entry(format!("{}:{}", caller.file(), caller.line()))
+        .or_default();
+    entry.count += 1;
+    entry.total_ms += millis;
+    entry.max_ms = entry.max_ms.max(millis);
+}
+
+fn long_holds() -> Value {
+    let holds = HOLDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut rows: Vec<_> = holds.iter().flatten().collect();
+    rows.sort_by(|left, right| right.1.total_ms.total_cmp(&left.1.total_ms));
+
+    rows.into_iter()
+        .take(12)
+        .map(|(site, totals)| {
+            json!({ "site": site, "count": totals.count, "totalMs": totals.total_ms, "maxMs": totals.max_ms })
+        })
+        .collect()
 }
 
 pub struct Held;
 
+#[track_caller]
 pub fn lock() -> Held {
     if DEPTH.get() == 0 {
         let guard = contended_lock();
         HELD.with(|held| *held.borrow_mut() = Some(guard));
+        HOLD.set(Some(Hold::now()));
     }
 
     DEPTH.set(DEPTH.get() + 1);
@@ -150,10 +219,12 @@ fn lock_within(patience: std::time::Duration) -> Option<std::sync::MutexGuard<'s
     }
 }
 
+#[track_caller]
 pub fn try_lock() -> Option<Held> {
     if DEPTH.get() == 0 {
         let guard = lock_within(LOCK_PATIENCE)?;
         HELD.with(|held| *held.borrow_mut() = Some(guard));
+        HOLD.set(Some(Hold::now()));
     }
 
     DEPTH.set(DEPTH.get() + 1);
@@ -167,9 +238,19 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
     }
 
     HELD.with(|held| drop(held.borrow_mut().take()));
+    let hold = HOLD.take();
+
+    if let Some(hold) = hold {
+        note_hold(hold);
+    }
+
     let result = work();
     let guard = contended_lock();
     HELD.with(|held| *held.borrow_mut() = Some(guard));
+    HOLD.set(hold.map(|hold| Hold {
+        started: std::time::Instant::now(),
+        ..hold
+    }));
 
     result
 }
@@ -180,6 +261,10 @@ impl Drop for Held {
 
         if DEPTH.get() == 0 {
             HELD.with(|held| drop(held.borrow_mut().take()));
+
+            if let Some(hold) = HOLD.take() {
+                note_hold(hold);
+            }
         }
     }
 }

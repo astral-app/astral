@@ -95,8 +95,43 @@ fn frame_of(frame: CGRect) -> Value {
     })
 }
 
+static LAST_SCREEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static REFRESH_QUEUED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn remember_screen(screen: Option<String>) -> Option<String> {
+    if let Some(screen) = &screen {
+        *LAST_SCREEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(screen.clone());
+    }
+
+    screen
+}
+
 pub(super) fn screen() -> Reply {
-    let screen = on_main_within(|| {
+    use std::sync::atomic::Ordering;
+
+    if super::main_thread::is_main_thread() {
+        return Reply::Text(remember_screen(read_screen()));
+    }
+
+    if !REFRESH_QUEUED.swap(true, Ordering::AcqRel) {
+        dispatch2::DispatchQueue::main().exec_async(|| {
+            REFRESH_QUEUED.store(false, Ordering::Release);
+            remember_screen(read_screen());
+        });
+    }
+
+    Reply::Text(
+        LAST_SCREEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone(),
+    )
+}
+
+fn read_screen() -> Option<String> {
+    {
         let window = crate::phoenix::image::window()?;
         let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
         let insets: UIEdgeInsets = unsafe { msg_send![&*window, safeAreaInsets] };
@@ -123,9 +158,7 @@ pub(super) fn screen() -> Reply {
             })
             .to_string(),
         )
-    });
-
-    Reply::Text(screen.flatten())
+    }
 }
 
 pub(super) fn capture_screen() -> Reply {
