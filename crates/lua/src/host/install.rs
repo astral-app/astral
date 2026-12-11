@@ -254,6 +254,16 @@ const PERMISSIONS: [(&str, i64); 14] = [
     ("MODERATE_MEMBERS", 1 << 40),
 ];
 
+fn push_languages(lua: &mut Lua) {
+    let languages = super::host().config.preferred_languages.clone();
+    lua.create_table(i32::try_from(languages.len()).unwrap_or(0), 0);
+
+    for (position, language) in languages.iter().enumerate() {
+        lua.push_str(language);
+        lua.raw_set_index(-2, position as crate::api::Integer + 1);
+    }
+}
+
 pub(crate) fn install_api(plugin: *mut Plugin) {
     let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
     let lua = &mut lua;
@@ -286,6 +296,8 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "discord", translate_discord);
     lua.push_str(&locale);
     lua.set_field(-2, "locale");
+    push_languages(lua);
+    lua.set_field(-2, "languages");
     lua.set_field(-2, "i18n");
     group(
         lua,
@@ -494,7 +506,10 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         lua,
         plugin,
         "speech",
-        &[("available", speech_available), ("transcribe", speech_transcribe)],
+        &[
+            ("available", speech_available),
+            ("transcribe", speech_transcribe),
+        ],
     );
     group(
         lua,

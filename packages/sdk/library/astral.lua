@@ -780,6 +780,9 @@ function astral.settings.apply_schema(entries) end
 astral.i18n = {}
 ---@type string
 astral.i18n.locale = ""
+---The device's preferred languages, most preferred first, as BCP 47 tags that usually carry the region, such as `en-AT`. API 0.1.66.
+---@type string[]
+astral.i18n.languages = {}
 ---@param key string|integer A key from i18n/, or the integer id signing compiles a literal key to (API 0.1.62).
 ---@param values? table<string, string|number>
 ---@return string

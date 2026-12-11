@@ -153,6 +153,27 @@ pub fn start_host_with(
     );
 }
 
+pub fn start_host_with_languages(
+    root: &Path,
+    handle: *const AstralSettingsHandle,
+    languages: &[&str],
+) {
+    lua_host::set_platform(Some(platform_call));
+    lua_host::start(
+        vec![root.join("plugins").to_string_lossy().into_owned()],
+        handle,
+        true,
+        Config {
+            storage_path: root.join("storage.sqlite").to_string_lossy().into_owned(),
+            preferred_languages: languages
+                .iter()
+                .map(|language| (*language).to_owned())
+                .collect(),
+            ..Config::default()
+        },
+    );
+}
+
 pub fn stop_host() {
     lua_host::stop();
     clear_platform();

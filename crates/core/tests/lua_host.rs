@@ -25,7 +25,10 @@ use astral_core::wire::insert::{
 
 use astral_core::wire::message_menu::AstralMenuEntry;
 use serde_json::{Value, json};
-use support::{developer_settings, eval, on, recorded, recorder, start_host, stop_host, write};
+use support::{
+    developer_settings, eval, on, recorded, recorder, start_host, start_host_with_languages,
+    stop_host, write,
+};
 
 const INSERT_VIEW: i32 = 2;
 const INSERT_ROW: u32 = 1 << 8;
@@ -489,7 +492,14 @@ fn discord_sounds(work: &Path) {
         &manifest("astral.sound-restricted", &["storage"]),
         "astral.storage.set('allowed', pcall(astral.events.on, 'sound.play', function() return false end))\n",
     );
-    start_host(&root, developer_settings(&root), None);
+    start_host_with_languages(&root, developer_settings(&root), &["de-AT", "en-US"]);
+    assert_eq!(
+        eval(
+            "astral.sound-test",
+            "return table.concat(astral.i18n.languages, ',')"
+        ),
+        "de-AT,en-US"
+    );
     assert!(events::silence_sound("message1"));
     assert!(!events::silence_sound("call_ringing"));
     assert_eq!(
