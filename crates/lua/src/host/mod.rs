@@ -1912,7 +1912,11 @@ pub unsafe fn push_callback(plugin: *mut Plugin, reference: c_int, release: bool
 
 /// The running plugin's state with the callback at `reference` pushed, released from the registry
 /// when `release` is set; `None`, touching nothing, when the plugin is not running.
-fn running_callback(plugin: *mut Plugin, reference: c_int, release: bool) -> Option<Lua> {
+pub(crate) fn running_callback(
+    plugin: *mut Plugin,
+    reference: c_int,
+    release: bool,
+) -> Option<Lua> {
     let plugin = unsafe { &*plugin };
 
     if !plugin.running() {

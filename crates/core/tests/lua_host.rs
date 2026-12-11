@@ -1862,6 +1862,65 @@ fn platform_names_the_running_platform(work: &Path) {
     stop_host();
 }
 
+fn ai_generation_takes_a_schema_and_tools(work: &Path) {
+    let root = work.join("ai-host");
+    plugin(
+        &root,
+        "ai",
+        &manifest("astral.ai-tools", &["ai", "storage"]),
+        "astral.state.answers = {}\n",
+    );
+    let started = Arc::new(Mutex::new(Value::Null));
+    let seen = started.clone();
+    on(
+        "aiAvailability",
+        |_| json!({ "available": true, "reason": "available" }),
+    );
+    on("aiGenerate", move |arguments| {
+        *seen.lock().expect("ai") = arguments.clone();
+        Value::Bool(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+    let request = eval(
+        "astral.ai-tools",
+        "return astral.ai.generate('Weather?', { schema = { type = 'object', properties = { summary = { type = 'string' } }, required = { 'summary' } }, tools = { { name = 'forecast', description = 'Forecast for a city', parameters = { type = 'object', properties = { city = { type = 'string' } } }, call = fn(arguments) return { city = arguments.city, sky = 'clear' } end } } }, fn(result) astral.state.answers.result = result end)",
+    );
+    let request: u64 = request.parse().expect("request id");
+    let arguments = started.lock().expect("ai").clone();
+    let spec: Value = serde_json::from_str(arguments[4].as_str().unwrap_or("{}")).expect("spec");
+    assert_eq!(spec["schema"]["required"], json!(["summary"]));
+    assert_eq!(spec["tools"][0]["name"], "forecast");
+    assert_eq!(
+        spec["tools"][0]["parameters"]["properties"]["city"]["type"],
+        "string"
+    );
+    let answer: Value = serde_json::from_str(&astral_core::app::ai_tool_call(
+        request,
+        "forecast",
+        r#"{"city":"Vienna"}"#,
+    ))
+    .expect("tool answer");
+    assert_eq!(answer, json!({ "city": "Vienna", "sky": "clear" }));
+    assert!(astral_core::app::ai_tool_call(request, "missing", "{}").starts_with("error:"));
+    astral_core::app::complete_ai_generation(
+        request,
+        &json!({ "text": "{\"summary\":\"clear\"}" }),
+    );
+    assert_eq!(
+        eval("astral.ai-tools", "return astral.state.answers.result.text"),
+        "{\"summary\":\"clear\"}"
+    );
+    assert!(astral_core::app::ai_tool_call(request, "forecast", "{}").starts_with("error:"));
+    assert_eq!(
+        eval(
+            "astral.ai-tools",
+            "local ok, failure = pcall(astral.ai.generate, 'x', { tools = { { name = 'bad name', description = 'd', call = fn() end } } }, fn() end) return tostring(ok) .. ' ' .. tostring(failure:find('letters, digits', 1, true) ~= nil)"
+        ),
+        "false true"
+    );
+    stop_host();
+}
+
 fn translations_resolve_signed_string_ids(work: &Path) {
     let root = work.join("string-ids-host");
     plugin(
@@ -3763,6 +3822,7 @@ fn lua_host_scenarios() {
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
+    ai_generation_takes_a_schema_and_tools(&work);
     enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);
     shared_modules(&work);

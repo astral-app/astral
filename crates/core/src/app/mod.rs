@@ -1284,6 +1284,17 @@ pub fn stop_list_reason(phoenix: &str) -> Option<String> {
     })
 }
 
+pub fn ai_tool_call(request: u64, name: &str, arguments: &str) -> String {
+    let arguments: Value = serde_json::from_str(arguments).unwrap_or(Value::Null);
+
+    lua_host::ai::call_tool(request, name, &arguments)
+}
+
+pub fn complete_ai_generation(request: u64, result: &Value) {
+    lua_host::ai::forget_tools(request);
+    complete_platform_callback(request, result);
+}
+
 pub fn complete_platform_callback(request: u64, result: &Value) {
     if request != 0 {
         lua_host::socket_event(request, result, true);

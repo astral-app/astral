@@ -193,6 +193,7 @@ pub enum Request<'a> {
         prompt: &'a str,
         instructions: &'a str,
         maximum_tokens: i64,
+        spec: &'a str,
     },
     InjectGateway {
         message: &'a str,

@@ -9,6 +9,8 @@ mod linked {
     use serde_json::json;
 
     type Finished = extern "C" fn(u64, *const c_char, *const c_char);
+    type ToolCall = extern "C" fn(u64, *const c_char, *const c_char) -> *mut c_char;
+    type ToolAnswerFree = extern "C" fn(*mut c_char);
 
     unsafe extern "C" {
         fn astral_ai_availability() -> i32;
@@ -17,7 +19,10 @@ mod linked {
             prompt: *const c_char,
             instructions: *const c_char,
             maximum_tokens: i32,
+            spec: *const c_char,
             finished: Finished,
+            tool_call: ToolCall,
+            tool_answer_free: ToolAnswerFree,
         );
     }
 
@@ -35,16 +40,43 @@ mod linked {
             (None, Some(error)) => json!({ "error": error }),
             (None, None) => json!({ "error": "the model returned nothing" }),
         };
-        app::complete_platform_callback(request, &result);
+        app::complete_ai_generation(request, &result);
+    }
+
+    extern "C" fn tool_call(
+        request: u64,
+        name: *const c_char,
+        arguments: *const c_char,
+    ) -> *mut c_char {
+        let name = owned(name).unwrap_or_default();
+        let arguments = owned(arguments).unwrap_or_default();
+        let answer = app::ai_tool_call(request, &name, &arguments).replace('\0', "");
+
+        CString::new(answer).unwrap_or_default().into_raw()
+    }
+
+    extern "C" fn tool_answer_free(answer: *mut c_char) {
+        if !answer.is_null() {
+            drop(unsafe { CString::from_raw(answer) });
+        }
     }
 
     pub fn availability_code() -> i32 {
         unsafe { astral_ai_availability() }
     }
 
-    pub fn generate(request: u64, prompt: &str, instructions: &str, maximum_tokens: i64) -> bool {
-        let (Ok(prompt), Ok(instructions)) = (CString::new(prompt), CString::new(instructions))
-        else {
+    pub fn generate(
+        request: u64,
+        prompt: &str,
+        instructions: &str,
+        maximum_tokens: i64,
+        spec: &str,
+    ) -> bool {
+        let (Ok(prompt), Ok(instructions), Ok(spec)) = (
+            CString::new(prompt),
+            CString::new(instructions),
+            CString::new(spec),
+        ) else {
             return false;
         };
         let maximum_tokens = i32::try_from(maximum_tokens.clamp(0, 4096)).unwrap_or(0);
@@ -54,7 +86,10 @@ mod linked {
                 prompt.as_ptr(),
                 instructions.as_ptr(),
                 maximum_tokens,
+                spec.as_ptr(),
                 finished,
+                tool_call,
+                tool_answer_free,
             );
         }
 
@@ -98,6 +133,7 @@ pub(super) fn generate(
     prompt: &str,
     instructions: &str,
     maximum_tokens: i64,
+    spec: &str,
 ) -> Reply {
     if availability_code() != 0 {
         return Reply::Flag(false);
@@ -109,11 +145,12 @@ pub(super) fn generate(
         prompt,
         instructions,
         maximum_tokens,
+        spec,
     ));
 
     #[cfg(not(astral_swift))]
     {
-        let _ = (request, prompt, instructions, maximum_tokens);
+        let _ = (request, prompt, instructions, maximum_tokens, spec);
         Reply::Flag(false)
     }
 }

@@ -698,6 +698,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             prompt: arguments.text(1),
             instructions: arguments.text(2),
             maximum_tokens: arguments.number(3) as i64,
+            spec: arguments.text(4),
         })),
         Method::SetAudioRate => flag(&host::request(Request::SetAudioRate {
             rate_permille: scaled(arguments.number(0)),

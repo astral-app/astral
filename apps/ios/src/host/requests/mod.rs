@@ -364,7 +364,8 @@ fn answer(request: &Request) -> Reply {
             prompt,
             instructions,
             maximum_tokens,
-        } => ai::generate(request, prompt, instructions, maximum_tokens),
+            spec,
+        } => ai::generate(request, prompt, instructions, maximum_tokens, spec),
         Request::InjectGateway { message } => {
             Reply::Flag(network::AstralInjectGatewayMessage(&ns(message)).as_bool())
         }

@@ -1768,6 +1768,13 @@ astral.ai = {}
 ---@class astral.AiOptions
 ---@field instructions? string system instructions for the session, up to 8 KiB
 ---@field max_tokens? integer response limit, 0 to 4096; 0 leaves it to the model
+---@field schema? table JSON Schema (object, array, string with enum, integer, number, boolean) the answer must match; `text` is then JSON, up to 16 KiB
+---@field tools? astral.AiTool[] up to 8 functions the model may call while it answers
+---@class astral.AiTool
+---@field name string letters, digits and _, up to 64 bytes
+---@field description string what the tool does, up to 1 KiB
+---@field parameters? table JSON Schema object for the arguments
+---@field call fun(arguments: table): any returns text or a table, sent back to the model as JSON, up to 16 KiB
 ---@class astral.AiResult
 ---@field text? string the model's answer
 ---@field error? string why generation failed
