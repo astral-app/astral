@@ -600,12 +600,12 @@ fn default_signing_key() -> String {
     )
 }
 
-fn signed_as_is(folder: &Path, files: BTreeMap<String, String>, key: &SigningKey) -> bool {
+fn signed_as_is(folder: &Path, files: &BTreeMap<String, String>, key: &SigningKey) -> bool {
     read_plugin_signature(folder).is_ok_and(|existing| {
-        existing.files == files
+        existing.files == *files
             && verify(
                 &key.verifying_key(),
-                &signature_message(&files),
+                &signature_message(files),
                 &existing.signature,
             )
     })
@@ -621,7 +621,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let mut skipped = 0;
 
     for folder in repo::plugin_folders()? {
-        if only_changed && signed_as_is(&folder, plugin_files(&folder)?, &key) {
+        if only_changed && signed_as_is(&folder, &plugin_files(&folder)?, &key) {
             skipped += 1;
             continue;
         }
@@ -631,7 +631,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     for folder in repo::pack_folders()? {
-        if only_changed && signed_as_is(&folder, pack_files(&folder)?, &key) {
+        if only_changed && signed_as_is(&folder, &pack_files(&folder)?, &key) {
             skipped += 1;
             continue;
         }

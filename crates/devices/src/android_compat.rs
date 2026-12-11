@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -570,34 +570,16 @@ fn is_dex_name(name: &str) -> bool {
             .is_some_and(|number| number >= 2)
 }
 
-fn dex_entries(archive: &mut zip::ZipArchive<File>) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index_raw(index)
-            .map_err(|error| error.to_string())?;
-        let name = entry
-            .name()
-            .map_err(|error| error.to_string())?
-            .into_owned();
-
-        if !is_dex_name(base_name(&name)) {
-            continue;
-        }
-
-        if entry.size() > MAXIMUM_DEX_SIZE {
-            return Err(format!(
-                "{} exceeds the DEX scanner size limit",
-                base_name(&name)
-            ));
-        }
-
-        names.push(name);
-    }
+fn dex_entries(archive: &zip::ZipArchive<Box<dyn ReadSeek>>) -> Vec<String> {
+    let mut names: Vec<String> = archive
+        .file_names()
+        .filter_map(Result::ok)
+        .filter(|name| is_dex_name(base_name(name)))
+        .map(std::borrow::Cow::into_owned)
+        .collect();
 
     names.sort();
-    Ok(names)
+    names
 }
 
 fn phoenix_anchors() -> Result<Vec<String>, String> {
@@ -745,7 +727,7 @@ pub fn return_kind(signature: &str, readers: &BTreeSet<String>) -> Option<&'stat
 }
 
 fn kinds_path() -> PathBuf {
-    repo::path(&["packages", "core", "wire", "property-kinds.toml"])
+    repo::path(&["crates", "wire", "src", "property-kinds.toml"])
 }
 
 pub fn parse_recorded_kinds(source: &str) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
@@ -814,7 +796,10 @@ pub fn properties() -> Result<Vec<String>, String> {
     Ok(properties)
 }
 
-fn read_dex(archive: &mut zip::ZipArchive<File>, name: &str) -> Result<Vec<u8>, String> {
+fn read_dex(
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
+    name: &str,
+) -> Result<Vec<u8>, String> {
     let entry = archive
         .by_name(name)
         .map_err(|_| "DEX entry disappeared while scanning the APK".to_owned())?;
@@ -834,8 +819,14 @@ fn read_dex(archive: &mut zip::ZipArchive<File>, name: &str) -> Result<Vec<u8>, 
     Ok(data)
 }
 
+pub trait ReadSeek: Read + Seek {}
+
+impl<T: Read + Seek> ReadSeek for T {}
+
+pub type Source = (String, Box<dyn ReadSeek>);
+
 fn combine(
-    apks: &[PathBuf],
+    sources: Vec<Source>,
     properties: &[String],
     result: &mut AndroidCompat,
 ) -> Result<DexIndex, String> {
@@ -846,20 +837,15 @@ fn combine(
         .collect();
     let mut combined = DexIndex::default();
 
-    for apk in apks {
-        let file = File::open(apk)
-            .map_err(|error| format!("Failed to open {}: {error}", apk.display()))?;
-        let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
-        let names = dex_entries(&mut archive)?;
+    for (apk_name, reader) in sources {
+        let mut archive = zip::ZipArchive::new(reader)
+            .map_err(|error| format!("Failed to read {apk_name}: {error}"))?;
+        let names = dex_entries(&archive);
 
         if names.is_empty() {
             continue;
         }
 
-        let apk_name = apk
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
         result.apks.push(apk_name.clone());
 
         for name in names {
@@ -923,9 +909,38 @@ fn record_methods(combined: &DexIndex, result: &mut AndroidCompat) {
     }
 }
 
+fn local_sources(apks: &[PathBuf]) -> Result<Vec<Source>, String> {
+    apks.iter()
+        .map(|apk| {
+            let file = File::open(apk)
+                .map_err(|error| format!("Failed to open {}: {error}", apk.display()))?;
+            let name = apk
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            Ok::<Source, String>((name, Box::new(file)))
+        })
+        .collect()
+}
+
+fn remote_sources(code: i64, splits: &[&str]) -> Result<Vec<Source>, String> {
+    splits
+        .iter()
+        .map(|split| {
+            let file = crate::ranged::RangedFile::open(&android::split_url(code, split))
+                .map_err(|error| format!("Failed to open Discord {code} {split}: {error}"))?;
+            Ok::<Source, String>((format!("{split}.apk"), Box::new(file)))
+        })
+        .collect()
+}
+
 pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, String> {
+    scan_sources(local_sources(apks)?, properties)
+}
+
+pub fn scan_sources(sources: Vec<Source>, properties: &[String]) -> Result<AndroidCompat, String> {
     let mut result = AndroidCompat::default();
-    let combined = combine(apks, properties, &mut result)?;
+    let combined = combine(sources, properties, &mut result)?;
     let has_class = |class: &str| combined.classes.contains(class);
     let has_string = |value: &str| combined.strings.contains(value);
     let guest_host = GUEST_HOSTS.iter().any(|class| has_class(class));
@@ -986,7 +1001,7 @@ pub fn report(result: &AndroidCompat) -> String {
 
     if !result.channel.is_empty() {
         report.push_str(&format!(
-            "Discord {}, version code {}, signed by Discord.\n\n",
+            "Discord {}, version code {}, read from Google Play.\n\n",
             result.channel, result.version_code
         ));
     }
@@ -1077,16 +1092,16 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Err(USAGE.into());
     }
 
-    let work = repo::scratch()?;
-
-    let (version_code, apks) = if channel.is_empty() {
-        (0, listed.iter().map(PathBuf::from).collect())
+    let (version_code, sources) = if channel.is_empty() {
+        let apks: Vec<PathBuf> = listed.iter().map(PathBuf::from).collect();
+        (0, local_sources(&apks)?)
     } else {
-        android::download_apks(&channel, &android::SCAN_SPLITS, &work.0)?
+        let code = android::version_code(&channel)?;
+        (code, remote_sources(code, &android::SCAN_SPLITS)?)
     };
 
     let properties = properties()?;
-    let mut result = scan(&apks, &properties)?;
+    let mut result = scan_sources(sources, &properties)?;
 
     if flags.flag("write-kinds") {
         std::fs::write(

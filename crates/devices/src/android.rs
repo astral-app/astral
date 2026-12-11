@@ -357,7 +357,7 @@ fn tracker_get(url: &str) -> Result<ureq::Response, String> {
     Err(last)
 }
 
-fn version_code(channel: &str) -> Result<i64, String> {
+pub fn version_code(channel: &str) -> Result<i64, String> {
     let index: Value = tracker_get(&format!("{TRACKER}/index"))
         .map_err(|error| format!("read the Discord APK index: {error}"))?
         .into_string()
@@ -386,8 +386,12 @@ fn version_code(channel: &str) -> Result<i64, String> {
         })
 }
 
+pub fn split_url(code: i64, split: &str) -> String {
+    format!("{TRACKER}/download/{code}/{split}")
+}
+
 fn download_split(code: i64, split: &str, directory: &Path) -> Result<PathBuf, String> {
-    let response = tracker_get(&format!("{TRACKER}/download/{code}/{split}"))
+    let response = tracker_get(&split_url(code, split))
         .map_err(|error| format!("download Discord {code} {split}: {error}"))?;
     let mut bytes = Vec::new();
     response

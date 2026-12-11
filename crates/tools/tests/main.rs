@@ -55,6 +55,7 @@ mod playground;
 mod plugin_tests;
 mod pluto;
 mod pluto_hints;
+mod ranged;
 mod release_notes;
 mod render;
 mod rust_magic;
