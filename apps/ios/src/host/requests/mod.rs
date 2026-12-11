@@ -28,7 +28,7 @@ use date_picker::pick_date;
 use device::{
     announce, capture_screen, haptic, keep_awake, open_link, screen, show_alert, silent_mode,
 };
-use main_thread::{main_async, on_main};
+use main_thread::main_async;
 use notifications::{notify, read_push_registered};
 
 use presenting::{
@@ -260,9 +260,14 @@ fn answer(request: &Request) -> Reply {
         } => {
             let identifier = identifier.to_owned();
             let after = usize::try_from(after).unwrap_or(0);
-            Reply::Flag(on_main(move || {
-                press_identified_view(&identifier, prefix, after)
-            }))
+            main_async(move || {
+                if !press_identified_view(&identifier, prefix, after) {
+                    astral_core::app::developer_log(&format!(
+                        "astral.ui.press: no control matched {identifier}"
+                    ));
+                }
+            });
+            Reply::Flag(true)
         }
         Request::InsertComposerText { text, replace } => insert_composer_text(text, replace),
         Request::DispatchGateway { message } => {
@@ -297,7 +302,12 @@ fn answer(request: &Request) -> Reply {
             network::AstralSendDiscordRequest(request, &ns(method), &ns(path), &ns(body));
             Reply::Done
         }
-        Request::KeepAlive { on } => Reply::Flag(on_main(move || set_keep_alive(on))),
+        Request::KeepAlive { on } => {
+            main_async(move || {
+                set_keep_alive(on);
+            });
+            Reply::Flag(true)
+        }
         Request::OfferPick { name, data } => Reply::Flag(
             crate::interface::pick_offer::AstralOfferPick(&NSData::with_bytes(data), &ns(name))
                 .as_bool(),
@@ -397,6 +407,7 @@ pub fn attach() {
     main_async(|| {
         read_push_registered();
     });
+    app_icons::prime_icon_state();
     app::state::share_wire_lock(
         crate::phoenix::settings::AstralPhoenixLockWire,
         crate::phoenix::settings::AstralPhoenixUnlockWire,

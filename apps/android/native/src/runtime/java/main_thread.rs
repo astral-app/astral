@@ -135,6 +135,11 @@ where
         return work(env).map(Some);
     }
 
+    debug_assert!(
+        !astral_core::lua::host::holds_lock(),
+        "a blocking main-thread hop under the Lua lock can deadlock"
+    );
+
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     on_main(env, move |env| match work(env) {
         Ok(value) => {

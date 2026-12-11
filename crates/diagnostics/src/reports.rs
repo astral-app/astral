@@ -301,7 +301,6 @@ fn already_reported_crash(time: i64) -> bool {
     })
 }
 
-/// The first stack frame inside astral, or the top frame when none is, for the crash issue's summary.
 pub fn first_frame(detail: &str) -> String {
     let frames = || {
         detail

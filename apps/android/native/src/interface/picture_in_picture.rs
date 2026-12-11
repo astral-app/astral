@@ -1,7 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use astral_core::app;
 use jni::JNIEnv;
@@ -17,7 +16,6 @@ const DEFAULT_RATIO: (i32, i32) = (16, 9);
 const MIN_IMAGE_SHARE: f64 = 0.2;
 const CONTENT_ID: i32 = 0x0102_0002;
 const VISIBLE: i32 = 0;
-const ENTER_TIMEOUT: Duration = Duration::from_secs(2);
 
 static OURS: AtomicBool = AtomicBool::new(false);
 static ZOOMED: WeakSlot = WeakSlot::new();
@@ -394,8 +392,9 @@ pub fn enter(env: &mut JNIEnv, width: i64, height: i64) -> Result<bool> {
 
     let activity = env.new_global_ref(activity)?;
 
-    Ok(java::on_main_sync(env, ENTER_TIMEOUT, move |env| {
-        enter_now(env, activity.as_obj(), width, height)
-    })?
-    .unwrap_or(false))
+    java::on_main(env, move |env| {
+        enter_now(env, activity.as_obj(), width, height).map(drop)
+    })?;
+
+    Ok(true)
 }

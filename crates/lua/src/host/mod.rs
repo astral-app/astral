@@ -177,6 +177,10 @@ fn long_holds() -> Value {
 
 pub struct Held;
 
+pub fn holds_lock() -> bool {
+    DEPTH.get() > 0
+}
+
 #[track_caller]
 pub fn lock() -> Held {
     if DEPTH.get() == 0 {

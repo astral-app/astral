@@ -29,24 +29,19 @@ pub(super) fn background(work: impl FnOnce() + Send + 'static) {
     .exec_async(work);
 }
 
-pub(super) fn on_main<T: Send + 'static>(work: impl FnOnce() -> T + 'static) -> T {
-    if is_main_thread() {
-        return work();
-    }
-
-    let (sender, receiver) = mpsc::channel();
-    let work = Sendable(work);
-    DispatchQueue::main().exec_sync(move || {
-        let _ = sender.send((work.into_inner())());
-    });
-
-    receiver.recv().expect("main queue ran the work")
+fn assert_unlocked() {
+    debug_assert!(
+        !astral_core::lua::host::holds_lock(),
+        "a blocking main-thread hop under the Lua lock can deadlock"
+    );
 }
 
 pub(super) fn on_main_within<T: Send + 'static>(work: impl FnOnce() -> T + 'static) -> Option<T> {
     if is_main_thread() {
         return Some(work());
     }
+
+    assert_unlocked();
 
     let (sender, receiver) = mpsc::channel();
     let work = Sendable(work);

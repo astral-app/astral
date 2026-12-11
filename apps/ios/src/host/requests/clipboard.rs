@@ -3,7 +3,7 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2_foundation::{NSData, NSString};
 
-use super::main_thread::{main_async, on_main_within};
+use super::main_thread::main_async;
 use super::{ns, pasteboard};
 
 pub(super) fn write_clipboard(value: &str) -> Reply {
@@ -41,10 +41,7 @@ pub(super) fn write_clipboard_image(data: &[u8], mime: &str) -> Reply {
 }
 
 pub(super) fn read_clipboard() -> Reply {
-    let value = on_main_within(|| {
-        let value: Option<Retained<NSString>> = unsafe { msg_send![&*pasteboard(), string] };
-        value.map(|value| value.to_string())
-    });
+    let value: Option<Retained<NSString>> = unsafe { msg_send![&*pasteboard(), string] };
 
-    Reply::Text(value.flatten())
+    Reply::Text(value.map(|value| value.to_string()))
 }

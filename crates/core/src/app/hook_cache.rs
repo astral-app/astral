@@ -56,7 +56,6 @@ pub fn remember_hook_points(path: &Path, build: &str, ops_arrived: u64, host_cal
     write(path, &table)
 }
 
-/// Offsets a scan of the Phoenix build `build` found under `name`, if an earlier launch remembered them.
 pub fn offsets(path: &Path, build: &str, name: &str) -> Option<Vec<u64>> {
     let found: Vec<u64> = read(path)
         .get(OFFSETS)?
@@ -70,7 +69,6 @@ pub fn offsets(path: &Path, build: &str, name: &str) -> Option<Vec<u64>> {
     (!found.is_empty() && !found.contains(&0)).then_some(found)
 }
 
-/// Remembers the offsets a scan of `build` found under `name`; an empty or zero result is not kept.
 pub fn remember_offsets(path: &Path, build: &str, name: &str, found: &[u64]) -> bool {
     if build.is_empty() || found.is_empty() || found.contains(&0) {
         return false;

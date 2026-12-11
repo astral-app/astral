@@ -252,7 +252,6 @@ pub unsafe extern "C" fn astral_trace_enter(plugin: *const c_char, length: usize
     unsafe { astral_trace_enter_stage(plugin, length, core::ptr::null(), 0) };
 }
 
-/// Records that `plugin` is running the callback named `stage`, so a crash report can name the hook point.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_trace_enter_stage(
     plugin: *const c_char,

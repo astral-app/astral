@@ -7,8 +7,48 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 use serde_json::{Value, json};
 
-use super::main_thread::{background, main_async, on_main_within};
+use std::sync::Mutex;
+
+use super::main_thread::{background, is_main_thread, main_async};
 use super::{ICON_PREFIX, application, ns};
+
+static ICON_STATE: Mutex<Option<(bool, String)>> = Mutex::new(None);
+
+fn read_icon_state() -> (bool, String) {
+    let application = application();
+    let supported: bool = unsafe { msg_send![&*application, supportsAlternateIcons] };
+
+    let current: Option<Retained<NSString>> =
+        unsafe { msg_send![&*application, alternateIconName] };
+
+    (
+        supported,
+        current
+            .map(|current| current.to_string())
+            .unwrap_or_default(),
+    )
+}
+
+fn store_icon_state(state: (bool, String)) {
+    if let Ok(mut slot) = ICON_STATE.lock() {
+        *slot = Some(state);
+    }
+}
+
+fn cached_icon_state() -> Option<(bool, String)> {
+    ICON_STATE.lock().ok().and_then(|slot| slot.clone())
+}
+
+fn refresh_icon_state() {
+    main_async(|| {
+        store_icon_state(read_icon_state());
+        background(app::refresh_settings);
+    });
+}
+
+pub(super) fn prime_icon_state() {
+    main_async(|| store_icon_state(read_icon_state()));
+}
 
 fn app_icons() -> Vec<String> {
     let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
@@ -36,22 +76,12 @@ fn app_icons() -> Vec<String> {
 }
 
 pub(super) fn app_icon_state() -> Reply {
-    let state = on_main_within(|| {
-        let application = application();
-        let supported: bool = unsafe { msg_send![&*application, supportsAlternateIcons] };
+    if is_main_thread() {
+        store_icon_state(read_icon_state());
+    }
 
-        let current: Option<Retained<NSString>> =
-            unsafe { msg_send![&*application, alternateIconName] };
-
-        (
-            supported,
-            current
-                .map(|current| current.to_string())
-                .unwrap_or_default(),
-        )
-    });
-
-    let Some((supported, current)) = state else {
+    let Some((supported, current)) = cached_icon_state() else {
+        refresh_icon_state();
         return Reply::Text(None);
     };
 
@@ -67,7 +97,7 @@ pub(super) fn set_app_icon(name: &str) -> Reply {
 
     let name = (!name.is_empty()).then(|| ns(name));
     main_async(move || {
-        let handler = RcBlock::new(|_error: *mut AnyObject| background(app::refresh_settings));
+        let handler = RcBlock::new(|_error: *mut AnyObject| refresh_icon_state());
 
         let _: () = unsafe {
             msg_send![&*application(), setAlternateIconName: name.as_deref(), completionHandler: &*handler]

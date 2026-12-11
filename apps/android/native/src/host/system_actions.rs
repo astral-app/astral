@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
@@ -16,7 +14,6 @@ const ANDROID_Q: i32 = 29;
 const ACCESSIBILITY_CLICK: i32 = 16;
 const FILE_SCHEME: &str = "file://";
 const DISCORD_CHANNELS: &str = "https://discord.com/channels/";
-const PRESS_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn toast(env: &mut JNIEnv, context: &JObject, message: &str, long: bool) -> Result<()> {
     let message = env.new_string(message)?;
@@ -636,9 +633,15 @@ fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result
 }
 
 pub fn press_node(env: &mut JNIEnv, identifier: String, prefix: bool, after: i64) -> Result<bool> {
-    let pressed = java::on_main_sync(env, PRESS_TIMEOUT, move |env| {
-        Ok(java::attempt(env, |env| press(env, &identifier, prefix, after)).unwrap_or(false))
+    java::on_main(env, move |env| {
+        if !java::attempt(env, |env| press(env, &identifier, prefix, after)).unwrap_or(false) {
+            astral_core::app::developer_log(&format!(
+                "astral.ui.press: no control matched {identifier}"
+            ));
+        }
+
+        Ok(())
     })?;
 
-    Ok(pressed.unwrap_or(false))
+    Ok(true)
 }
