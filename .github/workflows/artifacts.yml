@@ -22,6 +22,10 @@ on:
     secrets:
       DKRYPT_API_KEY:
         required: true
+      MBX_R2_ACCESS_KEY_ID:
+        required: false
+      MBX_R2_SECRET_ACCESS_KEY:
+        required: false
       ASTRAL_ANDROID_SIGNING_KEY:
         required: false
       ASTRAL_ANDROID_SIGNING_CERTIFICATE:
@@ -39,6 +43,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
   ASTRAL_RUST_PROFILE: release
   CARGO_PROFILE_RELEASE_DEBUG: "1"
   RETENTION_DAYS: 14
@@ -67,7 +75,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
@@ -199,7 +209,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-

@@ -54,6 +54,8 @@ jobs:
       build_suffix: ${{ needs.label.outputs.order }}
     secrets:
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
+      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
 

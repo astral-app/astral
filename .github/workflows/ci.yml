@@ -15,6 +15,12 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+
 jobs:
   changes:
     name: Detect changed areas
@@ -85,7 +91,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.part }}-
@@ -167,7 +175,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-lint-
@@ -222,7 +232,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-build-
@@ -338,7 +350,9 @@ jobs:
         uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -384,7 +398,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ matrix.abi }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.abi }}-
@@ -473,7 +489,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -521,7 +539,9 @@ jobs:
       - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
+          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          namespace: astral/${{ github.job }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
