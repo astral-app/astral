@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-toml = "0.8"
+toml = "1.2"
 
 [dependencies.serde]
 version = "1"

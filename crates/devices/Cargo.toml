@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 libc = "0.2"
-toml = "0.8"
+toml = "1.2"
 base64 = "0.23"
 plist = "1"
 regex = "1"
@@ -23,7 +23,7 @@ default-features = false
 features = ["system"]
 
 [dependencies.qrcode]
-version = "0.14"
+version = "0.15"
 default-features = false
 
 [dependencies.addr2line]
@@ -32,7 +32,7 @@ default-features = false
 features = ["rustc-demangle", "std", "fallible-iterator", "smallvec"]
 
 [dependencies.object]
-version = "0.39"
+version = "0.41"
 default-features = false
 features = ["read", "std"]
 

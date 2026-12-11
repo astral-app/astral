@@ -12,7 +12,7 @@ crate-type = ["staticlib", "rlib"]
 libc = "0.2"
 ring = "0.17"
 semver = "1"
-toml = "0.8"
+toml = "1.2"
 
 [dependencies.x509-cert]
 version = "0.3.1"
@@ -28,7 +28,7 @@ path = "../diagnostics"
 path = "../discord"
 
 [dependencies.zstd]
-version = "0.13"
+version = "0.14"
 default-features = false
 
 [dependencies.astral-graphics]
@@ -68,7 +68,7 @@ default-features = false
 features = ["deflate-flate2-zlib-rs"]
 
 [dependencies.resvg]
-version = "0.45"
+version = "0.51"
 default-features = false
 features = ["raster-images", "text"]
 optional = true
