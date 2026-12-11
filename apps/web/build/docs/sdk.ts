@@ -246,6 +246,29 @@ const firstSentence = (text: string) =>
  * @param repo The repository root.
  * @returns The pages, in sidebar order.
  */
+/** The page slug of an `astral.*` namespace: `astral.ui` lives at `ui`. */
+const namespaceSlug = (name: string) =>
+	name === 'astral' ? 'astral' : name.replace(/^astral\./, '').replace(/\./g, '-');
+
+/**
+ * Every documented `astral.*` function and the docs URL of its heading, for linking errors and hovers.
+ * @param repo The repository root.
+ * @returns Docs paths by function name.
+ */
+export function sdkFunctionLinks(repo: string): Record<string, string> {
+	const astral = parseLibrary(
+		readFileSync(join(repo, 'packages/sdk/library/astral.lua'), 'utf8'),
+		'packages/sdk/library/astral.lua',
+	);
+	const links: Record<string, string> = {};
+
+	for (const ns of astral.namespaces)
+		for (const fn of ns.functions)
+			links[fn.name] = `${base}/${namespaceSlug(ns.name)}#${slugify(fn.name)}`;
+
+	return links;
+}
+
 export function sdkPages(repo: string): GeneratedPage[] {
 	const library = (name: string) =>
 		parseLibrary(
@@ -268,8 +291,6 @@ export function sdkPages(repo: string): GeneratedPage[] {
 	);
 
 	const namespaces = astral.namespaces.filter((ns) => ns.functions.length || ns.fields.length);
-	const namespaceSlug = (name: string) =>
-		name === 'astral' ? 'astral' : name.replace(/^astral\./, '').replace(/\./g, '-');
 	const owned = new Set(namespaces.map((ns) => ns.name));
 	// Classes declared before `astral = {}` are the shared core types. Any other class lives on the page of the first
 	// namespace whose functions take or return it, else where it was declared.

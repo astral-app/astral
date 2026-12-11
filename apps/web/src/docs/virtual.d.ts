@@ -36,3 +36,7 @@ declare module 'virtual:astral-docs/search' {
 
 	export default entries;
 }
+
+declare module 'virtual:astral-docs/sdk-links' {
+	export const sdkLinks: Record<string, string>;
+}

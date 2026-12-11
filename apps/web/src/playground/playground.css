@@ -735,3 +735,28 @@
 	margin: 0 0 6px;
 	font-size: 12px;
 }
+
+.sdk-link {
+	color: inherit;
+	text-decoration: underline dotted;
+	text-underline-offset: 2px;
+}
+
+.sdk-link:hover {
+	text-decoration-style: solid;
+}
+
+.problem-item {
+	display: flex;
+	align-items: center;
+}
+
+.problem-item > .problem-row {
+	flex: 1;
+	min-width: 0;
+}
+
+.problem-docs {
+	padding: 0 14px;
+	font: var(--pg-label);
+}

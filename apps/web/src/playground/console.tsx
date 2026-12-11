@@ -15,6 +15,7 @@ import { timeline } from './sim/timeline';
 import { createHint } from './commands';
 import { list } from './sim/report';
 import { KEYS } from './keys';
+import { SdkText, sdkLinkIn } from './sdk-text';
 
 type Tab = { tab: ConsoleTab; label: string };
 
@@ -144,7 +145,11 @@ export function Console(props: ConsoleProps) {
 				</Tooltip>
 			</nav>
 			<Show when={report()?.error}>
-				{(error) => <div class='error-banner'>{error()}</div>}
+				{(error) => (
+					<div class='error-banner'>
+						<SdkText text={error()} />
+					</div>
+				)}
 			</Show>
 			<Show when={props.session.deviceNotice}>
 				{(notice) => (
@@ -161,7 +166,9 @@ export function Console(props: ConsoleProps) {
 			<div class='console-body'>
 				<Switch fallback={<pre class='console-pre'>{reportText()}</pre>}>
 					<Match when={props.session.consoleTab === 'log'}>
-						<pre class='console-pre'>{logText()}</pre>
+						<pre class='console-pre'>
+							<SdkText text={logText()} />
+						</pre>
 						<For each={props.session.warnings}>
 							{(warning) => <pre class='console-pre'>{warning}</pre>}
 						</For>
@@ -250,15 +257,29 @@ export function Console(props: ConsoleProps) {
 							fallback={<div class='console-empty'>No problems.</div>}
 						>
 							{(problem) => (
-								<button
-									class={['problem-row', `problem-${problem.severity}`]}
-									type='button'
-									onClick={() => props.reveal(problem.line)}
-								>
-									<span class='problem-icon' />
-									<span class='problem-line'>main.lua:{problem.line}</span>
-									<span class='problem-message'>{problem.message}</span>
-								</button>
+								<div class='problem-item'>
+									<button
+										class={['problem-row', `problem-${problem.severity}`]}
+										type='button'
+										onClick={() => props.reveal(problem.line)}
+									>
+										<span class='problem-icon' />
+										<span class='problem-line'>main.lua:{problem.line}</span>
+										<span class='problem-message'>{problem.message}</span>
+									</button>
+									<Show when={sdkLinkIn(problem.message)}>
+										{(docs) => (
+											<a
+												class='sdk-link problem-docs'
+												href={docs()}
+												target='_blank'
+												rel='noopener'
+											>
+												Docs
+											</a>
+										)}
+									</Show>
+								</div>
 							)}
 						</For>
 					</Match>

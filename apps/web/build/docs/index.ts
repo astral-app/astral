@@ -5,6 +5,7 @@ import type { Plugin } from 'vite';
 
 import { type SectionMeta, type SourcePage, collect, generatedDir } from './source.ts';
 import { compileDoc } from './mdx.ts';
+import { sdkFunctionLinks } from './sdk.ts';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const web = resolve(import.meta.dirname, '../..');
@@ -12,6 +13,7 @@ const github = 'https://github.com/astral-app/astral';
 const origin = 'https://astral.llc';
 const mainId = 'virtual:astral-docs';
 const searchId = 'virtual:astral-docs/search';
+const linksId = 'virtual:astral-docs/sdk-links';
 const generatedRoot = join(repo, generatedDir);
 
 type Docs = { sections: SectionMeta[]; pages: SourcePage[] };
@@ -34,7 +36,7 @@ export function astralDocs(): Plugin {
 		name: 'astral-docs',
 		enforce: 'pre',
 		resolveId(id) {
-			if (id === mainId || id === searchId) {
+			if (id === mainId || id === searchId || id === linksId) {
 				return `\0${id}`;
 			}
 
@@ -44,6 +46,12 @@ export function astralDocs(): Plugin {
 			}
 		},
 		async load(id) {
+			if (id === `\0${linksId}`) {
+				this.addWatchFile(join(repo, 'packages/sdk/library/astral.lua'));
+
+				return `export const sdkLinks = ${JSON.stringify(sdkFunctionLinks(repo))};`;
+			}
+
 			if (id === `\0${mainId}`) {
 				const { sections, pages } = await docs();
 
