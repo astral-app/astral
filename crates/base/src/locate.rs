@@ -1298,3 +1298,115 @@ pub fn serde_struct(view: &AstralImageView, fields: &[&str]) -> Option<u64> {
 
     matches.next().is_none().then_some(found)
 }
+
+const LOCATION_SIZE: usize = 24;
+const MAX_LOCATION_FILE: u64 = 512;
+const MAX_LOCATIONS: usize = 64;
+
+fn string_at<'a>(image: &Image<'a>, runtime: u64, length: u64) -> Option<&'a [u8]> {
+    let address = (runtime as i64).wrapping_sub(image.slide) as u64;
+
+    image
+        .strings
+        .iter()
+        .any(|section| address >= section.addr && address + length <= section.addr + section.size)
+        .then(|| image.bytes(address, length))
+        .flatten()
+}
+
+fn panic_locations(image: &Image, file: &[u8], line: u32) -> Vec<u64> {
+    let mut found = Vec::new();
+
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
+        let mut offset = 0;
+
+        while offset + LOCATION_SIZE <= bytes.len() {
+            let (Some(pointer), Some(length), Some(stored_line)) = (
+                little64(bytes, offset),
+                little64(bytes, offset + 8),
+                little32(bytes, offset + 16),
+            ) else {
+                break;
+            };
+
+            let plausible = length >= file.len() as u64
+                && length <= MAX_LOCATION_FILE
+                && stored_line != 0
+                && (line == 0 || stored_line == line);
+
+            if plausible
+                && string_at(image, pointer, length).is_some_and(|path| path.ends_with(file))
+            {
+                found.push(section.addr + offset as u64);
+
+                if found.len() >= MAX_LOCATIONS {
+                    return found;
+                }
+            }
+
+            offset += 8;
+        }
+    }
+
+    found
+}
+
+pub fn panic_location_functions(view: &AstralImageView, file: &str, line: u32) -> Vec<u64> {
+    let Some(image) = parse(view) else {
+        return Vec::new();
+    };
+
+    if file.is_empty() {
+        return Vec::new();
+    }
+
+    let locations = panic_locations(&image, file.as_bytes(), line);
+
+    if locations.is_empty() {
+        return Vec::new();
+    }
+
+    let Some(words) = image.text_words() else {
+        return Vec::new();
+    };
+
+    let text = image.text.addr;
+    let pcs = matching_pcs(&image, words, |words, index, word| {
+        decode_address_reference(words, index, word, text)
+            .is_some_and(|target| locations.contains(&target))
+    });
+    let mut functions: Vec<u64> = pcs
+        .iter()
+        .map(|pc| image.function_start(*pc))
+        .filter(|start| *start != 0)
+        .map(|start| start - image.text_base)
+        .collect();
+    functions.sort_unstable();
+    functions.dedup();
+
+    functions
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astral_locate_panic_location(
+    image: *const AstralImageView,
+    file: *const c_char,
+    line: u32,
+) -> u64 {
+    if file.is_null() {
+        return 0;
+    }
+
+    let Some(view) = (unsafe { image.as_ref() }) else {
+        return 0;
+    };
+    let file = unsafe { CStr::from_ptr(file) }.to_string_lossy();
+
+    match panic_location_functions(view, &file, line).as_slice() {
+        [only] => *only,
+        _ => 0,
+    }
+}
