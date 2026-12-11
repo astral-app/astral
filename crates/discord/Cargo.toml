@@ -35,6 +35,40 @@ default-features = false
 features = ["std"]
 optional = true
 
+[dependencies.quinn]
+version = "0.11"
+default-features = false
+features = ["runtime-tokio", "rustls-ring"]
+optional = true
+
+[dependencies.h3]
+version = "0.0.8"
+optional = true
+
+[dependencies.h3-quinn]
+version = "0.0.10"
+optional = true
+
+[dependencies.tokio]
+version = "1"
+default-features = false
+features = ["rt", "rt-multi-thread", "time", "net"]
+optional = true
+
+[dependencies.bytes]
+version = "1"
+optional = true
+
+[dependencies.rustls]
+version = "0.23"
+default-features = false
+features = ["ring", "std", "tls12"]
+optional = true
+
+[dependencies.webpki-roots]
+version = "1"
+optional = true
+
 [dependencies.ureq]
 version = "3"
 default-features = false
@@ -42,7 +76,18 @@ features = ["rustls"]
 optional = true
 
 [features]
-http = ["dep:ureq", "dep:flate2", "dep:brotli-decompressor"]
+http = [
+    "dep:ureq",
+    "dep:flate2",
+    "dep:brotli-decompressor",
+    "dep:quinn",
+    "dep:h3",
+    "dep:h3-quinn",
+    "dep:tokio",
+    "dep:bytes",
+    "dep:rustls",
+    "dep:webpki-roots",
+]
 
 [lints.rust]
 nonstandard_style = "deny"

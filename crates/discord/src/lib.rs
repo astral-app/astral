@@ -12,6 +12,8 @@ pub mod host_requests;
 pub mod content_encoding;
 #[cfg(feature = "http")]
 pub mod http;
+#[cfg(feature = "http")]
+pub mod http3;
 
 #[cfg(feature = "http")]
 pub mod resolver;

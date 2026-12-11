@@ -103,13 +103,12 @@ fn read_body(
     crate::content_encoding::decode(&encoding, &raw, limit)
 }
 
-fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
+fn headers_value<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Value {
     let mut headers: HashMap<String, String> = HashMap::new();
 
-    for (name, value) in response.headers().iter().take(MAX_HEADERS) {
-        let value = value.to_str().unwrap_or_default();
+    for (name, value) in pairs.take(MAX_HEADERS) {
         headers
-            .entry(name.as_str().to_owned())
+            .entry(name.to_ascii_lowercase())
             .and_modify(|joined| {
                 joined.push_str(", ");
                 joined.push_str(value);
@@ -130,6 +129,15 @@ fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
         .collect();
 
     Value::Object(map)
+}
+
+fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
+    headers_value(
+        response
+            .headers()
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.to_str().unwrap_or_default())),
+    )
 }
 
 fn failure(url: &str, error: &str) -> Value {
@@ -241,6 +249,85 @@ fn send(
     agent(timeout).run(request).map_err(|_| "request failed")
 }
 
+fn result_value(
+    url: &str,
+    status: u16,
+    headers: &Value,
+    read: (Vec<u8>, bool),
+    protocol: &str,
+) -> Value {
+    let (body, too_large) = read;
+    let mut result = json!({
+        "status": status,
+        "ok": (200..300).contains(&status) && !too_large,
+        "url": url,
+        "headers": headers,
+        "protocol": protocol,
+    });
+
+    match String::from_utf8(body) {
+        Ok(text) => result["body"] = json!(text),
+        Err(error) => {
+            result["body"] = json!("");
+            result["body_base64"] = json!(astral_base::base64::encode_base64(error.as_bytes()));
+        }
+    }
+
+    if too_large {
+        result["error"] = json!("response body exceeds 1 MiB");
+    }
+
+    result
+}
+
+fn retriable(method: &ureq::http::Method) -> bool {
+    matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS")
+}
+
+fn over_http3(
+    url: &str,
+    request: &ureq::http::Request<Vec<u8>>,
+    timeout: Duration,
+) -> Option<Value> {
+    let host = request.uri().host()?;
+
+    if !retriable(request.method()) || !crate::http3::preferred(host) {
+        return None;
+    }
+
+    let response = crate::http3::send(request, timeout, MAX_RESPONSE_BYTES).ok()?;
+    let encoding = response
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-encoding"))
+        .map(|(_, value)| value.as_str())
+        .unwrap_or_default();
+    let read = if response.too_large {
+        (Vec::new(), true)
+    } else {
+        crate::content_encoding::decode(encoding, &response.body, MAX_RESPONSE_BYTES).ok()?
+    };
+    let headers = headers_value(
+        response
+            .headers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    );
+
+    Some(result_value(url, response.status, &headers, read, "h3"))
+}
+
+fn learn_alt_svc(request_host: Option<&str>, response: &ureq::http::Response<ureq::Body>) {
+    let alt_svc = response
+        .headers()
+        .get("alt-svc")
+        .and_then(|value| value.to_str().ok());
+
+    if let (Some(host), Some(alt_svc)) = (request_host, alt_svc) {
+        crate::http3::remember(host, alt_svc);
+    }
+}
+
 pub fn perform(options: &Value) -> Value {
     let Prepared {
         url,
@@ -257,39 +344,27 @@ pub fn perform(options: &Value) -> Value {
 
     let url = url.as_str();
 
+    if form.is_none()
+        && let Some(result) = over_http3(url, &request, timeout)
+    {
+        return result;
+    }
+
+    let host = request.uri().host().map(str::to_owned);
+
     let mut response = match send(timeout, request, form) {
         Ok(response) => response,
         Err(error) => return failure(url, error),
     };
 
+    learn_alt_svc(host.as_deref(), &response);
     let status = response.status().as_u16();
     let headers = response_headers(&response);
 
-    let (body, too_large) = match read_body(&mut response, MAX_RESPONSE_BYTES) {
-        Ok(read) => read,
-        Err(_) => return failure(url, "request failed"),
-    };
-
-    let mut result = json!({
-        "status": status,
-        "ok": (200..300).contains(&status) && !too_large,
-        "url": url,
-        "headers": headers,
-    });
-
-    match String::from_utf8(body) {
-        Ok(text) => result["body"] = json!(text),
-        Err(error) => {
-            result["body"] = json!("");
-            result["body_base64"] = json!(astral_base::base64::encode_base64(error.as_bytes()));
-        }
+    match read_body(&mut response, MAX_RESPONSE_BYTES) {
+        Ok(read) => result_value(url, status, &headers, read, "http/1.1"),
+        Err(_) => failure(url, "request failed"),
     }
-
-    if too_large {
-        result["error"] = json!("response body exceeds 1 MiB");
-    }
-
-    result
 }
 
 pub fn start(request: u64, options: Value, complete: fn(u64, &Value)) -> bool {
