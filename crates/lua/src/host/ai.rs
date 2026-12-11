@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use super::api::Outcome;
+use super::platform_call::Call;
 use super::{Platform, platform};
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
@@ -35,7 +36,7 @@ fn unsupported() -> Value {
 }
 
 pub fn availability() -> Value {
-    match platform("aiAvailability", &json!([])) {
+    match platform(crate::host::platform_call::Call::AiAvailability) {
         Platform::Value(value) if value.is_object() => value,
         _ => unsupported(),
     }
@@ -343,16 +344,13 @@ pub fn generate(lua: &mut Lua) -> Outcome {
 
     let request = super::start_callback(lua, 3);
     let started = matches!(
-        platform(
-            "aiGenerate",
-            &json!([
-                request,
-                prompt,
-                instructions,
-                maximum_tokens,
-                spec.to_string()
-            ])
-        ),
+        platform(crate::host::platform_call::Call::AiGenerate {
+            request,
+            prompt: &prompt,
+            instructions: &instructions,
+            maximum_tokens,
+            spec: &spec.to_string()
+        }),
         Platform::Value(Value::Bool(true))
     );
 
@@ -392,20 +390,11 @@ fn start_media(
     lua: &mut Lua,
     call: &str,
     callback: c_int,
-    method: &str,
-    arguments: Value,
+    started: impl FnOnce(u64) -> bool,
 ) -> Outcome {
     let request = super::start_callback(lua, callback);
-    let mut arguments = arguments;
 
-    if let Some(list) = arguments.as_array_mut() {
-        list.insert(0, json!(request));
-    }
-
-    if !matches!(
-        platform(method, &arguments),
-        Platform::Value(Value::Bool(true))
-    ) {
+    if !started(request) {
         super::release_callback(lua, request);
 
         return Err(format!("{call}: unavailable on this device"));
@@ -431,19 +420,24 @@ pub fn vision_text(lua: &mut Lua) -> Outcome {
         return Err("astral.vision.text: level is \"fast\" or \"accurate\"".into());
     }
 
-    start_media(
-        lua,
-        "astral.vision.text",
-        3,
-        "visionText",
-        json!([data, level]),
-    )
+    start_media(lua, "astral.vision.text", 3, |request| {
+        matches!(
+            platform(Call::VisionText {
+                request,
+                data: &data,
+                level: &level,
+            }),
+            Platform::Value(Value::Bool(true))
+        )
+    })
 }
 
 pub fn speech_available(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Ai)?;
     let language = lua.opt_text(1, "")?;
-    let state = match platform("speechAvailability", &json!([language])) {
+    let state = match platform(crate::host::platform_call::Call::SpeechAvailability {
+        language: &language,
+    }) {
         Platform::Value(value) if value.is_object() => value,
         _ => unsupported(),
     };
@@ -478,11 +472,15 @@ pub fn speech_transcribe(lua: &mut Lua) -> Outcome {
         return Err("astral.speech.transcribe: language is a BCP 47 tag".into());
     }
 
-    start_media(
-        lua,
-        "astral.speech.transcribe",
-        3,
-        "speechTranscribe",
-        json!([data, format, language]),
-    )
+    start_media(lua, "astral.speech.transcribe", 3, |request| {
+        matches!(
+            platform(Call::SpeechTranscribe {
+                request,
+                data: &data,
+                format: &format,
+                language: &language,
+            }),
+            Platform::Value(Value::Bool(true))
+        )
+    })
 }

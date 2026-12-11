@@ -4,7 +4,8 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 
 use super::api::Outcome;
-use super::{Platform, platform as platform_call};
+use super::platform_call::Call;
+use super::{Platform, platform};
 use crate::handle::Lua;
 
 pub const THEME_PATH: [u32; 2] = [13, 1];
@@ -90,7 +91,7 @@ pub fn scheme_of(setting: Option<u64>, appearance: &str) -> &'static str {
 }
 
 fn appearance() -> String {
-    match platform_call("screen", &serde_json::json!([])) {
+    match platform(Call::Screen) {
         Platform::Value(screen) => screen
             .get("appearance")
             .and_then(Value::as_str)

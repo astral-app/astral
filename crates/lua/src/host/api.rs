@@ -35,13 +35,7 @@ fn directory(lua: &Lua) -> String {
 
 use crate::host::Platform;
 
-fn platform_call(method: &str, arguments: &Value) -> Platform {
-    crate::host::platform(method, arguments)
-}
-
-fn platform_flag(method: &str, arguments: &Value) -> bool {
-    crate::host::platform_flag(method, arguments)
-}
+use crate::host::{platform, platform_flag};
 
 pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bool {
     unsafe { crate::host::plugin_of(state).as_ref() }
@@ -988,7 +982,7 @@ fn ui_tooltip(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.tooltip: text must be 1 to 240 bytes".into());
     }
 
-    match platform_call("showTooltip", &serde_json::json!([text])) {
+    match platform(crate::host::platform_call::Call::ShowTooltip { text: &text }) {
         Platform::Missing => {
             Err("astral.ui.tooltip: tooltips are unavailable on this build".into())
         }
@@ -1005,10 +999,9 @@ fn ui_copy(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.copy: text exceeds 16384 bytes".into());
     }
 
-    match platform_call(
-        "writeClipboard",
-        &serde_json::json!([String::from_utf8_lossy(text)]),
-    ) {
+    match platform(crate::host::platform_call::Call::WriteClipboard {
+        text: &String::from_utf8_lossy(text),
+    }) {
         Platform::Missing => Err("astral.ui.copy: clipboard is unavailable on this build".into()),
         reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
     }
@@ -1044,7 +1037,10 @@ fn ui_copy_image(lua: &mut Lua) -> Outcome {
 
     let encoded = super::install::encode_base64(bytes);
 
-    match platform_call("writeClipboardImage", &serde_json::json!([encoded, mime])) {
+    match platform(crate::host::platform_call::Call::WriteClipboardImage {
+        encoded: &encoded,
+        mime,
+    }) {
         Platform::Missing => {
             Err("astral.ui.copy_image: copying images is unavailable on this build".into())
         }
@@ -1055,7 +1051,7 @@ fn ui_copy_image(lua: &mut Lua) -> Outcome {
 fn ui_paste(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiClipboard)?;
 
-    match platform_call("readClipboard", &serde_json::json!([])) {
+    match platform(crate::host::platform_call::Call::ReadClipboard) {
         Platform::Missing => Err("astral.ui.paste: clipboard is unavailable on this build".into()),
         Platform::Value(Value::String(text)) => {
             let end = text.len().min(16384);
@@ -1073,7 +1069,7 @@ fn ui_open(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.open: only https:// and discord:// links up to 2048 bytes".into());
     }
 
-    match platform_call("openURL", &serde_json::json!([url])) {
+    match platform(crate::host::platform_call::Call::OpenUrl { url: &url }) {
         Platform::Missing => {
             Err("astral.ui.open: opening links is unavailable on this build".into())
         }
@@ -1089,7 +1085,9 @@ fn ui_haptic(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.haptic: strength must be light, medium or heavy".into());
     }
 
-    match platform_call("triggerHaptic", &serde_json::json!([strength])) {
+    match platform(crate::host::platform_call::Call::TriggerHaptic {
+        strength: &strength,
+    }) {
         Platform::Missing => Err("astral.ui.haptic: haptics are unavailable on this build".into()),
         reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
     }
@@ -1119,7 +1117,7 @@ fn secret_name(lua: &Lua, function: &str) -> Result<String, String> {
 fn secrets_get(lua: &mut Lua) -> Outcome {
     let name = secret_name(lua, "astral.secrets.get")?;
 
-    match platform_call("readSecret", &serde_json::json!([name])) {
+    match platform(crate::host::platform_call::Call::ReadSecret { name: &name }) {
         Platform::Missing => {
             Err("astral.secrets.get: secure storage is unavailable on this build".into())
         }
@@ -1136,7 +1134,10 @@ fn secrets_get(lua: &mut Lua) -> Outcome {
 }
 
 fn write_secret(lua: &mut Lua, name: &str, value: &str, function: &str) -> Outcome {
-    match platform_call("writeSecret", &serde_json::json!([name, value])) {
+    match platform(crate::host::platform_call::Call::WriteSecret {
+        name,
+        value,
+    }) {
         Platform::Missing => Err(format!(
             "{function}: secure storage is unavailable on this build"
         )),
@@ -1172,7 +1173,7 @@ fn ui_announce(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.announce: text must be 1 to 1000 bytes".into());
     }
 
-    match platform_call("announce", &serde_json::json!([text])) {
+    match platform(crate::host::platform_call::Call::Announce { text: &text }) {
         Platform::Missing => {
             Err("astral.ui.announce: announcements are unavailable on this build".into())
         }
@@ -1191,7 +1192,7 @@ fn media_set_audio_rate(lua: &mut Lua) -> Outcome {
         return Err("astral.media.set_audio_rate: rate must be between 0.5 and 3".into());
     }
 
-    let set = platform_flag("setAudioRate", &serde_json::json!([rate]));
+    let set = platform_flag(crate::host::platform_call::Call::SetAudioRate { rate });
 
     flag(lua, set)
 }
@@ -1203,21 +1204,21 @@ const MAX_MEASURED_TEXT: usize = 4096;
 fn ui_keep_awake(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
-    let kept = platform_flag("keepAwake", &serde_json::json!([on]));
+    let kept = platform_flag(crate::host::platform_call::Call::KeepAwake { on });
 
     flag(lua, kept)
 }
 
 fn ui_privacy_screen(lua: &mut Lua) -> Outcome {
     let on = lua.to_bool(1);
-    let set = platform_flag("privacyScreen", &serde_json::json!([on]));
+    let set = platform_flag(crate::host::platform_call::Call::PrivacyScreen { on });
 
     flag(lua, set)
 }
 
 fn device_silent_mode(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
-    let silent = platform_flag("silentMode", &serde_json::json!([]));
+    let silent = platform_flag(crate::host::platform_call::Call::SilentMode);
 
     flag(lua, silent)
 }
@@ -1225,7 +1226,7 @@ fn device_silent_mode(lua: &mut Lua) -> Outcome {
 fn ui_share(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MediaOffer)?;
     let text = lua.check_text(1)?;
-    let shared = platform_flag("shareText", &serde_json::json!([text]));
+    let shared = platform_flag(crate::host::platform_call::Call::ShareText { text: &text });
 
     flag(lua, shared)
 }
@@ -1245,7 +1246,11 @@ fn ui_text_width(lua: &mut Lua) -> Outcome {
     let size = number(2).unwrap_or(DEFAULT_TEXT_SIZE);
     let weight = number(3).unwrap_or(DEFAULT_TEXT_WEIGHT);
 
-    match platform_call("measureText", &serde_json::json!([text, size, weight])) {
+    match platform(crate::host::platform_call::Call::MeasureText {
+        text: &text,
+        size,
+        weight,
+    }) {
         Platform::Value(Value::Number(width)) => lua.push_number(width.as_f64().unwrap_or(0.0)),
         _ => lua.push_nil(),
     }
@@ -1254,7 +1259,7 @@ fn ui_text_width(lua: &mut Lua) -> Outcome {
 }
 
 fn ui_screen(lua: &mut Lua) -> Outcome {
-    match platform_call("screen", &serde_json::json!([])) {
+    match platform(crate::host::platform_call::Call::Screen) {
         Platform::Value(screen @ Value::Object(_)) => lua.push_json(&screen, 0),
         _ => lua.push_nil(),
     }
@@ -1265,14 +1270,14 @@ fn ui_screen(lua: &mut Lua) -> Outcome {
 fn background_keep_alive(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
-    let kept = platform_flag("keepAlive", &serde_json::json!([on]));
+    let kept = platform_flag(crate::host::platform_call::Call::KeepAlive { on });
 
     flag(lua, kept)
 }
 
 fn background_push_registered(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
-    let registered = platform_flag("pushRegistered", &serde_json::json!([]));
+    let registered = platform_flag(crate::host::platform_call::Call::PushRegistered);
 
     flag(lua, registered)
 }
@@ -1296,7 +1301,11 @@ fn audio_speak(lua: &mut Lua) -> Outcome {
         return Err("astral.audio.speak: language is a BCP 47 tag".into());
     }
 
-    match platform_call("speak", &serde_json::json!([text, language, rate])) {
+    match platform(crate::host::platform_call::Call::Speak {
+        text: &text,
+        language: &language,
+        rate,
+    }) {
         Platform::Missing => Err("astral.audio.speak: speech is unavailable on this build".into()),
         reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
     }
@@ -1353,7 +1362,10 @@ fn audio_play(lua: &mut Lua) -> Outcome {
         ));
     };
 
-    match platform_call("playSound", &serde_json::json!([path, volume])) {
+    match platform(crate::host::platform_call::Call::PlaySound {
+        path: &path,
+        volume,
+    }) {
         Platform::Missing => Err("astral.audio.play: sound is unavailable on this build".into()),
         reply => flag(lua, matches!(reply, Platform::Value(Value::Bool(true)))),
     }
@@ -1361,7 +1373,7 @@ fn audio_play(lua: &mut Lua) -> Outcome {
 
 fn audio_stop(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
-    platform_call("stopAudio", &serde_json::json!([]));
+    platform(crate::host::platform_call::Call::StopAudio);
 
     Ok(0)
 }
@@ -1436,10 +1448,14 @@ fn ui_notify(lua: &mut Lua) -> Outcome {
     );
     let reply = notification_reply(lua, &channel, &message)?;
 
-    match platform_call(
-        "notify",
-        &serde_json::json!([identifier, title, body, delay, link, reply]),
-    ) {
+    match platform(crate::host::platform_call::Call::Notify {
+        identifier: &identifier,
+        title: &title,
+        body: &body,
+        delay,
+        link: &link,
+        reply: &reply,
+    }) {
         Platform::Missing => {
             Err("astral.ui.notify: notifications are unavailable on this build".into())
         }
@@ -1464,10 +1480,9 @@ fn ui_open_channel(lua: &mut Lua) -> Outcome {
         ));
     }
 
-    let opened = platform_flag(
-        "openURL",
-        &serde_json::json!([channel_link(&channel, &message)]),
-    );
+    let opened = platform_flag(crate::host::platform_call::Call::OpenUrl {
+        url: &channel_link(&channel, &message),
+    });
 
     flag(lua, opened)
 }
@@ -1510,10 +1525,11 @@ fn ui_scroll_to(lua: &mut Lua) -> Outcome {
         .unwrap_or(ScrollAlign::Visible)
         .value();
 
-    let scrolled = platform_flag(
-        "scrollToMessage",
-        &serde_json::json!([message, animated, align]),
-    );
+    let scrolled = platform_flag(crate::host::platform_call::Call::ScrollToMessage {
+        message,
+        animated,
+        align,
+    });
 
     flag(lua, scrolled)
 }
@@ -1522,14 +1538,14 @@ fn ui_focus_composer(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let kind = lua.kind(1);
     let focus = kind == lua::TNIL || kind == -1 || lua.to_bool(1);
-    let focused = platform_flag("focusComposer", &serde_json::json!([focus]));
+    let focused = platform_flag(crate::host::platform_call::Call::FocusComposer { focus });
 
     flag(lua, focused)
 }
 
 fn ui_dismiss(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
-    let dismissed = platform_flag("dismissSheets", &serde_json::json!([]));
+    let dismissed = platform_flag(crate::host::platform_call::Call::DismissSheets);
 
     flag(lua, dismissed)
 }
@@ -1556,7 +1572,10 @@ fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
         (0, 0)
     };
 
-    let shown = platform_flag("pictureInPicture", &serde_json::json!([size.0, size.1]));
+    let shown = platform_flag(crate::host::platform_call::Call::PictureInPicture {
+        width: size.0,
+        height: size.1,
+    });
 
     flag(lua, shown)
 }
@@ -1571,7 +1590,10 @@ fn ui_insert_text(lua: &mut Lua) -> Outcome {
     }
 
     let text = lua.check_text(1)?;
-    let inserted = platform_flag("insertComposerText", &serde_json::json!([text, replace]));
+    let inserted = platform_flag(crate::host::platform_call::Call::InsertComposerText {
+        text: &text,
+        replace,
+    });
 
     flag(lua, inserted)
 }
@@ -1608,7 +1630,7 @@ fn ui_refresh(lua: &mut Lua) -> Outcome {
         crate::wire::message_text::astral_wire_invalidate_transforms();
     }
 
-    platform_call("refreshDecorations", &serde_json::json!([]));
+    platform(crate::host::platform_call::Call::RefreshDecorations);
 
     Ok(0)
 }
@@ -1616,7 +1638,7 @@ fn ui_refresh(lua: &mut Lua) -> Outcome {
 fn diagnostics_environment(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Diagnostics)?;
 
-    let mut environment = match platform_call("environment", &serde_json::json!([])) {
+    let mut environment = match platform(crate::host::platform_call::Call::Environment) {
         Platform::Value(value @ Value::Object(_)) => value,
         _ => serde_json::json!({}),
     };

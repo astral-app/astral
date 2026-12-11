@@ -81,7 +81,7 @@ pub(super) fn astral_update_rows() -> Vec<Value> {
 
 #[optimize(size)]
 fn open_url(url: &str) {
-    crate::lua::host::platform_flag("openURL", &json!([url]));
+    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl { url });
 }
 
 #[optimize(size)]

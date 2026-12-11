@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::Value;
 
 pub use crate::wire::decorate::{QUOTE_PREFIX as PREFIX, quote_identifier as identifier};
 
@@ -50,7 +50,7 @@ pub fn press(identifier: &str) -> bool {
 
     let link = crate::lua::host::api::channel_link(&target_channel, &target_message);
 
-    crate::lua::host::platform_flag("openURL", &json!([link]))
+    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl { url: &link })
 }
 
 #[cfg(test)]

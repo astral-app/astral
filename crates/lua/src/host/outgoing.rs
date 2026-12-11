@@ -169,7 +169,7 @@ pub fn resend_presence() -> bool {
 
     let frame = json!({"op": PRESENCE, "d": presence}).to_string();
 
-    host::platform_flag("sendGateway", &json!([frame]))
+    host::platform_flag(crate::host::platform_call::Call::SendGateway { frame: &frame })
 }
 
 pub fn send(op: i64, data: &Value) -> Result<bool, String> {
@@ -189,7 +189,7 @@ pub fn send(op: i64, data: &Value) -> Result<bool, String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push(frame.clone());
-    let sent = host::platform_flag("sendGateway", &json!([frame]));
+    let sent = host::platform_flag(crate::host::platform_call::Call::SendGateway { frame: &frame });
 
     if !sent {
         sent_by_plugin(frame.as_bytes());

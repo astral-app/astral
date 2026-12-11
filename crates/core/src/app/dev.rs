@@ -469,9 +469,9 @@ fn press(parsed: &Value) -> Value {
         .unwrap_or_default();
     let after = parsed
         .get("after")
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
-        .min(32);
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+        .clamp(0.0, 32.0);
     let wanted = identifier.strip_suffix('*').unwrap_or(identifier);
 
     if wanted.is_empty() || wanted.len() > 128 || wanted.bytes().any(|byte| byte.is_ascii_control())
@@ -482,10 +482,12 @@ fn press(parsed: &Value) -> Value {
         );
     }
 
-    let pressed = crate::lua::host::platform_flag(
-        "pressNode",
-        &json!([wanted, identifier.ends_with('*'), after]),
-    );
+    let pressed =
+        crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
+            wanted,
+            prefix: identifier.ends_with('*'),
+            after,
+        });
     response(OK, json!({ "pressed": pressed }))
 }
 

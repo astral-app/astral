@@ -171,9 +171,12 @@ fn request_authorization() {
         "body": json!({"authorize": true, "permissions": "0", "integration_type": 0}).to_string(),
     });
 
-    if !crate::lua::host::platform_has("discordRequest")
+    if !crate::lua::host::platform_has(crate::lua::host::platform_call::Method::DiscordRequest)
         || matches!(
-            crate::lua::host::platform("discordRequest", &json!([AUTHORIZE, options])),
+            crate::lua::host::platform(crate::lua::host::platform_call::Call::DiscordRequest {
+                request: AUTHORIZE,
+                options: &options
+            }),
             crate::lua::host::Platform::Threw | crate::lua::host::Platform::Missing
         )
     {

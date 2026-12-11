@@ -52,7 +52,9 @@ fn listed(intents: &[Intent]) -> Value {
 }
 
 fn publish(intents: &[Intent]) {
-    let _ = platform("setIntents", &json!([listed(intents).to_string()]));
+    let _ = platform(crate::host::platform_call::Call::SetIntents {
+        intents: &listed(intents).to_string(),
+    });
 }
 
 fn valid_id(id: &str) -> bool {

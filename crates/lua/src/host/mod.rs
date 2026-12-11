@@ -23,6 +23,7 @@ pub mod nodes;
 pub mod outgoing;
 pub mod phoenix;
 pub mod picked_files;
+pub mod platform_call;
 pub mod regex;
 pub mod sheet_style;
 pub mod sheet_text;
@@ -657,7 +658,7 @@ pub enum Platform {
 }
 
 fn dispatch_gateway(message: &str) -> bool {
-    platform_flag("dispatchGateway", &json!([message]))
+    platform_flag(crate::host::platform_call::Call::DispatchGateway { message })
 }
 
 pub fn set_platform(call: Option<PlatformCall>) {
@@ -667,17 +668,18 @@ pub fn set_platform(call: Option<PlatformCall>) {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = call;
 }
 
-pub fn platform(method: &str, arguments: &Value) -> Platform {
-    let Some(call) = *PLATFORM
+pub fn platform(call: platform_call::Call) -> Platform {
+    let Some(host) = *PLATFORM
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     else {
         return Platform::Missing;
     };
 
-    let arguments = crate::support::platform_codec::encode_arguments(arguments);
+    let method = call.method().name();
+    let arguments = crate::support::platform_codec::encode_arguments(&call.arguments());
     let reply = crate::support::bridge::take(unsafe {
-        call(
+        host(
             method.as_ptr().cast(),
             method.len(),
             arguments.as_ptr().cast(),
@@ -694,34 +696,31 @@ pub fn platform(method: &str, arguments: &Value) -> Platform {
     }
 }
 
-pub fn platform_value(method: &str, arguments: &Value) -> Option<Value> {
-    match platform(method, arguments) {
+pub fn platform_value(call: platform_call::Call) -> Option<Value> {
+    match platform(call) {
         Platform::Value(value) => Some(value),
         _ => None,
     }
 }
 
-pub fn platform_flag(method: &str, arguments: &Value) -> bool {
-    matches!(
-        platform(method, arguments),
-        Platform::Value(Value::Bool(true))
-    )
+pub fn platform_flag(call: platform_call::Call) -> bool {
+    matches!(platform(call), Platform::Value(Value::Bool(true)))
 }
 
-pub fn platform_has(method: &str) -> bool {
+pub fn platform_has(method: platform_call::Method) -> bool {
     !matches!(
-        platform("has", &json!([method])),
+        platform(crate::host::platform_call::Call::Has { method }),
         Platform::Value(Value::Bool(false)) | Platform::Missing
     )
 }
 
 pub fn developer_log(line: &str) {
-    platform("developerLog", &json!([line]));
+    platform(crate::host::platform_call::Call::DeveloperLog { line });
 }
 
 pub fn refresh_decorations() {
     nodes::forget_tags();
-    platform("refreshDecorations", &json!([]));
+    platform(crate::host::platform_call::Call::RefreshDecorations);
 }
 
 pub fn redraw_after_busy() {
@@ -806,10 +805,11 @@ pub fn record_failure(plugin: &Plugin) {
         return;
     }
 
-    platform(
-        "recordFailure",
-        &json!([plugin.identifier(), plugin.package.name, plugin.last_error]),
-    );
+    platform(crate::host::platform_call::Call::RecordFailure {
+        identifier: plugin.identifier(),
+        name: &plugin.package.name,
+        error: &plugin.last_error,
+    });
 }
 
 pub(crate) fn mark_failed(plugin: *mut Plugin) {
@@ -875,10 +875,10 @@ fn announce_pause(plugin: &Plugin, stage: &str, held: std::time::Duration) {
             ("seconds", format!("{:.1}", held.as_secs_f64())),
         ],
     );
-    platform(
-        "showToast",
-        &json!([0, {"title": title, "content": content}]),
-    );
+    platform(crate::host::platform_call::Call::ShowToast {
+        toast: 0,
+        spec: &json!({"title": title, "content": content}),
+    });
 }
 
 fn trace_enter(identifier: &str) {
@@ -992,14 +992,14 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
     for (request, reference) in core::mem::take(&mut plugin_ref.network_requests) {
         if !sockets::close(request) {
-            platform("cancelNetworkRequest", &json!([request]));
+            platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 
         release_all(lua.as_mut(), [reference]);
     }
 
     for (sheet, reference) in core::mem::take(&mut plugin_ref.sheets) {
-        platform("closeSheet", &json!([sheet]));
+        platform(crate::host::platform_call::Call::CloseSheet { sheet });
         release_all(lua.as_mut(), [reference]);
     }
 
@@ -1008,7 +1008,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     }
 
     for (toast, reference) in core::mem::take(&mut plugin_ref.toasts) {
-        platform("closeToast", &json!([toast]));
+        platform(crate::host::platform_call::Call::CloseToast { toast });
         release_all(lua.as_mut(), [reference]);
     }
 
@@ -1049,12 +1049,12 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     );
 
     for (request, reference) in core::mem::take(&mut plugin_ref.web_auth_requests) {
-        platform("cancelWebAuth", &json!([request]));
+        platform(crate::host::platform_call::Call::CancelWebAuth { request });
         release_all(lua.as_mut(), [reference]);
     }
 
     for (request, reference) in core::mem::take(&mut plugin_ref.file_picks) {
-        platform("cancelFilePick", &json!([request]));
+        platform(crate::host::platform_call::Call::CancelFilePick { request });
         release_all(lua.as_mut(), [reference]);
     }
 
@@ -1424,7 +1424,10 @@ fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
 
     let signed = {
         let _span = trace::span("verify signature");
-        platform_flag("verifySignature", &json!([directory, package.main]))
+        platform_flag(crate::host::platform_call::Call::VerifySignature {
+            directory,
+            main: &package.main,
+        })
     };
 
     Some(ReadPackage { package, signed })

@@ -75,7 +75,7 @@ fn press_profile_tab(identifier: &str) -> bool {
     let pressed = crate::wire::profile_tabs::press(identifier);
 
     if pressed {
-        crate::lua::host::platform("refreshDecorations", &serde_json::json!([]));
+        crate::lua::host::platform(crate::lua::host::platform_call::Call::RefreshDecorations);
     }
 
     pressed

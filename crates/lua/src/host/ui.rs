@@ -848,7 +848,10 @@ pub fn show_alert(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.alert: text exceeds its limit".into());
     }
 
-    match host::platform("showAlert", &json!([title, message])) {
+    match host::platform(crate::host::platform_call::Call::ShowAlert {
+        title: &title,
+        message: &message,
+    }) {
         Platform::Missing => Err("astral.ui.alert: dialogs are unavailable on this build".into()),
         Platform::Threw => Err("astral.ui.alert: could not show the dialog".into()),
         Platform::Value(_) => Ok(0),
@@ -997,13 +1000,16 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.confirm: at most 4 open dialogs per plugin".into());
     }
 
-    if !host::platform_has("confirm") {
+    if !host::platform_has(crate::host::platform_call::Method::Confirm) {
         return Err("astral.ui.confirm: dialogs are unavailable on this build".into());
     }
 
     let request = start_request(|plugin| &mut plugin.confirm_requests, plugin, lua, 2);
 
-    if !host::platform_flag("confirm", &json!([request, spec])) {
+    if !host::platform_flag(crate::host::platform_call::Call::Confirm {
+        request,
+        spec: &spec,
+    }) {
         abandon_request(|plugin| &mut plugin.confirm_requests, me(lua), lua, request);
         return Err("astral.ui.confirm: could not show the dialog".into());
     }
@@ -1046,13 +1052,16 @@ pub fn pick_date(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.pick_date: at most 2 open pickers per plugin".into());
     }
 
-    if !host::platform_has("pickDate") {
+    if !host::platform_has(crate::host::platform_call::Method::PickDate) {
         return Err("astral.ui.pick_date: date pickers are unavailable on this build".into());
     }
 
     let request = start_request(|plugin| &mut plugin.date_requests, plugin, lua, 2);
 
-    if !host::platform_flag("pickDate", &json!([request, spec])) {
+    if !host::platform_flag(crate::host::platform_call::Call::PickDate {
+        request,
+        spec: &spec,
+    }) {
         abandon_request(|plugin| &mut plugin.date_requests, me(lua), lua, request);
         return Err("astral.ui.pick_date: could not show the picker".into());
     }
@@ -1078,13 +1087,13 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
         return Err("astral.media.edit: an editor is already open".into());
     }
 
-    if !host::platform_has("editMedia") {
+    if !host::platform_has(crate::host::platform_call::Method::EditMedia) {
         return Err("astral.media.edit: the image editor is unavailable on this build".into());
     }
 
     let request = start_request(|plugin| &mut plugin.edit_requests, plugin, lua, 2);
 
-    if !host::platform_flag("editMedia", &json!([request, url])) {
+    if !host::platform_flag(crate::host::platform_call::Call::EditMedia { request, url: &url }) {
         abandon_request(|plugin| &mut plugin.edit_requests, me(lua), lua, request);
         return Err("astral.media.edit: could not open the editor".into());
     }
@@ -1137,7 +1146,9 @@ fn download_shared_file(request: u64, url: &str, name: &str) -> bool {
         return false;
     }
 
-    host::platform_flag("shareText", &json!([format!("file://{}", path.display())]))
+    host::platform_flag(crate::host::platform_call::Call::ShareText {
+        text: &format!("file://{}", path.display()),
+    })
 }
 
 pub fn share_file(lua: &mut Lua) -> Outcome {
@@ -1326,13 +1337,13 @@ pub fn open_sheet(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.sheet: at most 4 open sheets per plugin".into());
     }
 
-    if !host::platform_has("openSheet") {
+    if !host::platform_has(crate::host::platform_call::Method::OpenSheet) {
         return Err("astral.ui.sheet: sheets are unavailable on this build".into());
     }
 
     let sheet = start_request(|plugin| &mut plugin.sheets, plugin, lua, 2);
 
-    if !host::platform_flag("openSheet", &json!([sheet, spec])) {
+    if !host::platform_flag(crate::host::platform_call::Call::OpenSheet { sheet, spec: &spec }) {
         abandon_request(|plugin| &mut plugin.sheets, me(lua), lua, sheet);
         return Err("astral.ui.sheet: could not show the sheet".into());
     }
@@ -1345,14 +1356,14 @@ pub fn open_sheet(lua: &mut Lua) -> Outcome {
 pub fn update_sheet(lua: &mut Lua) -> Outcome {
     let sheet = sheet_id(lua, "astral.ui.sheet_update")?;
     let spec = sheet_spec(lua, 2, "astral.ui.sheet_update")?;
-    host::platform("updateSheet", &json!([sheet, spec]));
+    host::platform(crate::host::platform_call::Call::UpdateSheet { sheet, spec: &spec });
 
     Ok(0)
 }
 
 pub fn close_sheet(lua: &mut Lua) -> Outcome {
     let sheet = sheet_id(lua, "astral.ui.sheet_close")?;
-    host::platform("closeSheet", &json!([sheet]));
+    host::platform(crate::host::platform_call::Call::CloseSheet { sheet });
 
     Ok(0)
 }
@@ -1389,7 +1400,7 @@ pub fn show_toast(lua: &mut Lua) -> Outcome {
     }
 
     let toast = start_request(|plugin| &mut plugin.toasts, plugin, lua, 2);
-    host::platform("showToast", &json!([toast, spec]));
+    host::platform(crate::host::platform_call::Call::ShowToast { toast, spec: &spec });
     lua.push_integer(toast as i64);
 
     Ok(1)
@@ -1401,7 +1412,7 @@ pub fn update_toast(lua: &mut Lua) -> Outcome {
     };
 
     let spec = toast_spec(lua, 2, "astral.toasts.update")?;
-    host::platform("showToast", &json!([toast, spec]));
+    host::platform(crate::host::platform_call::Call::ShowToast { toast, spec: &spec });
 
     Ok(0)
 }
@@ -1411,7 +1422,7 @@ pub fn close_toast(lua: &mut Lua) -> Outcome {
         return Ok(0);
     };
 
-    host::platform("closeToast", &json!([toast]));
+    host::platform(crate::host::platform_call::Call::CloseToast { toast });
 
     Ok(0)
 }
@@ -1493,7 +1504,11 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
 
     push_flag(
         lua,
-        host::platform_flag("pressNode", &json!([wanted, prefix, after])),
+        host::platform_flag(crate::host::platform_call::Call::PressNode {
+            wanted: &wanted,
+            prefix,
+            after,
+        }),
     )
 }
 
@@ -1854,7 +1869,9 @@ pub fn render_image(lua: &mut Lua) -> Outcome {
         return Err("astral.image.render: items must be a list of at most 2000 shapes".into());
     }
 
-    let Some(Value::String(png)) = host::platform_value("renderImage", &json!([spec])) else {
+    let Some(Value::String(png)) =
+        host::platform_value(crate::host::platform_call::Call::RenderImage { spec: &spec })
+    else {
         return Ok(0);
     };
 
@@ -1906,7 +1923,7 @@ pub fn pick_file(lua: &mut Lua) -> Outcome {
         }
     }
 
-    if !host::platform_has("pickFile") {
+    if !host::platform_has(crate::host::platform_call::Method::PickFile) {
         return Err("astral.files.pick: file selection is unavailable on this build".into());
     }
 
@@ -1922,7 +1939,10 @@ pub fn pick_file(lua: &mut Lua) -> Outcome {
         host::picked_files::want(request);
     }
 
-    if !host::platform_flag("pickFile", &json!([request, extensions])) {
+    if !host::platform_flag(crate::host::platform_call::Call::PickFile {
+        request,
+        extensions: &extensions,
+    }) {
         host::picked_files::unwant(request);
         abandon_request(|plugin| &mut plugin.file_picks, me(lua), lua, request);
         return Err("astral.files.pick: could not open the file picker".into());
@@ -1937,7 +1957,7 @@ fn cancel_request(
     lua: &mut Lua,
     permission: Capability,
     table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, c_int>,
-    method: &str,
+    cancel: fn(u64) -> host::platform_call::Call<'static>,
 ) -> Outcome {
     lua.require_permission(permission)?;
     let value = lua.check_integer(1)?;
@@ -1953,7 +1973,7 @@ fn cancel_request(
     };
 
     lua.release(reference);
-    host::platform(method, &json!([request]));
+    host::platform(cancel(request));
 
     push_flag(lua, true)
 }
@@ -1975,7 +1995,7 @@ pub fn cancel_file_pick(lua: &mut Lua) -> Outcome {
         lua,
         Capability::FilesRead,
         |plugin| &mut plugin.file_picks,
-        "cancelFilePick",
+        |request| host::platform_call::Call::CancelFilePick { request },
     )
 }
 
@@ -2077,7 +2097,7 @@ pub fn web_auth(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.web_auth: another authorization flow is already active".into());
     }
 
-    if !host::platform_has("webAuth") {
+    if !host::platform_has(crate::host::platform_call::Method::WebAuth) {
         return Err(
             "astral.ui.web_auth: browser authorization is unavailable on this client".into(),
         );
@@ -2085,7 +2105,11 @@ pub fn web_auth(lua: &mut Lua) -> Outcome {
 
     let request = start_request(|plugin| &mut plugin.web_auth_requests, plugin, lua, 3);
 
-    if !host::platform_flag("webAuth", &json!([request, url, callback])) {
+    if !host::platform_flag(crate::host::platform_call::Call::WebAuth {
+        request,
+        url: &url,
+        callback: &callback,
+    }) {
         abandon_request(
             |plugin| &mut plugin.web_auth_requests,
             me(lua),
@@ -2105,7 +2129,7 @@ pub fn cancel_web_auth(lua: &mut Lua) -> Outcome {
         lua,
         Capability::UiWebAuth,
         |plugin| &mut plugin.web_auth_requests,
-        "cancelWebAuth",
+        |request| host::platform_call::Call::CancelWebAuth { request },
     )
 }
 
@@ -2262,7 +2286,9 @@ pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
 
     push_flag(
         lua,
-        host::platform_flag("dispatchGateway", &json!([message])),
+        host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
+            message: &message,
+        }),
     )
 }
 
@@ -2294,7 +2320,11 @@ pub fn send_local_message_json(channel: &str, message: &Value) -> Option<String>
 
     let text = json!({"op": 0, "t": "MESSAGE_CREATE", "s": null, "d": data}).to_string();
 
-    if text.len() > 1 << 20 || !host::platform_flag("dispatchGateway", &json!([text])) {
+    if text.len() > 1 << 20
+        || !host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
+            message: &text,
+        })
+    {
         return None;
     }
 
@@ -2360,7 +2390,8 @@ fn dispatch_local(kind: &str, channel: &str, mut data: Value) -> bool {
 
     let text = json!({"op": 0, "t": kind, "s": null, "d": data}).to_string();
 
-    text.len() <= 1 << 20 && host::platform_flag("dispatchGateway", &json!([text]))
+    text.len() <= 1 << 20
+        && host::platform_flag(crate::host::platform_call::Call::DispatchGateway { message: &text })
 }
 
 pub fn edit_local_message(lua: &mut Lua) -> Outcome {
@@ -2508,7 +2539,9 @@ pub fn picked_media(lua: &mut Lua) -> Outcome {
         return Ok(0);
     };
 
-    let Some(media) = host::platform_value("pickedMedia", &json!([slot])).filter(Value::is_object)
+    let Some(media) =
+        host::platform_value(crate::host::platform_call::Call::PickedMedia { slot: &slot })
+            .filter(Value::is_object)
     else {
         return Ok(0);
     };
@@ -2544,7 +2577,9 @@ pub fn picked_video_url(lua: &mut Lua) -> Outcome {
         return Ok(0);
     };
 
-    let Some(Value::String(url)) = host::platform_value("pickedVideoURL", &json!([slot])) else {
+    let Some(Value::String(url)) =
+        host::platform_value(crate::host::platform_call::Call::PickedVideoUrl { slot: &slot })
+    else {
         return Ok(0);
     };
 
@@ -2588,7 +2623,10 @@ pub fn offer_pick(lua: &mut Lua) -> Outcome {
 
     push_flag(
         lua,
-        host::platform_flag("offerPick", &json!([encoded, name])),
+        host::platform_flag(crate::host::platform_call::Call::OfferPick {
+            encoded: &encoded,
+            name: &name,
+        }),
     )
 }
 
@@ -3151,7 +3189,20 @@ fn resolve_form(plugin: &str, options: &mut Value) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
+fn network_call(
+    method: host::platform_call::Method,
+    request: u64,
+    options: &Value,
+) -> host::platform_call::Call<'_> {
+    match method {
+        host::platform_call::Method::NetworkStream => {
+            host::platform_call::Call::NetworkStream { request, options }
+        }
+        _ => host::platform_call::Call::NetworkRequest { request, options },
+    }
+}
+
+fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str) -> Outcome {
     lua.require_permission(Capability::Network)?;
 
     if !host::platform_has(method) {
@@ -3174,7 +3225,7 @@ fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
     if matches!(
-        host::platform(method, &json!([request, options])),
+        host::platform(network_call(method, request, &options)),
         Platform::Threw | Platform::Missing
     ) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
@@ -3187,11 +3238,19 @@ fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
 }
 
 pub fn network_request(lua: &mut Lua) -> Outcome {
-    start_network(lua, "networkRequest", "astral.net.request")
+    start_network(
+        lua,
+        host::platform_call::Method::NetworkRequest,
+        "astral.net.request",
+    )
 }
 
 pub fn network_stream(lua: &mut Lua) -> Outcome {
-    start_network(lua, "networkStream", "astral.net.stream")
+    start_network(
+        lua,
+        host::platform_call::Method::NetworkStream,
+        "astral.net.stream",
+    )
 }
 
 fn discord_path(path: &str) -> bool {
@@ -3255,7 +3314,7 @@ fn discord_request_options(mut options: Value) -> Result<Value, &'static str> {
 pub fn discord_request(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordApi)?;
 
-    if !host::platform_has("discordRequest") {
+    if !host::platform_has(crate::host::platform_call::Method::DiscordRequest) {
         return Err("astral.discord.request is unavailable on this client".into());
     }
 
@@ -3266,7 +3325,10 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
     if matches!(
-        host::platform("discordRequest", &json!([request, options])),
+        host::platform(crate::host::platform_call::Call::DiscordRequest {
+            request,
+            options: &options
+        }),
         Platform::Threw | Platform::Missing
     ) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
@@ -3283,7 +3345,7 @@ pub fn cancel_network_request(lua: &mut Lua) -> Outcome {
         lua,
         Capability::Network,
         |plugin| &mut plugin.network_requests,
-        "cancelNetworkRequest",
+        |request| host::platform_call::Call::CancelNetworkRequest { request },
     )
 }
 

@@ -1044,7 +1044,7 @@ fn composer_pill_action(key: &str) -> Option<Option<String>> {
     let (identifier, button) = key.strip_prefix(COMPOSER_PILL_ROW)?.split_once('/')?;
     let pill = crate::lua::host::composer_in_pill(identifier, button);
     crate::lua::host::set_composer_in_pill(identifier, button, !pill);
-    crate::lua::host::platform("refreshDecorations", &json!([]));
+    crate::lua::host::platform(crate::lua::host::platform_call::Call::RefreshDecorations);
     Some(None)
 }
 

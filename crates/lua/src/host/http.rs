@@ -545,7 +545,9 @@ fn push_option_values(lua: &mut Lua, options: &Value) {
 }
 
 fn dispatch_gateway(message: &Value) -> bool {
-    host::platform_flag("dispatchGateway", &json!([message.to_string()]))
+    host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
+        message: &message.to_string(),
+    })
 }
 
 fn remember_pending_interaction(nonce: &str, interaction: &str) {
@@ -1009,7 +1011,7 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
     let snowflake = crate::host::ui::snowflake_text(&channel);
     let sends = matches!(reply, CommandReply::Send { .. }) && snowflake;
 
-    if host::platform_has("dispatchGateway") {
+    if host::platform_has(crate::host::platform_call::Method::DispatchGateway) {
         dispatch_gateway(
             &json!({"op": 0, "t": "INTERACTION_CREATE", "s": null, "d": {"id": interaction, "nonce": nonce}}),
         );

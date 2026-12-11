@@ -69,7 +69,9 @@ pub fn settings_routes(url: &str) -> Option<Vec<String>> {
 }
 
 fn open_settings(routes: Vec<String>) {
-    crate::lua::host::platform_flag("openURL", &json!([DISCORD_SETTINGS]));
+    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl {
+        url: DISCORD_SETTINGS,
+    });
     crate::support::executor::spawn(move || {
         for _ in 0..SETTINGS_ATTEMPTS {
             std::thread::sleep(SETTINGS_RETRY);

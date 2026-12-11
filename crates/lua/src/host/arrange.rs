@@ -224,6 +224,6 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
         }
     }
 
-    host::platform("refreshDecorations", &json!([]));
+    host::platform(crate::host::platform_call::Call::RefreshDecorations);
     Ok(())
 }

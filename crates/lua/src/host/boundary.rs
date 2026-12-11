@@ -72,10 +72,10 @@ fn announce(plugin: &Plugin, stage: &str) {
             ("count", CONSECUTIVE_FAILURES.to_string()),
         ],
     );
-    super::platform(
-        "showToast",
-        &json!([0, {"title": title, "content": content}]),
-    );
+    super::platform(super::platform_call::Call::ShowToast {
+        toast: 0,
+        spec: &json!({"title": title, "content": content}),
+    });
     super::developer_log(&format!(
         "{} {stage} turned off after {CONSECUTIVE_FAILURES} errors in a row",
         plugin.identifier()
