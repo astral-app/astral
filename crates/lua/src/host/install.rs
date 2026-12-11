@@ -115,6 +115,9 @@ entries! {
     translate => ui::translate,
     translate_discord => ui::translate_discord,
     ui_theme => super::theme::theme,
+    net_socket => super::sockets::open,
+    net_send => super::sockets::send,
+    net_close => super::sockets::close_socket,
     settings_switch => ui::settings_switch,
     settings_button => ui::settings_button,
     ui_composer_button => ui::ui_composer_button,
@@ -601,6 +604,9 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     lua.push_str(http::HOLD_REQUEST);
     lua.set_field(-2, "HOLD");
     function(lua, plugin, "cancel", network_cancel);
+    function(lua, plugin, "socket", net_socket);
+    function(lua, plugin, "send", net_send);
+    function(lua, plugin, "close", net_close);
     lua.set_field(-2, "net");
     group(
         lua,

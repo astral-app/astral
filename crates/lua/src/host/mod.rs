@@ -20,6 +20,7 @@ pub mod phoenix;
 pub mod regex;
 pub mod sheet_style;
 pub mod sheet_text;
+pub mod sockets;
 pub mod spans;
 pub mod text_style;
 pub mod theme;
@@ -793,7 +794,10 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     release_all(lua.as_mut(), timers.values().map(|timer| timer.reference));
 
     for (request, reference) in core::mem::take(&mut plugin_ref.network_requests) {
-        platform("cancelNetworkRequest", &json!([request]));
+        if !sockets::close(request) {
+            platform("cancelNetworkRequest", &json!([request]));
+        }
+
         release_all(lua.as_mut(), [reference]);
     }
 
@@ -1783,6 +1787,45 @@ fn truncated(text: &str, limit: usize) -> String {
     }
 
     text[..end].to_owned()
+}
+
+pub fn identifier_of(lua: &Lua) -> String {
+    unsafe { (*plugin_of(lua.as_ptr())).identifier().to_owned() }
+}
+
+pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
+    let request = next_request();
+    let reference = lua.reference_at(index);
+    unsafe {
+        (*plugin_of(lua.as_ptr()))
+            .network_requests
+            .insert(request, reference)
+    };
+
+    request
+}
+
+pub fn socket_event(request: u64, event: &Value, finished: bool) -> bool {
+    let _held = lock();
+
+    let found = if finished {
+        take_callback(|plugin| plugin.network_requests.remove(&request))
+    } else {
+        take_callback(|plugin| plugin.network_requests.get(&request).copied())
+    };
+    let Some((plugin, reference)) = found else {
+        return false;
+    };
+    let Some(mut lua) = running_callback(plugin, reference, finished) else {
+        return false;
+    };
+
+    if !lua.push_json_protected(event, 0) {
+        lua.pop(1);
+        return false;
+    }
+
+    call_or_stop(plugin, 1, 0, "socket callback")
 }
 
 pub fn network_stream_event(request: u64, event: &Value) {

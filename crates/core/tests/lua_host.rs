@@ -653,11 +653,32 @@ fn declutter_server_themes_instruction_budget(work: &Path) {
     stop_host();
 }
 
+fn echo_server() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind echo server");
+    let port = listener.local_addr().expect("echo address").port();
+
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        let mut socket = tungstenite::accept(stream).expect("handshake");
+
+        while let Ok(message) = socket.read() {
+            if let tungstenite::Message::Text(text) = message {
+                let _ = socket.send(tungstenite::Message::text(format!("echo {text}")));
+            }
+        }
+    });
+
+    port
+}
+
 fn plugin_api_compatibility(work: &Path) {
     let root = work.join("plugin-api-host");
     let supported = format!(
         "{}min_api_version = '0.1.0'\n",
-        manifest("astral.api-supported", &["messages.local", "storage"])
+        manifest(
+            "astral.api-supported",
+            &["messages.local", "storage", "network"]
+        )
     );
     let future = format!(
         "{}min_api_version = '0.2.0'\n",
@@ -709,6 +730,34 @@ fn plugin_api_compatibility(work: &Path) {
             "astral.db.exec('CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT, score REAL)') local changed = astral.db.exec('INSERT INTO notes (body, score) VALUES (?, ?), (?, ?)', {'first', 1.5, 'second', nil}) local rows = astral.db.query('SELECT body, score FROM notes WHERE id > ? ORDER BY id', {0}) local attach = pcall(astral.db.exec, \"ATTACH DATABASE 'other.db' AS other\") local grow = pcall(astral.db.exec, 'PRAGMA max_page_count = 1000000') local two = pcall(astral.db.exec, 'SELECT 1; SELECT 2') return changed .. ' ' .. #rows .. ' ' .. rows[1].body .. ' ' .. rows[1].score .. ' ' .. tostring(rows[2].score) .. ' ' .. tostring(attach) .. ' ' .. tostring(grow) .. ' ' .. tostring(two)"
         ),
         "2 2 first 1.5 nil false false false"
+    );
+    let port = echo_server();
+    eval(
+        "astral.api-supported",
+        &format!(
+            "socket_events = {{}} socket = astral.net.socket('ws://127.0.0.1:{port}/echo', function(event) table.insert(socket_events, event.event .. ':' .. tostring(event.data)) if event.event == 'open' then astral.net.send(socket, 'ping') elseif event.event == 'message' then astral.net.close(socket) end end) return socket"
+        ),
+    );
+    let mut events = String::new();
+
+    for _ in 0..50 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        events = eval(
+            "astral.api-supported",
+            "return table.concat(socket_events, ',')",
+        );
+
+        if events.contains("close") {
+            break;
+        }
+    }
+
+    assert_eq!(events, "open:nil,message:echo ping,close:nil");
+    assert!(
+        eval(
+            "astral.api-supported",
+            "return tostring(pcall(astral.net.socket, 'ws://example.com', function() end))"
+        ) == "false"
     );
     assert_eq!(
         eval(

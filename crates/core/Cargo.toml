@@ -91,6 +91,11 @@ harness = false
 [dev-dependencies]
 divan = "0.1"
 
+[dev-dependencies.tungstenite]
+version = "0.24"
+default-features = false
+features = ["handshake"]
+
 [features]
 default = ["highlight", "graphics", "http"]
 highlight = ["astral-graphics/highlight"]

@@ -252,6 +252,7 @@ dependencies = [
  "serde_json",
  "toml",
  "ttf-parser",
+ "tungstenite",
  "x509-parser",
  "zip",
  "zstd",
@@ -385,12 +386,15 @@ dependencies = [
  "flate2",
  "libc",
  "regex-lite",
+ "rustls",
  "semver",
  "serde",
  "serde_json",
  "sonic-rs",
  "toml",
+ "tungstenite",
  "unicode-segmentation",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

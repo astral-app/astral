@@ -1988,6 +1988,27 @@ function astral.net.release(id, changes) end
 function astral.net.respond(id, response) end
 ---@type string
 astral.net.HOLD = "hold"
+
+---@class astral.SocketEvent
+---@field event "open" | "message" | "close" | "error"
+---@field data? string the message text, base64 for binary messages, the close reason or the error
+---@field binary? boolean true for a binary message
+---@field code? integer the close code
+---Opens a WebSocket to a `wss://` URL (`ws://` only to localhost) and calls `callback` with each event; after `close` or `error` it is not called again. At most 4 sockets per plugin; they close when the plugin stops. Needs `network`; API 0.1.64.
+---@param url string
+---@param callback fun(event: astral.SocketEvent)
+---@return integer socket
+function astral.net.socket(url, callback) end
+---Queues a message of up to 1 MiB on an open socket, as binary when `binary` is true; false when the socket is closed.
+---@param socket integer
+---@param data string
+---@param binary? boolean
+---@return boolean
+function astral.net.send(socket, data, binary) end
+---Closes a socket with code 1000; its callback then receives `close`.
+---@param socket integer
+---@return boolean
+function astral.net.close(socket) end
 function astral.net.cancel(request) end
 
 ---@param name string
