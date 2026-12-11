@@ -297,7 +297,6 @@ pub unsafe extern "C" fn astral_wire_set_patch_prefixes(
         .filter_map(|prefix| within_inner(prefix).strip_prefix(SOURCE_PREFIX))
         .map(<[u8]>::to_vec)
         .collect();
-    SOURCES.store(!sources.is_empty(), core::sync::atomic::Ordering::Relaxed);
 
     if let Ok(mut stored) = SOURCE_PREFIXES.write() {
         *stored = sources;
@@ -447,7 +446,6 @@ const WITHIN_DEPTH: usize = 8;
 const MAX_ANCHORS: usize = 64;
 
 static TEXT_SUFFIXES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-static SOURCES: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 static SOURCE_PREFIXES: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
 
 fn source_is_patched(source: &[u8]) -> bool {
@@ -567,10 +565,8 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
     let wants_text = kind == b"text" && TEXT_SUFFIXES.load(core::sync::atomic::Ordering::Relaxed);
 
     let source_property = match kind {
-        b"image" | b"player" if SOURCES.load(core::sync::atomic::Ordering::Relaxed) => {
-            Some(properties.uri)
-        }
-        b"lottie" if SOURCES.load(core::sync::atomic::Ordering::Relaxed) => Some(properties.src),
+        b"image" | b"player" => Some(properties.uri),
+        b"lottie" => Some(properties.src),
         _ => None,
     };
 
