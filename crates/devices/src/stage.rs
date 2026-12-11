@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use astral_base::chunking;
 use astral_tools_build::files;
 use astral_tools_build::repo;
 use astral_tools_build::signing;
@@ -14,6 +15,38 @@ fn stage_signed(mut paths: Vec<String>, folder: &Path, destination: &Path) -> Re
     Ok(())
 }
 
+fn write_chunks(destination: &Path, relative: &str) -> Result<(), String> {
+    let file = destination.join(relative);
+    let contents = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+
+    if contents.len() < chunking::CHUNKED_FROM {
+        return Ok(());
+    }
+
+    let folder = destination.join(chunking::CHUNK_FOLDER);
+    std::fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+
+    for chunk in chunking::chunks(&contents) {
+        let target = folder.join(&chunk.digest);
+        std::fs::write(&target, &contents[chunk.range])
+            .map_err(|error| format!("{}: {error}", target.display()))?;
+    }
+
+    let index = destination.join(format!("{relative}{}", chunking::INDEX_EXTENSION));
+    std::fs::write(&index, chunking::index(&contents))
+        .map_err(|error| format!("{}: {error}", index.display()))
+}
+
+fn stage_chunked(paths: Vec<String>, folder: &Path, destination: &Path) -> Result<(), String> {
+    stage_signed(paths.clone(), folder, destination)?;
+
+    for path in paths {
+        write_chunks(destination, &path)?;
+    }
+
+    Ok(())
+}
+
 pub fn stage_catalog(target: &Path) -> Result<(), String> {
     if target.exists() {
         std::fs::remove_dir_all(target).map_err(|error| error.to_string())?;
@@ -22,7 +55,7 @@ pub fn stage_catalog(target: &Path) -> Result<(), String> {
     for folder in repo::plugin_folders()? {
         let manifest = signing::read_manifest(&folder)?;
         let destination = target.join("plugins").join(&manifest.id);
-        stage_signed(signing::signed_paths(&folder)?, &folder, &destination)?;
+        stage_chunked(signing::signed_paths(&folder)?, &folder, &destination)?;
     }
 
     for folder in repo::pack_folders()? {

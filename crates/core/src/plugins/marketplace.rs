@@ -10,6 +10,7 @@ use crate::plugins::repositories::{Repository, fingerprint, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
+use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
 use crate::support::files::{read_text, resolve_inside, write_atomically};
 use crate::support::log::{ERROR, log};
@@ -369,7 +370,7 @@ impl Config {
     }
 }
 
-fn unchanged_file(installed: &Path, relative: &str, digest: &str) -> Option<Vec<u8>> {
+fn installed_file(installed: &Path, relative: &str) -> Option<Vec<u8>> {
     let root = installed.to_string_lossy();
     let resolved = resolve_inside(root.as_bytes(), relative.as_bytes())?;
     let file = path(resolved.as_ptr().cast(), resolved.len()).to_path_buf();
@@ -379,9 +380,15 @@ fn unchanged_file(installed: &Path, relative: &str, digest: &str) -> Option<Vec<
         return None;
     }
 
-    std::fs::read(&file)
-        .ok()
-        .filter(|contents| hex(&sha256(contents)) == digest)
+    std::fs::read(&file).ok()
+}
+
+struct PackageStage<'a> {
+    base: &'a str,
+    staging: &'a Path,
+    installed: &'a Path,
+    total: AtomicUsize,
+    limit: usize,
 }
 
 fn catalog_value(contents: &[u8]) -> Option<Value> {
@@ -601,21 +608,17 @@ impl Config {
 
     fn stage_files(
         &self,
-        base: &str,
-        staging: &Path,
-        installed: &Path,
+        stage: &PackageStage,
         signature: &[u8],
         files: &[(String, String)],
-        limit: usize,
     ) -> Result<(), String> {
-        std::fs::create_dir_all(staging)
+        std::fs::create_dir_all(stage.staging)
             .map_err(|_| "could not prepare package files".to_owned())?;
 
-        if !write_atomically(&staging.join("signature"), signature) {
+        if !write_atomically(&stage.staging.join("signature"), signature) {
             return Err("could not prepare package files".to_owned());
         }
 
-        let total = AtomicUsize::new(0);
         let next = AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         std::thread::scope(|scope| {
@@ -634,9 +637,7 @@ impl Config {
 
                         drop(failed);
 
-                        if let Err(error) = self
-                            .stage_file(base, staging, installed, relative, digest, &total, limit)
-                        {
+                        if let Err(error) = self.stage_file(stage, relative, digest) {
                             failed = failure
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -653,22 +654,70 @@ impl Config {
             .map_or(Ok(()), Err)
     }
 
-    fn stage_file(
+    fn fetch_chunk(&self, base: &str, digest: &str, length: usize) -> Option<Vec<u8>> {
+        let relative = format!("{}/{digest}", chunking::CHUNK_FOLDER);
+        self.fetch_package_path(base, &relative, chunking::MAX_CHUNK)
+            .ok()
+            .filter(|chunk| chunk.len() == length && hex(&sha256(chunk)) == digest)
+    }
+
+    fn assemble_from_chunks(&self, base: &str, relative: &str, previous: &[u8]) -> Option<Vec<u8>> {
+        let listing = self
+            .fetch_package_path(
+                base,
+                &format!("{relative}{}", chunking::INDEX_EXTENSION),
+                FILE_LIMIT,
+            )
+            .ok()?;
+        let listed = chunking::parse_index(std::str::from_utf8(&listing).ok()?)?;
+        let reusable: HashMap<String, &[u8]> = chunking::chunks(previous)
+            .into_iter()
+            .map(|chunk| (chunk.digest, &previous[chunk.range]))
+            .collect();
+        let mut contents = Vec::new();
+
+        for (digest, length) in listed {
+            match reusable.get(&digest) {
+                Some(bytes) if bytes.len() == length => contents.extend_from_slice(bytes),
+                _ => contents.extend(self.fetch_chunk(base, &digest, length)?),
+            }
+
+            if contents.len() > FILE_LIMIT {
+                return None;
+            }
+        }
+
+        Some(contents)
+    }
+
+    fn download_file(
         &self,
-        base: &str,
-        staging: &Path,
-        installed: &Path,
+        stage: &PackageStage,
         relative: &str,
         digest: &str,
-        total: &AtomicUsize,
-        limit: usize,
-    ) -> Result<(), String> {
-        let contents = match unchanged_file(installed, relative, digest) {
-            Some(contents) => contents,
-            None => self.fetch_package_path(base, relative, FILE_LIMIT)?,
-        };
+    ) -> Result<Vec<u8>, String> {
+        let previous = installed_file(stage.installed, relative);
 
-        if total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > limit {
+        if let Some(previous) = previous.as_deref() {
+            if hex(&sha256(previous)) == digest {
+                return Ok(previous.to_vec());
+            }
+
+            if let Some(assembled) = self
+                .assemble_from_chunks(stage.base, relative, previous)
+                .filter(|assembled| hex(&sha256(assembled)) == digest)
+            {
+                return Ok(assembled);
+            }
+        }
+
+        self.fetch_package_path(stage.base, relative, FILE_LIMIT)
+    }
+
+    fn stage_file(&self, stage: &PackageStage, relative: &str, digest: &str) -> Result<(), String> {
+        let contents = self.download_file(stage, relative, digest)?;
+
+        if stage.total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > stage.limit {
             return Err("package download exceeds the size limit".to_owned());
         }
 
@@ -676,7 +725,7 @@ impl Config {
             return Err("downloaded files do not match their signature".to_owned());
         }
 
-        let staging_text = staging.to_string_lossy();
+        let staging_text = stage.staging.to_string_lossy();
         let destination = resolve_inside(staging_text.as_bytes(), relative.as_bytes())
             .ok_or_else(|| "could not write package files".to_owned())?;
         let destination = path(destination.as_ptr().cast(), destination.len()).to_path_buf();
@@ -767,9 +816,15 @@ impl Config {
 
         let installed = root.join(&identifier);
 
-        if let Err(failure) =
-            self.stage_files(&base, &staging, &installed, &signature, &files, PACK_LIMIT)
-        {
+        let stage = PackageStage {
+            base: &base,
+            staging: &staging,
+            installed: &installed,
+            total: AtomicUsize::new(0),
+            limit: PACK_LIMIT,
+        };
+
+        if let Err(failure) = self.stage_files(&stage, &signature, &files) {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(failure);
         }
@@ -832,14 +887,15 @@ impl Config {
 
         let installed = root.join(identifier);
 
-        if let Err(failure) = self.stage_files(
-            &base,
-            &staging,
-            &installed,
-            &signature,
-            &files,
-            PLUGIN_LIMIT,
-        ) {
+        let stage = PackageStage {
+            base: &base,
+            staging: &staging,
+            installed: &installed,
+            total: AtomicUsize::new(0),
+            limit: PLUGIN_LIMIT,
+        };
+
+        if let Err(failure) = self.stage_files(&stage, &signature, &files) {
             let _ = std::fs::remove_dir_all(&staging);
             return Err(failure);
         }

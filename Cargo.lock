@@ -265,6 +265,7 @@ version = "0.1.0"
 dependencies = [
  "adb_client",
  "addr2line",
+ "astral-base",
  "astral-core",
  "astral-tools-build",
  "base64 0.22.1",

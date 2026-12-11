@@ -11,6 +11,7 @@ use astral_core::plugins::marketplace::{
 
 use astral_core::settings::store::{astral_settings_open, astral_settings_set};
 use astral_core::support::bridge::AstralRustString;
+use astral_core::support::chunking;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -289,6 +290,44 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         (0, "astral.fix-gif-download".to_owned())
     );
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
+    let served_plugin = catalog.join("plugins/astral.fix-gif-download");
+    let served_index = served_plugin.join(format!("main.lua{}", chunking::INDEX_EXTENSION));
+    let chunk_folder = served_plugin.join(chunking::CHUNK_FOLDER);
+    std::fs::create_dir_all(&chunk_folder).unwrap();
+    std::fs::write(&served_index, chunking::index(&original_main)).unwrap();
+
+    for chunk in chunking::chunks(&original_main) {
+        std::fs::write(
+            chunk_folder.join(&chunk.digest),
+            &original_main[chunk.range],
+        )
+        .unwrap();
+    }
+
+    std::fs::write(
+        &installed_main,
+        [b"-- edited\n".as_slice(), &original_main].concat(),
+    )
+    .unwrap();
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
+        (0, "astral.fix-gif-download".to_owned())
+    );
+    assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
+    std::fs::remove_file(&served_index).unwrap();
+    std::fs::remove_dir_all(&chunk_folder).unwrap();
     std::fs::write(&served_main, "return 1").unwrap();
     std::fs::write(&installed_main, "return 2").unwrap();
 

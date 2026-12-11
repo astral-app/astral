@@ -4,6 +4,7 @@ pub mod abi;
 pub mod base64;
 pub mod bridge;
 pub mod bytes;
+pub mod chunking;
 pub mod crypto;
 pub mod cursor;
 pub mod dex;
