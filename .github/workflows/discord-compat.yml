@@ -53,14 +53,11 @@ jobs:
 
       - name: Download Discord for iOS
         timeout-minutes: 42
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        uses: ./.github/actions/discord-ipa
         with:
           api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
           api-key: ${{ secrets.DKRYPT_API_KEY }}
-          bundle-id: com.hammerandchisel.discord
           channel: ${{ env.IOS_SOURCE }}
-          output: discord.ipa
-          timeout-seconds: "1800"
 
       - name: Restore the previous scan
         run: |

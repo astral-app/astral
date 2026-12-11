@@ -41,20 +41,38 @@ jobs:
 
       - name: Download Discord for iOS
         timeout-minutes: 42
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        uses: ./.github/actions/discord-ipa
         with:
           api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
           api-key: ${{ secrets.DKRYPT_API_KEY }}
-          bundle-id: com.hammerandchisel.discord
           channel: appstore
-          output: discord.ipa
-          timeout-seconds: "1800"
+
+      - name: Resolve the Android build
+        id: apk
+        run: echo "code=$(astral android version --channel stable)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the cached APKs
+        id: apk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apks
+          key: discord-apk-stable-${{ steps.apk.outputs.code }}
+
+      - name: Download Discord for Android
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+        run: astral android download --channel stable --output apks
+
+      - name: Cache the APKs
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: apks
+          key: discord-apk-stable-${{ steps.apk.outputs.code }}
 
       - name: Extract
         id: extract
         run: |
           set -euo pipefail
-          astral android download --channel stable --output apks
           astral discord-assets --ipa discord.ipa --apk apks/base.apk | tee extract.log
           rm -rf discord.ipa apks
           if [ -n "$(git status --porcelain -- apps/web)" ]; then

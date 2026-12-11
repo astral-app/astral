@@ -96,14 +96,12 @@ jobs:
       - name: Download the TestFlight build
         id: ipa
         timeout-minutes: 60
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        uses: ./.github/actions/discord-ipa
         with:
           api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
           api-key: ${{ secrets.DKRYPT_API_KEY }}
-          bundle-id: ${{ env.BUNDLE_ID }}
           channel: testflight
           version: ${{ needs.resolve.outputs.version }}
-          output: discord.ipa
           timeout-seconds: "3300"
 
       - name: Restore the previous beta scan

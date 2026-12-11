@@ -9,7 +9,9 @@ rules:
       - catalog.yml
       - ci-image.yml
       - ci.yml
+      - discord-assets.yml
       - discord-compat.yml
+      - discord-pin.yml
       - nightly.yml
       - release.yml
       - toolchain-bump.yml

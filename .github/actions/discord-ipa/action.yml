@@ -1,0 +1,95 @@
+name: Discord IPA
+description: Resolves a Discord iOS build through dkrypt and restores its decrypted IPA from the Actions cache, keyed by source and build, downloading it only when no workflow has cached that build yet.
+
+inputs:
+  api-url:
+    description: dkrypt base URL
+    required: true
+  api-key:
+    description: dkrypt API key
+    required: true
+  channel:
+    description: appstore or testflight
+    required: true
+  version:
+    description: A specific release to fetch instead of the newest
+    default: ""
+  output:
+    description: Where to write the IPA
+    default: discord.ipa
+  timeout-seconds:
+    description: How long dkrypt may take to decrypt a new build
+    default: "1800"
+
+outputs:
+  version:
+    description: The resolved release, with the TestFlight build number when applicable
+    value: ${{ steps.resolve.outputs.version }}
+  build:
+    description: The TestFlight build number when applicable
+    value: ${{ steps.resolve.outputs.build }}
+  artifact-id:
+    description: The dkrypt artifact ID of the IPA
+    value: ${{ steps.artifact.outputs.id }}
+  cache-hit:
+    description: Whether the IPA came from the Actions cache
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the build
+      id: resolve
+      uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+      with:
+        api-url: ${{ inputs.api-url }}
+        api-key: ${{ inputs.api-key }}
+        bundle-id: com.hammerandchisel.discord
+        channel: ${{ inputs.channel }}
+        version: ${{ inputs.version }}
+        resolve-only: "true"
+
+    - name: Restore the cached IPA
+      id: cache
+      if: steps.resolve.outputs.version != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ inputs.output }}
+          ${{ inputs.output }}.artifact
+        key: discord-ipa-${{ inputs.channel }}-${{ steps.resolve.outputs.version }}
+
+    - name: Download the IPA
+      id: download
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+      with:
+        api-url: ${{ inputs.api-url }}
+        api-key: ${{ inputs.api-key }}
+        bundle-id: com.hammerandchisel.discord
+        channel: ${{ inputs.channel }}
+        version: ${{ inputs.version }}
+        output: ${{ inputs.output }}
+        timeout-seconds: ${{ inputs.timeout-seconds }}
+
+    - name: Read the artifact ID
+      id: artifact
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+        DOWNLOADED: ${{ steps.download.outputs.artifact-id }}
+      run: |
+        set -euo pipefail
+        if [ -n "$DOWNLOADED" ]; then
+          printf '%s' "$DOWNLOADED" > "$OUTPUT.artifact"
+        fi
+        echo "id=$(cat "$OUTPUT.artifact" 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the IPA for other workflows
+      if: steps.cache.outputs.cache-hit != 'true' && steps.resolve.outputs.version != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ inputs.output }}
+          ${{ inputs.output }}.artifact
+        key: discord-ipa-${{ inputs.channel }}-${{ steps.resolve.outputs.version }}
