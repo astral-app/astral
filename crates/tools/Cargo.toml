@@ -64,6 +64,11 @@ version = "0.91"
 default-features = false
 features = ["sha1"]
 
+[dependencies.postcard]
+version = "1"
+default-features = false
+features = ["use-std"]
+
 [dependencies.resvg]
 version = "0.45"
 default-features = false

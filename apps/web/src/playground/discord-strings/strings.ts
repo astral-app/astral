@@ -2,17 +2,64 @@ import { createSignal } from 'solid-js';
 
 import type { DiscordLocale } from './locales';
 
+const CONTINUES = 0x80;
+const PAYLOAD = 0x7f;
+const BITS_PER_BYTE = 7;
+
+function readPackedStrings(bytes: Uint8Array): Record<string, string> {
+	const decoder = new TextDecoder();
+	let offset = 0;
+
+	function length() {
+		let value = 0;
+		let shift = 0;
+
+		for (;;) {
+			if (offset >= bytes.length) {
+				throw new Error('the strings end early');
+			}
+
+			const byte = bytes[offset];
+
+			offset += 1;
+			value += (byte & PAYLOAD) * 2 ** shift;
+			shift += BITS_PER_BYTE;
+
+			if ((byte & CONTINUES) === 0) {
+				return value;
+			}
+		}
+	}
+
+	function text() {
+		const size = length();
+		const end = offset + size;
+
+		if (end > bytes.length) {
+			throw new Error('a string runs past the end');
+		}
+
+		const value = decoder.decode(bytes.subarray(offset, end));
+
+		offset = end;
+
+		return value;
+	}
+
+	const strings: Record<string, string> = {};
+	const count = length();
+
+	for (let index = 0; index < count; index += 1) {
+		const key = text();
+
+		strings[key] = text();
+	}
+
+	return strings;
+}
+
 /** The locale Discord ships its strings in by default, compiled into Phoenix rather than packed. */
 export const DEFAULT_LOCALE = 'en-US';
-
-function isStringTable(value: unknown): value is Record<string, string> {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		!Array.isArray(value) &&
-		Object.values(value).every((entry) => typeof entry === 'string')
-	);
-}
 
 const [strings, setStrings] = createSignal<Record<string, string>>({});
 const [locale, setLocale] = createSignal<string>(DEFAULT_LOCALE);
@@ -34,16 +81,18 @@ export async function setDiscordLocale(next: DiscordLocale | typeof DEFAULT_LOCA
 
 	if (next === DEFAULT_LOCALE) {
 		setStrings({});
+
 		return;
 	}
 
 	try {
-		const response = await fetch(`/discord-strings/${next}.json`);
-		const loaded: unknown = await response.json();
+		const response = await fetch(`/discord-strings/${next}.bin`);
 
-		if (!isStringTable(loaded)) {
-			throw new Error('not a table of strings');
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
 		}
+
+		const loaded = readPackedStrings(new Uint8Array(await response.arrayBuffer()));
 
 		if (locale() === next) {
 			setStrings(loaded);

@@ -476,6 +476,7 @@ dependencies = [
  "lzma-rs",
  "object 0.38.1",
  "plist",
+ "postcard",
  "ratatui",
  "regex",
  "resvg",

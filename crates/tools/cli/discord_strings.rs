@@ -65,9 +65,8 @@ fn write(locales: &Locales) -> Result<(), String> {
     std::fs::create_dir_all(&root).map_err(|error| error.to_string())?;
 
     for (locale, strings) in locales {
-        let mut text = serde_json::to_string_pretty(strings).map_err(|error| error.to_string())?;
-        text.push('\n');
-        std::fs::write(root.join(format!("{locale}.json")), text)
+        let packed = postcard::to_stdvec(strings).map_err(|error| error.to_string())?;
+        std::fs::write(root.join(format!("{locale}.bin")), packed)
             .map_err(|error| error.to_string())?;
     }
 
