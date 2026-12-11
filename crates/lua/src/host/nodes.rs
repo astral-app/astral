@@ -319,12 +319,16 @@ pub unsafe extern "C" fn astral_lua_patch_node(
                 continue;
             }
 
+            if host::boundary::tripped(plugin, reference) {
+                continue;
+            }
+
             let mut lua = plugin_lua(plugin);
             let top = lua.top();
             lua.push_reference(reference);
             push_patch_target(&mut lua, target, prefix_length, true);
 
-            if !host::call(plugin, 1, 1, "node patch") {
+            if !host::boundary::call(plugin, reference, 1, 1, "node patch") {
                 lua.set_top(top);
                 host::fail_and_stop(plugin);
                 break;
@@ -862,12 +866,16 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
                 continue;
             }
 
+            if host::boundary::tripped(plugin, build) {
+                continue;
+            }
+
             let mut lua = plugin_lua(plugin);
             let top = lua.top();
             lua.push_reference(build);
             push_patch_target(&mut lua, target, prefix_length, true);
 
-            if !host::call(plugin, 1, 1, "node insert") {
+            if !host::boundary::call(plugin, build, 1, 1, "node insert") {
                 lua.set_top(top);
                 host::fail_and_stop(plugin);
                 continue;
@@ -1583,6 +1591,10 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
                 break;
             }
 
+            if host::boundary::tripped(plugin, reference) {
+                continue;
+            }
+
             let mut lua = plugin_lua(plugin);
             lua.push_reference(reference);
             lua.create_table(0, 4);
@@ -1594,7 +1606,7 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
                 set_text(&mut lua, "guild_id", guild);
             }
 
-            if host::call(plugin, 1, 1, "decorate") {
+            if host::boundary::call(plugin, reference, 1, 1, "decorate") {
                 let pressed = registration.map(|registration| TagPress {
                     registration,
                     message: &message,

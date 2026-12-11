@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod api;
 pub mod arrange;
+pub mod boundary;
 pub mod bus;
 pub mod client;
 pub mod conflicts;
@@ -773,6 +774,7 @@ fn release_all(lua: Option<&mut Lua>, references: impl IntoIterator<Item = c_int
 
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
+    boundary::forget(plugin);
     let mut lua = unsafe { (*plugin).lua() };
 
     if let Some(lua) = &mut lua {

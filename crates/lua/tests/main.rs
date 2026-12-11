@@ -1,3 +1,4 @@
+mod error_boundary;
 mod theme;
 mod crypto;
 mod gateway_event_kind;
