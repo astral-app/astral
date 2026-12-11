@@ -1,0 +1,87 @@
+name: Discord assets
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-assets
+  cancel-in-progress: true
+
+jobs:
+  extract:
+    name: Re-extract the studio's Discord assets
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ci/discord-assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+        with:
+          version: "1.31.0"
+          backend: local
+
+      - name: Build the astral CLI
+        run: |
+          mbx build --quiet -p astral-tools
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      - name: Download Discord for iOS
+        timeout-minutes: 42
+        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+        with:
+          api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
+          api-key: ${{ secrets.DKRYPT_API_KEY }}
+          bundle-id: com.hammerandchisel.discord
+          channel: appstore
+          output: discord.ipa
+          timeout-seconds: "1800"
+
+      - name: Extract
+        id: extract
+        run: |
+          set -euo pipefail
+          astral discord-assets --ipa discord.ipa | tee extract.log
+          rm -f discord.ipa
+          if git status --porcelain -- apps/web | grep -q .; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the pull request
+        if: steps.extract.outputs.changed == 'true'
+        run: |-
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -A -- apps/web
+          git commit -m "chore(studio): refresh Discord assets"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BRANCH"
+          {
+            echo "Re-extracted the studio's Discord icons, Lottie and Rive files from the newest App Store build."
+            echo
+            echo '```'
+            tail -40 extract.log
+            echo '```'
+            echo
+            echo "Close and reopen this pull request to run CI on it."
+          } > body.md
+          state=$(gh pr view "$BRANCH" --json state --jq .state 2>/dev/null || true)
+          if [ "$state" = "OPEN" ]; then
+            gh pr edit "$BRANCH" --body-file body.md
+          else
+            gh pr create --head "$BRANCH" --title "chore(studio): refresh Discord assets" --body-file body.md
+          fi
