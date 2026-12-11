@@ -124,6 +124,7 @@ pub struct Package {
     pub main_bytecode: Vec<u8>,
     pub authors: Vec<(String, String)>,
     pub permissions: Vec<String>,
+    pub network_hosts: Vec<String>,
     pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
     pub depends: Vec<super::dependency::Dependency>,
@@ -398,6 +399,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
     permissions.sort();
     permissions.dedup();
     package.permissions = permissions;
+    package.network_hosts = network_hosts_of(&manifest);
     package.shared_modules = manifest
         .get("shared_modules")
         .and_then(toml::Value::as_array)
@@ -441,6 +443,7 @@ fn header(package: &Package) -> Value {
         "directory": package.directory,
         "authors": package.authors,
         "permissions": package.permissions,
+        "networkHosts": package.network_hosts,
         "locale": package.locale,
         "strings": package.strings,
         "fallbackStrings": package.fallback_strings,
@@ -560,4 +563,53 @@ pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(
     c_int::from(valid_plugin_identifier(&String::from_utf8_lossy(bytes(
         identifier, length,
     ))))
+}
+
+const MAX_NETWORK_HOSTS: usize = 32;
+
+fn valid_network_host(host: &str) -> bool {
+    let name = host.strip_prefix("*.").unwrap_or(host);
+
+    !name.is_empty()
+        && name.len() <= 253
+        && name.contains('.')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+}
+
+fn network_hosts_of(manifest: &toml::Table) -> Vec<String> {
+    let mut hosts: Vec<String> = manifest
+        .get("network_hosts")
+        .and_then(toml::Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(toml::Value::as_str)
+                .map(str::to_ascii_lowercase)
+                .filter(|host| valid_network_host(host))
+                .take(MAX_NETWORK_HOSTS)
+                .collect()
+        })
+        .unwrap_or_default();
+    hosts.sort();
+    hosts.dedup();
+
+    hosts
+}
+
+impl Package {
+    pub fn allows_network_host(&self, host: &str) -> bool {
+        let host = host.to_ascii_lowercase();
+
+        self.network_hosts.is_empty()
+            || self
+                .network_hosts
+                .iter()
+                .any(|allowed| match allowed.strip_prefix("*.") {
+                    Some(base) => host
+                        .strip_suffix(base)
+                        .is_some_and(|sub| sub.len() > 1 && sub.ends_with('.')),
+                    None => host == *allowed,
+                })
+    }
 }

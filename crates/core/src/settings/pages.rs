@@ -1126,17 +1126,31 @@ fn plugin_page(identifier: &str) -> Value {
         return missing_plugin_page();
     };
 
+    let network_hosts: Vec<String> = array(&plugin, "networkHosts")
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
     let mut permissions: Vec<Value> = array(&plugin, "permissions")
         .iter()
         .filter_map(Value::as_str)
         .map(|permission| {
             let (description, icon) = permission_description(permission);
-            row(
+            let permission_row = row(
                 &format!("permission.{permission}"),
                 &description,
                 icon,
                 ROW_INFO,
-            )
+            );
+
+            if permission == "network" && !network_hosts.is_empty() {
+                with(
+                    permission_row,
+                    json!({"subtitle": network_hosts.join(", ")}),
+                )
+            } else {
+                permission_row
+            }
         })
         .collect();
 

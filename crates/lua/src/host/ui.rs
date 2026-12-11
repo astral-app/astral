@@ -1604,6 +1604,7 @@ pub fn register_text_transform(lua: &mut Lua) -> Outcome {
 
     let reference = lua.reference_at(1);
     plugin.text_transforms.push(reference);
+    crate::wire::message_text::astral_wire_invalidate_transforms();
     host::refresh_decorations();
 
     Ok(0)
@@ -3159,6 +3160,14 @@ fn start_network(lua: &mut Lua, method: &str, name: &str) -> Outcome {
     lua.check_type(2, lua::TFUNCTION)?;
     let mut options =
         network_options(lua.to_json(1, 0).unwrap_or(Value::Null)).map_err(str::to_owned)?;
+    host::require_network_host(
+        lua,
+        options
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        name,
+    )?;
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 

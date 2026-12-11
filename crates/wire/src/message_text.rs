@@ -34,10 +34,26 @@ struct TrackedText {
     original: Vec<u8>,
     applied: u64,
     overridden: bool,
-    transformed: Option<(u64, Vec<u8>)>,
+    transformed: Option<Transformed>,
+}
+
+struct Transformed {
+    source: u64,
+    generation: u64,
+    spans: Option<Vec<u8>>,
 }
 
 static TEXTS: Mutex<Option<HashMap<u64, TrackedText>>> = Mutex::new(None);
+static TRANSFORM_GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_wire_invalidate_transforms() {
+    TRANSFORM_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+fn transform_generation() -> u64 {
+    TRANSFORM_GENERATION.load(core::sync::atomic::Ordering::Relaxed)
+}
 static PROVIDER: crate::abi::Callback = crate::abi::Callback::new();
 static TRANSFORMER: crate::abi::Callback = crate::abi::Callback::new();
 
@@ -231,6 +247,17 @@ fn transformed_spans(text: &mut TrackedText, message: u64) -> Option<Vec<u8>> {
         return None;
     }
 
+    let source = hash_bytes(&text.original);
+    let generation = transform_generation();
+
+    if let Some(cached) = text
+        .transformed
+        .as_ref()
+        .filter(|cached| cached.source == source && cached.generation == generation)
+    {
+        return cached.spans.clone();
+    }
+
     let mut result: *mut u8 = core::ptr::null_mut();
     let mut length = 0;
 
@@ -251,23 +278,22 @@ fn transformed_spans(text: &mut TrackedText, message: u64) -> Option<Vec<u8>> {
         unsafe { free(result.cast()) };
     }
 
-    let source = hash_bytes(&text.original);
-
     match (outcome, produced) {
         (outcome, _) if outcome < 0 => {
             unsafe { wire_mark_refresh_busy() };
             text.transformed
                 .as_ref()
-                .filter(|(from, _)| *from == source)
-                .map(|(_, spans)| spans.clone())
+                .filter(|cached| cached.source == source)
+                .and_then(|cached| cached.spans.clone())
         }
-        (outcome, Some(spans)) if outcome > 0 => {
-            text.transformed = Some((source, spans.clone()));
-            Some(spans)
-        }
-        _ => {
-            text.transformed = None;
-            None
+        (outcome, produced) => {
+            let spans = produced.filter(|_| outcome > 0);
+            text.transformed = Some(Transformed {
+                source,
+                generation,
+                spans: spans.clone(),
+            });
+            spans
         }
     }
 }

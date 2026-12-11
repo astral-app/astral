@@ -17,6 +17,7 @@ fn plugin_directory(name: &str) -> PathBuf {
 name = "Sample Plugin"
 version = "1.0.0"
 permissions = ["storage", "network", "storage"]
+network_hosts = ["API.example.com", "*.cdn.example.org", "bad host", "localhost"]
 authors = ["solo", { name = "adrian", id = "224617799434108928" }]
 "#,
     )
@@ -48,6 +49,15 @@ fn loads_a_plugin_package() {
     assert_eq!(package.identifier, "astral.sample");
     assert_eq!(package.min_api_version.to_string(), "0.0.0");
     assert_eq!(package.permissions, vec!["network", "storage"]);
+    assert_eq!(
+        package.network_hosts,
+        vec!["*.cdn.example.org", "api.example.com"]
+    );
+    assert!(package.allows_network_host("api.example.com"));
+    assert!(package.allows_network_host("img.cdn.example.org"));
+    assert!(!package.allows_network_host("cdn.example.org"));
+    assert!(!package.allows_network_host("evilcdn.example.org"));
+    assert!(!package.allows_network_host("example.com"));
     assert_eq!(
         package.authors,
         vec![

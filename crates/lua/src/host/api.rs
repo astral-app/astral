@@ -1593,7 +1593,13 @@ fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
     flag(lua, crate::wire::composer::can_send_staged())
 }
 
-fn ui_refresh(_lua: &mut Lua) -> Outcome {
+fn ui_refresh(lua: &mut Lua) -> Outcome {
+    if unsafe { crate::host::plugin_of(lua.as_ptr()).as_ref() }
+        .is_some_and(|plugin| !plugin.text_transforms.is_empty())
+    {
+        crate::wire::message_text::astral_wire_invalidate_transforms();
+    }
+
     platform_call("refreshDecorations", &serde_json::json!([]));
 
     Ok(0)

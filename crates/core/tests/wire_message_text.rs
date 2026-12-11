@@ -5,7 +5,8 @@ use astral_core::wire::children::wire_expand_child_edits;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 
 use astral_core::wire::message_text::{
-    astral_wire_refresh_message_texts, astral_wire_set_message_text_provider, wire_message_texts,
+    astral_wire_invalidate_transforms, astral_wire_refresh_message_texts,
+    astral_wire_set_message_text_provider, astral_wire_set_span_transformer, wire_message_texts,
 };
 
 use astral_core::wire::out::{AstralWireBuffer, Out};
@@ -15,9 +16,42 @@ use astral_core::wire::rewrite::astral_wire_buffer_free;
 const OVERRIDDEN: u64 = 100_000_000_000_000_021;
 const REUSED_BY: u64 = 100_000_000_000_000_022;
 const RECYCLED_TO: u64 = 100_000_000_000_000_023;
+const TRANSFORMED: u64 = 100_000_000_000_000_024;
 const TEXT_NODE: i32 = 11;
+const TRANSFORMED_NODE: i32 = 31;
 
 static REVISION: AtomicU32 = AtomicU32::new(0);
+static TRANSFORM_CALLS: AtomicU32 = AtomicU32::new(0);
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+unsafe extern "C" {
+    fn malloc(size: usize) -> *mut core::ffi::c_void;
+}
+
+unsafe extern "C" fn mark_spans(
+    message: u64,
+    spans: *const u8,
+    length: usize,
+    transformed: *mut *mut u8,
+    transformed_length: *mut usize,
+) -> c_int {
+    if message != TRANSFORMED {
+        return 0;
+    }
+
+    TRANSFORM_CALLS.fetch_add(1, Ordering::SeqCst);
+    let mut marked = unsafe { core::slice::from_raw_parts(spans, length) }.to_vec();
+    marked.extend_from_slice(b"MARKED");
+
+    unsafe {
+        let buffer = malloc(marked.len()).cast::<u8>();
+        core::ptr::copy_nonoverlapping(marked.as_ptr(), buffer, marked.len());
+        *transformed = buffer;
+        *transformed_length = marked.len();
+    }
+
+    1
+}
 
 unsafe extern "C" fn provide(
     message: u64,
@@ -43,6 +77,10 @@ unsafe extern "C" fn provide(
 }
 
 fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
+    message_batch_at(view, TEXT_NODE, message, text)
+}
+
+fn message_batch_at(view: i32, node: i32, message: u64, text: &[u8]) -> Vec<u8> {
     let properties = current();
     let mut out = Out::batch();
     out.put8(1);
@@ -55,7 +93,7 @@ fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
         format!("message.content:{message}").as_bytes(),
     );
     out.put8(1);
-    out.put(&TEXT_NODE.to_le_bytes());
+    out.put(&node.to_le_bytes());
     out.put16(4);
     out.put(b"text");
     out.put16(1);
@@ -68,7 +106,7 @@ fn message_batch(view: i32, message: u64, text: &[u8]) -> Vec<u8> {
     out.put8(3);
     out.put(&view.to_le_bytes());
     out.put32(1);
-    out.put(&TEXT_NODE.to_le_bytes());
+    out.put(&node.to_le_bytes());
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
 
@@ -165,6 +203,9 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 #[test]
 fn a_reused_text_node_keeps_its_new_message() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     astral_wire_set_message_text_provider(Some(provide));
     track(&message_batch(10, OVERRIDDEN, b"first"));
     REVISION.store(1, Ordering::SeqCst);
@@ -177,6 +218,9 @@ fn a_reused_text_node_keeps_its_new_message() {
 
 #[test]
 fn a_recycled_cell_shows_its_new_message() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     astral_wire_set_message_text_provider(Some(provide));
     track(&message_batch(10, OVERRIDDEN, b"first"));
     REVISION.store(1, Ordering::SeqCst);
@@ -189,6 +233,9 @@ fn a_recycled_cell_shows_its_new_message() {
 
 #[test]
 fn a_recycled_cell_with_the_same_text_follows_its_view() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     astral_wire_set_message_text_provider(Some(provide));
     track(&message_batch(10, OVERRIDDEN, b"same"));
     REVISION.store(1, Ordering::SeqCst);
@@ -197,4 +244,27 @@ fn a_recycled_cell_with_the_same_text_follows_its_view() {
     REVISION.store(2, Ordering::SeqCst);
     assert!(!contains(&refreshed(), b"OVERRIDE"));
     astral_wire_set_message_text_provider(None);
+}
+
+#[test]
+fn a_transform_runs_once_until_transforms_change() {
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    astral_wire_set_span_transformer(Some(mark_spans));
+    track(&message_batch_at(
+        30,
+        TRANSFORMED_NODE,
+        TRANSFORMED,
+        b"cached",
+    ));
+    let first = TRANSFORM_CALLS.load(Ordering::SeqCst);
+    assert!(first >= 1);
+    refreshed();
+    refreshed();
+    assert_eq!(TRANSFORM_CALLS.load(Ordering::SeqCst), first);
+    astral_wire_invalidate_transforms();
+    refreshed();
+    assert_eq!(TRANSFORM_CALLS.load(Ordering::SeqCst), first + 1);
+    astral_wire_set_span_transformer(None);
 }

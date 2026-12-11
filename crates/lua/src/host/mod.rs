@@ -62,6 +62,40 @@ pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
 static LOCK: Mutex<()> = Mutex::new(());
+static LOCK_WAITS: AtomicU64 = AtomicU64::new(0);
+static LOCK_WAIT_NANOS: AtomicU64 = AtomicU64::new(0);
+static LOCK_WAIT_MAX_NANOS: AtomicU64 = AtomicU64::new(0);
+
+fn note_lock_wait(started: std::time::Instant) {
+    let waited = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+    LOCK_WAITS.fetch_add(1, Ordering::Relaxed);
+    LOCK_WAIT_NANOS.fetch_add(waited, Ordering::Relaxed);
+    LOCK_WAIT_MAX_NANOS.fetch_max(waited, Ordering::Relaxed);
+}
+
+pub fn lock_wait_stats() -> Value {
+    let nanos_to_ms = |nanos: u64| nanos as f64 / 1_000_000.0;
+
+    json!({
+        "lockWaits": LOCK_WAITS.load(Ordering::Relaxed),
+        "lockWaitMs": nanos_to_ms(LOCK_WAIT_NANOS.load(Ordering::Relaxed)),
+        "lockWaitMaxMs": nanos_to_ms(LOCK_WAIT_MAX_NANOS.load(Ordering::Relaxed)),
+        "busyFallbacks": hooks::busy_fallbacks(),
+    })
+}
+
+fn contended_lock() -> MutexGuard<'static, ()> {
+    match LOCK.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let started = std::time::Instant::now();
+            let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            note_lock_wait(started);
+            guard
+        }
+    }
+}
 static PLUGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn plugin_generation() -> u64 {
@@ -77,7 +111,7 @@ pub struct Held;
 
 pub fn lock() -> Held {
     if DEPTH.get() == 0 {
-        let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let guard = contended_lock();
         HELD.with(|held| *held.borrow_mut() = Some(guard));
     }
 
@@ -90,16 +124,28 @@ const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(4);
 const LOCK_RETRY: std::time::Duration = std::time::Duration::from_micros(100);
 
 fn lock_within(patience: std::time::Duration) -> Option<std::sync::MutexGuard<'static, ()>> {
-    let deadline = std::time::Instant::now() + patience;
+    let started = std::time::Instant::now();
+    let deadline = started + patience;
+    let mut waited = false;
 
     loop {
         match LOCK.try_lock() {
-            Ok(guard) => return Some(guard),
+            Ok(guard) => {
+                if waited {
+                    note_lock_wait(started);
+                }
+
+                return Some(guard);
+            }
             Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
             Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                waited = true;
                 std::thread::sleep(LOCK_RETRY)
             }
-            Err(std::sync::TryLockError::WouldBlock) => return None,
+            Err(std::sync::TryLockError::WouldBlock) => {
+                note_lock_wait(started);
+                return None;
+            }
         }
     }
 }
@@ -122,7 +168,7 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
 
     HELD.with(|held| drop(held.borrow_mut().take()));
     let result = work();
-    let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let guard = contended_lock();
     HELD.with(|held| *held.borrow_mut() = Some(guard));
 
     result
@@ -883,6 +929,10 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
             .map(|command| command.reference),
     );
     plugin_ref.web_scripts.clear();
+    if !plugin_ref.text_transforms.is_empty() {
+        crate::wire::message_text::astral_wire_invalidate_transforms();
+    }
+
     release_all(
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.text_transforms),
@@ -1796,6 +1846,18 @@ fn truncated(text: &str, limit: usize) -> String {
     }
 
     text[..end].to_owned()
+}
+
+pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
+    let host = http::url_host(url);
+    let allowed = unsafe { plugin_of(lua.as_ptr()).as_ref() }
+        .is_none_or(|plugin| plugin.package.allows_network_host(&host));
+
+    if allowed {
+        Ok(())
+    } else {
+        Err(format!("{call}: {host} is not listed in network_hosts"))
+    }
 }
 
 pub fn identifier_of(lua: &Lua) -> String {

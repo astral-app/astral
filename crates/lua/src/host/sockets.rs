@@ -230,6 +230,7 @@ pub fn open(lua: &mut Lua) -> Outcome {
     let url = lua.check_text(1)?;
     lua.check_type(2, lua::TFUNCTION)?;
     let target = target(&url).map_err(|error| format!("astral.net.socket: {error}"))?;
+    super::require_network_host(lua, &url, "astral.net.socket")?;
     let plugin = super::identifier_of(lua);
 
     if with_open(|open| {
