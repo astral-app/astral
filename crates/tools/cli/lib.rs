@@ -15,6 +15,7 @@ pub mod mcp;
 pub mod palette;
 pub mod phoenix_palette;
 pub mod render;
+pub mod site_wasm;
 pub mod toml_get;
 pub mod toolchain;
 pub mod wasm_glue;

@@ -1,28 +1,20 @@
-import { type ShikiTransformer, createCssVariablesTheme } from 'shiki';
 import type { Element, ElementContent, Root as Hast } from 'hast';
 import remarkFrontmatter from 'remark-frontmatter';
 import { toString } from 'mdast-util-to-string';
 import type { Root as Mdast } from 'mdast';
-import rehypeShiki from '@shikijs/rehype';
 import type { Program } from 'estree-jsx';
 import { visit } from 'unist-util-visit';
-// Compiles a docs page from MDX to Solid JSX: heading ids matching `outline`, Shiki in the site's
+// Compiles a docs page from MDX to Solid JSX: heading ids matching `outline`, highlighted code in the site's
 // colours, and plain HTML tags wherever the page doesn't swap one for a component.
 import { compile } from '@mdx-js/mdx';
 import { walk } from 'estree-walker';
 import remarkGfm from 'remark-gfm';
 
 import { createSlugger } from './slug.ts';
-import { luals } from './luals.ts';
+import { type Run, highlight } from '../site-wasm.ts';
 
 /** Tags `src/docs/mdx.tsx` replaces with components; every other tag compiles to plain HTML. */
 const componentTags = new Set(['a', 'pre']);
-
-const theme = createCssVariablesTheme({
-	name: 'astral',
-	variablePrefix: '--shiki-',
-	fontStyle: true,
-});
 
 /** Gives `##` and `###` headings the ids `outline` computes. */
 const remarkHeadingIds = () => (tree: Mdast) => {
@@ -42,35 +34,81 @@ const remarkHeadingIds = () => (tree: Mdast) => {
 const isElement = (node: unknown, tag: string): node is Element =>
 	(node as Element)?.type === 'element' && (node as Element).tagName === tag;
 
-/**
- * Shiki wraps inline code in a nested root and a `<span class="shiki">`. Solid's compiler can't take the
- * fragment a nested root becomes, so the highlighted `<code>` replaces both.
- */
-const rehypeInlineCode = () => (tree: Hast) => {
-	visit(tree, 'element', (node) => {
-		// hast's types don't allow a root inside an element, which is exactly what Shiki leaves.
-		const children = node.children as (ElementContent | Hast)[];
+const INLINE_LANGUAGE = /\{:([\w-]+)\}$/;
+const ITALIC = 1;
+const BOLD = 2;
+const UNDERLINE = 4;
 
-		node.children = children.flatMap((child) => {
-			if (child.type !== 'root') {
-				return [child];
-			}
+const runStyle = ([, token, flags]: Run) =>
+	[
+		`color:var(--shiki-${token})`,
+		flags & ITALIC ? 'font-style:italic' : '',
+		flags & BOLD ? 'font-weight:bold' : '',
+		flags & UNDERLINE ? 'text-decoration:underline' : '',
+	]
+		.filter(Boolean)
+		.join(';');
 
-			const wrapper = child.children.find((entry) => isElement(entry, 'span'));
-			const code = wrapper?.children.find((entry) => isElement(entry, 'code'));
+const runSpans = (runs: Run[]): ElementContent[] =>
+	runs.map((run) => ({
+		type: 'element',
+		tagName: 'span',
+		properties: { style: runStyle(run) },
+		children: [{ type: 'text', value: run[0] }],
+	}));
 
-			if (!code) {
-				return child.children as ElementContent[];
-			}
+const textOf = (node: Element) =>
+	node.children.map((child) => (child.type === 'text' ? child.value : '')).join('');
 
-			// Inline code is one line: keep its tokens, not the line wrapper.
-			const line = code.children.find((entry) => isElement(entry, 'span'));
+const fenceLanguage = (code: Element) =>
+	(Array.isArray(code.properties.className) ? code.properties.className : [])
+		.map(String)
+		.find((name) => name.startsWith('language-'))
+		?.slice('language-'.length) ?? 'text';
 
-			code.properties = { className: ['shiki-inline'] };
-			code.children = line?.children ?? code.children;
+const highlightedBlock = (pre: Element, code: Element) => {
+	const language = fenceLanguage(code);
+	const lines = highlight(textOf(code).replace(/\n$/, ''), language).lines;
+	const meta = (code.data as { meta?: string } | undefined)?.meta?.trim();
 
-			return [code];
-		});
+	pre.properties = {
+		className: ['shiki', 'astral'],
+		style: 'background-color:var(--shiki-background);color:var(--shiki-foreground)',
+		tabIndex: 0,
+		'data-language': language,
+		...(meta ? { 'data-title': meta.replace(/^title=(["'])(.*)\1$/, '$2') } : {}),
+	};
+	code.properties = { className: [`language-${language}`] };
+	code.children = lines.flatMap((runs, index): ElementContent[] => [
+		...(index > 0 ? [{ type: 'text' as const, value: '\n' }] : []),
+		{ type: 'element', tagName: 'span', properties: { className: ['line'] }, children: runSpans(runs) },
+	]);
+};
+
+const highlightedInline = (code: Element) => {
+	const text = textOf(code);
+	const language = INLINE_LANGUAGE.exec(text)?.[1];
+
+	if (!language) {
+		return;
+	}
+
+	const [runs = []] = highlight(text.slice(0, -`{:${language}}`.length), language).lines;
+	code.properties = { className: ['shiki-inline'] };
+	code.children = runSpans(runs);
+};
+
+const rehypeHighlight = () => (tree: Hast) => {
+	visit(tree, 'element', (node, _index, parent) => {
+		if (node.tagName !== 'code') {
+			return;
+		}
+
+		if (parent && isElement(parent, 'pre')) {
+			highlightedBlock(parent, node);
+		} else {
+			highlightedInline(node);
+		}
 	});
 };
 
@@ -103,27 +141,6 @@ const rehypeDocs = () => (tree: Hast) => {
 			};
 		}
 	});
-};
-
-/** A fence's words after the language are its title: ```lua main.lua. Pluto's `fn` reads as a keyword. */
-const codeMeta: ShikiTransformer = {
-	name: 'astral-code-meta',
-	pre(node) {
-		node.properties['data-language'] = this.options.lang;
-		const title = this.options.meta?.__raw?.trim();
-
-		if (title) {
-			node.properties['data-title'] = title.replace(/^title=(["'])(.*)\1$/, '$2');
-		}
-	},
-	span(node, _line, _col, _lineElement, token) {
-		if (
-			token.content.trim() === 'fn' &&
-			(this.options.lang === 'lua' || this.options.lang === 'pluto')
-		) {
-			node.properties.style = 'color:var(--shiki-token-keyword)';
-		}
-	},
 };
 
 /** MDX writes `<_components.p>` for every tag; Solid would call those strings, so plain tags go back to JSX. */
@@ -163,21 +180,7 @@ export async function compileDoc(source: string, path: string): Promise<string> 
 			stylePropertyNameCase: 'css',
 			remarkPlugins: [remarkGfm, remarkFrontmatter, remarkHeadingIds],
 			rehypePlugins: [
-				[
-					rehypeShiki,
-					{
-						theme,
-						defaultLanguage: 'text',
-						fallbackLanguage: 'text',
-						lazy: true,
-						langs: [luals],
-						// `astral.Color{:luals}` highlights inline code, as the SDK reference's types do.
-						inline: 'tailing-curly-colon',
-						addLanguageClass: true,
-						transformers: [codeMeta],
-					},
-				],
-				rehypeInlineCode,
+				rehypeHighlight,
 				rehypeDocs,
 			],
 			recmaPlugins: [recmaNativeTags],

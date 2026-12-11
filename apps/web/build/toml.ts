@@ -1,5 +1,6 @@
-import { parse } from 'smol-toml';
 import type { Plugin } from 'vite';
+
+import { parseToml } from './site-wasm.ts';
 
 export function astralToml(): Plugin {
 	return {
@@ -7,7 +8,7 @@ export function astralToml(): Plugin {
 		transform(code, id) {
 			if (!id.endsWith('.toml')) return;
 
-			return { code: `export default ${JSON.stringify(parse(code))};`, map: null };
+			return { code: `export default ${JSON.stringify(parseToml(code))};`, map: null };
 		},
 	};
 }

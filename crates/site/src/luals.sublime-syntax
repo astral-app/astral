@@ -1,0 +1,29 @@
+%YAML 1.2
+---
+name: luals
+scope: source.luals
+file_extensions: []
+contexts:
+  main:
+    - match: '"(?:[^"\\]|\\.)*"|''(?:[^''\\]|\\.)*'''
+      scope: string.quoted.luals
+    - match: '([A-Za-z_][A-Za-z0-9_]*)(\?)?(?=\s*:)'
+      captures:
+        1: variable.parameter.function.luals
+        2: keyword.operator.optional.luals
+    - match: '\bfun\b'
+      scope: keyword.other.fun.luals
+    - match: '\b(?:nil|true|false)\b'
+      scope: constant.language.luals
+    - match: '\b\d+(?:\.\d+)?\b'
+      scope: constant.numeric.luals
+    - match: '\b(?:string|integer|number|boolean|table|any|unknown|userdata|thread|function|self|void)\b'
+      scope: support.type.primitive.luals
+    - match: '[A-Za-z_][A-Za-z0-9_]*(?=\s*[(<])'
+      scope: entity.name.function.luals
+    - match: '\b(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Z][A-Za-z0-9_]*\b'
+      scope: support.type.class.luals
+    - match: '[|?]'
+      scope: keyword.operator.luals
+    - match: '[(){}\[\],:<>]'
+      scope: punctuation.separator.luals

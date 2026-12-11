@@ -1,7 +1,6 @@
 // Writes the SDK reference as MDX from the LuaLS annotations in `packages/sdk/library`, so it
 // shares the hand-written pages' pipeline: headings, table of contents and search.
 import { readFileSync } from 'node:fs';
-import { parse } from 'smol-toml';
 import { join } from 'node:path';
 
 import {
@@ -11,6 +10,7 @@ import {
 	type LuaReturn,
 	parseLibrary,
 } from './lua.ts';
+import { parseToml } from '../site-wasm.ts';
 import { slugify } from './slug.ts';
 
 export type GeneratedPage = {
@@ -255,10 +255,10 @@ export function sdkPages(repo: string): GeneratedPage[] {
 	const astral = library('astral.lua');
 	const discord = library('discord.lua');
 	const regex = library('regex.lua');
-	const permissionsToml = parse(
+	const permissionsToml = parseToml(
 		readFileSync(join(repo, 'packages/sdk/permissions.toml'), 'utf8'),
 	) as { permissions: Record<string, string> };
-	const permissionText = parse(
+	const permissionText = parseToml(
 		readFileSync(join(repo, 'crates/base/i18n/en-US.toml'), 'utf8'),
 	) as Record<string, string>;
 	const permissions = new Map(Object.entries(permissionsToml.permissions));

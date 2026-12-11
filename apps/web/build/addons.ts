@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { type TomlTable, parse } from 'smol-toml';
 // Builds `virtual:astral-addons` from the signed catalog, each addon's own files and its git history.
 // Runs at build time only; the site ships the result as static data.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Plugin } from 'vite';
+
+import { parseToml } from './site-wasm.ts';
 
 import type { Addon, AddonKind, Author, Change, Release } from '../src/addons/types';
 
@@ -60,7 +61,7 @@ const sections: [string, AddonKind][] = [
 ];
 
 function readToml<T>(path: string): T {
-	const table: TomlTable = existsSync(path) ? parse(readFileSync(path, 'utf8')) : {};
+	const table = existsSync(path) ? parseToml(readFileSync(path, 'utf8')) : {};
 
 	return table as T;
 }

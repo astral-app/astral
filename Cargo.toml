@@ -21,7 +21,14 @@ members = [
 	"apps/ios/extensions/OpenInAstral",
 	"apps/android/native",
 ]
-exclude = ["apps/crash-intake", "apps/service", "crates/core/fuzz", "crates/lint", "packages/playground/engine"]
+exclude = [
+	"apps/crash-intake",
+	"apps/service",
+	"crates/core/fuzz",
+	"crates/lint",
+	"crates/site",
+	"packages/playground/engine",
+]
 
 [profile.dev]
 panic = "abort"
