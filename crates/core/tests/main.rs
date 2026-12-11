@@ -1,5 +1,6 @@
 mod dev_relay;
 mod discord_strings;
+mod gateway_watchdog;
 mod sideloader_links;
 mod support;
 

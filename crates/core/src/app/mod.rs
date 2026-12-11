@@ -4,6 +4,7 @@ pub mod debug;
 mod dev;
 pub mod dev_relay;
 pub mod dev_server;
+mod gateway_watchdog;
 mod discord;
 pub mod exchange;
 mod ffi;
@@ -438,6 +439,7 @@ pub fn mark_visible() {
     if STARTED.load(Ordering::Acquire) {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
         cloud::foreground();
+        gateway_watchdog::foreground();
     }
 }
 
@@ -1039,10 +1041,12 @@ pub fn needs_gateway_events() -> bool {
 }
 
 pub fn process_outgoing_gateway(message: &str) -> Option<String> {
+    gateway_watchdog::outbound(message);
     crate::lua::host::outgoing::process_outgoing_gateway(message.as_bytes())
 }
 
 pub fn process_gateway_message(message: &str) -> Option<String> {
+    gateway_watchdog::inbound(message);
     crate::lua::host::events::process_gateway_message(message.as_bytes())
 }
 

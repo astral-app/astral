@@ -4,6 +4,7 @@ pub mod cache;
 pub mod entities;
 pub mod event_stream;
 pub mod gateway_url;
+pub mod gateway_watchdog;
 pub mod gateway_zstd;
 pub mod host_requests;
 
