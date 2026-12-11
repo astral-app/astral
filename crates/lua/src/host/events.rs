@@ -625,6 +625,8 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return None;
     }
 
+    super::gateway_recording::note(message);
+
     if !wants_gateway_frame(message) {
         return None;
     }

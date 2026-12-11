@@ -350,6 +350,15 @@ fn logs(request: &Request) -> Response {
     response(200, Value::Array(lines))
 }
 
+fn record_gateway(request: &Request) -> Response {
+    if request.json["on"].as_bool() == Some(true) {
+        crate::lua::host::gateway_recording::start();
+        return response(200, json!({"recording": true}));
+    }
+
+    response(200, crate::lua::host::gateway_recording::stop())
+}
+
 fn status() -> Response {
     let mut body = host("status", &json!([]));
 
@@ -477,6 +486,7 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
         ("POST", "/eval") => eval(request),
         ("POST", "/plugin/enabled") => set_plugin_enabled(request),
         ("POST", "/debug") => response(200, crate::lua::debugger::handle(&request.json)),
+        ("POST", "/gateway/record") => record_gateway(request),
         _ => platform_route(request).unwrap_or_else(|| error(404, "unknown route")),
     }
 }

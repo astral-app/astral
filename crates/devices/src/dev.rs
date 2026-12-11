@@ -28,6 +28,7 @@ const USAGE: &str = "usage: astral dev <command>
   eval <plugin id> <lua> run Lua inside a running plugin and print the result
   logs [-f]              print astral's log, following it with -f
   gateway <json file>    deliver a gateway payload to Discord locally, as if the gateway sent it (needs Staff DevTools)
+  gateway record [seconds] [file]  record gateway dispatches for 30 s (or [seconds]) with ids and personal text replaced, as a studio fixture (gateway-fixture.json)
   restart                soft restart: reload plugins, the theme and icons in place without relaunching Discord
   emoji use <id>         switch emoji pack (discord for Discord's own)
   icons use <id>         switch icon pack (discord for Discord's own) and refresh icons in place
@@ -563,6 +564,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 rest.get(1).map_or(THREAD_TRACE, String::as_str),
             )?
         }
+        ("gateway", [record, rest @ ..]) if record == "record" => record_gateway(&dev, rest)?,
         ("gateway", [file]) => println!("{}", dev.request("POST", "/gateway", Some(read(file)?))?),
         ("restart", _) => println!("{}", dev.json("POST", "/reload", &json!({}))?),
         ("theme", [list]) if list == "list" => println!("{}", dev.request("GET", "/themes", None)?),
@@ -724,6 +726,31 @@ fn host_page(dev: &Dev, body: &Value) -> Result<Value, String> {
 }
 
 const FRAME_SECONDS: u64 = 10;
+
+const GATEWAY_SECONDS: u64 = 30;
+const GATEWAY_FIXTURE: &str = "gateway-fixture.json";
+
+fn record_gateway(dev: &Dev, rest: &[String]) -> Result<(), String> {
+    let seconds = rest.first().map_or(Ok(GATEWAY_SECONDS), |seconds| {
+        seconds
+            .parse::<u64>()
+            .map_err(|_| format!("not a number of seconds: {seconds}"))
+    })?;
+    let file = rest.get(1).map_or(GATEWAY_FIXTURE, String::as_str);
+    dev.json("POST", "/gateway/record", &json!({ "on": true }))?;
+    println!("recording gateway dispatches for {seconds}s; use Discord on the device now");
+    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let reply = dev.json("POST", "/gateway/record", &json!({ "on": false }))?;
+    let events: Value = serde_json::from_str(&reply)
+        .map_err(|error| format!("Failed to read the gateway recording: {error}"))?;
+    let count = events.as_array().map_or(0, Vec::len);
+    let pretty = serde_json::to_string_pretty(&events).map_err(|error| error.to_string())?;
+    std::fs::write(file, pretty)
+        .map_err(|error| format!("Failed to write the gateway fixture {file}: {error}"))?;
+    println!("wrote {count} dispatches to {file}; load it in the studio's Events tab");
+
+    Ok(())
+}
 
 fn frames(dev: &Dev, seconds: u64) -> Result<(), String> {
     dev.json("POST", "/frames", &json!({ "on": true }))?;

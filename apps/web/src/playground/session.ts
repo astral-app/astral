@@ -22,7 +22,8 @@ import {
 import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
 import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
 import { completions, stripDocs } from './editor/sdk';
-import { SAMPLE_GATEWAY } from './sim/gateway';
+import { SAMPLE_GATEWAY, type GatewayDispatch } from './sim/gateway';
+import { parseGatewayFixture } from './sim/gateway-fixture';
 import { Runner } from './engine/runner';
 import { examples } from './examples';
 import { sharedLink } from './share';
@@ -154,6 +155,7 @@ export class Session {
 	#happened = cell<Happened[]>([]);
 	#deviceNotice = cell<string | null>(null);
 	#phoneLog = cell<PhoneLine[]>([]);
+	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	#coreRevision = cell(0);
 	#coreFailure = cell<string | null>(null);
 
@@ -269,6 +271,30 @@ export class Session {
 	set profileTab(value: string) {
 		this.#profileTab.set(value);
 	}
+	get gatewayFixture() {
+		return this.#gatewayFixture.get();
+	}
+
+	/**
+	 * Uses a recorded gateway fixture for the gateway stream instead of the built-in sample.
+	 * @param name The fixture's file name.
+	 * @param text The fixture's text.
+	 * @returns True when the file was a recording.
+	 */
+	loadGatewayFixture(name: string, text: string): boolean {
+		const dispatches = parseGatewayFixture(text);
+
+		if (!dispatches) {
+			this.deviceNotice = `${name} is not a gateway recording from cargo astral dev gateway record.`;
+
+			return false;
+		}
+
+		this.#gatewayFixture.set({ name, dispatches });
+
+		return true;
+	}
+
 	get phoneLog() {
 		return this.#phoneLog.get();
 	}
@@ -398,11 +424,13 @@ export class Session {
 		void this.execute('interaction');
 	}
 
-	/** Plays a short gateway recording into the plugin, as Discord would deliver it. */
+	/** Plays the loaded gateway recording, or a short sample, into the plugin as Discord would deliver it. */
 	playGateway() {
 		const generation = this.generation;
 
-		for (const [index, { after, type, data }] of SAMPLE_GATEWAY.entries()) {
+		const dispatches = this.#gatewayFixture.get()?.dispatches ?? SAMPLE_GATEWAY;
+
+		for (const [index, { after, type, data }] of dispatches.entries()) {
 			const key = `gateway:${index}`;
 			const timeout = setTimeout(() => {
 				this.timers.delete(key);

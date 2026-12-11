@@ -111,6 +111,16 @@ export function Console(props: ConsoleProps) {
 		})),
 	);
 
+	async function loadFixture(input: HTMLInputElement) {
+		const file = input.files?.[0];
+
+		if (file) {
+			props.session.loadGatewayFixture(file.name, await file.text());
+		}
+
+		input.value = '';
+	}
+
 	function select(tab: string) {
 		if (!isTab(tab)) {
 			return;
@@ -319,8 +329,24 @@ export function Console(props: ConsoleProps) {
 						<div class='console-row'>
 							<code>gateway stream</code>
 							<span class='console-muted'>
-								six sample dispatches over 4.5 s into astral.Event.Gateway handlers
+								{props.session.gatewayFixture
+									? `${props.session.gatewayFixture.dispatches.length} recorded dispatches from ${props.session.gatewayFixture.name}`
+									: 'six sample dispatches over 4.5 s into astral.Event.Gateway handlers'}
 							</span>
+							<label
+								class='console-fire'
+								data-variant='secondary'
+								data-size='sm'
+								title='A recording from cargo astral dev gateway record'
+							>
+								Load recording
+								<input
+									type='file'
+									accept='application/json,.json'
+									hidden
+									onChange={(event) => void loadFixture(event.currentTarget)}
+								/>
+							</label>
 							<button
 								class='console-fire'
 								type='button'

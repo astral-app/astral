@@ -10,6 +10,7 @@ pub mod debug_alt;
 pub mod events;
 pub mod exports;
 pub mod freeze;
+pub mod gateway_recording;
 pub mod graphemes;
 pub mod hooks;
 pub mod http;
