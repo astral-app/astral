@@ -1,6 +1,6 @@
 # Plugins
 
-91 first-party plugins for astral, each in its own folder here.
+93 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -9,6 +9,7 @@
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Always Trust](always-trust/): Opens links and downloads files without Discord asking whether you trust them first.
 - <img src="../../assets/readme-icons/file-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Anonymise Filenames](anonymise-filenames/): Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension.
 - <img src="../../assets/readme-icons/user-square-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Avatar Radius](avatar-radius/): Rounds avatars to a corner radius you choose instead of circles.
+- <img src="../../assets/readme-icons/better-ban-reasons.svg" width="20" height="20" align="absmiddle" alt=""> [Better Ban Reasons](better-ban-reasons/): Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen.
 - <img src="../../assets/readme-icons/user-plus-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Better Status Indicators](better-status-indicators/): Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance.
 - <img src="../../assets/readme-icons/eye-slash-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Blur NSFW](blur-nsfw/): Blurs attachments and embedded media in age-restricted channels until you tap them.
 - <img src="../../assets/readme-icons/microphone-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Call Join Confirmation](call-join-confirmation/): Asks before you join a voice channel or start a call, so a stray tap does not put you in one.
@@ -42,6 +43,7 @@
 - <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Left Handed Mode](left-handed-mode/): Mirrors the chat input, so the send and emoji buttons sit on the left within reach of your thumb.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Live Markdown](live-markdown/): Shows markdown as you type it in the message box: bold, italics, underline, strikethrough, code, spoilers, headings, quotes and custom emoji.
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Local Notifications](local-notifications/): Notifies you of mentions and DMs on installs where Discord's push notifications do not arrive, by keeping Discord connected in the background. iOS only.
+- <img src="../../assets/readme-icons/mark-all-as-read.svg" width="20" height="20" align="absmiddle" alt=""> [Mark All As Read](mark-all-as-read/): Adds a Read all button under the Messages button that marks every channel in every server as read.
 - <img src="../../assets/readme-icons/star-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Media Favorites](media-favorites/): Lets you favorite any image or video from the media viewer, so it shows up with your favorite GIFs.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Mention Avatars](mention-avatars/): Shows user avatars and role icons inside mentions.
 - <img src="../../assets/readme-icons/bell-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Mention Haptics](mention-haptics/): Taps your phone when a new message mentions you or arrives in a DM while Discord is open.

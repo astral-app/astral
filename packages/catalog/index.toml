@@ -1465,6 +1465,44 @@ base = "plugins/astral.dashless/"
 name = "Mime | N0_.q3"
 id = "957164619061932045"
 
+[[plugins]]
+id = "astral.better-ban-reasons"
+name = "Better Ban Reasons"
+version = "0.0.1"
+min_api_version = "0.1.49"
+description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
+icon = "HammerIcon"
+permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
+base = "plugins/astral.better-ban-reasons/"
+
+[[plugins.authors]]
+name = "Vanity"
+id = "1288283101402763326"
+
+[[plugins]]
+id = "astral.mark-all-as-read"
+name = "Mark All As Read"
+version = "0.0.1"
+min_api_version = "0.1.55"
+description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
+icon = "ChatCheckIcon"
+permissions = [
+	"discord.api",
+	"discord.guilds",
+	"discord.permissions",
+	"ui.insert",
+	"ui.patch",
+	"ui.dialogs",
+	"ui.toasts",
+	"commands",
+	"messages.local",
+]
+base = "plugins/astral.mark-all-as-read/"
+
+[[plugins.authors]]
+name = "Vanity"
+id = "1288283101402763326"
+
 [[themes]]
 id = "astral"
 name = "astral"

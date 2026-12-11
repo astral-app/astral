@@ -28,9 +28,6 @@ local fn safely(callback)
 	end
 end
 
--- Only APIs and constants older astral builds have are required here (no astral.snowflake,
--- astral.DispatchType or astral.discord.guilds).
-
 local fn is_id(value)
 	return type(value) == "string" and value:match("^%d+$") ~= nil
 end
@@ -437,7 +434,8 @@ astral.ui.insert({ id = MESSAGES_ROW, path = "^>+" }, fn(target)
 				color = "text",
 			},
 		},
-	}end, fn(_node, action)
+	}
+end, fn(_node, action)
 	if action == "mark_all" then
 		ask_and_mark()
 	end
