@@ -1,133 +1,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
-
+pub use astral_addon_rules::{
+    AddonKind, description_problems, expected_id, manifest_problems, name_problems,
+};
 use astral_tools_build::{problems, repo};
 
-const MAX_DESCRIPTION: usize = 200;
-const LOWERCASE_WORDS: [&str; 1] = ["astral"];
-const PLUGIN_ID_PREFIX: &str = "astral.";
 const ADDONS: [&str; 2] = ["packages", "addons"];
 const CATALOG_FIELDS: [&str; 4] = ["name", "description", "depends", "library"];
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum AddonKind {
-    Plugin,
-    Internal,
-    Pack,
-    Theme,
-}
-
-#[derive(Deserialize)]
-struct Manifest {
-    id: Option<String>,
-    name: Option<String>,
-    description: Option<String>,
-}
-
-pub fn expected_id(kind: AddonKind, folder: &str) -> String {
-    match kind {
-        AddonKind::Plugin | AddonKind::Internal => format!("{PLUGIN_ID_PREFIX}{folder}"),
-        AddonKind::Pack | AddonKind::Theme => folder.to_owned(),
-    }
-}
-
-fn lowercase_brand(word: &str) -> bool {
-    let base = word.split('\'').next().unwrap_or(word);
-
-    LOWERCASE_WORDS.contains(&base)
-}
-
-fn title_word(word: &str) -> bool {
-    lowercase_brand(word)
-        || word
-            .chars()
-            .next()
-            .is_some_and(|first| first.is_ascii_uppercase() || first.is_ascii_digit())
-}
-
-pub fn name_problems(kind: AddonKind, folder: &str, name: &str) -> Vec<String> {
-    let mut problems = Vec::new();
-
-    if name.trim() != name || name.contains("  ") || name.is_empty() {
-        problems.push(format!(
-            "name \"{name}\" needs single spaces between words and none around them"
-        ));
-    }
-
-    if let Some(word) = name.split(' ').find(|word| !title_word(word)) {
-        problems.push(format!(
-            "name \"{name}\" is not Title Case: \"{word}\" starts lowercase"
-        ));
-    }
-
-    let kebab = name.to_lowercase().replace(' ', "-");
-
-    if kind == AddonKind::Plugin && kebab != folder {
-        problems.push(format!(
-            "name \"{name}\" does not match its folder {folder}; the name's words, lowercased and joined with -, are the folder"
-        ));
-    }
-
-    problems
-}
-
-pub fn description_problems(description: &str) -> Vec<String> {
-    let mut problems = Vec::new();
-    let first_upper = description.split(' ').next().is_some_and(|word| {
-        lowercase_brand(word) || word.starts_with(|first: char| first.is_uppercase())
-    });
-
-    if !first_upper {
-        problems.push("description must start with a capital letter".to_owned());
-    }
-
-    if !description.ends_with('.') {
-        problems.push("description must end with a period".to_owned());
-    }
-
-    if description.trim() != description || description.contains("  ") || description.contains('\n')
-    {
-        problems.push("description must be one line with single spaces".to_owned());
-    }
-
-    if description.chars().count() > MAX_DESCRIPTION {
-        problems.push(format!(
-            "description is longer than {MAX_DESCRIPTION} characters"
-        ));
-    }
-
-    problems
-}
-
-pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<String> {
-    let manifest: Manifest = match toml::from_str(text) {
-        Ok(manifest) => manifest,
-        Err(error) => return vec![format!("manifest does not parse: {}", error.message())],
-    };
-
-    let mut problems = Vec::new();
-    let wanted = expected_id(kind, folder);
-
-    match manifest.id.as_deref() {
-        Some(id) if id == wanted => {}
-        Some(id) => problems.push(format!("id \"{id}\" should be \"{wanted}\"")),
-        None => problems.push(format!("id is missing; use \"{wanted}\"")),
-    }
-
-    match manifest.name.as_deref() {
-        Some(name) => problems.extend(name_problems(kind, folder, name)),
-        None => problems.push("name is missing".to_owned()),
-    }
-
-    match manifest.description.as_deref() {
-        Some(description) => problems.extend(description_problems(description)),
-        None => problems.push("description is missing".to_owned()),
-    }
-
-    problems
-}
 
 fn stem(path: &Path) -> String {
     path.file_stem()

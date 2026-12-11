@@ -74,3 +74,6 @@ redundant_else = "deny"
 struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
+
+[dependencies.astral-addon-rules]
+path = "../addon-rules"

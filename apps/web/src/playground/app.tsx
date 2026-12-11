@@ -53,6 +53,8 @@ import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Flow } from './flow/flow';
 import { PluginFacts } from './plugin-facts';
+import { ManifestProblems } from './manifest-problems';
+import { slug } from './export';
 import { Device } from './device';
 import { KEYS } from './keys';
 
@@ -510,6 +512,11 @@ export function PlaygroundApp() {
 										onInput={(event) =>
 											studio.editThemeText(event.currentTarget.value)
 										}
+									/>
+									<ManifestProblems
+										kind='theme'
+										folder={slug(studio.theme.name, 'my-theme')}
+										text={studio.themeText}
 									/>
 								</div>
 							</Match>

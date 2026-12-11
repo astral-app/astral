@@ -5,7 +5,8 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '@ui-sdk/solid/dialog';
-import { Show, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
+import { manifestProblems } from '~/playground/engine/tools';
 
 import { TEST_FILE, testStore } from '~/playground/testing/test-store';
 import { AddonCard } from '~/addons/card';
@@ -55,6 +56,19 @@ export function PublishDialog(props: PublishDialogProps) {
 		permissions: [],
 		settings: [],
 	});
+	const problems = createMemo(() => {
+		const text =
+			props.session
+				.publishFiles(props.name, id(), description())
+				.find((file) => file.name === 'manifest.toml')?.text ?? '';
+
+		return manifestProblems('plugin', folder().split('/').at(-1) ?? '', text);
+	});
+	const problemsAbout = (field: string) =>
+		problems()
+			.filter((problem) => problem.startsWith(field))
+			.join(' · ');
+	const otherProblems = () => problems().filter((problem) => !/^(description|id) /.test(problem));
 	const [busy, setBusy] = createSignal(false);
 	const [outcome, setOutcome] = createSignal<Outcome>({});
 
@@ -133,6 +147,8 @@ export function PublishDialog(props: PublishDialogProps) {
 					<TextField
 						label='Description'
 						value={description()}
+						invalid={problemsAbout('description') !== ''}
+						error={problemsAbout('description')}
 						onInput={(event) => setDescription(event.currentTarget.value)}
 					/>
 					<div class='ws-listing-preview' inert>
@@ -141,9 +157,14 @@ export function PublishDialog(props: PublishDialogProps) {
 					<TextField
 						label='Plugin ID'
 						value={id()}
+						invalid={problemsAbout('id ') !== ''}
+						error={problemsAbout('id ')}
 						spellcheck={false}
 						onInput={(event) => setId(event.currentTarget.value.trim())}
 					/>
+					<For each={otherProblems()}>
+						{(problem) => <p class='ws-note'>{problem}</p>}
+					</For>
 					<Show when={outcome().pull}>
 						{(pull) => (
 							<a class='ws-link' href={pull()} target='_blank' rel='noopener'>

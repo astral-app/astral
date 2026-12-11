@@ -788,3 +788,13 @@
 .plugin-bytecode {
 	opacity: 0.7;
 }
+
+.manifest-problems {
+	flex: none;
+	margin: 0;
+	padding: 10px 14px 10px 30px;
+	background: var(--pg-code);
+	border-top: 1px solid var(--line);
+	color: var(--danger);
+	font: 12px/1.5 var(--font-mono);
+}

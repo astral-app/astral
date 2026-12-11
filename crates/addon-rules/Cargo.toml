@@ -1,0 +1,12 @@
+[package]
+name = "astral-addon-rules"
+version = "0.10.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+toml = "0.8"
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]

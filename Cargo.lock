@@ -222,6 +222,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-addon-rules"
+version = "0.10.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "astral-android"
 version = "0.14.0"
 dependencies = [
@@ -465,6 +473,7 @@ dependencies = [
 name = "astral-studio"
 version = "0.10.0"
 dependencies = [
+ "astral-addon-rules",
  "astral-core",
  "astral-graphics",
  "astral-lint",
@@ -539,6 +548,7 @@ dependencies = [
 name = "astral-tools-checks"
 version = "0.1.0"
 dependencies = [
+ "astral-addon-rules",
  "astral-core",
  "astral-devices",
  "astral-lint",

@@ -1,6 +1,7 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 
+use astral_addon_rules::{AddonKind, manifest_problems};
 use astral_lint::enums::{self, EnumLiteral};
 use astral_lint::format;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
@@ -1099,10 +1100,29 @@ fn bytecode(input: &str) -> Result<Value, String> {
     result
 }
 
+fn manifest_lint(input: &str) -> Result<Value, String> {
+    #[derive(Deserialize)]
+    struct Request {
+        kind: String,
+        folder: String,
+        text: String,
+    }
+
+    let request: Request = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    let kind = match request.kind.as_str() {
+        "plugin" => AddonKind::Plugin,
+        "theme" => AddonKind::Theme,
+        _ => AddonKind::Pack,
+    };
+
+    json_value(&manifest_problems(kind, &request.folder, &request.text))
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
         "bytecode" => bytecode(input),
+        "manifest_lint" => manifest_lint(input),
         "markdown" => json_value(&astral_markdown::parse(input)),
         "qr" => qr::svg(input).map(Value::String),
         "diff" => serde_json::from_str::<(String, String)>(input)

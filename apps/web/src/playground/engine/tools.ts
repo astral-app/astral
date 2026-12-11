@@ -155,3 +155,19 @@ export function bytecodeCost(source: string): BytecodeCost | undefined {
 		return undefined;
 	}
 }
+
+/**
+ * The CLI's manifest rules (`cargo astral lint`) applied to a manifest in the studio.
+ * @param kind The addon kind: plugin, theme or a pack.
+ * @param folder The folder it is published in.
+ * @param text The manifest's TOML.
+ * @returns What the CLI would report, one line each.
+ */
+export function manifestProblems(kind: string, folder: string, text: string): string[] {
+	try {
+		return engine.tool<string[]>('manifest_lint', JSON.stringify({ kind, folder, text }));
+	} catch {
+		// Before the engine loads there is nothing to compare against yet.
+		return [];
+	}
+}
