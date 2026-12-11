@@ -293,11 +293,11 @@ fn build_worker(directory: &Path) -> Result<(), String> {
     let build = directory.join(BUILD_DIRECTORY);
     let _ = std::fs::remove_dir_all(&build);
     std::fs::create_dir_all(&build).map_err(|error| error.to_string())?;
-    crate::wasm_glue::generate(
+    astral_tools_build::wasm_glue::generate(
         &wasm_artifact(directory)?,
         &build,
         GLUE_NAME,
-        crate::wasm_glue::Target::Web,
+        astral_tools_build::wasm_glue::Target::Web,
     )?;
     let glue = std::fs::read_to_string(build.join(format!("{GLUE_NAME}.js")))
         .map_err(|error| error.to_string())?;

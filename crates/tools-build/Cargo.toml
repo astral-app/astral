@@ -68,3 +68,6 @@ version = "0.3"
 [dependencies.tar]
 version = "0.4"
 default-features = false
+
+[dependencies.wasm-bindgen-cli-support]
+version = "=0.2.130"

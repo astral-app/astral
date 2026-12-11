@@ -26,3 +26,5 @@ apps/web/.env
 
 /node_modules/
 .lfs-objects
+apps/ios/extensions/OpenInAstral/Extension/Resources/logic.js
+apps/ios/extensions/OpenInAstral/Extension/Resources/logic_bg.wasm

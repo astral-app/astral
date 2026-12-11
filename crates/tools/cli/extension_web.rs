@@ -1,23 +1,15 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+use astral_tools_build::extension_logic::{self, extension_path};
+
 use crate::repo;
 
-const EXTENSION: [&str; 4] = ["apps", "ios", "extensions", "OpenInAstral"];
-const WASM_TARGET: &str = "wasm32-unknown-unknown";
-const WASM_ARTIFACT: &str = "open_in_astral_logic.wasm";
-const GLUE_NAME: &str = "logic";
 const STALE_OUTPUTS: [&str; 1] = ["logic.wasm"];
 const BACKGROUND_STUB: &str = "importScripts('logic.js');\nconst ready = wasm_bindgen({ module_or_path: 'logic_bg.wasm' });\nbrowser.runtime.onMessage.addListener(message => ready.then(() => wasm_bindgen.on_message(message)));\n";
 
 const POPUP_STUB: &str =
     "wasm_bindgen({ module_or_path: 'logic_bg.wasm' }).then(() => wasm_bindgen.start_popup());\n";
-
-fn extension_path(parts: &[&str]) -> PathBuf {
-    let mut path = repo::path(&EXTENSION);
-    path.extend(parts);
-    path
-}
 
 fn run(program: &str, arguments: &[&str], directory: &PathBuf) -> Result<(), String> {
     let status = Command::new(program)
@@ -52,24 +44,7 @@ fn write_stub(resources: &std::path::Path, name: &str, contents: &str) -> Result
 }
 
 pub fn build() -> Result<(), String> {
-    let logic = extension_path(&["logic"]);
-    run(
-        "cargo",
-        &["build", "--release", "--target", WASM_TARGET],
-        &logic,
-    )?;
-    let built = logic
-        .join("target")
-        .join(WASM_TARGET)
-        .join("release")
-        .join(WASM_ARTIFACT);
-    let resources = extension_path(&["Extension", "Resources"]);
-    crate::wasm_glue::generate(
-        &built,
-        &resources,
-        GLUE_NAME,
-        crate::wasm_glue::Target::NoModules,
-    )?;
+    let resources = extension_logic::build()?;
     write_stub(&resources, "background.js", BACKGROUND_STUB)?;
     write_stub(&resources, "popup.js", POPUP_STUB)?;
 

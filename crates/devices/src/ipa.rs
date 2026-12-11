@@ -426,6 +426,7 @@ pub fn build_open_in_astral(work: &Path, host: &HostApp) -> Result<PathBuf, Stri
     }
 
     std::fs::create_dir_all(&appex).map_err(|error| format!("{}: {error}", appex.display()))?;
+    astral_tools_build::extension_logic::build()?;
     let built = crate::ios_package::cross_build(
         "open-in-astral",
         EXTENSION_MINIMUM_IOS,
