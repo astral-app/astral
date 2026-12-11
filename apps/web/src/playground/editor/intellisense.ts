@@ -1,14 +1,18 @@
-import type * as Monaco from 'monaco-editor/editor/editor.api';
+import {
+	snippetCompletion,
+	type Completion,
+	type CompletionContext,
+	type CompletionResult,
+} from '@codemirror/autocomplete';
+import { StateField, type EditorState } from '@codemirror/state';
+import { hoverTooltip, showTooltip, type Tooltip } from '@codemirror/view';
 
-import { format, type ApiEntry } from '~/playground/engine/tools';
+import type { ApiEntry } from '~/playground/engine/tools';
 
-import { PLUTO, candidates, prefixAt, type Candidate } from './language';
+import { FUNCTION_DECLARATION, candidates, prefixAt, type Candidate } from './language';
 
-type Api = typeof Monaco;
 type Entries = () => Map<string, ApiEntry>;
 type Call = { path: string; argument: number };
-
-const FUNCTION_DECLARATION = /^\s*(?:local\s+)?(?:fn|function)\s+([A-Za-z_][\w.:]*)\s*\(/;
 
 function params(entry: ApiEntry): string[] {
 	const inner = entry.detail.replace(/^\(|\)$/g, '').trim();
@@ -20,38 +24,40 @@ function signature(entry: ApiEntry): string {
 	return entry.kind === 'function' ? `${entry.path}${entry.detail}` : entry.path;
 }
 
-function hoverText(entry: ApiEntry): Monaco.IMarkdownString[] {
-	const parts = [{ value: `\`\`\`${PLUTO}\n${signature(entry)}\n\`\`\`` }];
+function documented(entry: ApiEntry, label = signature(entry)): HTMLElement {
+	const box = document.createElement('div');
+	const code = document.createElement('code');
+
+	box.className = 'pg-doc';
+	code.textContent = label;
+	box.append(code);
 
 	if (entry.doc) {
-		parts.push({ value: entry.doc });
+		const text = document.createElement('p');
+
+		text.textContent = entry.doc;
+		box.append(text);
 	}
 
-	return parts;
+	return box;
 }
 
-function snippet(item: Candidate): string {
+function snippetText(item: Candidate): string {
 	const names = params(item);
 
-	if (names.length === 0) {
-		return `${item.name}()`;
-	}
-
-	return `${item.name}(${names.map((name, index) => `\${${index + 1}:${name}}`).join(', ')})`;
+	return `${item.name}(${names.map((name) => `\${${name}}`).join(', ')})`;
 }
 
-function kindOf(monaco: Api, item: Candidate) {
-	const kinds = monaco.languages.CompletionItemKind;
-
+function typeOf(item: Candidate): string {
 	if (item.detail === 'keyword') {
-		return kinds.Keyword;
+		return 'keyword';
 	}
 
 	return {
-		function: kinds.Function,
-		enum: kinds.Enum,
-		table: kinds.Module,
-		value: item.detail === 'global' ? kinds.Variable : kinds.Constant,
+		function: 'function',
+		enum: 'enum',
+		table: 'namespace',
+		value: item.detail === 'global' ? 'variable' : 'constant',
 	}[item.kind];
 }
 
@@ -113,140 +119,116 @@ function callAt(text: string): Call | null {
 	return null;
 }
 
-/**
- * Registers Pluto completions, hovers, signature help, outline and formatting against the SDK.
- * @param monaco The Monaco API.
- * @param entries Reads the SDK's current entries.
- */
-export function registerIntellisense(monaco: Api, entries: Entries) {
-	const { languages } = monaco;
+function completion(item: Candidate): Completion {
+	const base = {
+		label: item.name,
+		type: typeOf(item),
+		detail:
+			item.detail === 'keyword' || item.detail === 'global'
+				? item.detail
+				: item.kind === 'function'
+					? item.detail
+					: undefined,
+		info: item.doc ? () => documented(item) : undefined,
+	};
 
-	languages.registerCompletionItemProvider(PLUTO, {
-		triggerCharacters: ['.'],
-		provideCompletionItems(model, position) {
-			const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-			const prefix = prefixAt(before);
-			const partial = prefix.slice(prefix.lastIndexOf('.') + 1);
-			const range = new monaco.Range(
-				position.lineNumber,
-				position.column - partial.length,
-				position.lineNumber,
-				position.column,
-			);
-			const suggestions = candidates(entries(), prefix).map((item) => ({
-				label: {
-					label: item.name,
-					detail: item.kind === 'function' ? item.detail : undefined,
-				},
-				kind: kindOf(monaco, item),
-				detail:
-					item.detail === 'keyword' || item.detail === 'global'
-						? item.detail
-						: signature(item),
-				documentation: item.doc ? { value: item.doc } : undefined,
-				insertText: item.kind === 'function' ? snippet(item) : item.name,
-				insertTextRules:
-					item.kind === 'function'
-						? languages.CompletionItemInsertTextRule.InsertAsSnippet
-						: undefined,
-				range,
-			}));
+	return item.kind === 'function' ? snippetCompletion(snippetText(item), base) : base;
+}
 
-			return { suggestions, incomplete: false };
-		},
+function completionSource(entries: Entries) {
+	return (context: CompletionContext): CompletionResult | null => {
+		const line = context.state.doc.lineAt(context.pos);
+		const prefix = prefixAt(line.text.slice(0, context.pos - line.from));
+
+		if (!prefix && !context.explicit) {
+			return null;
+		}
+
+		const partial = prefix.slice(prefix.lastIndexOf('.') + 1);
+
+		return {
+			from: context.pos - partial.length,
+			options: candidates(entries(), prefix).map(completion),
+			validFor: /^\w*$/,
+		};
+	};
+}
+
+function hover(entries: Entries) {
+	return hoverTooltip((view, position) => {
+		const line = view.state.doc.lineAt(position);
+		const found = pathAt(line.text, position - line.from + 1);
+		const entry = found && entries().get(found.path);
+
+		if (!found || !entry) {
+			return null;
+		}
+
+		return {
+			pos: line.from + found.start - 1,
+			end: line.from + found.end - 1,
+			above: true,
+			create: () => ({ dom: documented(entry) }),
+		};
 	});
+}
 
-	languages.registerHoverProvider(PLUTO, {
-		provideHover(model, position) {
-			const found = pathAt(model.getLineContent(position.lineNumber), position.column);
-			const entry = found && entries().get(found.path);
+function signatureTooltip(state: EditorState, entries: Entries): Tooltip | null {
+	const selection = state.selection.main;
 
-			if (!found || !entry) {
-				return null;
-			}
+	if (!selection.empty) {
+		return null;
+	}
 
-			return {
-				contents: hoverText(entry),
-				range: new monaco.Range(
-					position.lineNumber,
-					found.start,
-					position.lineNumber,
-					found.end,
-				),
-			};
-		},
+	const first = state.doc.line(Math.max(1, state.doc.lineAt(selection.head).number - 20));
+	const call = callAt(state.sliceDoc(first.from, selection.head));
+	const entry = call && entries().get(call.path);
+
+	if (!call || !entry || entry.kind !== 'function') {
+		return null;
+	}
+
+	const names = params(entry);
+	const label = `${entry.path}(${names
+		.map((name, index) => (index === call.argument ? `[${name}]` : name))
+		.join(', ')})`;
+
+	return {
+		pos: selection.head,
+		above: true,
+		strictSide: true,
+		create: () => ({ dom: documented(entry, label) }),
+	};
+}
+
+function signatureHelp(entries: Entries) {
+	return StateField.define<Tooltip | null>({
+		create: (state) => signatureTooltip(state, entries),
+		update: (tooltip, transaction) =>
+			transaction.docChanged || transaction.selection
+				? signatureTooltip(transaction.state, entries)
+				: tooltip,
+		provide: (field) => showTooltip.from(field),
 	});
+}
 
-	languages.registerSignatureHelpProvider(PLUTO, {
-		signatureHelpTriggerCharacters: ['(', ','],
-		signatureHelpRetriggerCharacters: [','],
-		provideSignatureHelp(model, position) {
-			const text = model.getValueInRange(
-				new monaco.Range(
-					Math.max(1, position.lineNumber - 20),
-					1,
-					position.lineNumber,
-					position.column,
-				),
-			);
-			const call = callAt(text);
-			const entry = call && entries().get(call.path);
+export function symbols(state: EditorState): { name: string; line: number }[] {
+	const found: { name: string; line: number }[] = [];
 
-			if (!call || !entry || entry.kind !== 'function') {
-				return null;
-			}
+	for (let number = 1; number <= state.doc.lines; number += 1) {
+		const name = FUNCTION_DECLARATION.exec(state.doc.line(number).text)?.[1];
 
-			return {
-				value: {
-					signatures: [
-						{
-							label: signature(entry),
-							documentation: entry.doc ? { value: entry.doc } : undefined,
-							parameters: params(entry).map((label) => ({ label })),
-						},
-					],
-					activeSignature: 0,
-					activeParameter: call.argument,
-				},
-				dispose() {},
-			};
-		},
-	});
+		if (name) {
+			found.push({ name, line: number });
+		}
+	}
 
-	languages.registerDocumentSymbolProvider(PLUTO, {
-		provideDocumentSymbols(model) {
-			const symbols: Monaco.languages.DocumentSymbol[] = [];
+	return found;
+}
 
-			for (let line = 1; line <= model.getLineCount(); line += 1) {
-				const name = FUNCTION_DECLARATION.exec(model.getLineContent(line))?.[1];
-
-				if (name) {
-					const range = new monaco.Range(line, 1, line, model.getLineMaxColumn(line));
-
-					symbols.push({
-						name,
-						detail: '',
-						kind: languages.SymbolKind.Function,
-						tags: [],
-						range,
-						selectionRange: range,
-					});
-				}
-			}
-
-			return symbols;
-		},
-	});
-
-	languages.registerDocumentFormattingEditProvider(PLUTO, {
-		displayName: 'astral',
-		provideDocumentFormattingEdits(model) {
-			const text = model.getValue();
-			const formatted = format(text);
-
-			return formatted === text
-				? []
-				: [{ range: model.getFullModelRange(), text: formatted }];
-		},
-	});
+export function intellisense(entries: Entries) {
+	return {
+		completions: completionSource(entries),
+		extensions: [hover(entries), signatureHelp(entries)],
+	};
 }

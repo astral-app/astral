@@ -7,20 +7,12 @@ import {
 	MenuSeparator,
 } from '@ui-sdk/solid/menu';
 import { createFormatForDisplay } from '@tanstack/solid-hotkeys';
-import type * as Monaco from 'monaco-editor/editor/editor.api';
+import { openSearchPanel, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
+import type { EditorView } from '@codemirror/view';
 import { For, Show, createSignal } from 'solid-js';
 
-import {
-	ClipboardIcon,
-	CopyIcon,
-	PencilIcon,
-	TerminalIcon,
-	TocIcon,
-	WandIcon,
-	type Icon,
-} from '~/ui/icons';
+import { ClipboardIcon, CopyIcon, PencilIcon, SearchIcon, WandIcon, type Icon } from '~/ui/icons';
 
-type Editor = Monaco.editor.IStandaloneCodeEditor;
 type Keys = Parameters<ReturnType<typeof createFormatForDisplay>>[0];
 
 type EditorAction = {
@@ -29,100 +21,59 @@ type EditorAction = {
 	keys: Keys;
 	icon?: Icon;
 	needsSelection?: boolean;
-	/** Runs it when Monaco has no editor action by this id (its clipboard entries are global commands). */
-	run?: (editor: Editor) => void | Promise<void>;
+	available?: () => boolean;
+	run: (editor: EditorView, props: EditorMenuProps) => void | Promise<void>;
 };
 
 type Context = { available: Set<string>; selection: boolean };
 
 export type EditorMenuProps = {
-	editor: () => Editor | undefined;
+	editor: () => EditorView | undefined;
+	onFormat: () => void;
 	ref: (element: HTMLDivElement) => void;
 	class: string;
 };
 
-// Monaco's own menu, in the same order and groups, run through the editor.
+function changeAll(editor: EditorView) {
+	if (editor.state.selection.main.empty) {
+		selectNextOccurrence(editor);
+	}
+
+	selectSelectionMatches(editor);
+}
+
+async function paste(editor: EditorView) {
+	const text = await navigator.clipboard.readText();
+
+	editor.dispatch(editor.state.replaceSelection(text));
+}
+
 const GROUPS: EditorAction[][] = [
 	[
-		{
-			id: 'editor.action.quickOutline',
-			label: 'Go to symbol',
-			keys: 'Mod+Shift+O',
-			icon: TocIcon,
-		},
-		{
-			id: 'editor.action.changeAll',
-			label: 'Change all occurrences',
-			keys: 'Mod+F2',
-			icon: PencilIcon,
-		},
-		{
-			id: 'editor.action.formatDocument',
-			label: 'Format document',
-			keys: 'Alt+Shift+F',
-			icon: WandIcon,
-		},
+		{ id: 'find', label: 'Find and replace', keys: 'Mod+F', icon: SearchIcon, run: (editor) => void openSearchPanel(editor) },
+		{ id: 'changeAll', label: 'Change all occurrences', keys: 'Mod+Shift+L', icon: PencilIcon, run: changeAll },
+		{ id: 'format', label: 'Format document', keys: 'Alt+Shift+F', icon: WandIcon, run: (_, props) => props.onFormat() },
 	],
 	[
+		{ id: 'cut', label: 'Cut', keys: 'Mod+X', needsSelection: true, run: () => void document.execCommand('cut') },
+		{ id: 'copy', label: 'Copy', keys: 'Mod+C', icon: CopyIcon, needsSelection: true, run: () => void document.execCommand('copy') },
 		{
-			id: 'editor.action.clipboardCutAction',
-			label: 'Cut',
-			keys: 'Mod+X',
-			needsSelection: true,
-			run: () => void document.execCommand('cut'),
-		},
-		{
-			id: 'editor.action.clipboardCopyAction',
-			label: 'Copy',
-			keys: 'Mod+C',
-			icon: CopyIcon,
-			needsSelection: true,
-			run: () => void document.execCommand('copy'),
-		},
-		{
-			id: 'editor.action.clipboardPasteAction',
+			id: 'paste',
 			label: 'Paste',
 			keys: 'Mod+V',
 			icon: ClipboardIcon,
+			available: () => typeof navigator.clipboard?.readText === 'function',
 			run: paste,
-		},
-	],
-	[
-		{
-			id: 'editor.action.quickCommand',
-			label: 'Command palette',
-			keys: 'F1',
-			icon: TerminalIcon,
 		},
 	],
 ];
 
 const EMPTY: Context = { available: new Set(), selection: false };
 
-// Pages can't paste through execCommand; read the clipboard and hand Monaco the text, as its own paste does.
-async function paste(editor: Editor) {
-	const text = await navigator.clipboard.readText();
-
-	editor.trigger('contextmenu', 'paste', {
-		text,
-		pasteOnNewLine: false,
-		multicursorText: null,
-		mode: null,
-	});
-}
-
-function supported(editor: Editor, action: EditorAction) {
-	if (action.run === paste) {
-		return typeof navigator.clipboard?.readText === 'function';
-	}
-
-	return action.run ? true : !!editor.getAction(action.id)?.isSupported();
-}
-
 /**
- * The editor's area with the site's right-click menu in place of Monaco's: right-click, long press,
+ * The editor's area with the site's right-click menu in place of the browser's: right-click, long press,
  * Shift+F10 or the menu key open it at the pointer or the caret.
- * @param props The editor once it loads, and the class and ref for the area Monaco mounts in.
+ * @param props The editor once it loads, and the class and ref for the area CodeMirror mounts in.
  * @returns The area and its menu.
  */
 export function EditorMenu(props: EditorMenuProps) {
@@ -140,10 +91,10 @@ export function EditorMenu(props: EditorMenuProps) {
 
 		const available = new Set(
 			GROUPS.flat()
-				.filter((action) => supported(editor, action))
+				.filter((action) => action.available?.() ?? true)
 				.map((action) => action.id),
 		);
-		const selection = (editor.getSelections() ?? []).some((range) => !range.isEmpty());
+		const selection = editor.state.selection.ranges.some((range) => !range.empty);
 
 		setContext({ available, selection });
 	}
@@ -166,17 +117,12 @@ export function EditorMenu(props: EditorMenuProps) {
 
 		setTimeout(() => {
 			editor.focus();
-
-			if (action.run) {
-				void action.run(editor);
-			} else {
-				void editor.getAction(action.id)?.run();
-			}
+			void action.run(editor, props);
 		}, 0);
 	}
 
 	function input() {
-		return area.querySelector<HTMLElement>('textarea, .native-edit-context');
+		return area.querySelector<HTMLElement>('.cm-content');
 	}
 
 	return (

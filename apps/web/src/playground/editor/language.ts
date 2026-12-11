@@ -1,9 +1,7 @@
-import type { languages } from 'monaco-editor/editor/editor.api';
+import { StreamLanguage, type StreamParser, type StringStream } from '@codemirror/language';
+import { tags, type Tag } from '@lezer/highlight';
 
 import type { ApiEntry } from '~/playground/engine/tools';
-
-/** The id Monaco knows Pluto by. */
-export const PLUTO = 'pluto';
 
 const KEYWORDS =
 	'and break class continue do else elseif end enum export false fn for function goto if in local new nil not or repeat return switch case default then true until while begin'.split(
@@ -16,129 +14,241 @@ const BUILTINS =
 
 export type Candidate = ApiEntry & { name: string };
 
-/**
- * Pluto's tokenizer: Lua plus `fn`, `$"…{expr}…"` strings, lambdas and compound assignment.
- * Token names match the editor theme's rules.
- */
-export const monarch: languages.IMonarchLanguage = {
-	defaultToken: '',
-	tokenPostfix: '.pluto',
-	keywords: KEYWORDS,
-	builtins: BUILTINS,
-	brackets: [
-		{ open: '{', close: '}', token: 'delimiter.curly' },
-		{ open: '[', close: ']', token: 'delimiter.square' },
-		{ open: '(', close: ')', token: 'delimiter.parenthesis' },
-	],
-	symbols: /[=><!~?:&|+\-*/^%#.]+/,
-	escapes: /\\(?:[abfnrtvz\\"'{}\n]|x[0-9A-Fa-f]{2}|\d{1,3}|u\{[0-9A-Fa-f]+\})/,
-	tokenizer: {
-		root: [
-			[/--\[(=*)\[/, 'comment', '@comment.$1'],
-			[/--.*$/, 'comment'],
-			[/\[(=*)\[/, 'string', '@longString.$1'],
-			[/\$"/, 'string', '@interpolated'],
-			[/"/, 'string', '@string."'],
-			[/'/, 'string', "@string.'"],
-			[/0[xX][\da-fA-F_]+/, 'number.hex'],
-			[/0[bB][01_]+/, 'number'],
-			[/\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?/, 'number'],
-			[/\|[\w,\s]*\|\s*->/, 'operator'],
-			[/astral\b/, 'namespace'],
-			[
-				/[A-Za-z_]\w*(?=\s*\()/,
-				{
-					cases: {
-						'@keywords': 'keyword',
-						'@builtins': 'predefined',
-						'~[A-Z].*': 'type',
-						'@default': 'function',
-					},
-				},
-			],
-			[
-				/[A-Za-z_]\w*/,
-				{
-					cases: {
-						'@keywords': 'keyword',
-						'@builtins': 'predefined',
-						'~[A-Z].*': 'type',
-						'@default': 'identifier',
-					},
-				},
-			],
-			[/[{}()[\]]/, '@brackets'],
-			[/[;,]/, 'delimiter'],
-			[/@symbols/, 'operator'],
-			[/\s+/, 'white'],
-		],
-		comment: [
-			[/[^\]]+/, 'comment'],
-			[
-				/\](=*)\]/,
-				{ cases: { '$1==$S2': { token: 'comment', next: '@pop' }, '@default': 'comment' } },
-			],
-			[/./, 'comment'],
-		],
-		longString: [
-			[/[^\]]+/, 'string'],
-			[
-				/\](=*)\]/,
-				{ cases: { '$1==$S2': { token: 'string', next: '@pop' }, '@default': 'string' } },
-			],
-			[/./, 'string'],
-		],
-		string: [
-			[/[^\\"'\n]+/, 'string'],
-			[/@escapes/, 'string.escape'],
-			[/\\./, 'string.escape.invalid'],
-			[
-				/["']/,
-				{ cases: { '$#==$S2': { token: 'string', next: '@pop' }, '@default': 'string' } },
-			],
-			[/$/, 'string', '@pop'],
-		],
-		interpolated: [
-			[/[^\\"{\n]+/, 'string'],
-			[/@escapes/, 'string.escape'],
-			[/\{/, 'delimiter.interpolation', '@interpolation'],
-			[/"/, 'string', '@pop'],
-			[/$/, 'string', '@pop'],
-		],
-		interpolation: [[/\}/, 'delimiter.interpolation', '@pop'], { include: 'root' }],
+type Frame =
+	| { kind: 'long'; token: 'comment' | 'string'; level: number }
+	| { kind: 'string'; quote: string }
+	| { kind: 'interpolated' }
+	| { kind: 'interpolation'; depth: number };
+
+type State = { stack: Frame[] };
+
+const KEYWORD_SET = new Set(KEYWORDS);
+const BUILTIN_SET = new Set(BUILTINS);
+const ESCAPE = /^\\(?:[abfnrtvz\\"'{}]|x[0-9A-Fa-f]{2}|\d{1,3}|u\{[0-9A-Fa-f]+\})/;
+
+function closeLong(stream: StringStream, state: State, frame: Frame & { kind: 'long' }) {
+	const close = `]${'='.repeat(frame.level)}]`;
+	const rest = stream.string.slice(stream.pos);
+	const at = rest.indexOf(close);
+
+	if (at < 0) {
+		stream.skipToEnd();
+	} else {
+		stream.pos += at + close.length;
+		state.stack.pop();
+	}
+
+	return frame.token;
+}
+
+function quoted(stream: StringStream, state: State, quote: string) {
+	if (stream.match(ESCAPE)) {
+		return 'escape';
+	}
+
+	if (stream.eat('\\')) {
+		stream.next();
+		return 'invalid';
+	}
+
+	while (!stream.eol()) {
+		const next = stream.peek();
+
+		if (next === quote) {
+			stream.next();
+			state.stack.pop();
+			return 'string';
+		}
+
+		if (next === '\\') {
+			return 'string';
+		}
+
+		stream.next();
+	}
+
+	state.stack.pop();
+	return 'string';
+}
+
+function interpolated(stream: StringStream, state: State) {
+	if (stream.match(ESCAPE)) {
+		return 'escape';
+	}
+
+	if (stream.eat('{')) {
+		state.stack.push({ kind: 'interpolation', depth: 0 });
+		return 'interpolation';
+	}
+
+	if (stream.eat('"')) {
+		state.stack.pop();
+		return 'string';
+	}
+
+	while (!stream.eol() && !['{', '"', '\\'].includes(stream.peek() ?? '')) {
+		stream.next();
+	}
+
+	if (stream.eol()) {
+		state.stack.pop();
+	}
+
+	return 'string';
+}
+
+function word(stream: StringStream) {
+	const name = stream.current();
+	const called = /^\s*\(/.test(stream.string.slice(stream.pos));
+
+	if (name === 'astral') {
+		return 'namespace';
+	}
+
+	if (KEYWORD_SET.has(name)) {
+		return 'keyword';
+	}
+
+	if (BUILTIN_SET.has(name)) {
+		return 'builtin';
+	}
+
+	if (/^[A-Z]/.test(name)) {
+		return 'type';
+	}
+
+	return called ? 'function' : 'variable';
+}
+
+function root(stream: StringStream, state: State, frame: Frame | undefined) {
+	if (stream.eatSpace()) {
+		return null;
+	}
+
+	const long = stream.match(/^--\[(=*)\[/) as RegExpMatchArray | null;
+
+	if (long) {
+		state.stack.push({ kind: 'long', token: 'comment', level: long[1].length });
+		return 'comment';
+	}
+
+	if (stream.match(/^--.*/)) {
+		return 'comment';
+	}
+
+	const longString = stream.match(/^\[(=*)\[/) as RegExpMatchArray | null;
+
+	if (longString) {
+		state.stack.push({ kind: 'long', token: 'string', level: longString[1].length });
+		return 'string';
+	}
+
+	if (stream.match('$"')) {
+		state.stack.push({ kind: 'interpolated' });
+		return 'string';
+	}
+
+	const quote = stream.match(/^["']/) as RegExpMatchArray | null;
+
+	if (quote) {
+		state.stack.push({ kind: 'string', quote: quote[0] });
+		return 'string';
+	}
+
+	if (stream.match(/^0[xX][\da-fA-F_]+/) || stream.match(/^0[bB][01_]+/)) {
+		return 'number';
+	}
+
+	if (stream.match(/^\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?/)) {
+		return 'number';
+	}
+
+	if (stream.match(/^\|[\w,\s]*\|\s*->/)) {
+		return 'operator';
+	}
+
+	if (stream.match(/^[A-Za-z_]\w*/)) {
+		return word(stream);
+	}
+
+	if (frame?.kind === 'interpolation') {
+		if (stream.eat('{')) {
+			frame.depth += 1;
+			return 'bracket';
+		}
+
+		if (stream.eat('}')) {
+			if (frame.depth === 0) {
+				state.stack.pop();
+				return 'interpolation';
+			}
+
+			frame.depth -= 1;
+			return 'bracket';
+		}
+	}
+
+	if (stream.match(/^[{}()[\]]/)) {
+		return 'bracket';
+	}
+
+	if (stream.match(/^[;,]/)) {
+		return 'punctuation';
+	}
+
+	if (stream.match(/^[=><!~?:&|+\-*/^%#.]+/)) {
+		return 'operator';
+	}
+
+	stream.next();
+	return null;
+}
+
+const TOKEN_TAGS: Record<string, Tag> = {
+	namespace: tags.namespace,
+	builtin: tags.standard(tags.variableName),
+	function: tags.function(tags.variableName),
+	type: tags.typeName,
+	escape: tags.escape,
+	interpolation: tags.special(tags.brace),
+	invalid: tags.invalid,
+};
+
+const parser: StreamParser<State> = {
+	name: 'pluto',
+	startState: () => ({ stack: [] }),
+	copyState: (state) => ({ stack: state.stack.map((frame) => ({ ...frame })) }),
+	token(stream, state) {
+		const frame = state.stack.at(-1);
+
+		if (frame?.kind === 'long') {
+			return closeLong(stream, state, frame);
+		}
+
+		if (frame?.kind === 'string') {
+			return quoted(stream, state, frame.quote);
+		}
+
+		if (frame?.kind === 'interpolated') {
+			return interpolated(stream, state);
+		}
+
+		return root(stream, state, frame);
+	},
+	tokenTable: TOKEN_TAGS,
+	languageData: {
+		commentTokens: { line: '--', block: { open: '--[[', close: ']]' } },
+		closeBrackets: { brackets: ['(', '[', '{', '"', "'"] },
+		indentOnInput: /^\s*(?:elseif|else|end|until|\}|\)|\])$/,
 	},
 };
 
-/** Comments, brackets, auto-closing pairs and the block keywords that indent, as astral's formatter does. */
-export const configuration: languages.LanguageConfiguration = {
-	comments: { lineComment: '--', blockComment: ['--[[', ']]'] },
-	brackets: [
-		['{', '}'],
-		['[', ']'],
-		['(', ')'],
-	],
-	autoClosingPairs: [
-		{ open: '{', close: '}' },
-		{ open: '[', close: ']' },
-		{ open: '(', close: ')' },
-		{ open: '"', close: '"', notIn: ['string'] },
-		{ open: "'", close: "'", notIn: ['string', 'comment'] },
-	],
-	surroundingPairs: [
-		{ open: '{', close: '}' },
-		{ open: '[', close: ']' },
-		{ open: '(', close: ')' },
-		{ open: '"', close: '"' },
-		{ open: "'", close: "'" },
-	],
-	wordPattern: /(-?\d*\.\d\w*)|([^`~!@#%^&*()\-=+[{\]}\\|;:'",.<>/?\s]+)/g,
-	indentationRules: {
-		increaseIndentPattern:
-			/^((?!--).)*((\b(else|function|fn|then|do|repeat|class|begin)\b((?!\b(end|until)\b).)*)|(\{\s*)|(\(\s*)|(\[\s*))$/,
-		decreaseIndentPattern: /^\s*((\b(elseif|else|end|until)\b)|(\})|(\))|(\]))/,
-	},
-	folding: { markers: { start: /^\s*--\s*#?region\b/, end: /^\s*--\s*#?endregion\b/ } },
-};
+export const pluto = StreamLanguage.define(parser);
+
+export const INCREASE_INDENT =
+	/^((?!--).)*((\b(else|function|fn|then|do|repeat|class|begin)\b((?!\b(end|until)\b).)*)|(\{\s*)|(\(\s*)|(\[\s*))$/;
+export const DECREASE_INDENT = /^\s*((\b(elseif|else|end|until)\b)|(\})|(\))|(\]))/;
+export const FUNCTION_DECLARATION = /^\s*(?:local\s+)?(?:fn|function)\s+([A-Za-z_][\w.:]*)\s*\(/;
 
 /**
  * The dotted name being typed before the caret.

@@ -1,21 +1,47 @@
 import './editor.css';
 
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
+import {
+	bracketMatching,
+	foldGutter,
+	foldKeymap,
+	indentOnInput,
+	indentService,
+	indentUnit,
+} from '@codemirror/language';
+import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import {
+	Decoration,
+	EditorView,
+	GutterMarker,
+	crosshairCursor,
+	drawSelection,
+	dropCursor,
+	gutter,
+	highlightActiveLine,
+	highlightActiveLineGutter,
+	highlightSpecialChars,
+	keymap,
+	lineNumbers,
+	rectangularSelection,
+	type DecorationSet,
+} from '@codemirror/view';
 import { createEffect, createSignal, onSettled } from 'solid-js';
 import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
-import type * as Monaco from 'monaco-editor/editor/editor.api';
 
 import type { ApiEntry, Problem } from '~/playground/engine/tools';
 import { KEYS } from '~/playground/keys';
 
 import { EditorMenu } from './context-menu';
-
-type Api = typeof Monaco;
-type Editor = Monaco.editor.IStandaloneCodeEditor;
-type Loaded = { monaco: Api; editor: Editor; model: Monaco.editor.ITextModel };
+import { intellisense } from './intellisense';
+import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
+import { astralTheme } from './theme';
 
 const APP_KEYS = Object.values(KEYS);
 
-/** What the page can do to the editor from outside: replace its text keeping the caret, or jump to a line. */
 export type EditorApi = {
 	replace(text: string): void;
 	reveal(line: number): void;
@@ -35,108 +61,143 @@ export type CodeEditorProps = {
 	onToggleBreakpoint?: (line: number) => void;
 };
 
-function severityOf(monaco: Api, problem: Problem) {
-	const { MarkerSeverity } = monaco;
+type Marks = { breakpoints: readonly number[]; paused?: number; problems: readonly Problem[] };
 
-	return {
-		error: MarkerSeverity.Error,
-		warning: MarkerSeverity.Warning,
-		info: MarkerSeverity.Info,
-	}[problem.severity];
+const setMarks = StateEffect.define<Marks>();
+
+class DotMarker extends GutterMarker {
+	constructor(readonly kind: 'breakpoint' | 'paused') {
+		super();
+	}
+
+	override eq(other: GutterMarker) {
+		return other instanceof DotMarker && other.kind === this.kind;
+	}
+
+	override toDOM() {
+		const dot = document.createElement('div');
+
+		dot.className = `pg-${this.kind}`;
+		return dot;
+	}
 }
 
-function markers(loaded: Loaded, problems: Problem[]): Monaco.editor.IMarkerData[] {
-	const { model } = loaded;
+const BREAKPOINT = new DotMarker('breakpoint');
+const PAUSED = new DotMarker('paused');
 
+function clampLine(state: EditorState, line: number) {
+	return state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
+}
+
+function lineDecorations(state: EditorState, marks: Marks): DecorationSet {
+	const ranges = [];
+	const seen = new Set<number>();
+
+	for (const problem of marks.problems) {
+		const line = clampLine(state, problem.line);
+
+		if (seen.has(line.number) || problem.severity === 'info') {
+			continue;
+		}
+
+		seen.add(line.number);
+		ranges.push(Decoration.line({ class: `pg-mark-${problem.severity}` }).range(line.from));
+	}
+
+	if (marks.paused !== undefined && marks.paused <= state.doc.lines) {
+		ranges.push(Decoration.line({ class: 'pg-paused-line' }).range(state.doc.line(marks.paused).from));
+	}
+
+	return Decoration.set(ranges, true);
+}
+
+const EMPTY_MARKS: Marks = { breakpoints: [], problems: [] };
+
+const marksField = StateField.define<{ marks: Marks; lines: DecorationSet }>({
+	create: () => ({ marks: EMPTY_MARKS, lines: Decoration.none }),
+	update(value, transaction) {
+		for (const effect of transaction.effects) {
+			if (effect.is(setMarks)) {
+				return { marks: effect.value, lines: lineDecorations(transaction.state, effect.value) };
+			}
+		}
+
+		return transaction.docChanged ? { ...value, lines: value.lines.map(transaction.changes) } : value;
+	},
+	provide: (field) => EditorView.decorations.from(field, (value) => value.lines),
+});
+
+function debugGutter(toggle: (line: number) => void) {
+	return gutter({
+		class: 'pg-debug-gutter',
+		markers(view) {
+			const { marks } = view.state.field(marksField);
+			const ranges = [];
+			const lines = [...new Set(marks.breakpoints)].filter((line) => line <= view.state.doc.lines).sort((a, b) => a - b);
+
+			for (const line of lines) {
+				ranges.push((line === marks.paused ? PAUSED : BREAKPOINT).range(view.state.doc.line(line).from));
+			}
+
+			if (marks.paused !== undefined && marks.paused <= view.state.doc.lines && !lines.includes(marks.paused)) {
+				ranges.push(PAUSED.range(view.state.doc.line(marks.paused).from));
+			}
+
+			return RangeSet.of(ranges, true);
+		},
+		lineMarkerChange: (update) => update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setMarks))),
+		initialSpacer: () => BREAKPOINT,
+		domEventHandlers: {
+			mousedown(view, block) {
+				toggle(view.state.doc.lineAt(block.from).number);
+				return true;
+			},
+		},
+	});
+}
+
+function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnostic[] {
 	return problems.map((problem) => {
-		const line = Math.min(Math.max(1, problem.line), model.getLineCount());
-		const word = problem.column
-			? model.getWordAtPosition({ lineNumber: line, column: problem.column })
-			: null;
+		const line = clampLine(state, problem.line);
+		const column = problem.column ? Math.min(problem.column - 1, line.length) : undefined;
+		const word = column === undefined ? undefined : /^\w+/.exec(line.text.slice(column))?.[0];
+		const start = column === undefined ? line.from + (line.text.length - line.text.trimStart().length) : line.from + column;
+		const end = column === undefined ? line.to : start + Math.max(1, word?.length ?? 1);
 
 		return {
-			severity: severityOf(loaded.monaco, problem),
+			from: Math.min(start, line.to),
+			to: Math.min(end, line.to),
+			severity: problem.severity,
 			message: problem.message,
 			source: 'astral',
-			startLineNumber: line,
-			endLineNumber: line,
-			startColumn:
-				word?.startColumn ??
-				(problem.column || model.getLineFirstNonWhitespaceColumn(line) || 1),
-			endColumn:
-				word?.endColumn ??
-				(problem.column ? problem.column + 1 : model.getLineMaxColumn(line)),
 		};
 	});
 }
 
-// The gutter and line wash for each line's first problem, as the playground has always shown them.
-function lineMarks(loaded: Loaded, problems: Problem[]): Monaco.editor.IModelDeltaDecoration[] {
-	const seen = new Set<number>();
-	const marks: Monaco.editor.IModelDeltaDecoration[] = [];
+const plutoIndent = indentService.of((context, position) => {
+	const line = context.lineAt(position, -1);
 
-	for (const problem of problems) {
-		const line = Math.min(Math.max(1, problem.line), loaded.model.getLineCount());
-
-		if (seen.has(line)) {
-			continue;
-		}
-
-		seen.add(line);
-		marks.push({
-			range: new loaded.monaco.Range(line, 1, line, 1),
-			options: {
-				isWholeLine: true,
-				className: problem.severity === 'info' ? undefined : `pg-mark-${problem.severity}`,
-				lineNumberClassName: `pg-line-${problem.severity}`,
-			},
-		});
+	if (line.from === 0) {
+		return 0;
 	}
 
-	return marks;
-}
+	const previous = context.state.doc.lineAt(Math.max(0, line.from - 1));
+	const base = /^\s*/.exec(previous.text)?.[0].replace(/\t/g, ' '.repeat(context.unit)).length ?? 0;
+	const after = context.textAfterPos(position);
+	const opened = INCREASE_INDENT.test(previous.text) ? context.unit : 0;
+	const closed = DECREASE_INDENT.test(after) ? context.unit : 0;
 
-function debugMarks(
-	loaded: Loaded,
-	breakpoints: readonly number[],
-	pausedLine: number | undefined,
-): Monaco.editor.IModelDeltaDecoration[] {
-	const last = loaded.model.getLineCount();
-	const marks: Monaco.editor.IModelDeltaDecoration[] = breakpoints
-		.filter((line) => line <= last)
-		.map((line) => ({
-			range: new loaded.monaco.Range(line, 1, line, 1),
-			options: { glyphMarginClassName: 'pg-breakpoint' },
-		}));
+	return Math.max(0, base + opened - closed);
+});
 
-	if (pausedLine !== undefined && pausedLine <= last) {
-		marks.push({
-			range: new loaded.monaco.Range(pausedLine, 1, pausedLine, 1),
-			options: {
-				isWholeLine: true,
-				className: 'pg-paused-line',
-				glyphMarginClassName: 'pg-paused',
-			},
-		});
-	}
-
-	return marks;
-}
-
-/**
- * The Pluto code editor: Monaco with astral's theme, SDK completions and hovers, and live problem markers.
- * @param props The source, SDK entries, problems and the run and format shortcuts.
- * @returns The editor.
- */
 export function CodeEditor(props: CodeEditorProps) {
 	let host!: HTMLDivElement;
 	let syncing = false;
-	const [loaded, setLoaded] = createSignal<Loaded | undefined>(undefined, { ownedWrite: true });
+	const wrapping = new Compartment();
+	const [view, setView] = createSignal<EditorView | undefined>(undefined, { ownedWrite: true });
 
-	// Replaces only the changed span, then puts the cursors and scroll back, so undo and the caret survive.
-	function write(current: Loaded, text: string) {
-		const { editor, model, monaco } = current;
-		const old = model.getValue();
+	function write(current: EditorView, text: string) {
+		const old = current.state.doc.toString();
 
 		if (old === text) {
 			return;
@@ -151,23 +212,13 @@ export function CodeEditor(props: CodeEditorProps) {
 		while (end < shortest - start && old[old.length - 1 - end] === text[text.length - 1 - end])
 			end += 1;
 
-		const view = editor.saveViewState();
-		const range = monaco.Range.fromPositions(
-			model.getPositionAt(start),
-			model.getPositionAt(old.length - end),
-		);
-
-		editor.pushUndoStop();
-		editor.executeEdits('astral', [{ range, text: text.slice(start, text.length - end) }]);
-		editor.pushUndoStop();
-
-		if (view) {
-			editor.restoreViewState(view);
-		}
+		current.dispatch({
+			changes: { from: start, to: old.length - end, insert: text.slice(start, text.length - end) },
+		});
 	}
 
 	function replace(text: string) {
-		const current = loaded();
+		const current = view();
 
 		if (current) {
 			write(current, text);
@@ -177,46 +228,34 @@ export function CodeEditor(props: CodeEditorProps) {
 	}
 
 	function insert(text: string) {
-		const current = loaded();
+		const current = view();
 
 		if (!current) {
 			return;
 		}
 
-		const { editor } = current;
-		const selection = editor.getSelection();
-
-		if (!selection) {
-			return;
-		}
-
-		editor.pushUndoStop();
-		editor.executeEdits('astral', [{ range: selection, text, forceMoveMarkers: true }]);
-		editor.pushUndoStop();
-		editor.focus();
+		current.dispatch(current.state.replaceSelection(text));
+		current.focus();
 	}
 
 	function reveal(line: number) {
-		const current = loaded();
+		const current = view();
 
 		if (!current) {
 			return;
 		}
 
-		const { editor, model, monaco } = current;
-		const target = Math.min(Math.max(1, line), model.getLineCount());
-		const first = model.getLineFirstNonWhitespaceColumn(target) || 1;
+		const target = clampLine(current.state, line);
+		const first = target.from + (target.text.length - target.text.trimStart().length);
 
-		editor.setSelection(
-			new monaco.Range(target, first, target, model.getLineMaxColumn(target)),
-		);
-		editor.revealLineInCenterIfOutsideViewport(target);
-		editor.focus();
+		current.dispatch({
+			selection: { anchor: first, head: target.to },
+			effects: EditorView.scrollIntoView(first, { y: 'center' }),
+		});
+		current.focus();
 	}
 
-	// Monaco handles keys before the page does; the playground's own shortcuts go to the page instead.
 	function keydown(event: KeyboardEvent) {
-		// Monaco takes Shift+F10 for its own menu, which is off; open the site's like the menu key does.
 		if (matchesKeyboardEvent(event, 'Shift+F10')) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -245,10 +284,67 @@ export function CodeEditor(props: CodeEditorProps) {
 		}
 	}
 
+	function toggleWrap(current: EditorView) {
+		const wrapped = wrapping.get(current.state) === EditorView.lineWrapping;
+
+		current.dispatch({ effects: wrapping.reconfigure(wrapped ? [] : EditorView.lineWrapping) });
+		return true;
+	}
+
+	function extensions() {
+		const smarts = intellisense(() => props.entries);
+
+		return [
+			lineNumbers(),
+			...(props.onToggleBreakpoint ? [debugGutter((line) => props.onToggleBreakpoint?.(line))] : []),
+			foldGutter(),
+			lintGutter(),
+			highlightActiveLineGutter(),
+			highlightSpecialChars(),
+			history(),
+			drawSelection(),
+			dropCursor(),
+			EditorState.allowMultipleSelections.of(true),
+			indentOnInput(),
+			indentUnit.of('\t'),
+			EditorState.tabSize.of(4),
+			plutoIndent,
+			bracketMatching(),
+			closeBrackets(),
+			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
+			rectangularSelection(),
+			crosshairCursor(),
+			highlightActiveLine(),
+			highlightSelectionMatches(),
+			pluto,
+			astralTheme,
+			marksField,
+			wrapping.of([]),
+			...smarts.extensions,
+			keymap.of([
+				{ key: 'Alt-z', run: toggleWrap },
+				{ key: 'Mod-/', run: toggleComment },
+				...closeBracketsKeymap,
+				...defaultKeymap,
+				...searchKeymap,
+				...historyKeymap,
+				...foldKeymap,
+				...completionKeymap,
+				indentWithTab,
+			]),
+			EditorView.contentAttributes.of({ 'aria-label': 'Plugin source' }),
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged && !syncing) {
+					props.onInput?.(update.state.doc.toString());
+				}
+			}),
+		];
+	}
+
 	createEffect(
-		() => [loaded(), props.value] as const,
+		() => [view(), props.value] as const,
 		([current, value]) => {
-			if (!current || current.model.getValue() === value) {
+			if (!current || current.state.doc.toString() === value) {
 				return;
 			}
 
@@ -259,91 +355,51 @@ export function CodeEditor(props: CodeEditorProps) {
 	);
 
 	createEffect(
-		() => [loaded(), props.problems.map((problem) => ({ ...problem }))] as const,
-		([current, problems]) => {
+		() =>
+			[
+				view(),
+				props.problems.map((problem) => ({ ...problem })),
+				[...(props.breakpoints ?? [])],
+				props.pausedLine,
+			] as const,
+		([current, problems, breakpoints, paused]) => {
 			if (!current) {
 				return;
 			}
 
-			current.monaco.editor.setModelMarkers(
-				current.model,
-				'astral',
-				markers(current, problems),
-			);
-			const marks = current.editor.createDecorationsCollection(lineMarks(current, problems));
+			current.dispatch(setDiagnostics(current.state, diagnostics(current.state, problems)), {
+				effects: setMarks.of({ problems, breakpoints, paused }),
+			});
 
-			return () => marks.clear();
-		},
-	);
-
-	createEffect(
-		() => [loaded(), [...(props.breakpoints ?? [])], props.pausedLine] as const,
-		([current, breakpoints, pausedLine]) => {
-			if (!current) {
-				return;
+			if (paused !== undefined && paused <= current.state.doc.lines) {
+				current.dispatch({
+					effects: EditorView.scrollIntoView(current.state.doc.line(paused).from, { y: 'nearest' }),
+				});
 			}
-
-			const marks = current.editor.createDecorationsCollection(
-				debugMarks(current, breakpoints, pausedLine),
-			);
-
-			if (pausedLine !== undefined) {
-				current.editor.revealLineInCenterIfOutsideViewport(pausedLine);
-			}
-
-			return () => marks.clear();
 		},
 	);
 
 	onSettled(() => {
-		let disposed = false;
-		let editor: Editor | undefined;
-
 		host.addEventListener('keydown', keydown, true);
 		props.controls?.({ replace, reveal, insert });
 
-		void import('./monaco').then(({ monaco, createEditor }) => {
-			if (disposed) {
-				return;
-			}
-
-			editor = createEditor(host, { value: props.value, entries: () => props.entries });
-			const model = editor.getModel();
-
-			if (!model) {
-				return;
-			}
-
-			editor.updateOptions({ glyphMargin: Boolean(props.onToggleBreakpoint) });
-			editor.onMouseDown((event) => {
-				const line = event.target.position?.lineNumber;
-
-				if (
-					line !== undefined &&
-					event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
-				) {
-					props.onToggleBreakpoint?.(line);
-				}
-			});
-			editor.onDidChangeModelContent(() => {
-				if (!syncing) {
-					props.onInput?.(model.getValue());
-				}
-			});
-			setLoaded({ monaco, editor, model });
+		const editor = new EditorView({
+			parent: host,
+			state: EditorState.create({ doc: props.value, extensions: extensions() }),
 		});
 
+		setView(editor);
+
 		return () => {
-			disposed = true;
 			host.removeEventListener('keydown', keydown, true);
-			editor?.getModel()?.dispose();
-			editor?.dispose();
+			editor.destroy();
 		};
 	});
 
 	return (
 		<EditorMenu
-			editor={() => loaded()?.editor}
+			editor={() => view()}
+			onFormat={() => props.onFormat?.()}
 			ref={(element) => (host = element)}
 			class='code-editor'
 		/>
