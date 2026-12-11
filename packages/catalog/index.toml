@@ -903,4 +903,4 @@ min_api_version = "0.1.51"
 description = "Hides that you are typing, with a toggle in the chat input to turn it on and off."
 icon = "KeyboardIcon"
 base = "plugins/astral.silent-typing/"
-authors = [{ name = "adrian", id = "224617799434108928" }, { name = "neoarz", id = "218675193592283137" }]
+authors = [{ name = "neoarz", id = "218675193592283137" }]
