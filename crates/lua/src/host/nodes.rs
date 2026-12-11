@@ -1729,9 +1729,8 @@ fn run_queued_decorations() {
 }
 
 fn decorate_queued(queued: &[QueuedDecoration]) {
-    let _held = host::lock();
-
     for entry in queued {
+        let _held = host::lock();
         let context = AstralDecorationContext {
             prefix: c"message.author:".as_ptr(),
             message_id: entry.message,

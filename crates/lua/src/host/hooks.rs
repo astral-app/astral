@@ -159,15 +159,45 @@ pub fn running_plugins() -> Vec<*mut Plugin> {
 
 pub static BUSY_FALLBACKS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+static BUSY_SITES: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> =
+    std::sync::Mutex::new(None);
+
+fn note_busy_site(caller: &std::panic::Location) {
+    let mut sites = BUSY_SITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *sites
+        .get_or_insert_with(std::collections::HashMap::new)
+        .entry(format!("{}:{}", caller.file(), caller.line()))
+        .or_default() += 1;
+}
+
+pub fn busy_sites() -> serde_json::Value {
+    let sites = BUSY_SITES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut rows: Vec<_> = sites.iter().flatten().collect();
+    rows.sort_by(|left, right| right.1.cmp(left.1));
+
+    rows.into_iter()
+        .take(12)
+        .map(|(site, count)| serde_json::json!({ "site": site, "count": count }))
+        .collect()
+}
+
+#[track_caller]
 pub fn busy<T>(fallback: T) -> T {
     BUSY_FALLBACKS.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+    note_busy_site(std::panic::Location::caller());
     host::redraw_after_busy();
 
     fallback
 }
 
+#[track_caller]
 pub fn deferred<T>(fallback: T) -> T {
     BUSY_FALLBACKS.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+    note_busy_site(std::panic::Location::caller());
 
     fallback
 }

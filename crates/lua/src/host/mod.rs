@@ -82,6 +82,7 @@ pub fn lock_wait_stats() -> Value {
         "lockWaitMs": nanos_to_ms(LOCK_WAIT_NANOS.load(Ordering::Relaxed)),
         "lockWaitMaxMs": nanos_to_ms(LOCK_WAIT_MAX_NANOS.load(Ordering::Relaxed)),
         "busyFallbacks": hooks::busy_fallbacks(),
+        "busySites": hooks::busy_sites(),
         "longHolds": long_holds(),
     })
 }
