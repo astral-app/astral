@@ -578,6 +578,42 @@ fn received_shares(work: &Path) {
     stop_host();
 }
 
+fn background_refreshes(work: &Path) {
+    let root = work.join("background-host");
+    plugin(
+        &root,
+        "refresher",
+        &manifest("astral.background-test", &["background"]),
+        "astral.state.runs = 0\nastral.events.on(astral.Event.BackgroundRefresh, function()\n  astral.state.runs = astral.state.runs + 1\nend)\n",
+    );
+    plugin(
+        &root,
+        "restricted",
+        &manifest("astral.background-restricted", &["storage"]),
+        "astral.storage.set('allowed', pcall(astral.events.on, 'background.refresh', function() end))\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    astral_core::app::background::refresh(move || sender.send(()).unwrap_or_default());
+    assert!(
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok()
+    );
+    assert_eq!(
+        eval("astral.background-test", "return astral.state.runs"),
+        "1"
+    );
+    assert_eq!(
+        eval(
+            "astral.background-restricted",
+            "return astral.storage.get('allowed')"
+        ),
+        "false"
+    );
+    stop_host();
+}
+
 fn picked_uploads(work: &Path) {
     let root = work.join("picked-upload-host");
     plugin(
@@ -3668,6 +3704,7 @@ fn lua_host_scenarios() {
     composer_styles(&work);
     discord_sounds(&work);
     received_shares(&work);
+    background_refreshes(&work);
     picked_uploads(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);

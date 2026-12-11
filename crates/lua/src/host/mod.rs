@@ -2309,7 +2309,8 @@ pub fn emit_event(name: &str) {
         | Event::NetworkOffline
         | Event::AddonsChange
         | Event::PictureInPictureStart
-        | Event::PictureInPictureStop),
+        | Event::PictureInPictureStop
+        | Event::BackgroundRefresh),
     ) = Event::parse(name)
     else {
         return;

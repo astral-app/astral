@@ -1,4 +1,5 @@
 pub mod activities;
+pub mod background_refresh;
 pub mod environment_facts;
 pub mod exit_diagnostics;
 pub mod facts;
@@ -330,6 +331,12 @@ fn install_startup_hooks(env: &mut JNIEnv, data_directory: &str, names: &[String
     java::log_failure(env, "watch for safe start", safe_start);
     let links = startup::route_incoming_links(env);
     java::log_failure(env, "route incoming astral links", links);
+    let refresh = background_refresh::install(env);
+    java::log_failure(
+        env,
+        "refresh addons during Discord's background sync",
+        refresh,
+    );
     let followed = activities::install(env);
     java::log_failure(env, "follow Discord's activities", followed);
     let back = navigation_back::install(env);

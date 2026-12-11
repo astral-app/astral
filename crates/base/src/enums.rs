@@ -136,6 +136,7 @@ lua_enums! {
         AudioPlayback = "audio.playback",
         SoundPlay = "sound.play",
         ShareReceive = "share.receive",
+        BackgroundRefresh = "background.refresh",
     }
     SheetItemType {
         Heading = "heading",

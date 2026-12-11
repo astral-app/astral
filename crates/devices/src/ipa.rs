@@ -163,6 +163,67 @@ pub fn add_url_scheme(ipa_path: &Path, scheme: &str) -> Result<(), String> {
     )
 }
 
+pub const BACKGROUND_TASK: &str = "llc.astral.refresh";
+const BACKGROUND_FETCH_MODE: &str = "fetch";
+
+fn push_missing(info: &mut plist::Dictionary, key: &str, value: &str) -> bool {
+    if !info
+        .get(key)
+        .is_some_and(|existing| existing.as_array().is_some())
+    {
+        info.insert(key.into(), plist::Value::Array(Vec::new()));
+    }
+
+    let Some(list) = info.get_mut(key).and_then(plist::Value::as_array_mut) else {
+        return false;
+    };
+
+    if list
+        .iter()
+        .any(|existing| existing.as_string() == Some(value))
+    {
+        return false;
+    }
+
+    list.push(plist::Value::String(value.into()));
+    true
+}
+
+pub fn add_background_refresh(ipa_path: &Path) -> Result<(), String> {
+    let mut ipa = Ipa::open(ipa_path)?;
+    let app = ipa.app()?;
+    let info_path = format!("{app}Info.plist");
+    let data = ipa.read(&info_path)?;
+    let mut info = archive::read_plist(&data)?;
+    let task_added = push_missing(
+        &mut info,
+        "BGTaskSchedulerPermittedIdentifiers",
+        BACKGROUND_TASK,
+    );
+    let mode_added = push_missing(&mut info, "UIBackgroundModes", BACKGROUND_FETCH_MODE);
+
+    if !task_added && !mode_added {
+        return Ok(());
+    }
+
+    let encoded = archive::write_plist(info, archive::is_binary_plist(&data))?;
+    drop(ipa);
+
+    archive::rewrite(
+        ipa_path,
+        "background-refresh",
+        |name| {
+            if name != info_path {
+                return Action::Keep;
+            }
+
+            let encoded = encoded.clone();
+            Action::Patch(Box::new(move |_| Ok(encoded)))
+        },
+        Vec::new(),
+    )
+}
+
 pub const ALTERNATE_ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
 const PHONE_SIZES: [&str; 2] = ["60x60@2x", "60x60@3x"];
 const PAD_SIZES: [&str; 2] = ["76x76@2x~ipad", "83.5x83.5@2x~ipad"];
@@ -434,6 +495,8 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
         .map_err(|error| format!("registering astral's URL scheme failed: {error}"))?;
     add_alternate_icons(&built)
         .map_err(|error| format!("adding astral's app icons failed: {error}"))?;
+    add_background_refresh(&built)
+        .map_err(|error| format!("registering astral's background refresh failed: {error}"))?;
     let astral_version =
         astral_tools_build::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
     stamp_build(&built, build_suffix, &astral_version)

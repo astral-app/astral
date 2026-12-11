@@ -194,6 +194,44 @@ fn url_scheme_is_added_once() {
 }
 
 #[test]
+fn background_refresh_is_declared_once() {
+    let directory = temporary("background");
+    let ipa = directory.0.join("Discord.ipa");
+    write_zip(
+        &ipa,
+        &[(
+            &entry("Info.plist"),
+            plist(&[
+                (
+                    "CFBundleIdentifier",
+                    Value::String("com.hammerandchisel.discord".into()),
+                ),
+                (
+                    "UIBackgroundModes",
+                    Value::Array(vec![Value::String("audio".into())]),
+                ),
+            ]),
+        )],
+    );
+    ipa::add_background_refresh(&ipa).expect("first");
+    ipa::add_background_refresh(&ipa).expect("second");
+    let info = archive::read_plist(&read_zip(&ipa)[&entry("Info.plist")]).expect("info");
+    let strings = |key: &str| -> Vec<String> {
+        info[key]
+            .as_array()
+            .expect("array")
+            .iter()
+            .filter_map(|value| value.as_string().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(strings("UIBackgroundModes"), ["audio", "fetch"]);
+    assert_eq!(
+        strings("BGTaskSchedulerPermittedIdentifiers"),
+        [ipa::BACKGROUND_TASK]
+    );
+}
+
+#[test]
 fn validates_extension_sets() {
     let source = vec![
         entry("PlugIns/BroadcastUpload.appex/Info.plist"),

@@ -7,6 +7,7 @@
 "astral.Event.AppScreenshot" = "events.lifecycle"
 "astral.Event.AppearanceChange" = "events.lifecycle"
 "astral.Event.AudioPlayback" = "audio"
+"astral.Event.BackgroundRefresh" = "background"
 "astral.Event.EmojiPick" = "ui.composer"
 "astral.Event.FontScaleChange" = "events.lifecycle"
 "astral.Event.Gateway" = "events.gateway"

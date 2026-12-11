@@ -2708,9 +2708,9 @@ pub fn catalog_refresh_due(now: i64, last: i64) -> bool {
     last <= 0 || now < last || now - last >= CATALOG_REFRESH_SECONDS
 }
 
-pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) {
+pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) -> bool {
     if !capable("refreshCatalog") || (!force && !catalog_refresh_due(now, last_catalog_refresh())) {
-        return;
+        return false;
     }
 
     store_setting("catalog-refreshed-at", json!(now));
@@ -2719,6 +2719,20 @@ pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) {
         &json!([]),
         Arc::new(move || catalog_refreshed(&changed)),
     );
+
+    true
+}
+
+pub fn refresh_catalog_in_background(now: i64, finished: Changed) -> bool {
+    refresh_catalog_if_due(
+        now,
+        false,
+        Arc::new(move || {
+            if host_text("catalogState") != "loading" {
+                finished();
+            }
+        }),
+    )
 }
 
 fn check_for_updates(changed: Changed) {
@@ -3070,7 +3084,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             if route == "updates" {
                 check_for_updates(changed);
             } else {
-                refresh_catalog_if_due(crate::support::bridge::epoch_ms() / 1000, true, changed);
+                let _ = refresh_catalog_if_due(
+                    crate::support::bridge::epoch_ms() / 1000,
+                    true,
+                    changed,
+                );
             }
 
             return None;
@@ -3197,5 +3215,5 @@ pub unsafe extern "C" fn astral_settings_pages_refresh_catalog_if_due(
     force: c_int,
     changed: AstralCallback,
 ) {
-    refresh_catalog_if_due(now, force != 0, adopt_changed(changed));
+    let _ = refresh_catalog_if_due(now, force != 0, adopt_changed(changed));
 }

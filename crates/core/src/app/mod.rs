@@ -1,3 +1,4 @@
+pub mod background;
 pub mod changelog;
 pub mod cloud;
 pub mod debug;

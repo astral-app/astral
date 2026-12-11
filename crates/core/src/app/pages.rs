@@ -453,7 +453,7 @@ pub fn configure(current: &App) {
 }
 
 pub fn refresh_catalog_if_due(force: bool) {
-    crate::settings::pages::refresh_catalog_if_due(
+    let _ = crate::settings::pages::refresh_catalog_if_due(
         super::now_seconds(),
         force,
         std::sync::Arc::new(super::refresh_settings),

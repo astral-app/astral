@@ -2133,6 +2133,7 @@ pub const fn event_permission(event: Event) -> Capability {
         }
         Event::AudioPlayback | Event::SoundPlay => Capability::Audio,
         Event::ShareReceive => Capability::ShareReceive,
+        Event::BackgroundRefresh => Capability::Background,
     }
 }
 

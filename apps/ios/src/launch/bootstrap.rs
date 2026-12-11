@@ -487,6 +487,7 @@ extern "C" fn bootstrap() {
     crate::launch::build_number::AstralRestoreDiscordBuild();
     crate::host::browser_login::AstralInstallBrowserLogin();
     crate::host::incoming_links::AstralRouteIncomingLinks();
+    crate::host::background_refresh::install();
     crate::host::network_filter::install();
     crate::launch::virtual_camera::AstralFixVirtualCamera();
     let _ = ENGINE.set(dictionary_json(

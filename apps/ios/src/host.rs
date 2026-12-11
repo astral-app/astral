@@ -1,3 +1,4 @@
+pub mod background_refresh;
 pub mod browser_auth;
 pub mod browser_login;
 pub mod incoming_links;
