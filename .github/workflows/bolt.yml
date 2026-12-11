@@ -49,18 +49,18 @@ jobs:
           bolt=llvm-bolt-20
           skipped="_Z12luaV_executeP9lua_StateP8CallInfo,_Z12luaV_executeP9lua_StateP8CallInfo/1"
           {
-            echo "## llvm-bolt on aarch64 Linux"
+            echo "## llvm-bolt on aarch64 Linux (non-relocation mode)"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
           for bench in rewrite gateway; do
             binary="$(cat "$RUNNER_TEMP/$bench.path")"
             work="$RUNNER_TEMP/$bench"
             mkdir -p "$work"
-            "$bolt" "$binary" --strict --skip-funcs="$skipped" -instrument -instrumentation-file="$work/profile.fdata" -o "$work/instrumented"
+            "$bolt" "$binary" -relocs=0 --skip-funcs="$skipped" -instrument -instrumentation-file="$work/profile.fdata" -o "$work/instrumented"
             "$work/instrumented" --bench --sample-count 50 > /dev/null
-            "$bolt" "$binary" --strict --skip-funcs="$skipped" -use-old-text -data="$work/profile.fdata" -o "$work/optimised" \
-              -reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions -split-all-cold \
-              -icf=1 -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
+            "$bolt" "$binary" -relocs=0 --skip-funcs="$skipped" -data="$work/profile.fdata" -o "$work/optimised" \
+              -reorder-blocks=ext-tsp -split-functions -split-all-cold \
+              -use-gnu-stack -dyno-stats > "$work/stats.txt" 2>&1
             "$binary" --bench --sample-count 200 > "$work/baseline.txt"
             "$work/optimised" --bench --sample-count 200 > "$work/bolted.txt"
             {
