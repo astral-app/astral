@@ -1,7 +1,6 @@
 pub mod composer;
 pub mod cutout_overlay;
 pub mod dialogs;
-pub mod discord_sounds;
 pub mod documents;
 pub mod fps_overlay;
 pub mod media_editor;

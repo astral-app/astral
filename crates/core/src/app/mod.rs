@@ -4,11 +4,11 @@ pub mod debug;
 mod dev;
 pub mod dev_relay;
 pub mod dev_server;
-mod gateway_watchdog;
 mod discord;
 pub mod exchange;
 mod ffi;
 pub mod fonts;
+mod gateway_watchdog;
 pub mod guest_event;
 pub mod guest_source;
 pub mod hook_cache;
@@ -187,6 +187,17 @@ unsafe extern "C" fn open_link(url: *const u8, length: usize) -> core::ffi::c_in
     core::ffi::c_int::from(crate::lua::host::events::open_link(&url))
 }
 
+unsafe extern "C" fn silence_discord_sound(name: *const u8, length: usize) -> core::ffi::c_int {
+    if name.is_null() || length == 0 {
+        return 0;
+    }
+
+    let name =
+        String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(name, length) }).into_owned();
+
+    core::ffi::c_int::from(discord_sound_silenced(&name))
+}
+
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
@@ -198,6 +209,7 @@ pub fn install_decorators() {
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_link_handler(Some(open_link));
+    wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));
     wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
     wire::message_menu::astral_wire_set_message_menu_provider(Some(nodes::astral_lua_message_menu));
@@ -843,7 +855,7 @@ pub fn read_picked_file(file: impl std::io::Read) -> Result<Vec<u8>, &'static st
 pub fn complete_file_pick_from(request: u64, name: &str, file: impl std::io::Read) {
     if lua_host::picked_files::wants(request) {
         match lua_host::picked_files::keep(file) {
-            Ok(kept) => lua_host::complete_kept_file_pick(request, name.as_bytes(), kept),
+            Ok(kept) => lua_host::complete_kept_file_pick(request, name.as_bytes(), &kept),
             Err(reason) => complete_file_pick(request, None, None, Some(reason)),
         }
         return;

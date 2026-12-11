@@ -5,8 +5,9 @@ use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{msg_send, sel};
-use objc2_foundation::{NSBundle, NSHashTable, NSURL};
+use objc2_foundation::{NSHashTable, NSURL};
 
+use crate::interface::bundle_paths;
 use crate::runtime::shared::Shared;
 use crate::runtime::swizzle::{Kind, replace};
 
@@ -25,17 +26,14 @@ fn players() -> &'static Mutex<Shared<NSHashTable<AnyObject>>> {
     PLAYERS.get_or_init(|| Mutex::new(Shared(NSHashTable::weakObjectsHashTable())))
 }
 
+fn player_url(player: &AnyObject) -> Option<Retained<NSURL>> {
+    unsafe { msg_send![player, url] }
+}
+
 fn follows(player: &AnyObject) -> bool {
-    let url: Option<Retained<NSURL>> = unsafe { msg_send![player, url] };
-
-    let Some(path) = url
-        .and_then(|url| url.URLByStandardizingPath())
-        .and_then(|url| url.path())
-    else {
-        return false;
-    };
-
-    path.length() > 0 && !path.hasPrefix(&NSBundle::mainBundle().bundlePath())
+    player_url(player)
+        .and_then(|url| bundle_paths::resolved_path(&url))
+        .is_some_and(|path| !bundle_paths::is_bundled(&path))
 }
 
 fn apply(player: &AnyObject) {

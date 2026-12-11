@@ -1,6 +1,6 @@
 pub mod audio_rate;
+pub mod bundle_paths;
 pub mod confirm_sheet;
-pub mod discord_sounds;
 pub mod emoji_composer;
 pub mod file_picker;
 pub mod fps_overlay;

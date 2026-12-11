@@ -120,7 +120,7 @@ pub fn claimed(frame: &[u8]) -> bool {
     super::host_taps::observe(frame);
     super::playback::observe(frame);
 
-    if super::media_save::claimed(frame) {
+    if super::media_save::claimed(frame) || super::discord_sounds::silenced(frame) {
         return true;
     }
 

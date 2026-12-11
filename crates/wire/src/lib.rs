@@ -12,6 +12,7 @@ pub mod composer;
 pub mod content_views;
 pub mod cursor;
 pub mod decorate;
+pub mod discord_sounds;
 pub mod emoji;
 pub mod events;
 pub mod fast_map;
