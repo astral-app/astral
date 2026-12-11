@@ -1,4 +1,5 @@
 pub mod background;
+pub mod bridge_discovery;
 pub mod changelog;
 pub mod cloud;
 pub mod debug;

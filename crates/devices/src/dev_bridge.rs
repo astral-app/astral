@@ -16,7 +16,9 @@ const POLL_WAIT: Duration = Duration::from_secs(25);
 const REPLY_WAIT: Duration = Duration::from_secs(30);
 const CONNECTED_WITHIN: Duration = Duration::from_secs(60);
 const ROUTE_PROBE: &str = "192.0.2.1:80";
-const TOKEN_BYTES: usize = 16;
+const TOKEN_LENGTH: usize = 16;
+const TOKEN_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_GROUP: usize = 4;
 
 pub struct Request {
     pub method: String,
@@ -423,12 +425,24 @@ fn local_address() -> Result<String, String> {
 }
 
 fn random_token() -> Result<String, String> {
-    let mut bytes = [0u8; TOKEN_BYTES];
+    let mut bytes = [0u8; TOKEN_LENGTH];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut random| random.read_exact(&mut bytes))
         .map_err(|error| format!("read randomness: {error}"))?;
 
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(bytes
+        .iter()
+        .map(|byte| char::from(TOKEN_ALPHABET[usize::from(byte & 31)]))
+        .collect())
+}
+
+pub fn pairing_code(token: &str) -> String {
+    token
+        .as_bytes()
+        .chunks(CODE_GROUP)
+        .map(|group| String::from_utf8_lossy(group).into_owned())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 fn listen(target: Target, address: &str) -> Result<(), String> {
@@ -482,6 +496,23 @@ pub fn serve_wireless() -> Result<(), String> {
         "scan this with the phone's camera (Developer mode on), or open {}",
         relay.link
     );
+    let service_name = this_host_name().map_or_else(
+        || "astral".to_owned(),
+        |name| name.trim_end_matches(".local").to_owned(),
+    );
+    let port = BRIDGE_PORT.parse().unwrap_or_default();
+    let text = crate::bonjour::txt_record(&[
+        ("bridge", &format!("http://{address}")),
+        ("fallback", &format!("http://{fallback}")),
+    ]);
+    let advertisement = crate::bonjour::advertise(&service_name, port, &text);
+
+    if advertisement.is_some() {
+        println!(
+            "or pick {service_name} under Developer on the phone and enter the code {}",
+            pairing_code(&relay.token)
+        );
+    }
     println!("the studio pushes through http://127.0.0.1:{BRIDGE_PORT}; stop with Ctrl-C");
 
     listen(Target::Phone(relay), &format!("0.0.0.0:{BRIDGE_PORT}"))

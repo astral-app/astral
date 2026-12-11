@@ -622,6 +622,60 @@ fn context() -> Context {
     }
 }
 
+const DEV_BRIDGES_ROW: &str = "dev-bridges";
+const DEV_BRIDGE_PREFIX: &str = "dev-bridge.";
+const PAIRING_CODE_LIMIT: usize = 24;
+
+#[optimize(size)]
+fn dev_bridge_rows() -> Vec<Row> {
+    if !setting("developer-mode") {
+        return Vec::new();
+    }
+
+    crate::app::bridge_discovery::browse();
+
+    crate::app::bridge_discovery::found()
+        .iter()
+        .enumerate()
+        .map(|(index, found)| {
+            row(
+                &format!("{DEV_BRIDGE_PREFIX}{index}"),
+                &found.name,
+                "res://ic_mana_link",
+                ROW_LINK,
+            )
+            .subtitle(tr("ASTRAL_DEV_BRIDGE_SUBTITLE"))
+        })
+        .collect()
+}
+
+#[optimize(size)]
+fn pair_with_bridge(index: &str) {
+    let Some(found) = index
+        .parse::<usize>()
+        .ok()
+        .and_then(|index| crate::app::bridge_discovery::found().into_iter().nth(index))
+    else {
+        return;
+    };
+
+    host_reply(
+        "editText",
+        &json!([tr("ASTRAL_DEV_BRIDGE_CODE_TITLE"), "", PAIRING_CODE_LIMIT]),
+        Arc::new(move |code: Option<String>| {
+            let Some(code) = code else { return };
+
+            match crate::app::bridge_discovery::pair_with(&found, &code) {
+                Some(address) => crate::app::host::toast(
+                    &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
+                    "",
+                ),
+                None => crate::app::host::toast(tr("ASTRAL_DEV_BRIDGE_WRONG_CODE"), ""),
+            }
+        }),
+    );
+}
+
 #[optimize(size)]
 fn developer_subtitle() -> String {
     if setting("developer-mode") {
@@ -655,8 +709,9 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 8] = [
+pub const LAYOUT_ROWS: [&str; 9] = [
     "sync",
+    DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
     startup_timings::ROUTE,
@@ -700,6 +755,7 @@ impl layout::Source for PageSource {
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             "addon-updates" => updates::addon_rows(),
+            DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
                 .and_then(plugin_with_id)
@@ -3379,6 +3435,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = key.strip_prefix("more.plugin.") {
         return Some(format!("{PLUGIN_ROUTE}{identifier}"));
+    }
+
+    if let Some(index) = key.strip_prefix(DEV_BRIDGE_PREFIX) {
+        pair_with_bridge(index);
+        return None;
     }
 
     match key {

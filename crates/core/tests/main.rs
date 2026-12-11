@@ -14,6 +14,7 @@ mod support;
 
 mod arrange;
 mod backup;
+mod bridge_discovery;
 mod byte_search;
 mod captured_screen;
 mod changelog;

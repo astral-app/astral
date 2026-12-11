@@ -23,7 +23,7 @@ pub mod wire_diff;
 pub mod worker;
 
 pub use astral_devices::{
-    adb, android, android_compat, android_module, avd, dev, dev_bridge, dev_tui, device,
+    adb, android, android_compat, android_module, avd, bonjour, dev, dev_bridge, dev_tui, device,
     ios_package, ios_sdk, ios_toolchain, ipa, ipa_groups, sideload, stage, symbols, usbmux, vphone,
     vphone_client, vphone_deploy, vphone_session, vphone_ssh,
 };

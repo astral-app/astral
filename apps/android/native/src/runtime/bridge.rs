@@ -373,7 +373,8 @@ impl Bridge for JniBridge {
             | Request::VisionText { .. }
             | Request::SpeechAvailability { .. }
             | Request::SpeechTranscribe { .. }
-            | Request::TextEmbeddings { .. } => Reply::Unsupported,
+            | Request::TextEmbeddings { .. }
+            | Request::BrowseBridges { .. } => Reply::Unsupported,
         }
     }
 }

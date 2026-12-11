@@ -205,6 +205,9 @@ pub enum Request<'a> {
     TextEmbeddings {
         texts: &'a [String],
     },
+    BrowseBridges {
+        seconds: u64,
+    },
 }
 
 pub enum Reply {

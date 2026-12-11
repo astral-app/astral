@@ -140,6 +140,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         row_keys(&sections[4]),
         [
             "developer-mode",
+            "dev-bridges",
             "staff-devtools",
             "fps-overlay",
             "built-in:astral.network-inspector"
@@ -147,7 +148,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
     );
     assert_eq!(sections[4]["rows"][0]["subtitle"], "<developer-subtitle>");
     assert_eq!(
-        sections[4]["rows"][2]["subtitle"],
+        sections[4]["rows"][3]["subtitle"],
         tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
     );
     assert_eq!(page["hero"]["title"], "");
