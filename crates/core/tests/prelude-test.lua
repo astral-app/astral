@@ -92,6 +92,26 @@ assert(Dog.is(dog) and Animal.is(dog) and tostring(dog) == "Dog(Rex)")
 
 assert(type(astral.state) == "table" and next(astral.state) == nil)
 
+local recent = astral.cache.lru(2)
+recent:set("a", 1)
+recent:set("b", 2)
+assert(recent:get("a") == 1)
+recent:set("c", 3)
+assert(recent:size() == 2 and recent:has("a") and recent:has("c") and not recent:has("b"))
+recent:set("a", nil)
+assert(recent:size() == 1 and recent:peek("c") == 3)
+recent:clear()
+assert(recent:size() == 0 and recent:get("c") == nil)
+assert(not pcall(astral.cache.lru, 0))
+
+local cdn = "https://cdn.discordapp.com"
+assert(astral.discord.avatar_url({ id = "175928847299117063", avatar = "abc" }) == $"{cdn}/avatars/175928847299117063/abc.webp?size=128")
+assert(astral.discord.avatar_url({ id = "1", avatar = "a_abc" }, { size = 64, animated = true }) == $"{cdn}/avatars/1/a_abc.gif?size=64")
+assert(astral.discord.avatar_url({ id = "175928847299117063" }) == $"{cdn}/embed/avatars/{(175928847299117063 >> 22) % 6}.png")
+assert(astral.discord.avatar_url({ id = "1", discriminator = "0007" }) == $"{cdn}/embed/avatars/2.png")
+assert(astral.discord.avatar_url({ id = "1", avatar = "abc" }, { guild = "9", member = { avatar = "def" } }) == $"{cdn}/guilds/9/users/1/avatars/def.webp?size=128")
+assert(astral.discord.avatar_url(nil) == nil)
+
 assert(astral.snowflake.timestamp("175928847299117063") == 1462015105796)
 assert(astral.snowflake.timestamp("nope") == nil)
 assert(astral.snowflake.from_time(1462015105796) == "175928847298985984")

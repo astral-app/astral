@@ -1999,6 +1999,11 @@ function astral.discord.clear_setting(path) end
 ---The signed-in account's user ID.
 ---@return astral.Snowflake?
 function astral.discord.me() end
+---A user's avatar URL: the server avatar when `guild` (with `member`, or `discord.members` to look it up) has one, else the account avatar, else Discord's default.
+---@param user { id: astral.Snowflake, avatar: string?, discriminator: string? }
+---@param options { size: integer?, guild: astral.Snowflake?, member: { avatar: string? }?, animated: boolean?, format: string? }?
+---@return string?
+function astral.discord.avatar_url(user, options) end
 ---Every server in Discord's cache, as `{ id, name }`.
 ---@return { id: astral.Snowflake, name: string }[]
 function astral.discord.guilds() end
@@ -2141,6 +2146,36 @@ function astral.permissions.any(granted, ...) end
 ---@param ... astral.Permission
 ---@return boolean
 function astral.permissions.all(granted, ...) end
+
+---@class astral.LruCache
+---@field capacity integer
+local LruCache = {}
+---The value for `key`, marking it most recently used.
+---@param key any
+---@return any
+function LruCache:get(key) end
+---The value for `key` without changing its order.
+---@param key any
+---@return any
+function LruCache:peek(key) end
+---@param key any
+---@return boolean
+function LruCache:has(key) end
+---Stores `value`, evicting the least recently used entry past capacity; `nil` deletes.
+---@param key any
+---@param value any
+function LruCache:set(key, value) end
+---@param key any
+function LruCache:delete(key) end
+---@return integer
+function LruCache:size() end
+function LruCache:clear() end
+
+astral.cache = {}
+---A map that keeps at most `capacity` entries, dropping the least recently used.
+---@param capacity integer
+---@return astral.LruCache
+function astral.cache.lru(capacity) end
 
 astral.list = {}
 ---@generic T, R

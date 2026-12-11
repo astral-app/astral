@@ -547,6 +547,145 @@ astral.snowflake = {
 	end,
 }
 
+local CDN = "https://cdn.discordapp.com"
+local DEFAULT_AVATAR_COUNT = 6
+local LEGACY_DEFAULT_AVATAR_COUNT = 5
+
+local fn default_avatar_index(user)
+	local discriminator = tonumber(user.discriminator)
+	if discriminator and discriminator > 0 then
+		return discriminator % LEGACY_DEFAULT_AVATAR_COUNT
+	end
+	local id = snowflake_integer(user.id) or 0
+	return (id >> SNOWFLAKE_TIME_SHIFT) % DEFAULT_AVATAR_COUNT
+end
+
+local fn avatar_query(hash, options)
+	local animated = options.animated and hash:sub(1, 2) == "a_"
+	local format = options.format or (animated and "gif" or "webp")
+	return $"{format}?size={options.size or 128}"
+end
+
+local fn member_avatar(user, options)
+	local member = options.member
+	if member == nil and options.guild then
+		local ok, found = pcall(astral.discord.member, options.guild, user.id)
+		member = ok and found or nil
+	end
+	local hash = type(member) == "table" and member.avatar
+	if options.guild and type(hash) == "string" and hash != "" then
+		return $"{CDN}/guilds/{options.guild}/users/{user.id}/avatars/{hash}.{avatar_query(hash, options)}"
+	end
+	return nil
+end
+
+fn astral.discord.avatar_url(user, options)
+	options = options or {}
+	if type(user) != "table" or user.id == nil then
+		return nil
+	end
+	local member_url = member_avatar(user, options)
+	if member_url then
+		return member_url
+	end
+	if type(user.avatar) == "string" and user.avatar != "" then
+		return $"{CDN}/avatars/{user.id}/{user.avatar}.{avatar_query(user.avatar, options)}"
+	end
+	return $"{CDN}/embed/avatars/{default_avatar_index(user)}.png"
+end
+
+local fn unlink(entry)
+	entry.newer.older = entry.older
+	entry.older.newer = entry.newer
+end
+
+local fn link_newest(cache, entry)
+	entry.older = cache.head
+	entry.newer = cache.head.newer
+	cache.head.newer.older = entry
+	cache.head.newer = entry
+end
+
+local Lru = astral.class("LruCache")
+
+fn Lru:init(capacity)
+	assert(math.type(capacity) == "integer" and capacity > 0, "astral.cache.lru: capacity must be a positive integer")
+	self.capacity = capacity
+	self.entries = {}
+	self.count = 0
+	self.head = {}
+	self.tail = {}
+	self.head.newer = self.tail
+	self.tail.older = self.head
+end
+
+fn Lru:get(key)
+	local entry = self.entries[key]
+	if not entry then
+		return nil
+	end
+	unlink(entry)
+	link_newest(self, entry)
+	return entry.value
+end
+
+fn Lru:peek(key)
+	local entry = self.entries[key]
+	return entry and entry.value
+end
+
+fn Lru:has(key)
+	return self.entries[key] != nil
+end
+
+fn Lru:set(key, value)
+	if value == nil then
+		return self:delete(key)
+	end
+	local entry = self.entries[key]
+	if entry then
+		entry.value = value
+		unlink(entry)
+		link_newest(self, entry)
+		return
+	end
+	entry = { key = key, value = value }
+	self.entries[key] = entry
+	link_newest(self, entry)
+	self.count += 1
+	if self.count > self.capacity then
+		local oldest = self.tail.older
+		unlink(oldest)
+		self.entries[oldest.key] = nil
+		self.count -= 1
+	end
+end
+
+fn Lru:delete(key)
+	local entry = self.entries[key]
+	if not entry then
+		return
+	end
+	unlink(entry)
+	self.entries[key] = nil
+	self.count -= 1
+end
+
+fn Lru:size()
+	return self.count
+end
+
+fn Lru:clear()
+	self.entries = {}
+	self.count = 0
+	self.head.newer = self.tail
+	self.tail.older = self.head
+end
+
+astral.cache = {
+	lru = |capacity| -> Lru.new(capacity),
+}
+
 astral.list = {
 	map = fn(items, transform)
 		local result = {}
