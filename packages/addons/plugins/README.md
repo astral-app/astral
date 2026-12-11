@@ -1,6 +1,6 @@
 # Plugins
 
-89 first-party plugins for astral, each in its own folder here.
+88 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -15,7 +15,6 @@
 - <img src="../../assets/readme-icons/chat-dots-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Chat Bubbles](chat-bubbles/): Draws a rounded bubble behind each message.
 - <img src="../../assets/readme-icons/link-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Clear URLs](clear-urls/): Removes tracking garbage from URLs before you send them.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Cross Mod Badges](cross-mod-badges/): Shows the badges people have from other client mods, such as Vencord, Aliucord and BetterDiscord, on their profile.
-- <img src="../../assets/readme-icons/shop-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Currency Conversions](currency-conversions/): Adds approximate conversions to your currency next to prices in messages, like $25 (≈ €22.62).
 - <img src="../../assets/readme-icons/keyboard-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Commands](custom-commands/): Create slash commands that send saved text, images, and videos.
 - <img src="../../assets/readme-icons/globe-earth-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom RPC](custom-rpc/): Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons.
 - <img src="../../assets/readme-icons/upload-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Custom Upload Hosts](custom-upload-hosts/): Uploads files to Catbox, Litterbox or your own host from a button beside the chat input, and puts the links in your message.
@@ -86,7 +85,7 @@
 - <img src="../../assets/readme-icons/language-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Translate](translate/): Translate messages.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Typing Avatars](typing-avatars/): Shows the avatars of people typing in the channel.
 - <img src="../../assets/readme-icons/arrow-angle-left-up-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Undo Send](undo-send/): Holds each message you send for a few seconds, with an Undo button that puts it back in the chat input before it goes out.
-- <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unit Converter](unit-converter/): Adds metric or imperial conversions next to measurements in messages, like 5 ft (≈ 1.52 m).
+- <img src="../../assets/readme-icons/arrows-left-right-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unit Conversion](unit-conversion/): Shows prices, weights, lengths, volumes, cooking measures, temperatures and speeds in the units you use, right where they are written. Long-press a message to see the originals.
 - <img src="../../assets/readme-icons/embed-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Unsuppress Embeds](unsuppress-embeds/): Adds a message long-press row that brings back suppressed link embeds.
 - <img src="../../assets/readme-icons/user-circle-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Valid User](valid-user/): Resolves unknown user mentions in messages and adds /resolveuser.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [View Raw](view-raw/): View and copy raw data for messages, channels, guilds, and user profiles.

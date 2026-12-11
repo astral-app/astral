@@ -37,4 +37,3 @@ fn decoded_bodies_respect_the_limit() {
     assert!(!decodes("compress"));
     assert!(decodes(" GZIP "));
 }
-

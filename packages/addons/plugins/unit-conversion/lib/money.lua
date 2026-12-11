@@ -95,33 +95,8 @@ function M.format(amount, currency, language)
 	return symbol and symbol .. number or currency .. NBSP .. number
 end
 
-local fn convert_part(part, target, rates, language)
-	local out, last = {}, 1
-	for _, price in ipairs(prices.find(part)) do
-		local converted = price.currency != target and M.convert(price.amount, price.currency, target, rates)
-		if converted then
-			out[#out + 1] = part:sub(last, price.finish)
-			out[#out + 1] = " (≈ " .. M.format(converted, target, language) .. ")"
-			last = price.finish + 1
-		end
-	end
-	out[#out + 1] = part:sub(last)
-	return table.concat(out)
-end
-
-function M.convert_text(text, target, rates, language)
-	local out, last = {}, 1
-	while true do
-		local start, finish = text:find("https?://%S+", last)
-		if start == nil then
-			break
-		end
-		out[#out + 1] = convert_part(text:sub(last, start - 1), target, rates, language)
-		out[#out + 1] = text:sub(start, finish)
-		last = finish + 1
-	end
-	out[#out + 1] = convert_part(text:sub(last), target, rates, language)
-	return table.concat(out)
+function M.decimal_comma(language)
+	return COMMA_DECIMAL[tostring(language or ""):match("^%a+") or ""] != nil
 end
 
 return M

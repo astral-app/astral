@@ -152,13 +152,13 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
-id = "astral.currency-conversions"
-name = "Currency Conversions"
+id = "astral.unit-conversion"
+name = "Unit Conversion"
 version = "0.1.0"
 min_api_version = "0.1.66"
-description = "Adds approximate conversions to your currency next to prices in messages, like $25 (≈ €22.62)."
-icon = "ShopIcon"
-base = "plugins/astral.currency-conversions/"
+description = "Shows prices, weights, lengths, volumes, cooking measures, temperatures and speeds in the units you use, right where they are written. Long-press a message to see the originals."
+icon = "ArrowsLeftRightIcon"
+base = "plugins/astral.unit-conversion/"
 
 [[plugins.authors]]
 name = "adrian"
@@ -973,19 +973,6 @@ min_api_version = "0.1.55"
 description = "Hides the red counts for incoming friend requests and message requests."
 icon = "BellIcon"
 base = "plugins/astral.no-pending-count/"
-
-[[plugins.authors]]
-name = "adrian"
-id = "224617799434108928"
-
-[[plugins]]
-id = "astral.unit-converter"
-name = "Unit Converter"
-version = "0.1.1"
-min_api_version = "0.1.0"
-description = "Adds metric or imperial conversions next to measurements in messages, like 5 ft (≈ 1.52 m)."
-icon = "ArrowsLeftRightIcon"
-base = "plugins/astral.unit-converter/"
 
 [[plugins.authors]]
 name = "adrian"

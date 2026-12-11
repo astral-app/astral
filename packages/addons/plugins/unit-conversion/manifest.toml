@@ -1,0 +1,19 @@
+id = "astral.unit-conversion"
+name = "Unit Conversion"
+description = "Shows prices, weights, lengths, volumes, cooking measures, temperatures and speeds in the units you use, right where they are written. Long-press a message to see the originals."
+version = "0.1.0"
+min_api_version = "0.1.66"
+icon = "ArrowsLeftRightIcon"
+main = "main.lua"
+permissions = [
+	"events.lifecycle",
+	"network",
+	"storage",
+	"ui.message_actions",
+	"ui.text",
+	"ui.toasts",
+]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
