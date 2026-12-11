@@ -862,6 +862,19 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
+id = "astral.avatar-radius"
+name = "Avatar Radius"
+version = "0.0.1"
+min_api_version = "0.1.19"
+description = "Rounds avatars to a corner radius you choose instead of circles."
+icon = "UserSquareIcon"
+base = "plugins/astral.avatar-radius/"
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins]]
 id = "astral.sticker-sizes"
 name = "Sticker Sizes"
 version = "0.0.2"

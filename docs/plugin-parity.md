@@ -7,6 +7,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 | Plugin | What it does | astral API it uses |
 | --- | --- | --- |
 | [Always Animate](../packages/addons/plugins/always-animate/) | Animates avatars, server icons, banners and emoji everywhere, not only when you tap them. | `astral.ui.image_rewrite` |
+| [Avatar Radius](../packages/addons/plugins/avatar-radius/) | Rounds avatars to a corner radius you choose instead of circles. | `astral.ui.patch`, `astral.ui.refresh` |
 | [Call Join Confirmation](../packages/addons/plugins/call-join-confirmation/) | Asks before you join a voice channel or start a call, so a stray tap does not put you in one. | `astral.discord.request`, `astral.events.on`, `astral.gateway.send`, `astral.ui.confirm` |
 | [Channel Typing Indicators](../packages/addons/plugins/channel-typing-indicators/) | Shows typing dots beside channels where people are typing. | `astral.discord.relationship`, `astral.events.on`, `astral.ui.insert`, `astral.ui.refresh` |
 | [Chat Bubbles](../packages/addons/plugins/chat-bubbles/) | Draws a rounded bubble behind each message's text, media and embeds. | `astral.ui.message_background` |
