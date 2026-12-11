@@ -21,6 +21,13 @@
 ---@field emojis { id: astral.Snowflake, name: string, animated: boolean, available: boolean }[]
 ---@field stickers { id: astral.Snowflake, name: string, available: boolean }[] API 0.1.20
 
+---@class astral.ReadState
+---@field ack_message_id? astral.Snowflake the last message you read
+---@field last_message_id? astral.Snowflake the newest message Discord knows of in the channel
+---@field unread boolean a message arrived after the last one you read
+---@field mention_count integer mentions of you since then
+---@field badge_count integer
+
 ---@class astral.Member
 ---@field roles astral.Snowflake[]
 ---@field nick? string
@@ -2051,6 +2058,9 @@ function astral.discord.ignored(id) end
 ---@param channel astral.Snowflake
 ---@return boolean muted whether the channel, or the server it belongs to, is muted right now
 function astral.discord.muted(channel) end
+---@param channel astral.Snowflake
+---@return astral.ReadState? state how far you have read the channel, as Discord last stored it; nil when it has none
+function astral.discord.read_state(channel) end
 
 astral.storage = {}
 ---@alias astral.StorageValue string|number|boolean|table

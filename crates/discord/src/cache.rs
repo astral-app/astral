@@ -1352,6 +1352,48 @@ pub fn channel_muted(channel_id: &str, now: &str) -> bool {
     with(|state| state.channel_muted(channel_id, now))
 }
 
+fn snowflake_number(value: Option<&Value>) -> u64 {
+    value
+        .and_then(Value::as_str)
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default()
+}
+
+pub fn read_state_summary(read_state: &Value, channel: Option<&Value>) -> Value {
+    let acked = snowflake_number(read_state.get("ack_message_id"));
+    let newest = snowflake_number(channel.and_then(|channel| channel.get("last_message_id")))
+        .max(snowflake_number(read_state.get("last_message_id")));
+    let count = |field: &str| read_state.get(field).and_then(Value::as_i64).unwrap_or(0);
+
+    json!({
+        "ack_message_id": read_state.get("ack_message_id").cloned().unwrap_or(Value::Null),
+        "last_message_id": (newest > 0).then(|| newest.to_string()),
+        "unread": newest > acked,
+        "mention_count": count("mention_count"),
+        "badge_count": count("badge_count"),
+    })
+}
+
+pub fn read_state(channel_id: &str) -> Option<Value> {
+    if channel_id.is_empty() || channel_id.len() > MAX_STORED_KEY {
+        return None;
+    }
+
+    let read_state = with(|state| {
+        state
+            .column(
+                "SELECT v FROM read_states WHERE k = ?1",
+                &[padded_key(channel_id).as_bytes()],
+            )
+            .as_deref()
+            .and_then(stored_value)
+    })?;
+    let channel = channel_guild(channel_id)
+        .and_then(|guild| stored("channels", &format!("{guild}:{channel_id}")));
+
+    Some(read_state_summary(&read_state, channel.as_ref()))
+}
+
 pub fn relationship_type(user_id: &str) -> Option<i64> {
     with(|state| state.relationship_type(user_id))
 }

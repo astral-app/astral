@@ -698,6 +698,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         ("relationship", api::astral_lua_discord_relationship),
         ("ignored", api::astral_lua_discord_ignored),
         ("muted", api::astral_lua_discord_muted),
+        ("read_state", api::astral_lua_discord_read_state),
         ("stored", api::astral_lua_discord_stored),
         ("stored_scan", api::astral_lua_discord_stored_scan),
     ] {

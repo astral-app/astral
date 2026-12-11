@@ -65,6 +65,7 @@
 "astral.discord.override_setting" = "discord.settings"
 "astral.discord.permissions" = "discord.permissions"
 "astral.discord.raw_message" = "discord.messages"
+"astral.discord.read_state" = "discord.guilds"
 "astral.discord.relationship" = "discord.relationships"
 "astral.discord.request" = "discord.api"
 "astral.discord.sticker" = "discord.guilds"

@@ -805,6 +805,14 @@ fn discord_muted(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+fn discord_read_state(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::DiscordGuilds)?;
+    let channel = lua.check_text(1)?;
+    push_optional_json(lua, discord::read_state(&channel));
+
+    Ok(1)
+}
+
 fn discord_message(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessages)?;
     let (channel, message) = (lua.check_text(1)?, lua.check_text(2)?);
@@ -1718,6 +1726,7 @@ lua_function!(astral_lua_discord_nickname, discord_nickname);
 lua_function!(astral_lua_discord_relationship, discord_relationship);
 lua_function!(astral_lua_discord_ignored, discord_ignored);
 lua_function!(astral_lua_discord_muted, discord_muted);
+lua_function!(astral_lua_discord_read_state, discord_read_state);
 lua_function!(astral_lua_discord_message, discord_message);
 lua_function!(astral_lua_discord_raw_message, discord_raw_message);
 lua_function!(astral_lua_discord_permissions, discord_permissions);
