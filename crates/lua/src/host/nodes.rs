@@ -307,6 +307,18 @@ pub unsafe extern "C" fn astral_lua_patch_node(
                 break;
             }
 
+            if reference == crate::api::NOREF {
+                let before = crate::host::conflicts::PatchOwners::snapshot(patch);
+                patch.fields |= crate::wire::abi::PATCH_HIDDEN;
+                owners.note(
+                    &before,
+                    patch,
+                    unsafe { (*plugin).identifier() },
+                    &identifier,
+                );
+                continue;
+            }
+
             let mut lua = plugin_lua(plugin);
             let top = lua.top();
             lua.push_reference(reference);

@@ -12,6 +12,8 @@ local native = {
 	composer = astral.ui.composer,
 	message_background = astral.ui.message_background,
 	patch = astral.ui.patch,
+	hide = astral.ui.hide,
+	show = astral.ui.show,
 	insert = astral.ui.insert,
 	register_composer_button = astral.ui.register_composer_button,
 	composer_in_pill = astral.ui.composer_in_pill,
@@ -1194,7 +1196,7 @@ fn astral.ui.style_text(styler)
 	end)
 end
 
-fn astral.ui.patch(selector, patcher)
+local fn node_selector(selector)
 	local id, kind = selector, nil
 	if type(selector) == "table" then
 		id, kind = selector.id, selector.path or selector.type
@@ -1209,6 +1211,21 @@ fn astral.ui.patch(selector, patcher)
 			id = "within:" .. tostring(selector.within) .. "\29" .. tostring(id or "")
 		end
 	end
+	return id, kind
+end
+
+fn astral.ui.hide(selector)
+	local id, kind = node_selector(selector)
+	return native.hide(id, kind)
+end
+
+fn astral.ui.show(selector)
+	local id, kind = node_selector(selector)
+	return native.show(id, kind)
+end
+
+fn astral.ui.patch(selector, patcher)
+	local id, kind = node_selector(selector)
 	return native.patch(id, kind, fn(node)
 		local result = patcher(node)
 		if type(result) != "table" then

@@ -932,6 +932,25 @@ fn node_patch(work: &Path) {
         ),
         "nil"
     );
+    eval(
+        "astral.node-patch-test",
+        "astral.ui.hide({ id = 'demo.gone:', type = 'view' }) astral.ui.hide({ id = 'demo.gone:', type = 'view' })",
+    );
+    assert_eq!(
+        patched(c"demo.gone:1", c"view", 0)
+            .expect("hidden by selector")
+            .fields,
+        PATCH_HIDDEN
+    );
+    assert!(patched(c"demo.gone:1", c"text", 0).is_none());
+    assert_eq!(
+        eval(
+            "astral.node-patch-test",
+            "return tostring(astral.ui.show({ id = 'demo.gone:', type = 'view' })) .. tostring(astral.ui.show({ id = 'demo.gone:', type = 'view' }))"
+        ),
+        "truefalse"
+    );
+    assert!(patched(c"demo.gone:1", c"view", 0).is_none());
     let card = patched(c"demo.card:42", c"view", 0).expect("card");
     assert_eq!(
         (card.background, card.radius, card.padding[3]),

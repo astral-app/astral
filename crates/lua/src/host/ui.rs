@@ -2676,6 +2676,62 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+fn hide_selector(lua: &mut Lua, function: &str) -> Result<(String, String), String> {
+    lua.require_permission(Capability::UiPatch)?;
+    let prefix = lua.check_text(1)?;
+    let kind = lua.opt_text(2, "")?;
+
+    if prefix.len() < 3 || prefix.len() >= 96 {
+        return Err(format!("{function}: id prefix must be 3 to 95 characters"));
+    }
+
+    Ok((prefix, kind))
+}
+
+pub fn hide_nodes(lua: &mut Lua) -> Outcome {
+    let (prefix, kind) = hide_selector(lua, "astral.ui.hide")?;
+    let plugin = me(lua);
+    let exists = plugin
+        .node_patches
+        .iter()
+        .any(|entry| entry.reference == NOREF && entry.prefix == prefix && entry.kind == kind);
+
+    if !exists {
+        if plugin.node_patches.len() >= 32 {
+            return Err(
+                "astral.ui.hide: at most 32 patches and hidden selectors per plugin".into(),
+            );
+        }
+
+        plugin.node_patches.push(crate::host::NodePatch {
+            prefix,
+            kind,
+            reference: NOREF,
+        });
+        host::sync_patch_prefixes();
+    }
+
+    Ok(0)
+}
+
+pub fn show_nodes(lua: &mut Lua) -> Outcome {
+    let (prefix, kind) = hide_selector(lua, "astral.ui.show")?;
+    let plugin = me(lua);
+    let before = plugin.node_patches.len();
+    plugin.node_patches.retain(|entry| {
+        !(entry.reference == NOREF && entry.prefix == prefix && entry.kind == kind)
+    });
+    let removed = plugin.node_patches.len() != before;
+
+    if removed {
+        host::sync_patch_prefixes();
+    }
+
+    lua.push_bool(removed);
+
+    Ok(1)
+}
+
 pub fn decorate(lua: &mut Lua) -> Outcome {
     let name = lua.check_text(1)?;
     lua.check_type(2, lua::TFUNCTION)?;

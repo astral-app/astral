@@ -1380,6 +1380,13 @@ function astral.ui.style_sheets(styler) end
 ---@param selector string|astral.PatchSelector
 ---@param patcher fun(node: astral.PatchTarget): astral.NodePatch?
 function astral.ui.patch(selector, patcher) end
+---Keeps every node the selector matches hidden across Phoenix redraws, without running Lua per node. Shares `astral.ui.patch`'s limit of 32 per plugin and ends when the plugin stops. Needs `ui.patch`; API 0.1.64.
+---@param selector string|astral.PatchSelector
+function astral.ui.hide(selector) end
+---Stops hiding what `astral.ui.hide(selector)` hid; false when nothing matched.
+---@param selector string|astral.PatchSelector
+---@return boolean
+function astral.ui.show(selector) end
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
 ---@field uri? string what a player plays: an https or content URL
