@@ -2,7 +2,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use memchr::memmem;
 
-pub const PIECE_KEYS: [&str; 4] = ["text", "spans.text", "spans.linkName", "accessibilityText"];
+pub const PIECE_KEYS: [&str; 5] = [
+    "text",
+    "spans.text",
+    "spans.linkName",
+    "accessibilityText",
+    "accessibilityLabel",
+];
 
 pub const DISPLAY_KEYS: [&str; 13] = [
     "text",

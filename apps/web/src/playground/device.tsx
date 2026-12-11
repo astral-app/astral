@@ -30,6 +30,16 @@ export const SCREENS = [
 	{ value: 'profile', label: 'Profile' },
 	{ value: 'settings', label: 'Settings' },
 ];
+/** Further captured Discord screens, picked from a menu beside the tab bar. */
+export const MORE_SCREENS = [
+	{ value: 'menu', label: 'Message menu' },
+	{ value: 'emoji', label: 'Emoji picker' },
+	{ value: 'search', label: 'Search' },
+	{ value: 'servers', label: 'Server list' },
+	{ value: 'dms', label: 'Direct messages' },
+	{ value: 'notifications', label: 'Notifications' },
+	{ value: 'you', label: 'Your profile' },
+];
 /** The screens while building an icon pack, which adds its preview. */
 export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
 
@@ -74,6 +84,27 @@ export function Device(props: DeviceProps) {
 					value={props.session.route.split('/')[0]}
 					onValueChange={(route) => route && props.session.navigate(route)}
 				/>
+				<select
+					class='pg-input device-more'
+					aria-label='More screens'
+					value={
+						MORE_SCREENS.some((screen) => screen.value === props.session.route)
+							? props.session.route
+							: ''
+					}
+					onChange={(event) => {
+						const next = event.currentTarget.value;
+
+						if (next) {
+							props.session.navigate(next);
+						}
+					}}
+				>
+					<option value=''>More…</option>
+					<For each={MORE_SCREENS}>
+						{(screen) => <option value={screen.value}>{screen.label}</option>}
+					</For>
+				</select>
 				<select
 					class='pg-input device-locale'
 					aria-label='Phone language'

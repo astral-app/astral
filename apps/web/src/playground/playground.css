@@ -585,7 +585,8 @@
 	font: 12px var(--font-mono);
 }
 
-.device-bar > .device-locale {
+.device-bar > .device-locale,
+.device-bar > .device-more {
 	flex: none;
 	width: auto;
 	height: 28px;
