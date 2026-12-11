@@ -1079,6 +1079,13 @@ pub fn function_words(view: &AstralImageView, offset: u64, count: usize) -> Vec<
 }
 
 const VTABLE_TRAMPOLINE: [u32; 3] = [0xf940_0804, 0xf940_0000, 0xd61f_0080];
+const VTABLE_RELEASE_STUB: [u32; 5] = [
+    0xf940_0c01,
+    0xb400_0061,
+    0xf940_0000,
+    0xd61f_0020,
+    0xd65f_03c0,
+];
 const MAX_CALLBACKS_SIZE: u64 = 0x100;
 const POINTER_ALIGN: u64 = 8;
 
@@ -1123,6 +1130,24 @@ fn is_trampoline(image: &Image, offset: u64) -> bool {
         })
 }
 
+fn is_release_stub(image: &Image, offset: u64) -> bool {
+    image
+        .bytes(image.text_base.wrapping_add(offset), 20)
+        .is_some_and(|bytes| {
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(VTABLE_RELEASE_STUB)
+                .all(|(word, expected)| u32::from_le_bytes(*word) == expected)
+        })
+}
+
+fn forwards_through_stub(image: &Image, call: u64, forward: u64, stub: Option<&[u8; 8]>) -> bool {
+    stub.map(|stub| code_offset(image, u64::from_le_bytes(*stub)))
+        .is_some_and(|stub| stub < forward && forward < call && is_release_stub(image, stub))
+}
+
 fn is_host_vtable(image: &Image, words: &[[u8; 8]]) -> bool {
     let [_, size, align, call, forward, ..] = words else {
         return false;
@@ -1139,8 +1164,10 @@ fn is_host_vtable(image: &Image, words: &[[u8; 8]]) -> bool {
     }
 
     let forward = code_offset(image, u64::from_le_bytes(*forward));
+    let call = code_offset(image, u64::from_le_bytes(*call));
 
-    code_offset(image, u64::from_le_bytes(*call)) == forward + 12 && is_trampoline(image, forward)
+    (call == forward + 12 && is_trampoline(image, forward))
+        || forwards_through_stub(image, call, forward, words.get(5))
 }
 
 fn host_vtable_by_shape(image: &Image) -> Option<u64> {

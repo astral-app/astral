@@ -193,3 +193,46 @@ fn refuses_early_return_guards_that_branch_elsewhere() {
     write_words(&mut text, 0, &guard);
     assert!(evaluators(&text, BASE, &[BASE, BASE + 0x100], &[DESCRIPTOR]).is_err());
 }
+
+const SPLIT_WRAPPER: [u32; 20] = [
+    0xf95a_2008,
+    0xf100_091f,
+    0x5400_0100,
+    0x5294_b708,
+    0xf868_6808,
+    0xb100_051f,
+    0x5400_0080,
+    0x5284_7da8,
+    0x3868_6808,
+    0x3600_0068,
+    0x5280_0040,
+    0xd65f_03c0,
+    0xa9bf_7bfd,
+    0x9100_03fd,
+    0x9400_0006,
+    0x1200_1c08,
+    0x7100_051f,
+    0x1a9f_17e0,
+    0xa8c1_7bfd,
+    0xd65f_03c0,
+];
+
+#[test]
+fn finds_a_guarded_wrapper_around_the_evaluator_that_reads_the_experiment() {
+    let mut text = vec![0; 0x100];
+    write_words(&mut text, 0, &SPLIT_WRAPPER);
+    write_words(&mut text, 0x50, &[0xd103_03ff, 0x9000_0033, 0x9102_0273]);
+    let starts = [BASE, BASE + 0x50];
+
+    assert_eq!(
+        evaluators(&text, BASE, &starts, &[DESCRIPTOR]),
+        Ok(vec![BASE])
+    );
+    assert!(evaluators(&text, BASE, &starts, &[DESCRIPTOR + 8]).is_err());
+}
+
+#[test]
+fn skips_platform_variants_of_the_access_experiment() {
+    let bytes = b"2026-12-phoenix-app-access-desktop2026-11-phoenix-app-access";
+    assert_eq!(experiment_offsets(bytes).collect::<Vec<_>>(), vec![34]);
+}

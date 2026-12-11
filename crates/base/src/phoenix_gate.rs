@@ -5,7 +5,10 @@ pub fn experiment_offsets(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
         .windows(7 + ACCESS_SUFFIX.len())
         .enumerate()
         .filter_map(|(offset, name)| {
-            (name[7..] == *ACCESS_SUFFIX
+            let continues = bytes.get(offset + name.len()) == Some(&b'-');
+
+            (!continues
+                && name[7..] == *ACCESS_SUFFIX
                 && name[4] == b'-'
                 && name[..4].iter().all(u8::is_ascii_digit)
                 && name[5..7].iter().all(u8::is_ascii_digit))
@@ -174,6 +177,7 @@ pub fn evaluators(
 ) -> Result<Vec<u64>, String> {
     let words = text.as_chunks::<4>().0;
     let mut candidates = Vec::new();
+    let mut bodies = Vec::new();
 
     for (index, start) in starts.iter().enumerate() {
         let Some(offset) = start
@@ -199,14 +203,16 @@ pub fn evaluators(
             continue;
         };
 
-        let Some(signature) = decode_guard(body) else {
-            continue;
-        };
-
         let anchored = (0..body.len()).any(|instruction| {
             decode_address_reference(body, instruction, *start)
                 .is_some_and(|target| descriptors.contains(&target))
         });
+        bodies.push((*start, body, anchored));
+
+        let Some(signature) = decode_guard(body) else {
+            continue;
+        };
+
         candidates.push((*start, signature, anchored));
     }
 
@@ -216,7 +222,7 @@ pub fn evaluators(
         .collect();
 
     let Some((_, signature, _)) = anchored.first() else {
-        return Err("Phoenix access experiment has no validated evaluator".into());
+        return guarded_wrappers(&bodies);
     };
 
     if anchored.iter().any(|(_, other, _)| other != signature) {
@@ -237,4 +243,59 @@ pub fn evaluators(
     }
 
     Ok(found)
+}
+
+const BRANCH_LINK: Encoding = Encoding {
+    mask: 0xfc00_0000,
+    value: 0x9400_0000,
+};
+const MAX_WRAPPER_WORDS: usize = 32;
+const CALL_OFFSET_BITS: u32 = 26;
+
+fn called_function(start: u64, index: usize, word: u32) -> Option<u64> {
+    BRANCH_LINK.matches(word).then(|| {
+        let unused = u32::BITS - CALL_OFFSET_BITS;
+        let offset = i64::from(((word << unused) as i32) >> unused) * 4;
+
+        start
+            .wrapping_add(index as u64 * 4)
+            .wrapping_add_signed(offset)
+    })
+}
+
+fn returns_none_early(body: &[[u8; 4]]) -> bool {
+    body.windows(RETURN_NONE.len()).any(|pair| {
+        pair.iter()
+            .map(|word| u32::from_le_bytes(*word))
+            .eq(RETURN_NONE.iter().copied())
+    })
+}
+
+fn guarded_wrappers(bodies: &[(u64, &[[u8; 4]], bool)]) -> Result<Vec<u64>, String> {
+    let anchors: Vec<u64> = bodies
+        .iter()
+        .filter(|(_, _, anchored)| *anchored)
+        .map(|(start, _, _)| *start)
+        .collect();
+
+    let wrappers: Vec<u64> = bodies
+        .iter()
+        .filter(|(_, body, _)| body.len() <= MAX_WRAPPER_WORDS && returns_none_early(body))
+        .filter(|(start, body, _)| {
+            body.iter().enumerate().any(|(index, word)| {
+                called_function(*start, index, u32::from_le_bytes(*word))
+                    .is_some_and(|callee| anchors.contains(&callee))
+            })
+        })
+        .map(|(start, _, _)| *start)
+        .collect();
+
+    if !(1..=MAX_EVALUATORS).contains(&wrappers.len()) {
+        return Err(format!(
+            "Phoenix access experiment has no validated evaluator ({} guarded wrappers)",
+            wrappers.len()
+        ));
+    }
+
+    Ok(wrappers)
 }
