@@ -407,6 +407,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "toml",
+ "ureq 2.12.1",
  "zip",
  "zstd",
 ]
@@ -4126,6 +4127,8 @@ dependencies = [
  "once_cell",
  "rustls",
  "rustls-pki-types",
+ "serde",
+ "serde_json",
  "url",
  "webpki-roots 0.26.11",
 ]

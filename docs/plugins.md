@@ -349,7 +349,7 @@ Inside this repository the same commands are `cargo astral repo keygen|sign|link
 
 ### Keyless signing
 
-A repository on GitHub can skip key management: `astral-dev sign --keyless <dir>` runs `cosign sign-blob` for each signature, so in a GitHub Actions job with `id-token: write` Sigstore issues a short-lived certificate for the workflow and records every signature in its public Rekor log. The repository's key is then `sigstore:github:<owner>/<repo>`, which `link --github <owner>/<repo>` writes into the link.
+A repository on GitHub can skip key management: `astral-dev sign --keyless <dir>` signs each file itself, with no cosign install: in a GitHub Actions job with `id-token: write` Sigstore issues a short-lived certificate for the workflow and records every signature in its public Rekor log. The repository's key is then `sigstore:github:<owner>/<repo>`, which `link --github <owner>/<repo>` writes into the link.
 
 ```yaml
 permissions:
@@ -357,7 +357,6 @@ permissions:
   id-token: write
 steps:
   - uses: actions/checkout@v5
-  - uses: sigstore/cosign-installer@v4
   - uses: cargo-bins/cargo-binstall@main
   - run: cargo binstall -y --git https://github.com/astral-app/astral astral-tools
   - run: astral-dev sign --keyless .

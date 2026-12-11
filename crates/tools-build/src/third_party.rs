@@ -76,32 +76,7 @@ fn key_signer(key_path: &str) -> Result<impl Fn(&[u8]) -> Result<String, String>
 }
 
 fn sigstore_signature(message: &[u8]) -> Result<String, String> {
-    let work = std::env::temp_dir().join(format!("astral-sigstore-{}", std::process::id()));
-    std::fs::create_dir_all(&work).map_err(|error| error.to_string())?;
-    let (input, bundle) = (work.join("message"), work.join("bundle.json"));
-    std::fs::write(&input, message).map_err(|error| error.to_string())?;
-    let status = std::process::Command::new("cosign")
-        .args([
-            "sign-blob",
-            "--yes",
-            "--new-bundle-format",
-            "--use-signing-config=false",
-            "--bundle",
-        ])
-        .arg(&bundle)
-        .arg(&input)
-        .status()
-        .map_err(|error| format!("could not run cosign: {error}"))?;
-    let signed = std::fs::read(&bundle);
-    let _ = std::fs::remove_dir_all(&work);
-
-    if !status.success() {
-        return Err(format!("cosign sign-blob failed ({status})"));
-    }
-
-    signed
-        .map(|bundle| STANDARD.encode(bundle))
-        .map_err(|error| format!("cosign wrote no bundle: {error}"))
+    crate::sigstore_sign::sign_keyless(message).map(|bundle| STANDARD.encode(bundle))
 }
 
 fn sign(root: &Path, sign: SignMessage) -> Result<(), String> {

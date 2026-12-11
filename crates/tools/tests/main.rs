@@ -57,6 +57,7 @@ mod rust_magic;
 mod rust_padding;
 mod settings_schema;
 mod signing;
+mod sigstore_sign;
 mod support;
 mod symbols;
 mod tools;

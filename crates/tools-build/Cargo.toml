@@ -56,3 +56,8 @@ redundant_else = "deny"
 struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
+
+[dependencies.ureq]
+version = "2"
+default-features = false
+features = ["tls", "json"]

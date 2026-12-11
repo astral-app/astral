@@ -32,6 +32,7 @@ pub mod release_notes;
 pub mod repo;
 pub mod sdk_files;
 pub mod signing;
+pub mod sigstore_sign;
 pub mod third_party;
 pub mod version_bump;
 pub mod wire_probe;
