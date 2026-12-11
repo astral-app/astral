@@ -64,6 +64,8 @@ fn clang() -> Clang {
                     text(&sdk),
                     "-iframework".into(),
                     text(&sdk.join("System/Library/SubFrameworks")),
+                    "-DINFINITY=__builtin_inff()".into(),
+                    "-DNAN=__builtin_nanf(\"0x7fc00000\")".into(),
                 ],
             }
         }
