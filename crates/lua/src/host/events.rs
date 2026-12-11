@@ -200,6 +200,21 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     false
 }
 
+fn plugin_snapshot() -> Vec<*mut Plugin> {
+    let _held = host::lock();
+
+    host::plugins()
+}
+
+/// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
+#[track_caller]
+fn plugin_turn(plugin: *mut Plugin) -> Option<host::Held> {
+    let held = host::lock();
+    let present = host::plugins().contains(&plugin) && unsafe { (*plugin).running() };
+
+    present.then_some(held)
+}
+
 fn plugin_lua(plugin: *mut Plugin) -> Option<Lua> {
     Lua::of_plugin(unsafe { &*plugin })
 }
@@ -298,12 +313,10 @@ fn mentions_my_role(data: &Value, guild: &str, current_user: &str) -> bool {
 }
 
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
-    let _held = host::lock();
-
-    for plugin in host::plugins() {
-        if !unsafe { (*plugin).running() } {
+    for plugin in plugin_snapshot() {
+        let Some(_turn) = plugin_turn(plugin) else {
             continue;
-        }
+        };
 
         for subscription in subscriptions(plugin, |callback| callback.event == Event::MessageCreate)
         {
@@ -348,12 +361,11 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
     };
 
     let mut verdict = Verdict::Keep;
-    let _held = host::lock();
 
-    for plugin in host::plugins() {
-        if !unsafe { (*plugin).running() } {
+    for plugin in plugin_snapshot() {
+        let Some(_turn) = plugin_turn(plugin) else {
             continue;
-        }
+        };
 
         let wanted = subscriptions(plugin, |callback| {
             callback.event == Event::Gateway
