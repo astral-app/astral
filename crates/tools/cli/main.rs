@@ -183,7 +183,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "sideload --ipa <IPA> --bundle-id <id> [--device <udid>] [--profile <mobileprovision>]",
         sideload::run,
     ),
-    ("sign", "sign [--key <pem>]", signing::run),
+    ("sign", "sign [--key <pem>] [--changed]", signing::run),
     (
         "repo",
         "repo <keygen [<dir>] | sign [--key <pem> | --keyless] [<dir>] | link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]>",

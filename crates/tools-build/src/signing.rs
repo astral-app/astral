@@ -600,20 +600,48 @@ fn default_signing_key() -> String {
     )
 }
 
+fn signed_as_is(folder: &Path, files: BTreeMap<String, String>, key: &SigningKey) -> bool {
+    read_plugin_signature(folder).is_ok_and(|existing| {
+        existing.files == files
+            && verify(
+                &key.verifying_key(),
+                &signature_message(&files),
+                &existing.signature,
+            )
+    })
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("sign")
         .string("key", &default_signing_key())
+        .boolean("changed")
         .parse(arguments)?;
     let key = private_key(&flags.get("key"))?;
+    let only_changed = flags.flag("changed");
+    let mut skipped = 0;
 
     for folder in repo::plugin_folders()? {
+        if only_changed && signed_as_is(&folder, plugin_files(&folder)?, &key) {
+            skipped += 1;
+            continue;
+        }
+
         write_plugin_signature(&folder, &key)
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
 
     for folder in repo::pack_folders()? {
+        if only_changed && signed_as_is(&folder, pack_files(&folder)?, &key) {
+            skipped += 1;
+            continue;
+        }
+
         write_pack_signature(&folder, &key)
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
+    }
+
+    if only_changed {
+        println!("{skipped} addons were already signed as they are");
     }
 
     for folder in repo::internal_plugin_folders()? {

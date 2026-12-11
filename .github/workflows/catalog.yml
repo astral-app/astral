@@ -23,6 +23,7 @@ jobs:
       group: sign-addons
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: write
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
@@ -35,15 +36,9 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+      - uses: ./.github/actions/astral-cli
         with:
-          version: "1.31.0"
-          backend: local
-
-      - name: Build the astral CLI
-        run: |
-          mbx build --quiet -p astral-tools
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+          token: ${{ github.token }}
 
       - name: Sign, verify and commit
         id: sign
@@ -59,7 +54,7 @@ jobs:
           key="$RUNNER_TEMP/astral-plugin-signing.pem"
           umask 077
           printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
-          ASTRAL_SIGNING_KEY_FILE="$key" astral sign
+          ASTRAL_SIGNING_KEY_FILE="$key" astral sign --changed
           rm -f "$key"
           astral test --only lua
           if git diff --quiet; then
@@ -95,6 +90,7 @@ jobs:
       group: pages
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -104,15 +100,9 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+      - uses: ./.github/actions/astral-cli
         with:
-          version: "1.31.0"
-          backend: local
-
-      - name: Build the astral CLI
-        run: |
-          mbx build --quiet -p astral-tools
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+          token: ${{ github.token }}
 
       - uses: ./.github/actions/site
         with:
