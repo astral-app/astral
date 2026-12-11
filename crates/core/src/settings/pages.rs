@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
+use crate::plugins::search_rank;
 use crate::render::swatch::{color_text, parse_color, swatch_uri};
 use crate::settings::layout;
 use crate::settings::model::{Card, Chip, Empty, Page, Row, Search, Section, ToolButton, Toolbar};
@@ -2229,7 +2230,6 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     let shown = selected_option("market.filter", "all");
     let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
         .into_iter()
-        .filter(|package| matches_query(package, &search))
         .filter(|package| match shown.as_str() {
             "installed" => installed_version(&string(package, "id"), kind).is_some(),
             "available" => installed_version(&string(package, "id"), kind).is_none(),
@@ -2250,7 +2250,42 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
         }
     }
 
-    list
+    relevant(list, &search)
+}
+
+#[optimize(size)]
+fn relevant(list: Vec<Value>, search: &str) -> Vec<Value> {
+    if search.trim().is_empty() {
+        return list;
+    }
+
+    let fields: Vec<[String; 4]> = list
+        .iter()
+        .map(|package| {
+            [
+                string(package, "name"),
+                string(package, "id"),
+                string(package, "description"),
+                author_names(package),
+            ]
+        })
+        .collect();
+    let entries: Vec<search_rank::Entry> = fields
+        .iter()
+        .map(|[name, id, description, authors]| search_rank::Entry {
+            name,
+            id,
+            description,
+            authors,
+        })
+        .collect();
+    let order = search_rank::rank(search, &entries);
+    let mut slots: Vec<Option<Value>> = list.into_iter().map(Some).collect();
+
+    order
+        .into_iter()
+        .filter_map(|index| slots[index].take())
+        .collect()
 }
 
 #[optimize(size)]

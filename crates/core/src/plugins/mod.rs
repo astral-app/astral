@@ -11,6 +11,7 @@ pub mod repositories;
 pub mod reviews;
 pub mod revocations;
 pub mod rollback;
+pub mod search_rank;
 pub mod signature_cache;
 pub mod signatures;
 pub mod sigstore;
