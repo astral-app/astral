@@ -5,6 +5,9 @@ pub mod x86;
 mod memory;
 
 #[cfg(any(target_os = "android", target_os = "linux"))]
+pub use memory::{allocate, page_size, write_fresh};
+
+#[cfg(any(target_os = "android", target_os = "linux"))]
 mod patching {
     use std::collections::HashMap;
     use std::sync::Mutex;

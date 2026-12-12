@@ -17,6 +17,9 @@ sha1 = "0.11"
 sha2 = "0.11"
 toml = "0.8"
 
+[dependencies.astral-dex]
+path = "../dex"
+
 [dependencies.astral-core]
 path = "../core"
 default-features = false
