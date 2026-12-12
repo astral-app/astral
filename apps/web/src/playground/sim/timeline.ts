@@ -22,7 +22,12 @@ export type TimelineStep = {
 	cost?: StepCost;
 };
 
-function describeInteraction({ kind, ...fields }: Interaction): string {
+/**
+ * Names an interaction the way the timeline lists it.
+ * @param interaction The interaction.
+ * @returns Its kind and plain fields.
+ */
+export function describeInteraction({ kind, ...fields }: Interaction): string {
 	const details = Object.entries(fields)
 		.filter(([, value]) => value !== undefined && typeof value !== 'object')
 		.map(([key, value]) => `${key}=${String(value)}`);

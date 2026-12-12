@@ -1,11 +1,18 @@
 import { For, Show } from 'solid-js';
 
+import { describeInteraction } from '~/playground/sim/timeline';
 import type { Session } from '~/playground/session';
 import { Button } from '~/ui';
 
 import type { Debugger } from './trace';
 
 type DebuggerPanelProps = { session: Session; debug: Debugger };
+
+function runningLabel(session: Session, step: number): string {
+	const happened = session.happened[step - 1];
+
+	return happened ? describeInteraction(happened.interaction) : 'main.lua loading';
+}
 
 /**
  * Records a run of main.lua and steps through it: lines, locals and the plugin's call stack at each step.
@@ -69,12 +76,30 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 				{(step) => (
 					<div class='debugger-state'>
 						<section>
+							<h4>Running</h4>
+							<code>{runningLabel(props.session, step().step ?? 0)}</code>
+						</section>
+						<section>
 							<h4>Locals at line {step().line}</h4>
 							<For each={step().locals}>
 								{(local) => (
 									<div class='console-row'>
 										<code>{local.name}</code>
 										<code class='console-muted'>{local.value}</code>
+									</div>
+								)}
+							</For>
+						</section>
+						<section>
+							<h4>Storage</h4>
+							<For
+								each={props.debug.storageAt(step())}
+								fallback={<p class='console-muted'>nothing stored yet</p>}
+							>
+								{(entry) => (
+									<div class='console-row' data-changed={entry.changed}>
+										<code>{entry.key}</code>
+										<code class='console-muted'>{entry.value}</code>
 									</div>
 								)}
 							</For>

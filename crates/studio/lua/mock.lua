@@ -538,10 +538,25 @@ merge(settings, {
 })
 
 local stored = {}
+local storage_states = {}
+local STORAGE_STATE_LIMIT = 500
+
+local fn remember_storage()
+	if not trace_debug or #storage_states >= STORAGE_STATE_LIMIT then
+		return
+	end
+	local copy = {}
+	for key, value in pairs(stored) do
+		copy[key] = value
+	end
+	storage_states[#storage_states + 1] = copy
+end
+
 merge(table_at(api, "storage", "astral.storage"), {
 	get = |key| -> stored[key],
 	set = fn(key, value)
 		stored[key] = value
+		remember_storage()
 	end,
 })
 
@@ -1376,7 +1391,7 @@ local fn start_trace()
 		if #steps >= TRACE_LIMIT or trace_debug.getinfo(2, "S").source ~= "=main.lua" then
 			return
 		end
-		steps[#steps + 1] = { line = line, locals = frame_locals(3), stack = plugin_stack(3), step = report.step }
+		steps[#steps + 1] = { line = line, locals = frame_locals(3), stack = plugin_stack(3), step = report.step, storage = #storage_states }
 	end, "l", 1000)
 end
 
@@ -1427,6 +1442,18 @@ else
 	evaluate_surfaces()
 end
 stop_trace()
+
+if trace_debug then
+	report.storage_states = {}
+	for index, state in ipairs(storage_states) do
+		local shown = {}
+		for key, value in pairs(state) do
+			shown[#shown + 1] = { key = tostring(key), value = describe(value) }
+		end
+		table.sort(shown, |left, right| -> left.key < right.key)
+		report.storage_states[index] = shown
+	end
+end
 
 report.commands = api.commands.list()
 report.world = {

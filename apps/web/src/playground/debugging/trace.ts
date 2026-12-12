@@ -12,12 +12,33 @@ export type TraceStep = {
 	locals: TraceLocal[];
 	stack: TraceFrame[];
 	step?: number;
+	storage?: number;
 };
 
-type TraceReply = { trace?: TraceStep[] | Record<string, never>; error?: string };
+export type StoredValue = { key: string; value: string; changed: boolean };
+
+type StorageState = { key: string; value: string }[];
+
+type TraceReply = {
+	trace?: TraceStep[] | Record<string, never>;
+	storage_states?: StorageState[] | Record<string, never>;
+	error?: string;
+};
 
 function stepsOf(reply: TraceReply): TraceStep[] {
-	return Array.isArray(reply.trace) ? reply.trace : [];
+	return Array.isArray(reply.trace)
+		? reply.trace.map((step) => ({
+				...step,
+				locals: Array.isArray(step.locals) ? step.locals : [],
+				stack: Array.isArray(step.stack) ? step.stack : [],
+			}))
+		: [];
+}
+
+function storageOf(reply: TraceReply): StorageState[] {
+	return Array.isArray(reply.storage_states)
+		? reply.storage_states.map((state) => (Array.isArray(state) ? state : []))
+		: [];
 }
 
 function parseReply(text: string): TraceReply {
@@ -32,6 +53,7 @@ function parseReply(text: string): TraceReply {
 export class Debugger {
 	private readonly breakpointsSignal = createSignal<number[]>([]);
 	private readonly stepsSignal = createSignal<TraceStep[]>([]);
+	private readonly storageSignal = createSignal<StorageState[]>([]);
 	private readonly indexSignal = createSignal(0);
 	private readonly recordedSignal = createSignal<string | undefined>(undefined);
 	private readonly errorSignal = createSignal<string | undefined>(undefined);
@@ -54,6 +76,21 @@ export class Debugger {
 
 	get current(): TraceStep | undefined {
 		return this.steps[this.index];
+	}
+
+	/**
+	 * What astral.storage held when a step ran, marking keys its latest write changed.
+	 * @param step The recorded step.
+	 * @returns Each stored key with its value.
+	 */
+	storageAt(step: TraceStep): StoredValue[] {
+		const states = this.storageSignal[0]();
+		const state = states[(step.storage ?? 0) - 1] ?? [];
+		const before = new Map(
+			(states[(step.storage ?? 0) - 2] ?? []).map((entry) => [entry.key, entry.value]),
+		);
+
+		return state.map((entry) => ({ ...entry, changed: before.get(entry.key) !== entry.value }));
 	}
 
 	/**
@@ -90,6 +127,7 @@ export class Debugger {
 		const steps = stepsOf(reply);
 
 		this.stepsSignal[1](() => steps);
+		this.storageSignal[1](() => storageOf(reply));
 		this.recordedSignal[1](session.source);
 		this.errorSignal[1](reply.error);
 		this.indexSignal[1](() => {
