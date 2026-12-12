@@ -15,6 +15,9 @@ fn little64(data: &[u8], offset: usize) -> Option<u64> {
 }
 
 const ELF_MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
+const NOP: [u8; 4] = [0x1f, 0x20, 0x03, 0xd5];
+const GRANT_MOVE: u32 = 0x5280_0048;
+const GRANT_STORE: u32 = 0x3900_0008;
 
 struct Elf<'a> {
     data: &'a [u8],
@@ -189,6 +192,126 @@ impl<'a> Elf<'a> {
         phoenix_gate::evaluators(code, addr, &self.function_starts(), &descriptors)
             .or_else(|_| phoenix_gate::referencing_evaluators(code, addr, &targets, &descriptors))
     }
+
+    fn gate_sites(&self) -> Result<(Vec<u64>, Vec<u64>), String> {
+        if let Ok(evaluators) = self.evaluators()
+            && !evaluators.is_empty()
+        {
+            return Ok((evaluators, Vec::new()));
+        }
+
+        Ok((Vec::new(), self.inline_grant_branches()?))
+    }
+
+    fn inline_grant_branches(&self) -> Result<Vec<u64>, String> {
+        let targets = self.string_addresses();
+
+        if targets.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let (addr, offset, size) = self.section(".text").ok_or("no .text section")?;
+        let code = self
+            .data
+            .get(offset as usize..(offset + size) as usize)
+            .ok_or("truncated .text")?;
+
+        find_inline_grant(code, addr, &targets)
+    }
+}
+
+fn find_inline_grant(code: &[u8], addr: u64, targets: &[u64]) -> Result<Vec<u64>, String> {
+    let words = code.as_chunks::<4>().0;
+    let word =
+        |index: usize| -> Option<u32> { words.get(index).map(|bytes| u32::from_le_bytes(*bytes)) };
+    let va = |index: usize| -> u64 { addr + index as u64 * 4 };
+
+    let mut string_refs = Vec::new();
+
+    for index in 0..words.len() {
+        let Some((reg, page)) = adrp_target(word(index), va(index)) else {
+            continue;
+        };
+        let Some(full) = add_immediate(word(index + 1), reg, page) else {
+            continue;
+        };
+        if targets.contains(&full) {
+            string_refs.push(va(index));
+        }
+    }
+
+    if string_refs.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut branches = Vec::new();
+
+    for index in 0..words.len() {
+        let Some(destination) = branch_eq_target(word(index), va(index)) else {
+            continue;
+        };
+        if !string_refs.contains(&destination) {
+            continue;
+        }
+        if word(index + 1) != Some(GRANT_MOVE) {
+            continue;
+        }
+        if !(2..=5).any(|ahead| matches!(word(index + ahead), Some(stored) if stored & 0xffc0_001f == GRANT_STORE)) {
+            continue;
+        }
+        branches.push(va(index));
+    }
+
+    branches.dedup();
+
+    if branches.len() > 1 {
+        return Err(format!(
+            "Phoenix access gate matched {} inline grant branches",
+            branches.len()
+        ));
+    }
+
+    Ok(branches)
+}
+
+fn adrp_target(word: Option<u32>, address: u64) -> Option<(u32, u64)> {
+    let word = word?;
+
+    if word & 0x9f00_0000 != 0x9000_0000 {
+        return None;
+    }
+
+    let immlo = (word >> 29) & 0x3;
+    let immhi = (word >> 5) & 0x7ffff;
+    let raw = i64::from(immhi << 2 | immlo);
+    let page = (address & !0xfff).wrapping_add((((raw << 43) >> 43) << 12) as u64);
+
+    Some((word & 0x1f, page))
+}
+
+fn add_immediate(word: Option<u32>, register: u32, base: u64) -> Option<u64> {
+    let word = word?;
+
+    if word & 0xffc0_0000 != 0x9100_0000
+        || word & 0x1f != register
+        || (word >> 5) & 0x1f != register
+    {
+        return None;
+    }
+
+    Some(base + u64::from((word >> 10) & 0xfff))
+}
+
+fn branch_eq_target(word: Option<u32>, address: u64) -> Option<u64> {
+    let word = word?;
+
+    if word & 0xff00_0010 != 0x5400_0000 || word & 0xf != 0 {
+        return None;
+    }
+
+    let raw = i64::from((word >> 5) & 0x7ffff);
+
+    Some(address.wrapping_add((((raw << 45) >> 45) * 4) as u64))
 }
 
 fn little16(data: &[u8], offset: usize) -> Option<u16> {
@@ -202,7 +325,7 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
         return Err("liblibdiscord_wasm_host.so is not an ELF object".into());
     }
 
-    let evaluators = Elf::parse(&data)?.evaluators()?;
+    let (evaluators, branches) = Elf::parse(&data)?.gate_sites()?;
 
     for evaluator in evaluators {
         let (addr, offset, size) = Elf::parse(&data)?
@@ -221,14 +344,29 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
             .copy_from_slice(&RETURN_TRUE);
     }
 
+    for branch in branches {
+        let (addr, offset, size) = Elf::parse(&data)?
+            .section(".text")
+            .ok_or("no .text section")?;
+
+        if branch < addr || branch >= addr + size {
+            return Err(format!("inline grant branch {branch:#x} is outside .text"));
+        }
+
+        let at = (offset + (branch - addr)) as usize;
+        data.get_mut(at..at + NOP.len())
+            .ok_or_else(|| format!("inline grant branch at {at:#x} runs past the file"))?
+            .copy_from_slice(&NOP);
+    }
+
     Ok(data)
 }
 
 pub fn opens_access_gate(data: &[u8]) -> bool {
     data.get(0..4) == Some(&ELF_MAGIC)
         && Elf::parse(data)
-            .and_then(|elf| elf.evaluators())
-            .map(|evaluators| !evaluators.is_empty())
+            .and_then(|elf| elf.gate_sites())
+            .map(|(evaluators, branches)| !evaluators.is_empty() || !branches.is_empty())
             .unwrap_or(false)
 }
 
@@ -415,5 +553,52 @@ mod tests {
         for size in 0..128 {
             assert!(patch_plan(&vec![0; size]).is_err());
         }
+    }
+
+    #[test]
+    fn decodes_the_resolver_string_reference() {
+        assert_eq!(
+            adrp_target(Some(0x90ff_05a1), 0x2194_f40),
+            Some((1, 0x248_000))
+        );
+        assert_eq!(
+            add_immediate(Some(0x9104_b021), 1, 0x248_000),
+            Some(0x248_12c)
+        );
+        assert_eq!(add_immediate(Some(0x9104_b021), 2, 0x248_000), None);
+    }
+
+    #[test]
+    fn decodes_the_grant_skip_branch() {
+        assert_eq!(
+            branch_eq_target(Some(0x5400_0140), 0x2194_f18),
+            Some(0x2194_f40)
+        );
+        assert_eq!(branch_eq_target(Some(0x5400_0141), 0x2194_f18), None);
+        assert_eq!(branch_eq_target(Some(0x1400_0001), 0x2194_f18), None);
+    }
+
+    #[test]
+    fn locates_the_inline_grant_branch() {
+        let addr = 0x2194_f18u64;
+        let mut words = vec![0xd503_201fu32; 12];
+        words[0] = 0x5400_0140;
+        words[1] = GRANT_MOVE;
+        words[2] = 0xf900_067f;
+        words[3] = 0x3900_0268;
+        words[10] = 0x90ff_05a1;
+        words[11] = 0x9104_b021;
+
+        let code: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+
+        assert_eq!(
+            find_inline_grant(&code, addr, &[0x248_12c]).unwrap(),
+            vec![addr]
+        );
+        assert!(
+            find_inline_grant(&code, addr, &[0x999_000])
+                .unwrap()
+                .is_empty()
+        );
     }
 }
