@@ -360,7 +360,8 @@ impl Server {
             entries
                 .values()
                 .map(|entry| (entry.path.clone(), entry.kind.to_owned())),
-        );
+        )
+        .with_signatures(astral_lint::signatures::parse(sdk_source()));
 
         Self {
             compile,
@@ -653,4 +654,5 @@ pub fn lint_entries() -> ApiEntries {
             .into_values()
             .map(|entry| (entry.path, entry.kind.to_owned())),
     )
+    .with_signatures(astral_lint::signatures::parse(sdk_source()))
 }

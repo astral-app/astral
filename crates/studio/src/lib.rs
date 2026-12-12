@@ -263,7 +263,10 @@ struct LintRequest {
 
 fn lint(input: &str) -> Result<Value, String> {
     let request: LintRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
-    let entries = request.entries.map(ApiEntries::new);
+    let entries = request.entries.map(|entries| {
+        ApiEntries::new(entries)
+            .with_signatures(astral_lint::signatures::parse(astral_lsp::sdk_source()))
+    });
     let literals: Vec<EnumLiteral> = request
         .literals
         .into_iter()

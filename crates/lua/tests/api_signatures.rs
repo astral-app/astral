@@ -31,6 +31,7 @@ fn reads_params_aliases_classes_and_functions() {
          function astral.thing.call(id, mode, options, format, kind, value, ...) end\n\
          ---@param skipped string\n\
          local other = 1\n\
+         ---@return boolean done\n\
          function astral.thing.bare() end\n",
     );
 
@@ -47,10 +48,12 @@ fn reads_params_aliases_classes_and_functions() {
                     param("kind", Some(&["string"])),
                     param("value", None),
                 ],
+                returns: None,
             },
             Signature {
                 path: "thing.bare".into(),
                 params: Vec::new(),
+                returns: kinds(&["boolean"]),
             },
         ]
     );

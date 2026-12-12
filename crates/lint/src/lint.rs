@@ -7,6 +7,9 @@ use crate::enums::{EnumLiteral, literal_findings};
 use crate::format::format;
 use crate::keywords::{is_word_byte, long_keywords};
 use crate::mask::code_mask;
+use crate::signatures::{Param, Signature};
+use crate::syntax::parse_expression;
+use crate::syntax::tree::Expression;
 
 const ALLOWED_FIELDS: [&str; 4] = [
     "astral.on_stop",
@@ -49,6 +52,7 @@ impl Problem {
 pub struct ApiEntries {
     kinds: BTreeMap<String, String>,
     parents: BTreeSet<String>,
+    signatures: BTreeMap<String, Signature>,
 }
 
 impl ApiEntries {
@@ -58,7 +62,20 @@ impl ApiEntries {
             .keys()
             .filter_map(|path| path.rsplit_once('.').map(|(parent, _)| parent.to_owned()))
             .collect();
-        Self { kinds, parents }
+        Self {
+            kinds,
+            parents,
+            signatures: BTreeMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_signatures(mut self, signatures: impl IntoIterator<Item = Signature>) -> Self {
+        self.signatures = signatures
+            .into_iter()
+            .map(|signature| (format!("astral.{}", signature.path), signature))
+            .collect();
+        self
     }
 }
 
@@ -220,6 +237,127 @@ fn api_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Problem> 
         .collect()
 }
 
+fn closing_paren(mask: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+
+    for (offset, byte) in mask.as_bytes()[open..].iter().enumerate() {
+        match byte {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+
+                if depth == 0 {
+                    return Some(open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    None
+}
+
+fn single(kind: &'static str) -> Option<BTreeSet<&'static str>> {
+    Some(BTreeSet::from([kind]))
+}
+
+fn dotted_path(expression: &Expression) -> Option<String> {
+    match expression {
+        Expression::Name { name } => Some(name.clone()),
+        Expression::Member { object, name } => Some(format!("{}.{name}", dotted_path(object)?)),
+        _ => None,
+    }
+}
+
+fn argument_kinds(argument: &Expression, entries: &ApiEntries) -> Option<BTreeSet<&'static str>> {
+    match argument {
+        Expression::Nil => single("nil"),
+        Expression::True | Expression::False => single("boolean"),
+        Expression::Number { .. } => single("number"),
+        Expression::String { .. } | Expression::Interpolated { .. } => single("string"),
+        Expression::Function { .. } | Expression::Lambda { .. } => single("function"),
+        Expression::Table { .. } => single("table"),
+        Expression::Paren { inner } => argument_kinds(inner, entries),
+        Expression::Call { callee, .. } => entries
+            .signatures
+            .get(&dotted_path(callee)?)?
+            .returns
+            .clone(),
+        _ => None,
+    }
+}
+
+fn call_arguments(source: &str, mask: &str, start: usize, path: &str) -> Option<Vec<Expression>> {
+    let open = start + path.len();
+
+    if mask.as_bytes().get(open) != Some(&b'(') {
+        return None;
+    }
+
+    let close = closing_paren(mask, open)?;
+
+    match parse_expression(&source[start..=close]).ok()? {
+        Expression::Call { arguments, .. } => Some(arguments),
+        _ => None,
+    }
+}
+
+fn mismatches(
+    path: &str,
+    params: &[Param],
+    arguments: &[Expression],
+    entries: &ApiEntries,
+) -> Vec<String> {
+    let mut found = Vec::new();
+
+    for (index, (param, argument)) in params.iter().zip(arguments).enumerate() {
+        if matches!(argument, Expression::Vararg) {
+            break;
+        }
+
+        let (Some(kinds), Some(given)) = (&param.kinds, argument_kinds(argument, entries)) else {
+            continue;
+        };
+
+        if kinds.is_disjoint(&given) {
+            let expected: Vec<&str> = kinds.iter().copied().collect();
+            let got: Vec<&str> = given.iter().copied().collect();
+            found.push(format!(
+                "{path}: argument {} '{}' expects {}, got {}",
+                index + 1,
+                param.name,
+                expected.join(" or "),
+                got.join(" or ")
+            ));
+        }
+    }
+
+    found
+}
+
+fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Problem> {
+    let mut problems = Vec::new();
+
+    for (start, path) in astral_paths(mask) {
+        let Some(signature) = entries.signatures.get(&path) else {
+            continue;
+        };
+        let Some(arguments) = call_arguments(source, mask, start, &path) else {
+            continue;
+        };
+
+        for message in mismatches(&path, &signature.params, &arguments, entries) {
+            problems.push(Problem {
+                line: line_of(source, start),
+                severity: Severity::Warning,
+                message,
+            });
+        }
+    }
+
+    problems
+}
+
 fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
     literal_findings(source, literals)
         .into_iter()
@@ -274,6 +412,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
 
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));
+        problems.extend(argument_problems(input.source, &mask, entries));
     }
 
     problems.extend(literal_problems(input.source, input.literals));

@@ -120,3 +120,44 @@ fn diff_marks_added_removed_and_kept_lines() {
         vec![Change::Same, Change::Removed, Change::Added, Change::Same]
     );
 }
+
+#[test]
+fn lint_flags_literal_arguments_of_the_wrong_kind() {
+    let entries = ApiEntries::new([
+        ("astral.settings".to_owned(), "table".to_owned()),
+        ("astral.settings.get".to_owned(), "function".to_owned()),
+        ("astral.settings.count".to_owned(), "function".to_owned()),
+    ])
+    .with_signatures(astral_lint::signatures::parse(
+        "---@param key string\n---@param fallback? boolean\nfunction astral.settings.get(key, fallback) end\n---@return integer\nfunction astral.settings.count() end\n",
+    ));
+    let source = "astral.settings.get(5, \"x\")\nastral.settings.get(\"ok\", true)\nastral.settings.get(name, ...)\nastral.settings.get(\"(\", nil)\nastral.settings.get(astral.settings.count())\n";
+    let problems = lint(&LintInput {
+        source,
+        entries: Some(&entries),
+        literals: &[],
+        warnings: &[],
+        error: None,
+    });
+    let messages: Vec<(usize, &str)> = problems
+        .iter()
+        .map(|problem| (problem.line, problem.message.as_str()))
+        .collect();
+    assert_eq!(
+        messages,
+        vec![
+            (
+                1,
+                "astral.settings.get: argument 1 'key' expects string, got number"
+            ),
+            (
+                1,
+                "astral.settings.get: argument 2 'fallback' expects boolean or nil, got string"
+            ),
+            (
+                5,
+                "astral.settings.get: argument 1 'key' expects string, got number"
+            ),
+        ]
+    );
+}

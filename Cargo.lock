@@ -483,6 +483,7 @@ dependencies = [
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
+ "astral-lint",
  "astral-native-cache",
  "astral-wire",
  "flate2",

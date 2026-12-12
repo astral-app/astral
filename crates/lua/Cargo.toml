@@ -61,6 +61,9 @@ default-features = false
 [dependencies.astral-base]
 path = "../base"
 
+[dependencies.astral-lint]
+path = "../lint"
+
 [dependencies.astral-wire]
 path = "../wire"
 
