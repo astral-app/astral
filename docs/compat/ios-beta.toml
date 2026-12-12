@@ -1,17 +1,19 @@
 phoenix = true
 channel = "beta"
 version = "359.0"
-build = "126491"
-phoenixUUID = "6892ddf2-0ce4-3b3b-9a85-fad5a15047ce"
-accessGate = 1
+build = "127240"
+phoenixUUID = "6f74d59c-993f-3b45-8ef1-4fff71a16228"
+accessGate = 0
+expiring = []
+serdeTables = 2535
 supported = true
 
 [probe]
-opsArrived = 4575044
-hostCall = 813648
-hostVtable = 94435368
-propertyCount = 1008
-resolved = 110
+opsArrived = 4678984
+hostCall = 813724
+hostVtable = 89898104
+propertyCount = 1028
+resolved = 112
 
 [probe.properties]
 absolute = 0
@@ -64,6 +66,7 @@ fullScreenBack = 218
 gap = 220
 height = 235
 hidden = 236
+holes = 243
 image = 249
 includeFontPadding = 251
 index = 252
@@ -113,6 +116,7 @@ startAfterScroll = 752
 steps = 481
 strike = 487
 text = 499
+textAlign = 500
 textTransform = 508
 tint = 522
 translateX = 535

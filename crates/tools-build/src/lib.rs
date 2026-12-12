@@ -17,6 +17,7 @@ pub mod deb_writer;
 pub mod dex;
 pub mod dex_code;
 pub mod dictionary;
+pub mod empty_library;
 pub mod extension_logic;
 pub mod feed;
 pub mod files;
