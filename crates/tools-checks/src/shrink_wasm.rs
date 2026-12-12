@@ -2,13 +2,14 @@ use std::path::Path;
 
 use wasm_opt::{Feature, OptimizationOptions};
 
-const RUST_WASM_FEATURES: [Feature; 6] = [
+const WASM_FEATURES: [Feature; 7] = [
     Feature::MutableGlobals,
     Feature::TruncSat,
     Feature::BulkMemory,
     Feature::SignExt,
     Feature::ReferenceTypes,
     Feature::Multivalue,
+    Feature::ExceptionHandling,
 ];
 
 fn file_size(path: &Path) -> u64 {
@@ -18,7 +19,7 @@ fn file_size(path: &Path) -> u64 {
 pub fn shrink(built: &Path, output: &Path) -> Result<(), String> {
     let mut options = OptimizationOptions::new_optimize_for_size();
 
-    for feature in RUST_WASM_FEATURES {
+    for feature in WASM_FEATURES {
         options.enable_feature(feature);
     }
 
