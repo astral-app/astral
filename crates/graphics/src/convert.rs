@@ -1,6 +1,7 @@
 use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 
+use resvg::usvg::FontdbResolver;
 use resvg::usvg::fontdb::{Database, Source};
 
 const MAX_SIDE: u32 = 4096;
@@ -37,7 +38,7 @@ fn loaded_family(database: &mut Database, data: Option<&'static [u8]>) -> Option
 }
 
 struct SvgFonts {
-    database: Arc<Database>,
+    resolver: FontdbResolver,
     family: Option<String>,
 }
 
@@ -60,25 +61,29 @@ fn svg_fonts() -> &'static SvgFonts {
         }
 
         SvgFonts {
-            database: Arc::new(database),
+            resolver: FontdbResolver::new(move || database),
             family: sans,
         }
     })
 }
 
-fn svg_options() -> resvg::usvg::Options<'static> {
+fn parse_svg(bytes: &[u8]) -> Option<resvg::usvg::Tree> {
     let fonts = svg_fonts();
     let defaults = resvg::usvg::Options::default();
-
-    resvg::usvg::Options {
+    let options = resvg::usvg::Options {
         font_family: fonts.family.clone().unwrap_or(defaults.font_family.clone()),
-        fontdb: fonts.database.clone(),
         ..defaults
-    }
+    };
+    let resolvers = resvg::usvg::Resolvers {
+        font: &fonts.resolver,
+        ..Default::default()
+    };
+
+    resvg::usvg::Tree::from_data(bytes, &options, &resolvers).ok()
 }
 
 fn svg_png(bytes: &[u8]) -> Option<Converted> {
-    let tree = resvg::usvg::Tree::from_data(bytes, &svg_options()).ok()?;
+    let tree = parse_svg(bytes)?;
     let size = tree.size();
     let longest = size.width().max(size.height());
 

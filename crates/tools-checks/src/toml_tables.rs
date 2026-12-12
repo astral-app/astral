@@ -64,8 +64,8 @@ fn expand_table(table: &mut Table) {
     }
 }
 
-fn renumber(table: &mut Table, next: &mut usize) {
-    table.set_position(*next);
+fn renumber(table: &mut Table, next: &mut isize) {
+    table.set_position(Some(*next));
     *next += 1;
 
     for (_, item) in table.iter_mut() {

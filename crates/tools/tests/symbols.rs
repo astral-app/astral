@@ -1,4 +1,5 @@
 use astral_tools::symbols::{arch_name, normalized_uuid, slices, symbolicate, uuid_for_arch};
+use object::macho::CpuSubtype;
 
 const UUID: &str = "EC5FDC5F-81F6-3F5F-924A-9A8E2EFFDBEF";
 
@@ -72,10 +73,16 @@ fn uuids_and_architectures_normalise() {
         normalized_uuid("6EFE1F29-6138-3G8A-A018-20B85C068476"),
         None
     );
-    assert_eq!(arch_name(object::macho::CPU_TYPE_ARM64, 2), "arm64e");
-    assert_eq!(arch_name(object::macho::CPU_TYPE_ARM64, 0), "arm64");
     assert_eq!(
-        arch_name(object::macho::CPU_TYPE_ARM64, 0x8000_0002),
+        arch_name(object::macho::CPU_TYPE_ARM64, CpuSubtype(2)),
+        "arm64e"
+    );
+    assert_eq!(
+        arch_name(object::macho::CPU_TYPE_ARM64, CpuSubtype(0)),
+        "arm64"
+    );
+    assert_eq!(
+        arch_name(object::macho::CPU_TYPE_ARM64, CpuSubtype(0x8000_0002)),
         "arm64e"
     );
 }

@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
 use addr2line::gimli;
-use object::macho::{CPU_SUBTYPE_ARM64E, CPU_SUBTYPE_MASK, CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+use object::macho::{
+    CPU_SUBTYPE_ARM64E, CPU_TYPE_ARM64, CPU_TYPE_X86_64, CpuSubtype, CpuSubtypeId, CpuType,
+};
 use object::read::macho::{FatArch, MachOFatFile32, MachOFatFile64};
 use object::{Object, ObjectSection, ObjectSegment};
 
@@ -15,12 +17,12 @@ pub struct Slice<'data> {
     pub data: &'data [u8],
 }
 
-pub fn arch_name(cputype: u32, cpusubtype: u32) -> String {
-    match (cputype, cpusubtype & !CPU_SUBTYPE_MASK) {
+pub fn arch_name(cputype: CpuType, cpusubtype: CpuSubtype) -> String {
+    match (cputype, cpusubtype.id()) {
         (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E) => "arm64e".to_owned(),
         (CPU_TYPE_ARM64, _) => "arm64".to_owned(),
         (CPU_TYPE_X86_64, _) => "x86_64".to_owned(),
-        (other, subtype) => format!("cpu{other}.{subtype}"),
+        (CpuType(other), CpuSubtypeId(subtype)) => format!("cpu{other}.{subtype}"),
     }
 }
 
@@ -43,8 +45,8 @@ fn thin(data: &[u8]) -> Option<Slice<'_>> {
     let hex: String = uuid.iter().map(|byte| format!("{byte:02x}")).collect();
     Some(Slice {
         arch: arch_name(
-            header_word(data, CPU_TYPE_OFFSET)?,
-            header_word(data, CPU_SUBTYPE_OFFSET)?,
+            CpuType(header_word(data, CPU_TYPE_OFFSET)?),
+            CpuSubtype(header_word(data, CPU_SUBTYPE_OFFSET)?),
         ),
         uuid: hex,
         data,
