@@ -10,6 +10,7 @@ pub mod editor;
 pub mod extension_web;
 pub mod fingerprint;
 pub mod fuzz;
+pub mod grammar;
 pub mod i18n;
 pub mod mcp;
 pub mod palette;
