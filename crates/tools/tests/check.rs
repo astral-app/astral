@@ -15,14 +15,14 @@ fn picks_affected_steps() {
     for (path, want) in [
         (
             "crates/lua/src/host/mod.rs",
-            "rust,rust magic numbers,rust padding lines,lua tests",
+            "rust,rust magic numbers,rust padding lines,typos,lua tests",
         ),
         (
             "crates/tools/cli/check.rs",
-            "rust,rust magic numbers,rust padding lines",
+            "rust,rust magic numbers,rust padding lines,typos",
         ),
-        ("apps/ios/sources/Themes.mm", "objc boolean boxing"),
-        ("README.md", ""),
+        ("apps/ios/sources/Themes.mm", "objc boolean boxing,typos"),
+        ("README.md", "typos"),
     ] {
         assert_eq!(planned(path, true), want, "{path}");
     }

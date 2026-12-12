@@ -253,11 +253,13 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
     Ok(Some(packages))
 }
 
+const WORKSPACE_HACK_FOLDER: &str = "crates/workspace-hack/";
+
 pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
     Ok(members()?
         .into_values()
         .map(|member| member.folder)
-        .filter(|folder| !folder.is_empty())
+        .filter(|folder| !folder.is_empty() && folder != WORKSPACE_HACK_FOLDER)
         .collect())
 }
 

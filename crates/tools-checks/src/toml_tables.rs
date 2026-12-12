@@ -3,10 +3,13 @@ use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, Value};
 use astral_tools_build::repo;
 
 const SKIPPED: [&str; 2] = ["vendor/", "node_modules/"];
+const HAKARI_FILE: &str = "crates/workspace-hack/Cargo.toml";
+const HAKARI_KEY: &str = "workspace-hack";
 
 pub fn tracked_files() -> Result<Vec<String>, String> {
     Ok(repo::tracked_files(&["*.toml"])?
         .into_iter()
+        .filter(|file| file != HAKARI_FILE)
         .filter(|file| {
             !SKIPPED
                 .iter()
@@ -22,7 +25,7 @@ fn all_inline_tables(array: &toml_edit::Array) -> bool {
 fn expand_table(table: &mut Table) {
     let keys: Vec<String> = table.iter().map(|(key, _)| key.to_owned()).collect();
 
-    for key in keys {
+    for key in keys.into_iter().filter(|key| key != HAKARI_KEY) {
         let Some(item) = table.get_mut(&key) else {
             continue;
         };
@@ -91,7 +94,7 @@ pub fn expanded(text: &str) -> Result<String, String> {
 }
 
 fn inline_paths(table: &Table, path: &str, found: &mut Vec<String>) {
-    for (key, item) in table.iter() {
+    for (key, item) in table.iter().filter(|(key, _)| *key != HAKARI_KEY) {
         let here = if path.is_empty() {
             key.to_owned()
         } else {

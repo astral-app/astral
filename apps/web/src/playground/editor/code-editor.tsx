@@ -23,7 +23,14 @@ import {
 } from '@codemirror/language';
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, Prec, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import {
+	Compartment,
+	EditorState,
+	Prec,
+	RangeSet,
+	StateEffect,
+	StateField,
+} from '@codemirror/state';
 import {
 	Decoration,
 	EditorView,
