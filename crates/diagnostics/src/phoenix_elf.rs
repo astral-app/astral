@@ -18,6 +18,12 @@ const ELF_MAGIC: [u8; 4] = [0x7f, b'E', b'L', b'F'];
 const NOP: [u8; 4] = [0x1f, 0x20, 0x03, 0xd5];
 const GRANT_MOVE: u32 = 0x5280_0048;
 const GRANT_STORE: u32 = 0x3900_0008;
+const ADRP_MASK: u32 = 0x9f00_0000;
+const ADRP_OPCODE: u32 = 0x9000_0000;
+const ADD_IMMEDIATE_MASK: u32 = 0xffc0_0000;
+const ADD_IMMEDIATE_OPCODE: u32 = 0x9100_0000;
+const CONDITIONAL_BRANCH_MASK: u32 = 0xff00_0010;
+const CONDITIONAL_BRANCH_OPCODE: u32 = 0x5400_0000;
 
 struct Elf<'a> {
     data: &'a [u8],
@@ -277,7 +283,7 @@ fn find_inline_grant(code: &[u8], addr: u64, targets: &[u64]) -> Result<Vec<u64>
 fn adrp_target(word: Option<u32>, address: u64) -> Option<(u32, u64)> {
     let word = word?;
 
-    if word & 0x9f00_0000 != 0x9000_0000 {
+    if word & ADRP_MASK != ADRP_OPCODE {
         return None;
     }
 
@@ -292,7 +298,7 @@ fn adrp_target(word: Option<u32>, address: u64) -> Option<(u32, u64)> {
 fn add_immediate(word: Option<u32>, register: u32, base: u64) -> Option<u64> {
     let word = word?;
 
-    if word & 0xffc0_0000 != 0x9100_0000
+    if word & ADD_IMMEDIATE_MASK != ADD_IMMEDIATE_OPCODE
         || word & 0x1f != register
         || (word >> 5) & 0x1f != register
     {
@@ -305,7 +311,7 @@ fn add_immediate(word: Option<u32>, register: u32, base: u64) -> Option<u64> {
 fn branch_eq_target(word: Option<u32>, address: u64) -> Option<u64> {
     let word = word?;
 
-    if word & 0xff00_0010 != 0x5400_0000 || word & 0xf != 0 {
+    if word & CONDITIONAL_BRANCH_MASK != CONDITIONAL_BRANCH_OPCODE || word & 0xf != 0 {
         return None;
     }
 
@@ -558,7 +564,7 @@ mod tests {
     #[test]
     fn decodes_the_resolver_string_reference() {
         assert_eq!(
-            adrp_target(Some(0x90ff_05a1), 0x2194_f40),
+            adrp_target(Some(0x90ff_05a1), 0x0219_4f40),
             Some((1, 0x248_000))
         );
         assert_eq!(
@@ -571,17 +577,17 @@ mod tests {
     #[test]
     fn decodes_the_grant_skip_branch() {
         assert_eq!(
-            branch_eq_target(Some(0x5400_0140), 0x2194_f18),
-            Some(0x2194_f40)
+            branch_eq_target(Some(0x5400_0140), 0x0219_4f18),
+            Some(0x0219_4f40)
         );
-        assert_eq!(branch_eq_target(Some(0x5400_0141), 0x2194_f18), None);
-        assert_eq!(branch_eq_target(Some(0x1400_0001), 0x2194_f18), None);
+        assert_eq!(branch_eq_target(Some(0x5400_0141), 0x0219_4f18), None);
+        assert_eq!(branch_eq_target(Some(0x1400_0001), 0x0219_4f18), None);
     }
 
     #[test]
     fn locates_the_inline_grant_branch() {
-        let addr = 0x2194_f18u64;
-        let mut words = vec![0xd503_201fu32; 12];
+        let addr = 0x0219_4f18_u64;
+        let mut words = [0xd503_201fu32; 12];
         words[0] = 0x5400_0140;
         words[1] = GRANT_MOVE;
         words[2] = 0xf900_067f;

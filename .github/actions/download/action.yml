@@ -1,0 +1,94 @@
+name: Download artifacts
+description: Downloads this run's artifacts like actions/download-artifact, through the Actions API with curl, but gives up on an attempt after a timeout and tries once more, so a stalled download fails in minutes instead of holding the job.
+
+inputs:
+  name:
+    description: The artifact to download into path; leave empty to use pattern or to download every artifact
+    default: ""
+  pattern:
+    description: A glob of artifact names; each lands in path/<name> unless merge-multiple is true
+    default: ""
+  merge-multiple:
+    description: Put every matched artifact's files straight into path
+    default: "false"
+  path:
+    description: Where the files go
+    required: true
+  token:
+    description: A token that can read this run's artifacts
+    default: ${{ github.token }}
+  timeout-minutes:
+    description: How long one attempt may take
+    default: "5"
+  attempts:
+    description: How many times to try
+    default: "2"
+
+runs:
+  using: composite
+  steps:
+    - name: Download artifacts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        NAME: ${{ inputs.name }}
+        PATTERN: ${{ inputs.pattern }}
+        MERGE: ${{ inputs.merge-multiple }}
+        TARGET: ${{ inputs.path }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        set -uo pipefail
+        staging="$RUNNER_TEMP/download-$RANDOM$RANDOM"
+
+        api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions"
+        fetch() { curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" "$@"; }
+
+        wanted() {
+          if [ -n "$NAME" ]; then
+            [ "$1" = "$NAME" ]
+          elif [ -n "$PATTERN" ]; then
+            [[ "$1" == $PATTERN ]]
+          fi
+        }
+
+        download_once() {
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          local listing found=0
+          listing=$(fetch --max-time 60 "$api/runs/$GITHUB_RUN_ID/artifacts?per_page=100") || return 1
+          while read -r artifact url; do
+            [ -n "$artifact" ] || continue
+            wanted "$artifact" || continue
+            fetch --max-time $(( TIMEOUT_MINUTES * 60 )) --output "$staging/$artifact.zip" "$url" || return 1
+            unzip -o -q "$staging/$artifact.zip" -d "$staging/$artifact" || return 1
+            rm "$staging/$artifact.zip"
+            found=$(( found + 1 ))
+          done < <(jq -r '.artifacts[] | select(.expired | not) | "\(.name) \(.archive_download_url)"' <<< "$listing")
+          if [ "$found" -eq 0 ]; then
+            echo "No artifact matches ${NAME:-${PATTERN:-all}}"
+            return 1
+          fi
+        }
+
+        attempt=1
+        until download_once; do
+          if [ "$attempt" -ge "$ATTEMPTS" ]; then
+            echo "::error::Failed to download artifacts ${NAME:-${PATTERN:-all}} after $attempt attempts"
+            exit 1
+          fi
+          echo "::warning::Download of ${NAME:-${PATTERN:-all}} failed or passed ${TIMEOUT_MINUTES} min; retrying"
+          attempt=$(( attempt + 1 ))
+        done
+
+        mkdir -p "$TARGET"
+        if [ -n "$NAME" ]; then
+          cp -R "$staging/$NAME"/. "$TARGET"/
+        elif [ "$MERGE" = "true" ]; then
+          for folder in "$staging"/*/; do
+            cp -R "$folder". "$TARGET"/
+          done
+        else
+          cp -R "$staging"/. "$TARGET"/
+        fi
+        rm -rf "$staging"
