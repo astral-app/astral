@@ -3,6 +3,10 @@ name: Beta
 on:
   schedule:
     - cron: "37 * * * *"
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +20,7 @@ jobs:
   beta:
     name: Cut a beta from main
     runs-on: avrea-ubuntu-latest-2-vcpu
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment: release
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -51,6 +56,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          newest="$(git for-each-ref 'refs/tags/v[0-9]*' --sort=-creatordate --format='%(creatordate:unix)' --count=1)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ -n "$newest" ] && [ $(( $(date +%s) - newest )) -lt 3600 ]; then
+            echo "cut=false" >> "$GITHUB_OUTPUT"
+            echo "The last beta is under an hour old; the next green main or the hourly schedule cuts one." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           notes="$(astral release --dry-run)"
           echo "$notes" >> "$GITHUB_STEP_SUMMARY"
           if grep -q '^### ' <<<"$notes"; then
