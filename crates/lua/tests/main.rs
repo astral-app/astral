@@ -10,6 +10,7 @@ mod lua_debugger;
 mod lua_regex;
 mod package_cache;
 mod shared_gets;
+mod shared_gets_interleavings;
 mod shared_text;
 mod theme;
 mod web_scripts;

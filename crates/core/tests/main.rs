@@ -13,6 +13,7 @@ mod startup_timings;
 mod support;
 
 mod arrange;
+mod background_once;
 mod backup;
 mod bridge_discovery;
 mod byte_search;

@@ -67,6 +67,9 @@ path = "../lint"
 [dependencies.astral-wire]
 path = "../wire"
 
+[dev-dependencies]
+shuttle = "0.8"
+
 [[test]]
 name = "lua"
 path = "tests/main.rs"

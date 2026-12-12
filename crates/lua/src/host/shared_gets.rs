@@ -22,7 +22,7 @@ struct Validated {
     bytes: usize,
 }
 
-struct Shared {
+pub struct SharedGets {
     flights: BTreeMap<String, Flight>,
     keys: BTreeMap<u64, String>,
     validated: BTreeMap<String, Validated>,
@@ -30,15 +30,9 @@ struct Shared {
     bytes: usize,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared {
-    flights: BTreeMap::new(),
-    keys: BTreeMap::new(),
-    validated: BTreeMap::new(),
-    order: VecDeque::new(),
-    bytes: 0,
-});
+static SHARED: Mutex<SharedGets> = Mutex::new(SharedGets::new());
 
-fn shared() -> MutexGuard<'static, Shared> {
+fn shared() -> MutexGuard<'static, SharedGets> {
     SHARED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -109,61 +103,91 @@ fn with_validators(options: &Value, validated: &Validated) -> Value {
 }
 
 pub fn start(request: u64, options: &Value) -> Option<Value> {
-    let Some(key) = key_of(options) else {
-        return Some(options.clone());
-    };
-    let mut shared = shared();
-
-    if let Some(flight) = shared.flights.get_mut(&key) {
-        flight.followers.push(request);
-        shared.keys.insert(request, key);
-        return None;
-    }
-
-    let validated = shared
-        .validated
-        .get(&key)
-        .filter(|_| !sets_validator(options));
-    let sent = validated.map_or_else(
-        || options.clone(),
-        |validated| with_validators(options, validated),
-    );
-    let flight = Flight {
-        leader: request,
-        followers: Vec::new(),
-        revalidated: validated.map(|validated| validated.response.clone()),
-    };
-
-    shared.flights.insert(key.clone(), flight);
-    shared.keys.insert(request, key);
-
-    Some(sent)
+    shared().start(request, options)
 }
 
 pub fn leave(request: u64) -> bool {
-    let mut shared = shared();
-    let Some(key) = shared.keys.get(&request).cloned() else {
-        return true;
-    };
-    let Some(flight) = shared.flights.get_mut(&key) else {
-        shared.keys.remove(&request);
-        return true;
-    };
+    shared().leave(request)
+}
 
-    if flight.leader != request {
-        flight.followers.retain(|follower| *follower != request);
-        shared.keys.remove(&request);
-        return false;
+pub fn finish(request: u64, result: &Value) -> (Option<Value>, Vec<u64>) {
+    shared().finish(request, result)
+}
+
+impl Default for SharedGets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedGets {
+    pub const fn new() -> Self {
+        Self {
+            flights: BTreeMap::new(),
+            keys: BTreeMap::new(),
+            validated: BTreeMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+        }
     }
 
-    if !flight.followers.is_empty() {
-        return false;
+    pub fn start(&mut self, request: u64, options: &Value) -> Option<Value> {
+        let Some(key) = key_of(options) else {
+            return Some(options.clone());
+        };
+        let shared = self;
+
+        if let Some(flight) = shared.flights.get_mut(&key) {
+            flight.followers.push(request);
+            shared.keys.insert(request, key);
+            return None;
+        }
+
+        let validated = shared
+            .validated
+            .get(&key)
+            .filter(|_| !sets_validator(options));
+        let sent = validated.map_or_else(
+            || options.clone(),
+            |validated| with_validators(options, validated),
+        );
+        let flight = Flight {
+            leader: request,
+            followers: Vec::new(),
+            revalidated: validated.map(|validated| validated.response.clone()),
+        };
+
+        shared.flights.insert(key.clone(), flight);
+        shared.keys.insert(request, key);
+
+        Some(sent)
     }
 
-    shared.flights.remove(&key);
-    shared.keys.remove(&request);
+    pub fn leave(&mut self, request: u64) -> bool {
+        let shared = self;
+        let Some(key) = shared.keys.get(&request).cloned() else {
+            return true;
+        };
+        let Some(flight) = shared.flights.get_mut(&key) else {
+            shared.keys.remove(&request);
+            return true;
+        };
 
-    true
+        if flight.leader != request {
+            flight.followers.retain(|follower| *follower != request);
+            shared.keys.remove(&request);
+            return false;
+        }
+
+        if !flight.followers.is_empty() {
+            return false;
+        }
+
+        shared.flights.remove(&key);
+        shared.keys.remove(&request);
+
+        true
+    }
 }
 
 fn status_of(result: &Value) -> u64 {
@@ -203,7 +227,7 @@ fn validated_from(result: &Value) -> Option<Validated> {
     })
 }
 
-impl Shared {
+impl SharedGets {
     fn forget(&mut self, key: &str) {
         if let Some(old) = self.validated.remove(key) {
             self.bytes -= old.bytes;
@@ -242,29 +266,31 @@ impl Shared {
     }
 }
 
-pub fn finish(request: u64, result: &Value) -> (Option<Value>, Vec<u64>) {
-    let mut shared = shared();
-    let Some(key) = shared.keys.get(&request).cloned() else {
-        return (None, vec![request]);
-    };
+impl SharedGets {
+    pub fn finish(&mut self, request: u64, result: &Value) -> (Option<Value>, Vec<u64>) {
+        let shared = self;
+        let Some(key) = shared.keys.get(&request).cloned() else {
+            return (None, vec![request]);
+        };
 
-    if shared
-        .flights
-        .get(&key)
-        .is_none_or(|flight| flight.leader != request)
-    {
-        return (None, vec![request]);
+        if shared
+            .flights
+            .get(&key)
+            .is_none_or(|flight| flight.leader != request)
+        {
+            return (None, vec![request]);
+        }
+
+        let Some(flight) = shared.flights.remove(&key) else {
+            return (None, vec![request]);
+        };
+        let mut recipients = vec![flight.leader];
+        recipients.extend(flight.followers);
+
+        for recipient in &recipients {
+            shared.keys.remove(recipient);
+        }
+
+        (shared.settle(&key, result, flight.revalidated), recipients)
     }
-
-    let Some(flight) = shared.flights.remove(&key) else {
-        return (None, vec![request]);
-    };
-    let mut recipients = vec![flight.leader];
-    recipients.extend(flight.followers);
-
-    for recipient in &recipients {
-        shared.keys.remove(recipient);
-    }
-
-    (shared.settle(&key, result, flight.revalidated), recipients)
 }

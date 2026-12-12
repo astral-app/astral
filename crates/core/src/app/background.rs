@@ -3,9 +3,9 @@ use std::time::Duration;
 
 pub const DEADLINE: Duration = Duration::from_secs(25);
 
-type Finish = Box<dyn FnOnce() + Send>;
+pub type Finish = Box<dyn FnOnce() + Send>;
 
-fn once(finish: Finish) -> Arc<dyn Fn() + Send + Sync> {
+pub fn once(finish: Finish) -> Arc<dyn Fn() + Send + Sync> {
     let finish = Mutex::new(Some(finish));
 
     Arc::new(move || {

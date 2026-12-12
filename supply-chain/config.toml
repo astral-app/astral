@@ -103,6 +103,10 @@ criteria = "safe-to-deploy"
 version = "0.2.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.assoc]]
+version = "0.1.3"
+criteria = "safe-to-run"
+
 [[exemptions.autocfg]]
 version = "1.5.1"
 criteria = "safe-to-deploy"
@@ -130,6 +134,10 @@ criteria = "safe-to-deploy"
 [[exemptions.bitflags]]
 version = "2.13.2"
 criteria = "safe-to-deploy"
+
+[[exemptions.bitvec]]
+version = "1.1.1"
+criteria = "safe-to-run"
 
 [[exemptions.block-buffer]]
 version = "0.12.2"
@@ -607,6 +615,10 @@ criteria = "safe-to-deploy"
 version = "1.2.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.funty]]
+version = "2.0.0"
+criteria = "safe-to-run"
+
 [[exemptions.futures-task]]
 version = "0.3.34"
 criteria = "safe-to-deploy"
@@ -618,6 +630,10 @@ criteria = "safe-to-deploy"
 [[exemptions.gen-lsp-types]]
 version = "0.11.0"
 criteria = "safe-to-deploy"
+
+[[exemptions.generator]]
+version = "0.8.13"
+criteria = "safe-to-run"
 
 [[exemptions.getrandom]]
 version = "0.2.17"
@@ -1376,6 +1392,10 @@ version = "5.5.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.owo-colors]]
+version = "3.5.0"
+criteria = "safe-to-run"
+
+[[exemptions.owo-colors]]
 version = "4.4.2"
 criteria = "safe-to-deploy"
 
@@ -1595,9 +1615,17 @@ criteria = "safe-to-deploy"
 version = "7.2.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.radium]]
+version = "0.7.0"
+criteria = "safe-to-run"
+
 [[exemptions.rancor]]
 version = "0.1.3"
 criteria = "safe-to-deploy"
+
+[[exemptions.rand]]
+version = "0.8.8"
+criteria = "safe-to-run"
 
 [[exemptions.rand]]
 version = "0.10.4"
@@ -1847,6 +1875,10 @@ criteria = "safe-to-deploy"
 version = "0.1.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.shuttle]]
+version = "0.8.1"
+criteria = "safe-to-run"
+
 [[exemptions.signal-hook]]
 version = "0.3.18"
 criteria = "safe-to-deploy"
@@ -1998,6 +2030,10 @@ criteria = "safe-to-deploy"
 [[exemptions.sysinfo]]
 version = "0.40.5"
 criteria = "safe-to-deploy"
+
+[[exemptions.tap]]
+version = "1.0.1"
+criteria = "safe-to-run"
 
 [[exemptions.tar]]
 version = "0.4.38"
@@ -2327,6 +2363,10 @@ criteria = "safe-to-deploy"
 version = "0.62.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.windows-core]]
+version = "0.100.0"
+criteria = "safe-to-run"
+
 [[exemptions.windows-future]]
 version = "0.3.2"
 criteria = "safe-to-deploy"
@@ -2335,9 +2375,21 @@ criteria = "safe-to-deploy"
 version = "0.60.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.windows-implement]]
+version = "0.100.0"
+criteria = "safe-to-run"
+
 [[exemptions.windows-interface]]
 version = "0.59.3"
 criteria = "safe-to-deploy"
+
+[[exemptions.windows-interface]]
+version = "0.100.0"
+criteria = "safe-to-run"
+
+[[exemptions.windows-link]]
+version = "0.100.0"
+criteria = "safe-to-run"
 
 [[exemptions.windows-link]]
 version = "0.101.0"
@@ -2351,9 +2403,17 @@ criteria = "safe-to-deploy"
 version = "0.4.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.windows-result]]
+version = "0.100.0"
+criteria = "safe-to-run"
+
 [[exemptions.windows-strings]]
 version = "0.5.1"
 criteria = "safe-to-deploy"
+
+[[exemptions.windows-strings]]
+version = "0.100.0"
+criteria = "safe-to-run"
 
 [[exemptions.windows-sys]]
 version = "0.45.0"
@@ -2462,6 +2522,10 @@ criteria = "safe-to-deploy"
 [[exemptions.wtransport-proto]]
 version = "0.7.2"
 criteria = "safe-to-deploy"
+
+[[exemptions.wyz]]
+version = "0.5.1"
+criteria = "safe-to-run"
 
 [[exemptions.x509-cert]]
 version = "0.3.1"
