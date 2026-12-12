@@ -1,6 +1,7 @@
 rules:
   dangerous-triggers:
     ignore:
+      - beta.yml
       - dependabot-merge.yml
   self-repository:
     ignore:
