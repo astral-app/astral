@@ -453,7 +453,6 @@ dependencies = [
  "cc",
  "serde",
  "serde_json",
- "workspace-hack",
 ]
 
 [[package]]

@@ -19,6 +19,7 @@ workspace-members = [
 	"astral-graphics",
 	"astral-groups",
 	"astral-hook",
+	"astral-layout",
 	"astral-ios",
 	"astral-lsp",
 	"astral-lua",
