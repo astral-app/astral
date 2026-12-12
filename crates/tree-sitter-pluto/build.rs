@@ -1,7 +1,7 @@
 use std::env;
 use std::path::PathBuf;
 
-const SOURCES: [&str; 2] = ["src/parser.c", "src/scanner.c"];
+const SOURCES: [&str; 1] = ["src/parser.c"];
 const SDK_VARIABLE: &str = "WASI_SDK_PATH";
 const WASM_HEADERS: &str = "DEP_TREE_SITTER_LANGUAGE_WASM_HEADERS";
 

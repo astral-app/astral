@@ -120,3 +120,26 @@ fn every_addon_parses() {
 
     assert!(failing.is_empty(), "{failing:#?}");
 }
+
+#[test]
+fn block_strings_and_comments_match_their_level() {
+    let source = "--[==[ a ]] still ]=] comment ]==]\nlocal text = [=[ x ]] y ]=]\nlocal plain = [[z]]\n--[[ ]]\n";
+    let tree = parse(source).unwrap();
+    let root = tree.root_node();
+    let tree_text = root.to_sexp();
+
+    assert!(!root.has_error(), "{tree_text}");
+    assert_eq!(
+        tree_text.matches("(comment content").count(),
+        2,
+        "{tree_text}"
+    );
+    assert_eq!(
+        tree_text.matches("(string content").count(),
+        2,
+        "{tree_text}"
+    );
+
+    let broken = parse("local text = [==[ never closed ]=]\n").unwrap();
+    assert!(broken.root_node().has_error());
+}

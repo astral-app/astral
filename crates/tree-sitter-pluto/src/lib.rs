@@ -1,3 +1,5 @@
+mod scanner;
+
 use std::sync::OnceLock;
 
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
