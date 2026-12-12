@@ -163,8 +163,8 @@ jobs:
 
   rust-lint:
     name: Lint (rust)
-    needs: changes
-    if: github.event.action != 'closed'
+    needs: [changes, cli]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     env:
       RUSTC_BOOTSTRAP: "1"
@@ -210,7 +210,20 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
+      - if: needs.cli.result == 'success'
+        uses: ./.github/actions/download
+        with:
+          name: astral-cli
+          path: ${{ runner.temp }}/astral-cli
+
+      - name: Use CI's astral CLI
+        if: needs.cli.result == 'success'
+        run: |
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+
       - name: Build the astral CLI
+        if: needs.cli.result != 'success'
         run: |
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
