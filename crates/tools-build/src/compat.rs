@@ -90,6 +90,8 @@ pub struct CompatResult {
     pub expiring: Vec<String>,
     #[serde(default)]
     pub serde_tables: usize,
+    #[serde(default)]
+    pub exports: Vec<String>,
     pub supported: bool,
 }
 
@@ -183,6 +185,35 @@ fn access_gate_text(evaluators: usize) -> String {
     }
 }
 
+fn missing_from(names: &[String], other: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .filter(|name| other.binary_search(name).is_err())
+        .map(|name| format!("`{name}`"))
+        .collect()
+}
+
+fn export_changes(result: &CompatResult, baseline: &CompatResult) -> Vec<String> {
+    if baseline.exports.is_empty() {
+        return Vec::new();
+    }
+
+    let mut changes = Vec::new();
+    let added = missing_from(&result.exports, &baseline.exports);
+
+    if !added.is_empty() {
+        changes.push(format!("Phoenix exports added: {}", added.join(", ")));
+    }
+
+    let removed = missing_from(&baseline.exports, &result.exports);
+
+    if !removed.is_empty() {
+        changes.push(format!("Phoenix exports removed: {}", removed.join(", ")));
+    }
+
+    changes
+}
+
 fn names(properties: &BTreeMap<String, u16>, other: &BTreeMap<String, u16>) -> Vec<String> {
     properties
         .keys()
@@ -237,6 +268,8 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
             changes.push(format!("Pattern {name} {before} → {count} matches"));
         }
     }
+
+    changes.extend(export_changes(result, baseline));
 
     if baseline.access_gate != result.access_gate {
         changes.push(format!(
@@ -415,6 +448,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.patterns = pattern_matches(&phoenix);
     result.expiring = expiring_signatures(&result.build, &result.patterns);
     result.serde_tables = serde_table_count(&phoenix);
+    result.exports = macho::exported_symbols(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
