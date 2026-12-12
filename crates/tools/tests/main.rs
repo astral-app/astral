@@ -7,6 +7,7 @@ mod api_diff;
 mod api_floor;
 mod apk_patcher;
 mod apk_signing;
+mod apk_slim;
 mod apt_repo;
 mod apt_site;
 mod archives;
