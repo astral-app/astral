@@ -55,3 +55,96 @@ fn the_report_names_signatures_due_for_review() {
         "{report}"
     );
 }
+
+const MAGIC_64: u32 = 0xfeed_facf;
+const HEADER_64: usize = 32;
+const SYMTAB: u32 = 2;
+const SYMTAB_COMMAND: usize = 24;
+const NLIST_64: usize = 16;
+const EXTERNAL_IN_SECTION: u8 = 0x0f;
+const LOCAL_IN_SECTION: u8 = 0x0e;
+const EXTERNAL_UNDEFINED: u8 = 0x01;
+
+fn push_u32(bytes: &mut Vec<u8>, value: u32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn symbol_image(symbols: &[(&str, u8)]) -> Vec<u8> {
+    let mut strings = vec![0u8];
+    let mut entries = Vec::new();
+
+    for (name, kind) in symbols {
+        let offset = strings.len() as u32;
+        strings.extend_from_slice(name.as_bytes());
+        strings.push(0);
+        push_u32(&mut entries, offset);
+        entries.extend_from_slice(&[*kind, 1, 0, 0]);
+        entries.extend_from_slice(&0u64.to_le_bytes());
+    }
+
+    let symbols_at = HEADER_64 + SYMTAB_COMMAND;
+    let strings_at = symbols_at + symbols.len() * NLIST_64;
+    let mut image = Vec::new();
+
+    for value in [
+        MAGIC_64,
+        astral_tools::macho::CPU_ARM64,
+        0,
+        astral_tools::macho::TYPE_DYLIB,
+        1,
+        SYMTAB_COMMAND as u32,
+        0,
+        0,
+    ] {
+        push_u32(&mut image, value);
+    }
+
+    for value in [
+        SYMTAB,
+        SYMTAB_COMMAND as u32,
+        symbols_at as u32,
+        symbols.len() as u32,
+        strings_at as u32,
+        strings.len() as u32,
+    ] {
+        push_u32(&mut image, value);
+    }
+
+    image.extend_from_slice(&entries);
+    image.extend_from_slice(&strings);
+    image
+}
+
+#[test]
+fn exported_symbols_are_external_defined_symbols_in_order() {
+    let image = symbol_image(&[
+        ("_zeta", EXTERNAL_IN_SECTION),
+        ("_hidden", LOCAL_IN_SECTION),
+        ("_imported", EXTERNAL_UNDEFINED),
+        ("_alpha", EXTERNAL_IN_SECTION),
+    ]);
+
+    assert_eq!(
+        astral_tools::macho::exported_symbols(&image),
+        ["_alpha", "_zeta"]
+    );
+    assert!(astral_tools::macho::exported_symbols(b"not a mach-o").is_empty());
+}
+
+#[test]
+fn the_seam_diff_lists_added_and_removed_exports() {
+    let baseline = CompatResult {
+        exports: vec!["_kept".into(), "_old".into()],
+        ..CompatResult::default()
+    };
+    let result = CompatResult {
+        exports: vec!["_kept".into(), "_new".into()],
+        ..CompatResult::default()
+    };
+
+    let diff = compat::seam_diff(&result, &baseline);
+
+    assert!(diff.contains("Phoenix exports added: `_new`"), "{diff}");
+    assert!(diff.contains("Phoenix exports removed: `_old`"), "{diff}");
+    assert!(compat::seam_diff(&result, &CompatResult::default()).is_empty());
+}

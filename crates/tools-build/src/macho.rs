@@ -27,6 +27,12 @@ const SUPER_BLOB: u32 = 0xfade_0cc0;
 const ENTITLEMENTS_BLOB: u32 = 0xfade_7171;
 const ENTITLEMENTS_SLOT: u32 = 5;
 const APP_GROUPS: &str = "com.apple.security.application-groups";
+const SYMBOL_TABLE: u32 = 0x2;
+const NLIST_64: usize = 16;
+const SYMBOL_EXTERNAL: u8 = 0x01;
+const SYMBOL_STAB: u8 = 0xe0;
+const SYMBOL_TYPE: u8 = 0x0e;
+const SYMBOL_IN_SECTION: u8 = 0x0e;
 
 pub struct MachO<'a> {
     pub data: &'a [u8],
@@ -464,4 +470,51 @@ pub fn thin_arm64(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
         .map_or(std::borrow::Cow::Borrowed(data), |slice| {
             std::borrow::Cow::Owned(slice.to_vec())
         })
+}
+
+fn symbol_name(strings: &[u8], offset: usize) -> Option<String> {
+    let rest = strings.get(offset..)?;
+    let end = rest.iter().position(|byte| *byte == 0)?;
+
+    Some(String::from_utf8_lossy(&rest[..end]).into_owned())
+}
+
+fn is_exported(kind: u8) -> bool {
+    kind & SYMBOL_STAB == 0
+        && kind & SYMBOL_EXTERNAL != 0
+        && kind & SYMBOL_TYPE == SYMBOL_IN_SECTION
+}
+
+pub fn exported_symbols(data: &[u8]) -> Vec<String> {
+    let Ok(file) = parse(data) else {
+        return Vec::new();
+    };
+    let Some(table) = file
+        .loads
+        .iter()
+        .find(|raw| little(raw, 0) == Some(SYMBOL_TABLE))
+    else {
+        return Vec::new();
+    };
+    let field = |offset| little(table, offset).map(|value| value as usize);
+    let (Some(symbols), Some(count), Some(strings), Some(strings_size)) =
+        (field(8), field(12), field(16), field(20))
+    else {
+        return Vec::new();
+    };
+    let Some(strings) = data.get(strings..strings.saturating_add(strings_size)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = (0..count)
+        .filter_map(|index| {
+            let entry = data.get(symbols + index * NLIST_64..symbols + (index + 1) * NLIST_64)?;
+            is_exported(entry[4])
+                .then(|| symbol_name(strings, little(entry, 0)? as usize))
+                .flatten()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+
+    names
 }
