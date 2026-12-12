@@ -4,6 +4,7 @@ pub mod android_compat;
 pub mod android_module;
 pub mod avd;
 pub mod bonjour;
+pub mod bridge_stream;
 pub mod dev;
 pub mod dev_bridge;
 pub mod dev_tui;

@@ -360,6 +360,9 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         },
         ("GET", "/status") => target.call("GET", "/status", &Value::Null),
         ("GET", "/screenshot") => target.call("GET", "/screenshot", &Value::Null),
+        ("GET", "/webtransport") => crate::bridge_stream::info()
+            .map(|stream| json!({"url": stream.url, "certificate_hash": stream.certificate_hash}).to_string())
+            .ok_or_else(|| "this bridge has no WebTransport endpoint".to_owned()),
         ("GET", "/logs") => target.call("GET", &log_route(&request.path), &Value::Null),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         _ => {
@@ -448,6 +451,10 @@ pub fn pairing_code(token: &str) -> String {
 fn listen(target: Target, address: &str) -> Result<(), String> {
     let listener = TcpListener::bind(address).map_err(|error| format!("{address}: {error}"))?;
     let target = Arc::new(target);
+    let logs = Arc::clone(&target);
+    crate::bridge_stream::serve(Arc::new(move |since| {
+        logs.call("GET", &format!("/logs?since={since}"), &Value::Null)
+    }));
 
     for stream in listener.incoming().flatten() {
         let target = Arc::clone(&target);
