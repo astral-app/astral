@@ -6,6 +6,7 @@ mod gateway_recording;
 mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;
+mod shared_gets;
 mod shared_text;
 mod theme;
 mod web_scripts;

@@ -25,6 +25,7 @@ pub mod phoenix;
 pub mod picked_files;
 pub mod platform_call;
 pub mod regex;
+pub mod shared_gets;
 pub mod sheet_style;
 pub mod sheet_text;
 pub mod sockets;
@@ -991,7 +992,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     release_all(lua.as_mut(), timers.values().map(|timer| timer.reference));
 
     for (request, reference) in core::mem::take(&mut plugin_ref.network_requests) {
-        if !sockets::close(request) {
+        if !sockets::close(request) && shared_gets::leave(request) {
             platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 
@@ -2116,6 +2117,15 @@ pub fn network_stream_event(request: u64, event: &Value) {
 }
 
 pub fn complete_network_request(request: u64, result: &Value) {
+    let (revalidated, recipients) = shared_gets::finish(request, result);
+    let result = revalidated.as_ref().unwrap_or(result);
+
+    for recipient in recipients {
+        deliver_network_response(recipient, result);
+    }
+}
+
+fn deliver_network_response(request: u64, result: &Value) {
     let _held = lock();
 
     let Some((plugin, reference)) =

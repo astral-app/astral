@@ -1973,7 +1973,13 @@ fn cancel_request(
     };
 
     lua.release(reference);
-    host::platform(cancel(request));
+    let call = cancel(request);
+
+    if !matches!(call, host::platform_call::Call::CancelNetworkRequest { .. })
+        || host::shared_gets::leave(request)
+    {
+        host::platform(call);
+    }
 
     push_flag(lua, true)
 }
@@ -3224,11 +3230,18 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
     )?;
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
+    let sent = match method {
+        host::platform_call::Method::NetworkRequest => host::shared_gets::start(request, &options),
+        _ => Some(options),
+    };
 
-    if matches!(
-        host::platform(network_call(method, request, &options)),
-        Platform::Threw | Platform::Missing
-    ) {
+    if let Some(sent) = sent
+        && matches!(
+            host::platform(network_call(method, request, &sent)),
+            Platform::Threw | Platform::Missing
+        )
+    {
+        host::shared_gets::leave(request);
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
         return Err(format!("{name}: could not start the request"));
     }
