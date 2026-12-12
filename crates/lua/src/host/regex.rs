@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use regex_lite::{NoExpand, Regex, RegexBuilder};
+use regex::{NoExpand, Regex, RegexBuilder};
 
 use crate::api as lua;
 use crate::host::api::Outcome;
@@ -14,6 +14,7 @@ const MAX_PATTERN: usize = 2048;
 const MAX_TEXT: usize = 1 << 20;
 const MAX_CACHED: usize = 128;
 const NEST_LIMIT: u32 = 64;
+const MAX_PROGRAM_BYTES: usize = 1 << 20;
 
 pub struct Compiled {
     regex: Regex,
@@ -42,6 +43,7 @@ pub fn compile(source: &str) -> Result<Compiled, String> {
     let (body, flags) = split_source(source);
     let mut builder = RegexBuilder::new(body);
     builder.nest_limit(NEST_LIMIT);
+    builder.size_limit(MAX_PROGRAM_BYTES);
     let mut global = false;
 
     for flag in flags.chars() {
