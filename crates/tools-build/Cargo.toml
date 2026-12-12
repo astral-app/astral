@@ -79,3 +79,6 @@ default-features = false
 
 [dependencies.wasm-bindgen-cli-support]
 version = "=0.2.130"
+
+[lints.cargo]
+unused_dependencies = "allow"

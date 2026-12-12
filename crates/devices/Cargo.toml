@@ -114,3 +114,6 @@ version = "2"
 version = "0.7"
 default-features = false
 features = ["self-signed", "ring"]
+
+[lints.cargo]
+unused_dependencies = "allow"

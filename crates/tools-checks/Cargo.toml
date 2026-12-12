@@ -88,3 +88,6 @@ default-features = false
 git = "https://github.com/oxc-project/oxc"
 tag = "oxlint_v1.97.0"
 default-features = false
+
+[lints.cargo]
+unused_dependencies = "allow"
