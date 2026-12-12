@@ -1,4 +1,4 @@
-signature = "zab+0DrE/wkZM/rk6lilZ/Ds+G0Nd35o1hCrabk05klT1r0XuG+UFdP+/Z0ReQFb7V4qwmX6NDfdyq2dWtmzBw=="
+signature = "6fIdrccdyBiU2qnsY2G6DuI+W9QUy0JPZfuJV9fXL1Xkd67Nl3AzWounb2SZ2AXDSUf6F5vVwVoIc8YDNC+YAg=="
 
 [files]
 "icons/astral_code@3x.png" = "f10e3082bbdf74dbfdaffa8273862f8f4f40024bd0890b0606a3ff9eed32b6e9"
@@ -102,7 +102,7 @@ signature = "zab+0DrE/wkZM/rk6lilZ/Ds+G0Nd35o1hCrabk05klT1r0XuG+UFdP+/Z0ReQFb7V4
 "icons/ic_mana_closed_captions_outline@3x.png" = "0f53e5898ca7d93fe5b11f5a9d4b55ec09ed48623c9ec1ac20038ce61fbd2e38"
 "icons/ic_mana_cloud@3x.png" = "00e5859eafc24306862870369563e2a4663f2c481cc40759e1049485e859805d"
 "icons/ic_mana_cloud_download@3x.png" = "69c93b626b6d87357264f653fc2ed23250ae80aa1ad9d75645792cdf267ac8db"
-"icons/ic_mana_clyde@3x.png" = "a27bf3f23758f4bf76b8b080bfbb3976fa3f7dc41d2a156169bdafd256155dd0"
+"icons/ic_mana_clyde@3x.png" = "4347cd32ff4349d79cf3eceafd8e3a34a90546a81dda59a3e7c2c083bacd01f9"
 "icons/ic_mana_compass@3x.png" = "5bcf711918b622f3bd6079edc92b1e64286451fc8b7fdfaba88175ac6c0d0c1f"
 "icons/ic_mana_connection_average@3x.png" = "094743a597737ead0be80dc6f1b6fc6d07326ccb5d25db66b761a4946acde1b3"
 "icons/ic_mana_connection_bad@3x.png" = "157d264f3389914820308cb92c4e98afeb2e9de0bf75ac088c79677d9582279c"
@@ -400,4 +400,4 @@ signature = "zab+0DrE/wkZM/rk6lilZ/Ds+G0Nd35o1hCrabk05klT1r0XuG+UFdP+/Z0ReQFb7V4
 "icons/ic_mana_x_small_bold@3x.png" = "0f679644dc9e5df488395b4e6b9274554f4b50ad62ee1d7806a6d1383c578ea3"
 "icons/ic_mana_xbox_neutral@3x.png" = "7994d1f6b43c80ffba7b173d23b4cbd11d2d82ac94c5c65a11da78b01596b06a"
 "icons/ic_mana_youtube_neutral@3x.png" = "582e4438543a3c40b7d868bbae2ba4d8c2e027ef09dbeb6a32336bebb9e100c5"
-"manifest.toml" = "c92dcbf709e57cf2343c6576c9dcea3ddb973b37de77ef1578eed2e60d166dfd"
+"manifest.toml" = "f5d2eb1a3a1f77f8afc7df564108388ba57c6f273974ca36d127186e549ce620"
