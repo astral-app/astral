@@ -133,6 +133,7 @@ jobs:
           megabytes() { echo "$(( ($(stat -c %s "$1") + 500000) / 1000000 )) MB"; }
           cp artifacts/astral-android/astral-module.apk assets/
           (cd artifacts/astral-android/sideload && zip -q -X "$GITHUB_WORKSPACE/assets/astral.apks" ./*.apk)
+          (cd artifacts/astral-android/sideload-slim && zip -q -X "$GITHUB_WORKSPACE/assets/astral-slim.apks" ./*.apk)
           if [ -n "$PREVIOUS" ]; then
             changes="$(astral release-notes --since "$PREVIOUS")"
           else
@@ -143,7 +144,7 @@ jobs:
           ${changes}
 
           - iOS: sideload the IPA ($(megabytes "assets/${release}.ipa")) or the -slim IPA ($(megabytes "assets/${release}-slim.ipa")), which leaves out React Native and Hermes because Discord runs on its native client; take the full one if Discord turns that off for your account. Or add the source https://astral.llc/app-repo.json to Feather, SideStore or AltStore, or add the APT repo https://astral.llc/repo/ to Sileo or Zebra on a jailbroken device (the -roothide deb is for roothide jailbreaks).
-          - Android: install astral.apks with SAI or another split installer, or the module APK with Vector (recommended) or another Xposed framework. Obtainium can track either one from this repository's releases for updates."
+          - Android: install astral.apks ($(megabytes assets/astral.apks)) or astral-slim.apks ($(megabytes assets/astral-slim.apks)), which leaves out React Native's bundle, with SAI or another split installer, or the module APK with Vector (recommended) or another Xposed framework. Obtainium can track either one from this repository's releases for updates."
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = "true" ]; then
             gh release delete "$TAG" --yes
           fi
