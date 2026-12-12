@@ -32,7 +32,7 @@ const DISCORD_CERTIFICATE: &str =
 
 const MAXIMUM_APK: u64 = 512 << 20;
 pub const SCAN_SPLITS: [&str; 2] = ["base", "config.arm64_v8a"];
-const INSTALL_SPLITS: [&str; 4] = ["base", "config.arm64_v8a", "config.xxhdpi", "config.en"];
+pub const INSTALL_SPLITS: [&str; 4] = ["base", "config.arm64_v8a", "config.xxhdpi", "config.en"];
 
 pub fn ndk_toolchain(explicit: &str) -> Result<PathBuf, String> {
     let host = if cfg!(target_os = "macos") {

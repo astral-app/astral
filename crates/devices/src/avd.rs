@@ -14,6 +14,7 @@ const USAGE: &str = "usage: astral avd <command>
   stop                           shut the emulator down
   status                         Discord version, launch client, module state and astral's dev status
   discord --apk <APK>...         install Discord's base APK and splits, keeping its data
+  check [--channel stable]       build the slim patched APKs, install them over a sideloaded Discord and check that Phoenix renders
   deploy                         build the astral module, install and enable it, relaunch Discord on Phoenix
   swap                           rebuild only libastral.so, replace the installed copies and relaunch Discord
   launch                         relaunch Discord and wait for Phoenix
@@ -23,6 +24,7 @@ const USAGE: &str = "usage: astral avd <command>
   settings [row]                 open Discord's Settings, then optionally an astral row (general, plugins, design…)
   logs [--since <seconds>]       astral's logcat lines";
 
+const NOTIFICATIONS_PERMISSION: &str = "android.permission.POST_NOTIFICATIONS";
 const DISCORD: &str = "com.discord";
 const ACTIVITY: &str = "nativeapp.MainActivity";
 const VECTOR: &str = "sh /data/adb/modules/zygisk_vector/cli";
@@ -203,6 +205,7 @@ fn status() -> Result<(), String> {
 }
 
 struct Node {
+    package: String,
     text: String,
     resource: String,
     description: String,
@@ -238,6 +241,7 @@ fn nodes() -> Result<Vec<Node>, String> {
             let node = found.as_str();
 
             Node {
+                package: attribute(node, "package"),
                 text: attribute(node, "text"),
                 resource: attribute(node, "resource-id"),
                 description: attribute(node, "content-desc"),
@@ -401,6 +405,96 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     launch()
 }
 
+pub fn failure(log: &str) -> Option<&str> {
+    let mut lines = log.lines();
+
+    while let Some(line) = lines.next() {
+        if line.contains(&format!("ANR in {DISCORD}"))
+            || (line.contains("Fatal signal") && line.contains(DISCORD))
+        {
+            return Some(line);
+        }
+
+        if line.contains("FATAL EXCEPTION")
+            && lines
+                .next()
+                .is_some_and(|process| process.contains(&format!("Process: {DISCORD},")))
+        {
+            return Some(line);
+        }
+    }
+
+    None
+}
+
+fn check_rendering() -> Result<usize, String> {
+    if !top_activity().contains(ACTIVITY) {
+        return Err(format!(
+            "Discord left Phoenix; it shows {}",
+            top_activity().trim()
+        ));
+    }
+
+    if let Some(line) = failure(&shell("logcat -d")?) {
+        return Err(format!("Discord failed after launch: {line}"));
+    }
+
+    let labels = nodes()?
+        .iter()
+        .filter(|node| node.package == DISCORD)
+        .filter(|node| !node.text.is_empty() || !node.description.is_empty())
+        .count();
+
+    if labels == 0 {
+        return Err("Phoenix opened but drew no labelled views".into());
+    }
+
+    Ok(labels)
+}
+
+fn check(arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("avd check")
+        .string("channel", "stable")
+        .parse(arguments)?;
+    let channel = flags.get("channel");
+    let directory = repo::path(&["apps", "android", "build", "slim-check"]);
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let checked = check_slim(&channel, &directory);
+    let _ = std::fs::remove_dir_all(&directory);
+
+    let (code, labels) = checked?;
+    println!(
+        "Discord {code} ({channel}) renders on Phoenix from the slim APKs: {labels} labelled views"
+    );
+
+    Ok(())
+}
+
+fn check_slim(channel: &str, directory: &Path) -> Result<(i64, usize), String> {
+    let (code, apks) = android::download_apks(channel, &android::INSTALL_SPLITS, directory)?;
+    let mut build = strings(&["build", "--abi", "arm64-v8a", "--slim", "--output"]);
+    build.push(repo::text(directory));
+    build.extend(apks.iter().map(|apk| repo::text(apk)));
+    android::run(&build)?;
+    let patched: Vec<PathBuf> = apks
+        .iter()
+        .filter_map(|apk| apk.file_name())
+        .map(|name| directory.join("sideload").join(name))
+        .collect();
+    let device = adb::open("")?;
+    device
+        .install_multiple(&patched, "-r -d")
+        .map_err(|error| {
+            format!("install the slim APKs (a Discord with another signature must be uninstalled first): {error}")
+        })?;
+    device.shell(&format!("pm grant {DISCORD} {NOTIFICATIONS_PERMISSION}"))?;
+    device.shell("logcat -c")?;
+    launch()?;
+
+    Ok((code, check_rendering()?))
+}
+
 const STAGED_LIBRARY: &str = "/data/local/tmp/libastral.so";
 
 fn installed_libraries() -> Result<Vec<String>, String> {
@@ -464,6 +558,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
             adb::open("")?.install_multiple(&inputs, "-r -d")
         }
+        (Some("check"), _) => check(rest),
         (Some("deploy"), _) => deploy(rest),
         (Some("swap"), _) => swap(),
         (Some("launch"), _) => launch(),
