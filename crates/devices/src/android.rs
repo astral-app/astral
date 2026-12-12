@@ -20,7 +20,7 @@ const ABIS: [(&str, &str); 2] = [
 ];
 
 const USAGE: &str = "usage: astral android <command>
-  build [--abi <abi>] [--native <directory>] [--output <directory>] [<Discord APK>...]
+  build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
   version [--channel alpha]";
@@ -234,8 +234,10 @@ fn build(arguments: &[String]) -> Result<(), String> {
         .string("abi", "")
         .string("native", "")
         .string("output", &default)
+        .boolean("slim")
         .parse(arguments)?;
     let inputs = apk_inputs(&flags.rest)?;
+    let slim = flags.flag("slim");
     let natives = native_libraries(&flags.get("native"), &flags.get("abi"))?;
     std::fs::create_dir_all(flags.get("output")).map_err(|error| error.to_string())?;
     let output = std::fs::canonicalize(flags.get("output")).map_err(|error| error.to_string())?;
@@ -264,6 +266,16 @@ fn build(arguments: &[String]) -> Result<(), String> {
 
         opened |= open_phoenix_access(&target)?;
         register_link_scheme(&target)?;
+
+        if slim {
+            let slimmed = astral_tools_build::apk_slim::slim(&target)?;
+            println!(
+                "removed {} React Native files Phoenix never loads from {name} ({:.1} MB)",
+                slimmed.dropped,
+                slimmed.bytes as f64 / 1_000_000.0
+            );
+        }
+
         astral_tools_build::apk_patcher::seal(&target, &loader)?;
         println!("{}", target.display());
     }

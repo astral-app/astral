@@ -30,8 +30,8 @@ pub use astral_devices::{
 };
 
 pub use astral_tools_build::{
-    adhoc_sign, android_stub, apk_patcher, apk_signing, apt_repo, apt_site, archives, axml,
-    axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
+    adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
+    axml, axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
     dictionary, feed, files, flags, ipa_archive, ipa_inject, ipa_slim, java_keystore, macho,
     macho_strip, phoenix, platform_folding, problems, readme, release, release_notes, repo,
     sdk_files, signing, sigstore_sign, third_party, version_bump, wire_probe, zip_align,
