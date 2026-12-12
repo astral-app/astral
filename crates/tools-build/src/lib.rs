@@ -24,6 +24,7 @@ pub mod git_blobs;
 pub mod hex;
 pub mod ipa_archive;
 pub mod ipa_inject;
+pub mod ipa_slim;
 pub mod java_keystore;
 pub mod jni_bindings;
 pub mod macho;

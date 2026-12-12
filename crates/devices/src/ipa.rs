@@ -11,7 +11,7 @@ use astral_tools_build::macho;
 use astral_tools_build::repo;
 
 pub const URL_SCHEME: &str = "astral";
-const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>]";
+const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim]";
 
 pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
     let mut ipa = Ipa::open(ipa_path)?;
@@ -490,7 +490,13 @@ fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
     )
 }
 
-pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> Result<(), String> {
+pub fn build(
+    ipa: &Path,
+    deb: &Path,
+    destination: &Path,
+    build_suffix: &str,
+    slim: bool,
+) -> Result<(), String> {
     if loads_astral(ipa)? {
         return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
     }
@@ -502,6 +508,17 @@ pub fn build(ipa: &Path, deb: &Path, destination: &Path, build_suffix: &str) -> 
     let built = work.0.join("astral.ipa");
     files::copy(ipa, &built)?;
     open_phoenix_access(&built)?;
+
+    if slim {
+        let slimmed = astral_tools_build::ipa_slim::slim(&built)
+            .map_err(|error| format!("removing React Native's files failed: {error}"))?;
+        println!(
+            "removed {} files Phoenix never loads ({:.1} MB)",
+            slimmed.dropped,
+            slimmed.bytes as f64 / 1_000_000.0
+        );
+    }
+
     let package =
         std::fs::read(deb).map_err(|error| format!("Failed to read {}: {error}", deb.display()))?;
     ipa_inject::inject(&built, &package, &bundle, ipa_inject::sign_ad_hoc)
@@ -540,6 +557,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("deb", "")
         .string("output", &repo::text(&repo::path(&["astral.ipa"])))
         .string("build-suffix", "")
+        .boolean("slim")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
 
@@ -561,5 +579,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &deb,
         &absolute(&flags.get("output"))?,
         &flags.get("build-suffix"),
+        flags.flag("slim"),
     )
 }
