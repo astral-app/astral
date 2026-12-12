@@ -4,20 +4,20 @@ import './phone-overlays.css';
 import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 
 import { ASTRAL_ROW_ID, withAstralSection } from '~/playground/sim/settings-section';
+import { PhoenixSheet, PhoenixToast } from '~/playground/sim/phoenix-overlays';
+import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
 import { MembersScreen, ProfileScreen } from '~/playground/sim/people';
+import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
+import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
-import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
-import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
-import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
-import { Alert, Toast } from '~/playground/sim/overlays';
 import type { Session } from '~/playground/session';
+import { Alert } from '~/playground/sim/overlays';
 import type { Studio } from '~/playground/studio';
 import { list } from '~/playground/sim/report';
-import { Sheet } from '~/playground/sim/sheet';
 
 export type PhoneProps = { session: Session; studio: Studio };
 
@@ -53,7 +53,6 @@ function StatusBar() {
  */
 export function Phone(props: PhoneProps) {
 	const report = () => props.session.report;
-	const world = () => report()?.world;
 	const [flowCut, setFlowCut] = createSignal<number | null>(null);
 
 	function realScreen(): RealCut | undefined {
@@ -205,7 +204,7 @@ export function Phone(props: PhoneProps) {
 				<div class='toast-layer' aria-live='polite'>
 					<For each={props.session.toasts} keyed={(shown) => shown.key}>
 						{(shown) => (
-							<Toast
+							<PhoenixToast
 								entry={shown().entry}
 								leaving={shown().leaving}
 								press={(button) => props.session.pressToast(shown(), button)}
@@ -227,9 +226,8 @@ export function Phone(props: PhoneProps) {
 					</Show>
 					<Show when={openSheet()}>
 						{(sheet) => (
-							<Sheet
+							<PhoenixSheet
 								entry={sheet()}
-								world={world()}
 								act={(action, value) =>
 									props.session.push({
 										kind: 'sheet',

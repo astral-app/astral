@@ -13,6 +13,7 @@ icon: 'sparkle'
 | **Screens** | Chat (`#general` with sample messages, the composer and its dock), Members, Profile with plugin tabs, and the plugin's settings page |
 | **Live preview** | Every edit re-runs the plugin. Settings, menus, sheets, alerts, toasts and composer buttons replay as real calls, so `on_change` listeners and `astral.async` code run as on a device |
 | **Layout** | The phone lays out every node with Yoga, the flexbox engine Phoenix uses on the device, compiled into the preview engine; text is measured with Discord's fonts in the browser |
+| **Toasts and sheets** | Drawn from the same node trees core sends to Discord, so a plugin's toast or sheet looks as on the device; buttons, inputs and dismissing report back to the plugin. Props a tree leaves out take the value every captured Discord node of that kind carries, from `apps/web/src/playground/sim/phoenix-defaults.json`, which `cargo astral studio defaults` regenerates from the captured screens and the props in `crates/wire/src/property-kinds.toml` |
 | **Timers** | Fire on real time. **Fire now** runs one early |
 | **Editor** | Pluto highlighting from astral's tree-sitter grammar and completion of the `astral` API with signatures; Ctrl+Space opens it |
 | **Discord assets** | **Insert a Discord asset** (⌘K) shows Discord's 18 Lottie, 3 Rive and 74 SVG assets playing, and inserts the node for the one you pick under its `res://` name |

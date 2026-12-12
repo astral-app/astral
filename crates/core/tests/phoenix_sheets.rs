@@ -144,3 +144,18 @@ fn labels_tappable_items_for_screen_readers() {
     );
     assert_eq!(text(labelled, keys.role).as_deref(), Some("button"));
 }
+
+#[test]
+fn preview_json_lists_press_targets_and_inputs_in_order() {
+    let json = astral_core::app::phoenix_preview::sheet_json(&json!({ "items": [
+        { "type": "input", "key": "name", "action": "save", "change_action": "typed" },
+        { "type": "buttons", "buttons": [
+            { "label": "Cancel", "action": "cancel" },
+            { "label": "Done", "action": "done" },
+        ] },
+    ] }));
+
+    assert_eq!(json["actions"], json!([{ "send": 1 }, { "action": "cancel" }, { "action": "done" }]));
+    assert_eq!(json["inputs"], json!([{ "action": "save", "change": "typed" }]));
+    assert_eq!(json["node"]["kind"], "view");
+}

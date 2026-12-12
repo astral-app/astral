@@ -1,0 +1,16 @@
+{
+	"hscroll": {
+		"width": "fill"
+	},
+	"input": {
+		"color": "#efeff1ff",
+		"value": ""
+	},
+	"navigator": {
+		"width": "fill"
+	},
+	"swipeFill": {
+		"color": "#16161cff",
+		"width": 175
+	}
+}
