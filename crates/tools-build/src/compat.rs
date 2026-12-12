@@ -7,18 +7,23 @@ use crate::flags::Flags;
 use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
 
-const USAGE: &str = "usage: astral compat --ipa <decrypted Discord.ipa> [--channel stable] [--baseline compat.toml] [--results compat.toml] [--report report.md]";
+const USAGE: &str = "usage: astral compat --ipa <decrypted Discord.ipa> [--channel stable] [--baseline compat.toml] [--results compat.toml] [--report report.md] [--write-signatures crates/tools-build/compat-signatures.toml]";
+const DEFAULT_REVIEW_WINDOW: u64 = 1418;
+const LISTED_STRUCT_CHANGES: usize = 20;
+const STRUCT_MATCH_SHARE: usize = 2;
+const STRUCT_LABEL_FIELDS: usize = 3;
+const MIN_STRUCT_FIELDS: usize = 2;
 const NO_PHOENIX: &str = "this Discord build ships no Phoenix engine";
 const LOAD_UUID: u32 = 0x1b;
 const SIGNATURES: &str = include_str!("../compat-signatures.toml");
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 pub struct SignatureReview {
     pub verified: u64,
     pub expires: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct SignatureReviews {
     signatures: BTreeMap<String, SignatureReview>,
 }
@@ -29,15 +34,185 @@ pub fn signature_reviews() -> BTreeMap<String, SignatureReview> {
         .unwrap_or_default()
 }
 
-pub fn serde_table_count(phoenix: &[u8]) -> usize {
-    let view = astral_core::diagnostics::locate::AstralImageView {
+fn phoenix_view(phoenix: &[u8]) -> astral_core::diagnostics::locate::AstralImageView {
+    astral_core::diagnostics::locate::AstralImageView {
         image: phoenix.as_ptr(),
         length: phoenix.len(),
         slide: 0,
         file: 1,
+    }
+}
+
+pub fn serde_table_count(phoenix: &[u8]) -> usize {
+    astral_core::diagnostics::locate::serde_tables(&phoenix_view(phoenix)).len()
+}
+
+pub fn struct_layouts(phoenix: &[u8]) -> Vec<String> {
+    let mut layouts: Vec<String> =
+        astral_core::diagnostics::locate::serde_tables(&phoenix_view(phoenix))
+            .into_iter()
+            .filter(|(_, fields)| fields.len() >= MIN_STRUCT_FIELDS)
+            .map(|(_, fields)| fields.join(","))
+            .collect();
+    layouts.sort_unstable();
+    layouts.dedup();
+
+    layouts
+}
+
+fn fields_of(layout: &str) -> std::collections::BTreeSet<&str> {
+    layout.split(',').collect()
+}
+
+fn struct_label(layout: &str) -> String {
+    let fields: Vec<&str> = layout.split(',').collect();
+    let shown = fields[..fields.len().min(STRUCT_LABEL_FIELDS)].join(", ");
+
+    if fields.len() > STRUCT_LABEL_FIELDS {
+        format!("`{shown}, …`")
+    } else {
+        format!("`{shown}`")
+    }
+}
+
+fn closest<'a>(layout: &str, candidates: &[&'a String]) -> Option<&'a String> {
+    let fields = fields_of(layout);
+
+    candidates
+        .iter()
+        .map(|candidate| {
+            (
+                fields.intersection(&fields_of(candidate)).count(),
+                *candidate,
+            )
+        })
+        .filter(|(shared, candidate)| {
+            shared * STRUCT_MATCH_SHARE >= fields.len().max(fields_of(candidate).len())
+        })
+        .max_by_key(|(shared, _)| *shared)
+        .map(|(_, candidate)| candidate)
+}
+
+fn listed(names: impl Iterator<Item = String>) -> String {
+    names
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn layout_change(before: &str, after: &str) -> String {
+    let (old, new) = (fields_of(before), fields_of(after));
+    let mut parts = Vec::new();
+    let added = listed(new.difference(&old).map(|field| (*field).to_owned()));
+    let removed = listed(old.difference(&new).map(|field| (*field).to_owned()));
+
+    if !added.is_empty() {
+        parts.push(format!("added {added}"));
+    }
+
+    if !removed.is_empty() {
+        parts.push(format!("removed {removed}"));
+    }
+
+    if parts.is_empty() {
+        parts.push("fields reordered".to_owned());
+    }
+
+    format!("Struct {}: {}", struct_label(before), parts.join("; "))
+}
+
+pub fn struct_changes(result: &CompatResult, baseline: &CompatResult) -> Vec<String> {
+    if baseline.structs.is_empty() || result.structs.is_empty() {
+        return Vec::new();
+    }
+
+    let before: std::collections::BTreeSet<&String> = baseline.structs.iter().collect();
+    let after: std::collections::BTreeSet<&String> = result.structs.iter().collect();
+    let mut appeared: Vec<&String> = after.difference(&before).copied().collect();
+    let mut changes = Vec::new();
+    let mut gone = 0;
+
+    for layout in before.difference(&after) {
+        match closest(layout, &appeared) {
+            Some(found) => {
+                changes.push(layout_change(layout, found));
+                appeared.retain(|candidate| *candidate != found);
+            }
+            None => gone += 1,
+        }
+    }
+
+    let total = changes.len();
+    changes.truncate(LISTED_STRUCT_CHANGES);
+
+    if total > LISTED_STRUCT_CHANGES {
+        changes.push(format!(
+            "{} more struct layouts changed",
+            total - LISTED_STRUCT_CHANGES
+        ));
+    }
+
+    if gone > 0 {
+        changes.push(format!("{gone} struct layouts are gone"));
+    }
+
+    if !appeared.is_empty() {
+        changes.push(format!("{} new struct layouts", appeared.len()));
+    }
+
+    changes
+}
+
+pub fn reviewed_signatures(
+    reviews: &BTreeMap<String, SignatureReview>,
+    build: &str,
+    patterns: &BTreeMap<String, usize>,
+) -> BTreeMap<String, SignatureReview> {
+    let mut updated = reviews.clone();
+
+    let Ok(build) = build.trim().parse::<u64>() else {
+        return updated;
     };
 
-    astral_core::diagnostics::locate::serde_tables(&view).len()
+    for (name, count) in patterns {
+        if *count != 1 {
+            continue;
+        }
+
+        let window = reviews.get(name).map_or(DEFAULT_REVIEW_WINDOW, |review| {
+            review.expires - review.verified
+        });
+        let current = updated.get(name).map_or(0, |review| review.verified);
+
+        if build > current {
+            updated.insert(
+                name.clone(),
+                SignatureReview {
+                    verified: build,
+                    expires: build + window,
+                },
+            );
+        }
+    }
+
+    updated
+}
+
+fn write_signatures(
+    path: &str,
+    build: &str,
+    patterns: &BTreeMap<String, usize>,
+) -> Result<(), String> {
+    let current = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| toml::from_str::<SignatureReviews>(&text).ok())
+        .map(|reviews| reviews.signatures)
+        .unwrap_or_default();
+    let signatures = reviewed_signatures(&current, build, patterns);
+    let encoded = toml::to_string_pretty(&SignatureReviews { signatures })
+        .map_err(|error| error.to_string())?;
+
+    std::fs::write(path, encoded).map_err(|error| format!("Failed to write {path}: {error}"))
 }
 
 pub fn expiring_signatures(build: &str, patterns: &BTreeMap<String, usize>) -> Vec<String> {
@@ -121,6 +296,8 @@ pub struct CompatResult {
     pub serde_tables: usize,
     #[serde(default)]
     pub exports: Vec<String>,
+    #[serde(default)]
+    pub structs: Vec<String>,
     pub supported: bool,
 }
 
@@ -299,6 +476,7 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
     }
 
     changes.extend(fallback_changes(result, baseline));
+    changes.extend(struct_changes(result, baseline));
     changes.extend(export_changes(result, baseline));
 
     if baseline.access_gate != result.access_gate {
@@ -441,6 +619,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("baseline", "")
         .string("results", "compat.toml")
         .string("report", "")
+        .string("write-signatures", "")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
 
@@ -478,6 +657,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.patterns = pattern_matches(&phoenix);
     result.expiring = expiring_signatures(&result.build, &result.patterns);
     result.serde_tables = serde_table_count(&phoenix);
+    result.structs = struct_layouts(&phoenix);
     result.exports = macho::exported_symbols(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
@@ -491,6 +671,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         &flags.get("report"),
         &report,
     )?;
+
+    let signatures = flags.get("write-signatures");
+
+    if !signatures.is_empty() {
+        write_signatures(&signatures, &result.build, &result.patterns)?;
+    }
 
     if !result.supported {
         return Err("this Discord build is not supported".into());

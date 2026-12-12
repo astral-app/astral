@@ -1,11 +1,11 @@
+[signatures."host call wrapper"]
+verified = 126235
+expires = 127653
+
 [signatures."host callbacks box"]
 verified = 125982
 expires = 127400
 
 [signatures."opsArrived prologue"]
-verified = 125982
-expires = 127400
-
-[signatures."host call wrapper"]
 verified = 125982
 expires = 127400
