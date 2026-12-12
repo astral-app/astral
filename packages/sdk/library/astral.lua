@@ -1407,6 +1407,17 @@ function astral.ui.hide(selector) end
 ---@param selector string|astral.PatchSelector
 ---@return boolean
 function astral.ui.show(selector) end
+
+---@class astral.InsertMotion
+---@field opacity? number starting opacity, 0 to 1; rest is 1
+---@field x? number starting horizontal offset in points; rest is 0
+---@field y? number starting vertical offset in points; rest is 0
+---@field scale? number starting scale, 0 to 4; rest is 1
+---@field duration? number milliseconds, 50 to 10000; 300 by default
+---@field delay? number milliseconds before it starts, up to 10000
+---@field curve? "ease"|"spring" `spring` overshoots and settles; `ease` by default
+---@field loop? boolean swings between the starting values and rest forever, one way per `duration`
+
 ---@class astral.InsertNode
 ---@field type? astral.InsertNodeType
 ---@field uri? string what a player plays: an https or content URL
@@ -1442,6 +1453,7 @@ function astral.ui.show(selector) end
 ---@field props? table<string, any> a `native` node's Phoenix properties by name; API 0.1.22
 ---@field pulse? number fades the node in and out forever, one cycle every this many milliseconds (200 to 10000)
 ---@field pulse_delay? number milliseconds the pulse is offset by, to stagger several nodes
+---@field animate? astral.InsertMotion starts the node at these values and moves it to rest each time astral builds it (API 0.2.0)
 ---@field position? astral.InsertPosition where the nodes go among the target's children
 ---@field children? astral.InsertNode[]
 ---@field runs? { text: string, color?: astral.Color|integer|string, bold?: boolean, italic?: boolean, underline?: boolean }[] styled runs of a text node; code-block inserts only

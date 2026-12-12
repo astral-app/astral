@@ -1,6 +1,7 @@
 use core::ffi::c_int;
 use std::sync::Mutex;
 
+use super::insert::InsertMotion;
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 
@@ -12,6 +13,8 @@ const MAX_PULSE_MS: f64 = 10_000.0;
 const SWEEP_MS: f64 = 3200.0;
 const TOAST_MS: f64 = 320.0;
 const OVERSHOOT: f64 = 1.4;
+const SPRING_DAMPING: f64 = 0.55;
+const SPRING_SETTLE: f64 = 4.0;
 
 #[derive(Clone, Copy)]
 struct Slide {
@@ -44,13 +47,16 @@ struct Tween {
     sweep: Option<(f64, f64)>,
     toast: Option<(f64, bool)>,
     glide: Option<Glide>,
+    motion: Option<InsertMotion>,
 }
 
 static TWEENS: Mutex<Vec<Tween>> = Mutex::new(Vec::new());
 
 impl Tween {
     fn endless(&self) -> bool {
-        self.pulse.is_some() || self.sweep.is_some()
+        self.pulse.is_some()
+            || self.sweep.is_some()
+            || self.motion.is_some_and(|motion| motion.looping)
     }
 }
 
@@ -98,6 +104,83 @@ fn toast_amount(progress: f64, entering: bool) -> f64 {
     } else {
         1.0 - eased(progress)
     }
+}
+
+fn spring_amount(progress: f64) -> f64 {
+    let omega = SPRING_SETTLE / SPRING_DAMPING;
+    let damped = omega * (1.0 - SPRING_DAMPING * SPRING_DAMPING).sqrt();
+    let ratio = SPRING_DAMPING / (1.0 - SPRING_DAMPING * SPRING_DAMPING).sqrt();
+    let decay = (-SPRING_DAMPING * omega * progress).exp();
+
+    1.0 - decay * ((damped * progress).cos() + ratio * (damped * progress).sin())
+}
+
+fn eased_both_ways(progress: f64) -> f64 {
+    0.5 - 0.5 * (progress * core::f64::consts::PI).cos()
+}
+
+fn motion_amount(motion: &InsertMotion, elapsed: f64) -> (f64, bool) {
+    let progress = (elapsed - motion.delay_ms) / motion.duration_ms.max(1.0);
+
+    if progress <= 0.0 {
+        return (0.0, false);
+    }
+
+    if motion.looping {
+        let phase = progress.rem_euclid(2.0);
+        let swing = if phase <= 1.0 { phase } else { 2.0 - phase };
+        return (eased_both_ways(swing), false);
+    }
+
+    if progress >= 1.0 {
+        return (1.0, true);
+    }
+
+    let amount = if motion.spring {
+        spring_amount(progress)
+    } else {
+        eased(progress)
+    };
+
+    (amount, false)
+}
+
+fn put_motion_frame(out: &mut Out, node: i32, motion: &InsertMotion, amount: f64) {
+    let properties = properties::current();
+    let translate_y = properties::property_named("translateY");
+    let toward = |from: f64, rest: f64| from + (rest - from) * amount;
+
+    out.update(node, if translate_y.is_some() { 4 } else { 3 });
+    out.prop_number(
+        properties.opacity,
+        toward(motion.opacity, 1.0).clamp(0.0, 1.0),
+    );
+    out.prop_number(properties.translate_x, toward(motion.x, 0.0));
+    out.prop_number(properties.scale, toward(motion.scale, 1.0).max(0.0));
+
+    if let Some(translate_y) = translate_y {
+        out.prop_number(translate_y, toward(motion.y, 0.0));
+    }
+}
+
+/// Starts an inserted node at `motion`'s values and moves it to rest (opaque, unmoved, full size); the first frame
+/// goes into `out` with the node's creation so it never shows at rest first.
+pub fn wire_tween_motion(out: &mut Out, node: i32, motion: InsertMotion) {
+    forget(node);
+    put_motion_frame(out, node, &motion, 0.0);
+    start(Tween {
+        node,
+        width: 0.0,
+        inset: 0.0,
+        started: None,
+        fade_only: false,
+        pulse: None,
+        slide: None,
+        sweep: None,
+        toast: None,
+        glide: None,
+        motion: Some(motion),
+    });
 }
 
 fn pulse_opacity(elapsed: f64, period: f64, delay: f64) -> f64 {
@@ -197,6 +280,7 @@ pub extern "C" fn wire_tween_in(node: i32, width: f64, inset: f64) {
         sweep: None,
         toast: None,
         glide: None,
+        motion: None,
     });
 }
 
@@ -214,6 +298,7 @@ pub extern "C" fn wire_tween_fade(node: i32) -> bool {
         sweep: None,
         toast: None,
         glide: None,
+        motion: None,
     })
 }
 
@@ -236,6 +321,7 @@ pub fn wire_tween_slide(thumb: i32, track: i32, from: (f64, u32), to: (f64, u32)
         sweep: None,
         toast: None,
         glide: None,
+        motion: None,
     });
 }
 
@@ -255,6 +341,7 @@ pub fn wire_tween_pulse(node: i32, period: f64, delay: f64) {
         sweep: None,
         toast: None,
         glide: None,
+        motion: None,
     });
 }
 
@@ -271,6 +358,7 @@ pub fn wire_tween_sweep(node: i32, distance: f64, band: f64) {
         sweep: Some((distance, band)),
         toast: None,
         glide: None,
+        motion: None,
     });
 }
 
@@ -289,6 +377,7 @@ pub fn wire_tween_toast(node: i32, offset: f64, entering: bool) {
         sweep: None,
         toast: Some((offset, entering)),
         glide: None,
+        motion: None,
     });
 }
 
@@ -312,6 +401,7 @@ pub fn wire_tween_glide(before: i32, after: i32, from: usize, to: usize, last: u
             to: to as f64,
             last: last as f64,
         }),
+        motion: None,
     });
 }
 
@@ -368,6 +458,12 @@ pub unsafe extern "C" fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, 
                 sweep_offset(now - started, distance, band),
             );
             return true;
+        }
+
+        if let Some(motion) = tween.motion {
+            let (amount, done) = motion_amount(&motion, now - started);
+            put_motion_frame(&mut out, tween.node, &motion, amount);
+            return !done;
         }
 
         if let Some((period, delay)) = tween.pulse {
@@ -443,6 +539,38 @@ mod tests {
         assert!((0..=20).any(|step| toast_amount(f64::from(step) / 20.0, true) > 1.0));
         assert!((toast_amount(0.0, false) - 1.0).abs() < 1e-9);
         assert!(toast_amount(1.0, false).abs() < 1e-9);
+    }
+
+    #[test]
+    fn motions_wait_out_their_delay_then_settle_at_rest() {
+        let timed = InsertMotion {
+            opacity: 0.0,
+            delay_ms: 100.0,
+            ..InsertMotion::REST
+        };
+        assert_eq!(motion_amount(&timed, 50.0), (0.0, false));
+        assert_eq!(motion_amount(&timed, 400.0), (1.0, true));
+        let (halfway, done) = motion_amount(&timed, 250.0);
+        assert!(halfway > 0.5 && halfway < 1.0 && !done);
+    }
+
+    #[test]
+    fn springs_overshoot_before_settling() {
+        assert!(spring_amount(0.0).abs() < 1e-9);
+        assert!((0..=50).any(|step| spring_amount(f64::from(step) / 50.0) > 1.0));
+        assert!((spring_amount(1.0) - 1.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn looping_motions_swing_back_and_never_finish() {
+        let looping = InsertMotion {
+            scale: 0.8,
+            looping: true,
+            ..InsertMotion::REST
+        };
+        assert_eq!(motion_amount(&looping, 300.0), (1.0, false));
+        assert!(motion_amount(&looping, 600.0).0.abs() < 1e-9);
+        assert!(!motion_amount(&looping, 1e6).1);
     }
 
     #[test]

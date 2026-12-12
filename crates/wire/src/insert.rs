@@ -112,6 +112,7 @@ pub const INSERT_CAPACITY: usize = 32;
 pub const INSERT_FOLLOW_TEXT: u32 = 1 << 21;
 pub const INSERT_FOLLOW_SURFACE: u32 = 1 << 22;
 pub const INSERT_FOLLOW_SURFACE_RADIUS: u32 = 1 << 23;
+pub const INSERT_MOTION: u32 = 1 << 24;
 const FOLLOWED: u32 = INSERT_FOLLOW_TEXT | INSERT_FOLLOW_SURFACE | INSERT_FOLLOW_SURFACE_RADIUS;
 const FOLLOW_SEARCH_NODES: usize = 256;
 const FOLLOW_ANCESTORS: usize = 3;
@@ -152,6 +153,32 @@ const PATH_SEPARATOR: u8 = 0x1f;
 const ENTER_FADE_MS: f64 = 180.0;
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InsertMotion {
+    pub opacity: f64,
+    pub x: f64,
+    pub y: f64,
+    pub scale: f64,
+    pub duration_ms: f64,
+    pub delay_ms: f64,
+    pub spring: bool,
+    pub looping: bool,
+}
+
+impl InsertMotion {
+    pub const REST: InsertMotion = InsertMotion {
+        opacity: 1.0,
+        x: 0.0,
+        y: 0.0,
+        scale: 1.0,
+        duration_ms: 300.0,
+        delay_ms: 0.0,
+        spring: false,
+        looping: false,
+    };
+}
+
+#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct AstralInsertNode {
     pub kind: c_int,
@@ -173,6 +200,7 @@ pub struct AstralInsertNode {
     pub align: Align,
     pub pulse_ms: f64,
     pub pulse_delay_ms: f64,
+    pub motion: InsertMotion,
     pub value: f64,
     pub steps: i32,
     pub native_kind: [c_char; 32],
@@ -202,6 +230,7 @@ impl AstralInsertNode {
             align: Align::Start,
             pulse_ms: 0.0,
             pulse_delay_ms: 0.0,
+            motion: InsertMotion::REST,
             value: 0.0,
             steps: 0,
             native_kind: [0; 32],
@@ -1184,6 +1213,10 @@ fn build_nodes(out: &mut Out, target: &mut Target, nodes: &[AstralInsertNode]) {
     for (id, node) in ids.iter().zip(nodes) {
         put_node(out, *id, node);
 
+        if node.fields & INSERT_MOTION != 0 {
+            super::tween::wire_tween_motion(out, *id, node.motion);
+        }
+
         if node.kind == INSERT_PLAYER {
             target.players.push(*id);
         }
@@ -1286,8 +1319,15 @@ impl Fnv {
             node.height,
             node.pulse_ms,
             node.pulse_delay_ms,
+            node.motion.opacity,
+            node.motion.x,
+            node.motion.y,
+            node.motion.scale,
+            node.motion.duration_ms,
+            node.motion.delay_ms,
             node.value,
         ]);
+        self.bytes(&[u8::from(node.motion.spring), u8::from(node.motion.looping)]);
 
         for inset in node.padding.iter().chain(&node.margin) {
             self.bytes(&inset.to_bits().to_le_bytes());

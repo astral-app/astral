@@ -40,7 +40,7 @@ use crate::wire::decorate::{
 use crate::wire::insert::{
     AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT,
     INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER,
-    INSERT_TEXT, INSERT_VIEW,
+    INSERT_TEXT, INSERT_VIEW, InsertMotion,
 };
 
 use crate::wire::message_menu::AstralMenuEntry;
@@ -65,6 +65,7 @@ const INSERT_FIXED: u32 = 1 << 17;
 const INSERT_PULSE: u32 = 1 << 18;
 const INSERT_ANIMATED: u32 = 1 << 19;
 const INSERT_ABSOLUTE: u32 = 1 << 20;
+const INSERT_MOTION: u32 = 1 << 24;
 const OVERFLOW_INSERT_PREFIX: &str = "astral.tap.overflow.";
 const INSERT_ALIGN: u32 = 1 << 15;
 const TAG_PILL: c_int = 0;
@@ -500,6 +501,33 @@ fn read_insert_style(lua: &mut Lua, node: &mut AstralInsertNode) {
         node.pulse_delay_ms = lua.node_number("pulse_delay", 0.0, 10_000.0).unwrap_or(0.0);
         node.fields |= INSERT_PULSE;
     }
+
+    read_motion(lua, node);
+}
+
+fn read_motion(lua: &mut Lua, node: &mut AstralInsertNode) {
+    lua.get_field(-1, "animate");
+
+    if lua.is_table(-1) {
+        let rest = InsertMotion::REST;
+        node.motion = InsertMotion {
+            opacity: lua.node_number("opacity", 0.0, 1.0).unwrap_or(rest.opacity),
+            x: lua.node_number("x", -2000.0, 2000.0).unwrap_or(rest.x),
+            y: lua.node_number("y", -2000.0, 2000.0).unwrap_or(rest.y),
+            scale: lua.node_number("scale", 0.0, 4.0).unwrap_or(rest.scale),
+            duration_ms: lua
+                .node_number("duration", 50.0, 10_000.0)
+                .unwrap_or(rest.duration_ms),
+            delay_ms: lua
+                .node_number("delay", 0.0, 10_000.0)
+                .unwrap_or(rest.delay_ms),
+            spring: field_text(lua, "curve").as_deref() == Some("spring"),
+            looping: field_flag(lua, "loop"),
+        };
+        node.fields |= INSERT_MOTION;
+    }
+
+    lua.pop(1);
 }
 
 fn valid_native_kind(kind: &str) -> bool {

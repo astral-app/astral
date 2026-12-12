@@ -20,7 +20,7 @@ use astral_core::wire::decorate::{
 
 use astral_core::wire::insert::{
     AstralInsertNode, INSERT_CAPACITY, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_TEXT, INSERT_IMAGE,
-    INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
+    INSERT_MOTION, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
 };
 
 use astral_core::wire::message_menu::AstralMenuEntry;
@@ -1423,6 +1423,52 @@ fn node_insert_untyped(work: &Path) {
 
     assert_eq!(count, 3);
     assert!(inserted[0].parent == -1 && inserted[1].parent == 0 && inserted[2].parent == 0);
+    stop_host();
+}
+
+fn node_insert_animate(work: &Path) {
+    let root = work.join("node-insert-animate-host");
+    plugin(
+        &root,
+        "animate",
+        &manifest("astral.node-insert-animate-test", &["ui.insert"]),
+        "astral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'a', animate = { opacity = 0, y = 12, scale = 0.5, duration = 450, curve = 'spring' } }, { type = 'view', animate = { scale = 0.9, loop = true } }, { type = 'text', text = 'still' } }\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000013",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_013,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    let count = unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    };
+
+    assert_eq!(count, 3);
+    let entering = inserted[0].motion;
+    assert_eq!(
+        (
+            entering.opacity,
+            entering.y,
+            entering.scale,
+            entering.duration_ms
+        ),
+        (0.0, 12.0, 0.5, 450.0)
+    );
+    assert!(entering.spring && !entering.looping);
+    assert!(inserted[1].motion.looping && inserted[1].motion.opacity == 1.0);
+    assert_ne!(inserted[0].fields & INSERT_MOTION, 0);
+    assert_eq!(inserted[2].fields & INSERT_MOTION, 0);
     stop_host();
 }
 
@@ -3878,6 +3924,7 @@ fn lua_host_scenarios() {
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);
+    node_insert_animate(&work);
     bytecode_only_when_signed(&work);
     unsigned_plugins_type_check_api_calls(&work);
     stripped_bytecode_keeps_error_lines(&work);
