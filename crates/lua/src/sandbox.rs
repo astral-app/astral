@@ -193,6 +193,26 @@ impl Sandbox {
 
     /// # Safety
     ///
+    /// The sandbox's state must not be in use elsewhere for the duration of the call.
+    pub unsafe fn load_source(&mut self, source: &[u8], chunk: &[u8]) -> Option<Vec<u8>> {
+        if self.state.is_null() {
+            return Some(b"out of memory".to_vec());
+        }
+
+        let mut lua = unsafe { Lua::from_raw(self.state) };
+        let mut name = b"=".to_vec();
+        name.extend_from_slice(chunk);
+        let name = CString::new(name).unwrap_or_default();
+
+        if crate::plugins::bytecode_cache::load_source(&mut lua, source, &name) != lua::OK {
+            return Some(pop_error(&mut lua));
+        }
+
+        None
+    }
+
+    /// # Safety
+    ///
     /// The sandbox's state must not be in use elsewhere for the duration of the call, and must
     /// hold a function and its `arguments` on the stack.
     pub unsafe fn call(&mut self, arguments: c_int, results: c_int) -> Option<Vec<u8>> {

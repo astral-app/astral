@@ -1,3 +1,4 @@
+mod bytecode_cache;
 mod crypto;
 mod error_boundary;
 mod freeze;

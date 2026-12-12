@@ -1319,7 +1319,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
                 &plugin_ref.package.source,
                 crate::platform_constants::current(),
             );
-            (*sandbox.as_ptr()).load(&source, &identifier, b"t\0")
+            (*sandbox.as_ptr()).load_source(&source, &identifier)
         }
     };
 

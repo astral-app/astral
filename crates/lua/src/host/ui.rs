@@ -3448,9 +3448,13 @@ pub fn require(lua: &mut Lua) -> Outcome {
         defined.as_slice()
     };
 
-    let mode: &core::ffi::CStr = if binary { c"b" } else { c"t" };
+    let status = if binary {
+        lua.load_buffer(code, &chunk, c"b")
+    } else {
+        crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
+    };
 
-    if lua.load_buffer(code, &chunk, mode) != lua::OK {
+    if status != lua::OK {
         let message = lua.text(-1).unwrap_or_default();
         return Err(message);
     }

@@ -4,7 +4,20 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    export_pluto_version();
     link_lua_for_host();
+}
+
+fn export_pluto_version() {
+    let header = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pluto/src/lua.h");
+    println!("cargo:rerun-if-changed={}", header.display());
+    let text = fs::read_to_string(&header).expect("pluto lua.h");
+    let version = text
+        .lines()
+        .find_map(|line| line.strip_prefix("#define PLUTO_VERSION "))
+        .map(|value| value.trim().trim_matches('"'))
+        .expect("PLUTO_VERSION in lua.h");
+    println!("cargo:rustc-env=ASTRAL_PLUTO_VERSION={version}");
 }
 
 const PLUTO_FLAGS: [&str; 5] = [

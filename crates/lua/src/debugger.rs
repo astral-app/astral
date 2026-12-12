@@ -102,6 +102,7 @@ struct Paused {
     line: c_int,
     depth: usize,
     reason: &'static str,
+    universe: usize,
 }
 
 struct Shared {
@@ -113,6 +114,7 @@ struct Shared {
     resume: bool,
     holders: Vec<Holder>,
     pauses: u64,
+    stepping: usize,
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -127,6 +129,7 @@ static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| {
         resume: false,
         holders: Vec::new(),
         pauses: 0,
+        stepping: 0,
     })
 });
 
@@ -173,10 +176,18 @@ fn stack_depth(lua: &Lua) -> usize {
     depth as usize
 }
 
+fn universe_of(lua: &Lua) -> usize {
+    let mut user: *mut c_void = core::ptr::null_mut();
+    unsafe { lua::lua_getallocf(lua.as_ptr(), &mut user) };
+
+    user as usize
+}
+
 fn pause_reason(
     shared: &Shared,
     chunk: &str,
     line: c_int,
+    universe: usize,
     depth: impl Fn() -> usize,
 ) -> Option<&'static str> {
     if shared
@@ -185,6 +196,12 @@ fn pause_reason(
         .is_some_and(|lines| lines.contains(&line))
     {
         return Some("breakpoint");
+    }
+
+    if matches!(shared.step, Step::Into | Step::Over(_) | Step::Out(_))
+        && shared.stepping != universe
+    {
+        return None;
     }
 
     match shared.step {
@@ -208,7 +225,8 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
     let line = record.currentline;
     let mut guard = shared();
 
-    let Some(reason) = pause_reason(&guard, &chunk, line, || stack_depth(lua)) else {
+    let universe = universe_of(lua);
+    let Some(reason) = pause_reason(&guard, &chunk, line, universe, || stack_depth(lua)) else {
         return;
     };
 
@@ -220,6 +238,7 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
         line,
         depth,
         reason,
+        universe,
     });
     guard.step = Step::Run;
     guard.resume = false;
@@ -652,11 +671,16 @@ fn forward(request: &Value) -> Value {
 fn resume(step: impl FnOnce(usize) -> Step) -> Value {
     let mut guard = shared();
 
-    let Some(depth) = guard.paused.as_ref().map(|paused| paused.depth) else {
+    let Some((depth, universe)) = guard
+        .paused
+        .as_ref()
+        .map(|paused| (paused.depth, paused.universe))
+    else {
         return json!({ "error": "the plugins are not paused" });
     };
 
     guard.step = step(depth);
+    guard.stepping = universe;
     guard.resume = true;
     guard.paused = None;
     WAKE.notify_all();
