@@ -19,7 +19,11 @@ lottie = [
 	"YouTab",
 ]
 
-rive = ["rive_camera", "rive_checkpoint_character", "rive_microphone"]
+rive = [
+	"rive_camera",
+	"rive_checkpoint_character",
+	"rive_microphone",
+]
 
 svg = [
 	"claim_in_shop_graphic",
@@ -103,11 +107,8 @@ sounds = [
 	"call_ringing",
 	"deafen",
 	"disconnect",
-	"halloween_call_ringing",
 	"message1",
 	"mute",
 	"ptt_start",
 	"ptt_stop",
-	"undeafen",
-	"unmute",
 ]
