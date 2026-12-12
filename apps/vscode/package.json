@@ -24,7 +24,7 @@
 		"vscode-languageclient": "12"
 	},
 	"devDependencies": {
-		"@types/vscode": "1.91.0",
+		"@types/vscode": "1.146.0",
 		"@vscode/vsce": "^4.1.1",
 		"bun-types": "^1.2.0",
 		"ovsx": "^1.4.0",
