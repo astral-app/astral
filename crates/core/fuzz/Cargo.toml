@@ -7,10 +7,6 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
-# astral-wire is used by wire/tests/support/rewriter_setup.rs, pulled in with #[path].
-[package.metadata.cargo-machete]
-ignored = ["astral-wire"]
-
 [dependencies]
 libfuzzer-sys = "0.4"
 
@@ -21,9 +17,80 @@ default-features = false
 [dependencies.astral-wire]
 path = "../../wire"
 
+[dependencies.astral-markdown]
+path = "../../markdown"
+
+[dependencies.astral-addon-rules]
+path = "../../addon-rules"
+
+[dependencies.astral-diagnostics]
+path = "../../diagnostics"
+
+[dependencies.astral-hook]
+path = "../../hook"
+
+[dependencies.astral-base]
+path = "../../base"
+
 [[bin]]
 name = "rewrite"
 path = "fuzz_targets/rewrite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_summary"
+path = "fuzz_targets/wire_summary.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "wire_capture"
+path = "fuzz_targets/wire_capture.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "manifest"
+path = "fuzz_targets/manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "macho"
+path = "fuzz_targets/macho.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "phoenix_elf"
+path = "fuzz_targets/phoenix_elf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hook_relocate"
+path = "fuzz_targets/hook_relocate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "chunk_index"
+path = "fuzz_targets/chunk_index.rs"
 test = false
 doc = false
 bench = false
