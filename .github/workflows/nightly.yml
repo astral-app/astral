@@ -58,7 +58,7 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
           backend: local
@@ -263,7 +263,7 @@ jobs:
           persist-credentials: false
           filter: blob:none
 
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347
         with:
           tool: cargo-deny,cargo-vet
 
