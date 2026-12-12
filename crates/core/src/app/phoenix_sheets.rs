@@ -977,6 +977,31 @@ pub fn preview(spec: &Value) -> Node {
     render(0, spec, &HashMap::new()).0
 }
 
+pub struct PreviewTargets {
+    pub node: Node,
+    pub actions: Vec<String>,
+    pub inputs: Vec<(String, String)>,
+}
+
+#[optimize(size)]
+pub fn preview_targets(spec: &Value) -> PreviewTargets {
+    let (node, layout) = render(0, spec, &HashMap::new());
+
+    PreviewTargets {
+        node,
+        actions: layout.actions,
+        inputs: layout
+            .inputs
+            .into_iter()
+            .map(|input| (input.action, input.change_action))
+            .collect(),
+    }
+}
+
+pub fn sent_input(action: &str) -> Option<usize> {
+    action.strip_prefix(SEND_MARKER)?.parse().ok()
+}
+
 #[optimize(size)]
 fn options(spec: &Value) -> SheetOptions {
     SheetOptions {

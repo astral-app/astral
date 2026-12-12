@@ -141,7 +141,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "studio",
-        "studio build [--preview] | screen <capture> <name> | data <dir>",
+        "studio build [--preview] | screen <capture> <name> | data <dir> | defaults [--check]",
         studio::run,
     ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),

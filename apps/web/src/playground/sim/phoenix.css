@@ -139,3 +139,14 @@
 	height: 1px;
 	pointer-events: none;
 }
+
+.phoenix-input {
+	border: none;
+	outline: none;
+	font: inherit;
+	min-width: 0;
+}
+
+.phoenix-input::placeholder {
+	color: var(--placeholder);
+}

@@ -15,7 +15,6 @@ pub type Frame = [f32; 4];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Parent {
-    Root,
     Column,
     Row,
 }
@@ -220,24 +219,11 @@ fn fills(tree: &Tree, axis: &str) -> bool {
 }
 
 fn fill(node: Node, tree: &Tree, parent: Parent) {
-    if is_absolute(tree) && parent != Parent::Root {
+    if is_absolute(tree) {
         return;
     }
 
     let main = match parent {
-        Parent::Root => {
-            unsafe {
-                if fills(tree, "width") {
-                    yoga::YGNodeStyleSetWidthPercent(node, 100.0);
-                }
-
-                if fills(tree, "height") {
-                    yoga::YGNodeStyleSetHeightPercent(node, 100.0);
-                }
-            }
-
-            return;
-        }
         Parent::Row => "width",
         Parent::Column => "height",
     };
@@ -563,6 +549,21 @@ fn frame_of(placed: &Placed) -> Frame {
     }
 }
 
+fn screen(config: yoga::Config, request: &Request) -> Node {
+    let node = unsafe { yoga::YGNodeNewWithConfig(config) };
+
+    unsafe {
+        yoga::YGNodeStyleSetFlexDirection(node, yoga::FLEX_COLUMN);
+        yoga::YGNodeStyleSetWidth(node, request.width);
+
+        if let Some(height) = request.height {
+            yoga::YGNodeStyleSetHeight(node, height);
+        }
+    }
+
+    node
+}
+
 pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
     let config = unsafe { yoga::YGConfigNew() };
     unsafe { yoga::YGConfigSetPointScaleFactor(config, request.scale.unwrap_or(3.0)) };
@@ -573,7 +574,16 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
         placed: Vec::new(),
         paging: Vec::new(),
     };
-    let root = builder.build(&request.tree, String::new(), Parent::Root, None);
+    let root = screen(config, request);
+    let tree = builder.build(&request.tree, String::new(), Parent::Column, Some(root));
+    unsafe { yoga::YGNodeInsertChild(root, tree, 0) };
+
+    if request.tree.props.get("height").is_none_or(|height| height == "fill") {
+        unsafe {
+            yoga::YGNodeStyleSetFlexGrow(tree, 1.0);
+            yoga::YGNodeStyleSetFlexShrink(tree, 1.0);
+        }
+    }
 
     let height = request.height.unwrap_or(f32::NAN);
     unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };

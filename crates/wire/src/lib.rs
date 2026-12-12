@@ -30,6 +30,7 @@ pub mod image_rewrite;
 pub mod images;
 pub mod index;
 pub mod insert;
+pub mod kind_defaults;
 pub mod labels;
 pub mod media;
 pub mod media_save;

@@ -6,6 +6,12 @@ export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNo
 
 export type PreviewKind = 'sheet' | 'toast' | 'insert' | 'decoration';
 
+export type SheetTarget = { action: string } | { send: number };
+
+export type SheetInput = { action: string; change: string };
+
+export type PhoenixSheet = { node: PhoenixNode; actions: SheetTarget[]; inputs: SheetInput[] };
+
 export type PhoenixFrame = [x: number, y: number, width: number, height: number];
 
 export type PhoenixFrames = Record<string, PhoenixFrame>;
@@ -198,6 +204,15 @@ async function tool<T>(name: string, input: string): Promise<T> {
  */
 export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
 	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+}
+
+/**
+ * Builds the node tree core draws for a plugin's sheet, with what each press target and input does.
+ * @param spec The spec table the plugin passed.
+ * @returns The tree, its press targets in id order, and its inputs in id order.
+ */
+export function phoenixSheet(spec: JsonValue): Promise<PhoenixSheet> {
+	return tool<PhoenixSheet>('phoenix_sheet', JSON.stringify(spec));
 }
 
 /**

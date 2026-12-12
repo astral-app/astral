@@ -216,3 +216,15 @@ fn paging_pages_take_the_pager_width() {
     assert_eq!(laid["0.0"], [0.0, 0.0, 300.0, 10.0]);
     assert_eq!(laid["0.1"], [300.0, 0.0, 300.0, 10.0]);
 }
+
+#[test]
+fn a_filling_root_keeps_its_margins() {
+    let laid = frames(json!({
+        "width": 393.0,
+        "tree": { "kind": "view", "props": { "width": "fill", "margin": [12, 8, 12, 0], "padding": 10 }, "children": [
+            { "kind": "view", "props": { "height": 20 } },
+        ] },
+    }));
+
+    assert_eq!(laid[""], [12.0, 8.0, 369.0, 40.0]);
+}

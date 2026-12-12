@@ -1,8 +1,13 @@
 import './phoenix.css';
 
-import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from 'solid-js';
 
-import { type PhoenixFrames, type PhoenixNode, phoenixLayout } from '~/playground/engine/preview';
+import {
+	type PhoenixFrame,
+	type PhoenixFrames,
+	type PhoenixNode,
+	phoenixLayout,
+} from '~/playground/engine/preview';
 
 import {
 	iconTint,
@@ -16,6 +21,7 @@ import {
 	visibleChildren,
 } from './phoenix-style';
 import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
+import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
@@ -26,7 +32,15 @@ export type PhoenixViewProps = {
 	frames?: () => PhoenixFrames | undefined;
 };
 
+export type PhoenixScreenProps = { node: PhoenixNode; fit?: boolean };
+
 type LaidOut = { tree: PhoenixNode; frames: PhoenixFrames };
+
+function screenHeight(root: PhoenixFrame | undefined): string | undefined {
+	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
+}
+
+const EDITABLE_PREFIX = 'astral.input.';
 
 function placedStyle(props: PhoenixViewProps): string {
 	return `${styleOf(props.node)}${frameStyle(props.frames?.()?.[props.path ?? ''])}`;
@@ -78,6 +92,30 @@ function PhoenixText(props: PhoenixViewProps) {
 				)}
 			</For>
 		</span>
+	);
+}
+
+function isEditable(node: PhoenixNode): boolean {
+	return (
+		node.kind === 'input' &&
+		typeof node.props.accessibilityId === 'string' &&
+		node.props.accessibilityId.startsWith(EDITABLE_PREFIX)
+	);
+}
+
+function PhoenixInput(props: PhoenixViewProps) {
+	const text = (key: string) =>
+		typeof props.node.props[key] === 'string' ? (props.node.props[key] as string) : '';
+
+	return (
+		<input
+			class='phoenix-input'
+			style={`${placedStyle(props)};--placeholder:${text('placeholderColor') || 'currentColor'}`}
+			data-phoenix-id={text('accessibilityId')}
+			value={text('value')}
+			placeholder={text('placeholder')}
+			ref={(element) => rememberNode(element, props.node)}
+		/>
 	);
 }
 
@@ -160,6 +198,9 @@ export function PhoenixView(props: PhoenixViewProps) {
 	return (
 		<Switch fallback={<PhoenixBox node={node()} path={props.path} frames={props.frames} />}>
 			<Match when={isHidden(node())}>{null}</Match>
+			<Match when={isEditable(node())}>
+				<PhoenixInput node={node()} path={props.path} frames={props.frames} />
+			</Match>
 			<Match when={isText(node())}>
 				<PhoenixText node={node()} path={props.path} frames={props.frames} />
 			</Match>
@@ -213,11 +254,12 @@ export function PhoenixView(props: PhoenixViewProps) {
  * @param props The root node.
  * @returns The drawn tree.
  */
-export function PhoenixScreen(props: PhoenixViewProps) {
+export function PhoenixScreen(props: PhoenixScreenProps) {
 	const [host, setHost] = createSignal<HTMLDivElement>();
 	const [size, setSize] = createSignal<[number, number]>([0, 0]);
 	const [laidOut, setLaidOut] = createSignal<LaidOut>();
-	const frames = () => (laidOut()?.tree === props.node ? laidOut()?.frames : undefined);
+	const tree = createMemo(() => withKindDefaults(props.node));
+	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
 	let latest = 0;
 
 	createEffect(host, (element) => {
@@ -239,7 +281,7 @@ export function PhoenixScreen(props: PhoenixViewProps) {
 	});
 
 	createEffect(
-		() => [host(), props.node, size()] as const,
+		() => [host(), tree(), size()] as const,
 		([element, tree, [width, height]]) => {
 			if (!element || width <= 0) {
 				return;
@@ -247,19 +289,20 @@ export function PhoenixScreen(props: PhoenixViewProps) {
 
 			const request = ++latest;
 
-			phoenixLayout(tree, width, height > 0 ? height : undefined, measureTexts(element, tree))
+			phoenixLayout(
+				tree,
+				width,
+				height > 0 && !props.fit ? height : undefined,
+				measureTexts(element, tree),
+			)
 				.then((laid) => request === latest && setLaidOut({ tree, frames: laid }))
 				.catch(() => request === latest && setLaidOut(undefined));
 		},
 	);
 
 	return (
-		<div
-			class='phoenix-screen'
-			ref={setHost}
-			style={frames()?.['']?.[3] ? `height:${frames()?.['']?.[3]}px` : undefined}
-		>
-			<PhoenixView node={props.node} path='' frames={frames} />
+		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
+			<PhoenixView node={tree()} path='' frames={frames} />
 		</div>
 	);
 }

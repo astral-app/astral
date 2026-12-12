@@ -217,9 +217,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
         Some("screen") => crate::playground_screens::run(&arguments[1..]),
+        Some("defaults") => crate::phoenix_defaults::run(&arguments[1..]),
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: studio build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory>".into()),
+        _ => Err("usage: studio build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
     }
 }
