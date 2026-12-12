@@ -28,7 +28,7 @@ optional = true
 [dependencies.resvg]
 version = "0.51"
 default-features = false
-features = ["raster-images", "text"]
+features = ["raster-images", "text", "fontdb"]
 optional = true
 
 [dependencies.image]

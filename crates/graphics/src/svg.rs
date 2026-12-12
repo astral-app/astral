@@ -26,7 +26,12 @@ pub fn tinted_png(svg: &[u8], width: u32, height: u32, color: Option<[u8; 3]>) -
         return None;
     }
 
-    let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_data(
+        svg,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .ok()?;
     let size = tree.size();
     let (width_f, height_f) = (
         f32::from(u16::try_from(width).ok()?),

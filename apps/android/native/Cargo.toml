@@ -24,7 +24,7 @@ default-features = false
 path = "../../../crates/core"
 
 [dependencies.jni]
-version = "0.22"
+version = "0.21"
 default-features = false
 
 [dependencies.zip]
