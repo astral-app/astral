@@ -1,3 +1,4 @@
+use core::cell::OnceCell;
 use core::ffi::{CStr, c_char, c_int};
 
 const MH_MAGIC_64: u32 = 0xfeed_facf;
@@ -51,6 +52,7 @@ struct Image<'a> {
     strings: Vec<Section>,
     data: Vec<Section>,
     starts: (u32, u32),
+    decoded_starts: OnceCell<Vec<u64>>,
 }
 
 fn little32(data: &[u8], offset: usize) -> Option<u32> {
@@ -109,12 +111,12 @@ impl<'a> Image<'a> {
         }
     }
 
-    fn function_start(&self, address: u64) -> u64 {
+    fn decode_starts(&self) -> Vec<u64> {
         let Some(starts) = self.function_starts() else {
-            return 0;
+            return Vec::new();
         };
 
-        let (mut current, mut best, mut index) = (self.text_base, 0, 0);
+        let (mut current, mut index, mut decoded) = (self.text_base, 0, Vec::new());
 
         while index < starts.len() {
             let (mut value, mut shift) = (0u64, 0);
@@ -139,15 +141,17 @@ impl<'a> Image<'a> {
             }
 
             current = current.wrapping_add(value);
-
-            if current > address {
-                break;
-            }
-
-            best = current;
+            decoded.push(current);
         }
 
-        best
+        decoded
+    }
+
+    fn function_start(&self, address: u64) -> u64 {
+        let starts = self.decoded_starts.get_or_init(|| self.decode_starts());
+        let after = starts.partition_point(|start| *start <= address);
+
+        if after == 0 { 0 } else { starts[after - 1] }
     }
 
     fn text_words(&self) -> Option<&'a [[u8; 4]]> {
@@ -192,6 +196,7 @@ fn parse(view: &AstralImageView) -> Option<Image<'_>> {
         strings: Vec::new(),
         data: Vec::new(),
         starts: (0, 0),
+        decoded_starts: OnceCell::new(),
     };
 
     let mut text = None;
@@ -287,18 +292,12 @@ fn needle_addresses(image: &Image, section: Section, needle: &[u8], out: &mut Ve
         return;
     }
 
-    let mut offset = 0;
+    for offset in memchr::memmem::find_iter(bytes, needle) {
+        out.push(section.addr + offset as u64);
 
-    while offset + needle.len() <= bytes.len() {
-        if &bytes[offset..offset + needle.len()] == needle {
-            out.push(section.addr + offset as u64);
-
-            if out.len() >= MAX_TARGETS {
-                return;
-            }
+        if out.len() >= MAX_TARGETS {
+            return;
         }
-
-        offset += 1;
     }
 }
 
@@ -307,10 +306,7 @@ fn find_string(image: &Image, section: Section, needle: &[u8]) -> u64 {
         return 0;
     };
 
-    let Some(offset) = bytes
-        .windows(needle.len())
-        .position(|window| window == needle)
-    else {
+    let Some(offset) = memchr::memmem::find(bytes, needle) else {
         return 0;
     };
 
@@ -407,20 +403,38 @@ fn decode_branch_target(pc: u64, word: u32) -> Option<u64> {
     Some(pc.wrapping_add((immediate * 4) as u64))
 }
 
+fn calls_to(image: &Image, callee: u64) -> Vec<u64> {
+    let Some(words) = image.text_words() else {
+        return Vec::new();
+    };
+
+    let target = image.text_base.wrapping_add(callee);
+    let text = image.text.addr;
+
+    matching_pcs(image, words, |_, index, word| {
+        decode_branch_target(text + index as u64 * 4, word) == Some(target)
+    })
+}
+
+fn references_to(image: &Image, targets: &[u64]) -> Vec<u64> {
+    let Some(words) = image.text_words() else {
+        return Vec::new();
+    };
+
+    let text = image.text.addr;
+
+    matching_pcs(image, words, |words, index, word| {
+        decode_address_reference(words, index, word, text)
+            .is_some_and(|target| targets.contains(&target))
+    })
+}
+
 fn unique_caller(image: &Image, callee: u64) -> u64 {
     if callee == 0 {
         return 0;
     }
 
-    let Some(words) = image.text_words() else {
-        return 0;
-    };
-
-    let target = image.text_base.wrapping_add(callee);
-    let text = image.text.addr;
-    let pcs = matching_pcs(image, words, |_, index, word| {
-        decode_branch_target(text + index as u64 * 4, word) == Some(target)
-    });
+    let pcs = calls_to(image, callee);
 
     single_function(image, &pcs)
 }
@@ -430,15 +444,7 @@ fn callers(image: &Image, callee: u64) -> Vec<u64> {
         return Vec::new();
     }
 
-    let Some(words) = image.text_words() else {
-        return Vec::new();
-    };
-
-    let target = image.text_base.wrapping_add(callee);
-    let text = image.text.addr;
-    let pcs = matching_pcs(image, words, |_, index, word| {
-        decode_branch_target(text + index as u64 * 4, word) == Some(target)
-    });
+    let pcs = calls_to(image, callee);
     let mut functions = Vec::new();
 
     for pc in pcs {
@@ -531,15 +537,7 @@ fn function_referencing(image: &Image, needle: &[u8]) -> u64 {
         return 0;
     }
 
-    let Some(words) = image.text_words() else {
-        return 0;
-    };
-
-    let text = image.text.addr;
-    let pcs = matching_pcs(image, words, |words, index, word| {
-        decode_address_reference(words, index, word, text)
-            .is_some_and(|target| targets.contains(&target))
-    });
+    let pcs = references_to(image, &targets);
 
     single_function(image, &pcs)
 }
@@ -563,15 +561,7 @@ fn const_referencing(image: &Image, needle: &[u8]) -> u64 {
         return 0;
     }
 
-    let Some(words) = image.text_words() else {
-        return 0;
-    };
-
-    let text = image.text.addr;
-    let pcs = matching_pcs(image, words, |words, index, word| {
-        decode_address_reference(words, index, word, text)
-            .is_some_and(|target| targets.contains(&target))
-    });
+    let pcs = references_to(image, &targets);
 
     dominant_function(image, &pcs)
 }
@@ -841,17 +831,19 @@ pub unsafe extern "C" fn astral_locate_pointer_to(
     count
 }
 
+fn host_call_of(image: &Image, ops_arrived: u64) -> u64 {
+    unique_caller(
+        image,
+        unique_caller(image, unique_caller(image, ops_arrived)),
+    )
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_locate_host_call(
     image: *const AstralImageView,
     ops_arrived: u64,
 ) -> u64 {
-    view(image).map_or(0, |image| {
-        unique_caller(
-            &image,
-            unique_caller(&image, unique_caller(&image, ops_arrived)),
-        )
-    })
+    view(image).map_or(0, |image| host_call_of(&image, ops_arrived))
 }
 
 #[unsafe(no_mangle)]
@@ -1064,9 +1056,13 @@ pub fn first_hit(chain: &[LocatorStep]) -> Located {
 }
 
 pub fn located_hook_points(view: &AstralImageView) -> (Located, Located) {
+    let Some(image) = parse(view) else {
+        return (Located::default(), Located::default());
+    };
+
     let ops_arrived = first_hit(&[
-        (VIA_STRING_XREF, &|| unsafe {
-            astral_locate_function_referencing(view, OPS_ARRIVED_NEEDLE.as_ptr())
+        (VIA_STRING_XREF, &|| {
+            function_referencing(&image, OPS_ARRIVED_NEEDLE.to_bytes())
         }),
         (VIA_BYTE_PATTERN, &|| {
             unique_pattern_site(view, &OPS_ARRIVED_PROLOGUE)
@@ -1074,8 +1070,8 @@ pub fn located_hook_points(view: &AstralImageView) -> (Located, Located) {
     ]);
 
     let host_call = first_hit(&[
-        (VIA_CALLER_CHAIN, &|| unsafe {
-            astral_locate_host_call(view, ops_arrived.offset)
+        (VIA_CALLER_CHAIN, &|| {
+            host_call_of(&image, ops_arrived.offset)
         }),
         (VIA_BYTE_PATTERN, &|| {
             unique_pattern_site(view, &HOST_CALL_WRAPPER)
