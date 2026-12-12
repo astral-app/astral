@@ -17,7 +17,7 @@ const ERROR_CHECK_DELAY_MS = 1500;
 
 type Outcome = { code: number; stdout: string };
 
-let output: vscode.OutputChannel;
+let output: vscode.LogOutputChannel;
 let status: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
 let client: LanguageClient | undefined;
@@ -215,7 +215,7 @@ function createDebugAdapter(session: vscode.DebugSession): vscode.DebugAdapterDe
  *
  */
 export function activate(context: vscode.ExtensionContext) {
-	output = vscode.window.createOutputChannel('astral');
+	output = vscode.window.createOutputChannel('astral', { log: true });
 	status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left);
 	status.command = 'workbench.action.output.toggleOutput';
 	diagnostics = vscode.languages.createDiagnosticCollection('astral');
