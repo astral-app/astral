@@ -1,0 +1,225 @@
+[package]
+name = "workspace-hack"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+### BEGIN HAKARI SECTION
+[dependencies]
+aho-corasick = { version = "1" }
+allocator-api2 = { version = "0.2" }
+arrayvec = { version = "0.7" }
+base64 = { version = "0.23" }
+bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
+block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
+const-oid = { version = "0.10", default-features = false, features = ["db"] }
+crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
+curve25519-dalek = { version = "5", features = ["rand_core"] }
+der = { version = "0.8", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
+digest = { version = "0.11", features = ["alloc", "mac", "oid", "rand_core", "zeroize"] }
+ed25519 = { version = "3", default-features = false, features = ["pem"] }
+ed25519-dalek = { version = "3", features = ["pem", "rand_core"] }
+either = { version = "1", default-features = false, features = ["use_std"] }
+fastrand = { version = "2" }
+flate2 = { version = "1", features = ["zlib-rs"] }
+futures-channel = { version = "0.3", features = ["sink"] }
+futures-core = { version = "0.3" }
+futures-io = { version = "0.3" }
+futures-sink = { version = "0.3" }
+futures-util = { version = "0.3", features = ["channel", "io", "sink"] }
+getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
+hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
+hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
+http = { version = "1" }
+httparse = { version = "1" }
+icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
+icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
+indexmap = { version = "2", features = ["rayon", "serde"] }
+litemap = { version = "0.8", default-features = false, features = ["alloc"] }
+log = { version = "0.4", default-features = false, features = ["std"] }
+memchr = { version = "2" }
+num-traits = { version = "0.2", features = ["i128"] }
+once_cell = { version = "1" }
+oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", default-features = false, features = ["bitset", "fixed_size", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["schemars", "serialize"] }
+phf = { version = "0.14", features = ["macros"] }
+phf_shared = { version = "0.14", features = ["ptrhash"] }
+pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
+plist = { version = "1" }
+potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
+quote = { version = "1" }
+regex = { version = "1" }
+regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
+regex-lite = { version = "0.1" }
+regex-syntax = { version = "0.8" }
+resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "aws_lc_rs", "logging", "ring", "std", "tls12"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["alloc", "derive", "rc"] }
+serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
+sha2 = { version = "0.11", features = ["zeroize"] }
+signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
+simd-adler32 = { version = "0.3" }
+smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
+spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
+stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
+subtle = { version = "2", features = ["const-generics"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+thiserror = { version = "2" }
+time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
+tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
+tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+toml_datetime = { version = "1", features = ["serde"] }
+toml_parser = { version = "1" }
+toml_writer = { version = "1" }
+tracing = { version = "0.1" }
+tracing-core = { version = "0.1" }
+ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
+ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
+usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
+winnow = { version = "1" }
+writeable = { version = "0.6", default-features = false, features = ["alloc"] }
+yoke = { version = "0.8", features = ["derive"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
+zerofrom = { version = "0.1", default-features = false, features = ["alloc", "derive"] }
+zeroize = { version = "1", features = ["derive"] }
+zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
+zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
+zlib-rs = { version = "0.6" }
+zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
+zstd-safe = { version = "8", default-features = false, features = ["std", "zdict_builder"] }
+zstd-sys = { version = "2", default-features = false, features = ["std", "zdict_builder"] }
+
+[build-dependencies]
+aho-corasick = { version = "1" }
+allocator-api2 = { version = "0.2" }
+arrayvec = { version = "0.7" }
+base64 = { version = "0.23" }
+bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
+block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
+cc = { version = "1", default-features = false, features = ["parallel"] }
+const-oid = { version = "0.10", default-features = false, features = ["db"] }
+crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
+curve25519-dalek = { version = "5", features = ["rand_core"] }
+der = { version = "0.8", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
+digest = { version = "0.11", features = ["alloc", "mac", "oid", "rand_core", "zeroize"] }
+displaydoc = { version = "0.2" }
+ed25519 = { version = "3", default-features = false, features = ["pem"] }
+ed25519-dalek = { version = "3", features = ["pem", "rand_core"] }
+either = { version = "1", default-features = false, features = ["use_std"] }
+fastrand = { version = "2" }
+flate2 = { version = "1", features = ["zlib-rs"] }
+futures-channel = { version = "0.3", features = ["sink"] }
+futures-core = { version = "0.3" }
+futures-io = { version = "0.3" }
+futures-sink = { version = "0.3" }
+futures-util = { version = "0.3", features = ["channel", "io", "sink"] }
+getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
+hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
+hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
+http = { version = "1" }
+httparse = { version = "1" }
+icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
+icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
+indexmap = { version = "2", features = ["rayon", "serde"] }
+litemap = { version = "0.8", default-features = false, features = ["alloc"] }
+log = { version = "0.4", default-features = false, features = ["std"] }
+memchr = { version = "2" }
+num-traits = { version = "0.2", features = ["i128"] }
+once_cell = { version = "1" }
+oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", default-features = false, features = ["bitset", "fixed_size", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["schemars", "serialize"] }
+phf = { version = "0.14", features = ["macros"] }
+phf_shared = { version = "0.14", features = ["ptrhash"] }
+pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
+plist = { version = "1" }
+potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
+quote = { version = "1" }
+regex = { version = "1" }
+regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
+regex-lite = { version = "0.1" }
+regex-syntax = { version = "0.8" }
+resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "aws_lc_rs", "logging", "ring", "std", "tls12"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["alloc", "derive", "rc"] }
+serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
+sha2 = { version = "0.11", features = ["zeroize"] }
+signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
+simd-adler32 = { version = "0.3" }
+smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
+spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
+stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
+subtle = { version = "2", features = ["const-generics"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
+thiserror = { version = "2" }
+time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
+tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
+tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+toml_datetime = { version = "1", features = ["serde"] }
+toml_parser = { version = "1" }
+toml_writer = { version = "1" }
+tracing = { version = "0.1" }
+tracing-core = { version = "0.1" }
+ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
+ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
+usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
+winnow = { version = "1" }
+writeable = { version = "0.6", default-features = false, features = ["alloc"] }
+yoke = { version = "0.8", features = ["derive"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
+zerofrom = { version = "0.1", default-features = false, features = ["alloc", "derive"] }
+zeroize = { version = "1", features = ["derive"] }
+zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
+zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
+zlib-rs = { version = "0.6" }
+zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
+zstd-safe = { version = "8", default-features = false, features = ["std", "zdict_builder"] }
+zstd-sys = { version = "2", default-features = false, features = ["std", "zdict_builder"] }
+
+[target.x86_64-unknown-linux-gnu.dependencies]
+libc = { version = "0.2", features = ["extra_traits"] }
+mio = { version = "1", features = ["net", "os-ext"] }
+rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+
+[target.x86_64-unknown-linux-gnu.build-dependencies]
+libc = { version = "0.2", features = ["extra_traits"] }
+mio = { version = "1", features = ["net", "os-ext"] }
+rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+
+[target.aarch64-apple-darwin.dependencies]
+errno = { version = "0.3" }
+libc = { version = "0.2", features = ["extra_traits"] }
+mio = { version = "1", features = ["net", "os-ext"] }
+rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+
+[target.aarch64-apple-darwin.build-dependencies]
+errno = { version = "0.3" }
+libc = { version = "0.2", features = ["extra_traits"] }
+mio = { version = "1", features = ["net", "os-ext"] }
+rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+
+### END HAKARI SECTION
