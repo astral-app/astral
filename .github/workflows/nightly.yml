@@ -63,10 +63,12 @@ jobs:
           version: "1.31.0"
           backend: local
 
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
       - name: Install build dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           rustup toolchain install nightly-2026-11-13 --profile minimal
           cargo install cargo-fuzz --locked
 
@@ -112,10 +114,9 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
 
       - uses: ./.github/actions/astral-cli
         with:
@@ -141,10 +142,12 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
       - name: Install build dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           rustup toolchain install nightly-2026-11-13 --profile minimal --component miri,rust-src
 
       - name: Run the wire harness
@@ -168,10 +171,12 @@ jobs:
 
       - uses: ./.github/actions/wild
 
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
       - name: Install build dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           cargo install cargo-mutants --locked
 
       - name: Mutate tonight's shard of astral-core and astral-lua
@@ -204,10 +209,12 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
       - name: Install build dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
           rustup component add rust-src
 
       - name: Test astral-core with tagged pointers
