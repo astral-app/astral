@@ -51,6 +51,14 @@ wildcards = "deny"
 allow-wildcard-paths = true
 
 [[bans.skip]]
+crate = "pem@3.0.6"
+reason = "older copy pulled by wtransport"
+
+[[bans.skip]]
+crate = "synstructure@0.13.2"
+reason = "older copy pulled by asn1-rs-derive through wtransport's x509-parser"
+
+[[bans.skip]]
 crate = "base64@0.22.1"
 reason = "older copy pulled by usvg, wasm-bindgen-cli-support"
 
