@@ -188,6 +188,16 @@ fn injects_the_package_into_the_app() {
         info.get("UISupportsDocumentBrowser"),
         Some(&Value::Boolean(true))
     );
+    let document_types = info
+        .get("CFBundleDocumentTypes")
+        .and_then(Value::as_array)
+        .expect("document types");
+    let content_types = document_types[0]
+        .as_dictionary()
+        .and_then(|kind| kind.get("LSItemContentTypes"))
+        .and_then(Value::as_array)
+        .expect("content types");
+    assert!(content_types.contains(&Value::String("public.item".into())));
     assert!(
         info.get("NSSpeechRecognitionUsageDescription")
             .and_then(Value::as_string)

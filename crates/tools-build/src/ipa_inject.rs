@@ -131,10 +131,28 @@ fn is_dropped(dropped: &[String], name: &str) -> bool {
 
 pub const SPEECH_USAGE: &str = "astral plugins transcribe audio on this device when you allow it.";
 
+fn any_file_document_type() -> Value {
+    let mut kind = Dictionary::new();
+    kind.insert("CFBundleTypeName".into(), Value::String("File".into()));
+    kind.insert("LSHandlerRank".into(), Value::String("Alternate".into()));
+    kind.insert(
+        "LSItemContentTypes".into(),
+        Value::Array(vec![
+            Value::String("public.item".into()),
+            Value::String("public.content".into()),
+        ]),
+    );
+
+    Value::Array(vec![Value::Dictionary(kind)])
+}
+
 pub fn tweak_info(info: &mut Dictionary) {
     info.remove("UISupportedDevices");
     info.insert("UISupportsDocumentBrowser".into(), Value::Boolean(true));
     info.insert("UIFileSharingEnabled".into(), Value::Boolean(true));
+    if !info.contains_key("CFBundleDocumentTypes") {
+        info.insert("CFBundleDocumentTypes".into(), any_file_document_type());
+    }
     if !info.contains_key("NSSpeechRecognitionUsageDescription") {
         info.insert(
             "NSSpeechRecognitionUsageDescription".into(),
