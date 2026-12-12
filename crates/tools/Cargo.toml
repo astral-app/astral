@@ -37,6 +37,11 @@ sha2 = "0.11"
 toml = "1.2"
 ttf-parser = "0.25"
 
+[dependencies.tree-sitter-generate]
+version = "0.27"
+default-features = false
+features = ["load"]
+
 [dependencies.astral-devices]
 path = "../devices"
 
