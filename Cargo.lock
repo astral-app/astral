@@ -449,6 +449,7 @@ dependencies = [
 name = "astral-layout"
 version = "0.1.0"
 dependencies = [
+ "astral-native-cache",
  "cc",
  "serde",
  "serde_json",

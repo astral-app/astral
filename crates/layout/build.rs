@@ -55,7 +55,7 @@ fn main() {
         .std("c++20")
         .flag_if_supported("-w")
         .include(&root)
-        .opt_level(2);
+        .opt_level_str(astral_native_cache::opt_flag().trim_start_matches("-O"));
 
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
         wasm_compiler(&mut build);

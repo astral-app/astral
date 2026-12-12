@@ -28,7 +28,9 @@ fn start_compile(
     println!("cargo:rerun-if-changed={}", source.display());
 
     Command::new(compiler)
-        .args(["-c", "-O2", "-fPIC", "-w", "-fvisibility=hidden"])
+        .args(["-c", "-fPIC", "-w", "-fvisibility=hidden"])
+        .args(["-ffunction-sections", "-fdata-sections"])
+        .arg(astral_native_cache::opt_flag())
         .args(flags)
         .arg(source)
         .arg("-o")
@@ -63,7 +65,8 @@ fn pluto_sources() -> Vec<PathBuf> {
 fn cached_pluto(compiler: &str, output: &Path, archive: &Path) {
     let sources = pluto_sources();
     let headers = astral_native_cache::headers_under(&Path::new(VENDOR).join("pluto/src"));
-    let flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+    let mut flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+    flags.push(astral_native_cache::opt_flag().to_owned());
 
     for source in &sources {
         println!("cargo:rerun-if-changed={}", source.display());

@@ -18,5 +18,8 @@ features = ["derive"]
 [build-dependencies]
 cc = "1"
 
+[build-dependencies.astral-native-cache]
+path = "../native-cache"
+
 [lints.cargo]
 unused_dependencies = "allow"
