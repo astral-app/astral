@@ -1,4 +1,6 @@
-use astral_core::diagnostics::phoenix_gate::{RETURN_TRUE, evaluators, experiment_offsets};
+use astral_core::diagnostics::phoenix_gate::{
+    RETURN_TRUE, evaluators, experiment_offsets, referencing_evaluators,
+};
 
 const BASE: u64 = 0x1000;
 const DESCRIPTOR: u64 = 0x5080;
@@ -235,4 +237,86 @@ fn finds_a_guarded_wrapper_around_the_evaluator_that_reads_the_experiment() {
 fn skips_platform_variants_of_the_access_experiment() {
     let bytes = b"2026-12-phoenix-app-access-desktop2026-11-phoenix-app-access";
     assert_eq!(experiment_offsets(bytes).collect::<Vec<_>>(), vec![34]);
+}
+
+const DEFINITION: u64 = DESCRIPTOR - 0x10;
+const NAME: u64 = 0x5090;
+const ENTRY: u64 = BASE + 4;
+
+fn framed_fixture() -> Vec<u8> {
+    let mut text = vec![0; 0x100];
+    let guard = [
+        0xd65f_03c0,
+        0xd103_03ff,
+        0xa908_5ff8,
+        0xf958_c008,
+        0xf100_091f,
+        0x5400_0160,
+        0xf940_0109,
+        0xb100_053f,
+        0x5400_0100,
+        0x3869_6809,
+        0x3700_00c9,
+        0x3869_6809,
+        0x3400_0089,
+        0x9000_0029,
+        0x9101_c129,
+        0xeb08_013f,
+        0x5280_0040,
+        0xd65f_03c0,
+    ];
+    write_words(&mut text, 0, &guard);
+    text
+}
+
+#[test]
+fn follows_the_definition_that_holds_the_experiment_name() {
+    let mut text = framed_fixture();
+
+    assert_eq!(
+        referencing_evaluators(&text, BASE, &[], &[DEFINITION + 0x10]).unwrap(),
+        [ENTRY]
+    );
+
+    text[4..12].copy_from_slice(&RETURN_TRUE);
+
+    assert_eq!(
+        referencing_evaluators(&text, BASE, &[], &[DEFINITION + 0x10]).unwrap(),
+        [ENTRY]
+    );
+}
+
+#[test]
+fn follows_a_direct_reference_without_function_boundaries() {
+    let mut text = framed_fixture();
+    write_words(&mut text, 0x38, &[0x9102_4129]);
+
+    assert_eq!(
+        referencing_evaluators(&text, BASE, &[NAME], &[]).unwrap(),
+        [ENTRY]
+    );
+}
+
+#[test]
+fn an_unguarded_reader_of_the_name_is_not_an_evaluator() {
+    let mut text = framed_fixture();
+    write_words(&mut text, 0x40, &[0x5280_0020]);
+
+    assert!(referencing_evaluators(&text, BASE, &[], &[DEFINITION + 0x10]).is_err());
+}
+
+#[test]
+fn a_reader_before_a_guarded_function_is_not_an_evaluator() {
+    let mut text = framed_fixture();
+    text.copy_within(..0x48, 0x10);
+    write_words(
+        &mut text,
+        0,
+        &[0xd65f_03c0, 0x9000_0029, 0x9101_c129, 0xd503_201f],
+    );
+
+    assert_eq!(
+        referencing_evaluators(&text, BASE, &[], &[DEFINITION + 0x10]).unwrap(),
+        [ENTRY + 0x10]
+    );
 }

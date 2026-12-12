@@ -187,6 +187,7 @@ impl<'a> Elf<'a> {
             .ok_or("truncated .text")?;
 
         phoenix_gate::evaluators(code, addr, &self.function_starts(), &descriptors)
+            .or_else(|_| phoenix_gate::referencing_evaluators(code, addr, &targets, &descriptors))
     }
 }
 

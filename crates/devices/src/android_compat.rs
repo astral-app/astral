@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::android;
 use astral_tools_build::compat;
 use astral_tools_build::flags::Flags;
+use astral_tools_build::phoenix::{ANDROID_LIBRARIES, opens_android_access_gate};
 use astral_tools_build::repo;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
@@ -51,6 +52,8 @@ pub struct AndroidCompat {
     pub events: BTreeMap<String, bool>,
     pub optional_network_hooks: BTreeMap<String, bool>,
     pub missing_hook_anchors: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access_gate: Option<bool>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changed_property_kinds: Vec<String>,
     #[serde(skip)]
@@ -825,6 +828,33 @@ impl<T: Read + Seek> ReadSeek for T {}
 
 pub type Source = (String, Box<dyn ReadSeek>);
 
+fn opens_access_gate(
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
+) -> Result<Option<bool>, String> {
+    let mut opened = None;
+
+    for library in ANDROID_LIBRARIES {
+        let Some(index) = archive.index_for_name(&format!("lib/arm64-v8a/{library}")) else {
+            continue;
+        };
+
+        let mut data = Vec::new();
+        archive
+            .by_index(index)
+            .map_err(|error| error.to_string())?
+            .read_to_end(&mut data)
+            .map_err(|error| format!("Failed to read {library}: {error}"))?;
+
+        if opens_android_access_gate(&data) {
+            return Ok(Some(true));
+        }
+
+        opened = Some(false);
+    }
+
+    Ok(opened)
+}
+
 fn combine(
     sources: Vec<Source>,
     properties: &[String],
@@ -840,6 +870,7 @@ fn combine(
     for (apk_name, reader) in sources {
         let mut archive = zip::ZipArchive::new(reader)
             .map_err(|error| format!("Failed to read {apk_name}: {error}"))?;
+        result.access_gate = result.access_gate.or(opens_access_gate(&mut archive)?);
         let names = dex_entries(&archive);
 
         if names.is_empty() {
@@ -978,6 +1009,7 @@ pub fn scan_sources(sources: Vec<Source>, properties: &[String]) -> Result<Andro
     result.property_kinds = property_kinds(&combined.registrations, properties);
     let method = |name: &str| result.methods.get(name).copied().unwrap_or(false);
     result.supported = result.phoenix
+        && result.access_gate != Some(false)
         && method(APPLY_OPS)
         && method(EVENT_CALLBACK)
         && result.properties_expected == result.properties_found
@@ -1048,6 +1080,15 @@ pub fn report(result: &AndroidCompat) -> String {
         lookup(&result.optional_network_hooks, "Cronet"),
         lookup(&result.optional_network_hooks, "Phoenix shaded OkHttp")
     ));
+
+    if let Some(opens) = result.access_gate {
+        let gate = if opens {
+            "opens for non-testers"
+        } else {
+            "**not found**: the non-tester unlock would not apply"
+        };
+        report.push_str(&format!("| Access gate | {gate} |\n"));
+    }
 
     if !result.missing_hook_anchors.is_empty() {
         report.push_str(&format!(
