@@ -8,6 +8,7 @@ on:
   merge_group:
 
 permissions:
+  actions: read
   contents: read
   packages: read
 
@@ -71,6 +72,8 @@ jobs:
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +103,7 @@ jobs:
             mbx-${{ github.job }}-${{ matrix.part }}-
 
       - if: needs.cli.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: ./.github/actions/download
         with:
           name: astral-cli
           path: ${{ runner.temp }}/astral-cli
@@ -163,6 +166,8 @@ jobs:
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -218,6 +223,8 @@ jobs:
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
     outputs:
       archived: ${{ steps.archive.outputs.archived }}
     steps:
@@ -282,6 +289,7 @@ jobs:
           name: rust-tests
           path: ${{ runner.temp }}/rust-tests
           retention-days: 1
+          compression-level: 0
 
   rust:
     name: Test (rust)
@@ -307,7 +315,7 @@ jobs:
         with:
           tool: cargo-nextest
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: rust-tests
           path: ${{ runner.temp }}/rust-tests
@@ -411,7 +419,7 @@ jobs:
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-cli
           path: ${{ runner.temp }}/astral-cli
@@ -446,7 +454,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-cli
           path: ${{ runner.temp }}/astral-cli
@@ -456,7 +464,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           pattern: astral-native-android-*
           merge-multiple: true
@@ -468,6 +476,7 @@ jobs:
         with:
           name: astral-module-android
           path: apps/android/build/astral/astral-module.apk
+          compression-level: 0
 
   package:
     name: Build the iOS tweak
@@ -502,7 +511,7 @@ jobs:
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-cli
           path: ${{ runner.temp }}/astral-cli
@@ -520,6 +529,7 @@ jobs:
         with:
           name: astral-deb
           path: apps/ios/packages/*.deb
+          compression-level: 0
 
   safari-extension:
     name: Build the Safari extension
@@ -567,7 +577,7 @@ jobs:
         working-directory: apps/ios/extensions/OpenInAstral/Extension/Resources
         run: bun -e 'for (const file of process.argv.slice(1)) JSON.parse(await Bun.file(file).text())' manifest.json _locales/en/messages.json
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-cli
           path: ${{ runner.temp }}/astral-cli

@@ -149,7 +149,7 @@ jobs:
           version: "1.31.0"
           backend: local
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-cli-linux
           path: astral-cli
@@ -159,7 +159,7 @@ jobs:
           chmod +x astral-cli/astral
           echo "$GITHUB_WORKSPACE/astral-cli" >> "$GITHUB_PATH"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: astral-deb
           path: deb
@@ -288,7 +288,12 @@ jobs:
     needs: [deb, ipa, android]
     runs-on: avrea-ubuntu-latest-2-vcpu
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/download
         with:
           path: artifacts
 

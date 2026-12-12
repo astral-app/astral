@@ -1,0 +1,82 @@
+name: Download artifacts
+description: Downloads this run's artifacts like actions/download-artifact, but gives up on an attempt after a timeout and tries once more, so a stalled download fails in minutes instead of holding the job.
+
+inputs:
+  name:
+    description: The artifact to download into path; leave empty to use pattern or to download every artifact
+    default: ""
+  pattern:
+    description: A glob of artifact names; each lands in path/<name> unless merge-multiple is true
+    default: ""
+  merge-multiple:
+    description: Put every matched artifact's files straight into path
+    default: "false"
+  path:
+    description: Where the files go
+    required: true
+  token:
+    description: A token that can read this run's artifacts
+    default: ${{ github.token }}
+  timeout-minutes:
+    description: How long one attempt may take
+    default: "5"
+  attempts:
+    description: How many times to try
+    default: "2"
+
+runs:
+  using: composite
+  steps:
+    - name: Download artifacts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        NAME: ${{ inputs.name }}
+        PATTERN: ${{ inputs.pattern }}
+        MERGE: ${{ inputs.merge-multiple }}
+        TARGET: ${{ inputs.path }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        set -uo pipefail
+        staging="$RUNNER_TEMP/download-$RANDOM$RANDOM"
+        selection=()
+        if [ -n "$NAME" ]; then
+          selection=(--name "$NAME")
+        elif [ -n "$PATTERN" ]; then
+          selection=(--pattern "$PATTERN")
+        fi
+
+        download_once() {
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$staging" "${selection[@]}" &
+          local download=$!
+          ( sleep $(( TIMEOUT_MINUTES * 60 )) && kill "$download" 2>/dev/null ) &
+          local watchdog=$!
+          wait "$download"
+          local status=$?
+          kill "$watchdog" 2>/dev/null
+          wait "$watchdog" 2>/dev/null
+          return "$status"
+        }
+
+        attempt=1
+        until download_once; do
+          if [ "$attempt" -ge "$ATTEMPTS" ]; then
+            echo "::error::Failed to download artifacts ${NAME:-${PATTERN:-all}} after $attempt attempts"
+            exit 1
+          fi
+          echo "::warning::Download of ${NAME:-${PATTERN:-all}} failed or passed ${TIMEOUT_MINUTES} min; retrying"
+          attempt=$(( attempt + 1 ))
+        done
+
+        mkdir -p "$TARGET"
+        if [ -z "$NAME" ] && [ "$MERGE" = "true" ]; then
+          for folder in "$staging"/*/; do
+            cp -R "$folder". "$TARGET"/
+          done
+        else
+          cp -R "$staging"/. "$TARGET"/
+        fi
+        rm -rf "$staging"

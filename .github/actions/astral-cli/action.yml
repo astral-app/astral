@@ -70,10 +70,20 @@ runs:
         echo "CI has no astral CLI for $GITHUB_SHA; building it"
 
     - name: Build the astral CLI
+      id: build
       if: steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
       shell: bash
-      run: |-
+      run: |
         "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
         mkdir -p "$RUNNER_TEMP/astral-cli"
         cp target/debug/astral "$RUNNER_TEMP/astral-cli/astral"
         echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+        mkdir -p .astral-cli
+        cp target/debug/astral .astral-cli/astral
+
+    - name: Save the built astral CLI
+      if: steps.build.outcome == 'success'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .astral-cli
+        key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
