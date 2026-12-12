@@ -18,12 +18,12 @@ pub const EDGE_ALL: i32 = 8;
 pub const FLEX_COLUMN: i32 = 0;
 pub const FLEX_ROW: i32 = 2;
 pub const GUTTER_ALL: i32 = 2;
-pub const JUSTIFY_START: i32 = 0;
-pub const JUSTIFY_CENTER: i32 = 1;
-pub const JUSTIFY_END: i32 = 2;
-pub const JUSTIFY_BETWEEN: i32 = 3;
-pub const JUSTIFY_AROUND: i32 = 4;
-pub const JUSTIFY_EVENLY: i32 = 5;
+pub const JUSTIFY_START: i32 = 1;
+pub const JUSTIFY_CENTER: i32 = 2;
+pub const JUSTIFY_END: i32 = 3;
+pub const JUSTIFY_BETWEEN: i32 = 4;
+pub const JUSTIFY_AROUND: i32 = 5;
+pub const JUSTIFY_EVENLY: i32 = 6;
 pub const MEASURE_UNDEFINED: i32 = 0;
 pub const MEASURE_EXACTLY: i32 = 1;
 pub const OVERFLOW_HIDDEN: i32 = 1;
@@ -78,4 +78,73 @@ unsafe extern "C" {
     pub fn YGNodeStyleSetMaxHeightPercent(node: Node, height: f32);
     pub fn YGNodeStyleSetMinWidth(node: Node, width: f32);
     pub fn YGNodeStyleSetMinHeight(node: Node, height: f32);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    const HEADER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../vendor/yoga/yoga/YGEnums.h"
+    ));
+
+    fn header_values() -> HashMap<String, i64> {
+        let mut values = HashMap::new();
+
+        for block in HEADER.split("YG_ENUM_DECL(").skip(1) {
+            let body = &block[..block.find(')').unwrap_or(block.len())];
+            let mut next = 0;
+
+            for entry in body.split(',').skip(1) {
+                let (name, explicit) = match entry.split_once('=') {
+                    Some((name, value)) => (name.trim(), value.trim().parse().ok()),
+                    None => (entry.trim(), None),
+                };
+
+                let value = explicit.unwrap_or(next);
+                values.insert(name.to_owned(), value);
+                next = value + 1;
+            }
+        }
+
+        values
+    }
+
+    #[test]
+    fn constants_match_the_vendored_yoga_enums() {
+        let values = header_values();
+
+        for (constant, name) in [
+            (super::ALIGN_START, "YGAlignFlexStart"),
+            (super::ALIGN_CENTER, "YGAlignCenter"),
+            (super::ALIGN_END, "YGAlignFlexEnd"),
+            (super::ALIGN_STRETCH, "YGAlignStretch"),
+            (super::ALIGN_BASELINE, "YGAlignBaseline"),
+            (super::DIRECTION_LTR, "YGDirectionLTR"),
+            (super::DISPLAY_NONE, "YGDisplayNone"),
+            (super::EDGE_LEFT, "YGEdgeLeft"),
+            (super::EDGE_TOP, "YGEdgeTop"),
+            (super::EDGE_RIGHT, "YGEdgeRight"),
+            (super::EDGE_BOTTOM, "YGEdgeBottom"),
+            (super::EDGE_ALL, "YGEdgeAll"),
+            (super::FLEX_COLUMN, "YGFlexDirectionColumn"),
+            (super::FLEX_ROW, "YGFlexDirectionRow"),
+            (super::GUTTER_ALL, "YGGutterAll"),
+            (super::JUSTIFY_START, "YGJustifyFlexStart"),
+            (super::JUSTIFY_CENTER, "YGJustifyCenter"),
+            (super::JUSTIFY_END, "YGJustifyFlexEnd"),
+            (super::JUSTIFY_BETWEEN, "YGJustifySpaceBetween"),
+            (super::JUSTIFY_AROUND, "YGJustifySpaceAround"),
+            (super::JUSTIFY_EVENLY, "YGJustifySpaceEvenly"),
+            (super::MEASURE_UNDEFINED, "YGMeasureModeUndefined"),
+            (super::MEASURE_EXACTLY, "YGMeasureModeExactly"),
+            (super::OVERFLOW_HIDDEN, "YGOverflowHidden"),
+            (super::OVERFLOW_SCROLL, "YGOverflowScroll"),
+            (super::POSITION_ABSOLUTE, "YGPositionTypeAbsolute"),
+            (super::WRAP, "YGWrapWrap"),
+        ] {
+            assert_eq!(Some(&i64::from(constant)), values.get(name), "{name}");
+        }
+    }
 }
