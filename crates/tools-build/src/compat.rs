@@ -418,7 +418,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
-        && result.probe.missing.is_none();
+        && result.probe.missing.is_none()
+        && result.access_gate != 0;
     let report = report(&result, read_baseline(&flags.get("baseline")).as_ref());
     write_results(
         &result,
