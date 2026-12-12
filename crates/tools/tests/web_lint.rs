@@ -30,9 +30,9 @@ fn extends_falls_back_to_the_vendored_copy_without_node_modules() {
         effective_config(&config, &empty),
         format!(r#"{{"extends": ["./{VENDORED_CONFIG}base.json"]}}"#)
     );
-    assert_eq!(
-        effective_config(&config, &astral_tools::repo::path(&[])),
-        config
-    );
+    let installed = empty.join(SHARED_CONFIG);
+    std::fs::create_dir_all(&installed).expect("installed package");
+    std::fs::write(installed.join(VENDORED_FILES[0]), "{}").expect("installed config");
+    assert_eq!(effective_config(&config, &empty), config);
     let _ = std::fs::remove_dir_all(&empty);
 }

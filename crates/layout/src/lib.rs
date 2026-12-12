@@ -578,7 +578,12 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
     let tree = builder.build(&request.tree, String::new(), Parent::Column, Some(root));
     unsafe { yoga::YGNodeInsertChild(root, tree, 0) };
 
-    if request.tree.props.get("height").is_none_or(|height| height == "fill") {
+    if request
+        .tree
+        .props
+        .get("height")
+        .is_none_or(|height| height == "fill")
+    {
         unsafe {
             yoga::YGNodeStyleSetFlexGrow(tree, 1.0);
             yoga::YGNodeStyleSetFlexShrink(tree, 1.0);

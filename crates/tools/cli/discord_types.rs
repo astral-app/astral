@@ -217,9 +217,14 @@ fn write_class(out: &mut String, name: &str, schema: &Value, known: &BTreeSet<St
         .filter_map(Value::as_str)
         .collect();
     let _ = writeln!(out, "---@class {name}");
-    let properties = schema.get("properties").and_then(Value::as_object);
+    let properties: BTreeMap<&String, &Value> = schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .collect();
 
-    for (field, definition) in properties.into_iter().flatten() {
+    for (field, definition) in properties {
         let (kind, nullable) = lua_type(definition, known);
 
         let optional = if nullable || !required.contains(field.as_str()) {
