@@ -12,6 +12,7 @@ mod apt_repo;
 mod apt_site;
 mod archives;
 mod astral_lint;
+mod avd;
 mod axml;
 mod build_cache;
 mod changes;
