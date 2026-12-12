@@ -573,6 +573,13 @@ fn show(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         height: f64::from(rect.3),
     };
 
+    let screen_width = f64::from(env.call_method(&decor, "getWidth", "()I", &[])?.i()?);
+    let screen_height = f64::from(env.call_method(&decor, "getHeight", "()I", &[])?.i()?);
+
+    if astral_core::render::cutout::boxes_a_hole(frame, screen_width, screen_height) {
+        return hide(env, activity);
+    }
+
     let Some(kind) = astral_core::render::cutout::kind(frame) else {
         set_shown_rect(None);
         return hide(env, activity);

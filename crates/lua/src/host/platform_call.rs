@@ -60,6 +60,9 @@ pub enum Method {
     KeepAlive,
     PrivacyScreen,
     SilentMode,
+    AppIcons,
+    SetAppIcon,
+    SetCutout,
     PushRegistered,
     FocusComposer,
     InsertComposerText,
@@ -128,6 +131,9 @@ impl Method {
             Self::KeepAlive => "keepAlive",
             Self::PrivacyScreen => "privacyScreen",
             Self::SilentMode => "silentMode",
+            Self::AppIcons => "appIcons",
+            Self::SetAppIcon => "setAppIcon",
+            Self::SetCutout => "setCutout",
             Self::PushRegistered => "pushRegistered",
             Self::FocusComposer => "focusComposer",
             Self::InsertComposerText => "insertComposerText",
@@ -338,6 +344,13 @@ pub enum Call<'a> {
         on: bool,
     },
     SilentMode,
+    AppIcons,
+    SetAppIcon {
+        name: &'a str,
+    },
+    SetCutout {
+        visible: bool,
+    },
     PushRegistered,
     FocusComposer {
         focus: bool,
@@ -417,6 +430,9 @@ impl Call<'_> {
             Self::KeepAlive { .. } => Method::KeepAlive,
             Self::PrivacyScreen { .. } => Method::PrivacyScreen,
             Self::SilentMode => Method::SilentMode,
+            Self::AppIcons => Method::AppIcons,
+            Self::SetAppIcon { .. } => Method::SetAppIcon,
+            Self::SetCutout { .. } => Method::SetCutout,
             Self::PushRegistered => Method::PushRegistered,
             Self::FocusComposer { .. } => Method::FocusComposer,
             Self::InsertComposerText { .. } => Method::InsertComposerText,
@@ -449,6 +465,7 @@ impl Call<'_> {
             | Self::AiAvailability
             | Self::DismissSheets
             | Self::SilentMode
+            | Self::AppIcons
             | Self::PushRegistered => json!([]),
             Self::Notify {
                 identifier,
@@ -532,6 +549,8 @@ impl Call<'_> {
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {
                 json!([on])
             }
+            Self::SetAppIcon { name } => json!([name]),
+            Self::SetCutout { visible } => json!([visible]),
             Self::FocusComposer { focus } => json!([focus]),
             Self::InsertComposerText { text, replace } => json!([text, replace]),
             Self::PictureInPicture { width, height } => json!([width, height]),

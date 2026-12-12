@@ -59,6 +59,14 @@ pub fn kind(frame: AstralCutoutFrame) -> Option<Kind> {
     })
 }
 
+pub fn boxes_a_hole(frame: AstralCutoutFrame, screen_width: f64, screen_height: f64) -> bool {
+    let touches_top_or_bottom = frame.y <= 0.0 || frame.y + frame.height >= screen_height;
+    let touches_a_side = frame.x <= 0.0 || frame.x + frame.width >= screen_width;
+
+    (touches_top_or_bottom && frame.height >= frame.width)
+        || (touches_a_side && frame.width >= frame.height)
+}
+
 pub fn corner_radius(kind: Kind, frame: AstralCutoutFrame) -> f64 {
     match kind {
         Kind::Notch => frame.height * NOTCH_CORNER_RATIO,

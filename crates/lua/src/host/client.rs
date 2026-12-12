@@ -2,8 +2,8 @@ use crate::handle::Lua;
 use serde_json::{Map, Value, json};
 
 use super::api::Outcome;
-use super::inspector;
-use crate::bridge::{self as host, Reply, Request};
+use super::platform_call::Call;
+use super::{Platform, inspector, platform, platform_flag};
 use crate::diagnostics::disk_full;
 use crate::support::image_cache;
 
@@ -35,8 +35,8 @@ pub fn snake_keys(entry: &Value) -> Value {
 }
 
 fn app_icon_state() -> Value {
-    match host::request(Request::AppIcons) {
-        Reply::Text(Some(text)) => serde_json::from_str(&text).unwrap_or(Value::Null),
+    match platform(Call::AppIcons) {
+        Platform::Value(state) => state,
         _ => Value::Null,
     }
 }
@@ -58,7 +58,7 @@ pub fn set_app_icon(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.client.set_app_icon")?;
     let name = lua.opt_text(1, "")?;
 
-    lua.push_bool(host::request(Request::SetAppIcon { name: &name }).flag());
+    lua.push_bool(platform_flag(Call::SetAppIcon { name: &name }));
 
     Ok(1)
 }
@@ -66,7 +66,7 @@ pub fn set_app_icon(lua: &mut Lua) -> Outcome {
 pub fn set_cutout(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.client.set_cutout")?;
     let visible = lua.to_bool(1);
-    lua.push_bool(host::request(Request::SetCutout { visible }).flag());
+    lua.push_bool(platform_flag(Call::SetCutout { visible }));
 
     Ok(1)
 }

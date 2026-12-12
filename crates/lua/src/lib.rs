@@ -8,7 +8,6 @@ use astral_graphics as render;
 use astral_wire as wire;
 
 pub mod api;
-pub mod bridge;
 pub mod debugger;
 pub mod enums;
 pub mod handle;
