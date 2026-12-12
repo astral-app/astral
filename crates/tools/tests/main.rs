@@ -13,6 +13,7 @@ mod apt_site;
 mod archives;
 mod astral_lint;
 mod axml;
+mod build_cache;
 mod changes;
 mod check;
 mod compat_signatures;

@@ -216,7 +216,7 @@ fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>
     }
 
     let toolchain = ndk_toolchain("")?;
-    let directory = repo::path(&["packages", "android", "build", "native"]);
+    let directory = repo::path(&["apps", "android", "build", "native"]);
     build_natives(&toolchain, &wanted, &directory)
 }
 

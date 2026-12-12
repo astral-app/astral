@@ -155,7 +155,13 @@ fn preview_json_lists_press_targets_and_inputs_in_order() {
         ] },
     ] }));
 
-    assert_eq!(json["actions"], json!([{ "send": 1 }, { "action": "cancel" }, { "action": "done" }]));
-    assert_eq!(json["inputs"], json!([{ "action": "save", "change": "typed" }]));
+    assert_eq!(
+        json["actions"],
+        json!([{ "send": 1 }, { "action": "cancel" }, { "action": "done" }])
+    );
+    assert_eq!(
+        json["inputs"],
+        json!([{ "action": "save", "change": "typed" }])
+    );
     assert_eq!(json["node"]["kind"], "view");
 }

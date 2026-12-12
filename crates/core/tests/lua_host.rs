@@ -2956,10 +2956,9 @@ fn gateway_and_http_intercepts(work: &Path) {
     let messages = recorded(&dispatched);
     let first: Value = serde_json::from_str(&messages[0]).expect("dispatched");
     assert!(first["t"] == "MESSAGE_CREATE" && first["d"]["mentions"].is_array());
-    assert_eq!(
-        eval("astral.intercept", "return roundtrip"),
-        r#"{"a":[],"b":{}}"#
-    );
+    let roundtrip: Value =
+        serde_json::from_str(&eval("astral.intercept", "return roundtrip")).expect("roundtrip");
+    assert_eq!(roundtrip, json!({"a": [], "b": {}}));
     assert_eq!(
         eval("astral.intercept", "return tomlTrip"),
         "name = \"x\"\n\n[nested]\ncount = 2\n"
