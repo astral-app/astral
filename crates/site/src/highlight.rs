@@ -46,7 +46,6 @@ const BOLD: u8 = 2;
 const UNDERLINE: u8 = 4;
 
 const PLUTO_LANGUAGES: [&str; 2] = ["lua", "pluto"];
-const PLUTO_KEYWORD: &str = "fn";
 
 struct Rule {
     scopes: &'static str,
@@ -185,7 +184,7 @@ fn find(language: &str) -> Option<(&'static SyntaxReference, &'static SyntaxSet)
         return set.syntaxes().first().map(|syntax| (syntax, set));
     }
 
-    let token = if language == "pluto" { "lua" } else { language.as_str() };
+    let token = language.as_str();
     let set = syntaxes();
 
     set.find_syntax_by_token(token)
@@ -215,46 +214,52 @@ fn font_flags(style: FontStyle) -> u8 {
     flags
 }
 
-fn is_word_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
+fn pluto_token(capture: &str) -> u8 {
+    let family = capture.split('.').next().unwrap_or(capture);
+
+    match (family, capture) {
+        (_, "string.escape" | "punctuation.special") => STRING_EXPRESSION,
+        (_, "variable.parameter") => PARAMETER,
+        (_, "constant.builtin") | ("keyword" | "boolean", _) => KEYWORD,
+        ("string", _) => STRING,
+        ("comment", _) => COMMENT,
+        ("number" | "constant" | "module" | "type" | "property", _) => CONSTANT,
+        (_, "variable.builtin") => CONSTANT,
+        ("function", _) => FUNCTION,
+        ("operator" | "punctuation", _) => PUNCTUATION,
+        _ => FOREGROUND,
+    }
 }
 
-const LUA_KEYWORD: &str = "function";
+fn pluto_lines(code: &str) -> Vec<Value> {
+    let mut tokens = vec![FOREGROUND; code.len()];
 
-struct Rewritten {
-    text: String,
-    original: Vec<usize>,
-}
-
-fn rewrite_pluto(line: &str) -> Rewritten {
-    let bytes = line.as_bytes();
-    let mut text = String::with_capacity(line.len());
-    let mut original = Vec::with_capacity(line.len() + 1);
-    let mut index = 0;
-
-    while index < bytes.len() {
-        let end = index + PLUTO_KEYWORD.len();
-        let keyword = line[index..].starts_with(PLUTO_KEYWORD)
-            && (index == 0 || !is_word_byte(bytes[index - 1]))
-            && (end == bytes.len() || !is_word_byte(bytes[end]));
-
-        if keyword {
-            text.push_str(LUA_KEYWORD);
-            original.push(index);
-            original.extend(std::iter::repeat_n(end, LUA_KEYWORD.len() - 1));
-            index = end;
-            continue;
-        }
-
-        let width = line[index..].chars().next().map_or(1, char::len_utf8);
-        text.push_str(&line[index..index + width]);
-        original.extend(index..index + width);
-        index += width;
+    for span in astral_tree_sitter_pluto::highlight(code) {
+        tokens[span.start..span.end].fill(pluto_token(span.name));
     }
 
-    original.push(line.len());
+    let mut lines = Vec::new();
+    let mut offset = 0;
 
-    Rewritten { text, original }
+    for line in LinesWithEndings::from(code) {
+        let text = line.trim_end_matches(['\n', '\r']);
+        let mut runs = Vec::new();
+        let mut start = 0;
+
+        for (index, _) in text.char_indices().skip(1).chain([(text.len(), ' ')]) {
+            if index < text.len() && tokens[offset + index] == tokens[offset + start] {
+                continue;
+            }
+
+            runs.push((text[start..index].to_owned(), tokens[offset + start], 0));
+            start = index;
+        }
+
+        offset += line.len();
+        lines.push(Value::Array(merged(runs)));
+    }
+
+    lines
 }
 
 fn merged(runs: Vec<(String, u8, u8)>) -> Vec<Value> {
@@ -274,8 +279,11 @@ fn merged(runs: Vec<(String, u8, u8)>) -> Vec<Value> {
 }
 
 pub fn highlight(code: &str, language: &str) -> String {
+    if PLUTO_LANGUAGES.contains(&language.trim().to_ascii_lowercase().as_str()) {
+        return json!({ "found": true, "lines": pluto_lines(code) }).to_string();
+    }
+
     let found = find(language);
-    let pluto = PLUTO_LANGUAGES.contains(&language.trim().to_ascii_lowercase().as_str());
     let mut highlighter = found.map(|(syntax, _)| HighlightLines::new(syntax, theme()));
     let mut lines = Vec::new();
 
@@ -284,23 +292,11 @@ pub fn highlight(code: &str, language: &str) -> String {
 
         match (highlighter.as_mut(), found) {
             (Some(lines_highlighter), Some((_, set))) => {
-                let rewritten = if pluto {
-                    rewrite_pluto(line)
-                } else {
-                    Rewritten {
-                        text: line.to_owned(),
-                        original: (0..=line.len()).collect(),
-                    }
-                };
-                let mut offset = 0;
-
                 for (style, piece) in lines_highlighter
-                    .highlight_line(&rewritten.text, set)
+                    .highlight_line(line, set)
                     .unwrap_or_default()
                 {
-                    let start = rewritten.original[offset];
-                    offset += piece.len();
-                    let text = line[start..rewritten.original[offset]].trim_end_matches(['\n', '\r']);
+                    let text = piece.trim_end_matches(['\n', '\r']);
 
                     if !text.is_empty() {
                         runs.push((text.to_owned(), style.foreground.r, font_flags(style.font_style)));

@@ -15,6 +15,9 @@ features = ["preserve_order"]
 version = "0.8"
 features = ["preserve_order"]
 
+[dependencies.astral-tree-sitter-pluto]
+path = "../tree-sitter-pluto"
+
 [dependencies.syntect]
 version = "5.3"
 default-features = false

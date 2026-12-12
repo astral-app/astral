@@ -50,6 +50,9 @@ optional = true
 [dependencies.astral-lsp]
 path = "../lsp"
 
+[dependencies.astral-tree-sitter-pluto]
+path = "../tree-sitter-pluto"
+
 [dependencies.astral-markdown]
 path = "../markdown"
 

@@ -451,6 +451,16 @@ impl Server {
         json!([{ "range": { "start": { "line": 0, "character": 0 }, "end": { "line": lines, "character": 0 } }, "newText": formatted }])
     }
 
+    fn semantic_tokens(&self, params: &Value) -> Value {
+        let data = params["textDocument"]["uri"]
+            .as_str()
+            .and_then(|uri| self.documents.get(uri))
+            .map(|text| semantic_tokens(text))
+            .unwrap_or_default();
+
+        json!({ "data": data })
+    }
+
     fn capabilities(&self) -> Value {
         json!({
             "capabilities": {
@@ -458,6 +468,10 @@ impl Server {
                 "completionProvider": { "triggerCharacters": ["."] },
                 "hoverProvider": true,
                 "documentFormattingProvider": true,
+                "semanticTokensProvider": {
+                    "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },
+                    "full": true,
+                },
             },
             "serverInfo": { "name": "astral", "version": self.version },
         })
@@ -509,6 +523,7 @@ impl Server {
             "textDocument/completion" => Some(self.completion(params)),
             "textDocument/hover" => Some(self.hover(params)),
             "textDocument/formatting" => Some(self.formatting(params)),
+            "textDocument/semanticTokens/full" => Some(self.semantic_tokens(params)),
             _ => None,
         };
 
@@ -527,6 +542,94 @@ impl Server {
 
         true
     }
+}
+
+const SEMANTIC_TYPES: [&str; 12] = [
+    "keyword",
+    "string",
+    "comment",
+    "number",
+    "function",
+    "method",
+    "parameter",
+    "variable",
+    "property",
+    "type",
+    "namespace",
+    "operator",
+];
+const SEMANTIC_MODIFIERS: [&str; 2] = ["defaultLibrary", "readonly"];
+const DEFAULT_LIBRARY: u32 = 1;
+const READONLY: u32 = 2;
+
+fn semantic_type(capture: &str) -> Option<(&'static str, u32)> {
+    Some(match capture {
+        "function.builtin" => ("function", DEFAULT_LIBRARY),
+        "variable.builtin" | "module.builtin" => ("variable", DEFAULT_LIBRARY),
+        "constant" => ("variable", READONLY),
+        "constant.builtin" | "boolean" => ("keyword", 0),
+        "function.method" | "function.method.call" => ("method", 0),
+        "variable.parameter" => ("parameter", 0),
+        "string.escape" | "punctuation.special" => return None,
+        "module" => ("namespace", 0),
+        _ => {
+            let family = capture.split('.').next().unwrap_or(capture);
+            let kind = SEMANTIC_TYPES.iter().find(|kind| **kind == family)?;
+            (kind, 0)
+        }
+    })
+}
+
+struct Cursor {
+    line: usize,
+    column: usize,
+}
+
+pub fn semantic_tokens(text: &str) -> Vec<u32> {
+    let mut data = Vec::new();
+    let mut previous = Cursor { line: 0, column: 0 };
+    let mut line_starts = vec![0];
+    line_starts.extend(text.match_indices('\n').map(|(index, _)| index + 1));
+
+    for span in astral_tree_sitter_pluto::highlight(text) {
+        let Some((kind, modifiers)) = semantic_type(span.name) else {
+            continue;
+        };
+        let kind = SEMANTIC_TYPES
+            .iter()
+            .position(|known| *known == kind)
+            .unwrap_or(0);
+        let mut start = span.start;
+
+        while start < span.end {
+            let line = line_starts.partition_point(|line_start| *line_start <= start) - 1;
+            let line_end = line_starts
+                .get(line + 1)
+                .map_or(text.len(), |next| next - 1);
+            let end = span.end.min(line_end);
+            let column = text[line_starts[line]..start].encode_utf16().count();
+            let length = text[start..end].encode_utf16().count();
+
+            if length > 0 {
+                let delta_line = line - previous.line;
+                let delta_column = if delta_line == 0 {
+                    column - previous.column
+                } else {
+                    column
+                };
+                data.extend(
+                    [delta_line, delta_column, length, kind]
+                        .map(|value| u32::try_from(value).unwrap_or(u32::MAX)),
+                );
+                data.push(modifiers);
+                previous = Cursor { line, column };
+            }
+
+            start = end + 1;
+        }
+    }
+
+    data
 }
 
 pub fn serve(

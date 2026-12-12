@@ -1,0 +1,13 @@
+[package]
+name = "astral-tree-sitter-pluto"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+tree-sitter = "0.27"
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1"

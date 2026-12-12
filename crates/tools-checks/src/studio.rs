@@ -184,6 +184,12 @@ pub fn build(preview: bool) -> Result<(), String> {
         .args(&arguments)
         .current_dir(&root)
         .env("WASI_SDK_PATH", &sdk)
+        .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
+        .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
+        .env(
+            "CFLAGS_wasm32_wasip1",
+            format!("--sysroot={}", sdk.join("share/wasi-sysroot").display()),
+        )
         .status()
         .map_err(|error| format!("Failed to run cargo for {PACKAGE}: {error}"))?;
 

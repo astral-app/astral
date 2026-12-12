@@ -3,8 +3,8 @@ use std::process::ExitCode;
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, avd, bench_lua, bump, check, compat, create,
     dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
-    extension_web, feed, fuzz, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette, pluto,
-    previous_versions, readme, release, release_notes, render, sideload, site_wasm, stage,
+    extension_web, feed, fuzz, grammar, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
+    pluto, previous_versions, readme, release, release_notes, render, sideload, site_wasm, stage,
     stand_in, studio, test, third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
 };
 
@@ -98,6 +98,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         dev::run,
     ),
     ("doctor", "doctor", doctor::run),
+    (
+        "grammar",
+        "grammar (regenerate crates/tree-sitter-pluto/src from grammar.ts)",
+        grammar::run,
+    ),
     (
         "site-wasm",
         "site-wasm (rebuild target/studio/site.wasm, the site's TOML parser and highlighter)",

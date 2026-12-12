@@ -10,3 +10,6 @@ serde_json = "1"
 
 [dependencies.astral-lint]
 path = "../lint"
+
+[dependencies.astral-tree-sitter-pluto]
+path = "../tree-sitter-pluto"
