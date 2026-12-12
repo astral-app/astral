@@ -9,9 +9,9 @@ import type { Debugger } from './debugging/trace';
 import { ComponentGallery } from './sim/component-gallery';
 import { DebuggerPanel } from './debugging/debugger-panel';
 import { DevicePreview } from './sim/device-preview';
+import { costText, timeline } from './sim/timeline';
 import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
-import { timeline } from './sim/timeline';
 import { createHint } from './commands';
 import { list } from './sim/report';
 import { KEYS } from './keys';
@@ -265,6 +265,16 @@ export function Console(props: ConsoleProps) {
 												? '0 ms'
 												: `+${Math.round(step().at)} ms`}
 										</span>
+										<Show when={step().cost}>
+											{(cost) => (
+												<span
+													class='console-muted timeline-cost'
+													title='Time and Lua instructions the handler took in the sim'
+												>
+													{costText(cost())}
+												</span>
+											)}
+										</Show>
 									</div>
 									<For
 										each={step().entries}

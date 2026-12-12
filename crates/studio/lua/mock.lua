@@ -1,8 +1,11 @@
 local source = ...
 local trace_debug = rawget(_G, "PLAYGROUND_DEBUG")
 rawset(_G, "PLAYGROUND_DEBUG", nil)
+local cost_now = rawget(_G, "PLAYGROUND_COST")
+rawset(_G, "PLAYGROUND_COST", nil)
 
 local report = {
+	costs = {},
 	logs = {},
 	log_steps = {},
 	calls = {},
@@ -1383,12 +1386,30 @@ local fn stop_trace()
 	end
 end
 
+local fn cost_sample()
+	if cost_now == nil or trace_debug then
+		return nil
+	end
+	local instructions, ms = cost_now()
+	return { instructions = instructions, ms = ms }
+end
+
+local fn record_cost(step, started)
+	if started == nil then
+		return
+	end
+	local ended = cost_sample()
+	report.costs[#report.costs + 1] = { step = step, instructions = ended.instructions - started.instructions, ms = ended.ms - started.ms }
+end
+
 start_trace()
 local chunk, failure = load(source, "=main.lua", "t")
 if chunk == nil then
 	report.error = failure
 else
+	local loading = cost_sample()
 	local ok, result = xpcall(chunk, debug and debug.traceback or tostring)
+	record_cost(0, loading)
 	if not ok then
 		report.error = tostring(result)
 	end
@@ -1396,7 +1417,9 @@ else
 		report.step = index
 		local perform = performers[step.kind]
 		if perform then
+			local started = cost_sample()
 			attempt(step.kind, perform, step)
+			record_cost(index, started)
 		end
 	end
 	evaluate_decorations()

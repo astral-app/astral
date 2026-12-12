@@ -12,7 +12,7 @@ const ERRNO_BADF = 8;
 const ERRNO_NOSYS = 52;
 const STDOUT = 1;
 const STDERR = 2;
-const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
+const NANOSECONDS_PER_MICROSECOND = 1000n;
 
 type Exports = {
 	memory: WebAssembly.Memory;
@@ -89,9 +89,11 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 			return ERRNO_SUCCESS;
 		},
 		clock_time_get(_clock: number, _precision: bigint, out: number) {
-			const now = BigInt(Math.round(performance.timeOrigin + performance.now()));
+			const microseconds = BigInt(
+				Math.round((performance.timeOrigin + performance.now()) * 1000),
+			);
 
-			view().setBigUint64(out, now * NANOSECONDS_PER_MILLISECOND, true);
+			view().setBigUint64(out, microseconds * NANOSECONDS_PER_MICROSECOND, true);
 
 			return ERRNO_SUCCESS;
 		},

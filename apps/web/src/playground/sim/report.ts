@@ -232,8 +232,11 @@ export type SoundEntry = {
 	speech?: string;
 };
 
+export type StepCost = { step: number; instructions: number; ms: number };
+
 export type Report = {
 	api?: string;
+	costs?: StepCost[];
 	error?: string;
 	world?: World;
 	logs?: string[];

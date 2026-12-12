@@ -1,5 +1,8 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 use astral_addon_rules::{AddonKind, manifest_problems};
 use astral_lint::enums::{self, EnumLiteral};
@@ -20,6 +23,8 @@ const LUA_MASKCOUNT: c_int = 1 << 3;
 const INSTRUCTION_BUDGET: c_int = 50_000_000;
 const RUNAWAY: &CStr = c"stopped after 50000000 instructions; does the plugin loop forever?";
 const TRACE_DEBUG: &CStr = c"PLAYGROUND_DEBUG";
+const COST: &CStr = c"PLAYGROUND_COST";
+const COST_GRAIN: c_int = 100;
 const TEST_BUDGET: c_int = 1_000_000_000;
 const TEST_RUNAWAY: &CStr = c"stopped after 1000000000 instructions; does the test loop forever?";
 const CHUNK_NAME: &CStr = c"=studio";
@@ -39,6 +44,10 @@ unsafe extern "C-unwind" {
         mode: *const c_char,
     ) -> c_int;
     fn lua_pushstring(state: State, text: *const c_char) -> *const c_char;
+    fn lua_pushinteger(state: State, value: i64);
+    fn lua_pushnumber(state: State, value: f64);
+    fn lua_pushcclosure(state: State, function: OpenLibrary, upvalues: c_int);
+    fn lua_setglobal(state: State, name: *const c_char);
     fn lua_dump(state: State, writer: Writer, data: *mut c_void, strip: c_int) -> c_int;
     fn lua_pcallk(
         state: State,
@@ -92,6 +101,28 @@ unsafe extern "C-unwind" fn stop_runaway(state: State, _: *mut c_void) {
     }
 }
 
+static EXECUTED: AtomicU64 = AtomicU64::new(0);
+static BUDGET: AtomicU64 = AtomicU64::new(0);
+static CLOCK: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+unsafe extern "C-unwind" fn count_instructions(state: State, record: *mut c_void) {
+    let grain = COST_GRAIN as u64;
+    let executed = EXECUTED.fetch_add(grain, Ordering::Relaxed) + grain;
+
+    if executed >= BUDGET.load(Ordering::Relaxed) {
+        unsafe { stop_runaway(state, record) };
+    }
+}
+
+unsafe extern "C-unwind" fn push_cost(state: State) -> c_int {
+    unsafe {
+        lua_pushinteger(state, EXECUTED.load(Ordering::Relaxed) as i64);
+        lua_pushnumber(state, CLOCK.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    2
+}
+
 unsafe fn top_text(state: State) -> Option<String> {
     let text = unsafe { lua_tolstring(state, -1, ptr::null_mut()) };
     (!text.is_null()).then(|| {
@@ -124,7 +155,11 @@ unsafe fn run(
             lua_settop(state, -2);
         }
 
-        lua_sethook(state, stop_runaway, LUA_MASKCOUNT, budget);
+        EXECUTED.store(0, Ordering::Relaxed);
+        BUDGET.store(budget as u64, Ordering::Relaxed);
+        lua_pushcclosure(state, push_cost, 0);
+        lua_setglobal(state, COST.as_ptr());
+        lua_sethook(state, count_instructions, LUA_MASKCOUNT, COST_GRAIN);
         let bytes = harness.to_bytes();
 
         if luaL_loadbufferx(

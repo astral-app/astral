@@ -1,4 +1,11 @@
-import { list, type Call, type Interaction, type Report, type SoundEntry } from './report';
+import {
+	list,
+	type Call,
+	type Interaction,
+	type Report,
+	type SoundEntry,
+	type StepCost,
+} from './report';
 
 export type Happened = { interaction: Interaction; at: number };
 
@@ -7,7 +14,13 @@ export type TimelineEntry = {
 	text: string;
 };
 
-export type TimelineStep = { step: number; label: string; at: number; entries: TimelineEntry[] };
+export type TimelineStep = {
+	step: number;
+	label: string;
+	at: number;
+	entries: TimelineEntry[];
+	cost?: StepCost;
+};
 
 function describeInteraction({ kind, ...fields }: Interaction): string {
 	const details = Object.entries(fields)
@@ -98,13 +111,35 @@ export function timeline(report: Report | null, happened: Happened[]): TimelineS
 		return [];
 	}
 
-	const start: TimelineStep = { step: 0, label: 'start', at: 0, entries: entriesAt(report, 0) };
+	const costs = new Map(list(report.costs).map((cost) => [cost.step, cost]));
+	const start: TimelineStep = {
+		step: 0,
+		label: 'start',
+		at: 0,
+		entries: entriesAt(report, 0),
+		cost: costs.get(0),
+	};
 	const steps = happened.map(({ interaction, at }, index) => ({
 		step: index + 1,
 		label: describeInteraction(interaction),
 		at,
 		entries: entriesAt(report, index + 1),
+		cost: costs.get(index + 1),
 	}));
 
 	return [start, ...steps];
+}
+
+/**
+ * Describes what a handler cost in the sim.
+ * @param cost The step's measured cost.
+ * @returns Its time and approximate instruction count.
+ */
+export function costText(cost: StepCost): string {
+	const instructions =
+		cost.instructions >= 1000
+			? `${(cost.instructions / 1000).toFixed(1)}k`
+			: String(cost.instructions);
+
+	return `${cost.ms.toFixed(2)} ms · ~${instructions} instructions`;
 }
