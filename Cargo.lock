@@ -412,6 +412,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-layout"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-lint"
 version = "0.10.0"
 dependencies = [
@@ -477,6 +486,7 @@ dependencies = [
  "astral-addon-rules",
  "astral-core",
  "astral-graphics",
+ "astral-layout",
  "astral-lint",
  "astral-lsp",
  "astral-markdown",

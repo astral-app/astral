@@ -2,7 +2,7 @@ import './phoenix.css';
 
 import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 
-import type { PhoenixNode } from '~/playground/engine/preview';
+import { type PhoenixFrames, type PhoenixNode, phoenixLayout } from '~/playground/engine/preview';
 
 import {
 	iconTint,
@@ -15,11 +15,22 @@ import {
 	styleOf,
 	visibleChildren,
 } from './phoenix-style';
+import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
+import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
-import { rememberNode } from './phoenix-inspector';
 
-export type PhoenixViewProps = { node: PhoenixNode };
+export type PhoenixViewProps = {
+	node: PhoenixNode;
+	path?: string;
+	frames?: () => PhoenixFrames | undefined;
+};
+
+type LaidOut = { tree: PhoenixNode; frames: PhoenixFrames };
+
+function placedStyle(props: PhoenixViewProps): string {
+	return `${styleOf(props.node)}${frameStyle(props.frames?.()?.[props.path ?? ''])}`;
+}
 
 function stickToEnd(element: HTMLElement): () => void {
 	function pin() {
@@ -42,7 +53,7 @@ function PhoenixText(props: PhoenixViewProps) {
 	return (
 		<span
 			class='phoenix-text'
-			style={styleOf(props.node)}
+			style={placedStyle(props)}
 			ref={(element) => rememberNode(element, props.node)}
 		>
 			<For each={spans(props.node)} keyed={false}>
@@ -77,7 +88,7 @@ function PhoenixIcon(props: PhoenixViewProps) {
 		<div
 			class={['phoenix-icon', { 'phoenix-icon-missing': !source() }]}
 			ref={(element) => rememberNode(element, props.node)}
-			style={`${styleOf(props.node)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
+			style={`${placedStyle(props)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
 		/>
 	);
 }
@@ -105,7 +116,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 						props.node.kind === 'sheet' && props.node.props.fit === true,
 				},
 			]}
-			style={`${styleOf(props.node)}${scrim()}`}
+			style={`${placedStyle(props)}${scrim()}`}
 			data-phoenix-id={
 				typeof props.node.props.accessibilityId === 'string'
 					? props.node.props.accessibilityId
@@ -117,8 +128,22 @@ function PhoenixBox(props: PhoenixViewProps) {
 			}}
 		>
 			<For each={visibleChildren(props.node)} keyed={false}>
-				{(child) => <PhoenixView node={child()} />}
+				{(child, index) => (
+					<PhoenixView
+						node={child()}
+						path={childPath(props.path ?? '', index)}
+						frames={props.frames}
+					/>
+				)}
 			</For>
+			<Show when={scrollEnd(props.node, props.path ?? '', props.frames?.())}>
+				{(end) => (
+					<div
+						class='phoenix-scroll-end'
+						style={`left:${end()[0]}px;top:${end()[1]}px`}
+					/>
+				)}
+			</Show>
 		</div>
 	);
 }
@@ -130,29 +155,30 @@ function PhoenixBox(props: PhoenixViewProps) {
  */
 export function PhoenixView(props: PhoenixViewProps) {
 	const node = () => props.node;
+	const style = () => placedStyle(props);
 
 	return (
-		<Switch fallback={<PhoenixBox node={node()} />}>
+		<Switch fallback={<PhoenixBox node={node()} path={props.path} frames={props.frames} />}>
 			<Match when={isHidden(node())}>{null}</Match>
 			<Match when={isText(node())}>
-				<PhoenixText node={node()} />
+				<PhoenixText node={node()} path={props.path} frames={props.frames} />
 			</Match>
 			<Match when={node().kind === 'lottie'}>
 				<LottieView
 					src={pictureSource(node())}
 					loop={node().props.loop !== false}
-					style={styleOf(node())}
+					style={style()}
 				/>
 			</Match>
 			<Match when={node().kind === 'rive'}>
-				<RiveView props={node().props} style={styleOf(node())} />
+				<RiveView props={node().props} style={style()} />
 			</Match>
 			<Match when={node().kind === 'player' && pictureSource(node())}>
 				{(source) => (
 					<video
 						class='phoenix-player'
 						src={source()}
-						style={styleOf(node())}
+						style={style()}
 						autoplay
 						loop={node().props.loop !== false}
 						playsinline
@@ -161,13 +187,13 @@ export function PhoenixView(props: PhoenixViewProps) {
 				)}
 			</Match>
 			<Match when={isIcon(node())}>
-				<PhoenixIcon node={node()} />
+				<PhoenixIcon node={node()} path={props.path} frames={props.frames} />
 			</Match>
 			<Match when={isPicture(node()) && pictureSource(node())}>
 				{(source) => (
 					<img
 						class='phoenix-picture'
-						style={styleOf(node())}
+						style={style()}
 						src={source()}
 						alt=''
 						ref={(element) => rememberNode(element, node())}
@@ -175,8 +201,65 @@ export function PhoenixView(props: PhoenixViewProps) {
 				)}
 			</Match>
 			<Match when={isPicture(node())}>
-				<div class='phoenix-picture phoenix-picture-hidden' style={styleOf(node())} />
+				<div class='phoenix-picture phoenix-picture-hidden' style={style()} />
 			</Match>
 		</Switch>
+	);
+}
+
+/**
+ * Draws a whole node tree laid out by Yoga in the preview engine, as Phoenix lays it out.
+ * Until the frames arrive, and if the engine fails, the browser's flexbox lays it out.
+ * @param props The root node.
+ * @returns The drawn tree.
+ */
+export function PhoenixScreen(props: PhoenixViewProps) {
+	const [host, setHost] = createSignal<HTMLDivElement>();
+	const [size, setSize] = createSignal<[number, number]>([0, 0]);
+	const [laidOut, setLaidOut] = createSignal<LaidOut>();
+	const frames = () => (laidOut()?.tree === props.node ? laidOut()?.frames : undefined);
+	let latest = 0;
+
+	createEffect(host, (element) => {
+		if (!element) {
+			return;
+		}
+
+		const observer = new ResizeObserver(() =>
+			setSize([element.clientWidth, element.parentElement?.clientHeight ?? 0]),
+		);
+
+		observer.observe(element);
+
+		if (element.parentElement) {
+			observer.observe(element.parentElement);
+		}
+
+		return () => observer.disconnect();
+	});
+
+	createEffect(
+		() => [host(), props.node, size()] as const,
+		([element, tree, [width, height]]) => {
+			if (!element || width <= 0) {
+				return;
+			}
+
+			const request = ++latest;
+
+			phoenixLayout(tree, width, height > 0 ? height : undefined, measureTexts(element, tree))
+				.then((laid) => request === latest && setLaidOut({ tree, frames: laid }))
+				.catch(() => request === latest && setLaidOut(undefined));
+		},
+	);
+
+	return (
+		<div
+			class='phoenix-screen'
+			ref={setHost}
+			style={frames()?.['']?.[3] ? `height:${frames()?.['']?.[3]}px` : undefined}
+		>
+			<PhoenixView node={props.node} path='' frames={frames} />
+		</div>
 	);
 }

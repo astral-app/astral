@@ -6,6 +6,12 @@ export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNo
 
 export type PreviewKind = 'sheet' | 'toast' | 'insert' | 'decoration';
 
+export type PhoenixFrame = [x: number, y: number, width: number, height: number];
+
+export type PhoenixFrames = Record<string, PhoenixFrame>;
+
+export type MeasuredText = { widths: number[]; line: number };
+
 export type WireReplay = { batches: number; tree: PhoenixNode | null };
 
 export type WireDifference = {
@@ -192,6 +198,23 @@ async function tool<T>(name: string, input: string): Promise<T> {
  */
 export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
 	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+}
+
+/**
+ * Lays a node tree out with Yoga, the flexbox engine Phoenix uses, inside the preview engine.
+ * @param tree The node tree.
+ * @param width The width it gets.
+ * @param height The height it gets, or undefined to fit its content.
+ * @param texts Each text node's line widths and line height, by child-index path.
+ * @returns Each node's frame relative to its parent, by child-index path.
+ */
+export function phoenixLayout(
+	tree: PhoenixNode,
+	width: number,
+	height: number | undefined,
+	texts: Record<string, MeasuredText>,
+): Promise<PhoenixFrames> {
+	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
 }
 
 /**

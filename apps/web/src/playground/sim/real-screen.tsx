@@ -12,7 +12,7 @@ import {
 	type Transition,
 } from '~/playground/engine/preview';
 
-import { PhoenixView } from './phoenix-view';
+import { PhoenixScreen } from './phoenix-view';
 
 export type RealScreenProps = {
 	name: string;
@@ -430,7 +430,7 @@ export function RealScreen(props: RealScreenProps) {
 							role='presentation'
 						>
 							<For each={layers(root())} keyed={false}>
-								{(layer) => <PhoenixView node={layer()} />}
+								{(layer) => <PhoenixScreen node={layer()} />}
 							</For>
 						</div>
 					)}

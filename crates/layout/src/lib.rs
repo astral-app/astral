@@ -1,0 +1,600 @@
+mod gravity;
+mod presentation;
+mod yoga;
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::c_void;
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use gravity::Gravity;
+use yoga::Node;
+
+pub type Frame = [f32; 4];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Parent {
+    Root,
+    Column,
+    Row,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Text {
+    pub widths: Vec<f32>,
+    pub line: f32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Tree {
+    pub kind: String,
+    #[serde(default)]
+    pub props: Map<String, Value>,
+    #[serde(default)]
+    pub children: Vec<Tree>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Request {
+    pub tree: Tree,
+    pub width: f32,
+    pub height: Option<f32>,
+    #[serde(default)]
+    pub texts: HashMap<String, Text>,
+    pub scale: Option<f32>,
+}
+
+struct Measured {
+    text: Text,
+    max_lines: Option<usize>,
+}
+
+struct Placed {
+    path: String,
+    node: Node,
+    wrapper: Option<Node>,
+    centered_in: Option<Node>,
+}
+
+struct Builder<'a> {
+    config: yoga::Config,
+    texts: &'a HashMap<String, Text>,
+    measured: Vec<std::pin::Pin<Box<Measured>>>,
+    placed: Vec<Placed>,
+    paging: Vec<(Node, Vec<Node>)>,
+}
+
+fn number(props: &Map<String, Value>, name: &str) -> Option<f32> {
+    props
+        .get(name)
+        .and_then(Value::as_f64)
+        .map(|value| value as f32)
+}
+
+fn text<'a>(props: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
+    props.get(name).and_then(Value::as_str)
+}
+
+fn edges(value: Option<&Value>) -> Option<[f32; 4]> {
+    match value? {
+        Value::Number(number) => Some([number.as_f64()? as f32; 4]),
+        Value::Array(items) if items.len() == 4 => {
+            let mut quad = [0.0; 4];
+
+            for (edge, item) in quad.iter_mut().zip(items) {
+                *edge = item.as_f64().unwrap_or(0.0) as f32;
+            }
+
+            Some(quad)
+        }
+        _ => None,
+    }
+}
+
+fn is_text(tree: &Tree) -> bool {
+    tree.kind == "text" || tree.kind == "input"
+}
+
+fn is_hidden(tree: &Tree) -> bool {
+    tree.props.get("hidden") == Some(&Value::Bool(true))
+        || text(&tree.props, "display") == Some("none")
+}
+
+fn is_overlay(tree: &Tree) -> bool {
+    tree.kind == "stack" || tree.kind == "navigator"
+}
+
+fn is_absolute(tree: &Tree) -> bool {
+    tree.props.get("absolute") == Some(&Value::Bool(true))
+}
+
+fn visible_children(tree: &Tree) -> &[Tree] {
+    if tree.kind != "navigator" || tree.children.is_empty() {
+        return &tree.children;
+    }
+
+    let last = tree.children.len() - 1;
+    let index =
+        number(&tree.props, "index").map_or(last, |index| (index.max(0.0) as usize).min(last));
+    &tree.children[index..=index]
+}
+
+fn justify(value: Option<&str>) -> Option<i32> {
+    match value? {
+        "start" => Some(yoga::JUSTIFY_START),
+        "end" => Some(yoga::JUSTIFY_END),
+        "center" => Some(yoga::JUSTIFY_CENTER),
+        "between" | "space-between" => Some(yoga::JUSTIFY_BETWEEN),
+        "around" | "space-around" => Some(yoga::JUSTIFY_AROUND),
+        "evenly" => Some(yoga::JUSTIFY_EVENLY),
+        _ => None,
+    }
+}
+
+fn align(value: Option<&str>) -> Option<i32> {
+    match value? {
+        "start" => Some(yoga::ALIGN_START),
+        "end" => Some(yoga::ALIGN_END),
+        "center" => Some(yoga::ALIGN_CENTER),
+        "stretch" => Some(yoga::ALIGN_STRETCH),
+        "baseline" => Some(yoga::ALIGN_BASELINE),
+        _ => None,
+    }
+}
+
+fn lines_for(widths: &[f32], available: f32) -> usize {
+    if widths.is_empty() {
+        return 1;
+    }
+
+    widths
+        .iter()
+        .map(|width| {
+            if available <= 0.0 || *width <= available {
+                1
+            } else {
+                (width / available).ceil() as usize
+            }
+        })
+        .sum()
+}
+
+extern "C" fn measure(
+    node: *const c_void,
+    width: f32,
+    width_mode: i32,
+    height: f32,
+    height_mode: i32,
+) -> yoga::Size {
+    let measured = unsafe { &*(yoga::YGNodeGetContext(node) as *const Measured) };
+    let natural = measured
+        .text
+        .widths
+        .iter()
+        .copied()
+        .fold(0.0_f32, f32::max)
+        .ceil();
+    let width = match width_mode {
+        yoga::MEASURE_UNDEFINED => natural,
+        yoga::MEASURE_EXACTLY => width,
+        _ => natural.min(width),
+    };
+    let mut lines = lines_for(&measured.text.widths, width);
+
+    if let Some(max) = measured.max_lines {
+        lines = lines.min(max);
+    }
+
+    let natural_height = lines as f32 * measured.text.line;
+    let height = match height_mode {
+        yoga::MEASURE_UNDEFINED => natural_height,
+        yoga::MEASURE_EXACTLY => height,
+        _ => natural_height.min(height),
+    };
+
+    yoga::Size { width, height }
+}
+
+fn set_edges(node: Node, quad: [f32; 4], set: unsafe extern "C" fn(Node, i32, f32)) {
+    let [left, top, right, bottom] = quad;
+
+    for (edge, value) in [
+        (yoga::EDGE_LEFT, left),
+        (yoga::EDGE_TOP, top),
+        (yoga::EDGE_RIGHT, right),
+        (yoga::EDGE_BOTTOM, bottom),
+    ] {
+        unsafe { set(node, edge, value) };
+    }
+}
+
+fn set_size(node: Node, value: Option<&Value>, points: unsafe extern "C" fn(Node, f32)) {
+    if let Some(Value::Number(size)) = value {
+        unsafe { points(node, size.as_f64().unwrap_or(0.0) as f32) };
+    }
+}
+
+fn fills(tree: &Tree, axis: &str) -> bool {
+    text(&tree.props, axis) == Some("fill")
+}
+
+fn fill(node: Node, tree: &Tree, parent: Parent) {
+    if is_absolute(tree) && parent != Parent::Root {
+        return;
+    }
+
+    let main = match parent {
+        Parent::Root => {
+            unsafe {
+                if fills(tree, "width") {
+                    yoga::YGNodeStyleSetWidthPercent(node, 100.0);
+                }
+
+                if fills(tree, "height") {
+                    yoga::YGNodeStyleSetHeightPercent(node, 100.0);
+                }
+            }
+
+            return;
+        }
+        Parent::Row => "width",
+        Parent::Column => "height",
+    };
+    let cross = if main == "width" { "height" } else { "width" };
+
+    unsafe {
+        if fills(tree, main) && number(&tree.props, "flex").is_none() {
+            yoga::YGNodeStyleSetFlexGrow(node, 1.0);
+            yoga::YGNodeStyleSetFlexShrink(node, 1.0);
+        }
+
+        if fills(tree, cross) {
+            yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
+        }
+    }
+}
+
+fn container(node: Node, tree: &Tree) {
+    let props = &tree.props;
+    let row = text(props, "direction") == Some("row") || tree.kind == "hscroll";
+
+    unsafe {
+        yoga::YGNodeStyleSetFlexDirection(
+            node,
+            if row {
+                yoga::FLEX_ROW
+            } else {
+                yoga::FLEX_COLUMN
+            },
+        );
+
+        if let Some(value) = justify(text(props, "justify")) {
+            yoga::YGNodeStyleSetJustifyContent(node, value);
+        }
+
+        if let Some(value) = align(text(props, "align")) {
+            yoga::YGNodeStyleSetAlignItems(node, value);
+        }
+
+        if matches!(tree.kind.as_str(), "list" | "scroll" | "hscroll") {
+            yoga::YGNodeStyleSetOverflow(node, yoga::OVERFLOW_SCROLL);
+        } else if props.get("clip") == Some(&Value::Bool(true)) {
+            yoga::YGNodeStyleSetOverflow(node, yoga::OVERFLOW_HIDDEN);
+        }
+
+        if tree.kind == "flow" {
+            yoga::YGNodeStyleSetFlexWrap(node, yoga::WRAP);
+        }
+
+        if let Some(gap) = number(props, "gap") {
+            yoga::YGNodeStyleSetGap(node, yoga::GUTTER_ALL, gap);
+        }
+    }
+}
+
+fn sizing(node: Node, tree: &Tree) {
+    let props = &tree.props;
+    let absolute = is_absolute(tree);
+    let flex = number(props, "flex").filter(|flex| *flex > 0.0);
+
+    unsafe {
+        yoga::YGNodeStyleSetFlexShrink(
+            node,
+            if props.get("shrink") == Some(&Value::Bool(true)) {
+                1.0
+            } else {
+                0.0
+            },
+        );
+
+        if let Some(flex) = flex {
+            yoga::YGNodeStyleSetFlexGrow(node, flex);
+            yoga::YGNodeStyleSetFlexShrink(node, 1.0);
+
+            if text(props, "flexBasis") == Some("auto") {
+                yoga::YGNodeStyleSetFlexBasisAuto(node);
+            } else {
+                yoga::YGNodeStyleSetFlexBasis(node, 0.0);
+            }
+        }
+
+        if let Some(width) = number(props, "minWidth") {
+            yoga::YGNodeStyleSetMinWidth(node, width);
+        }
+
+        if let Some(height) = number(props, "minHeight") {
+            yoga::YGNodeStyleSetMinHeight(node, height);
+        }
+    }
+
+    set_size(node, props.get("width"), yoga::YGNodeStyleSetWidth);
+    set_size(node, props.get("height"), yoga::YGNodeStyleSetHeight);
+
+    if let Some(padding) = edges(props.get("padding")) {
+        set_edges(node, padding, yoga::YGNodeStyleSetPadding);
+    }
+
+    if !absolute && let Some(margin) = edges(props.get("margin")) {
+        set_edges(node, margin, yoga::YGNodeStyleSetMargin);
+    }
+}
+
+fn absolute(node: Node, tree: &Tree) -> bool {
+    let props = &tree.props;
+    let [left, top, right, bottom] = edges(props.get("margin")).unwrap_or_default();
+    let gravity = Gravity::parse(text(props, "gravity").unwrap_or("top|start"));
+    let fills_width = text(props, "width") == Some("fill");
+    let fills_height = text(props, "height") == Some("fill");
+
+    unsafe {
+        yoga::YGNodeStyleSetPositionType(node, yoga::POSITION_ABSOLUTE);
+
+        if fills_width || !gravity.end {
+            yoga::YGNodeStyleSetPosition(node, yoga::EDGE_LEFT, left);
+        }
+
+        if fills_width || gravity.end {
+            yoga::YGNodeStyleSetPosition(node, yoga::EDGE_RIGHT, right);
+        }
+
+        if fills_height || !gravity.bottom {
+            yoga::YGNodeStyleSetPosition(node, yoga::EDGE_TOP, top);
+        }
+
+        if fills_height || gravity.bottom {
+            yoga::YGNodeStyleSetPosition(node, yoga::EDGE_BOTTOM, bottom);
+        }
+    }
+
+    !fills_width && gravity.center_horizontal && !gravity.end
+}
+
+fn cross_alignment(node: Node, tree: &Tree, parent: Parent) {
+    let Some(gravity) = text(&tree.props, "gravity").map(Gravity::parse) else {
+        return;
+    };
+    let value = if parent == Parent::Row {
+        gravity.vertical()
+    } else {
+        gravity.horizontal()
+    };
+    unsafe { yoga::YGNodeStyleSetAlignSelf(node, value) };
+}
+
+fn stretches_in_overlay(tree: &Tree) -> bool {
+    let props = &tree.props;
+    !is_absolute(tree)
+        && !props.contains_key("gravity")
+        && !props.contains_key("height")
+        && number(props, "flex").is_none()
+}
+
+fn overlay_wrapper(config: yoga::Config, tree: &Tree, first: bool) -> Node {
+    let wrapper = unsafe { yoga::YGNodeNewWithConfig(config) };
+    let gravity = text(&tree.props, "gravity").map(Gravity::parse);
+
+    unsafe {
+        yoga::YGNodeStyleSetFlexDirection(wrapper, yoga::FLEX_COLUMN);
+        yoga::YGNodeStyleSetFlexShrink(wrapper, 0.0);
+
+        if first {
+            yoga::YGNodeStyleSetFlexGrow(wrapper, 1.0);
+            yoga::YGNodeStyleSetFlexShrink(wrapper, 1.0);
+        } else {
+            yoga::YGNodeStyleSetPositionType(wrapper, yoga::POSITION_ABSOLUTE);
+            yoga::YGNodeStyleSetPosition(wrapper, yoga::EDGE_ALL, 0.0);
+        }
+
+        if let Some(gravity) = gravity {
+            yoga::YGNodeStyleSetJustifyContent(wrapper, gravity.vertical_justify());
+            yoga::YGNodeStyleSetAlignItems(wrapper, gravity.horizontal());
+        } else {
+            yoga::YGNodeStyleSetAlignItems(wrapper, yoga::ALIGN_STRETCH);
+        }
+    }
+
+    wrapper
+}
+
+impl Builder<'_> {
+    fn build(&mut self, tree: &Tree, path: String, axis: Parent, parent: Option<Node>) -> Node {
+        let node = unsafe { yoga::YGNodeNewWithConfig(self.config) };
+        let mut centered_in = None;
+
+        if is_hidden(tree) {
+            unsafe { yoga::YGNodeStyleSetDisplay(node, yoga::DISPLAY_NONE) };
+        }
+
+        sizing(node, tree);
+
+        if is_absolute(tree) && parent.is_some() {
+            if absolute(node, tree) {
+                centered_in = parent;
+            }
+        } else {
+            cross_alignment(node, tree, axis);
+        }
+
+        fill(node, tree, axis);
+
+        if is_text(tree) {
+            self.measure_text(node, tree, &path);
+        } else {
+            container(node, tree);
+            self.children(node, tree, &path);
+
+            if presentation::is_paging(tree) {
+                self.paging.push((node, grandchildren(node)));
+            }
+        }
+
+        self.placed.push(Placed {
+            path,
+            node,
+            wrapper: None,
+            centered_in,
+        });
+        node
+    }
+
+    fn measure_text(&mut self, node: Node, tree: &Tree, path: &str) {
+        let line = number(&tree.props, "lineHeight")
+            .or_else(|| number(&tree.props, "fontSize").map(|size| size * 1.25))
+            .unwrap_or(18.75);
+        let text = self.texts.get(path).cloned().unwrap_or(Text {
+            widths: Vec::new(),
+            line,
+        });
+        let max_lines = number(&tree.props, "maxLines")
+            .filter(|lines| *lines > 0.0)
+            .map(|lines| lines as usize);
+        let measured = Box::pin(Measured { text, max_lines });
+
+        unsafe {
+            yoga::YGNodeSetContext(node, (&*measured as *const Measured).cast_mut().cast());
+            yoga::YGNodeSetMeasureFunc(node, measure);
+        }
+
+        self.measured.push(measured);
+    }
+
+    fn children(&mut self, node: Node, tree: &Tree, path: &str) {
+        let row = text(&tree.props, "direction") == Some("row") || tree.kind == "hscroll";
+
+        let children = visible_children(tree);
+        let in_flow = children
+            .iter()
+            .position(|child| !is_absolute(child) && !is_hidden(child));
+
+        for (index, child) in children.iter().enumerate() {
+            let child_path = if path.is_empty() {
+                index.to_string()
+            } else {
+                format!("{path}.{index}")
+            };
+
+            if is_overlay(tree) {
+                let wrapper = overlay_wrapper(self.config, child, in_flow == Some(index));
+                let built = self.build(child, child_path, Parent::Column, Some(wrapper));
+
+                if let Some(top) = presentation::sheet_top(child) {
+                    presentation::present_in(wrapper, built, child, top);
+                } else if stretches_in_overlay(child) {
+                    unsafe { yoga::YGNodeStyleSetFlexGrow(built, 1.0) };
+                }
+                unsafe {
+                    yoga::YGNodeInsertChild(wrapper, built, 0);
+                    yoga::YGNodeInsertChild(node, wrapper, index);
+                }
+
+                if let Some(placed) = self.placed.last_mut() {
+                    placed.wrapper = Some(wrapper);
+                }
+            } else {
+                let built = self.build(
+                    child,
+                    child_path,
+                    if row { Parent::Row } else { Parent::Column },
+                    Some(node),
+                );
+
+                if let Some(top) = presentation::sheet_top(child) {
+                    presentation::present_in_flow(built, top);
+                }
+
+                unsafe { yoga::YGNodeInsertChild(node, built, index) };
+            }
+        }
+    }
+}
+
+fn children_of(node: Node) -> Vec<Node> {
+    let count = unsafe { yoga::YGNodeGetChildCount(node) };
+    (0..count)
+        .map(|index| unsafe { yoga::YGNodeGetChild(node, index) })
+        .collect()
+}
+
+fn grandchildren(node: Node) -> Vec<Node> {
+    children_of(node)
+        .into_iter()
+        .flat_map(children_of)
+        .collect()
+}
+
+fn frame_of(placed: &Placed) -> Frame {
+    unsafe {
+        let mut x = yoga::YGNodeLayoutGetLeft(placed.node);
+        let mut y = yoga::YGNodeLayoutGetTop(placed.node);
+        let width = yoga::YGNodeLayoutGetWidth(placed.node);
+        let height = yoga::YGNodeLayoutGetHeight(placed.node);
+
+        if let Some(wrapper) = placed.wrapper {
+            x += yoga::YGNodeLayoutGetLeft(wrapper);
+            y += yoga::YGNodeLayoutGetTop(wrapper);
+        }
+
+        if let Some(parent) = placed.centered_in {
+            x = (yoga::YGNodeLayoutGetWidth(parent) - width) / 2.0;
+        }
+
+        [x, y, width, height]
+    }
+}
+
+pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
+    let config = unsafe { yoga::YGConfigNew() };
+    unsafe { yoga::YGConfigSetPointScaleFactor(config, request.scale.unwrap_or(3.0)) };
+    let mut builder = Builder {
+        config,
+        texts: &request.texts,
+        measured: Vec::new(),
+        placed: Vec::new(),
+        paging: Vec::new(),
+    };
+    let root = builder.build(&request.tree, String::new(), Parent::Root, None);
+
+    let height = request.height.unwrap_or(f32::NAN);
+    unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };
+
+    if !builder.paging.is_empty() {
+        for (paging, pages) in &builder.paging {
+            presentation::size_pages(*paging, pages);
+        }
+
+        unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };
+    }
+    let frames = builder
+        .placed
+        .iter()
+        .map(|placed| (placed.path.clone(), frame_of(placed)))
+        .collect();
+
+    unsafe {
+        yoga::YGNodeFreeRecursive(root);
+        yoga::YGConfigFree(config);
+    }
+
+    frames
+}

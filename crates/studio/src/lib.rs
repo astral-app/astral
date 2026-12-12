@@ -1142,6 +1142,9 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
         #[cfg(feature = "preview")]
+        "phoenix_layout" => read::<astral_layout::Request>(input)
+            .and_then(|request| json_value(&astral_layout::layout(&request))),
+        #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
         #[cfg(feature = "preview")]
         "lottie_frame" => lottie_frame(input),

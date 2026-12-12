@@ -9,6 +9,7 @@ members = [
 	"crates/discord",
 	"crates/graphics",
 	"crates/hook",
+	"crates/layout",
 	"crates/lsp",
 	"crates/lua",
 	"crates/markdown",
