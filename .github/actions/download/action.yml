@@ -1,5 +1,5 @@
 name: Download artifacts
-description: Downloads this run's artifacts like actions/download-artifact, but gives up on an attempt after a timeout and tries once more, so a stalled download fails in minutes instead of holding the job.
+description: Downloads this run's artifacts like actions/download-artifact, through the Actions API with curl, but gives up on an attempt after a timeout and tries once more, so a stalled download fails in minutes instead of holding the job.
 
 inputs:
   name:
@@ -40,25 +40,35 @@ runs:
       run: |
         set -uo pipefail
         staging="$RUNNER_TEMP/download-$RANDOM$RANDOM"
-        selection=()
-        if [ -n "$NAME" ]; then
-          selection=(--name "$NAME")
-        elif [ -n "$PATTERN" ]; then
-          selection=(--pattern "$PATTERN")
-        fi
+
+        api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions"
+        fetch() { curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" "$@"; }
+
+        wanted() {
+          if [ -n "$NAME" ]; then
+            [ "$1" = "$NAME" ]
+          elif [ -n "$PATTERN" ]; then
+            [[ "$1" == $PATTERN ]]
+          fi
+        }
 
         download_once() {
           rm -rf "$staging"
           mkdir -p "$staging"
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$staging" "${selection[@]}" &
-          local download=$!
-          ( sleep $(( TIMEOUT_MINUTES * 60 )) && kill "$download" 2>/dev/null ) &
-          local watchdog=$!
-          wait "$download"
-          local status=$?
-          kill "$watchdog" 2>/dev/null
-          wait "$watchdog" 2>/dev/null
-          return "$status"
+          local listing found=0
+          listing=$(fetch --max-time 60 "$api/runs/$GITHUB_RUN_ID/artifacts?per_page=100") || return 1
+          while read -r artifact url; do
+            [ -n "$artifact" ] || continue
+            wanted "$artifact" || continue
+            fetch --max-time $(( TIMEOUT_MINUTES * 60 )) --output "$staging/$artifact.zip" "$url" || return 1
+            unzip -o -q "$staging/$artifact.zip" -d "$staging/$artifact" || return 1
+            rm "$staging/$artifact.zip"
+            found=$(( found + 1 ))
+          done < <(jq -r '.artifacts[] | select(.expired | not) | "\(.name) \(.archive_download_url)"' <<< "$listing")
+          if [ "$found" -eq 0 ]; then
+            echo "No artifact matches ${NAME:-${PATTERN:-all}}"
+            return 1
+          fi
         }
 
         attempt=1
@@ -72,7 +82,9 @@ runs:
         done
 
         mkdir -p "$TARGET"
-        if [ -z "$NAME" ] && [ "$MERGE" = "true" ]; then
+        if [ -n "$NAME" ]; then
+          cp -R "$staging/$NAME"/. "$TARGET"/
+        elif [ "$MERGE" = "true" ]; then
           for folder in "$staging"/*/; do
             cp -R "$folder". "$TARGET"/
           done
