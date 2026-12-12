@@ -541,6 +541,17 @@ fn files_read(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+fn files_info(lua: &mut Lua) -> Outcome {
+    let (root, plugin) = plugin_files_place(lua, "astral.files.info")?;
+    let name = file_name(lua, "astral.files.info")?;
+    let info = plugin_files::info(&root, &plugin, &name).map(
+        |info| serde_json::json!({"name": name, "size": info.size, "modified": info.modified_ms}),
+    );
+    push_optional_json(lua, info);
+
+    Ok(1)
+}
+
 fn files_remove(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.remove")?;
     let name = file_name(lua, "astral.files.remove")?;
@@ -1729,6 +1740,7 @@ lua_function!(astral_lua_db_exec, db_exec);
 lua_function!(astral_lua_files_read, files_read);
 lua_function!(astral_lua_files_remove, files_remove);
 lua_function!(astral_lua_files_list, files_list);
+lua_function!(astral_lua_files_info, files_info);
 lua_function!(astral_lua_files_usage, files_usage);
 lua_function!(astral_lua_discord_guild, discord_guild);
 lua_function!(astral_lua_discord_stored, discord_stored);

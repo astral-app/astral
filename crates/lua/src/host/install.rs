@@ -465,6 +465,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("read", api::astral_lua_files_read),
             ("remove", api::astral_lua_files_remove),
             ("list", api::astral_lua_files_list),
+            ("info", api::astral_lua_files_info),
             ("usage", api::astral_lua_files_usage),
         ],
     );

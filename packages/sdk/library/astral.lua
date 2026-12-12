@@ -1562,6 +1562,10 @@ function astral.files.remove(name) end
 ---This plugin's files with their sizes in bytes. Needs `storage`; API 0.1.42.
 ---@return { name: string, size: integer }[]
 function astral.files.list() end
+---One of this plugin's files: its size in bytes and when it last changed, in Unix milliseconds, or nil. Needs `storage`; API 0.2.0.
+---@param name string
+---@return { name: string, size: integer, modified: integer }?
+function astral.files.info(name) end
 ---Bytes this plugin's files use and the quota. Needs `storage`; API 0.1.42.
 ---@return { used: integer, quota: integer }
 function astral.files.usage() end

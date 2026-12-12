@@ -73,6 +73,7 @@
 "astral.discord.user" = "discord.users"
 "astral.events.tap" = "events.gateway"
 "astral.files.cancel" = "files.read"
+"astral.files.info" = "storage"
 "astral.files.list" = "storage"
 "astral.files.pick" = "files.read"
 "astral.files.read" = "storage"

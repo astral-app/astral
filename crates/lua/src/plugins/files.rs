@@ -85,6 +85,32 @@ pub fn write(root: &Path, plugin: &str, name: &str, data: &[u8]) -> Written {
     }
 }
 
+pub struct Info {
+    pub size: u64,
+    pub modified_ms: u64,
+}
+
+pub fn info(root: &Path, plugin: &str, name: &str) -> Option<Info> {
+    let metadata = std::fs::metadata(folder(root, plugin).join(name)).ok()?;
+
+    if !metadata.is_file() {
+        return None;
+    }
+
+    let modified_ms = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+
+    Some(Info {
+        size: metadata.len(),
+        modified_ms,
+    })
+}
+
 pub fn remove(root: &Path, plugin: &str, name: &str) -> bool {
     std::fs::remove_file(folder(root, plugin).join(name)).is_ok()
 }
