@@ -23,6 +23,7 @@ pub mod playground_screens;
 pub mod plugin_tests;
 pub mod pluto;
 pub mod previous_versions;
+pub use astral_tools_build::releases;
 pub mod rust_magic;
 pub mod rust_padding;
 pub mod screen_text;
