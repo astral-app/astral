@@ -1142,7 +1142,9 @@ fn highlight(source: &str) -> Vec<(usize, usize, &'static str)> {
 
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
-        "format" => Ok(Value::String(format::format(input))),
+        "format" => Ok(Value::String(format::format(&astral_lint::consts::fix(
+            input,
+        )))),
         "bytecode" => bytecode(input),
         "manifest_lint" => manifest_lint(input),
         "markdown" => json_value(&astral_markdown::parse(input)),
