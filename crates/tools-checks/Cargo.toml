@@ -6,7 +6,7 @@ publish = false
 
 # proc-macro2 is only here to turn on span-locations, which syn's line numbers need.
 [package.metadata.cargo-machete]
-ignored = ["proc-macro2"]
+ignored = ["proc-macro2", "workspace-hack"]
 
 [dependencies]
 memchr = "2"
@@ -16,6 +16,7 @@ base64 = "0.23"
 sha2 = "0.11"
 toml = "1.2"
 toml_edit = "0.25"
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dependencies.gix]
 version = "0.91"

@@ -65,6 +65,11 @@ pub fn lint_rust() -> Result<(), String> {
 
     let dependencies_changed = changes::dependencies_changed(changed.as_deref());
 
+    if dependencies_changed && repo::has_command("cargo-hakari") {
+        repo::run(&root, "cargo", &strings(&["hakari", "generate", "--diff"]))?;
+        repo::run(&root, "cargo", &strings(&["hakari", "manage-deps", "--dry-run"]))?;
+    }
+
     if dependencies_changed && repo::has_command("cargo-deny") {
         supply_chain(&root)?;
     }

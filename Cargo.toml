@@ -26,6 +26,7 @@ members = [
 	"apps/ios/extensions/OpenInAstral",
 	"apps/android/native",
 	"crates/studio",
+	"crates/workspace-hack",
 ]
 exclude = ["apps/crash-intake", "apps/service", "crates/core/fuzz", "crates/lint", "crates/site"]
 

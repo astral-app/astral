@@ -56,6 +56,7 @@ pub fn dependencies_changed(files: Option<&[String]>) -> bool {
                 || file == "deny.toml"
                 || file.ends_with("Cargo.toml")
                 || file.starts_with("supply-chain/")
+                || file == ".config/hakari.toml"
         })
     })
 }

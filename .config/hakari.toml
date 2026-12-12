@@ -1,0 +1,31 @@
+hakari-package = "workspace-hack"
+
+dep-format-version = "4"
+
+resolver = "3"
+
+platforms = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+
+[final-excludes]
+workspace-members = [
+	"astral-addon-rules",
+	"astral-android",
+	"astral-art",
+	"astral-base",
+	"astral-core",
+	"astral-dex",
+	"astral-diagnostics",
+	"astral-discord",
+	"astral-graphics",
+	"astral-groups",
+	"astral-hook",
+	"astral-ios",
+	"astral-lsp",
+	"astral-lua",
+	"astral-markdown",
+	"astral-native-cache",
+	"astral-studio",
+	"astral-tree-sitter-pluto",
+	"astral-wire",
+	"open-in-astral",
+]
