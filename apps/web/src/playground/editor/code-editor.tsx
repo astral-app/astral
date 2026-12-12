@@ -23,7 +23,7 @@ import {
 } from '@codemirror/language';
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import { Compartment, EditorState, Prec, RangeSet, StateEffect, StateField } from '@codemirror/state';
 import {
 	Decoration,
 	EditorView,
@@ -70,6 +70,7 @@ export type CodeEditorProps = {
 	breakpoints?: number[];
 	pausedLine?: number;
 	onToggleBreakpoint?: (line: number) => void;
+	vim?: boolean;
 };
 
 type Marks = { breakpoints: readonly number[]; paused?: number; problems: readonly Problem[] };
@@ -229,6 +230,8 @@ export function CodeEditor(props: CodeEditorProps) {
 	let host!: HTMLDivElement;
 	let syncing = false;
 	const wrapping = new Compartment();
+	const vimKeys = new Compartment();
+	let vimWanted = false;
 	const [view, setView] = createSignal<EditorView | undefined>(undefined, { ownedWrite: true });
 
 	function write(current: EditorView, text: string) {
@@ -361,6 +364,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			astralTheme,
 			marksField,
 			wrapping.of([]),
+			vimKeys.of([]),
 			...smarts.extensions,
 			keymap.of([
 				{ key: 'Alt-z', run: toggleWrap },
@@ -381,6 +385,28 @@ export function CodeEditor(props: CodeEditorProps) {
 			}),
 		];
 	}
+
+	createEffect(
+		() => [view(), props.vim ?? false] as const,
+		([current, enabled]) => {
+			vimWanted = enabled;
+
+			if (!current) {
+				return;
+			}
+
+			if (!enabled) {
+				current.dispatch({ effects: vimKeys.reconfigure([]) });
+				return;
+			}
+
+			void import('@replit/codemirror-vim').then(({ vim }) => {
+				if (vimWanted) {
+					current.dispatch({ effects: vimKeys.reconfigure(Prec.highest(vim())) });
+				}
+			});
+		},
+	);
 
 	createEffect(
 		() => [view(), props.value] as const,
