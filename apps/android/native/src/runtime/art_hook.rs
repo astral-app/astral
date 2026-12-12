@@ -1,6 +1,8 @@
 use jni::JNIEnv;
 use jni::errors::{Error, Result};
-use jni::objects::{JObject, JValue};
+#[cfg(not(target_os = "android"))]
+use jni::objects::JObject;
+use jni::objects::JValue;
 
 const VM_RUNTIME: &str = "dalvik/system/VMRuntime";
 const EVERY_SIGNATURE_PREFIX: &str = "L";
@@ -273,8 +275,7 @@ mod android {
         let callback_class = env
             .call_method(callback, "getDeclaringClass", format!("(){CLASS}"), &[])?
             .l()?;
-        let descriptor =
-            hooker_class::hooker_descriptor(&text(env, &callback_class, "getName")?);
+        let descriptor = hooker_class::hooker_descriptor(&text(env, &callback_class, "getName")?);
         let callback_name = text(env, callback, "getName")?;
         let parent = env
             .call_method(

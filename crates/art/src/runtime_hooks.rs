@@ -146,10 +146,12 @@ replacement!(
 replacement!(
     register_native_with_linker,
     "_ZN3art11ClassLinker14RegisterNativeEPNS_6ThreadEPNS_9ArtMethodEPKv",
-    |original, linker: usize, thread: usize, method: ArtMethod, native: *const c_void|
-        -> *const c_void {
-        unsafe { original(linker, thread, hooked_or_same(method), native) }
-    }
+    |original,
+     linker: usize,
+     thread: usize,
+     method: ArtMethod,
+     native: *const c_void|
+     -> *const c_void { unsafe { original(linker, thread, hooked_or_same(method), native) } }
 );
 
 replacement!(
@@ -174,8 +176,7 @@ replacement!(
     |original, method: ArtMethod| -> () { unsafe { original(hooked_or_same(method)) } }
 );
 
-const MOVE_CODE: &str =
-    "_ZN3art3jit12JitCodeCache18MoveObsoleteMethodEPNS_9ArtMethodES3_";
+const MOVE_CODE: &str = "_ZN3art3jit12JitCodeCache18MoveObsoleteMethodEPNS_9ArtMethodES3_";
 static MOVE_CODE_FUNCTION: Original = Original::new();
 
 fn move_compiled_code(cache: usize) {
@@ -208,8 +209,7 @@ replacement!(
     }
 );
 
-const BASELINE: &str =
-    "_ZN3art3jit3Jit26EnqueueBaselineCompilationEPNS_9ArtMethodEPNS_6ThreadE";
+const BASELINE: &str = "_ZN3art3jit3Jit26EnqueueBaselineCompilationEPNS_9ArtMethodEPNS_6ThreadE";
 static OPTIMIZED_KIND: AtomicI32 = AtomicI32::new(OPTIMIZED);
 
 replacement!(
@@ -412,10 +412,7 @@ fn replace(symbols: &Symbols, guard: &Guard) -> Result<(), String> {
 
         match astral_hook::hook(address, replacement.function) {
             Ok(original) => {
-                replacement
-                    .original
-                    .0
-                    .store(original, Ordering::Release);
+                replacement.original.0.store(original, Ordering::Release);
                 return Ok(());
             }
             Err(error) if guard.required => return Err(format!("{}: {error}", guard.what)),

@@ -19,8 +19,7 @@ const NOT_INTRINSIC: &str = "_ZN3art9ArtMethod15SetNotIntrinsicEv";
 
 const RUNTIME: &str = "_ZN3art7Runtime9instance_E";
 const SET_DEBUGGABLE: &str = "_ZN3art7Runtime17SetJavaDebuggableEb";
-const SET_DEBUG_STATE: &str =
-    "_ZN3art7Runtime20SetRuntimeDebugStateENS0_17RuntimeDebugStateE";
+const SET_DEBUG_STATE: &str = "_ZN3art7Runtime20SetRuntimeDebugStateENS0_17RuntimeDebugStateE";
 const RUNTIME_WORDS: usize = 512;
 const NOT_DEBUGGABLE: i32 = 0;
 const JAVA_DEBUGGABLE: i32 = 1;
