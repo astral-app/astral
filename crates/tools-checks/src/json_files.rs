@@ -1,12 +1,11 @@
 use astral_tools_build::repo;
 
-const ALLOWED: [&str; 16] = [
+const ALLOWED: [&str; 15] = [
     "package.json",
     "tsconfig.json",
     ".oxlintrc.json",
     ".oxfmtrc.json",
     ".mcp.json",
-    "meta.json",
     "apps/web/public/discord-assets/lottie/",
     "apps/web/drizzle/",
     "apps/web/src/playground/sim/phoenix-defaults.json",

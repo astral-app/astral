@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import remarkFrontmatter from 'remark-frontmatter';
 import { toString } from 'mdast-util-to-string';
 import { createProcessor } from '@mdx-js/mdx';
-// Finds the docs pages: the MDX under `docs/<section>` in `meta.json` order, plus the generated SDK
+// Finds the docs pages: the MDX under `docs/<section>` in `meta.toml` order, plus the generated SDK
 // reference. Each page's headings and search text come from one parse.
 import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
@@ -13,6 +13,7 @@ import remarkGfm from 'remark-gfm';
 import { createSlugger } from './slug.ts';
 import { type GeneratedPage, sdkPages } from './sdk.ts';
 import { compatPage } from './compat.ts';
+import { parseToml } from '../site-wasm.ts';
 
 const run = promisify(execFile);
 
@@ -160,11 +161,11 @@ async function lastUpdated(repo: string, file: string): Promise<string | undefin
 }
 
 const readMeta = (dir: string): Meta =>
-	existsSync(join(dir, 'meta.json'))
-		? JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))
+	existsSync(join(dir, 'meta.toml'))
+		? (parseToml(readFileSync(join(dir, 'meta.toml'), 'utf8')) as Meta)
 		: {};
 
-/** Names in `meta.json` order, then the rest alphabetically. */
+/** Names in `meta.toml` order, then the rest alphabetically. */
 function ordered(dir: string, meta: Meta): string[] {
 	const names = readdirSync(dir)
 		.filter(
@@ -253,7 +254,7 @@ export async function collect(repo: string, web: string): Promise<Collected> {
 
 			const meta = readMeta(path);
 			const group = meta.title ?? name;
-			const groupIcon = checkIcon(meta.icon, relative(repo, join(path, 'meta.json')));
+			const groupIcon = checkIcon(meta.icon, relative(repo, join(path, 'meta.toml')));
 
 			for (const child of ordered(path, meta))
 				if (existsSync(join(path, `${child}.mdx`))) {
