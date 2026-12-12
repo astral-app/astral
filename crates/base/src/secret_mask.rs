@@ -1,32 +1,36 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
-use std::sync::RwLock;
+use std::sync::LazyLock;
+
+use arc_swap::ArcSwap;
 
 const MIN_MASKED: usize = 4;
 const MASK: &str = "[secret]";
 
-static SECRETS: RwLock<BTreeSet<String>> = RwLock::new(BTreeSet::new());
+static SECRETS: LazyLock<ArcSwap<BTreeSet<String>>> = LazyLock::new(ArcSwap::default);
 
 pub fn remember(value: &str) {
-    if value.len() >= MIN_MASKED {
-        SECRETS
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(value.to_owned());
+    if value.len() >= MIN_MASKED && !SECRETS.load().contains(value) {
+        SECRETS.rcu(|secrets| {
+            let mut secrets = BTreeSet::clone(secrets);
+            secrets.insert(value.to_owned());
+            secrets
+        });
     }
 }
 
 pub fn forget(value: &str) {
-    SECRETS
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(value);
+    if SECRETS.load().contains(value) {
+        SECRETS.rcu(|secrets| {
+            let mut secrets = BTreeSet::clone(secrets);
+            secrets.remove(value);
+            secrets
+        });
+    }
 }
 
 pub fn mask(text: &str) -> Cow<'_, str> {
-    let secrets = SECRETS
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let secrets = SECRETS.load();
     let found: Vec<&String> = secrets
         .iter()
         .filter(|secret| text.contains(secret.as_str()))
@@ -48,11 +52,7 @@ pub fn mask(text: &str) -> Cow<'_, str> {
 }
 
 pub fn mask_bytes(text: &[u8]) -> Cow<'_, [u8]> {
-    if SECRETS
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_empty()
-    {
+    if SECRETS.load().is_empty() {
         return Cow::Borrowed(text);
     }
 

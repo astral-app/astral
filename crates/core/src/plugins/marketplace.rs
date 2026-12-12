@@ -4,6 +4,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use arc_swap::ArcSwapOption;
+
 use serde_json::{Map, Value};
 
 use crate::plugins::repositories::{Repository, fingerprint, trusted};
@@ -85,15 +87,12 @@ struct Catalog {
     installs: HashMap<String, &'static str>,
 }
 
-static CONFIG: Mutex<Option<Arc<Config>>> = Mutex::new(None);
+static CONFIG: ArcSwapOption<Config> = ArcSwapOption::const_empty();
 static CATALOG: Mutex<Option<Catalog>> = Mutex::new(None);
 
 #[optimize(size)]
 fn config() -> Option<Arc<Config>> {
-    CONFIG
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+    CONFIG.load_full()
 }
 
 #[optimize(size)]
@@ -1386,9 +1385,7 @@ pub unsafe extern "C" fn astral_marketplace_configure(
         installed_context: installed_context as usize,
     };
 
-    *CONFIG
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::new(configured));
+    CONFIG.store(Some(Arc::new(configured)));
 }
 
 #[unsafe(no_mangle)]
