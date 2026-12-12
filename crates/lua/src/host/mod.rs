@@ -34,6 +34,7 @@ pub mod taps;
 pub mod text_style;
 pub mod theme;
 pub mod timers;
+pub mod type_checks;
 pub mod ui;
 pub mod web_scripts;
 
@@ -1297,6 +1298,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     }
 
     if !run_prelude(plugin) || !apply_settings_schema(plugin) {
+        fail_and_stop(plugin);
+        return false;
+    }
+
+    if !unsafe { (*plugin).signed } && !crate::host::type_checks::install(plugin) {
         fail_and_stop(plugin);
         return false;
     }

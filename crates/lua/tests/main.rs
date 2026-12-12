@@ -1,3 +1,4 @@
+mod api_signatures;
 mod bytecode_cache;
 mod crypto;
 mod error_boundary;

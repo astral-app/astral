@@ -1,3 +1,4 @@
+pub mod api_signatures;
 pub mod bytecode_cache;
 pub mod capability;
 pub mod database;

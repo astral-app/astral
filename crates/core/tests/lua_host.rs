@@ -1772,6 +1772,54 @@ fn bytecode_only_when_signed(work: &Path) {
     stop_host();
 }
 
+fn unsigned_plugins_type_check_api_calls(work: &Path) {
+    let root = work.join("type-check-host");
+
+    for name in ["signed", "unsigned"] {
+        plugin(
+            &root,
+            name,
+            &format!(
+                "id = 'astral.typed-{name}'\nname = 'Typed'\nversion = '1.0'\nmain = 'main.lua'\n"
+            ),
+            "",
+        );
+    }
+
+    on("verifySignature", |arguments| {
+        json!(
+            !arguments[0]
+                .as_str()
+                .unwrap_or_default()
+                .contains("unsigned")
+        )
+    });
+    let lines = recorder::<String>();
+    let logged = lines.clone();
+    on("developerLog", move |arguments| {
+        push(
+            &logged,
+            arguments[0].as_str().unwrap_or_default().to_owned(),
+        );
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+    let wrong = "pcall(astral.settings.get, 5) pcall(astral.settings.get, 5) astral.settings.get('fine') return 'done'";
+    assert_eq!(eval("astral.typed-signed", wrong), "done");
+    assert_eq!(eval("astral.typed-unsigned", wrong), "done");
+    let warnings: Vec<String> = recorded(&lines)
+        .into_iter()
+        .filter(|line| line.contains("type check"))
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            "astral.typed-unsigned type check: astral.settings.get: argument 1 'key' expects string, got number"
+        ]
+    );
+    stop_host();
+}
+
 fn stripped_bytecode_keeps_error_lines(work: &Path) {
     let root = work.join("stripped-host");
     let main = "astral.state.ready = true\nfunction astral.state.boom()\n  local missing = nil\n  return missing.field\nend\nastral.state.helper = require('lib.helper')\n";
@@ -3831,6 +3879,7 @@ fn lua_host_scenarios() {
     node_insert_group(&work);
     node_insert_untyped(&work);
     bytecode_only_when_signed(&work);
+    unsigned_plugins_type_check_api_calls(&work);
     stripped_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);

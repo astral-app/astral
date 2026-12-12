@@ -1270,6 +1270,7 @@ function astral.ui.haptic(strength) end
 ---Reads text aloud through VoiceOver or TalkBack when one is on, without moving focus. Needs no permission; API 0.1.29.
 ---@param text string
 ---@return boolean announced
+function astral.ui.announce(text) end
 ---Hides the app's content from the app switcher: a blur on iOS while Discord is inactive, and on Android a blank
 ---recents preview that also blocks screenshots and recordings. Needs no permission, API 0.1.52.
 ---@param on boolean
