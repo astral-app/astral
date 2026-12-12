@@ -1,5 +1,5 @@
 use astral_core::render::cutout::{
-    AstralCutoutFrame, Kind, corner_radius, kind, logo_frame, overlay_allowed,
+    AstralCutoutFrame, Kind, boxes_a_hole, corner_radius, kind, logo_frame, overlay_allowed,
 };
 
 const TOLERANCE: f64 = 0.001;
@@ -28,6 +28,25 @@ fn classifies_cutouts_and_fits_the_logo() {
     assert!((logo.height - 24.0).abs() < TOLERANCE);
     assert!((logo.x - 8.0).abs() < 0.01);
     assert!((logo.y - 8.0).abs() < TOLERANCE);
+}
+
+#[test]
+fn tells_a_box_around_a_camera_hole_from_a_notch() {
+    let portrait = |x, y, width, height| boxes_a_hole(frame(x, y, width, height), 1080.0, 2340.0);
+    let landscape = |x, y, width, height| boxes_a_hole(frame(x, y, width, height), 2340.0, 1080.0);
+
+    assert!(portrait(501.0, 0.0, 78.0, 152.0));
+    assert!(portrait(472.0, 0.0, 136.0, 136.0));
+    assert!(portrait(501.0, 2188.0, 78.0, 152.0));
+    assert!(portrait(0.0, 0.0, 1080.0, 2340.0));
+    assert!(landscape(0.0, 501.0, 152.0, 78.0));
+    assert!(landscape(2188.0, 501.0, 152.0, 78.0));
+
+    assert!(!portrait(300.0, 0.0, 480.0, 90.0));
+    assert!(!portrait(501.0, 40.0, 78.0, 78.0));
+    assert!(!portrait(400.0, 30.0, 280.0, 80.0));
+    assert!(!landscape(0.0, 300.0, 90.0, 480.0));
+    assert!(!landscape(40.0, 501.0, 78.0, 78.0));
 }
 
 #[test]

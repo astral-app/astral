@@ -63,6 +63,9 @@ enum Method {
     KeepAwake,
     PrivacyScreen,
     SilentMode,
+    AppIcons,
+    SetAppIcon,
+    SetCutout,
     PickDate,
     EditMedia,
     ShareText,
@@ -137,6 +140,9 @@ impl Method {
             "keepAwake" => Method::KeepAwake,
             "privacyScreen" => Method::PrivacyScreen,
             "silentMode" => Method::SilentMode,
+            "appIcons" => Method::AppIcons,
+            "setAppIcon" => Method::SetAppIcon,
+            "setCutout" => Method::SetCutout,
             "pickDate" => Method::PickDate,
             "editMedia" => Method::EditMedia,
             "shareText" => Method::ShareText,
@@ -662,6 +668,13 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             on: arguments.flag(0),
         })),
         Method::SilentMode => flag(&host::request(Request::SilentMode)),
+        Method::AppIcons => value(json_reply(host::request(Request::AppIcons))),
+        Method::SetAppIcon => flag(&host::request(Request::SetAppIcon {
+            name: arguments.text(0),
+        })),
+        Method::SetCutout => flag(&host::request(Request::SetCutout {
+            visible: arguments.flag(0),
+        })),
         Method::PickDate => {
             let spec = host::json_text(arguments.at(1));
             flag(&host::request(Request::PickDate {

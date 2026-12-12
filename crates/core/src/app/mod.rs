@@ -26,7 +26,7 @@ pub mod phoenix_nodes;
 pub mod phoenix_preview;
 pub mod phoenix_sheets;
 pub mod picked_media;
-mod platform;
+pub mod platform;
 pub mod pressable;
 pub mod recovery;
 pub mod reply_jump;

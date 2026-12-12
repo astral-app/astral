@@ -18,6 +18,7 @@ mod bridge_discovery;
 mod byte_search;
 mod captured_screen;
 mod changelog;
+mod client_requests;
 mod cloud;
 mod cold_decorations;
 mod compatible;
