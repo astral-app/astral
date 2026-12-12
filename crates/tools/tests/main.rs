@@ -44,6 +44,7 @@ mod lua_permissions;
 mod lua_strings;
 mod lua_syntax;
 mod macho_strip;
+mod macho_weaken;
 mod mcp;
 mod objc_boxing;
 mod phoenix_apk;
