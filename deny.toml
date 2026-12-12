@@ -99,6 +99,22 @@ crate = "hashbrown@0.14.5"
 reason = "older copy pulled by oxc (astral lint --only web)"
 
 [[bans.skip]]
+crate = "heck@0.4.1"
+reason = "older copy pulled by wasm-opt (astral studio build, astral site-wasm)"
+
+[[bans.skip]]
+crate = "strum@0.24.1"
+reason = "older copy pulled by wasm-opt (astral studio build, astral site-wasm)"
+
+[[bans.skip]]
+crate = "strum_macros@0.24.3"
+reason = "older copy pulled by wasm-opt (astral studio build, astral site-wasm)"
+
+[[bans.skip]]
+crate = "syn@1.0.109"
+reason = "older copy pulled by wasm-opt (astral studio build, astral site-wasm)"
+
+[[bans.skip]]
 crate = "base64@0.22.1"
 reason = "older copy pulled by usvg, wasm-bindgen-cli-support"
 

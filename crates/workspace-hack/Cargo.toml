@@ -23,6 +23,7 @@ ed25519-dalek = { version = "3", features = ["pem", "rand_core"] }
 either = { version = "1", default-features = false, features = ["use_std"] }
 fastrand = { version = "2" }
 flate2 = { version = "1", features = ["zlib-rs"] }
+foldhash = { version = "0.2", default-features = false, features = ["std"] }
 futures-channel = { version = "0.3", features = ["sink"] }
 futures-core = { version = "0.3" }
 futures-io = { version = "0.3" }
@@ -119,6 +120,7 @@ ed25519-dalek = { version = "3", features = ["pem", "rand_core"] }
 either = { version = "1", default-features = false, features = ["use_std"] }
 fastrand = { version = "2" }
 flate2 = { version = "1", features = ["zlib-rs"] }
+foldhash = { version = "0.2", default-features = false, features = ["std"] }
 futures-channel = { version = "0.3", features = ["sink"] }
 futures-core = { version = "0.3" }
 futures-io = { version = "0.3" }

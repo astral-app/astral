@@ -239,6 +239,10 @@ criteria = "safe-to-deploy"
 version = "0.5.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.codespan-reporting]]
+version = "0.13.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.color]]
 version = "0.3.3"
 criteria = "safe-to-deploy"
@@ -369,6 +373,22 @@ criteria = "safe-to-deploy"
 
 [[exemptions.curve25519-dalek-derive]]
 version = "0.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.cxx]]
+version = "1.0.206"
+criteria = "safe-to-deploy"
+
+[[exemptions.cxx-build]]
+version = "1.0.206"
+criteria = "safe-to-deploy"
+
+[[exemptions.cxxbridge-flags]]
+version = "1.0.206"
+criteria = "safe-to-deploy"
+
+[[exemptions.cxxbridge-macro]]
+version = "1.0.206"
 criteria = "safe-to-deploy"
 
 [[exemptions.darling]]
@@ -1139,6 +1159,10 @@ criteria = "safe-to-deploy"
 version = "0.1.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.link-cplusplus]]
+version = "1.0.12"
+criteria = "safe-to-deploy"
+
 [[exemptions.link-section]]
 version = "0.19.4"
 criteria = "safe-to-deploy"
@@ -1747,6 +1771,10 @@ criteria = "safe-to-deploy"
 version = "1.2.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.scratch]]
+version = "1.0.9"
+criteria = "safe-to-deploy"
+
 [[exemptions.sec1]]
 version = "0.8.1"
 criteria = "safe-to-deploy"
@@ -1920,7 +1948,15 @@ version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.strum]]
+version = "0.24.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.strum]]
 version = "0.28.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.strum_macros]]
+version = "0.24.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.strum_macros]]
@@ -1933,6 +1969,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.svgtypes]]
 version = "0.16.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.syn]]
+version = "1.0.109"
 criteria = "safe-to-deploy"
 
 [[exemptions.syn]]
@@ -1965,6 +2005,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tempfile]]
 version = "3.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.termcolor]]
+version = "1.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.terminal_size]]
@@ -2233,6 +2277,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.wasm-bindgen-shared]]
 version = "0.2.130"
+criteria = "safe-to-deploy"
+
+[[exemptions.wasm-opt]]
+version = "0.133.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.wasm-opt-cxx-sys]]
+version = "0.133.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.wasm-opt-sys]]
+version = "0.133.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.webpki-roots]]
