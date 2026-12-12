@@ -1,9 +1,11 @@
 phoenix = true
 channel = "stable"
-version = "357.0"
-build = "125982"
-phoenixUUID = "e85802a6-1b7a-3c10-9789-edc04efdb83f"
+version = "357.1"
+build = "126959"
+phoenixUUID = "0ce0d3c3-79ec-3893-b991-db91402f2f6c"
 accessGate = 1
+expiring = []
+serdeTables = 2622
 supported = true
 
 [probe]
@@ -11,7 +13,7 @@ opsArrived = 4419504
 hostCall = 785088
 hostVtable = 91740992
 propertyCount = 991
-resolved = 110
+resolved = 112
 
 [probe.properties]
 absolute = 0
@@ -64,6 +66,7 @@ fullScreenBack = 218
 gap = 220
 height = 235
 hidden = 236
+holes = 243
 image = 249
 includeFontPadding = 251
 index = 252
@@ -113,6 +116,7 @@ startAfterScroll = 752
 steps = 481
 strike = 487
 text = 499
+textAlign = 500
 textTransform = 508
 tint = 522
 translateX = 535
