@@ -145,26 +145,52 @@ fn motion_amount(motion: &InsertMotion, elapsed: f64) -> (f64, bool) {
     (amount, false)
 }
 
-fn put_motion_frame(out: &mut Out, node: i32, motion: &InsertMotion, amount: f64) {
+fn motion_props(motion: &InsertMotion, amount: f64) -> Vec<(u16, f64)> {
     let properties = properties::current();
-    let translate_y = properties::property_named("translateY");
     let toward = |from: f64, rest: f64| from + (rest - from) * amount;
+    let scale = toward(motion.scale, 1.0).max(0.0);
+    let mut props = Vec::new();
 
-    out.update(node, if translate_y.is_some() { 4 } else { 3 });
-    out.prop_number(
-        properties.opacity,
-        toward(motion.opacity, 1.0).clamp(0.0, 1.0),
-    );
-    out.prop_number(properties.translate_x, toward(motion.x, 0.0));
-    out.prop_number(properties.scale, toward(motion.scale, 1.0).max(0.0));
+    if motion.opacity != 1.0 {
+        props.push((
+            properties.opacity,
+            toward(motion.opacity, 1.0).clamp(0.0, 1.0),
+        ));
+    }
 
-    if let Some(translate_y) = translate_y {
-        out.prop_number(translate_y, toward(motion.y, 0.0));
+    if motion.x != 0.0 {
+        props.push((properties.translate_x, toward(motion.x, 0.0)));
+    }
+
+    let named = [
+        ("translateY", motion.y != 0.0, toward(motion.y, 0.0)),
+        ("scaleX", motion.scale != 1.0, scale),
+        ("scaleY", motion.scale != 1.0, scale),
+    ];
+
+    for (name, moves, value) in named {
+        if let Some(id) = properties::property_named(name).filter(|_| moves) {
+            props.push((id, value));
+        }
+    }
+
+    props
+}
+
+fn put_motion_frame(out: &mut Out, node: i32, motion: &InsertMotion, amount: f64) {
+    let props = motion_props(motion, amount);
+
+    if props.is_empty() {
+        return;
+    }
+
+    out.update(node, props.len() as u16);
+
+    for (id, value) in props {
+        out.prop_number(id, value);
     }
 }
 
-/// Starts an inserted node at `motion`'s values and moves it to rest (opaque, unmoved, full size); the first frame
-/// goes into `out` with the node's creation so it never shows at rest first.
 pub fn wire_tween_motion(out: &mut Out, node: i32, motion: InsertMotion) {
     forget(node);
     put_motion_frame(out, node, &motion, 0.0);

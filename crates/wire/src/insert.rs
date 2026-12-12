@@ -558,7 +558,7 @@ fn known_children(id: i32) -> Vec<i32> {
 }
 
 fn property_count(node: &AstralInsertNode) -> u16 {
-    let mut count = (node.fields & !(PULSE | FOLLOWED)).count_ones() as u16;
+    let mut count = (node.fields & !(PULSE | FOLLOWED | INSERT_MOTION)).count_ones() as u16;
     count += u16::from(node.fields & ROW != 0);
     count -= u16::from(node.fields & ROW != 0 && node.fields & ALIGN != 0);
     count += u16::from(node.kind == INSERT_TEXT && !text_of(&node.text).is_empty());
@@ -1207,14 +1207,19 @@ fn followed(
         .collect()
 }
 
-fn build_nodes(out: &mut Out, target: &mut Target, nodes: &[AstralInsertNode]) {
+fn build_nodes(
+    out: &mut Out,
+    target: &mut Target,
+    nodes: &[AstralInsertNode],
+) -> Vec<(i32, InsertMotion)> {
     let ids: Vec<i32> = nodes.iter().map(|_| wire_allocate_node()).collect();
+    let mut motions = Vec::new();
 
     for (id, node) in ids.iter().zip(nodes) {
         put_node(out, *id, node);
 
         if node.fields & INSERT_MOTION != 0 {
-            super::tween::wire_tween_motion(out, *id, node.motion);
+            motions.push((*id, node.motion));
         }
 
         if node.kind == INSERT_PLAYER {
@@ -1249,6 +1254,8 @@ fn build_nodes(out: &mut Out, target: &mut Target, nodes: &[AstralInsertNode]) {
             target.inserted.push(id);
         }
     }
+
+    motions
 }
 
 fn enter_with_springs(out: &mut Out, host: i32, entering: &[i32]) {
@@ -1430,6 +1437,7 @@ fn evaluate(
     target.built = signature;
     remove_inserted(out, target);
     target.at_start = at_start != 0;
+    let mut motions = Vec::new();
 
     if count > 0 {
         let followed_nodes;
@@ -1455,7 +1463,7 @@ fn evaluate(
             built
         };
 
-        build_nodes(out, target, built);
+        motions = build_nodes(out, target, built);
 
         if appearing {
             enter_with_springs(out, id, &target.inserted[..target.top_level]);
@@ -1463,6 +1471,10 @@ fn evaluate(
     }
 
     put_target_children(out, id, target);
+
+    for (node, motion) in motions {
+        super::tween::wire_tween_motion(out, node, motion);
+    }
 
     true
 }
@@ -2434,5 +2446,29 @@ mod follow_text_tests {
         let unresolved = followed(&[text, icon], None, Surface::default());
         assert_eq!((unresolved[0].fields, unresolved[1].fields), (BOLD, 0));
         assert_eq!(property_count(&text), property_count(&unresolved[0]));
+    }
+}
+
+#[cfg(test)]
+mod motion_tests {
+    use super::*;
+    use crate::format::scan;
+
+    #[test]
+    fn a_moving_node_writes_as_many_properties_as_it_counts() {
+        let mut node = AstralInsertNode::empty();
+        node.kind = INSERT_VIEW;
+        node.fields = BACKGROUND | INSERT_MOTION;
+        node.background = 0xFF23_A55A;
+        node.motion.opacity = 0.2;
+
+        let mut batch = Out::batch();
+        put_node(&mut batch, 7, &node);
+        batch.create(8, b"stack", 0);
+
+        let written = unsafe { core::slice::from_raw_parts(batch.bytes, batch.length) };
+        let mut spans = [Span::default(); 4];
+
+        assert_eq!(scan(written, &mut spans), Some(2));
     }
 }
