@@ -31,6 +31,7 @@ pub mod stand_in;
 pub mod studio;
 pub mod test;
 pub mod toml_tables;
+pub mod web_lint;
 pub mod workflow_lint;
 pub mod workflows;
 pub mod yaml_format;

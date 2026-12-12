@@ -124,7 +124,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "fuzz [--target rewrite] [--seconds 60] [--corpus <directory>]",
         fuzz::fuzz,
     ),
-    ("lint", "lint [--only rust,lua,native]", lint::run),
+    ("lint", "lint [--only rust,lua,native,web]", lint::run),
     ("lsp", "lsp [--check <files>]", |arguments| {
         lsp::run(arguments, env!("CARGO_PKG_VERSION"))
     }),

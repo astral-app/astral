@@ -28,3 +28,4 @@ apps/web/.env
 .lfs-objects
 apps/ios/extensions/OpenInAstral/Extension/Resources/logic.js
 apps/ios/extensions/OpenInAstral/Extension/Resources/logic_bg.wasm
+.oxlintrc.astral.json

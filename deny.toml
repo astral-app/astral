@@ -59,6 +59,46 @@ crate = "synstructure@0.13.2"
 reason = "older copy pulled by asn1-rs-derive through wtransport's x509-parser"
 
 [[bans.skip]]
+crate = "compact_str@0.9.1"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "convert_case@0.10.0"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "float-cmp@0.9.0"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "foldhash@0.1.5"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "itertools@0.14.0"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "num-bigint@0.4.8"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "windows-link@0.2.1"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "windows-sys@0.61.2"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "hashbrown@0.15.5"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
+crate = "hashbrown@0.14.5"
+reason = "older copy pulled by oxc (astral lint --only web)"
+
+[[bans.skip]]
 crate = "base64@0.22.1"
 reason = "older copy pulled by usvg, wasm-bindgen-cli-support"
 
@@ -178,3 +218,4 @@ reason = "older copy pulled by resvg"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/oxc-project/oxc"]

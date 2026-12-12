@@ -25,8 +25,10 @@ const decoder = new TextDecoder();
 let loaded: Exports | undefined;
 
 function site(): Exports {
-	loaded ??= new WebAssembly.Instance(new WebAssembly.Module(readFileSync(studioOutput('site.wasm', 'site-wasm'))), {})
-		.exports as Exports;
+	loaded ??= new WebAssembly.Instance(
+		new WebAssembly.Module(readFileSync(studioOutput('site.wasm', 'site-wasm'))),
+		{},
+	).exports as Exports;
 
 	return loaded;
 }
@@ -47,11 +49,15 @@ function withText<T>(text: string, use: (pointer: number, length: number) => T):
 function result(pointer: number): string {
 	const exports = site();
 
-	return decoder.decode(new Uint8Array(exports.memory.buffer, pointer, exports.site_result_length()));
+	return decoder.decode(
+		new Uint8Array(exports.memory.buffer, pointer, exports.site_result_length()),
+	);
 }
 
 export function parseToml(text: string): Record<string, unknown> {
-	const parsed = JSON.parse(withText(text, (pointer, length) => result(site().site_toml(pointer, length)))) as {
+	const parsed = JSON.parse(
+		withText(text, (pointer, length) => result(site().site_toml(pointer, length))),
+	) as {
 		value?: Record<string, unknown>;
 		error?: string;
 	};
@@ -67,7 +73,9 @@ export function highlight(code: string, language: string): Highlighted {
 	return JSON.parse(
 		withText(code, (codePointer, codeLength) =>
 			withText(language, (languagePointer, languageLength) =>
-				result(site().site_highlight(codePointer, codeLength, languagePointer, languageLength)),
+				result(
+					site().site_highlight(codePointer, codeLength, languagePointer, languageLength),
+				),
 			),
 		),
 	) as Highlighted;
