@@ -71,6 +71,7 @@ mod tools;
 mod usbmux;
 mod version_bump;
 mod watch;
+mod web_lint;
 mod worker;
 mod worker_build;
 mod workflows;

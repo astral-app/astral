@@ -81,7 +81,12 @@ const highlightedBlock = (pre: Element, code: Element) => {
 	code.properties = { className: [`language-${language}`] };
 	code.children = lines.flatMap((runs, index): ElementContent[] => [
 		...(index > 0 ? [{ type: 'text' as const, value: '\n' }] : []),
-		{ type: 'element', tagName: 'span', properties: { className: ['line'] }, children: runSpans(runs) },
+		{
+			type: 'element',
+			tagName: 'span',
+			properties: { className: ['line'] },
+			children: runSpans(runs),
+		},
 	]);
 };
 
@@ -179,10 +184,7 @@ export async function compileDoc(source: string, path: string): Promise<string> 
 			elementAttributeNameCase: 'html',
 			stylePropertyNameCase: 'css',
 			remarkPlugins: [remarkGfm, remarkFrontmatter, remarkHeadingIds],
-			rehypePlugins: [
-				rehypeHighlight,
-				rehypeDocs,
-			],
+			rehypePlugins: [rehypeHighlight, rehypeDocs],
 			recmaPlugins: [recmaNativeTags],
 		},
 	);

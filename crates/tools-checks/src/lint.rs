@@ -325,7 +325,7 @@ pub fn typecheck_lua() -> Result<(), String> {
     crate::lsp::check_errors(&files)
 }
 
-pub const PARTS: [&str; 3] = ["rust", "lua", "native"];
+pub const PARTS: [&str; 4] = ["rust", "lua", "native", "web"];
 
 pub fn wanted_parts(only: &str) -> Result<Vec<&'static str>, String> {
     if only.is_empty() {
@@ -356,6 +356,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     if parts.contains(&"rust") {
         lint_rust()?;
         crate::rust_magic::check_all()?;
+    }
+
+    if parts.contains(&"web") {
+        crate::web_lint::lint_web()?;
     }
 
     Ok(())
@@ -450,5 +454,6 @@ pub fn format(_: &[String]) -> Result<(), String> {
     taplo(&strings(&["format"]))?;
     crate::lua_keywords::fix_files(&keyword_files()?)?;
     repo::run(&repo::path(&[]), "cargo", &strings(&["fmt", "--all"]))?;
+    crate::web_lint::format_web()?;
     workflows::format_all()
 }

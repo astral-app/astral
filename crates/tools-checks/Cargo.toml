@@ -77,3 +77,13 @@ wildcard_imports = "deny"
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
+
+[dependencies.oxlint]
+git = "https://github.com/oxc-project/oxc"
+tag = "oxlint_v1.97.0"
+default-features = false
+
+[dependencies.oxfmt]
+git = "https://github.com/oxc-project/oxc"
+tag = "oxlint_v1.97.0"
+default-features = false
