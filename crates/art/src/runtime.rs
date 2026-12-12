@@ -170,10 +170,10 @@ pub fn install(layout: Layout, device: Device) -> Result<(), String> {
 fn debug_state_offset(set_state: unsafe extern "C" fn(*mut u8, i32)) -> Option<usize> {
     let mut runtime = Box::new([0u64; RUNTIME_WORDS]);
     unsafe { set_state(runtime.as_mut_ptr().cast(), JAVA_DEBUGGABLE) };
-    let bytes: Vec<u8> = runtime.iter().flat_map(|word| word.to_le_bytes()).collect();
-    bytes
-        .chunks_exact(size_of::<i32>())
-        .position(|word| word == JAVA_DEBUGGABLE.to_le_bytes())
+    runtime
+        .iter()
+        .flat_map(|word| [*word as i32, (*word >> i32::BITS) as i32])
+        .position(|value| value == JAVA_DEBUGGABLE)
         .map(|index| index * size_of::<i32>())
 }
 

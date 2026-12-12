@@ -108,7 +108,8 @@ impl<'data> Elf<'data> {
         for symbol in table
             .bytes(self.data)
             .unwrap_or_default()
-            .chunks_exact(SYMBOL)
+            .as_chunks::<SYMBOL>()
+            .0
         {
             let name = u32_at(symbol, 0).and_then(|name| text(strings, name as usize));
             let defined = u16_at(symbol, 6) != Some(0);
