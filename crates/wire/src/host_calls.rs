@@ -130,6 +130,7 @@ pub fn claimed(frame: &[u8]) -> bool {
             "phoenix",
             "Failed to switch Discord's launch client: astral runs only in Phoenix",
         );
+        super::client_switch::refused();
         return true;
     }
 

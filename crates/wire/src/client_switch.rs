@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::host_names;
@@ -9,6 +10,7 @@ const PHOENIX: &str = "phoenix";
 const HEADER: usize = 16;
 
 static KEPT: AtomicBool = AtomicBool::new(false);
+static ON_REFUSED: OnceLock<fn()> = OnceLock::new();
 
 fn is_set_call(frame: &[u8]) -> bool {
     if frame.len() < HEADER || frame[0] != 1 {
@@ -32,6 +34,16 @@ fn requested_client(frame: &[u8]) -> Option<String> {
 
 pub fn leaves_phoenix(frame: &[u8]) -> bool {
     is_set_call(frame) && requested_client(frame).is_some_and(|client| client != PHOENIX)
+}
+
+pub fn on_refused(handler: fn()) {
+    let _ = ON_REFUSED.set(handler);
+}
+
+pub fn refused() {
+    if let Some(handler) = ON_REFUSED.get() {
+        handler();
+    }
 }
 
 pub fn kept() -> bool {
