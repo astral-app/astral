@@ -487,7 +487,7 @@ impl Call<'_> {
             | Self::ShowTooltip { text }
             | Self::ShareText { text } => json!([text]),
             Self::WriteSecret { name, value } => json!([name, value]),
-            Self::ReadSecret { name } => json!([name]),
+            Self::ReadSecret { name } | Self::SetAppIcon { name } => json!([name]),
             Self::TriggerHaptic { strength } => json!([strength]),
             Self::WriteClipboardImage { encoded, mime } => json!([encoded, mime]),
             Self::RecordFailure {
@@ -549,7 +549,6 @@ impl Call<'_> {
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {
                 json!([on])
             }
-            Self::SetAppIcon { name } => json!([name]),
             Self::SetCutout { visible } => json!([visible]),
             Self::FocusComposer { focus } => json!([focus]),
             Self::InsertComposerText { text, replace } => json!([text, replace]),
