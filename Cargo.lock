@@ -276,6 +276,7 @@ dependencies = [
 name = "astral-base"
 version = "0.11.0"
 dependencies = [
+ "arc-swap",
  "libc",
  "libsqlite3-sys",
  "memchr",
@@ -290,6 +291,7 @@ dependencies = [
 name = "astral-core"
 version = "0.14.0"
 dependencies = [
+ "arc-swap",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",
