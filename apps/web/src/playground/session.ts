@@ -10,6 +10,7 @@ import {
 	type PluginFile,
 } from './engine/preview';
 import {
+	apiEntries,
 	bytecodeCost,
 	enumLiterals,
 	format,
@@ -21,7 +22,7 @@ import {
 } from './engine/tools';
 import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
 import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
-import { completions, stripDocs } from './editor/sdk';
+import { stripDocs } from './editor/sdk';
 import { SAMPLE_GATEWAY, type GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { Runner } from './engine/runner';
@@ -372,7 +373,7 @@ export class Session {
 		this.sdkText = sdk;
 		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
-		this.entries = completions(sdk);
+		this.entries = apiEntries(sdk);
 		this.literals = enumLiterals(sdk);
 		this.ready = true;
 		void this.execute('run');

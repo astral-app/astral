@@ -1191,6 +1191,14 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "plugins_pump" => Ok(plugins_pump()),
         #[cfg(feature = "preview")]
         "discord_seed" => discord_seed(input),
+        "api_entries" => Ok(Value::Array(
+            astral_lsp::api_entries(input)
+                .into_values()
+                .map(|entry| {
+                    json!({ "path": entry.path, "kind": entry.kind, "detail": entry.detail, "doc": entry.doc })
+                })
+                .collect(),
+        )),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

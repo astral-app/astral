@@ -78,6 +78,17 @@ export function enumLiterals(sdk: string): EnumLiteral[] {
 }
 
 /**
+ * Every `astral.*` path the SDK defines, as the language server reads them.
+ * @param sdk The text of astral.lua.
+ * @returns The entries by path.
+ */
+export function apiEntries(sdk: string): Map<string, ApiEntry> {
+	const entries = engine.tool<ApiEntry[]>('api_entries', sdk);
+
+	return new Map(entries.map((entry) => [entry.path, entry]));
+}
+
+/**
  * Lints Pluto source against the SDK.
  * @param source The source.
  * @param options Known API entries, Pluto warnings and the run's error.
