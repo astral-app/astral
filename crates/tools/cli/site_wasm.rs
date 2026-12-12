@@ -37,8 +37,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    std::fs::copy(&built, &output)
-        .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
+    astral_tools_checks::shrink_wasm::shrink(&built, &output)?;
     println!("wrote {}", repo::relative(&output));
 
     Ok(())

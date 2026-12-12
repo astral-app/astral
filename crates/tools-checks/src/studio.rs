@@ -152,8 +152,7 @@ fn copy_built(built: &std::path::Path, output: &std::path::Path) -> Result<(), S
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    std::fs::copy(built, output)
-        .map_err(|error| format!("Failed to copy {}: {error}", built.display()))?;
+    crate::shrink_wasm::shrink(built, output)?;
     println!("wrote {}", repo::relative(output));
 
     Ok(())

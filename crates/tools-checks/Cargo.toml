@@ -18,6 +18,10 @@ toml = "1.2"
 toml_edit = "0.25"
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
+[dependencies.wasm-opt]
+version = "0.133"
+default-features = false
+
 [dependencies.gix]
 version = "0.91"
 default-features = false
