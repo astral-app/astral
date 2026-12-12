@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::dex::{Code, FieldRef, Handler, MethodRef, Try, Word, parameter_words};
+use crate::{Code, FieldRef, Handler, MethodRef, Try, Word, parameter_words};
 
 const MOVE_RESULT: u8 = 0x0a;
 const MOVE_RESULT_WIDE: u8 = 0x0b;
@@ -8,8 +8,10 @@ const MOVE_RESULT_OBJECT: u8 = 0x0c;
 const MOVE_EXCEPTION: u8 = 0x0d;
 const RETURN_VOID: u8 = 0x0e;
 const RETURN: u8 = 0x0f;
+const RETURN_WIDE: u8 = 0x10;
 const RETURN_OBJECT: u8 = 0x11;
 const CONST_4: u8 = 0x12;
+const CONST_16: u8 = 0x13;
 const CONST_STRING: u8 = 0x1a;
 const CONST_CLASS: u8 = 0x1c;
 const CHECK_CAST: u8 = 0x1f;
@@ -24,6 +26,7 @@ const IF_NEZ: u8 = 0x39;
 const AGET_OBJECT: u8 = 0x46;
 const APUT_OBJECT: u8 = 0x4d;
 const SGET_OBJECT: u8 = 0x62;
+const INVOKE_STATIC_RANGE: u8 = 0x77;
 const ADD_INT: u8 = 0x90;
 const SUB_INT: u8 = 0x91;
 const ADD_INT_LIT8: u8 = 0xd8;
@@ -150,6 +153,15 @@ impl Assembler {
         self
     }
 
+    pub fn invoke_static_range(&mut self, method: MethodRef, first: u16) -> &mut Self {
+        let count = parameter_words(&method.proto);
+        self.outs = self.outs.max(count);
+        self.words.push(unit(count as u8, INVOKE_STATIC_RANGE));
+        self.words.push(Word::Method(method));
+        self.words.push(Word::Raw(first));
+        self
+    }
+
     pub fn move_result(&mut self, register: u8) -> &mut Self {
         self.single(MOVE_RESULT, register)
     }
@@ -174,6 +186,10 @@ impl Assembler {
         self.single(RETURN, register)
     }
 
+    pub fn return_wide(&mut self, register: u8) -> &mut Self {
+        self.single(RETURN_WIDE, register)
+    }
+
     pub fn return_object(&mut self, register: u8) -> &mut Self {
         self.single(RETURN_OBJECT, register)
     }
@@ -185,6 +201,12 @@ impl Assembler {
     pub fn const4(&mut self, register: u8, value: i8) -> &mut Self {
         assert!((-8..8).contains(&value));
         self.single(CONST_4, nibbles(value as u8 & 0x0f, register))
+    }
+
+    pub fn const16(&mut self, register: u8, value: i16) -> &mut Self {
+        self.words.push(unit(register, CONST_16));
+        self.words.push(Word::Raw(value as u16));
+        self
     }
 
     pub fn const_string(&mut self, register: u8, value: &str) -> &mut Self {

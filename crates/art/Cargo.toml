@@ -1,0 +1,20 @@
+[package]
+name = "astral-art"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+lzma-rs = "0.3"
+
+[dependencies.astral-dex]
+path = "../dex"
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies.astral-hook]
+path = "../hook"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

@@ -31,7 +31,6 @@ fn unmap(address: usize, size: usize) {
     unsafe { libc::munmap(address as *mut c_void, size) };
 }
 
-#[cfg(target_arch = "aarch64")]
 pub fn allocate(size: usize) -> Option<usize> {
     map_at(0, size)
 }

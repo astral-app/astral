@@ -1,3 +1,5 @@
+pub mod code;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use sha1::{Digest, Sha1};

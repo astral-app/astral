@@ -1,0 +1,8 @@
+[package]
+name = "astral-dex"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sha1 = "0.11"
