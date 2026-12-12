@@ -249,10 +249,9 @@ name = "astral-android"
 version = "0.14.0"
 dependencies = [
  "ar_archive_writer",
+ "astral-art",
  "astral-core",
- "astral-hook",
  "astral-native-cache",
- "cc",
  "jni",
  "libc",
  "mimalloc",
@@ -261,6 +260,16 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "unicode-segmentation",
  "zip",
+]
+
+[[package]]
+name = "astral-art"
+version = "0.1.0"
+dependencies = [
+ "astral-dex",
+ "astral-hook",
+ "libc",
+ "lzma-rs",
 ]
 
 [[package]]
@@ -338,6 +347,13 @@ dependencies = [
  "ureq",
  "wtransport",
  "zip",
+]
+
+[[package]]
+name = "astral-dex"
+version = "0.1.0"
+dependencies = [
+ "sha1",
 ]
 
 [[package]]
@@ -551,6 +567,7 @@ name = "astral-tools-build"
 version = "0.1.0"
 dependencies = [
  "astral-core",
+ "astral-dex",
  "astral-lint",
  "base64 0.23.1",
  "ed25519-dalek",

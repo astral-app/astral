@@ -431,9 +431,8 @@ pub fn boot(
     crate::runtime::art_hook::exempt_hidden_apis(env)
         .map_err(|error| format!("Failed to open hidden APIs: {error}"))?;
 
-    if !crate::runtime::art_hook::init(env) {
-        return Err("Failed to start LSPlant".into());
-    }
+    crate::runtime::art_hook::init(env)
+        .map_err(|error| format!("Failed to prepare ART for hooks: {error}"))?;
 
     let application =
         Application::read(env, info).map_err(|error| java::describe_failure(env, &error))?;

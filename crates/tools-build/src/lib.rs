@@ -1,3 +1,6 @@
+pub use astral_dex as dex;
+pub use astral_dex::code as dex_code;
+
 pub mod adhoc_sign;
 pub mod android_stub;
 pub mod apk_patcher;
@@ -14,8 +17,6 @@ pub mod catalog;
 pub mod compat;
 pub mod deb_reader;
 pub mod deb_writer;
-pub mod dex;
-pub mod dex_code;
 pub mod dictionary;
 pub mod empty_library;
 pub mod extension_logic;

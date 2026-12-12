@@ -56,7 +56,6 @@ RUN curl --fail --silent --show-error --location https://apt.llvm.org/llvm-snaps
     && apt-get install -y --no-install-recommends "clang-${LLVM_VERSION}" "lld-${LLVM_VERSION}" "llvm-${LLVM_VERSION}" \
     && rm -rf /var/lib/apt/lists/* /tmp/llvm.asc
 
-ENV ASTRAL_HOOK_LLVM=/usr/lib/llvm-${LLVM_VERSION}/bin
 
 FROM llvm AS ios
 

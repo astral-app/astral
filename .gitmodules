@@ -1,9 +1,6 @@
 [submodule "vendor/pluto"]
 	path = vendor/pluto
 	url = https://github.com/PlutoLang/Pluto.git
-[submodule "vendor/lsplant"]
-	path = vendor/lsplant
-	url = https://github.com/JingMatrix/LSPlant
 [submodule "vendor/yoga"]
 	path = vendor/yoga
 	url = https://github.com/facebook/yoga

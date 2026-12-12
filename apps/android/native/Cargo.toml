@@ -32,18 +32,14 @@ version = "9.0.5"
 default-features = false
 features = ["deflate-flate2-zlib-rs"]
 
-[target.'cfg(target_os = "android")'.dependencies.astral-hook]
-path = "../../../crates/hook"
+[target.'cfg(target_os = "android")'.dependencies.astral-art]
+path = "../../../crates/art"
 
 [build-dependencies.astral-native-cache]
 path = "../../../crates/native-cache"
 
 [build-dependencies.ar_archive_writer]
 version = "0.5"
-
-[build-dependencies.cc]
-version = "1"
-features = ["parallel"]
 
 [lints.rust]
 nonstandard_style = "deny"

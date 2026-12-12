@@ -1,6 +1,8 @@
-# Android inline hooker
+# Android hooks
 
-LSPlant needs one inline hook primitive to patch ART. astral used Dobby, then ByteDance's shadowhook on arm64, and since 2026-12-11 uses its own Rust hooker, `crates/hook`, on both ABIs.
+Java methods are hooked by `crates/art`, which replaced LSPlant, xDL and their C++ build on 2026-12-12. It points a method's entry at a trampoline into a small class generated per hook, and replaces the ART functions that would undo that: class initialization, native registration, the JIT's code collection and compile tasks. ART's functions are looked up in `libart.so`, first among the exported symbols and then in its compressed `.gnu_debugdata`.
+
+Those replacements need one inline hook primitive. astral used Dobby, then ByteDance's shadowhook on arm64, and since 2026-12-11 uses its own Rust hooker, `crates/hook`, on both ABIs.
 
 | | shadowhook + Dobby | `astral-hook` |
 | --- | ---: | ---: |
