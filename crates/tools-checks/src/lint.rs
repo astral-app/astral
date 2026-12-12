@@ -67,7 +67,11 @@ pub fn lint_rust() -> Result<(), String> {
 
     if dependencies_changed && repo::has_command("cargo-hakari") {
         repo::run(&root, "cargo", &strings(&["hakari", "generate", "--diff"]))?;
-        repo::run(&root, "cargo", &strings(&["hakari", "manage-deps", "--dry-run"]))?;
+        repo::run(
+            &root,
+            "cargo",
+            &strings(&["hakari", "manage-deps", "--dry-run"]),
+        )?;
     }
 
     if dependencies_changed && repo::has_command("cargo-deny") {

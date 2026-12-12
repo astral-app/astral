@@ -94,7 +94,9 @@ pub fn choose(preferred: &[String]) -> Option<&'static str> {
         .iter()
         .map(|(name, _)| *name)
         .find(|name| *name == locale)?;
-    let chosen = table_for(name).map_or(core::ptr::null_mut(), |table| core::ptr::from_ref(table).cast_mut());
+    let chosen = table_for(name).map_or(core::ptr::null_mut(), |table| {
+        core::ptr::from_ref(table).cast_mut()
+    });
     CHOSEN.store(chosen, Ordering::Release);
 
     Some(name)
