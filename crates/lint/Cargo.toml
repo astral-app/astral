@@ -9,7 +9,7 @@ ordered = ["serde_json/preserve_order", "toml/preserve_order"]
 
 [dependencies]
 serde_json = "1"
-toml = "0.8"
+toml = "1.2"
 
 [dependencies.serde]
 version = "1"

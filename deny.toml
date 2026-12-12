@@ -103,6 +103,22 @@ crate = "base64@0.22.1"
 reason = "older copy pulled by usvg, wasm-bindgen-cli-support"
 
 [[bans.skip]]
+crate = "object@0.39.1"
+reason = "older copy pulled by rustc's ar_archive_writer"
+
+[[bans.skip]]
+crate = "brotli-decompressor@5.0.3"
+reason = "older copy pulled by jxl-oxide"
+
+[[bans.skip]]
+crate = "alloc-no-stdlib@2.0.4"
+reason = "older copy pulled by jxl-oxide"
+
+[[bans.skip]]
+crate = "alloc-stdlib@0.2.4"
+reason = "older copy pulled by jxl-oxide"
+
+[[bans.skip]]
 crate = "bitflags@1.3.2"
 reason = "older copy pulled by png"
 
