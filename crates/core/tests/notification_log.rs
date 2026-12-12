@@ -23,7 +23,7 @@ fn the_log_keeps_toasts_and_notifications_newest_first() {
 
     let mut shown = Vec::new();
     texts(
-        &astral_core::settings::pages::model("notification-log"),
+        &serde_json::to_value(astral_core::settings::pages::model("notification-log")).unwrap(),
         &mut shown,
     );
     assert!(shown.iter().any(|text| text == "Mention"), "{shown:?}");

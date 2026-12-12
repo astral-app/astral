@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::settings::model;
 use crate::support::translations::tr;
 
 const SOURCE: &str = include_str!("pages.toml");
@@ -79,8 +80,8 @@ pub struct Row {
 
 pub trait Source {
     fn value(&self, name: &str) -> Value;
-    fn rows(&self, name: &str) -> Vec<Value>;
-    fn section(&self, name: &str) -> Option<Value>;
+    fn rows(&self, name: &str) -> Vec<model::Row>;
+    fn section(&self, name: &str) -> Option<model::Section>;
     fn setting(&self, key: &str) -> bool;
 }
 
@@ -130,31 +131,40 @@ fn icon(raw: &str) -> String {
 }
 
 #[optimize(size)]
-fn declared_row(source: &dyn Source, row: &'static Row) -> Value {
-    let kind = kind_number(&row.kind).unwrap_or(0);
-    let mut built = json!({"key": row.key, "title": text(source, &row.title), "icon": icon(&row.icon), "kind": kind});
-
-    if !row.subtitle.is_empty() {
-        built["subtitle"] = text(source, &row.subtitle);
+fn text_string(source: &dyn Source, raw: &'static str) -> String {
+    match text(source, raw) {
+        Value::String(text) => text,
+        _ => String::new(),
     }
-
-    if !row.detail.is_empty() {
-        built["detail"] = text(source, &row.detail);
-    }
-
-    if row.kind == "switch" {
-        built["on"] = if row.on.is_empty() {
-            json!(source.setting(&row.key))
-        } else {
-            text(source, &row.on)
-        };
-    }
-
-    built
 }
 
 #[optimize(size)]
-fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<Value> {
+fn declared_row(source: &dyn Source, row: &'static Row) -> model::Row {
+    let kind = kind_number(&row.kind).unwrap_or(0);
+    let built = model::Row::new(
+        &row.key,
+        &text_string(source, &row.title),
+        &icon(&row.icon),
+        kind,
+    )
+    .subtitle(text_string(source, &row.subtitle))
+    .detail(text_string(source, &row.detail));
+
+    if row.kind != "switch" {
+        return built;
+    }
+
+    let on = if row.on.is_empty() {
+        source.setting(&row.key)
+    } else {
+        text(source, &row.on).as_bool().unwrap_or(false)
+    };
+
+    built.on(on)
+}
+
+#[optimize(size)]
+fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<model::Row> {
     declared
         .iter()
         .filter(|row| row.when.is_empty() || source.setting(&row.when))
@@ -165,19 +175,38 @@ fn rows(source: &dyn Source, declared: &'static [Row]) -> Vec<Value> {
                 source.rows(&row.insert)
             }
         })
-        .filter(Value::is_object)
         .collect()
 }
 
 #[optimize(size)]
-pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
+fn hero(source: &dyn Source, hero: &'static Hero) -> model::Hero {
+    let raw_icon = text_string(source, &hero.icon);
+
+    model::Hero {
+        title: text_string(source, &hero.title),
+        caption: text_string(source, &hero.caption),
+        icon: if raw_icon.is_empty() {
+            raw_icon
+        } else {
+            icon(&raw_icon)
+        },
+        tone: text_string(source, &hero.tone),
+    }
+}
+
+#[optimize(size)]
+pub fn render(route: &str, source: &dyn Source) -> Option<model::Page> {
     let page = pages().get(route)?;
-    let tiles: Vec<Value> = page
+    let tiles = page
         .tiles
         .iter()
-        .map(|tile| json!({"key": tile.key, "title": text(source, &tile.title), "icon": icon(&tile.icon)}))
+        .map(|tile| model::Tile {
+            key: tile.key.clone(),
+            title: text_string(source, &tile.title),
+            icon: icon(&tile.icon),
+        })
         .collect();
-    let sections: Vec<Value> = page
+    let sections = page
         .sections
         .iter()
         .filter_map(|section| {
@@ -185,40 +214,16 @@ pub fn render(route: &str, source: &dyn Source) -> Option<Value> {
                 return source.section(&section.insert);
             }
 
-            let built = rows(source, &section.rows);
-            (!built.is_empty())
-                .then(|| json!({"title": text(source, &section.title), "rows": built}))
-        })
-        .filter(|section| {
-            section["rows"]
-                .as_array()
-                .is_some_and(|rows| !rows.is_empty())
+            Some(model::Section::new(
+                &text_string(source, &section.title),
+                rows(source, &section.rows),
+            ))
         })
         .collect();
-    let mut built = json!({"title": text(source, &page.title), "sections": sections});
 
-    if let Some(hero) = &page.hero {
-        built["hero"] =
-            json!({"title": text(source, &hero.title), "caption": text(source, &hero.caption)});
-
-        if let Some(raw) = text(source, &hero.icon)
-            .as_str()
-            .filter(|raw| !raw.is_empty())
-        {
-            built["hero"]["icon"] = json!(icon(raw));
-        }
-
-        if let Some(tone) = text(source, &hero.tone)
-            .as_str()
-            .filter(|tone| !tone.is_empty())
-        {
-            built["hero"]["tone"] = json!(tone);
-        }
-    }
-
-    if !tiles.is_empty() {
-        built["tiles"] = Value::Array(tiles);
-    }
-
-    Some(built)
+    Some(model::Page {
+        hero: page.hero.as_ref().map(|declared| hero(source, declared)),
+        tiles,
+        ..model::Page::new(&text_string(source, &page.title), sections)
+    })
 }

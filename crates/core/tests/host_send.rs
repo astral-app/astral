@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use astral_core::wire::client_switch;
 use astral_core::wire::host_names;
 use astral_core::wire::host_send::{self, HostValue};
@@ -137,9 +139,18 @@ fn claims_switches_away_from_phoenix() {
 
     assert!(client_switch::leaves_phoenix(&switch("react_native")));
     assert!(!client_switch::leaves_phoenix(&switch("phoenix")));
+    client_switch::on_refused(note_refusal);
+    assert!(!REFUSALS.load(Ordering::Acquire));
     assert!(astral_core::wire::host_calls::claimed(&switch(
         "react_native"
     )));
+    assert!(REFUSALS.load(Ordering::Acquire));
+}
+
+static REFUSALS: AtomicBool = AtomicBool::new(false);
+
+fn note_refusal() {
+    REFUSALS.store(true, Ordering::Release);
 }
 
 #[test]

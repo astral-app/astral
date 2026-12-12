@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 pub const PACK_KINDS: [&str; 3] = ["icon-packs", "emoji-packs", "font-packs"];
 pub const CATALOG: &str = "packages/catalog/index.toml";
@@ -92,20 +93,35 @@ pub fn rust_profile() -> String {
         .unwrap_or_else(|| "device".to_owned())
 }
 
-fn cached_command(name: &str) -> Command {
+fn has_build_cache() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| has_command("mbx"))
+}
+
+pub fn cache_prefix(name: &str, build_cache: bool) -> Option<&'static [&'static str]> {
     match name {
-        "cargo" => {
-            let mut command = Command::new("mbx");
-            command.env_remove("CARGO");
-            command
-        }
-        "clang" | "clang++" | "cc" | "c++" | "make" | "gmake" => {
-            let mut command = Command::new("mbx");
-            command.args(["exec", name]);
-            command
-        }
-        _ => Command::new(name),
+        _ if !build_cache => None,
+        "cargo" => Some(&[]),
+        "clang" | "clang++" | "cc" | "c++" | "make" | "gmake" => Some(&["exec"]),
+        _ => None,
     }
+}
+
+fn cached_command(name: &str) -> Command {
+    let Some(prefix) = cache_prefix(name, has_build_cache()) else {
+        return Command::new(name);
+    };
+
+    let mut command = Command::new("mbx");
+    command.args(prefix);
+
+    if name == "cargo" {
+        command.env_remove("CARGO");
+    } else {
+        command.arg(name);
+    }
+
+    command
 }
 
 pub fn run(directory: &Path, name: &str, arguments: &[String]) -> Result<(), String> {

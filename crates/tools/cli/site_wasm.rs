@@ -12,11 +12,19 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     let directory = repo::path(&CRATE);
-    repo::run(
-        &directory,
-        "cargo",
-        &repo::strings(&["build", "--quiet", "--release", "--target", TARGET]),
-    )?;
+    let sdk = astral_tools_checks::studio::wasi_sdk()?;
+    let status = std::process::Command::new("cargo")
+        .args(["build", "--quiet", "--release", "--target", TARGET])
+        .current_dir(&directory)
+        .env("WASI_SDK_PATH", &sdk)
+        .env("CC_wasm32_unknown_unknown", sdk.join("bin/clang"))
+        .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"))
+        .status()
+        .map_err(|error| format!("Failed to run cargo for the site crate: {error}"))?;
+
+    if !status.success() {
+        return Err("Failed to build the site crate".into());
+    }
     let built = directory
         .join("target")
         .join(TARGET)

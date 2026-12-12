@@ -48,6 +48,7 @@ const USAGE: &str = "usage: astral dev <command>
   theme import <file>    convert an Unbound theme (JSON) into an astral theme and select it
   backup export [file]   write the device's settings backup (TOML) to a file or stdout
   backup import <file>   restore a settings backup on the device
+  screenshot [file]      save what the device's screen shows as a PNG (astral-screenshot.png)
   debug <dir> [--diagnostics]  save the debug card (and the diagnostics zip) the device would post with /debug
 Needs Developer mode on. DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
 
@@ -612,6 +613,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 "{}",
                 reply.get("alt").and_then(Value::as_str).unwrap_or_default()
             );
+        }
+        ("screenshot", rest) => {
+            let file = rest.first().map_or("astral-screenshot.png", String::as_str);
+            let reply: Value = serde_json::from_str(&dev.request("GET", "/screenshot", None)?)
+                .map_err(|error| error.to_string())?;
+            let png = reply
+                .get("png_base64")
+                .and_then(Value::as_str)
+                .ok_or("the device sent no screenshot")?;
+            let bytes = STANDARD
+                .decode(png)
+                .map_err(|_| "the screenshot is not base64".to_owned())?;
+            std::fs::write(file, bytes).map_err(|error| error.to_string())?;
+            println!("{file}");
         }
         ("backup", [import, file]) if import == "import" => {
             let text = String::from_utf8_lossy(&read(file)?).into_owned();

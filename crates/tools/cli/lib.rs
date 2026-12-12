@@ -10,6 +10,7 @@ pub mod editor;
 pub mod extension_web;
 pub mod fingerprint;
 pub mod fuzz;
+pub mod grammar;
 pub mod i18n;
 pub mod mcp;
 pub mod palette;
@@ -23,17 +24,17 @@ pub mod wire_diff;
 pub mod worker;
 
 pub use astral_devices::{
-    adb, android, android_compat, android_module, avd, dev, dev_bridge, dev_tui, device,
+    adb, android, android_compat, android_module, avd, bonjour, dev, dev_bridge, dev_tui, device,
     ios_package, ios_sdk, ios_toolchain, ipa, ipa_groups, sideload, stage, symbols, usbmux, vphone,
     vphone_client, vphone_deploy, vphone_session, vphone_ssh,
 };
 
 pub use astral_tools_build::{
-    adhoc_sign, android_stub, apk_patcher, apk_signing, apt_repo, apt_site, archives, axml,
-    axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
-    dictionary, feed, files, flags, ipa_archive, ipa_inject, java_keystore, macho, macho_strip,
-    phoenix, platform_folding, problems, readme, release, release_notes, repo, sdk_files, signing,
-    sigstore_sign, third_party, version_bump, wire_probe, zip_align,
+    adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
+    axml, axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
+    dictionary, feed, files, flags, ipa_archive, ipa_inject, ipa_slim, java_keystore, macho,
+    macho_strip, phoenix, platform_folding, problems, readme, release, release_notes, repo,
+    sdk_files, signing, sigstore_sign, third_party, version_bump, wire_probe, zip_align,
 };
 
 pub use astral_tools_checks::{
@@ -41,5 +42,5 @@ pub use astral_tools_checks::{
     json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons, lua_keywords,
     lua_permissions, lua_strings, objc_boxing, phoenix_data, playground_screens, plugin_tests,
     pluto, previous_versions, rust_magic, rust_padding, screen_text, settings_schema, stand_in,
-    studio, test, workflow_lint, workflows, yaml_format,
+    studio, test, web_lint, workflow_lint, workflows, yaml_format,
 };

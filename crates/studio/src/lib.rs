@@ -1118,6 +1118,28 @@ fn manifest_lint(input: &str) -> Result<Value, String> {
     json_value(&manifest_problems(kind, &request.folder, &request.text))
 }
 
+fn utf16_offsets(source: &str) -> Vec<usize> {
+    let mut offsets = vec![0; source.len() + 1];
+    let mut units = 0;
+
+    for (index, character) in source.char_indices() {
+        offsets[index] = units;
+        units += character.len_utf16();
+    }
+
+    offsets[source.len()] = units;
+    offsets
+}
+
+fn highlight(source: &str) -> Vec<(usize, usize, &'static str)> {
+    let offsets = utf16_offsets(source);
+
+    astral_tree_sitter_pluto::highlight(source)
+        .into_iter()
+        .map(|span| (offsets[span.start], offsets[span.end], span.name))
+        .collect()
+}
+
 fn tool(name: &str, input: &str) -> Result<Value, String> {
     match name {
         "format" => Ok(Value::String(format::format(input))),
@@ -1131,6 +1153,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "indent_after" => Ok(Value::String(format::indent_after(input))),
         "indent_of" => indent_of(input),
         "lint" => lint(input),
+        "highlight" => json_value(&highlight(input)),
         "parse" => parse_lua(input),
         "parse_expression" => syntax::parse_expression(input).and_then(|expression| {
             serde_json::to_value(expression).map_err(|error| error.to_string())
@@ -1141,6 +1164,13 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .map_err(|error| error.to_string()),
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
+        #[cfg(feature = "preview")]
+        "phoenix_sheet" => {
+            read::<Value>(input).map(|spec| astral_core::app::phoenix_preview::sheet_json(&spec))
+        }
+        #[cfg(feature = "preview")]
+        "phoenix_layout" => read::<astral_layout::Request>(input)
+            .and_then(|request| json_value(&astral_layout::layout(&request))),
         #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
         #[cfg(feature = "preview")]

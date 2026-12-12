@@ -5,8 +5,10 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
+use crate::plugins::search_rank;
 use crate::render::swatch::{color_text, parse_color, swatch_uri};
 use crate::settings::layout;
+use crate::settings::model::{Card, Chip, Empty, Page, Row, Search, Section, ToolButton, Toolbar};
 use crate::settings::store::{AstralSettingsHandle, store};
 use crate::support::bridge::{AstralRustString, optional, text};
 use crate::support::host_callback::{AstralCallback, Changed, Reply, adopt_changed};
@@ -292,15 +294,6 @@ fn by_name(mut list: Vec<Value>) -> Vec<Value> {
 }
 
 #[optimize(size)]
-fn objects(value: Value) -> Vec<Value> {
-    match value {
-        Value::Object(_) => vec![value],
-        Value::Array(list) => list.into_iter().filter(Value::is_object).collect(),
-        _ => Vec::new(),
-    }
-}
-
-#[optimize(size)]
 fn string(object: &Value, key: &str) -> String {
     object
         .get(key)
@@ -338,31 +331,18 @@ fn array(object: &Value, key: &str) -> Vec<Value> {
 }
 
 #[optimize(size)]
-pub(super) fn row(key: &str, title: &str, icon: &str, kind: i64) -> Value {
-    json!({"key": key, "title": title, "icon": icon, "kind": kind})
+pub(super) fn row(key: &str, title: &str, icon: &str, kind: i64) -> Row {
+    Row::new(key, title, icon, kind)
 }
 
 #[optimize(size)]
-pub(super) fn with(mut base: Value, extra: Value) -> Value {
-    if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), extra) {
-        base.extend(extra);
-    }
-
-    base
+pub(super) fn section(title: &str, rows: Vec<Row>) -> Section {
+    Section::new(title, rows)
 }
 
 #[optimize(size)]
-pub(super) fn section(title: &str, rows: Vec<Value>) -> Value {
-    json!({"title": title, "rows": objects(Value::Array(rows))})
-}
-
-#[optimize(size)]
-pub(super) fn page(title: &str, sections: Vec<Value>) -> Value {
-    let filled: Vec<Value> = sections
-        .into_iter()
-        .filter(|section| !array(section, "rows").is_empty())
-        .collect();
-    json!({"title": title, "sections": objects(Value::Array(filled))})
+pub(super) fn page(title: &str, sections: Vec<Section>) -> Page {
+    Page::new(title, sections)
 }
 
 #[optimize(size)]
@@ -403,7 +383,7 @@ fn report_time(report: &Value) -> String {
 }
 
 #[optimize(size)]
-fn crashes_row() -> Value {
+fn crashes_row() -> Row {
     let count = host_list("crashReports").len();
     let crashes = row(
         "crashes",
@@ -415,7 +395,7 @@ fn crashes_row() -> Value {
     if count == 0 {
         crashes
     } else {
-        with(crashes, json!({"detail": count.to_string()}))
+        crashes.detail(count.to_string())
     }
 }
 
@@ -446,7 +426,7 @@ fn crash_status(report: &Value) -> String {
 }
 
 #[optimize(size)]
-fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
+fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Row {
     let icon = if string(report, "kind") == "plugin" {
         "res://ic_mana_puzzle_piece"
     } else {
@@ -461,22 +441,20 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
     }
 
     details.push(crash_status(report));
-    let mut result = with(
-        row(
-            &format!("report.{index}"),
-            &string(report, "title"),
-            icon,
-            ROW_LINK,
-        ),
-        json!({"subtitle": details.join(" · ")}),
-    );
+    let mut result = row(
+        &format!("report.{index}"),
+        &string(report, "title"),
+        icon,
+        ROW_LINK,
+    )
+    .subtitle(details.join(" · "));
 
     if plugin.as_ref().is_some_and(plugin_enabled) {
-        result["button"] = json!({
-            "key": format!("crash-disable.{index}"),
-            "title": tr("ASTRAL_CRASH_DISABLE_PLUGIN"),
-            "destructive": true,
-        });
+        result = result.button(
+            format!("crash-disable.{index}"),
+            tr("ASTRAL_CRASH_DISABLE_PLUGIN"),
+            true,
+        );
     }
 
     result
@@ -485,7 +463,7 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Value {
 const NOTIFICATION_LOG_ROUTE: &str = "notification-log";
 
 #[optimize(size)]
-fn notification_log_row() -> Value {
+fn notification_log_row() -> Row {
     let count = crate::app::notification_log::newest_first().len();
     let log = row(
         NOTIFICATION_LOG_ROUTE,
@@ -497,12 +475,12 @@ fn notification_log_row() -> Value {
     if count == 0 {
         log
     } else {
-        with(log, json!({"detail": count.to_string()}))
+        log.detail(count.to_string())
     }
 }
 
 #[optimize(size)]
-fn notification_entry_row(index: usize, entry: &crate::app::notification_log::Entry) -> Value {
+fn notification_entry_row(index: usize, entry: &crate::app::notification_log::Entry) -> Row {
     let kind = match entry.kind {
         crate::app::notification_log::Kind::Toast => tr("ASTRAL_NOTIFICATION_LOG_TOAST"),
         crate::app::notification_log::Kind::Notification => {
@@ -525,21 +503,19 @@ fn notification_entry_row(index: usize, entry: &crate::app::notification_log::En
     .collect::<Vec<_>>()
     .join("\n");
 
-    with(
-        row(
-            &format!("notification.{index}"),
-            title,
-            "res://ic_mana_bell",
-            ROW_INFO,
-        ),
-        json!({"subtitle": subtitle}),
+    row(
+        &format!("notification.{index}"),
+        title,
+        "res://ic_mana_bell",
+        ROW_INFO,
     )
+    .subtitle(subtitle)
 }
 
 #[optimize(size)]
-fn notification_log_page() -> Value {
+fn notification_log_page() -> Page {
     let entries = crate::app::notification_log::newest_first();
-    let mut rows: Vec<Value> = entries
+    let mut rows: Vec<Row> = entries
         .iter()
         .enumerate()
         .map(|(index, entry)| notification_entry_row(index, entry))
@@ -572,10 +548,10 @@ fn notification_log_page() -> Value {
 }
 
 #[optimize(size)]
-fn crashes_page() -> Value {
+fn crashes_page() -> Page {
     let reports = host_list("crashReports");
     let installed = plugins();
-    let mut rows: Vec<Value> = reports
+    let mut rows: Vec<Row> = reports
         .iter()
         .enumerate()
         .map(|(index, report)| crash_row(index, report, &installed))
@@ -590,15 +566,14 @@ fn crashes_page() -> Value {
         ));
     }
 
-    let automatic = with(
-        row(
-            "crash-reports",
-            tr("ASTRAL_CRASH_AUTO_REPORT"),
-            "res://ic_mana_bug",
-            ROW_SWITCH,
-        ),
-        json!({"on": setting("crash-reports"), "subtitle": tr("ASTRAL_CRASH_AUTO_REPORT_SUBTITLE")}),
-    );
+    let automatic = row(
+        "crash-reports",
+        tr("ASTRAL_CRASH_AUTO_REPORT"),
+        "res://ic_mana_bug",
+        ROW_SWITCH,
+    )
+    .subtitle(tr("ASTRAL_CRASH_AUTO_REPORT_SUBTITLE"))
+    .on(setting("crash-reports"));
     let mut sections = vec![section("", vec![automatic]), section("", rows)];
 
     if !reports.is_empty() {
@@ -647,6 +622,60 @@ fn context() -> Context {
     }
 }
 
+const DEV_BRIDGES_ROW: &str = "dev-bridges";
+const DEV_BRIDGE_PREFIX: &str = "dev-bridge.";
+const PAIRING_CODE_LIMIT: usize = 24;
+
+#[optimize(size)]
+fn dev_bridge_rows() -> Vec<Row> {
+    if !setting("developer-mode") {
+        return Vec::new();
+    }
+
+    crate::app::bridge_discovery::browse();
+
+    crate::app::bridge_discovery::found()
+        .iter()
+        .enumerate()
+        .map(|(index, found)| {
+            row(
+                &format!("{DEV_BRIDGE_PREFIX}{index}"),
+                &found.name,
+                "res://ic_mana_link",
+                ROW_LINK,
+            )
+            .subtitle(tr("ASTRAL_DEV_BRIDGE_SUBTITLE"))
+        })
+        .collect()
+}
+
+#[optimize(size)]
+fn pair_with_bridge(index: &str) {
+    let Some(found) = index
+        .parse::<usize>()
+        .ok()
+        .and_then(|index| crate::app::bridge_discovery::found().into_iter().nth(index))
+    else {
+        return;
+    };
+
+    host_reply(
+        "editText",
+        &json!([tr("ASTRAL_DEV_BRIDGE_CODE_TITLE"), "", PAIRING_CODE_LIMIT]),
+        Arc::new(move |code: Option<String>| {
+            let Some(code) = code else { return };
+
+            match crate::app::bridge_discovery::pair_with(&found, &code) {
+                Some(address) => crate::app::host::toast(
+                    &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
+                    "",
+                ),
+                None => crate::app::host::toast(tr("ASTRAL_DEV_BRIDGE_WRONG_CODE"), ""),
+            }
+        }),
+    );
+}
+
 #[optimize(size)]
 fn developer_subtitle() -> String {
     if setting("developer-mode") {
@@ -680,8 +709,9 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 8] = [
+pub const LAYOUT_ROWS: [&str; 9] = [
     "sync",
+    DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
     startup_timings::ROUTE,
@@ -718,13 +748,14 @@ impl layout::Source for PageSource {
     }
 
     #[optimize(size)]
-    fn rows(&self, name: &str) -> Vec<Value> {
+    fn rows(&self, name: &str) -> Vec<Row> {
         match name {
             "sync" => vec![super::sync_page::general_row()],
             "crashes" => vec![crashes_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             "addon-updates" => updates::addon_rows(),
+            DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
                 .strip_prefix(BUILT_IN_ROW)
                 .and_then(plugin_with_id)
@@ -735,7 +766,7 @@ impl layout::Source for PageSource {
     }
 
     #[optimize(size)]
-    fn section(&self, name: &str) -> Option<Value> {
+    fn section(&self, name: &str) -> Option<Section> {
         match name {
             "built-in" => built_in_section(),
             "composer-buttons" => composer_buttons_section(),
@@ -750,7 +781,7 @@ impl layout::Source for PageSource {
 }
 
 #[optimize(size)]
-fn declared_page(route: &str, context: Context) -> Value {
+fn declared_page(route: &str, context: Context) -> Page {
     layout::render(route, &PageSource { context }).unwrap_or_else(|| page("astral", Vec::new()))
 }
 
@@ -837,11 +868,33 @@ fn matches_query(entry: &Value, query: &str) -> bool {
 }
 
 #[optimize(size)]
-fn search_toolbar(key: &str, placeholder: &'static str, buttons: &Value) -> Value {
-    json!({
-        "search": {"key": key, "placeholder": tr(placeholder), "value": query(key)},
-        "buttons": buttons,
-    })
+fn tool_button(key: &str, icon: &str) -> ToolButton {
+    ToolButton {
+        key: key.to_owned(),
+        icon: icon.to_owned(),
+    }
+}
+
+#[optimize(size)]
+fn chip(key: String, title: &str, selected: bool) -> Chip {
+    Chip {
+        key,
+        title: title.to_owned(),
+        selected,
+    }
+}
+
+#[optimize(size)]
+fn search_toolbar(key: &str, placeholder: &'static str, buttons: Vec<ToolButton>) -> Toolbar {
+    Toolbar {
+        search: Some(Search {
+            key: key.to_owned(),
+            placeholder: tr(placeholder).to_owned(),
+            value: query(key),
+        }),
+        buttons,
+        chips: Vec::new(),
+    }
 }
 
 #[optimize(size)]
@@ -900,9 +953,9 @@ fn author_names(plugin: &Value) -> String {
 }
 
 #[optimize(size)]
-fn author_avatars(plugin: &Value) -> Vec<Value> {
+fn author_avatars(plugin: &Value) -> Vec<String> {
     if flag(plugin, "internal") {
-        return vec![json!(crate::app::network::ASTRAL_ICON_URL)];
+        return vec![crate::app::network::ASTRAL_ICON_URL.to_owned()];
     }
 
     array(plugin, "authors")
@@ -911,11 +964,8 @@ fn author_avatars(plugin: &Value) -> Vec<Value> {
         .enumerate()
         .map(
             |(index, author)| match host("authorAvatar", &json!([string(author, "id"), index])) {
-                Value::String(avatar) => Value::String(avatar),
-                _ => Value::String(format!(
-                    "https://cdn.discordapp.com/embed/avatars/{}.png",
-                    index % 6
-                )),
+                Value::String(avatar) => avatar,
+                _ => format!("https://cdn.discordapp.com/embed/avatars/{}.png", index % 6),
             },
         )
         .collect()
@@ -966,7 +1016,7 @@ fn setting_entries(plugin: &Value) -> Vec<(Value, bool)> {
 }
 
 #[optimize(size)]
-fn built_in_rows(plugin: &Value) -> Vec<Value> {
+fn built_in_rows(plugin: &Value) -> Vec<Row> {
     let identifier = string(plugin, "id");
     setting_entries(plugin)
         .iter()
@@ -977,10 +1027,7 @@ fn built_in_rows(plugin: &Value) -> Vec<Value> {
                 setting_row(entry, *text_setting)
             };
 
-            result["key"] = json!(format!(
-                "{BUILT_IN_ROW}{identifier}/{}",
-                string(&result, "key")
-            ));
+            result.key = format!("{BUILT_IN_ROW}{identifier}/{}", result.key);
             result
         })
         .collect()
@@ -998,9 +1045,9 @@ fn placed_built_ins() -> Vec<&'static str> {
 }
 
 #[optimize(size)]
-fn built_in_section() -> Option<Value> {
+fn built_in_section() -> Option<Section> {
     let placed = placed_built_ins();
-    let rows: Vec<Value> = plugins()
+    let rows: Vec<Row> = plugins()
         .iter()
         .filter(|plugin| flag(plugin, "internal") && plugin_enabled(plugin))
         .filter(|plugin| !placed.contains(&string(plugin, "id").as_str()))
@@ -1010,28 +1057,27 @@ fn built_in_section() -> Option<Value> {
 }
 
 #[optimize(size)]
-fn composer_button_rows(plugin: &Value) -> Vec<Value> {
+fn composer_button_rows(plugin: &Value) -> Vec<Row> {
     let identifier = string(plugin, "id");
     let name = string(plugin, "name");
     array(plugin, "composerButtons")
         .iter()
         .map(|button| {
-            with(
-                row(
-                    &format!("composer-pill:{identifier}/{}", string(button, "key")),
-                    &string(button, "label"),
-                    &string(button, "icon"),
-                    ROW_SWITCH,
-                ),
-                json!({"on": flag(button, "pill"), "subtitle": name}),
+            row(
+                &format!("composer-pill:{identifier}/{}", string(button, "key")),
+                &string(button, "label"),
+                &string(button, "icon"),
+                ROW_SWITCH,
             )
+            .subtitle(name.clone())
+            .on(flag(button, "pill"))
         })
         .collect()
 }
 
 #[optimize(size)]
-fn composer_buttons_section() -> Option<Value> {
-    let rows: Vec<Value> = plugins()
+fn composer_buttons_section() -> Option<Section> {
+    let rows: Vec<Row> = plugins()
         .iter()
         .filter(|plugin| plugin_enabled(plugin))
         .flat_map(composer_button_rows)
@@ -1060,39 +1106,40 @@ fn built_in_action(key: &str, changed: &Changed) -> Option<Option<String>> {
 }
 
 #[optimize(size)]
-fn plugin_card(plugin: &Value) -> Value {
-    let mut card = json!({
-        "key": format!("plugin.{}", string(plugin, "id")),
-        "title": string(plugin, "name"),
-        "authors": author_names(plugin),
-        "avatars": author_avatars(plugin),
-        "hasSettings": has_plugin_settings(plugin),
-        "description": string(plugin, "description"),
-        "version": format!("v{}", string(plugin, "version")),
-        "icon": plugin_icon(plugin),
-        "on": plugin_enabled(plugin),
-        "failed": flag(plugin, "failed"),
-        "locked": flag(plugin, "internal") || flag(plugin, "library"),
-    });
+fn plugin_card(plugin: &Value) -> Card {
+    let mut card = Card {
+        key: format!("plugin.{}", string(plugin, "id")),
+        title: string(plugin, "name"),
+        authors: author_names(plugin),
+        avatars: author_avatars(plugin),
+        has_settings: has_plugin_settings(plugin),
+        description: string(plugin, "description"),
+        version: format!("v{}", string(plugin, "version")),
+        icon: plugin_icon(plugin),
+        on: plugin_enabled(plugin),
+        failed: flag(plugin, "failed"),
+        locked: flag(plugin, "internal") || flag(plugin, "library"),
+        ..Card::default()
+    };
 
     if flag(plugin, "internal") {
-        card["group"] = json!(tr("ASTRAL_REQUIRED_PLUGINS"));
+        card.group = tr("ASTRAL_REQUIRED_PLUGINS").to_owned();
     } else if flag(plugin, "library") {
-        card["group"] = json!(tr("ASTRAL_LIBRARIES"));
+        card.group = tr("ASTRAL_LIBRARIES").to_owned();
     }
 
     // An unsigned plugin only runs in developer mode, so it takes Unbound's development-copy tag.
     if !flag(plugin, "signed") {
-        card["badge"] = json!(tr("ASTRAL_UNSIGNED"));
+        card.badge = tr("ASTRAL_UNSIGNED").to_owned();
     }
 
     if flag(plugin, "failed") {
-        card["error"] = json!(tr_with(
+        card.error = tr_with(
             "ASTRAL_STOPPED_AFTER_ERRORS_DETAIL",
-            &[("error", string(plugin, "error"))]
-        ));
+            &[("error", string(plugin, "error"))],
+        );
     } else if let Some(conflict) = conflict_detail(plugin) {
-        card["error"] = json!(conflict);
+        card.error = conflict;
     }
 
     card
@@ -1127,7 +1174,7 @@ fn sort_plugins(plugins: &mut [&Value]) {
 }
 
 #[optimize(size)]
-fn plugins_page() -> Value {
+fn plugins_page() -> Page {
     let plugins = user_plugins();
     let current = filter();
     let search = query("plugins");
@@ -1136,37 +1183,38 @@ fn plugins_page() -> Value {
         .filter(|plugin| matches_filter(plugin, &current) && matches_query(plugin, &search))
         .collect();
     sort_plugins(&mut installed);
-    let cards: Vec<Value> = installed.into_iter().map(plugin_card).collect();
+    let cards: Vec<Card> = installed.into_iter().map(plugin_card).collect();
     let mut result = page(tr("ASTRAL_PLUGINS"), Vec::new());
-    result["toolbar"] = search_toolbar(
+    result.toolbar = Some(search_toolbar(
         "plugins",
         "ASTRAL_SEARCH_PLUGINS",
-        &json!([
-            {"key": "browse", "icon": "res://ic_mana_download"},
-            {"key": "options", "icon": OPTIONS_ICON},
-        ]),
-    );
+        vec![
+            tool_button("browse", "res://ic_mana_download"),
+            tool_button("options", OPTIONS_ICON),
+        ],
+    ));
 
     if cards.is_empty() {
-        result["empty"] = if plugins.is_empty() {
+        result.empty = Some(if plugins.is_empty() {
             empty::nothing_installed("plugin")
         } else if !search.trim().is_empty() {
             empty::no_results()
         } else {
             empty::filtered_out(&current, "plugin")
-        };
+        });
     }
 
-    result["cards"] = Value::Array(cards);
+    result.cards = cards;
     result
 }
 
 #[optimize(size)]
-fn missing_plugin_page() -> Value {
+fn missing_plugin_page() -> Page {
     let mut result = page(tr("ASTRAL_PLUGIN"), Vec::new());
-    result["empty"] = json!({
-        "icon": "res://ic_mana_puzzle_piece_minus",
-        "body": tr("ASTRAL_THIS_PLUGIN_IS_NO_LONGER_INSTALLED"),
+    result.empty = Some(Empty {
+        icon: "res://ic_mana_puzzle_piece_minus".to_owned(),
+        body: tr("ASTRAL_THIS_PLUGIN_IS_NO_LONGER_INSTALLED").to_owned(),
+        ..Empty::default()
     });
 
     result
@@ -1185,16 +1233,17 @@ fn version_label(plugin: &Value) -> String {
 
 /// The top of a plugin's page, after Unbound's addon page header.
 #[optimize(size)]
-fn plugin_header(plugin: &Value) -> Value {
-    json!({
-        "key": format!("plugin.{}", string(plugin, "id")),
-        "title": string(plugin, "name"),
-        "authors": author_names(plugin),
-        "avatars": author_avatars(plugin),
-        "description": string(plugin, "description"),
-        "version": version_label(plugin),
-        "icon": plugin_icon(plugin),
-    })
+fn plugin_header(plugin: &Value) -> Card {
+    Card {
+        key: format!("plugin.{}", string(plugin, "id")),
+        title: string(plugin, "name"),
+        authors: author_names(plugin),
+        avatars: author_avatars(plugin),
+        description: string(plugin, "description"),
+        version: version_label(plugin),
+        icon: plugin_icon(plugin),
+        ..Card::default()
+    }
 }
 
 #[optimize(size)]
@@ -1210,7 +1259,7 @@ fn size_text(bytes: u64) -> String {
 }
 
 #[optimize(size)]
-fn plugin_page(identifier: &str) -> Value {
+fn plugin_page(identifier: &str) -> Page {
     let Some(plugin) = plugin_with_id(identifier) else {
         return missing_plugin_page();
     };
@@ -1220,7 +1269,7 @@ fn plugin_page(identifier: &str) -> Value {
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
-    let mut permissions: Vec<Value> = array(&plugin, "permissions")
+    let mut permissions: Vec<Row> = array(&plugin, "permissions")
         .iter()
         .filter_map(Value::as_str)
         .map(|permission| {
@@ -1233,10 +1282,7 @@ fn plugin_page(identifier: &str) -> Value {
             );
 
             if permission == "network" && !network_hosts.is_empty() {
-                with(
-                    permission_row,
-                    json!({"subtitle": network_hosts.join(", ")}),
-                )
+                permission_row.subtitle(network_hosts.join(", "))
             } else {
                 permission_row
             }
@@ -1253,37 +1299,33 @@ fn plugin_page(identifier: &str) -> Value {
     }
 
     let mut status = vec![if flag(&plugin, "internal") {
-        with(
-            row(
-                "required",
-                tr("ASTRAL_REQUIRED"),
-                "res://ic_mana_shield",
-                ROW_INFO,
-            ),
-            json!({"subtitle": tr("ASTRAL_REQUIRED_SUBTITLE")}),
+        row(
+            "required",
+            tr("ASTRAL_REQUIRED"),
+            "res://ic_mana_shield",
+            ROW_INFO,
         )
+        .subtitle(tr("ASTRAL_REQUIRED_SUBTITLE"))
     } else {
-        with(
-            row(
-                "enabled",
-                tr("ASTRAL_ENABLED"),
-                "res://ic_mana_puzzle_piece",
-                ROW_SWITCH,
-            ),
-            json!({"on": plugin_enabled(&plugin)}),
+        row(
+            "enabled",
+            tr("ASTRAL_ENABLED"),
+            "res://ic_mana_puzzle_piece",
+            ROW_SWITCH,
         )
+        .on(plugin_enabled(&plugin))
     }];
 
     if flag(&plugin, "failed") {
-        status.push(with(
+        status.push(
             row(
                 "error",
                 tr("ASTRAL_STOPPED_AFTER_ERRORS"),
                 "res://ic_mana_bug",
                 ROW_INFO,
-            ),
-            json!({"subtitle": string(&plugin, "error")}),
-        ));
+            )
+            .subtitle(string(&plugin, "error")),
+        );
         status.push(row(
             "retry",
             tr("ASTRAL_TRY_AGAIN"),
@@ -1305,10 +1347,18 @@ fn plugin_page(identifier: &str) -> Value {
     let (used, quota) = crate::lua::host::api::storage_usage(identifier);
 
     if used > 0 {
-        manage.push(with(
-            row("storage", tr("ASTRAL_STORAGE"), "res://ic_mana_folder", ROW_INFO),
-            json!({"detail": tr_with("ASTRAL_STORAGE_USED", &[("used", size_text(used)), ("quota", size_text(quota))])}),
-        ));
+        manage.push(
+            row(
+                "storage",
+                tr("ASTRAL_STORAGE"),
+                "res://ic_mana_folder",
+                ROW_INFO,
+            )
+            .detail(tr_with(
+                "ASTRAL_STORAGE_USED",
+                &[("used", size_text(used)), ("quota", size_text(quota))],
+            )),
+        );
     }
 
     if !flag(&plugin, "internal") && catalog_package("plugin", identifier).is_some() {
@@ -1317,15 +1367,15 @@ fn plugin_page(identifier: &str) -> Value {
 
     if !flag(&plugin, "internal") {
         manage.push(reset_row());
-        manage.push(with(
+        manage.push(
             row(
                 "clear-data",
                 tr("ASTRAL_CLEAR_PLUGIN_DATA"),
                 "res://ic_mana_trash",
                 ROW_LINK,
-            ),
-            json!({"subtitle": tr("ASTRAL_CLEAR_PLUGIN_DATA_SUBTITLE")}),
-        ));
+            )
+            .subtitle(tr("ASTRAL_CLEAR_PLUGIN_DATA_SUBTITLE")),
+        );
         manage.push(row(
             "uninstall",
             tr("ASTRAL_UNINSTALL"),
@@ -1344,22 +1394,20 @@ fn plugin_page(identifier: &str) -> Value {
     }
 
     let mut result = page(&string(&plugin, "name"), sections);
-    result["header"] = plugin_header(&plugin);
+    result.header = Some(plugin_header(&plugin));
 
     result
 }
 
 #[optimize(size)]
-fn reset_row() -> Value {
-    with(
-        row(
-            "reset",
-            tr("ASTRAL_RESET_SETTINGS"),
-            "res://ic_mana_refresh",
-            ROW_LINK,
-        ),
-        json!({"subtitle": tr("ASTRAL_RETURN_EVERY_OPTION_TO_ITS_DEFAULT")}),
+fn reset_row() -> Row {
+    row(
+        "reset",
+        tr("ASTRAL_RESET_SETTINGS"),
+        "res://ic_mana_refresh",
+        ROW_LINK,
     )
+    .subtitle(tr("ASTRAL_RETURN_EVERY_OPTION_TO_ITS_DEFAULT"))
 }
 
 #[optimize(size)]
@@ -1406,7 +1454,7 @@ fn is_color_text(value: &str) -> bool {
 }
 
 #[optimize(size)]
-fn color_row(entry: &Value) -> Value {
+fn color_row(entry: &Value) -> Row {
     let value = string(entry, "value");
 
     let detail = if value.is_empty() {
@@ -1415,15 +1463,13 @@ fn color_row(entry: &Value) -> Value {
         value.clone()
     };
 
-    with(
-        row(
-            &format!("color.{}", string(entry, "key")),
-            &string(entry, "title"),
-            &color_icon(&value),
-            ROW_LINK,
-        ),
-        json!({"detail": detail}),
+    row(
+        &format!("color.{}", string(entry, "key")),
+        &string(entry, "title"),
+        &color_icon(&value),
+        ROW_LINK,
     )
+    .detail(detail)
 }
 
 #[optimize(size)]
@@ -1439,7 +1485,7 @@ fn split_target(target: &str) -> Option<(&str, &str)> {
 }
 
 #[optimize(size)]
-fn plugin_color_page(target: &str) -> Value {
+fn plugin_color_page(target: &str) -> Page {
     let Some((identifier, key)) = split_target(target) else {
         return plugin_page(target);
     };
@@ -1475,10 +1521,15 @@ fn plugin_color_page(target: &str) -> Value {
         ));
     }
 
-    let custom = vec![with(
-        row("hex", tr("ASTRAL_HEX_CODE"), &color_icon(&value), ROW_LINK),
-        json!({"detail": if matched { tr("ASTRAL_EDIT").to_owned() } else { value.clone() }, "subtitle": tr("ASTRAL_HEX_HINT")}),
-    )];
+    let custom = vec![
+        row("hex", tr("ASTRAL_HEX_CODE"), &color_icon(&value), ROW_LINK)
+            .subtitle(tr("ASTRAL_HEX_HINT"))
+            .detail(if matched {
+                tr("ASTRAL_EDIT").to_owned()
+            } else {
+                value.clone()
+            }),
+    ];
     page(
         &string(&entry, "title"),
         vec![
@@ -1575,7 +1626,7 @@ const GENERAL_DIGITS: i32 = 6;
 const GENERAL_MIN_EXPONENT: i32 = -4;
 
 #[optimize(size)]
-fn number_row(entry: &Value) -> Value {
+fn number_row(entry: &Value) -> Row {
     let (minimum, step, value) = (
         number(entry, "min"),
         number(entry, "step"),
@@ -1583,19 +1634,18 @@ fn number_row(entry: &Value) -> Value {
     );
     let steps = ((number(entry, "max") - minimum) / step).round() as i32;
     let position = ((value - minimum) / step).round() as i32;
-    with(
-        row(
-            &format!("number.{}", string(entry, "key")),
-            &string(entry, "title"),
-            &setting_icon(entry),
-            ROW_NUMBER,
-        ),
-        json!({"detail": format_number(value), "steps": steps, "position": position}),
+    row(
+        &format!("number.{}", string(entry, "key")),
+        &string(entry, "title"),
+        &setting_icon(entry),
+        ROW_NUMBER,
     )
+    .detail(format_number(value))
+    .stepper(steps, position)
 }
 
 #[optimize(size)]
-fn setting_row(entry: &Value, text_setting: bool) -> Value {
+fn setting_row(entry: &Value, text_setting: bool) -> Row {
     let key = string(entry, "key");
     let title = string(entry, "title");
     let notice = string(entry, "notice");
@@ -1608,47 +1658,41 @@ fn setting_row(entry: &Value, text_setting: bool) -> Value {
             ROW_INFO,
         )
     } else if flag(entry, "button") {
-        with(
-            row(
-                &format!("button.{key}"),
-                &title,
-                &setting_icon(entry),
-                ROW_LINK,
-            ),
-            json!({"detail": string(entry, "detail")}),
+        row(
+            &format!("button.{key}"),
+            &title,
+            &setting_icon(entry),
+            ROW_LINK,
         )
+        .detail(string(entry, "detail"))
     } else if text_setting && !string(entry, "entities").is_empty() {
         super::entity_picker_page::row_for(entry)
     } else if text_setting && flag(entry, "color") {
         color_row(entry)
     } else if text_setting {
-        with(
-            row(
-                &format!("text.{key}"),
-                &title,
-                &setting_icon(entry),
-                ROW_LINK,
-            ),
-            json!({"detail": tr("ASTRAL_EDIT")}),
+        row(
+            &format!("text.{key}"),
+            &title,
+            &setting_icon(entry),
+            ROW_LINK,
         )
+        .detail(tr("ASTRAL_EDIT"))
     } else if flag(entry, "number") {
         number_row(entry)
     } else {
-        with(
-            row(
-                &format!("setting.{key}"),
-                &title,
-                &setting_icon(entry),
-                ROW_SWITCH,
-            ),
-            json!({"on": flag(entry, "on")}),
+        row(
+            &format!("setting.{key}"),
+            &title,
+            &setting_icon(entry),
+            ROW_SWITCH,
         )
+        .on(flag(entry, "on"))
     };
 
     let subtitle = string(entry, "subtitle");
 
     if !subtitle.is_empty() {
-        result["subtitle"] = json!(subtitle);
+        result.subtitle = subtitle;
     }
 
     result
@@ -1663,7 +1707,7 @@ fn notice_icon(tone: &str) -> &'static str {
 }
 
 #[optimize(size)]
-fn choice_setting_rows(entry: &Value) -> Vec<Value> {
+fn choice_setting_rows(entry: &Value) -> Vec<Row> {
     array(entry, "options")
         .iter()
         .map(|option| {
@@ -1681,7 +1725,7 @@ fn choice_setting_rows(entry: &Value) -> Vec<Value> {
             let subtitle = string(option, "subtitle");
 
             if !subtitle.is_empty() {
-                choice["subtitle"] = json!(subtitle);
+                choice.subtitle = subtitle;
             }
 
             choice
@@ -1700,20 +1744,18 @@ fn selected_option_title(entry: &Value) -> String {
 }
 
 #[optimize(size)]
-fn searchable_choice_row(entry: &Value) -> Value {
-    let mut result = with(
-        row(
-            &format!("pick.{}", string(entry, "key")),
-            &string(entry, "title"),
-            &setting_icon(entry),
-            ROW_LINK,
-        ),
-        json!({"detail": selected_option_title(entry)}),
-    );
+fn searchable_choice_row(entry: &Value) -> Row {
+    let mut result = row(
+        &format!("pick.{}", string(entry, "key")),
+        &string(entry, "title"),
+        &setting_icon(entry),
+        ROW_LINK,
+    )
+    .detail(selected_option_title(entry));
     let subtitle = string(entry, "subtitle");
 
     if !subtitle.is_empty() {
-        result["subtitle"] = json!(subtitle);
+        result.subtitle = subtitle;
     }
 
     result
@@ -1760,7 +1802,7 @@ fn choice_setting_for(identifier: &str, key: &str) -> Option<Value> {
 }
 
 #[optimize(size)]
-fn plugin_choice_page(target: &str) -> Value {
+fn plugin_choice_page(target: &str) -> Page {
     let Some((identifier, key)) = split_target(target) else {
         return plugin_page(target);
     };
@@ -1770,16 +1812,18 @@ fn plugin_choice_page(target: &str) -> Value {
     };
 
     let query = current_choice_query();
-    let search = with(
-        row(
-            "search",
-            tr("ASTRAL_SEARCH"),
-            &mana_asset("MagnifyingGlassIcon"),
-            ROW_LINK,
-        ),
-        json!({"detail": if query.is_empty() { tr("ASTRAL_EDIT").to_owned() } else { query.clone() }}),
-    );
-    let mut matches: Vec<Value> = choice_setting_rows(&entry)
+    let search = row(
+        "search",
+        tr("ASTRAL_SEARCH"),
+        &mana_asset("MagnifyingGlassIcon"),
+        ROW_LINK,
+    )
+    .detail(if query.is_empty() {
+        tr("ASTRAL_EDIT").to_owned()
+    } else {
+        query.clone()
+    });
+    let mut matches: Vec<Row> = choice_setting_rows(&entry)
         .into_iter()
         .zip(array(&entry, "options"))
         .filter(|(_, option)| option_matches(option, &query))
@@ -1857,25 +1901,36 @@ fn pack_meta(pack: &Value) -> String {
 }
 
 #[optimize(size)]
-fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Value {
+fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
     let identifier = string(pack, "id");
     let applied = identifier == active;
     let name = string(pack, "name");
-    json!({
-        "key": format!("pack.{}.{identifier}", kind.pack),
-        "title": if name.is_empty() { identifier.clone() } else { name },
-        "authors": author_names(pack),
-        "avatars": author_avatars(pack),
-        "description": string(pack, "description"),
-        "version": pack_meta(pack),
-        "icon": kind.icon,
-        "action": tr(if applied { "ASTRAL_APPLIED" } else { "ASTRAL_APPLY" }),
-        "actionPrimary": !applied,
-    })
+
+    Card {
+        key: format!("pack.{}.{identifier}", kind.pack),
+        title: if name.is_empty() {
+            identifier.clone()
+        } else {
+            name
+        },
+        authors: author_names(pack),
+        avatars: author_avatars(pack),
+        description: string(pack, "description"),
+        version: pack_meta(pack),
+        icon: kind.icon.to_owned(),
+        action: tr(if applied {
+            "ASTRAL_APPLIED"
+        } else {
+            "ASTRAL_APPLY"
+        })
+        .to_owned(),
+        action_primary: !applied,
+        ..Card::default()
+    }
 }
 
 #[optimize(size)]
-fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
+fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
     match kind.tab {
         "themes" => vec![section(
             "",
@@ -1891,25 +1946,23 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Value> {
         )],
         "emoji" => vec![section(
             "",
-            vec![with(
+            vec![
                 row(
                     "emoji-animated",
                     tr("ASTRAL_ANIMATED_EMOJI"),
                     "res://ic_mana_gif",
                     ROW_SWITCH,
-                ),
-                json!({
-                    "on": flag(state, "emoji_animated"),
-                    "subtitle": tr("ASTRAL_USE_A_PACKS_ANIMATED_EMOJI_WHERE"),
-                }),
-            )],
+                )
+                .subtitle(tr("ASTRAL_USE_A_PACKS_ANIMATED_EMOJI_WHERE"))
+                .on(flag(state, "emoji_animated")),
+            ],
         )],
         _ => Vec::new(),
     }
 }
 
 #[optimize(size)]
-fn design_page() -> Value {
+fn design_page() -> Page {
     let state = pack_state();
     let current = design_kind();
     let search = query("design");
@@ -1917,11 +1970,17 @@ fn design_page() -> Value {
         .get("active")
         .map(|active| string(active, current.pack))
         .unwrap_or_default();
-    let chips: Vec<Value> = DESIGN_KINDS
+    let chips: Vec<Chip> = DESIGN_KINDS
         .iter()
-        .map(|kind| json!({"key": format!("design.{}", kind.tab), "title": tr(kind.title), "selected": kind.tab == current.tab}))
+        .map(|kind| {
+            chip(
+                format!("design.{}", kind.tab),
+                tr(kind.title),
+                kind.tab == current.tab,
+            )
+        })
         .collect();
-    let cards: Vec<Value> = array(&state, current.list)
+    let cards: Vec<Card> = array(&state, current.list)
         .iter()
         .filter(|pack| matches_query(pack, &search))
         .map(|pack| pack_card(pack, current, &active))
@@ -1930,20 +1989,20 @@ fn design_page() -> Value {
     let mut toolbar = search_toolbar(
         "design",
         "ASTRAL_SEARCH_DESIGN",
-        &json!([{"key": "browse", "icon": "res://ic_mana_download"}]),
+        vec![tool_button("browse", "res://ic_mana_download")],
     );
-    toolbar["chips"] = Value::Array(chips);
-    result["toolbar"] = toolbar;
+    toolbar.chips = chips;
+    result.toolbar = Some(toolbar);
 
     if cards.is_empty() {
-        result["empty"] = if array(&state, current.list).is_empty() {
+        result.empty = Some(if array(&state, current.list).is_empty() {
             empty::nothing_installed(current.market)
         } else {
             empty::no_results()
-        };
+        });
     }
 
-    result["cards"] = Value::Array(cards);
+    result.cards = cards;
     result
 }
 
@@ -1985,7 +2044,7 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
 }
 
 #[optimize(size)]
-fn plugin_settings_page(identifier: &str) -> Value {
+fn plugin_settings_page(identifier: &str) -> Page {
     let Some(plugin) = plugin_with_id(identifier).filter(|plugin| !flag(plugin, "internal")) else {
         return plugin_page(identifier);
     };
@@ -1994,13 +2053,16 @@ fn plugin_settings_page(identifier: &str) -> Value {
 
     if entries.is_empty() {
         let mut result = page(&string(&plugin, "name"), Vec::new());
-        result["empty"] =
-            json!({"icon": "res://ic_mana_settings", "body": tr("ASTRAL_NO_PLUGIN_SETTINGS")});
+        result.empty = Some(Empty {
+            icon: "res://ic_mana_settings".to_owned(),
+            body: tr("ASTRAL_NO_PLUGIN_SETTINGS").to_owned(),
+            ..Empty::default()
+        });
         return result;
     }
 
     let mut order: Vec<String> = Vec::new();
-    let mut grouped: HashMap<String, Vec<Value>> = HashMap::new();
+    let mut grouped: HashMap<String, Vec<Row>> = HashMap::new();
     let mut titles: HashMap<String, String> = HashMap::new();
 
     for (entry, text_setting) in &entries {
@@ -2049,7 +2111,7 @@ fn plugin_settings_page(identifier: &str) -> Value {
         grouped.entry(name).or_default().extend(rows);
     }
 
-    let mut sections: Vec<Value> = order
+    let mut sections: Vec<Section> = order
         .iter()
         .map(|name| {
             section(
@@ -2141,16 +2203,16 @@ fn package_icon(package: &Value, identifier: &str) -> String {
 }
 
 #[optimize(size)]
-fn check_row(key: &str, title: &str) -> Value {
-    let status = match host_text("catalogState").as_str() {
-        "loading" => json!({"detail": tr("ASTRAL_LOADING_THE_CATALOG")}),
-        "failed" => {
-            json!({"detail": tr("ASTRAL_COULD_NOT_LOAD_THE_CATALOG"), "subtitle": host_text("catalogError")})
-        }
-        _ => json!({}),
-    };
+fn check_row(key: &str, title: &str) -> Row {
+    let checked = row(key, title, "res://ic_mana_refresh", ROW_LINK);
 
-    with(row(key, title, "res://ic_mana_refresh", ROW_LINK), status)
+    match host_text("catalogState").as_str() {
+        "loading" => checked.detail(tr("ASTRAL_LOADING_THE_CATALOG")),
+        "failed" => checked
+            .detail(tr("ASTRAL_COULD_NOT_LOAD_THE_CATALOG"))
+            .subtitle(host_text("catalogError")),
+        _ => checked,
+    }
 }
 
 #[optimize(size)]
@@ -2160,7 +2222,7 @@ fn catalog() -> Value {
 }
 
 #[optimize(size)]
-fn package_card(package: &Value, kind: &str) -> Value {
+fn package_card(package: &Value, kind: &str) -> Card {
     let identifier = string(package, "id");
     let installed = installed_version(&identifier, kind);
     let newer = installed
@@ -2181,17 +2243,18 @@ fn package_card(package: &Value, kind: &str) -> Value {
         _ => package_icon(package, &identifier),
     };
 
-    json!({
-        "key": format!("{kind}.{identifier}"),
-        "title": string(package, "name"),
-        "authors": author_names(package),
-        "avatars": author_avatars(package),
-        "description": string(package, "description"),
-        "version": package_meta(package, &identifier),
-        "icon": icon,
-        "action": action,
-        "actionPrimary": status.is_none() && (installed.is_none() || newer),
-    })
+    Card {
+        key: format!("{kind}.{identifier}"),
+        title: string(package, "name"),
+        authors: author_names(package),
+        avatars: author_avatars(package),
+        description: string(package, "description"),
+        version: package_meta(package, &identifier),
+        icon,
+        action,
+        action_primary: status.is_none() && (installed.is_none() || newer),
+        ..Card::default()
+    }
 }
 
 #[optimize(size)]
@@ -2223,7 +2286,6 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     let shown = selected_option("market.filter", "all");
     let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
         .into_iter()
-        .filter(|package| matches_query(package, &search))
         .filter(|package| match shown.as_str() {
             "installed" => installed_version(&string(package, "id"), kind).is_some(),
             "available" => installed_version(&string(package, "id"), kind).is_none(),
@@ -2244,7 +2306,42 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
         }
     }
 
-    list
+    relevant(list, &search)
+}
+
+#[optimize(size)]
+fn relevant(list: Vec<Value>, search: &str) -> Vec<Value> {
+    if search.trim().is_empty() {
+        return list;
+    }
+
+    let fields: Vec<[String; 4]> = list
+        .iter()
+        .map(|package| {
+            [
+                string(package, "name"),
+                string(package, "id"),
+                string(package, "description"),
+                author_names(package),
+            ]
+        })
+        .collect();
+    let entries: Vec<search_rank::Entry> = fields
+        .iter()
+        .map(|[name, id, description, authors]| search_rank::Entry {
+            name,
+            id,
+            description,
+            authors,
+        })
+        .collect();
+    let order = search_rank::rank(search, &entries);
+    let mut slots: Vec<Option<Value>> = list.into_iter().map(Some).collect();
+
+    order
+        .into_iter()
+        .filter_map(|index| slots[index].take())
+        .collect()
 }
 
 #[optimize(size)]
@@ -2262,20 +2359,14 @@ fn market_kind() -> String {
 }
 
 #[optimize(size)]
-fn marketplace_page() -> Value {
+fn marketplace_page() -> Page {
     let packages = catalog();
     let current = market_kind();
-    let chips: Vec<Value> = MARKET_KINDS
+    let chips: Vec<Chip> = MARKET_KINDS
         .iter()
-        .map(|(kind, title)| {
-            json!({
-                "key": format!("market.{kind}"),
-                "title": tr(title),
-                "selected": current == *kind,
-            })
-        })
+        .map(|(kind, title)| chip(format!("market.{kind}"), tr(title), current == *kind))
         .collect();
-    let cards: Vec<Value> = market_packages(&packages, &current)
+    let cards: Vec<Card> = market_packages(&packages, &current)
         .iter()
         .map(|package| package_card(package, &current))
         .collect();
@@ -2285,15 +2376,13 @@ fn marketplace_page() -> Value {
             section(
                 tr("ASTRAL_SOURCE"),
                 vec![
-                    with(
-                        row(
-                            "catalog-url",
-                            tr("ASTRAL_CATALOG"),
-                            "res://ic_mana_link",
-                            ROW_INFO,
-                        ),
-                        json!({"subtitle": host_text("catalogURL")}),
-                    ),
+                    row(
+                        "catalog-url",
+                        tr("ASTRAL_CATALOG"),
+                        "res://ic_mana_link",
+                        ROW_INFO,
+                    )
+                    .subtitle(host_text("catalogURL")),
                     check_row("refresh", tr("ASTRAL_REFRESH")),
                 ],
             ),
@@ -2303,42 +2392,38 @@ fn marketplace_page() -> Value {
     let mut toolbar = search_toolbar(
         "marketplace",
         "ASTRAL_SEARCH_MARKETPLACE",
-        &json!([{"key": "options", "icon": OPTIONS_ICON}]),
+        vec![tool_button("options", OPTIONS_ICON)],
     );
-    toolbar["chips"] = Value::Array(chips);
-    result["toolbar"] = toolbar;
+    toolbar.chips = chips;
+    result.toolbar = Some(toolbar);
 
     if cards.is_empty() {
         let searching = !query("marketplace").trim().is_empty();
         let filtered = selected_option("market.filter", "all") != "all";
-        result["empty"] = empty::marketplace(&current, searching, filtered);
+        result.empty = Some(empty::marketplace(&current, searching, filtered));
     }
 
-    result["cards"] = Value::Array(cards);
+    result.cards = cards;
     result
 }
 
 #[optimize(size)]
-fn repository_rows() -> Vec<Value> {
+fn repository_rows() -> Vec<Row> {
     crate::plugins::repositories::trusted()
         .iter()
         .map(|repository| {
             let subtitle = crate::plugins::repositories::key_label(&repository.key);
-            with(
-                row(
-                    &format!("repository-info.{}", repository.url),
-                    &repository.name,
-                    "res://ic_mana_shop",
-                    ROW_INFO,
-                ),
-                json!({
-                    "subtitle": subtitle,
-                    "button": {
-                        "key": format!("repository.{}", repository.url),
-                        "title": tr("ASTRAL_REMOVE"),
-                        "destructive": true,
-                    },
-                }),
+            row(
+                &format!("repository-info.{}", repository.url),
+                &repository.name,
+                "res://ic_mana_shop",
+                ROW_INFO,
+            )
+            .subtitle(subtitle)
+            .button(
+                format!("repository.{}", repository.url),
+                tr("ASTRAL_REMOVE"),
+                true,
             )
         })
         .collect()
@@ -3195,7 +3280,7 @@ fn digits_value(digits: &[u8]) -> u64 {
 }
 
 #[optimize(size)]
-pub fn model(route: &str) -> Value {
+pub fn model(route: &str) -> Page {
     let context = context();
 
     if route == "general" {
@@ -3352,6 +3437,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return Some(format!("{PLUGIN_ROUTE}{identifier}"));
     }
 
+    if let Some(index) = key.strip_prefix(DEV_BRIDGE_PREFIX) {
+        pair_with_bridge(index);
+        return None;
+    }
+
     match key {
         "options" => {
             options::open(route == "marketplace");
@@ -3483,8 +3573,8 @@ pub fn configure(host: Option<HostCall>, settings: *const AstralSettingsHandle, 
 }
 
 #[optimize(size)]
-fn json_string(value: &Value) -> AstralRustString {
-    AstralRustString::new(value.to_string().into_bytes())
+fn json_string(value: &impl serde::Serialize) -> AstralRustString {
+    AstralRustString::new(serde_json::to_vec(value).unwrap_or_default())
 }
 
 #[unsafe(no_mangle)]

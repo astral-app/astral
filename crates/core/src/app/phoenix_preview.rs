@@ -14,6 +14,19 @@ pub fn node(kind: &str, spec: &Value) -> Result<Node, String> {
     }
 }
 
+pub fn sheet_json(spec: &Value) -> Value {
+    let targets = phoenix_sheets::preview_targets(spec);
+
+    json!({
+        "node": to_json(&targets.node),
+        "actions": targets.actions.iter().map(|action| match phoenix_sheets::sent_input(action) {
+            Some(input) => json!({ "send": input }),
+            None => json!({ "action": action }),
+        }).collect::<Vec<_>>(),
+        "inputs": targets.inputs.iter().map(|(action, change)| json!({ "action": action, "change": change })).collect::<Vec<_>>(),
+    })
+}
+
 fn decoded(bytes: &[u8]) -> Result<Node, String> {
     phoenix_nodes::decode(bytes).ok_or_else(|| "the preview produced no nodes".to_owned())
 }

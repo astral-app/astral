@@ -9,10 +9,10 @@ import type { Studio } from './studio';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 import { DISCORD_LOCALES } from './discord-strings/locales';
+import { openCapture } from './sim/opened-capture';
 import { createHint } from './commands';
 import { Phone } from './phone';
 import { KEYS } from './keys';
-import { openCapture } from './sim/opened-capture';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
@@ -134,7 +134,7 @@ export function Device(props: DeviceProps) {
 					<option value='open'>Open capture…</option>
 				</select>
 				<input
-					ref={capturePicker}
+					ref={(element) => (capturePicker = element)}
 					type='file'
 					accept='.bin,application/octet-stream'
 					aria-label='Open a captured screen'

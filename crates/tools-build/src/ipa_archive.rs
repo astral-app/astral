@@ -59,6 +59,10 @@ impl Ipa {
             .collect()
     }
 
+    pub fn size(&mut self, name: &str) -> u64 {
+        self.archive.by_name(name).map_or(0, |entry| entry.size())
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.archive.index_for_name(name).is_some()
     }

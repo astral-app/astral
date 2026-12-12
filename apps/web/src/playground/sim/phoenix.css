@@ -127,3 +127,26 @@
 	word-break: break-all;
 	opacity: 0.8;
 }
+
+.phoenix-screen {
+	position: relative;
+	width: 100%;
+}
+
+.phoenix-scroll-end {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	pointer-events: none;
+}
+
+.phoenix-input {
+	border: none;
+	outline: none;
+	font: inherit;
+	min-width: 0;
+}
+
+.phoenix-input::placeholder {
+	color: var(--placeholder);
+}

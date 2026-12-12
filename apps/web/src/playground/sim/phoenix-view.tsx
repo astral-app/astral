@@ -1,8 +1,13 @@
 import './phoenix.css';
 
-import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from 'solid-js';
 
-import type { PhoenixNode } from '~/playground/engine/preview';
+import {
+	type PhoenixFrame,
+	type PhoenixFrames,
+	type PhoenixNode,
+	phoenixLayout,
+} from '~/playground/engine/preview';
 
 import {
 	iconTint,
@@ -15,11 +20,31 @@ import {
 	styleOf,
 	visibleChildren,
 } from './phoenix-style';
+import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
+import { withKindDefaults } from './phoenix-kind-defaults';
+import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
-import { rememberNode } from './phoenix-inspector';
 
-export type PhoenixViewProps = { node: PhoenixNode };
+export type PhoenixViewProps = {
+	node: PhoenixNode;
+	path?: string;
+	frames?: () => PhoenixFrames | undefined;
+};
+
+export type PhoenixScreenProps = { node: PhoenixNode; fit?: boolean };
+
+type LaidOut = { tree: PhoenixNode; frames: PhoenixFrames };
+
+function screenHeight(root: PhoenixFrame | undefined): string | undefined {
+	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
+}
+
+const EDITABLE_PREFIX = 'astral.input.';
+
+function placedStyle(props: PhoenixViewProps): string {
+	return `${styleOf(props.node)}${frameStyle(props.frames?.()?.[props.path ?? ''])}`;
+}
 
 function stickToEnd(element: HTMLElement): () => void {
 	function pin() {
@@ -42,7 +67,7 @@ function PhoenixText(props: PhoenixViewProps) {
 	return (
 		<span
 			class='phoenix-text'
-			style={styleOf(props.node)}
+			style={placedStyle(props)}
 			ref={(element) => rememberNode(element, props.node)}
 		>
 			<For each={spans(props.node)} keyed={false}>
@@ -70,6 +95,30 @@ function PhoenixText(props: PhoenixViewProps) {
 	);
 }
 
+function isEditable(node: PhoenixNode): boolean {
+	return (
+		node.kind === 'input' &&
+		typeof node.props.accessibilityId === 'string' &&
+		node.props.accessibilityId.startsWith(EDITABLE_PREFIX)
+	);
+}
+
+function PhoenixInput(props: PhoenixViewProps) {
+	const text = (key: string) =>
+		typeof props.node.props[key] === 'string' ? (props.node.props[key] as string) : '';
+
+	return (
+		<input
+			class='phoenix-input'
+			style={`${placedStyle(props)};--placeholder:${text('placeholderColor') || 'currentColor'}`}
+			data-phoenix-id={text('accessibilityId')}
+			value={text('value')}
+			placeholder={text('placeholder')}
+			ref={(element) => rememberNode(element, props.node)}
+		/>
+	);
+}
+
 function PhoenixIcon(props: PhoenixViewProps) {
 	const source = () => pictureSource(props.node);
 
@@ -77,7 +126,7 @@ function PhoenixIcon(props: PhoenixViewProps) {
 		<div
 			class={['phoenix-icon', { 'phoenix-icon-missing': !source() }]}
 			ref={(element) => rememberNode(element, props.node)}
-			style={`${styleOf(props.node)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
+			style={`${placedStyle(props)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
 		/>
 	);
 }
@@ -105,7 +154,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 						props.node.kind === 'sheet' && props.node.props.fit === true,
 				},
 			]}
-			style={`${styleOf(props.node)}${scrim()}`}
+			style={`${placedStyle(props)}${scrim()}`}
 			data-phoenix-id={
 				typeof props.node.props.accessibilityId === 'string'
 					? props.node.props.accessibilityId
@@ -117,8 +166,22 @@ function PhoenixBox(props: PhoenixViewProps) {
 			}}
 		>
 			<For each={visibleChildren(props.node)} keyed={false}>
-				{(child) => <PhoenixView node={child()} />}
+				{(child, index) => (
+					<PhoenixView
+						node={child()}
+						path={childPath(props.path ?? '', index)}
+						frames={props.frames}
+					/>
+				)}
 			</For>
+			<Show when={scrollEnd(props.node, props.path ?? '', props.frames?.())}>
+				{(end) => (
+					<div
+						class='phoenix-scroll-end'
+						style={`left:${end()[0]}px;top:${end()[1]}px`}
+					/>
+				)}
+			</Show>
 		</div>
 	);
 }
@@ -130,29 +193,33 @@ function PhoenixBox(props: PhoenixViewProps) {
  */
 export function PhoenixView(props: PhoenixViewProps) {
 	const node = () => props.node;
+	const style = () => placedStyle(props);
 
 	return (
-		<Switch fallback={<PhoenixBox node={node()} />}>
+		<Switch fallback={<PhoenixBox node={node()} path={props.path} frames={props.frames} />}>
 			<Match when={isHidden(node())}>{null}</Match>
+			<Match when={isEditable(node())}>
+				<PhoenixInput node={node()} path={props.path} frames={props.frames} />
+			</Match>
 			<Match when={isText(node())}>
-				<PhoenixText node={node()} />
+				<PhoenixText node={node()} path={props.path} frames={props.frames} />
 			</Match>
 			<Match when={node().kind === 'lottie'}>
 				<LottieView
 					src={pictureSource(node())}
 					loop={node().props.loop !== false}
-					style={styleOf(node())}
+					style={style()}
 				/>
 			</Match>
 			<Match when={node().kind === 'rive'}>
-				<RiveView props={node().props} style={styleOf(node())} />
+				<RiveView props={node().props} style={style()} />
 			</Match>
 			<Match when={node().kind === 'player' && pictureSource(node())}>
 				{(source) => (
 					<video
 						class='phoenix-player'
 						src={source()}
-						style={styleOf(node())}
+						style={style()}
 						autoplay
 						loop={node().props.loop !== false}
 						playsinline
@@ -161,13 +228,13 @@ export function PhoenixView(props: PhoenixViewProps) {
 				)}
 			</Match>
 			<Match when={isIcon(node())}>
-				<PhoenixIcon node={node()} />
+				<PhoenixIcon node={node()} path={props.path} frames={props.frames} />
 			</Match>
 			<Match when={isPicture(node()) && pictureSource(node())}>
 				{(source) => (
 					<img
 						class='phoenix-picture'
-						style={styleOf(node())}
+						style={style()}
 						src={source()}
 						alt=''
 						ref={(element) => rememberNode(element, node())}
@@ -175,8 +242,67 @@ export function PhoenixView(props: PhoenixViewProps) {
 				)}
 			</Match>
 			<Match when={isPicture(node())}>
-				<div class='phoenix-picture phoenix-picture-hidden' style={styleOf(node())} />
+				<div class='phoenix-picture phoenix-picture-hidden' style={style()} />
 			</Match>
 		</Switch>
+	);
+}
+
+/**
+ * Draws a whole node tree laid out by Yoga in the preview engine, as Phoenix lays it out.
+ * Until the frames arrive, and if the engine fails, the browser's flexbox lays it out.
+ * @param props The root node.
+ * @returns The drawn tree.
+ */
+export function PhoenixScreen(props: PhoenixScreenProps) {
+	const [host, setHost] = createSignal<HTMLDivElement>();
+	const [size, setSize] = createSignal<[number, number]>([0, 0]);
+	const [laidOut, setLaidOut] = createSignal<LaidOut>();
+	const tree = createMemo(() => withKindDefaults(props.node));
+	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
+	let latest = 0;
+
+	createEffect(host, (element) => {
+		if (!element) {
+			return;
+		}
+
+		const observer = new ResizeObserver(() =>
+			setSize([element.clientWidth, element.parentElement?.clientHeight ?? 0]),
+		);
+
+		observer.observe(element);
+
+		if (element.parentElement) {
+			observer.observe(element.parentElement);
+		}
+
+		return () => observer.disconnect();
+	});
+
+	createEffect(
+		() => [host(), tree(), size()] as const,
+		([element, tree, [width, height]]) => {
+			if (!element || width <= 0) {
+				return;
+			}
+
+			const request = ++latest;
+
+			phoenixLayout(
+				tree,
+				width,
+				height > 0 && !props.fit ? height : undefined,
+				measureTexts(element, tree),
+			)
+				.then((laid) => request === latest && setLaidOut({ tree, frames: laid }))
+				.catch(() => request === latest && setLaidOut(undefined));
+		},
+	);
+
+	return (
+		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
+			<PhoenixView node={tree()} path='' frames={frames} />
+		</div>
 	);
 }

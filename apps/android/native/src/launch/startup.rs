@@ -36,6 +36,7 @@ const SAFE_START_WINDOW: Duration = Duration::from_secs(10);
 const KEYCODE_VOLUME_DOWN: i32 = 25;
 const ACTION_DOWN: i32 = 0;
 const CRASH_FILE: &str = "files/astral/java-crash.txt";
+const REACT_NATIVE_UPDATES: &str = "files/otas";
 const MAXIMUM_TRACE_CHARS: usize = 8192;
 const CRASH_MATCH_WINDOW_MS: i64 = 60_000;
 const CAPTURE_FOLDER: &str = "files/astral/capture-wire";
@@ -115,6 +116,22 @@ pub fn keep_phoenix(data_directory: &str) -> std::result::Result<(), String> {
         .map_err(|error| format!("Failed to replace discord_fat_client.xml: {error}"))?;
     log("Kept Phoenix as Discord's client");
     Ok(())
+}
+
+pub fn drop_react_native_updates(data_directory: &str) {
+    let updates = Path::new(data_directory).join(REACT_NATIVE_UPDATES);
+
+    if !updates.exists() {
+        return;
+    }
+
+    std::thread::spawn(move || match std::fs::remove_dir_all(&updates) {
+        Ok(()) => log("Removed Discord's cached React Native updates"),
+        Err(error) => log(&format!(
+            "Failed to remove Discord's cached React Native updates {}: {error}",
+            updates.display()
+        )),
+    });
 }
 
 fn resource_folder(

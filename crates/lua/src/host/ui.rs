@@ -2147,6 +2147,7 @@ pub const fn event_permission(event: Event) -> Capability {
         | Event::NetworkOffline
         | Event::AddonsChange => Capability::EventsLifecycle,
         Event::MessageCreate => Capability::EventsMessages,
+        Event::MessagesAhead => Capability::DiscordMessagesContent,
         Event::MessageFilter => Capability::EventsMessagesFilter,
         Event::Gateway => Capability::EventsGateway,
         Event::GatewaySend => Capability::GatewaySend,

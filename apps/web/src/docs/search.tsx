@@ -109,13 +109,10 @@ export function DocsSearch() {
 
 	onSettled(() => {
 		function onKey(event: KeyboardEvent): void {
-			if (
-				!(
-					(event.key === 'k' && (event.metaKey || event.ctrlKey)) ||
-					(event.key === '/' &&
-						!/INPUT|TEXTAREA/.test((event.target as HTMLElement).tagName))
-				)
-			) {
+			if (!(
+				(event.key === 'k' && (event.metaKey || event.ctrlKey)) ||
+				(event.key === '/' && !/INPUT|TEXTAREA/.test((event.target as HTMLElement).tagName))
+			)) {
 				return;
 			}
 
