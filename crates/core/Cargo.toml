@@ -9,6 +9,7 @@ autotests = false
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+arc-swap = "1.9"
 libc = "0.2"
 ring = "0.17"
 semver = "1"

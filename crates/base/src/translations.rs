@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, RwLock};
+use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::{LazyLock, Mutex};
 
 use crate::locale::{best_locale, fill_placeholders};
 
@@ -46,7 +47,7 @@ static ENGLISH_TABLE: LazyLock<&'static Table> =
     LazyLock::new(|| parse(source_of(ENGLISH).unwrap_or_default()));
 
 static PARSED: Mutex<Vec<(&'static str, &'static Table)>> = Mutex::new(Vec::new());
-static CHOSEN: RwLock<Option<&'static Table>> = RwLock::new(None);
+static CHOSEN: AtomicPtr<Table> = AtomicPtr::new(core::ptr::null_mut());
 
 fn source_of(locale: &str) -> Option<&'static str> {
     LOCALES
@@ -93,17 +94,14 @@ pub fn choose(preferred: &[String]) -> Option<&'static str> {
         .iter()
         .map(|(name, _)| *name)
         .find(|name| *name == locale)?;
-    *CHOSEN
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = table_for(name);
+    let chosen = table_for(name).map_or(core::ptr::null_mut(), |table| core::ptr::from_ref(table).cast_mut());
+    CHOSEN.store(chosen, Ordering::Release);
 
     Some(name)
 }
 
 pub fn tr(key: &'static str) -> &'static str {
-    let chosen = *CHOSEN
-        .read()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let chosen = unsafe { CHOSEN.load(Ordering::Acquire).as_ref() };
 
     chosen
         .and_then(|table| table.get(key))

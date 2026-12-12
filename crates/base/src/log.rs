@@ -1,5 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::OnceLock;
+
+use arc_swap::ArcSwapOption;
 
 use crate::bridge::{AstralRustString, bytes};
 
@@ -48,8 +50,8 @@ impl<F> Drop for Sink<F> {
     }
 }
 
-static SINK: Mutex<Option<Arc<Sink<LogCallback>>>> = Mutex::new(None);
-static SYSTEM_SINK: Mutex<Option<Arc<Sink<SystemLogCallback>>>> = Mutex::new(None);
+static SINK: ArcSwapOption<Sink<LogCallback>> = ArcSwapOption::const_empty();
+static SYSTEM_SINK: ArcSwapOption<Sink<SystemLogCallback>> = ArcSwapOption::const_empty();
 static HOST_WRITER: OnceLock<fn(&str)> = OnceLock::new();
 
 pub fn set_host_writer(writer: fn(&str)) {
@@ -62,18 +64,12 @@ pub fn write_host(line: &str) {
     }
 }
 
-fn current<F>(slot: &Mutex<Option<Arc<Sink<F>>>>) -> Option<Arc<Sink<F>>> {
-    slot.lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+fn current<F>(slot: &ArcSwapOption<Sink<F>>) -> Option<std::sync::Arc<Sink<F>>> {
+    slot.load_full()
 }
 
-fn replace<F>(slot: &Mutex<Option<Arc<Sink<F>>>>, sink: Option<Sink<F>>) {
-    let previous = core::mem::replace(
-        &mut *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
-        sink.map(Arc::new),
-    );
-    drop(previous);
+fn replace<F>(slot: &ArcSwapOption<Sink<F>>, sink: Option<Sink<F>>) {
+    drop(slot.swap(sink.map(std::sync::Arc::new)));
 }
 
 pub fn log(level: c_int, category: &str, message: &str) {
