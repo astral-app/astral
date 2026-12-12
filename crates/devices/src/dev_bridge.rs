@@ -266,13 +266,7 @@ pub fn local_host_name(name: &str) -> Option<String> {
 }
 
 fn this_host_name() -> Option<String> {
-    let output = std::process::Command::new("scutil")
-        .args(["--get", "LocalHostName"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())?;
-
-    local_host_name(&String::from_utf8_lossy(&output.stdout))
+    local_host_name(&crate::host_name::local_host_name()?)
 }
 
 pub fn query_value(path: &str, name: &str) -> Option<String> {

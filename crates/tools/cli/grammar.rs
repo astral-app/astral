@@ -6,6 +6,7 @@ const USAGE: &str = "usage: astral grammar";
 const CRATE: [&str; 2] = ["crates", "tree-sitter-pluto"];
 const GRAMMAR: &str = "grammar.ts";
 const BUNDLED: &str = "grammar.js";
+const ABI_VERSION: usize = 15;
 
 fn run_tool(command: &mut Command, name: &str) -> Result<(), String> {
     let status = command
@@ -43,13 +44,19 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             .current_dir(&directory),
         "bun build",
     )?;
-    run_tool(
-        Command::new("tree-sitter")
-            .args(["generate", "--js-runtime", "bun", "--output", "src"])
-            .arg(&bundled)
-            .current_dir(&directory),
-        "tree-sitter generate (cargo install tree-sitter-cli)",
-    )?;
+    let mut diagnostics = Vec::new();
+    tree_sitter_generate::generate_parser_in_directory(
+        &scratch,
+        Some(directory.join("src")),
+        Some(&bundled),
+        ABI_VERSION,
+        None,
+        Some("bun"),
+        true,
+        tree_sitter_generate::OptLevel::default(),
+        &mut diagnostics,
+    )
+    .map_err(|error| format!("Failed to generate the Pluto parser: {error}"))?;
     println!("wrote {}/src", repo::relative(&directory));
 
     Ok(())
