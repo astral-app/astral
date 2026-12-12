@@ -1,0 +1,47 @@
+[files]
+extend-exclude = [
+	"vendor/",
+	"supply-chain/",
+	"docs/compat/",
+	"apps/web/public/",
+	"apps/web/src/playground/discord-data/",
+	"packages/addons/emoji-packs/",
+	"packages/sdk/res-images.txt",
+	"**/i18n/*.toml",
+	"!**/i18n/en-US.toml",
+	"**/*.bin",
+	"**/*.svg",
+	"**/*.lottie",
+	"**/fixtures/",
+	"**/captures/",
+	"crates/tree-sitter-pluto/src/",
+]
+
+[default]
+extend-ignore-re = ["\"[A-Za-z0-9+/]{16,}={0,2}\""]
+
+[default.extend-words]
+udid = "udid"
+caf = "caf"
+iput = "iput"
+hpe = "hpe"
+iif = "iif"
+pn = "pn"
+ue = "ue"
+ot = "ot"
+fo = "fo"
+ba = "ba"
+rela = "rela"
+flate = "flate"
+abd = "abd"
+hel = "hel"
+unparseable = "unparseable"
+
+[type.lua]
+extend-glob = ["*-test.lua"]
+
+[type.lua.extend-words]
+teh = "teh"
+
+[type.rust.extend-words]
+neeeds = "neeeds"

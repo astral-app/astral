@@ -242,6 +242,7 @@ pub fn rules() -> Vec<Rule> {
                 lint::taplo(&arguments)
             },
         ),
+        Rule::files("typos", |_| true, |files, _| lint::typos(files)),
         Rule::whole("workflows", workflows::is_workflow_yaml, |files, _| {
             let existing: Vec<String> = files
                 .iter()
