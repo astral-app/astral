@@ -455,6 +455,8 @@ fn run(
         ));
     }
 
+    startup::drop_react_native_updates(&application.data_directory);
+
     if let Err(error) =
         startup::open_phoenix_access(env, &application.native_directory, &application.apks())
     {

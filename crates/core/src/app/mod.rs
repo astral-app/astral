@@ -1,6 +1,7 @@
 pub mod background;
 pub mod bridge_discovery;
 pub mod changelog;
+pub mod classic_client;
 pub mod cloud;
 pub mod debug;
 mod dev;
@@ -252,6 +253,7 @@ pub fn install_decorators() {
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_link_handler(Some(open_link));
+    wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));
     wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
@@ -840,6 +842,8 @@ pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
 pub fn complete_confirm(request: u64, accepted: bool) {
     if request == recovery::PROMPT {
         recovery::answered(accepted);
+    } else if request == classic_client::PROMPT {
+        classic_client::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
     } else if request == cloud::account::PROMPT {

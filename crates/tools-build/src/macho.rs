@@ -10,6 +10,11 @@ const ENCRYPTION_INFO_64: u32 = 0x2c;
 const FAT_MAGIC: u32 = 0xcafe_babe;
 const FAT_MAGIC_64: u32 = 0xcafe_babf;
 const RPATH_COMMAND: usize = 12;
+const CHAINED_FIXUPS: u32 = 0x8000_0034;
+const DYLIB_LOADS: [u32; 4] = [LOAD_DYLIB, LOAD_WEAK_DYLIB, 0x8000_001f, 0x8000_0023];
+const IMPORT: u32 = 1;
+const IMPORT_ADDEND: u32 = 2;
+const IMPORT_ADDEND64: u32 = 3;
 const CPU_SUBTYPE_MASK: u32 = 0x00ff_ffff;
 const CPU_SUBTYPE_ARM64_ALL: u32 = 0;
 const CODE_SIGNATURE: u32 = 0x1d;
@@ -254,6 +259,62 @@ pub fn add_weak_dylib(data: &[u8], name: &str) -> Result<Vec<u8>, String> {
     }
 
     insert_command(data, &file, &weak_dylib_command(name))
+}
+
+pub fn weaken_dylib(data: &[u8], name: &str) -> Result<Vec<u8>, String> {
+    let file = thin_64(data)?;
+    let offset = file
+        .loads
+        .iter()
+        .find(|raw| dylib_name(raw, &[LOAD_DYLIB]).is_some_and(|loaded| loaded == name))
+        .map(|raw| raw.as_ptr() as usize - file.data.as_ptr() as usize)
+        .ok_or_else(|| format!("the binary does not load {name}"))?;
+    let ordinal = file
+        .loads
+        .iter()
+        .filter(|raw| DYLIB_LOADS.contains(&command(raw)))
+        .position(|raw| dylib_name(raw, &DYLIB_LOADS).is_some_and(|loaded| loaded == name))
+        .map(|index| index + 1)
+        .ok_or_else(|| format!("the binary does not load {name}"))?;
+    let fixups = file
+        .loads
+        .iter()
+        .find(|raw| command(raw) == CHAINED_FIXUPS)
+        .and_then(|raw| little(raw, 8))
+        .ok_or("the binary has no chained fixups to mark weak")? as usize;
+    let mut patched = file.data.to_vec();
+    patched[offset..offset + 4].copy_from_slice(&LOAD_WEAK_DYLIB.to_le_bytes());
+    weaken_imports(&mut patched, fixups, ordinal)?;
+
+    Ok(patched)
+}
+
+fn weaken_imports(data: &mut [u8], fixups: usize, ordinal: usize) -> Result<(), String> {
+    let field = |offset: usize| little(data, fixups + offset).ok_or("truncated chained fixups");
+    let imports = fixups + field(8)? as usize;
+    let count = field(16)? as usize;
+    let (width, ordinal_bits, weak_bit) = match field(20)? {
+        IMPORT | IMPORT_ADDEND => (4, 8, 8),
+        IMPORT_ADDEND64 => (8, 16, 16),
+        format => return Err(format!("unknown chained import format {format}")),
+    };
+    let mask = (1u64 << ordinal_bits) - 1;
+
+    for index in 0..count {
+        let start = imports + index * width;
+        let bytes = data
+            .get_mut(start..start + width)
+            .ok_or("chained imports run past the file")?;
+        let mut value = [0u8; 8];
+        value[..width].copy_from_slice(bytes);
+        let entry = u64::from_le_bytes(value);
+
+        if entry & mask == ordinal as u64 {
+            bytes.copy_from_slice(&(entry | 1 << weak_bit).to_le_bytes()[..width]);
+        }
+    }
+
+    Ok(())
 }
 
 pub fn add_rpath(data: &[u8], path: &str) -> Result<Vec<u8>, String> {

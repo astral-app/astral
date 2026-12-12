@@ -2,6 +2,7 @@ pub mod adhoc_sign;
 pub mod android_stub;
 pub mod apk_patcher;
 pub mod apk_signing;
+pub mod apk_slim;
 pub mod apt_repo;
 pub mod apt_site;
 pub mod archives;

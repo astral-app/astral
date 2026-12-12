@@ -190,11 +190,14 @@ jobs:
           set -euo pipefail
           deb=$(find deb -name '*_iphoneos-arm64.deb' | head -1)
           astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --build-suffix "$BUILD_SUFFIX"
+          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral-slim.ipa --build-suffix "$BUILD_SUFFIX" --slim
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-ipa
-          path: astral.ipa
+          path: |
+            astral.ipa
+            astral-slim.ipa
           retention-days: ${{ env.RETENTION_DAYS }}
 
   android:
@@ -261,7 +264,12 @@ jobs:
         env:
           ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
           ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
-        run: astral android build --abi arm64-v8a --output astral-android discord/base.apk discord/config.arm64_v8a.apk discord/config.xxhdpi.apk discord/config.en.apk
+        run: |
+          set -euo pipefail
+          splits=(discord/base.apk discord/config.arm64_v8a.apk discord/config.xxhdpi.apk discord/config.en.apk)
+          astral android build --abi arm64-v8a --output astral-android "${splits[@]}"
+          astral android build --abi arm64-v8a --slim --output astral-android-slim "${splits[@]}"
+          mv astral-android-slim/sideload astral-android/sideload-slim
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -312,6 +312,9 @@ jobs:
           name: rust-tests
           path: ${{ runner.temp }}/rust-tests
 
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
       - name: Use the archived astral CLI
         run: |
           chmod +x "$RUNNER_TEMP/rust-tests/astral"
