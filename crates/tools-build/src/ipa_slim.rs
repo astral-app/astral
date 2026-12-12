@@ -4,6 +4,7 @@ use std::path::Path;
 use plist::Value;
 
 use crate::ipa_archive::{self as archive, Action, Ipa};
+use crate::macho;
 
 const REACT_NATIVE_FILES: [&str; 2] = ["main.jsbundle", "metro_deflated_assets.pack"];
 const UNUSED_FONTS: [&str; 8] = [
@@ -20,6 +21,8 @@ const PHOENIX: &str = "Frameworks/PhoenixFatClient.framework/";
 const SHARED_IMAGES: &str = "rn_shared_images.txt";
 const PHOENIX_BINARY: &str = "PhoenixFatClient";
 const ASSETS: &str = "assets/";
+const HERMES: &str = "Frameworks/hermesvm.framework/";
+const HERMES_LOAD: &str = "@rpath/hermesvm.framework/hermesvm";
 const APP_FONTS: &str = "UIAppFonts";
 
 pub struct Slimmed {
@@ -110,6 +113,19 @@ pub fn slim(ipa_path: &Path) -> Result<Slimmed, String> {
             .map(|file| format!("{app}{file}"))
             .filter(|name| ipa.has(name)),
     );
+    let hermes = format!("{app}{HERMES}");
+    let executable = archive::text(&ipa.info(&app)?, "CFBundleExecutable");
+    let main = format!("{app}{executable}");
+    let weakens_hermes = macho::loads_dylib(&macho::thin_arm64(&ipa.read(&main)?), HERMES_LOAD);
+
+    if weakens_hermes {
+        dropped.extend(
+            ipa.ordered_names()?
+                .into_iter()
+                .filter(|name| name.starts_with(&hermes) && !name.ends_with('/')),
+        );
+    }
+
     let info = format!("{app}Info.plist");
     let bytes = dropped.iter().map(|name| ipa.size(name)).sum();
     let count = dropped.len();
@@ -119,8 +135,12 @@ pub fn slim(ipa_path: &Path) -> Result<Slimmed, String> {
         ipa_path,
         "slim",
         |name| {
-            if dropped.contains(name) {
+            if dropped.contains(name) || name.starts_with(&hermes) && weakens_hermes {
                 Action::Drop
+            } else if name == main && weakens_hermes {
+                Action::Patch(Box::new(|data| {
+                    macho::weaken_dylib(&macho::thin_arm64(&data), HERMES_LOAD)
+                }))
             } else if name == info {
                 Action::Patch(Box::new(|data| without_unused_fonts(&data)))
             } else {
