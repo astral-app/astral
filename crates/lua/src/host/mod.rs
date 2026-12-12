@@ -1568,6 +1568,8 @@ pub fn scan() {
         added.push(plugin);
     }
 
+    crate::plugins::package_cache::save();
+
     let (idle, eager): (Vec<_>, Vec<_>) = added
         .into_iter()
         .filter(|plugin| unsafe { (**plugin).enabled } && host().start_enabled)

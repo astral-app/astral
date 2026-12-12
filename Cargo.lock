@@ -487,6 +487,7 @@ dependencies = [
  "astral-wire",
  "flate2",
  "libc",
+ "postcard",
  "regex",
  "rustls",
  "semver",

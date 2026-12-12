@@ -50,7 +50,7 @@ impl Dependency {
         }
     }
 
-    fn ranged(id: &str, range: Option<&str>) -> Option<Self> {
+    pub(crate) fn ranged(id: &str, range: Option<&str>) -> Option<Self> {
         let range = match range {
             Some(range) => Some(VersionReq::parse(range).ok()?),
             None => None,

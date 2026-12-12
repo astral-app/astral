@@ -96,6 +96,23 @@ pub struct Module {
 }
 
 impl Module {
+    pub(crate) fn new(path: PathBuf, size: u64, limit: usize) -> Self {
+        Module {
+            path,
+            size,
+            limit,
+            code: OnceLock::new(),
+        }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn size(&self) -> u64 {
+        self.size
+    }
+
     pub fn code(&self) -> Option<(&[u8], &[u8])> {
         self.code
             .get_or_init(|| self.read())
@@ -326,14 +343,9 @@ fn load_modules(package: &mut Package, limit: usize) -> bool {
             return false;
         }
 
-        let module = Module {
-            path,
-            size,
-            limit,
-            code: OnceLock::new(),
-        };
-
-        package.modules.insert(module_name(&relative), module);
+        package
+            .modules
+            .insert(module_name(&relative), Module::new(path, size, limit));
     }
 
     true
@@ -358,6 +370,23 @@ fn authors_of(manifest: &toml::Table, limit: usize) -> Vec<(String, String)> {
 }
 
 pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Package> {
+    let mut package = match super::package_cache::cached(directory, preferred, limits) {
+        Some(package) => package,
+        None => {
+            let package = parse(directory, preferred, limits)?;
+            super::package_cache::remember(directory, preferred, limits, &package);
+            package
+        }
+    };
+    let main = Path::new(directory).join(&package.main);
+
+    package.source = read_limited(&main, limits.source)?;
+    package.main_bytecode = read_bytecode(&main, limits.source * 2);
+
+    Some(package)
+}
+
+fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Package> {
     let root = Path::new(directory);
     let manifest = read_table(&root.join("manifest.toml"))?;
     let min_api_version = minimum_api_version(&manifest)?;
@@ -377,8 +406,10 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
         return None;
     }
 
-    package.source = read_limited(&root.join(&package.main), limits.source)?;
-    package.main_bytecode = read_bytecode(&root.join(&package.main), limits.source * 2);
+    if !root.join(&package.main).is_file() {
+        return None;
+    }
+
     package.directory = directory.to_owned();
     package.name = truncate_codepoints(&package.name, limits.name_length);
     package.version = string_at(&manifest, "version", "");

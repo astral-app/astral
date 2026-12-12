@@ -4,5 +4,6 @@ pub mod dependency;
 pub mod files;
 pub mod internal;
 pub mod package;
+pub mod package_cache;
 pub mod storage;
 pub mod trace;
