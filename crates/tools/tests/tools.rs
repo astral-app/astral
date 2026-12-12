@@ -93,7 +93,7 @@ fn compat_report_names_the_locator_and_flags_a_fallback() {
 }
 
 fn with_reducers(mut result: CompatResult, dispatches: &[&str]) -> CompatResult {
-    result.probe.reducer_table = 0x50d0d38;
+    result.probe.reducer_table = 0x050d_0d38;
     result.probe.located_via.insert(
         compat::REDUCER_TABLE_SEAM.to_owned(),
         "data shape".to_owned(),
