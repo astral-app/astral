@@ -44,6 +44,15 @@ pub fn taplo(arguments: &[String]) -> Result<(), String> {
     )
 }
 
+pub fn typos(files: &[String]) -> Result<(), String> {
+    let mut arguments = strings(&["--format", "brief"]);
+    if !files.is_empty() {
+        arguments.push("--force-exclude".to_owned());
+        arguments.extend(files.iter().cloned());
+    }
+    repo::run(&repo::path(&[]), "typos", &arguments)
+}
+
 pub fn lint_rust() -> Result<(), String> {
     let root = repo::path(&[]);
     repo::run(&root, "cargo", &strings(&["fmt", "--all", "--check"]))?;
@@ -433,6 +442,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_format::check(&crate::lua_format::sdk_files()?)?;
     taplo(&strings(&["lint"]))?;
     taplo(&strings(&["format", "--check"]))?;
+    typos(&[])?;
     crate::toml_tables::check(&crate::toml_tables::tracked_files()?)?;
     crate::json_files::check(&crate::json_files::tracked_files()?)?;
     check_pluto(&pluto_files()?)?;
