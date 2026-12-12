@@ -1,0 +1,3 @@
+title = "Developer"
+group = "Getting started"
+pages = ["first-plugin", "studio", "tooling", "plugins", "security", "themes", "publishing"]

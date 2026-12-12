@@ -114,7 +114,7 @@ export function astralDocs(): Plugin {
 			return { code: await compileDoc(code, id), map: null };
 		},
 		handleHotUpdate({ file }) {
-			// A changed page or meta.json rebuilds the page list on the next request.
+			// A changed page or meta.toml rebuilds the page list on the next request.
 			if (
 				file.startsWith(join(repo, 'docs')) ||
 				file.startsWith(join(repo, 'packages/sdk'))
