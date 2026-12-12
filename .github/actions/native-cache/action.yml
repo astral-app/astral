@@ -1,5 +1,5 @@
 name: Cache vendored native archives
-description: Restores and saves the Pluto archives that the build scripts key by their sources, flags and compiler, so a runner compiles vendored C++ only when it changed.
+description: Restores and saves the Pluto and Yoga archives that the build scripts key by their sources, flags and compiler, so a runner compiles vendored C++ only when it changed.
 
 runs:
   using: composite
@@ -7,6 +7,6 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.cache/astral/native
-        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/pluto/src/**', 'crates/lua/src/pluto/sources.txt', 'crates/native-cache/src/**') }}
+        key: native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vendor/pluto/src/**', 'vendor/yoga/yoga/**', 'crates/lua/src/pluto/sources.txt', 'crates/native-cache/src/**') }}
         restore-keys: |
           native-${{ runner.os }}-${{ runner.arch }}-

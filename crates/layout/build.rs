@@ -44,6 +44,18 @@ fn wasm_compiler(build: &mut cc::Build) {
         .cpp_link_stdlib(None);
 }
 
+fn cpp_runtime(target: &str) -> Option<&'static str> {
+    if target.contains("msvc") || target.starts_with("wasm32") {
+        None
+    } else if target.contains("apple") || target.contains("bsd") {
+        Some("c++")
+    } else if target.contains("android") {
+        Some("c++_shared")
+    } else {
+        Some("stdc++")
+    }
+}
+
 fn main() {
     let root = repository().join(YOGA);
     let mut found = Vec::new();
@@ -55,7 +67,8 @@ fn main() {
         .std("c++20")
         .flag_if_supported("-w")
         .include(&root)
-        .opt_level_str(astral_native_cache::opt_flag().trim_start_matches("-O"));
+        .opt_level_str(astral_native_cache::opt_flag().trim_start_matches("-O"))
+        .cargo_metadata(false);
 
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
         wasm_compiler(&mut build);
@@ -66,5 +79,29 @@ fn main() {
         build.file(path);
     }
 
-    build.compile("yoga");
+    let directory = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    let compiler = build.get_compiler();
+    let compiler_path = compiler.path().to_string_lossy().into_owned();
+    let flags: Vec<String> = compiler
+        .args()
+        .iter()
+        .map(|flag| flag.to_string_lossy().into_owned())
+        .collect();
+    let headers = astral_native_cache::headers_under(&root.join("yoga"));
+    let inputs = astral_native_cache::Inputs {
+        name: "yoga",
+        compiler: &compiler_path,
+        flags: &flags,
+        sources: &found,
+        headers: &headers,
+    };
+    astral_native_cache::archive(&inputs, &directory.join("libyoga.a"), |_| {
+        build.compile("yoga");
+    });
+    println!("cargo:rustc-link-search=native={}", directory.display());
+    println!("cargo:rustc-link-lib=static=yoga");
+
+    if let Some(runtime) = cpp_runtime(&env::var("TARGET").expect("TARGET")) {
+        println!("cargo:rustc-link-lib={runtime}");
+    }
 }
