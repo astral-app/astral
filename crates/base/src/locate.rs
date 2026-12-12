@@ -731,19 +731,19 @@ fn phoenix_access_gate(image: &Image) -> Option<Vec<u64>> {
         shift = 0;
     }
 
-    phoenix_gate::evaluators(
-        image.bytes(image.text.addr, image.text.size)?,
-        image.text.addr,
-        &starts,
-        &descriptors,
-    )
-    .ok()
-    .map(|entries| {
-        entries
-            .into_iter()
-            .map(|entry| entry - image.text_base)
-            .collect()
-    })
+    let text = image.bytes(image.text.addr, image.text.size)?;
+
+    phoenix_gate::evaluators(text, image.text.addr, &starts, &descriptors)
+        .or_else(|_| {
+            phoenix_gate::referencing_evaluators(text, image.text.addr, &strings, &descriptors)
+        })
+        .ok()
+        .map(|entries| {
+            entries
+                .into_iter()
+                .map(|entry| entry - image.text_base)
+                .collect()
+        })
 }
 
 #[unsafe(no_mangle)]

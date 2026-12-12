@@ -1,4 +1,5 @@
 use astral_core::diagnostics::locate::{AstralImageView, astral_locate_phoenix_access_gate};
+pub use astral_core::diagnostics::phoenix_elf::LIBRARIES as ANDROID_LIBRARIES;
 
 const RETURN_TRUE: [u8; 8] = [0x20, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
 const MH_MAGIC_64: u32 = 0xfeed_facf;
@@ -102,7 +103,7 @@ pub fn android_access_gate_entry(
 ) -> Result<Option<String>, String> {
     let names = archive.names();
 
-    for library in astral_core::diagnostics::phoenix_elf::LIBRARIES {
+    for library in ANDROID_LIBRARIES {
         let suffix = format!("lib/arm64-v8a/{library}");
 
         for name in names.iter().filter(|name| name.ends_with(&suffix)) {
