@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-toml = "0.8"
+toml = "1.2"
 
 [dependencies.astral-base]
 path = "../base"
@@ -15,7 +15,7 @@ version = "1"
 features = ["raw_value"]
 
 [dependencies.zstd]
-version = "0.13"
+version = "0.14"
 default-features = false
 
 [dependencies.zip]
@@ -30,7 +30,7 @@ features = ["zlib-rs"]
 optional = true
 
 [dependencies.brotli-decompressor]
-version = "5"
+version = "6"
 default-features = false
 features = ["std"]
 optional = true
