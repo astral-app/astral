@@ -152,16 +152,31 @@ pub fn collect(path: &Path) -> Result<Assets, String> {
     Ok(assets)
 }
 
+const FORMATTED_WIDTH: usize = 100;
+
+fn toml_array(key: &str, names: &[&String]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    let single = format!("{key} = [{}]", quoted.join(", "));
+
+    if single.len() <= FORMATTED_WIDTH {
+        return format!("{single}\n");
+    }
+
+    let lines: String = quoted.iter().map(|name| format!("\t{name},\n")).collect();
+
+    format!("{key} = [\n{lines}]\n")
+}
+
 pub fn listing(assets: &Assets) -> String {
     let mut tables = Vec::new();
 
     for kind in KINDS {
-        let names: String = assets
+        let names: Vec<&String> = assets
             .keys()
             .filter(|(entry, _)| *entry == kind)
-            .map(|(_, name)| format!("\t\"{name}\",\n"))
+            .map(|(_, name)| name)
             .collect();
-        tables.push(format!("{} = [\n{names}]\n", kind.folder()));
+        tables.push(toml_array(kind.folder(), &names));
     }
 
     tables.join("\n")

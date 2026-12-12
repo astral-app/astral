@@ -19,11 +19,7 @@ lottie = [
 	"YouTab",
 ]
 
-rive = [
-	"rive_camera",
-	"rive_checkpoint_character",
-	"rive_microphone",
-]
+rive = ["rive_camera", "rive_checkpoint_character", "rive_microphone"]
 
 svg = [
 	"claim_in_shop_graphic",
