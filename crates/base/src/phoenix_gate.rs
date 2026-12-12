@@ -299,3 +299,86 @@ fn guarded_wrappers(bodies: &[(u64, &[[u8; 4]], bool)]) -> Result<Vec<u64>, Stri
 
     Ok(wrappers)
 }
+
+const DEFINITION_NAME_OFFSET: u64 = 0x10;
+const LONGEST_ENTRY_DISTANCE: usize = 64;
+const GUARDED_WORDS: usize = 64;
+const GUARD_BRANCHES: usize = 3;
+const RETURN: u32 = 0xd65f_03c0;
+
+const BRANCH: Encoding = Encoding {
+    mask: 0xfc00_0000,
+    value: 0x1400_0000,
+};
+
+fn ends_function(word: u32) -> bool {
+    word == RETURN || BRANCH.matches(word)
+}
+
+fn entry_before(words: &[[u8; 4]], reference: usize) -> Option<usize> {
+    let word = |index: usize| u32::from_le_bytes(words[index]);
+    let entry = (reference.saturating_sub(LONGEST_ENTRY_DISTANCE)..reference)
+        .rev()
+        .find(|index| ends_function(word(*index)))?
+        + 1;
+    let patched = entry
+        .checked_sub(PATCHED_WORDS)
+        .filter(|start| words[*start..entry].iter().flatten().eq(RETURN_TRUE.iter()));
+
+    Some(patched.unwrap_or(entry))
+}
+
+fn guards_lead_to_none(body: &[[u8; 4]]) -> bool {
+    let mut targets: Vec<i64> = body
+        .iter()
+        .enumerate()
+        .take(GUARDED_WORDS)
+        .skip(PATCHED_WORDS)
+        .map(|(index, word)| (index, u32::from_le_bytes(*word)))
+        .take_while(|(_, word)| !ends_function(*word))
+        .filter_map(|(index, word)| {
+            conditional_branch(word).map(|(offset, _)| index as i64 + offset)
+        })
+        .collect();
+    targets.sort_unstable();
+
+    targets
+        .chunk_by(|left, right| left == right)
+        .filter(|group| group.len() >= GUARD_BRANCHES)
+        .filter_map(|group| body.get(usize::try_from(group[0]).ok()?))
+        .any(|word| u32::from_le_bytes(*word) == RETURN_NONE[0])
+}
+
+pub fn referencing_evaluators(
+    text: &[u8],
+    base: u64,
+    names: &[u64],
+    descriptors: &[u64],
+) -> Result<Vec<u64>, String> {
+    let words = text.as_chunks::<4>().0;
+    let definitions = descriptors
+        .iter()
+        .filter_map(|descriptor| descriptor.checked_sub(DEFINITION_NAME_OFFSET));
+    let targets: Vec<u64> = names.iter().copied().chain(definitions).collect();
+
+    let mut found: Vec<u64> = (0..words.len())
+        .filter(|index| {
+            decode_address_reference(words, *index, base)
+                .is_some_and(|target| targets.contains(&target))
+        })
+        .filter_map(|reference| entry_before(words, reference))
+        .filter(|entry| guards_lead_to_none(&words[*entry..]))
+        .map(|entry| base + entry as u64 * 4)
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+
+    if !(1..=MAX_EVALUATORS).contains(&found.len()) {
+        return Err(format!(
+            "Phoenix access experiment has {} guarded readers; expected 1 to {MAX_EVALUATORS}",
+            found.len()
+        ));
+    }
+
+    Ok(found)
+}
