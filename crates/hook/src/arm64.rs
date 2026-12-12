@@ -167,9 +167,13 @@ pub fn relocate(prologue: &[u32], from: u64) -> Vec<u32> {
     let mut output = Vec::with_capacity(prologue.len() * 6 + PATCH_WORDS);
 
     for (index, instruction) in prologue.iter().enumerate() {
-        rewrite(*instruction, from + index as u64 * 4, &mut output);
+        rewrite(
+            *instruction,
+            from.wrapping_add(index as u64 * 4),
+            &mut output,
+        );
     }
 
-    output.extend(absolute_jump(from + prologue.len() as u64 * 4));
+    output.extend(absolute_jump(from.wrapping_add(prologue.len() as u64 * 4)));
     output
 }

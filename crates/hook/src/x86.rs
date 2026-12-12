@@ -56,7 +56,7 @@ pub fn relocate(code: &[u8], from: u64, to: u64) -> Result<Relocated, String> {
     let mut encoded = BlockEncoder::encode(64, block, BlockEncoderOptions::NONE)
         .map_err(|error| format!("Failed to relocate the prologue: {error}"))?
         .code_buffer;
-    encoded.extend(absolute_jump(from + overwritten as u64));
+    encoded.extend(absolute_jump(from.wrapping_add(overwritten as u64)));
 
     Ok(Relocated {
         code: encoded,
