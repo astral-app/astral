@@ -1,5 +1,7 @@
 pub mod background;
+pub mod bridge_discovery;
 pub mod changelog;
+pub mod classic_client;
 pub mod cloud;
 pub mod debug;
 mod dev;
@@ -216,10 +218,33 @@ unsafe extern "C" fn prefetch_authors(users: *const u64, count: usize) {
     crate::discord::cache::prefetch_authors(guild.as_deref(), &users);
 }
 
+unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
+    use crate::lua::host::events;
+
+    if !events::subscribed(Event::MessagesAhead) {
+        return;
+    }
+
+    crate::support::executor::spawn(move || {
+        let channel = channel.to_string();
+        let messages = crate::discord::cache::messages_beside(
+            &channel,
+            &anchor.to_string(),
+            older,
+            count as usize,
+        );
+
+        if !messages.is_empty() {
+            events::emit_messages_ahead(&channel, older, &messages);
+        }
+    });
+}
+
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
     wire::decorate::astral_wire_set_author_prefetch(Some(prefetch_authors));
+    wire::message_flow::astral_wire_set_messages_ahead(Some(messages_ahead));
     wire::decorate::astral_wire_set_message_background_decorator(Some(
         nodes::astral_lua_message_background,
     ));
@@ -228,6 +253,7 @@ pub fn install_decorators() {
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_link_handler(Some(open_link));
+    wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));
     wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
@@ -816,6 +842,8 @@ pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
 pub fn complete_confirm(request: u64, accepted: bool) {
     if request == recovery::PROMPT {
         recovery::answered(accepted);
+    } else if request == classic_client::PROMPT {
+        classic_client::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
     } else if request == cloud::account::PROMPT {
@@ -1265,7 +1293,7 @@ pub fn page_category() -> String {
 }
 
 pub fn page_model(route: &str) -> String {
-    host::json_text(&crate::settings::pages::model(route))
+    serde_json::to_string(&crate::settings::pages::model(route)).unwrap_or_default()
 }
 
 pub fn page_action(route: &str, key: &str) -> Option<String> {

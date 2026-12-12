@@ -1,7 +1,15 @@
-import { StreamLanguage, type StreamParser, type StringStream } from '@codemirror/language';
+import {
+	Decoration,
+	ViewPlugin,
+	type DecorationSet,
+	type EditorView,
+	type ViewUpdate,
+} from '@codemirror/view';
+import { EditorState, RangeSetBuilder } from '@codemirror/state';
+import { highlightingFor } from '@codemirror/language';
 import { tags, type Tag } from '@lezer/highlight';
 
-import type { ApiEntry } from '~/playground/engine/tools';
+import { highlight, type ApiEntry } from '~/playground/engine/tools';
 
 const KEYWORDS =
 	'and break class continue do else elseif end enum export false fn for function goto if in local new nil not or repeat return switch case default then true until while begin'.split(
@@ -14,236 +22,82 @@ const BUILTINS =
 
 export type Candidate = ApiEntry & { name: string };
 
-type Frame =
-	| { kind: 'long'; token: 'comment' | 'string'; level: number }
-	| { kind: 'string'; quote: string }
-	| { kind: 'interpolated' }
-	| { kind: 'interpolation'; depth: number };
-
-type State = { stack: Frame[] };
-
-const KEYWORD_SET = new Set(KEYWORDS);
-const BUILTIN_SET = new Set(BUILTINS);
-const ESCAPE = /^\\(?:[abfnrtvz\\"'{}]|x[0-9A-Fa-f]{2}|\d{1,3}|u\{[0-9A-Fa-f]+\})/;
-
-function closeLong(stream: StringStream, state: State, frame: Frame & { kind: 'long' }) {
-	const close = `]${'='.repeat(frame.level)}]`;
-	const rest = stream.string.slice(stream.pos);
-	const at = rest.indexOf(close);
-
-	if (at < 0) {
-		stream.skipToEnd();
-	} else {
-		stream.pos += at + close.length;
-		state.stack.pop();
-	}
-
-	return frame.token;
-}
-
-function quoted(stream: StringStream, state: State, quote: string) {
-	if (stream.match(ESCAPE)) {
-		return 'escape';
-	}
-
-	if (stream.eat('\\')) {
-		stream.next();
-		return 'invalid';
-	}
-
-	while (!stream.eol()) {
-		const next = stream.peek();
-
-		if (next === quote) {
-			stream.next();
-			state.stack.pop();
-			return 'string';
-		}
-
-		if (next === '\\') {
-			return 'string';
-		}
-
-		stream.next();
-	}
-
-	state.stack.pop();
-	return 'string';
-}
-
-function interpolated(stream: StringStream, state: State) {
-	if (stream.match(ESCAPE)) {
-		return 'escape';
-	}
-
-	if (stream.eat('{')) {
-		state.stack.push({ kind: 'interpolation', depth: 0 });
-		return 'interpolation';
-	}
-
-	if (stream.eat('"')) {
-		state.stack.pop();
-		return 'string';
-	}
-
-	while (!stream.eol() && !['{', '"', '\\'].includes(stream.peek() ?? '')) {
-		stream.next();
-	}
-
-	if (stream.eol()) {
-		state.stack.pop();
-	}
-
-	return 'string';
-}
-
-function word(stream: StringStream) {
-	const name = stream.current();
-	const called = /^\s*\(/.test(stream.string.slice(stream.pos));
-
-	if (name === 'astral') {
-		return 'namespace';
-	}
-
-	if (KEYWORD_SET.has(name)) {
-		return 'keyword';
-	}
-
-	if (BUILTIN_SET.has(name)) {
-		return 'builtin';
-	}
-
-	if (/^[A-Z]/.test(name)) {
-		return 'type';
-	}
-
-	return called ? 'function' : 'variable';
-}
-
-function root(stream: StringStream, state: State, frame: Frame | undefined) {
-	if (stream.eatSpace()) {
-		return null;
-	}
-
-	const long = stream.match(/^--\[(=*)\[/) as RegExpMatchArray | null;
-
-	if (long) {
-		state.stack.push({ kind: 'long', token: 'comment', level: long[1].length });
-		return 'comment';
-	}
-
-	if (stream.match(/^--.*/)) {
-		return 'comment';
-	}
-
-	const longString = stream.match(/^\[(=*)\[/) as RegExpMatchArray | null;
-
-	if (longString) {
-		state.stack.push({ kind: 'long', token: 'string', level: longString[1].length });
-		return 'string';
-	}
-
-	if (stream.match('$"')) {
-		state.stack.push({ kind: 'interpolated' });
-		return 'string';
-	}
-
-	const quote = stream.match(/^["']/) as RegExpMatchArray | null;
-
-	if (quote) {
-		state.stack.push({ kind: 'string', quote: quote[0] });
-		return 'string';
-	}
-
-	if (stream.match(/^0[xX][\da-fA-F_]+/) || stream.match(/^0[bB][01_]+/)) {
-		return 'number';
-	}
-
-	if (stream.match(/^\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?/)) {
-		return 'number';
-	}
-
-	if (stream.match(/^\|[\w,\s]*\|\s*->/)) {
-		return 'operator';
-	}
-
-	if (stream.match(/^[A-Za-z_]\w*/)) {
-		return word(stream);
-	}
-
-	if (frame?.kind === 'interpolation') {
-		if (stream.eat('{')) {
-			frame.depth += 1;
-			return 'bracket';
-		}
-
-		if (stream.eat('}')) {
-			if (frame.depth === 0) {
-				state.stack.pop();
-				return 'interpolation';
-			}
-
-			frame.depth -= 1;
-			return 'bracket';
-		}
-	}
-
-	if (stream.match(/^[{}()[\]]/)) {
-		return 'bracket';
-	}
-
-	if (stream.match(/^[;,]/)) {
-		return 'punctuation';
-	}
-
-	if (stream.match(/^[=><!~?:&|+\-*/^%#.]+/)) {
-		return 'operator';
-	}
-
-	stream.next();
-	return null;
-}
-
-const TOKEN_TAGS: Record<string, Tag> = {
-	namespace: tags.namespace,
-	builtin: tags.standard(tags.variableName),
-	function: tags.function(tags.variableName),
+const CAPTURE_TAGS: Record<string, Tag> = {
+	keyword: tags.keyword,
+	string: tags.string,
+	'string.escape': tags.escape,
+	'punctuation.special': tags.special(tags.brace),
+	'punctuation.bracket': tags.bracket,
+	'punctuation.delimiter': tags.punctuation,
+	number: tags.number,
+	boolean: tags.keyword,
+	'constant.builtin': tags.keyword,
+	constant: tags.constant(tags.variableName),
+	module: tags.namespace,
+	'module.builtin': tags.standard(tags.variableName),
+	'variable.builtin': tags.standard(tags.variableName),
+	'function.builtin': tags.standard(tags.variableName),
 	type: tags.typeName,
-	escape: tags.escape,
-	interpolation: tags.special(tags.brace),
-	invalid: tags.invalid,
+	function: tags.function(tags.variableName),
+	variable: tags.variableName,
+	property: tags.propertyName,
+	operator: tags.operator,
+	comment: tags.comment,
+	label: tags.labelName,
+	attribute: tags.attributeName,
 };
 
-const parser: StreamParser<State> = {
-	name: 'pluto',
-	startState: () => ({ stack: [] }),
-	copyState: (state) => ({ stack: state.stack.map((frame) => ({ ...frame })) }),
-	token(stream, state) {
-		const frame = state.stack.at(-1);
-
-		if (frame?.kind === 'long') {
-			return closeLong(stream, state, frame);
-		}
-
-		if (frame?.kind === 'string') {
-			return quoted(stream, state, frame.quote);
-		}
-
-		if (frame?.kind === 'interpolated') {
-			return interpolated(stream, state);
-		}
-
-		return root(stream, state, frame);
-	},
-	tokenTable: TOKEN_TAGS,
-	languageData: {
-		commentTokens: { line: '--', block: { open: '--[[', close: ']]' } },
-		closeBrackets: { brackets: ['(', '[', '{', '"', "'"] },
-		indentOnInput: /^\s*(?:elseif|else|end|until|\}|\)|\])$/,
-	},
+const LANGUAGE_DATA = {
+	commentTokens: { line: '--', block: { open: '--[[', close: ']]' } },
+	closeBrackets: { brackets: ['(', '[', '{', '"', "'"] },
+	indentOnInput: /^\s*(?:elseif|else|end|until|\}|\)|\])$/,
 };
 
-export const pluto = StreamLanguage.define(parser);
+function tagOf(capture: string): Tag | undefined {
+	for (let name = capture; name; name = name.slice(0, Math.max(name.lastIndexOf('.'), 0))) {
+		const tag = CAPTURE_TAGS[name];
+
+		if (tag) {
+			return tag;
+		}
+	}
+
+	return undefined;
+}
+
+function decorate(view: EditorView): DecorationSet {
+	const builder = new RangeSetBuilder<Decoration>();
+
+	for (const [from, to, capture] of highlight(view.state.doc.toString())) {
+		const tag = tagOf(capture);
+		const className = tag && highlightingFor(view.state, [tag]);
+
+		if (className) {
+			builder.add(from, to, Decoration.mark({ class: className }));
+		}
+	}
+
+	return builder.finish();
+}
+
+const highlighter = ViewPlugin.fromClass(
+	class {
+		decorations: DecorationSet;
+
+		constructor(view: EditorView) {
+			this.decorations = decorate(view);
+		}
+
+		update(update: ViewUpdate) {
+			if (update.docChanged) {
+				this.decorations = decorate(update.view);
+			}
+		}
+	},
+	{ decorations: (plugin) => plugin.decorations },
+);
+
+export const pluto = [EditorState.languageData.of(() => [LANGUAGE_DATA]), highlighter];
 
 export const INCREASE_INDENT =
 	/^((?!--).)*((\b(else|function|fn|then|do|repeat|class|begin)\b((?!\b(end|until)\b).)*)|(\{\s*)|(\(\s*)|(\[\s*))$/;

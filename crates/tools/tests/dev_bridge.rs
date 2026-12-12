@@ -1,4 +1,5 @@
-use astral_tools::dev_bridge::allowed_origin;
+use astral_tools::bonjour::txt_record;
+use astral_tools::dev_bridge::{allowed_origin, pairing_code};
 
 #[test]
 fn only_the_playground_and_local_pages_may_push() {
@@ -105,4 +106,17 @@ mod relay {
         );
         assert_eq!(status, "403 Forbidden");
     }
+}
+
+#[test]
+fn pairing_codes_group_the_token_in_fours() {
+    assert_eq!(pairing_code("ABCDEFGHJKMNPQRS"), "ABCD-EFGH-JKMN-PQRS");
+}
+
+#[test]
+fn text_records_are_length_prefixed_pairs() {
+    assert_eq!(
+        txt_record(&[("bridge", "http://mac.local:9325"), ("empty", "")]),
+        b"\x1cbridge=http://mac.local:9325\x06empty=".to_vec()
+    );
 }

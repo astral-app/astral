@@ -30,6 +30,7 @@ import { sharedLink } from './share';
 import { assetUrl } from './assets';
 import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
+import { openLogStream } from './log-stream';
 
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
@@ -178,6 +179,7 @@ export class Session {
 	private pendingLint?: ReturnType<typeof setTimeout>;
 	private phoneLogTimer?: ReturnType<typeof setTimeout>;
 	private phoneLogGeneration = 0;
+	private phoneLogTransport?: WebTransport;
 
 	readonly context: Context;
 
@@ -778,6 +780,8 @@ export class Session {
 		const generation = ++this.phoneLogGeneration;
 
 		clearTimeout(this.phoneLogTimer);
+		this.phoneLogTransport?.close();
+		this.phoneLogTransport = undefined;
 		this.#phoneLog.set([]);
 
 		let since = from;
@@ -800,6 +804,24 @@ export class Session {
 
 			this.phoneLogTimer = setTimeout(() => void poll(), PHONE_LOG_POLL_MS);
 		};
+
+		const transport = await openLogStream(DEVICE_BRIDGE, from, (entries) => {
+			if (generation === this.phoneLogGeneration && entries.length > 0) {
+				this.#phoneLog.set(appendPluginLines(this.#phoneLog.get(), entries, id));
+			}
+		});
+
+		if (generation !== this.phoneLogGeneration) {
+			transport?.close();
+
+			return;
+		}
+
+		if (transport) {
+			this.phoneLogTransport = transport;
+
+			return;
+		}
 
 		await poll();
 	}

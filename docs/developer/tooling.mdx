@@ -24,6 +24,7 @@ Inside the repository the same commands are `cargo astral ...`.
 | `astral-dev lsp` | The editor language server, on stdio |
 | `astral-dev push <folder>` | Hot-reloads a plugin on a device with Developer mode on |
 | `astral-dev eval`, `logs`, `status`, `network` | Run code in a plugin, follow logs, list plugin errors, watch requests |
+| `astral-dev screenshot [file]` | Saves what the device's screen shows as a PNG, the same capture the studio's screenshot button takes |
 | `astral-dev trace threads [seconds]` | Record astral's spans next to the busy time of every thread in Discord, its own runtime workers included, as a Perfetto trace |
 
 `DEVICE=<ip>` or `DEVICE=android` picks the device.
@@ -36,8 +37,13 @@ Inside the repository the same commands are `cargo astral ...`.
 - flags `astral.*` calls the API lacks, and `function` where Pluto wants `fn`
 - completes the API with signatures and docs, and shows them on hover
 - formats documents the way `astral format` does
+- highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's tree-sitter grammar
 
 The VS Code extension starts it. Any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics.
+
+## Pluto grammar
+
+`crates/tree-sitter-pluto` is a tree-sitter grammar for Pluto, built on tree-sitter-lua. The studio editor, the docs' code blocks and the language server all highlight with it, and `queries/highlights.scm` works in any tree-sitter editor (Neovim, Helix, Zed). Edit `grammar.ts`, then run `cargo astral grammar` (needs `cargo install tree-sitter-cli`) to regenerate the parser.
 
 ## Lint
 

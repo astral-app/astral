@@ -3,8 +3,6 @@ use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
-
 use crate::settings::pages as settings_pages;
 use crate::support::bridge::text;
 use crate::support::translations::tr;
@@ -257,19 +255,9 @@ pub fn configure(deliver: Option<Deliver>, with_wire: Option<WithWire>) {
 
 #[optimize(size)]
 fn is_switch_row(route: &str, key: &str) -> bool {
-    let model = settings_pages::model(route);
-
-    model
-        .get("sections")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|section| section.get("rows").and_then(Value::as_array))
-        .flatten()
-        .any(|row| {
-            row.get("key").and_then(Value::as_str) == Some(key)
-                && row.get("kind").and_then(Value::as_i64) == Some(SWITCH_ROW_KIND)
-        })
+    settings_pages::model(route)
+        .rows()
+        .any(|row| row.key == key && row.kind == SWITCH_ROW_KIND)
 }
 
 #[optimize(size)]
@@ -435,7 +423,7 @@ pub fn refresh() {
 }
 
 #[optimize(size)]
-pub fn top_page() -> Option<Value> {
+pub fn top_page() -> Option<crate::settings::model::Page> {
     let route = NAVIGATOR.lock().ok()?.routes.last()?.clone();
     Some(settings_pages::model(&route))
 }
@@ -539,8 +527,9 @@ pub unsafe extern "C" fn astral_settings_pages_with_spec(
 ) {
     let Some(body) = body else { return };
 
-    let Ok(model) = serde_json::from_slice::<Value>(crate::support::bridge::bytes(model, length))
-    else {
+    let Ok(model) = serde_json::from_slice::<crate::settings::model::Page>(
+        crate::support::bridge::bytes(model, length),
+    ) else {
         return;
     };
 

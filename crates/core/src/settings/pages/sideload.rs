@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::options::option_row;
 use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
+use crate::settings::model::Row;
 use crate::support::translations::{tr, tr_with};
 
 const RELEASES: &str = "https://github.com/astral-app/astral/releases";
@@ -64,7 +65,7 @@ pub fn sideloader_links(ipa: &str, install: &str) -> Vec<(&'static str, String)>
 }
 
 #[optimize(size)]
-pub(super) fn astral_update_rows() -> Vec<Value> {
+pub(super) fn astral_update_rows() -> Vec<Row> {
     let latest = latest_astral_version();
 
     if !version_is_newer(&latest, &version()) {

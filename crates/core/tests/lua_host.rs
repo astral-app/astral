@@ -1461,10 +1461,9 @@ fn node_insert(work: &Path) {
     assert_eq!(inserted[1].fields & INSERT_FOLLOW_TEXT, 0);
     assert!(inserted[3].kind == INSERT_NATIVE && inserted[3].parent == 0);
     assert_eq!(c_text(&inserted[3].native_kind), "ring");
-    assert_eq!(
-        c_text(&inserted[3].native_props),
-        r#"{"on":["press"],"thickness":3}"#
-    );
+    let props: Value =
+        serde_json::from_str(&c_text(&inserted[3].native_props)).expect("native props");
+    assert_eq!(props, json!({"on": ["press"], "thickness": 3}));
     assert!(
         inserted[0].kind == INSERT_VIEW
             && inserted[0].parent == -1
@@ -2956,10 +2955,9 @@ fn gateway_and_http_intercepts(work: &Path) {
     let messages = recorded(&dispatched);
     let first: Value = serde_json::from_str(&messages[0]).expect("dispatched");
     assert!(first["t"] == "MESSAGE_CREATE" && first["d"]["mentions"].is_array());
-    assert_eq!(
-        eval("astral.intercept", "return roundtrip"),
-        r#"{"a":[],"b":{}}"#
-    );
+    let roundtrip: Value =
+        serde_json::from_str(&eval("astral.intercept", "return roundtrip")).expect("roundtrip");
+    assert_eq!(roundtrip, json!({"a": [], "b": {}}));
     assert_eq!(
         eval("astral.intercept", "return tomlTrip"),
         "name = \"x\"\n\n[nested]\ncount = 2\n"
@@ -3460,7 +3458,7 @@ fn text_settings(work: &Path) {
     });
     support::configure_pages(handle, "0.0.1");
     let route = format!("plugin-settings:{plugin_id}");
-    let page = model(&route);
+    let page = serde_json::to_value(model(&route)).unwrap();
     assert_eq!(
         page["sections"][1]["rows"][39]["key"],
         "choice.language.lang-40"
@@ -3476,7 +3474,8 @@ fn text_settings(work: &Path) {
         action(&route, "color.tint", support::changed()).as_deref(),
         Some("plugin-color:astral.text-setting-test:tint")
     );
-    let color_page = model("plugin-color:astral.text-setting-test:tint");
+    let color_page =
+        serde_json::to_value(model("plugin-color:astral.text-setting-test:tint")).unwrap();
     assert!(
         color_page["sections"][0]["rows"][1]["icon"]
             .as_str()

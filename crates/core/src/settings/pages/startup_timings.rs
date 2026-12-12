@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use serde_json::{Value, json};
-
-use super::{ROW_INFO, ROW_LINK, page, row, section, with};
+use super::{ROW_INFO, ROW_LINK, page, row, section};
+use crate::settings::model::{Page, Row};
 
 use crate::support::trace::{self, Phase};
 use crate::support::translations::{tr, tr_with};
@@ -69,7 +68,7 @@ fn total(phases: &[Phase]) -> Duration {
 }
 
 #[optimize(size)]
-fn phase_row(index: usize, phase: &Phase, total: Duration) -> Value {
+fn phase_row(index: usize, phase: &Phase, total: Duration) -> Row {
     let subtitle = if phase.duration.is_zero() {
         tr_with(
             "ASTRAL_STARTUP_TIMINGS_AT",
@@ -94,19 +93,17 @@ fn phase_row(index: usize, phase: &Phase, total: Duration) -> Value {
         "res://ic_mana_clock"
     };
 
-    with(
-        row(
-            &format!("startup-phase.{index}"),
-            &phase.name,
-            icon,
-            ROW_INFO,
-        ),
-        json!({"subtitle": subtitle}),
+    row(
+        &format!("startup-phase.{index}"),
+        &phase.name,
+        icon,
+        ROW_INFO,
     )
+    .subtitle(subtitle)
 }
 
 #[optimize(size)]
-pub fn link_row() -> Value {
+pub fn link_row() -> Row {
     let phases = timeline(&trace::recorded_phases());
     let link = row(
         ROUTE,
@@ -118,15 +115,15 @@ pub fn link_row() -> Value {
     if phases.is_empty() {
         link
     } else {
-        with(link, json!({"detail": millis(total(&phases))}))
+        link.detail(millis(total(&phases)))
     }
 }
 
 #[optimize(size)]
-pub fn startup_timings_page() -> Value {
+pub fn startup_timings_page() -> Page {
     let phases = timeline(&trace::recorded_phases());
     let total = total(&phases);
-    let mut rows: Vec<Value> = phases
+    let mut rows: Vec<Row> = phases
         .iter()
         .enumerate()
         .map(|(index, phase)| phase_row(index, phase, total))

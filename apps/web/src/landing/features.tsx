@@ -70,7 +70,9 @@ function Spotlight() {
 									</div>
 									<span
 										class='spot-progress'
-										onAnimationEnd={() => setActive((i() + 1) % features.length)}
+										onAnimationEnd={() =>
+											setActive((i() + 1) % features.length)
+										}
 									/>
 								</div>
 							</div>

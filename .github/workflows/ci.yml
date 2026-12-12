@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [lua, native]
+        part: [lua, native, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -311,6 +311,9 @@ jobs:
         with:
           name: rust-tests
           path: ${{ runner.temp }}/rust-tests
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
 
       - name: Use the archived astral CLI
         run: |

@@ -9,7 +9,7 @@ import {
 } from '~/playground/engine/preview';
 import type { JsonValue } from '~/server/sync';
 
-import { PhoenixView } from './phoenix-view';
+import { PhoenixScreen } from './phoenix-view';
 
 type Compare = 'none' | 'previous' | 'file';
 
@@ -200,7 +200,7 @@ export function WireScreen() {
 				<Match when={replay()?.tree}>
 					{(tree) => (
 						<div class='wire-phone'>
-							<PhoenixView node={tree()} />
+							<PhoenixScreen node={tree()} />
 						</div>
 					)}
 				</Match>

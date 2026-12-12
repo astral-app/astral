@@ -3,6 +3,7 @@ pub mod background_refresh;
 pub mod environment_facts;
 pub mod exit_diagnostics;
 pub mod facts;
+pub mod react_native_libraries;
 pub mod signature;
 pub mod startup;
 pub mod tombstone;
@@ -454,6 +455,10 @@ fn run(
             "Failed to keep Phoenix as Discord's client: {error}"
         ));
     }
+
+    startup::drop_react_native_updates(&application.data_directory);
+    let idle = react_native_libraries::install(env);
+    java::log_failure(env, "skip React Native's idle libraries", idle);
 
     if let Err(error) =
         startup::open_phoenix_access(env, &application.native_directory, &application.apks())

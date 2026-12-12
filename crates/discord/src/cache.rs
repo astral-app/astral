@@ -1535,6 +1535,57 @@ pub fn message_containing(text: &str) -> Option<(String, String)> {
     with(|state| state.message_containing(text))
 }
 
+const AHEAD_FIELDS: [&str; 6] = [
+    "id",
+    "channel_id",
+    "content",
+    "embeds",
+    "attachments",
+    "message_reference",
+];
+const MAXIMUM_AHEAD: usize = 50;
+
+pub fn messages_beside(
+    channel_id: &str,
+    message_id: &str,
+    older: bool,
+    limit: usize,
+) -> Vec<Value> {
+    if !snowflake(channel_id) || !snowflake(message_id) {
+        return Vec::new();
+    }
+
+    let limit = limit.clamp(1, MAXIMUM_AHEAD);
+    let channel = key(channel_id);
+    let anchor = format!("{channel}:{}", key(message_id));
+    let (filter, bound) = if older {
+        ("k >= ?1 AND k < ?2 ORDER BY k DESC", format!("{channel}:"))
+    } else {
+        ("k > ?2 AND k < ?1 ORDER BY k", format!("{channel};"))
+    };
+    let sql = format!(
+        "{} LIMIT {limit}",
+        fields_query("messages", filter, &AHEAD_FIELDS)
+    );
+
+    with(|state| {
+        let Some(database) = state.database() else {
+            return Vec::new();
+        };
+
+        let mut statement = database.prepare(&sql, &[bound.as_bytes(), anchor.as_bytes()]);
+        let mut rows = Vec::new();
+
+        while statement.step() == sqlite::ROW {
+            if let Some(record) = parsed(Some(statement.blob(0)), true) {
+                rows.push(record);
+            }
+        }
+
+        rows
+    })
+}
+
 pub fn raw_message(channel_id: &str, message_id: &str) -> Option<Value> {
     with(|state| state.raw_message(channel_id, message_id))
 }

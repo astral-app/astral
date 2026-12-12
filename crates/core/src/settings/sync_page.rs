@@ -1,8 +1,10 @@
-use serde_json::{Value, json};
+use serde_json::json;
+
+use super::model::{Page, Row};
 
 use super::pages::{
     ROW_ACTION, ROW_CHOICE, ROW_DANGER, ROW_INFO, ROW_LINK, ROW_SELECTED, ROW_SWITCH, local_time,
-    mana_asset, page, row, section, with,
+    mana_asset, page, row, section,
 };
 
 use crate::app::cloud::{self, Mode, Pending, account, device::KindSummary, merge::Strategy};
@@ -165,12 +167,10 @@ fn hero(status: &Status) -> (String, String, &'static str) {
 }
 
 #[optimize(size)]
-fn hero_rows(status: &Status) -> Vec<Value> {
+fn hero_rows(status: &Status) -> Vec<Row> {
     let (title, subtitle, icon) = hero(status);
-    let mut rows = vec![with(
-        row("cloud-status", &title, &mana_asset(icon), ROW_INFO),
-        json!({"subtitle": subtitle}),
-    )];
+    let mut rows =
+        vec![row("cloud-status", &title, &mana_asset(icon), ROW_INFO).subtitle(subtitle)];
 
     if !status.signed_in {
         rows.push(row(
@@ -241,65 +241,69 @@ pub fn describe_kind(summary: &KindSummary) -> String {
 }
 
 #[optimize(size)]
-fn cloud_rows() -> Vec<Value> {
+fn cloud_rows() -> Vec<Row> {
     let summary = cloud::summary();
 
     if summary.is_empty() {
         return Vec::new();
     }
 
-    let mut rows: Vec<Value> = KIND_ROWS
+    let mut rows: Vec<Row> = KIND_ROWS
         .iter()
         .filter_map(|(kind, label, icon)| {
             let kind_summary = summary.get(*kind)?;
-            Some(with(
-                row(&format!("cloud-kind.{kind}"), tr(label), &mana_asset(icon), ROW_INFO),
-                json!({"detail": kind_summary.cloud.to_string(), "subtitle": describe_kind(kind_summary)}),
-            ))
+            Some(
+                row(
+                    &format!("cloud-kind.{kind}"),
+                    tr(label),
+                    &mana_asset(icon),
+                    ROW_INFO,
+                )
+                .subtitle(describe_kind(kind_summary))
+                .detail(kind_summary.cloud.to_string()),
+            )
         })
         .collect();
     let saved = cloud::cloud_updated_at();
 
     if !saved.is_empty() {
-        rows.push(with(
+        rows.push(
             row(
                 "cloud-saved",
                 tr("ASTRAL_CLOUD_SYNC_CLOUD_SAVED"),
                 &mana_asset("ClockIcon"),
                 ROW_INFO,
-            ),
-            json!({"detail": saved.replace('T', " ").chars().take(16).collect::<String>()}),
-        ));
+            )
+            .detail(saved.replace('T', " ").chars().take(16).collect::<String>()),
+        );
     }
 
     rows
 }
 
 #[optimize(size)]
-fn mode_rows() -> Vec<Value> {
+fn mode_rows() -> Vec<Row> {
     let current = cloud::mode();
     MODES
         .iter()
         .map(|(mode, label, description, icon)| {
-            with(
-                row(
-                    &format!("cloud-mode.{}", mode.name()),
-                    tr(label),
-                    &mana_asset(icon),
-                    if *mode == current {
-                        ROW_SELECTED
-                    } else {
-                        ROW_CHOICE
-                    },
-                ),
-                json!({"subtitle": tr(description)}),
+            row(
+                &format!("cloud-mode.{}", mode.name()),
+                tr(label),
+                &mana_asset(icon),
+                if *mode == current {
+                    ROW_SELECTED
+                } else {
+                    ROW_CHOICE
+                },
             )
+            .subtitle(tr(description))
         })
         .collect()
 }
 
 #[optimize(size)]
-fn account_rows() -> Vec<Value> {
+fn account_rows() -> Vec<Row> {
     let Some(signed_in) = account::current() else {
         return Vec::new();
     };
@@ -311,10 +315,8 @@ fn account_rows() -> Vec<Value> {
     };
 
     vec![
-        with(
-            row("cloud-account", &signed_in.name, &icon, ROW_INFO),
-            json!({"subtitle": tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")}),
-        ),
+        row("cloud-account", &signed_in.name, &icon, ROW_INFO)
+            .subtitle(tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")),
         row(
             "cloud-sign-out",
             tr("ASTRAL_CLOUD_SIGN_OUT"),
@@ -331,7 +333,7 @@ fn account_rows() -> Vec<Value> {
 }
 
 #[optimize(size)]
-fn choice_rows(busy: bool) -> Vec<Value> {
+fn choice_rows(busy: bool) -> Vec<Row> {
     if busy {
         return Vec::new();
     }
@@ -339,21 +341,19 @@ fn choice_rows(busy: bool) -> Vec<Value> {
     FIRST_SYNC_CHOICES
         .iter()
         .map(|(value, label, description, icon)| {
-            with(
-                row(
-                    &format!("cloud-choice.{value}"),
-                    tr(label),
-                    &mana_asset(icon),
-                    ROW_LINK,
-                ),
-                json!({"subtitle": tr(description)}),
+            row(
+                &format!("cloud-choice.{value}"),
+                tr(label),
+                &mana_asset(icon),
+                ROW_LINK,
             )
+            .subtitle(tr(description))
         })
         .collect()
 }
 
 #[optimize(size)]
-pub fn model() -> Value {
+pub fn model() -> Page {
     let status = status();
     let title = tr("ASTRAL_CLOUD_SYNC");
 
@@ -372,15 +372,13 @@ pub fn model() -> Value {
         );
     }
 
-    let automatic = with(
-        row(
-            "cloud-enabled",
-            tr("ASTRAL_CLOUD_SYNC_ENABLED"),
-            &mana_asset("CloudIcon"),
-            ROW_SWITCH,
-        ),
-        json!({"on": status.enabled}),
-    );
+    let automatic = row(
+        "cloud-enabled",
+        tr("ASTRAL_CLOUD_SYNC_ENABLED"),
+        &mana_asset("CloudIcon"),
+        ROW_SWITCH,
+    )
+    .on(status.enabled);
 
     let manual = if status.enabled && !status.syncing {
         vec![
@@ -415,7 +413,7 @@ pub fn model() -> Value {
 }
 
 #[optimize(size)]
-pub fn general_row() -> Value {
+pub fn general_row() -> Row {
     let detail = if account::current().is_none() {
         tr("ASTRAL_CLOUD_SYNC_SIGNED_OUT")
     } else if cloud::wants_sync() {
@@ -424,15 +422,14 @@ pub fn general_row() -> Value {
         tr("ASTRAL_CLOUD_SYNC_OFF")
     };
 
-    with(
-        row(
-            ROUTE,
-            tr("ASTRAL_CLOUD_SYNC"),
-            &mana_asset("CloudIcon"),
-            ROW_LINK,
-        ),
-        json!({"detail": detail, "subtitle": tr("ASTRAL_CLOUD_SYNC_SUBTITLE")}),
+    row(
+        ROUTE,
+        tr("ASTRAL_CLOUD_SYNC"),
+        &mana_asset("CloudIcon"),
+        ROW_LINK,
     )
+    .subtitle(tr("ASTRAL_CLOUD_SYNC_SUBTITLE"))
+    .detail(detail)
 }
 
 #[optimize(size)]

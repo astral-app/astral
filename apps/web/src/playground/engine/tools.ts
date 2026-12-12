@@ -55,6 +55,17 @@ export function indentOf(textBefore: string, line: string): string {
 	return engine.tool('indent_of', JSON.stringify([textBefore, line]));
 }
 
+export type HighlightRun = [from: number, to: number, capture: string];
+
+/**
+ * Highlights Pluto source with astral's tree-sitter grammar.
+ * @param source The source.
+ * @returns Non-overlapping runs in UTF-16 offsets, each named by its highlight capture.
+ */
+export function highlight(source: string): HighlightRun[] {
+	return engine.tool('highlight', source);
+}
+
 export type EnumLiteral = [value: string, member: string];
 
 /**

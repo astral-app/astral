@@ -46,6 +46,7 @@ mod audio;
 mod clipboard;
 mod date_picker;
 mod device;
+mod embeddings;
 mod main_thread;
 mod notifications;
 mod presenting;
@@ -380,6 +381,8 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(network::AstralInjectGatewayMessage(&ns(message)).as_bool())
         }
         Request::FileSavedMedia { album, since_ms } => file_saved_media(album, since_ms),
+        Request::TextEmbeddings { texts } => embeddings::text_embeddings(texts),
+        Request::BrowseBridges { seconds } => crate::host::bridge_browser::browse(seconds),
     }
 }
 

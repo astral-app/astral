@@ -194,7 +194,7 @@ fn url_scheme_is_added_once() {
 }
 
 #[test]
-fn background_refresh_is_declared_once() {
+fn info_entries_are_declared_once() {
     let directory = temporary("background");
     let ipa = directory.0.join("Discord.ipa");
     write_zip(
@@ -213,8 +213,8 @@ fn background_refresh_is_declared_once() {
             ]),
         )],
     );
-    ipa::add_background_refresh(&ipa).expect("first");
-    ipa::add_background_refresh(&ipa).expect("second");
+    ipa::add_info_entries(&ipa).expect("first");
+    ipa::add_info_entries(&ipa).expect("second");
     let info = archive::read_plist(&read_zip(&ipa)[&entry("Info.plist")]).expect("info");
     let strings = |key: &str| -> Vec<String> {
         info[key]
@@ -229,6 +229,11 @@ fn background_refresh_is_declared_once() {
         strings("BGTaskSchedulerPermittedIdentifiers"),
         [ipa::BACKGROUND_TASK]
     );
+    assert_eq!(
+        strings("NSBonjourServices"),
+        [astral_tools::bonjour::BRIDGE_SERVICE]
+    );
+    assert!(info["NSLocalNetworkUsageDescription"].as_string().is_some());
 }
 
 #[test]

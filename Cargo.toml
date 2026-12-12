@@ -9,6 +9,8 @@ members = [
 	"crates/discord",
 	"crates/graphics",
 	"crates/hook",
+	"crates/layout",
+	"crates/tree-sitter-pluto",
 	"crates/lsp",
 	"crates/lua",
 	"crates/markdown",
@@ -83,3 +85,7 @@ debug = 1
 lto = "thin"
 codegen-units = 16
 incremental = true
+
+[patch.crates-io.oxc_allocator]
+git = "https://github.com/oxc-project/oxc"
+tag = "oxlint_v1.97.0"

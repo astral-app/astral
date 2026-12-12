@@ -2,9 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+use super::model::{Page, Row};
+
 use super::pages::{
     ROW_ACTION, ROW_INFO, ROW_LINK, capable, host, host_reply, page, plugin_with_id, row, section,
-    text_setting_for, with,
+    text_setting_for,
 };
 
 use crate::discord::entities;
@@ -71,40 +73,32 @@ fn count_detail(kind: &str, count: usize) -> String {
 }
 
 #[optimize(size)]
-pub fn row_for(entry: &Value) -> Value {
+pub fn row_for(entry: &Value) -> Row {
     let key = text(entry, "key");
     let count = entities::ids(&text(entry, "value")).len();
     let icon = text(entry, "icon");
-    with(
-        row(
-            &format!("entities.{key}"),
-            &text(entry, "title"),
-            if icon.is_empty() {
-                "res://ic_mana_user_plus"
-            } else {
-                &icon
-            },
-            ROW_LINK,
-        ),
-        json!({ "detail": count_detail(&text(entry, "entities"), count) }),
+    row(
+        &format!("entities.{key}"),
+        &text(entry, "title"),
+        if icon.is_empty() {
+            "res://ic_mana_user_plus"
+        } else {
+            &icon
+        },
+        ROW_LINK,
     )
+    .detail(count_detail(&text(entry, "entities"), count))
 }
 
 #[optimize(size)]
-fn entity_row(prefix: &str, entity: &Value, kind: i64) -> Value {
-    let mut result = row(
+fn entity_row(prefix: &str, entity: &Value, kind: i64) -> Row {
+    let result = row(
         &format!("{prefix}{}", text(entity, "id")),
         &text(entity, "name"),
         &text(entity, "image"),
         kind,
     );
-    let detail = text(entity, "detail");
-
-    if !detail.is_empty() {
-        result["subtitle"] = json!(detail);
-    }
-
-    result
+    result.subtitle(text(entity, "detail"))
 }
 
 #[optimize(size)]
@@ -113,20 +107,22 @@ fn unknown(id: &str) -> Value {
 }
 
 #[optimize(size)]
-pub fn model(route: &str) -> Option<Value> {
+pub fn model(route: &str) -> Option<Page> {
     let (identifier, key) = target(route)?;
     let entry = setting(identifier, key)?;
     let kind = text(&entry, "entities");
     let selected = entities::ids(&text(&entry, "value"));
     let query = query();
-    let search = with(
-        row("search", tr("ASTRAL_SEARCH"), SEARCH_ICON, ROW_LINK),
-        json!({ "detail": if query.is_empty() { tr("ASTRAL_ENTITY_SEARCH").to_owned() } else { query.clone() } }),
-    );
+    let search =
+        row("search", tr("ASTRAL_SEARCH"), SEARCH_ICON, ROW_LINK).detail(if query.is_empty() {
+            tr("ASTRAL_ENTITY_SEARCH").to_owned()
+        } else {
+            query.clone()
+        });
     let mut sections = vec![section(tr("ASTRAL_SEARCH"), vec![search])];
 
     if !query.is_empty() {
-        let mut results: Vec<Value> = entities::search(&kind, &query, RESULTS)
+        let mut results: Vec<Row> = entities::search(&kind, &query, RESULTS)
             .iter()
             .filter(|entity| !selected.contains(&text(entity, "id")))
             .map(|entity| entity_row(ADD_PREFIX, entity, ROW_ACTION))
@@ -146,14 +142,11 @@ pub fn model(route: &str) -> Option<Value> {
         sections.push(section(tr("ASTRAL_ENTITY_ADD"), results));
     }
 
-    let chosen: Vec<Value> = selected
+    let chosen: Vec<Row> = selected
         .iter()
         .map(|id| {
             let entity = entities::resolve(&kind, id).unwrap_or_else(|| unknown(id));
-            with(
-                entity_row(REMOVE_PREFIX, &entity, ROW_LINK),
-                json!({ "detail": tr("ASTRAL_ENTITY_REMOVE") }),
-            )
+            entity_row(REMOVE_PREFIX, &entity, ROW_LINK).detail(tr("ASTRAL_ENTITY_REMOVE"))
         })
         .collect();
 

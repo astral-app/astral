@@ -8,6 +8,7 @@
 - Plugins are Lua only; new capabilities go into the `astral` API, never into native plugin code.
 - Pluto code writes `fn`, never `function`; `astral lint` fails on `function` and `astral format` rewrites it.
 - TOML uses sections, never inline tables: `[dependencies.serde]` rather than `serde = { ... }`, `[[plugins.authors]]` rather than `authors = [{ ... }]`. `astral lint` fails on an inline table and `astral format` rewrites it.
+- TypeScript in `apps/web` and `apps/vscode`: `astral lint --only web` runs oxlint's native rules and the oxfmt check from oxc's Rust crates, without node_modules, and `astral format` formats it; the JS-plugin rules (perfectionist, stylistic, jsdoc) still need `bun run lint`. Keep `crates/tools-checks/oxc-config/` equal to the installed `@marioparaschiv/oxc-config` and the npm oxlint/oxfmt on the oxc tag in `crates/tools-checks/Cargo.toml`.
 - Keep Discord account data, screenshots, IPAs and decrypted binaries out of the repository.
 - Everything in `crates/tools` is Rust; new tooling becomes an `astral` subcommand, never a shell script.
 - Every install, jailed or jailbroken, runs the same code path; never add anything that needs a jailbreak (code patching, ElleKit, `/var/jb` only features).

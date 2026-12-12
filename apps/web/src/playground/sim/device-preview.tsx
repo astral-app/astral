@@ -3,7 +3,7 @@ import { Match, Switch, createEffect, createSignal } from 'solid-js';
 import { phoenixPreview, type PhoenixNode, type PreviewKind } from '~/playground/engine/preview';
 import type { JsonValue } from '~/server/sync';
 
-import { PhoenixView } from './phoenix-view';
+import { PhoenixScreen } from './phoenix-view';
 
 export type DevicePreviewProps = { kind: PreviewKind; spec: JsonValue; label: string };
 
@@ -36,7 +36,7 @@ export function DevicePreview(props: DevicePreviewProps) {
 				<Match when={node()}>
 					{(built) => (
 						<div class='device-frame'>
-							<PhoenixView node={built()} />
+							<PhoenixScreen node={built()} />
 						</div>
 					)}
 				</Match>

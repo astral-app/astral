@@ -1,6 +1,6 @@
 use astral_tools_build::repo;
 
-const ALLOWED: [&str; 13] = [
+const ALLOWED: [&str; 16] = [
     "package.json",
     "tsconfig.json",
     ".oxlintrc.json",
@@ -9,11 +9,14 @@ const ALLOWED: [&str; 13] = [
     "meta.json",
     "apps/web/public/discord-assets/lottie/",
     "apps/web/drizzle/",
+    "apps/web/src/playground/sim/phoenix-defaults.json",
     "apps/vscode/",
     "apps/ios/extensions/OpenInAstral/Extension/Resources/",
     "apps/ios/extensions/OpenInAstral/web/",
     "crates/core/tests/data/sigstore/",
     "crates/tools/tests/fixtures/",
+    "crates/tools-checks/oxc-config/",
+    "crates/tree-sitter-pluto/src/",
 ];
 
 fn allowed(file: &str) -> bool {
@@ -23,7 +26,7 @@ fn allowed(file: &str) -> bool {
         if entry.ends_with('/') {
             file.starts_with(entry)
         } else {
-            name == *entry
+            name == *entry || file == *entry
         }
     })
 }

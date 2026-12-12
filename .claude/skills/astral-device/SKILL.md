@@ -18,6 +18,7 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 
 - `cargo astral avd boot`, `cargo astral avd deploy`, `cargo astral avd launch`, `cargo astral avd screenshot`, `cargo astral avd tap <x> <y>`, `cargo astral avd logs`.
 - `avd deploy` builds only the AVD's ABI and signs the module in Rust; the entry-stub dex is written in Rust (`crates/tools/cli/android_stub.rs`), so no JDK or Android SDK is needed and a Rust change deploys in about 20 seconds. `cargo astral avd swap` pushes only `libastral.so` into the installed module.
+- `cargo astral avd check --channel stable` builds the slim patched APKs, installs them and fails unless Phoenix draws labelled views without a crash or freeze. It needs an emulator whose Discord is a sideloaded build, because the signatures differ; it keeps the login.
 - Discord drops back to React Native after three unhealthy launches; wait about 20 seconds after a launch before checking.
 
 ## Plugins on either device
