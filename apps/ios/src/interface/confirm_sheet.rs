@@ -77,8 +77,7 @@ fn image_loading(address: &str) -> Retained<AnyObject> {
                 return;
             };
 
-            let image: Option<Retained<AnyObject>> =
-                unsafe { msg_send![class!(UIImage), imageWithData: data] };
+            let image = crate::assets::screen_images::decode_for_screen(data);
 
             let Some(image) = image else {
                 return;

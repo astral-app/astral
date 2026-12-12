@@ -491,62 +491,13 @@ fn downloadable(url: &str) -> bool {
     !authority.is_empty() && !authority.contains('@')
 }
 
-fn decode_options<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
-    env.new_object("android/graphics/BitmapFactory$Options", "()V", &[])
-}
-
-fn decode_with<'local>(
-    env: &mut JNIEnv<'local>,
-    bytes: &JObject,
-    length: i32,
-    options: &JObject,
-) -> Result<JObject<'local>> {
-    env.call_static_method(
-        "android/graphics/BitmapFactory",
-        "decodeByteArray",
-        "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;",
-        &[
-            JValue::Object(bytes),
-            JValue::Int(0),
-            JValue::Int(length),
-            JValue::Object(options),
-        ],
-    )?
-    .l()
-}
-
-fn decode_scaled<'local>(env: &mut JNIEnv<'local>, data: &[u8]) -> Result<Option<JObject<'local>>> {
-    let bytes = env.byte_array_from_slice(data)?;
-    let length = i32::try_from(data.len()).unwrap_or(i32::MAX);
-    let bounds = decode_options(env)?;
-    env.set_field(&bounds, "inJustDecodeBounds", "Z", JValue::Bool(1))?;
-    decode_with(env, &bytes, length, &bounds)?;
-    let width = env.get_field(&bounds, "outWidth", "I")?.i()?;
-    let height = env.get_field(&bounds, "outHeight", "I")?.i()?;
-
-    if width <= 0 || height <= 0 {
-        return Ok(None);
-    }
-
-    let mut sample = 1;
-
-    while width.max(height) / sample > MAXIMUM_DIMENSION {
-        sample *= 2;
-    }
-
-    let options = decode_options(env)?;
-    env.set_field(&options, "inSampleSize", "I", JValue::Int(sample))?;
-    let bitmap = decode_with(env, &bytes, length, &options)?;
-
-    Ok((!bitmap.is_null()).then_some(bitmap))
-}
-
 fn fetch(env: &mut JNIEnv, url: &str) -> Result<()> {
     let Some(data) = fetch_https(url, MAXIMUM_DOWNLOAD) else {
         return Ok(());
     };
 
-    let Some(bitmap) = decode_scaled(env, &data)? else {
+    let Some(bitmap) = crate::runtime::bitmaps::decode_scaled(env, &data, MAXIMUM_DIMENSION)?
+    else {
         return Ok(());
     };
 

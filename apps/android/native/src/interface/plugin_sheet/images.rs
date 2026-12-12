@@ -73,13 +73,13 @@ fn download(address: &str) -> Option<Vec<u8>> {
 
 fn decode<'local>(env: &mut JNIEnv<'local>, address: &str) -> Result<Option<JObject<'local>>> {
     if let Some(bytes) = image_cache::read(address)
-        && let Some(bitmap) = bitmaps::decode_png(env, &bytes)?
+        && let Some(bitmap) = bitmaps::decode_for_screen(env, &bytes)?
     {
         return Ok(Some(bitmap));
     }
 
     match download(address) {
-        Some(bytes) => bitmaps::decode_png(env, &bytes),
+        Some(bytes) => bitmaps::decode_for_screen(env, &bytes),
         None => Ok(None),
     }
 }

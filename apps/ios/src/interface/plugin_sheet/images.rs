@@ -9,6 +9,7 @@ use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 
+use crate::assets::screen_images;
 use crate::runtime::shared::{Sendable, Shared};
 
 use super::{
@@ -55,7 +56,7 @@ fn frame_delay(source: *const c_void, index: usize) -> f64 {
 }
 
 fn still_image(data: &NSData) -> Option<Retained<AnyObject>> {
-    unsafe { msg_send![class!(UIImage), imageWithData: data] }
+    screen_images::decode_for_screen(data)
 }
 
 fn preview_image(data: &NSData) -> Option<Retained<AnyObject>> {

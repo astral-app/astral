@@ -268,7 +268,7 @@ fn load_image(vm: jni::JavaVM, view: GlobalRef, address: String) {
         };
 
         let shown = java::on_main(&mut env, move |env| {
-            let Some(bitmap) = bitmaps::decode_png(env, &bytes)? else {
+            let Some(bitmap) = bitmaps::decode_for_screen(env, &bytes)? else {
                 return Ok(());
             };
 
