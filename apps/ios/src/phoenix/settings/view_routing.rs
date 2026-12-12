@@ -8,8 +8,9 @@ use objc2_foundation::NSString;
 use super::targets::{guest_tap, identifier_of, is_kind, slider_target, superview, target};
 
 use super::{
-    COPY_NONATOMIC, EXPRESSION_TAP_KEY, FALLBACK_TAP_KEY, HIERARCHY_DEPTH, RETAIN_NONATOMIC,
-    ROUTE_DEPTH, ROUTED_KEY, SLIDER_KEY, TOUCH_UP_INSIDE_OR_OUTSIDE, associate, associated, log,
+    COPY_NONATOMIC, EXPRESSION_TAP_KEY, FALLBACK_TAP_KEY, HIERARCHY_DEPTH, LONG_PRESS_KEY,
+    RETAIN_NONATOMIC, ROUTE_DEPTH, ROUTED_KEY, SLIDER_KEY, TOUCH_UP_INSIDE_OR_OUTSIDE, associate,
+    associated, log,
 };
 
 fn subviews(view: &AnyObject) -> Vec<Retained<AnyObject>> {
@@ -74,6 +75,20 @@ pub(super) fn route_slider(view: &AnyObject, identifier: &str) {
     let _: () = unsafe {
         msg_send![&*slider, addTarget: slider_target(), action: sel!(changed:), forControlEvents: TOUCH_UP_INSIDE_OR_OUTSIDE]
     };
+}
+
+fn attach_long_press(view: &AnyObject, identifier: &str) {
+    if !app::pressable::holds_long_action(identifier) || associated(view, &LONG_PRESS_KEY).is_some()
+    {
+        return;
+    }
+
+    let hold: Retained<AnyObject> = unsafe {
+        msg_send![msg_send![class!(UILongPressGestureRecognizer), alloc], initWithTarget: target(), action: sel!(longPressed:)]
+    };
+    let _: () = unsafe { msg_send![&*hold, setCancelsTouchesInView: true] };
+    let _: () = unsafe { msg_send![view, addGestureRecognizer: &*hold] };
+    associate(view, &LONG_PRESS_KEY, &hold, RETAIN_NONATOMIC);
 }
 
 fn tap_recognizer(action: Sel) -> Retained<AnyObject> {
@@ -150,6 +165,7 @@ pub(super) fn route_view(view: &AnyObject) {
         depth += 1;
     }
 
+    attach_long_press(view, &identifier);
     let pressable = !matches!(app::pressable::pressable(&identifier), Pressable::Ignored);
 
     if routed_guest_tap || !pressable || associated(view, &FALLBACK_TAP_KEY).is_some() {

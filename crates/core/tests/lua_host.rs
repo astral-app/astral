@@ -1472,6 +1472,59 @@ fn node_insert_animate(work: &Path) {
     stop_host();
 }
 
+fn node_insert_long_press(work: &Path) {
+    let root = work.join("node-insert-long-press-host");
+    plugin(
+        &root,
+        "held",
+        &manifest("astral.node-insert-long-press-test", &["ui.insert"]),
+        "astral.ui.insert('message.content:', fn()\n  return { { type = 'text', text = 'both', action = 'open', long_action = 'menu' }, { type = 'text', text = 'held', long_action = 'copy' }, { type = 'text', text = 'tap', action = 'open' } }\nend, fn(node, action) astral.state.pressed = action end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000014",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_014,
+        0,
+    );
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    let count = unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    };
+
+    assert_eq!(count, 3);
+    let both = c_text(&inserted[0].tap);
+    let held = c_text(&inserted[1].tap);
+    assert!(both.contains(":open|menu:200000000000000014"), "{both}");
+    assert!(held.contains(":|copy:200000000000000014"), "{held}");
+    let pressed = || {
+        eval(
+            "astral.node-insert-long-press-test",
+            "return astral.state.pressed",
+        )
+    };
+
+    assert!(nodes::press_inserted_node(&both));
+    assert_eq!(pressed(), "open");
+    assert!(nodes::long_press_inserted_node(&both));
+    assert_eq!(pressed(), "menu");
+    assert!(nodes::long_press_inserted_node(&held));
+    assert_eq!(pressed(), "copy");
+    assert!(nodes::press_inserted_node(&held));
+    assert_eq!(pressed(), "copy");
+    assert!(nodes::long_press_inserted_node(&c_text(&inserted[2].tap)));
+    assert_eq!(pressed(), "copy");
+    stop_host();
+}
+
 fn node_insert(work: &Path) {
     let root = work.join("node-insert-host");
     plugin(
@@ -3925,6 +3978,7 @@ fn lua_host_scenarios() {
     node_insert_group(&work);
     node_insert_untyped(&work);
     node_insert_animate(&work);
+    node_insert_long_press(&work);
     bytecode_only_when_signed(&work);
     unsigned_plugins_type_check_api_calls(&work);
     stripped_bytecode_keeps_error_lines(&work);

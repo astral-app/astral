@@ -14,8 +14,8 @@ use crate::runtime::shared::Shared;
 use super::rewrite::schedule_tween;
 
 use super::{
-    EDGE_SWIPE_DISTANCE, EXPRESSION_TAP_KEY, GESTURE_ENDED, GUEST_TAP, NAVIGATOR_QUEUE, SLIDER_KEY,
-    SLIDER_TARGET, TARGET, associated,
+    EDGE_SWIPE_DISTANCE, EXPRESSION_TAP_KEY, GESTURE_BEGAN, GESTURE_ENDED, GUEST_TAP,
+    NAVIGATOR_QUEUE, SLIDER_KEY, SLIDER_TARGET, TARGET, associated,
 };
 
 fn navigate(work: impl FnOnce() + Send + 'static) {
@@ -139,6 +139,23 @@ define_class!(
         #[unsafe(method(gestureRecognizer:shouldBeRequiredToFailByGestureRecognizer:))]
         fn required_to_fail(&self, recognizer: &AnyObject, other: &AnyObject) -> bool {
             required_to_fail(recognizer, other)
+        }
+
+        #[unsafe(method(longPressed:))]
+        fn long_pressed(&self, recognizer: &AnyObject) {
+            let state: isize = unsafe { msg_send![recognizer, state] };
+            if state != GESTURE_BEGAN {
+                return;
+            }
+            let Some(identifier) = view_of(recognizer).map(|view| identifier_of(&view)) else {
+                return;
+            };
+            DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
+                DispatchQoS::UserInitiated,
+            ))
+            .exec_async(move || {
+                app::pressable::long_press(&identifier);
+            });
         }
 
         #[unsafe(method(tapped:))]

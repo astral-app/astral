@@ -67,6 +67,7 @@ const INSERT_ANIMATED: u32 = 1 << 19;
 const INSERT_ABSOLUTE: u32 = 1 << 20;
 const INSERT_MOTION: u32 = 1 << 24;
 const OVERFLOW_INSERT_PREFIX: &str = "astral.tap.overflow.";
+pub const LONG_ACTION_SEPARATOR: char = '|';
 const INSERT_ALIGN: u32 = 1 << 15;
 const TAG_PILL: c_int = 0;
 const TAG_ORIGINAL_POSTER: c_int = 1;
@@ -766,8 +767,7 @@ fn read_insert_node(
         };
     let absolute = parent_absolute || grouped || node.fields & INSERT_ABSOLUTE != 0;
 
-    if let Some(action) =
-        field_text(lua, "action").filter(|action| !action.is_empty() && action.len() < 32)
+    if let Some(action) = node_actions(lua)
         && context.press != NOREF
     {
         let prefix = if node.kind == INSERT_SLIDER {
@@ -1780,14 +1780,43 @@ pub fn set_menu_message(channel: u64, message: u64) {
 }
 
 pub fn press_inserted_node(identifier: &str) -> bool {
-    press_inserted_node_with(identifier, None)
+    press_inserted_node_with(identifier, None, false)
+}
+
+pub fn long_press_inserted_node(identifier: &str) -> bool {
+    press_inserted_node_with(identifier, None, true)
 }
 
 pub fn slide_inserted_node(identifier: &str, value: f64) -> bool {
-    press_inserted_node_with(identifier, Some(value))
+    press_inserted_node_with(identifier, Some(value), false)
 }
 
-fn press_inserted_node_with(identifier: &str, value: Option<f64>) -> bool {
+fn node_actions(lua: &mut Lua) -> Option<String> {
+    let usable =
+        |action: &String| !action.is_empty() && action.len() < 32 && !action.contains(['|', ':']);
+    let tap = field_text(lua, "action").filter(usable);
+    let held = field_text(lua, "long_action").filter(usable);
+
+    match (tap, held) {
+        (None, None) => None,
+        (tap, None) => tap,
+        (tap, Some(held)) => Some(format!(
+            "{}{LONG_ACTION_SEPARATOR}{held}",
+            tap.unwrap_or_default()
+        )),
+    }
+}
+
+fn chosen_action(actions: &str, long: bool) -> &str {
+    match actions.split_once(LONG_ACTION_SEPARATOR) {
+        Some((_, held)) if long => held,
+        Some((tap, _)) => tap,
+        None if long => "",
+        None => actions,
+    }
+}
+
+fn press_inserted_node_with(identifier: &str, value: Option<f64>, long: bool) -> bool {
     let _held = host::lock();
 
     let Some(rest) = identifier
@@ -1802,9 +1831,15 @@ fn press_inserted_node_with(identifier: &str, value: Option<f64>) -> bool {
         return false;
     };
 
-    let Some((action, key)) = rest.split_once(':') else {
+    let Some((actions, key)) = rest.split_once(':') else {
         return false;
     };
+
+    let action = chosen_action(actions, long);
+
+    if action.is_empty() {
+        return true;
+    }
 
     if registration.is_empty() || !registration.bytes().all(|byte| byte.is_ascii_digit()) {
         return false;

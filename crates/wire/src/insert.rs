@@ -868,16 +868,29 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
             out.prop_string(properties.role, b"button");
         }
 
+        let events: &[&[u8]] = if node.kind == INSERT_SLIDER {
+            &[b"change"]
+        } else if holds_long_action(tap) {
+            &[b"press", b"longPress"]
+        } else {
+            &[b"press"]
+        };
+
         out.put16(properties.on);
         out.put_tag(Tag::Array);
-        out.put32(1);
-        out.put_tag(Tag::String);
-        out.put_string(if node.kind == INSERT_SLIDER {
-            b"change"
-        } else {
-            b"press"
-        });
+        out.put32(events.len() as u32);
+
+        for event in events {
+            out.put_tag(Tag::String);
+            out.put_string(event);
+        }
     }
+}
+
+fn holds_long_action(tap: &[u8]) -> bool {
+    tap.iter()
+        .position(|byte| *byte == b'|')
+        .is_some_and(|at| tap.get(at + 1).is_some_and(|next| *next != b':'))
 }
 
 fn encodable(value: &serde_json::Value, depth: u32) -> bool {
@@ -2450,7 +2463,7 @@ mod follow_text_tests {
 }
 
 #[cfg(test)]
-mod motion_tests {
+mod node_tests {
     use super::*;
     use crate::format::scan;
 
@@ -2470,5 +2483,31 @@ mod motion_tests {
         let mut spans = [Span::default(); 4];
 
         assert_eq!(scan(written, &mut spans), Some(2));
+    }
+
+    #[test]
+    fn a_held_action_listens_for_long_presses_too() {
+        let held = |tap: &str| {
+            let mut node = AstralInsertNode::empty();
+            node.kind = INSERT_VIEW;
+            write_tap(&mut node, tap);
+            let mut batch = Out::batch();
+            put_node(&mut batch, 7, &node);
+            let written = unsafe { core::slice::from_raw_parts(batch.bytes, batch.length) };
+            let mut spans = [Span::default(); 2];
+            assert_eq!(scan(written, &mut spans), Some(1));
+            written.windows(9).any(|window| window == b"longPress")
+        };
+
+        assert!(held("astral.tap.1:open|menu:5"));
+        assert!(held("astral.tap.1:|menu:5"));
+        assert!(!held("astral.tap.1:open:5"));
+        assert!(!held("astral.tap.1:open|:5"));
+    }
+
+    fn write_tap(node: &mut AstralInsertNode, tap: &str) {
+        for (slot, byte) in node.tap.iter_mut().zip(tap.bytes()) {
+            *slot = byte as c_char;
+        }
     }
 }

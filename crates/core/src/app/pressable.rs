@@ -71,6 +71,20 @@ pub fn press(identifier: &str) -> bool {
     }
 }
 
+pub fn holds_long_action(identifier: &str) -> bool {
+    identifier.starts_with(INSERTED_PREFIX)
+        && identifier
+            .split(':')
+            .nth(1)
+            .and_then(|actions| actions.split_once(crate::lua::host::nodes::LONG_ACTION_SEPARATOR))
+            .is_some_and(|(_, held)| !held.is_empty())
+}
+
+pub fn long_press(identifier: &str) -> bool {
+    identifier.starts_with(INSERTED_PREFIX)
+        && crate::lua::host::nodes::long_press_inserted_node(identifier)
+}
+
 fn press_profile_tab(identifier: &str) -> bool {
     let pressed = crate::wire::profile_tabs::press(identifier);
 

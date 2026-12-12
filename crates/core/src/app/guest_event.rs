@@ -17,6 +17,7 @@ pub const HANDLED_CLOSE_MENU: i32 = 2;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EventIds {
     pub press: Option<u16>,
+    pub long_press: Option<u16>,
     pub change: Option<u16>,
     pub row_press_down: Option<u16>,
     pub index: Option<u16>,
@@ -37,6 +38,7 @@ fn position(names: &[String], wanted: &str) -> Option<u16> {
 pub fn ids_from(names: &[String]) -> EventIds {
     EventIds {
         press: position(names, "press"),
+        long_press: position(names, "longPress"),
         change: position(names, "change"),
         row_press_down: position(names, "rowPressDown"),
         index: position(names, "index"),
@@ -96,6 +98,7 @@ pub fn row_index(event: &[u8], index_property: Option<u16>) -> i64 {
 #[derive(Debug, PartialEq)]
 pub enum Event<'a> {
     Press(i32),
+    LongPress(i32),
     Change(i32, &'a [u8]),
     RowPressDown(i32, i64),
     Dismiss(i32),
@@ -115,6 +118,7 @@ pub fn decode<'a>(event: &'a [u8], ids: &EventIds) -> Event<'a> {
 
     match Some(kind) {
         kind if kind == ids.press => Event::Press(node),
+        kind if kind == ids.long_press => Event::LongPress(node),
         kind if kind == ids.change => Event::Change(node, &event[PAYLOAD_OFFSET..]),
         kind if kind == ids.row_press_down => {
             Event::RowPressDown(node, row_index(event, ids.index))
@@ -146,6 +150,13 @@ pub fn handle(event: &[u8]) -> i32 {
 
     match decode(event, ids) {
         Event::Press(node) => press(node),
+        Event::LongPress(node) => {
+            if super::long_press(node) {
+                HANDLED
+            } else {
+                PASS
+            }
+        }
         Event::Change(node, payload) => {
             if super::slide(node, payload) {
                 HANDLED
@@ -198,6 +209,7 @@ mod tests {
             "change".into(),
             "rowPressDown".into(),
             "index".into(),
+            "longPress".into(),
         ])
     }
 
@@ -217,6 +229,7 @@ mod tests {
             decode(&frame(2, 9, &[4, 5]), &ids()),
             Event::Change(9, &[4, 5])
         );
+        assert_eq!(decode(&frame(5, 3, &[]), &ids()), Event::LongPress(3));
         assert_eq!(decode(&frame(42, 9, &[]), &ids()), Event::Other(9));
         assert_eq!(decode(&[0, 1, 2], &ids()), Event::Other(0));
     }

@@ -62,6 +62,7 @@ const VTABLE_RETRY: Duration = Duration::from_millis(100);
 const FAST_RETRY: Duration = Duration::from_millis(2);
 const SLOW_RETRY: Duration = Duration::from_millis(100);
 const OVERLAY_GONE_DELAY: Duration = Duration::from_millis(500);
+const GESTURE_BEGAN: isize = 1;
 const GESTURE_ENDED: isize = 3;
 const TOUCH_UP_INSIDE_OR_OUTSIDE: usize = (1 << 6) | (1 << 7);
 const RETAIN_NONATOMIC: usize = 1;
@@ -172,6 +173,7 @@ static EXPRESSION_TAP_KEY: u8 = 2;
 static FALLBACK_TAP_KEY: u8 = 3;
 static SLIDER_KEY: u8 = 4;
 static EDGE_SWIPE_KEY: u8 = 5;
+static LONG_PRESS_KEY: u8 = 6;
 
 fn key(marker: &'static u8) -> *const c_void {
     core::ptr::from_ref(marker).cast()

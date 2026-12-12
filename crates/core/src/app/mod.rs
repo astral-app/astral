@@ -596,6 +596,10 @@ pub fn press(node: i32) -> Option<pressable::Pressable> {
     pressable::press(&identifier).then(|| pressable::pressable(&identifier))
 }
 
+pub fn long_press(node: i32) -> bool {
+    identifier_of(node).is_some_and(|identifier| pressable::long_press(&identifier))
+}
+
 pub fn composer_event(event: &[u8]) -> Option<Vec<u8>> {
     if event.is_empty() || event.len() > COMPOSER_EVENT_LIMIT {
         return None;
