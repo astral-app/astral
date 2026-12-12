@@ -41,9 +41,10 @@ runs:
         folder="$RUNNER_TEMP/astral-cli"
         deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
         while :; do
-          runs=$(fetch "$api/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=5" | jq -r '.workflow_runs[].id') || runs=""
+          runs=$(fetch "$api/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"') || runs=""
           pending=false
-          for run in $runs; do
+          while read -r run state; do
+            [ -n "$run" ] || continue
             url=$(fetch "$api/actions/runs/$run/artifacts?name=astral-cli" | jq -r '.artifacts[0].archive_download_url // empty') || url=""
             if [ -n "$url" ]; then
               mkdir -p "$folder"
@@ -56,10 +57,10 @@ runs:
               exit 0
             fi
             status=$(fetch "$api/actions/runs/$run/jobs?per_page=100" | jq -r '.jobs[] | select(.name == "Build the astral CLI") | .status') || status=""
-            if [ -n "$status" ] && [ "$status" != "completed" ]; then
+            if [ "${status:-$state}" != "completed" ]; then
               pending=true
             fi
-          done
+          done <<< "$runs"
           if [ "$pending" != true ] || [ "$(date +%s)" -ge "$deadline" ]; then
             break
           fi
@@ -72,7 +73,7 @@ runs:
       if: steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
       shell: bash
       run: |-
-        mbx build --quiet -p astral-tools
+        "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
         mkdir -p "$RUNNER_TEMP/astral-cli"
         cp target/debug/astral "$RUNNER_TEMP/astral-cli/astral"
         echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
