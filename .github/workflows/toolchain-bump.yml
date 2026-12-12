@@ -31,10 +31,9 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq clang libsqlite3-dev libssl-dev
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
 
       - name: Bump the pinned nightly
         id: bump

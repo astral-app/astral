@@ -1,0 +1,62 @@
+name: Install apt packages
+description: Installs the listed apt packages the runner lacks, from cached .deb files when the runner image has not changed.
+
+inputs:
+  packages:
+    description: Space-separated package names
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Find missing packages
+      id: missing
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |-
+        missing=()
+        for package in $PACKAGES; do
+          status=$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)
+          [ "$status" = installed ] || missing+=("$package")
+        done
+        echo "packages=${missing[*]}" >> "$GITHUB_OUTPUT"
+        echo "key=apt-${ImageOS:-unknown}-${ImageVersion:-unknown}-$(echo "${missing[*]}" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        echo "Missing: ${missing[*]:-none}"
+
+    - name: Restore cached packages
+      if: steps.missing.outputs.packages != ''
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/apt-debs
+        key: ${{ steps.missing.outputs.key }}
+
+    - name: Install cached packages
+      if: steps.missing.outputs.packages != '' && steps.cache.outputs.cache-hit == 'true'
+      id: cached
+      continue-on-error: true
+      shell: bash
+      run: sudo dpkg -i ~/.cache/apt-debs/*.deb
+
+    - name: Download and install packages
+      if: steps.missing.outputs.packages != '' && (steps.cache.outputs.cache-hit != 'true' || steps.cached.outcome == 'failure')
+      id: download
+      shell: bash
+      env:
+        MISSING: ${{ steps.missing.outputs.packages }}
+      run: |-
+        read -ra packages <<< "$MISSING"
+        sudo apt-get -o Acquire::Retries=5 update -qq
+        sudo apt-get clean
+        sudo apt-get -o Acquire::Retries=5 install -y -qq "${packages[@]}"
+        mkdir -p ~/.cache/apt-debs
+        rm -f ~/.cache/apt-debs/*.deb
+        cp /var/cache/apt/archives/*.deb ~/.cache/apt-debs/ 2>/dev/null || true
+
+    - name: Save packages
+      if: steps.download.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.cache/apt-debs
+        key: ${{ steps.missing.outputs.key }}
