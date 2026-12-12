@@ -4,12 +4,14 @@ use std::ffi::CStr;
 use astral_core::diagnostics::locate::{
     AstralImageView, astral_locate_function_referencing, astral_locate_host_call,
     astral_locate_unique_caller, astral_read_property_names, located_hook_points,
-    located_host_vtable,
+    located_host_vtable, located_reducer_table,
 };
 
 use astral_core::wire::properties::{NAMES, astral_wire_resolve_properties, current};
 
-use crate::compat::{HOST_CALL_SEAM, HOST_VTABLE_SEAM, OPS_ARRIVED_SEAM, Probe};
+use crate::compat::{
+    HOST_CALL_SEAM, HOST_VTABLE_SEAM, OPS_ARRIVED_SEAM, Probe, REDUCER_TABLE_SEAM,
+};
 
 const EXPECTED_OPS_ARRIVED: u64 = 0x0033_3ce8;
 const EXPECTED_HOST_CALL: u64 = 0x7cf00;
@@ -81,10 +83,12 @@ fn resolve(names: &[String]) -> (usize, Option<String>) {
 pub fn probe(image: &[u8]) -> Probe {
     let (ops_arrived, host_call) = located_hook_points(&view(image));
     let host_vtable = located_host_vtable(&view(image));
+    let (reducer_table, reducers) = located_reducer_table(&view(image));
     let located_via = [
         (OPS_ARRIVED_SEAM, ops_arrived.via),
         (HOST_CALL_SEAM, host_call.via),
         (HOST_VTABLE_SEAM, host_vtable.via),
+        (REDUCER_TABLE_SEAM, reducer_table.via),
     ]
     .into_iter()
     .filter_map(|(seam, via)| Some((seam.to_owned(), via?.to_owned())))
@@ -116,6 +120,8 @@ pub fn probe(image: &[u8]) -> Probe {
         resolved: i64::try_from(resolved).unwrap_or(i64::MAX),
         missing,
         properties,
+        reducer_table: reducer_table.offset,
+        reducers: reducers.into_iter().collect(),
     }
 }
 

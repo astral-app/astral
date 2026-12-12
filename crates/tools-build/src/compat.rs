@@ -247,11 +247,65 @@ pub struct Probe {
     pub properties: BTreeMap<String, u16>,
     #[serde(default)]
     pub located_via: BTreeMap<String, String>,
+    #[serde(default)]
+    pub reducer_table: u64,
+    #[serde(default)]
+    pub reducers: BTreeMap<String, Vec<String>>,
 }
 
 pub const OPS_ARRIVED_SEAM: &str = "opsArrived";
 pub const HOST_CALL_SEAM: &str = "hostCall";
 pub const HOST_VTABLE_SEAM: &str = "hostVtable";
+pub const REDUCER_TABLE_SEAM: &str = "reducerTable";
+
+fn reducer_text(probe: &Probe) -> String {
+    let count: usize = probe.reducers.values().map(Vec::len).sum();
+    format!(
+        "{}, {count} reducers in {} domains",
+        located_text(probe, REDUCER_TABLE_SEAM, probe.reducer_table),
+        probe.reducers.len()
+    )
+}
+
+fn reducer_names(probe: &Probe) -> std::collections::BTreeSet<String> {
+    probe
+        .reducers
+        .iter()
+        .flat_map(|(domain, dispatches)| {
+            dispatches
+                .iter()
+                .map(move |dispatch| format!("{domain}/{dispatch}"))
+        })
+        .collect()
+}
+
+fn reducer_changes(baseline: &Probe, result: &Probe) -> Vec<String> {
+    if baseline.reducers.is_empty() || result.reducers.is_empty() {
+        return Vec::new();
+    }
+
+    let (before, now) = (reducer_names(baseline), reducer_names(result));
+    let listed = |names: Vec<&String>| {
+        names
+            .iter()
+            .map(|name| format!("`{name}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let added: Vec<&String> = now.difference(&before).collect();
+    let removed: Vec<&String> = before.difference(&now).collect();
+    let mut changes = Vec::new();
+
+    if !added.is_empty() {
+        changes.push(format!("Gateway reducers added: {}", listed(added)));
+    }
+
+    if !removed.is_empty() {
+        changes.push(format!("Gateway reducers removed: {}", listed(removed)));
+    }
+
+    changes
+}
 
 fn located_text(probe: &Probe, seam: &str, offset: u64) -> String {
     match probe.located_via.get(seam) {
@@ -458,6 +512,11 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
             baseline.probe.host_vtable != 0,
             result.probe.host_vtable != 0,
         ),
+        (
+            "Gateway reducer table",
+            baseline.probe.reducer_table != 0,
+            result.probe.reducer_table != 0,
+        ),
     ] {
         if before != now {
             changes.push(format!(
@@ -477,6 +536,7 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
 
     changes.extend(fallback_changes(result, baseline));
     changes.extend(struct_changes(result, baseline));
+    changes.extend(reducer_changes(&baseline.probe, &result.probe));
     changes.extend(export_changes(result, baseline));
 
     if baseline.access_gate != result.access_gate {
@@ -511,7 +571,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         .as_ref()
         .map_or_else(|| "none".to_owned(), |missing| format!("`{missing}`"));
     let mut report = format!(
-        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | {} |\n| Host-call entry | {} |\n| Host callbacks vtable | {} |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
+        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | {} |\n| Host-call entry | {} |\n| Host callbacks vtable | {} |\n| Gateway reducer table | {} |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
         result.version,
         result.build,
         result.channel,
@@ -519,6 +579,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         located_text(&result.probe, OPS_ARRIVED_SEAM, result.probe.ops_arrived),
         located_text(&result.probe, HOST_CALL_SEAM, result.probe.host_call),
         located_text(&result.probe, HOST_VTABLE_SEAM, result.probe.host_vtable),
+        reducer_text(&result.probe),
         result.probe.property_count,
         result.probe.resolved,
         access_gate_text(result.access_gate),

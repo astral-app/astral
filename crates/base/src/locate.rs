@@ -1256,6 +1256,109 @@ pub unsafe extern "C" fn astral_locate_host_vtable(image: *const AstralImageView
         .unwrap_or(0)
 }
 
+const REDUCER_DOMAIN_ENTRY: usize = 32;
+const REDUCER_ENTRY: u64 = 24;
+const MAX_DOMAIN_REDUCERS: u64 = 128;
+const MIN_REDUCER_DOMAINS: usize = 8;
+
+pub type ReducerDomains = Vec<(String, Vec<String>)>;
+type RawDomain<'a> = (&'a [u8], Vec<&'a [u8]>);
+
+fn is_dispatch_type(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || *byte == b'_')
+}
+
+fn is_domain_name(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'_')
+}
+
+fn pointer_target(image: &Image, pointer: u64) -> u64 {
+    if image.file.is_some() {
+        image.text_base.wrapping_add(pointer & LOW_POINTER_BITS)
+    } else {
+        pointer.wrapping_sub(image.slide as u64)
+    }
+}
+
+fn reducer_domain<'a>(image: &Image<'a>, entry: &[u8]) -> Option<RawDomain<'a>> {
+    let name = field_name(image, entry).filter(|name| is_domain_name(name))?;
+    let list = pointer_target(image, little64(entry, 16)?);
+    let count = little64(entry, 24).filter(|count| (1..=MAX_DOMAIN_REDUCERS).contains(count))?;
+    let reducers = image.bytes(list, count * REDUCER_ENTRY)?;
+    let dispatches = reducers
+        .chunks(REDUCER_ENTRY as usize)
+        .map(|reducer| field_name(image, reducer).filter(|name| is_dispatch_type(name)))
+        .collect::<Option<Vec<_>>>()?;
+
+    Some((name, dispatches))
+}
+
+fn reducer_run<'a>(image: &Image<'a>, bytes: &[u8], start: usize) -> Vec<RawDomain<'a>> {
+    (start..)
+        .step_by(REDUCER_DOMAIN_ENTRY)
+        .map_while(|offset| {
+            reducer_domain(image, bytes.get(offset..offset + REDUCER_DOMAIN_ENTRY)?)
+        })
+        .collect()
+}
+
+fn reducer_table_of<'a>(image: &Image<'a>) -> Option<(u64, Vec<RawDomain<'a>>)> {
+    let mut found = Vec::new();
+
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
+        let mut offset = 0;
+
+        while offset + REDUCER_DOMAIN_ENTRY <= bytes.len() {
+            let run = reducer_run(image, bytes, offset);
+
+            if run.len() >= MIN_REDUCER_DOMAINS {
+                let next = offset + run.len() * REDUCER_DOMAIN_ENTRY;
+                found.push((section.addr + offset as u64 - image.text_base, run));
+                offset = next;
+            } else {
+                offset += 8;
+            }
+        }
+    }
+
+    match <[_; 1]>::try_from(found) {
+        Ok([table]) => Some(table),
+        Err(_) => None,
+    }
+}
+
+fn owned_domains(domains: Vec<RawDomain>) -> ReducerDomains {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+
+    domains
+        .into_iter()
+        .map(|(name, dispatches)| (text(name), dispatches.into_iter().map(text).collect()))
+        .collect()
+}
+
+pub fn located_reducer_table(view: &AstralImageView) -> (Located, ReducerDomains) {
+    let Some((offset, domains)) = parse(view).and_then(|image| {
+        reducer_table_of(&image).map(|(offset, domains)| (offset, owned_domains(domains)))
+    }) else {
+        return (Located::default(), Vec::new());
+    };
+
+    (
+        Located {
+            offset,
+            via: Some(VIA_DATA_SHAPE),
+        },
+        domains,
+    )
+}
+
 const MAX_FIELD_NAME: u64 = 64;
 const LOW_POINTER_BITS: u64 = 0xffff_ffff;
 

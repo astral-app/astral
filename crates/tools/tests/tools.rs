@@ -92,6 +92,41 @@ fn compat_report_names_the_locator_and_flags_a_fallback() {
     );
 }
 
+fn with_reducers(mut result: CompatResult, dispatches: &[&str]) -> CompatResult {
+    result.probe.reducer_table = 0x50d0d38;
+    result.probe.located_via.insert(
+        compat::REDUCER_TABLE_SEAM.to_owned(),
+        "data shape".to_owned(),
+    );
+    result.probe.reducers = BTreeMap::from([(
+        "pins".to_owned(),
+        dispatches.iter().map(|name| (*name).to_owned()).collect(),
+    )]);
+    result
+}
+
+#[test]
+fn compat_report_lists_gateway_reducer_changes() {
+    let before = with_reducers(result("358.0", "a", 499), &["CHANNEL_PINS_UPDATE"]);
+    let after = with_reducers(
+        result("359.0", "b", 499),
+        &["CHANNEL_PINS_ACK", "CHANNEL_PINS_UPDATE"],
+    );
+    let report = compat::report(&after, Some(&before));
+
+    assert!(
+        report.contains(
+            "| Gateway reducer table | `0x50d0d38` via data shape, 2 reducers in 1 domains |"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("Gateway reducers added: `pins/CHANNEL_PINS_ACK`"),
+        "{report}"
+    );
+    assert!(!report.contains("Gateway reducers removed"), "{report}");
+}
+
 #[test]
 fn scaffold_manifest_is_valid_toml() {
     let manifest: toml::Table =

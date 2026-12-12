@@ -88,6 +88,7 @@ mod plugins;
 mod pressable;
 mod properties;
 mod read_state;
+mod reducer_table;
 mod reports;
 mod repositories;
 mod reviews;
