@@ -67,6 +67,32 @@ fn compat_seam_diff_lists_added_removed_and_gate_changes() {
 }
 
 #[test]
+fn compat_report_names_the_locator_and_flags_a_fallback() {
+    let mut before = result("356.0", "a", 499);
+    before.probe.ops_arrived = 0x40;
+    before.probe.located_via.insert(
+        compat::OPS_ARRIVED_SEAM.to_owned(),
+        "string xref".to_owned(),
+    );
+    let mut after = result("357.0", "b", 499);
+    after.probe.ops_arrived = 0x80;
+    after.probe.located_via.insert(
+        compat::OPS_ARRIVED_SEAM.to_owned(),
+        "byte pattern".to_owned(),
+    );
+    let report = compat::report(&after, Some(&before));
+
+    assert!(
+        report.contains("| `opsArrived` | `0x80` via byte pattern |"),
+        "{report}"
+    );
+    assert!(
+        report.contains("`opsArrived` now found via byte pattern (was string xref)"),
+        "{report}"
+    );
+}
+
+#[test]
 fn scaffold_manifest_is_valid_toml() {
     let manifest: toml::Table =
         create::manifest("astral.sample", "Sample", "adrian", &["commands"])

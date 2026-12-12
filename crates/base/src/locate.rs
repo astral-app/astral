@@ -1037,19 +1037,58 @@ pub fn unique_pattern_site(view: &AstralImageView, pattern: &InstructionPattern)
 
 pub const OPS_ARRIVED_NEEDLE: &CStr = c"ops batch dropped";
 
-pub fn hook_points(view: &AstralImageView) -> (u64, u64) {
-    let ops_arrived =
-        match unsafe { astral_locate_function_referencing(view, OPS_ARRIVED_NEEDLE.as_ptr()) } {
-            0 => unique_pattern_site(view, &OPS_ARRIVED_PROLOGUE),
-            found => found,
-        };
+pub const VIA_STRING_XREF: &str = "string xref";
+pub const VIA_CALLER_CHAIN: &str = "caller chain";
+pub const VIA_BYTE_PATTERN: &str = "byte pattern";
+pub const VIA_DATA_SHAPE: &str = "data shape";
 
-    let host_call = match unsafe { astral_locate_host_call(view, ops_arrived) } {
-        0 => unique_pattern_site(view, &HOST_CALL_WRAPPER),
-        found => found,
-    };
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Located {
+    pub offset: u64,
+    pub via: Option<&'static str>,
+}
+
+type LocatorStep<'a> = (&'static str, &'a dyn Fn() -> u64);
+
+pub fn first_hit(chain: &[LocatorStep]) -> Located {
+    chain
+        .iter()
+        .find_map(|(via, locate)| match locate() {
+            0 => None,
+            offset => Some(Located {
+                offset,
+                via: Some(via),
+            }),
+        })
+        .unwrap_or_default()
+}
+
+pub fn located_hook_points(view: &AstralImageView) -> (Located, Located) {
+    let ops_arrived = first_hit(&[
+        (VIA_STRING_XREF, &|| unsafe {
+            astral_locate_function_referencing(view, OPS_ARRIVED_NEEDLE.as_ptr())
+        }),
+        (VIA_BYTE_PATTERN, &|| {
+            unique_pattern_site(view, &OPS_ARRIVED_PROLOGUE)
+        }),
+    ]);
+
+    let host_call = first_hit(&[
+        (VIA_CALLER_CHAIN, &|| unsafe {
+            astral_locate_host_call(view, ops_arrived.offset)
+        }),
+        (VIA_BYTE_PATTERN, &|| {
+            unique_pattern_site(view, &HOST_CALL_WRAPPER)
+        }),
+    ]);
 
     (ops_arrived, host_call)
+}
+
+pub fn hook_points(view: &AstralImageView) -> (u64, u64) {
+    let (ops_arrived, host_call) = located_hook_points(view);
+
+    (ops_arrived.offset, host_call.offset)
 }
 
 pub fn function_words(view: &AstralImageView, offset: u64, count: usize) -> Vec<u32> {
@@ -1193,8 +1232,21 @@ fn host_vtable_by_shape(image: &Image) -> Option<u64> {
     }
 }
 
+fn located_host_vtable_of(image: &Image) -> Located {
+    first_hit(&[
+        (VIA_BYTE_PATTERN, &|| {
+            host_vtable_by_pattern(image).unwrap_or(0)
+        }),
+        (VIA_DATA_SHAPE, &|| host_vtable_by_shape(image).unwrap_or(0)),
+    ])
+}
+
 fn host_vtable_of(image: &Image) -> Option<u64> {
-    host_vtable_by_pattern(image).or_else(|| host_vtable_by_shape(image))
+    Some(located_host_vtable_of(image).offset).filter(|offset| *offset != 0)
+}
+
+pub fn located_host_vtable(view: &AstralImageView) -> Located {
+    parse(view).map_or_else(Located::default, |image| located_host_vtable_of(&image))
 }
 
 pub fn host_vtable(view: &AstralImageView) -> Option<u64> {

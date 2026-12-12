@@ -70,6 +70,35 @@ pub struct Probe {
     pub missing: Option<String>,
     #[serde(default)]
     pub properties: BTreeMap<String, u16>,
+    #[serde(default)]
+    pub located_via: BTreeMap<String, String>,
+}
+
+pub const OPS_ARRIVED_SEAM: &str = "opsArrived";
+pub const HOST_CALL_SEAM: &str = "hostCall";
+pub const HOST_VTABLE_SEAM: &str = "hostVtable";
+
+fn located_text(probe: &Probe, seam: &str, offset: u64) -> String {
+    match probe.located_via.get(seam) {
+        Some(via) if offset != 0 => format!("`0x{offset:x}` via {via}"),
+        _ => format!("`0x{offset:x}`"),
+    }
+}
+
+fn fallback_changes(result: &CompatResult, baseline: &CompatResult) -> Vec<String> {
+    [
+        ("`opsArrived`", OPS_ARRIVED_SEAM),
+        ("Host-call entry", HOST_CALL_SEAM),
+        ("Host callbacks vtable", HOST_VTABLE_SEAM),
+    ]
+    .into_iter()
+    .filter_map(|(label, seam)| {
+        let before = baseline.probe.located_via.get(seam)?;
+        let now = result.probe.located_via.get(seam)?;
+
+        (before != now).then(|| format!("{label} now found via {now} (was {before})"))
+    })
+    .collect()
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -269,6 +298,7 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
         }
     }
 
+    changes.extend(fallback_changes(result, baseline));
     changes.extend(export_changes(result, baseline));
 
     if baseline.access_gate != result.access_gate {
@@ -303,14 +333,14 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         .as_ref()
         .map_or_else(|| "none".to_owned(), |missing| format!("`{missing}`"));
     let mut report = format!(
-        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | `0x{:x}` |\n| Host-call entry | `0x{:x}` |\n| Host callbacks vtable | `0x{:x}` |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
+        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | {} |\n| Host-call entry | {} |\n| Host callbacks vtable | {} |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
         result.version,
         result.build,
         result.channel,
         result.phoenix_uuid,
-        result.probe.ops_arrived,
-        result.probe.host_call,
-        result.probe.host_vtable,
+        located_text(&result.probe, OPS_ARRIVED_SEAM, result.probe.ops_arrived),
+        located_text(&result.probe, HOST_CALL_SEAM, result.probe.host_call),
+        located_text(&result.probe, HOST_VTABLE_SEAM, result.probe.host_vtable),
         result.probe.property_count,
         result.probe.resolved,
         access_gate_text(result.access_gate),
