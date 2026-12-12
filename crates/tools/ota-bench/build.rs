@@ -1,7 +1,7 @@
 use std::env;
 use std::path::PathBuf;
 
-const SOURCES: &str = "packages/core/lua/pluto/sources.txt";
+const SOURCES: &str = "crates/lua/src/pluto/sources.txt";
 const INCLUDE: &str = "vendor/pluto/src";
 
 fn repository() -> PathBuf {

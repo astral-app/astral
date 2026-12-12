@@ -115,7 +115,7 @@ Each phase is one PR and is proved on the vphone and the AVD.
 
 ## Phase 0 results
 
-Measured on 2026-12-09 with `packages/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `crates/studio` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
+Measured on 2026-12-09 with `crates/tools/ota-bench`. The guest is `astral-core` with Pluto, built from `crates/studio` with `--features bench` for `wasm32-wasip1` (6.5 MB). Each run starts the 82 plugins enabled on the test vphone with that device's settings, replays the 26 captured batches once to warm up, then 20 more times (520 samples). Launch is cached-module load, instantiate, core start and the first timer pump; Cranelift and Pulley load a module precompiled on the first run.
 
 | Device | Engine | Launch | Batch p50 | Batch p95 | Batch p99 |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -133,7 +133,7 @@ wasmi 2 cannot load the module: it has no exception-handling support, which Plut
 
 Pulley misses both pass marks by more than an order of magnitude: 45 to 48 ms per batch at the 95th percentile against 2 ms, and launch 1.8 to 2.8 s slower than native against 150 ms. The slow batches are the ones that run plugin Lua, so the cost is Pluto interpreted inside the Pulley interpreter. Cranelift is within about 2x of native, but iOS without a JIT grant cannot run it, and sideloaded iOS is the install the bundle exists for. Phase 1 does not start on this design: running core and the plugins in WASM on jailed iOS would make every Lua-touching batch drop frames.
 
-Rerun with `cargo build --release` in `packages/tools/ota-bench` (add `--target aarch64-apple-ios --no-default-features --features native,wasmtime` with `IPHONEOS_DEPLOYMENT_TARGET=17.0`, or the NDK's clang for `aarch64-linux-android`), then `astral-ota-bench <native|cranelift|pulley|wasmi> <root> --wasm core.wasm --cache <file>`, where `<root>` holds `settings.toml`, `plugins/` and `capture/*.bin` from `cargo astral vphone capture`.
+Rerun with `cargo build --release` in `crates/tools/ota-bench` (add `--target aarch64-apple-ios --no-default-features --features native,wasmtime` with `IPHONEOS_DEPLOYMENT_TARGET=17.0`, or the NDK's clang for `aarch64-linux-android`), then `astral-ota-bench <native|cranelift|pulley|wasmi> <root> --wasm core.wasm --cache <file>`, where `<root>` holds `settings.toml`, `plugins/` and `capture/*.bin` from `cargo astral vphone capture`.
 
 ### Pluto native, core in WASM
 
