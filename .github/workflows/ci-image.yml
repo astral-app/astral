@@ -33,7 +33,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - uses: jdx/mr-boxington-action@00e19edad7cad5629639829cac4076ef979148eb
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
           backend: local

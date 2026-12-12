@@ -13,6 +13,7 @@ propertiesFound = 112
 propertiesExpected = 112
 missingProperties = []
 missingHookAnchors = []
+accessGate = true
 
 [classes]
 GuestHost = true
