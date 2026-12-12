@@ -5,6 +5,18 @@ use sha2::{Digest, Sha256};
 
 const CACHE_VARIABLE: &str = "ASTRAL_NATIVE_CACHE";
 const DISABLE_VARIABLE: &str = "ASTRAL_NATIVE_CACHE_OFF";
+const MINIMUM_OPT_FLAG: &str = "-O2";
+
+pub fn opt_flag() -> &'static str {
+    println!("cargo:rerun-if-env-changed=OPT_LEVEL");
+
+    match std::env::var("OPT_LEVEL").as_deref() {
+        Ok("3") => "-O3",
+        Ok("s") => "-Os",
+        Ok("z") => "-Oz",
+        _ => MINIMUM_OPT_FLAG,
+    }
+}
 
 pub struct Inputs<'a> {
     pub name: &'a str,

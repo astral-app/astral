@@ -7,9 +7,8 @@ fn main() {
     link_lua_for_host();
 }
 
-const PLUTO_FLAGS: [&str; 6] = [
+const PLUTO_FLAGS: [&str; 5] = [
     "-std=c++20",
-    "-O1",
     "-w",
     "-DLUA_USE_POSIX",
     "-DLUA_USE_LONGJMP",
@@ -32,6 +31,7 @@ fn pluto_sources(root: &Path) -> Vec<PathBuf> {
 fn start_pluto(source: &Path, object: &Path, include: &Path) -> std::process::Child {
     Command::new("c++")
         .args(PLUTO_FLAGS)
+        .arg(astral_native_cache::opt_flag())
         .arg("-I")
         .arg(include)
         .arg("-c")
@@ -96,7 +96,8 @@ fn link_lua_for_host() {
     let directory = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let sources = pluto_sources(&root);
     let archive = directory.join("liblua_host.a");
-    let flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+    let mut flags: Vec<String> = PLUTO_FLAGS.iter().map(|flag| (*flag).to_owned()).collect();
+    flags.push(astral_native_cache::opt_flag().to_owned());
     let headers = astral_native_cache::headers_under(&include);
 
     for source in &sources {
