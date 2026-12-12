@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
+use crate::consts::constants;
 use crate::enums::{EnumLiteral, literal_findings};
 use crate::format::format;
 use crate::keywords::{is_word_byte, long_keywords};
@@ -192,6 +193,20 @@ fn astral_paths(mask: &str) -> Vec<(usize, String)> {
     found
 }
 
+fn constant_problems(source: &str) -> Vec<Problem> {
+    constants(source)
+        .into_iter()
+        .map(|constant| Problem {
+            line: constant.line,
+            severity: Severity::Info,
+            message: format!(
+                "{} never changes; declare it local {} <const> so Pluto folds it",
+                constant.name, constant.name
+            ),
+        })
+        .collect()
+}
+
 fn api_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Problem> {
     astral_paths(mask)
         .into_iter()
@@ -255,6 +270,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     let mut problems = error_problems(input.error);
     problems.extend(pluto_problems(input.warnings));
     problems.extend(long_keyword_problems(input.source));
+    problems.extend(constant_problems(input.source));
 
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));

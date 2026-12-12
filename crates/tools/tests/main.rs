@@ -37,6 +37,7 @@ mod ipa_slim;
 mod jni_bindings;
 mod json_files;
 mod lint;
+mod lint_constants;
 mod lottie;
 mod lsp;
 mod lua_casing;
