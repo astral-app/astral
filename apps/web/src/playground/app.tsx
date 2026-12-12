@@ -7,6 +7,7 @@ import { createHotkeys } from '@tanstack/solid-hotkeys';
 import {
 	BookIcon,
 	ClockIcon,
+	CodeIcon,
 	DownloadIcon,
 	ExternalIcon,
 	FolderIcon,
@@ -216,6 +217,11 @@ export function PlaygroundApp() {
 		layout.togglePanel();
 	}
 
+	function toggleVim() {
+		layout.vim = !layout.vim;
+		layout.save();
+	}
+
 	const actions = createMemo<Action[]>(() => {
 		const plugin = isPlugin();
 		const list: (Action | false)[] = [
@@ -302,6 +308,13 @@ export function PlaygroundApp() {
 				icon: WandIcon,
 				keys: KEYS.format,
 				run: format,
+			},
+			plugin && {
+				id: 'vim',
+				label: layout.vim ? 'Turn off Vim keys' : 'Turn on Vim keys',
+				group: 'Code',
+				icon: CodeIcon,
+				run: toggleVim,
 			},
 			{
 				id: 'console',
@@ -494,6 +507,7 @@ export function PlaygroundApp() {
 										}
 										onToggleBreakpoint={(line) => debug.toggle(line)}
 										onInput={(value) => session.edited(value)}
+										vim={layout.vim}
 									/>
 								</div>
 							</Match>
