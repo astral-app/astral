@@ -98,13 +98,4 @@ svg = [
 	"rn_activity_announcement",
 ]
 
-sounds = [
-	"bit_message1",
-	"call_ringing",
-	"deafen",
-	"disconnect",
-	"message1",
-	"mute",
-	"ptt_start",
-	"ptt_stop",
-]
+sounds = ["bit_message1", "call_ringing", "deafen", "disconnect", "message1", "mute", "ptt_start", "ptt_stop"]

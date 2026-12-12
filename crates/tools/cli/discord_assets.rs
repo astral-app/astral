@@ -152,7 +152,7 @@ pub fn collect(path: &Path) -> Result<Assets, String> {
     Ok(assets)
 }
 
-const FORMATTED_WIDTH: usize = 100;
+const FORMATTED_WIDTH: usize = 120;
 
 fn toml_array(key: &str, names: &[&String]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
