@@ -10,7 +10,7 @@ libc = "0.2"
 regex-lite = "0.1"
 semver = "1"
 sonic-rs = "0.5"
-toml = "0.8"
+toml = "1.2"
 unicode-segmentation = "1"
 
 [dependencies.tungstenite]
@@ -60,7 +60,7 @@ name = "lua"
 path = "tests/main.rs"
 
 [dependencies.zstd]
-version = "0.13"
+version = "0.14"
 default-features = false
 
 [lints.rust]
