@@ -15,7 +15,7 @@ path = "src/bin/astral-lsp.rs"
 test = false
 
 [features]
-preview = ["dep:astral-core", "dep:astral-graphics", "dep:base64"]
+preview = ["dep:astral-core", "dep:astral-graphics", "dep:astral-layout", "dep:base64"]
 bench = ["dep:astral-core"]
 
 [dependencies]
@@ -37,6 +37,10 @@ optional = true
 path = "../graphics"
 default-features = false
 features = ["lottie"]
+optional = true
+
+[dependencies.astral-layout]
+path = "../layout"
 optional = true
 
 [dependencies.base64]

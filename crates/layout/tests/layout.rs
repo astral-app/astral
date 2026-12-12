@@ -1,0 +1,218 @@
+use astral_layout::{Request, layout};
+use serde_json::json;
+
+fn frames(request: serde_json::Value) -> std::collections::BTreeMap<String, [f32; 4]> {
+    layout(&serde_json::from_value::<Request>(request).expect("request"))
+}
+
+#[test]
+fn a_row_shares_space_by_flex() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": { "direction": "row", "padding": 10, "gap": 10 }, "children": [
+            { "kind": "view", "props": { "width": 50, "height": 20 } },
+            { "kind": "view", "props": { "flex": 1, "height": "fill" } },
+        ] },
+    }));
+
+    assert_eq!(laid[""], [0.0, 0.0, 300.0, 100.0]);
+    assert_eq!(laid["0"], [10.0, 10.0, 50.0, 20.0]);
+    assert_eq!(laid["1"], [70.0, 10.0, 220.0, 80.0]);
+}
+
+#[test]
+fn text_wraps_to_the_available_width() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "tree": { "kind": "view", "children": [{ "kind": "text", "props": { "maxLines": 2 } }] },
+        "texts": { "0": { "widths": [250.0, 40.0], "line": 20.0 } },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 40.0]);
+}
+
+#[test]
+fn stack_children_overlay_with_gravity() {
+    let laid = frames(json!({
+        "width": 200.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "view", "props": { "height": 100 } },
+            { "kind": "view", "props": { "width": 20, "height": 20, "gravity": "center" } },
+            { "kind": "view", "props": { "width": 10, "height": 10, "gravity": "bottom|end" } },
+        ] },
+    }));
+
+    assert_eq!(laid[""], [0.0, 0.0, 200.0, 100.0]);
+    assert_eq!(laid["0"], [0.0, 0.0, 200.0, 100.0]);
+    assert_eq!(laid["1"], [90.0, 40.0, 20.0, 20.0]);
+    assert_eq!(laid["2"], [190.0, 90.0, 10.0, 10.0]);
+}
+
+#[test]
+fn absolute_children_sit_on_their_gravity_edges() {
+    let laid = frames(json!({
+        "width": 200.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "children": [
+            { "kind": "view", "props": { "absolute": true, "width": 30, "height": 10, "gravity": "bottom|end", "margin": [0, 0, 5, 5] } },
+            { "kind": "view", "props": { "absolute": true, "width": "fill", "height": 10, "margin": [4, 2, 6, 0] } },
+            { "kind": "view", "props": { "absolute": true, "width": 40, "height": 10, "gravity": "center" } },
+            { "kind": "view", "props": { "hidden": true, "height": 500 } },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [165.0, 85.0, 30.0, 10.0]);
+    assert_eq!(laid["1"], [4.0, 2.0, 190.0, 10.0]);
+    assert_eq!(laid["2"][0], 80.0);
+    assert_eq!(laid["3"][3], 0.0);
+}
+
+#[test]
+fn a_navigator_lays_out_only_its_current_screen() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 50.0,
+        "tree": { "kind": "navigator", "props": { "index": 0 }, "children": [
+            { "kind": "view", "props": { "height": "fill" } },
+            { "kind": "view" },
+        ] },
+    }));
+
+    assert_eq!(laid.len(), 2);
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 50.0]);
+}
+
+#[test]
+fn filling_children_of_a_stack_fill_it() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 300.0,
+        "tree": { "kind": "view", "children": [
+            { "kind": "stack", "props": { "height": "fill", "width": "fill" }, "children": [
+                { "kind": "stack", "props": { "height": "fill", "width": "fill" }, "children": [
+                    { "kind": "view", "props": { "height": "fill", "width": "fill" } },
+                ] },
+                { "kind": "view", "props": { "height": "fill", "width": "fill" } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["0.0"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["0.0.0"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["0.1"], [0.0, 0.0, 100.0, 300.0]);
+}
+
+#[test]
+fn unsized_stack_children_stretch_like_grid_items() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 300.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "stack", "children": [{ "kind": "view", "props": { "height": 40 } }] },
+            { "kind": "view", "props": { "padding": 5 } },
+            { "kind": "view", "props": { "height": 20, "gravity": "bottom" } },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["0.0"], [0.0, 0.0, 100.0, 40.0]);
+    assert_eq!(laid["1"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["2"], [0.0, 280.0, 0.0, 20.0]);
+}
+
+#[test]
+fn an_absolute_first_child_does_not_size_a_stack() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "tree": { "kind": "stack", "props": { "width": "fill", "padding": [0, 59, 0, 0] }, "children": [
+            { "kind": "stack", "props": { "width": "fill" }, "children": [
+                { "kind": "stack", "props": { "absolute": true, "gravity": "bottom", "width": "fill", "height": 1 } },
+                { "kind": "view", "props": { "direction": "row", "width": "fill", "minHeight": 56 } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid[""], [0.0, 0.0, 300.0, 115.0]);
+    assert_eq!(laid["0"], [0.0, 59.0, 300.0, 56.0]);
+    assert_eq!(laid["0.0"], [0.0, 55.0, 300.0, 1.0]);
+    assert_eq!(laid["0.1"], [0.0, 0.0, 300.0, 56.0]);
+}
+
+#[test]
+fn fill_inside_an_auto_sized_parent_takes_its_content_size() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "height": 800.0,
+        "tree": { "kind": "view", "props": { "height": "fill" }, "children": [
+            { "kind": "view", "props": { "direction": "row", "width": "fill" }, "children": [
+                { "kind": "stack", "props": { "flex": 1 }, "children": [
+                    { "kind": "view", "props": { "width": "fill", "height": "fill" }, "children": [
+                        { "kind": "view", "props": { "height": 34 } },
+                    ] },
+                ] },
+                { "kind": "view", "props": { "width": 40, "height": 20 } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid[""], [0.0, 0.0, 300.0, 800.0]);
+    assert_eq!(laid["0"], [0.0, 0.0, 300.0, 34.0]);
+    assert_eq!(laid["0.0"], [0.0, 0.0, 260.0, 34.0]);
+    assert_eq!(laid["0.0.0"], [0.0, 0.0, 260.0, 34.0]);
+}
+
+#[test]
+fn a_filling_list_keeps_its_parent_size_and_scrolls() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "height": 500.0,
+        "tree": { "kind": "view", "props": { "height": "fill" }, "children": [
+            { "kind": "view", "props": { "height": 100 } },
+            { "kind": "stack", "props": { "width": "fill", "flex": 1 }, "children": [
+                { "kind": "list", "props": { "width": "fill", "height": "fill" }, "children": [
+                    { "kind": "view", "props": { "height": 900 } },
+                ] },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["1"], [0.0, 100.0, 300.0, 400.0]);
+    assert_eq!(laid["1.0"], [0.0, 0.0, 300.0, 400.0]);
+    assert_eq!(laid["1.0.0"], [0.0, 0.0, 300.0, 900.0]);
+}
+
+#[test]
+fn sheets_sit_below_their_presentation_offset() {
+    let laid = frames(json!({
+        "width": 393.0,
+        "height": 852.0,
+        "tree": { "kind": "stack", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            { "kind": "view", "props": { "presentation": "pageSheet", "width": "fill", "height": "fill" } },
+            { "kind": "sheet", "props": { "fit": true }, "children": [{ "kind": "view", "props": { "height": 200 } }] },
+            { "kind": "sheet", "children": [{ "kind": "view", "props": { "height": 20 } }] },
+        ] },
+    }));
+
+    assert_eq!(laid["1"], [0.0, 62.0, 393.0, 790.0]);
+    assert_eq!(laid["2"], [0.0, 652.0, 393.0, 200.0]);
+    assert_eq!(laid["3"], [0.0, 116.0, 393.0, 736.0]);
+}
+
+#[test]
+fn paging_pages_take_the_pager_width() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "tree": { "kind": "hscroll", "props": { "paging": true, "width": "fill" }, "children": [
+            { "kind": "view", "props": { "direction": "row" }, "children": [
+                { "kind": "view", "props": { "height": 10 } },
+                { "kind": "view", "props": { "height": 10 } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0.0"], [0.0, 0.0, 300.0, 10.0]);
+    assert_eq!(laid["0.1"], [300.0, 0.0, 300.0, 10.0]);
+}

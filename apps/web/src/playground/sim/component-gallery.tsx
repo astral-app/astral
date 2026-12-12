@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { screenComponents, type CapturedComponent } from '~/playground/engine/preview';
 
-import { PhoenixView } from './phoenix-view';
+import { PhoenixScreen } from './phoenix-view';
 import { REAL_CUTS } from './screen-cuts';
 
 type Drawn = CapturedComponent & { route: string };
@@ -131,7 +131,7 @@ export function ComponentGallery() {
 							>
 								{(node) => (
 									<div class='gallery-stage'>
-										<PhoenixView node={node()} />
+										<PhoenixScreen node={node()} />
 									</div>
 								)}
 							</Show>
