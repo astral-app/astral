@@ -261,17 +261,25 @@ jobs:
         run: astral release --stamp "$VERSION"
 
       - name: Build
+        id: android-build
         env:
           ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
           ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
         run: |
           set -euo pipefail
           splits=(discord/base.apk discord/config.arm64_v8a.apk discord/config.xxhdpi.apk discord/config.en.apk)
-          astral android build --abi arm64-v8a --output astral-android "${splits[@]}"
-          astral android build --abi arm64-v8a --slim --output astral-android-slim "${splits[@]}"
-          mv astral-android-slim/sideload astral-android/sideload-slim
+          if astral android build --abi arm64-v8a --output astral-android "${splits[@]}" \
+            && astral android build --abi arm64-v8a --slim --output astral-android-slim "${splits[@]}"; then
+            mv astral-android-slim/sideload astral-android/sideload-slim
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android build failed on the $CHANNEL channel (likely the Phoenix access gate); publishing an iOS-only beta"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            rm -rf astral-android astral-android-slim
+          fi
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - if: steps.android-build.outputs.ok == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-android
           path: astral-android
