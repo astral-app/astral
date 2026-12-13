@@ -39,6 +39,7 @@ pub mod theme;
 pub mod theme_editor;
 mod theme_import;
 pub mod toasts;
+pub mod ui_audit;
 pub mod web_auth;
 mod wire_runtime;
 

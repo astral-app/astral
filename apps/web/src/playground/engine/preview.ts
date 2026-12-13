@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from '~/server/sync';
+import type { Problem } from './tools';
 
 import type { PreviewFile, PreviewMessage, PreviewRequest } from './preview-worker';
 
@@ -204,6 +205,18 @@ async function tool<T>(name: string, input: string): Promise<T> {
  */
 export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<PhoenixNode> {
 	return tool<PhoenixNode>('phoenix_preview', JSON.stringify({ kind, spec }));
+}
+
+export type AuditedUi = { kind: 'sheet' | 'toast'; spec: unknown };
+
+/**
+ * Checks the sheets and toasts a run opened for unlabelled press targets and low-contrast custom colours.
+ * @param source The plugin source, to place each problem on the line of its action or colour.
+ * @param ui The specs the run opened.
+ * @returns One warning per problem.
+ */
+export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
+	return tool<Problem[]>('ui_audit', JSON.stringify({ source, ui }));
 }
 
 /**

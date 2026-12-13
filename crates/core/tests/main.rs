@@ -60,6 +60,7 @@ mod image_assets;
 #[cfg(feature = "graphics")]
 mod haptics;
 mod image_convert;
+mod ui_audit;
 
 #[cfg(feature = "graphics")]
 mod image_render;

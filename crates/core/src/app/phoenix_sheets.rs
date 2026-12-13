@@ -193,7 +193,7 @@ fn color_value(value: &Value, fallback: u32) -> u32 {
 }
 
 #[optimize(size)]
-fn parse_hex(text: &str) -> Option<u32> {
+pub(crate) fn parse_hex(text: &str) -> Option<u32> {
     let digits = text.trim_start_matches('#');
     let value = u32::from_str_radix(digits, 16).ok()?;
 

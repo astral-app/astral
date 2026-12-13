@@ -6,6 +6,8 @@ import {
 	loadPlugins,
 	onHostEvent,
 	onPluginUpdate,
+	uiAudit,
+	type AuditedUi,
 	type HostEvent,
 	type PluginFile,
 } from './engine/preview';
@@ -140,6 +142,8 @@ export class Session {
 	#report = cell<Report | null>(null);
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
+	#accessibility: Problem[] = [];
+	#audits = 0;
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#route = cell('chat');
 	#locale = cell('en-US');
@@ -603,13 +607,34 @@ export class Session {
 	}
 
 	relint() {
-		this.problems = lint(this.source, {
-			entries: this.entries,
-			literals: this.literals,
-			warnings: this.warnings,
-			error: this.report?.error,
-		});
+		this.problems = [
+			...lint(this.source, {
+				entries: this.entries,
+				literals: this.literals,
+				warnings: this.warnings,
+				error: this.report?.error,
+			}),
+			...this.#accessibility,
+		];
 		this.#bytecode.set(bytecodeCost(this.source));
+	}
+
+	private async auditUi(report: Report) {
+		const audit = ++this.#audits;
+		const ui: AuditedUi[] = [
+			...list(report.sheets).flatMap((sheet) =>
+				sheet.spec ? [{ kind: 'sheet' as const, spec: sheet.spec }] : [],
+			),
+			...list(report.toasts).map((toast) => ({ kind: 'toast' as const, spec: toast })),
+		];
+		const found = ui.length > 0 ? await uiAudit(this.source, ui).catch(() => []) : [];
+
+		if (audit !== this.#audits) {
+			return;
+		}
+
+		this.#accessibility = found;
+		this.relint();
 	}
 
 	async execute(reason: RunReason) {
@@ -641,6 +666,7 @@ export class Session {
 		this.warnings = mainWarnings(result.warnings);
 		this.report = report;
 		this.relint();
+		void this.auditUi(report);
 
 		if (!report.world) {
 			return;

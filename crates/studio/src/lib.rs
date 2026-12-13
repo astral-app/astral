@@ -996,6 +996,67 @@ fn discord_seed(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct AuditedUi {
+    kind: String,
+    spec: Value,
+}
+
+#[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct UiAuditRequest {
+    source: String,
+    ui: Vec<AuditedUi>,
+}
+
+#[cfg(feature = "preview")]
+fn quoted_line(source: &str, needle: &str) -> Option<usize> {
+    let wanted = [format!("\"{needle}\""), format!("'{needle}'")];
+
+    source
+        .lines()
+        .position(|line| wanted.iter().any(|quoted| line.contains(quoted.as_str())))
+        .map(|index| index + 1)
+}
+
+#[cfg(feature = "preview")]
+fn opening_line(source: &str, kind: &str) -> usize {
+    let call = format!("astral.ui.{kind}");
+
+    source
+        .lines()
+        .position(|line| line.contains(call.as_str()))
+        .map_or(1, |index| index + 1)
+}
+
+#[cfg(feature = "preview")]
+fn ui_audit(input: &str) -> Result<Value, String> {
+    let request: UiAuditRequest = read(input)?;
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+
+    for ui in &request.ui {
+        for finding in astral_core::app::ui_audit::audit(&ui.kind, &ui.spec)? {
+            let line = finding
+                .needle
+                .as_deref()
+                .and_then(|needle| quoted_line(&request.source, needle))
+                .unwrap_or_else(|| opening_line(&request.source, &ui.kind));
+
+            if seen.insert((line, finding.message.clone())) {
+                problems.push(json!({
+                    "line": line,
+                    "severity": "warning",
+                    "message": format!("accessibility: {}", finding.message),
+                }));
+            }
+        }
+    }
+
+    Ok(Value::Array(problems))
+}
+
+#[cfg(feature = "preview")]
 fn phoenix_preview(input: &str) -> Result<Value, String> {
     let request: PreviewRequest = read(input)?;
     let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
@@ -1204,6 +1265,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .map_err(|error| error.to_string()),
         #[cfg(feature = "preview")]
         "phoenix_preview" => phoenix_preview(input),
+        #[cfg(feature = "preview")]
+        "ui_audit" => ui_audit(input),
         #[cfg(feature = "preview")]
         "phoenix_sheet" => {
             read::<Value>(input).map(|spec| astral_core::app::phoenix_preview::sheet_json(&spec))
