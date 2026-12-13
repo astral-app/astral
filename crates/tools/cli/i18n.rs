@@ -70,6 +70,7 @@ pub fn import(source: &Path, target: &Path, keys: Option<&[String]>) -> Result<u
 const CORE_I18N: [&str; 3] = ["crates", "base", "i18n"];
 const ENGLISH: &str = "en-US";
 const REVIEW_FILE: &str = "review";
+const ENGLISH_VARIANT_PREFIX: &str = "en-";
 const DISCORD_ENGLISH: [&str; 2] = ["en-US", "en-GB"];
 const IMPORT_USAGE: &str =
     "usage: astral i18n import <unbound i18n dir> <plugin i18n dir> [--keys A,B]";
@@ -162,7 +163,7 @@ fn coverage(arguments: &[String]) -> Result<(), String> {
         "| Locale | Translated | Machine, awaiting review | Coverage |\n| --- | --- | --- | --- |"
     );
 
-    for (locale, messages) in locales.iter().filter(|(locale, _)| *locale != ENGLISH) {
+    for (locale, messages) in locales.iter().filter(|(locale, _)| !locale.starts_with(ENGLISH_VARIANT_PREFIX)) {
         let percent = coverage_percent(english, messages);
         let translated = english
             .keys()
