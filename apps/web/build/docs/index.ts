@@ -111,7 +111,7 @@ export function astralDocs(): Plugin {
 		async transform(code, id) {
 			if (!id.endsWith('.mdx')) return;
 
-			return { code: await compileDoc(code, id), map: null };
+			return { code: compileDoc(code, id), map: null };
 		},
 		handleHotUpdate({ file }) {
 			// A changed page or meta.toml rebuilds the page list on the next request.

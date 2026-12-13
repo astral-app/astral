@@ -7,6 +7,9 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[dependencies.markdown]
+version = "1.0.0"
+
 [dependencies.serde]
 version = "1"
 features = ["derive"]

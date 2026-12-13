@@ -279,8 +279,12 @@ fn merged(runs: Vec<(String, u8, u8)>) -> Vec<Value> {
 }
 
 pub fn highlight(code: &str, language: &str) -> String {
+    highlighted(code, language).to_string()
+}
+
+pub fn highlighted(code: &str, language: &str) -> Value {
     if PLUTO_LANGUAGES.contains(&language.trim().to_ascii_lowercase().as_str()) {
-        return json!({ "found": true, "lines": pluto_lines(code) }).to_string();
+        return json!({ "found": true, "lines": pluto_lines(code) });
     }
 
     let found = find(language);
@@ -319,5 +323,4 @@ pub fn highlight(code: &str, language: &str) -> String {
         "found": found.is_some(),
         "lines": lines,
     })
-    .to_string()
 }

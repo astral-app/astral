@@ -1,19 +1,13 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import remarkFrontmatter from 'remark-frontmatter';
-import { toString } from 'mdast-util-to-string';
-import { createProcessor } from '@mdx-js/mdx';
 // Finds the docs pages: the MDX under `docs/<section>` in `meta.toml` order, plus the generated SDK
-// reference. Each page's headings and search text come from one parse.
+// reference. Each page's headings and search text come from one parse, in the site's WASM.
 import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
-import type { RootContent } from 'mdast';
 import { promisify } from 'node:util';
-import remarkGfm from 'remark-gfm';
 
-import { createSlugger } from './slug.ts';
 import { type GeneratedPage, sdkPages } from './sdk.ts';
 import { compatPage } from './compat.ts';
-import { parseToml } from '../site-wasm.ts';
+import { docOutline, parseToml } from '../site-wasm.ts';
 
 const run = promisify(execFile);
 
@@ -47,7 +41,7 @@ export type SectionMeta = { key: SectionKey; label: string; home: string };
 
 type Meta = { title?: string; group?: string; icon?: string; pages?: string[] };
 type Frontmatter = { data: Record<string, string>; body: string };
-type Outline = { toc: TocEntry[]; search: SearchEntry[] };
+export type Outline = { toc: TocEntry[]; search: SearchEntry[] };
 type Collected = { sections: SectionMeta[]; pages: SourcePage[] };
 
 /** The generated reference's module ids sit beside the hand-written SDK pages, under a folder that never exists. */
@@ -78,19 +72,6 @@ export function frontmatter(source: string): Frontmatter {
 	return { data, body: source.slice(match[0].length) };
 }
 
-const parser = createProcessor({ remarkPlugins: [remarkGfm, remarkFrontmatter] });
-
-/** Block nodes whose children read as separate words; `toString` would run table cells together. */
-const spaced = new Set(['table', 'tableRow', 'tableCell', 'list', 'listItem', 'mdxJsxFlowElement']);
-
-function plainText(node: RootContent): string {
-	if (!('children' in node)) {
-		return toString(node);
-	}
-
-	return node.children.map((child) => plainText(child)).join(spaced.has(node.type) ? ' ' : '');
-}
-
 /**
  * Headings for "On this page" and sections for search, with the ids the compiled page gives its headings.
  * @param body A page's MDX without frontmatter.
@@ -98,40 +79,7 @@ function plainText(node: RootContent): string {
  * @returns Its table of contents and search entries.
  */
 export function outline(body: string, key: string): Outline {
-	const tree = parser.parse(body);
-	const slug = createSlugger();
-	const toc: TocEntry[] = [];
-	const search: SearchEntry[] = [{ page: key, id: '', heading: '', text: '' }];
-
-	for (const node of tree.children) {
-		if (node.type === 'heading') {
-			const title = toString(node);
-			const id = slug(title);
-
-			if (node.depth === 2 || node.depth === 3) {
-				toc.push({ id, title, depth: node.depth });
-			}
-
-			search.push({ page: key, id, heading: title, text: '' });
-			continue;
-		}
-
-		if (node.type === 'code' || node.type === 'yaml' || node.type === 'mdxjsEsm') {
-			continue;
-		}
-
-		const current = search.at(-1)!;
-
-		// Enough to match on and show a snippet; the whole text would make the index heavy.
-		if (current.text.length < 280) {
-			current.text = `${current.text} ${plainText(node)}`
-				.replace(/\s+/g, ' ')
-				.trim()
-				.slice(0, 280);
-		}
-	}
-
-	return { toc, search: search.filter((entry) => entry.heading || entry.text) };
+	return docOutline(body, key);
 }
 
 /**

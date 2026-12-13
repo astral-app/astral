@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import type { LuaLibrary } from './docs/lua.ts';
+import type { Outline } from './docs/source.ts';
 import { studioOutput } from './studio-output.ts';
 
 type Exports = {
@@ -21,6 +22,8 @@ type Exports = {
 		file: number,
 		fileLength: number,
 	) => number;
+	site_mdx: (source: number, sourceLength: number) => number;
+	site_doc_outline: (body: number, bodyLength: number, key: number, keyLength: number) => number;
 };
 
 export type Run = [text: string, token: string, flags: number];
@@ -98,4 +101,32 @@ export function parseLuaLibrary(source: string, file: string): LuaLibrary {
 			),
 		),
 	) as LuaLibrary;
+}
+
+export function compileMdx(source: string, path: string): string {
+	const compiled = JSON.parse(
+		withText(source, (pointer, length) => result(site().site_mdx(pointer, length))),
+	) as { code?: string; error?: string };
+
+	if (compiled.error !== undefined) {
+		throw new Error(`Failed to compile ${path}: ${compiled.error}`);
+	}
+
+	return compiled.code ?? '';
+}
+
+export function docOutline(body: string, key: string): Outline {
+	const read = JSON.parse(
+		withText(body, (bodyPointer, bodyLength) =>
+			withText(key, (keyPointer, keyLength) =>
+				result(site().site_doc_outline(bodyPointer, bodyLength, keyPointer, keyLength)),
+			),
+		),
+	) as { outline?: Outline; error?: string };
+
+	if (read.error !== undefined) {
+		throw new Error(`Failed to outline ${key}: ${read.error}`);
+	}
+
+	return read.outline ?? { toc: [], search: [] };
 }

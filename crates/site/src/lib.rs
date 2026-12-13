@@ -1,5 +1,9 @@
 pub mod highlight;
 pub mod luals;
+pub mod mdast_text;
+pub mod mdx;
+pub mod outline;
+pub mod slug;
 pub mod toml_json;
 
 use std::cell::RefCell;
@@ -73,5 +77,23 @@ pub unsafe extern "C" fn site_lua_library(
     store(luals::library_json(
         text_at(source, source_length),
         text_at(file, file_length),
+    ))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn site_mdx(source: *const u8, source_length: usize) -> *const u8 {
+    store(mdx::compile_json(text_at(source, source_length)))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn site_doc_outline(
+    body: *const u8,
+    body_length: usize,
+    key: *const u8,
+    key_length: usize,
+) -> *const u8 {
+    store(outline::outline_json(
+        text_at(body, body_length),
+        text_at(key, key_length),
     ))
 }
