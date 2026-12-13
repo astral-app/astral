@@ -87,6 +87,7 @@ pub fn link_into(store: &Path, digest: &str, destination: &Path) -> bool {
         std::fs::hard_link(&source, &linking).is_ok() || std::fs::copy(&source, &linking).is_ok();
 
     if made && std::fs::rename(&linking, destination).is_ok() {
+        let _ = std::fs::remove_file(&linking);
         return true;
     }
 
