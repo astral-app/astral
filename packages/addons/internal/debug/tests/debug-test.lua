@@ -24,8 +24,20 @@ astral = {
 			binary = "decrypted · min 16.0 · 107 dylibs · UUID 2F7",
 			markers = { "120 Hz", "Developer Mode on" },
 			plugin_list = {
-				{ id = "astral.translate", name = "Translate", enabled = true, failed = true },
+				{
+					id = "astral.translate",
+					name = "Translate",
+					enabled = true,
+					failed = true,
+					conflicts = { { id = "astral.bubbles", name = "Bubbles", on = { "message.transform" } } },
+				},
 				{ id = "astral.other", name = "Other", enabled = false },
+				{
+					id = "astral.bubbles",
+					name = "Bubbles",
+					enabled = true,
+					conflicts = { { id = "astral.translate", name = "Translate", on = { "message.transform" } } },
+				},
 			},
 		},
 		archive = || -> archive,
@@ -68,7 +80,8 @@ assert(file.name == "astral-debug.png" and file.content_type == "image/png", "na
 assert(base64.decode(file.data_base64) == "\137PNG\0binary", "keeps the PNG bytes intact")
 assert(file.description:find("ast1:", 1, true), "packs the alt text")
 assert(packed:find('"channel":"alpha"', 1, true) and packed:find('"build":"124376"', 1, true), "maps canary to alpha")
-assert(packed:find('"plugins":"1/2"', 1, true), "counts enabled plugins")
+assert(packed:find('"plugins":"2/3"', 1, true), "counts enabled plugins")
+assert(packed:find('"plugins_conflicting":["Bubbles ↔ Translate"]', 1, true), "lists each conflicting pair once")
 
 local texts = {}
 for rendered.items as item do
@@ -78,6 +91,7 @@ for rendered.items as item do
 end
 local joined = table.concat(texts, "|")
 assert(joined:find("1 failing", 1, true), "flags failing plugins")
+assert(joined:find("Bubbles ↔ Translate", 1, true), "shows the conflicting pair on the card")
 assert(joined:find("Developer Mode on", 1, true) and not joined:find("120 Hz", 1, true), "drops refresh-rate markers")
 assert(joined:find("ElleKit 1.1.3", 1, true) and not joined:find("1.1.3-2", 1, true), "trims the framework build")
 assert(not joined:find("dylibs", 1, true), "drops binary noise")

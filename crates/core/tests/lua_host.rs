@@ -412,6 +412,37 @@ fn outgoing_message_transforms(work: &Path) {
     assert!(!events::has_outgoing_message_transforms());
 }
 
+fn transform_conflicts(work: &Path) {
+    let root = work.join("transform-conflict-host");
+    plugin(
+        &root,
+        "a-change",
+        &manifest("astral.transform-change", &["discord.messages.send"]),
+        "astral.messages.transform(function(content) return (content:gsub('foo', 'bar')) end)\n",
+    );
+    plugin(
+        &root,
+        "b-undo",
+        &manifest("astral.transform-undo", &["discord.messages.send"]),
+        "astral.messages.transform(function(content) return (content:gsub('bar', 'foo')) end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        events::transform_outgoing_message("100", "create", "foo message").as_deref(),
+        Some("foo message")
+    );
+    let listed = lua_host::plugin_list();
+    let change = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|plugin| plugin["id"] == "astral.transform-change")
+        .unwrap();
+    assert_eq!(change["conflicts"][0]["id"], "astral.transform-undo");
+    assert_eq!(change["conflicts"][0]["on"][0], "message.transform");
+    stop_host();
+}
+
 fn resolved_media_save(url: &str) -> events::MediaSaveChoice {
     let (sender, receiver) = std::sync::mpsc::channel();
     events::resolve_media_save(
@@ -4047,6 +4078,7 @@ fn lua_host_scenarios() {
     plugin_images(&work);
     network_requests(&work);
     outgoing_message_transforms(&work);
+    transform_conflicts(&work);
     plugin_renames(&work);
     media_save_albums(&work);
     composer_styles(&work);

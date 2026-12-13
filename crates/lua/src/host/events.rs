@@ -1061,6 +1061,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
     let _held = host::lock();
     let mut transformed = content.as_bytes().to_vec();
     let mut changed = false;
+    let mut changed_by: Option<String> = None;
 
     for plugin in host::plugins() {
         let references = {
@@ -1098,6 +1099,18 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
             if lua.kind(-1) == lua::TSTRING
                 && let Some(value) = lua.bytes(-1).filter(|value| value.len() <= 20000)
             {
+                let identifier = unsafe { (*plugin).identifier() };
+
+                if value != transformed.as_slice() {
+                    if value == content.as_bytes()
+                        && let Some(earlier) = &changed_by
+                    {
+                        crate::host::conflicts::record(earlier, identifier, "message.transform");
+                    }
+
+                    changed_by = Some(identifier.to_owned());
+                }
+
                 changed = changed || value != transformed.as_slice();
                 transformed = value.to_vec();
             }

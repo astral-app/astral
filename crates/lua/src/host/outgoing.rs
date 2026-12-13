@@ -61,6 +61,7 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
     let name = op.to_string();
     let mut current = data;
     let mut changed = false;
+    let mut replaced_by: Option<String> = None;
     let _held = host::lock();
 
     for plugin in host::plugins() {
@@ -83,8 +84,19 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
                 break;
             }
 
+            let identifier = unsafe { (*plugin).identifier() };
+
             if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
                 lua.set_top(top);
+
+                if let Some(earlier) = &replaced_by {
+                    crate::host::conflicts::record(
+                        earlier,
+                        identifier,
+                        &format!("gateway.send op {op}"),
+                    );
+                }
+
                 return Outcome::Drop;
             }
 
@@ -93,6 +105,7 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
             {
                 current = replaced;
                 changed = true;
+                replaced_by = Some(identifier.to_owned());
             }
 
             lua.set_top(top);

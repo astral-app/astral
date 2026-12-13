@@ -39,6 +39,7 @@ local BAD = 0xFFF87171
 local FOOTER = 0xFF15181E
 
 local ALT_DROP_ORDER = {
+	"plugins_conflicting",
 	"plugins_failed",
 	"markers",
 	"https",
@@ -121,8 +122,17 @@ local fn discord_parts(environment)
 	return { version = version or full, build = build, channel = channel }
 end
 
+local fn conflict_pair(plugin, other)
+	local first, second = plugin.name or plugin.id or "", other.name or other.id or ""
+	if first > second then
+		first, second = second, first
+	end
+	return $"{first} ↔ {second}"
+end
+
 local fn plugin_counts(environment)
-	local counts = { enabled = 0, installed = 0, failed = {} }
+	local counts = { enabled = 0, installed = 0, failed = {}, conflicting = {} }
+	local seen = {}
 	for type(environment.plugin_list) == "table" and environment.plugin_list or {} as plugin do
 		counts.installed += 1
 		if plugin.enabled == true then
@@ -131,7 +141,15 @@ local fn plugin_counts(environment)
 		if plugin.failed == true then
 			counts.failed[#counts.failed + 1] = plugin.name or plugin.id or ""
 		end
+		for type(plugin.conflicts) == "table" and plugin.conflicts or {} as other do
+			local pair = conflict_pair(plugin, other)
+			if not seen[pair] then
+				seen[pair] = true
+				counts.conflicting[#counts.conflicting + 1] = pair
+			end
+		end
 	end
+	table.sort(counts.conflicting)
 	return counts
 end
 
@@ -211,6 +229,9 @@ local fn rows(environment)
 	add("device", { span(present(environment, "device_name") or present(environment, "device") or "?", VALUE) })
 	add("system", system_spans(environment))
 	add("plugins", { span($"{counts.enabled}/{counts.installed}", VALUE) })
+	if #counts.conflicting > 0 then
+		add("conflicts", { span(table.concat(counts.conflicting, SEPARATOR), WARN) })
+	end
 	local install = present(environment, "install")
 	add("install", single(install and (install:gsub("`", ""))))
 	add("signer", single(present(environment, "signer")))
@@ -512,6 +533,7 @@ local fn alt_payload(environment)
 		{ "phoenix", environment.phoenix },
 		{ "plugins", $"{counts.enabled}/{counts.installed}" },
 		{ "plugins_failed", #counts.failed > 0 and counts.failed or nil },
+		{ "plugins_conflicting", #counts.conflicting > 0 and counts.conflicting or nil },
 		{ "crash", environment.last_report },
 	}
 	for derived as pair do

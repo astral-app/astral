@@ -589,7 +589,7 @@ pub struct Host {
     pub directories: Vec<String>,
     pub start_enabled: bool,
     pub config: Config,
-    pub displayed_texts: BTreeMap<u64, (String, String)>,
+    pub displayed_texts: BTreeMap<u64, (String, String, String)>,
     pub menu_channel: u64,
     pub menu_message: u64,
     pub popover_title: String,
@@ -1854,13 +1854,15 @@ pub fn plugins_json() -> Value {
 
 pub fn plugin_list() -> Value {
     let _held = lock();
-    let list: Vec<Value> = plugins()
-        .into_iter()
+    let all = plugins();
+    let list: Vec<Value> = all
+        .iter()
         .map(|plugin| {
-            let plugin = unsafe { &*plugin };
+            let plugin = unsafe { &**plugin };
             json!({
                 "id": plugin.identifier(), "name": plugin.package.name, "version": plugin.package.version,
                 "enabled": plugin.enabled, "running": plugin.running(), "failed": plugin.failed,
+                "conflicts": conflicts_json(plugin, &all),
             })
         })
         .collect();

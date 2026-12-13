@@ -2849,6 +2849,7 @@ pub fn relabel(lua: &mut Lua) -> Outcome {
 pub fn set_message_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MessagesDisplay)?;
     let message = lua.message_argument(2)?;
+    let owner = me(lua).identifier().to_owned();
     let texts = &mut host::host().displayed_texts;
 
     if lua.is_none_or_nil(3) {
@@ -2876,7 +2877,11 @@ pub fn set_message_text(lua: &mut Lua) -> Outcome {
             texts.remove(&first);
         }
 
-        texts.insert(message, (text, note));
+        if let Some((_, _, earlier)) = texts.get(&message) {
+            crate::host::conflicts::record(earlier, &owner, "astral.messages.set_text");
+        }
+
+        texts.insert(message, (text, note, owner));
     }
 
     host::refresh_decorations();
@@ -2889,7 +2894,7 @@ pub fn get_message_text(lua: &mut Lua) -> Outcome {
     let message = lua.message_argument(1)?;
 
     match host::host().displayed_texts.get(&message) {
-        Some((text, _)) => lua.push_str(text),
+        Some((text, _, _)) => lua.push_str(text),
         None => lua.push_nil(),
     }
 

@@ -2290,7 +2290,8 @@ pub unsafe extern "C" fn astral_lua_message_text(
         return busy(0);
     };
 
-    let Some((displayed, displayed_note)) = host::host().displayed_texts.get(&message_id).cloned()
+    let Some((displayed, displayed_note, _)) =
+        host::host().displayed_texts.get(&message_id).cloned()
     else {
         return 0;
     };
