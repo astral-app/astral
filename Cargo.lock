@@ -8395,6 +8395,7 @@ dependencies = [
  "bitflags 2.13.2",
  "block-buffer",
  "bytemuck",
+ "bytes",
  "cc",
  "const-oid",
  "crypto-common",

@@ -13,6 +13,7 @@ base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
+bytes = { version = "1" }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
 curve25519-dalek = { version = "5", features = ["rand_core"] }
@@ -109,6 +110,7 @@ base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
+bytes = { version = "1" }
 cc = { version = "1", default-features = false, features = ["parallel"] }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
