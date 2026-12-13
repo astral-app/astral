@@ -238,16 +238,17 @@ jobs:
           rm -f "$key"
 
   author-tools-linux:
-    name: Attach astral-dev for Linux
+    name: Build astral-dev for Linux
     needs: publish
     runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 45
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
     permissions:
-      contents: write
+      contents: read
       packages: read
     defaults:
       run:
@@ -263,22 +264,23 @@ jobs:
           TARGET: x86_64-unknown-linux-gnu
         run: |
           rustup target add "$TARGET"
-          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
-          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.publish.outputs.tag }}
-        run: gh release upload "$TAG" dist/*.tgz --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: author-tools-linux
+          path: dist/*.tgz
+          retention-days: 1
 
   author-tools-macos:
-    name: Attach astral-dev for macOS
+    name: Build astral-dev for macOS
     needs: publish
     runs-on: macos-latest
+    timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -290,9 +292,35 @@ jobs:
           TARGET: aarch64-apple-darwin
         run: |
           rustup target add "$TARGET"
-          cargo build --release --locked -p astral-tools --bins --target "$TARGET"
+          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
-          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/release" astral astral-dev
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: author-tools-macos
+          path: dist/*.tgz
+          retention-days: 1
+
+  author-tools:
+    name: Attach astral-dev to the release
+    needs: [publish, author-tools-linux, author-tools-macos]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/download
+        with:
+          pattern: author-tools-*
+          merge-multiple: "true"
+          path: dist
 
       - name: Attach to the release
         env:

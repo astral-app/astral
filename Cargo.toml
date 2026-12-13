@@ -66,6 +66,11 @@ lto = true
 codegen-units = 1
 debug = false
 
+[profile.author-tools]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+
 [profile.wasm]
 inherits = "release"
 opt-level = "s"
