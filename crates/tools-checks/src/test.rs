@@ -193,11 +193,15 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         };
 
         let tests = crate::plugin_tests::tests_of(&folder);
+        let snapshots = work.join(format!("{}-snapshots.jsonl", signing::name_of(&folder)));
+        let _ = std::fs::remove_file(&snapshots);
+        let snapshot_file = repo::text(&snapshots);
 
         for platform in platforms {
             for test in &tests {
-                repo::run(
+                repo::run_with_env(
                     &root,
+                    &[(crate::ui_snapshots::FILE_VARIABLE, snapshot_file.as_str())],
                     &lua,
                     &[
                         preamble.clone(),
@@ -210,6 +214,8 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
                 )?;
             }
         }
+
+        crate::ui_snapshots::check(&folder, &snapshots)?;
     }
 
     Ok(())

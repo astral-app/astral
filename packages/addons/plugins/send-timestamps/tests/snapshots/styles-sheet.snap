@@ -1,0 +1,60 @@
+view height="fill" width="fill"
+  scroll flex=1.0 width="fill"
+    view gap=12.0 padding=[16.0,24.0,16.0,16.0] width="fill"
+      view align="center" width="fill"
+        text color="#f2f3f5ff" fontSize=18.0 fontWeight=700 text="PICKER_BUTTON"
+      view align="center" width="fill"
+        text color="#b5bac1ff" fontSize=13.0 fontWeight=600 text="STYLES_TITLE"
+      view gap=12.0 width="fill"
+        view accessibilityId="astral.sheet.0.2" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="in 2 hours"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_RELATIVE · <t:1798135200:R>"
+            view accessibilityId="astral.sheet.0.1" accessibilityLabel="COPY_STYLE_LABEL:NAME_RELATIVE" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.4" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="19:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_SHORT_TIME · <t:1798135200:t>"
+            view accessibilityId="astral.sheet.0.3" accessibilityLabel="COPY_STYLE_LABEL:NAME_SHORT_TIME" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.6" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="19:00:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_TIME · <t:1798135200:T>"
+            view accessibilityId="astral.sheet.0.5" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_TIME" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.8" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="24/12/2026"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_SHORT_DATE · <t:1798135200:d>"
+            view accessibilityId="astral.sheet.0.7" accessibilityLabel="COPY_STYLE_LABEL:NAME_SHORT_DATE" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.10" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="24 December 2026"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_DATE · <t:1798135200:D>"
+            view accessibilityId="astral.sheet.0.9" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_DATE" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.12" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="24 December 2026 19:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_SHORT_FULL · <t:1798135200:f>"
+            view accessibilityId="astral.sheet.0.11" accessibilityLabel="COPY_STYLE_LABEL:NAME_SHORT_FULL" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view accessibilityId="astral.sheet.0.14" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=10.0 width="fill"
+            view direction="column" flex=1.0 gap=2.0
+              text color="#f2f3f5ff" fontSize=15.0 fontWeight=700 maxLines=1 text="Thursday, 24 December 2026 19:00"
+              text color="#b5bac1ff" fontSize=13.0 fontWeight=400 maxLines=1 text="NAME_LONG_FULL · <t:1798135200:F>"
+            view accessibilityId="astral.sheet.0.13" accessibilityLabel="COPY_STYLE_LABEL:NAME_LONG_FULL" background="#ffffff26" padding=[7.0,7.0,7.0,7.0] radius=16.0 role="button"
+              image height=18.0 tint="#b5bac1ff" uri="res://ic_mana_copy" width=18.0
+        view direction="row" gap=8.0 width="fill"
+          view accessibilityId="astral.sheet.0.15" align="center" background="#4e5058ff" flex=1.0 height=44.0 justify="center" radius=8.0 role="button"
+            text color="#f2f3f5ff" fontSize=15.0 fontWeight=600 text="CHANGE_TIME"

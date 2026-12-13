@@ -100,6 +100,7 @@ assert(picker.closed)
 
 local definition = sheets[#sheets]
 assert(definition.spec.title == "apple")
+snapshot("definition-sheet", "sheet", definition.spec)
 assert(texts(definition.spec) == "/ˈæp.əl/|noun|1. A round fruit.|EXAMPLE:An apple a day.|2. A tree.|3. A colour.|SOURCE:Free Dictionary API|row:play|row:save")
 definition.handler("save", "")
 assert(stored.vocabulary[1].word == "apple" and stored.vocabulary[1].gloss == "A round fruit.")

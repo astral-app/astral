@@ -33,6 +33,7 @@ pub mod stand_in;
 pub mod studio;
 pub mod test;
 pub mod toml_tables;
+pub mod ui_snapshots;
 pub mod web_lint;
 pub mod workflow_lint;
 pub mod workflows;

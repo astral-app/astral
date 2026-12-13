@@ -32,6 +32,18 @@ end
 
 rawset(_G, "regex", test_regex)
 
+local pluto_json = require("pluto:json")
+
+rawset(_G, "snapshot", function(name, kind, spec)
+	local path = os.getenv("ASTRAL_SNAPSHOT_FILE")
+	if path == nil then
+		return
+	end
+	local file = assert(io.open(path, "a"))
+	file:write(pluto_json.encode({ name = name, kind = kind, spec = spec }), "\n")
+	file:close()
+end)
+
 local function with_enums(value)
 	if rawget(value, "enums") == nil then
 		rawset(value, "enums", enums)

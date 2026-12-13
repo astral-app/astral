@@ -4,6 +4,7 @@ local PRELUDE = "astral:prelude"
 local enums = load("return " .. enum_source, "=enums")()
 local system_dofile = dofile
 property = load(property_source, "=property")()
+snapshot = function() end
 
 local function run_file(path, ...)
 	local chunk, problem = loadfile(path)

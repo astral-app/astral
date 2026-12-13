@@ -36,6 +36,17 @@ end, { runs = 150 })
 
 Generators: `property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })` and `property.map(generator, transform)`. The seed is fixed, so runs repeat.
 
+## UI snapshots
+
+`snapshot(name, kind, spec)` records the sheet or toast spec a test caught (`kind` is `"sheet"` or `"toast"`). In this repository, `cargo astral test` renders each one through core's own Phoenix tree, the nodes the phone draws, and compares the outline with `tests/snapshots/<name>.snap`. A change fails the run with the first line that differs; rerun with `ASTRAL_UPDATE_SNAPSHOTS=1` to accept it. A new snapshot is written on the first local run and fails in CI until it is committed. `astral-dev test` accepts the call and skips the comparison.
+
+```lua tests/my-plugin-test.lua
+local sheets = {}
+astral.ui.sheet = fn(spec) sheets[#sheets + 1] = spec end
+dofile(arg[1])
+snapshot("settings-sheet", "sheet", sheets[1])
+```
+
 ## Stand-in Discord
 
 In this repository, `cargo astral test` also starts every marketplace plugin in the real core against a stand-in Discord: a scripted gateway with messages, edits, typing, presence, reactions and deletes. A plugin that fails to start or logs an error fails the run.

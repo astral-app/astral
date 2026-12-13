@@ -158,6 +158,7 @@ assert(#sheets == 0)
 pick(CHRISTMAS_EVE_18_UTC + 42000)
 assert(#sheets == 1)
 local rows = sheets[1].spec.items
+snapshot("styles-sheet", "sheet", sheets[1].spec)
 assert(sheets[1].spec.subtitle == "STYLES_TITLE")
 assert(rows[1].action == "insert:R" and rows[1].items[1].items[2].text == "NAME_RELATIVE · <t:1798135200:R>")
 assert(rows[7].items[1].items[1].text == "Thursday, 24 December 2026 19:00")

@@ -1,0 +1,23 @@
+view height="fill" width="fill"
+  scroll flex=1.0 width="fill"
+    view gap=12.0 padding=[16.0,24.0,16.0,16.0] width="fill"
+      view align="center" width="fill"
+        text color="#f2f3f5ff" fontSize=18.0 fontWeight=700 text="apple"
+      view gap=12.0 width="fill"
+        text color="#b5bac1ff" fontSize=15.0 fontWeight=400 text="/ˈæp.əl/"
+        text color="#b5bac1ff" fontSize=13.0 fontWeight=700 text="noun"
+        text color="#f2f3f5ff" fontSize=15.0 fontWeight=400 text="1. A round fruit."
+        text color="#b5bac1ff" fontSize=13.0 fontWeight=400 text="EXAMPLE:An apple a day."
+        text color="#f2f3f5ff" fontSize=15.0 fontWeight=400 text="2. A tree."
+        text color="#f2f3f5ff" fontSize=15.0 fontWeight=400 text="3. A colour."
+        view height=6.0
+        text color="#b5bac1ff" fontSize=12.0 fontWeight=400 text="SOURCE:Free Dictionary API"
+        view height=8.0
+        view accessibilityId="astral.sheet.0.1" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=12.0 width="fill"
+            image height=20.0 tint="#b5bac1ff" uri="res://ic_mana_voice_normal" width=20.0
+            text color="#f2f3f5ff" flex=1.0 fontSize=15.0 fontWeight=700 maxLines=1 text="PLAY"
+        view accessibilityId="astral.sheet.0.2" background="#ffffff1f" padding=[14.0,14.0,14.0,14.0] radius=12.0 role="button" width="fill"
+          view align="center" direction="row" gap=12.0 width="fill"
+            image height=20.0 tint="#b5bac1ff" uri="res://ic_mana_star_outline" width=20.0
+            text color="#f2f3f5ff" flex=1.0 fontSize=15.0 fontWeight=700 maxLines=1 text="SAVE"
