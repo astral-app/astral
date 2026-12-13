@@ -9,6 +9,9 @@ pub mod convert;
 
 pub mod cutout;
 
+#[cfg(all(feature = "graphics", any(target_os = "ios", target_os = "macos")))]
+mod system_decoder;
+
 #[cfg(feature = "highlight")]
 pub mod highlight;
 

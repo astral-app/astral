@@ -8,6 +8,7 @@ const MAX_SIDE: u32 = 4096;
 const SVG_SCALE: f32 = 2.0;
 const SVG_SNIFF_BYTES: usize = 4096;
 const MAX_DECODE_ALLOCATION: u64 = 256 << 20;
+const MAX_JPEG_XL_ALLOCATION: u64 = 512 << 20;
 
 pub struct Converted {
     pub data: Vec<u8>,
@@ -118,13 +119,23 @@ fn is_jpeg_xl(bytes: &[u8]) -> bool {
 fn decoded_jpeg_xl(bytes: &[u8]) -> Option<image::DynamicImage> {
     let mut decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).ok()?;
     let mut limits = image::Limits::default();
-    limits.max_alloc = Some(MAX_DECODE_ALLOCATION);
+    limits.max_alloc = Some(MAX_JPEG_XL_ALLOCATION);
     image::ImageDecoder::set_limits(&mut decoder, limits).ok()?;
 
     image::DynamicImage::from_decoder(decoder).ok()
 }
 
-fn decoded_raster(bytes: &[u8]) -> Option<image::DynamicImage> {
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn decoded_raster(bytes: &[u8], side: u32) -> Option<image::DynamicImage> {
+    crate::system_decoder::thumbnail(bytes, side).or_else(|| decoded_by_crate(bytes))
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+fn decoded_raster(bytes: &[u8], _side: u32) -> Option<image::DynamicImage> {
+    decoded_by_crate(bytes)
+}
+
+fn decoded_by_crate(bytes: &[u8]) -> Option<image::DynamicImage> {
     if is_jpeg_xl(bytes) {
         return decoded_jpeg_xl(bytes);
     }
@@ -140,7 +151,7 @@ fn decoded_raster(bytes: &[u8]) -> Option<image::DynamicImage> {
 }
 
 fn raster_png(bytes: &[u8]) -> Option<Converted> {
-    let mut decoded = decoded_raster(bytes)?;
+    let mut decoded = decoded_raster(bytes, MAX_SIDE)?;
 
     if decoded.width() > MAX_SIDE || decoded.height() > MAX_SIDE {
         decoded = decoded.thumbnail(MAX_SIDE, MAX_SIDE);
@@ -159,7 +170,7 @@ fn raster_png(bytes: &[u8]) -> Option<Converted> {
 }
 
 pub fn to_rgba(bytes: &[u8], side: u32) -> Option<Converted> {
-    let mut decoded = decoded_raster(bytes)?;
+    let mut decoded = decoded_raster(bytes, side)?;
 
     if decoded.width() > side || decoded.height() > side {
         decoded = decoded.thumbnail(side, side);

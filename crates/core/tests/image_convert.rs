@@ -104,3 +104,24 @@ fn decodes_jpeg_xl() {
     assert_eq!(&converted.data[..8], PNG_SIGNATURE);
     assert_eq!((converted.width, converted.height), (12, 8));
 }
+
+const PHOTO_SIZED_JPEG_XL: &[u8] = include_bytes!("data/images/photo-sized.jxl");
+
+#[test]
+fn converts_a_photo_sized_jpeg_xl() {
+    let converted = to_png(PHOTO_SIZED_JPEG_XL).expect("png");
+    assert_eq!(&converted.data[..8], PNG_SIGNATURE);
+    assert_eq!((converted.width, converted.height), (4032, 3024));
+}
+
+#[test]
+fn shrinks_a_photo_sized_jpeg_xl_to_small_pixels() {
+    let pixels = to_rgba(PHOTO_SIZED_JPEG_XL, 64).expect("pixels");
+    assert_eq!((pixels.width, pixels.height), (64, 48));
+    let centre = &pixels.data[(24 * 64 + 32) * 4..][..4];
+    assert!(
+        centre[0].abs_diff(88) < 8 && centre[1].abs_diff(101) < 8 && centre[2].abs_diff(242) < 8,
+        "{centre:?}"
+    );
+    assert_eq!(centre[3], 255);
+}
