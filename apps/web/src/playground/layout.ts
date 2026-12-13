@@ -7,7 +7,13 @@ const MIN_PANEL = 120;
 const MIN_TOP = 240;
 const DEFAULT_PANEL = 200;
 
-type Stored = { editorWidth?: number; panelHeight?: number; panelHidden?: boolean; vim?: boolean };
+type Stored = {
+	editorWidth?: number;
+	panelHeight?: number;
+	panelHidden?: boolean;
+	vim?: boolean;
+	outline?: boolean;
+};
 
 function readStored(): Stored {
 	try {
@@ -28,6 +34,7 @@ export class Layout {
 	#panelHidden = cell(true);
 	#resizing = cell(false);
 	#vim = cell(false);
+	#outline = cell(false);
 
 	constructor() {
 		const stored = readStored();
@@ -37,6 +44,7 @@ export class Layout {
 		// The console starts folded to its tab bar: it's empty until a run reports something.
 		this.panelHidden = stored.panelHidden ?? true;
 		this.vim = stored.vim ?? false;
+		this.outline = stored.outline ?? false;
 	}
 
 	get editorWidth() {
@@ -69,6 +77,12 @@ export class Layout {
 	set vim(value: boolean) {
 		this.#vim.set(value);
 	}
+	get outline() {
+		return this.#outline.get();
+	}
+	set outline(value: boolean) {
+		this.#outline.set(value);
+	}
 
 	save() {
 		try {
@@ -79,6 +93,7 @@ export class Layout {
 					panelHeight: this.panelHeight,
 					panelHidden: this.panelHidden,
 					vim: this.vim,
+					outline: this.outline,
 				}),
 			);
 		} catch {

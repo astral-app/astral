@@ -1,13 +1,23 @@
+pub mod analysis;
 pub mod framing;
+pub mod hints;
+pub mod navigation;
+pub mod workspace;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use astral_lint::lint::{ApiEntries, LintInput, Problem, Severity};
 use regex::Regex;
 use serde_json::{Value, json};
 
+use crate::analysis::{Analysis, OutlineItem, Span, analyse};
 use crate::framing::{frame, read_message};
+use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
+use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
+use crate::workspace::{Files, path_of, plugin_root, uri_of};
 
 const FULL_SYNC: u8 = 1;
 const COMPLETION_FUNCTION: u8 = 3;
@@ -16,6 +26,9 @@ const COMPLETION_MODULE: u8 = 9;
 const COMPLETION_ENUM: u8 = 13;
 const COMPLETION_VALUE: u8 = 12;
 const ERROR_METHOD_NOT_FOUND: i64 = -32601;
+const ERROR_REQUEST_FAILED: i64 = -32803;
+const INLAY_TYPE: u8 = 1;
+const INLAY_PARAMETER: u8 = 2;
 
 pub type Compile = fn(&str) -> Option<String>;
 
@@ -309,7 +322,20 @@ pub fn path_before(text: &str, offset: usize) -> &str {
     &before[start..]
 }
 
-fn path_at(text: &str, offset: usize) -> String {
+pub fn position_of(text: &str, offset: usize) -> Value {
+    let offset = offset.min(text.len());
+    let line_start = text[..offset].rfind('\n').map_or(0, |index| index + 1);
+    let line = text[..line_start].matches('\n').count();
+    let character = text[line_start..offset].encode_utf16().count();
+
+    json!({ "line": line, "character": character })
+}
+
+fn range_of(text: &str, span: Span) -> Value {
+    json!({ "start": position_of(text, span.start), "end": position_of(text, span.end) })
+}
+
+pub fn path_at(text: &str, offset: usize) -> String {
     let rest = &text[offset..];
     let end = rest
         .char_indices()
@@ -345,7 +371,26 @@ pub struct Server {
     documents: BTreeMap<String, String>,
     entries: BTreeMap<String, ApiEntry>,
     lint_entries: ApiEntries,
+    signatures: BTreeMap<String, SdkSignature>,
     version: &'static str,
+}
+
+fn sdk_file(version: &str) -> Option<PathBuf> {
+    static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+    FILE.get_or_init(|| {
+        let folder = std::env::temp_dir().join("astral-lsp").join(version);
+        let path = folder.join("astral.lua");
+        let current = std::fs::read_to_string(&path).is_ok_and(|text| text == SDK);
+
+        if !current {
+            std::fs::create_dir_all(&folder).ok()?;
+            std::fs::write(&path, SDK).ok()?;
+        }
+
+        Some(path)
+    })
+    .clone()
 }
 
 fn send(output: &mut impl Write, message: &Value) {
@@ -368,6 +413,7 @@ impl Server {
             documents: BTreeMap::new(),
             entries,
             lint_entries,
+            signatures: sdk_signatures(sdk_source()),
             version,
         }
     }
@@ -433,6 +479,163 @@ impl Server {
         json!({ "contents": { "kind": "markdown", "value": value } })
     }
 
+    fn context<'a>(&'a self, uri: &str, text: &'a str) -> Option<Context<'a>> {
+        let path = path_of(uri)?;
+        let root = plugin_root(&path);
+
+        Some(Context {
+            path,
+            text,
+            root,
+            files: Files::new(&self.documents),
+            entries: &self.entries,
+            sdk: sdk_file(self.version).map(|file| (file, SDK)),
+        })
+    }
+
+    fn located(&self, params: &Value) -> Option<(Context<'_>, Analysis, Target)> {
+        let uri = params["textDocument"]["uri"].as_str()?;
+        let (text, offset) = self.offset(params)?;
+        let context = self.context(uri, text)?;
+        let analysis = analyse(text);
+        let target = target_at(&context, &analysis, offset)?;
+
+        Some((context, analysis, target))
+    }
+
+    fn location_json(&self, context: &Context, location: &Location) -> Option<Value> {
+        let text = if location.path == context.path {
+            context.text.to_owned()
+        } else {
+            Files::new(&self.documents).read(&location.path)?
+        };
+
+        Some(json!({ "uri": uri_of(&location.path), "range": range_of(&text, location.span) }))
+    }
+
+    fn definition(&self, params: &Value) -> Value {
+        let Some((context, analysis, target)) = self.located(params) else {
+            return Value::Null;
+        };
+
+        let locations: Vec<Value> = definition(&context, &analysis, &target)
+            .iter()
+            .filter_map(|location| self.location_json(&context, location))
+            .collect();
+
+        json!(locations)
+    }
+
+    fn references(&self, params: &Value) -> Value {
+        let Some((context, analysis, target)) = self.located(params) else {
+            return json!([]);
+        };
+        let include = params["context"]["includeDeclaration"]
+            .as_bool()
+            .unwrap_or(true);
+
+        let locations: Vec<Value> = references(&context, &analysis, &target, include)
+            .iter()
+            .filter_map(|location| self.location_json(&context, location))
+            .collect();
+
+        json!(locations)
+    }
+
+    fn prepare_rename(&self, params: &Value) -> Value {
+        let Some((context, analysis, target)) = self.located(params) else {
+            return Value::Null;
+        };
+        let Some((_, offset)) = self.offset(params) else {
+            return Value::Null;
+        };
+
+        if !renamable(&target) {
+            return Value::Null;
+        }
+
+        references(&context, &analysis, &target, true)
+            .into_iter()
+            .find(|location| location.path == context.path && location.span.contains(offset))
+            .map_or(Value::Null, |location| {
+                range_of(context.text, location.span)
+            })
+    }
+
+    fn rename(&self, params: &Value) -> Result<Value, String> {
+        let Some((context, analysis, target)) = self.located(params) else {
+            return Ok(Value::Null);
+        };
+        let name = params["newName"].as_str().unwrap_or_default();
+        let edits = navigation::rename(&context, &analysis, &target, name)?;
+        let mut changes = serde_json::Map::new();
+
+        for (path, spans) in edits {
+            let text = if path == context.path {
+                context.text.to_owned()
+            } else {
+                Files::new(&self.documents)
+                    .read(&path)
+                    .ok_or_else(|| format!("Failed to read {}", path.display()))?
+            };
+            let items: Vec<Value> = spans
+                .into_iter()
+                .map(|span| json!({ "range": range_of(&text, span), "newText": name }))
+                .collect();
+            changes.insert(uri_of(&path), json!(items));
+        }
+
+        Ok(json!({ "changes": changes }))
+    }
+
+    fn inlay_hint(&self, params: &Value) -> Value {
+        let Some(text) = params["textDocument"]["uri"]
+            .as_str()
+            .and_then(|uri| self.documents.get(uri))
+        else {
+            return json!([]);
+        };
+        let offset = |key: &str| {
+            let position = &params["range"][key];
+            let line = position["line"]
+                .as_u64()
+                .and_then(|line| usize::try_from(line).ok());
+            let character = position["character"]
+                .as_u64()
+                .and_then(|character| usize::try_from(character).ok());
+            line.zip(character)
+                .map(|(line, character)| position_offset(text, line, character))
+        };
+        let range = Span {
+            start: offset("start").unwrap_or(0),
+            end: offset("end").unwrap_or(text.len()),
+        };
+
+        let items: Vec<Value> = inlay_hints(&analyse(text), &self.signatures, range)
+            .into_iter()
+            .map(|hint| {
+                let (kind, left, right) = match hint.kind {
+                    HintKind::Type => (INLAY_TYPE, false, false),
+                    HintKind::Parameter => (INLAY_PARAMETER, false, true),
+                };
+                json!({ "position": position_of(text, hint.offset), "label": hint.label, "kind": kind, "paddingLeft": left, "paddingRight": right })
+            })
+            .collect();
+
+        json!(items)
+    }
+
+    fn document_symbols(&self, params: &Value) -> Value {
+        let Some(text) = params["textDocument"]["uri"]
+            .as_str()
+            .and_then(|uri| self.documents.get(uri))
+        else {
+            return json!([]);
+        };
+
+        json!(document_symbols(text))
+    }
+
     fn formatting(&self, params: &Value) -> Value {
         let Some(text) = params["textDocument"]["uri"]
             .as_str()
@@ -468,6 +671,11 @@ impl Server {
                 "textDocumentSync": FULL_SYNC,
                 "completionProvider": { "triggerCharacters": ["."] },
                 "hoverProvider": true,
+                "definitionProvider": true,
+                "referencesProvider": true,
+                "renameProvider": { "prepareProvider": true },
+                "inlayHintProvider": true,
+                "documentSymbolProvider": true,
                 "documentFormattingProvider": true,
                 "semanticTokensProvider": {
                     "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },
@@ -487,8 +695,8 @@ impl Server {
             .to_owned();
 
         let result = match method {
-            "initialize" => Some(self.capabilities()),
-            "shutdown" => Some(Value::Null),
+            "initialize" => Some(Ok(self.capabilities())),
+            "shutdown" => Some(Ok(Value::Null)),
             "exit" => return false,
             "textDocument/didOpen" => {
                 self.documents.insert(
@@ -521,10 +729,16 @@ impl Server {
                 );
                 None
             }
-            "textDocument/completion" => Some(self.completion(params)),
-            "textDocument/hover" => Some(self.hover(params)),
-            "textDocument/formatting" => Some(self.formatting(params)),
-            "textDocument/semanticTokens/full" => Some(self.semantic_tokens(params)),
+            "textDocument/completion" => Some(Ok(self.completion(params))),
+            "textDocument/hover" => Some(Ok(self.hover(params))),
+            "textDocument/formatting" => Some(Ok(self.formatting(params))),
+            "textDocument/semanticTokens/full" => Some(Ok(self.semantic_tokens(params))),
+            "textDocument/definition" => Some(Ok(self.definition(params))),
+            "textDocument/references" => Some(Ok(self.references(params))),
+            "textDocument/prepareRename" => Some(Ok(self.prepare_rename(params))),
+            "textDocument/rename" => Some(self.rename(params)),
+            "textDocument/inlayHint" => Some(Ok(self.inlay_hint(params))),
+            "textDocument/documentSymbol" => Some(Ok(self.document_symbols(params))),
             _ => None,
         };
 
@@ -533,7 +747,10 @@ impl Server {
         };
 
         let reply = match result {
-            Some(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Some(Ok(result)) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Some(Err(message)) => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": ERROR_REQUEST_FAILED, "message": message } })
+            }
             None => {
                 json!({ "jsonrpc": "2.0", "id": id, "error": { "code": ERROR_METHOD_NOT_FOUND, "message": format!("{method} is not supported") } })
             }
@@ -543,6 +760,25 @@ impl Server {
 
         true
     }
+}
+
+pub fn document_symbols(text: &str) -> Vec<Value> {
+    symbols_json(text, &analyse(text).outline)
+}
+
+fn symbols_json(text: &str, items: &[OutlineItem]) -> Vec<Value> {
+    items
+        .iter()
+        .map(|item| {
+            json!({
+                "name": item.name,
+                "kind": symbol_kind(item.kind),
+                "range": range_of(text, item.span),
+                "selectionRange": range_of(text, item.selection),
+                "children": symbols_json(text, &item.children),
+            })
+        })
+        .collect()
 }
 
 const SEMANTIC_TYPES: [&str; 12] = [

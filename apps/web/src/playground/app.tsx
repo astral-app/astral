@@ -20,6 +20,7 @@ import {
 	RestartIcon,
 	SidebarIcon,
 	SlidersIcon,
+	TocIcon,
 	TerminalIcon,
 	WandIcon,
 } from '~/ui/icons';
@@ -37,6 +38,7 @@ import { Breadcrumb } from './variants/switcher/breadcrumb';
 import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
+import { ManifestProblems } from './manifest-problems';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
@@ -49,14 +51,14 @@ import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { Debugger } from './debugging/trace';
+import { PluginFacts } from './plugin-facts';
 import { accountActions } from './account';
+import { Outline } from './editor/outline';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Flow } from './flow/flow';
-import { PluginFacts } from './plugin-facts';
-import { ManifestProblems } from './manifest-problems';
-import { slug } from './export';
 import { Device } from './device';
+import { slug } from './export';
 import { KEYS } from './keys';
 
 /**
@@ -222,6 +224,11 @@ export function PlaygroundApp() {
 		layout.save();
 	}
 
+	function toggleOutline() {
+		layout.outline = !layout.outline;
+		layout.save();
+	}
+
 	const actions = createMemo<Action[]>(() => {
 		const plugin = isPlugin();
 		const list: (Action | false)[] = [
@@ -315,6 +322,13 @@ export function PlaygroundApp() {
 				group: 'Code',
 				icon: CodeIcon,
 				run: toggleVim,
+			},
+			plugin && {
+				id: 'outline',
+				label: layout.outline ? 'Hide outline' : 'Show outline',
+				group: 'View',
+				icon: TocIcon,
+				run: toggleOutline,
 			},
 			{
 				id: 'console',
@@ -493,7 +507,7 @@ export function PlaygroundApp() {
 						</div>
 						<Switch>
 							<Match when={studio.currentView === 'code'}>
-								<div class='pane'>
+								<div class={['pane', { 'with-outline': layout.outline }]}>
 									<CodeEditor
 										value={session.source}
 										entries={session.entries}
@@ -509,6 +523,12 @@ export function PlaygroundApp() {
 										onInput={(value) => session.edited(value)}
 										vim={layout.vim}
 									/>
+									<Show when={layout.outline}>
+										<Outline
+											source={session.source}
+											reveal={(line) => editor?.reveal(line)}
+										/>
+									</Show>
 								</div>
 							</Match>
 							<Match when={studio.currentView === 'flow'}>

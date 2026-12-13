@@ -480,6 +480,7 @@ dependencies = [
  "astral-tree-sitter-pluto",
  "regex",
  "serde_json",
+ "tree-sitter",
 ]
 
 [[package]]

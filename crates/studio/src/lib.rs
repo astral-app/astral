@@ -1237,6 +1237,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
                 })
                 .collect(),
         )),
+        "outline" => Ok(Value::Array(astral_lsp::document_symbols(input))),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()

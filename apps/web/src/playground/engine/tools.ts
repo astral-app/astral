@@ -88,6 +88,25 @@ export function apiEntries(sdk: string): Map<string, ApiEntry> {
 	return new Map(entries.map((entry) => [entry.path, entry]));
 }
 
+export type OutlinePosition = { line: number; character: number };
+
+export type OutlineSymbol = {
+	name: string;
+	kind: number;
+	range: { start: OutlinePosition; end: OutlinePosition };
+	selectionRange: { start: OutlinePosition; end: OutlinePosition };
+	children: OutlineSymbol[];
+};
+
+/**
+ * The document symbols of Pluto source, nested as the language server reports them.
+ * @param source The source.
+ * @returns The symbols with zero-based line positions.
+ */
+export function outline(source: string): OutlineSymbol[] {
+	return engine.tool<OutlineSymbol[]>('outline', source);
+}
+
 /**
  * Lints Pluto source against the SDK.
  * @param source The source.

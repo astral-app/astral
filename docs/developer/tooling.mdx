@@ -37,6 +37,10 @@ Inside the repository the same commands are `cargo astral ...`.
 - flags `astral.*` calls the API lacks, and `function` where Pluto wants `fn`
 - completes the API with signatures and docs, and shows them on hover
 - formats documents the way `astral format` does
+- goes to definitions and finds references across the plugin's modules (`require("lib.x")` fields), the SDK stubs, `settings.toml` keys and `i18n` text keys
+- renames locals, module fields, setting keys and text keys in every file that uses them
+- shows parameter names on calls and the types `astral.*` calls return as inlay hints
+- outlines functions, module fields and locals, which the studio editor shows with Show outline
 - highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's tree-sitter grammar
 
 The VS Code extension starts it. Any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics.

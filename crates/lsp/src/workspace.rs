@@ -1,0 +1,163 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const MANIFEST: &str = "manifest.toml";
+pub const SETTINGS: &str = "settings.toml";
+const I18N: &str = "i18n";
+const SOURCE_LOCALE: &str = "en-US.toml";
+const SKIPPED_FOLDERS: [&str; 3] = ["tests", "node_modules", "target"];
+
+pub fn path_of(uri: &str) -> Option<PathBuf> {
+    let encoded = uri.strip_prefix("file://")?;
+    let mut bytes = Vec::with_capacity(encoded.len());
+    let mut rest = encoded.as_bytes();
+
+    while let Some((&byte, tail)) = rest.split_first() {
+        if byte == b'%'
+            && let Some(hex) = tail.get(..2)
+            && let Ok(value) = u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16)
+        {
+            bytes.push(value);
+            rest = &tail[2..];
+            continue;
+        }
+        bytes.push(byte);
+        rest = tail;
+    }
+
+    String::from_utf8(bytes).ok().map(PathBuf::from)
+}
+
+pub fn uri_of(path: &Path) -> String {
+    let mut uri = String::from("file://");
+
+    for byte in path.to_string_lossy().bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+
+    uri
+}
+
+pub fn plugin_root(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .find(|folder| folder.join(MANIFEST).is_file())
+        .map(Path::to_path_buf)
+}
+
+pub fn module_file(root: &Path, module: &str) -> PathBuf {
+    root.join(format!("{}.lua", module.replace('.', "/")))
+}
+
+pub fn lua_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect(root, &mut files);
+    files.sort();
+    files
+}
+
+fn collect(folder: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+
+        if name.starts_with('.') {
+            continue;
+        }
+
+        if path.is_dir() {
+            if !SKIPPED_FOLDERS.contains(&name.as_ref()) {
+                collect(&path, files);
+            }
+        } else if path.extension().is_some_and(|extension| extension == "lua") {
+            files.push(path);
+        }
+    }
+}
+
+pub fn locale_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(I18N))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension()
+                        .is_some_and(|extension| extension == "toml")
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort_by_key(|path| path.file_name().is_none_or(|name| name != SOURCE_LOCALE));
+    files
+}
+
+pub struct Files<'a> {
+    open: &'a BTreeMap<String, String>,
+}
+
+impl<'a> Files<'a> {
+    pub fn new(open: &'a BTreeMap<String, String>) -> Self {
+        Self { open }
+    }
+
+    pub fn read(&self, path: &Path) -> Option<String> {
+        self.open
+            .get(&uri_of(path))
+            .cloned()
+            .or_else(|| std::fs::read_to_string(path).ok())
+    }
+}
+
+pub fn toml_key(text: &str, key: &str) -> Option<(usize, usize)> {
+    let mut offset = 0;
+
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        let quoted = format!("\"{key}\"");
+        let found = [key, quoted.as_str()].into_iter().find(|candidate| {
+            trimmed
+                .strip_prefix(candidate)
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+        });
+
+        if let Some(candidate) = found {
+            let start = offset + indent + usize::from(candidate.starts_with('"'));
+            return Some((start, start + key.len()));
+        }
+        offset += line.len() + 1;
+    }
+
+    None
+}
+
+pub fn toml_string_value(text: &str, field: &str, value: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut offset = 0;
+    let needle = format!("\"{value}\"");
+
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix(field)
+            && let Some(after) = rest.trim_start().strip_prefix('=')
+            && after.trim() == needle
+            && let Some(position) = line.rfind(&needle)
+        {
+            let start = offset + position + 1;
+            spans.push((start, start + value.len()));
+        }
+        offset += line.len() + 1;
+    }
+
+    spans
+}
