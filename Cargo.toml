@@ -68,7 +68,8 @@ debug = false
 
 [profile.author-tools]
 inherits = "release"
-lto = "thin"
+opt-level = 2
+lto = false
 codegen-units = 16
 
 [profile.wasm]

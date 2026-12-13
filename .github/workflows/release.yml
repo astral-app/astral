@@ -241,7 +241,7 @@ jobs:
     name: Build astral-dev for Linux
     needs: publish
     runs-on: avrea-ubuntu-latest-2-vcpu
-    timeout-minutes: 45
+    timeout-minutes: 60
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
@@ -278,7 +278,7 @@ jobs:
     name: Build astral-dev for macOS
     needs: publish
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
