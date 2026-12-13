@@ -15,6 +15,7 @@ pub mod search_rank;
 pub mod signature_cache;
 pub mod signatures;
 pub mod sigstore;
+pub mod store;
 pub mod themes;
 
 pub use crate::lua::plugins::{capability, files, internal, package, storage, trace};

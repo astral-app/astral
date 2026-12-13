@@ -1,6 +1,14 @@
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
+use super::store;
+use crate::support::files::{read_text, write_atomically};
+use crate::support::toml_json;
+
 const PREVIOUS_SUFFIX: &str = ".previous";
+const RESTORING_SUFFIX: &str = ".restoring";
+const MANIFEST: &str = "manifest.toml";
 
 pub fn previous_path(root: &Path, identifier: &str) -> PathBuf {
     root.join(format!(".{identifier}{PREVIOUS_SUFFIX}"))
@@ -19,7 +27,7 @@ fn kept(root: &Path) -> Vec<String> {
 
     let mut identifiers: Vec<String> = entries
         .flatten()
-        .filter(|entry| entry.path().is_dir())
+        .filter(|entry| entry.path().is_file())
         .filter_map(|entry| {
             kept_identifier(&entry.file_name().to_string_lossy()).map(str::to_owned)
         })
@@ -29,37 +37,71 @@ fn kept(root: &Path) -> Vec<String> {
     identifiers
 }
 
+pub fn installed_version(folder: &Path) -> Option<String> {
+    let text = String::from_utf8(read_text(&folder.join(MANIFEST))?).ok()?;
+
+    toml_json::parse(&text)?
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn swap_in(root: &Path, identifier: &str, staging: &Path) -> bool {
+    let target = root.join(identifier);
+    let _ = std::fs::remove_dir_all(&target);
+
+    std::fs::rename(staging, &target).is_ok()
+}
+
+fn restore(root: &Path, identifier: &str, version: &str) -> bool {
+    let store = store::root_beside(root);
+    let restoring = root.join(format!(".{identifier}{RESTORING_SUFFIX}"));
+
+    store::materialize(&store, identifier, version, &restoring).is_ok()
+        && swap_in(root, identifier, &restoring)
+}
+
 pub fn replace_keeping_previous(
     root: &Path,
     identifier: &str,
     staging: &Path,
 ) -> Result<(), String> {
+    let store = store::root_beside(root);
     let target = root.join(identifier);
-    let previous = previous_path(root, identifier);
-    let keep_earlier = previous.exists();
+    let marker = previous_path(root, identifier);
+    let previous = installed_version(&target);
+    let version = installed_version(staging).unwrap_or_default();
 
-    let moved = if !target.exists() {
-        Ok(())
-    } else if keep_earlier {
-        std::fs::remove_dir_all(&target)
-    } else {
-        std::fs::rename(&target, &previous)
-    };
-
-    if moved.is_err() {
-        let _ = std::fs::remove_dir_all(staging);
-        return Err("could not replace the installed package".to_owned());
+    if let Err(failure) = store::record(&store, identifier, &version, staging) {
+        crate::support::log::log(
+            crate::support::log::ERROR,
+            "store",
+            &format!("Failed to store {identifier} {version}: {failure}"),
+        );
     }
 
-    if std::fs::rename(staging, &target).is_err() {
-        if !keep_earlier {
-            let _ = std::fs::rename(&previous, &target);
+    if let Some(previous) = previous.as_deref().filter(|previous| *previous != version)
+        && !marker.exists()
+        && !write_atomically(&marker, previous.as_bytes())
+    {
+        let _ = std::fs::remove_dir_all(staging);
+        return Err("could not remember the installed version".to_owned());
+    }
+
+    if !swap_in(root, identifier, staging) {
+        let _ = std::fs::remove_dir_all(staging);
+
+        if let Some(previous) = previous {
+            restore(root, identifier, &previous);
         }
 
-        let _ = std::fs::remove_dir_all(staging);
         return Err("could not install the package".to_owned());
     }
 
+    let remembered = read_text(&marker)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .unwrap_or_default();
+    store::prune(&store, identifier, &[&version, remembered.trim()]);
     Ok(())
 }
 
@@ -67,19 +109,28 @@ pub fn roll_back(root: &Path) -> Vec<String> {
     kept(root)
         .into_iter()
         .filter(|identifier| {
-            let target = root.join(identifier);
-            let _ = std::fs::remove_dir_all(&target);
-            std::fs::rename(previous_path(root, identifier), &target).is_ok()
+            let marker = previous_path(root, identifier);
+            let version = read_text(&marker)
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .unwrap_or_default();
+            let restored = restore(root, identifier, version.trim());
+            let _ = std::fs::remove_file(&marker);
+
+            restored
         })
         .collect()
 }
 
 pub fn settle(root: &Path) {
     for identifier in kept(root) {
-        let _ = std::fs::remove_dir_all(previous_path(root, &identifier));
+        let _ = std::fs::remove_file(previous_path(root, &identifier));
     }
+
+    store::sweep(&store::root_beside(root));
 }
 
 pub fn forget(root: &Path, identifier: &str) {
-    let _ = std::fs::remove_dir_all(previous_path(root, identifier));
+    let store = store::root_beside(root);
+    let _ = std::fs::remove_file(previous_path(root, identifier));
+    store::forget(&store, identifier);
 }

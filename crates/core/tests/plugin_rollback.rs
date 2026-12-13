@@ -5,23 +5,33 @@ use astral_core::plugins::rollback::{
 };
 
 fn scratch(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("astral-rollback-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let state = std::env::temp_dir().join(format!("astral-rollback-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&state);
+    let root = state.join("plugins");
     std::fs::create_dir_all(&root).unwrap();
 
     root
 }
 
+fn clean(root: &Path) {
+    std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
 fn stage(root: &Path, identifier: &str, version: &str) -> PathBuf {
     let staging = root.join(format!(".{identifier}.installing"));
-    std::fs::create_dir_all(&staging).unwrap();
-    std::fs::write(staging.join("version"), version).unwrap();
+    std::fs::create_dir_all(staging.join("lib")).unwrap();
+    std::fs::write(
+        staging.join("manifest.toml"),
+        format!("id = \"{identifier}\"\nversion = \"{version}\"\n"),
+    )
+    .unwrap();
+    std::fs::write(staging.join("lib").join("shared.lua"), "return 1").unwrap();
 
     staging
 }
 
 fn version(root: &Path, identifier: &str) -> String {
-    std::fs::read_to_string(root.join(identifier).join("version")).unwrap()
+    astral_core::plugins::rollback::installed_version(&root.join(identifier)).unwrap()
 }
 
 #[test]
@@ -35,7 +45,7 @@ fn rolling_back_restores_the_version_from_before_the_last_healthy_launch() {
     assert_eq!(roll_back(&root), vec!["app.example".to_owned()]);
     assert_eq!(version(&root, "app.example"), "1");
     assert!(!previous_path(&root, "app.example").exists());
-    std::fs::remove_dir_all(&root).unwrap();
+    clean(&root);
 }
 
 #[test]
@@ -46,7 +56,7 @@ fn a_healthy_launch_drops_the_kept_versions() {
     settle(&root);
     assert!(roll_back(&root).is_empty());
     assert_eq!(version(&root, "app.example"), "2");
-    std::fs::remove_dir_all(&root).unwrap();
+    clean(&root);
 }
 
 #[test]
@@ -61,5 +71,59 @@ fn fresh_installs_and_uninstalled_plugins_are_not_resurrected() {
     assert!(roll_back(&root).is_empty());
     assert_eq!(version(&root, "app.fresh"), "1");
     assert!(!root.join("app.gone").exists());
-    std::fs::remove_dir_all(&root).unwrap();
+    clean(&root);
+}
+
+#[test]
+fn versions_share_unchanged_files_through_the_store() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = scratch("share");
+    replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", "1")).unwrap();
+    let first = std::fs::metadata(root.join("app.example/lib/shared.lua"))
+        .unwrap()
+        .ino();
+    replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", "2")).unwrap();
+    let second = std::fs::metadata(root.join("app.example/lib/shared.lua"))
+        .unwrap()
+        .ino();
+    let store = astral_core::plugins::store::root_beside(&root);
+    assert_eq!(first, second);
+    assert_eq!(
+        astral_core::plugins::store::versions(&store, "app.example").len(),
+        2
+    );
+    assert_eq!(roll_back(&root), vec!["app.example".to_owned()]);
+    assert_eq!(version(&root, "app.example"), "1");
+    assert_eq!(
+        std::fs::read_to_string(root.join("app.example/lib/shared.lua")).unwrap(),
+        "return 1"
+    );
+    clean(&root);
+}
+
+#[test]
+fn a_corrupt_object_is_dropped_instead_of_restored() {
+    let root = scratch("corrupt");
+    replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", "1")).unwrap();
+    let store = astral_core::plugins::store::root_beside(&root);
+    let files = astral_core::plugins::store::manifest(&store, "app.example", "1").unwrap();
+    let digest = &files["lib/shared.lua"];
+    std::fs::remove_dir_all(root.join("app.example")).unwrap();
+    std::fs::write(
+        astral_core::plugins::store::object_path(&store, digest),
+        "tampered",
+    )
+    .unwrap();
+    assert!(!astral_core::plugins::store::has(&store, digest));
+    assert!(
+        astral_core::plugins::store::materialize(
+            &store,
+            "app.example",
+            "1",
+            &root.join("app.example")
+        )
+        .is_err()
+    );
+    clean(&root);
 }

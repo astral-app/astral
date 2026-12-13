@@ -759,6 +759,25 @@ impl Config {
 
     #[optimize(size)]
     fn stage_file(&self, stage: &PackageStage, relative: &str, digest: &str) -> Result<(), String> {
+        let staging_text = stage.staging.to_string_lossy();
+        let destination = resolve_inside(staging_text.as_bytes(), relative.as_bytes())
+            .ok_or_else(|| "could not write package files".to_owned())?;
+        let destination = path(destination.as_ptr().cast(), destination.len()).to_path_buf();
+        let store = super::store::root_beside(stage.installed.parent().unwrap_or(stage.installed));
+
+        if super::store::has(&store, digest)
+            && super::store::link_into(&store, digest, &destination)
+        {
+            let size =
+                std::fs::metadata(&destination).map_or(0, |metadata| metadata.len() as usize);
+
+            if stage.total.fetch_add(size, Ordering::Relaxed) + size > stage.limit {
+                return Err("package download exceeds the size limit".to_owned());
+            }
+
+            return Ok(());
+        }
+
         let contents = self.download_file(stage, relative, digest)?;
 
         if stage.total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > stage.limit {
@@ -769,14 +788,13 @@ impl Config {
             return Err("downloaded files do not match their signature".to_owned());
         }
 
-        let staging_text = stage.staging.to_string_lossy();
-        let destination = resolve_inside(staging_text.as_bytes(), relative.as_bytes())
-            .ok_or_else(|| "could not write package files".to_owned())?;
-        let destination = path(destination.as_ptr().cast(), destination.len()).to_path_buf();
-        let written = destination
-            .parent()
-            .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
-            && write_atomically(&destination, &contents);
+        let stored = super::store::put(&store, &contents)
+            .is_some_and(|stored| super::store::link_into(&store, &stored, &destination));
+        let written = stored
+            || destination
+                .parent()
+                .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
+                && write_atomically(&destination, &contents);
 
         if !written {
             return Err("could not write package files".to_owned());
