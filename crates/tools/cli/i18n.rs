@@ -69,8 +69,10 @@ pub fn import(source: &Path, target: &Path, keys: Option<&[String]>) -> Result<u
 
 const CORE_I18N: [&str; 3] = ["crates", "base", "i18n"];
 const ENGLISH: &str = "en-US";
+const REVIEW_FILE: &str = "review";
 const DISCORD_ENGLISH: [&str; 2] = ["en-US", "en-GB"];
-const IMPORT_USAGE: &str = "usage: astral i18n import <unbound i18n dir> <plugin i18n dir> [--keys A,B]";
+const IMPORT_USAGE: &str =
+    "usage: astral i18n import <unbound i18n dir> <plugin i18n dir> [--keys A,B]";
 const USAGE: &str = "usage: astral i18n import <unbound i18n dir> <plugin i18n dir> [--keys A,B] | coverage [--min <percent>] | borrow --ipa <Discord.ipa>";
 
 type Messages = BTreeMap<String, String>;
@@ -107,14 +109,36 @@ fn core_locales() -> Result<BTreeMap<String, Messages>, String> {
         let Some(locale) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
+
+        if locale == REVIEW_FILE {
+            continue;
+        }
+
         locales.insert(locale.to_owned(), read_toml_messages(&path)?);
     }
 
     Ok(locales)
 }
 
+fn review_counts() -> Result<BTreeMap<String, usize>, String> {
+    let path = crate::repo::path(&CORE_I18N).join(format!("{REVIEW_FILE}.{TARGET_EXTENSION}"));
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(BTreeMap::new());
+    };
+    let table: toml::Table =
+        toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    Ok(table
+        .into_iter()
+        .map(|(locale, keys)| (locale, keys.as_array().map_or(0, Vec::len)))
+        .collect())
+}
+
 pub fn coverage_percent(english: &Messages, messages: &Messages) -> usize {
-    let translated = english.keys().filter(|key| messages.contains_key(*key)).count();
+    let translated = english
+        .keys()
+        .filter(|key| messages.contains_key(*key))
+        .count();
 
     (translated * 100).checked_div(english.len()).unwrap_or(100)
 }
@@ -131,14 +155,24 @@ fn coverage(arguments: &[String]) -> Result<(), String> {
     let english = locales
         .get(ENGLISH)
         .ok_or_else(|| format!("{ENGLISH}.toml is missing"))?;
+    let review = review_counts()?;
     let mut below = Vec::new();
 
-    println!("| Locale | Translated | Coverage |\n| --- | --- | --- |");
+    println!(
+        "| Locale | Translated | Machine, awaiting review | Coverage |\n| --- | --- | --- | --- |"
+    );
 
     for (locale, messages) in locales.iter().filter(|(locale, _)| *locale != ENGLISH) {
         let percent = coverage_percent(english, messages);
-        let translated = english.keys().filter(|key| messages.contains_key(*key)).count();
-        println!("| {locale} | {translated} of {} | {percent}% |", english.len());
+        let translated = english
+            .keys()
+            .filter(|key| messages.contains_key(*key))
+            .count();
+        let machine = review.get(locale).copied().unwrap_or(0);
+        println!(
+            "| {locale} | {translated} of {} | {machine} | {percent}% |",
+            english.len()
+        );
 
         if percent < minimum {
             below.push(format!("{locale} ({percent}%)"));

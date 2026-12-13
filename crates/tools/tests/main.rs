@@ -31,6 +31,7 @@ mod e2e;
 mod editor;
 mod feed;
 mod flow;
+mod i18n_coverage;
 mod ipa;
 mod ipa_inject;
 mod ipa_slim;

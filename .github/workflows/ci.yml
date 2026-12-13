@@ -158,6 +158,10 @@ jobs:
       - if: matrix.part == 'lua'
         run: astral api diff
 
+      - name: Report translation coverage
+        if: matrix.part == 'lua'
+        run: astral i18n coverage >> "$GITHUB_STEP_SUMMARY"
+
       - run: astral test --only "$PART" --skip-signatures
         env:
           PART: ${{ matrix.part }}

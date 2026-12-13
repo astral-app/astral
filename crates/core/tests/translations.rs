@@ -62,3 +62,24 @@ fn a_saved_locale_override_comes_back_until_it_is_cleared() {
     assert_eq!(with_locale_override(&["de".to_owned()]), ["de"]);
     let _ = std::fs::remove_dir_all(state);
 }
+
+#[test]
+fn every_machine_translation_awaiting_review_exists_in_its_locale() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../base/i18n/review.toml");
+    let review: toml::Table = std::fs::read_to_string(path)
+        .expect("review list")
+        .parse()
+        .expect("review toml");
+
+    for (locale, keys) in review {
+        let present = keys_of(&locale);
+
+        for key in keys.as_array().expect("key list") {
+            let key = key.as_str().expect("key");
+            assert!(
+                present.iter().any(|existing| existing == key),
+                "{locale} lists {key} for review but lacks it"
+            );
+        }
+    }
+}
