@@ -1,6 +1,6 @@
 use astral_tools_build::repo;
 
-const ALLOWED: [&str; 15] = [
+const ALLOWED: [&str; 14] = [
     "package.json",
     "tsconfig.json",
     ".oxlintrc.json",
@@ -8,7 +8,6 @@ const ALLOWED: [&str; 15] = [
     ".mcp.json",
     "apps/web/public/discord-assets/lottie/",
     "apps/web/drizzle/",
-    "apps/web/src/playground/sim/phoenix-defaults.json",
     "apps/vscode/",
     "apps/ios/extensions/OpenInAstral/Extension/Resources/",
     "apps/ios/extensions/OpenInAstral/web/",

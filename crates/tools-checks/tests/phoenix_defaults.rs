@@ -6,7 +6,7 @@ fn the_studio_phoenix_defaults_match_the_captured_screens() {
         "src",
         "playground",
         "sim",
-        "phoenix-defaults.json",
+        "phoenix-defaults.toml",
     ]);
     let current = std::fs::read_to_string(&path).unwrap_or_default();
 

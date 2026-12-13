@@ -11,7 +11,7 @@ const OUTPUT: [&str; 6] = [
     "src",
     "playground",
     "sim",
-    "phoenix-defaults.json",
+    "phoenix-defaults.toml",
 ];
 const USAGE: &str = "usage: studio defaults [--check]";
 
@@ -48,17 +48,10 @@ fn screen_trees() -> Result<Vec<serde_json::Value>, String> {
 
 pub fn generated() -> Result<String, String> {
     let defaults = kind_defaults(&screen_trees()?, &tracked()?);
-    let mut bytes = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"\t");
-    serde::Serialize::serialize(
-        &defaults,
-        &mut serde_json::Serializer::with_formatter(&mut bytes, formatter),
-    )
-    .map_err(|error| format!("Failed to encode the Phoenix defaults: {error}"))?;
-    let text = String::from_utf8(bytes)
+    let text = toml::to_string(&defaults)
         .map_err(|error| format!("Failed to encode the Phoenix defaults: {error}"))?;
 
-    Ok(format!("{text}\n"))
+    Ok(text)
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
