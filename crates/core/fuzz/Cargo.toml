@@ -32,6 +32,9 @@ path = "../../hook"
 [dependencies.astral-base]
 path = "../../base"
 
+[dependencies.astral-discord]
+path = "../../discord"
+
 [[bin]]
 name = "rewrite"
 path = "fuzz_targets/rewrite.rs"
@@ -96,3 +99,10 @@ doc = false
 bench = false
 
 [workspace]
+
+[[bin]]
+name = "settings_protobuf"
+path = "fuzz_targets/settings_protobuf.rs"
+test = false
+doc = false
+bench = false

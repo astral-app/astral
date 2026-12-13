@@ -44,3 +44,42 @@ fn shipped_playground_captures_decode() {
             .any(|step| step.label == "message-menu" && step.kind == "long")
     );
 }
+
+fn shipped_captures() -> Vec<(String, CapturedScreen)> {
+    let screens =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/public/screens");
+    let mut captures: Vec<(String, CapturedScreen)> = std::fs::read_dir(&screens)
+        .expect("screens folder")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "bin"))
+        .map(|path| {
+            let name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let screen = decode(&std::fs::read(&path).expect("capture")).expect("capture decodes");
+            (name, screen)
+        })
+        .collect();
+    captures.sort_by(|left, right| left.0.cmp(&right.0));
+    captures
+}
+
+#[test]
+fn every_device_captured_batch_summarises_to_its_end() {
+    let captures = shipped_captures();
+    assert!(captures.len() >= 5);
+
+    for (name, screen) in captures {
+        for (index, batch) in screen.batches.iter().enumerate() {
+            let (ops, summary) = astral_core::wire::summary::summarise(batch);
+            assert!(ops >= 0, "{name} batch {index} failed to summarise");
+            assert!(
+                summary.ends_with("\"complete\":true,\"overflow\":false}"),
+                "{name} batch {index} stopped early"
+            );
+        }
+    }
+}

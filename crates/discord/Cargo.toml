@@ -104,3 +104,8 @@ redundant_else = "deny"
 struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
+
+[dev-dependencies.prost]
+version = "0.14"
+default-features = false
+features = ["std"]

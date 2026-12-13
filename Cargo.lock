@@ -389,6 +389,7 @@ dependencies = [
  "flate2",
  "h3",
  "h3-quinn",
+ "prost",
  "quinn",
  "rustls",
  "serde_json",
@@ -5636,6 +5637,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf52d87428247c5aa3760ac8e7d8b13ec7b3579b955a8c3f311668b6860acba5"
 dependencies = [
  "parking_lot 0.12.5",
+]
+
+[[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
 ]
 
 [[package]]
