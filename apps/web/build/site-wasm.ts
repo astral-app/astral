@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+import type { LuaLibrary } from './docs/lua.ts';
 import { studioOutput } from './studio-output.ts';
 
 type Exports = {
@@ -13,6 +14,12 @@ type Exports = {
 		codeLength: number,
 		language: number,
 		languageLength: number,
+	) => number;
+	site_lua_library: (
+		source: number,
+		sourceLength: number,
+		file: number,
+		fileLength: number,
 	) => number;
 };
 
@@ -79,4 +86,16 @@ export function highlight(code: string, language: string): Highlighted {
 			),
 		),
 	) as Highlighted;
+}
+
+export function parseLuaLibrary(source: string, file: string): LuaLibrary {
+	return JSON.parse(
+		withText(source, (sourcePointer, sourceLength) =>
+			withText(file, (filePointer, fileLength) =>
+				result(
+					site().site_lua_library(sourcePointer, sourceLength, filePointer, fileLength),
+				),
+			),
+		),
+	) as LuaLibrary;
 }

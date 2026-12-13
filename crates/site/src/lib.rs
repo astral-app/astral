@@ -1,4 +1,5 @@
 pub mod highlight;
+pub mod luals;
 pub mod toml_json;
 
 use std::cell::RefCell;
@@ -59,5 +60,18 @@ pub unsafe extern "C" fn site_highlight(
     store(highlight::highlight(
         text_at(code, code_length),
         text_at(language, language_length),
+    ))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn site_lua_library(
+    source: *const u8,
+    source_length: usize,
+    file: *const u8,
+    file_length: usize,
+) -> *const u8 {
+    store(luals::library_json(
+        text_at(source, source_length),
+        text_at(file, file_length),
     ))
 }
