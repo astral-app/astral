@@ -37,12 +37,10 @@ astral.ui.patch({ id = "settings-phone", type = astral.PatchNodeType.View }, fn(
 	return { background = 0, gradient = gradient, see_through = true }
 end)
 
-if astral.ui.style_sheets then
-	astral.ui.style_sheets(fn()
-		local gradient = themed()
-		return gradient and { gradient = gradient }
-	end)
-end
+astral.ui.style_sheets(fn()
+	local gradient = themed()
+	return gradient and { gradient = gradient }
+end)
 
 astral.settings.on_change("dim", fn()
 	astral.ui.refresh()

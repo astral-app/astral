@@ -26,7 +26,6 @@ pub fn verdict(slow_calls: u32, held: Duration) -> Verdict {
     }
 }
 
-/// CPU time the calling thread has used; unlike wall time it stops while iOS suspends the app.
 #[cfg(unix)]
 pub fn thread_cpu_time() -> Option<Duration> {
     let mut time = libc::timespec {
@@ -48,7 +47,6 @@ pub fn thread_cpu_time() -> Option<Duration> {
     None
 }
 
-/// How long a callback held Discord: its thread's CPU time where the platform reports it, else wall time.
 pub fn held(wall: Duration, cpu_before: Option<Duration>, cpu_after: Option<Duration>) -> Duration {
     match (cpu_before, cpu_after) {
         (Some(before), Some(after)) => after.saturating_sub(before).min(wall),

@@ -267,11 +267,7 @@ local fn spans_width(spans)
 end
 
 local fn characters(text)
-	local list = {}
-	for _, code in utf8.codes(text) do
-		list[#list + 1] = utf8.char(code)
-	end
-	return list
+	return astral.text.graphemes(text)
 end
 
 local fn words(text)
@@ -294,7 +290,7 @@ local fn split_long(piece, room)
 	local parts = { "" }
 	for characters(piece) as character do
 		local current = parts[#parts] .. character
-		if measure(current, VALUE_SIZE) > room and utf8.len(current) > 1 then
+		if measure(current, VALUE_SIZE) > room and current != character then
 			parts[#parts + 1] = character
 		else
 			parts[#parts] = current
@@ -557,16 +553,13 @@ local fn alt_text(environment)
 	local dropped = {}
 	local text = astral.diagnostics.pack(encoded(fields, dropped))
 	for ALT_DROP_ORDER as key do
-		if utf8.len(text) <= MAX_ALT_TEXT then
+		if astral.text.length(text) <= MAX_ALT_TEXT then
 			break
 		end
 		dropped[key] = true
 		text = astral.diagnostics.pack(encoded(fields, dropped))
 	end
-	if utf8.len(text) > MAX_ALT_TEXT then
-		text = text:sub(1, utf8.offset(text, MAX_ALT_TEXT + 1) - 1)
-	end
-	return text
+	return astral.text.truncate(text, MAX_ALT_TEXT, "")
 end
 
 local fn report(args)

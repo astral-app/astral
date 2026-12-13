@@ -36,7 +36,7 @@ buttons_section:text("buttonTwoText", t("BUTTON_TWO_TEXT"), "")
 buttons_section:text("buttonTwoUrl", t("BUTTON_TWO_URL"), "")
 
 local started_at = astral.time.now_ms()
-local resolved = {}
+local resolved = astral.cache.lru(64)
 local current = nil
 
 local fn value(key)
@@ -81,7 +81,7 @@ end
 
 local fn assets()
 	local found = {}
-	local large, small = resolved[value("largeImage")], resolved[value("smallImage")]
+	local large, small = resolved:get(value("largeImage")), resolved:get(value("smallImage"))
 	if large then
 		found.large_image = large
 		found.large_text = value("largeText") != "" and value("largeText") or nil
@@ -158,7 +158,7 @@ local fn resolve_external(image)
 		local list = response.ok and decode(response.body)
 		local path = type(list) == "table" and list[1] and list[1].external_asset_path
 		if type(path) == "string" then
-			resolved[image] = $"mp:{path}"
+			resolved:set(image, $"mp:{path}")
 			publish()
 		end
 	end)
@@ -169,7 +169,7 @@ local fn resolve_key(image)
 		local list = response.ok and decode(response.body)
 		for _, asset in ipairs(type(list) == "table" and list or {}) do
 			if asset.name == image then
-				resolved[image] = asset.id
+				resolved:set(image, asset.id)
 				publish()
 				return
 			end
@@ -178,7 +178,7 @@ local fn resolve_key(image)
 end
 
 local fn resolve(image)
-	if image == "" or resolved[image] then
+	if image == "" or resolved:get(image) then
 		return
 	end
 	if image:match("^https?://") then

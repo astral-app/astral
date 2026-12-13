@@ -421,9 +421,8 @@ command.execute({}, {})
 accept_all()
 assert(gets[1] == "/users/@me/guilds?limit=200" and acked_states()["400"] and local_acks()["400"])
 
--- Older astral builds without astral.discord.guilds or astral.gateway still work.
+-- Older astral builds without astral.gateway still work.
 fresh_plugin()
-astral.discord.guilds = nil
 local saved_gateway = astral.gateway
 astral.gateway = nil
 stored_guilds = { { key = "40", value = { id = "40" } } }

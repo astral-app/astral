@@ -1,7 +1,8 @@
 id = "astral.fix-gif-download"
 name = "Fix GIF Download"
 description = "Save Discord GIFs as GIF files instead of videos."
-version = "0.0.3"
+version = "0.0.4"
+min_api_version = "0.2.0"
 icon = "GifIcon"
 main = "main.lua"
 permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]

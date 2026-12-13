@@ -21,7 +21,7 @@ local appearance = astral.settings.section(t("APPEARANCE"))
 appearance:switch("colorEffects", t("COLOR_THRESHOLDS"), true, t("COLOR_THRESHOLDS_SUBTITLE"))
 
 local fn cached_premium_type()
-	local me = astral.discord.me and astral.discord.me()
+	local me = astral.discord.me()
 	local user = me and astral.discord.user(me)
 	return user and tonumber(user.premium_type) or 0
 end

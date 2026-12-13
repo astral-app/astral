@@ -14,6 +14,7 @@ pub mod lua_enums;
 pub mod lua_format;
 pub mod lua_icons;
 pub mod lua_keywords;
+pub mod lua_modern;
 pub mod lua_permissions;
 pub mod lua_strings;
 pub mod objc_boxing;

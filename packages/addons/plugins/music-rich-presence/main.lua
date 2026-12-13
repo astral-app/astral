@@ -115,7 +115,7 @@ local fn can_query(preferences)
 	return preferences.backend != "listenbrainz-compatible" or (preferences.instance_url != "" and preferences.instance_api_url != "")
 end
 
-local resolved = {}
+local resolved = astral.cache.lru(512)
 local resolving = {}
 local session_activities = {}
 local current = nil
@@ -155,9 +155,9 @@ local fn resolve_key(key, callback)
 	astral.discord.request({ path = $"/oauth2/applications/{activity_lib.DISCORD_APP_ID}/assets" }, fn(response)
 		local list = response.ok and decode(response.body)
 		for _, asset in ipairs(type(list) == "table" and list or {}) do
-			resolved[asset.name] = asset.id
+			resolved:set(asset.name, asset.id)
 		end
-		callback(resolved[key])
+		callback(resolved:get(key))
 	end)
 end
 
@@ -171,13 +171,13 @@ local fn resolve_all(keys, done)
 	end
 	pending += 1
 	for _, key in pairs(keys) do
-		if key and resolved[key] == nil and not resolving[key] then
+		if key and not resolved:has(key) and not resolving[key] then
 			resolving[key] = true
 			pending += 1
 			local resolver = key:match("^https?://") and resolve_url or resolve_key
 			resolver(key, fn(id)
 				resolving[key] = nil
-				resolved[key] = id or false
+				resolved:set(key, id or false)
 				finish()
 			end)
 		end
@@ -202,7 +202,7 @@ local fn query(callback)
 			return
 		end
 		resolve_all(activity_lib.asset_keys(preferences, track, scrobbler), fn()
-			callback(activity_lib.build(preferences, track, scrobbler, |key| -> key and resolved[key] or nil))
+			callback(activity_lib.build(preferences, track, scrobbler, |key| -> key and resolved:get(key) or nil))
 		end)
 	end)
 end

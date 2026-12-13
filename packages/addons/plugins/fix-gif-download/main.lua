@@ -3,7 +3,7 @@ local KLIPY_ITEM = "https://api.klipy.com/api/v1/%s/gifs/%s"
 local KLIPY_SEARCH = "https://api.klipy.com/api/v1/%s/gifs/search?per_page=30&q=%s&page=1&customer_id=astral"
 local PROXY_HOSTS = { "^images%-ext%-%d+%.discordapp%.net$", "^media%.discordapp%.net$" }
 
-local resolved = {}
+local resolved = astral.cache.lru(128)
 
 local fn split(url)
 	local scheme, host, path, query = url:match("^(https?)://([^/?#]+)([^?#]*)%??([^#]*)")
@@ -281,15 +281,16 @@ local fn resolve_klipy(save, reply)
 	if not key then
 		return reply(nil)
 	end
-	if resolved[key] then
-		return reply(resolved[key])
+	local known = resolved:get(key)
+	if known then
+		return reply(known)
 	end
 	if not slug then
 		return reply(nil)
 	end
 	lookup_klipy(slug, folder, fn(gif)
 		if gif then
-			resolved[key] = gif
+			resolved:set(key, gif)
 		end
 		reply(gif)
 	end)

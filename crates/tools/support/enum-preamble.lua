@@ -1,5 +1,6 @@
 local enums = dofile(arg[1])
 property = dofile((arg[0]:match("^(.*)/") or ".") .. "/property.lua")
+local with_utilities = dofile((arg[0]:match("^(.*)/") or ".") .. "/test-utilities.lua")()
 
 for _, name in ipairs({ "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer" }) do
 	rawset(_G, name, require("pluto:" .. name))
@@ -57,6 +58,7 @@ end
 
 local current_astral = {}
 with_enums(current_astral)
+with_utilities(current_astral)
 
 setmetatable(_G, {
 	__index = function(_, key)
@@ -71,6 +73,7 @@ setmetatable(_G, {
 		end
 		if type(value) == "table" then
 			with_enums(value)
+			with_utilities(value)
 		end
 		current_astral = value
 	end,

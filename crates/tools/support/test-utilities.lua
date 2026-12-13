@@ -1,0 +1,104 @@
+local function code_points(text)
+	local characters = {}
+	for _, code in utf8.codes(text) do
+		characters[#characters + 1] = utf8.char(code)
+	end
+	return characters
+end
+
+local function truncate(text, limit, suffix)
+	suffix = suffix or "…"
+	local characters = code_points(text)
+	if #characters <= limit then
+		return text
+	end
+	local kept = math.max(limit - #code_points(suffix), 0)
+	return table.concat(characters, "", 1, kept) .. suffix
+end
+
+local code_point_text = {
+	graphemes = code_points,
+	length = function(text)
+		return #code_points(text)
+	end,
+	truncate = truncate,
+}
+
+local function lru(capacity)
+	local entries, order = {}, {}
+	local cache = {}
+
+	local function forget(key)
+		for index, held in ipairs(order) do
+			if held == key then
+				table.remove(order, index)
+				return
+			end
+		end
+	end
+
+	function cache:peek(key)
+		return entries[key]
+	end
+
+	function cache:get(key)
+		if entries[key] ~= nil then
+			forget(key)
+			order[#order + 1] = key
+		end
+		return entries[key]
+	end
+
+	function cache:has(key)
+		return entries[key] ~= nil
+	end
+
+	function cache:set(key, value)
+		forget(key)
+		entries[key] = value
+		if value == nil then
+			return
+		end
+		order[#order + 1] = key
+		if #order > capacity then
+			entries[table.remove(order, 1)] = nil
+		end
+	end
+
+	function cache:delete(key)
+		forget(key)
+		entries[key] = nil
+	end
+
+	function cache:size()
+		return #order
+	end
+
+	function cache:clear()
+		entries, order = {}, {}
+	end
+
+	return cache
+end
+
+return function(text)
+	local utilities = {
+		cache = { lru = lru },
+		text = text or code_point_text,
+	}
+
+	return function(value)
+		for name, members in pairs(utilities) do
+			local present = rawget(value, name)
+			if present == nil then
+				rawset(value, name, members)
+			elseif type(present) == "table" then
+				for member, implementation in pairs(members) do
+					if rawget(present, member) == nil then
+						rawset(present, member, implementation)
+					end
+				end
+			end
+		end
+	end
+end

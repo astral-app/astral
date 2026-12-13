@@ -72,8 +72,8 @@ local fn with_deadline(callback)
 			return
 		end
 		settled = true
-		if timer ~= nil and type(astral.time.cancel) == "function" then
-			pcall(astral.time.cancel, timer)
+		if timer ~= nil then
+			astral.time.cancel(timer)
 		end
 		callback(response)
 	end)
@@ -97,15 +97,13 @@ end
 
 local fn cached_guild_ids()
 	local ids = {}
-	if type(astral.discord.guilds) == "function" then
-		for _, guild in ipairs(astral.discord.guilds() or {}) do
-			if type(guild) == "table" and is_id(guild.id) then
-				ids[#ids + 1] = guild.id
-			end
+	for _, guild in ipairs(astral.discord.guilds() or {}) do
+		if type(guild) == "table" and is_id(guild.id) then
+			ids[#ids + 1] = guild.id
 		end
-		if #ids > 0 then
-			return ids
-		end
+	end
+	if #ids > 0 then
+		return ids
 	end
 	for _, row in ipairs(astral.discord.stored_scan("guilds", "", SCAN_LIMIT) or {}) do
 		local guild = type(row) == "table" and row.value or nil
@@ -118,7 +116,7 @@ local fn cached_guild_ids()
 end
 
 local fn can_view(guild_id, channel_id)
-	if not guild_id or type(astral.discord.permissions) ~= "function" then
+	if not guild_id then
 		return true
 	end
 	local me = astral.discord.me()
@@ -375,9 +373,7 @@ local section = astral.settings.section(t("SECTION"))
 section:switch("showButton", t("SHOW_BUTTON"), true, { subtitle = t("SHOW_BUTTON_SUBTITLE") })
 section:switch("confirm", t("CONFIRM_SETTING"), false, { subtitle = t("CONFIRM_SETTING_SUBTITLE") })
 section:button("markNow", t("MARK_NOW"), ask_and_mark, { subtitle = t("MARK_NOW_SUBTITLE") })
-if type(astral.settings.on_change) == "function" then
-	astral.settings.on_change("showButton", astral.ui.refresh)
-end
+astral.settings.on_change("showButton", astral.ui.refresh)
 
 -- The "Read all" button: a server-sized square right under the Messages button, above the
 -- divider line, as in Vencord.
@@ -398,7 +394,7 @@ local BUTTON_ICON_SIZE = 24
 
 -- Only into the divider: a row without an id. A server row (it has one) never gets the button.
 local fn is_divider(target)
-	if type(target) ~= "table" or target.node == nil or type(astral.ui.node) ~= "function" then
+	if type(target) ~= "table" or target.node == nil then
 		return false
 	end
 	local node = astral.ui.node(target.node)

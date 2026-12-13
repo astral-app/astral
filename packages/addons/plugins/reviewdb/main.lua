@@ -181,10 +181,10 @@ end
 local fn review_item(state, review)
 	local sender = type(review.sender) == "table" and review.sender or {}
 	local comment = tostring(review.comment or "")
-	local long = utf8.len(comment) and utf8.len(comment) > COMMENT_PREVIEW_LENGTH
+	local long = astral.text.length(comment) > COMMENT_PREVIEW_LENGTH
 	local expanded = state.expanded[review.id]
 	if long and not expanded then
-		comment = $"{comment:sub(1, utf8.offset(comment, COMMENT_PREVIEW_LENGTH + 1) - 1)}…"
+		comment = astral.text.truncate(comment, COMMENT_PREVIEW_LENGTH)
 	end
 	local author_blocked = blocked(sender.discordID)
 	local header = {

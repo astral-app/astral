@@ -8,7 +8,7 @@ local PROVIDER_NAMES = { tenor = "PROVIDER_TENOR", giphy = "PROVIDER_GIPHY", dis
 local BUTTON_ACTION = "provider"
 local ICON_SIZE = 20
 local ICON_COLOR = 0xFFB5BAC1
-local categories_cache = {}
+local categories_cache = astral.cache.lru(8)
 
 local settings = astral.settings.section(t("PROVIDER"))
 settings:choice("provider", t("PROVIDER"), {
@@ -189,8 +189,9 @@ local fn answer(request, kind)
 	if (kind == "search" or kind == "suggest") and query == "" then
 		return nil
 	end
-	if kind == "categories" and categories_cache[provider] then
-		respond(request, categories_cache[provider])
+	local categories = kind == "categories" and categories_cache:get(provider)
+	if categories then
+		respond(request, categories)
 		return astral.net.HOLD
 	end
 	astral.net.request({ url = provider_url(provider, kind, query, request) }, fn(response)
@@ -203,7 +204,7 @@ local fn answer(request, kind)
 			return
 		end
 		if kind == "categories" then
-			categories_cache[provider] = body
+			categories_cache:set(provider, body)
 		end
 		respond(request, body)
 	end)

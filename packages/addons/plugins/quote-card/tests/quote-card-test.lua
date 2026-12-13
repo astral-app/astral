@@ -490,18 +490,6 @@ action(node("c1", "m1", "x"))
 assert(toasts[#toasts] == "SHEET_FAILED")
 mount_error = nil
 
--- Older clients without image.measure still wrap, using an estimate.
-local real_measure = astral.image.measure
-astral.image.measure = nil
-raw["c1:old"] = { id = "old", content = string.rep("word ", 30), author = { id = "u1", username = "alice" } }
-action(node("c1", "old", "x"))
-drawn = texts(renders[#renders])
-assert(#drawn > 5 and drawn[2]:find("^word"), #drawn)
-for index = 2, #drawn - 3 do
-	assert((utf8.len(drawn[index]) or 0) * 28 * 0.59 <= 544, drawn[index])
-end
-astral.image.measure = real_measure
-
 -- Classic is the default: avatar panel left, the quote centred right, no server or date.
 values.style, values.date, values.service = nil, nil, false
 action(node("c1", "m1", "x"))

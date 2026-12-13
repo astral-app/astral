@@ -121,22 +121,12 @@ local fn plain_text(content, names)
 	return (text:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local fn utf8_chars(word)
-	local chars = {}
-	for _, code in utf8.codes(word) do
-		chars[#chars + 1] = utf8.char(code)
-	end
-	return chars
+local fn graphemes_of(word)
+	return astral.text.graphemes(word)
 end
 
--- astral.image.measure arrived in API 0.1.32; older clients get a slightly generous estimate.
-local ESTIMATE = { regular = 0.56, semibold = 0.59, bold = 0.62 }
-
 local fn measure(text, size, weight)
-	if astral.image.measure then
-		return astral.image.measure(text, size, weight)
-	end
-	return (utf8.len(text) or #text) * size * (ESTIMATE[weight] or ESTIMATE.semibold)
+	return astral.image.measure(text, size, weight)
 end
 
 local fn fits(text, size, width)
@@ -171,7 +161,7 @@ local fn wrap(text, size, width, max_lines)
 				if fits(word, size, width) then
 					line = word
 				else
-					for _, char in ipairs(utf8_chars(word)) do
+					for _, char in ipairs(graphemes_of(word)) do
 						if fits(line .. char, size, width) then
 							line ..= char
 						else
@@ -198,7 +188,9 @@ local fn wrap(text, size, width, max_lines)
 	if truncated and #lines > 0 then
 		local last = lines[#lines]
 		while last != "" and not fits(last .. "…", size, width) do
-			last = last:sub(1, utf8.offset(last, -1) - 1)
+			local characters = astral.text.graphemes(last)
+			table.remove(characters)
+			last = table.concat(characters)
 		end
 		lines[#lines] = last .. "…"
 	end
@@ -206,7 +198,7 @@ local fn wrap(text, size, width, max_lines)
 end
 
 local fn text_size(text)
-	local length = utf8.len(text) or #text
+	local length = astral.text.length(text)
 	if length < 80 then
 		return 34
 	elseif length < 200 then
@@ -239,12 +231,12 @@ local fn avatar_color(id)
 end
 
 local fn initial(name)
-	local first = utf8_chars(name)[1] or "?"
+	local first = graphemes_of(name)[1] or "?"
 	return first:upper()
 end
 
 local fn portrait_text_size(text)
-	local length = utf8.len(text) or #text
+	local length = astral.text.length(text)
 	if length < 40 then
 		return 40
 	elseif length < 100 then
@@ -515,10 +507,7 @@ local fn quote_from(message, channel_id, guild_id)
 		return nil
 	end
 	-- Far more than twelve lines can hold; the rest is never measured.
-	local cut = utf8.offset(text, MAX_CHARS + 1)
-	if cut then
-		text = text:sub(1, cut - 1)
-	end
+	text = astral.text.truncate(text, MAX_CHARS, "")
 	local id = message.id
 	return {
 		text = text,

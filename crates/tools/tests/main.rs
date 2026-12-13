@@ -52,6 +52,7 @@ mod lua_syntax;
 mod macho_strip;
 mod macho_weaken;
 mod mcp;
+mod modern_apis;
 mod objc_boxing;
 mod phoenix_apk;
 mod phoenix_data;

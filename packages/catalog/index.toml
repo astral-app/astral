@@ -8,7 +8,8 @@ passive = []
 [[plugins]]
 id = "astral.fix-gif-download"
 name = "Fix GIF Download"
-version = "0.0.3"
+version = "0.0.4"
+min_api_version = "0.2.0"
 description = "Save Discord GIFs as GIF files instead of videos."
 icon = "GifIcon"
 permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
@@ -17,6 +18,14 @@ base = "plugins/astral.fix-gif-download/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.3"
+min_api_version = "0.0.0"
+commit = "58c722ddb85b5d8a4ecf67742f1365c4d204236e"
+folder = "packages/addons/plugins/fix-gif-download"
+base = "plugins/astral.fix-gif-download@0.0.3/"
+permissions = ["media.save", "network", "discord.messages", "discord.messages.content"]
 
 [[plugins]]
 id = "astral.sticker-preview"
@@ -147,7 +156,7 @@ permissions = ["net.discord", "messages.local", "ui.composer"]
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.11"
+version = "0.0.12"
 min_api_version = "0.2.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
@@ -489,7 +498,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-link-embeds"
 name = "Message Link Embeds"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.2.0"
 description = "Adds previews to messages that link to other Discord messages."
 icon = "LinkIcon"
@@ -530,8 +539,8 @@ permissions = [
 [[plugins]]
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
-version = "0.0.6"
-min_api_version = "0.1.42"
+version = "0.0.7"
+min_api_version = "0.2.0"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
 icon = "ReactionIcon"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
@@ -540,6 +549,14 @@ base = "plugins/astral.gif-provider-switcher/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.1.42"
+commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
+folder = "packages/addons/plugins/gif-provider-switcher"
+base = "plugins/astral.gif-provider-switcher@0.0.6/"
+permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 
 [[plugins.previous]]
 version = "0.0.4"
@@ -1217,7 +1234,7 @@ permissions = ["discord.messages", "discord.relationships"]
 [[plugins]]
 id = "astral.settings-theme"
 name = "Settings Theme"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.1.49"
 description = "Shows your Nitro or custom app theme behind User Settings and every page in it, which Discord leaves plain."
 icon = "PaintPaletteIcon"
@@ -1583,7 +1600,7 @@ permissions = ["ui.insert", "ui.navigate", "ui.patch", "ui.toasts"]
 [[plugins]]
 id = "astral.character-counter"
 name = "Character Counter"
-version = "0.0.9"
+version = "0.0.10"
 min_api_version = "0.2.0"
 description = "Shows the current message length and Discord's character limit in the composer."
 icon = "TextIcon"
@@ -2244,7 +2261,7 @@ permissions = [
 [[plugins]]
 id = "astral.quote-card"
 name = "Quote Card"
-version = "0.2.5"
+version = "0.2.6"
 min_api_version = "0.2.0"
 description = "Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it."
 icon = "ImageIcon"
@@ -2284,8 +2301,8 @@ permissions = [
 [[plugins]]
 id = "astral.custom-rpc"
 name = "Custom RPC"
-version = "0.0.2"
-min_api_version = "0.1.42"
+version = "0.0.3"
+min_api_version = "0.2.0"
 description = "Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons."
 icon = "GlobeEarthIcon"
 permissions = ["gateway.send", "discord.api"]
@@ -2295,10 +2312,18 @@ base = "plugins/astral.custom-rpc/"
 name = "adrian"
 id = "224617799434108928"
 
+[[plugins.previous]]
+version = "0.0.2"
+min_api_version = "0.1.42"
+commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
+folder = "packages/addons/plugins/custom-rpc"
+base = "plugins/astral.custom-rpc@0.0.2/"
+permissions = ["gateway.send", "discord.api"]
+
 [[plugins]]
 id = "astral.music-rich-presence"
 name = "Music Rich Presence"
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.2.0"
 description = "Shows what you are scrobbling on Last.fm or ListenBrainz as your Discord activity."
 icon = "MusicIcon"
@@ -2320,7 +2345,7 @@ permissions = ["gateway.send", "events.gateway", "discord.api", "network"]
 [[plugins]]
 id = "astral.valid-user"
 name = "Valid User"
-version = "0.0.6"
+version = "0.0.7"
 min_api_version = "0.2.0"
 description = "Resolves unknown user mentions in messages and adds /resolveuser."
 icon = "UserCircleIcon"
@@ -2389,7 +2414,7 @@ id = "1288283101402763326"
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.1"
+version = "0.0.2"
 min_api_version = "0.2.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"

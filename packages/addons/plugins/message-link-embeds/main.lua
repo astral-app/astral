@@ -59,19 +59,13 @@ end
 
 local fn body(content)
 	local text = readable(content)
-	if #text <= SNIPPET then
+	if astral.text.length(text) <= SNIPPET then
 		return text
 	end
-	local cut = text:sub(1, SNIPPET)
+	local cut = astral.text.truncate(text, SNIPPET, "")
 	local open = cut:match(".*()<a?:[%w_]*:?%d*$")
 	if open then
 		cut = cut:sub(1, open - 1)
-	end
-	while #cut > 0 and cut:byte(#cut) >= 0x80 and cut:byte(#cut) < 0xC0 do
-		cut = cut:sub(1, -2)
-	end
-	if #cut > 0 and cut:byte(#cut) >= 0xC0 then
-		cut = cut:sub(1, -2)
 	end
 	return $"{cut}…"
 end
@@ -161,7 +155,7 @@ local fn timestamp(message)
 end
 
 local fn media_width()
-	local screen = astral.ui.screen and astral.ui.screen()
+	local screen = astral.ui.screen()
 	local width = screen and tonumber(screen.width)
 	if not width then
 		return IMAGE_WIDTH
@@ -297,7 +291,7 @@ local fn media_nodes(message)
 end
 
 local fn text_width(text, size)
-	return (utf8.len(text) or #text) * size * CHARACTER_WIDTH
+	return astral.ui.text_width(text, size) or astral.text.length(text) * size * CHARACTER_WIDTH
 end
 
 local fn tag_width(author)

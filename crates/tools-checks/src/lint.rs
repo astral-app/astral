@@ -462,6 +462,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_permissions::check_plugins()?;
     crate::lua_icons::check_plugins()?;
     crate::lua_strings::check_plugins()?;
+    crate::lua_modern::check_plugins()?;
     crate::addon_manifests::check()?;
     crate::lua_enums::sync_sdk(true)?;
     workflows::lint_all()

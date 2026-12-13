@@ -10,7 +10,7 @@ end
 
 astral.settings.switch("autoResolve", t("AUTO_RESOLVE"), true, { subtitle = t("AUTO_RESOLVE_SUBTITLE") })
 
-local resolved = {}
+local resolved = astral.cache.lru(512)
 local pending = {}
 local failed_until = {}
 local tracked = {}
@@ -149,13 +149,15 @@ local fn upsert_mention(mentions, user)
 end
 
 local fn cached_user(id)
-	if is_known_user(resolved[id], id) then
-		return resolved[id]
+	local known = resolved:get(id)
+	if is_known_user(known, id) then
+		return known
 	end
 	local discord_user = astral.discord.user(id)
 	if is_known_user(discord_user, id) then
-		resolved[id] = clone_user(discord_user)
-		return resolved[id]
+		local user = clone_user(discord_user)
+		resolved:set(id, user)
+		return user
 	end
 	return nil
 end
@@ -259,7 +261,7 @@ local fn pump_queue()
 			err = "COOLDOWN"
 		elseif type(response) == "table" and response.ok and is_known_user(body, id) then
 			user = clone_user(body)
-			resolved[id] = user
+			resolved:set(id, user)
 			failed_until[id] = nil
 			astral.gateway.dispatch(astral.DispatchType.UserUpdate, user)
 			redraw_messages_for(user)

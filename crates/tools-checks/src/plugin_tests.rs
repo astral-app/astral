@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use astral_core::lua::api::{self as lua, LuaState};
 use astral_core::lua::handle::Lua;
 use astral_core::lua::host::api::{Outcome, guarded};
-use astral_core::lua::host::regex;
+use astral_core::lua::host::{graphemes, regex};
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
 use astral_tools_build::repo;
@@ -16,6 +16,7 @@ use astral_tools_build::signing;
 const HARNESS: &str = include_str!("../../tools/support/standalone-harness.lua");
 const PRELUDE: &str = include_str!("../../lua/src/prelude.lua");
 const PROPERTY: &str = include_str!("../../tools/support/property.lua");
+const UTILITIES: &str = include_str!("../../tools/support/test-utilities.lua");
 const SECONDS_PER_DAY: i64 = 86_400;
 
 thread_local! {
@@ -159,6 +160,18 @@ unsafe extern "C" fn date(state: *mut LuaState) -> c_int {
     unsafe { guarded(state, format_date) }
 }
 
+unsafe extern "C" fn text_graphemes(state: *mut LuaState) -> c_int {
+    unsafe { guarded(state, graphemes::graphemes) }
+}
+
+unsafe extern "C" fn text_length(state: *mut LuaState) -> c_int {
+    unsafe { guarded(state, graphemes::length) }
+}
+
+unsafe extern "C" fn text_truncate(state: *mut LuaState) -> c_int {
+    unsafe { guarded(state, graphemes::truncate) }
+}
+
 unsafe fn set_function(state: *mut LuaState, name: &str, function: lua::CFunction) {
     unsafe {
         lua::lua_pushcclosure(state, function, 0);
@@ -213,6 +226,9 @@ unsafe fn push_native(state: *mut LuaState) {
         set_function(state, "time", time);
         set_function(state, "clock", clock);
         set_function(state, "date", date);
+        set_function(state, "graphemes", text_graphemes);
+        set_function(state, "length", text_length);
+        set_function(state, "truncate", text_truncate);
     }
 }
 
@@ -244,11 +260,12 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Resu
                 PRELUDE.to_owned(),
                 PROPERTY.to_owned(),
                 platform.to_owned(),
+                UTILITIES.to_owned(),
             ] {
                 lua::push_str(state, &argument);
             }
 
-            lua::pcall(state, 8, 0)
+            lua::pcall(state, 9, 0)
         } else {
             loaded
         }

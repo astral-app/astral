@@ -1,0 +1,60 @@
+use astral_lint::modern::{Finding, GUARD, UNBOUNDED_CACHE, UTF8_LENGTH, findings};
+
+fn sdk(path: &str) -> bool {
+    matches!(
+        path,
+        "astral.ui.screen" | "astral.image.measure" | "astral.discord.me"
+    )
+}
+
+fn lines(source: &str) -> Vec<(usize, String)> {
+    findings(source, &sdk)
+        .into_iter()
+        .map(|Finding { line, message }| (line, message))
+        .collect()
+}
+
+#[test]
+fn guards_on_sdk_functions_are_flagged() {
+    let source = "if astral.image.measure then\nend\nlocal me = astral.discord.me and astral.discord.me()\nif type(astral.ui.screen) == \"function\" then end\nif astral.ui.screen == nil then end\n";
+
+    assert_eq!(
+        lines(source),
+        vec![
+            (1, format!("`astral.image.measure` {GUARD}")),
+            (3, format!("`astral.discord.me` {GUARD}")),
+            (4, format!("`astral.ui.screen` {GUARD}")),
+            (5, format!("`astral.ui.screen` {GUARD}")),
+        ]
+    );
+}
+
+#[test]
+fn values_and_unknown_paths_are_left_alone() {
+    let source = "if astral.settings.values.blocked then end\nlocal x = astral.settings.values.a and astral.discord.relationship(id)\nif astral.media then end\nastral.ui.screen()\n";
+
+    assert!(lines(source).is_empty());
+}
+
+#[test]
+fn utf8_length_maths_is_flagged_but_code_points_are_not() {
+    let source = "local n = utf8.len(text)\nlocal cut = text:sub(1, utf8.offset(text, 10) - 1)\nfor _, code in utf8.codes(text) do end\nlocal s = \"utf8.len(x)\"\n";
+
+    assert_eq!(
+        lines(source),
+        vec![(1, UTF8_LENGTH.to_owned()), (2, UTF8_LENGTH.to_owned())]
+    );
+}
+
+#[test]
+fn top_level_cache_tables_are_flagged() {
+    let source = "local resolved = {}\nlocal avatar_cache = {}\nlocal pending = {}\nlocal cache = astral.cache.lru(64)\n\tlocal memo = {}\nlocal cached_at = 0\n";
+
+    assert_eq!(
+        lines(source),
+        vec![
+            (1, UNBOUNDED_CACHE.to_owned()),
+            (2, UNBOUNDED_CACHE.to_owned())
+        ]
+    );
+}

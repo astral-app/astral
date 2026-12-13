@@ -69,6 +69,10 @@ impl ApiEntries {
         }
     }
 
+    pub fn is_function(&self, path: &str) -> bool {
+        self.kinds.get(path).is_some_and(|kind| kind == "function")
+    }
+
     #[must_use]
     pub fn with_signatures(mut self, signatures: impl IntoIterator<Item = Signature>) -> Self {
         self.signatures = signatures
@@ -358,6 +362,17 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
     problems
 }
 
+fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
+    crate::modern::findings(source, &|path| entries.is_function(path))
+        .into_iter()
+        .map(|finding| Problem {
+            line: finding.line,
+            severity: Severity::Warning,
+            message: finding.message,
+        })
+        .collect()
+}
+
 fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
     literal_findings(source, literals)
         .into_iter()
@@ -413,6 +428,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     if let Some(entries) = input.entries {
         problems.extend(api_problems(input.source, &mask, entries));
         problems.extend(argument_problems(input.source, &mask, entries));
+        problems.extend(modern_problems(input.source, entries));
     }
 
     problems.extend(literal_problems(input.source, input.literals));

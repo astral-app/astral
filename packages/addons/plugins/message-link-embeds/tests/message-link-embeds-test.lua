@@ -113,6 +113,8 @@ astral = {
 	},
 	Event = { Gateway = "gateway", MessagesAhead = "messages.ahead" },
 	ui = {
+		screen = || -> nil,
+		text_width = || -> nil,
 		insert = fn(_, func, on_press)
 			build, press = func, on_press
 		end,
@@ -158,7 +160,7 @@ assert(narrow.width == 212 and narrow.height == 106)
 astral.ui.screen = || -> { width = 300 }
 local squeezed = build({ message_id = "10", channel_id = "9" })[1].children[2].children[1].children
 assert(#squeezed == 2 and squeezed[2].text == "2026-11-25 16:32")
-astral.ui.screen = nil
+astral.ui.screen = || -> nil
 local video = column.children[4]
 assert(video.type == astral.InsertNodeType.Player and video.muted and video.width == 240 and video.height == 135)
 assert(column.children[5].children[1].text == "f.zip")

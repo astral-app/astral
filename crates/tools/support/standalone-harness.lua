@@ -1,10 +1,15 @@
-local native, enum_source, folder, test, main, prelude_source, property_source, platform = ...
+local native, enum_source, folder, test, main, prelude_source, property_source, platform, utilities_source = ...
 
 local PRELUDE = "astral:prelude"
 local enums = load("return " .. enum_source, "=enums")()
 local system_dofile = dofile
 property = load(property_source, "=property")()
 snapshot = function() end
+local with_utilities = load(utilities_source, "=utilities")()({
+	graphemes = native.graphemes,
+	length = native.length,
+	truncate = native.truncate,
+})
 
 local function run_file(path, ...)
 	local chunk, problem = loadfile(path)
@@ -126,6 +131,7 @@ end
 
 local current_astral = {}
 with_enums(current_astral)
+with_utilities(current_astral)
 
 setmetatable(_G, {
 	__index = function(_, key)
@@ -140,6 +146,7 @@ setmetatable(_G, {
 		end
 		if type(value) == "table" then
 			with_enums(value)
+			with_utilities(value)
 		end
 		current_astral = value
 	end,
