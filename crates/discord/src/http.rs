@@ -238,15 +238,25 @@ fn send(
     timeout: Duration,
     request: ureq::http::Request<Vec<u8>>,
     form: Option<crate::multipart::Form>,
-) -> Result<ureq::http::Response<ureq::Body>, &'static str> {
+) -> Result<ureq::http::Response<ureq::Body>, String> {
     let Some(form) = form else {
-        return agent(timeout).run(request).map_err(|_| "request failed");
+        return agent(timeout)
+            .run(request)
+            .map_err(|error| request_failed(&error));
     };
 
-    let reader = form.reader().map_err(|_| "the picked file is gone")?;
+    let reader = form
+        .reader()
+        .map_err(|_| "the picked file is gone".to_owned())?;
     let request = request.map(|_| ureq::SendBody::from_owned_reader(reader));
 
-    agent(timeout).run(request).map_err(|_| "request failed")
+    agent(timeout)
+        .run(request)
+        .map_err(|error| request_failed(&error))
+}
+
+fn request_failed(error: &ureq::Error) -> String {
+    format!("request failed: {error}")
 }
 
 fn result_value(
@@ -354,7 +364,7 @@ pub fn perform(options: &Value) -> Value {
 
     let mut response = match send(timeout, request, form) {
         Ok(response) => response,
-        Err(error) => return failure(url, error),
+        Err(error) => return failure(url, &error),
     };
 
     learn_alt_svc(host.as_deref(), &response);
@@ -453,7 +463,7 @@ fn run_stream(request: u64, options: &Value, event: fn(u64, &Value)) -> Value {
 
     let mut response = match stream_agent(timeout).run(prepared) {
         Ok(response) => response,
-        Err(_) => return failure(&url, "request failed"),
+        Err(error) => return failure(&url, &request_failed(&error)),
     };
 
     let status = response.status().as_u16();
