@@ -84,6 +84,23 @@ fn run(class: &'static AnyClass, task: NonNull<AnyObject>) {
     astral_core::app::background::refresh(complete);
 }
 
+fn launch_now() -> bool {
+    let Some(scheduler) = scheduler_class().and_then(shared_scheduler) else {
+        return false;
+    };
+
+    let selector = objc2::sel!(_simulateLaunchForTaskWithIdentifier:);
+    let responds: Bool = unsafe { msg_send![&*scheduler, respondsToSelector: selector] };
+    if !responds.as_bool() {
+        return false;
+    }
+
+    let identifier = NSString::from_str(TASK_IDENTIFIER);
+    let _: () =
+        unsafe { msg_send![&*scheduler, _simulateLaunchForTaskWithIdentifier: &*identifier] };
+    true
+}
+
 fn observe_backgrounding(class: &'static AnyClass) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
@@ -114,4 +131,5 @@ pub fn install() {
         msg_send![&*scheduler, registerForTaskWithIdentifier: &*identifier, usingQueue: nothing, launchHandler: &*handler]
     };
     observe_backgrounding(class);
+    astral_core::app::background::set_platform_launch(launch_now);
 }

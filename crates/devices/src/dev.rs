@@ -49,6 +49,7 @@ const USAGE: &str = "usage: astral dev <command>
   backup export [file]   write the device's settings backup (TOML) to a file or stdout
   backup import <file>   restore a settings backup on the device
   screenshot [file]      save what the device's screen shows as a PNG (astral-screenshot.png)
+  background-refresh     run the system background refresh task now (sideloaded iOS IPA only)
   debug <dir> [--diagnostics]  save the debug card (and the diagnostics zip) the device would post with /debug
 Needs Developer mode on. DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
 
@@ -567,6 +568,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         ("gateway", [record, rest @ ..]) if record == "record" => record_gateway(&dev, rest)?,
         ("gateway", [file]) => println!("{}", dev.request("POST", "/gateway", Some(read(file)?))?),
+        ("background-refresh", _) => {
+            println!("{}", dev.json("POST", "/background-refresh", &json!({}))?)
+        }
         ("restart", _) => println!("{}", dev.json("POST", "/reload", &json!({}))?),
         ("theme", [list]) if list == "list" => println!("{}", dev.request("GET", "/themes", None)?),
         ("theme", [use_, id]) if use_ == "use" => {

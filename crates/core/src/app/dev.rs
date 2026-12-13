@@ -59,6 +59,7 @@ enum Route {
     Frames,
     Press,
     Presses,
+    BackgroundRefresh,
 }
 
 impl Route {
@@ -81,6 +82,7 @@ impl Route {
             ("POST", "/frames") => Route::Frames,
             ("POST", "/press") => Route::Press,
             ("POST", "/presses") => Route::Presses,
+            ("POST", "/background-refresh") => Route::BackgroundRefresh,
             _ => return None,
         })
     }
@@ -130,6 +132,7 @@ fn route(current: &App, request: &Value) -> Value {
             frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false)),
         ),
         Route::Press => press(&parsed),
+        Route::BackgroundRefresh => background_refresh(),
         Route::Presses => {
             let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
             let presses: Vec<Value> = super::presses_after(after)
@@ -456,6 +459,20 @@ fn answered_host_call(method: &str, arguments: &Value, body: &str) -> Value {
         Err(_) => response(
             OK,
             json!({ "sent": method, "answer": null, "waited": true }),
+        ),
+    }
+}
+
+fn background_refresh() -> Value {
+    match super::background::launch_platform_task() {
+        Some(true) => response(OK, json!({ "launched": true })),
+        Some(false) => response(
+            BAD_REQUEST,
+            json!({ "error": "the system refused to launch the background task" }),
+        ),
+        None => response(
+            BAD_REQUEST,
+            json!({ "error": "this install has no system background task; use the sideloaded IPA" }),
         ),
     }
 }

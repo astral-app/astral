@@ -1,9 +1,19 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 pub const DEADLINE: Duration = Duration::from_secs(25);
 
 pub type Finish = Box<dyn FnOnce() + Send>;
+
+static PLATFORM_LAUNCH: OnceLock<fn() -> bool> = OnceLock::new();
+
+pub fn set_platform_launch(launch: fn() -> bool) {
+    let _ = PLATFORM_LAUNCH.set(launch);
+}
+
+pub fn launch_platform_task() -> Option<bool> {
+    PLATFORM_LAUNCH.get().map(|launch| launch())
+}
 
 pub fn once(finish: Finish) -> Arc<dyn Fn() + Send + Sync> {
     let finish = Mutex::new(Some(finish));
