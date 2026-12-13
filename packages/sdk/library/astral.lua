@@ -893,6 +893,14 @@ function astral.db.query(sql, params) end
 ---@return integer
 function astral.db.exec(sql, params) end
 
+astral.worker = {}
+---Runs a pure function off the plugin's thread, in a fresh state with only the standard and Pluto libraries, then calls `callback(result, error)` on the plugin's thread. The function may use globals but no outer locals; `arguments` and the result are plain data. Each job gets 64 MiB and a billion instructions; at most 16 wait per plugin. API 0.3.0.
+---@param work fun(arguments: any): any
+---@param arguments any
+---@param callback fun(result: any, error: string?)
+---@return integer job
+function astral.worker.run(work, arguments, callback) end
+
 astral.crypto = {}
 ---SHA-256 of up to 2 MiB, as lowercase hex, or as 32 raw bytes with `"raw"`. API 0.2.0.
 ---@param data string

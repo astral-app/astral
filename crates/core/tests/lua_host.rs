@@ -3740,6 +3740,60 @@ fn text_settings(work: &Path) {
     support::reset_pages();
 }
 
+fn wait_for_storage(identifier: &str, key: &str) -> String {
+    let probe = format!(
+        "local value = astral.storage.get('{key}'); return value == nil and '' or astral.json.encode(value)"
+    );
+
+    for _ in 0..200 {
+        let value = eval(identifier, &probe);
+
+        if !value.is_empty() {
+            return value;
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    String::new()
+}
+
+fn worker_jobs(work: &Path) {
+    let root = work.join("worker-host");
+    plugin(
+        &root,
+        "worker",
+        &manifest("astral.worker-test", &["storage"]),
+        "local captured = 3\nastral.worker.run(fn(input) local total = 0 for i = 1, input.count do total += i end return { total = total, loud = string.upper(input.word) } end, { count = 100, word = 'ok' }, fn(result, problem) astral.storage.set('sum', { total = result and result.total, loud = result and result.loud, problem = problem }) end)\nastral.worker.run(fn() error('boom') end, nil, fn(result, problem) astral.storage.set('failed', { problem = problem }) end)\nastral.worker.run(fn() while true do end end, nil, fn(result, problem) astral.storage.set('runaway', { problem = problem }) end)\nlocal ok, problem = pcall(astral.worker.run, fn() return captured end, nil, fn() end)\nastral.storage.set('captured', { ok = ok, problem = problem })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let summed = wait_for_storage("astral.worker-test", "sum");
+    assert!(summed.contains("5050") && summed.contains("OK"), "{summed}");
+    assert!(wait_for_storage("astral.worker-test", "failed").contains("boom"));
+    assert!(
+        eval(
+            "astral.worker-test",
+            "return astral.storage.get('captured').problem"
+        )
+        .contains("outer local 'captured'")
+    );
+    let runaway = {
+        let mut found = String::new();
+
+        for _ in 0..1000 {
+            found = wait_for_storage("astral.worker-test", "runaway");
+
+            if !found.is_empty() {
+                break;
+            }
+        }
+
+        found
+    };
+    assert!(runaway.contains("instruction budget"), "{runaway}");
+    stop_host();
+}
+
 fn segmented_choice_settings(work: &Path) {
     use astral_core::settings::pages::{action, model};
     let root = work.join("segmented-settings-host");
@@ -4112,6 +4166,7 @@ fn lua_host_scenarios() {
     slider_settings_and_navigation(&work);
     text_settings(&work);
     segmented_choice_settings(&work);
+    worker_jobs(&work);
     gateway_and_http_intercepts(&work);
     commands(&work);
 }

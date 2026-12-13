@@ -38,6 +38,7 @@ pub mod timers;
 pub mod type_checks;
 pub mod ui;
 pub mod web_scripts;
+pub mod worker;
 
 use crate::enums::Event;
 use crate::plugins::capability::Capability;
