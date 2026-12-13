@@ -12,21 +12,17 @@ astral.settings.on_change("strength", fn(strength)
 	astral.ui.haptic(strength)
 end)
 
-local seen = {}
-local recent = {}
+local REMEMBERED_MESSAGES = 256
+local seen = astral.cache.lru(REMEMBERED_MESSAGES)
 
 local fn remember(message_id)
 	if not message_id then
 		return true
 	end
-	if seen[message_id] then
+	if seen:has(message_id) then
 		return false
 	end
-	seen[message_id] = true
-	recent[#recent + 1] = message_id
-	if #recent > 256 then
-		seen[table.remove(recent, 1)] = nil
-	end
+	seen:set(message_id, true)
 	return true
 end
 

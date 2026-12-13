@@ -32,6 +32,21 @@ local raw = {
 local now = 2 * 86400000
 local gateway, gateway_types, ahead
 astral = {
+	cache = {
+		lru = fn()
+			local entries = {}
+			return {
+				get = |_, key| -> entries[key],
+				has = |_, key| -> entries[key] != nil,
+				set = fn(_, key, value)
+					entries[key] = value
+				end,
+				delete = fn(_, key)
+					entries[key] = nil
+				end,
+			}
+		end,
+	},
 	log = fn() end,
 	i18n = {
 		t = |key, args| -> args and args.time and $"{key}:{args.time}" or key,
@@ -50,6 +65,17 @@ astral = {
 		timestamp = || -> 0,
 	},
 	discord = {
+		avatar_url = fn(user, options)
+			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
+			local member = options.guild and astral.discord.member(options.guild, user.id)
+			if member and member.avatar then
+				return $"{cdn}/guilds/{options.guild}/users/{user.id}/avatars/{member.avatar}.{format}?size={options.size}"
+			end
+			if user.avatar then
+				return $"{cdn}/avatars/{user.id}/{user.avatar}.{format}?size={options.size}"
+			end
+			return $"{cdn}/embed/avatars/{((math.tointeger(tonumber(user.id)) or 0) >> 22) % 6}.png"
+		end,
 		guild = fn(id)
 			return id == "1"
 					and {

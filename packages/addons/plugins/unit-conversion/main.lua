@@ -100,23 +100,19 @@ local fn plain(span, text)
 	return { text = text, color = span.color, weight = span.weight, bold = span.bold }
 end
 
-local originals = {}
-local remembered = {}
 local MAX_REMEMBERED = 200
+local originals = astral.cache.lru(MAX_REMEMBERED)
 
 local fn remember(message_id, found)
 	if not message_id or #found == 0 then
 		return
 	end
-	if not originals[message_id] then
-		remembered[#remembered + 1] = message_id
-		if #remembered > MAX_REMEMBERED then
-			originals[table.remove(remembered, 1)] = nil
-		end
-		originals[message_id] = {}
+	local list = originals:get(message_id)
+	if not list then
+		list = {}
+		originals:set(message_id, list)
 	end
 	for _, replacement in ipairs(found) do
-		local list = originals[message_id]
 		list[#list + 1] = $"{replacement.text} ← {replacement.original}"
 	end
 end
@@ -147,7 +143,7 @@ end
 astral.ui.text_transform(fn(spans, context)
 	local message_id = context and context.message_id
 	if message_id then
-		originals[message_id] = nil
+		originals:delete(message_id)
 	end
 	local preferences = wanted()
 	if not preferences.system and not preferences.rates then
@@ -161,13 +157,13 @@ astral.ui.text_transform(fn(spans, context)
 end)
 
 astral.ui.message_action(t("SHOW_ORIGINALS"), fn(node)
-	local list = originals[node.message_id]
+	local list = originals:get(node.message_id)
 	if list then
 		astral.ui.tooltip(table.concat(list, "\n"))
 	end
 end, {
 	icon = "res://ic_mana_eye",
-	when = |node| -> originals[node.message_id] != nil,
+	when = |node| -> originals:has(node.message_id),
 })
 
 astral.settings.on_change("currency", astral.ui.refresh)

@@ -2,8 +2,6 @@ local t = astral.i18n.t
 
 local TYPING_MS = 10000
 local DOTS = 0xFF949BA4
-local CDN = "https://cdn.discordapp.com"
-local DEFAULT_AVATARS = 6
 local MAX_AVATARS = 3
 local AVATAR_SIZE = 16
 local AVATAR_OVERLAP = -4
@@ -59,17 +57,9 @@ local fn schedule_expiry()
 	end)
 end
 
-local fn default_avatar(id)
-	local number = math.tointeger(tonumber(id)) or 0
-	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
-end
-
 local fn avatar_url(id)
 	local user = astral.discord.user(id)
-	if user and type(user.avatar) == "string" and user.avatar != "" then
-		return string.format("%s/avatars/%s/%s.webp?size=64", CDN, id, user.avatar)
-	end
-	return default_avatar(id)
+	return astral.discord.avatar_url({ id = id, avatar = user and user.avatar }, { size = 64 })
 end
 
 local PROFILE_ACTION = "profile"

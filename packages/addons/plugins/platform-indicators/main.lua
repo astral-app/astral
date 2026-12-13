@@ -32,17 +32,11 @@ astral.settings
 	.section(t("STATUS"))
 	:switch("colorMobileIndicator", t("COLOR_MOBILE_INDICATOR"), false, t("COLOR_MOBILE_INDICATOR_SUBTITLE"))
 
-local presences, tracked = {}, 0
+local presences = astral.cache.lru(MAX_TRACKED)
 
 local fn remember(user_id, client_status)
 	if type(user_id) != "string" or type(client_status) != "table" then
 		return
-	end
-	if presences[user_id] == nil then
-		if tracked >= MAX_TRACKED then
-			presences, tracked = {}, 0
-		end
-		tracked += 1
 	end
 	local statuses = {}
 	for _, platform in ipairs(PLATFORMS) do
@@ -51,7 +45,7 @@ local fn remember(user_id, client_status)
 			statuses[#statuses + 1] = { platform = platform, status = status }
 		end
 	end
-	presences[user_id] = statuses
+	presences:set(user_id, statuses)
 end
 
 local fn remember_entry(entry)
@@ -164,7 +158,7 @@ astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
 	if astral.settings.values.messages == false or not node.user_id then
 		return nil
 	end
-	local entries = presences[node.user_id] or {}
+	local entries = presences:get(node.user_id) or {}
 	if #entries == 0 then
 		return nil
 	end
@@ -176,7 +170,7 @@ local fn member_icons(node)
 		return nil
 	end
 	local nodes = {}
-	for _, entry in ipairs(presences[node.key] or {}) do
+	for _, entry in ipairs(presences:get(node.key) or {}) do
 		nodes[#nodes + 1] = {
 			type = astral.InsertNodeType.Image,
 			icon = icon_path(entry.platform),

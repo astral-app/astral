@@ -1,21 +1,12 @@
 local t = astral.i18n.t
 
 local CDN = "https://cdn.discordapp.com"
-local DEFAULT_AVATARS = 6
 
 local section = astral.settings.section(t("MENTIONS"))
 section:switch("showAtSymbol", t("SHOW_AT_SYMBOL"), true, t("SHOW_AT_SYMBOL_SUBTITLE"))
 
-local fn default_avatar(id)
-	local number = math.tointeger(tonumber(id)) or 0
-	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
-end
-
 local fn avatar_url(user)
-	if type(user.avatar) == "string" and user.avatar != "" then
-		return string.format("%s/avatars/%s/%s.webp?size=64", CDN, user.id, user.avatar)
-	end
-	return default_avatar(user.id)
+	return astral.discord.avatar_url(user, { size = 64 })
 end
 
 local fn names_of(user)

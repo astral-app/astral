@@ -23,8 +23,7 @@ local PATHS = {
 	"%.[hH][eE][iI][cCfF]$",
 }
 
-local drawn = {}
-local order = {}
+local drawn = astral.cache.lru(MAX_CACHED)
 local waiting = {}
 
 local fn extension(name)
@@ -74,13 +73,7 @@ local fn requested_source(url, format)
 end
 
 local fn remember(id, entry)
-	if drawn[id] == nil then
-		order[#order + 1] = id
-	end
-	drawn[id] = entry
-	while #order > MAX_CACHED do
-		drawn[table.remove(order, 1)] = nil
-	end
+	drawn:set(id, entry)
 end
 
 local fn as_png(attachment, entry)
@@ -105,7 +98,7 @@ end
 local fn rewrite(attachments)
 	local changed = false
 	for _, attachment in ipairs(attachments) do
-		local entry = format_of(attachment) and drawn[attachment.id]
+		local entry = format_of(attachment) and drawn:get(attachment.id)
 		if entry and entry.data then
 			as_png(attachment, entry)
 			changed = true
@@ -134,7 +127,7 @@ local fn convert(id, url, done)
 		local finished = waiting[id]
 		waiting[id] = nil
 		for _, callback in ipairs(finished) do
-			callback(drawn[id])
+			callback(drawn:get(id))
 		end
 	end)
 end
@@ -154,7 +147,7 @@ local fn prepare(message)
 	local snapshot = { id = message.id, channel_id = message.channel_id, attachments = copy(message.attachments) }
 	for _, attachment in ipairs(message.attachments) do
 		local format = format_of(attachment)
-		if format and drawn[attachment.id] == nil and type(message.id) == "string" then
+		if format and not drawn:has(attachment.id) and type(message.id) == "string" then
 			draw(attachment, format, snapshot)
 		end
 	end
@@ -192,7 +185,7 @@ end
 local fn serve(request)
 	local id = request.path:match("^/attachments/%d+/(%d+)/")
 	local format = FORMATS[extension(request.path) or ""]
-	local entry = id and drawn[id]
+	local entry = id and drawn:get(id)
 	if not id or not format or (entry and entry.failed) then
 		return nil
 	end

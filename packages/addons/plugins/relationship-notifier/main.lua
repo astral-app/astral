@@ -209,16 +209,11 @@ end
 -- Reporting ------------------------------------------------------------------
 
 local CDN = "https://cdn.discordapp.com"
-local DEFAULT_AVATARS = 6
 local USER_KINDS = { [KIND.Friend] = true, [KIND.Cancelled] = true, [KIND.Declined] = true }
 
 local fn user_picture(id)
 	local user = astral.discord.user(id)
-	if user and type(user.avatar) == "string" and user.avatar != "" then
-		return $"{CDN}/avatars/{id}/{user.avatar}.png?size=64"
-	end
-	local number = math.tointeger(tonumber(id)) or 0
-	return $"{CDN}/embed/avatars/{(number >> 22) % DEFAULT_AVATARS}.png"
+	return astral.discord.avatar_url({ id = id, avatar = user and user.avatar }, { size = 64, format = "png" })
 end
 
 local fn guild_picture(id)

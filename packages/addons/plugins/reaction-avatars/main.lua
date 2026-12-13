@@ -1,5 +1,3 @@
-local CDN = "https://cdn.discordapp.com"
-local DEFAULT_AVATARS = 6
 local FACES = 5
 local MAX_ENTRIES = 512
 local RETRY_AFTER_MS = 3000
@@ -8,17 +6,13 @@ local MAX_RATE_LIMIT_WAIT_MS = 10000
 local TOO_MANY_REQUESTS = 429
 local PARALLEL = 4
 
-local entries, entry_count = {}, 0
+local entries = astral.cache.lru(MAX_ENTRIES)
 local queue, queued = {}, {}
 local active, paused = 0, false
 local retry_scheduled = false
 
 local fn avatar_url(user)
-	if type(user.avatar) == "string" and user.avatar != "" then
-		return string.format("%s/avatars/%s/%s.webp?size=48", CDN, user.id, user.avatar)
-	end
-	local number = math.tointeger(tonumber(user.id)) or 0
-	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
+	return astral.discord.avatar_url(user, { size = 48 })
 end
 
 local fn encoded(text)
@@ -44,13 +38,7 @@ local fn public_users(body)
 end
 
 local fn remember(key, entry)
-	if not entries[key] then
-		entry_count += 1
-		if entry_count > MAX_ENTRIES then
-			entries, entry_count = {}, 1
-		end
-	end
-	entries[key] = entry
+	entries:set(key, entry)
 end
 
 local fn rate_limit_wait(body)
@@ -77,7 +65,7 @@ end
 local fn finish(job, response)
 	queued[job.key] = nil
 	local users = response.ok and public_users(response.body) or nil
-	local previous = entries[job.key]
+	local previous = entries:get(job.key)
 	remember(job.key, {
 		count = job.count,
 		users = users or (previous and previous.users),
@@ -126,7 +114,7 @@ local fn lookup(node)
 	end
 	local burst = node.burst and 1 or 0
 	local key = table.concat({ node.channel_id, node.message_id, node.emoji, burst }, ":")
-	local entry = entries[key]
+	local entry = entries:get(key)
 	local now = astral.time.now_ms()
 	local stale = not entry or entry.count != node.count
 	local retry = entry and entry.failed and now - entry.failed >= RETRY_AFTER_MS

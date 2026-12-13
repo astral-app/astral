@@ -27,7 +27,7 @@ astral.settings.number("thickness", t("THICKNESS"), {
 })
 astral.settings.switch("offline", t("OFFLINE"), false, { subtitle = t("OFFLINE_SUBTITLE") })
 
-local statuses, tracked, me = {}, 0, nil
+local statuses, me = astral.cache.lru(MAX_TRACKED), nil
 
 local fn status_of(presence)
 	for _, activity in ipairs(type(presence.activities) == "table" and presence.activities or {}) do
@@ -42,13 +42,7 @@ local fn remember(user_id, status)
 	if type(user_id) != "string" or type(status) != "string" then
 		return
 	end
-	if statuses[user_id] == nil then
-		if tracked >= MAX_TRACKED then
-			statuses, tracked = {}, 0
-		end
-		tracked += 1
-	end
-	statuses[user_id] = status
+	statuses:set(user_id, status)
 end
 
 local fn remember_presence(presence)
@@ -122,7 +116,7 @@ local fn user_of(key)
 end
 
 local fn ring(node)
-	local color = ring_color(statuses[user_of(node.key)])
+	local color = ring_color(statuses:get(user_of(node.key)))
 	if not color then
 		return nil
 	end

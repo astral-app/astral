@@ -103,6 +103,17 @@ astral = {
 		end,
 	},
 	discord = {
+		avatar_url = fn(user, options)
+			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
+			local member = options.guild and astral.discord.member(options.guild, user.id)
+			if member and member.avatar then
+				return $"{cdn}/guilds/{options.guild}/users/{user.id}/avatars/{member.avatar}.{format}?size={options.size}"
+			end
+			if user.avatar then
+				return $"{cdn}/avatars/{user.id}/{user.avatar}.{format}?size={options.size}"
+			end
+			return $"{cdn}/embed/avatars/{((math.tointeger(tonumber(user.id)) or 0) >> 22) % 6}.png"
+		end,
 		raw_message = |channel, id| -> raw[channel .. ":" .. id],
 		-- Permissions Quote Card doesn't ask for: using these again fails the tests.
 		channel_guild = fn()

@@ -32,6 +32,17 @@ astral = {
 		end,
 	},
 	discord = {
+		avatar_url = fn(user, options)
+			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
+			local member = options.guild and astral.discord.member(options.guild, user.id)
+			if member and member.avatar then
+				return $"{cdn}/guilds/{options.guild}/users/{user.id}/avatars/{member.avatar}.{format}?size={options.size}"
+			end
+			if user.avatar then
+				return $"{cdn}/avatars/{user.id}/{user.avatar}.{format}?size={options.size}"
+			end
+			return $"{cdn}/embed/avatars/{((math.tointeger(tonumber(user.id)) or 0) >> 22) % 6}.png"
+		end,
 		relationship = |id| -> id == "blocked" and "blocked" or nil,
 		ignored = |id| -> id == "ignored",
 		muted = |channel| -> channel == "muted",

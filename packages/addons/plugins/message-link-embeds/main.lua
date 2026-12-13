@@ -45,11 +45,7 @@ local fn author_name(message)
 end
 
 local fn avatar_url(author)
-	if type(author.avatar) == "string" and author.avatar != "" then
-		return string.format("%savatars/%s/%s.png?size=80", CDN, author.id, author.avatar)
-	end
-	local index = author.id and (tonumber(author.id:sub(-6)) or 0) % 6 or 0
-	return string.format("%sembed/avatars/%d.png", CDN, index)
+	return astral.discord.avatar_url(author, { size = 80, format = "png" })
 end
 
 local fn readable(content)
@@ -343,14 +339,10 @@ local fn header(link, linked, author)
 	return { type = astral.InsertNodeType.View, row = true, align = astral.Align.Center, children = children }
 end
 
-local fetched, fetching, fetched_count = {}, {}, 0
+local fetched, fetching = astral.cache.lru(MAXIMUM_FETCHED), {}
 
 local fn remember(key, message)
-	if fetched_count >= MAXIMUM_FETCHED then
-		fetched, fetched_count = {}, 0
-	end
-	fetched[key] = message
-	fetched_count += 1
+	fetched:set(key, message)
 end
 
 local failed_fetches = {}
@@ -386,7 +378,7 @@ end
 
 local fn linked_message(link)
 	local key = $"{link.channel}:{link.message}"
-	local linked = astral.discord.raw_message(link.channel, link.message) or fetched[key]
+	local linked = astral.discord.raw_message(link.channel, link.message) or fetched:get(key)
 	if type(linked) == "table" then
 		return linked
 	end

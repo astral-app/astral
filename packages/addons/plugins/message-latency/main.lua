@@ -24,7 +24,7 @@ settings:switch("milliseconds", t("SHOW_MILLISECONDS"), false, t("SHOW_MILLISECO
 settings:switch("ignore_self", t("IGNORE_MY_MESSAGES"), false, t("IGNORE_MY_MESSAGES_SUBTITLE"))
 settings:switch("legacy_android", t("DETECT_LEGACY_ANDROID"), true, t("DETECT_LEGACY_ANDROID_SUBTITLE"))
 
-local latencies, order = {}, {}
+local latencies = astral.cache.lru(MAXIMUM_TRACKED)
 local current_user
 
 local fn snowflake_time(value)
@@ -134,20 +134,14 @@ local fn display_details(record)
 end
 
 local fn remember(message_id, details)
-	if not latencies[message_id] then
-		order[#order + 1] = message_id
-		if #order > MAXIMUM_TRACKED then
-			latencies[table.remove(order, 1)] = nil
-		end
-	end
-	latencies[message_id] = details
+	latencies:set(message_id, details)
 end
 
 local fn record_for(node)
 	if not node.message_id then
 		return nil
 	end
-	local record = latencies[node.message_id]
+	local record = latencies:get(node.message_id)
 	if record then
 		return record
 	end

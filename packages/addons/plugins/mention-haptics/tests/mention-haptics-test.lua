@@ -4,6 +4,21 @@ local values = {}
 
 local changes = {}
 astral = {
+	cache = {
+		lru = fn()
+			local entries = {}
+			return {
+				get = |_, key| -> entries[key],
+				has = |_, key| -> entries[key] != nil,
+				set = fn(_, key, value)
+					entries[key] = value
+				end,
+				delete = fn(_, key)
+					entries[key] = nil
+				end,
+			}
+		end,
+	},
 	i18n = {
 		t = |key| -> key,
 	},

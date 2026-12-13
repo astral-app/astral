@@ -30,7 +30,6 @@ local PREVIEW_TEXT_ROOM = 1.08
 local VOIDS_URL = "https://api.voids.top/fakequote"
 local VOIDS_TIMEOUT_MS = 20000
 local VOIDS_WIDTH, VOIDS_HEIGHT = 1200, 630
-local CDN = "https://cdn.discordapp.com"
 
 local STYLES = {
 	-- Avatar panel on the left fading into black, the quote centred on the right.
@@ -503,15 +502,8 @@ end
 -- The account's profile picture, or with the setting on the per-server one first (those can be
 -- blank, even fully transparent), and Discord's default when there is none.
 local fn avatar_url(author, guild_id)
-	local member = setting("server_avatar", false) and guild_id and author.id and astral.discord.member(guild_id, author.id)
-	if type(member) == "table" and type(member.avatar) == "string" and member.avatar != "" then
-		return $"{CDN}/guilds/{guild_id}/users/{author.id}/avatars/{member.avatar}.png?size=512"
-	end
-	if type(author.avatar) == "string" and author.avatar != "" then
-		return $"{CDN}/avatars/{author.id}/{author.avatar}.png?size=512"
-	end
-	local number = math.tointeger(tonumber(author.id)) or 0
-	return $"{CDN}/embed/avatars/{(number >> 22) % 6}.png"
+	local guild = setting("server_avatar", false) and guild_id or nil
+	return astral.discord.avatar_url(author, { size = 512, format = "png", guild = guild })
 end
 
 local fn quote_from(message, channel_id, guild_id)

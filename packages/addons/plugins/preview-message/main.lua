@@ -3,7 +3,6 @@ local markdown = require("lib.markdown")
 local emoji = require("lib.emoji")
 
 local CDN = "https://cdn.discordapp.com"
-local DEFAULT_AVATARS = 6
 local EMPTY_CHECK_MS = 500
 local MEDIA_LIMIT = 10
 
@@ -12,11 +11,7 @@ local composing = false
 local open_sheet
 
 local fn avatar_url(user)
-	if type(user.avatar) == "string" and user.avatar != "" then
-		return string.format("%s/avatars/%s/%s.webp?size=80", CDN, user.id, user.avatar)
-	end
-	local number = math.tointeger(tonumber(user.id)) or 0
-	return string.format("%s/embed/avatars/%d.png", CDN, (number >> 22) % DEFAULT_AVATARS)
+	return astral.discord.avatar_url(user, { size = 80 })
 end
 
 local fn avatar_decoration_url(user)
