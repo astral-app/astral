@@ -38,3 +38,21 @@ fn sponsoring_any_account_counts() {
     ));
     assert!(!sponsors_any(&json!({"errors": []})));
 }
+
+#[test]
+fn a_past_sponsorship_counts() {
+    assert!(sponsors_any(&json!({"data": {
+        "account0": {"viewerIsSponsoring": false, "sponsorshipForViewerAsSponsor": null},
+        "account2": {"viewerIsSponsoring": false, "sponsorshipForViewerAsSponsor": {"__typename": "Sponsorship"}}
+    }})));
+    assert!(!sponsors_any(&json!({"data": {
+        "account0": {"viewerIsSponsoring": false, "sponsorshipForViewerAsSponsor": null}
+    }})));
+}
+
+#[test]
+fn the_query_includes_ended_sponsorships() {
+    let body = query(&["a".to_owned()]);
+    let text = body["query"].as_str().unwrap_or_default();
+    assert!(text.contains("sponsorshipForViewerAsSponsor(activeOnly:false){__typename}"));
+}

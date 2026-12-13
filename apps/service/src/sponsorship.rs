@@ -38,7 +38,7 @@ pub fn query(accounts: &[String]) -> Value {
         .map(|index| format!("$login{index}:String!"))
         .collect();
     let fields: Vec<String> = (0..accounts.len())
-        .map(|index| format!("account{index}:repositoryOwner(login:$login{index}){{...on Sponsorable{{viewerIsSponsoring}}}}"))
+        .map(|index| format!("account{index}:repositoryOwner(login:$login{index}){{...on Sponsorable{{viewerIsSponsoring sponsorshipForViewerAsSponsor(activeOnly:false){{__typename}}}}}}"))
         .collect();
     let variables: Map<String, Value> = accounts
         .iter()
@@ -59,6 +59,9 @@ pub fn sponsors_any(answer: &Value) -> bool {
         .is_some_and(|accounts| {
             accounts.values().any(|account| {
                 account.get("viewerIsSponsoring").and_then(Value::as_bool) == Some(true)
+                    || account
+                        .get("sponsorshipForViewerAsSponsor")
+                        .is_some_and(Value::is_object)
             })
         })
 }

@@ -600,7 +600,7 @@ async fn register_metadata(env: &Env) -> Result<()> {
         {
             "key": "sponsor",
             "name": "Sponsor",
-            "description": "Sponsors astral or its maintainers on GitHub Sponsors",
+            "description": "Sponsors or has sponsored astral or its maintainers on GitHub Sponsors",
             "type": BOOLEAN_EQUAL,
         },
         {
