@@ -58,6 +58,7 @@ mod host_send;
 mod image_assets;
 
 #[cfg(feature = "graphics")]
+mod haptics;
 mod image_convert;
 
 #[cfg(feature = "graphics")]

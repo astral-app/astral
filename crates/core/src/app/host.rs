@@ -13,6 +13,9 @@ pub enum Request<'a> {
     TriggerHaptic {
         strength: &'a str,
     },
+    PlayHaptics {
+        events: &'a [crate::lua::host::haptics::HapticEvent],
+    },
     WriteClipboard {
         value: &'a str,
     },

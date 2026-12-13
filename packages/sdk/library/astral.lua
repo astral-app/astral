@@ -804,6 +804,18 @@ function astral.i18n.t(key, values) end
 ---@return string?
 function astral.i18n.discord(key, values) end
 
+---@class astral.HapticEvent
+---@field time? number milliseconds from the start, default 0
+---@field intensity? number 0 to 1, default 1
+---@field sharpness? number 0 (round) to 1 (crisp), default 0.5
+---@field duration? number milliseconds of continuous vibration; leave out for a tap
+
+astral.haptics = {}
+---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.
+---@param events astral.HapticEvent[]
+---@return boolean played
+function astral.haptics.pattern(events) end
+
 astral.audio = {}
 ---@param text string
 ---@param options? { language: string?, rate: number? }

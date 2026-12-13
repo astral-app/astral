@@ -47,6 +47,7 @@ mod clipboard;
 mod date_picker;
 mod device;
 mod embeddings;
+mod haptic_pattern;
 mod main_thread;
 mod notifications;
 mod presenting;
@@ -205,6 +206,7 @@ fn answer(request: &Request) -> Reply {
             Reply::Done
         }
         Request::TriggerHaptic { strength } => haptic(strength),
+        Request::PlayHaptics { events } => haptic_pattern::haptic_pattern(events),
         Request::WriteClipboard { value } => write_clipboard(value),
         Request::ReadClipboard => read_clipboard(),
         Request::WriteClipboardImage { data, mime } => write_clipboard_image(data, mime),

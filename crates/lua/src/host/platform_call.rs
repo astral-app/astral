@@ -17,6 +17,7 @@ pub enum Method {
     WriteSecret,
     ReadSecret,
     TriggerHaptic,
+    PlayHaptics,
     ReadClipboard,
     WriteClipboardImage,
     WriteClipboard,
@@ -88,6 +89,7 @@ impl Method {
             Self::WriteSecret => "writeSecret",
             Self::ReadSecret => "readSecret",
             Self::TriggerHaptic => "triggerHaptic",
+            Self::PlayHaptics => "playHaptics",
             Self::ReadClipboard => "readClipboard",
             Self::WriteClipboardImage => "writeClipboardImage",
             Self::WriteClipboard => "writeClipboard",
@@ -201,6 +203,9 @@ pub enum Call<'a> {
     },
     TriggerHaptic {
         strength: &'a str,
+    },
+    PlayHaptics {
+        events: &'a str,
     },
     ReadClipboard,
     WriteClipboardImage {
@@ -387,6 +392,7 @@ impl Call<'_> {
             Self::WriteSecret { .. } => Method::WriteSecret,
             Self::ReadSecret { .. } => Method::ReadSecret,
             Self::TriggerHaptic { .. } => Method::TriggerHaptic,
+            Self::PlayHaptics { .. } => Method::PlayHaptics,
             Self::ReadClipboard => Method::ReadClipboard,
             Self::WriteClipboardImage { .. } => Method::WriteClipboardImage,
             Self::WriteClipboard { .. } => Method::WriteClipboard,
@@ -489,6 +495,7 @@ impl Call<'_> {
             Self::WriteSecret { name, value } => json!([name, value]),
             Self::ReadSecret { name } | Self::SetAppIcon { name } => json!([name]),
             Self::TriggerHaptic { strength } => json!([strength]),
+            Self::PlayHaptics { events } => json!([events]),
             Self::WriteClipboardImage { encoded, mime } => json!([encoded, mime]),
             Self::RecordFailure {
                 identifier,

@@ -12,6 +12,7 @@ pub mod exports;
 pub mod freeze;
 pub mod gateway_recording;
 pub mod graphemes;
+pub mod haptics;
 pub mod hooks;
 pub mod http;
 pub mod images;

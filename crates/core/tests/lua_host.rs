@@ -2865,6 +2865,12 @@ fn gateway_message_events_and_haptics(work: &Path) {
         push(&record, text_at(arguments, 0));
         json!(true)
     });
+    let patterns = recorder::<String>();
+    let played = patterns.clone();
+    on("playHaptics", move |arguments| {
+        push(&played, text_at(arguments, 0));
+        json!(true)
+    });
     let announcements = recorder::<String>();
     let announced = announcements.clone();
     on("announce", move |arguments| {
@@ -2956,6 +2962,38 @@ fn gateway_message_events_and_haptics(work: &Path) {
     assert_eq!(recorded(&strengths), medium(1));
     assert!(process(r#"{"op":0,"t":"MESSAGE_CREATE","d":{"id":"200000000000000006","channel_id":"200000000000000007","author":{"id":"200000000000000003"},"mentions":[],"content":"private direct message"}}"#).is_none());
     assert_eq!(recorded(&strengths), medium(2));
+    assert_eq!(
+        eval(
+            "astral.gateway-events-test",
+            "return astral.haptics.pattern({ { time = 120, intensity = 0.4 }, { time = 0, sharpness = 1, duration = 300 } })"
+        ),
+        "true"
+    );
+    let events: Value = serde_json::from_str(&recorded(&patterns)[0]).unwrap();
+    assert_eq!(
+        (
+            events[0]["duration"].as_f64(),
+            events[0]["sharpness"].as_f64(),
+            events[1]["time"].as_f64(),
+            events[1]["intensity"].as_f64(),
+            events[1]["sharpness"].as_f64(),
+        ),
+        (Some(300.0), Some(1.0), Some(120.0), Some(0.4), Some(0.5))
+    );
+    assert!(
+        eval(
+            "astral.gateway-events-test",
+            "return select(2, pcall(astral.haptics.pattern, {}))"
+        )
+        .contains("between 1 and 64 events")
+    );
+    assert!(
+        eval(
+            "astral.gateway-events-test",
+            "return select(2, pcall(astral.haptics.pattern, { { time = 9900, duration = 200 } }))"
+        )
+        .contains("at most 10000 ms")
+    );
     let skipped = process(r#"{"op":0,"s":10,"t":"MESSAGE_CREATE","d":{"id":"200000000000000008","channel_id":"200000000000000007","author":{"id":"200000000000000003"},"mentions":[],"content":"filtered text"}}"#).expect("filtered");
     assert_eq!(
         (

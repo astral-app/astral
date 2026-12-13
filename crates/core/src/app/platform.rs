@@ -21,6 +21,7 @@ enum Method {
     WriteClipboardImage,
     OpenUrl,
     TriggerHaptic,
+    PlayHaptics,
     Announce,
     ReadSecret,
     WriteSecret,
@@ -92,6 +93,7 @@ impl Method {
             "writeClipboardImage" => Method::WriteClipboardImage,
             "openURL" => Method::OpenUrl,
             "triggerHaptic" => Method::TriggerHaptic,
+            "playHaptics" => Method::PlayHaptics,
             "announce" => Method::Announce,
             "readSecret" => Method::ReadSecret,
             "writeSecret" => Method::WriteSecret,
@@ -291,6 +293,18 @@ fn refresh_decorations() {
     }
 }
 
+fn play_haptics(encoded: &str) -> Value {
+    let Ok(raw) = serde_json::from_str::<Vec<crate::lua::host::haptics::HapticEvent>>(encoded)
+    else {
+        return Value::Bool(false);
+    };
+    let Ok(events) = crate::lua::host::haptics::normalized(&raw) else {
+        return Value::Bool(false);
+    };
+
+    flag(&host::request(Request::PlayHaptics { events: &events }))
+}
+
 fn copy_image(arguments: &Arguments) -> Value {
     let Some(data) = crate::lua::host::install::decode_base64(arguments.text(0)) else {
         return value(json!(false));
@@ -420,6 +434,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::TriggerHaptic => flag(&host::request(Request::TriggerHaptic {
             strength: arguments.text(0),
         })),
+        Method::PlayHaptics => play_haptics(arguments.text(0)),
         Method::Announce => flag(&host::request(Request::Announce {
             text: arguments.text(0),
         })),

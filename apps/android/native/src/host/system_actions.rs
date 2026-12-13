@@ -1,3 +1,4 @@
+use astral_core::lua::host::haptics::{HapticEvent, waveform};
 use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
@@ -9,7 +10,9 @@ const TOAST_LONG: i32 = 1;
 const HAPTIC_LONG_PRESS: i32 = 0;
 const HAPTIC_VIRTUAL_KEY: i32 = 1;
 const HAPTIC_KEYBOARD_TAP: i32 = 3;
+const ANDROID_O: i32 = 26;
 const ANDROID_O_MR1: i32 = 27;
+const NO_REPEAT: i32 = -1;
 const ANDROID_Q: i32 = 29;
 const ACCESSIBILITY_CLICK: i32 = 16;
 const FILE_SCHEME: &str = "file://";
@@ -61,6 +64,55 @@ pub fn trigger_haptic(env: &mut JNIEnv, strength: &str) -> Result<()> {
             "(I)Z",
             &[JValue::Int(feedback)],
         )?;
+        Ok(())
+    })
+}
+
+pub fn haptic_pattern(env: &mut JNIEnv, events: &[HapticEvent]) -> Result<()> {
+    let (timings, amplitudes) = waveform(events);
+
+    if timings.is_empty() || java::sdk_level(env)? < ANDROID_O {
+        return Ok(());
+    }
+
+    on_usable_main(env, move |env, activity| {
+        let name = env.new_string("vibrator")?;
+        let vibrator = env
+            .call_method(
+                activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+
+        if vibrator.is_null() {
+            return Ok(());
+        }
+
+        let timing_array = env.new_long_array(timings.len() as i32)?;
+        env.set_long_array_region(&timing_array, 0, &timings)?;
+        let amplitude_array = env.new_int_array(amplitudes.len() as i32)?;
+        env.set_int_array_region(&amplitude_array, 0, &amplitudes)?;
+        let effect = env
+            .call_static_method(
+                "android/os/VibrationEffect",
+                "createWaveform",
+                "([J[II)Landroid/os/VibrationEffect;",
+                &[
+                    JValue::Object(&timing_array),
+                    JValue::Object(&amplitude_array),
+                    JValue::Int(NO_REPEAT),
+                ],
+            )?
+            .l()?;
+        env.call_method(
+            &vibrator,
+            "vibrate",
+            "(Landroid/os/VibrationEffect;)V",
+            &[JValue::Object(&effect)],
+        )?;
+
         Ok(())
     })
 }
