@@ -3671,6 +3671,53 @@ fn text_settings(work: &Path) {
     support::reset_pages();
 }
 
+fn segmented_choice_settings(work: &Path) {
+    use astral_core::settings::pages::{action, model};
+    let root = work.join("segmented-settings-host");
+    plugin(
+        &root,
+        "sample",
+        "id = 'astral.segmented-test'\nname = 'Segmented test'\nversion = '1.0'\nmain = 'main.lua'\n",
+        "local o = astral.settings.option\nastral.settings.choice('size', 'Size', { o('s', 'Small'), o('m', 'Medium'), o('l', 'Large') }, 'm', { segmented = true, subtitle = 'How big' })\nastral.settings.choice('many', 'Many', { o('1', 'One'), o('2', 'Two'), o('3', 'Three'), o('4', 'Four'), o('5', 'Five') }, '1', { segmented = true })",
+    );
+    let handle = developer_settings(&root);
+    start_host(&root, handle, None);
+    support::configure_pages(handle, "0.0.1");
+    let plugin_id = "astral.segmented-test";
+    let route = format!("plugin-settings:{plugin_id}");
+    let page = serde_json::to_value(model(&route)).unwrap();
+    let rows = &page["sections"][0]["rows"];
+    let kinds_and_keys: Vec<(i64, &str, bool)> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .take(4)
+        .map(|row| {
+            (
+                row["kind"].as_i64().unwrap(),
+                row["key"].as_str().unwrap(),
+                row["on"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds_and_keys,
+        [
+            (9, "segmented.size", false),
+            (10, "choice.size.s", false),
+            (10, "choice.size.m", true),
+            (10, "choice.size.l", false),
+        ]
+    );
+    assert_eq!(rows[0]["subtitle"], "How big");
+    assert_eq!(page["sections"][1]["title"], "Many");
+    assert_eq!(page["sections"][1]["rows"][4]["kind"], 5);
+    action(&route, "choice.size.l", support::changed());
+    assert_eq!(eval(plugin_id, "return astral.settings.values.size"), "l");
+    stop_host();
+    support::reset_pages();
+}
+
 const PLUGIN_DEFINED: [&str; 2] = ["astral.on_reload", "astral.on_stop"];
 
 const SURFACE_WALKER: &str = "local found, seen = {}, {}\nlocal function walk(path, value, depth)\n  if depth > 3 or seen[value] then return end\n  seen[value] = true\n  for key, child in pairs(value) do\n    if type(key) == 'string' and key:match('^[a-z][a-z0-9_]*$') then\n      local name = path .. '.' .. key\n      if type(child) == 'function' then found[#found + 1] = name elseif type(child) == 'table' then walk(name, child, depth + 1) end\n    end\n  end\nend\nwalk('astral', astral, 0)\ntable.sort(found)\nreturn table.concat(found, '\\n')";
@@ -3994,6 +4041,7 @@ fn lua_host_scenarios() {
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);
     text_settings(&work);
+    segmented_choice_settings(&work);
     gateway_and_http_intercepts(&work);
     commands(&work);
 }

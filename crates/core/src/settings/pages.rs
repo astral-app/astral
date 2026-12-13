@@ -37,6 +37,9 @@ pub(super) const ROW_SELECTED: i64 = 4;
 pub(super) const ROW_CHOICE: i64 = 5;
 pub(super) const ROW_NUMBER: i64 = 6;
 pub(super) const ROW_ACTION: i64 = 7;
+pub(super) const ROW_SEGMENTED: i64 = 9;
+pub(super) const ROW_SEGMENT: i64 = 10;
+const MAX_SEGMENTS: usize = 4;
 
 /// An action row drawn red, like Discord's `TableRow` danger variant, for something that cannot be undone.
 pub(super) const ROW_DANGER: i64 = 8;
@@ -1734,6 +1737,30 @@ fn choice_setting_rows(entry: &Value) -> Vec<Row> {
 }
 
 #[optimize(size)]
+fn segmented(entry: &Value) -> bool {
+    flag(entry, "segmented") && (2..=MAX_SEGMENTS).contains(&array(entry, "options").len())
+}
+
+#[optimize(size)]
+fn segmented_setting_rows(entry: &Value) -> Vec<Row> {
+    let mut header = row(
+        &format!("segmented.{}", string(entry, "key")),
+        &string(entry, "title"),
+        &setting_icon(entry),
+        ROW_SEGMENTED,
+    );
+    header.subtitle = string(entry, "subtitle");
+    let segments = choice_setting_rows(entry).into_iter().map(|mut segment| {
+        segment.on = segment.kind == ROW_SELECTED;
+        segment.kind = ROW_SEGMENT;
+        segment.subtitle.clear();
+        segment
+    });
+
+    core::iter::once(header).chain(segments).collect()
+}
+
+#[optimize(size)]
 fn selected_option_title(entry: &Value) -> String {
     let value = string(entry, "value");
     array(entry, "options")
@@ -2085,7 +2112,11 @@ fn plugin_settings_page(identifier: &str) -> Page {
 
         let titled_by_section = string(entry, "section") == string(entry, "title");
 
-        if !text_setting && !array(entry, "options").is_empty() && !titled_by_section {
+        if !text_setting
+            && !array(entry, "options").is_empty()
+            && !titled_by_section
+            && !segmented(entry)
+        {
             let choice = format!("choice:{}", string(entry, "key"));
             grouped.insert(choice.clone(), choice_setting_rows(entry));
             titles.insert(choice.clone(), string(entry, "title"));
@@ -2102,7 +2133,9 @@ fn plugin_settings_page(identifier: &str) -> Page {
             order.push(name.clone());
         }
 
-        let rows = if !text_setting && !array(entry, "options").is_empty() {
+        let rows = if !text_setting && segmented(entry) {
+            segmented_setting_rows(entry)
+        } else if !text_setting && !array(entry, "options").is_empty() {
             choice_setting_rows(entry)
         } else {
             vec![setting_row(entry, *text_setting)]

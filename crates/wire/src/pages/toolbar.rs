@@ -77,7 +77,7 @@ impl Builder<'_> {
     /// The kind switcher on one line, like Discord's `SegmentedControl` that Unbound uses for the same switch:
     /// a pill track whose segments share its width, never wrapping. The raised pill sits behind the segments and
     /// glides to the newly selected one.
-    fn chip_row(&mut self, chips: &[Chip]) -> i32 {
+    pub(super) fn chip_row(&mut self, chips: &[Chip]) -> i32 {
         let properties = self.properties;
         let chips = &chips[..chips.len().min(MAX_SEGMENTS)];
         let mut children = Vec::with_capacity(chips.len() + 1);

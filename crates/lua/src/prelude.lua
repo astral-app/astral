@@ -937,7 +937,7 @@ fn astral.settings.option(value, title, subtitle)
 	return { value = value, title = title, subtitle = subtitle }
 end
 
-local SCHEMA_OPTIONS = { "min", "max", "step", "max_length", "icon", "searchable", "tone" }
+local SCHEMA_OPTIONS = { "min", "max", "step", "max_length", "icon", "searchable", "segmented", "tone" }
 
 local fn schema_text(key)
 	return key and astral.i18n.t(key) or nil

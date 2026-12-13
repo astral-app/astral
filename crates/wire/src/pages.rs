@@ -127,6 +127,8 @@ const ROW_SWITCH_LINK: c_int = 3;
 const ROW_SELECTED: c_int = 4;
 const ROW_NUMBER: c_int = 6;
 const ROW_DANGER: c_int = 8;
+const ROW_SEGMENTED: c_int = 9;
+const ROW_SEGMENT: c_int = 10;
 
 // Discord's `TableRow` draws its sub-label as text-sm (14/18) and trailing text as text-md (16/20), both muted.
 const ROW_SUBTITLE_SIZE: f64 = 14.0;
@@ -410,6 +412,26 @@ struct PageSpec {
     cards: Vec<Card>,
     empty: Option<empty::Empty>,
     header: Option<Card>,
+}
+
+fn shown_rows(rows: &[Row]) -> Vec<(&Row, Vec<Chip>)> {
+    let mut shown: Vec<(&Row, Vec<Chip>)> = Vec::with_capacity(rows.len());
+
+    for row in rows {
+        match shown.last_mut() {
+            Some((header, segments)) if row.kind == ROW_SEGMENT && header.kind == ROW_SEGMENTED => {
+                segments.push(Chip {
+                    key: row.key.clone(),
+                    title: row.title.clone(),
+                    selected: row.on,
+                });
+            }
+            _ if row.kind == ROW_SEGMENT => {}
+            _ => shown.push((row, Vec::new())),
+        }
+    }
+
+    shown
 }
 
 fn row_of(spec: &AstralRowSpec) -> Row {
@@ -1478,7 +1500,7 @@ impl Builder<'_> {
         wrap
     }
 
-    fn spec_row(&mut self, row: &Row, first: bool, last: bool) -> i32 {
+    fn spec_row(&mut self, row: &Row, segments: &[Chip], first: bool, last: bool) -> i32 {
         let properties = self.properties;
         let identifier = [b"astral.row.".as_slice(), &row.key].concat();
         let mut row_changes = vec![
@@ -1490,7 +1512,7 @@ impl Builder<'_> {
             corner(properties.radius_bottom_right, last),
         ];
 
-        if row.kind == ROW_INFO || row.kind == ROW_NUMBER {
+        if row.kind == ROW_INFO || row.kind == ROW_NUMBER || row.kind == ROW_SEGMENTED {
             row_changes.push(Change::drop(properties.on));
         }
 
@@ -1636,6 +1658,21 @@ impl Builder<'_> {
         }
 
         self.children(content, &children);
+
+        if row.kind == ROW_SEGMENTED && !segments.is_empty() {
+            let column = self.node(b"view", 2);
+            self.out.prop_string(properties.direction, b"column");
+            self.out.prop_number(properties.flex, 1.0);
+            let wrap = self.node(b"view", 2);
+            self.out
+                .prop_quad(properties.padding, [16.0, 0.0, 16.0, 12.0]);
+            self.out.prop_string(properties.width, b"fill");
+            let control = self.chip_row(segments);
+            self.children(wrap, &[control]);
+            self.children(column, &[content, wrap]);
+            self.children(row_id, &[column]);
+            return row_id;
+        }
 
         if row.kind == ROW_NUMBER {
             let column = self.node(b"view", 2);
@@ -2073,7 +2110,9 @@ impl Builder<'_> {
             let card = self.clone_role(Role::Card, &[]);
             let mut card_children = Vec::new();
 
-            for (index, row) in section.rows.iter().enumerate() {
+            let shown = shown_rows(&section.rows);
+
+            for (index, (row, segments)) in shown.iter().enumerate() {
                 if card_children.len() >= 62 {
                     break;
                 }
@@ -2085,7 +2124,12 @@ impl Builder<'_> {
                     card_children.push(separator);
                 }
 
-                card_children.push(self.spec_row(row, index == 0, index + 1 == section.rows.len()));
+                card_children.push(self.spec_row(
+                    row,
+                    segments,
+                    index == 0,
+                    index + 1 == shown.len(),
+                ));
             }
 
             match header {

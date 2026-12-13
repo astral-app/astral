@@ -470,6 +470,7 @@ pub fn settings_choice(lua: &mut Lua) -> Outcome {
         entry.section = clip(&section, 48);
         entry.icon = clip(&icon, 64);
         entry.searchable = field_flag(lua, 5, "searchable");
+        entry.segmented = field_flag(lua, 5, "segmented");
     }
 
     let count = lua.len(3);

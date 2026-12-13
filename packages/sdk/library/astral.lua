@@ -567,6 +567,7 @@ function Pill:build() end
 ---@field section? string
 ---@field icon? string
 ---@field searchable? boolean choice settings only: open the options on a page with search, up to 256 options, API 0.1.36
+---@field segmented? boolean choice settings only: show two to four options as Discord's segmented control under the title, API 0.3.0
 
 ---@class astral.ChoiceOption
 ---@field value string

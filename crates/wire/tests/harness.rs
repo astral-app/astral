@@ -60,6 +60,8 @@ use batch::Batch;
 const ROW_LINK: c_int = 0;
 const ROW_SWITCH: c_int = 1;
 const ROW_INFO: c_int = 2;
+const ROW_SEGMENTED: c_int = 9;
+const ROW_SEGMENT: c_int = 10;
 const SURFACE_BACKGROUNDS: c_int = 0;
 const SURFACE_TEXT: c_int = 1;
 const SURFACE_ACCENTS: c_int = 2;
@@ -1942,6 +1944,46 @@ fn settings_overview_test() {
     rewritten(&Batch::overview());
 }
 
+fn segmented_rows_test() {
+    let rows = [
+        AstralRowSpec {
+            subtitle: c"How big".as_ptr(),
+            ..row(c"segmented.size", c"Size", None, ROW_SEGMENTED)
+        },
+        row(c"choice.size.s", c"Small", None, ROW_SEGMENT),
+        AstralRowSpec {
+            on: 1,
+            ..row(c"choice.size.m", c"Medium", None, ROW_SEGMENT)
+        },
+        row(c"choice.size.l", c"Large", None, ROW_SEGMENT),
+    ];
+    let sections = [AstralSectionSpec {
+        title: c"Settings".as_ptr(),
+        rows: rows.as_ptr(),
+        count: rows.len(),
+    }];
+    let page = AstralPageSpec {
+        title: c"Segmented".as_ptr(),
+        sections: sections.as_ptr(),
+        count: 1,
+        ..zeroed()
+    };
+
+    let line = pushed(&page);
+
+    for expected in [
+        "[9,6,\"astral.row.segmented.size\"]",
+        "[9,6,\"astral.row.choice.size.s\"]",
+        "[9,6,\"astral.row.choice.size.m\"]",
+        "[9,6,\"astral.row.choice.size.l\"]",
+    ] {
+        assert!(line.contains(expected), "{expected} in {line}");
+    }
+
+    assert_eq!(line.matches("astral.row.choice.size.").count(), 3, "{line}");
+    popped();
+}
+
 fn settings_pages_test() {
     let plugin_rows = [AstralRowSpec {
         on: 1,
@@ -2110,6 +2152,7 @@ fn wire_harness_scenarios() {
     tint_test();
     settings_overview_test();
     settings_pages_test();
+    segmented_rows_test();
     empty_page_test();
     plugin_header_test();
     card_page_test();

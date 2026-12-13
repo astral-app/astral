@@ -303,6 +303,7 @@ pub struct Switch {
     pub icon: String,
     pub order: usize,
     pub searchable: bool,
+    pub segmented: bool,
 }
 
 #[derive(Clone, Default)]
@@ -1762,7 +1763,7 @@ pub fn plugins_json() -> Value {
                     "key": entry.key, "title": entry.title, "subtitle": entry.subtitle, "section": entry.section,
                     "on": stored_bool(&key, entry.fallback), "options": options, "value": value, "number": entry.number,
                     "min": entry.minimum, "max": entry.maximum, "step": entry.step, "icon": entry.icon, "order": entry.order,
-                    "searchable": entry.searchable,
+                    "searchable": entry.searchable, "segmented": entry.segmented,
                 })
             })
             .collect();

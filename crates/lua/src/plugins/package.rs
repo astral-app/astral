@@ -244,7 +244,10 @@ fn load_pseudo_translations(package: &mut Package, folder: &Path) {
 fn load_translations(package: &mut Package, preferred: &[String]) {
     let folder = Path::new(&package.directory).join("i18n");
 
-    if preferred.first().is_some_and(|locale| locale == PSEUDO_LOCALE) {
+    if preferred
+        .first()
+        .is_some_and(|locale| locale == PSEUDO_LOCALE)
+    {
         load_pseudo_translations(package, &folder);
         return;
     }
