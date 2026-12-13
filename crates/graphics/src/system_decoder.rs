@@ -24,6 +24,7 @@ struct CGRect {
 const NUMBER_SINT64: CFIndex = 4;
 const ALPHA_PREMULTIPLIED_LAST: u32 = 1;
 const BYTE_ORDER_DEFAULT: u32 = 0;
+const OPAQUE: u16 = 255;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -120,9 +121,9 @@ fn unpremultiplied(mut pixels: Vec<u8>) -> Vec<u8> {
     for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
 
-        if alpha != 0 && alpha != 255 {
+        if alpha != 0 && alpha != OPAQUE {
             for channel in &mut pixel[..3] {
-                *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+                *channel = ((u16::from(*channel) * OPAQUE + alpha / 2) / alpha).min(OPAQUE) as u8;
             }
         }
     }

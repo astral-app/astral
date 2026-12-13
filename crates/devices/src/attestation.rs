@@ -14,6 +14,7 @@ pub const WORKFLOW: &str = "release.yml";
 const API: &str = "https://api.github.com";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const NOT_FOUND: u16 = 404;
+const OK: u16 = 200;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Attestation {
@@ -109,7 +110,7 @@ fn fetch_bundles(digest: &[u8]) -> Result<Vec<Vec<u8>>, String> {
 
     match http::status(&response) {
         NOT_FOUND => return Ok(Vec::new()),
-        200 => {}
+        OK => {}
         status => return Err(format!("Failed to fetch attestations {url}: HTTP {status}")),
     }
 
