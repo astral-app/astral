@@ -163,7 +163,10 @@ fn coverage(arguments: &[String]) -> Result<(), String> {
         "| Locale | Translated | Machine, awaiting review | Coverage |\n| --- | --- | --- | --- |"
     );
 
-    for (locale, messages) in locales.iter().filter(|(locale, _)| !locale.starts_with(ENGLISH_VARIANT_PREFIX)) {
+    for (locale, messages) in locales
+        .iter()
+        .filter(|(locale, _)| !locale.starts_with(ENGLISH_VARIANT_PREFIX))
+    {
         let percent = coverage_percent(english, messages);
         let translated = english
             .keys()
