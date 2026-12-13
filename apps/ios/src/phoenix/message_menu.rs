@@ -209,10 +209,13 @@ fn message_at(view: &AnyObject) -> u64 {
         .map_or(0, |boundary| message_in(&boundary, 0))
 }
 
-fn note_pressed_channel(view: &AnyObject) {
-    let Some(identifier) = ancestors(view).find_map(|current| {
+fn note_pressed_identifier(view: &AnyObject) {
+    let channel = ancestors(view).find_map(|current| {
         identifier_of(&current).filter(|identifier| identifier.starts_with(CHANNEL_PREFIX))
-    }) else {
+    });
+    let Some(identifier) =
+        channel.or_else(|| ancestors(view).find_map(|current| identifier_of(&current)))
+    else {
         return;
     };
 
@@ -290,7 +293,7 @@ fn note_touches(event: &AnyObject) {
         return;
     };
 
-    note_pressed_channel(&view);
+    note_pressed_identifier(&view);
     note_pressed_profile_tab(&view);
 
     let message = match message_at(&view) {

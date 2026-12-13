@@ -169,6 +169,17 @@ export function qrSvg(text: string): string {
 	return engine.tool<string>('qr', text);
 }
 
+export type RecordedTap = { identifier: string; seconds_before: number };
+
+/**
+ * A Lua skeleton that replays taps recorded on the paired phone through `astral.ui.press`.
+ * @param taps The pressed accessibility ids, oldest first, with the seconds before each.
+ * @returns The Lua source.
+ */
+export function tapMacro(taps: RecordedTap[]): string {
+	return engine.tool<string>('tap_macro', JSON.stringify(taps));
+}
+
 export type BytecodeCost = { source: number; bytecode: number; loadMs: number };
 
 type BytecodeSizes = { source: number; bytecode: number };

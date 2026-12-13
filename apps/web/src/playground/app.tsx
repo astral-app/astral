@@ -201,6 +201,23 @@ export function PlaygroundApp() {
 		layout.showPanel();
 	}
 
+	async function toggleTapRecording() {
+		if (!session.tapRecording) {
+			await session.startTapRecording();
+			layout.showPanel();
+
+			return;
+		}
+
+		const lua = session.stopTapRecording();
+
+		if (lua) {
+			editor?.insert(lua);
+		}
+
+		layout.showPanel();
+	}
+
 	async function captureDeviceScreen() {
 		await session.captureDeviceScreen(workspace.title);
 		layout.showPanel();
@@ -285,6 +302,15 @@ export function PlaygroundApp() {
 				group: 'Project',
 				icon: ImageIcon,
 				run: () => void captureDeviceScreen(),
+			},
+			plugin && {
+				id: 'record-taps',
+				label: session.tapRecording
+					? 'Stop recording and insert the taps as Lua'
+					: 'Record taps on the phone',
+				group: 'Project',
+				icon: PhoneIcon,
+				run: () => void toggleTapRecording(),
 			},
 			plugin && {
 				id: 'pair',

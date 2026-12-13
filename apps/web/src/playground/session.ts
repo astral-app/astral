@@ -17,10 +17,12 @@ import {
 	enumLiterals,
 	format,
 	lint,
+	tapMacro,
 	type ApiEntry,
 	type BytecodeCost,
 	type EnumLiteral,
 	type Problem,
+	type RecordedTap,
 } from './engine/tools';
 import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
 import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
@@ -46,6 +48,9 @@ const CORE_SYNC_MS = 400;
 const CORE_ERROR_LEVEL = 3;
 const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
 const PHONE_LOG_POLL_MS = 1500;
+const TAP_POLL_MS = 500;
+
+type DevicePresses = { presses?: { sequence: number; identifier: string }[]; error?: string };
 const CORE_STOPPED = "The plugin stopped in astral's core.";
 
 export type ConsoleTab =
@@ -160,6 +165,7 @@ export class Session {
 	#authors = cell<Author[]>([]);
 	#happened = cell<Happened[]>([]);
 	#deviceNotice = cell<string | null>(null);
+	#tapRecording = cell(false);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	#coreRevision = cell(0);
@@ -185,6 +191,8 @@ export class Session {
 	private phoneLogTimer?: ReturnType<typeof setTimeout>;
 	private phoneLogGeneration = 0;
 	private phoneLogTransport?: WebTransport;
+	private tapTimer?: ReturnType<typeof setTimeout>;
+	private recordedTaps: RecordedTap[] = [];
 
 	readonly context: Context;
 
@@ -351,6 +359,9 @@ export class Session {
 	}
 	set deviceNotice(value: string | null) {
 		this.#deviceNotice.set(value);
+	}
+	get tapRecording() {
+		return this.#tapRecording.get();
 	}
 	get coreRevision() {
 		return this.#coreRevision.get();
@@ -851,6 +862,83 @@ export class Session {
 		}
 
 		await poll();
+	}
+
+	private async presses(after: number): Promise<DevicePresses> {
+		const response = await fetch(`${DEVICE_BRIDGE}/presses?after=${after}`);
+
+		return (await response.json()) as DevicePresses;
+	}
+
+	async startTapRecording(): Promise<boolean> {
+		let after: number;
+
+		try {
+			const reply = await this.presses(0);
+
+			if (!reply.presses) {
+				this.deviceNotice = `The phone could not list its presses: ${reply.error ?? 'no reply'}`;
+
+				return false;
+			}
+
+			after = reply.presses.at(-1)?.sequence ?? 0;
+		} catch {
+			this.deviceNotice = 'Pair a phone and start the device bridge to record taps.';
+
+			return false;
+		}
+
+		this.recordedTaps = [];
+		this.#tapRecording.set(true);
+		this.deviceNotice = 'Recording taps on the phone. Run the command again to stop.';
+		let previous = performance.now();
+
+		const poll = async () => {
+			if (!this.#tapRecording.get()) {
+				return;
+			}
+
+			try {
+				for (const press of (await this.presses(after)).presses ?? []) {
+					const now = performance.now();
+					after = press.sequence;
+					this.recordedTaps.push({
+						identifier: press.identifier,
+						seconds_before: (now - previous) / 1000,
+					});
+					previous = now;
+				}
+			} catch {
+				this.stopTapRecording();
+				this.deviceNotice = 'Lost the phone while recording taps.';
+
+				return;
+			}
+
+			this.tapTimer = setTimeout(() => void poll(), TAP_POLL_MS);
+		};
+
+		this.tapTimer = setTimeout(() => void poll(), TAP_POLL_MS);
+
+		return true;
+	}
+
+	stopTapRecording(): string | undefined {
+		clearTimeout(this.tapTimer);
+		this.#tapRecording.set(false);
+
+		if (this.recordedTaps.length === 0) {
+			this.deviceNotice = 'No taps on controls astral names were recorded.';
+
+			return undefined;
+		}
+
+		const lua = tapMacro(this.recordedTaps);
+		this.deviceNotice = `Recorded ${this.recordedTaps.length} taps.`;
+		this.recordedTaps = [];
+
+		return lua;
 	}
 
 	async captureDeviceScreen(name: string): Promise<boolean> {

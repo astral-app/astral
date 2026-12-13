@@ -18,8 +18,8 @@ mod relay {
     use std::time::Duration;
 
     use astral_tools::dev_bridge::{
-        Relay, Request, Target, handle, local_host_name, log_route, pairing_link, query_value,
-        terminal_qr,
+        Relay, Request, Target, handle, local_host_name, log_route, pairing_link, presses_body,
+        query_value, terminal_qr,
     };
     use serde_json::{Value, json};
 
@@ -53,6 +53,8 @@ mod relay {
         assert_eq!(local_host_name("bad name"), None);
         assert_eq!(log_route("/logs?since=42"), "/logs?since=42");
         assert_eq!(log_route("/logs?since=4%26x"), "/logs?since=0");
+        assert_eq!(presses_body("/presses?after=7"), json!({ "after": 7 }));
+        assert_eq!(presses_body("/presses"), json!({ "after": 0 }));
         assert_eq!(query_value(&link, "token").as_deref(), Some(TOKEN));
         assert!(terminal_qr(&link).is_some_and(|code| code.lines().count() > 10));
     }

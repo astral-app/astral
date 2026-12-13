@@ -286,6 +286,14 @@ pub fn log_route(path: &str) -> String {
     format!("/logs?since={since}")
 }
 
+pub fn presses_body(path: &str) -> Value {
+    let after: u64 = query_value(path, "after")
+        .and_then(|after| after.parse().ok())
+        .unwrap_or(0);
+
+    serde_json::json!({ "after": after })
+}
+
 fn route_of(path: &str) -> &str {
     path.split('?').next().unwrap_or_default()
 }
@@ -358,6 +366,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
             .map(|stream| json!({"url": stream.url, "certificate_hash": stream.certificate_hash}).to_string())
             .ok_or_else(|| "this bridge has no WebTransport endpoint".to_owned()),
         ("GET", "/logs") => target.call("GET", &log_route(&request.path), &Value::Null),
+        ("GET", "/presses") => target.call("POST", "/presses", &presses_body(&request.path)),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         _ => {
             return (
