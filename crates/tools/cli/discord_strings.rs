@@ -77,6 +77,12 @@ fn write(locales: &Locales) -> Result<(), String> {
     std::fs::write(listing_path, listing(locales)).map_err(|error| error.to_string())
 }
 
+pub fn read_locales(ipa: &Path) -> Result<Locales, String> {
+    let (pack, dictionary) = read_data(ipa)?;
+
+    unpack(&pack, &dictionary)
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("discord-strings")
         .string("ipa", "")
