@@ -98,6 +98,7 @@ jobs:
       ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
     permissions:
       actions: read
+      attestations: write
       contents: write
       packages: read
       pages: write

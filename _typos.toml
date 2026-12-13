@@ -45,3 +45,4 @@ teh = "teh"
 
 [type.rust.extend-words]
 neeeds = "neeeds"
+titel = "titel"

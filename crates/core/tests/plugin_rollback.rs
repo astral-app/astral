@@ -109,7 +109,9 @@ fn staged_files_already_linked_to_the_store_leave_no_temporary_links() {
     let staging = stage(&root, "app.example", "1");
     let shared = staging.join("lib").join("shared.lua");
     let digest = astral_core::plugins::store::put(&store, b"return 1").unwrap();
-    assert!(astral_core::plugins::store::link_into(&store, &digest, &shared));
+    assert!(astral_core::plugins::store::link_into(
+        &store, &digest, &shared
+    ));
     replace_keeping_previous(&root, "app.example", &staging).unwrap();
     let leftovers: Vec<String> = std::fs::read_dir(root.join("app.example/lib"))
         .unwrap()
