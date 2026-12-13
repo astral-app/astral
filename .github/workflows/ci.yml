@@ -101,6 +101,7 @@ jobs:
           cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.part }}-
+          incremental: "false"
 
       - if: needs.cli.result == 'success'
         uses: ./.github/actions/download
@@ -190,6 +191,7 @@ jobs:
           cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-lint-
+          incremental: "false"
 
       - uses: ./.github/actions/apt
         with:
@@ -264,6 +266,7 @@ jobs:
           cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-build-
+          incremental: "false"
 
       - uses: ./.github/actions/apt
         with:
@@ -578,6 +581,7 @@ jobs:
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
+          incremental: "false"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
 
