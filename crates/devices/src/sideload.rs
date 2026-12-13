@@ -3,6 +3,7 @@ use std::time::SystemTime;
 
 use plist::{Dictionary, Value};
 
+use crate::attestation::{self, Attestation};
 use crate::ipa;
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
 use astral_tools_build::bundle_sign;
@@ -345,6 +346,26 @@ fn wire(
     Ok(wired)
 }
 
+fn report_attestation(ipa: &Path) -> Result<(), String> {
+    match attestation::check(ipa)? {
+        Attestation::Verified => println!(
+            "{} was built by {}'s {}",
+            ipa.display(),
+            attestation::REPOSITORY,
+            attestation::WORKFLOW
+        ),
+        Attestation::Missing => eprintln!(
+            "{} is not a published astral release build; sideloading it anyway",
+            ipa.display()
+        ),
+        Attestation::Unchecked(reason) => {
+            eprintln!("Could not check the IPA's attestation, sideloading it anyway: {reason}");
+        }
+    }
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("sideload")
         .string("device", &environment("DEVICE"))
@@ -386,6 +407,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let source_entries = archive::entries(&ipa_path)?;
 
     let source = if injected {
+        report_attestation(&ipa_path)?;
         ipa_path
     } else {
         let built = work.0.join("astral.ipa");

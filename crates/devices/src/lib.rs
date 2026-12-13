@@ -2,6 +2,7 @@ pub mod adb;
 pub mod android;
 pub mod android_compat;
 pub mod android_module;
+pub mod attestation;
 pub mod avd;
 pub mod bonjour;
 pub mod bridge_stream;

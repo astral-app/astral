@@ -17,6 +17,7 @@ const GITHUB_ISSUER: &str = "https://token.actions.githubusercontent.com";
 const ISSUER_V2: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.4.1.57264.1.8");
 const ISSUER_V1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.4.1.57264.1.1");
 const MAX_REPOSITORY: usize = 140;
+const IN_TOTO: &str = "application/vnd.in-toto+json";
 const DER_UTF8_STRING: u8 = 0x0c;
 
 pub fn repository(key: &str) -> Option<&str> {
@@ -38,28 +39,117 @@ pub fn verify(repository: &str, message: &[u8], bundle: &[u8]) -> bool {
     verified(repository, message, bundle).is_some()
 }
 
-fn verified(repository: &str, message: &[u8], bundle: &[u8]) -> Option<()> {
-    let bundle: Value = serde_json::from_slice(bundle).ok()?;
-    let leaf_der = leaf_certificate(&bundle)?;
+pub fn verify_attestation(repository: &str, workflow: &str, digest: &[u8], bundle: &[u8]) -> bool {
+    attested(repository, workflow, digest, bundle).is_some()
+}
+
+struct Signed {
+    leaf_der: Vec<u8>,
+    leaf: Certificate,
+}
+
+fn signed_by<'a>(bundle: &'a Value, identity: &str) -> Option<(Signed, &'a Value)> {
+    let leaf_der = leaf_certificate(bundle)?;
     let leaf = Certificate::from_der(&leaf_der).ok()?;
-    let signature_text = bundle.pointer("/messageSignature/signature")?.as_str()?;
-    let signature = decoded(signature_text.as_bytes())?;
-    let digest = sha256(message);
     let entry = bundle.pointer("/verificationMaterial/tlogEntries/0")?;
     let integrated_time = number(entry.get("integratedTime")?)?;
 
     issued_by_fulcio(&leaf)?;
-    signed_by_github_workflow(&leaf, repository)?;
+    signed_by_github_workflow(&leaf, identity)?;
     within_validity(&leaf, integrated_time)?;
+    logged_in_rekor(entry, integrated_time)?;
+
+    Some((Signed { leaf_der, leaf }, entry))
+}
+
+fn verified(repository: &str, message: &[u8], bundle: &[u8]) -> Option<()> {
+    let bundle: Value = serde_json::from_slice(bundle).ok()?;
+    let identity = format!("https://github.com/{repository}/.github/workflows/");
+    let (signed, entry) = signed_by(&bundle, &identity)?;
+    let signature_text = bundle.pointer("/messageSignature/signature")?.as_str()?;
+    let signature = decoded(signature_text.as_bytes())?;
+    let digest = sha256(message);
+
     message_digest_matches(&bundle, &digest)?;
+    leaf_key(&signed.leaf)?.verify(message, &signature).ok()?;
+    body_matches(entry, &digest, signature_text, &signed.leaf_der)
+}
+
+fn attested(repository: &str, workflow: &str, digest: &[u8], bundle: &[u8]) -> Option<()> {
+    let bundle: Value = serde_json::from_slice(bundle).ok()?;
+    let identity = format!("https://github.com/{repository}/.github/workflows/{workflow}@");
+    let (signed, entry) = signed_by(&bundle, &identity)?;
+    let envelope = bundle.get("dsseEnvelope")?;
+    let payload_type = envelope.get("payloadType")?.as_str()?;
+    let payload = decoded(envelope.get("payload")?.as_str()?.as_bytes())?;
+    let signature_text = envelope.pointer("/signatures/0/sig")?.as_str()?;
+    let signature = decoded(signature_text.as_bytes())?;
+
+    (payload_type == IN_TOTO).then_some(())?;
+    leaf_key(&signed.leaf)?
+        .verify(&pre_authentication(payload_type, &payload), &signature)
+        .ok()?;
+    subject_has_digest(&payload, &hex(digest))?;
+    envelope_logged(entry, &payload, signature_text, &signed.leaf_der)
+}
+
+fn leaf_key(leaf: &Certificate) -> Option<UnparsedPublicKey<&[u8]>> {
     key_of(
         leaf.tbs_certificate().subject_public_key_info(),
         &ECDSA_P256_SHA256_ASN1,
-    )?
-    .verify(message, &signature)
-    .ok()?;
-    logged_in_rekor(entry, integrated_time)?;
-    body_matches(entry, &digest, signature_text, &leaf_der)
+    )
+}
+
+fn pre_authentication(payload_type: &str, payload: &[u8]) -> Vec<u8> {
+    let mut message = format!(
+        "DSSEv1 {} {payload_type} {} ",
+        payload_type.len(),
+        payload.len()
+    )
+    .into_bytes();
+    message.extend_from_slice(payload);
+    message
+}
+
+fn subject_has_digest(payload: &[u8], digest: &str) -> Option<()> {
+    let statement: Value = serde_json::from_slice(payload).ok()?;
+
+    statement
+        .get("subject")?
+        .as_array()?
+        .iter()
+        .any(|subject| {
+            subject
+                .pointer("/digest/sha256")
+                .and_then(Value::as_str)
+                .is_some_and(|stated| stated.eq_ignore_ascii_case(digest))
+        })
+        .then_some(())
+}
+
+fn envelope_logged(entry: &Value, payload: &[u8], signature: &str, leaf_der: &[u8]) -> Option<()> {
+    let body = decoded(entry.get("canonicalizedBody")?.as_str()?.as_bytes())?;
+    let body: Value = serde_json::from_slice(&body).ok()?;
+    let spec = body.get("spec")?;
+    let logged = spec.pointer("/signatures/0")?;
+
+    (body.get("kind")?.as_str()? == "dsse"
+        && spec.pointer("/payloadHash/algorithm")?.as_str()? == "sha256"
+        && spec.pointer("/payloadHash/value")?.as_str()? == hex(&sha256(payload))
+        && logged.get("signature")?.as_str()? == signature
+        && pem_der(logged.get("verifier")?.as_str()?)?.as_slice() == leaf_der)
+        .then_some(())
+}
+
+fn pem_der(encoded: &str) -> Option<Vec<u8>> {
+    let pem = decoded(encoded.as_bytes())?;
+    let body: String = std::str::from_utf8(&pem)
+        .ok()?
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+
+    decoded(body.as_bytes())
 }
 
 fn leaf_certificate(bundle: &Value) -> Option<Vec<u8>> {
@@ -105,8 +195,7 @@ fn issued_by_fulcio(leaf: &Certificate) -> Option<()> {
     .ok()
 }
 
-fn signed_by_github_workflow(leaf: &Certificate, repository: &str) -> Option<()> {
-    let workflows = format!("https://github.com/{repository}/.github/workflows/");
+fn signed_by_github_workflow(leaf: &Certificate, workflows: &str) -> Option<()> {
     let (_, names) = leaf
         .tbs_certificate()
         .get_extension::<SubjectAltName>()
@@ -116,7 +205,7 @@ fn signed_by_github_workflow(leaf: &Certificate, repository: &str) -> Option<()>
             let uri = uri.as_str();
             uri.len() > workflows.len()
                 && uri.is_char_boundary(workflows.len())
-                && uri[..workflows.len()].eq_ignore_ascii_case(&workflows)
+                && uri[..workflows.len()].eq_ignore_ascii_case(workflows)
                 && uri.contains('@')
         }
         _ => false,
@@ -194,21 +283,10 @@ fn body_matches(entry: &Value, digest: &[u8], signature: &str, leaf_der: &[u8]) 
     let body = decoded(entry.get("canonicalizedBody")?.as_str()?.as_bytes())?;
     let body: Value = serde_json::from_slice(&body).ok()?;
     let spec = body.get("spec")?;
-    let pem = decoded(
-        spec.pointer("/signature/publicKey/content")?
-            .as_str()?
-            .as_bytes(),
-    )?;
-    let pem_body: String = std::str::from_utf8(&pem)
-        .ok()?
-        .lines()
-        .filter(|line| !line.starts_with("-----"))
-        .collect();
-
     (body.get("kind")?.as_str()? == "hashedrekord"
         && spec.pointer("/data/hash/algorithm")?.as_str()? == "sha256"
         && spec.pointer("/data/hash/value")?.as_str()? == hex(digest)
         && spec.pointer("/signature/content")?.as_str()? == signature
-        && decoded(pem_body.as_bytes())?.as_slice() == leaf_der)
+        && pem_der(spec.pointer("/signature/publicKey/content")?.as_str()?)?.as_slice() == leaf_der)
         .then_some(())
 }
