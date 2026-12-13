@@ -109,7 +109,8 @@ fn fire(recognizer: &AnyObject) -> bool {
             let _: () = unsafe { msg_send![recognizer, setState: GESTURE_ENDED] };
         }
 
-        let _: () = unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
+        let _: *mut AnyObject =
+            unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
         fired = true;
 
         if settable {
