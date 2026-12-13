@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::support::bridge::{AstralRustString, bytes};
 pub use crate::support::locale::{best_locale, fill_placeholders};
+use crate::support::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
 const TABLE_LIMIT: usize = 1 << 20;
 const MODULE_DEPTH: usize = 4;
@@ -229,8 +230,24 @@ pub fn string_ids(folder: &Path) -> Vec<String> {
         .collect()
 }
 
+fn load_pseudo_translations(package: &mut Package, folder: &Path) {
+    package.fallback_strings = load_strings(&folder.join(format!("{STRING_ID_LOCALE}.toml")));
+    package.string_ids = package.fallback_strings.keys().cloned().collect();
+    package.strings = package
+        .fallback_strings
+        .iter()
+        .map(|(key, text)| (key.clone(), pseudo_localize(text)))
+        .collect();
+    package.locale = PSEUDO_LOCALE.to_owned();
+}
+
 fn load_translations(package: &mut Package, preferred: &[String]) {
     let folder = Path::new(&package.directory).join("i18n");
+
+    if preferred.first().is_some_and(|locale| locale == PSEUDO_LOCALE) {
+        load_pseudo_translations(package, &folder);
+        return;
+    }
     let available: Vec<String> = fs::read_dir(&folder)
         .into_iter()
         .flatten()

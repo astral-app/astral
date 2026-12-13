@@ -1426,7 +1426,8 @@ fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
 
     let package = {
         let _span = trace::span("parse package");
-        plugin_package::load(directory, languages, limits)?
+        let languages = crate::support::pseudo_locale::with_locale_override(languages);
+        plugin_package::load(directory, &languages, limits)?
     };
 
     let signed = {

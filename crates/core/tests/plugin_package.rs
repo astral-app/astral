@@ -89,6 +89,28 @@ fn loads_a_plugin_package() {
 }
 
 #[test]
+fn the_pseudo_locale_pseudo_localizes_english_plugin_strings() {
+    let root = plugin_directory("pseudo");
+    let package = load(
+        root.to_str().unwrap(),
+        &["en-XA".to_owned(), "de".to_owned()],
+        Limits::default(),
+    )
+    .expect("package");
+
+    assert_eq!(package.locale, "en-XA");
+    assert_eq!(
+        package.strings.get("HELLO").map(String::as_str),
+        Some("[Héllö {name}~~~]")
+    );
+    assert_eq!(
+        package.strings.get("ONLY").map(String::as_str),
+        Some("[éñglísh~~~]")
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn reads_minimum_api_version() {
     let root = plugin_directory("api-version");
     let manifest = fs::read_to_string(root.join("manifest.toml")).unwrap();

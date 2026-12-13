@@ -60,6 +60,7 @@ enum Route {
     Press,
     Presses,
     BackgroundRefresh,
+    Locale,
 }
 
 impl Route {
@@ -83,6 +84,7 @@ impl Route {
             ("POST", "/press") => Route::Press,
             ("POST", "/presses") => Route::Presses,
             ("POST", "/background-refresh") => Route::BackgroundRefresh,
+            ("POST", "/locale") => Route::Locale,
             _ => return None,
         })
     }
@@ -133,6 +135,7 @@ fn route(current: &App, request: &Value) -> Value {
         ),
         Route::Press => press(&parsed),
         Route::BackgroundRefresh => background_refresh(),
+        Route::Locale => locale(&parsed),
         Route::Presses => {
             let after = parsed.get("after").and_then(Value::as_u64).unwrap_or(0);
             let presses: Vec<Value> = super::presses_after(after)
@@ -474,6 +477,49 @@ fn background_refresh() -> Value {
             BAD_REQUEST,
             json!({ "error": "this install has no system background task; use the sideloaded IPA" }),
         ),
+    }
+}
+
+const RESET_LOCALE: &str = "reset";
+
+fn locale(parsed: &Value) -> Value {
+    let requested = parsed
+        .get("locale")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let Some(current) = app() else {
+        return response(BAD_REQUEST, json!({ "error": "astral has not started" }));
+    };
+    let state = std::path::Path::new(&current.state);
+    let reset = requested == RESET_LOCALE;
+    let saved = if reset {
+        crate::support::pseudo_locale::clear_locale_override(state)
+    } else {
+        crate::support::pseudo_locale::save_locale_override(state, &requested)
+    };
+
+    if let Err(error) = saved {
+        host::log(&format!(
+            "Failed to save the locale override {requested}: {error}"
+        ));
+    }
+
+    let preferred = if reset {
+        current.languages.clone()
+    } else {
+        vec![requested]
+    };
+
+    match crate::support::translations::choose(&preferred) {
+        Some(chosen) => {
+            super::restart_softly();
+            response(
+                OK,
+                json!({ "locale": chosen, "relaunch": "internal plugins switch on the next launch" }),
+            )
+        }
+        None => response(BAD_REQUEST, json!({ "error": "no locale matches" })),
     }
 }
 

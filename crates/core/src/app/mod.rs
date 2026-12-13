@@ -358,7 +358,12 @@ pub fn prepare(launch: Launch) -> &'static App {
         crate::discord::cache::set_data_directory(&launch.discord_directory);
     }
 
-    crate::support::translations::choose(&launch.languages);
+    let languages =
+        crate::support::pseudo_locale::restore_locale_override(std::path::Path::new(&state))
+            .into_iter()
+            .chain(launch.languages.iter().cloned())
+            .collect::<Vec<_>>();
+    crate::support::translations::choose(&languages);
     let current = state::install(Setup {
         platform: launch.platform,
         version: launch.version,

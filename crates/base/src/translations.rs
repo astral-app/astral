@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use crate::locale::{best_locale, fill_placeholders};
+use crate::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
 type Table = HashMap<&'static str, &'static str>;
 
@@ -46,6 +47,15 @@ const LOCALES: [(&str, &str); 32] = [
 static ENGLISH_TABLE: LazyLock<&'static Table> =
     LazyLock::new(|| parse(source_of(ENGLISH).unwrap_or_default()));
 
+static PSEUDO_TABLE: LazyLock<&'static Table> = LazyLock::new(|| {
+    let table: Table = ENGLISH_TABLE
+        .iter()
+        .map(|(key, text)| (*key, &*pseudo_localize(text).leak()))
+        .collect();
+
+    Box::leak(Box::new(table))
+});
+
 static PARSED: Mutex<Vec<(&'static str, &'static Table)>> = Mutex::new(Vec::new());
 static CHOSEN: AtomicPtr<Table> = AtomicPtr::new(core::ptr::null_mut());
 
@@ -88,7 +98,19 @@ pub fn locales() -> Vec<String> {
     LOCALES.iter().map(|(name, _)| (*name).to_owned()).collect()
 }
 
+fn store(table: &'static Table) {
+    CHOSEN.store(core::ptr::from_ref(table).cast_mut(), Ordering::Release);
+}
+
 pub fn choose(preferred: &[String]) -> Option<&'static str> {
+    if preferred
+        .first()
+        .is_some_and(|locale| locale == PSEUDO_LOCALE)
+    {
+        store(*PSEUDO_TABLE);
+        return Some(PSEUDO_LOCALE);
+    }
+
     let locale = best_locale(&locales(), preferred)?;
     let name = LOCALES
         .iter()

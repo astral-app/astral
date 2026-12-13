@@ -33,6 +33,7 @@ const USAGE: &str = "usage: astral dev <command>
   emoji use <id>         switch emoji pack (discord for Discord's own)
   icons use <id>         switch icon pack (discord for Discord's own) and refresh icons in place
   fonts use <id>         switch font pack (discord for Discord's own)
+  locale <tag>|reset     show astral in a locale (en-XA is the pseudo-locale); reset returns to Discord's
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
   press <id[*]> [--after n]  press the Discord control with that accessibility id, as astral.ui.press does
@@ -512,6 +513,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("fonts", [use_, id]) if use_ == "use" => {
             println!("{}", dev.json("POST", "/font-pack", &json!({"id": id}))?)
         }
+        ("locale", [tag]) => println!("{}", dev.json("POST", "/locale", &json!({"locale": tag}))?),
         ("tree", _) => tree(&dev, rest)?,
         ("presses", rest) => {
             let after = rest.first().map_or(Ok(0), |value| {
