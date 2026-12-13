@@ -85,7 +85,11 @@ fn run(class: &'static AnyClass, task: NonNull<AnyObject>) {
 }
 
 fn launch_now() -> bool {
-    let Some(scheduler) = scheduler_class().and_then(shared_scheduler) else {
+    let Some(class) = scheduler_class() else {
+        return false;
+    };
+
+    let Some(scheduler) = shared_scheduler(class) else {
         return false;
     };
 
@@ -95,6 +99,7 @@ fn launch_now() -> bool {
         return false;
     }
 
+    schedule(class);
     let identifier = NSString::from_str(TASK_IDENTIFIER);
     let _: () =
         unsafe { msg_send![&*scheduler, _simulateLaunchForTaskWithIdentifier: &*identifier] };
