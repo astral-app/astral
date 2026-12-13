@@ -1,6 +1,6 @@
 import { DISCORD_ASSETS, type DiscordAssetKind } from './names';
 
-const EXTENSIONS: Record<DiscordAssetKind, string> = { lottie: 'json', rive: 'riv', svg: 'svg' };
+const EXTENSIONS: Record<DiscordAssetKind, string> = { lottie: 'lottie', rive: 'riv', svg: 'svg' };
 const KNOWN: Record<DiscordAssetKind, Set<string>> = {
 	lottie: new Set(DISCORD_ASSETS.lottie),
 	rive: new Set(DISCORD_ASSETS.rive),

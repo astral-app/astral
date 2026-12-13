@@ -1,6 +1,7 @@
 use astral_graphics::lottie::Animation;
 
 const SQUARE: &[u8] = include_bytes!("fixtures/red-square.lottie.json");
+const PACKED_SQUARE: &[u8] = include_bytes!("fixtures/red-square.lottie");
 
 fn pixel(rgba: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
     let start = (y * width + x) * 4;
@@ -39,4 +40,23 @@ fn frames_scale_to_fit_the_requested_size() {
 #[test]
 fn broken_json_is_an_error() {
     assert!(Animation::parse(b"{").is_err());
+}
+
+#[test]
+fn a_dotlottie_archive_loads_the_animation_its_manifest_names() {
+    let mut animation = Animation::load(PACKED_SQUARE).expect("loads");
+    let frame = animation.render(0.0, 100, 100).expect("renders");
+
+    assert_eq!(animation.size(), (100, 100));
+    assert_eq!(pixel(&frame.rgba, 100, 50, 50), [255, 0, 0, 255]);
+}
+
+#[test]
+fn plain_json_still_loads() {
+    assert_eq!(Animation::load(SQUARE).expect("loads").size(), (100, 100));
+}
+
+#[test]
+fn a_dotlottie_archive_without_a_manifest_is_an_error() {
+    assert!(Animation::load(b"PK\x03\x04not a zip").is_err());
 }

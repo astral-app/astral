@@ -5,11 +5,52 @@ use vello_cpu::peniko::{BlendMode, Brush};
 use vello_cpu::{PaintType, Pixmap, RenderContext, Resources};
 
 const TOLERANCE: f64 = 0.1;
+const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
+const MANIFEST: &str = "manifest.json";
+const ANIMATION_FOLDERS: [&str; 2] = ["a/", "animations/"];
+const MAX_ANIMATION_BYTES: u64 = 32 << 20;
 const MAX_SIDE: u16 = 2048;
 
 pub struct Animation {
     composition: Composition,
     renderer: Renderer,
+}
+
+fn read_entry<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    name: &str,
+) -> Option<Vec<u8>> {
+    use std::io::Read;
+
+    let entry = archive.by_name(name).ok()?;
+    let mut bytes = Vec::new();
+    entry
+        .take(MAX_ANIMATION_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+
+    Some(bytes)
+}
+
+fn first_animation_id<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Option<String> {
+    let manifest = read_entry(archive, MANIFEST)?;
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
+
+    manifest["animations"][0]["id"].as_str().map(str::to_owned)
+}
+
+pub fn dotlottie_animation(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|error| format!("the dotLottie archive is unreadable: {error}"))?;
+    let id = first_animation_id(&mut archive)
+        .ok_or_else(|| "the dotLottie manifest names no animation".to_owned())?;
+
+    ANIMATION_FOLDERS
+        .iter()
+        .find_map(|folder| read_entry(&mut archive, &format!("{folder}{id}.json")))
+        .ok_or_else(|| format!("the dotLottie archive has no animation {id}"))
 }
 
 pub struct Frame {
@@ -86,6 +127,14 @@ impl RenderSink for CpuSink<'_> {
 }
 
 impl Animation {
+    pub fn load(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.starts_with(ZIP_MAGIC) {
+            Self::parse(&dotlottie_animation(bytes)?)
+        } else {
+            Self::parse(bytes)
+        }
+    }
+
     pub fn parse(json: &[u8]) -> Result<Self, String> {
         let composition = Composition::from_slice(json).map_err(|error| error.to_string())?;
 

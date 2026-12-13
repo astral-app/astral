@@ -48,6 +48,12 @@ version = "0.13"
 default-features = false
 optional = true
 
+[dependencies.zip]
+version = "9.0.5"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+optional = true
+
 [dependencies.vello_cpu]
 version = "0.5"
 default-features = false
@@ -64,7 +70,7 @@ optional = true
 default = ["highlight", "graphics"]
 highlight = ["dep:syntect", "dep:two-face"]
 graphics = ["dep:resvg", "dep:ttf-parser", "dep:image", "dep:jxl-oxide"]
-lottie = ["dep:velato", "dep:vello_cpu"]
+lottie = ["dep:velato", "dep:vello_cpu", "dep:zip"]
 
 [lints.rust]
 nonstandard_style = "deny"

@@ -29,7 +29,7 @@ function play(image: HTMLImageElement, src: string, loop: boolean): () => void {
 
 	async function run() {
 		const response = await fetch(src);
-		const animation = await lottieLoad(await response.text());
+		const animation = await lottieLoad(new Uint8Array(await response.arrayBuffer()));
 		const began = performance.now();
 
 		while (!cancelled) {

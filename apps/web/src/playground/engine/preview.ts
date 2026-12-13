@@ -232,13 +232,23 @@ export function phoenixLayout(
 	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
 }
 
+function base64(bytes: Uint8Array): string {
+	let binary = '';
+
+	for (const byte of bytes) {
+		binary += String.fromCharCode(byte);
+	}
+
+	return btoa(binary);
+}
+
 /**
- * Parses a Lottie animation in the engine, which keeps it for frame requests.
- * @param json The animation's JSON text.
+ * Parses a Lottie animation, as JSON or a dotLottie archive, in the engine, which keeps it for frame requests.
+ * @param bytes The animation file's bytes.
  * @returns Its handle, natural size, frame range and frame rate.
  */
-export function lottieLoad(json: string): Promise<LoadedLottie> {
-	return tool<LoadedLottie>('lottie_load', JSON.stringify({ json }));
+export function lottieLoad(bytes: Uint8Array): Promise<LoadedLottie> {
+	return tool<LoadedLottie>('lottie_load', JSON.stringify({ bytes: base64(bytes) }));
 }
 
 /**

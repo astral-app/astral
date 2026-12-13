@@ -1009,7 +1009,7 @@ static LOTTIES: std::sync::Mutex<Vec<astral_graphics::lottie::Animation>> =
 #[cfg(feature = "preview")]
 #[derive(serde::Deserialize)]
 struct LottieLoad {
-    json: String,
+    bytes: String,
 }
 
 #[cfg(feature = "preview")]
@@ -1023,8 +1023,13 @@ struct LottieFrame {
 
 #[cfg(feature = "preview")]
 fn lottie_load(input: &str) -> Result<Value, String> {
+    use base64::Engine;
+
     let request: LottieLoad = read(input)?;
-    let animation = astral_graphics::lottie::Animation::parse(request.json.as_bytes())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(request.bytes)
+        .map_err(|error| format!("The Lottie bytes are not base64: {error}"))?;
+    let animation = astral_graphics::lottie::Animation::load(&bytes)?;
     let (width, height) = animation.size();
     let frames = animation.frames();
     let rate = animation.frame_rate();
