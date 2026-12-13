@@ -2222,7 +2222,9 @@ fn catalog() -> Value {
 }
 
 #[optimize(size)]
-fn package_card(package: &Value, kind: &str) -> Card {
+fn package_card(newest: &Value, kind: &str) -> Card {
+    let shown = compatible(newest.clone());
+    let package = shown.as_ref().unwrap_or(newest);
     let identifier = string(package, "id");
     let installed = installed_version(&identifier, kind);
     let newer = installed
