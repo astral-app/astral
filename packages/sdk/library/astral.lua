@@ -941,6 +941,12 @@ function astral.text.length(text) end
 ---@param suffix? string
 ---@return string
 function astral.text.truncate(text, limit, suffix) end
+---Finds `pattern` (a Lua pattern) in the text of message spans and replaces each match with what `replace` returns: a string, a span, or a list of spans, each keeping the matched span's style unless it sets its own. Return nil from `replace` to keep a match. Spans holding Discord data, such as mentions and emoji, stay whole. Returns nil when nothing changed, so it can be returned from `astral.ui.text_transform` directly. API 0.3.0.
+---@param spans astral.TextSpan[]
+---@param pattern string
+---@param replace fun(match: string, span: astral.TextSpan, ...: string): string|astral.TextSpan|astral.TextSpan[]|nil
+---@return astral.TextSpan[]?
+function astral.text.split(spans, pattern, replace) end
 
 astral.protobuf = {}
 ---Sets the boolean at a path of field numbers to true in a protobuf message, in every repeated match.

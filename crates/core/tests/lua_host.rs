@@ -3794,6 +3794,26 @@ fn worker_jobs(work: &Path) {
     stop_host();
 }
 
+fn text_split(work: &Path) {
+    let root = work.join("text-split-host");
+    plugin(
+        &root,
+        "text-split",
+        &manifest("astral.text-split-test", &[]),
+        "astral.log('ready')\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let described = eval(
+        "astral.text-split-test",
+        "local spans = { { text = 'hi /j there /x', font = 'mono', bold = true }, { text = '@m /j', _raw = 'x', _raw_count = 1 } }\nlocal out = astral.text.split(spans, '/(%a+)', fn(match, span, tag) if tag == 'j' then return { text = 'joking', bg = 1 } end end)\nlocal parts = {}\nfor _, piece in ipairs(out) do parts[#parts + 1] = $'{piece.text}|{piece.font}|{piece.bold}|{piece.bg}|{piece._raw}' end\nlocal untouched = astral.text.split(spans, 'zzz', fn() return 'no' end)\nlocal empty = astral.text.split({ { text = 'abc' } }, 'q*', fn() return 'no' end)\nreturn table.concat(parts, ';') .. ' ' .. tostring(untouched) .. ' ' .. tostring(empty)",
+    );
+    assert_eq!(
+        described,
+        "hi |mono|true|nil|nil;joking|mono|true|1|nil; there /x|mono|true|nil|nil;@m /j|nil|nil|nil|x nil nil"
+    );
+    stop_host();
+}
+
 fn segmented_choice_settings(work: &Path) {
     use astral_core::settings::pages::{action, model};
     let root = work.join("segmented-settings-host");
@@ -4167,6 +4187,7 @@ fn lua_host_scenarios() {
     text_settings(&work);
     segmented_choice_settings(&work);
     worker_jobs(&work);
+    text_split(&work);
     gateway_and_http_intercepts(&work);
     commands(&work);
 }
