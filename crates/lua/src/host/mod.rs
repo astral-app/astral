@@ -912,11 +912,17 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     let Some(sandbox) = sandbox else { return false };
     trace_enter_stage(&identifier, stage);
     let started = std::time::Instant::now();
+    let cpu_before = freeze::thread_cpu_time();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
+    let cpu_after = freeze::thread_cpu_time();
     let finished = std::time::Instant::now();
     crate::diagnostics::frame_blame::record_run(&identifier, stage, started, finished);
     trace_leave();
-    guard_against_freezes(plugin, stage, finished - started);
+    guard_against_freezes(
+        plugin,
+        stage,
+        freeze::held(finished - started, cpu_before, cpu_after),
+    );
 
     match error {
         None => true,
