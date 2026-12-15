@@ -36,15 +36,15 @@ pub fn daylight(
 ) -> Option<Daylight> {
     let gamma = 2.0 * PI / 365.0 * f64::from(day_of_year);
     let equation_of_time = 229.18
-        * (0.000075 + 0.001868 * gamma.cos()
-            - 0.032077 * gamma.sin()
-            - 0.014615 * (2.0 * gamma).cos()
-            - 0.040849 * (2.0 * gamma).sin());
-    let declination = 0.006918 - 0.399912 * gamma.cos() + 0.070257 * gamma.sin()
-        - 0.006758 * (2.0 * gamma).cos()
-        + 0.000907 * (2.0 * gamma).sin()
-        - 0.002697 * (3.0 * gamma).cos()
-        + 0.00148 * (3.0 * gamma).sin();
+        * (0.000_075 + 0.001_868 * gamma.cos()
+            - 0.032_077 * gamma.sin()
+            - 0.014_615 * (2.0 * gamma).cos()
+            - 0.040_849 * (2.0 * gamma).sin());
+    let declination = 0.006_918 - 0.399_912 * gamma.cos() + 0.070_257 * gamma.sin()
+        - 0.006_758 * (2.0 * gamma).cos()
+        + 0.000_907 * (2.0 * gamma).sin()
+        - 0.002_697 * (3.0 * gamma).cos()
+        + 0.001_48 * (3.0 * gamma).sin();
     let latitude = latitude.to_radians();
     let cosine = SUN_ZENITH_DEGREES.to_radians().cos() / (latitude.cos() * declination.cos())
         - latitude.tan() * declination.tan();

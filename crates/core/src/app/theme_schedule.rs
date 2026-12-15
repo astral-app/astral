@@ -45,10 +45,9 @@ pub fn period_with_daylight(
     daylight: Option<Daylight>,
 ) -> Period {
     match (system_dark.filter(|_| follow_system), daylight) {
-        (Some(true), _) => Period::Night,
         (Some(false), _) => Period::Day,
         (None, Some(daylight)) if daylight.is_day(minute_of_day) => Period::Day,
-        (None, Some(_)) => Period::Night,
+        (Some(true), _) | (None, Some(_)) => Period::Night,
         (None, None) => period_at(minute_of_day),
     }
 }
