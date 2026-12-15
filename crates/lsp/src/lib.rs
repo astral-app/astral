@@ -677,6 +677,7 @@ impl Server {
                 "inlayHintProvider": true,
                 "documentSymbolProvider": true,
                 "documentFormattingProvider": true,
+                "codeLensProvider": { "resolveProvider": false },
                 "semanticTokensProvider": {
                     "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },
                     "full": true,
@@ -739,6 +740,7 @@ impl Server {
             "textDocument/rename" => Some(self.rename(params)),
             "textDocument/inlayHint" => Some(Ok(self.inlay_hint(params))),
             "textDocument/documentSymbol" => Some(Ok(self.document_symbols(params))),
+            "textDocument/codeLens" => Some(Ok(code_lenses(&uri))),
             _ => None,
         };
 
@@ -891,4 +893,28 @@ pub fn lint_entries() -> ApiEntries {
             .map(|entry| (entry.path, entry.kind.to_owned())),
     )
     .with_signatures(astral_lint::signatures::parse(sdk_source()))
+}
+
+fn lens(title: &str, command: &str, uri: &str) -> Value {
+    json!({
+        "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+        "command": { "title": title, "command": command, "arguments": [uri] },
+    })
+}
+
+pub fn code_lenses(uri: &str) -> Value {
+    let file = uri.rsplit('/').next().unwrap_or_default();
+
+    if uri.contains("/tests/") && file.ends_with(".lua") {
+        return json!([lens("Run test", "astral.test", uri)]);
+    }
+
+    if file == "main.lua" {
+        return json!([
+            lens("Push to device", "astral.push", uri),
+            lens("Open in studio", "astral.openInStudio", uri),
+        ]);
+    }
+
+    json!([])
 }

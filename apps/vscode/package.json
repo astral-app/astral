@@ -58,6 +58,10 @@
 				"title": "astral: Lint plugin"
 			},
 			{
+				"command": "astral.openInStudio",
+				"title": "astral: Open plugin in the studio"
+			},
+			{
 				"command": "astral.restartLanguageServer",
 				"title": "astral: Restart the language server"
 			}

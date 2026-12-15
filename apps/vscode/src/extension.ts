@@ -78,6 +78,41 @@ function showResult(label: string, code: number) {
 	}
 }
 
+const STUDIO_URL = 'https://astral.llc/studio';
+
+function toBase64Url(bytes: Uint8Array): string {
+	return Buffer.from(bytes)
+		.toString('base64')
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
+		.replace(/=+$/, '');
+}
+
+async function studioLink(title: string, source: string): Promise<string> {
+	const packed = await new Response(
+		new Blob([JSON.stringify({ title, source })])
+			.stream()
+			.pipeThrough(new CompressionStream('deflate-raw')),
+	).arrayBuffer();
+
+	return `${STUDIO_URL}#p=${toBase64Url(new Uint8Array(packed))}`;
+}
+
+async function openInStudio() {
+	const document = vscode.window.activeTextEditor?.document;
+
+	if (!document) {
+		vscode.window.showWarningMessage("Open a plugin's main.lua first.");
+
+		return;
+	}
+
+	const folder = vscode.Uri.joinPath(document.uri, '..');
+	const title = folder.path.split('/').pop() ?? 'Plugin';
+
+	await vscode.env.openExternal(vscode.Uri.parse(await studioLink(title, document.getText())));
+}
+
 function fileCommand(action: string, label: string) {
 	return async () => {
 		const document = vscode.window.activeTextEditor?.document;
@@ -227,6 +262,7 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.push', fileCommand('push', 'pushed')),
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
+		vscode.commands.registerCommand('astral.openInStudio', openInStudio),
 		vscode.commands.registerCommand('astral.restartLanguageServer', () =>
 			restartLanguageServer(context),
 		),
