@@ -1612,3 +1612,317 @@ pub unsafe extern "C" fn astral_locate_panic_location(
         _ => 0,
     }
 }
+
+const DEBUG_SCAN_LIMIT: usize = 4096;
+const DEBUG_CALL_WINDOW: usize = 24;
+const STACK_POINTER: u32 = 31;
+const REGISTER_ARGUMENTS: [usize; 5] = [3, 4, 5, 6, 7];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Held {
+    Unknown,
+    Field(u64),
+    Stack(i64),
+    Address(u64),
+    Number(u64),
+}
+
+struct Tracker {
+    registers: [Held; 32],
+    stack_pointer: i64,
+    memory: std::collections::HashMap<i64, Held>,
+}
+
+impl Tracker {
+    fn new() -> Self {
+        let mut registers = [Held::Unknown; 32];
+        registers[0] = Held::Field(0);
+
+        Tracker {
+            registers,
+            stack_pointer: 0,
+            memory: std::collections::HashMap::new(),
+        }
+    }
+
+    fn base(&self, register: u32) -> Held {
+        if register == STACK_POINTER {
+            Held::Stack(self.stack_pointer)
+        } else {
+            self.registers[register as usize]
+        }
+    }
+
+    fn set(&mut self, register: u32, value: Held) {
+        if register == STACK_POINTER {
+            if let Held::Stack(offset) = value {
+                self.stack_pointer = offset;
+            }
+        } else {
+            self.registers[register as usize] = value;
+        }
+    }
+
+    fn store(&mut self, base: u32, offset: i64, values: &[u32]) {
+        let Held::Stack(address) = self.base(base) else {
+            return;
+        };
+
+        for (index, register) in values.iter().enumerate() {
+            let value = if *register == STACK_POINTER {
+                Held::Unknown
+            } else {
+                self.registers[*register as usize]
+            };
+            self.memory
+                .insert(address + offset + index as i64 * 8, value);
+        }
+    }
+
+    fn load(&self, base: u32, offset: i64) -> Held {
+        match self.base(base) {
+            Held::Stack(address) => self
+                .memory
+                .get(&(address + offset))
+                .copied()
+                .unwrap_or(Held::Unknown),
+            Held::Field(0) if offset == 0 => Held::Field(0),
+            _ => Held::Unknown,
+        }
+    }
+
+    fn step(&mut self, pc: u64, word: u32) {
+        let destination = word & 31;
+        let source = (word >> 5) & 31;
+
+        if word & 0x9f00_0000 == 0x9000_0000 {
+            let mut immediate = i64::from((((word >> 5) & 0x7ffff) << 2) | ((word >> 29) & 3));
+
+            if immediate & (1 << 20) != 0 {
+                immediate -= 1 << 21;
+            }
+
+            let page = (pc & !0xfff).wrapping_add((immediate << 12) as u64);
+            self.set(destination, Held::Address(page));
+        } else if word & 0xff00_0000 == 0x9100_0000 || word & 0xff00_0000 == 0xd100_0000 {
+            let shift = if word & (1 << 22) != 0 { 12 } else { 0 };
+            let amount = i64::from((word >> 10) & 0xfff) << shift;
+            let amount = if word & 0x4000_0000 != 0 {
+                -amount
+            } else {
+                amount
+            };
+            let value = match self.base(source) {
+                Held::Field(offset) => Held::Field(offset.wrapping_add(amount as u64)),
+                Held::Stack(offset) => Held::Stack(offset + amount),
+                Held::Address(address) => Held::Address(address.wrapping_add(amount as u64)),
+                _ => Held::Unknown,
+            };
+            self.set(destination, value);
+        } else if word & 0xffe0_ffe0 == 0xaa00_03e0 {
+            self.set(destination, self.registers[((word >> 16) & 31) as usize]);
+        } else if word & 0x7f80_0000 == 0x5280_0000 {
+            let shift = ((word >> 21) & 3) * 16;
+            self.set(
+                destination,
+                Held::Number(u64::from((word >> 5) & 0xffff) << shift),
+            );
+        } else if word & 0xff80_0000 == 0xa900_0000 || word & 0xfe80_0000 == 0xa880_0000 {
+            let mut immediate = i64::from((word >> 15) & 0x7f);
+
+            if immediate & 0x40 != 0 {
+                immediate -= 0x80;
+            }
+
+            let offset = immediate * 8;
+            let indexed = word & 0xff80_0000 != 0xa900_0000;
+            let before = word & 0x0100_0000 != 0;
+            let second = (word >> 10) & 31;
+
+            if word & (1 << 22) != 0 {
+                self.set(destination, Held::Unknown);
+                self.set(second, Held::Unknown);
+            } else if indexed && !before {
+                self.store(source, 0, &[destination, second]);
+            } else {
+                self.store(source, offset, &[destination, second]);
+            }
+
+            if indexed && let Held::Stack(address) = self.base(source) {
+                self.set(source, Held::Stack(address + offset));
+            }
+        } else if word & 0xffc0_0000 == 0xf900_0000 {
+            self.store(source, i64::from((word >> 10) & 0xfff) * 8, &[destination]);
+        } else if word & 0xffe0_0c00 == 0xf800_0000 {
+            let mut immediate = i64::from((word >> 12) & 0x1ff);
+
+            if immediate & 0x100 != 0 {
+                immediate -= 0x200;
+            }
+
+            self.store(source, immediate, &[destination]);
+        } else if word & 0xffc0_0000 == 0xf940_0000 {
+            let value = self.load(source, i64::from((word >> 10) & 0xfff) * 8);
+            self.set(destination, value);
+        } else if word & 0xfc00_0000 == 0x9400_0000 {
+            for register in 0..19 {
+                self.registers[register] = Held::Unknown;
+            }
+        } else if word & 0xffc0_0000 == 0xb900_0000
+            || word & 0xffc0_0000 == 0x3900_0000
+            || word & 0xffc0_0000 == 0x7900_0000
+            || word & 0xff00_0000 == 0x5400_0000
+            || word & 0x7e00_0000 == 0x3400_0000
+            || word & 0xfc00_0000 == 0x1400_0000
+            || word & 0xfffffc1f == 0xd65f_0000
+        {
+        } else if destination != STACK_POINTER {
+            self.set(destination, Held::Unknown);
+        }
+    }
+
+    fn argument(&self, index: usize) -> Held {
+        match REGISTER_ARGUMENTS.get(index) {
+            Some(register) => self.registers[*register],
+            None => self
+                .memory
+                .get(&(self.stack_pointer + (index - REGISTER_ARGUMENTS.len()) as i64 * 8))
+                .copied()
+                .unwrap_or(Held::Unknown),
+        }
+    }
+
+    fn field_offset(&self, value: Held) -> Option<u64> {
+        match value {
+            Held::Field(offset) => Some(offset),
+            Held::Stack(address) => match self.memory.get(&address) {
+                Some(Held::Field(offset)) => Some(*offset),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+fn debug_name<'a>(image: &Image<'a>, pointer: Held, length: Held) -> Option<&'a [u8]> {
+    let (Held::Address(address), Held::Number(length)) = (pointer, length) else {
+        return None;
+    };
+
+    image
+        .bytes(address, length)
+        .filter(|bytes| is_field_name(bytes))
+}
+
+fn listed_fields<'a>(image: &Image<'a>, tracker: &Tracker) -> Option<Vec<(&'a [u8], u64)>> {
+    let (
+        Held::Address(names),
+        Held::Number(count),
+        Held::Stack(values),
+        Held::Number(values_count),
+    ) = (
+        tracker.registers[3],
+        tracker.registers[4],
+        tracker.registers[5],
+        tracker.registers[6],
+    )
+    else {
+        return None;
+    };
+
+    if count == 0 || count != values_count || count > 64 {
+        return None;
+    }
+
+    (0..count)
+        .map(|index| {
+            let name = field_name(image, image.bytes(names + index * 16, 16)?)?;
+            let value = tracker
+                .memory
+                .get(&(values + index as i64 * 16))
+                .copied()
+                .unwrap_or(Held::Unknown);
+            Some((name, tracker.field_offset(value)?))
+        })
+        .collect()
+}
+
+fn argument_fields<'a>(image: &Image<'a>, tracker: &Tracker) -> Option<Vec<(&'a [u8], u64)>> {
+    let mut fields = Vec::new();
+
+    for field in 0..5 {
+        let first = field * 4;
+        let Some(name) = debug_name(image, tracker.argument(first), tracker.argument(first + 1))
+        else {
+            break;
+        };
+        fields.push((name, tracker.field_offset(tracker.argument(first + 2))?));
+    }
+
+    (!fields.is_empty()).then_some(fields)
+}
+
+fn debug_fields_at<'a>(
+    image: &Image<'a>,
+    words: &[[u8; 4]],
+    reference: u64,
+    name: u64,
+    length: u64,
+) -> Option<Vec<(&'a [u8], u64)>> {
+    let text = image.text.addr;
+    let start = image.function_start(reference).max(text);
+    let first = usize::try_from((start - text) / 4).ok()?;
+    let at = usize::try_from((reference - text) / 4).ok()?;
+
+    if at < first || at - first > DEBUG_SCAN_LIMIT {
+        return None;
+    }
+
+    let mut tracker = Tracker::new();
+
+    for index in first..(at + DEBUG_CALL_WINDOW).min(words.len()) {
+        let word = u32::from_le_bytes(words[index]);
+        let pc = text + index as u64 * 4;
+
+        if index > at && word & 0xfc00_0000 == 0x9400_0000 {
+            if tracker.registers[1] != Held::Address(name)
+                || tracker.registers[2] != Held::Number(length)
+            {
+                return None;
+            }
+
+            return listed_fields(image, &tracker).or_else(|| argument_fields(image, &tracker));
+        }
+
+        tracker.step(pc, word);
+    }
+
+    None
+}
+
+pub fn debug_struct(view: &AstralImageView, name: &str) -> Option<Vec<(String, u64)>> {
+    let image = parse(view)?;
+    let words = image.text_words()?;
+    let mut targets = Vec::new();
+
+    for section in &image.strings {
+        needle_addresses(&image, *section, name.as_bytes(), &mut targets);
+    }
+
+    let references = references_to(&image, &targets);
+    let text = image.text.addr;
+
+    references.iter().find_map(|reference| {
+        let index = usize::try_from((reference - text) / 4).ok()?;
+        let target =
+            decode_address_reference(words, index, u32::from_le_bytes(words[index]), text)?;
+        let fields = debug_fields_at(&image, words, *reference, target, name.len() as u64)?;
+
+        Some(
+            fields
+                .into_iter()
+                .map(|(field, offset)| (String::from_utf8_lossy(field).into_owned(), offset))
+                .collect(),
+        )
+    })
+}

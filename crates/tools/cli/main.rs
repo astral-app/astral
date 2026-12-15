@@ -4,9 +4,9 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bench_lua, bump, check, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, grammar, i18n, icon_match, ios_package, ios_sdk, ipa, issues, lint,
-    lsp, mcp, og, palette, pluto, previous_versions, proto_fixture, readme, release, release_notes,
-    render, sbom, sideload, site_wasm, stage, stand_in, studio, test, third_party, toml_get,
-    toolchain, vphone, watch, wire_diff, worker,
+    lsp, mcp, og, palette, phoenix_layout, pluto, previous_versions, proto_fixture, readme,
+    release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio, test,
+    third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -191,6 +191,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "icon-match",
         "icon-match [--into <icon pack icons folder>] [--max-distance <score>] [--top <n>] <folder of PNGs>",
         icon_match::run,
+    ),
+    (
+        "layout",
+        "layout <PhoenixFatClient> <Struct>...",
+        phoenix_layout::run,
     ),
     (
         "palette",

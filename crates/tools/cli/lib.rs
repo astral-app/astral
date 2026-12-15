@@ -17,6 +17,7 @@ pub mod issues;
 pub mod mcp;
 pub mod og;
 pub mod palette;
+pub mod phoenix_layout;
 pub mod phoenix_palette;
 pub mod proto_fixture;
 pub mod render;
