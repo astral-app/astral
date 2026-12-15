@@ -494,7 +494,7 @@ fn composer_styles(work: &Path) {
         &root,
         "formatter",
         &manifest("astral.composer-test", &["ui.composer"]),
-        "astral.ui.composer(function(text)\n  return {{start = 1, length = 2, style = 'bold'}, {start = 2, length = 1, style = 'italic'}, {start = 1, length = #text, style = 'spoiler'}, {start = 3, length = 1, style = 'underline'}, {start = 1, length = 1, style = 'unknown'}, {start = 3, length = 1, style = 'image', image = 'https://cdn.discordapp.com/emojis/1.png'}, {start = 3, length = 1, style = 'image', image = 'https://example.com/1.png'}}\nend)\nastral.events.on(astral.Event.StickerPick, function(pick) if astral.state.fail_sticker then error('picker fixture') end; astral.state.last_sticker = pick.channel_id .. ':' .. pick.sticker_id; return true end)\nastral.events.on(astral.Event.EmojiPick, function(pick) astral.state.last_emoji = pick.emoji_id or pick.emoji; return pick.emoji_id ~= nil end)\n",
+        "astral.ui.composer(function(text)\n  return {{start = 1, length = 2, style = 'bold'}, {start = 2, length = 1, style = 'italic'}, {start = 1, length = #text, style = 'spoiler'}, {start = 3, length = 1, style = 'underline'}, {start = 1, length = 1, style = 'unknown'}, {start = 3, length = 1, style = 'image', image = 'https://cdn.discordapp.com/emojis/1.png'}, {start = 3, length = 1, style = 'image', image = 'https://example.com/1.png'}}\nend)\nastral.events.on(astral.Event.StickerPick, function(pick) if astral.state.fail_sticker then error('picker fixture') end; astral.state.last_sticker = pick.channel_id .. ':' .. pick.sticker_id; return true end)\nastral.events.on(astral.Event.EmojiPick, function(pick) astral.state.last_emoji = pick.emoji_id or pick.emoji; return pick.emoji_id ~= nil end)\nastral.events.on(astral.Event.ComposerChange, function(change) astral.state.last_change = change.channel_id .. ':' .. change.text end)\n",
     );
     plugin(
         &root,
@@ -525,6 +525,11 @@ fn composer_styles(work: &Path) {
         "false"
     );
     astral_core::wire::ids::wire_set_current_channel(200_000_000_000_000_007);
+    events::emit_composer_change("200000000000000007", ":sm");
+    assert_eq!(
+        eval("astral.composer-test", "return astral.state.last_change"),
+        "200000000000000007::sm"
+    );
     let sticker = "expression.sticker:200000000000000011";
     assert!(events::pick_expression(sticker));
     assert!(!events::pick_expression(

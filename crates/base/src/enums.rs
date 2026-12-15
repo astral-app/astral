@@ -132,6 +132,7 @@ lua_enums! {
         EmojiPick = "picker.emoji",
         GifPick = "picker.gif",
         LinkOpen = "link.open",
+        ComposerChange = "composer.change",
         PictureInPictureStart = "picture_in_picture.start",
         PictureInPictureStop = "picture_in_picture.stop",
         AudioPlayback = "audio.playback",

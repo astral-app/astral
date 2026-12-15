@@ -354,6 +354,39 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
     }
 }
 
+pub fn emit_composer_change(channel_id: &str, text: &str) {
+    let mut payload = serde_json::json!({ "channel_id": channel_id, "text": text });
+
+    if let Some(guild) = crate::host::hooks::guild_of(channel_id) {
+        payload["guild_id"] = guild.into();
+    }
+
+    for plugin in plugin_snapshot() {
+        let Some(_turn) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        for subscription in
+            subscriptions(plugin, |callback| callback.event == Event::ComposerChange)
+        {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.push_json(&payload, 0);
+
+            if !host::call_or_stop(plugin, 1, 0, Event::ComposerChange.value()) {
+                break;
+            }
+        }
+    }
+}
+
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
     for plugin in plugin_snapshot() {
         let Some(_turn) = plugin_turn(plugin) else {

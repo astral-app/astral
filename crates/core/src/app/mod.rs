@@ -244,11 +244,27 @@ unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, coun
     });
 }
 
+unsafe extern "C" fn composer_changed(channel: u64, text: *const u8, length: usize) {
+    use crate::lua::host::events;
+
+    if text.is_null() || !events::subscribed(Event::ComposerChange) {
+        return;
+    }
+
+    let text =
+        String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(text, length) }).into_owned();
+
+    crate::support::executor::spawn(move || {
+        events::emit_composer_change(&channel.to_string(), &text);
+    });
+}
+
 pub fn install_decorators() {
     use crate::{lua::host::hooks, lua::host::nodes, lua::host::spans, wire};
     wire::decorate::astral_wire_set_decorator(Some(nodes::astral_lua_decorate));
     wire::decorate::astral_wire_set_author_prefetch(Some(prefetch_authors));
     wire::message_flow::astral_wire_set_messages_ahead(Some(messages_ahead));
+    wire::composer::astral_wire_set_composer_changed(Some(composer_changed));
     wire::decorate::astral_wire_set_message_background_decorator(Some(
         nodes::astral_lua_message_background,
     ));

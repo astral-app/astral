@@ -146,6 +146,7 @@ local Event = {
 	SoundPlay = "sound.play",
 	ShareReceive = "share.receive",
 	BackgroundRefresh = "background.refresh",
+	ComposerChange = "composer.change",
 }
 
 ---@enum astral.SheetItemType
@@ -1625,6 +1626,7 @@ astral.events = {}
 ---`astral.Event.SoundPlay` (needs `audio`, API 0.2.0) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
 ---`astral.Event.BackgroundRefresh` (needs `background`, API 0.2.0) fires when the system wakes Discord for background work: Discord's background sync job on Android, a BGAppRefreshTask in the sideloaded iOS app. astral refreshes the catalog and installs addon updates in the same slot, which lasts about 25 seconds.
 ---`astral.Event.ShareReceive` (needs `share.receive`, API 0.2.0) gets `{ text?, subject?, files }` when something is shared to Discord; each file has `name`, `type`, `size` and, up to 8 MB, `data_base64`. Returning `true` takes the share, so Discord skips its own share screen.
+---`astral.Event.ComposerChange` (needs `ui.composer`, API 0.2.0) gets `{ text, channel_id, guild_id? }` each time the chat input's text changes, so a plugin can show its own suggestions with `astral.ui.insert` and complete them with `astral.ui.insert_text(text, { replace = true })`.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any

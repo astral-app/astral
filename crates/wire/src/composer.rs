@@ -10,6 +10,7 @@ use super::out::{AstralWireBuffer, Out};
 use super::properties;
 
 pub type SendTransform = unsafe extern "C" fn(u64, *const c_char, *mut c_char, usize) -> c_int;
+pub type ComposerChanged = unsafe extern "C" fn(u64, *const u8, usize);
 
 unsafe extern "C" {}
 
@@ -42,6 +43,7 @@ struct Composer {
 static COMPOSER: Mutex<Option<Composer>> = Mutex::new(None);
 static CONTROLS_CHANGED: AtomicBool = AtomicBool::new(false);
 static TRANSFORM: crate::abi::Callback = crate::abi::Callback::new();
+static CHANGED: crate::abi::Callback = crate::abi::Callback::new();
 
 fn with_composer<T>(work: impl FnOnce(&mut Composer) -> T) -> Option<T> {
     let mut composer = COMPOSER.lock().ok()?;
@@ -56,6 +58,19 @@ fn transform() -> Option<SendTransform> {
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_wire_set_send_transform(function: Option<SendTransform>) {
     TRANSFORM.set(function);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_wire_set_composer_changed(function: Option<ComposerChanged>) {
+    CHANGED.set(function);
+}
+
+fn announce_change(text: &[u8]) {
+    let Some(changed) = CHANGED.get::<ComposerChanged>() else {
+        return;
+    };
+
+    unsafe { changed(super::ids::current_channel(), text.as_ptr(), text.len()) };
 }
 
 fn note_value(composer: &mut Composer, bytes: &[u8], span: &Span) {
@@ -73,7 +88,8 @@ fn note_value(composer: &mut Composer, bytes: &[u8], span: &Span) {
 #[unsafe(export_name = "wireTrackComposer")]
 pub unsafe extern "C" fn wire_track_composer(bytes: *const u8, pointer: *const Span, count: usize) {
     let accessibility = properties::current().accessibility_id;
-    with_composer(|composer| {
+    let edited = with_composer(|composer| {
+        let typed_before = composer.value.clone();
         let previous = (
             composer.send_node,
             composer.reply_mention_node,
@@ -142,7 +158,14 @@ pub unsafe extern "C" fn wire_track_composer(bytes: *const u8, pointer: *const S
             CONTROLS_CHANGED.store(true, Ordering::Relaxed);
             super::patch::wire_mark_refresh_busy();
         }
-    });
+
+        (composer.value != typed_before).then(|| composer.value.clone())
+    })
+    .flatten();
+
+    if let Some(text) = edited {
+        announce_change(&text);
+    }
 }
 
 fn event_node(event: &[u8]) -> i32 {

@@ -2185,7 +2185,9 @@ pub const fn event_permission(event: Event) -> Capability {
         Event::Gateway => Capability::EventsGateway,
         Event::GatewaySend => Capability::GatewaySend,
         Event::NotificationReply => Capability::UiNotifications,
-        Event::StickerPick | Event::EmojiPick | Event::GifPick => Capability::UiComposer,
+        Event::StickerPick | Event::EmojiPick | Event::GifPick | Event::ComposerChange => {
+            Capability::UiComposer
+        }
         Event::LinkOpen | Event::PictureInPictureStart | Event::PictureInPictureStop => {
             Capability::UiNavigate
         }
