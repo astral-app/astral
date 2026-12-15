@@ -31,8 +31,11 @@ function uniqueCuts() {
 async function gather(): Promise<Drawn[]> {
 	const found = new Map<string, Drawn>();
 
-	for (const { route, name, cut } of uniqueCuts()) {
-		const listed = await screenComponents(name, cut);
+	const cuts = uniqueCuts();
+	const lists = await Promise.all(cuts.map(({ name, cut }) => screenComponents(name, cut)));
+
+	for (const [index, listed] of lists.entries()) {
+		const { route } = cuts[index];
 
 		for (const component of listed) {
 			const known = found.get(component.name);

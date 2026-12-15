@@ -114,6 +114,16 @@ let nextId = 0;
 let worker: Worker | undefined;
 let starting: Promise<JsonValue> | undefined;
 
+type PoolSlot = {
+	worker: Worker;
+	started: Promise<JsonValue>;
+	screens: Map<string, Promise<JsonValue>>;
+	busy: number;
+};
+
+const POOL_LIMIT = 4;
+const pool: PoolSlot[] = [];
+
 function deliver(pumped: Pumped) {
 	for (const event of pumped.events) {
 		for (const listener of hostEvents) {
@@ -156,30 +166,92 @@ function receive(message: PreviewMessage) {
 	}
 }
 
-function previewWorker(): Worker {
-	if (worker) {
-		return worker;
-	}
-
+function createWorker(): Worker {
 	const created = new Worker(new URL('./preview-worker.ts', import.meta.url), { type: 'module' });
 
 	created.addEventListener('message', (event: MessageEvent<PreviewMessage>) =>
 		receive(event.data),
 	);
-	worker = created;
 
 	return created;
 }
 
-function send<T>(body: RequestBody): Promise<T> {
+function previewWorker(): Worker {
+	worker ??= createWorker();
+
+	return worker;
+}
+
+function sendTo<T>(target: Worker, body: RequestBody): Promise<T> {
 	nextId += 1;
 
 	const request = { ...body, id: nextId };
 
 	return new Promise<T>((resolve, reject) => {
 		pending.set(request.id, { resolve: (value) => resolve(value as T), reject });
-		previewWorker().postMessage(request);
+		target.postMessage(request);
 	});
+}
+
+function send<T>(body: RequestBody): Promise<T> {
+	return sendTo<T>(previewWorker(), body);
+}
+
+function poolSize(): number {
+	return Math.max(1, Math.min(POOL_LIMIT, (navigator.hardwareConcurrency || 2) - 1));
+}
+
+function idleSlot(): PoolSlot {
+	if (pool.length < poolSize() && pool.every((slot) => slot.busy > 0)) {
+		const created = createWorker();
+
+		pool.push({
+			worker: created,
+			started: sendTo<JsonValue>(created, {
+				kind: 'start',
+				url: new URL(ENGINE_URL, location.origin).href,
+			}),
+			screens: new Map(),
+			busy: 0,
+		});
+	}
+
+	return pool.reduce((idlest, slot) => (slot.busy < idlest.busy ? slot : idlest));
+}
+
+function slotScreen(slot: PoolSlot, name: string): Promise<JsonValue> {
+	const loaded = slot.screens.get(name);
+
+	if (loaded) {
+		return loaded;
+	}
+
+	const loading = slot.started.then(() =>
+		sendTo<JsonValue>(slot.worker, {
+			kind: 'screen',
+			name,
+			url: screenUrls.get(name) ?? `/screens/${name}.bin`,
+		}),
+	);
+
+	loading.catch(() => slot.screens.delete(name));
+	slot.screens.set(name, loading);
+
+	return loading;
+}
+
+async function pooledScreenTool<T>(screen: string, name: string, input: string): Promise<T> {
+	const slot = idleSlot();
+
+	slot.busy += 1;
+
+	try {
+		await slotScreen(slot, screen);
+
+		return await sendTo<T>(slot.worker, { kind: 'tool', name, input });
+	} finally {
+		slot.busy -= 1;
+	}
 }
 
 function started(): Promise<JsonValue> {
@@ -338,6 +410,10 @@ export function forgetScreen(name: string, url: string) {
 	screens.delete(name);
 	seeded.delete(name);
 	screenUrls.set(name, url);
+
+	for (const slot of pool) {
+		slot.screens.delete(name);
+	}
 }
 
 export function capturedScreen(name: string): Promise<CapturedScreen> {
@@ -401,13 +477,9 @@ export function screenRender(
  * @param through The batch to render through.
  * @returns Each component's name, use count, real props and an example node to draw.
  */
-export async function screenComponents(
-	name: string,
-	through: number,
-): Promise<CapturedComponent[]> {
-	await capturedScreen(name);
-
-	return tool<CapturedComponent[]>(
+export function screenComponents(name: string, through: number): Promise<CapturedComponent[]> {
+	return pooledScreenTool<CapturedComponent[]>(
+		name,
 		'screen_components',
 		JSON.stringify({ name, through, theme: '', emoji: '' }),
 	);
