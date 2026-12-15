@@ -1977,6 +1977,14 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
                 )
                 .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
                 .on(flag(state, "theme_schedule")),
+                row(
+                    "theme-follow-system",
+                    tr("ASTRAL_THEME_FOLLOW_SYSTEM"),
+                    "res://ic_mana_mobile_phone",
+                    ROW_SWITCH,
+                )
+                .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
+                .on(flag(state, "theme_follow_system")),
             ],
         )],
         "emoji" => vec![section(
@@ -2064,6 +2072,13 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = design_kind().market.to_owned();
             Some("marketplace".into())
+        }
+        "switch.theme-follow-system" => {
+            host(
+                "setThemeFollowsSystem",
+                &json!([!flag(&pack_state(), "theme_follow_system")]),
+            );
+            None
         }
         "switch.theme-schedule" => {
             host(
@@ -2187,6 +2202,7 @@ fn pack_state() -> Value {
         },
         "emoji_animated": host("emojiAnimated", &json!([])).as_bool().unwrap_or(false),
         "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
+        "theme_follow_system": host("themeFollowsSystem", &json!([])).as_bool().unwrap_or(false),
     })
 }
 

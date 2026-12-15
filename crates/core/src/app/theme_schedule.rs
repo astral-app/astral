@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use serde_json::Value;
 
 use super::state::App;
@@ -7,6 +9,12 @@ const STORE: &str = "astral";
 const ENABLED: &str = "theme-schedule";
 const DAY_THEME: &str = "theme-day";
 const NIGHT_THEME: &str = "theme-night";
+const FOLLOW_SYSTEM: &str = "theme-follow-system";
+const APPEARANCE_UNKNOWN: u8 = 0;
+const APPEARANCE_LIGHT: u8 = 1;
+const APPEARANCE_DARK: u8 = 2;
+
+static SYSTEM_APPEARANCE: AtomicU8 = AtomicU8::new(APPEARANCE_UNKNOWN);
 pub const DAY_STARTS: u32 = 7 * 60;
 pub const NIGHT_STARTS: u32 = 19 * 60;
 
@@ -21,6 +29,53 @@ pub fn period_at(minute_of_day: u32) -> Period {
         Period::Day
     } else {
         Period::Night
+    }
+}
+
+pub fn period_for(minute_of_day: u32, follow_system: bool, system_dark: Option<bool>) -> Period {
+    match system_dark.filter(|_| follow_system) {
+        Some(true) => Period::Night,
+        Some(false) => Period::Day,
+        None => period_at(minute_of_day),
+    }
+}
+
+fn system_dark() -> Option<bool> {
+    match SYSTEM_APPEARANCE.load(Ordering::Acquire) {
+        APPEARANCE_DARK => Some(true),
+        APPEARANCE_LIGHT => Some(false),
+        _ => None,
+    }
+}
+
+fn current_period(current: &App) -> Period {
+    period_for(
+        minute_of_day(),
+        current.flag(STORE, FOLLOW_SYSTEM, false),
+        system_dark(),
+    )
+}
+
+pub fn follows_system(current: &App) -> bool {
+    current.flag(STORE, FOLLOW_SYSTEM, false)
+}
+
+pub fn set_follows_system(current: &App, on: bool) {
+    current.set(STORE, FOLLOW_SYSTEM, Value::Bool(on));
+    follow(current);
+}
+
+pub fn system_appearance_changed(dark: bool) {
+    let stored = if dark {
+        APPEARANCE_DARK
+    } else {
+        APPEARANCE_LIGHT
+    };
+
+    if SYSTEM_APPEARANCE.swap(stored, Ordering::AcqRel) != stored
+        && let Some(current) = super::state::app()
+    {
+        follow(current);
     }
 }
 
@@ -55,7 +110,7 @@ pub fn set_enabled(current: &App, on: bool) {
 
 pub fn remember(current: &App, identifier: &str) {
     if enabled(current) {
-        let key = period_key(period_at(minute_of_day()));
+        let key = period_key(current_period(current));
         current.set(STORE, key, Value::String(identifier.to_owned()));
     }
 }
@@ -65,7 +120,7 @@ pub fn scheduled(current: &App) -> Option<String> {
         return None;
     }
 
-    let wanted = current.text(STORE, period_key(period_at(minute_of_day())), "");
+    let wanted = current.text(STORE, period_key(current_period(current)), "");
 
     Some(wanted).filter(|wanted| !wanted.is_empty() && *wanted != theme::active(current))
 }

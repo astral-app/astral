@@ -59,6 +59,8 @@ enum Method {
     SetEmojiAnimated,
     ThemeSchedule,
     SetThemeSchedule,
+    ThemeFollowsSystem,
+    SetThemeFollowsSystem,
     InstallStatus,
     InstallPackage,
     RefreshCatalog,
@@ -118,6 +120,8 @@ impl Method {
             "setEmojiAnimated" => Method::SetEmojiAnimated,
             "themeSchedule" => Method::ThemeSchedule,
             "setThemeSchedule" => Method::SetThemeSchedule,
+            "themeFollowsSystem" => Method::ThemeFollowsSystem,
+            "setThemeFollowsSystem" => Method::SetThemeFollowsSystem,
             "installStatus" => Method::InstallStatus,
             "installPackage" => Method::InstallPackage,
             "refreshCatalog" => Method::RefreshCatalog,
@@ -323,6 +327,11 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             Value::Null
         }
         Method::ThemeSchedule => json!(super::theme_schedule::enabled(current)),
+        Method::ThemeFollowsSystem => json!(super::theme_schedule::follows_system(current)),
+        Method::SetThemeFollowsSystem => {
+            super::theme_schedule::set_follows_system(current, arguments.flag(0));
+            Value::Null
+        }
         Method::SetThemeSchedule => {
             super::theme_schedule::set_enabled(current, arguments.flag(0));
             Value::Null

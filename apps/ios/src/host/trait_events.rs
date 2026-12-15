@@ -66,6 +66,8 @@ fn traits_changed(environment: *mut AnyObject, previous: *mut AnyObject) {
 
     let current: Retained<AnyObject> = unsafe { msg_send![environment, traitCollection] };
 
+    astral_core::app::theme_schedule::system_appearance_changed(appearance_of(&current) == "dark");
+
     if appearance_of(&current) != appearance_of(previous) {
         crate::launch::bootstrap::emit_host_event(Event::AppearanceChange);
     }

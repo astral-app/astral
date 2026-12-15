@@ -114,6 +114,7 @@ fn changed<T: PartialEq + Copy>(previous: T, current: T, unknown: T) -> bool {
 fn configuration_changed(env: &mut JNIEnv, configuration: &JObject) -> Result<()> {
     let (appearance, font_scale) = screen_geometry::configuration_traits(env, configuration)?;
     let dark = i8::from(appearance == "dark");
+    app::theme_schedule::system_appearance_changed(appearance == "dark");
 
     if changed(DARK.swap(dark, Ordering::Relaxed), dark, UNKNOWN) {
         app::emit_event("appearance.change");
