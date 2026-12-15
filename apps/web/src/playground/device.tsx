@@ -231,6 +231,17 @@ export function Device(props: DeviceProps) {
 						</For>
 					</select>
 				</Show>
+				<Show when={props.studio.mode === 'theme'}>
+					<button
+						type='button'
+						class='pg-input device-coverage'
+						aria-pressed={props.studio.coverage ? 'true' : 'false'}
+						title='Paint the colours this theme leaves unchanged in magenta'
+						onClick={() => (props.studio.coverage = !props.studio.coverage)}
+					>
+						Unthemed: {props.studio.unthemedCount}
+					</button>
+				</Show>
 				<select
 					class='pg-input device-app-theme'
 					aria-label='Discord app theme'

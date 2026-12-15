@@ -250,6 +250,39 @@ function previewColor(
 	return color ? tinted(color, theme, variable) : undefined;
 }
 
+const UNTHEMED_COLOR = '#ff2bd6';
+
+function themed(theme: Theme, palette: Palette, variable: string, token: string): boolean {
+	const original = parseArgb(tokenNamed(palette, token));
+	const shown = previewColor(theme, palette, variable, token);
+
+	return Boolean(shown) && (!original || cssColor(shown as Argb) !== cssColor(original));
+}
+
+/**
+ * The phone's colour variables the theme leaves as Discord draws them.
+ * @param theme The theme.
+ * @param palette Discord's palette.
+ * @returns The CSS variables the theme does not change.
+ */
+export function unthemedVariables(theme: Theme, palette: Palette): string[] {
+	return Object.entries(PREVIEW_TOKENS)
+		.filter(([variable, token]) => !themed(theme, palette, variable, token))
+		.map(([variable]) => variable);
+}
+
+/**
+ * Paints every colour the theme leaves unchanged in one loud colour, so the gaps show on the phone.
+ * @param theme The theme.
+ * @param palette Discord's palette.
+ * @returns Inline style properties for the unthemed variables.
+ */
+export function coverageStyle(theme: Theme, palette: Palette): Record<string, string> {
+	return Object.fromEntries(
+		unthemedVariables(theme, palette).map((variable) => [variable, UNTHEMED_COLOR]),
+	);
+}
+
 function backgroundLayers(theme: Theme, base: string): string[] {
 	const layers: string[] = [];
 

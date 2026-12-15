@@ -2,7 +2,16 @@ import { createSignal } from 'solid-js';
 
 import { setIconOverrides } from '~/playground/sim/icons';
 
-import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Theme } from './theme';
+import {
+	coverageStyle,
+	emptyTheme,
+	themeFromToml,
+	themeStyle,
+	themeTable,
+	themeToml,
+	unthemedVariables,
+	type Theme,
+} from './theme';
 import { emptyEmojiPack, emojiImages, emojiPackFiles, type EmojiPack } from './studio/emoji-pack';
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
@@ -75,6 +84,7 @@ export class Studio {
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#appTheme = createSignal<AppTheme>('dark');
+	#coverage = createSignal(false);
 	#fetchText: FetchText | undefined;
 	#themeText = createSignal('');
 	#themeInvalid = createSignal(false);
@@ -171,7 +181,25 @@ export class Studio {
 
 	/** The CSS variables that preview the theme on the phone. */
 	get phoneStyle(): Record<string, string> {
-		return themeStyle(this.theme, this.palette);
+		const style = themeStyle(this.theme, this.palette);
+
+		return this.coverage && this.mode === 'theme'
+			? { ...style, ...coverageStyle(this.theme, this.palette) }
+			: style;
+	}
+
+	/** Whether the phone paints the colours the theme leaves unchanged in one loud colour. */
+	get coverage(): boolean {
+		return this.#coverage[0]();
+	}
+
+	set coverage(on: boolean) {
+		this.#coverage[1](on);
+	}
+
+	/** How many of the phone's colours the theme leaves as Discord draws them. */
+	get unthemedCount(): number {
+		return unthemedVariables(this.theme, this.palette).length;
 	}
 
 	/** The theme as TOML, for core to restyle Discord's real screens with. */
