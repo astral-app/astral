@@ -261,7 +261,9 @@ export function Device(props: DeviceProps) {
 					class='pg-input device-app-theme'
 					aria-label='Discord app theme'
 					value={themeChoice(props.studio)}
-					onChange={(event) => void showThemeChoice(props.studio, event.currentTarget.value)}
+					onChange={(event) =>
+						void showThemeChoice(props.studio, event.currentTarget.value)
+					}
 				>
 					<For each={APP_THEMES}>
 						{(theme) => <option value={theme}>{APP_THEME_LABELS[theme]}</option>}
@@ -270,7 +272,9 @@ export function Device(props: DeviceProps) {
 						<optgroup label='Nitro gradients'>
 							<For each={props.studio.gradients}>
 								{(preset) => (
-									<option value={`${GRADIENT_CHOICE}${preset.id}`}>{preset.name}</option>
+									<option value={`${GRADIENT_CHOICE}${preset.id}`}>
+										{preset.name}
+									</option>
 								)}
 							</For>
 						</optgroup>

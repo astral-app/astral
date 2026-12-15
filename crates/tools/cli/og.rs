@@ -22,8 +22,7 @@ const KINDS: [(&str, &str); 5] = [
     ("emoji-packs", "Emoji pack"),
     ("font-packs", "Font pack"),
 ];
-const STUDIO_DESCRIPTION: &str =
-    "Build astral plugins, themes, icon packs and font packs against a simulated Discord, in your browser.";
+const STUDIO_DESCRIPTION: &str = "Build astral plugins, themes, icon packs and font packs against a simulated Discord, in your browser.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Card {
@@ -43,7 +42,10 @@ pub fn shortened(text: &str, limit: usize) -> String {
     let cut: String = text.chars().take(limit).collect();
     let words = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
 
-    format!("{}\u{2026}", words.trim_end_matches([',', '.', ';', ':', ' ']))
+    format!(
+        "{}\u{2026}",
+        words.trim_end_matches([',', '.', ';', ':', ' '])
+    )
 }
 
 fn author_names(entry: &toml::Value) -> Vec<String> {
@@ -99,9 +101,7 @@ pub fn studio_card() -> Card {
 }
 
 pub fn spec(card: &Card) -> Value {
-    let text = |text: &str, size: u32, color: u32, bold: bool| {
-        json!({ "type": "text", "text": text, "size": size, "color": color, "bold": bold })
-    };
+    let text = |text: &str, size: u32, color: u32, bold: bool| json!({ "type": "text", "text": text, "size": size, "color": color, "bold": bold });
     let gap = |height: u32| json!({ "type": "view", "height": height });
 
     json!({
@@ -136,7 +136,8 @@ fn write_card(card: &Card, output: &Path, fonts: &Fonts) -> Result<(), String> {
     let bytes = png("insert", &spec(card), WIDTH, SCALE, fonts, true)
         .map_err(|error| format!("Failed to render the card {}: {error}", card.file))?;
 
-    std::fs::write(&path, bytes).map_err(|error| format!("Failed to write {}: {error}", path.display()))
+    std::fs::write(&path, bytes)
+        .map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {

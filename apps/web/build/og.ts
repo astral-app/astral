@@ -9,7 +9,10 @@ const CARDS = join(repoRoot, 'target/og');
 const ROUTE = '/og/';
 
 function drawCards() {
-	execFileSync('cargo', ['astral', 'og', '--output', 'target/og'], { cwd: repoRoot, stdio: 'inherit' });
+	execFileSync('cargo', ['astral', 'og', '--output', 'target/og'], {
+		cwd: repoRoot,
+		stdio: 'inherit',
+	});
 }
 
 /**

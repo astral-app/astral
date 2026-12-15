@@ -311,8 +311,18 @@ fn refreshes_tracked_icons_with_a_generation() {
 fn refreshes_astral_assets_but_not_tinted_ones() {
     let uri = current().uri;
     let mut out = Out::batch();
-    creation(&mut out, 71, b"image", &[(uri, b"res://astral_logo-simple")]);
-    creation(&mut out, 72, b"image", &[(uri, b"res://astral_tinted_ff8800_star")]);
+    creation(
+        &mut out,
+        71,
+        b"image",
+        &[(uri, b"res://astral_logo-simple")],
+    );
+    creation(
+        &mut out,
+        72,
+        b"image",
+        &[(uri, b"res://astral_tinted_ff8800_star")],
+    );
     let bytes = bytes_of(out);
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;

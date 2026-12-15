@@ -318,7 +318,11 @@ export function Phone(props: PhoneProps) {
 				<Show when={props.session.platform === 'android' && swipe()}>
 					{(current) => (
 						<div
-							class={['back-gesture', current().edge, { ready: current().progress === 1 }]}
+							class={[
+								'back-gesture',
+								current().edge,
+								{ ready: current().progress === 1 },
+							]}
 							style={{
 								top: `${current().start.y}px`,
 								'--back-progress': String(current().progress),
@@ -328,7 +332,9 @@ export function Phone(props: PhoneProps) {
 						</div>
 					)}
 				</Show>
-				<div class={props.session.platform === 'android' ? 'gesture-bar' : 'home-indicator'} />
+				<div
+					class={props.session.platform === 'android' ? 'gesture-bar' : 'home-indicator'}
+				/>
 			</div>
 		</div>
 	);

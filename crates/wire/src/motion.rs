@@ -2,10 +2,10 @@ use core::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::format::{Span, find_tag, spans_of};
-use super::tag::Tag;
 use super::out::Out;
 use super::properties;
 use super::tag::Op;
+use super::tag::Tag;
 
 static FADE_OFF: AtomicBool = AtomicBool::new(false);
 static LAYOUT_OFF: AtomicBool = AtomicBool::new(false);

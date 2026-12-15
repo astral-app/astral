@@ -28,7 +28,12 @@ pub fn zone_coordinates(zone: &str) -> Option<(f64, f64)> {
         .map(|index| (f64::from(ZONES[index].1), f64::from(ZONES[index].2)))
 }
 
-pub fn daylight(day_of_year: u32, latitude: f64, longitude: f64, utc_offset_minutes: i64) -> Option<Daylight> {
+pub fn daylight(
+    day_of_year: u32,
+    latitude: f64,
+    longitude: f64,
+    utc_offset_minutes: i64,
+) -> Option<Daylight> {
     let gamma = 2.0 * PI / 365.0 * f64::from(day_of_year);
     let equation_of_time = 229.18
         * (0.000075 + 0.001868 * gamma.cos()

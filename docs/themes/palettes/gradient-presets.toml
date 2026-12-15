@@ -22,7 +22,12 @@ name = "Retro Raincloud"
 theme = "light"
 angle = 148.71
 midpoint = 50
-colors = ["BG_GRADIENT_RETRO_RAINCLOUD_1", "BG_GRADIENT_RETRO_RAINCLOUD_2", "BG_GRADIENT_RETRO_RAINCLOUD_2", "BG_GRADIENT_RETRO_RAINCLOUD_1"]
+colors = [
+	"BG_GRADIENT_RETRO_RAINCLOUD_1",
+	"BG_GRADIENT_RETRO_RAINCLOUD_2",
+	"BG_GRADIENT_RETRO_RAINCLOUD_2",
+	"BG_GRADIENT_RETRO_RAINCLOUD_1",
+]
 positions = [5.64, 26.38, 49.92, 73.12]
 
 [presets.hanami]
@@ -54,7 +59,12 @@ name = "LoFi Vibes"
 theme = "light"
 angle = 179.52
 midpoint = 27
-colors = ["BG_GRADIENT_LOFI_VIBES_1", "BG_GRADIENT_LOFI_VIBES_2", "BG_GRADIENT_LOFI_VIBES_3", "BG_GRADIENT_LOFI_VIBES_4"]
+colors = [
+	"BG_GRADIENT_LOFI_VIBES_1",
+	"BG_GRADIENT_LOFI_VIBES_2",
+	"BG_GRADIENT_LOFI_VIBES_3",
+	"BG_GRADIENT_LOFI_VIBES_4",
+]
 positions = [7.08, 34.94, 65.12, 96.23]
 
 [presets.desert_khaki]
@@ -78,7 +88,13 @@ name = "Chroma Glow"
 theme = "dark"
 angle = 128.92
 midpoint = 15
-colors = ["BG_GRADIENT_CHROMA_GLOW_1", "BG_GRADIENT_CHROMA_GLOW_2", "BG_GRADIENT_CHROMA_GLOW_3", "BG_GRADIENT_CHROMA_GLOW_4", "BG_GRADIENT_CHROMA_GLOW_5"]
+colors = [
+	"BG_GRADIENT_CHROMA_GLOW_1",
+	"BG_GRADIENT_CHROMA_GLOW_2",
+	"BG_GRADIENT_CHROMA_GLOW_3",
+	"BG_GRADIENT_CHROMA_GLOW_4",
+	"BG_GRADIENT_CHROMA_GLOW_5",
+]
 positions = [3.94, 26.1, 39.82, 56.89, 76.45]
 
 [presets.forest]
@@ -86,7 +102,13 @@ name = "Forest"
 theme = "dark"
 angle = 162.27
 midpoint = 50
-colors = ["BG_GRADIENT_FOREST_1", "BG_GRADIENT_FOREST_2", "BG_GRADIENT_FOREST_3", "BG_GRADIENT_FOREST_4", "BG_GRADIENT_FOREST_5"]
+colors = [
+	"BG_GRADIENT_FOREST_1",
+	"BG_GRADIENT_FOREST_2",
+	"BG_GRADIENT_FOREST_3",
+	"BG_GRADIENT_FOREST_4",
+	"BG_GRADIENT_FOREST_5",
+]
 positions = [11.2, 29.93, 48.64, 67.85, 83.54]
 
 [presets.crimson_moon]
@@ -134,7 +156,12 @@ name = "Retro Storm"
 theme = "dark"
 angle = 148.71
 midpoint = 61
-colors = ["BG_GRADIENT_RETRO_STORM_1", "BG_GRADIENT_RETRO_STORM_2", "BG_GRADIENT_RETRO_STORM_2", "BG_GRADIENT_RETRO_STORM_1"]
+colors = [
+	"BG_GRADIENT_RETRO_STORM_1",
+	"BG_GRADIENT_RETRO_STORM_2",
+	"BG_GRADIENT_RETRO_STORM_2",
+	"BG_GRADIENT_RETRO_STORM_1",
+]
 positions = [5.64, 26.38, 49.92, 73.12]
 
 [presets.neon_nights]
@@ -158,7 +185,13 @@ name = "Aurora"
 theme = "dark"
 angle = 239.16
 midpoint = 34
-colors = ["BG_GRADIENT_AURORA_1", "BG_GRADIENT_AURORA_2", "BG_GRADIENT_AURORA_3", "BG_GRADIENT_AURORA_4", "BG_GRADIENT_AURORA_5"]
+colors = [
+	"BG_GRADIENT_AURORA_1",
+	"BG_GRADIENT_AURORA_2",
+	"BG_GRADIENT_AURORA_3",
+	"BG_GRADIENT_AURORA_4",
+	"BG_GRADIENT_AURORA_5",
+]
 positions = [10.39, 26.87, 48.31, 64.98, 92.5]
 
 [presets.sepia]

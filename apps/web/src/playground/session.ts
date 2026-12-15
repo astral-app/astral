@@ -421,7 +421,9 @@ export class Session {
 
 	navigate(route: string) {
 		if (route !== this.route) {
-			this.#previousRoutes = [...this.#previousRoutes, this.route].slice(-MAX_PREVIOUS_ROUTES);
+			this.#previousRoutes = [...this.#previousRoutes, this.route].slice(
+				-MAX_PREVIOUS_ROUTES,
+			);
 		}
 
 		this.route = route;
