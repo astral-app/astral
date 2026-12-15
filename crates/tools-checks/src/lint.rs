@@ -13,10 +13,25 @@ pub const PLUTO_PATHS: [&str; 4] = [
 pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/lua"];
 
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
+local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
+local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
+    "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "debug" }
+for name, value in pairs(_G) do
+    if type(value) == "function" and not removed[name] then
+        names[#names + 1] = name
+    end
+end
+local strict = "global " .. table.concat(names, ", ") .. " "
+local fn is_plugin(path)
+    return path:find("packages/addons/", 1, true) ~= nil and path:find("/tests/", 1, true) == nil
+end
 for index = 1, #arg do
     local handle = assert(io.open(arg[index], "rb"))
     local source = handle:read("a")
     handle:close()
+    if is_plugin(arg[index]) then
+        source = strict .. source
+    end
     local variants = { source }
     if source:find("ASTRAL_IOS", 1, true) or source:find("ASTRAL_ANDROID", 1, true) then
         variants = {}
