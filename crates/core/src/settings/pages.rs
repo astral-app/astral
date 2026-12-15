@@ -2625,10 +2625,17 @@ pub fn released_version(listed: &str, published: &str) -> String {
 }
 
 #[optimize(size)]
+fn astral_update_available(latest: &str) -> bool {
+    let installed = version();
+
+    !installed.is_empty() && version_is_newer(latest, &installed)
+}
+
+#[optimize(size)]
 fn notice_astral_update() {
     let latest = latest_astral_version();
 
-    if latest.is_empty() || !version_is_newer(&latest, &version()) || !has_settings() {
+    if !astral_update_available(&latest) || !has_settings() {
         return;
     }
 
@@ -3251,7 +3258,7 @@ fn check_for_updates(changed: Changed) {
                 let message = if !host_text("catalogError").is_empty() {
                     tr("ASTRAL_COULD_NOT_LOAD_THE_CATALOG")
                 } else if pending_updates().is_empty()
-                    && !version_is_newer(&latest_astral_version(), &version())
+                    && !astral_update_available(&latest_astral_version())
                 {
                     tr("ASTRAL_EVERYTHING_IS_UP_TO_DATE")
                 } else {
