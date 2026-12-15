@@ -54,6 +54,20 @@ pub fn strings<S: AsRef<str>>(arguments: &[S]) -> Vec<String> {
         .collect()
 }
 
+pub const AUDITABLE_VARIABLE: &str = "ASTRAL_AUDITABLE";
+
+pub fn cargo_build(mut arguments: Vec<String>, auditable: bool) -> Vec<String> {
+    if auditable && arguments.first().is_some_and(|first| first == "build") {
+        arguments.insert(0, "auditable".into());
+    }
+
+    arguments
+}
+
+pub fn auditable() -> bool {
+    std::env::var(AUDITABLE_VARIABLE).is_ok_and(|value| value == "1")
+}
+
 pub fn has_command(name: &str) -> bool {
     Command::new(name)
         .arg("--version")

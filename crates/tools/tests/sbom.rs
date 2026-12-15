@@ -37,3 +37,17 @@ fn the_sbom_lists_shipped_third_party_crates_only() {
         }])
     );
 }
+
+#[test]
+fn auditable_builds_go_through_cargo_auditable() {
+    let arguments = astral_tools::repo::strings(&["build", "-p", "astral"]);
+
+    assert_eq!(
+        astral_tools::repo::cargo_build(arguments.clone(), true),
+        astral_tools::repo::strings(&["auditable", "build", "-p", "astral"])
+    );
+    assert_eq!(
+        astral_tools::repo::cargo_build(arguments.clone(), false),
+        arguments
+    );
+}

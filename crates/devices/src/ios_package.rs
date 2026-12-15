@@ -150,7 +150,12 @@ fn cross_build_with_profile(
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
+    repo::run_with_env(
+        &repo::path(&[]),
+        &borrowed,
+        "cargo",
+        &repo::cargo_build(arguments, repo::auditable()),
+    )?;
     Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 
