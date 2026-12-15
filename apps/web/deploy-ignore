@@ -1,0 +1,16 @@
+# Paths the astral.llc build never reads, as git pathspecs, one per line. The production deploy
+# hashes every other tracked file (and submodule commit) and skips the build when the hash
+# matches the last deploy's. Leave a path out of this list when unsure: a wrong entry here
+# means a change that should reach the site never deploys.
+.github
+apps/android
+apps/crash-intake
+apps/ios
+apps/service
+apps/vscode
+supply-chain
+AGENTS.md
+README.md
+SECURITY.md
+_typos.toml
+deny.toml
