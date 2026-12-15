@@ -129,6 +129,7 @@ struct Summary<'a> {
     line: String,
     keep_strings: bool,
     full_text: bool,
+    words: bool,
 }
 
 impl Summary<'_> {
@@ -266,11 +267,24 @@ impl Summary<'_> {
                     return;
                 };
 
-                if self.reader.take(count as usize * 4).is_none() {
+                let Some(words) = self.reader.take(count as usize * 4) else {
                     return;
-                }
+                };
 
-                let _ = write!(self.line, "{{\"words\":{count}}}");
+                if self.words {
+                    let listed: Vec<String> = words
+                        .chunks_exact(4)
+                        .map(|word| {
+                            format!(
+                                "\"{:08x}\"",
+                                u32::from_le_bytes([word[0], word[1], word[2], word[3]])
+                            )
+                        })
+                        .collect();
+                    let _ = write!(self.line, "{{\"words\":[{}]}}", listed.join(","));
+                } else {
+                    let _ = write!(self.line, "{{\"words\":{count}}}");
+                }
             }
             Some(Tag::WordRef) => {
                 let cached = self.reader.u32();
@@ -415,7 +429,15 @@ pub fn summarise_with_text(bytes: &[u8]) -> (i32, String) {
     summarise_in(bytes, true)
 }
 
+pub fn summarise_with_words(bytes: &[u8]) -> (i32, String) {
+    summarise_in_with(bytes, true, true)
+}
+
 fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
+    summarise_in_with(bytes, full_text, false)
+}
+
+fn summarise_in_with(bytes: &[u8], full_text: bool, words: bool) -> (i32, String) {
     let mut summary = Summary {
         reader: Reader {
             bytes,
@@ -425,6 +447,7 @@ fn summarise_in(bytes: &[u8], full_text: bool) -> (i32, String) {
         line: String::new(),
         keep_strings: false,
         full_text,
+        words,
     };
 
     let version = summary.reader.u8();

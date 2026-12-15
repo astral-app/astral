@@ -26,6 +26,7 @@ pub mod toml_get;
 pub mod toolchain;
 pub mod watch;
 pub mod wire_diff;
+pub mod wire_words;
 pub mod worker;
 
 pub use astral_devices::{

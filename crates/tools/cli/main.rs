@@ -6,7 +6,7 @@ use astral_tools::{
     extension_web, feed, fuzz, grammar, i18n, icon_match, ios_package, ios_sdk, ipa, issues, lint,
     lsp, mcp, og, palette, phoenix_layout, pluto, previous_versions, proto_fixture, readme,
     release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio, test,
-    third_party, toml_get, toolchain, vphone, watch, wire_diff, worker,
+    third_party, toml_get, toolchain, vphone, watch, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -265,6 +265,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "wire-diff",
         "wire-diff [--before-batch <n>] [--after-batch <n>] <before.jsonl> [after.jsonl]",
         wire_diff::run,
+    ),
+    (
+        "wire-words",
+        "wire-words <batch.bin>... (batches as JSON lines, with full text and every word of viewMotion and other word lists)",
+        wire_words::run,
     ),
     (
         "worker",
