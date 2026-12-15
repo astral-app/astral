@@ -6,7 +6,6 @@ use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree}
 use tree_sitter_language::LanguageFn;
 
 pub const HIGHLIGHTS_QUERY: &str = include_str!("../queries/highlights.scm");
-pub const NODE_TYPES: &str = include_str!("node-types.json");
 
 unsafe extern "C" {
     fn tree_sitter_pluto() -> *const ();

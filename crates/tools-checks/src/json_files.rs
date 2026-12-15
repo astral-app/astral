@@ -1,6 +1,6 @@
 use astral_tools_build::repo;
 
-const ALLOWED: [&str; 12] = [
+const ALLOWED: [&str; 11] = [
     "package.json",
     "tsconfig.json",
     ".mcp.json",
@@ -12,7 +12,6 @@ const ALLOWED: [&str; 12] = [
     "crates/core/tests/data/sigstore/",
     "crates/tools/tests/fixtures/",
     "crates/tools-checks/oxc-config/",
-    "crates/tree-sitter-pluto/src/",
 ];
 
 fn allowed(file: &str) -> bool {
