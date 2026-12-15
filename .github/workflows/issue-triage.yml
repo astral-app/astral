@@ -1,0 +1,67 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number || 'stale' }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Assign plugin authors and check the issue form
+    if: github.event_name == 'issues'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      issues: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+          wait-minutes: "5"
+
+      - name: Triage the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: astral issues triage "$NUMBER"
+
+  stale:
+    name: Close issues still missing a plugin
+    if: github.event_name != 'issues'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      issues: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+          wait-minutes: "5"
+
+      - name: Close issues that waited a week for a plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: astral issues stale

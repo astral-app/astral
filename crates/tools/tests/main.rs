@@ -37,6 +37,7 @@ mod icon_match;
 mod ipa;
 mod ipa_inject;
 mod ipa_slim;
+mod issues;
 mod jni_bindings;
 mod json_files;
 mod lint;

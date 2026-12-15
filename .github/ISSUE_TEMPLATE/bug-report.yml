@@ -50,8 +50,12 @@ body:
         - Add Attachments
         - Always Animate
         - Always Trust
-        - Anonymise File Names
+        - Anonymise Filenames
+        - Avatar Radius
+        - Better Ban Reasons
+        - Better Status Indicators
         - Blur NSFW
+        - Call Join Confirmation
         - Channel Typing Indicators
         - Character Counter
         - Chat Bubbles
@@ -59,6 +63,8 @@ body:
         - Cross Mod Badges
         - Custom Commands
         - Custom RPC
+        - Custom Upload Hosts
+        - Dashless
         - Dearrow
         - Declutter
         - Dictionary
@@ -66,7 +72,8 @@ body:
         - Enhanced Blocking
         - Expression Tools
         - File Size On Picker
-        - Fix GIF Downloads
+        - Fix GIF Download
+        - Fix YouTube Embeds
         - Force Owner Crown
         - GIF Collections
         - GIF Paste
@@ -79,10 +86,12 @@ body:
         - Left Handed Mode
         - Live Markdown
         - Local Notifications
+        - Mark All As Read
         - Media Favorites
         - Mention Avatars
         - Mention Haptics
         - Message Burst
+        - Message Colors
         - Message Latency
         - Message Link Embeds
         - Message Logger
@@ -92,12 +101,15 @@ body:
         - Music Rich Presence
         - New Guild Settings
         - New Member Sprout
+        - No Pending Count
         - No Reply Mention
         - No Typing Animation
+        - One Ping Per DM
         - Picker Video Previews
         - Picture In Picture
         - Platform Indicators
         - Preview Message
+        - Privacy Screen
         - PronounDB
         - Quote Card
         - Reaction Avatars
@@ -106,10 +118,12 @@ body:
         - Role Color Everywhere
         - Save To Album
         - Selectable Bios
+        - Send Timestamps
         - Settings Theme
         - Shiki Codeblocks
         - Show Me Your Name
         - Show Timeout Duration
+        - Silent Typing
         - Slowmode Queue
         - Song Link Converter
         - Split Large Messages
@@ -119,7 +133,10 @@ body:
         - Tone Indicators
         - Translate
         - Typing Avatars
+        - Undo Send
+        - Unit Conversion
         - Unsuppress Embeds
+        - Valid User
         - View Raw
         - Voice Message Tools
         - YouTube Adblock

@@ -13,6 +13,7 @@ pub mod fuzz;
 pub mod grammar;
 pub mod i18n;
 pub mod icon_match;
+pub mod issues;
 pub mod mcp;
 pub mod palette;
 pub mod phoenix_palette;
