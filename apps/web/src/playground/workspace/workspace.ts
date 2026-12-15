@@ -90,6 +90,7 @@ export class Workspace {
 	async start() {
 		addEventListener('pagehide', () => this.saveNow());
 		addEventListener('blur', () => this.saveNow());
+		await Promise.all([this.collections.load(), this.history.load()]);
 		void this.cloud.start();
 
 		const shared = await readShared();

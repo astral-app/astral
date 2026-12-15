@@ -1,0 +1,65 @@
+let writer: Worker | undefined;
+
+function opfsAvailable(): boolean {
+	return (
+		typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function'
+	);
+}
+
+function writerWorker(): Worker {
+	writer ??= new Worker(new URL('./opfs-writer.ts', import.meta.url), { type: 'module' });
+
+	return writer;
+}
+
+function fileName(key: string): string {
+	return `${key}.json`;
+}
+
+async function readOpfs(key: string): Promise<string | undefined> {
+	try {
+		const directory = await navigator.storage.getDirectory();
+		const file = await directory.getFileHandle(fileName(key));
+
+		return await (await file.getFile()).text();
+	} catch {
+		return undefined;
+	}
+}
+
+function readLocal(key: string): string | undefined {
+	try {
+		return localStorage.getItem(key) ?? undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Reads a studio file from the origin private file system, or from localStorage where an older visit left it.
+ * @param key The storage key.
+ * @returns The text, or undefined when nothing is saved.
+ */
+export async function readStored(key: string): Promise<string | undefined> {
+	const saved = opfsAvailable() ? await readOpfs(key) : undefined;
+
+	return saved ?? readLocal(key);
+}
+
+/**
+ * Saves a studio file to the origin private file system from a worker, or to localStorage without one.
+ * @param key The storage key.
+ * @param text The text to save.
+ */
+export function writeStored(key: string, text: string): void {
+	if (opfsAvailable() && typeof Worker !== 'undefined') {
+		writerWorker().postMessage({ name: fileName(key), text });
+		return;
+	}
+
+	try {
+		localStorage.setItem(key, text);
+	} catch {
+		return;
+	}
+}

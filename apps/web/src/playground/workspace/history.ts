@@ -1,5 +1,7 @@
 import { createSignal, flush } from 'solid-js';
 
+import { readStored as readStoredText, writeStored } from './opfs-store';
+
 const STORAGE_KEY = 'astral.playground.history';
 const MAX_VERSIONS = 40;
 const AUTOMATIC_GAP_MS = 5 * 60 * 1000;
@@ -8,11 +10,8 @@ export type Version = { at: number; source: string };
 
 type Stored = Record<string, Version[]>;
 
-/** The versions saved in this browser, or none on a first visit or unreadable storage. */
-function readStored(): Stored {
+function parseStored(text: string | undefined): Stored {
 	try {
-		const text = localStorage.getItem(STORAGE_KEY);
-
 		return text ? (JSON.parse(text) as Stored) : {};
 	} catch {
 		return {};
@@ -21,7 +20,15 @@ function readStored(): Stored {
 
 /** Saved versions of each plugin, newest first, kept in the browser. */
 export class History {
-	private readonly storedSignal = createSignal<Stored>(readStored());
+	private readonly storedSignal = createSignal<Stored>({});
+
+	/** Reads the versions this browser saved. */
+	async load() {
+		const stored = parseStored(await readStoredText(STORAGE_KEY));
+
+		this.storedSignal[1](() => stored);
+		flush();
+	}
 
 	private get stored(): Stored {
 		return this.storedSignal[0]();
@@ -31,11 +38,7 @@ export class History {
 		this.storedSignal[1](() => next);
 		flush();
 
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		} catch {
-			return;
-		}
+		writeStored(STORAGE_KEY, JSON.stringify(next));
 	}
 
 	/**

@@ -4,6 +4,7 @@ import type { Author } from '~/addons/types';
 import type { Positions } from '~/playground/flow/scene';
 
 import type { ImportedPlugin } from './archive';
+import { readStored as readStoredText, writeStored } from './opfs-store';
 
 const STORAGE_KEY = 'astral.playground.collections';
 
@@ -41,11 +42,8 @@ function newId(): string {
 	return crypto.randomUUID();
 }
 
-/** The collections saved in this browser, or nothing on a first visit or unreadable storage. */
-function readStored(): Stored | undefined {
+function parseStored(text: string | undefined): Stored | undefined {
 	try {
-		const text = localStorage.getItem(STORAGE_KEY);
-
 		return text ? (JSON.parse(text) as Stored) : undefined;
 	} catch {
 		return undefined;
@@ -80,8 +78,7 @@ function pluginIn(state: State, open: OpenPlugin): SavedPlugin | undefined {
 }
 
 /** The first state: what this browser saved, or one empty collection. */
-function initialState(): State {
-	const stored = readStored();
+function initialState(stored?: Stored): State {
 	const collections = (
 		stored?.collections ?? [
 			{ id: newId(), name: 'My plugins', plugins: [], expanded: true, updated: Date.now() },
@@ -107,6 +104,21 @@ export class Collections {
 
 		this.state = state;
 		this.setState = setState;
+	}
+
+	/** Replaces the first empty state with what this browser saved. */
+	async load() {
+		const stored = parseStored(await readStoredText(STORAGE_KEY));
+
+		if (stored) {
+			const loaded = initialState(stored);
+
+			this.update((draft) => {
+				draft.collections = loaded.collections;
+				draft.open = loaded.open;
+				draft.deleted = loaded.deleted;
+			});
+		}
 	}
 
 	/** @returns Every collection, in sidebar order. */
@@ -144,11 +156,7 @@ export class Collections {
 
 	/** Saves to this browser only. */
 	private store() {
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot(this.state)));
-		} catch {
-			return;
-		}
+		writeStored(STORAGE_KEY, JSON.stringify(snapshot(this.state)));
 	}
 
 	/**
