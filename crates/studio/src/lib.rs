@@ -1253,6 +1253,9 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "manifest_lint" => manifest_lint(input),
         "markdown" => json_value(&astral_markdown::parse(input)),
         "qr" => qr::svg(input).map(Value::String),
+        "git_blob_id" => Ok(Value::String(astral_lint::repo_sync::blob_id(input))),
+        "sync_plan" => read::<astral_lint::repo_sync::SyncState>(input)
+            .and_then(|state| json_value(&astral_lint::repo_sync::plan(&state))),
         "native_insert" => read::<(String, serde_json::Map<String, Value>)>(input)
             .map(|(kind, props)| Value::String(astral_lint::native_insert::lua(&kind, &props))),
         "tap_macro" => read::<Vec<tap_macro::RecordedTap>>(input)

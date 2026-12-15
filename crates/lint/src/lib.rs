@@ -8,6 +8,7 @@ pub mod lint;
 pub mod mask;
 pub mod modern;
 pub mod native_insert;
+pub mod repo_sync;
 pub mod safe_navigation;
 pub mod signatures;
 pub mod syntax;

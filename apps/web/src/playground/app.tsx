@@ -38,6 +38,7 @@ import { Breadcrumb } from './variants/switcher/breadcrumb';
 import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
+import { SyncDialog } from './publish/sync-dialog';
 import { ManifestProblems } from './manifest-problems';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
@@ -75,6 +76,7 @@ export function PlaygroundApp() {
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
+	const [syncOpen, setSyncOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
@@ -288,6 +290,17 @@ export function PlaygroundApp() {
 					setPublishOpen(true);
 				},
 			},
+			plugin &&
+				Boolean(workspace.collections.open) && {
+					id: 'github-sync',
+					label: 'Sync with GitHub…',
+					group: 'Project',
+					icon: ExternalIcon,
+					run: () => {
+						format();
+						setSyncOpen(true);
+					},
+				},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
@@ -684,6 +697,12 @@ export function PlaygroundApp() {
 				session={session}
 				name={workspace.title}
 				plugin={workspace.collections.open?.plugin ?? 'draft'}
+			/>
+			<SyncDialog
+				open={syncOpen()}
+				onOpenChange={setSyncOpen}
+				session={session}
+				workspace={workspace}
 			/>
 			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} />
 			<Dialogs dialogs={workspace.dialogs} />

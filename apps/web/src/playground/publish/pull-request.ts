@@ -43,7 +43,7 @@ export class GithubError extends Error {
 	}
 }
 
-function client(token: string, request: Fetch) {
+export function client(token: string, request: Fetch = fetch) {
 	return async <T>(method: string, path: string, body?: RequestBody): Promise<T> => {
 		const response = await request(`${GITHUB_API}${path}`, {
 			method,

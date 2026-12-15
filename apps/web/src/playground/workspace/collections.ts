@@ -8,12 +8,14 @@ import { readStored as readStoredText, writeStored } from './opfs-store';
 
 const STORAGE_KEY = 'astral.playground.collections';
 
+export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
 export type SavedPlugin = {
 	id: string;
 	name: string;
 	source: string;
 	positions?: Positions;
 	authors?: Author[];
+	github?: GithubLink;
 	updated: number;
 };
 export type Collection = {
@@ -395,6 +397,28 @@ export class Collections {
 			}
 
 			plugin.name = name;
+			plugin.updated = Date.now();
+		});
+		this.persist();
+	}
+
+	/**
+	 * @param open Where the plugin lives.
+	 * @param link The repository folder it syncs with, or nothing to unlink it.
+	 */
+	linkGithub(open: OpenPlugin, link: GithubLink | undefined) {
+		if (!this.find(open)) {
+			return;
+		}
+
+		this.update((draft) => {
+			const plugin = pluginIn(draft, open);
+
+			if (!plugin) {
+				return;
+			}
+
+			plugin.github = link;
 			plugin.updated = Date.now();
 		});
 		this.persist();

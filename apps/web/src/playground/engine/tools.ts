@@ -179,6 +179,26 @@ export function nativeInsertLua(kind: string, props: Record<string, unknown>): s
 	return engine.tool<string>('native_insert', JSON.stringify([kind, props]));
 }
 
+/**
+ * The id git gives a file with this text, as GitHub reports it for a file's `sha`.
+ * @param text The file's text.
+ * @returns The blob id in hex.
+ */
+export function gitBlobId(text: string): string {
+	return engine.tool<string>('git_blob_id', text);
+}
+
+export type SyncStep = 'same' | 'pull' | 'push' | 'conflict';
+
+/**
+ * Which way a file syncs, from the blob id both sides last agreed on.
+ * @param state The last synced blob id, the local text and the remote blob id.
+ * @returns Whether the sides already match, which side moved, or that both did.
+ */
+export function syncPlan(state: { base?: string; local: string; remote?: string }): SyncStep {
+	return engine.tool<SyncStep>('sync_plan', JSON.stringify(state));
+}
+
 export type RecordedTap = { identifier: string; seconds_before: number };
 
 /**

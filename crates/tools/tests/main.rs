@@ -72,6 +72,7 @@ mod proto_fixture;
 mod ranged;
 mod release_notes;
 mod render;
+mod repo_sync;
 mod rust_magic;
 mod rust_padding;
 mod safe_navigation;
