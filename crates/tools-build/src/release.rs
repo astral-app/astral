@@ -104,6 +104,7 @@ fn write_version(version: &str) -> Result<(), String> {
 
 fn announce(version: &str) -> Result<(), String> {
     set_value(&[repo::CATALOG], "\n[astral]", "version", version)?;
+    set_value(&[repo::CATALOG], "\n[astral]", "published", version)?;
     crate::signing::run(&[])?;
     println!("the catalog now offers astral {version}");
 

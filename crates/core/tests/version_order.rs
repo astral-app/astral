@@ -32,7 +32,7 @@ fn unparsable_versions_fall_back_to_natural_order() {
 fn updates_wait_until_the_release_is_published() {
     assert_eq!(released_version("0.13.0", "0.12.0"), "0.12.0");
     assert_eq!(released_version("0.13.0", "0.13.0"), "0.13.0");
-    assert_eq!(released_version("0.13.0", ""), "");
+    assert_eq!(released_version("0.13.0", ""), "0.13.0");
     assert_eq!(released_version("0.13.0", "0.14.0"), "0.13.0");
 }
 
