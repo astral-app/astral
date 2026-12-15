@@ -8,6 +8,59 @@ pub const SHARED_CONFIG: &str = "./node_modules/@marioparaschiv/oxc-config/";
 pub const VENDORED_CONFIG: &str = "crates/tools-checks/oxc-config/";
 pub const VENDORED_FILES: [&str; 2] = ["base.json", "jsdoc.json"];
 const EFFECTIVE_CONFIG: &str = ".oxlintrc.astral.json";
+pub const SOURCE: &str = "oxc.toml";
+pub const LINT_CONFIG: &str = ".oxlintrc.json";
+pub const FORMAT_CONFIG: &str = ".oxfmtrc.json";
+
+fn rendered(table: &toml::Table, section: &str, schema: &str) -> Result<String, String> {
+    let settings = table
+        .get(section)
+        .and_then(toml::Value::as_table)
+        .ok_or_else(|| format!("{SOURCE}: missing [{section}]"))?;
+    let mut object = serde_json::Map::new();
+    object.insert("$schema".into(), schema.into());
+    let value = serde_json::to_value(settings).map_err(|error| format!("{SOURCE}: {error}"))?;
+
+    if let serde_json::Value::Object(entries) = value {
+        object.extend(entries);
+    }
+
+    serde_json::to_string_pretty(&object).map_err(|error| format!("{SOURCE}: {error}"))
+}
+
+pub fn configs(source: &str) -> Result<(String, String), String> {
+    let table: toml::Table =
+        toml::from_str(source).map_err(|error| format!("{SOURCE}: {error}"))?;
+    let lint = rendered(
+        &table,
+        "lint",
+        "./node_modules/oxlint/configuration_schema.json",
+    )?;
+    let format = rendered(
+        &table,
+        "format",
+        "./node_modules/oxfmt/configuration_schema.json",
+    )?;
+    Ok((lint, format))
+}
+
+pub fn write_configs(root: &Path) -> Result<(), String> {
+    let source =
+        std::fs::read_to_string(root.join(SOURCE)).map_err(|error| format!("{SOURCE}: {error}"))?;
+    let (lint, format) = configs(&source)?;
+
+    for (name, text) in [(LINT_CONFIG, lint), (FORMAT_CONFIG, format)] {
+        if std::fs::read_to_string(root.join(name)).ok().as_deref() != Some(text.as_str()) {
+            std::fs::write(root.join(name), text).map_err(|error| format!("{name}: {error}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+pub fn write_configs_command(_arguments: &[String]) -> Result<(), String> {
+    write_configs(&astral_tools_build::repo::root()?)
+}
 
 pub fn effective_config(config: &str, root: &Path) -> String {
     if root.join(SHARED_CONFIG).join(VENDORED_FILES[0]).is_file() {
@@ -40,7 +93,7 @@ fn lint(root: &Path, config: &Path) -> Result<(), String> {
 }
 
 fn format(fix: bool) -> Result<(), String> {
-    let mut wanted = arguments(&["--config", ".oxfmtrc.json"]);
+    let mut wanted = arguments(&["--config", FORMAT_CONFIG]);
 
     if !fix {
         wanted.push("--check".into());
@@ -58,16 +111,18 @@ fn format(fix: bool) -> Result<(), String> {
 }
 
 pub fn format_web() -> Result<(), String> {
-    std::env::set_current_dir(astral_tools_build::repo::root()?)
-        .map_err(|error| error.to_string())?;
+    let root: PathBuf = astral_tools_build::repo::root()?;
+    std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
+    write_configs(&root)?;
     format(true)
 }
 
 pub fn lint_web() -> Result<(), String> {
     let root: PathBuf = astral_tools_build::repo::root()?;
     std::env::set_current_dir(&root).map_err(|error| error.to_string())?;
-    let config = std::fs::read_to_string(root.join(".oxlintrc.json"))
-        .map_err(|error| format!(".oxlintrc.json: {error}"))?;
+    write_configs(&root)?;
+    let config = std::fs::read_to_string(root.join(LINT_CONFIG))
+        .map_err(|error| format!("{LINT_CONFIG}: {error}"))?;
     let effective = root.join(EFFECTIVE_CONFIG);
     std::fs::write(&effective, effective_config(&config, &root))
         .map_err(|error| format!("{EFFECTIVE_CONFIG}: {error}"))?;

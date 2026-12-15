@@ -36,3 +36,26 @@ fn extends_falls_back_to_the_vendored_copy_without_node_modules() {
     assert_eq!(effective_config(&config, &empty), config);
     let _ = std::fs::remove_dir_all(&empty);
 }
+
+#[test]
+fn oxc_toml_renders_both_oxc_configs() {
+    let source =
+        std::fs::read_to_string(astral_tools::repo::path(&[astral_tools::web_lint::SOURCE]))
+            .expect("oxc.toml");
+    let (lint, format) = astral_tools::web_lint::configs(&source).expect("configs");
+    let lint: serde_json::Value = serde_json::from_str(&lint).expect("lint json");
+    let format: serde_json::Value = serde_json::from_str(&format).expect("format json");
+
+    assert_eq!(
+        lint["$schema"],
+        "./node_modules/oxlint/configuration_schema.json"
+    );
+    assert_eq!(lint["extends"][0], format!("{SHARED_CONFIG}base.json"));
+    assert_eq!(lint["rules"]["eqeqeq"], "error");
+    assert_eq!(
+        lint["overrides"][0]["rules"]["oxc-config/kebab-case-filename"],
+        "off"
+    );
+    assert_eq!(format["useTabs"], true);
+    assert_eq!(format["printWidth"], 100);
+}

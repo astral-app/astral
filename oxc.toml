@@ -1,0 +1,46 @@
+[lint]
+extends = [
+	"./node_modules/@marioparaschiv/oxc-config/base.json",
+	"./node_modules/@marioparaschiv/oxc-config/jsdoc.json",
+]
+plugins = ["unicorn", "typescript", "oxc", "import"]
+ignorePatterns = ["dist", "*.gen.ts", "**/drizzle/**", "crates/**", "vendor/**", "target/**", "packages/**"]
+
+[lint.rules]
+"import/no-duplicates" = "error"
+"import/first" = "error"
+"import/no-self-import" = "error"
+no-var = "error"
+prefer-const = "error"
+eqeqeq = "error"
+"unicorn/prefer-node-protocol" = "error"
+"typescript/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
+"typescript/no-unnecessary-type-assertion" = "error"
+"typescript/no-misused-promises" = ["error", { checksVoidReturn = { attributes = false } }]
+"oxc-config/consistent-import-paths" = ["error", { alias = "~/", aliasRoots = ["apps/web/src"] }]
+
+[[lint.overrides]]
+files = ["apps/web/src/routes/**/_*.tsx"]
+rules = { "oxc-config/kebab-case-filename" = "off" }
+
+[format]
+semi = true
+singleQuote = true
+jsxSingleQuote = true
+bracketSpacing = true
+useTabs = true
+tabWidth = 4
+printWidth = 100
+trailingComma = "all"
+ignorePatterns = [
+	"*.gen.ts",
+	"**/*.toml",
+	"apps/web/public/discord-assets/**",
+	"**/drizzle/**",
+	"**/dist/**",
+	"docs/**/*.mdx",
+	"crates/**",
+	"vendor/**",
+	"target/**",
+	"packages/**",
+]

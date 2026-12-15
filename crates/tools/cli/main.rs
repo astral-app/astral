@@ -121,6 +121,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("format", "format", lint::format),
     (
+        "oxc-config",
+        "oxc-config (write .oxlintrc.json and .oxfmtrc.json from oxc.toml)",
+        astral_tools::web_lint::write_configs_command,
+    ),
+    (
         "i18n",
         "i18n import <unbound i18n dir> <plugin i18n dir> [--keys A,B] | coverage [--min <percent>] | borrow --ipa <Discord.ipa>",
         i18n::run,
