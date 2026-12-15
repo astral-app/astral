@@ -403,11 +403,17 @@ pub extern "C" fn AstralShowAlertWithPresentation(
     DispatchQueue::main().exec_async(move || show_alert(&title, &message, completion.into_inner()));
 }
 
+const VERBATIM_FONT_SIZE: f64 = 13.0;
+const VERBATIM_FONT_WEIGHT: f64 = 0.0;
+const TRAIT_NO: isize = 1;
+const AUTOCAPITALIZE_NONE: isize = 0;
+
 #[derive(Default)]
 struct EditorState {
     title: RefCell<String>,
     initial: RefCell<String>,
     maximum_length: Cell<usize>,
+    verbatim: Cell<bool>,
     text_view: RefCell<Option<Retained<AnyObject>>>,
     completion: RefCell<Option<TextCompletion>>,
 }
@@ -483,10 +489,15 @@ impl TextEditor {
             msg_send![&*text_view, setText: &*NSString::from_str(&self.ivars().initial.borrow())]
         };
 
-        let font: Retained<AnyObject> =
-            unsafe { msg_send![class!(UIFont), preferredFontForTextStyle: UIFontTextStyleBody] };
+        if self.ivars().verbatim.get() {
+            verbatim_input(&text_view);
+        } else {
+            let font: Retained<AnyObject> = unsafe {
+                msg_send![class!(UIFont), preferredFontForTextStyle: UIFontTextStyleBody]
+            };
 
-        let _: () = unsafe { msg_send![&*text_view, setFont: &*font] };
+            let _: () = unsafe { msg_send![&*text_view, setFont: &*font] };
+        }
 
         let _: () = unsafe {
             msg_send![&*text_view, setBackgroundColor: &*color(sel!(secondarySystemBackgroundColor))]
@@ -561,11 +572,28 @@ impl TextEditor {
     }
 }
 
+fn verbatim_input(text_view: &AnyObject) {
+    let font: Retained<AnyObject> = unsafe {
+        msg_send![class!(UIFont), monospacedSystemFontOfSize: VERBATIM_FONT_SIZE, weight: VERBATIM_FONT_WEIGHT]
+    };
+
+    unsafe {
+        let _: () = msg_send![text_view, setFont: &*font];
+        let _: () = msg_send![text_view, setAutocorrectionType: TRAIT_NO];
+        let _: () = msg_send![text_view, setAutocapitalizationType: AUTOCAPITALIZE_NONE];
+        let _: () = msg_send![text_view, setSpellCheckingType: TRAIT_NO];
+        let _: () = msg_send![text_view, setSmartQuotesType: TRAIT_NO];
+        let _: () = msg_send![text_view, setSmartDashesType: TRAIT_NO];
+        let _: () = msg_send![text_view, setSmartInsertDeleteType: TRAIT_NO];
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn AstralEditText(
     title: &NSString,
     value: &NSString,
     maximum_length: usize,
+    verbatim: bool,
     completion: &DynBlock<dyn Fn(*mut NSString)>,
 ) {
     let title = title.to_string();
@@ -583,6 +611,7 @@ pub extern "C" fn AstralEditText(
             title: RefCell::new(title),
             initial: RefCell::new(value),
             maximum_length: Cell::new(maximum_length),
+            verbatim: Cell::new(verbatim),
             text_view: RefCell::new(None),
             completion: RefCell::new(Some(completion)),
         };

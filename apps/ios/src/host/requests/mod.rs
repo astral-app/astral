@@ -294,7 +294,8 @@ fn answer(request: &Request) -> Reply {
             title,
             value,
             maximum,
-        } => edit_text(request, title, value, maximum),
+            verbatim,
+        } => edit_text(request, title, value, maximum, verbatim),
         Request::EnvironmentFacts => environment_facts(),
         Request::DiscordRequest {
             request,

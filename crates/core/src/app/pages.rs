@@ -181,7 +181,7 @@ fn changed_from(reply: Option<Reply>) -> Changed {
     })
 }
 
-fn edit_text(title: &str, value: &str, maximum: usize, reply: Option<Reply>) {
+fn edit_text(title: &str, value: &str, maximum: usize, verbatim: bool, reply: Option<Reply>) {
     let Some(reply) = reply else { return };
     let mut request = NEXT_TEXT_EDIT.fetch_add(1, Ordering::Relaxed);
 
@@ -199,6 +199,7 @@ fn edit_text(title: &str, value: &str, maximum: usize, reply: Option<Reply>) {
         title,
         value,
         maximum,
+        verbatim,
     })
     .flag();
 
@@ -390,6 +391,7 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
                 arguments.text(0),
                 arguments.text(1),
                 arguments.count(2),
+                arguments.flag(3),
                 reply,
             );
             Value::Null

@@ -20,6 +20,7 @@ const CALENDAR_MINUTE: i32 = 12;
 const INPUT_TEXT: i32 = 0x1;
 const INPUT_CAP_SENTENCES: i32 = 0x4000;
 const INPUT_MULTI_LINE: i32 = 0x20000;
+const INPUT_NO_SUGGESTIONS: i32 = 0x80000;
 const EDITOR_MIN_LINES: i32 = 5;
 const EDITOR_MAX_LINES: i32 = 12;
 const CLICK_LISTENER: &str = "android/content/DialogInterface$OnClickListener";
@@ -649,11 +650,38 @@ fn byte_limit<'local>(env: &mut JNIEnv<'local>, maximum: usize) -> Result<JObjec
     )
 }
 
+fn input_type(verbatim: bool) -> i32 {
+    if verbatim {
+        INPUT_TEXT | INPUT_MULTI_LINE | INPUT_NO_SUGGESTIONS
+    } else {
+        INPUT_TEXT | INPUT_MULTI_LINE | INPUT_CAP_SENTENCES
+    }
+}
+
+fn monospace(env: &mut JNIEnv, editor: &JObject) -> Result<()> {
+    let typeface = env
+        .get_static_field(
+            "android/graphics/Typeface",
+            "MONOSPACE",
+            "Landroid/graphics/Typeface;",
+        )?
+        .l()?;
+    env.call_method(
+        editor,
+        "setTypeface",
+        "(Landroid/graphics/Typeface;)V",
+        &[JValue::Object(&typeface)],
+    )?;
+
+    Ok(())
+}
+
 fn editor<'local>(
     env: &mut JNIEnv<'local>,
     activity: &JObject,
     value: &str,
     maximum: usize,
+    verbatim: bool,
 ) -> Result<JObject<'local>> {
     let editor = env.new_object(
         "android/widget/EditText",
@@ -673,10 +701,13 @@ fn editor<'local>(
         &editor,
         "setInputType",
         "(I)V",
-        &[JValue::Int(
-            INPUT_TEXT | INPUT_MULTI_LINE | INPUT_CAP_SENTENCES,
-        )],
+        &[JValue::Int(input_type(verbatim))],
     )?;
+
+    if verbatim {
+        monospace(env, &editor)?;
+    }
+
     env.call_method(
         &editor,
         "setMinLines",
@@ -719,6 +750,7 @@ pub fn edit_text(
     title: String,
     value: String,
     maximum: i32,
+    verbatim: bool,
 ) -> Result<()> {
     java::on_main(env, move |env| {
         let Some(activity) = activities::usable_main(env)? else {
@@ -732,6 +764,7 @@ pub fn edit_text(
             &activity,
             &value,
             usize::try_from(maximum).unwrap_or(0),
+            verbatim,
         )?;
         let held = env.new_global_ref(&field)?;
         let builder = builder(env, &activity)?;

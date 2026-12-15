@@ -147,12 +147,24 @@ pub(super) fn pick_file(request: u64, extensions: &str) -> Reply {
     )
 }
 
-pub(super) fn edit_text(request: u64, title: &str, value: &str, maximum: i32) -> Reply {
+pub(super) fn edit_text(
+    request: u64,
+    title: &str,
+    value: &str,
+    maximum: i32,
+    verbatim: bool,
+) -> Reply {
     let completion = RcBlock::new(move |edited: *mut NSString| {
         app::complete_text_edit(request, optional_text(edited));
     });
     let maximum = usize::try_from(maximum).unwrap_or(0);
-    crate::interface::file_picker::AstralEditText(&ns(title), &ns(value), maximum, &completion);
+    crate::interface::file_picker::AstralEditText(
+        &ns(title),
+        &ns(value),
+        maximum,
+        verbatim,
+        &completion,
+    );
 
     Reply::Flag(true)
 }

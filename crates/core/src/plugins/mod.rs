@@ -14,6 +14,7 @@ pub mod rollback;
 pub mod search_rank;
 pub mod signature_cache;
 pub mod signatures;
+pub mod source_edit;
 pub mod sigstore;
 pub mod store;
 pub mod themes;

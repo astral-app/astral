@@ -107,6 +107,7 @@ pub enum Request<'a> {
         title: &'a str,
         value: &'a str,
         maximum: i32,
+        verbatim: bool,
     },
     EnvironmentFacts,
     DiscordRequest {

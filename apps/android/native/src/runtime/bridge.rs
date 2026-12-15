@@ -265,6 +265,7 @@ impl Bridge for JniBridge {
                 title,
                 value,
                 maximum,
+                verbatim,
             } => self.run(|env| {
                 crate::interface::dialogs::edit_text(
                     env,
@@ -272,6 +273,7 @@ impl Bridge for JniBridge {
                     title.to_owned(),
                     value.to_owned(),
                     maximum,
+                    verbatim,
                 )
             }),
             Request::EnvironmentFacts => {

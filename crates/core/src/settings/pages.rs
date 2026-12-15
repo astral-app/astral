@@ -1368,6 +1368,19 @@ fn plugin_page(identifier: &str) -> Page {
         status.push(super::reviews_page::open_row(identifier));
     }
 
+    if !flag(&plugin, "internal") && capable("editText") && crate::app::dev_server::developer_mode()
+    {
+        manage.push(
+            row(
+                "edit-source",
+                tr("ASTRAL_EDIT_SOURCE"),
+                "res://ic_mana_code",
+                ROW_LINK,
+            )
+            .subtitle(tr("ASTRAL_EDIT_SOURCE_SUBTITLE")),
+        );
+    }
+
     if !flag(&plugin, "internal") {
         manage.push(reset_row());
         manage.push(
@@ -1400,6 +1413,39 @@ fn plugin_page(identifier: &str) -> Page {
     result.header = Some(plugin_header(&plugin));
 
     result
+}
+
+#[optimize(size)]
+fn edit_source(identifier: &str, plugin: &Value, changed: &Changed) {
+    use crate::plugins::source_edit;
+
+    let directory = std::path::PathBuf::from(string(plugin, "directory"));
+    let Some(source) = source_edit::read_main(&directory) else {
+        return;
+    };
+    let title = source_edit::main_path(&directory)
+        .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    let (identifier, changed) = (identifier.to_owned(), changed.clone());
+
+    host_reply(
+        "editText",
+        &json!([title, source, source_edit::MAX_SOURCE_BYTES, true]),
+        Arc::new(move |edited: Option<String>| {
+            let Some(edited) = edited else { return };
+
+            match source_edit::save_main(&directory, &edited) {
+                Ok(()) => crate::lua::host::reload(&identifier),
+                Err(error) => crate::support::log::log(
+                    crate::support::log::ERROR,
+                    "plugins",
+                    &format!("Failed to save the source of {identifier}: {error}"),
+                ),
+            }
+
+            changed();
+        }),
+    );
 }
 
 #[optimize(size)]
@@ -3189,6 +3235,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         if let Some((setting_key, value)) = rest.split_once('.') {
             host("setChoice", &json!([identifier, setting_key, value]));
         }
+    } else if key == "edit-source" {
+        edit_source(identifier, &plugin, changed);
     } else if key == "open-settings" {
         return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
     } else if key == "reset" {

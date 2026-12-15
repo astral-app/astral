@@ -8,6 +8,7 @@ mod hook_points;
 mod http3;
 mod install_progress;
 mod multipart;
+mod plugin_source_edit;
 mod sideloader_links;
 mod startup_timings;
 mod support;
