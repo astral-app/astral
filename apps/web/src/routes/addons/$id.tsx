@@ -5,6 +5,7 @@ import { EmptyState } from '~/site/empty-state';
 import { GridIcon, PlugIcon } from '~/ui/icons';
 import { findAddon } from '~/addons/catalog';
 import { AddonPage } from '~/addons/page';
+import { linkPreview } from '~/site/link-preview';
 
 export const Route = createFileRoute('/addons/$id')({
 	loader: ({ params }) => {
@@ -14,13 +15,14 @@ export const Route = createFileRoute('/addons/$id')({
 			throw notFound();
 		}
 
-		return { name: addon.name, description: addon.description };
+		return { id: addon.id, name: addon.name, description: addon.description };
 	},
 	head: ({ loaderData }) => ({
 		meta: loaderData
 			? [
 					{ title: `${loaderData.name} ~ astral` },
 					{ name: 'description', content: loaderData.description },
+					...linkPreview(`${loaderData.id}.png`, loaderData.name, loaderData.description),
 				]
 			: [{ title: 'Addon not found ~ astral' }],
 	}),

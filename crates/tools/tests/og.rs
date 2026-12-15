@@ -1,0 +1,47 @@
+use astral_tools::og::{catalog_cards, shortened, spec, studio_card};
+
+#[test]
+fn long_descriptions_stop_at_a_word() {
+    assert_eq!(shortened("Short one.", 20), "Short one.");
+    assert_eq!(
+        shortened("Keeps deleted and edited messages around", 20),
+        "Keeps deleted and\u{2026}"
+    );
+}
+
+#[test]
+fn every_catalog_addon_gets_a_card() {
+    let catalog: toml::Table = r#"
+        [[plugins]]
+        id = "astral.logger"
+        name = "Logger"
+        description = "Keeps messages."
+
+        [[plugins.authors]]
+        name = "adrian"
+        id = "1"
+
+        [[themes]]
+        id = "astral.midnight"
+        name = "Midnight"
+        description = "Dark."
+    "#
+    .parse()
+    .expect("catalog");
+
+    let cards = catalog_cards(&catalog);
+
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0].file, "astral.logger.png");
+    assert_eq!(cards[0].footer, "Plugin  \u{b7}  by adrian");
+    assert_eq!(cards[1].footer, "Theme");
+}
+
+#[test]
+fn cards_are_link_preview_sized() {
+    let card = spec(&studio_card());
+
+    assert_eq!(card["width"], 600.0);
+    assert_eq!(card["height"], 315.0);
+    assert_eq!(card["children"][2]["text"], "addon studio");
+}

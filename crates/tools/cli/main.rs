@@ -4,7 +4,7 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bench_lua, bump, check, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, grammar, i18n, icon_match, ios_package, ios_sdk, ipa, issues, lint,
-    lsp, mcp, palette, pluto, previous_versions, proto_fixture, readme, release, release_notes,
+    lsp, mcp, og, palette, pluto, previous_versions, proto_fixture, readme, release, release_notes,
     render, sbom, sideload, site_wasm, stage, stand_in, studio, test, third_party, toml_get,
     toolchain, vphone, watch, wire_diff, worker,
 };
@@ -108,6 +108,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "grammar",
         "grammar (regenerate crates/tree-sitter-pluto/src from grammar.ts)",
         grammar::run,
+    ),
+    (
+        "og",
+        "og [--output target/og] (draw the link preview cards for every catalog addon and the studio)",
+        og::run,
     ),
     (
         "site-wasm",

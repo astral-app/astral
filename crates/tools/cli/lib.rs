@@ -15,6 +15,7 @@ pub mod i18n;
 pub mod icon_match;
 pub mod issues;
 pub mod mcp;
+pub mod og;
 pub mod palette;
 pub mod phoenix_palette;
 pub mod proto_fixture;

@@ -38,6 +38,7 @@ mod ipa;
 mod ipa_inject;
 mod ipa_slim;
 mod issues;
+mod og;
 mod jni_bindings;
 mod json_files;
 mod lint;

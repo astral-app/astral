@@ -3,6 +3,7 @@ import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'vite';
 
 import { astralAddons, repoRoot } from './build/addons.ts';
+import { astralLinkPreviews } from './build/og.ts';
 import { astralPlayground } from './build/playground.ts';
 import { astralDocs } from './build/docs/index.ts';
 import { astralRelease } from './build/release.ts';
@@ -15,6 +16,7 @@ export default defineConfig({
 		astralAddons(),
 		astralRelease(),
 		astralPlayground(),
+		astralLinkPreviews(),
 		astralToml(),
 		// Prerender every page to static HTML; the site ships as plain files.
 		tanstackStart({ prerender: { enabled: true, crawlLinks: true } }),
