@@ -154,22 +154,6 @@ impl<'a> Image<'a> {
         if after == 0 { 0 } else { starts[after - 1] }
     }
 
-    fn function_end(&self, start: u64) -> u64 {
-        let starts = self.decoded_starts.get_or_init(|| self.decode_starts());
-        let after = starts.partition_point(|entry| *entry <= start);
-
-        starts
-            .get(after)
-            .copied()
-            .unwrap_or(self.text.addr + self.text.size)
-    }
-
-    fn function_body(&self, start: u64) -> Option<&'a [[u8; 4]]> {
-        let length = self.function_end(start).checked_sub(start)?;
-
-        Some(self.bytes(start, length)?.as_chunks::<4>().0)
-    }
-
     fn text_words(&self) -> Option<&'a [[u8; 4]]> {
         Some(
             self.bytes(self.text.addr, self.text.size)?
@@ -752,116 +736,22 @@ fn phoenix_access_gate(image: &Image) -> Option<Vec<u64>> {
         })
 }
 
-const BUILD_EXPIRED_LOG: &[u8] = b"build expired: disconnecting";
-const RESULT_REGISTER: u32 = 8;
-const LAST_SCRATCH_REGISTER: u32 = 18;
-const ZERO_REGISTER: u32 = 31;
-const EXPIRY_WINDOW_HIGH: u32 = 0x72a9_0320;
-const NAG_WINDOW_HIGH: u32 = 0x72a4_8180;
-
-fn moved_register(word: u32) -> Option<(u32, u32)> {
-    (word & 0xffe0_ffe0 == 0xaa00_03e0).then_some((word & 31, (word >> 16) & 31))
-}
-
-fn is_branch_class(word: u32) -> bool {
-    (word >> 26) & 0b111 == 0b101
-}
-
-fn is_store(word: u32) -> bool {
-    (word >> 25) & 0b0101 == 0b0100 && word & (1 << 22) == 0
-}
-
-fn written_register(word: u32) -> Option<u32> {
-    (!is_branch_class(word) && !is_store(word)).then_some(word & 31)
-}
-
-fn stores_result_tag(word: u32) -> bool {
-    matches!(word & 0xffff_ffe0, 0xb900_0100 | 0x3900_0100 | 0x7900_0100)
-}
-
-fn result_forwarding_calls(body: &[[u8; 4]], start: u64) -> Vec<u64> {
-    let mut holders = vec![RESULT_REGISTER];
-    let mut targets = Vec::new();
-
-    for (index, word) in body.iter().enumerate() {
-        let word = u32::from_le_bytes(*word);
-        let pc = start + index as u64 * 4;
-
-        if let Some(target) = decode_branch_target(pc, word) {
-            if holders.contains(&RESULT_REGISTER) && !targets.contains(&target) {
-                targets.push(target);
-            }
-
-            holders.retain(|register| *register > LAST_SCRATCH_REGISTER);
-            continue;
-        }
-
-        if let Some((destination, source)) = moved_register(word) {
-            if holders.contains(&source) {
-                holders.push(destination);
-            } else {
-                holders.retain(|register| *register != destination);
-            }
-
-            continue;
-        }
-
-        if let Some(destination) =
-            written_register(word).filter(|register| *register != ZERO_REGISTER)
-        {
-            holders.retain(|register| *register != destination);
-        }
-    }
-
-    targets
-}
-
-fn first_call(body: &[[u8; 4]], start: u64) -> Option<u64> {
-    body.iter().enumerate().find_map(|(index, word)| {
-        decode_branch_target(start + index as u64 * 4, u32::from_le_bytes(*word))
-    })
-}
-
-fn holds_word(body: &[[u8; 4]], wanted: u32) -> bool {
-    body.iter()
-        .any(|word| u32::from_le_bytes(*word) & 0x7fff_ffe0 == wanted)
-}
-
-fn is_expiry_state(image: &Image, function: u64) -> bool {
-    image.function_body(function).is_some_and(|body| {
-        body.iter()
-            .any(|word| stores_result_tag(u32::from_le_bytes(*word)))
-            && holds_word(body, EXPIRY_WINDOW_HIGH)
-            && holds_word(body, NAG_WINDOW_HIGH)
-    })
-}
-
 fn build_expiry_check(image: &Image) -> Option<u64> {
+    use super::build_expiry::{BUILD_EXPIRED_LOG, Code, locate};
     let mut literals = Vec::new();
 
     for section in &image.strings {
         needle_addresses(image, *section, BUILD_EXPIRED_LOG, &mut literals);
     }
 
-    let pcs = references_to(image, &literals);
-    let disconnect = single_function(image, &pcs);
+    let starts = image.decoded_starts.get_or_init(|| image.decode_starts());
+    let code = Code {
+        bytes: image.bytes(image.text.addr, image.text.size)?,
+        address: image.text.addr,
+        starts,
+    };
 
-    if disconnect == 0 {
-        return None;
-    }
-
-    let disconnect = image.text_base + disconnect;
-    let coordinator = first_call(image.function_body(disconnect)?, disconnect)?;
-    let forwarded = result_forwarding_calls(image.function_body(coordinator)?, coordinator);
-    let candidates: Vec<u64> = forwarded
-        .into_iter()
-        .filter(|target| is_expiry_state(image, *target))
-        .collect();
-
-    match candidates.as_slice() {
-        [evaluator] => Some(evaluator - image.text_base),
-        _ => None,
-    }
+    locate(&code, &literals).map(|state| state - image.text_base)
 }
 
 pub fn build_expiry(view: &AstralImageView) -> u64 {

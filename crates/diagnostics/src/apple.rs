@@ -489,7 +489,7 @@ fn static_report(facts: &Facts) -> Map<String, Value> {
     report
 }
 
-const PASSED_THROUGH: [&str; 2] = ["compatibility", "phoenix"];
+const PASSED_THROUGH: [&str; 3] = ["compatibility", "phoenix", "build_expiry"];
 
 pub fn report(facts: &Value) -> Value {
     let facts_value = facts;

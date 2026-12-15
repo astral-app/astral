@@ -331,6 +331,7 @@ pub fn environment_facts() -> Map<String, Value> {
         "refreshRate": refresh_rate(),
         "boldText": unsafe { UIAccessibilityIsBoldTextEnabled() },
         "locale": locale_facts(),
+        "build_expiry": crate::launch::access_gate::build_expiry_state(),
     });
 
     facts.as_object().cloned().unwrap_or_default()

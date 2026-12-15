@@ -1,10 +1,10 @@
+use astral_core::diagnostics::build_expiry::RETURN_NOT_EXPIRING;
 use astral_core::diagnostics::locate::{
     AstralImageView, astral_locate_phoenix_access_gate, build_expiry,
 };
 pub use astral_core::diagnostics::phoenix_elf::LIBRARIES as ANDROID_LIBRARIES;
 
 const RETURN_TRUE: [u8; 8] = [0x20, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
-const RETURN_NOT_EXPIRING: [u8; 8] = [0x1F, 0x01, 0x00, 0xB9, 0xC0, 0x03, 0x5F, 0xD6];
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const LC_SEGMENT_64: u32 = 0x19;
 const MAX_EVALUATORS: usize = 4;

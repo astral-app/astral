@@ -158,15 +158,16 @@ pub fn open() -> Result<String, String> {
         let current = unsafe { core::slice::from_raw_parts(*address as *const u8, 32) };
 
         if current[8..] != site.original[8..]
-            || (current[..8] != site.original[..8] && current[..8] != RETURN_TRUE)
+            || (current[..8] != site.original[..8] && current[..8] != site.code)
         {
             return Err("loaded Phoenix gate differs from its validated file".into());
         }
     }
 
-    if addresses.iter().all(
-        |address| unsafe { core::slice::from_raw_parts(*address as *const u8, 8) } == RETURN_TRUE,
-    ) {
+    if entries.iter().zip(&addresses).all(|(site, address)| {
+        let current = unsafe { core::slice::from_raw_parts(*address as *const u8, 8) };
+        current == site.code
+    }) {
         return Ok("already-open".into());
     }
 
@@ -211,9 +212,9 @@ pub fn open() -> Result<String, String> {
             core::ptr::copy_nonoverlapping(page as *const u8, replacement.cast::<u8>(), page_size);
         }
 
-        for address in &addresses {
+        for (site, address) in entries.iter().zip(&addresses) {
             let start = (*address).max(page);
-            let end = (address + RETURN_TRUE.len()).min(page + page_size);
+            let end = (address + site.code.len()).min(page + page_size);
 
             if start >= end {
                 continue;
@@ -221,7 +222,7 @@ pub fn open() -> Result<String, String> {
 
             unsafe {
                 core::ptr::copy_nonoverlapping(
-                    RETURN_TRUE.as_ptr().add(start - address),
+                    site.code.as_ptr().add(start - address),
                     replacement.cast::<u8>().add(start - page),
                     end - start,
                 );

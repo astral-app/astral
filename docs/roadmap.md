@@ -7,8 +7,8 @@ astral is complete when every supported Phoenix behaviour works on iOS and Andro
 | Area | State |
 | --- | --- |
 | Shared core | Rust: ViewWire rewriter, Lua host, settings navigator, cache, plugins, themes, packs, catalog, `/debug` and diagnostics |
-| iOS | Rust tweak package and sideload IPA; settings, plugins and reports run on the Rust app layer; Phoenix access gate opened for non-testers |
-| Android | Xposed module (Vector recommended) and patched APK; same Rust app layer; Phoenix access gate opened at runtime or build time |
+| iOS | Rust tweak package and sideload IPA; settings, plugins and reports run on the Rust app layer; Phoenix access gate opened for non-testers; the 14-day build expiry neutralised |
+| Android | Xposed module (Vector recommended) and patched APK; same Rust app layer; Phoenix access gate opened and the 14-day build expiry neutralised at runtime or build time |
 | Plugins | 44 signed Lua ports of Unbound plugins ([parity](plugin-parity.md)) |
 | Plugin API | Generic primitives: `ui.patch`, `ui.insert`, `ui.style_text`, sheets, message actions, commands, `discord.request`, `net.intercept`, gateway events, files, media, timers, storage |
 | Tooling | `astral` CLI in Rust; vphone and AVD deploy, dev server, signing, compatibility scans |

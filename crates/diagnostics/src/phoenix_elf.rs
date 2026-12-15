@@ -1,3 +1,4 @@
+use super::build_expiry::{self, BUILD_EXPIRED_LOG, Code, RETURN_NOT_EXPIRING};
 use super::phoenix_gate::{self, RETURN_TRUE};
 
 pub const LIBRARIES: [&str; 2] = ["libapp.so", "liblibdiscord_wasm_host.so"];
@@ -131,6 +132,48 @@ impl<'a> Elf<'a> {
         starts.dedup();
 
         starts
+    }
+
+    fn literal_addresses(&self, needle: &[u8]) -> Vec<u64> {
+        let mut found = Vec::new();
+
+        for name in [".rodata", ".data.rel.ro"] {
+            let Some((addr, offset, size)) = self.section(name) else {
+                continue;
+            };
+            let Some(bytes) = self.data.get(offset as usize..(offset + size) as usize) else {
+                continue;
+            };
+
+            found.extend(
+                bytes
+                    .windows(needle.len())
+                    .enumerate()
+                    .filter(|(_, window)| *window == needle)
+                    .map(|(at, _)| addr + at as u64),
+            );
+        }
+
+        found
+    }
+
+    fn build_expiry_offset(&self) -> Option<usize> {
+        let literals = self.literal_addresses(BUILD_EXPIRED_LOG);
+
+        if literals.is_empty() {
+            return None;
+        }
+
+        let (addr, offset, size) = self.section(".text")?;
+        let starts = self.function_starts();
+        let code = Code {
+            bytes: self.data.get(offset as usize..(offset + size) as usize)?,
+            address: addr,
+            starts: &starts,
+        };
+        let state = build_expiry::locate(&code, &literals)?;
+
+        usize::try_from(offset + (state - addr)).ok()
     }
 
     fn string_addresses(&self) -> Vec<u64> {
@@ -350,6 +393,12 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
             .copy_from_slice(&RETURN_TRUE);
     }
 
+    if let Some(at) = Elf::parse(&data)?.build_expiry_offset()
+        && let Some(slot) = data.get_mut(at..at + RETURN_NOT_EXPIRING.len())
+    {
+        slot.copy_from_slice(&RETURN_NOT_EXPIRING);
+    }
+
     for branch in branches {
         let (addr, offset, size) = Elf::parse(&data)?
             .section(".text")
@@ -366,6 +415,14 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
     }
 
     Ok(data)
+}
+
+pub fn build_expiry_offset(data: &[u8]) -> Option<usize> {
+    if data.get(0..4) != Some(&ELF_MAGIC) {
+        return None;
+    }
+
+    Elf::parse(data).ok()?.build_expiry_offset()
 }
 
 pub fn opens_access_gate(data: &[u8]) -> bool {
@@ -497,6 +554,7 @@ fn decode_relocation_addends(bytes: &[u8]) -> Result<Vec<(u64, u64)>, String> {
 pub struct GateSite {
     pub address: u64,
     pub original: [u8; 32],
+    pub code: [u8; 8],
 }
 
 pub fn patch_plan(data: &[u8]) -> Result<Vec<GateSite>, String> {
@@ -505,12 +563,20 @@ pub fn patch_plan(data: &[u8]) -> Result<Vec<GateSite>, String> {
     }
 
     let elf = Elf::parse(data)?;
-    let entries = elf.evaluators()?;
+    let mut entries: Vec<(u64, [u8; 8])> = elf
+        .evaluators()?
+        .into_iter()
+        .map(|entry| (entry, RETURN_TRUE))
+        .collect();
     let (address, offset, size) = elf.section(".text").ok_or("no .text section")?;
+
+    if let Some(at) = elf.build_expiry_offset() {
+        entries.push((address + (at as u64 - offset), RETURN_NOT_EXPIRING));
+    }
 
     entries
         .into_iter()
-        .map(|entry| {
+        .map(|(entry, code)| {
             let relative = entry
                 .checked_sub(address)
                 .filter(|relative| relative.checked_add(32).is_some_and(|end| end <= size))
@@ -524,6 +590,7 @@ pub fn patch_plan(data: &[u8]) -> Result<Vec<GateSite>, String> {
             Ok(GateSite {
                 address: entry,
                 original,
+                code,
             })
         })
         .collect()

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use astral_core::diagnostics::build_expiry::RETURN_NOT_EXPIRING;
 use astral_core::diagnostics::locate::{
     AstralImageView, astral_locate_phoenix_access_gate, build_expiry as build_expiry_offset,
 };
@@ -11,7 +12,6 @@ use serde_json::{Value, json};
 
 const PHOENIX_IMAGE: &str = "/PhoenixFatClient.framework/PhoenixFatClient";
 const RETURN_TRUE: [u8; 8] = [0x20, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
-const RETURN_NOT_EXPIRING: [u8; 8] = [0x1F, 0x01, 0x00, 0xB9, 0xC0, 0x03, 0x5F, 0xD6];
 const EXPIRY_CACHE_NAME: &str = "build_expiry";
 const PROTECT_READ: c_int = 0x01;
 const PROTECT_WRITE: c_int = 0x02;
@@ -277,6 +277,18 @@ extern "C" fn image_loaded(image: *const c_void, _: isize) {
 pub fn arm() {
     record(json!({"applied": false, "skipped": "awaiting-phoenix-image"}));
     unsafe { _dyld_register_func_for_add_image(image_loaded) };
+}
+
+pub fn build_expiry_state() -> &'static str {
+    let status = status();
+    let expiry = &status["buildExpiry"];
+
+    match (expiry["applied"].as_bool(), expiry["skipped"].as_str()) {
+        (Some(true), _) => "neutralised",
+        (_, Some("expiry-not-found")) => "not found",
+        (Some(false), _) => "patch refused",
+        _ => "",
+    }
 }
 
 pub fn status() -> serde_json::Value {

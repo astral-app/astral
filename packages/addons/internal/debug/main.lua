@@ -249,6 +249,10 @@ local fn rows(environment)
 		end
 		add("phoenix", spans)
 	end
+	local expiry = present(environment, "build_expiry")
+	if expiry then
+		add("expiry", { span(expiry, expiry == "neutralised" and GOOD or WARN) })
+	end
 	add("failing", #counts.failed > 0 and { span(table.concat(counts.failed, SEPARATOR), BAD) } or {})
 	add("crashes", crash_spans(environment))
 	return list
