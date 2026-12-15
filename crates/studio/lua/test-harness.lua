@@ -1,16 +1,12 @@
 local FOLDER = "plugin"
-local files, platform = {}, TEST_PLATFORM
+local files = {}
 local test_path = FOLDER .. "/" .. TEST_PATH
-local PRELUDE = "astral:prelude"
 local MAIN = FOLDER .. "/main.lua"
 
 for path, text in pairs(TEST_FILES) do
 	files[FOLDER .. "/" .. path] = text
 end
 
-local fn project_file(path)
-	return files[path] or files[FOLDER .. "/" .. path]
-end
 local output = {}
 local ticks = 0
 
@@ -30,91 +26,39 @@ local fn reply(ok, problem)
 	return '{"ok":' .. tostring(ok) .. ',"output":[' .. table.concat(lines, ",") .. "]" .. error_field .. "}"
 end
 
-local enums = {}
-for name, body in TEST_SDK:gmatch("%-%-%-@enum astral%.([%w_]+)\nlocal [%w_]+ = (%b{})") do
-	local chunk = load("return " .. body, "=enums")
-	if chunk then
-		enums[name] = chunk()
+local fn enum_source()
+	local entries = {}
+	for name, body in TEST_SDK:gmatch("%-%-%-@enum astral%.([%w_]+)\nlocal [%w_]+ = (%b{})") do
+		entries[#entries + 1] = name .. " = " .. body
 	end
+	return "{" .. table.concat(entries, ",\n") .. "}"
 end
 
-local fn with_platform(source)
-	if not source:find("ASTRAL_IOS", 1, true) and not source:find("ASTRAL_ANDROID", 1, true) then
-		return source
-	end
-	return ("$define ASTRAL_IOS = %s $define ASTRAL_ANDROID = %s "):format(platform == "ios", platform == "android") .. source
-end
-
-local fn load_file(path)
-	if path == PRELUDE then
-		return load(TEST_PRELUDE, "=prelude")
-	end
-	local source = project_file(path)
-	if source == nil then
+local fn read(path)
+	local text = files[path]
+	if text == nil then
 		return nil, path .. ": no such file in the project"
 	end
-	return load(with_platform(source), "@" .. path)
+	return text
 end
 
-dofile = fn(path)
-	local chunk, problem = load_file(path)
-	if not chunk then
-		error(problem, 2)
+local fn code_points(text)
+	local characters = {}
+	for _, code in utf8.codes(text) do
+		characters[#characters + 1] = utf8.char(code)
 	end
-	return chunk()
+	return characters
 end
 
-loadfile = load_file
-
-print = fn(...)
-	local parts = {}
-	for index = 1, select("#", ...) do
-		parts[index] = tostring((select(index, ...)))
+local fn truncate(text, limit, suffix)
+	suffix = suffix or "…"
+	local characters = code_points(text)
+	if #characters <= limit then
+		return text
 	end
-	output[#output + 1] = table.concat(parts, "\t")
+	local kept = math.max(limit - #code_points(suffix), 0)
+	return table.concat(characters, "", 1, kept) .. suffix
 end
-
-local fn reader(text)
-	local position = 1
-	local handle = {}
-	local fn next_line()
-		if position > #text then
-			return nil
-		end
-		local stop = text:find("\n", position, true)
-		local line = text:sub(position, (stop or #text + 1) - 1)
-		position = (stop or #text) + 1
-		return line
-	end
-	handle.lines = fn()
-		return next_line
-	end
-	handle.read = fn(_, format)
-		if tostring(format or "l"):gsub("^%*", "") == "a" then
-			local rest = text:sub(position)
-			position = #text + 1
-			return rest
-		end
-		return next_line()
-	end
-	handle.close = fn()
-		return true
-	end
-	return handle
-end
-
-io = {
-	open = fn(path, mode)
-		if mode and mode:find("[wa+]") then
-			return nil, "tests cannot write files"
-		end
-		local text = project_file(path)
-		if text == nil then
-			return nil, path .. ": no such file in the project"
-		end
-		return reader(text)
-	end,
-}
 
 local fn days_from_civil(year, month, day)
 	year -= month <= 2 and 1 or 0
@@ -148,19 +92,20 @@ local fn date_table(seconds)
 	}
 end
 
-os = {
-	time = fn(fields)
+local fn time(fields)
 		if fields == nil then
-			return TEST_CLOCK
-		end
-		return days_from_civil(fields.year, fields.month, fields.day) * 86400
-			+ (fields.hour or 12) * 3600 + (fields.min or 0) * 60 + (fields.sec or 0)
-	end,
-	clock = fn()
-		ticks += 1
-		return ticks / 1000
-	end,
-	date = fn(format, seconds)
+		return TEST_CLOCK
+	end
+	return days_from_civil(fields.year, fields.month, fields.day) * 86400
+		+ (fields.hour or 12) * 3600 + (fields.min or 0) * 60 + (fields.sec or 0)
+end
+
+local fn clock()
+	ticks += 1
+	return ticks / 1000
+end
+
+local fn date(format, seconds)
 		local pattern = (format or "%c"):gsub("^!", "")
 		local fields = date_table(seconds or TEST_CLOCK)
 		if pattern == "*t" then
@@ -174,68 +119,34 @@ os = {
 			}
 			return tostring(values[letter] or ("%" .. letter))
 		end))
-	end,
+end
+
+loadfile = fn(path)
+	local source, problem = read(path)
+	if source == nil then
+		return nil, problem
+	end
+	return load(source, "@" .. path)
+end
+
+print = fn(...)
+	local parts = {}
+	for index = 1, select("#", ...) do
+		parts[index] = tostring((select(index, ...)))
+	end
+	output[#output + 1] = table.concat(parts, "\t")
+end
+
+local native = {
+	read = read,
+	time = time,
+	clock = clock,
+	date = date,
+	graphemes = code_points,
+	length = |text| -> #code_points(text),
+	truncate = truncate,
 }
 
-property = load(TEST_PROPERTY, "=property")()
-
-local loaded = {}
-package = { path = "", loaded = loaded }
-require = fn(name)
-	if loaded[name] ~= nil then
-		return loaded[name]
-	end
-	local library = name:match("^pluto:(.+)$")
-	local value
-	if library then
-		value = rawget(_G, library)
-		if value == nil then
-			error("pluto:" .. library .. " is not available to astral plugins", 2)
-		end
-	else
-		value = dofile(FOLDER .. "/" .. name:gsub("%.", "/") .. ".lua")
-	end
-	if value == nil then
-		value = true
-	end
-	loaded[name] = value
-	return value
-end
-
-local fn with_enums(value)
-	if rawget(value, "enums") == nil then
-		rawset(value, "enums", enums)
-	end
-	for name, members in pairs(enums) do
-		if rawget(value, name) == nil then
-			rawset(value, name, members)
-		end
-	end
-end
-
-local current_astral = {}
-with_enums(current_astral)
-
-setmetatable(_G, {
-	__index = fn(_, key)
-		if key == "astral" then
-			return current_astral
-		end
-	end,
-	__newindex = fn(globals, key, value)
-		if key ~= "astral" then
-			rawset(globals, key, value)
-			return
-		end
-		if type(value) == "table" then
-			with_enums(value)
-		end
-		current_astral = value
-	end,
-})
-
-ASTRAL_TEST_PLATFORM = platform
-arg = { [0] = test_path, MAIN, PRELUDE }
-
-local ok, problem = pcall(dofile, test_path)
+local harness = assert(load(TEST_STANDALONE, "=standalone-harness"))
+local ok, problem = pcall(harness, native, enum_source(), FOLDER, test_path, MAIN, TEST_PRELUDE, TEST_PROPERTY, TEST_PLATFORM, TEST_UTILITIES)
 return reply(ok, not ok and tostring(problem) or nil)

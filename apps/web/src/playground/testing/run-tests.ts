@@ -3,6 +3,8 @@ import { engine } from '~/playground/engine/engine';
 
 import harness from '../../../../../crates/studio/lua/test-harness.lua?raw';
 import property from '../../../../../crates/tools/support/property.lua?raw';
+import standalone from '../../../../../crates/tools/support/standalone-harness.lua?raw';
+import utilities from '../../../../../crates/tools/support/test-utilities.lua?raw';
 import prelude from '../../../../../crates/lua/src/prelude.lua?raw';
 
 export type Platform = 'ios' | 'android';
@@ -41,6 +43,7 @@ function program(
 		`TEST_PATH, TEST_PLATFORM = ${longString(file)}, ${longString(platform)}`,
 		`TEST_CLOCK = ${Math.floor(Date.now() / 1000)}`,
 		`TEST_SDK, TEST_PRELUDE, TEST_PROPERTY = ${longString(source)}, ${longString(prelude)}, ${longString(property)}`,
+		`TEST_STANDALONE, TEST_UTILITIES = ${longString(standalone)}, ${longString(utilities)}`,
 		harness,
 	].join('\n');
 }
