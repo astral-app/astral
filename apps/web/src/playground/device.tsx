@@ -11,6 +11,7 @@ import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 import { DISCORD_LOCALES } from './discord-strings/locales';
 import { openCapture } from './sim/opened-capture';
 import { createHint } from './commands';
+import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
 import { KEYS } from './keys';
 
@@ -20,6 +21,17 @@ type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 export const PHONE_WIDTH = 419;
 export const PHONE_HEIGHT = 878;
 // Below this the phone's text stops being readable; the column scrolls instead.
+const APP_THEME_LABELS: Record<AppTheme, string> = {
+	dark: 'Dark',
+	onyx: 'Onyx',
+	light: 'Light',
+	ash: 'Ash',
+};
+
+function appThemeNamed(value: string): AppTheme {
+	return APP_THEMES.find((theme) => theme === value) ?? 'dark';
+}
+
 const MIN_SCALE = 0.55;
 // Past this the phone looks blown up rather than full size.
 const MAX_SCALE = 1.25;
@@ -164,6 +176,18 @@ export function Device(props: DeviceProps) {
 					onChange={(event) => setPhoneZone(event.currentTarget.value)}
 				>
 					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
+				</select>
+				<select
+					class='pg-input device-app-theme'
+					aria-label='Discord app theme'
+					value={props.studio.appTheme}
+					onChange={(event) =>
+						void props.studio.showAppTheme(appThemeNamed(event.currentTarget.value))
+					}
+				>
+					<For each={APP_THEMES}>
+						{(theme) => <option value={theme}>{APP_THEME_LABELS[theme]}</option>}
+					</For>
 				</select>
 				<Show when={props.studio.mode === 'plugin'}>
 					<Tooltip

@@ -6,7 +6,7 @@ import { emptyTheme, themeFromToml, themeStyle, themeTable, themeToml, type Them
 import { emptyEmojiPack, emojiImages, emojiPackFiles, type EmojiPack } from './studio/emoji-pack';
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
-import { EMPTY_PALETTE, loadPalette, type Palette } from './colors';
+import { type AppTheme, EMPTY_PALETTE, loadPalette, type Palette } from './colors';
 import { download, slug, zip } from './export';
 import { editable } from './studio/editable';
 
@@ -73,6 +73,8 @@ export class Studio {
 	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
+	#appTheme = createSignal<AppTheme>('dark');
+	#fetchText: FetchText | undefined;
 	#themeText = createSignal('');
 	#themeInvalid = createSignal(false);
 
@@ -123,6 +125,22 @@ export class Studio {
 
 	set emojiPack(pack: EmojiPack) {
 		this.#emojiPack[1](editable(pack));
+	}
+
+	get appTheme(): AppTheme {
+		return this.#appTheme[0]();
+	}
+
+	/**
+	 * Recolours the phone with one of Discord's app themes.
+	 * @param theme The app theme to show.
+	 */
+	async showAppTheme(theme: AppTheme): Promise<void> {
+		this.#appTheme[1](theme);
+
+		if (this.#fetchText) {
+			this.palette = await loadPalette(this.#fetchText, theme);
+		}
 	}
 
 	get palette(): Palette {
@@ -180,7 +198,8 @@ export class Studio {
 	 */
 	async load(fetchText: FetchText): Promise<void> {
 		this.theme = storedTheme();
-		this.palette = await loadPalette(fetchText);
+		this.#fetchText = fetchText;
+		this.palette = await loadPalette(fetchText, this.appTheme);
 	}
 
 	/** Saves the theme to localStorage. */

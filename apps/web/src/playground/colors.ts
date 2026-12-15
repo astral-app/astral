@@ -3,10 +3,13 @@ import { parseToml } from '~/playground/engine/tools';
 export type Argb = { a: number; r: number; g: number; b: number };
 export type Palette = { tokens: Record<string, string>; raw: Record<string, string> };
 
-type SemanticEntry = { dark?: [string, number?] };
+export const APP_THEMES = ['dark', 'onyx', 'light', 'ash'] as const;
+export type AppTheme = (typeof APP_THEMES)[number];
+
+type SemanticEntry = Partial<Record<AppTheme, [string, number?]>>;
 type RawToml = { colors?: Record<string, string> };
 type SemanticToml = { colors?: Record<string, SemanticEntry> };
-type PhoenixToml = { colors?: Record<string, { dark?: string }> };
+type PhoenixToml = { colors?: Record<string, Partial<Record<AppTheme, string>>> };
 
 /** The phone's CSS variables and the Discord token each one previews. */
 export const PREVIEW_TOKENS: Record<string, string> = {
@@ -136,11 +139,12 @@ function rawHex(hex: string): Argb | undefined {
 	return parseArgb(raw);
 }
 
-function semanticDark(
+function semanticValue(
 	entry: SemanticEntry | undefined,
 	raw: Record<string, string>,
+	theme: AppTheme,
 ): string | undefined {
-	const [name, opacity] = entry?.dark ?? [];
+	const [name, opacity] = entry?.[theme] ?? [];
 	const hex = name ? raw[name] : undefined;
 	const base = hex ? rawHex(hex) : undefined;
 
@@ -153,18 +157,26 @@ function semanticDark(
 	return argbHex({ ...base, a: ownAlpha ? base.a : 255 * (opacity ?? 1) });
 }
 
-function phoenixDark(entry: { dark?: string } | undefined): string | undefined {
-	const color = entry?.dark ? rawHex(entry.dark) : undefined;
+function phoenixValue(
+	entry: Partial<Record<AppTheme, string>> | undefined,
+	theme: AppTheme,
+): string | undefined {
+	const hex = entry?.[theme];
+	const color = hex ? rawHex(hex) : undefined;
 
 	return color ? argbHex(color) : undefined;
 }
 
 /**
- * Loads the tokens read from Phoenix's own binaries, then Discord's raw palette, resolving each token's dark value.
+ * Loads the tokens read from Phoenix's own binaries, then Discord's raw palette, resolving each token for one app theme.
  * @param fetchText Reads a file from the playground's assets, empty when missing.
+ * @param theme The Discord app theme to resolve tokens for.
  * @returns The palette, falling back to the semantic table and built-in tokens.
  */
-export async function loadPalette(fetchText: (path: string) => Promise<string>): Promise<Palette> {
+export async function loadPalette(
+	fetchText: (path: string) => Promise<string>,
+	theme: AppTheme = 'dark',
+): Promise<Palette> {
 	const [rawText, semanticText, phoenixText] = await Promise.all([
 		fetchText('palettes/discord-raw.toml'),
 		fetchText('palettes/discord-semantic.toml'),
@@ -175,7 +187,7 @@ export async function loadPalette(fetchText: (path: string) => Promise<string>):
 	const tokens = { ...FALLBACK_TOKENS };
 
 	for (const [name, entry] of Object.entries(semantic)) {
-		const value = semanticDark(entry, raw);
+		const value = semanticValue(entry, raw, theme);
 
 		if (value) {
 			tokens[name] = value;
@@ -185,7 +197,7 @@ export async function loadPalette(fetchText: (path: string) => Promise<string>):
 	const phoenix = phoenixText ? (parseToml<PhoenixToml>(phoenixText).colors ?? {}) : {};
 
 	for (const [name, entry] of Object.entries(phoenix)) {
-		const value = phoenixDark(entry);
+		const value = phoenixValue(entry, theme);
 
 		if (value) {
 			tokens[name] = value;
