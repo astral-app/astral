@@ -98,7 +98,10 @@ export function CodeBlock(props: CodeBlockProps) {
 		<figure class='code-block'>
 			<figcaption>
 				<span>{props.title ?? 'Lua'}</span>
-				<CopyButton text={() => props.code} />
+				<span class='code-actions'>
+					<StudioButton text={() => props.code} title={props.title ?? 'Lua'} />
+					<CopyButton text={() => props.code} />
+				</span>
 			</figcaption>
 			<pre>
 				<code>
