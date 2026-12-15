@@ -244,6 +244,8 @@ pub enum Expression {
     Member {
         object: Box<Expression>,
         name: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        safe: bool,
     },
     Index {
         object: Box<Expression>,

@@ -268,7 +268,7 @@ fn single(kind: &'static str) -> Option<BTreeSet<&'static str>> {
 fn dotted_path(expression: &Expression) -> Option<String> {
     match expression {
         Expression::Name { name } => Some(name.clone()),
-        Expression::Member { object, name } => Some(format!("{}.{name}", dotted_path(object)?)),
+        Expression::Member { object, name, .. } => Some(format!("{}.{name}", dotted_path(object)?)),
         _ => None,
     }
 }

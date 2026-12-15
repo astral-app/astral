@@ -514,9 +514,9 @@ impl<'a> Printer<'a> {
                 self.wrapped(operand, expression_priority(operand) < UNARY_PRIORITY);
             }
             Expression::Name { name } => self.push(name),
-            Expression::Member { object, name } => {
+            Expression::Member { object, name, safe } => {
                 self.prefix(object);
-                self.push(&format!(".{name}"));
+                self.push(&format!("{}.{name}", if *safe { "?" } else { "" }));
             }
             Expression::Index { object, key } => {
                 self.prefix(object);

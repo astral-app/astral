@@ -108,6 +108,7 @@ impl Parser {
             class = Expression::Member {
                 object: Box::new(class),
                 name,
+                safe: false,
             };
         }
 

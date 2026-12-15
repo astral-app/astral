@@ -165,6 +165,20 @@ impl Parser {
                     expression = Expression::Member {
                         object: Box::new(expression),
                         name,
+                        safe: false,
+                    };
+                }
+                (Kind::Symbol, "?")
+                    if self.peek_at(1).kind == Kind::Symbol && self.peek_at(1).text == "." =>
+                {
+                    self.advance();
+                    self.advance();
+                    let name = self.word("a name")?;
+
+                    expression = Expression::Member {
+                        object: Box::new(expression),
+                        name,
+                        safe: true,
                     };
                 }
                 (Kind::Symbol, "[") => {

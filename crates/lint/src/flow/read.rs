@@ -103,7 +103,7 @@ fn fill(template: &str, values: &[(String, String)]) -> String {
 fn dotted(expression: &Expression) -> Option<String> {
     match expression {
         Expression::Name { name } => Some(name.clone()),
-        Expression::Member { object, name } => Some(format!("{}.{name}", dotted(object)?)),
+        Expression::Member { object, name, .. } => Some(format!("{}.{name}", dotted(object)?)),
         _ => None,
     }
 }
@@ -359,7 +359,7 @@ impl Reader<'_> {
                 let (path, _) = self.call_path(expression);
                 self.vocabulary.sdk.function(&path?)?.returns.clone()
             }
-            Expression::Member { object, name } => {
+            Expression::Member { object, name, .. } => {
                 let class = self.type_of(object)?;
                 let fields = self.vocabulary.sdk.class(&class)?;
                 fields
@@ -1328,7 +1328,7 @@ impl Reader<'_> {
                     .collect::<String>(),
             ),
             Expression::Name { name } => humanize(name),
-            Expression::Member { object, name } => {
+            Expression::Member { object, name, .. } => {
                 if let Some(path) = dotted(expression)
                     && path.starts_with("astral.")
                 {
