@@ -1,8 +1,10 @@
 import type { JSX } from '@solidjs/web';
 import { Portal } from '@solidjs/web';
-import { Show, createSignal } from 'solid-js';
+import { For, Show, createSignal } from 'solid-js';
 
 import type { PhoenixNode } from '~/playground/engine/preview';
+
+import { hookHints } from './hook-hints';
 
 type Inspected = { node: PhoenixNode; target: string | undefined; x: number; y: number };
 
@@ -53,7 +55,7 @@ function propsText(node: PhoenixNode): string {
 
 /**
  * Wraps a drawn Phoenix tree: holding Alt while hovering shows the node under the pointer, its properties and the
- * accessibility id a plugin's insert or patch would target there.
+ * accessibility id a plugin's insert or patch would target there, with the hooks that reach it.
  * @param props The drawn tree.
  * @returns The tree with the inspector.
  */
@@ -95,6 +97,14 @@ export function PhoenixInspector(props: { children: JSX.Element }) {
 								{(id) => <div>id {id()}</div>}
 							</Show>
 							<div>insert target {shown().target ?? 'none above this node'}</div>
+							<For each={hookHints(shown().node.kind, shown().target)}>
+								{(hint) => (
+									<div class='phoenix-hook-hint'>
+										<code>{hint.api}</code>
+										<pre>{hint.snippet}</pre>
+									</div>
+								)}
+							</For>
 							<pre>{propsText(shown().node)}</pre>
 						</div>
 					</Portal>
