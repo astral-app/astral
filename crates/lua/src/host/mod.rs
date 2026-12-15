@@ -432,6 +432,7 @@ pub struct Command {
     pub description: String,
     pub options: Value,
     pub reference: c_int,
+    pub completers: Vec<(String, c_int)>,
 }
 
 #[derive(Clone, Copy)]

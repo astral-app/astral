@@ -794,6 +794,113 @@ enum Called {
     Returned(Option<Value>),
 }
 
+const AUTOCOMPLETE_INTERACTION: i64 = 4;
+const MAX_CHOICES: usize = 25;
+const MAX_CHOICE_TEXT: usize = 100;
+
+fn focused_option(options: &Value) -> Option<(String, Value)> {
+    options.as_array()?.iter().find_map(|option| {
+        if option.get("focused").and_then(Value::as_bool) == Some(true) {
+            let name = option.get("name")?.as_str()?.to_owned();
+            return Some((name, option.get("value").cloned().unwrap_or(Value::Null)));
+        }
+
+        focused_option(option.get("options").unwrap_or(&Value::Null))
+    })
+}
+
+fn completer(name: &str, option: &str) -> Option<(*mut Plugin, c_int)> {
+    host::plugins().into_iter().find_map(|plugin| {
+        if !unsafe { (*plugin).running() } {
+            return None;
+        }
+
+        let command = unsafe { &*plugin }
+            .commands
+            .iter()
+            .find(|command| command.name == name)?;
+
+        command
+            .completers
+            .iter()
+            .find(|(field, _)| field == option)
+            .map(|(_, reference)| (plugin, *reference))
+    })
+}
+
+pub fn choices(returned: &Value) -> Value {
+    let entries = returned.as_array().cloned().unwrap_or_default();
+    let choices: Vec<Value> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Value::String(text) => {
+                Some(json!({ "name": clip_choice(text), "value": clip_choice(text) }))
+            }
+            Value::Number(_) => Some(json!({ "name": entry.to_string(), "value": entry })),
+            Value::Object(fields) => {
+                let value = fields.get("value")?;
+                let name = fields
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map_or_else(|| value.to_string(), str::to_owned);
+                Some(json!({ "name": clip_choice(&name), "value": value }))
+            }
+            _ => None,
+        })
+        .take(MAX_CHOICES)
+        .collect();
+
+    Value::Array(choices)
+}
+
+fn clip_choice(text: &str) -> String {
+    text.chars().take(MAX_CHOICE_TEXT).collect()
+}
+
+fn answer_autocomplete(name: &str, data: &Value, context: &CommandContext, payload: &Value) {
+    let Some((option, typed)) = focused_option(data.get("options").unwrap_or(&Value::Null)) else {
+        return;
+    };
+    let Some((plugin, reference)) = completer(name, &option) else {
+        return;
+    };
+    let Some(mut lua) = Lua::of_plugin(unsafe { &*plugin }) else {
+        return;
+    };
+
+    let top = lua.top();
+    lua.push_reference(reference);
+    lua.push_json(&typed, 0);
+    lua.create_table(0, 2);
+    lua.set_text("channel_id", &context.channel_id);
+
+    if let Some(guild) = &context.guild_id {
+        lua.set_text("guild_id", guild);
+    }
+
+    if !host::call(plugin, 2, 1, "command autocomplete") {
+        lua.set_top(top);
+        return;
+    }
+
+    let returned = lua.to_json(-1, 0).unwrap_or(Value::Null);
+    lua.set_top(top);
+
+    let nonce = payload
+        .get("nonce")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    if host::platform_has(crate::host::platform_call::Method::DispatchGateway) {
+        dispatch_gateway(&json!({
+            "op": 0,
+            "t": "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE",
+            "s": null,
+            "d": { "choices": choices(&returned), "nonce": nonce },
+        }));
+    }
+}
+
 fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Outcome {
     match call_plugin_command(name, data, context, core::ptr::null_mut()) {
         Called::Unknown => Outcome::Unknown,
@@ -1007,6 +1114,19 @@ fn handle_interaction(request: &mut HttpRequest) -> Option<HttpDecision> {
             .and_then(Value::as_str)
             .map(str::to_owned),
     };
+
+    if payload.get("type").and_then(Value::as_i64) == Some(AUTOCOMPLETE_INTERACTION) {
+        answer_autocomplete(&name, &data, &context, &payload);
+
+        return Some(HttpDecision {
+            changed: false,
+            response: Some(HttpResponse {
+                status: 204,
+                headers: Vec::new(),
+                body: Vec::new(),
+            }),
+        });
+    }
 
     let channel = context.channel_id.clone();
 

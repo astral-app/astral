@@ -1778,6 +1778,7 @@ astral.commands = {}
 ---@field description? string
 ---@field type? astral.OptionType
 ---@field required? boolean
+---@field autocomplete? fun(typed: string|number|nil, context: { channel_id: astral.Snowflake, guild_id?: astral.Snowflake }): (string|number|{ name: string, value: string|number })[] suggestions for a string, integer or number option, shown in Discord's own list as the user types (API 0.4.0)
 ---@class astral.Command
 ---@field name string lower-case, up to 32 characters
 ---@field description string

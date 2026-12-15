@@ -1652,6 +1652,14 @@ fn string_field_or(lua: &mut Lua, index: c_int, name: &str, fallback: &str) -> S
     value
 }
 
+const AUTOCOMPLETE_TYPES: [i64; 3] = [3, 4, 10];
+
+fn release_completers(lua: &mut Lua, completers: &[(String, c_int)]) {
+    for (_, reference) in completers {
+        lua.release(*reference);
+    }
+}
+
 pub fn register_command(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::Commands)?;
@@ -1675,6 +1683,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
     }
 
     let mut options = Vec::new();
+    let mut completers = Vec::new();
     lua.get_field(1, "options");
 
     if lua.is_table(-1) {
@@ -1693,15 +1702,28 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
             let kind = option_type(&string_field_or(lua, -1, "type", "string"));
             lua.get_field(-1, "required");
             let required = lua.to_bool(-1);
-            lua.pop(2);
+            lua.pop(1);
 
             if !command_name(&option_name) || kind == 0 {
+                lua.pop(1);
+                release_completers(lua, &completers);
                 return Err(format!(
                     "astral.commands.register: option {index} needs a valid name and type"
                 ));
             }
 
-            options.push(json!({"name": option_name, "description": clip(&option_description, 100), "type": kind, "required": required}));
+            lua.get_field(-1, "autocomplete");
+            let completes = lua.is_function(-1) && AUTOCOMPLETE_TYPES.contains(&kind);
+
+            if completes {
+                completers.push((option_name.clone(), lua.reference()));
+            } else {
+                lua.pop(1);
+            }
+
+            lua.pop(1);
+
+            options.push(json!({"name": option_name, "description": clip(&option_description, 100), "type": kind, "required": required, "autocomplete": completes}));
         }
     }
 
@@ -1709,6 +1731,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
     lua.get_field(1, "execute");
 
     if !lua.is_function(-1) {
+        release_completers(lua, &completers);
         return Err("astral.commands.register: execute must be a function".into());
     }
 
@@ -1719,6 +1742,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
         description,
         options: Value::Array(options),
         reference,
+        completers,
     };
 
     match plugin
@@ -1728,6 +1752,7 @@ pub fn register_command(lua: &mut Lua) -> Outcome {
     {
         Some(existing) => {
             lua.release(existing.reference);
+            release_completers(lua, &existing.completers);
             *existing = command;
         }
         None => plugin.commands.push(command),
@@ -1748,6 +1773,7 @@ pub fn unregister_command(lua: &mut Lua) -> Outcome {
     {
         let command = plugin.commands.remove(index);
         lua.release(command.reference);
+        release_completers(lua, &command.completers);
     }
 
     Ok(0)

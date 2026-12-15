@@ -1,5 +1,6 @@
 mod api_signatures;
 mod bytecode_cache;
+mod command_choices;
 mod crypto;
 mod error_boundary;
 mod freeze;
