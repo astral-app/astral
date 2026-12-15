@@ -113,7 +113,7 @@ assert(#requests == 1)
 assert(requests[1].options.url:find("clients5.google.com/translate_a/t", 1, true))
 assert(requests[1].options.url:find("q=hello%20world", 1, true))
 requests[1].callback({ ok = true, json = { { "bonjour", "en" } } })
-assert(displayed["2"].text == "hello world\nbonjour" and displayed["2"].note == "(en -> en)")
+assert(displayed["2"].text == "hello world\nbonjour" and displayed["2"].note == "en -> en")
 assert(actions["Show Original"].when(node) and not actions.Translate.when(node))
 actions["Show Original"].callback(node)
 assert(displayed["2"] == nil and #requests == 1)
@@ -126,6 +126,13 @@ assert(requests[3].options.url:find("api.mymemory.translated.net/get", 1, true))
 assert(requests[3].options.url:find("langpair=autodetect%7Cen", 1, true))
 requests[3].callback({ ok = true, json = { responseStatus = 200, responseData = { translatedText = "hola" } } })
 assert(displayed["2"].text == "hello world\nhola")
+displayed = {}
+
+toast = nil
+action(node)
+requests[#requests].callback({ ok = true, json = { { string.rep("é", 4000), "en" } } })
+assert(displayed["2"] == nil and toast.title == "Translated")
+table.remove(requests)
 displayed = {}
 
 values.service = "mymemory"

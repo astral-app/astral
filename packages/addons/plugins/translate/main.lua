@@ -122,6 +122,8 @@ local fn clear_session()
 	astral.storage.set("expires_at_ms", 0)
 end
 
+local MAX_INLINE_BYTES = 8000
+
 local fn show_toast(title, message)
 	pcall(astral.ui.toast, title, message)
 end
@@ -352,17 +354,20 @@ local fn save_translation(translation, destination)
 		show_error("Translation service returned an empty result")
 		return
 	end
-	if astral.settings.get("display", "toast") != "inline" then
+	local text = $"{destination.content}\n{translation.text}"
+	if astral.settings.get("display", "toast") != "inline" or #text > MAX_INLINE_BYTES then
 		pcall(astral.ui.copy, translation.text)
 		show_toast(t("TRANSLATED"), translation.text)
 		return
 	end
 	local from = type(translation.detected) == "string" and translation.detected or destination.source
 	local note = astral.settings.get("showLanguages", true)
-			and ($"({language_label(from)} -> {language_label(destination.target)})")
+			and ($"{language_label(from)} -> {language_label(destination.target)}")
 		or nil
-	local text = $"{destination.content}\n{translation.text}"
-	astral.messages.set_text(destination.channel_id, destination.message_id, text, { note = note })
+	local ok = pcall(astral.messages.set_text, destination.channel_id, destination.message_id, text, { note = note })
+	if not ok then
+		show_error("Could not show the translation under the message")
+	end
 end
 
 local fn translate_anonymous(service_list, index, content, source, target, destination)
