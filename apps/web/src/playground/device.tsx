@@ -210,6 +210,7 @@ export function Device(props: DeviceProps) {
 					onChange={(event) => {
 						props.session.platform = platformNamed(event.currentTarget.value);
 						props.session.reset();
+						void props.studio.showPlatform(props.session.platform);
 					}}
 				>
 					<option value='ios'>iPhone</option>

@@ -1,5 +1,5 @@
 use astral_tools::phoenix_palette::{
-    Reference, Rgba, Themes, carried_names, extract, read_previous, render, tables,
+    Reference, Rgba, Themes, aligned_tables, android_output, carried_names, extract, read_previous, render, tables,
 };
 
 fn encoded(colors: &[Rgba]) -> Vec<u8> {
@@ -54,6 +54,23 @@ fn tables_are_found_between_other_data_and_deduplicated() {
 }
 
 #[test]
+fn leading_colours_do_not_shift_the_tables() {
+    let (dark, light) = (palette(239, 3), palette(239, 101));
+    let names: Vec<String> = (0..239).map(|index| format!("TOKEN_{index:03}")).collect();
+    let mut binary = vec![0u8; 4096];
+    binary.extend(encoded(&[[1, 2, 3, 255], [4, 5, 6, 255], [7, 8, 9, 255], [10, 11, 12, 255]]));
+    for table in [&dark, &light, &dark, &light] {
+        binary.extend(encoded(table));
+    }
+    binary.extend(std::iter::repeat_n(0xffu8, 64));
+
+    let blocks = aligned_tables(&binary, &reference(&names, &dark, &light)).unwrap();
+
+    assert!(blocks.contains(&dark));
+    assert!(blocks.contains(&light));
+}
+
+#[test]
 fn names_carry_over_and_inserted_tokens_stay_unnamed() {
     let names: Vec<String> = ["ALPHA", "BRAVO", "CHARLIE", "DELTA"]
         .map(String::from)
@@ -105,4 +122,23 @@ fn a_rendered_palette_reads_back_as_the_next_reference() {
     assert_eq!(previous.names, names);
     assert_eq!(previous.themes["dark"], dark);
     assert_eq!(previous.themes["light"], light);
+}
+
+#[test]
+fn unnamed_slots_take_their_own_index_when_shifted() {
+    let names: Vec<String> = ["ALPHA", "UNNAMED_1", "BRAVO"].map(String::from).to_vec();
+    let pairs = [(0, 0), (1, 2), (2, 3)];
+
+    assert_eq!(
+        carried_names(&names, &pairs, 4),
+        ["ALPHA", "UNNAMED_1", "UNNAMED_2", "BRAVO"]
+    );
+}
+
+#[test]
+fn android_tokens_sit_beside_the_ios_file() {
+    assert_eq!(
+        android_output(std::path::Path::new("docs/palettes/phoenix-tokens.toml")),
+        std::path::Path::new("docs/palettes/phoenix-tokens-android.toml")
+    );
 }

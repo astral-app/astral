@@ -27,6 +27,7 @@ import {
 import { download, slug, zip } from './export';
 import { manifestProblems } from './engine/tools';
 import { editable } from './studio/editable';
+import type { PhonePlatform } from './session';
 
 export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack' | 'emoji-pack';
 export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji';
@@ -92,6 +93,7 @@ export class Studio {
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#appTheme = createSignal<AppTheme>('dark');
+	#platform: PhonePlatform = 'ios';
 	#gradient = createSignal<GradientPreset | undefined>(undefined);
 	#gradients = createSignal<GradientPreset[]>([]);
 	#coverage = createSignal(false);
@@ -161,8 +163,19 @@ export class Studio {
 		this.#gradient[1](undefined);
 
 		if (this.#fetchText) {
-			this.palette = await loadPalette(this.#fetchText, theme);
+			this.palette = await loadPalette(this.#fetchText, theme, this.#platform);
 		}
+	}
+
+	/**
+	 * Reloads the palette from the Phoenix tokens of another phone platform, keeping the theme shown.
+	 * @param platform The phone platform the simulator shows.
+	 */
+	async showPlatform(platform: PhonePlatform): Promise<void> {
+		this.#platform = platform;
+		const gradient = this.gradient;
+
+		await (gradient ? this.showGradient(gradient) : this.showAppTheme(this.appTheme));
 	}
 
 	get gradient(): GradientPreset | undefined {
@@ -182,7 +195,7 @@ export class Studio {
 		this.#gradient[1](preset);
 
 		if (this.#fetchText) {
-			this.palette = withGradient(await loadPalette(this.#fetchText, preset.theme), preset);
+			this.palette = withGradient(await loadPalette(this.#fetchText, preset.theme, this.#platform), preset);
 		}
 	}
 

@@ -2,6 +2,12 @@ import { parseToml } from '~/playground/engine/tools';
 
 import { type Argb, argbHex, parseArgb } from './argb';
 import type { GradientPreset } from './gradient-themes';
+import type { PhonePlatform } from './session';
+
+const PHOENIX_TOKENS: Record<PhonePlatform, string> = {
+	ios: 'palettes/phoenix-tokens.toml',
+	android: 'palettes/phoenix-tokens-android.toml',
+};
 
 export { type Argb, argbHex, clampByte, cssColor, mix, parseArgb, rgbHex } from './argb';
 export { type GradientPreset, gradientColorAt, withGradient } from './gradient-themes';
@@ -94,16 +100,18 @@ function phoenixValue(
  * Loads the tokens read from Phoenix's own binaries, then Discord's raw palette, resolving each token for one app theme.
  * @param fetchText Reads a file from the playground's assets, empty when missing.
  * @param theme The Discord app theme to resolve tokens for.
+ * @param platform The phone whose Phoenix binary the tokens come from.
  * @returns The palette, falling back to the semantic table and built-in tokens.
  */
 export async function loadPalette(
 	fetchText: (path: string) => Promise<string>,
 	theme: AppTheme = 'dark',
+	platform: PhonePlatform = 'ios',
 ): Promise<Palette> {
 	const [rawText, semanticText, phoenixText] = await Promise.all([
 		fetchText('palettes/discord-raw.toml'),
 		fetchText('palettes/discord-semantic.toml'),
-		fetchText('palettes/phoenix-tokens.toml'),
+		fetchText(PHOENIX_TOKENS[platform]),
 	]);
 	const raw = rawText ? (parseToml<RawToml>(rawText).colors ?? {}) : {};
 	const semantic = semanticText ? (parseToml<SemanticToml>(semanticText).colors ?? {}) : {};

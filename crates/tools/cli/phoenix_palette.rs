@@ -124,7 +124,70 @@ pub fn tables(data: &[u8], known: usize) -> Result<Vec<Vec<Rgba>>, String> {
     Ok(blocks)
 }
 
-pub fn matches(reference: &[Rgba], block: &[Rgba]) -> Vec<(usize, usize)> {
+fn splits(count: usize, smallest: usize, largest: usize) -> Vec<(usize, usize)> {
+    (MIN_COPIES..=count / smallest)
+        .flat_map(|copies| {
+            (0..=count - copies * smallest)
+                .filter(move |lead| (count - lead) % copies == 0)
+                .map(move |lead| (lead, (count - lead) / copies))
+                .filter(move |(_, size)| *size <= largest)
+        })
+        .collect()
+}
+
+fn block_at(data: &[u8], start: usize, size: usize) -> Vec<Rgba> {
+    (0..size)
+        .filter_map(|index| quad(data, start + index * QUAD))
+        .collect()
+}
+
+fn in_place(block: &[Rgba], reference: &Reference) -> usize {
+    reference
+        .themes
+        .values()
+        .map(|colors| {
+            colors
+                .iter()
+                .zip(block)
+                .filter(|(wanted, found)| wanted == found)
+                .count()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+pub fn aligned_tables(data: &[u8], reference: &Reference) -> Result<Vec<Vec<Rgba>>, String> {
+    let known = reference.names.len();
+    let smallest = known.saturating_sub(MAX_SHRINK).max(MIN_TABLE);
+    let mut blocks: Vec<Vec<Rgba>> = Vec::new();
+
+    for (start, count) in runs(data) {
+        let best = splits(count, smallest, known + MAX_GROWTH)
+            .into_iter()
+            .map(|(lead, size)| {
+                let split: Vec<Vec<Rgba>> = (0..(count - lead) / size)
+                    .map(|copy| block_at(data, start + (lead + copy * size) * QUAD, size))
+                    .collect();
+                let score: usize = split.iter().map(|block| in_place(block, reference)).sum();
+                (score, std::cmp::Reverse(lead), split)
+            })
+            .max_by_key(|(score, lead, _)| (*score, *lead));
+
+        for block in best.map(|(_, _, split)| split).unwrap_or_default() {
+            if !blocks.contains(&block) {
+                blocks.push(block);
+            }
+        }
+    }
+
+    if blocks.is_empty() {
+        return Err("no colour tables in the binary".into());
+    }
+
+    Ok(blocks)
+}
+
+pub fn matches<T: PartialEq>(reference: &[T], block: &[T]) -> Vec<(usize, usize)> {
     let (rows, columns) = (reference.len(), block.len());
     let mut lengths = vec![vec![0u16; columns + 1]; rows + 1];
 
@@ -155,6 +218,12 @@ pub fn matches(reference: &[Rgba], block: &[Rgba]) -> Vec<(usize, usize)> {
     pairs
 }
 
+fn carry(names: &mut [String], index: usize, name: &str) {
+    if !name.starts_with(UNNAMED) {
+        names[index] = name.to_owned();
+    }
+}
+
 pub fn carried_names(reference: &[String], pairs: &[(usize, usize)], size: usize) -> Vec<String> {
     let mut names: Vec<String> = (0..size).map(|index| format!("{UNNAMED}{index}")).collect();
     let mut previous = (0, 0);
@@ -166,11 +235,15 @@ pub fn carried_names(reference: &[String], pairs: &[(usize, usize)], size: usize
         let gap = (row - previous.0).min(column - previous.1);
 
         for offset in 0..gap {
-            names[previous.1 + offset] = reference[previous.0 + offset].clone();
+            carry(
+                &mut names,
+                previous.1 + offset,
+                &reference[previous.0 + offset],
+            );
         }
 
         if column < size {
-            names[column] = reference[row].clone();
+            carry(&mut names, column, &reference[row]);
         }
 
         previous = (row + 1, column + 1);
@@ -206,7 +279,20 @@ pub fn extract(blocks: &[Vec<Rgba>], reference: &Reference) -> Result<Extracted,
     let dark = themes
         .get("dark")
         .ok_or("no table matched the dark theme")?;
-    let pairs = matches(&reference.themes["dark"], dark);
+    let shared: Vec<&String> = reference
+        .themes
+        .keys()
+        .filter(|theme| themes.contains_key(*theme))
+        .collect();
+    let rows = |source: &Themes, size: usize| -> Vec<Vec<Rgba>> {
+        (0..size)
+            .map(|index| shared.iter().map(|theme| source[*theme][index]).collect())
+            .collect()
+    };
+    let pairs = matches(
+        &rows(&reference.themes, reference.names.len()),
+        &rows(&themes, dark.len()),
+    );
     let names = carried_names(&reference.names, &pairs, dark.len());
     let unnamed = names
         .iter()
@@ -399,6 +485,15 @@ fn compare(first: &Extracted, second: &Extracted) -> Vec<String> {
     differences
 }
 
+pub fn android_output(output: &Path) -> std::path::PathBuf {
+    let stem = output
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("phoenix-tokens");
+
+    output.with_file_name(format!("{stem}-android.toml"))
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let default = repo::text(&repo::path(&OUTPUT));
     let flags = Flags::new("palette phoenix")
@@ -415,7 +510,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         let path = flags.get(flag);
 
         if !path.is_empty() {
-            let blocks = tables(&binary(Path::new(&path))?, reference.names.len())?;
+            let blocks = aligned_tables(&binary(Path::new(&path))?, &reference)?;
             extracted.push((flag, extract(&blocks, &reference)?));
         }
     }
@@ -426,20 +521,28 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     if let Some((_, second)) = extracted.get(1) {
         for difference in compare(first, second) {
-            println!("warning: the IPA and APK disagree: {difference}");
+            println!("note: Android differs from iOS: {difference}");
         }
     }
 
-    std::fs::write(&output, render(first, &flags.get("origin")))
-        .map_err(|error| error.to_string())?;
-    println!(
-        "wrote {} tokens in {} themes ({}) to {}; {} unnamed",
-        first.names.len(),
-        first.themes.len(),
-        first.themes.keys().cloned().collect::<Vec<_>>().join(", "),
-        output.display(),
-        first.unnamed
-    );
+    for (flag, tokens) in &extracted {
+        let path = if *flag == "apk" {
+            android_output(&output)
+        } else {
+            output.clone()
+        };
+
+        std::fs::write(&path, render(tokens, &flags.get("origin")))
+            .map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
+        println!(
+            "wrote {} tokens in {} themes ({}) to {}; {} unnamed",
+            tokens.names.len(),
+            tokens.themes.len(),
+            tokens.themes.keys().cloned().collect::<Vec<_>>().join(", "),
+            path.display(),
+            tokens.unnamed
+        );
+    }
 
     Ok(())
 }
