@@ -18,6 +18,7 @@ import type { Session } from '~/playground/session';
 import { Alert } from '~/playground/sim/overlays';
 import type { Studio } from '~/playground/studio';
 import { list } from '~/playground/sim/report';
+import { type BackEdge, type Point, backEdge, backProgress } from '~/playground/back-gesture';
 
 export type PhoneProps = { session: Session; studio: Studio };
 
@@ -114,6 +115,57 @@ export function Phone(props: PhoneProps) {
 		list(report()?.sheets).find((entry) => entry.id === props.session.sheet);
 	const openAlert = () =>
 		list(report()?.alerts).find((entry) => entry.id === props.session.alert);
+	const [swipe, setSwipe] = createSignal<{ edge: BackEdge; start: Point; progress: number }>();
+
+	function goBack(screen: HTMLElement): void {
+		const alert = openAlert();
+		const sheet = openSheet();
+
+		if (alert) {
+			props.session.push({ kind: 'alert', alert: alert.id, confirmed: false });
+		} else if (sheet) {
+			props.session.push({ kind: 'sheet_closed', sheet: sheet.id });
+		} else {
+			const buttons = [...screen.querySelectorAll<HTMLButtonElement>('.nav-back')];
+			const button = buttons.findLast((candidate) => candidate.textContent?.trim());
+
+			if (button) {
+				button.click();
+			} else {
+				props.session.back();
+			}
+		}
+	}
+
+	function startSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
+		const bounds = event.currentTarget.getBoundingClientRect();
+		const start = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+		const edge = backEdge(start.x, bounds.width, props.session.platform);
+
+		if (edge) {
+			setSwipe({ edge, start, progress: 0 });
+		}
+	}
+
+	function moveSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
+		const current = swipe();
+
+		if (current) {
+			const bounds = event.currentTarget.getBoundingClientRect();
+			const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+			setSwipe({ ...current, progress: backProgress(current.edge, current.start, point) });
+		}
+	}
+
+	function endSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
+		const finished = swipe();
+		setSwipe(undefined);
+
+		if (finished?.progress === 1) {
+			goBack(event.currentTarget);
+		}
+	}
+
 	const style = () => ({
 		...props.studio.phoneStyle,
 		'--pack-font': props.studio.fontRules ? '"astral-font-pack"' : undefined,
@@ -131,6 +183,11 @@ export function Phone(props: PhoneProps) {
 					},
 				]}
 				style={style()}
+				onPointerDown={startSwipe}
+				onPointerMove={moveSwipe}
+				onPointerUp={endSwipe}
+				onPointerCancel={() => setSwipe(undefined)}
+				onPointerLeave={() => setSwipe(undefined)}
 			>
 				<Show when={props.studio.fontRules}>
 					<style id='font-pack-preview'>{props.studio.fontRules}</style>
@@ -258,6 +315,19 @@ export function Phone(props: PhoneProps) {
 						)}
 					</Show>
 				</div>
+				<Show when={props.session.platform === 'android' && swipe()}>
+					{(current) => (
+						<div
+							class={['back-gesture', current().edge, { ready: current().progress === 1 }]}
+							style={{
+								top: `${current().start.y}px`,
+								'--back-progress': String(current().progress),
+							}}
+						>
+							‹
+						</div>
+					)}
+				</Show>
 				<div class={props.session.platform === 'android' ? 'gesture-bar' : 'home-indicator'} />
 			</div>
 		</div>

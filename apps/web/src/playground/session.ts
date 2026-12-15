@@ -37,6 +37,7 @@ import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
 import { openLogStream } from './log-stream';
 
+const MAX_PREVIOUS_ROUTES = 32;
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
 const VISIBLE_TOASTS = 3;
@@ -153,6 +154,7 @@ export class Session {
 	#audits = 0;
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#route = cell('chat');
+	#previousRoutes: string[] = [];
 	#locale = cell('en-US');
 	#network = cell<NetworkMode>('online');
 	#platform = cell<PhonePlatform>('ios');
@@ -418,7 +420,28 @@ export class Session {
 	}
 
 	navigate(route: string) {
+		if (route !== this.route) {
+			this.#previousRoutes = [...this.#previousRoutes, this.route].slice(-MAX_PREVIOUS_ROUTES);
+		}
+
 		this.route = route;
+	}
+
+	/**
+	 * Returns to the screen shown before the last navigation, as Android's back gesture does.
+	 * @returns Whether there was a screen to return to.
+	 */
+	back(): boolean {
+		const previous = this.#previousRoutes.at(-1);
+
+		if (previous === undefined) {
+			return false;
+		}
+
+		this.#previousRoutes = this.#previousRoutes.slice(0, -1);
+		this.route = previous;
+
+		return true;
 	}
 
 	harness(): string {

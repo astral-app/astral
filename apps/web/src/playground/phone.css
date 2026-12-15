@@ -1153,3 +1153,33 @@
 	font: inherit;
 	cursor: pointer;
 }
+
+.back-gesture {
+	position: absolute;
+	z-index: 40;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	margin-top: -18px;
+	border-radius: 50%;
+	background: rgb(32 33 36 / 0.85);
+	color: #fff;
+	font-size: 26px;
+	line-height: 1;
+	opacity: var(--back-progress);
+	pointer-events: none;
+	transition: background 120ms ease;
+}
+
+.back-gesture.left {
+	left: calc(var(--back-progress) * 24px - 12px);
+}
+
+.back-gesture.right {
+	right: calc(var(--back-progress) * 24px - 12px);
+}
+
+.back-gesture.ready {
+	background: rgb(88 101 242 / 0.95);
+}
