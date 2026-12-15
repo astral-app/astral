@@ -78,13 +78,18 @@ pub fn sdk(arguments: &[String]) -> Result<(), String> {
     {
         ["enums"] => crate::lua_enums::sync_sdk(false),
         ["enums", "--check"] => crate::lua_enums::sync_sdk(true),
+        ["phoenix"] => astral_tools_checks::phoenix_props::run(false),
+        ["phoenix", "--check"] => astral_tools_checks::phoenix_props::run(true),
         ["discord-types", rest @ ..] => crate::discord_types::generate(
             &rest
                 .iter()
                 .map(|text| (*text).to_owned())
                 .collect::<Vec<_>>(),
         ),
-        _ => Err("usage: astral sdk <enums [--check]|discord-types <openapi.json>>".into()),
+        _ => Err(
+            "usage: astral sdk <enums [--check]|phoenix [--check]|discord-types <openapi.json>>"
+                .into(),
+        ),
     }
 }
 

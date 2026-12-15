@@ -211,7 +211,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ("replay", "replay <plugin>... <capture>", fuzz::replay),
     (
         "sdk",
-        "sdk <enums [--check]|discord-types <openapi.json>>",
+        "sdk <enums [--check]|phoenix [--check]|discord-types <openapi.json>>",
         create::sdk,
     ),
     (

@@ -20,6 +20,7 @@ pub mod lua_strings;
 pub mod objc_boxing;
 pub mod phoenix_data;
 pub mod phoenix_defaults;
+pub mod phoenix_props;
 pub mod playground_screens;
 pub mod plugin_tests;
 pub mod pluto;

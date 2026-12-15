@@ -187,7 +187,7 @@ pub fn deliver(out: Out) {
     }
 }
 
-const DECODED_KINDS: [&[u8]; 9] = [
+pub const DECODED_KINDS: [&[u8]; 9] = [
     b"view", b"text", b"image", b"player", b"lottie", b"hscroll", b"slider", b"ring", b"scroll",
 ];
 

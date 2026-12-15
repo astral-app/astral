@@ -480,6 +480,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_modern::check_plugins()?;
     crate::addon_manifests::check()?;
     crate::lua_enums::sync_sdk(true)?;
+    crate::phoenix_props::run(true)?;
     workflows::lint_all()
 }
 

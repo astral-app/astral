@@ -1475,8 +1475,8 @@ function astral.ui.show(selector) end
 ---@field label? string what VoiceOver and TalkBack read for the node; API 0.1.25
 ---@field value? number a slider's starting position, 0 to 1; API 0.1.22
 ---@field steps? integer a slider's number of stops, 100 by default; API 0.1.22
----@field kind? string a `native` node's Phoenix view type, such as "ring"; API 0.1.22
----@field props? table<string, any> a `native` node's Phoenix properties by name; API 0.1.22
+---@field kind? astral.PhoenixKind|string a `native` node's Phoenix view type, such as "ring"; API 0.1.22
+---@field props? astral.PhoenixProps a `native` node's Phoenix properties by name; API 0.1.22
 ---@field pulse? number fades the node in and out forever, one cycle every this many milliseconds (200 to 10000)
 ---@field pulse_delay? number milliseconds the pulse is offset by, to stagger several nodes
 ---@field animate? astral.InsertMotion starts the node at these values and moves it to rest each time astral builds it (API 0.2.0)

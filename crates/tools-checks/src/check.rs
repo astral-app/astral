@@ -216,6 +216,15 @@ pub fn rules() -> Vec<Rule> {
             |_, _| crate::lua_enums::sync_sdk(true),
         ),
         Rule::whole(
+            "sdk phoenix props",
+            |path| {
+                path == "packages/sdk/library/phoenix.lua"
+                    || path == "crates/core/src/app/phoenix_nodes.rs"
+                    || under(path, &["apps/web/public/screens/"])
+            },
+            |_, _| crate::phoenix_props::run(true),
+        ),
+        Rule::whole(
             "astral lsp",
             |path| lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/"),
             |files, _| crate::lsp::check_errors(files),
