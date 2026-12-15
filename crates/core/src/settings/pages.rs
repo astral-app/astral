@@ -1969,6 +1969,14 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
                     "res://ic_mana_download",
                     ROW_ACTION,
                 ),
+                row(
+                    "theme-schedule",
+                    tr("ASTRAL_THEME_SCHEDULE"),
+                    "res://ic_mana_moon",
+                    ROW_SWITCH,
+                )
+                .subtitle(tr("ASTRAL_THEME_SCHEDULE_SUBTITLE"))
+                .on(flag(state, "theme_schedule")),
             ],
         )],
         "emoji" => vec![section(
@@ -2056,6 +2064,13 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = design_kind().market.to_owned();
             Some("marketplace".into())
+        }
+        "switch.theme-schedule" => {
+            host(
+                "setThemeSchedule",
+                &json!([!flag(&pack_state(), "theme_schedule")]),
+            );
+            None
         }
         "switch.emoji-animated" => {
             set_emoji_animated(!flag(&pack_state(), "emoji_animated"));
@@ -2171,6 +2186,7 @@ fn pack_state() -> Value {
             "font_pack": host_text("activeFontPack"),
         },
         "emoji_animated": host("emojiAnimated", &json!([])).as_bool().unwrap_or(false),
+        "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
     })
 }
 

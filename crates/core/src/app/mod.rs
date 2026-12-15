@@ -38,6 +38,7 @@ pub mod state;
 pub mod theme;
 pub mod theme_editor;
 mod theme_import;
+pub mod theme_schedule;
 pub mod toasts;
 pub mod ui_audit;
 pub mod web_auth;
@@ -399,7 +400,9 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     theme::configure_marketplace(current);
-    theme::apply(current, &theme::active(current));
+    let startup_theme =
+        theme_schedule::scheduled(current).unwrap_or_else(|| theme::active(current));
+    theme::apply(current, &startup_theme);
     crate::wire::emoji::astral_wire_set_emoji_resolver(Some(resolve_emoji));
 
     current
@@ -512,6 +515,10 @@ pub fn mark_visible() {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
         cloud::foreground();
         gateway_watchdog::foreground();
+
+        if let Some(current) = app() {
+            theme_schedule::follow(current);
+        }
     }
 }
 

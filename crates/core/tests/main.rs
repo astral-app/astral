@@ -112,6 +112,7 @@ mod sticker_identifiers;
 mod svg_png;
 
 mod theme_editor;
+mod theme_schedule;
 mod toasts;
 mod tooltip_placement;
 mod trace;

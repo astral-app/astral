@@ -57,6 +57,8 @@ enum Method {
     SelectIconPack,
     SelectEmojiPack,
     SetEmojiAnimated,
+    ThemeSchedule,
+    SetThemeSchedule,
     InstallStatus,
     InstallPackage,
     RefreshCatalog,
@@ -114,6 +116,8 @@ impl Method {
             "selectIconPack" => Method::SelectIconPack,
             "selectEmojiPack" => Method::SelectEmojiPack,
             "setEmojiAnimated" => Method::SetEmojiAnimated,
+            "themeSchedule" => Method::ThemeSchedule,
+            "setThemeSchedule" => Method::SetThemeSchedule,
             "installStatus" => Method::InstallStatus,
             "installPackage" => Method::InstallPackage,
             "refreshCatalog" => Method::RefreshCatalog,
@@ -315,6 +319,12 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::CatalogUrl => marketplace_text(crate::plugins::marketplace::astral_marketplace_url),
         Method::ApplyTheme => {
             theme::apply(current, arguments.text(0));
+            super::theme_schedule::remember(current, arguments.text(0));
+            Value::Null
+        }
+        Method::ThemeSchedule => json!(super::theme_schedule::enabled(current)),
+        Method::SetThemeSchedule => {
+            super::theme_schedule::set_enabled(current, arguments.flag(0));
             Value::Null
         }
         Method::SelectIconPack => {
