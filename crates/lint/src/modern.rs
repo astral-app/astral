@@ -5,6 +5,8 @@ pub const UTF8_LENGTH: &str = "count and cut text with astral.text.length and as
 pub const UNBOUNDED_CACHE: &str =
     "this cache grows with every key; keep it bounded with astral.cache.lru(capacity)";
 
+pub const LOOP_CONCAT: &str = "joining text with `..` inside a loop copies the whole string each pass; collect it with Pluto's buffer.new(), buffer.append and buffer.tostring";
+
 const CACHE_WORDS: [&str; 4] = ["cache", "cached", "memo", "resolved"];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -126,12 +128,161 @@ fn unbounded_cache(line: &str) -> bool {
             .any(|word| name.split('_').any(|part| part == *word))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Loop,
+    Function,
+    Other,
+}
+
+struct Block {
+    kind: Kind,
+    appends: Vec<(String, usize)>,
+    resets: Vec<String>,
+}
+
+impl Block {
+    fn new(kind: Kind) -> Self {
+        Block {
+            kind,
+            appends: Vec::new(),
+            resets: Vec::new(),
+        }
+    }
+}
+
+fn words(line: &str) -> Vec<&str> {
+    line.split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+fn assignment(line: &str) -> Option<(&str, bool)> {
+    let trimmed = line.trim();
+    let name_end = trimmed
+        .bytes()
+        .position(|byte| !is_word_byte(byte))
+        .unwrap_or(trimmed.len());
+    let (name, rest) = trimmed.split_at(name_end);
+
+    if name.is_empty() || name == "local" {
+        return None;
+    }
+
+    let rest = rest.trim_start();
+
+    if rest.starts_with("..=") {
+        return Some((name, true));
+    }
+
+    let value = rest.strip_prefix('=')?;
+
+    if value.starts_with('=') {
+        return None;
+    }
+
+    let appends = value
+        .trim_start()
+        .strip_prefix(name)
+        .is_some_and(|after| after.trim_start().starts_with(".."));
+    Some((name, appends))
+}
+
+fn declared(line: &str) -> Option<&str> {
+    let rest = line.trim().strip_prefix("local ")?;
+    let end = rest
+        .bytes()
+        .position(|byte| !is_word_byte(byte))
+        .unwrap_or(rest.len());
+    Some(&rest[..end]).filter(|name| !name.is_empty())
+}
+
+fn innermost_loop(blocks: &mut [Block]) -> Option<&mut Block> {
+    blocks
+        .iter_mut()
+        .rev()
+        .take_while(|block| block.kind != Kind::Function)
+        .find(|block| block.kind == Kind::Loop)
+}
+
+fn close(block: Block, declarations: &[(String, usize)], depth: usize, found: &mut Vec<Finding>) {
+    if block.kind != Kind::Loop {
+        return;
+    }
+
+    for (name, line) in block.appends {
+        let outside = declarations
+            .iter()
+            .rev()
+            .find(|(declared, _)| *declared == name)
+            .is_some_and(|(_, level)| *level < depth);
+
+        if outside && !block.resets.contains(&name) {
+            found.push(Finding {
+                line,
+                message: LOOP_CONCAT.to_owned(),
+            });
+        }
+    }
+}
+
+fn track(
+    blocks: &mut Vec<Block>,
+    declarations: &mut Vec<(String, usize)>,
+    line: &str,
+    number: usize,
+    found: &mut Vec<Finding>,
+) {
+    if let Some(name) = declared(line) {
+        declarations.push((name.to_owned(), blocks.len()));
+    } else if let Some((name, appends)) = assignment(line) {
+        if let Some(block) = innermost_loop(blocks) {
+            if appends {
+                if !block.appends.iter().any(|(seen, _)| seen == name) {
+                    block.appends.push((name.to_owned(), number));
+                }
+            } else {
+                block.resets.push(name.to_owned());
+            }
+        }
+    }
+
+    let trimmed = line.trim();
+    let first = words(trimmed).first().copied().unwrap_or_default();
+
+    for word in words(trimmed) {
+        let opened = match word {
+            "function" | "fn" => Some(Kind::Function),
+            "if" => Some(Kind::Other),
+            "repeat" => Some(Kind::Loop),
+            "do" if first == "for" || first == "while" => Some(Kind::Loop),
+            "do" if first == "do" => Some(Kind::Other),
+            _ => None,
+        };
+
+        if let Some(kind) = opened {
+            blocks.push(Block::new(kind));
+        } else if word == "end" || word == "until" {
+            let depth = blocks.len();
+
+            if let Some(block) = blocks.pop() {
+                close(block, declarations, depth, found);
+            }
+
+            declarations.retain(|(_, level)| *level < depth);
+        }
+    }
+}
+
 pub fn findings(source: &str, is_function: &dyn Fn(&str) -> bool) -> Vec<Finding> {
     let mask = code_mask(source);
     let mut found = Vec::new();
+    let mut blocks = Vec::new();
+    let mut declarations = Vec::new();
 
     for (index, line) in mask.lines().enumerate() {
         let number = index + 1;
+        track(&mut blocks, &mut declarations, line, number, &mut found);
 
         for path in guards(line, is_function) {
             found.push(Finding {
@@ -155,5 +306,6 @@ pub fn findings(source: &str, is_function: &dyn Fn(&str) -> bool) -> Vec<Finding
         }
     }
 
+    found.sort_by_key(|finding| finding.line);
     found
 }

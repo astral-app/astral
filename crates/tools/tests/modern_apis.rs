@@ -1,4 +1,4 @@
-use astral_lint::modern::{Finding, GUARD, UNBOUNDED_CACHE, UTF8_LENGTH, findings};
+use astral_lint::modern::{Finding, GUARD, LOOP_CONCAT, UNBOUNDED_CACHE, UTF8_LENGTH, findings};
 
 fn sdk(path: &str) -> bool {
     matches!(
@@ -57,4 +57,25 @@ fn top_level_cache_tables_are_flagged() {
             (2, UNBOUNDED_CACHE.to_owned())
         ]
     );
+}
+
+#[test]
+fn joining_text_inside_a_loop_is_flagged() {
+    let source = "local text = \"\"\nfor _, item in ipairs(items) do\n\ttext = text .. item\n\tif item then\n\t\ttext ..= \",\"\n\tend\nend\ntext = text .. \"!\"\n";
+
+    assert_eq!(lines(source), vec![(3, LOOP_CONCAT.to_owned())]);
+}
+
+#[test]
+fn a_fresh_or_reset_string_inside_a_loop_is_not_flagged() {
+    let source = "local current = \"\"\nfor _, item in ipairs(items) do\n\tlocal line = item\n\tline = line .. \"!\"\n\tcurrent ..= item\n\tif item == \" \" then\n\t\tcurrent = \"\"\n\tend\nend\n";
+
+    assert_eq!(lines(source), Vec::new());
+}
+
+#[test]
+fn joining_text_in_a_function_defined_inside_a_loop_is_not_flagged() {
+    let source = "while true do\n\tlocal label = fn()\n\t\tlocal text = \"a\"\n\t\ttext = text .. \"b\"\n\t\treturn text\n\tend\n\tbreak\nend\n";
+
+    assert_eq!(lines(source), Vec::new());
 }
