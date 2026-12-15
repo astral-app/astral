@@ -13,6 +13,7 @@ rules:
       - discord-assets.yml
       - discord-compat.yml
       - discord-pin.yml
+      - issue-triage.yml
       - nightly.yml
       - release.yml
       - toolchain-bump.yml
