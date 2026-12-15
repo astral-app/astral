@@ -257,6 +257,58 @@ impl Config {
     fn resolve_reference(&self, reference: &str) -> Option<String> {
         resolve_against(&self.catalog_url(), reference)
     }
+
+    fn pack_origin(&self, base: &str) -> Option<String> {
+        self.resolve_reference(base)
+            .map(|origin| {
+                if origin.ends_with('/') {
+                    origin
+                } else {
+                    format!("{origin}/")
+                }
+            })
+            .filter(|origin| super::packs::served_origin(origin))
+    }
+
+    fn repoint_emoji_pack(&self, entry: &Value) -> bool {
+        let (Some(identifier), Some(base), Some(version)) = (
+            entry.get("id").and_then(Value::as_str),
+            entry.get("base").and_then(Value::as_str),
+            entry.get("version").and_then(Value::as_str),
+        ) else {
+            return false;
+        };
+
+        if !valid_package_identifier(identifier) {
+            return false;
+        }
+
+        let installed = self.state.join("emoji-packs").join(identifier);
+        let same_version = read_text(&installed.join("manifest.toml"))
+            .and_then(|text| String::from_utf8(text).ok())
+            .and_then(|text| toml_json::parse(&text))
+            .is_some_and(|manifest| {
+                manifest.get("version").and_then(Value::as_str) == Some(version)
+            });
+        let origin_file = installed.join(super::packs::ORIGIN_FILE);
+        let current = read_text(&origin_file).and_then(|text| String::from_utf8(text).ok());
+
+        let (true, Some(current), Some(origin)) = (same_version, current, self.pack_origin(base))
+        else {
+            return false;
+        };
+
+        current.trim() != origin && write_atomically(&origin_file, origin.as_bytes())
+    }
+
+    fn repoint_emoji_packs(&self, catalog: &Value) -> bool {
+        catalog
+            .get("emoji-packs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .fold(false, |moved, entry| self.repoint_emoji_pack(entry) | moved)
+    }
 }
 
 #[optimize(size)]
@@ -896,16 +948,7 @@ impl Config {
         }
 
         if fetched_on_demand {
-            let origin = self
-                .resolve_reference(&base)
-                .map(|origin| {
-                    if origin.ends_with('/') {
-                        origin
-                    } else {
-                        format!("{origin}/")
-                    }
-                })
-                .filter(|origin| super::packs::served_origin(origin));
+            let origin = self.pack_origin(&base);
 
             let written = origin.is_some_and(|origin| {
                 write_atomically(&staging.join(super::packs::ORIGIN_FILE), origin.as_bytes())
@@ -1025,6 +1068,16 @@ fn refresh(notify: Notify) {
     crate::support::executor::spawn(move || {
         let url = config.catalog_url();
         let downloaded = config.download_catalog(&url);
+        let moved = downloaded
+            .as_ref()
+            .is_ok_and(|catalog| config.repoint_emoji_packs(catalog));
+
+        if moved {
+            if let Some(current) = crate::app::state::app() {
+                current.invalidate_packs();
+            }
+        }
+
         let failure = downloaded.as_ref().err().cloned().unwrap_or_default();
         let result = downloaded
             .ok()

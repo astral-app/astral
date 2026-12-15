@@ -252,6 +252,17 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         std::fs::read_to_string(state.join("emoji-packs/fluent/origin")).unwrap(),
         format!("file://{}/", catalog.join("emoji-packs/fluent").display())
     );
+    std::fs::write(
+        state.join("emoji-packs/fluent/origin"),
+        "https://media.githubusercontent.com/media/astral-app/astral/deleted-branch/packages/addons/emoji-packs/fluent/",
+    )
+    .unwrap();
+    unsafe { astral_marketplace_refresh(Some(changed), core::ptr::null_mut(), None) };
+    wait_for(|| take(astral_marketplace_state()).as_deref() == Some("ready"));
+    assert_eq!(
+        std::fs::read_to_string(state.join("emoji-packs/fluent/origin")).unwrap(),
+        format!("file://{}/", catalog.join("emoji-packs/fluent").display())
+    );
     assert!(state.join("themes/mana.toml").is_file());
     assert!(
         state
