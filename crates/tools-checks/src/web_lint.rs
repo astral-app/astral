@@ -11,6 +11,7 @@ const EFFECTIVE_CONFIG: &str = ".oxlintrc.astral.json";
 pub const SOURCE: &str = "oxc.toml";
 pub const LINT_CONFIG: &str = ".oxlintrc.json";
 pub const FORMAT_CONFIG: &str = ".oxfmtrc.json";
+const RULE_OPTIONS: &str = "rule_options";
 
 fn rendered(table: &toml::Table, section: &str, schema: &str) -> Result<String, String> {
     let settings = table
@@ -19,13 +20,35 @@ fn rendered(table: &toml::Table, section: &str, schema: &str) -> Result<String, 
         .ok_or_else(|| format!("{SOURCE}: missing [{section}]"))?;
     let mut object = serde_json::Map::new();
     object.insert("$schema".into(), schema.into());
-    let value = serde_json::to_value(settings).map_err(|error| format!("{SOURCE}: {error}"))?;
+    let mut value = serde_json::to_value(settings).map_err(|error| format!("{SOURCE}: {error}"))?;
+    merge_rule_options(&mut value);
 
     if let serde_json::Value::Object(entries) = value {
         object.extend(entries);
     }
 
     serde_json::to_string_pretty(&object).map_err(|error| format!("{SOURCE}: {error}"))
+}
+
+fn merge_rule_options(value: &mut serde_json::Value) {
+    let Some(options) = value
+        .as_object_mut()
+        .and_then(|object| object.remove(RULE_OPTIONS))
+    else {
+        return;
+    };
+    let Some(rules) = value
+        .get_mut("rules")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+
+    for (rule, option) in options.as_object().into_iter().flatten() {
+        if let Some(severity) = rules.get(rule).cloned() {
+            rules.insert(rule.clone(), serde_json::json!([severity, option]));
+        }
+    }
 }
 
 pub fn configs(source: &str) -> Result<(String, String), String> {

@@ -14,14 +14,26 @@ no-var = "error"
 prefer-const = "error"
 eqeqeq = "error"
 "unicorn/prefer-node-protocol" = "error"
-"typescript/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
+"typescript/switch-exhaustiveness-check" = "error"
 "typescript/no-unnecessary-type-assertion" = "error"
-"typescript/no-misused-promises" = ["error", { checksVoidReturn = { attributes = false } }]
-"oxc-config/consistent-import-paths" = ["error", { alias = "~/", aliasRoots = ["apps/web/src"] }]
+"typescript/no-misused-promises" = "error"
+"oxc-config/consistent-import-paths" = "error"
+
+[lint.rule_options."typescript/switch-exhaustiveness-check"]
+considerDefaultExhaustiveForUnions = true
+
+[lint.rule_options."typescript/no-misused-promises".checksVoidReturn]
+attributes = false
+
+[lint.rule_options."oxc-config/consistent-import-paths"]
+alias = "~/"
+aliasRoots = ["apps/web/src"]
 
 [[lint.overrides]]
 files = ["apps/web/src/routes/**/_*.tsx"]
-rules = { "oxc-config/kebab-case-filename" = "off" }
+
+[lint.overrides.rules]
+"oxc-config/kebab-case-filename" = "off"
 
 [format]
 semi = true

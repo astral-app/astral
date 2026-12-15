@@ -56,6 +56,11 @@ fn oxc_toml_renders_both_oxc_configs() {
         lint["overrides"][0]["rules"]["oxc-config/kebab-case-filename"],
         "off"
     );
+    assert_eq!(
+        lint["rules"]["typescript/no-misused-promises"],
+        serde_json::json!(["error", { "checksVoidReturn": { "attributes": false } }])
+    );
+    assert!(lint.get("rule_options").is_none());
     assert_eq!(format["useTabs"], true);
     assert_eq!(format["printWidth"], 100);
 }
