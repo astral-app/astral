@@ -7,6 +7,14 @@ const ZERO_REGISTER: u32 = 31;
 const EXPIRY_WINDOW_HIGH: u32 = 0x72a9_0320;
 const NAG_WINDOW_HIGH: u32 = 0x72a4_8180;
 const ADDRESS_PAIR_REACH: usize = 4;
+const BRANCH_LINK_MASK: u32 = 0xfc00_0000;
+const BRANCH_LINK: u32 = 0x9400_0000;
+const PAGE_ADDRESS_MASK: u32 = 0x9f00_0000;
+const PAGE_ADDRESS: u32 = 0x9000_0000;
+const ADD_IMMEDIATE_MASK: u32 = 0xffc0_0000;
+const ADD_IMMEDIATE: u32 = 0x9100_0000;
+const MOVE_REGISTER_MASK: u32 = 0xffe0_ffe0;
+const MOVE_REGISTER: u32 = 0xaa00_03e0;
 
 pub struct Code<'a> {
     pub bytes: &'a [u8],
@@ -40,7 +48,7 @@ impl Code<'_> {
 }
 
 fn branch_target(pc: u64, word: u32) -> Option<u64> {
-    if word & 0xfc00_0000 != 0x9400_0000 {
+    if word & BRANCH_LINK_MASK != BRANCH_LINK {
         return None;
     }
 
@@ -56,7 +64,7 @@ fn branch_target(pc: u64, word: u32) -> Option<u64> {
 fn address_reference(words: &[[u8; 4]], index: usize, pc: u64) -> Option<u64> {
     let word = u32::from_le_bytes(words[index]);
 
-    if word & 0x9f00_0000 != 0x9000_0000 {
+    if word & PAGE_ADDRESS_MASK != PAGE_ADDRESS {
         return None;
     }
 
@@ -73,12 +81,12 @@ fn address_reference(words: &[[u8; 4]], index: usize, pc: u64) -> Option<u64> {
         .iter()
         .take(ADDRESS_PAIR_REACH)
         .map(|add| u32::from_le_bytes(*add))
-        .find(|add| add & 0xffc0_0000 == 0x9100_0000 && (add >> 5) & 31 == register)
+        .find(|add| add & ADD_IMMEDIATE_MASK == ADD_IMMEDIATE && (add >> 5) & 31 == register)
         .map(|add| page + u64::from((add >> 10) & 0xfff))
 }
 
 fn moved_register(word: u32) -> Option<(u32, u32)> {
-    (word & 0xffe0_ffe0 == 0xaa00_03e0).then_some((word & 31, (word >> 16) & 31))
+    (word & MOVE_REGISTER_MASK == MOVE_REGISTER).then_some((word & 31, (word >> 16) & 31))
 }
 
 fn is_branch_class(word: u32) -> bool {
