@@ -7,7 +7,7 @@ pub use astral_addon_rules::{
 use astral_tools_build::{problems, repo};
 
 const ADDONS: [&str; 2] = ["packages", "addons"];
-const CATALOG_FIELDS: [&str; 4] = ["name", "description", "depends", "library"];
+const CATALOG_FIELDS: [&str; 5] = ["name", "description", "depends", "library", "platforms"];
 
 fn stem(path: &Path) -> String {
     path.file_stem()

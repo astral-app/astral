@@ -2319,8 +2319,10 @@ fn package_meta(package: &Value, identifier: &str) -> String {
 fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     let search = query("marketplace");
     let shown = selected_option("market.filter", "all");
+    let platform = platform_name();
     let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
         .into_iter()
+        .filter(|package| crate::plugins::compatible::runs_on(package, platform))
         .filter(|package| match shown.as_str() {
             "installed" => installed_version(&string(package, "id"), kind).is_some(),
             "available" => installed_version(&string(package, "id"), kind).is_none(),
@@ -2476,8 +2478,20 @@ fn remove_repository(url: &str) {
 }
 
 #[optimize(size)]
+fn platform_name() -> &'static str {
+    crate::app::state::app().map_or(
+        if cfg!(target_os = "android") {
+            "android"
+        } else {
+            "ios"
+        },
+        |current| current.platform.name(),
+    )
+}
+
+#[optimize(size)]
 fn compatible(package: Value) -> Option<Value> {
-    crate::plugins::compatible::version_for(package, crate::lua::API_VERSION)
+    crate::plugins::compatible::version_for(package, crate::lua::API_VERSION, platform_name())
 }
 
 #[optimize(size)]

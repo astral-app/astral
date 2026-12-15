@@ -13,7 +13,20 @@ pub fn supported(package: &Value, api: ApiVersion) -> bool {
     wanted.is_empty() || ApiVersion::parse(wanted).is_some_and(|wanted| wanted <= api)
 }
 
-pub fn version_for(package: Value, api: ApiVersion) -> Option<Value> {
+pub fn runs_on(package: &Value, platform: &str) -> bool {
+    match package.get("platforms").and_then(Value::as_array) {
+        Some(platforms) if !platforms.is_empty() => platforms
+            .iter()
+            .any(|listed| listed.as_str() == Some(platform)),
+        _ => true,
+    }
+}
+
+pub fn version_for(package: Value, api: ApiVersion, platform: &str) -> Option<Value> {
+    if !runs_on(&package, platform) {
+        return None;
+    }
+
     if supported(&package, api) {
         return Some(package);
     }

@@ -50,6 +50,7 @@ id = "848339671629299742"
 | `depends` | Plugins it needs, such as `["astral.other"]`. Marketplace installs fetch them first |
 | `shared_modules` | Modules other plugins may `require` as `"@<id>/lib.util"` |
 | `library` | `true` for a plugin that exists to share modules. It stays on and lists under Libraries |
+| `platforms` | Where it runs, such as `["ios"]`. Leave it out to run on both. The marketplace hides it elsewhere and offers no installs or updates there; the catalog entry copies it |
 
 ## API Versions
 

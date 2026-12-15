@@ -17,6 +17,21 @@ struct Manifest {
     id: Option<String>,
     name: Option<String>,
     description: Option<String>,
+    platforms: Option<Vec<String>>,
+}
+
+pub const PLATFORMS: [&str; 2] = ["ios", "android"];
+
+pub fn platform_problems(platforms: &[String]) -> Vec<String> {
+    if platforms.is_empty() {
+        return vec!["platforms is empty; leave it out to run everywhere".to_owned()];
+    }
+
+    platforms
+        .iter()
+        .filter(|platform| !PLATFORMS.contains(&platform.as_str()))
+        .map(|platform| format!("platform \"{platform}\" should be one of {PLATFORMS:?}"))
+        .collect()
 }
 
 pub fn expected_id(kind: AddonKind, folder: &str) -> String {
@@ -117,6 +132,10 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
     match manifest.description.as_deref() {
         Some(description) => problems.extend(description_problems(description)),
         None => problems.push("description is missing".to_owned()),
+    }
+
+    if let Some(platforms) = &manifest.platforms {
+        problems.extend(platform_problems(platforms));
     }
 
     problems

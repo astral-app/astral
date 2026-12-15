@@ -77,3 +77,25 @@ fn catalog_copies_must_match_the_manifest() {
         vec!["name differs from packages/catalog/index.toml".to_owned()]
     );
 }
+
+#[test]
+fn platforms_must_name_known_platforms() {
+    let manifest = "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\nplatforms = [\"ios\", \"windows\"]\n";
+    assert_eq!(
+        manifest_problems(AddonKind::Plugin, "valid-user", manifest),
+        vec!["platform \"windows\" should be one of [\"ios\", \"android\"]".to_owned()]
+    );
+}
+
+#[test]
+fn the_catalog_must_copy_platforms() {
+    let catalog = catalog_entries(
+        "[[plugins]]\nid = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\n",
+    )
+    .expect("catalog");
+    let manifest = "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\nplatforms = [\"ios\"]\n";
+    assert_eq!(
+        catalog_problems(manifest, &catalog),
+        vec!["platforms differs from packages/catalog/index.toml".to_owned()]
+    );
+}
