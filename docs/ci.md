@@ -14,7 +14,7 @@ Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build 
 
 ## Android native library
 
-`android-core` builds one job per ABI (`arm64-v8a`, `x86_64`) in parallel, each with its own mbx cache, and uploads `astral-native-android-<abi>`. `android-module` merges them before packaging.
+`android-core` builds the native library for `arm64-v8a` only and uploads `astral-native-android-arm64-v8a`; `android-module` packages it with `--abi arm64-v8a`. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
 
 ## Release natives
 

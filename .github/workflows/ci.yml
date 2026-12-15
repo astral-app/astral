@@ -410,12 +410,9 @@ jobs:
           retention-days: 1
 
   android-core:
-    name: Build the native library for Android (${{ matrix.abi }})
+    name: Build the native library for Android
     needs: [changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    strategy:
-      matrix:
-        abi: [arm64-v8a, x86_64]
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
@@ -439,9 +436,9 @@ jobs:
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
           namespace: astral/${{ github.job }}
-          cache-key: mbx-${{ github.job }}-${{ matrix.abi }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-${{ github.job }}-arm64-v8a-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            mbx-${{ github.job }}-${{ matrix.abi }}-
+            mbx-${{ github.job }}-arm64-v8a-
           github-cache-mode: objects
           isolate-objects-cache: "true"
 
@@ -455,11 +452,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/astral-cli/astral"
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
-      - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi "${{ matrix.abi }}"
+      - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi arm64-v8a
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: astral-native-android-${{ matrix.abi }}
+          name: astral-native-android-arm64-v8a
           path: apps/android/build/native/
 
   android-module:
@@ -496,7 +493,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/native
 
-      - run: astral android build --native "$RUNNER_TEMP/native"
+      - run: astral android build --abi arm64-v8a --native "$RUNNER_TEMP/native"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
