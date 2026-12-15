@@ -1,5 +1,6 @@
 use astral_tools::phoenix_palette::{
-    Reference, Rgba, Themes, aligned_tables, android_output, carried_names, extract, read_previous, render, tables,
+    Reference, Rgba, Themes, aligned_tables, android_output, carried_names, extract, read_previous,
+    render, tables,
 };
 
 fn encoded(colors: &[Rgba]) -> Vec<u8> {
@@ -58,7 +59,12 @@ fn leading_colours_do_not_shift_the_tables() {
     let (dark, light) = (palette(239, 3), palette(239, 101));
     let names: Vec<String> = (0..239).map(|index| format!("TOKEN_{index:03}")).collect();
     let mut binary = vec![0u8; 4096];
-    binary.extend(encoded(&[[1, 2, 3, 255], [4, 5, 6, 255], [7, 8, 9, 255], [10, 11, 12, 255]]));
+    binary.extend(encoded(&[
+        [1, 2, 3, 255],
+        [4, 5, 6, 255],
+        [7, 8, 9, 255],
+        [10, 11, 12, 255],
+    ]));
     for table in [&dark, &light, &dark, &light] {
         binary.extend(encoded(table));
     }
