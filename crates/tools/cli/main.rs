@@ -4,9 +4,9 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bench_lua, bump, check, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, grammar, i18n, ios_package, ios_sdk, ipa, lint, lsp, mcp, palette,
-    pluto, previous_versions, proto_fixture, readme, release, release_notes, render, sideload,
-    site_wasm, stage, stand_in, studio, test, third_party, toml_get, toolchain, vphone, watch,
-    wire_diff, worker,
+    pluto, previous_versions, proto_fixture, readme, release, release_notes, render, sbom,
+    sideload, site_wasm, stage, stand_in, studio, test, third_party, toml_get, toolchain, vphone,
+    watch, wire_diff, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -66,6 +66,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "release",
         "release [--minor | --patch] [--dry-run] [--next | --last] | release --stamp <version> | release --record <version> | release --catalog <version>",
         release::run,
+    ),
+    (
+        "sbom",
+        "sbom --version <version> --output <file.cdx.json>",
+        sbom::run,
     ),
     (
         "release-notes",

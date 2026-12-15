@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${VERSION}"
-          mkdir -p assets
+          mkdir -p assets sbom
           release="astral-${VERSION}"
           cp "$(find artifacts/astral-deb -name '*_iphoneos-arm64.deb' | head -1)" "assets/${release}.deb"
           cp "$(find artifacts/astral-deb -name '*_iphoneos-arm64e.deb' | head -1)" "assets/${release}-roothide.deb"
@@ -155,11 +155,14 @@ jobs:
           if gh api "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1; then
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
           fi
+          astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
+          cp "sbom/${release}.cdx.json" assets/
           gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "astral ${VERSION}" --notes "$notes"
           gh release upload "$TAG" assets/*
           ipa="assets/${release}.ipa"
           {
             echo "tag=$TAG"
+            echo "sbom=sbom/${release}.cdx.json"
             echo "ipa=$ipa"
             echo "ipa_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ipa")"
           } >> "$GITHUB_OUTPUT"
@@ -168,6 +171,12 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: assets/*
+
+      - name: Attest the SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+        with:
+          subject-path: assets/*
+          sbom-path: ${{ steps.release.outputs.sbom }}
 
       - name: Publish the release
         env:

@@ -40,6 +40,7 @@ pub mod release;
 pub mod release_notes;
 pub mod releases;
 pub mod repo;
+pub mod sbom;
 pub mod sdk_files;
 pub mod signing;
 pub mod sigstore_sign;
