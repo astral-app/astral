@@ -3,12 +3,16 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use astral_core::diagnostics::locate::{AstralImageView, astral_locate_phoenix_access_gate};
+use astral_core::diagnostics::locate::{
+    AstralImageView, astral_locate_phoenix_access_gate, build_expiry as build_expiry_offset,
+};
 use astral_core::diagnostics::phoenix_gate::MAX_EVALUATORS;
 use serde_json::{Value, json};
 
 const PHOENIX_IMAGE: &str = "/PhoenixFatClient.framework/PhoenixFatClient";
 const RETURN_TRUE: [u8; 8] = [0x20, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
+const RETURN_NOT_EXPIRING: [u8; 8] = [0x1F, 0x01, 0x00, 0xB9, 0xC0, 0x03, 0x5F, 0xD6];
+const EXPIRY_CACHE_NAME: &str = "build_expiry";
 const PROTECT_READ: c_int = 0x01;
 const PROTECT_WRITE: c_int = 0x02;
 const PROTECT_EXECUTE: c_int = 0x04;
@@ -91,6 +95,77 @@ fn scan_evaluators(image: *const c_void) -> Vec<u64> {
     };
 
     found[..count].to_vec()
+}
+
+fn build_expiry(image: *const c_void) -> u64 {
+    let build = crate::phoenix::image::image_uuid(image);
+    let path = cache_path().filter(|_| !build.is_empty());
+
+    if let Some(path) = &path
+        && let Some(found) = astral_core::app::hook_cache::offsets(path, &build, EXPIRY_CACHE_NAME)
+    {
+        return found.first().copied().unwrap_or(0);
+    }
+
+    let view = AstralImageView {
+        image: image.cast(),
+        length: 0,
+        slide: 0,
+        file: 0,
+    };
+    let found = build_expiry_offset(&view);
+
+    if let Some(path) = &path {
+        let offsets: Vec<u64> = [found].into_iter().filter(|offset| *offset != 0).collect();
+        astral_core::app::hook_cache::remember_offsets(path, &build, EXPIRY_CACHE_NAME, &offsets);
+    }
+
+    found
+}
+
+fn overwrite(entry: usize, code: &[u8; 8]) -> bool {
+    let pages: BTreeSet<usize> = [page_of(entry), page_of(entry + code.len() - 1)].into();
+    let mut writable = Vec::new();
+
+    for page in &pages {
+        if protect(*page, PROTECT_READ | PROTECT_WRITE | PROTECT_COPY) != KERN_SUCCESS {
+            for prior in &writable {
+                protect(*prior, PROTECT_READ | PROTECT_EXECUTE);
+            }
+
+            return false;
+        }
+
+        writable.push(*page);
+    }
+
+    unsafe { core::ptr::copy_nonoverlapping(code.as_ptr(), entry as *mut u8, code.len()) };
+
+    let restored = writable
+        .iter()
+        .all(|page| protect(*page, PROTECT_READ | PROTECT_EXECUTE) == KERN_SUCCESS);
+
+    unsafe { sys_icache_invalidate(entry as *mut c_void, code.len()) };
+
+    restored
+}
+
+fn skip_build_expiry(image: *const c_void) -> Value {
+    let offset = build_expiry(image);
+
+    if offset == 0 {
+        return json!({"applied": false, "skipped": "expiry-not-found"});
+    }
+
+    let entry = image as usize + offset as usize;
+    let current =
+        unsafe { core::slice::from_raw_parts(entry as *const u8, RETURN_NOT_EXPIRING.len()) };
+
+    if current == RETURN_NOT_EXPIRING {
+        return json!({"applied": true, "offset": offset, "already": true});
+    }
+
+    json!({"applied": overwrite(entry, &RETURN_NOT_EXPIRING), "offset": offset})
 }
 
 fn already_patched(entry: usize) -> bool {
@@ -194,7 +269,9 @@ extern "C" fn image_loaded(image: *const c_void, _: isize) {
         return;
     }
 
-    record(unlock(image));
+    let mut status = unlock(image);
+    status["buildExpiry"] = skip_build_expiry(image);
+    record(status);
 }
 
 pub fn arm() {

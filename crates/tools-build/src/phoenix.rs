@@ -1,7 +1,10 @@
-use astral_core::diagnostics::locate::{AstralImageView, astral_locate_phoenix_access_gate};
+use astral_core::diagnostics::locate::{
+    AstralImageView, astral_locate_phoenix_access_gate, build_expiry,
+};
 pub use astral_core::diagnostics::phoenix_elf::LIBRARIES as ANDROID_LIBRARIES;
 
 const RETURN_TRUE: [u8; 8] = [0x20, 0x00, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6];
+const RETURN_NOT_EXPIRING: [u8; 8] = [0x1F, 0x01, 0x00, 0xB9, 0xC0, 0x03, 0x5F, 0xD6];
 const MH_MAGIC_64: u32 = 0xfeed_facf;
 const LC_SEGMENT_64: u32 = 0x19;
 const MAX_EVALUATORS: usize = 4;
@@ -72,7 +75,34 @@ pub fn patch_access_gate(mut data: Vec<u8>) -> Result<Vec<u8>, String> {
         slot.copy_from_slice(&RETURN_TRUE);
     }
 
+    skip_build_expiry(&mut data, fileoff);
+
     Ok(data)
+}
+
+pub fn build_expiry_offset(data: &[u8]) -> u64 {
+    let view = AstralImageView {
+        image: data.as_ptr(),
+        length: data.len(),
+        slide: 0,
+        file: 1,
+    };
+
+    build_expiry(&view)
+}
+
+fn skip_build_expiry(data: &mut [u8], fileoff: u64) {
+    let offset = build_expiry_offset(data);
+
+    if offset == 0 {
+        return;
+    }
+
+    if let Ok(start) = usize::try_from(fileoff + offset)
+        && let Some(slot) = data.get_mut(start..start + RETURN_NOT_EXPIRING.len())
+    {
+        slot.copy_from_slice(&RETURN_NOT_EXPIRING);
+    }
 }
 
 pub fn access_gate_evaluators(data: &[u8]) -> usize {
