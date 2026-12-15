@@ -169,6 +169,16 @@ export function qrSvg(text: string): string {
 	return engine.tool<string>('qr', text);
 }
 
+/**
+ * The `astral.ui.insert` node that draws a Phoenix view of this kind with these props.
+ * @param kind The Phoenix view type, such as `view`.
+ * @param props The view's Phoenix properties by name.
+ * @returns The Lua table source.
+ */
+export function nativeInsertLua(kind: string, props: Record<string, unknown>): string {
+	return engine.tool<string>('native_insert', JSON.stringify([kind, props]));
+}
+
 export type RecordedTap = { identifier: string; seconds_before: number };
 
 /**

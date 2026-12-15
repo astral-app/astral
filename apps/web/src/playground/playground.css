@@ -802,3 +802,22 @@
 	color: var(--danger);
 	font: 12px/1.5 var(--font-mono);
 }
+
+.gallery-actions {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.gallery-props input[type='number'],
+.gallery-props input[type='text'] {
+	width: 220px;
+	font: 12px var(--font-mono);
+}
+
+.gallery-remove {
+	border: 0;
+	background: none;
+	color: var(--fg-3);
+	cursor: pointer;
+}

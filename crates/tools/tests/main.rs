@@ -55,6 +55,7 @@ mod macho_strip;
 mod macho_weaken;
 mod mcp;
 mod modern_apis;
+mod native_insert;
 mod objc_boxing;
 mod og;
 mod phoenix_apk;

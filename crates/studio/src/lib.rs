@@ -1253,6 +1253,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "manifest_lint" => manifest_lint(input),
         "markdown" => json_value(&astral_markdown::parse(input)),
         "qr" => qr::svg(input).map(Value::String),
+        "native_insert" => read::<(String, serde_json::Map<String, Value>)>(input)
+            .map(|(kind, props)| Value::String(astral_lint::native_insert::lua(&kind, &props))),
         "tap_macro" => read::<Vec<tap_macro::RecordedTap>>(input)
             .map(|taps| Value::String(tap_macro::skeleton(&taps))),
         "diff" => serde_json::from_str::<(String, String)>(input)

@@ -1,7 +1,14 @@
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { screenComponents, type CapturedComponent } from '~/playground/engine/preview';
+import {
+	screenComponents,
+	type CapturedComponent,
+	type PhoenixNode,
+} from '~/playground/engine/preview';
+import { nativeInsertLua } from '~/playground/engine/tools';
 
+import { PROP_NAMES, startingValue } from './phoenix-props';
+import { PropField } from './prop-field';
 import { PhoenixScreen } from './phoenix-view';
 import { REAL_CUTS } from './screen-cuts';
 
@@ -41,8 +48,21 @@ async function gather(): Promise<Drawn[]> {
 	return [...found.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-function shownValue(value: unknown): string {
-	return typeof value === 'string' ? value : JSON.stringify(value);
+type Edits = Record<string, Record<string, unknown>>;
+
+const WIRE_CACHE_PROPS = new Set(['viewMotion', 'worklet']);
+
+function editedProps(component: Drawn, edits: Edits): Record<string, unknown> {
+	return { ...component.props, ...edits[component.name] };
+}
+
+function editedNode(node: PhoenixNode, props: Record<string, unknown>): PhoenixNode {
+	return {
+		...node,
+		props: Object.fromEntries(
+			Object.entries(props).filter(([, value]) => value !== null),
+		) as PhoenixNode['props'],
+	};
 }
 
 /**
@@ -54,6 +74,14 @@ export function ComponentGallery() {
 	const [failure, setFailure] = createSignal<string | null>(null);
 	const [query, setQuery] = createSignal('');
 	const [picked, setPicked] = createSignal<string | null>(null);
+	const [edits, setEdits] = createSignal<Edits>({});
+	const [copied, setCopied] = createSignal(false);
+
+	const setProp = (component: string, name: string, value: unknown) =>
+		setEdits((current) => ({
+			...current,
+			[component]: { ...current[component], [name]: value },
+		}));
 
 	const matching = createMemo(() => {
 		const needle = query().trim().toLowerCase();
@@ -131,18 +159,91 @@ export function ComponentGallery() {
 							>
 								{(node) => (
 									<div class='gallery-stage'>
-										<PhoenixScreen node={node()} />
+										<PhoenixScreen
+											node={editedNode(
+												node(),
+												editedProps(component(), edits()),
+											)}
+										/>
 									</div>
 								)}
 							</Show>
+							<div class='gallery-actions'>
+								<select
+									class='pg-input'
+									aria-label='Add a property'
+									value=''
+									onChange={(event) => {
+										const name = event.currentTarget.value;
+
+										if (name)
+											setProp(component().name, name, startingValue(name));
+										event.currentTarget.value = '';
+									}}
+								>
+									<option value=''>Add a property…</option>
+									<For
+										each={PROP_NAMES.filter(
+											(name) =>
+												editedProps(component(), edits())[name] ===
+													undefined ||
+												editedProps(component(), edits())[name] === null,
+										)}
+									>
+										{(name) => <option value={name}>{name}</option>}
+									</For>
+								</select>
+								<button
+									type='button'
+									class='pg-btn'
+									onClick={() => {
+										const props = Object.fromEntries(
+											Object.entries(
+												editedProps(component(), edits()),
+											).filter(
+												([name, value]) =>
+													value !== null && !WIRE_CACHE_PROPS.has(name),
+											),
+										);
+										void navigator.clipboard
+											.writeText(nativeInsertLua(component().kind, props))
+											.then(() => setCopied(true));
+										setTimeout(() => setCopied(false), 1500);
+									}}
+								>
+									{copied() ? 'Copied' : 'Copy as native insert'}
+								</button>
+								<button
+									type='button'
+									class='pg-btn'
+									onClick={() =>
+										setEdits((current) => ({
+											...current,
+											[component().name]: {},
+										}))
+									}
+								>
+									Reset
+								</button>
+							</div>
 							<table class='gallery-props'>
 								<tbody>
-									<For each={Object.entries(component().props)}>
+									<For
+										each={Object.entries(
+											editedProps(component(), edits()),
+										).filter(([, value]) => value !== null)}
+									>
 										{(entry) => (
-											<tr>
-												<th>{entry[0]}</th>
-												<td>{shownValue(entry[1])}</td>
-											</tr>
+											<PropField
+												name={entry[0]}
+												value={entry[1]}
+												onChange={(value) =>
+													setProp(component().name, entry[0], value)
+												}
+												onRemove={() =>
+													setProp(component().name, entry[0], null)
+												}
+											/>
 										)}
 									</For>
 								</tbody>
