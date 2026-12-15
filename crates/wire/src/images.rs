@@ -9,13 +9,22 @@ use super::properties;
 
 const CAPACITY: usize = 8192;
 const MAX_NAME: usize = 64;
-const ICON_PREFIX: &[u8] = b"res://ic_";
+const ICON_PREFIXES: [&[u8]; 2] = [b"res://ic_", b"res://astral_"];
+const TINTED_PREFIX: &[u8] = b"res://astral_tinted_";
 const SCHEME: usize = b"res://".len();
+
+/// Whether an icon pack can replace the image at `uri`: Discord's `ic_` icons and astral's own untinted assets.
+pub fn packable_icon(uri: &[u8]) -> bool {
+    ICON_PREFIXES
+        .iter()
+        .any(|prefix| uri.len() > prefix.len() && uri.starts_with(prefix))
+        && !uri.starts_with(TINTED_PREFIX)
+}
 
 static IMAGES: Mutex<Option<HashMap<i32, Vec<u8>>>> = Mutex::new(None);
 
 fn icon_name(uri: &[u8]) -> Option<&[u8]> {
-    if uri.len() <= ICON_PREFIX.len() || !uri.starts_with(ICON_PREFIX) {
+    if !packable_icon(uri) {
         return None;
     }
 

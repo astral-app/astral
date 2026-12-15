@@ -67,7 +67,6 @@ fn take_animated_switch(key: &[u8]) -> bool {
     true
 }
 
-const PACK_ICON_PREFIX: &[u8] = b"res://ic_";
 pub static IMAGE_GENERATION: AtomicU32 = AtomicU32::new(0);
 pub static PACK_ICONS_SHOWN: AtomicBool = AtomicBool::new(false);
 pub static PACKED_SIMPLE_LOGO: AtomicBool = AtomicBool::new(false);
@@ -81,7 +80,7 @@ fn generational(uri: &[u8]) -> Vec<u8> {
     let generation = IMAGE_GENERATION.load(Ordering::Acquire);
     let pack_shown = PACK_ICONS_SHOWN.load(Ordering::Acquire);
 
-    if !pack_shown || generation == 0 || !uri.starts_with(PACK_ICON_PREFIX) || uri.contains(&b'#') {
+    if !pack_shown || generation == 0 || !super::images::packable_icon(uri) || uri.contains(&b'#') {
         return uri.to_vec();
     }
 
