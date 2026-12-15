@@ -115,6 +115,14 @@ impl Watchdog {
         }
     }
 
+    pub fn foregrounded(&mut self, now_ms: u64) {
+        self.last_inbound = now_ms;
+
+        if matches!(self.stage, Stage::Hello | Stage::Identifying) {
+            self.stage_since = now_ms;
+        }
+    }
+
     pub fn restarted(&mut self) {
         *self = Watchdog::default();
     }

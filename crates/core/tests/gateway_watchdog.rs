@@ -67,3 +67,26 @@ fn a_watchdog_started_mid_session_goes_live_on_traffic() {
 
     assert_eq!(watchdog.stage, Stage::Live);
 }
+
+#[test]
+fn time_spent_suspended_does_not_count_as_silence() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+    watchdog.outbound(RESUME, 2_000);
+    watchdog.inbound(RESUMED, 3_000);
+
+    watchdog.foregrounded(600_000);
+    assert_eq!(watchdog.check(605_000), None);
+    assert_eq!(watchdog.check(720_000), Some(Stall::Silent));
+}
+
+#[test]
+fn a_handshake_paused_by_suspension_gets_a_fresh_grace_period() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+    watchdog.outbound(IDENTIFY, 2_000);
+
+    watchdog.foregrounded(400_000);
+    assert_eq!(watchdog.check(405_000), None);
+    assert_eq!(watchdog.check(440_000), Some(Stall::NoReady));
+}

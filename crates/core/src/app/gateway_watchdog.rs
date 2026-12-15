@@ -85,5 +85,7 @@ pub fn outbound(message: &str) {
 }
 
 pub fn foreground() {
+    let now = now();
+    with_watchdog(|watchdog| watchdog.foregrounded(now));
     executor::after(FOREGROUND_GRACE, restart_if_stalled);
 }
