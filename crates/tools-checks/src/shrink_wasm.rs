@@ -2,7 +2,7 @@ use std::path::Path;
 
 use wasm_opt::{Feature, OptimizationOptions};
 
-const WASM_FEATURES: [Feature; 7] = [
+const WASM_FEATURES: [Feature; 8] = [
     Feature::MutableGlobals,
     Feature::TruncSat,
     Feature::BulkMemory,
@@ -10,6 +10,7 @@ const WASM_FEATURES: [Feature; 7] = [
     Feature::ReferenceTypes,
     Feature::Multivalue,
     Feature::ExceptionHandling,
+    Feature::Simd,
 ];
 
 fn file_size(path: &Path) -> u64 {

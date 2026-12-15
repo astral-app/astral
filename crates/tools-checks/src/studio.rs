@@ -37,6 +37,7 @@ const ORDERED_LINT: &str = "astral-lint/ordered";
 const OUTPUT: [&str; 3] = ["target", "studio", "pluto.wasm"];
 const PREVIEW_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
 const ARTIFACT: &str = "astral_studio.wasm";
+const SIMD_RUSTFLAGS: &str = "-C target-feature=+simd128";
 const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
 const LANGUAGE_SERVER_OUTPUT: [&str; 4] = ["apps", "vscode", "server", "astral-lsp.wasm"];
 
@@ -185,9 +186,14 @@ pub fn build(preview: bool) -> Result<(), String> {
         .env("WASI_SDK_PATH", &sdk)
         .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
         .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
+        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", SIMD_RUSTFLAGS)
+        .env("CXXFLAGS_wasm32_wasip1", "-msimd128")
         .env(
             "CFLAGS_wasm32_wasip1",
-            format!("--sysroot={}", sdk.join("share/wasi-sysroot").display()),
+            format!(
+                "--sysroot={} -msimd128",
+                sdk.join("share/wasi-sysroot").display()
+            ),
         )
         .status()
         .map_err(|error| format!("Failed to run cargo for {PACKAGE}: {error}"))?;
