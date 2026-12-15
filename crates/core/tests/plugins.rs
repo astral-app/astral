@@ -353,11 +353,15 @@ fn catalog_updates(work: &Path) {
     );
     on_page(
         "catalog",
-        |_, _| json!({"astral": {"version": "0.0.2", "published": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}]}),
+        |_, _| json!({"astral": {"version": "0.0.2", "published": "0.0.2"}, "themes": [{"id": "astral.theme", "name": "Theme", "version": "2.0"}], "emoji-packs": [{"id": "fluent", "name": "Fluent", "version": "0.0.4"}]}),
     );
     on_page(
         "themes",
         |_, _| json!([{"id": "astral.theme", "version": "1.0"}]),
+    );
+    on_page(
+        "emojiPacks",
+        |_, _| json!([{"id": "fluent", "version": "0.0.2"}]),
     );
     let installed = installs.clone();
     on_page("installPackage", move |arguments, _| {
@@ -401,7 +405,10 @@ fn catalog_updates(work: &Path) {
     );
     assert_eq!(
         support::recorded(&installs),
-        vec!["theme:astral.theme".to_owned()]
+        vec![
+            "theme:astral.theme".to_owned(),
+            "emoji-pack:fluent".to_owned()
+        ]
     );
     assert_eq!(
         support::recorded(&notices),

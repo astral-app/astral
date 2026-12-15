@@ -2606,12 +2606,14 @@ pub fn reinstall_plugin(identifier: &str) -> bool {
     true
 }
 
+const UPDATED_KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];
+
 #[optimize(size)]
 fn pending_updates() -> Vec<(Value, &'static str)> {
     let packages = catalog();
     let mut pending = Vec::new();
 
-    for kind in ["plugin", "theme"] {
+    for kind in UPDATED_KINDS {
         for package in array(&packages, &format!("{kind}s")) {
             let Some(package) = compatible(package) else {
                 continue;
