@@ -1,0 +1,6 @@
+target
+crates/site/target
+**/node_modules
+apps/web/dist
+apps/web/dist.*
+.git/lfs

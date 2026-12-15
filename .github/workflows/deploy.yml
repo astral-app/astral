@@ -1,0 +1,27 @@
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# Deploys queue rather than cancel, so a half-finished migration or restart is never interrupted;
+# pushes made during a deploy coalesce into one more run, and each run deploys origin/main's head.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy astral.llc
+    if: vars.DEPLOY_ENABLED == 'true'
+    # The self-hosted runner on the production box, as the ci-astral user; it carries only this label.
+    runs-on: astral-deploy
+    timeout-minutes: 60
+    steps:
+      - name: Deploy production
+        env:
+          SHA: ${{ github.sha }}
+        run: sudo -n /usr/local/bin/astral-deploy "$SHA"

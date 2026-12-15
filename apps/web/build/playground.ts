@@ -17,6 +17,7 @@ export function astralPlayground(): Plugin {
 		name: 'astral-playground',
 		config() {
 			studioOutput('pluto.wasm', 'studio', 'build');
+			studioOutput('preview.wasm', 'studio', 'build', '--preview');
 		},
 		configureServer(server) {
 			server.middlewares.use((request, response, next) => {
