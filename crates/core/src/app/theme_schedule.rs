@@ -83,8 +83,18 @@ fn todays_daylight(now: &libc::tm) -> Option<Daylight> {
         u32::try_from(now.tm_yday).unwrap_or(0),
         latitude,
         longitude,
-        i64::from(now.tm_gmtoff as i32) / 60,
+        utc_offset_seconds(now) / 60,
     )
+}
+
+#[cfg(target_os = "wasi")]
+fn utc_offset_seconds(now: &libc::tm) -> i64 {
+    i64::from(now.__tm_gmtoff as i32)
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn utc_offset_seconds(now: &libc::tm) -> i64 {
+    i64::from(now.tm_gmtoff as i32)
 }
 
 pub fn follows_sun(current: &App) -> bool {
