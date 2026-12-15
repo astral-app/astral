@@ -1985,6 +1985,14 @@ fn design_sections(kind: &DesignKind, state: &Value) -> Vec<Section> {
                 )
                 .subtitle(tr("ASTRAL_THEME_FOLLOW_SYSTEM_SUBTITLE"))
                 .on(flag(state, "theme_follow_system")),
+                row(
+                    "theme-follow-sun",
+                    tr("ASTRAL_THEME_FOLLOW_SUN"),
+                    "res://ic_mana_theme_light",
+                    ROW_SWITCH,
+                )
+                .subtitle(tr("ASTRAL_THEME_FOLLOW_SUN_SUBTITLE"))
+                .on(flag(state, "theme_follow_sun")),
             ],
         )],
         "emoji" => vec![section(
@@ -2077,6 +2085,13 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
             host(
                 "setThemeFollowsSystem",
                 &json!([!flag(&pack_state(), "theme_follow_system")]),
+            );
+            None
+        }
+        "switch.theme-follow-sun" => {
+            host(
+                "setThemeFollowsSun",
+                &json!([!flag(&pack_state(), "theme_follow_sun")]),
             );
             None
         }
@@ -2203,6 +2218,7 @@ fn pack_state() -> Value {
         "emoji_animated": host("emojiAnimated", &json!([])).as_bool().unwrap_or(false),
         "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
         "theme_follow_system": host("themeFollowsSystem", &json!([])).as_bool().unwrap_or(false),
+        "theme_follow_sun": host("themeFollowsSun", &json!([])).as_bool().unwrap_or(false),
     })
 }
 

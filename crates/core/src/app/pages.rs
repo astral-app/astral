@@ -61,6 +61,8 @@ enum Method {
     SetThemeSchedule,
     ThemeFollowsSystem,
     SetThemeFollowsSystem,
+    ThemeFollowsSun,
+    SetThemeFollowsSun,
     InstallStatus,
     InstallPackage,
     RefreshCatalog,
@@ -122,6 +124,8 @@ impl Method {
             "setThemeSchedule" => Method::SetThemeSchedule,
             "themeFollowsSystem" => Method::ThemeFollowsSystem,
             "setThemeFollowsSystem" => Method::SetThemeFollowsSystem,
+            "themeFollowsSun" => Method::ThemeFollowsSun,
+            "setThemeFollowsSun" => Method::SetThemeFollowsSun,
             "installStatus" => Method::InstallStatus,
             "installPackage" => Method::InstallPackage,
             "refreshCatalog" => Method::RefreshCatalog,
@@ -330,6 +334,11 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::ThemeFollowsSystem => json!(super::theme_schedule::follows_system(current)),
         Method::SetThemeFollowsSystem => {
             super::theme_schedule::set_follows_system(current, arguments.flag(0));
+            Value::Null
+        }
+        Method::ThemeFollowsSun => json!(super::theme_schedule::follows_sun(current)),
+        Method::SetThemeFollowsSun => {
+            super::theme_schedule::set_follows_sun(current, arguments.flag(0));
             Value::Null
         }
         Method::SetThemeSchedule => {

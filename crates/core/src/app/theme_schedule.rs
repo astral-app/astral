@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde_json::Value;
 
+use super::daylight::{self, Daylight};
 use super::state::App;
 use super::theme;
 
@@ -10,6 +11,7 @@ const ENABLED: &str = "theme-schedule";
 const DAY_THEME: &str = "theme-day";
 const NIGHT_THEME: &str = "theme-night";
 const FOLLOW_SYSTEM: &str = "theme-follow-system";
+const FOLLOW_SUN: &str = "theme-follow-sun";
 const APPEARANCE_UNKNOWN: u8 = 0;
 const APPEARANCE_LIGHT: u8 = 1;
 const APPEARANCE_DARK: u8 = 2;
@@ -33,10 +35,21 @@ pub fn period_at(minute_of_day: u32) -> Period {
 }
 
 pub fn period_for(minute_of_day: u32, follow_system: bool, system_dark: Option<bool>) -> Period {
-    match system_dark.filter(|_| follow_system) {
-        Some(true) => Period::Night,
-        Some(false) => Period::Day,
-        None => period_at(minute_of_day),
+    period_with_daylight(minute_of_day, follow_system, system_dark, None)
+}
+
+pub fn period_with_daylight(
+    minute_of_day: u32,
+    follow_system: bool,
+    system_dark: Option<bool>,
+    daylight: Option<Daylight>,
+) -> Period {
+    match (system_dark.filter(|_| follow_system), daylight) {
+        (Some(true), _) => Period::Night,
+        (Some(false), _) => Period::Day,
+        (None, Some(daylight)) if daylight.is_day(minute_of_day) => Period::Day,
+        (None, Some(_)) => Period::Night,
+        (None, None) => period_at(minute_of_day),
     }
 }
 
@@ -49,11 +62,38 @@ fn system_dark() -> Option<bool> {
 }
 
 fn current_period(current: &App) -> Period {
-    period_for(
-        minute_of_day(),
+    let now = local_time();
+    let daylight = current
+        .flag(STORE, FOLLOW_SUN, false)
+        .then(|| todays_daylight(&now))
+        .flatten();
+
+    period_with_daylight(
+        u32::try_from(now.tm_hour * 60 + now.tm_min).unwrap_or(0),
         current.flag(STORE, FOLLOW_SYSTEM, false),
         system_dark(),
+        daylight,
     )
+}
+
+fn todays_daylight(now: &libc::tm) -> Option<Daylight> {
+    let (latitude, longitude) = daylight::zone_coordinates(&daylight::local_zone()?)?;
+
+    daylight::daylight(
+        u32::try_from(now.tm_yday).unwrap_or(0),
+        latitude,
+        longitude,
+        i64::from(now.tm_gmtoff as i32) / 60,
+    )
+}
+
+pub fn follows_sun(current: &App) -> bool {
+    current.flag(STORE, FOLLOW_SUN, false)
+}
+
+pub fn set_follows_sun(current: &App, on: bool) {
+    current.set(STORE, FOLLOW_SUN, Value::Bool(on));
+    follow(current);
 }
 
 pub fn follows_system(current: &App) -> bool {
@@ -86,12 +126,12 @@ fn period_key(period: Period) -> &'static str {
     }
 }
 
-fn minute_of_day() -> u32 {
+fn local_time() -> libc::tm {
     let now = unsafe { libc::time(core::ptr::null_mut()) };
     let mut parts: libc::tm = unsafe { core::mem::zeroed() };
     unsafe { libc::localtime_r(&now, &mut parts) };
 
-    u32::try_from(parts.tm_hour * 60 + parts.tm_min).unwrap_or(0)
+    parts
 }
 
 pub fn enabled(current: &App) -> bool {
