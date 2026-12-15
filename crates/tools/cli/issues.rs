@@ -12,6 +12,7 @@ const INVALID: &str = "invalid";
 const TEMPLATE_MARKER: &str = "<!-- astral-triage:template -->";
 const PLUGIN_MARKER: &str = "<!-- astral-triage:plugin -->";
 const STALE_MARKER: &str = "<!-- astral-triage:stale -->";
+const AUTHORS_MARKER: &str = "<!-- astral-triage:authors -->";
 const STALE_DAYS: i64 = 7;
 const NO_PLUGIN: [&str; 4] = ["", "None", "Not a plugin", "_No response_"];
 const PLUGIN_AREA: &str = "A plugin";
@@ -343,6 +344,11 @@ impl GitHub {
         .map(drop)
     }
 
+    fn assignable(&self, login: &str) -> bool {
+        self.send("GET", &format!("assignees/{login}"), None)
+            .is_ok()
+    }
+
     fn label(&self, number: u64, label: &str) -> Result<(), String> {
         self.send(
             "POST",
@@ -399,6 +405,15 @@ fn plugin_text(plugins: &[Plugin]) -> String {
     )
 }
 
+pub fn authors_text(plugin: &str, logins: &[String]) -> String {
+    let mentions: Vec<String> = logins.iter().map(|login| format!("@{login}")).collect();
+
+    format!(
+        "This is about {plugin}, which {} wrote.",
+        mentions.join(" and ")
+    )
+}
+
 fn triage(number: u64) -> Result<(), String> {
     let github = GitHub::from_environment()?;
     let issue = github.get(&format!("issues/{number}"))?;
@@ -444,18 +459,33 @@ fn triage(number: u64) -> Result<(), String> {
         github.unlabel(number, NEEDS_PLUGIN)?;
     }
 
-    if !decided.assignees.is_empty() {
+    if decided.assignees.is_empty() {
+        return Ok(());
+    }
+
+    let plugin = decided.plugin.unwrap_or_default();
+    let (assignable, outside): (Vec<String>, Vec<String>) = decided
+        .assignees
+        .into_iter()
+        .partition(|login| github.assignable(login));
+
+    if !assignable.is_empty() {
         github.send(
             "POST",
             &format!("issues/{number}/assignees"),
-            Some(json!({ "assignees": decided.assignees })),
+            Some(json!({ "assignees": assignable })),
         )?;
-        println!(
-            "issue {number}: {} -> {}",
-            decided.plugin.unwrap_or_default(),
-            decided.assignees.join(", ")
-        );
     }
+
+    if !outside.is_empty() {
+        github.comment_once(number, AUTHORS_MARKER, &authors_text(&plugin, &outside))?;
+    }
+
+    println!(
+        "issue {number}: {plugin} -> assigned [{}], mentioned [{}]",
+        assignable.join(", "),
+        outside.join(", ")
+    );
 
     Ok(())
 }

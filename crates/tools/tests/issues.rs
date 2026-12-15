@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use astral_tools::issues::{
-    Form, Issue, Plugin, form_of, plan, read_plugins, sections, stale_after, with_plugin_options,
+    Form, Issue, Plugin, authors_text, form_of, plan, read_plugins, sections, stale_after,
+    with_plugin_options,
 };
 
 const BUG_BODY: &str = "### Platform\n\niOS\n\n### How astral is installed\n\nSideloaded IPA\n\n### Where is the problem?\n\nA plugin\n\n### Plugin\n\nNone\n\n### Environment\n\ndebug card\n\n### What happened?\n\nThe button does nothing.\n\n### Steps to reproduce\n\nOpen astral";
@@ -174,4 +175,12 @@ fn waits_a_week_before_closing() {
     let now = 1_766_000_000;
     assert!(!stale_after("2025-12-15T00:00:00Z", now));
     assert!(stale_after("2025-12-01T00:00:00Z", now));
+}
+
+#[test]
+fn mentions_authors_who_cannot_be_assigned() {
+    assert_eq!(
+        authors_text("Mark All As Read", &["Vanitywya".into(), "xMimiez".into()]),
+        "This is about Mark All As Read, which @Vanitywya and @xMimiez wrote."
+    );
 }
