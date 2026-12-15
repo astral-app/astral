@@ -29,12 +29,12 @@ default-features = false
 features = ["deflate-flate2-zlib-rs"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
-libsqlite3-sys = "0.40"
+libsqlite3-sys = "0.41"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 
 [target.'cfg(not(target_os = "ios"))'.dependencies.libsqlite3-sys]
-version = "0.40"
+version = "0.41"
 features = ["bundled"]
 
 [lints.rust]
