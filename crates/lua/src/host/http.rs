@@ -155,6 +155,44 @@ fn push_headers(lua: &mut Lua, headers: &[(String, String)]) {
     }
 }
 
+const SHIELDED_PREFIXES: [&str; 3] = ["/auth/", "/oauth2/", "/users/@me/mfa/"];
+const SHIELDED_PATHS: [&str; 4] = [
+    "/users/@me/disable",
+    "/users/@me/delete",
+    "/users/@me/phone",
+    "/users/@me/password",
+];
+
+fn api_path(path: &str) -> &str {
+    let Some(rest) = path.strip_prefix("/api/v") else {
+        return path.strip_prefix("/api").unwrap_or(path);
+    };
+    let version_end = rest
+        .find('/')
+        .filter(|end| rest[..*end].bytes().all(|byte| byte.is_ascii_digit()));
+
+    version_end.map_or(path, |end| &rest[end..])
+}
+
+pub fn shielded(method: &str, path: &str, body: &[u8]) -> bool {
+    let route = api_path(path.split('?').next().unwrap_or(path));
+
+    if SHIELDED_PREFIXES
+        .iter()
+        .any(|prefix| route.starts_with(prefix))
+        || SHIELDED_PATHS.contains(&route)
+        || route.contains("/mfa/")
+    {
+        return true;
+    }
+
+    method.eq_ignore_ascii_case("PATCH")
+        && route == "/users/@me"
+        && body
+            .windows(b"password".len())
+            .any(|window| window == b"password")
+}
+
 fn push_request(lua: &mut Lua, exchange: u64, request: &HttpRequest) {
     lua.create_table(0, 6);
     lua.set_text("id", &exchange.to_string());
@@ -1158,6 +1196,10 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         return handled;
     }
 
+    if shielded(&request.method, &request.path, &request.body) {
+        return decision;
+    }
+
     let generation = host::plugin_generation();
 
     for plugin in host::plugins() {
@@ -1291,6 +1333,10 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
         && has_commands()
     {
         changed = inject_commands(&mut response.body);
+    }
+
+    if shielded(&request.method, &request.path, &request.body) {
+        return changed;
     }
 
     for plugin in host::plugins() {

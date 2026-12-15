@@ -12,5 +12,6 @@ mod package_cache;
 mod shared_gets;
 mod shared_gets_interleavings;
 mod shared_text;
+mod shielded_requests;
 mod theme;
 mod web_scripts;
