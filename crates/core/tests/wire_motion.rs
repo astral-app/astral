@@ -25,6 +25,10 @@ fn batch(fade: u16, layout: u16) -> Vec<u8> {
     out.prop_bool(layout, true);
     out.create(3, b"view", 1);
     out.prop_bool(fade, false);
+    out.create(4, b"view", 1);
+    out.prop_number(fade, 250.0);
+    out.create(5, b"view", 1);
+    out.prop_unset(fade);
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
     out.discard();
 
@@ -102,13 +106,20 @@ fn turns_off_only_the_disabled_motion() {
     set_disabled(&[Motion::Fade]);
 
     let rewritten = stage(&batch(fade, layout)).expect("fade is turned off");
-    assert_eq!(updates(&rewritten), vec![(1, vec![(fade, false)])]);
+    assert_eq!(
+        updates(&rewritten),
+        vec![(1, vec![(fade, false)]), (4, vec![(fade, false)])]
+    );
 
     set_disabled(&[Motion::Fade, Motion::Layout]);
     let rewritten = stage(&batch(fade, layout)).expect("both are turned off");
     assert_eq!(
         updates(&rewritten),
-        vec![(1, vec![(fade, false)]), (2, vec![(layout, false)])]
+        vec![
+            (1, vec![(fade, false)]),
+            (2, vec![(layout, false)]),
+            (4, vec![(fade, false)])
+        ]
     );
     set_disabled(&[]);
 }

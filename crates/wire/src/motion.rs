@@ -1,7 +1,8 @@
 use core::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::format::{Span, find_flag, spans_of};
+use super::format::{Span, find_tag, spans_of};
+use super::tag::Tag;
 use super::out::Out;
 use super::properties;
 use super::tag::Op;
@@ -51,6 +52,10 @@ pub fn enabled(motion: Motion) -> bool {
     !motion.switch().load(Ordering::Acquire)
 }
 
+fn animates(tag: Option<u8>) -> bool {
+    tag.is_some_and(|tag| tag != Tag::False as u8 && tag != Tag::Null as u8)
+}
+
 fn disabled_properties() -> Vec<u16> {
     [Motion::Fade, Motion::Layout]
         .into_iter()
@@ -87,7 +92,7 @@ pub unsafe extern "C" fn wire_motion(
         let animated: Vec<u16> = disabled
             .iter()
             .copied()
-            .filter(|property| find_flag(&bytes[..span.end], span, *property) == Some(true))
+            .filter(|property| animates(find_tag(&bytes[..span.end], span, *property)))
             .collect();
 
         if animated.is_empty() {
