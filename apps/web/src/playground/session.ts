@@ -25,7 +25,7 @@ import {
 	type RecordedTap,
 } from './engine/tools';
 import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
-import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
+import { deniedPaths, download, manifest, permissionsFor, permissionsMap, zip } from './export';
 import { stripDocs } from './editor/sdk';
 import { SAMPLE_GATEWAY, type GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
@@ -68,6 +68,7 @@ export type ConsoleTab =
 	| 'debug'
 	| 'report';
 export type RunReason = 'run' | 'edit' | 'interaction';
+export type NetworkMode = 'online' | 'slow' | 'offline';
 
 export type ShownToast = {
 	key: string;
@@ -152,6 +153,8 @@ export class Session {
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#route = cell('chat');
 	#locale = cell('en-US');
+	#network = cell<NetworkMode>('online');
+	#denied = cell<string[]>([]);
 	#menu = cell<string | null>(null);
 	#sheet = cell<number | null>(null);
 	#alert = cell<number | null>(null);
@@ -245,6 +248,18 @@ export class Session {
 	}
 	get route() {
 		return this.#route.get();
+	}
+	get network() {
+		return this.#network.get();
+	}
+	set network(value: NetworkMode) {
+		this.#network.set(value);
+	}
+	get denied() {
+		return this.#denied.get();
+	}
+	set denied(value: string[]) {
+		this.#denied.set(value);
 	}
 	get locale() {
 		return this.#locale.get();
@@ -402,6 +417,8 @@ export class Session {
 		const state = JSON.stringify({
 			clock: Date.now(),
 			locale: this.locale,
+			network: this.network,
+			denied: deniedPaths(this.permissions, this.denied),
 			settings: this.baseSettings,
 			interactions: this.interactions,
 		});

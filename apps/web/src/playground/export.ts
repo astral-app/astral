@@ -216,3 +216,18 @@ export function download(blob: Blob, filename: string) {
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+
+/**
+ * The SDK functions a set of denied permissions takes away, leaves only.
+ * @param map The permissions map.
+ * @param denied The permissions to deny.
+ * @returns The sorted SDK paths.
+ */
+export function deniedPaths(map: Map<string, string>, denied: readonly string[]): string[] {
+	const paths = [...map.keys()];
+
+	return paths
+		.filter((path) => denied.includes(map.get(path) ?? ''))
+		.filter((path) => !paths.some((other) => other.startsWith(`${path}.`)))
+		.toSorted();
+}

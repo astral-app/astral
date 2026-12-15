@@ -1417,6 +1417,34 @@ local fn record_cost(step, started)
 	report.costs[#report.costs + 1] = { step = step, instructions = ended.instructions - started.instructions, ms = ended.ms - started.ms }
 end
 
+local SLOW_NETWORK_MS = 3000
+local network = tostring(state.network or "online")
+
+if network ~= "online" then
+	rawset(table_at(api, "net", "astral.net"), "request", fn(options, callback)
+		report.calls[#report.calls + 1] = { call = "astral.net.request", args = describe_all(options), step = report.step }
+		if type(callback) ~= "function" then
+			return
+		end
+		if network == "offline" then
+			attempt("astral.net.request", callback, nil)
+		else
+			schedule(false)(SLOW_NETWORK_MS, || -> attempt("astral.net.request", callback, nil))
+		end
+	end)
+end
+
+for _, path in ipairs(type(state.denied) == "table" and state.denied or {}) do
+	local parts = tostring(path):split(".")
+	local parent = api
+	for index = 2, #parts - 1 do
+		parent = table_at(parent, parts[index], table.concat(parts, ".", 1, index))
+	end
+	rawset(parent, parts[#parts], fn()
+		error($"{path} is not allowed: its permission is denied", 2)
+	end)
+end
+
 start_trace()
 local chunk, failure = load(source, "=main.lua", "t")
 if chunk == nil then

@@ -3,7 +3,7 @@ import { For, Show, createSignal, onSettled } from 'solid-js';
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
 
-import type { Session } from './session';
+import type { NetworkMode, Session } from './session';
 import type { Studio } from './studio';
 
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
@@ -27,6 +27,12 @@ const APP_THEME_LABELS: Record<AppTheme, string> = {
 	light: 'Light',
 	ash: 'Ash',
 };
+
+const NETWORK_MODES: readonly NetworkMode[] = ['online', 'slow', 'offline'];
+
+function networkNamed(value: string): NetworkMode {
+	return NETWORK_MODES.find((mode) => mode === value) ?? 'online';
+}
 
 function appThemeNamed(value: string): AppTheme {
 	return APP_THEMES.find((theme) => theme === value) ?? 'dark';
@@ -177,6 +183,37 @@ export function Device(props: DeviceProps) {
 				>
 					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
 				</select>
+				<Show when={props.studio.mode === 'plugin'}>
+					<select
+						class='pg-input device-network'
+						aria-label='Simulated network'
+						value={props.session.network}
+						onChange={(event) => {
+							props.session.network = networkNamed(event.currentTarget.value);
+							props.session.reset();
+						}}
+					>
+						<option value='online'>Online</option>
+						<option value='slow'>Slow network</option>
+						<option value='offline'>Offline</option>
+					</select>
+					<select
+						class='pg-input device-denied'
+						aria-label='Deny a permission'
+						value={props.session.denied[0] ?? ''}
+						onChange={(event) => {
+							const permission = event.currentTarget.value;
+
+							props.session.denied = permission ? [permission] : [];
+							props.session.reset();
+						}}
+					>
+						<option value=''>All permissions granted</option>
+						<For each={props.session.permissionsOf(props.session.source)}>
+							{(permission) => <option value={permission}>Deny {permission}</option>}
+						</For>
+					</select>
+				</Show>
 				<select
 					class='pg-input device-app-theme'
 					aria-label='Discord app theme'
