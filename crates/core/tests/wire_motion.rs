@@ -1,14 +1,18 @@
 use core::ffi::c_int;
 
+use astral_core::wire::format::find_words;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
-use astral_core::wire::motion::{Motion, set_disabled, wire_motion};
+use astral_core::wire::motion::{Motion, set_disabled, settle, wire_motion};
 use astral_core::wire::out::Out;
 use astral_core::wire::properties::{property_named, resolve_names};
+
+const VIEW_MOTION: u16 = 7;
 
 fn names() -> (u16, u16) {
     let mut names: Vec<Option<String>> = vec![None; 8];
     names[5] = Some("fade".into());
     names[6] = Some("animateLayout".into());
+    names[7] = Some("viewMotion".into());
     resolve_names(&names);
 
     (
@@ -92,17 +96,73 @@ fn updates(rewritten: &[u8]) -> Vec<(i32, Vec<(u16, bool)>)> {
         .collect()
 }
 
-#[test]
-fn leaves_batches_alone_while_every_motion_is_on() {
-    let (fade, layout) = names();
-    set_disabled(&[]);
+fn bits(values: &[f32]) -> Vec<u32> {
+    values.iter().map(|value| value.to_bits()).collect()
+}
 
-    assert_eq!(stage(&batch(fade, layout)), None);
+fn timing_program() -> Vec<u32> {
+    let mut words = vec![0x15, 3, 5, u32::MAX, 0, 0x18];
+    words.extend(bits(&[300.0]));
+    words.push(5);
+    words.extend(bits(&[0.42, 0.0, 0.58, 1.0]));
+    words
+}
+
+fn spring_program() -> Vec<u32> {
+    let mut words = vec![0x1a, 2];
+    words.extend(bits(&[1.0, 100.0, 10.0, 0.0, 0.01, 2.0]));
+    words
+}
+
+fn motion_batch() -> Vec<u8> {
+    let mut out = Out::batch();
+    out.create(1, b"view", 1);
+    out.prop_words(VIEW_MOTION, &timing_program());
+    out.create(2, b"view", 1);
+    out.prop_words(VIEW_MOTION, &[0x15, 4, 5, u32::MAX, 0]);
+    let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+    out.discard();
+
+    bytes
+}
+
+#[test]
+fn settle_ends_timing_curves_at_once() {
+    let mut words = timing_program();
+    assert!(settle(&mut words));
+
+    let mut expected = timing_program();
+    expected[6] = 0.0f32.to_bits();
+    assert_eq!(words, expected);
+}
+
+#[test]
+fn settle_makes_springs_critically_damped() {
+    let mut words = spring_program();
+    assert!(settle(&mut words));
+
+    let settled: Vec<f32> = words[2..7]
+        .iter()
+        .map(|word| f32::from_bits(*word))
+        .collect();
+    assert_eq!(settled, vec![1.0, 10000.0, 200.0, 0.0, 0.01]);
+    assert_eq!(words[0..2], [0x1a, 2]);
+}
+
+#[test]
+fn settle_leaves_programs_without_curves_alone() {
+    let mut words = vec![0x15, 4, 5, u32::MAX, 0, 0x1e, 2, 7];
+    assert!(!settle(&mut words));
+    assert_eq!(words, vec![0x15, 4, 5, u32::MAX, 0, 0x1e, 2, 7]);
 }
 
 #[test]
 fn turns_off_only_the_disabled_motion() {
     let (fade, layout) = names();
+    set_disabled(&[]);
+    assert_eq!(stage(&batch(fade, layout)), None);
+    assert_eq!(stage(&motion_batch()), None);
+
     set_disabled(&[Motion::Fade]);
 
     let rewritten = stage(&batch(fade, layout)).expect("fade is turned off");
@@ -121,5 +181,28 @@ fn turns_off_only_the_disabled_motion() {
             (4, vec![(fade, false)])
         ]
     );
+
+    set_disabled(&[Motion::Springs]);
+    let rewritten = stage(&motion_batch()).expect("springs are turned off");
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    unsafe {
+        wire_scan(
+            rewritten.as_ptr(),
+            rewritten.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+        )
+    };
+    let settled: Vec<(i32, Vec<u32>)> = spans[..count]
+        .iter()
+        .filter(|span| span.op == astral_core::wire::tag::Op::Update)
+        .filter_map(|span| {
+            find_words(&rewritten[..span.end], span, VIEW_MOTION).map(|words| (span.id, words))
+        })
+        .collect();
+    let mut expected = timing_program();
+    expected[6] = 0.0f32.to_bits();
+    assert_eq!(settled, vec![(1, expected)]);
     set_disabled(&[]);
 }

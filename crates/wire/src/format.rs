@@ -357,6 +357,35 @@ pub fn find_flag(bytes: &[u8], span: &Span, wanted: u16) -> Option<bool> {
     None
 }
 
+pub fn find_words(bytes: &[u8], span: &Span, wanted: u16) -> Option<Vec<u32>> {
+    let (mut cursor, count) = property_cursor(bytes, span);
+
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+
+        let property = cursor.read16();
+        let tag = cursor.read8();
+
+        if property == wanted && tag == Tag::Words as u8 {
+            let length = cursor.read32() as usize;
+            let words = cursor.take(length.checked_mul(4)?)?;
+
+            return Some(
+                words
+                    .chunks_exact(4)
+                    .map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
+                    .collect(),
+            );
+        }
+
+        cursor.skip_value(tag, 0);
+    }
+
+    None
+}
+
 pub fn find_tag(bytes: &[u8], span: &Span, wanted: u16) -> Option<u8> {
     let (mut cursor, count) = property_cursor(bytes, span);
 

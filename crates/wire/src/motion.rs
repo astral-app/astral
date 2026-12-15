@@ -1,7 +1,7 @@
 use core::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::format::{Span, find_tag, spans_of};
+use super::format::{Span, find_tag, find_words, spans_of};
 use super::out::Out;
 use super::properties;
 use super::tag::Op;
@@ -9,11 +9,20 @@ use super::tag::Tag;
 
 static FADE_OFF: AtomicBool = AtomicBool::new(false);
 static LAYOUT_OFF: AtomicBool = AtomicBool::new(false);
+static SPRINGS_OFF: AtomicBool = AtomicBool::new(false);
+
+const MOTIONS: [Motion; 3] = [Motion::Fade, Motion::Layout, Motion::Springs];
+const TIMING_RANGE: core::ops::RangeInclusive<f32> = 16.0..=5000.0;
+const EASING_LIMIT: u32 = 32;
+const SPRING_MARKER: u32 = 2;
+const SPRING_WORDS: usize = 6;
+const SETTLED_STIFFNESS: f32 = 10000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motion {
     Fade,
     Layout,
+    Springs,
 }
 
 impl Motion {
@@ -21,6 +30,7 @@ impl Motion {
         match name {
             "fade" => Some(Motion::Fade),
             "layout" => Some(Motion::Layout),
+            "springs" => Some(Motion::Springs),
             _ => None,
         }
     }
@@ -29,6 +39,7 @@ impl Motion {
         match self {
             Motion::Fade => &FADE_OFF,
             Motion::Layout => &LAYOUT_OFF,
+            Motion::Springs => &SPRINGS_OFF,
         }
     }
 
@@ -36,12 +47,13 @@ impl Motion {
         match self {
             Motion::Fade => "fade",
             Motion::Layout => "animateLayout",
+            Motion::Springs => "viewMotion",
         }
     }
 }
 
 pub fn set_disabled(disabled: &[Motion]) {
-    for motion in [Motion::Fade, Motion::Layout] {
+    for motion in MOTIONS {
         motion
             .switch()
             .store(disabled.contains(&motion), Ordering::Release);
@@ -54,6 +66,71 @@ pub fn enabled(motion: Motion) -> bool {
 
 fn animates(tag: Option<u8>) -> bool {
     tag.is_some_and(|tag| tag != Tag::False as u8 && tag != Tag::Null as u8)
+}
+
+fn float(word: u32) -> f32 {
+    f32::from_bits(word)
+}
+
+fn is_timing(words: &[u32]) -> bool {
+    matches!(words, [duration, easing, ..]
+        if TIMING_RANGE.contains(&float(*duration)) && *easing < EASING_LIMIT)
+}
+
+fn is_spring(words: &[u32]) -> bool {
+    let [marker, mass, stiffness, damping, velocity, rest, ..] = words else {
+        return false;
+    };
+
+    *marker == SPRING_MARKER
+        && (0.0..=100.0).contains(&float(*mass))
+        && float(*mass) > 0.0
+        && float(*stiffness) > 0.0
+        && float(*stiffness).is_finite()
+        && float(*damping) >= 0.0
+        && float(*damping).is_finite()
+        && float(*velocity).is_finite()
+        && float(*rest) > 0.0
+        && float(*rest) <= 1.0
+}
+
+fn settle_spring(spring: &mut [u32]) {
+    let mass = float(spring[1]);
+    spring[2] = SETTLED_STIFFNESS.to_bits();
+    spring[3] = (2.0 * (SETTLED_STIFFNESS * mass).sqrt()).to_bits();
+    spring[4] = 0.0f32.to_bits();
+}
+
+pub fn settle(words: &mut [u32]) -> bool {
+    let mut changed = false;
+    let mut index = 0;
+
+    while index < words.len() {
+        if is_spring(&words[index..]) {
+            settle_spring(&mut words[index..index + SPRING_WORDS]);
+            changed = true;
+            index += SPRING_WORDS;
+        } else if is_timing(&words[index..]) {
+            words[index] = 0.0f32.to_bits();
+            changed = true;
+            index += 2;
+        } else {
+            index += 1;
+        }
+    }
+
+    changed
+}
+
+fn settled_motion(bytes: &[u8], span: &Span) -> Option<(u16, Vec<u32>)> {
+    if enabled(Motion::Springs) {
+        return None;
+    }
+
+    let property = properties::property_named(Motion::Springs.property())?;
+    let mut words = find_words(bytes, span, property)?;
+
+    settle(&mut words).then_some((property, words))
 }
 
 fn disabled_properties() -> Vec<u16> {
@@ -79,7 +156,7 @@ pub unsafe extern "C" fn wire_motion(
 
     let disabled = disabled_properties();
 
-    if disabled.is_empty() || bytes.is_null() || length == 0 {
+    if (disabled.is_empty() && enabled(Motion::Springs)) || bytes.is_null() || length == 0 {
         return;
     }
 
@@ -94,8 +171,9 @@ pub unsafe extern "C" fn wire_motion(
             .copied()
             .filter(|property| animates(find_tag(&bytes[..span.end], span, *property)))
             .collect();
+        let settled = settled_motion(&bytes[..span.end], span);
 
-        if animated.is_empty() {
+        if animated.is_empty() && settled.is_none() {
             continue;
         }
 
@@ -104,10 +182,15 @@ pub unsafe extern "C" fn wire_motion(
         }
 
         *changed = 1;
-        out.update(span.id, u16::try_from(animated.len()).unwrap_or_default());
+        let count = animated.len() + usize::from(settled.is_some());
+        out.update(span.id, u16::try_from(count).unwrap_or_default());
 
         for property in animated {
             out.prop_bool(property, false);
+        }
+
+        if let Some((property, words)) = settled {
+            out.prop_words(property, &words);
         }
     }
 }

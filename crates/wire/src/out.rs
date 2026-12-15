@@ -108,6 +108,16 @@ impl Out {
         }
     }
 
+    pub fn prop_words(&mut self, id: u16, words: &[u32]) {
+        self.put16(id);
+        self.put_tag(Tag::Words);
+        self.put32(u32::try_from(words.len()).unwrap_or_default());
+
+        for word in words {
+            self.put32(*word);
+        }
+    }
+
     pub fn prop_long(&mut self, id: u16, value: i64) {
         self.put16(id);
         self.put_tag(Tag::Long);
