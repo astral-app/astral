@@ -1417,6 +1417,8 @@ local fn record_cost(step, started)
 	report.costs[#report.costs + 1] = { step = step, instructions = ended.instructions - started.instructions, ms = ended.ms - started.ms }
 end
 
+rawset(api, "platform", state.platform == "android" and "android" or "ios")
+
 local SLOW_NETWORK_MS = 3000
 local network = tostring(state.network or "online")
 

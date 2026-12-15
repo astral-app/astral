@@ -69,6 +69,7 @@ export type ConsoleTab =
 	| 'report';
 export type RunReason = 'run' | 'edit' | 'interaction';
 export type NetworkMode = 'online' | 'slow' | 'offline';
+export type PhonePlatform = 'ios' | 'android';
 
 export type ShownToast = {
 	key: string;
@@ -154,6 +155,7 @@ export class Session {
 	#route = cell('chat');
 	#locale = cell('en-US');
 	#network = cell<NetworkMode>('online');
+	#platform = cell<PhonePlatform>('ios');
 	#denied = cell<string[]>([]);
 	#menu = cell<string | null>(null);
 	#sheet = cell<number | null>(null);
@@ -248,6 +250,12 @@ export class Session {
 	}
 	get route() {
 		return this.#route.get();
+	}
+	get platform() {
+		return this.#platform.get();
+	}
+	set platform(value: PhonePlatform) {
+		this.#platform.set(value);
 	}
 	get network() {
 		return this.#network.get();
@@ -418,6 +426,7 @@ export class Session {
 			clock: Date.now(),
 			locale: this.locale,
 			network: this.network,
+			platform: this.platform,
 			denied: deniedPaths(this.permissions, this.denied),
 			settings: this.baseSettings,
 			interactions: this.interactions,

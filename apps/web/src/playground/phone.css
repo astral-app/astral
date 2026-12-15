@@ -155,6 +155,51 @@
 	pointer-events: none;
 }
 
+/* Android, after a Pixel 9: a punch-hole camera, a 24px status bar with the time on the left, and the gesture bar's 24px inset. */
+.pg-handset:has(.pg-phone.android) {
+	border-radius: 48px;
+}
+.pg-handset:has(.pg-phone.android)::before {
+	border-radius: 44px;
+}
+.pg-phone.android {
+	border-radius: 36px;
+	font-family: 'gg sans', Roboto, 'Google Sans', system-ui, sans-serif;
+}
+.pg-phone.android .status-bar {
+	height: 40px;
+	padding: 6px 24px 0 26px;
+	font-family: Roboto, 'Google Sans', system-ui, sans-serif;
+}
+.pg-phone.android .status-time {
+	width: auto;
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: 0;
+}
+.pg-phone.android .island {
+	top: 14px;
+	width: 22px;
+	height: 22px;
+	margin-left: -11px;
+	border-radius: 50%;
+}
+.pg-phone.android .display {
+	padding-bottom: 24px;
+}
+.pg-phone .gesture-bar {
+	position: absolute;
+	bottom: 9px;
+	left: 50%;
+	width: 108px;
+	height: 4px;
+	margin-left: -54px;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.75);
+	z-index: 30;
+	pointer-events: none;
+}
+
 .pg-phone .display {
 	flex: 1;
 	min-height: 0;

@@ -8,6 +8,7 @@ import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './st
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
 import { type AppTheme, EMPTY_PALETTE, loadPalette, type Palette } from './colors';
 import { download, slug, zip } from './export';
+import { manifestProblems } from './engine/tools';
 import { editable } from './studio/editable';
 
 export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack' | 'emoji-pack';
@@ -178,6 +179,16 @@ export class Studio {
 		return themeToml(this.theme);
 	}
 
+	/** What the client's own manifest check rejects in the theme; export refuses while any remain. */
+	get themeProblems(): string[] {
+		return manifestProblems('theme', this.themeFolder, themeToml(this.theme));
+	}
+
+	/** The folder the theme ships in, named after it. */
+	get themeFolder(): string {
+		return slug(this.theme.name, 'my-theme');
+	}
+
 	/** The emoji pack's images as JSON, codepoints to URL, while the emoji pack is showing, else empty. */
 	get emojiImages(): string {
 		return this.mode === 'emoji-pack' ? JSON.stringify(emojiImages(this.emojiPack)) : '';
@@ -285,8 +296,18 @@ export class Studio {
 		}
 	}
 
-	/** Downloads the current mode's addon: a theme's TOML, or a pack's zip. */
-	exportAddon(): void {
+	/**
+	 * Downloads the current mode's addon: a theme's TOML, or a pack's zip. A theme the client
+	 * would reject opens in the TOML view with its problems instead.
+	 * @returns Whether the addon was downloaded.
+	 */
+	exportAddon(): boolean {
+		if (this.mode === 'theme' && this.themeProblems.length > 0) {
+			this.setView('toml');
+
+			return false;
+		}
+
 		if (this.mode === 'theme') {
 			download(
 				new Blob([themeToml(this.theme)], { type: 'application/toml' }),
@@ -308,5 +329,7 @@ export class Studio {
 				`${slug(this.emojiPack.name, 'my-emoji')}.zip`,
 			);
 		}
+
+		return true;
 	}
 }

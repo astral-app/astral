@@ -125,6 +125,7 @@ export function Phone(props: PhoneProps) {
 				class={[
 					'pg-phone',
 					{
+						android: props.session.platform === 'android',
 						themed: Object.keys(props.studio.phoneStyle).length > 0,
 						'font-packed': Boolean(props.studio.fontRules),
 					},
@@ -257,7 +258,7 @@ export function Phone(props: PhoneProps) {
 						)}
 					</Show>
 				</div>
-				<div class='home-indicator' />
+				<div class={props.session.platform === 'android' ? 'gesture-bar' : 'home-indicator'} />
 			</div>
 		</div>
 	);

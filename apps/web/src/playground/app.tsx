@@ -58,7 +58,6 @@ import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Flow } from './flow/flow';
 import { Device } from './device';
-import { slug } from './export';
 import { KEYS } from './keys';
 
 /**
@@ -575,7 +574,7 @@ export function PlaygroundApp() {
 									/>
 									<ManifestProblems
 										kind='theme'
-										folder={slug(studio.theme.name, 'my-theme')}
+										folder={studio.themeFolder}
 										text={studio.themeText}
 									/>
 								</div>
@@ -583,6 +582,11 @@ export function PlaygroundApp() {
 							<Match when={studio.mode === 'theme'}>
 								<div class='pane builder'>
 									<ThemeBuilder theme={studio.theme} palette={studio.palette} />
+									<ManifestProblems
+										kind='theme'
+										folder={studio.themeFolder}
+										text={studio.themeSource}
+									/>
 								</div>
 							</Match>
 							<Match when={studio.mode === 'icon-pack'}>

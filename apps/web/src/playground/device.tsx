@@ -3,7 +3,7 @@ import { For, Show, createSignal, onSettled } from 'solid-js';
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
 
-import type { NetworkMode, Session } from './session';
+import type { NetworkMode, PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
@@ -29,6 +29,11 @@ const APP_THEME_LABELS: Record<AppTheme, string> = {
 };
 
 const NETWORK_MODES: readonly NetworkMode[] = ['online', 'slow', 'offline'];
+const PLATFORMS: readonly PhonePlatform[] = ['ios', 'android'];
+
+function platformNamed(value: string): PhonePlatform {
+	return PLATFORMS.find((platform) => platform === value) ?? 'ios';
+}
 
 function networkNamed(value: string): NetworkMode {
 	return NETWORK_MODES.find((mode) => mode === value) ?? 'online';
@@ -182,6 +187,18 @@ export function Device(props: DeviceProps) {
 					onChange={(event) => setPhoneZone(event.currentTarget.value)}
 				>
 					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
+				</select>
+				<select
+					class='pg-input device-platform'
+					aria-label='Phone platform'
+					value={props.session.platform}
+					onChange={(event) => {
+						props.session.platform = platformNamed(event.currentTarget.value);
+						props.session.reset();
+					}}
+				>
+					<option value='ios'>iPhone</option>
+					<option value='android'>Android</option>
 				</select>
 				<Show when={props.studio.mode === 'plugin'}>
 					<select
