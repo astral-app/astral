@@ -2872,6 +2872,26 @@ pub fn relabel(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+pub fn motion(lua: &mut Lua) -> Outcome {
+    let name = lua.check_text(1)?;
+    let enabled = lua.to_bool(2);
+
+    let Some(kind) = crate::wire::motion::Motion::parse(&name) else {
+        return Err(format!("astral.ui.motion: unsupported kind '{name}'"));
+    };
+
+    let disabled = &mut me(lua).motion_off;
+    disabled.retain(|motion| *motion != kind);
+
+    if !enabled {
+        disabled.push(kind);
+    }
+
+    host::sync_motion();
+
+    Ok(0)
+}
+
 pub fn set_message_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MessagesDisplay)?;
     let message = lua.message_argument(2)?;

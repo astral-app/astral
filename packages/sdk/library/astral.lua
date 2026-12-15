@@ -1343,6 +1343,10 @@ function astral.ui.decorate(target, decorator, on_press) end
 ---@param target astral.Target
 ---@param relabeler fun(node: astral.Node): string?
 function astral.ui.relabel(target, relabeler) end
+---Turns one kind of Discord's view animation on or off while the plugin runs: `fade` (views fading in and out) or `layout` (views sliding to new positions, such as a message arriving).
+---@param kind "fade"|"layout"
+---@param enabled boolean
+function astral.ui.motion(kind, enabled) end
 function astral.ui.composer_button(key, options, on_press) end
 ---How many composer buttons the user moved into the dock above the composer.
 ---@return integer count

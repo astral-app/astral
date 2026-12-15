@@ -15,6 +15,7 @@ use super::insert::wire_insert_nodes;
 use super::labels::wire_relabel;
 use super::media::wire_track_media;
 use super::mentions::wire_decorate_mentions;
+use super::motion::wire_motion;
 
 use super::message_menu::{
     wire_channel_sheet, wire_message_menu, wire_popover_menu, wire_track_message_nodes,
@@ -37,7 +38,7 @@ type Stage = unsafe extern "C" fn(*const u8, *const Span, usize, *mut Out, *mut 
 type Expansion =
     unsafe extern "C" fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
 
-const STAGES: [Stage; 14] = [
+const STAGES: [Stage; 15] = [
     wire_decorate,
     wire_patch_nodes,
     wire_insert_nodes,
@@ -52,6 +53,7 @@ const STAGES: [Stage; 14] = [
     wire_code_blocks,
     wire_observe_app_gradient,
     wire_observe_removals,
+    wire_motion,
 ];
 
 static UNSUPPORTED_VERSION: AtomicI32 = AtomicI32::new(0);

@@ -147,6 +147,7 @@ entries! {
     time_cancel => ui::time_cancel,
     decorate => ui::decorate,
     relabel => ui::relabel,
+    motion => ui::motion,
     show_alert => ui::show_alert,
     confirm => ui::confirm,
     open_sheet => ui::open_sheet,
@@ -395,6 +396,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         &[
             ("decorate", decorate),
             ("relabel", relabel),
+            ("motion", motion),
             ("alert", show_alert),
             ("confirm", confirm),
             ("pick_date", pick_date),

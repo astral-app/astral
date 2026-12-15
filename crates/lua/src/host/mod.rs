@@ -469,6 +469,7 @@ pub struct Plugin {
     pub setting_count: usize,
     pub decorators: Vec<Decorator>,
     pub relabelers: Vec<(crate::enums::Target, c_int)>,
+    pub motion_off: Vec<crate::wire::motion::Motion>,
     pub text_stylers: Vec<c_int>,
     pub sheet_stylers: Vec<c_int>,
     pub outgoing_message_transforms: Vec<c_int>,
@@ -1140,6 +1141,8 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.decorators.clear();
     nodes::forget_tags();
     plugin_ref.relabelers.clear();
+    plugin_ref.motion_off.clear();
+    sync_motion();
     plugin_ref.text_stylers.clear();
     plugin_ref.sheet_stylers.clear();
     plugin_ref.composer_decorators.clear();
@@ -1223,6 +1226,16 @@ pub fn sync_insert_prefixes() {
         |plugin| plugin.node_inserts.iter().map(wire_insert_prefix).collect(),
         crate::wire::insert::astral_wire_set_insert_prefixes,
     );
+}
+
+pub fn sync_motion() {
+    let disabled: Vec<crate::wire::motion::Motion> = plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| plugin.running())
+        .flat_map(|plugin| plugin.motion_off.iter().copied())
+        .collect();
+    crate::wire::motion::set_disabled(&disabled);
 }
 
 pub fn sync_profile_tabs() {

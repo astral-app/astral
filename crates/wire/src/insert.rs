@@ -1282,8 +1282,14 @@ fn enter_with_springs(out: &mut Out, host: i32, entering: &[i32]) {
         return;
     };
 
-    out.update(host, 1);
-    out.prop_bool(animate_layout, true);
+    if super::motion::enabled(super::motion::Motion::Layout) {
+        out.update(host, 1);
+        out.prop_bool(animate_layout, true);
+    }
+
+    if !super::motion::enabled(super::motion::Motion::Fade) {
+        return;
+    }
 
     for node in entering {
         out.update(*node, 2);
