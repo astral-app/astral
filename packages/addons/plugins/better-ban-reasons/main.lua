@@ -345,7 +345,7 @@ local fn target_label(request)
 		return t("BANNING_USER", { name = name or user_id })
 	end
 	local body = decode_body(request.body)
-	local ids = body and body.user_ids
+	local ids = body?.user_ids
 	if type(ids) == "table" and #ids > 0 then
 		return t("BANNING_MEMBERS", { count = #ids })
 	end
@@ -561,7 +561,7 @@ end
 local fn discover(label_id)
 	capture_screen(label_id)
 	local label = astral.ui.node(label_id)
-	local container = label and label.parent and astral.ui.node(label.parent)
+	local container = label?.parent and astral.ui.node(label.parent)
 	if not container then
 		discovery_log = t("DIAG_NO_PARENT")
 		return

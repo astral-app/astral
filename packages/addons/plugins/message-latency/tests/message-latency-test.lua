@@ -28,7 +28,7 @@ local fn translate(key, replacements)
 end
 
 local fn pill(text, options)
-	local result = { text = text, colors = options and options.colors }
+	local result = { text = text, colors = options?.colors }
 	fn result:shaped(shape)
 		self.shape = shape
 		return self

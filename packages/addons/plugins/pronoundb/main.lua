@@ -79,7 +79,7 @@ local fn flush()
 	in_flight = true
 	astral.net.request({ url = LOOKUP .. table.concat(ids, ",") }, fn(response)
 		in_flight = false
-		local body = response and response.json or {}
+		local body = response?.json or {}
 		for _, id in ipairs(ids) do
 			from_pronoundb[id] = format_sets(type(body[id]) == "table" and body[id].sets)
 		end
@@ -106,7 +106,7 @@ local fn pump_profiles()
 	end
 	local ok = pcall(fn()
 		astral.discord.request({ path = $"/users/{id}/profile" }, fn(response)
-			local ok, body = pcall(astral.json.decode, response and response.ok and response.body or "")
+			local ok, body = pcall(astral.json.decode, response?.ok and response.body or "")
 			local profile = ok and type(body) == "table" and type(body.user_profile) == "table" and body.user_profile
 				or {}
 			done(profile.pronouns)

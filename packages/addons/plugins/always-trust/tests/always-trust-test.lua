@@ -26,7 +26,7 @@ astral = {
 			patches[selector.id] = func
 		end,
 		press = fn(identifier, options)
-			presses[#presses + 1] = { identifier = identifier, after = options and options.after }
+			presses[#presses + 1] = { identifier = identifier, after = options?.after }
 			return true
 		end,
 	},

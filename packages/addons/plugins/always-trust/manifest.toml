@@ -1,7 +1,7 @@
 id = "astral.always-trust"
 name = "Always Trust"
 description = "Opens links and downloads files without Discord asking whether you trust them first."
-version = "0.1.2"
+version = "0.1.3"
 min_api_version = "0.1.34"
 icon = "LinkIcon"
 main = "main.lua"

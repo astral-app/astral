@@ -58,7 +58,7 @@ local premium
 
 local fn load_premium(attempt)
 	astral.discord.request({ path = "/users/@me" }, fn(response)
-		local ok, user = pcall(astral.json.decode, response and response.ok and response.body or "")
+		local ok, user = pcall(astral.json.decode, response?.ok and response.body or "")
 		if ok and type(user) == "table" then
 			premium = (math.tointeger(user.premium_type) or 0) > 0
 			astral.ui.refresh()

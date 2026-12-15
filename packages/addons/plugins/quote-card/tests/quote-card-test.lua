@@ -106,7 +106,7 @@ astral = {
 		avatar_url = fn(user, options)
 			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
 			local member = options.guild and astral.discord.member(options.guild, user.id)
-			if member and member.avatar then
+			if member?.avatar then
 				return $"{cdn}/guilds/{options.guild}/users/{user.id}/avatars/{member.avatar}.{format}?size={options.size}"
 			end
 			if user.avatar then
@@ -204,9 +204,9 @@ astral = {
 			image = |url, fields| -> {
 				type = astral.SheetItemType.Image,
 				url = url,
-				width = fields and fields.width,
-				height = fields and fields.height,
-				fit = fields and fields.fit,
+				width = fields?.width,
+				height = fields?.height,
+				fit = fields?.fit,
 			},
 			text = |text| -> { type = astral.SheetItemType.Text, text = text },
 			heading = |text| -> { type = astral.SheetItemType.Heading, text = text },

@@ -82,7 +82,7 @@ local fn role_color(guild_id, user_id)
 	local best, color = -1, NAME
 	for _, role_id in ipairs(member.roles or {}) do
 		local role = guild.roles[role_id]
-		local value = role and role.colors and tonumber(role.colors.primary_color) or 0
+		local value = role?.colors and tonumber(role.colors.primary_color) or 0
 		local position = role and tonumber(role.position) or -1
 		if value != 0 and position > best then
 			best, color = position, 0xFF000000 + value
@@ -480,7 +480,7 @@ end)
 
 astral.ui.insert({ id = "message.content:" }, fn(node)
 	local message = node.message_id and node.channel_id and astral.discord.message(node.channel_id, node.message_id)
-	local content = message and message.content or recent[node.message_id]
+	local content = message?.content or recent[node.message_id]
 	if node.message_id and not content then
 		retry_later(node.message_id)
 		return nil

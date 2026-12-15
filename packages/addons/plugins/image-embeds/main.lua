@@ -99,7 +99,7 @@ local fn rewrite(attachments)
 	local changed = false
 	for _, attachment in ipairs(attachments) do
 		local entry = format_of(attachment) and drawn:get(attachment.id)
-		if entry and entry.data then
+		if entry?.data then
 			as_png(attachment, entry)
 			changed = true
 		end
@@ -134,7 +134,7 @@ end
 
 local fn draw(attachment, format, message)
 	convert(attachment.id, source_url(attachment, format), fn(entry)
-		if entry and entry.data then
+		if entry?.data then
 			redraw(message)
 		end
 	end)
@@ -186,14 +186,14 @@ local fn serve(request)
 	local id = request.path:match("^/attachments/%d+/(%d+)/")
 	local format = FORMATS[extension(request.path) or ""]
 	local entry = id and drawn:get(id)
-	if not id or not format or (entry and entry.failed) then
+	if not id or not format or (entry?.failed) then
 		return nil
 	end
-	if entry and entry.data then
+	if entry?.data then
 		return png_response(entry)
 	end
 	convert(id, requested_source(request.url, format), fn(converted)
-		if converted and converted.data then
+		if converted?.data then
 			astral.net.respond(request.id, png_response(converted))
 		else
 			astral.net.release(request.id)

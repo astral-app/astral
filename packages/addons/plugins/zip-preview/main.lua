@@ -67,7 +67,7 @@ end
 local fn listable_attachments(node)
 	local message = message_of(node)
 	local found = {}
-	for _, attachment in ipairs(message and message.attachments or {}) do
+	for _, attachment in ipairs(message?.attachments or {}) do
 		if listable(attachment) and #found < MAX_ROWS then
 			found[#found + 1] = attachment
 		end

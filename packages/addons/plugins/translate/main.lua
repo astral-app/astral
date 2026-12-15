@@ -373,7 +373,7 @@ local fn translate_anonymous(service_list, index, content, source, target, desti
 	end
 	local callback = fn(response)
 		local translation
-		if response and response.ok and type(response.json) == "table" then
+		if response?.ok and type(response.json) == "table" then
 			translation = service == "google" and read_google(response.json) or read_my_memory(response.json)
 		end
 		if translation then
@@ -429,7 +429,7 @@ local fn refresh_session(callback)
 				)
 				return
 			end
-			if response and response.ok and type(response.json) == "table" and save_session(response.json) then
+			if response?.ok and type(response.json) == "table" and save_session(response.json) then
 				complete_refresh(secret("access_token"))
 				return
 			end
@@ -509,7 +509,7 @@ end
 
 local fn translate_message(node)
 	local message = node:message()
-	local content = message and message.content
+	local content = message?.content
 	if type(content) != "string" or content == "" then
 		show_toast("Translate", "This message has no cached text to translate")
 		return

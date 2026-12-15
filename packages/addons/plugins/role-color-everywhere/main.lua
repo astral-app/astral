@@ -61,7 +61,7 @@ end
 
 local fn mentioned_role(guild, message, name)
 	for _, id in ipairs(message.mention_roles or {}) do
-		local role = guild and guild.roles and guild.roles[id]
+		local role = guild?.roles and guild.roles[id]
 		if role and role.name == name then
 			return role
 		end
@@ -98,7 +98,7 @@ local fn style_message(node)
 		return nil
 	end
 	local message = node:message()
-	local author = message and message.author
+	local author = message?.author
 	local color = author and member_color(node.guild_id, node:guild(), author.id)
 	if not color then
 		return nil

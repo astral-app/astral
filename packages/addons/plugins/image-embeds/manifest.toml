@@ -1,7 +1,7 @@
 id = "astral.image-embeds"
 name = "Image Embeds"
 description = "Shows SVG, HEIC, JPEG XL, TIFF, BMP and ICO attachments in chat as pictures, like any other image, instead of as files."
-version = "0.0.7"
+version = "0.0.8"
 min_api_version = "0.2.0"
 icon = "ImageIcon"
 main = "main.lua"

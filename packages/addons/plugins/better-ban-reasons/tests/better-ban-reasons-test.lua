@@ -42,10 +42,10 @@ local fn new_astral()
 		InsertPosition = { Start = "start" },
 		i18n = {
 			t = fn(key, data)
-				if data and data.name then return key .. ":" .. data.name end
-				if data and data.count then return key .. ":" .. data.count end
-				if data and data.duration then return key .. ":" .. data.duration end
-				if data and data.id then return key .. ":" .. data.id .. " " .. data.path end
+				if data?.name then return key .. ":" .. data.name end
+				if data?.count then return key .. ":" .. data.count end
+				if data?.duration then return key .. ":" .. data.duration end
+				if data?.id then return key .. ":" .. data.id .. " " .. data.path end
 				return key
 			end,
 		},

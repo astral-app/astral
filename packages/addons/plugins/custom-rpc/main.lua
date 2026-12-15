@@ -119,7 +119,7 @@ local fn build_activity()
 end
 
 local fn is_mine(activity)
-	return type(activity) == "table" and activity.application_id == (current and current.application_id) and activity.name == (current and current.name)
+	return type(activity) == "table" and activity.application_id == (current?.application_id) and activity.name == (current?.name)
 end
 
 local fn with_activity(presence)

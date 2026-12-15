@@ -59,7 +59,7 @@ end
 
 local fn avatar_url(id)
 	local user = astral.discord.user(id)
-	return astral.discord.avatar_url({ id = id, avatar = user and user.avatar }, { size = 64 })
+	return astral.discord.avatar_url({ id = id, avatar = user?.avatar }, { size = 64 })
 end
 
 local PROFILE_ACTION = "profile"

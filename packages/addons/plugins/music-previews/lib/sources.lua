@@ -90,7 +90,7 @@ local fn itunes_collection(items)
 	if not first or (not album and #songs == 0) then
 		return nil
 	end
-	return { title = album and album.collection or songs[1].title, subtitle = first.artist, cover = first.artwork and first.artwork:gsub("100x100", ARTWORK_SIZE), tracks = songs }
+	return { title = album?.collection or songs[1].title, subtitle = first.artist, cover = first.artwork and first.artwork:gsub("100x100", ARTWORK_SIZE), tracks = songs }
 end
 
 local fn score(item, words)

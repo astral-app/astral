@@ -46,7 +46,7 @@ local fn load(user, request_id)
 	end
 	waiting[user] = { request_id }
 	astral.net.request({ url = $"{API}/users/{user}" }, fn(response)
-		badges_by_user[user] = badges_from(response and response.json)
+		badges_by_user[user] = badges_from(response?.json)
 		for _, id in ipairs(waiting[user]) do
 			astral.net.release(id)
 		end

@@ -70,6 +70,7 @@ mod release_notes;
 mod render;
 mod rust_magic;
 mod rust_padding;
+mod safe_navigation;
 mod settings_schema;
 mod signing;
 mod sigstore_sign;

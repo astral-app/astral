@@ -74,7 +74,7 @@ end
 
 local fn measured(clip, done)
 	astral.net.request({ url = clip.url, method = "HEAD", timeout_ms = HEAD_TIMEOUT_MS }, fn(response)
-		local headers = response and response.headers or {}
+		local headers = response?.headers or {}
 		clip.size = tonumber(headers["content-length"] or headers["Content-Length"] or "")
 		done(clip)
 	end)

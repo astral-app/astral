@@ -68,7 +68,7 @@ local fn finish(job, response)
 	local previous = entries:get(job.key)
 	remember(job.key, {
 		count = job.count,
-		users = users or (previous and previous.users),
+		users = users or (previous?.users),
 		fetched = astral.time.now_ms(),
 		failed = users == nil and astral.time.now_ms() or nil,
 	})
@@ -117,7 +117,7 @@ local fn lookup(node)
 	local entry = entries:get(key)
 	local now = astral.time.now_ms()
 	local stale = not entry or entry.count != node.count
-	local retry = entry and entry.failed and now - entry.failed >= RETRY_AFTER_MS
+	local retry = entry?.failed and now - entry.failed >= RETRY_AFTER_MS
 	local cooled = not entry or not entry.fetched or now - entry.fetched >= REFRESH_COOLDOWN_MS
 	if (stale and cooled or retry) and not queued[key] then
 		queued[key] = true
@@ -135,7 +135,7 @@ local fn lookup(node)
 		}
 		pump()
 	end
-	return entry and entry.users
+	return entry?.users
 end
 
 local FACE_SIZE = 16.2
@@ -170,7 +170,7 @@ local fn parse_pill(key)
 end
 
 local fn find_reaction(message, pill)
-	for _, reaction in ipairs(message and message.reactions or {}) do
+	for _, reaction in ipairs(message?.reactions or {}) do
 		if (pill.id and reaction.emoji_id == pill.id) or (not pill.id and reaction.emoji_name == pill.name) then
 			return reaction
 		end
@@ -222,7 +222,7 @@ astral.ui.insert("message.reaction:", fn(node)
 	local message = astral.discord.message(node.channel_id or "", pill.message_id)
 	local reaction = find_reaction(message, pill)
 	local count = reaction and (pill.burst and reaction.burst_count or reaction.count) or 0
-	local emoji = pill.id and ((reaction and reaction.emoji_name or "_") .. ":" .. pill.id) or pill.name
+	local emoji = pill.id and ((reaction?.emoji_name or "_") .. ":" .. pill.id) or pill.name
 	local users = lookup({
 		channel_id = node.channel_id,
 		message_id = pill.message_id,

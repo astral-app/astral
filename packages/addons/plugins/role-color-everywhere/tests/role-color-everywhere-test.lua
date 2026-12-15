@@ -40,11 +40,11 @@ astral = {
 			mention = as("mention")
 			colorize = fn(node)
 				local style = as("message")(node)
-				return style and style.color
+				return style?.color
 			end
 			names = fn(node)
 				local style = func(node)
-				return style and style.color
+				return style?.color
 			end
 		end,
 	},

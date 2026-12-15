@@ -200,7 +200,7 @@ end
 local fn voice_after(channel, attachment)
 	local known = voices[channel] or {}
 	local finished = astral.list.find(known, |voice| -> voice.attachment == attachment)
-	local bound = finished and finished.message or snowflake(attachment)
+	local bound = finished?.message or snowflake(attachment)
 	local following
 	for _, voice in ipairs(known) do
 		local later = voice.message > bound and voice.attachment != attachment

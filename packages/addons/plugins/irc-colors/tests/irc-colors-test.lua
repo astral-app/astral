@@ -28,7 +28,7 @@ astral = {
 		patch = fn(_, callback)
 			colorize = fn(node)
 				local patch = callback(node)
-				return patch and patch.text_color
+				return patch?.text_color
 			end
 		end,
 	},

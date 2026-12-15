@@ -47,9 +47,9 @@ local fn send(host, file)
 		},
 	}, fn(response)
 		astral.files.release(file.handle)
-		local link = response and response.ok and hosts.read_link(response.body or "", host)
+		local link = response?.ok and hosts.read_link(response.body or "", host)
 		if not link then
-			astral.log($"Failed to upload {file.name} to {host.url}: HTTP {tostring(response and response.status)}", response and response.error)
+			astral.log($"Failed to upload {file.name} to {host.url}: HTTP {tostring(response?.status)}", response?.error)
 			return astral.ui.toast(t("UPLOAD_FAILED"))
 		end
 		astral.ui.insert_text(link .. " ")

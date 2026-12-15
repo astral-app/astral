@@ -49,7 +49,7 @@ end
 
 local fn has_role_icon(node, member)
 	local guild = node:guild()
-	for _, role_id in ipairs(member and member.roles or {}) do
+	for _, role_id in ipairs(member?.roles or {}) do
 		local role = guild and guild.roles[role_id]
 		if role and type(role.icon) == "string" and role.icon != "" then
 			return true

@@ -7,6 +7,7 @@ pub mod keywords;
 pub mod lint;
 pub mod mask;
 pub mod modern;
+pub mod safe_navigation;
 pub mod signatures;
 pub mod syntax;
 pub mod toml_json;

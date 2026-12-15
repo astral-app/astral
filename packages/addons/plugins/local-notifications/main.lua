@@ -69,7 +69,7 @@ local fn title_of(data)
 		return author
 	end
 	local guild = astral.discord.guild(data.guild_id)
-	return guild and guild.name and ($"{author} in {guild.name}") or author
+	return guild?.name and ($"{author} in {guild.name}") or author
 end
 
 astral.events.on(astral.Event.AppBackground, fn()

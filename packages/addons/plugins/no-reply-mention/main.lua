@@ -47,7 +47,7 @@ local fn replied_author(message, channel)
 	local reference = message.message_reference
 	local replied = reference.message_id
 		and astral.discord.message(reference.channel_id or channel, reference.message_id)
-	return replied and replied.author and replied.author.id or nil
+	return replied?.author and replied.author.id or nil
 end
 
 local fn with_reply_choice(body, channel)

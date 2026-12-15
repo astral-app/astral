@@ -78,7 +78,7 @@ local fn upload(channel, id, file)
 			timeout_ms = 30000,
 		}, fn(put)
 			if not put or not put.ok then
-				return fail("upload the file", id, put and put.status, "UPLOAD_FAILED")
+				return fail("upload the file", id, put?.status, "UPLOAD_FAILED")
 			end
 			attach(channel, id, slot, file.name)
 		end)

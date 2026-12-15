@@ -162,8 +162,8 @@ local fn top_colored_role(node)
 	local best
 	for _, role_id in ipairs(member.roles or {}) do
 		local role = guild.roles[role_id]
-		local colored = role and role.colors and (role.colors.primary_color or 0) != 0
-		if colored and (role.position or 0) > (best and best.position or -1) then
+		local colored = role?.colors and (role.colors.primary_color or 0) != 0
+		if colored and (role.position or 0) > (best?.position or -1) then
 			best = role
 		end
 	end

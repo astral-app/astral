@@ -23,7 +23,7 @@ dofile(arg[1])
 local fn saved()
 	local replied = {}
 	handler({ url = "https://cdn.discordapp.com/a.png", kind = astral.MediaKind.Image }, fn(url, options)
-		replied = { url = url, album = options and options.album }
+		replied = { url = url, album = options?.album }
 	end)
 	return replied
 end

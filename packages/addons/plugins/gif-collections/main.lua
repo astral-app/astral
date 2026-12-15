@@ -127,7 +127,7 @@ local fn send(channel_id, src)
 		path = $"/channels/{channel_id}/messages",
 		body = { content = src },
 	}, fn(response)
-		if not (response and response.ok) then
+		if not (response?.ok) then
 			astral.toasts.error(src)
 		end
 	end)
@@ -264,7 +264,7 @@ local fn choose_collection(src)
 	}, fn(action, value)
 		local index = tonumber(action:match("^add:(%d+)$"))
 		local existing = index and collections()[index]
-		local name = existing and existing.name or (action == "create" and clean_name(value)) or nil
+		local name = existing?.name or (action == "create" and clean_name(value)) or nil
 		if not name then
 			return
 		end

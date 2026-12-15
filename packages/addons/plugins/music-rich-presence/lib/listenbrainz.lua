@@ -40,7 +40,7 @@ local fn recording_queries(info, track_name, artist_name, release_name)
 end
 
 local fn parse_playing_now(response)
-	local listens = type(response) == "table" and response.payload and response.payload.listens
+	local listens = type(response) == "table" and response.payload?.listens
 	local listen = type(listens) == "table" and listens[1]
 	if not listen or not listen.playing_now or type(listen.track_metadata) != "table" then
 		return nil
@@ -51,7 +51,7 @@ end
 local fn cover_from_response(response)
 	local images = type(response) == "table" and response.images
 	local first = type(images) == "table" and images[1]
-	return first and first.thumbnails and first.thumbnails.large or nil
+	return first?.thumbnails and first.thumbnails.large or nil
 end
 
 local fn links_from_ids(preferences, info)
@@ -80,20 +80,20 @@ end
 
 local fn links_from_recording(preferences, recording, info, release_name)
 	local credit = recording["artist-credit"] and recording["artist-credit"][1]
-	local artist = credit and credit.artist
+	local artist = credit?.artist
 	local release = pick_release(recording, release_name)
 	local group = release and release["release-group"]
 	local album_url = nil
-	if release and release.id then
+	if release?.id then
 		album_url = site_url(preferences, $"/release/{release.id}/")
-	elseif group and group.id then
+	elseif group?.id then
 		album_url = site_url(preferences, $"/release-group/{group.id}/")
 	end
 	return {
 		track_url = site_url(preferences, $"/track/{recording.id}/"),
 		album_url = album_url,
-		artist_url = artist and artist.id and site_url(preferences, $"/artist/{artist.id}/") or nil,
-		album = info and info.release_name or release and release.title or "Unknown",
+		artist_url = artist?.id and site_url(preferences, $"/artist/{artist.id}/") or nil,
+		album = info?.release_name or release?.title or "Unknown",
 	}
 end
 
@@ -150,7 +150,7 @@ end
 local fn links(preferences, metadata, callback)
 	local info = type(metadata.additional_info) == "table" and metadata.additional_info or nil
 	local track_name, artist_name, release_name = metadata.track_name or "", metadata.artist_name or "", metadata.release_name or ""
-	if info and info.recording_mbid then
+	if info?.recording_mbid then
 		cover_art(info.release_mbid, info.release_group_mbid, info.origin_url, fn(url)
 			callback(merge({ image_url = url }, links_from_ids(preferences, info)))
 		end)
@@ -160,7 +160,7 @@ local fn links(preferences, metadata, callback)
 	local fn attempt(index)
 		local query = queries[index]
 		if not query then
-			local fallback = info and info.origin_url and { image_url = youtube_thumbnail(info.origin_url) } or {}
+			local fallback = info?.origin_url and { image_url = youtube_thumbnail(info.origin_url) } or {}
 			metadata_cache.set(queries[#queries], fallback)
 			callback(fallback)
 			return
@@ -176,7 +176,7 @@ local fn links(preferences, metadata, callback)
 			end
 			local release = pick_release(recording, release_name)
 			local group = release and release["release-group"]
-			cover_art(release and release.id, group and group.id, info and info.origin_url, fn(url)
+			cover_art(release?.id, group?.id, info?.origin_url, fn(url)
 				local data = merge({ image_url = url }, links_from_recording(preferences, recording, info, release_name))
 				metadata_cache.set(query, data)
 				callback(data)

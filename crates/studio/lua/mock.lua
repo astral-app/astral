@@ -1162,7 +1162,7 @@ local performers = {
 	end,
 	event = fn(step)
 		local handler = event_handlers[step.index]
-		if handler and handler.active then
+		if handler?.active then
 			handler.callback(sample_payload(handler.event))
 		end
 	end,
@@ -1423,7 +1423,7 @@ if chunk == nil then
 	report.error = failure
 else
 	local loading = cost_sample()
-	local ok, result = xpcall(chunk, debug and debug.traceback or tostring)
+	local ok, result = xpcall(chunk, debug?.traceback or tostring)
 	record_cost(0, loading)
 	if not ok then
 		report.error = tostring(result)

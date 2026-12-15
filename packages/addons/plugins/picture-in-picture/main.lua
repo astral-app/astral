@@ -16,7 +16,7 @@ for _, selector in ipairs(CHROME) do
 	astral.ui.patch(selector, || -> picture_in_picture and { hidden = true } or nil)
 end
 
-if astral.Event and astral.Event.PictureInPictureStart and astral.Event.PictureInPictureStop then
+if astral.Event?.PictureInPictureStart and astral.Event.PictureInPictureStop then
 	astral.events.on(astral.Event.PictureInPictureStart, fn()
 		picture_in_picture = true
 		astral.ui.refresh()

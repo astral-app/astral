@@ -229,7 +229,7 @@ local fn message_slug(save)
 		return nil
 	end
 	local message = astral.discord.raw_message(save.channel_id, save.message_id)
-	for _, embed in ipairs(message and message.embeds or {}) do
+	for _, embed in ipairs(message?.embeds or {}) do
 		local slug = type(embed.url) == "string" and page_slug(embed.url)
 		if slug then
 			return slug

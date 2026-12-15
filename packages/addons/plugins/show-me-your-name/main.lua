@@ -39,7 +39,7 @@ local fn author_of(node, message)
 		if is_automod(message) then
 			return nil
 		end
-		return message and message.author or node:user()
+		return message?.author or node:user()
 	end
 	if not settings.inReplies or not message or is_automod(message) or not message.reference then
 		return nil
@@ -55,7 +55,7 @@ local fn complete_author(node, author)
 	if author and (author.username or (settings.displayNames and author.global_name)) then
 		return author
 	end
-	local user = author and author.id and astral.discord.user(author.id) or node:user()
+	local user = author?.id and astral.discord.user(author.id) or node:user()
 	return user or author
 end
 

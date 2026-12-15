@@ -25,7 +25,7 @@ local fn learn_format(id)
 	formats[id] = false
 	pcall(fn()
 		astral.discord.request({ path = $"/stickers/{id}" }, fn(response)
-			local ok, sticker = pcall(astral.json.decode, response and response.ok and response.body or "")
+			local ok, sticker = pcall(astral.json.decode, response?.ok and response.body or "")
 			formats[id] = ok and type(sticker) == "table" and math.tointeger(sticker.format_type) or false
 			astral.ui.refresh()
 		end)

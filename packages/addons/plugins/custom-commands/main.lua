@@ -194,9 +194,9 @@ local fn open_editor(original)
 	local list = saved()
 	local _, existing = find(list, original or "")
 	local draft = {
-		name = existing and existing.name or "",
-		description = existing and existing.description or "",
-		response = existing and existing.response or "",
+		name = existing?.name or "",
+		description = existing?.description or "",
+		response = existing?.response or "",
 		files = existing and table.move(media_of(existing), 1, #media_of(existing), 1, {}) or {},
 	}
 	local sheet

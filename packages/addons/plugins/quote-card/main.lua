@@ -591,7 +591,7 @@ local fn send(quote, png)
 			timeout_ms = 30000,
 		}, fn(put)
 			if not put or not put.ok then
-				return fail("upload the image", put and put.status)
+				return fail("upload the image", put?.status)
 			end
 			post(quote, slot)
 		end)
@@ -617,10 +617,10 @@ local fn fetch_voids(quote, done)
 		body = body,
 		timeout_ms = VOIDS_TIMEOUT_MS,
 	}, fn(response)
-		local reply = response and response.ok and (response.json or astral.json.decode(response.body or ""))
+		local reply = response?.ok and (response.json or astral.json.decode(response.body or ""))
 		local url = type(reply) == "table" and reply.url
 		if type(url) != "string" or not url:find("^https://") then
-			astral.log("Voids didn't return a quote image:", response and response.status, response and response.error)
+			astral.log("Voids didn't return a quote image:", response?.status, response?.error)
 			return done(nil)
 		end
 		done(url)
@@ -630,9 +630,9 @@ end
 -- Downloads the hosted card for sending. `done(png)` gets the bytes, or nil.
 local fn download(url, done)
 	astral.net.request({ url = url, timeout_ms = VOIDS_TIMEOUT_MS }, fn(response)
-		local png = response and response.ok and response.body_base64 and astral.base64.decode(response.body_base64)
+		local png = response?.ok and response.body_base64 and astral.base64.decode(response.body_base64)
 		if not png or png:sub(2, 4) != "PNG" or #png > MAX_UPLOAD then
-			astral.log("Couldn't download the quote image:", response and response.status, response and response.error)
+			astral.log("Couldn't download the quote image:", response?.status, response?.error)
 			return done(nil)
 		end
 		done(png)

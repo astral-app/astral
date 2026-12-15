@@ -139,7 +139,7 @@ local fn settle(request, response)
 		sent_at[channel] = nil
 	end
 	local line = lines[channel]
-	if line and line.sending and line[1] and line[1].id == request.id then
+	if line?.sending and line[1] and line[1].id == request.id then
 		line.sending = nil
 		table.remove(line, 1)
 		process(channel)

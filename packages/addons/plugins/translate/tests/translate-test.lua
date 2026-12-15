@@ -71,7 +71,7 @@ astral = {
 	},
 	ui = {
 		message_action = fn(label, callback, options)
-			actions[label] = { callback = callback, when = options and options.when }
+			actions[label] = { callback = callback, when = options?.when }
 			if label == "Translate" then
 				action = callback
 			end
@@ -92,7 +92,7 @@ astral = {
 	},
 	messages = {
 		set_text = fn(_channel, message, text, options)
-			displayed[message] = text and { text = text, note = options and options.note } or nil
+			displayed[message] = text and { text = text, note = options?.note } or nil
 		end,
 		get_text = |message| -> displayed[message] and displayed[message].text,
 	},

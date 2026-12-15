@@ -50,7 +50,7 @@ local fn has_role_color(guild_id, user_id)
 	end
 	for _, id in ipairs(member.roles or {}) do
 		local role = guild.roles[id]
-		if role and role.colors and (role.colors.primary_color or 0) > 0 then
+		if role?.colors and (role.colors.primary_color or 0) > 0 then
 			return true
 		end
 	end

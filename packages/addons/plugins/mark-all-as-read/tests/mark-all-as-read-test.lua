@@ -168,9 +168,9 @@ astral = {
 	Align = { Center = "center" },
 	i18n = {
 		t = fn(key, data)
-			if data and data.failed then return key .. ":" .. data.failed end
-			if data and data.message then return key .. ":" .. data.message end
-			if data and data.depth then return key .. ":" .. data.servers .. "@" .. data.depth end
+			if data?.failed then return key .. ":" .. data.failed end
+			if data?.message then return key .. ":" .. data.message end
+			if data?.depth then return key .. ":" .. data.servers .. "@" .. data.depth end
 			return key
 		end,
 	},

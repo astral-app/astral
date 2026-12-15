@@ -82,7 +82,7 @@ end
 
 local fn label_of(id)
 	local node = id and astral.ui.node(id)
-	return node and node.label
+	return node?.label
 end
 
 astral.ui.patch({ within = BELL, type = astral.PatchNodeType.Text }, fn(node)

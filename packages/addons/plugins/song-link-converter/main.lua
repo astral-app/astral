@@ -83,7 +83,7 @@ end
 local fn search_query(link, done)
 	if link.service == "spotify" then
 		fetch(link.url, fn(response)
-			local html = response and response.body or ""
+			local html = response?.body or ""
 			local description = meta_content(html, "og:description")
 			done(joined(description and description:match("^(.-) · "), meta_content(html, "og:title")))
 		end)

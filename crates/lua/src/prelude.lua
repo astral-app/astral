@@ -28,8 +28,8 @@ local native = {
 	menu_action = astral.ui.menu_action,
 	permission = astral.discord.permission,
 	enums = astral.enums,
-	picked = astral.media and astral.media.picked,
-	picked_url = astral.media and astral.media.picked_url,
+	picked = astral.media?.picked,
+	picked_url = astral.media?.picked_url,
 }
 astral.enums = nil
 astral.ui.register_composer_button = nil
@@ -315,7 +315,7 @@ fn Pill:build()
 		return {
 			icon = self.icon,
 			text = self.text,
-			tint = self.tint and self.tint.value or nil,
+			tint = self.tint?.value or nil,
 			action = self.action,
 			trailing = self.after_time or nil,
 			leading = self.before_name or nil,
@@ -631,7 +631,7 @@ end
 
 fn Lru:peek(key)
 	local entry = self.entries[key]
-	return entry and entry.value
+	return entry?.value
 end
 
 fn Lru:has(key)
@@ -1089,7 +1089,7 @@ end
 
 fn astral.ui.message_action(label, callback, options)
 	local wrapped = options
-	if options and options.when then
+	if options?.when then
 		wrapped = {
 			icon = options.icon,
 			danger = options.danger,
@@ -1106,7 +1106,7 @@ end
 
 fn astral.ui.menu_action(label, callback, options)
 	local wrapped = options
-	if options and options.when then
+	if options?.when then
 		wrapped = {
 			icon = options.icon,
 			danger = options.danger,

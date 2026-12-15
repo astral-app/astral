@@ -451,7 +451,7 @@ end
 
 local fn sticker_name(sticker)
 	local info = sticker_info(sticker)
-	return info and info.name or sticker
+	return info?.name or sticker
 end
 
 local fn pressed_sticker()

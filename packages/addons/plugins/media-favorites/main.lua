@@ -102,7 +102,7 @@ local fn load(target)
 		path = $"/channels/{target.channel_id}/messages?around={key}&limit=1",
 	}, fn(response)
 		loading[key] = nil
-		local ok, messages = pcall(astral.json.decode, response and response.ok and response.body or "")
+		local ok, messages = pcall(astral.json.decode, response?.ok and response.body or "")
 		local message = ok and type(messages) == "table" and messages[1] or nil
 		media[key] = type(message) == "table" and message.id == key and first_media(message) or false
 		astral.ui.refresh()
@@ -123,7 +123,7 @@ end
 
 local fn favorite(item)
 	astral.discord.request({ path = SETTINGS_PATH }, fn(response)
-		local ok, body = pcall(astral.json.decode, response and response.ok and response.body or "")
+		local ok, body = pcall(astral.json.decode, response?.ok and response.body or "")
 		local existing = ok and type(body) == "table" and astral.base64.decode(body.settings or "") or nil
 		if not existing then
 			astral.toasts.error(t("FAILED"))
@@ -135,7 +135,7 @@ local fn favorite(item)
 			path = SETTINGS_PATH,
 			body = { settings = astral.base64.encode(merged) },
 		}, fn(saved)
-			if saved and saved.ok then
+			if saved?.ok then
 				astral.toasts.success(t("ADDED"))
 			else
 				astral.toasts.error(t("FAILED"))

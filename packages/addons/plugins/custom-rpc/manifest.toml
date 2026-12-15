@@ -1,7 +1,7 @@
 id = "astral.custom-rpc"
 name = "Custom RPC"
 description = "Shows a Rich Presence of your own on your profile: any name, text, images, timer and buttons."
-version = "0.0.3"
+version = "0.0.4"
 min_api_version = "0.2.0"
 icon = "GlobeEarthIcon"
 main = "main.lua"

@@ -213,7 +213,7 @@ local USER_KINDS = { [KIND.Friend] = true, [KIND.Cancelled] = true, [KIND.Declin
 
 local fn user_picture(id)
 	local user = astral.discord.user(id)
-	return astral.discord.avatar_url({ id = id, avatar = user and user.avatar }, { size = 64, format = "png" })
+	return astral.discord.avatar_url({ id = id, avatar = user?.avatar }, { size = 64, format = "png" })
 end
 
 local fn guild_picture(id)
@@ -483,7 +483,7 @@ local fn on_relationship_change(data)
 	local existing = state.friends[id]
 	state.friends[id] = {
 		type = kind,
-		name = user_name(data.user) or data.nickname or (existing and existing.name) or cached_user_name(id),
+		name = user_name(data.user) or data.nickname or (existing?.name) or cached_user_name(id),
 	}
 	note_live("friends", id, state.friends[id])
 	save_soon()
@@ -498,8 +498,8 @@ local fn on_relationship_remove(data)
 	-- The event's own type first: what we stored may be older than a change we missed.
 	local previous = relationship_type(data.type)
 		or astral.discord.relationship(id)
-		or (existing and existing.type)
-	local name = (existing and existing.name) or user_name(data.user) or cached_user_name(id)
+		or (existing?.type)
+	local name = (existing?.name) or user_name(data.user) or cached_user_name(id)
 	state.friends[id] = nil
 	note_live("friends", id, nil)
 	save_soon()
@@ -519,7 +519,7 @@ local fn on_guild_delete(data)
 	end
 	local known = state.guilds[data.id]
 	local cached = astral.discord.guild(data.id)
-	local name = named(known) or (cached and cached.name)
+	local name = named(known) or (cached?.name)
 	state.guilds[data.id] = nil
 	note_live("guilds", data.id, nil)
 	save_soon()

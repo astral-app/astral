@@ -67,7 +67,7 @@ local fn toast(text)
 end
 
 local fn server_message(response, fallback)
-	local body = response and response.json
+	local body = response?.json
 	if type(body) == "table" and type(body.message) == "string" and body.message != "" then
 		return body.message
 	end
@@ -96,7 +96,7 @@ local fn request(path, method, body, callback)
 		body = body and astral.json.encode(body) or nil,
 		timeout_ms = 15000,
 	}, fn(response)
-		local ok = response and response.ok
+		local ok = response?.ok
 		if not ok then
 			toast(server_message(response))
 		end
@@ -109,7 +109,7 @@ local fn is_admin()
 end
 
 local fn blocked(user_id)
-	for _, id in ipairs(reviewdb_user and reviewdb_user.blockedUsers or {}) do
+	for _, id in ipairs(reviewdb_user?.blockedUsers or {}) do
 		if id == user_id then
 			return true
 		end
@@ -357,7 +357,7 @@ local fn render(state)
 					items = {
 						{
 							type = astral.SheetItemType.Text,
-							text = tostring(review.sender and review.sender.username or ""),
+							text = tostring(review.sender?.username or ""),
 							bold = true,
 							size = 14,
 						},
@@ -425,7 +425,7 @@ local fn load(state, offset)
 	astral.net.request(
 		{ url = API_URL .. path, headers = { Accept = "application/json" }, timeout_ms = 15000 },
 		fn(response)
-			local body = response and response.ok and response.json
+			local body = response?.ok and response.json
 			if type(body) != "table" then
 				state.loading = false
 				toast(response and response.status == 429 and t("RATE_LIMITED") or t("FETCH_REVIEWS_FAILED"))
@@ -707,8 +707,8 @@ local fn finish_sign_in(location, done)
 		headers = { Accept = "application/json" },
 		timeout_ms = 15000,
 	}, fn(response)
-		local body = response and response.json
-		if not (response and response.ok) then
+		local body = response?.json
+		if not (response?.ok) then
 			toast(server_message(response, t("LOGIN_FAILED")))
 			return
 		end
@@ -772,7 +772,7 @@ fn sign_in(done)
 			path = $"/oauth2/authorize?{authorize_url()}",
 			body = { permissions = "0", authorize = true, integration_type = 0 },
 		}, fn(response)
-			local location = response and response.ok and type(response.json) == "table" and response.json.location
+			local location = response?.ok and type(response.json) == "table" and response.json.location
 			if type(location) == "string" and location:sub(1, #AUTH_REDIRECT_URI) == AUTH_REDIRECT_URI then
 				finish_sign_in(location, done)
 				return

@@ -233,7 +233,7 @@ local fn offer(guild_id, channel)
 	if state and state.unread ~= true and (tonumber(state.mention_count) or 0) == 0 then
 		return
 	end
-	local message_id = state and state.last_message_id or nil
+	local message_id = state?.last_message_id or nil
 	if not is_id(message_id) then
 		message_id = channel.last_message_id
 	end

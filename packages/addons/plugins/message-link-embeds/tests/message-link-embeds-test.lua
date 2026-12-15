@@ -54,7 +54,7 @@ astral = {
 	time = {
 		iso = fn(milliseconds, options)
 			local day = 25 + (milliseconds or 0) // 86400000
-			return options and options.local_time and $"2026-11-{day} 16:32" or $"2026-11-{day} 15:32 UTC"
+			return options?.local_time and $"2026-11-{day} 16:32" or $"2026-11-{day} 15:32 UTC"
 		end,
 		now_ms = || -> now,
 		after = fn(_, func)
@@ -68,7 +68,7 @@ astral = {
 		avatar_url = fn(user, options)
 			local cdn, format = "https://cdn.discordapp.com", options.format or "webp"
 			local member = options.guild and astral.discord.member(options.guild, user.id)
-			if member and member.avatar then
+			if member?.avatar then
 				return $"{cdn}/guilds/{options.guild}/users/{user.id}/avatars/{member.avatar}.{format}?size={options.size}"
 			end
 			if user.avatar then

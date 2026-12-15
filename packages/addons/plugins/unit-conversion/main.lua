@@ -72,7 +72,7 @@ local fn refresh_rates()
 		loading = false
 		local fresh = response and response.status == 200 and parse_rates(response.json)
 		if not fresh then
-			astral.log($"Failed to load exchange rates from {RATES_URL}: HTTP {tostring(response and response.status)}")
+			astral.log($"Failed to load exchange rates from {RATES_URL}: HTTP {tostring(response?.status)}")
 			return
 		end
 		fresh.fetched_at = astral.time.now_ms()
@@ -141,7 +141,7 @@ local fn split_span(span, preferences, out, message_id)
 end
 
 astral.ui.text_transform(fn(spans, context)
-	local message_id = context and context.message_id
+	local message_id = context?.message_id
 	if message_id then
 		originals:delete(message_id)
 	end

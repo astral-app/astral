@@ -89,7 +89,7 @@ local fn definition_sheet(word, state)
 		items[#items + 1] = action_row(t("PLAY"), "play", "voice_normal")
 		items[#items + 1] = action_row(saved and t("SAVED") or t("SAVE"), "save", saved and "star" or "star_outline")
 	end
-	return { title = entry and entry.word or word, items = items }
+	return { title = entry?.word or word, items = items }
 end
 
 local fn play(entry)
@@ -110,7 +110,7 @@ local fn open_definition(word)
 			play(entry)
 		elseif action == "save" and entry then
 			local first = entry.meanings[1] and entry.meanings[1].senses[1]
-			if not vocabulary.toggle(word, first and first.definition or "") then
+			if not vocabulary.toggle(word, first?.definition or "") then
 				toast(t("REMOVED"))
 			end
 			sheet:update(definition_sheet(word, state))

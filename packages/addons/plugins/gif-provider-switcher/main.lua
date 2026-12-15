@@ -45,7 +45,7 @@ end
 
 local fn tenor_gif(item, format)
 	local media = type(item.media) == "table" and item.media[1] or nil
-	local gif = media and media.gif
+	local gif = media?.gif
 	local rendition = media and media[tenor_format(format)]
 	if not gif or not gif.url or not rendition or not rendition.url or not item.itemurl then
 		return nil
@@ -120,7 +120,7 @@ end
 
 local fn gifs_from(provider, body, format)
 	local gifs = astral.json.array()
-	local items = provider == "tenor" and (body and body.results) or (body and body.data)
+	local items = provider == "tenor" and (body?.results) or (body?.data)
 	for _, item in ipairs(items or {}) do
 		local gif = provider == "tenor" and tenor_gif(item, format) or giphy_gif(item, format)
 		if gif then
@@ -236,7 +236,7 @@ end
 local fn showing_gifs(id)
 	local node = astral.ui.node(id)
 	for _ = 1, 8 do
-		local parent = node and node.parent and astral.ui.node(node.parent)
+		local parent = node?.parent and astral.ui.node(node.parent)
 		if not parent then
 			return false
 		end

@@ -65,12 +65,12 @@ local fn hides_content(content)
 end
 
 local fn referenced_author(message)
-	local reference = message and message.reference
+	local reference = message?.reference
 	if type(reference) != "table" or not reference.channel_id or not reference.message_id then
 		return nil
 	end
 	local referenced = astral.discord.message(reference.channel_id, reference.message_id)
-	return referenced and referenced.author and referenced.author.id
+	return referenced?.author and referenced.author.id
 end
 
 local fn hides_loaded(node)
@@ -79,8 +79,8 @@ local fn hides_loaded(node)
 	end
 	refresh_rules()
 	local message = astral.discord.message(node.channel_id, node.message_id)
-	local author = node.author_id or (message and message.author and message.author.id)
-	if hidden_user(author) or (message and message.content and hides_content(message.content)) then
+	local author = node.author_id or (message?.author and message.author.id)
+	if hidden_user(author) or (message?.content and hides_content(message.content)) then
 		return true
 	end
 	return astral.settings.values.replies and hidden_user(referenced_author(message)) or false

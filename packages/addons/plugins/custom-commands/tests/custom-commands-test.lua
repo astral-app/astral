@@ -76,7 +76,7 @@ astral = {
 		decode = |text| -> text:sub(5),
 	},
 	i18n = {
-		t = |key, values| -> key .. (values and values.name and ($":{values.name}") or ""),
+		t = |key, values| -> key .. (values?.name and ($":{values.name}") or ""),
 	},
 }
 dofile(arg[1])

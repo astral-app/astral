@@ -69,8 +69,8 @@ astral = {
 astral.Pill = fn(text, options)
 	return {
 		text = text,
-		icon = options and options.icon,
-		tint = options and options.tint,
+		icon = options?.icon,
+		tint = options?.tint,
 		shaped = fn(self, shape)
 			self.shape = shape
 			return self

@@ -1,6 +1,6 @@
 local fn avatar_url(id, guild_id)
 	local user = astral.discord.user(id)
-	return astral.discord.avatar_url({ id = id, avatar = user and user.avatar }, { size = 48, guild = guild_id })
+	return astral.discord.avatar_url({ id = id, avatar = user?.avatar }, { size = 48, guild = guild_id })
 end
 
 astral.ui.style_text(fn(node)

@@ -15,7 +15,7 @@ end
 local fn json(url, headers, callback)
 	astral.net.request({ url = url, headers = headers, timeout_ms = TIMEOUT_MS }, fn(response)
 		if not response or response.status != 200 or type(response.body) != "string" then
-			callback(nil, response and response.status)
+			callback(nil, response?.status)
 			return
 		end
 		local ok, decoded = pcall(astral.json.decode, response.body)

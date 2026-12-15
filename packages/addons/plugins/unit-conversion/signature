@@ -1,4 +1,4 @@
-signature = "jH6WCciZECQJqNy0DCnRw1TgMiHRsfXs4mhUpjRy/YFMdyRpgHnIMN2tvzXkXz8/VmetxYgmI+sy67Rc86pXCQ=="
+signature = "23RKU6SzP2TuFD1OV6fCB9Kxwp6Oi7dA6h2Q0vDtnjfNsNYrOkM1DlBbZpI3UuY1DnvScAV/aDeSCZ/J3S56Cw=="
 
 [files]
 "i18n/en-US.toml" = "61e193593ad4e678f374ebac9710829bfd828cedba0f25a135343b377241182e"
@@ -10,6 +10,6 @@ signature = "jH6WCciZECQJqNy0DCnRw1TgMiHRsfXs4mhUpjRy/YFMdyRpgHnIMN2tvzXkXz8/Vme
 "lib/prices.luac" = "7b7c12a9ecca110399b58c6cc9c1e2a89bd510fa2ac6f64e615304c896d69ea6"
 "lib/units.lua" = "b5aef073ecac83a145fd28947536931cd012450b97eb4ec17be1cd72c5a91726"
 "lib/units.luac" = "45fccadffe1e54e1217ca20129cfa36a9fd20c3009da666e46a2f950ceb99f43"
-"main.lua" = "bfa17aae935614d7162509bf8ebeacaf6a684564cc93deb2bcebd4d21e1a9df1"
-"main.luac" = "d662d95d4c345b747be30dc97118bb5ff56f8440434da54d9ce77a78e9a81dbb"
-"manifest.toml" = "8e40c79dddc065aab5154e4726c7050718cff995120d3651ac008dffee93fb59"
+"main.lua" = "f6f5ee446bd98bcf677f27501e64295ffd014ce00a835e6ddfb885fafcd01334"
+"main.luac" = "b6ecf9a4106c3f40a53025c762c252fd6db77b2c91165ee29f5c8a2bfb191b54"
+"manifest.toml" = "0f43154b55e655252ba11d98e8be3cdb92f0b8d4d119a7f75d50106d6b13dcc4"

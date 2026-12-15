@@ -34,7 +34,7 @@ local fn parse_recent_tracks(response)
 	if type(response) != "table" or response.error then
 		return nil
 	end
-	local tracks = response.recenttracks and response.recenttracks.track
+	local tracks = response.recenttracks?.track
 	local track = type(tracks) == "table" and (tracks[1] or tracks) or nil
 	if type(track) != "table" then
 		return nil

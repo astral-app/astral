@@ -183,7 +183,7 @@ local fn note_removed_attachments(data, message)
 	local now = attachment_names(data.attachments)
 	local removed = log.attachments[data.id] or {}
 	local found = false
-	for id, name in attachment_names(message and message.attachments) do
+	for id, name in attachment_names(message?.attachments) do
 		if not now[id] then
 			removed[#removed + 1] = name
 			found = true
@@ -208,7 +208,7 @@ local fn on_update(data)
 	if type(data.content) != "string" then
 		return
 	end
-	local previous = message and message.content
+	local previous = message?.content
 	if recent[data.id] then
 		recent[data.id].content = data.content
 	end
@@ -331,7 +331,7 @@ local fn inline_history(edits, context)
 	end
 	local latest = recent[context.message_id]
 		or (context.channel_id and message_of(context.channel_id, context.message_id))
-	return not has_list(latest and latest.content) and edits or nil
+	return not has_list(latest?.content) and edits or nil
 end
 
 astral.ui.text_transform(fn(spans, context)

@@ -15,7 +15,7 @@ local fn avatar_url(user)
 end
 
 local fn avatar_decoration_url(user)
-	local asset = user.avatar_decoration_data and user.avatar_decoration_data.asset
+	local asset = user.avatar_decoration_data?.asset
 	if type(asset) != "string" or not asset:match("^[%w_%-]+$") then
 		return nil
 	end
@@ -33,8 +33,8 @@ local fn guild_author(channel, id)
 end
 
 local fn guild_badge_url(primary_guild)
-	local guild_id = primary_guild and primary_guild.identity_guild_id
-	local badge = primary_guild and primary_guild.badge
+	local guild_id = primary_guild?.identity_guild_id
+	local badge = primary_guild?.badge
 	if
 		type(guild_id) != "string"
 		or not guild_id:match("^%d+$")
@@ -47,11 +47,11 @@ local fn guild_badge_url(primary_guild)
 end
 
 local fn highest_role_color(guild, member)
-	local roles = guild and guild.roles or {}
+	local roles = guild?.roles or {}
 	local best_position, best_color = -1, nil
-	for _, id in ipairs(member and member.roles or {}) do
+	for _, id in ipairs(member?.roles or {}) do
 		local role = roles[id]
-		local color = role and tonumber(role.colors and role.colors.primary_color) or 0
+		local color = role and tonumber(role.colors?.primary_color) or 0
 		if color == 0 and role then
 			color = tonumber(role.color) or 0
 		end
@@ -108,13 +108,13 @@ local fn preview_items(text, channel)
 	if id then
 		guild, member = guild_author(channel, id)
 	end
-	local nickname = member and member.nick
+	local nickname = member?.nick
 	local name = nickname and nickname != "" and nickname or (user and (user.global_name or user.username)) or "You"
 	local header =
 		{ type = astral.SheetItemType.Text, text = name, bold = true, color = highest_role_color(guild, member) }
-	local primary_guild = user and user.primary_guild
+	local primary_guild = user?.primary_guild
 	local guild_tag_text, guild_badge
-	if primary_guild and primary_guild.identity_enabled and type(primary_guild.tag) == "string" then
+	if primary_guild?.identity_enabled and type(primary_guild.tag) == "string" then
 		guild_tag_text = primary_guild.tag
 		guild_badge = guild_badge_url(primary_guild)
 	end
