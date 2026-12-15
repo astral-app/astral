@@ -15,7 +15,15 @@ import {
 import { emptyEmojiPack, emojiImages, emojiPackFiles, type EmojiPack } from './studio/emoji-pack';
 import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
 import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
-import { type AppTheme, EMPTY_PALETTE, loadPalette, type Palette } from './colors';
+import {
+	type AppTheme,
+	EMPTY_PALETTE,
+	type GradientPreset,
+	loadGradientPresets,
+	loadPalette,
+	type Palette,
+	withGradient,
+} from './colors';
 import { download, slug, zip } from './export';
 import { manifestProblems } from './engine/tools';
 import { editable } from './studio/editable';
@@ -84,6 +92,8 @@ export class Studio {
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#appTheme = createSignal<AppTheme>('dark');
+	#gradient = createSignal<GradientPreset | undefined>(undefined);
+	#gradients = createSignal<GradientPreset[]>([]);
 	#coverage = createSignal(false);
 	#fetchText: FetchText | undefined;
 	#themeText = createSignal('');
@@ -148,9 +158,31 @@ export class Studio {
 	 */
 	async showAppTheme(theme: AppTheme): Promise<void> {
 		this.#appTheme[1](theme);
+		this.#gradient[1](undefined);
 
 		if (this.#fetchText) {
 			this.palette = await loadPalette(this.#fetchText, theme);
+		}
+	}
+
+	get gradient(): GradientPreset | undefined {
+		return this.#gradient[0]();
+	}
+
+	get gradients(): GradientPreset[] {
+		return this.#gradients[0]();
+	}
+
+	/**
+	 * Recolours the phone with one of Discord's Nitro gradient themes.
+	 * @param preset The gradient theme to show.
+	 */
+	async showGradient(preset: GradientPreset): Promise<void> {
+		this.#appTheme[1](preset.theme);
+		this.#gradient[1](preset);
+
+		if (this.#fetchText) {
+			this.palette = withGradient(await loadPalette(this.#fetchText, preset.theme), preset);
 		}
 	}
 
@@ -239,6 +271,7 @@ export class Studio {
 		this.theme = storedTheme();
 		this.#fetchText = fetchText;
 		this.palette = await loadPalette(fetchText, this.appTheme);
+		this.#gradients[1](await loadGradientPresets(fetchText));
 	}
 
 	/** Saves the theme to localStorage. */

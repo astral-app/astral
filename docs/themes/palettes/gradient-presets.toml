@@ -1,0 +1,178 @@
+name = "Discord gradient themes"
+source = "Discord 359.0 JavaScript bundle, BACKGROUND_GRADIENT_PRESETS (stop colours in discord-raw.toml)"
+
+[presets.mint_apple]
+name = "Mint Apple"
+theme = "light"
+angle = 180
+midpoint = 27
+colors = ["BG_GRADIENT_MINT_APPLE_1", "BG_GRADIENT_MINT_APPLE_2", "BG_GRADIENT_MINT_APPLE_3"]
+positions = [6.15, 48.7, 93.07]
+
+[presets.citrus_sherbert]
+name = "Citrus Sherbert"
+theme = "light"
+angle = 180
+midpoint = 27
+colors = ["BG_GRADIENT_CITRUS_SHERBERT_1", "BG_GRADIENT_CITRUS_SHERBERT_2"]
+positions = [31.1, 67.09]
+
+[presets.retro_raincloud]
+name = "Retro Raincloud"
+theme = "light"
+angle = 148.71
+midpoint = 50
+colors = ["BG_GRADIENT_RETRO_RAINCLOUD_1", "BG_GRADIENT_RETRO_RAINCLOUD_2", "BG_GRADIENT_RETRO_RAINCLOUD_2", "BG_GRADIENT_RETRO_RAINCLOUD_1"]
+positions = [5.64, 26.38, 49.92, 73.12]
+
+[presets.hanami]
+name = "Hanami"
+theme = "light"
+angle = 38.08
+midpoint = 50
+colors = ["BG_GRADIENT_HANAMI_1", "BG_GRADIENT_HANAMI_2", "BG_GRADIENT_HANAMI_3"]
+positions = [3.56, 35.49, 68.78]
+
+[presets.sunrise]
+name = "Sunrise"
+theme = "light"
+angle = 154.19
+midpoint = 50
+colors = ["BG_GRADIENT_SUNRISE_1", "BG_GRADIENT_SUNRISE_2", "BG_GRADIENT_SUNRISE_3"]
+positions = [8.62, 48.07, 76.04]
+
+[presets.cotton_candy]
+name = "Cotton Candy"
+theme = "light"
+angle = 180.14
+midpoint = 50
+colors = ["BG_GRADIENT_COTTON_CANDY_1", "BG_GRADIENT_COTTON_CANDY_2"]
+positions = [8.5, 94.28]
+
+[presets.lofi_vibes]
+name = "LoFi Vibes"
+theme = "light"
+angle = 179.52
+midpoint = 27
+colors = ["BG_GRADIENT_LOFI_VIBES_1", "BG_GRADIENT_LOFI_VIBES_2", "BG_GRADIENT_LOFI_VIBES_3", "BG_GRADIENT_LOFI_VIBES_4"]
+positions = [7.08, 34.94, 65.12, 96.23]
+
+[presets.desert_khaki]
+name = "Desert Khaki"
+theme = "light"
+angle = 38.99
+midpoint = 50
+colors = ["BG_GRADIENT_DESERT_KHAKI_1", "BG_GRADIENT_DESERT_KHAKI_2", "BG_GRADIENT_DESERT_KHAKI_3"]
+positions = [12.92, 32.92, 52.11]
+
+[presets.sunset]
+name = "Sunset"
+theme = "dark"
+angle = 141.68
+midpoint = 35
+colors = ["BG_GRADIENT_SUNSET_1", "BG_GRADIENT_SUNSET_2"]
+positions = [27.57, 71.25]
+
+[presets.chroma_glow]
+name = "Chroma Glow"
+theme = "dark"
+angle = 128.92
+midpoint = 15
+colors = ["BG_GRADIENT_CHROMA_GLOW_1", "BG_GRADIENT_CHROMA_GLOW_2", "BG_GRADIENT_CHROMA_GLOW_3", "BG_GRADIENT_CHROMA_GLOW_4", "BG_GRADIENT_CHROMA_GLOW_5"]
+positions = [3.94, 26.1, 39.82, 56.89, 76.45]
+
+[presets.forest]
+name = "Forest"
+theme = "dark"
+angle = 162.27
+midpoint = 50
+colors = ["BG_GRADIENT_FOREST_1", "BG_GRADIENT_FOREST_2", "BG_GRADIENT_FOREST_3", "BG_GRADIENT_FOREST_4", "BG_GRADIENT_FOREST_5"]
+positions = [11.2, 29.93, 48.64, 67.85, 83.54]
+
+[presets.crimson_moon]
+name = "Crimson Moon"
+theme = "dark"
+angle = 64.92
+midpoint = 30
+colors = ["BG_GRADIENT_CRIMSON_MOON_1", "BG_GRADIENT_CRIMSON_MOON_2"]
+positions = [16.17, 72.0]
+
+[presets.midnight_blurple]
+name = "Midnight Blurple"
+theme = "dark"
+angle = 48.17
+midpoint = 24
+colors = ["BG_GRADIENT_MIDNIGHT_BLURPLE_1", "BG_GRADIENT_MIDNIGHT_BLURPLE_2"]
+positions = [11.21, 61.92]
+
+[presets.mars]
+name = "Mars"
+theme = "dark"
+angle = 170.82
+midpoint = 50
+colors = ["BG_GRADIENT_MARS_1", "BG_GRADIENT_MARS_2"]
+positions = [14.61, 74.62]
+
+[presets.dusk]
+name = "Dusk"
+theme = "dark"
+angle = 180
+midpoint = 50
+colors = ["BG_GRADIENT_DUSK_1", "BG_GRADIENT_DUSK_2"]
+positions = [12.84, 85.99]
+
+[presets.under_the_sea]
+name = "Under the Sea"
+theme = "dark"
+angle = 179.14
+midpoint = 50
+colors = ["BG_GRADIENT_UNDER_THE_SEA_1", "BG_GRADIENT_UNDER_THE_SEA_2", "BG_GRADIENT_UNDER_THE_SEA_3"]
+positions = [1.91, 48.99, 96.35]
+
+[presets.retro_storm]
+name = "Retro Storm"
+theme = "dark"
+angle = 148.71
+midpoint = 61
+colors = ["BG_GRADIENT_RETRO_STORM_1", "BG_GRADIENT_RETRO_STORM_2", "BG_GRADIENT_RETRO_STORM_2", "BG_GRADIENT_RETRO_STORM_1"]
+positions = [5.64, 26.38, 49.92, 73.12]
+
+[presets.neon_nights]
+name = "Neon Nights"
+theme = "dark"
+angle = 180
+midpoint = 50
+colors = ["BG_GRADIENT_NEON_NIGHTS_1", "BG_GRADIENT_NEON_NIGHTS_2", "BG_GRADIENT_NEON_NIGHTS_3"]
+positions = [0.0, 50.0, 100.0]
+
+[presets.strawberry_lemonade]
+name = "Strawberry Lemonade"
+theme = "dark"
+angle = 161.03
+midpoint = 32
+colors = ["BG_GRADIENT_STRAWBERRY_LEMONADE_1", "BG_GRADIENT_STRAWBERRY_LEMONADE_2", "BG_GRADIENT_STRAWBERRY_LEMONADE_3"]
+positions = [18.79, 49.76, 80.72]
+
+[presets.aurora]
+name = "Aurora"
+theme = "dark"
+angle = 239.16
+midpoint = 34
+colors = ["BG_GRADIENT_AURORA_1", "BG_GRADIENT_AURORA_2", "BG_GRADIENT_AURORA_3", "BG_GRADIENT_AURORA_4", "BG_GRADIENT_AURORA_5"]
+positions = [10.39, 26.87, 48.31, 64.98, 92.5]
+
+[presets.sepia]
+name = "Sepia"
+theme = "dark"
+angle = 69.98
+midpoint = 50
+colors = ["BG_GRADIENT_SEPIA_1", "BG_GRADIENT_SEPIA_2"]
+positions = [14.14, 60.35]
+
+[presets.blurple_twilight]
+name = "Blurple Twilight"
+theme = "dark"
+angle = 47.61
+midpoint = 50
+colors = ["BG_GRADIENT_BLURPLE_TWILIGHT_1", "BG_GRADIENT_BLURPLE_TWILIGHT_2"]
+positions = [11.18, 64.54]

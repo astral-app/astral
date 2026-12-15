@@ -39,8 +39,23 @@ function networkNamed(value: string): NetworkMode {
 	return NETWORK_MODES.find((mode) => mode === value) ?? 'online';
 }
 
+const GRADIENT_CHOICE = 'gradient:';
+
 function appThemeNamed(value: string): AppTheme {
 	return APP_THEMES.find((theme) => theme === value) ?? 'dark';
+}
+
+function themeChoice(studio: Studio): string {
+	const gradient = studio.gradient;
+
+	return gradient ? `${GRADIENT_CHOICE}${gradient.id}` : studio.appTheme;
+}
+
+function showThemeChoice(studio: Studio, value: string): Promise<void> {
+	const id = value.startsWith(GRADIENT_CHOICE) ? value.slice(GRADIENT_CHOICE.length) : undefined;
+	const preset = id ? studio.gradients.find((gradient) => gradient.id === id) : undefined;
+
+	return preset ? studio.showGradient(preset) : studio.showAppTheme(appThemeNamed(value));
 }
 
 const MIN_SCALE = 0.55;
@@ -245,14 +260,21 @@ export function Device(props: DeviceProps) {
 				<select
 					class='pg-input device-app-theme'
 					aria-label='Discord app theme'
-					value={props.studio.appTheme}
-					onChange={(event) =>
-						void props.studio.showAppTheme(appThemeNamed(event.currentTarget.value))
-					}
+					value={themeChoice(props.studio)}
+					onChange={(event) => void showThemeChoice(props.studio, event.currentTarget.value)}
 				>
 					<For each={APP_THEMES}>
 						{(theme) => <option value={theme}>{APP_THEME_LABELS[theme]}</option>}
 					</For>
+					<Show when={props.studio.gradients.length > 0}>
+						<optgroup label='Nitro gradients'>
+							<For each={props.studio.gradients}>
+								{(preset) => (
+									<option value={`${GRADIENT_CHOICE}${preset.id}`}>{preset.name}</option>
+								)}
+							</For>
+						</optgroup>
+					</Show>
 				</select>
 				<Show when={props.studio.mode === 'plugin'}>
 					<Tooltip
