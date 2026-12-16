@@ -13,7 +13,11 @@ const plain: DrawRun = {
 };
 const measure = (text: string) => text.length * 10;
 
-function labelOf(runs: Partial<DrawRun>[], align = 'left'): DrawLabel {
+function labelOf(
+	runs: Partial<DrawRun>[],
+	align = 'left',
+	maxLines: number | null = null,
+): DrawLabel {
 	const full = runs.map((run) => ({ ...plain, ...run }));
 
 	return {
@@ -23,6 +27,7 @@ function labelOf(runs: Partial<DrawRun>[], align = 'left'): DrawLabel {
 		size: 16,
 		weight: 400,
 		line_height: null,
+		max_lines: maxLines,
 		align,
 	};
 }
@@ -36,6 +41,24 @@ describe('wrapRuns', () => {
 			'three',
 		]);
 		expect(lines[0]?.width).toBe(70);
+	});
+
+	test('breaks inside a word wider than the line', () => {
+		const lines = wrapRuns(labelOf([{ text: 'go abcdefgh' }]), 50, measure);
+
+		expect(lines.map((line) => line.pieces.map((piece) => piece.text).join(''))).toEqual([
+			'go',
+			'abcde',
+			'fgh',
+		]);
+	});
+
+	test('ends in an ellipsis at the line limit', () => {
+		const lines = wrapRuns(labelOf([{ text: 'one two three' }], 'left', 1), 90, measure);
+
+		expect(lines.map((line) => line.pieces.map((piece) => piece.text).join(''))).toEqual([
+			'one two…',
+		]);
 	});
 
 	test('keeps runs apart and honours newlines', () => {

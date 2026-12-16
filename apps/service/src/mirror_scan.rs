@@ -107,9 +107,14 @@ async fn history(
     let mut found = BTreeMap::new();
     let readable = channels
         .iter()
-        .filter(|channel| everyone_reads(guild, channel) && channel.last_message_id.is_some());
+        .filter(|channel| everyone_reads(guild, channel));
 
     for channel in readable.take(CHANNELS_PER_RUN) {
+        if channel.last_message_id.is_none() {
+            found.insert(channel.id.clone(), Vec::new());
+            continue;
+        }
+
         let path = format!(
             "/channels/{}/messages?limit={MESSAGES_PER_CHANNEL}",
             channel.id

@@ -32,6 +32,7 @@ pub struct Label {
     pub size: f32,
     pub weight: f32,
     pub line_height: Option<f32>,
+    pub max_lines: Option<u32>,
     pub align: String,
 }
 
@@ -167,6 +168,9 @@ fn label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
         size: number(props, "fontSize").unwrap_or(DEFAULT_FONT_SIZE) * scale,
         weight: number(props, "fontWeight").unwrap_or(400.0),
         line_height: number(props, "lineHeight").map(|height| height * scale),
+        max_lines: number(props, "maxLines")
+            .filter(|lines| *lines >= 1.0)
+            .map(|lines| lines as u32),
         align: text(props, "textAlign").unwrap_or("left").to_owned(),
     })
 }

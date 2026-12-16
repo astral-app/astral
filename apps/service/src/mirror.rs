@@ -114,6 +114,9 @@ pub struct EmbedName {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Embed {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub url: Option<String>,
     pub title: Option<String>,
     pub description: Option<String>,
     pub color: Option<u32>,
@@ -121,6 +124,7 @@ pub struct Embed {
     pub author: Option<EmbedName>,
     pub image: Option<EmbedImage>,
     pub thumbnail: Option<EmbedImage>,
+    pub video: Option<EmbedImage>,
 }
 
 #[derive(Deserialize, Default)]
@@ -194,6 +198,8 @@ pub struct MirroredImage {
 
 #[derive(Serialize, Debug, PartialEq, Default)]
 pub struct MirroredEmbed {
+    pub kind: String,
+    pub url: Option<String>,
     pub provider: Option<String>,
     pub author: Option<String>,
     pub title: Option<String>,
@@ -201,6 +207,7 @@ pub struct MirroredEmbed {
     pub color: Option<String>,
     pub image: Option<MirroredImage>,
     pub thumbnail: Option<MirroredImage>,
+    pub video: Option<MirroredImage>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -417,6 +424,8 @@ fn embed(embed: &Embed) -> MirroredEmbed {
     let named = |name: &Option<EmbedName>| name.as_ref().map(|name| name.name.clone());
 
     MirroredEmbed {
+        kind: embed.kind.clone(),
+        url: embed.url.clone(),
         provider: named(&embed.provider),
         author: named(&embed.author),
         title: embed.title.clone(),
@@ -424,6 +433,7 @@ fn embed(embed: &Embed) -> MirroredEmbed {
         color: embed.color.map(hex),
         image: embed_picture(embed.image.as_ref()),
         thumbnail: embed_picture(embed.thumbnail.as_ref()),
+        video: embed_picture(embed.video.as_ref()),
     }
 }
 

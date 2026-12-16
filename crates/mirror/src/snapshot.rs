@@ -48,6 +48,8 @@ pub struct Picture {
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Embed {
+    pub kind: String,
+    pub url: Option<String>,
     pub provider: Option<String>,
     pub author: Option<String>,
     pub title: Option<String>,
@@ -55,6 +57,7 @@ pub struct Embed {
     pub color: Option<String>,
     pub image: Option<Picture>,
     pub thumbnail: Option<Picture>,
+    pub video: Option<Picture>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -87,7 +90,21 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
 }
 
+impl Embed {
+    pub fn is_media(&self) -> bool {
+        matches!(self.kind.as_str(), "gifv" | "image") && self.thumbnail.is_some()
+    }
+}
+
 impl Message {
+    pub fn is_only_media(&self) -> bool {
+        let link = self.content.trim().trim_matches(['<', '>']);
+
+        self.embeds
+            .iter()
+            .any(|embed| embed.is_media() && embed.url.as_deref() == Some(link))
+    }
+
     pub fn is_empty(&self) -> bool {
         !self.joined
             && self.content.is_empty()

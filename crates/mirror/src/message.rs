@@ -188,7 +188,38 @@ fn column(children: Vec<Node>) -> Node {
         .all(children)
 }
 
+fn clip(video: &Picture) -> Node {
+    let (width, height) = fitted(video, MEDIA_WIDTH, MEDIA_HEIGHT);
+
+    node("player")
+        .set("uri", video.url.as_str())
+        .set("width", width)
+        .set("height", height)
+        .set("radius", 8.0)
+        .set("loop", true)
+        .set("muted", true)
+}
+
+fn embed_media(embed: &Embed) -> Option<Node> {
+    embed
+        .video
+        .as_ref()
+        .filter(|_| embed.kind == "gifv")
+        .map(clip)
+        .or_else(|| {
+            embed
+                .thumbnail
+                .as_ref()
+                .map(|image| media(image, MEDIA_WIDTH, MEDIA_HEIGHT))
+        })
+}
+
 fn embed(embed: &Embed, writing: &Writing) -> Node {
+    if let Some(shown) = embed.is_media().then(|| embed_media(embed)).flatten() {
+        return shown;
+    }
+
+    let spacious = embed.kind == "video";
     let plain = |text: &String, size: f64, weight: i32, color: u32| {
         column(vec![
             label(text.clone(), size, weight, size + 4.0, color).set("maxLines", 2),
@@ -226,6 +257,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
     let thumbnail = embed
         .thumbnail
         .as_ref()
+        .filter(|_| !spacious)
         .map(|image| media(image, THUMBNAIL, THUMBNAIL));
     let top = node("view")
         .set("align", "stretch")
@@ -254,6 +286,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
             embed
                 .image
                 .as_ref()
+                .or(embed.thumbnail.as_ref().filter(|_| spacious))
                 .map(|image| media(image, EMBED_MEDIA_WIDTH, MEDIA_HEIGHT)),
         );
 
@@ -432,6 +465,12 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
 }
 
 fn content(message: &Message, writing: &Writing) -> Node {
+    let words = if message.is_only_media() {
+        Vec::new()
+    } else {
+        writing.message(&message.content, message.edited)
+    };
+
     node("view")
         .set("width", "fill")
         .set("voiceOverLeads", true)
@@ -439,7 +478,7 @@ fn content(message: &Message, writing: &Writing) -> Node {
         .set("accessibilityId", format!("message.content:{}", message.id))
         .set("rowActionsTarget", true)
         .set("accessibilityMessageReading", message.content.clone())
-        .all(writing.message(&message.content, message.edited))
+        .all(words)
 }
 
 fn row(message: &Message, leads: bool, writing: &Writing) -> Node {

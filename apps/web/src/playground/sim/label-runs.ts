@@ -13,6 +13,8 @@ export type PlacedPiece = { text: string; x: number; width: number; run: DrawRun
 export type PlacedLine = { pieces: PlacedPiece[]; width: number };
 
 const IMAGE_TOKEN = '\uFFFC';
+const ELLIPSIS = '…';
+const FIT_SLACK = 0.5;
 
 type Measure = (text: string, run: DrawRun) => number;
 
@@ -68,8 +70,49 @@ function trimEnd(line: PlacedLine, measure: Measure) {
 	last.width = width;
 }
 
+function fittingPart(text: string, width: number, run: DrawRun, measure: Measure): string {
+	const characters = [...text];
+	let low = 0;
+	let high = characters.length;
+
+	while (low < high) {
+		const middle = Math.ceil((low + high) / 2);
+
+		if (measure(characters.slice(0, middle).join(''), run) <= width + FIT_SLACK) {
+			low = middle;
+		} else {
+			high = middle - 1;
+		}
+	}
+
+	return characters.slice(0, low).join('');
+}
+
+function shortened(line: PlacedLine, next: PlacedLine, width: number, measure: Measure) {
+	const cut: PlacedLine = { pieces: [], width: 0 };
+
+	for (const { text, width: pieceWidth, run } of [...line.pieces, ...next.pieces]) {
+		const room = width - cut.width - measure(ELLIPSIS, run);
+
+		if (pieceWidth <= room) {
+			pushPiece(cut, text, pieceWidth, run);
+			continue;
+		}
+
+		const part = run.image ? '' : fittingPart(text, room, run, measure).trimEnd();
+		const ending = { ...run, image: null };
+
+		pushPiece(cut, `${part}${ELLIPSIS}`, measure(`${part}${ELLIPSIS}`, ending), ending);
+
+		return cut;
+	}
+
+	return cut;
+}
+
 /**
- * Wraps a label's runs into lines that fit a width, breaking between words.
+ * Wraps a label's runs into lines that fit a width, breaking between words, or inside one wider than a line.
+ * A label with a line limit ends in an ellipsis where its text is cut off.
  * @param label The label.
  * @param width The width to fit.
  * @param measure Measures a piece of text in a run's font.
@@ -96,19 +139,42 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 
 			const tokenWidth = run.image ? label.size * EMOJI_SCALE : measure(token, run);
 
-			if (!space && line.width > 0 && line.width + tokenWidth > width + 0.5) {
+			if (!space && line.width > 0 && line.width + tokenWidth > width + FIT_SLACK) {
 				trimEnd(line, measure);
 				line = { pieces: [], width: 0 };
 				lines.push(line);
 			}
 
-			pushPiece(line, token, tokenWidth, run);
+			let rest = token;
+			let restWidth = tokenWidth;
+
+			while (!run.image && !space && restWidth > width + FIT_SLACK) {
+				const part = fittingPart(rest, width, run, measure);
+
+				if (!part) {
+					break;
+				}
+
+				pushPiece(line, part, measure(part, run), run);
+				line = { pieces: [], width: 0 };
+				lines.push(line);
+				rest = rest.slice(part.length);
+				restWidth = measure(rest, run);
+			}
+
+			pushPiece(line, rest, restWidth, run);
 		}
 	}
 
 	trimEnd(lines.at(-1)!, measure);
 
-	return lines;
+	const limit = label.max_lines ?? lines.length;
+	const last = lines[limit - 1];
+	const cut = lines[limit];
+
+	return last && cut
+		? [...lines.slice(0, limit - 1), shortened(last, cut, width, measure)]
+		: lines;
 }
 
 /**

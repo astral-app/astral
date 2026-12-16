@@ -391,6 +391,7 @@ export type DrawLabel = {
 	size: number;
 	weight: number;
 	line_height: number | null;
+	max_lines: number | null;
 	align: string;
 };
 
