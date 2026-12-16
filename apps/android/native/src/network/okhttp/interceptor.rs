@@ -13,7 +13,7 @@ use crate::runtime::{java, reflection};
 use super::bodies::body_bytes;
 use super::headers::{header_value, request_headers};
 use super::requests::rebuilt_request;
-use super::responses::{finished_response, local_response, no_content};
+use super::responses::{finish_response, local_response, no_content};
 use super::shape::global;
 use super::urls::remove_gateway_compression;
 
@@ -99,16 +99,13 @@ fn forward<'local>(
         return Ok(response);
     }
 
-    let kept = env.new_local_ref(&response)?;
-    let finished = finished_response(env, response, id);
+    let finished = finish_response(env, &response, id);
 
-    match logged(env, "change a Discord response for a plugin", finished) {
-        Some(finished) => Ok(finished),
-        None => {
-            exchange::abandon(id);
-            Ok(kept)
-        }
+    if logged(env, "change a Discord response for a plugin", finished).is_none() {
+        exchange::abandon(id);
     }
+
+    Ok(response)
 }
 
 fn exchange_request<'local>(

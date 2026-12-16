@@ -7,10 +7,13 @@ use jni::objects::JObject;
 use crate::phoenix::classes::{self, local};
 use crate::runtime::{java, reflection};
 
-use super::bodies::{body_content_type, body_text};
-use super::headers::{header_texts, header_value, pairs};
-use super::shape::{empty_stream, headers_field, int_class, string_class};
+use super::bodies::body_text;
+use super::headers::{header_texts, header_value, new_headers, pairs};
+use super::shape::empty_stream;
 use super::{ReadResponse, shape};
+
+const CONTENT_TYPE: &str = "content-type";
+const DECODED_HEADERS: [&str; 2] = ["content-encoding", "content-length"];
 
 fn response_body<'local>(
     env: &mut JNIEnv<'local>,
@@ -94,7 +97,7 @@ pub(super) fn local_response<'local>(
         request,
         status,
         "OK",
-        header_value(&answer.headers, "content-type"),
+        header_value(&answer.headers, CONTENT_TYPE),
         &answer.body,
     )
 }
@@ -104,21 +107,10 @@ pub(super) fn read_response<'local>(
     response: &JObject,
 ) -> Result<ReadResponse<'local>> {
     let shape = shape()?;
-    let class = reflection::class_of(env, response)?;
-    let body_base = local(env, &shape.body_base)?;
-    let body_field = reflection::typed_field(env, &class, &body_base)?;
-    let body = reflection::get(env, &body_field, response)?;
-    let int = int_class(env)?;
-    let status_field = reflection::typed_field(env, &class, &int)?;
-    let status = reflection::get_int(env, &status_field, response)?;
-
-    let headers = match headers_field(env, &class)? {
-        Some(field) => {
-            let headers = reflection::get(env, &field, response)?;
-            pairs(&header_texts(env, &headers)?)
-        }
-        None => Vec::new(),
-    };
+    let body = reflection::get(env, shape.response_body.as_obj(), response)?;
+    let status = reflection::get_int(env, shape.response_status.as_obj(), response)?;
+    let headers = reflection::get(env, shape.response_headers.as_obj(), response)?;
+    let headers = pairs(&header_texts(env, &headers)?);
 
     Ok(ReadResponse {
         body,
@@ -127,110 +119,71 @@ pub(super) fn read_response<'local>(
     })
 }
 
-fn rebuilt_response<'local>(
-    env: &mut JNIEnv<'local>,
-    response: JObject<'local>,
-    status: i32,
+fn set_body(
+    env: &mut JNIEnv,
+    response: &JObject,
     content_type: Option<&str>,
     body: &[u8],
-) -> Result<JObject<'local>> {
-    let shape = shape()?;
-    let class = reflection::class_of(env, &response)?;
-    let new_builder = reflection::method_named(env, &class, "i", &[])?;
-    let builder = reflection::invoke(env, &new_builder, &response, &[])?;
+) -> Result<()> {
+    let body = response_body(env, content_type, body)?;
 
-    if builder.is_null() {
-        return Ok(response);
-    }
-
-    let builder_class = reflection::class_of(env, &builder)?;
-    let headers_field = reflection::named_field(env, &builder_class, "f")?;
-    let headers = reflection::get(env, &headers_field, &builder)?;
-    let headers_class = reflection::class_of(env, &headers)?;
-    let string = string_class(env)?;
-    let remove = header_remover(env, &headers_class, &string)?;
-
-    for name in ["Content-Encoding", "Content-Length"] {
-        let name = java::string(env, name)?;
-        reflection::invoke(env, &remove, &headers, &[&name])?;
-    }
-
-    let int = int_class(env)?;
-    let code = reflection::typed_field(env, &builder_class, &int)?;
-    reflection::set_int(env, &code, &builder, status)?;
-    let body_base = local(env, &shape.body_base)?;
-    let body_field = reflection::typed_field(env, &builder_class, &body_base)?;
-    let replacement = response_body(env, content_type, body)?;
-    reflection::set(env, &body_field, &builder, &replacement)?;
-    let build = reflection::method_named(env, &builder_class, "a", &[])?;
-    let built = reflection::invoke(env, &build, &builder, &[])?;
-
-    Ok(if built.is_null() { response } else { built })
+    reflection::set(env, shape()?.response_body.as_obj(), response, &body)
 }
 
-pub(super) fn finished_response<'local>(
-    env: &mut JNIEnv<'local>,
-    response: JObject<'local>,
+fn set_headers(env: &mut JNIEnv, response: &JObject, headers: &[(String, String)]) -> Result<()> {
+    let headers = new_headers(env, headers)?;
+
+    reflection::set(env, shape()?.response_headers.as_obj(), response, &headers)
+}
+
+fn without_encoding(headers: &[(String, String)]) -> Vec<(String, String)> {
+    headers
+        .iter()
+        .filter(|(name, _)| {
+            !DECODED_HEADERS
+                .iter()
+                .any(|decoded| name.eq_ignore_ascii_case(decoded))
+        })
+        .cloned()
+        .collect()
+}
+
+pub(super) fn finish_response(
+    env: &mut JNIEnv,
+    response: &JObject,
     exchange_id: u64,
-) -> Result<JObject<'local>> {
-    let read = read_response(env, &response)?;
+) -> Result<()> {
+    let read = read_response(env, response)?;
 
     if read.body.is_null() {
         exchange::abandon(exchange_id);
-        return Ok(response);
+        return Ok(());
     }
 
     let content = body_text(env, &read.body)?.into_bytes();
-    let content_type = body_content_type(env, &read.body)?;
+    let headers = without_encoding(&read.headers);
+    set_body(
+        env,
+        response,
+        header_value(&headers, CONTENT_TYPE),
+        &content,
+    )?;
+    set_headers(env, response, &headers)?;
 
-    let unchanged = HttpResponse {
+    let received = HttpResponse {
         status: i64::from(read.status),
         headers: read.headers,
-        body: content.clone(),
+        body: content,
     };
 
-    match exchange::finish_response(exchange_id, unchanged) {
-        None => rebuilt_response(
-            env,
-            response,
-            read.status,
-            content_type.as_deref(),
-            &content,
-        ),
-        Some(changed) => {
-            let kind = header_value(&changed.headers, "content-type")
-                .map(str::to_owned)
-                .or(content_type);
-            let status = i32::try_from(changed.status).unwrap_or(read.status);
-            rebuilt_response(env, response, status, kind.as_deref(), &changed.body)
-        }
-    }
-}
+    let Some(changed) = exchange::finish_response(exchange_id, received) else {
+        return Ok(());
+    };
 
-fn header_remover<'local>(
-    env: &mut JNIEnv<'local>,
-    headers: &JObject,
-    string: &JObject,
-) -> Result<JObject<'local>> {
-    let void = reflection::primitive(env, "java/lang/Void")?;
+    let kind = header_value(&changed.headers, CONTENT_TYPE)
+        .or_else(|| header_value(&headers, CONTENT_TYPE));
+    set_body(env, response, kind, &changed.body)?;
 
-    for method in reflection::declared_methods(env, headers)? {
-        if reflection::is_static(env, &method)? {
-            continue;
-        }
-
-        let parameters = reflection::parameter_types(env, &method)?;
-
-        if parameters.len() != 1 || !reflection::same(env, &parameters[0], string)? {
-            continue;
-        }
-
-        let returned = reflection::return_type(env, &method)?;
-
-        if reflection::same(env, &returned, &void)? || reflection::same(env, &returned, headers)? {
-            return Ok(method);
-        }
-    }
-
-    Err(reflection::missing("Phoenix's header remover"))
+    let status = i32::try_from(changed.status).unwrap_or(read.status);
+    reflection::set_int(env, shape()?.response_status.as_obj(), response, status)
 }

@@ -3,10 +3,10 @@ use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
-use crate::host::content;
 use crate::phoenix::classes::{self, local};
 use crate::runtime::{java, reflection};
 
+use super::headers::new_headers;
 use super::shape;
 use super::shape::string_class;
 use super::urls::url_like;
@@ -105,18 +105,6 @@ fn request_body<'local>(
     reflection::invoke(env, &factory, &owner, &references)
 }
 
-fn string_array<'local>(
-    env: &mut JNIEnv<'local>,
-    headers: &[(String, String)],
-) -> Result<JObject<'local>> {
-    let flat: Vec<&str> = headers
-        .iter()
-        .flat_map(|(name, value)| [name.as_str(), value.as_str()])
-        .collect();
-
-    Ok(JObject::from(content::strings(env, &flat)?))
-}
-
 pub(super) fn new_request<'local>(
     env: &mut JNIEnv<'local>,
     template: &JObject,
@@ -130,23 +118,8 @@ pub(super) fn new_request<'local>(
     let request_type = local(env, &classes.request)?;
     let url_type = local(env, &classes.url)?;
     let url = url_like(env, template, address)?;
-    let headers_type = reflection::field_type(env, shape.request_headers.as_obj())?;
-    let strings_class = env.find_class("[Ljava/lang/String;")?;
-    let mut header_constructor = None;
-
-    for constructor in reflection::declared_constructors(env, &headers_type)? {
-        let parameters = reflection::parameter_types(env, &constructor)?;
-
-        if parameters.len() == 1 && reflection::same(env, &parameters[0], &strings_class)? {
-            header_constructor = Some(constructor);
-            break;
-        }
-    }
-
-    let header_constructor =
-        header_constructor.ok_or_else(|| reflection::missing("Phoenix's headers constructor"))?;
-    let header_values = string_array(env, headers)?;
-    let header_object = reflection::construct(env, &header_constructor, &[&header_values])?;
+    let header_object = new_headers(env, headers)?;
+    let headers_type = reflection::class_of(env, &header_object)?;
     let body_type = reflection::field_type(env, shape.request_body.as_obj())?;
 
     let body = match body {

@@ -2,6 +2,7 @@ use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray};
 
+use crate::host::content;
 use crate::runtime::{java, reflection};
 
 use super::shape;
@@ -47,6 +48,19 @@ pub(super) fn header_value<'value>(
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
+}
+
+pub(super) fn new_headers<'local>(
+    env: &mut JNIEnv<'local>,
+    headers: &[(String, String)],
+) -> Result<JObject<'local>> {
+    let texts: Vec<&str> = headers
+        .iter()
+        .flat_map(|(name, value)| [name.as_str(), value.as_str()])
+        .collect();
+    let texts = JObject::from(content::strings(env, &texts)?);
+
+    reflection::construct(env, shape()?.headers_constructor.as_obj(), &[&texts])
 }
 
 pub(super) fn request_headers(

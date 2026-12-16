@@ -25,28 +25,31 @@ pub(super) fn int_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'loca
     reflection::primitive(env, "java/lang/Integer")
 }
 
-fn has_string_array_constructor(env: &mut JNIEnv, class: &JObject) -> Result<bool> {
+fn string_array_constructor<'local>(
+    env: &mut JNIEnv<'local>,
+    class: &JObject,
+) -> Result<Option<JObject<'local>>> {
     let strings = env.find_class("[Ljava/lang/String;")?;
 
     for constructor in reflection::declared_constructors(env, class)? {
         let parameters = reflection::parameter_types(env, &constructor)?;
 
         if parameters.len() == 1 && reflection::same(env, &parameters[0], &strings)? {
-            return Ok(true);
+            return Ok(Some(constructor));
         }
     }
 
-    Ok(false)
+    Ok(None)
 }
 
-pub(super) fn headers_field<'local>(
+fn headers_field<'local>(
     env: &mut JNIEnv<'local>,
     class: &JObject,
 ) -> Result<Option<JObject<'local>>> {
     for field in reflection::instance_fields(env, class)? {
         let kind = reflection::field_type(env, &field)?;
 
-        if has_string_array_constructor(env, &kind)? {
+        if string_array_constructor(env, &kind)?.is_some() {
             return Ok(Some(field));
         }
     }
@@ -196,6 +199,11 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
     let request_body = body_field(env, &request)?;
     let build = build_method(env, &builder)?;
     let response = reflection::return_type(env, &build)?;
+    let response_headers = headers_field(env, &response)?
+        .ok_or_else(|| reflection::missing("Phoenix's response headers field"))?;
+    let headers = reflection::field_type(env, &response_headers)?;
+    let headers_constructor = string_array_constructor(env, &headers)?
+        .ok_or_else(|| reflection::missing("Phoenix's headers constructor"))?;
     let chain_proceed = proceed_method(env, &chain, &request, &response)?;
     let input_stream = env.find_class("java/io/InputStream")?;
     let source_of_stream = stream_source_factory(env, &okio, &input_stream)?;
@@ -219,7 +227,10 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
         builder_body: typed_global(env, &builder, &body_base)?,
         build: global(env, &build)?,
         response: global(env, &response)?,
-        body_base: global(env, &body_base)?,
+        response_status: typed_global(env, &response, &int)?,
+        response_headers: global(env, &response_headers)?,
+        response_body: typed_global(env, &response, &body_base)?,
+        headers_constructor: global(env, &headers_constructor)?,
         http11: global(env, &http11)?,
         source_of_stream: global(env, &source_of_stream)?,
         buffered_source: global(env, &buffered_source)?,

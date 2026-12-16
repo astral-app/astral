@@ -213,13 +213,3 @@ fn text_reader<'local>(env: &mut JNIEnv<'local>, class: JClass<'local>) -> Resul
 
     Err(reflection::missing("Phoenix's response body text reader"))
 }
-
-pub(super) fn body_content_type(env: &mut JNIEnv, body: &JObject) -> Result<Option<String>> {
-    let class = reflection::class_of(env, body)?;
-    let kind = reflection::method_named(env, &class, "i", &[])?;
-    let kind = reflection::invoke(env, &kind, body, &[])?;
-
-    (!kind.is_null())
-        .then(|| reflection::to_text(env, &kind))
-        .transpose()
-}
