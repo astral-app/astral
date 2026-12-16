@@ -209,38 +209,83 @@ fn intersect(clip: Option<Frame>, frame: Frame) -> Frame {
     [left, top, (right - left).max(0.0), (bottom - top).max(0.0)]
 }
 
-fn scroll_offset(
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Scroller {
+    pub path: String,
+    pub viewport: Frame,
+    pub offset: [f32; 2],
+    pub max: [f32; 2],
+}
+
+#[derive(Debug, Serialize, PartialEq, Default)]
+pub struct Drawing {
+    pub shapes: Vec<Shape>,
+    pub scrollers: Vec<Scroller>,
+}
+
+pub type Scrolls = BTreeMap<String, [f32; 2]>;
+
+fn content_end(tree: &Tree, path: &str, frames: &BTreeMap<String, Frame>) -> [f32; 2] {
+    (0..visible_children(tree).len())
+        .filter_map(|index| frames.get(&child_path(path, index)))
+        .fold([0.0f32, 0.0f32], |end, frame| {
+            [
+                end[0].max(frame[0] + frame[2]),
+                end[1].max(frame[1] + frame[3]),
+            ]
+        })
+}
+
+fn scroll_range(
     tree: &Tree,
     path: &str,
-    size: (f32, f32),
+    size: [f32; 2],
     frames: &BTreeMap<String, Frame>,
-) -> (f32, f32) {
-    if tree.props.get("stickToEnd") != Some(&Value::Bool(true)) {
-        return (0.0, 0.0);
-    }
-
-    let end = (0..visible_children(tree).len())
-        .filter_map(|index| frames.get(&child_path(path, index)))
-        .fold((0.0f32, 0.0f32), |end, frame| {
-            (
-                end.0.max(frame[0] + frame[2]),
-                end.1.max(frame[1] + frame[3]),
-            )
-        });
+) -> [f32; 2] {
+    let end = content_end(tree, path, frames);
+    let range = [(end[0] - size[0]).max(0.0), (end[1] - size[1]).max(0.0)];
 
     if tree.kind == "hscroll" {
-        ((end.0 - size.0).max(0.0), 0.0)
+        [range[0], 0.0]
     } else {
-        (0.0, (end.1 - size.1).max(0.0))
+        [0.0, range[1]]
+    }
+}
+
+fn resting_offset(tree: &Tree, max: [f32; 2]) -> [f32; 2] {
+    if tree.props.get("stickToEnd") == Some(&Value::Bool(true)) {
+        max
+    } else {
+        [0.0, 0.0]
     }
 }
 
 struct Walk<'a> {
     frames: &'a BTreeMap<String, Frame>,
-    shapes: Vec<Shape>,
+    scrolls: &'a Scrolls,
+    drawing: Drawing,
 }
 
 impl Walk<'_> {
+    fn scroll(&mut self, tree: &Tree, path: &str, frame: Frame, clip: Option<Frame>) -> [f32; 2] {
+        let max = scroll_range(tree, path, [frame[2], frame[3]], self.frames);
+        let wanted = self
+            .scrolls
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| resting_offset(tree, max));
+        let offset = [wanted[0].clamp(0.0, max[0]), wanted[1].clamp(0.0, max[1])];
+
+        self.drawing.scrollers.push(Scroller {
+            path: path.to_owned(),
+            viewport: intersect(clip, frame),
+            offset,
+            max,
+        });
+
+        offset
+    }
+
     fn node(
         &mut self,
         tree: &Tree,
@@ -266,14 +311,14 @@ impl Walk<'_> {
         let placed = shape(tree, frame, opacity, clip);
 
         if visible(&placed) {
-            self.shapes.push(placed);
+            self.drawing.shapes.push(placed);
         }
 
         let (inner, content) = if scrolls(tree) {
-            let offset = scroll_offset(tree, path, (width, height), self.frames);
+            let offset = self.scroll(tree, path, frame, clip);
             (
                 Some(intersect(clip, frame)),
-                (at.0 - offset.0, at.1 - offset.1),
+                (at.0 - offset[0], at.1 - offset[1]),
             )
         } else {
             (clip, at)
@@ -285,12 +330,17 @@ impl Walk<'_> {
     }
 }
 
-pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Vec<Shape> {
+pub fn draw_scrolled(tree: &Tree, frames: &BTreeMap<String, Frame>, scrolls: &Scrolls) -> Drawing {
     let mut walk = Walk {
         frames,
-        shapes: Vec::new(),
+        scrolls,
+        drawing: Drawing::default(),
     };
     walk.node(tree, "", (0.0, 0.0), 1.0, None);
 
-    walk.shapes
+    walk.drawing
+}
+
+pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Vec<Shape> {
+    draw_scrolled(tree, frames, &Scrolls::new()).shapes
 }

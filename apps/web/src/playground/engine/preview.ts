@@ -317,6 +317,17 @@ export function phoenixLayout(
 	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
 }
 
+export type DrawScrolls = Record<string, [x: number, y: number]>;
+
+export type DrawScroller = {
+	path: string;
+	viewport: PhoenixFrame;
+	offset: [x: number, y: number];
+	max: [x: number, y: number];
+};
+
+export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[] };
+
 export type DrawRun = {
 	text: string;
 	color: number[] | null;
@@ -352,10 +363,15 @@ export type DrawShape = {
  * Turns a laid-out node tree into the boxes and labels a GPU paints, at absolute positions.
  * @param tree The node tree.
  * @param frames Its frames from phoenixLayout.
- * @returns The shapes in paint order.
+ * @param scrolls Saved offsets by scroller path; others rest at their start, or their end with stickToEnd.
+ * @returns The shapes in paint order and each scroller's viewport and range.
  */
-export function phoenixDraw(tree: PhoenixNode, frames: PhoenixFrames): Promise<DrawShape[]> {
-	return tool<DrawShape[]>('phoenix_draw', JSON.stringify({ tree, frames }));
+export function phoenixDraw(
+	tree: PhoenixNode,
+	frames: PhoenixFrames,
+	scrolls: DrawScrolls = {},
+): Promise<Drawing> {
+	return tool<Drawing>('phoenix_draw', JSON.stringify({ tree, frames, scrolls }));
 }
 
 function base64(bytes: Uint8Array): string {

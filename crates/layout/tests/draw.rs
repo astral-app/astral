@@ -1,4 +1,4 @@
-use astral_layout::draw::{draw, parse_color};
+use astral_layout::draw::{Scrolls, draw, draw_scrolled, parse_color};
 use astral_layout::{Request, layout};
 use serde_json::json;
 
@@ -103,4 +103,31 @@ fn styled_spans_become_runs() {
     assert_eq!(label.runs[1].color, Some([1.0, 0.0, 0.0, 1.0]));
     assert!(label.runs[2].monospace);
     assert!(label.runs[2].background.is_some());
+}
+
+#[test]
+fn saved_scroll_offsets_move_content_within_range() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "list", "props": { "height": "fill" }, "children": [
+            { "kind": "view", "props": { "height": 80, "background": "#ff0000ff" } },
+            { "kind": "view", "props": { "height": 80, "background": "#00ff00ff" } },
+        ] },
+    }))
+    .expect("request");
+    let frames = layout(&request);
+    let resting = draw_scrolled(&request.tree, &frames, &Scrolls::new());
+
+    assert_eq!(resting.scrollers[0].max, [0.0, 60.0]);
+    assert_eq!(resting.scrollers[0].offset, [0.0, 0.0]);
+
+    let scrolled = draw_scrolled(
+        &request.tree,
+        &frames,
+        &Scrolls::from([(String::new(), [0.0, 500.0])]),
+    );
+
+    assert_eq!(scrolled.scrollers[0].offset, [0.0, 60.0]);
+    assert_eq!(scrolled.shapes[1].frame[1], 20.0);
 }
