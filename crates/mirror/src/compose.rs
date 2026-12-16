@@ -6,6 +6,7 @@ use crate::member_list;
 use crate::message::{intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
+use crate::profile;
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
 use crate::snapshot::{Channel, Message, Snapshot, View};
 use crate::text::Writing;
@@ -162,6 +163,46 @@ impl Composer<'_> {
                 && let Some(icon) = &icon
             {
                 self.update(Some(image), &[("uri", icon.clone().into())]);
+            }
+        }
+    }
+
+    fn pressed_author(&self) -> Option<&str> {
+        let pressed = self.view.pressed.as_ref()?;
+
+        self.snapshot
+            .messages
+            .get(&self.view.channel)?
+            .iter()
+            .find(|message| message.id == *pressed)
+            .map(|message| message.author.as_str())
+    }
+
+    fn someone(&mut self) {
+        let tree = self.tree;
+        let sheets = all(tree, &|node| node["kind"] == "sheet");
+        let sheet = sheets
+            .into_iter()
+            .rfind(|sheet| named(sheet, "profile-scroll").is_some());
+        let (Some(sheet), Some(author)) = (sheet, self.pressed_author().map(str::to_owned)) else {
+            return;
+        };
+        let clock = Clock {
+            now_ms: self.view.now_ms,
+            offset_minutes: self.view.offset_minutes,
+        };
+        let person = self.snapshot.person(&author);
+        let rewrite = profile::of(sheet, &author, &person, clock);
+
+        for (node, props) in rewrite.props {
+            self.update(Some(node), &props);
+        }
+
+        for (node, kept) in rewrite.kept {
+            if let Some(id) = id_of(node) {
+                let kept: Vec<i32> = kept.into_iter().filter_map(id_of).collect();
+                self.writer.children(id, &kept);
+                self.touched = true;
             }
         }
     }
@@ -575,6 +616,7 @@ pub fn compose(
 
     composer.myself();
     composer.badges();
+    composer.someone();
     composer.message_menu();
     composer.chat();
     composer.member_sheet();

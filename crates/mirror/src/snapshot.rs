@@ -35,6 +35,9 @@ pub struct Person {
     pub styled: bool,
     pub verified: bool,
     pub nameplate: Option<String>,
+    pub username: String,
+    pub banner: Option<String>,
+    pub accent: Option<String>,
     pub group: Option<Group>,
 }
 
@@ -187,7 +190,6 @@ pub struct ServerTag {
 pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
-    pub username: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 const HOUR_MS: i64 = 3_600_000;
 const NOW_MS: i64 = 1_797_448_800_000;
 const CHAT_CUT: usize = 10;
+const PROFILE_CUT: usize = 36;
 const MENU_CUT: usize = 12;
 const HOME_CUT: usize = 14;
 const YOU_CUT: usize = 32;
@@ -352,4 +353,55 @@ fn only_my_own_messages_can_be_edited_and_deleted() {
     assert!(mine.contains("message.actions.edit") && mine.contains("message.actions.delete"));
     assert!(!theirs.contains("message.actions.edit") && !theirs.contains("message.actions.delete"));
     assert!(theirs.contains("message.actions.reply") && !theirs.contains("message.actions.pin"));
+}
+
+#[test]
+fn a_pressed_author_opens_their_own_profile() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/web/public/screens/session.bin"
+    );
+    let screen = decode(&std::fs::read(path).expect("the captured session")).expect("a capture");
+    let mut held = snapshot();
+    let ada = held.people.get_mut("7").expect("ada");
+
+    ada.username = "countess".to_owned();
+    ada.banner = Some("https://cdn/banner.webp".to_owned());
+
+    let view = View {
+        pressed: Some(held.messages["3"][0].id.clone()),
+        ..view()
+    };
+    let names = screen.properties;
+    let before = render_batches(names.clone(), &screen.batches[..PROFILE_CUT]);
+    let batch = compose(&before["tree"], &names, &held, &view).expect("a batch");
+    let mut batches = screen.batches[..PROFILE_CUT].to_vec();
+    batches.push(batch);
+    let drawn = render_batches(names, &batches);
+    let sheet = find(&drawn["tree"], "accessibilityId", "profile-scroll")[0].to_string();
+
+    for shown in [
+        "\"Ada\"",
+        "countess",
+        "https://cdn/ada.webp",
+        "https://cdn/banner.webp",
+        "\"Message\"",
+        "\"Call\"",
+        "Member Since",
+    ] {
+        assert!(sheet.contains(shown), "{shown} is missing");
+    }
+
+    for hidden in [
+        "Nova",
+        "Edit Main Profile",
+        "Badge Directory",
+        "rn_status_",
+        "Roles",
+        "Connections",
+        "they/them",
+        "example.com",
+    ] {
+        assert!(!sheet.contains(hidden), "{hidden} is still there");
+    }
 }

@@ -7,6 +7,7 @@ mod member_list;
 mod message;
 mod myself;
 mod node;
+mod profile;
 mod server;
 mod snapshot;
 mod text;

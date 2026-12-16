@@ -29,8 +29,8 @@ struct Place {
     in_connection: bool,
 }
 
-struct Search<'a> {
-    me: &'a Profile,
+struct Search<'a, 'm> {
+    me: &'m Profile,
     changes: Vec<Change<'a>>,
 }
 
@@ -76,7 +76,7 @@ impl Place {
     }
 }
 
-impl<'a> Search<'a> {
+impl<'a> Search<'a, '_> {
     fn change(&mut self, node: &'a Value, props: Vec<(&'static str, Prop)>) {
         self.changes.push((node, props));
     }
@@ -101,8 +101,8 @@ impl<'a> Search<'a> {
                     ],
                 );
             }
-            USERNAME if !place.in_connection && !self.me.username.is_empty() => {
-                self.change(node, vec![("text", self.me.username.clone().into())]);
+            USERNAME if !place.in_connection && !self.me.person.username.is_empty() => {
+                self.change(node, vec![("text", self.me.person.username.clone().into())]);
             }
             _ => {}
         }
@@ -182,7 +182,7 @@ fn worn(uri: Option<&str>) -> Vec<(&'static str, Prop)> {
     )
 }
 
-pub fn changes<'a>(tree: &'a Value, me: &'a Profile) -> Vec<Change<'a>> {
+pub fn changes<'a>(tree: &'a Value, me: &Profile) -> Vec<Change<'a>> {
     let mut search = Search {
         me,
         changes: Vec::new(),

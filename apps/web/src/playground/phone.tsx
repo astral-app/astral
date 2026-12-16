@@ -45,6 +45,7 @@ const EXTENSIONS: Record<string, (tree: PhoenixNode) => PhoenixNode> = {
 	emoji: withOpenEmojiPicker,
 };
 
+const AUTHOR_ID = /^message\.(?:avatar|author):(\d+)$/;
 const CANCEL_REPLY_ID = 'composer.context.cancel';
 
 export type PhoneProps = { session: Session; studio: Studio };
@@ -99,6 +100,12 @@ export function Phone(props: PhoneProps) {
 			replyTo(null);
 
 			return true;
+		}
+
+		const author = AUTHOR_ID.exec(id)?.[1];
+
+		if (author) {
+			holdMessage(author);
 		}
 
 		actOnMessage(id);

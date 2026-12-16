@@ -83,6 +83,8 @@ pub struct User {
     pub avatar: Option<String>,
     pub bot: bool,
     pub public_flags: u64,
+    pub banner: Option<String>,
+    pub accent_color: Option<u32>,
     pub avatar_decoration_data: Option<Asset>,
     pub collectibles: Option<Collectibles>,
     pub primary_guild: Option<PrimaryGuild>,
@@ -216,6 +218,12 @@ pub struct Person {
     #[serde(default)]
     pub nameplate: Option<String>,
     #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub banner: Option<String>,
+    #[serde(default)]
+    pub accent: Option<String>,
+    #[serde(default)]
     pub group: Option<Group>,
 }
 
@@ -235,7 +243,6 @@ pub struct ServerTag {
 pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
-    pub username: String,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -498,6 +505,12 @@ pub fn person(guild: &Guild, user: &User, member: Option<&Member>) -> Person {
             .as_ref()
             .and_then(|worn| worn.nameplate.as_ref())
             .map(|worn| format!("{MEDIA}/assets/collectibles/{}static.png", worn.asset)),
+        username: user.username.clone(),
+        banner: user
+            .banner
+            .as_ref()
+            .map(|hash| format!("{CDN}/banners/{}/{hash}.webp?size=480", user.id)),
+        accent: user.accent_color.map(hex),
         group: member.and_then(|member| {
             guild
                 .roles
@@ -535,7 +548,6 @@ fn server_tag(worn: &PrimaryGuild) -> Option<ServerTag> {
 pub fn profile(guild: &Guild, user: &User, member: Option<&Member>) -> Profile {
     Profile {
         person: person(guild, user, member),
-        username: user.username.clone(),
     }
 }
 

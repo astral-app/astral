@@ -14,7 +14,7 @@ use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router
 pub const CRON: &str = "7-59/15 * * * *";
 
 const MIRROR_KEY: &str = "mirror:server";
-const PEOPLE_KEY: &str = "mirror:people:nameplates";
+const PEOPLE_KEY: &str = "mirror:people:profiles";
 const PROFILE_KEY: &str = "mirror:profile";
 const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
@@ -109,7 +109,15 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
             id.clone(),
             KnownPerson {
                 read_at: if member.is_ok() { now } else { 0 },
-                person: person(guild, user, member.as_ref().ok()),
+                person: person(
+                    guild,
+                    member
+                        .as_ref()
+                        .ok()
+                        .and_then(|member| member.user.as_ref())
+                        .unwrap_or(user),
+                    member.as_ref().ok(),
+                ),
             },
         );
     }

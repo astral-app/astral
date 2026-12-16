@@ -75,6 +75,13 @@ impl Clock {
         format!("{} {}, {}", MONTHS[date.month - 1], date.day, date.year)
     }
 
+    pub fn brief(self, at: i64) -> String {
+        let date = date_of(self.day(at));
+        let month = &MONTHS[date.month - 1][..3];
+
+        format!("{month} {}, {}", date.day, date.year)
+    }
+
     pub fn short(self, at: i64) -> String {
         let time = self.time(at);
 
