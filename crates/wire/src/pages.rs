@@ -1990,7 +1990,7 @@ impl Builder<'_> {
         let mut children = Vec::new();
         let mut group: &[u8] = &[];
 
-        for card in page.cards.iter().take(65 - children.len()) {
+        for card in &page.cards {
             if !card.group.is_empty() && card.group != group {
                 group = &card.group;
                 children.push(self.clone_role(
@@ -2081,10 +2081,6 @@ impl Builder<'_> {
         }
 
         for section in &page.sections {
-            if sections.len() >= 16 {
-                break;
-            }
-
             sections.push(
                 self.reuse_or_build(signature("section", section), |builder| {
                     builder.section(section)

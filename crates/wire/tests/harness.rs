@@ -468,6 +468,8 @@ fn decoration_test() {
     astral_wire_set_decorator(None);
 }
 
+const LONG_LIST: usize = 300;
+
 fn card_page_test() {
     let chips = [
         AstralChipSpec {
@@ -633,6 +635,28 @@ fn card_page_test() {
     assert!(
         !line.contains("astral.switch.plugin.dev.astral.tags"),
         "{line}"
+    );
+    popped();
+
+    let long_list: Vec<AstralCardSpec> = (0..LONG_LIST)
+        .map(|_| AstralCardSpec {
+            key: c"plugin.dev.astral.tags".as_ptr(),
+            title: c"More User Tags".as_ptr(),
+            action: c"Get".as_ptr(),
+            ..zeroed()
+        })
+        .collect();
+    let long_page = AstralPageSpec {
+        title: c"Marketplace".as_ptr(),
+        cards: long_list.as_ptr(),
+        card_count: LONG_LIST,
+        ..zeroed()
+    };
+    let line = pushed(&long_page);
+    assert_eq!(
+        line.matches("[9,6,\"astral.row.plugin.dev.astral.tags\"]")
+            .count(),
+        LONG_LIST
     );
     popped();
 
