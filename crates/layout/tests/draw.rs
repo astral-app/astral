@@ -353,6 +353,16 @@ fn a_field_draws_its_placeholder_or_value_inside_its_padding() {
 }
 
 #[test]
+fn a_field_centres_its_line() {
+    let drawing = drawn(
+        json!({ "kind": "input", "props": { "height": 32, "padding": [0, 1, 0, 1], "placeholder": "Search", "fontSize": 16 } }),
+    );
+    let frame = drawing.shapes[0].frame;
+
+    assert_eq!((frame[1], frame[3]), (6.0, 25.0));
+}
+
+#[test]
 fn the_fade_over_a_strips_start_shows_only_once_it_scrolls() {
     let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
         { "kind": "stack", "props": { "absolute": true, "gravity": "start", "width": 50, "height": 30, "worklet": {}, "backgroundGradient": ["#202024ff", 2_105_380] } },

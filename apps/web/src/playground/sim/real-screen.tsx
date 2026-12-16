@@ -44,6 +44,7 @@ type Press = {
 	velocity: number;
 	dragging: boolean;
 };
+type Shown = { scene: string; tree: PhoenixNode };
 type Request = {
 	name: string;
 	through: number;
@@ -64,7 +65,7 @@ const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
 const COMPOSER = 'composer';
-const SEND_BUTTON = 'composer.send';
+const SEND_BUTTON = 'send';
 
 function layers(node: PhoenixNode): PhoenixNode[] {
 	const filled =
@@ -86,6 +87,10 @@ function sameRequest(left: Request, right: Request): boolean {
 	);
 }
 
+function sceneOf({ name, through, mirror }: Request): string {
+	return `${name}:${through}:${mirror?.channel ?? ''}`;
+}
+
 /**
  * One of Discord's real screens, replayed from a capture through core with the running plugins applied.
  * Taps and long presses open what Discord's own control would; drags scroll and fling.
@@ -93,7 +98,7 @@ function sameRequest(left: Request, right: Request): boolean {
  * @returns The screen.
  */
 export function RealScreen(props: RealScreenProps) {
-	const [tree, setTree] = createSignal<PhoenixNode | null>(null);
+	const [shown, setShown] = createSignal<Shown | null>(null);
 	const [width, setWidth] = createSignal(DEVICE_WIDTH);
 	const [failure, setFailure] = createSignal<string | null>(null);
 	const scale = () => width() / DEVICE_WIDTH;
@@ -226,6 +231,10 @@ export function RealScreen(props: RealScreenProps) {
 		const composer = [...(device?.querySelectorAll('input') ?? [])].find(isComposer);
 
 		if (composer && props.send?.(composer.value)) {
+			for (const scroller of device?.querySelectorAll('.phoenix-gpu-scroller') ?? []) {
+				scroller.scrollTop = scroller.scrollHeight;
+			}
+
 			composer.value = '';
 			composer.focus();
 		}
@@ -379,13 +388,13 @@ export function RealScreen(props: RealScreenProps) {
 		press = null;
 	}
 
-	function show(next: PhoenixNode | null) {
+	function show(next: Shown | null) {
 		const kind = motion;
 
 		motion = null;
 
 		function swap() {
-			setTree(next);
+			setShown(next);
 			flush();
 		}
 
@@ -435,7 +444,12 @@ export function RealScreen(props: RealScreenProps) {
 		render(request)
 			.then((result) => {
 				if (sameRequest(request, current())) {
-					show(result.tree && props.extend ? props.extend(result.tree) : result.tree);
+					show(
+						result.tree && {
+							scene: sceneOf(request),
+							tree: props.extend?.(result.tree) ?? result.tree,
+						},
+					);
 				}
 			})
 			.catch((error: Error) => setFailure(error.message));
@@ -450,8 +464,8 @@ export function RealScreen(props: RealScreenProps) {
 	return (
 		<div class='real-screen' ref={measure}>
 			<Show when={!failure()} fallback={<p class='real-screen-failure'>{failure()}</p>}>
-				<Show when={tree()}>
-					{(root) => (
+				<Show when={shown()}>
+					{(screen) => (
 						<div
 							class='real-screen-device'
 							ref={(element) => (device = element)}
@@ -469,8 +483,8 @@ export function RealScreen(props: RealScreenProps) {
 							onContextMenu={(event) => event.preventDefault()}
 							role='presentation'
 						>
-							<For each={layers(root())} keyed={false}>
-								{(layer) => <PhoenixScreen node={layer()} />}
+							<For each={layers(screen().tree)} keyed={false}>
+								{(layer) => <PhoenixScreen node={layer()} scene={screen().scene} />}
 							</For>
 						</div>
 					)}

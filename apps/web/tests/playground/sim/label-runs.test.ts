@@ -54,10 +54,10 @@ describe('wrapRuns', () => {
 	});
 
 	test('ends in an ellipsis at the line limit', () => {
-		const lines = wrapRuns(labelOf([{ text: 'one two three' }], 'left', 1), 90, measure);
+		const lines = wrapRuns(labelOf([{ text: 'one two three' }], 'left', 1), 100, measure);
 
 		expect(lines.map((line) => line.pieces.map((piece) => piece.text).join(''))).toEqual([
-			'one two…',
+			'one two t…',
 		]);
 	});
 

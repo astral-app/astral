@@ -10,7 +10,8 @@ use serde_json::Value;
 const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
-const SEND_BUTTON: &str = "composer.send";
+const SEND_BUTTON: &str = "send";
+const SEND_SIZE: f64 = 36.0;
 const READ_ONLY: &str = "You do not have permission to send messages in this channel.";
 pub const ME: &str = "me";
 
@@ -217,7 +218,9 @@ impl Composer<'_> {
                 ("accessibilityId", SEND_BUTTON.into()),
                 ("accessibilityLabel", "Send".into()),
                 ("background", ink::BLURPLE.into()),
-                ("radius", 9999.0.into()),
+                ("width", SEND_SIZE.into()),
+                ("height", SEND_SIZE.into()),
+                ("radius", 8.0.into()),
                 ("on", Prop::List(vec!["press".into()])),
             ],
         );

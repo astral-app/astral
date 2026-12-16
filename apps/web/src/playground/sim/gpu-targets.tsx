@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createEffect, createMemo } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, untrack } from 'solid-js';
 
 import type {
 	DrawScroller,
@@ -121,10 +121,18 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditField }) {
 	const node = createMemo(() => nodeAt(props.tree, props.target.path));
 	const id = () => props.target.id ?? undefined;
+	const value = createMemo(() => textProp(node(), 'value') ?? '');
 	let element: Element | undefined;
+
+	function fill(text: string) {
+		if (element instanceof HTMLInputElement) {
+			element.value = text;
+		}
+	}
 
 	function remember(mounted: Element) {
 		element = mounted;
+		fill(untrack(value));
 
 		const drawn = node();
 
@@ -138,6 +146,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 		props.edit(props.target.path, editing);
 	}
 
+	createEffect(value, fill);
 	createEffect(node, (drawn) => {
 		if (element && drawn) {
 			rememberNode(element, drawn);
@@ -163,14 +172,10 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 					style={inputStyle(props.target, node())}
 					data-phoenix-id={id()}
 					ref={remember}
-					value={textProp(node(), 'value') ?? ''}
 					placeholder={textProp(node(), 'placeholder')}
 					onFocus={(event) => edit(event.currentTarget, true)}
 					onBlur={({ currentTarget }) =>
-						edit(
-							currentTarget,
-							currentTarget.value !== (textProp(node(), 'value') ?? ''),
-						)
+						edit(currentTarget, currentTarget.value !== value())
 					}
 				/>
 			</Match>

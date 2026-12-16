@@ -8,6 +8,7 @@ use super::space::{Clip, Space};
 use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
 const MAX_RADIUS: f32 = 9999.0;
+const LINE_SPACING: f32 = 1.25;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
 const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const MAX_STOPS: usize = 4;
@@ -209,6 +210,12 @@ fn inset(frame: Frame, quad: [f32; 4], scale: f32) -> Frame {
         (frame[2] - left - right).max(0.0),
         (frame[3] - top - bottom).max(0.0),
     ]
+}
+
+fn centred([x, y, width, height]: Frame, line: f32) -> Frame {
+    let above = ((height - line) / 2.0).max(0.0);
+
+    [x, y + above, width, height - above]
 }
 
 fn floats_on_worklet(props: &Map<String, Value>) -> bool {
@@ -591,6 +598,8 @@ impl<'a> Walk<'a> {
         let frame = inset(space.frame(), padding, space.scale);
 
         if let Some(label) = field_label(tree, held.opacity, space.scale) {
+            let line = label.line_height.unwrap_or(label.size * LINE_SPACING);
+            let frame = centred(frame, line);
             self.drawing.shapes.push(Shape {
                 label: Some(label),
                 clip: held.clip,

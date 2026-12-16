@@ -34,9 +34,9 @@ export type PhoenixViewProps = {
 	frames?: () => PhoenixFrames | undefined;
 };
 
-export type PhoenixScreenProps = { node: PhoenixNode; fit?: boolean };
+export type PhoenixScreenProps = { node: PhoenixNode; fit?: boolean; scene?: string };
 
-type LaidOut = { tree: PhoenixNode; frames: PhoenixFrames };
+type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
 
 function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
@@ -253,7 +253,8 @@ export function PhoenixView(props: PhoenixViewProps) {
 /**
  * Draws a whole node tree laid out by Yoga in the preview engine, as Phoenix lays it out.
  * Until the frames arrive, and if the engine fails, the browser's flexbox lays it out.
- * @param props The root node.
+ * A new tree of the same scene takes the drawn one's place once it is laid out, keeping scroll positions and typed text.
+ * @param props The root node and the name of the scene it shows.
  * @returns The drawn tree.
  */
 export function PhoenixScreen(props: PhoenixScreenProps) {
@@ -283,8 +284,8 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	});
 
 	createEffect(
-		() => [host(), tree(), size()] as const,
-		([element, tree, [width, height]]) => {
+		() => [host(), tree(), size(), props.scene] as const,
+		([element, tree, [width, height], scene]) => {
 			if (!element || width <= 0) {
 				return;
 			}
@@ -297,7 +298,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 				height > 0 && !props.fit ? height : undefined,
 				measureTexts(element, tree),
 			)
-				.then((laid) => request === latest && setLaidOut({ tree, frames: laid }))
+				.then((laid) => request === latest && setLaidOut({ scene, tree, frames: laid }))
 				.catch(() => request === latest && setLaidOut(undefined));
 		},
 	);
@@ -305,7 +306,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	return (
 		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
 			<Show
-				when={gpuDrawing() && laidOut()?.tree === tree() ? laidOut() : undefined}
+				when={gpuDrawing() && laidOut()?.scene === props.scene ? laidOut() : undefined}
 				fallback={<PhoenixView node={tree()} path='' frames={frames} />}
 			>
 				{(laid) => (

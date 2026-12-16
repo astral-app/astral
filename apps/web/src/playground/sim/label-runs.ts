@@ -88,10 +88,10 @@ function fittingPart(text: string, width: number, run: DrawRun, measure: Measure
 	return characters.slice(0, low).join('');
 }
 
-function shortened(line: PlacedLine, next: PlacedLine, width: number, measure: Measure) {
+function shortened(pieces: PlacedPiece[], width: number, measure: Measure): PlacedLine {
 	const cut: PlacedLine = { pieces: [], width: 0 };
 
-	for (const { text, width: pieceWidth, run } of [...line.pieces, ...next.pieces]) {
+	for (const { text, width: pieceWidth, run } of pieces) {
 		const room = width - cut.width - measure(ELLIPSIS, run);
 
 		if (pieceWidth <= room) {
@@ -99,7 +99,7 @@ function shortened(line: PlacedLine, next: PlacedLine, width: number, measure: M
 			continue;
 		}
 
-		const part = run.image ? '' : fittingPart(text, room, run, measure).trimEnd();
+		const part = run.image ? '' : fittingPart(text, room - FIT_SLACK, run, measure).trimEnd();
 		const ending = { ...run, image: null };
 
 		pushPiece(cut, `${part}${ELLIPSIS}`, measure(`${part}${ELLIPSIS}`, ending), ending);
@@ -120,6 +120,7 @@ function shortened(line: PlacedLine, next: PlacedLine, width: number, measure: M
  */
 export function wrapRuns(label: DrawLabel, width: number, measure: Measure): PlacedLine[] {
 	const lines: PlacedLine[] = [{ pieces: [], width: 0 }];
+	const midWord = new Set<PlacedLine>();
 
 	for (const run of label.runs) {
 		for (const token of run.image ? [IMAGE_TOKEN] : tokens(run.text)) {
@@ -158,6 +159,7 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 				pushPiece(line, part, measure(part, run), run);
 				line = { pieces: [], width: 0 };
 				lines.push(line);
+				midWord.add(line);
 				rest = rest.slice(part.length);
 				restWidth = measure(rest, run);
 			}
@@ -172,9 +174,16 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 	const last = lines[limit - 1];
 	const cut = lines[limit];
 
-	return last && cut
-		? [...lines.slice(0, limit - 1), shortened(last, cut, width, measure)]
-		: lines;
+	if (!last || !cut) {
+		return lines;
+	}
+
+	const run = cut.pieces[0]?.run ?? last.pieces.at(-1)?.run;
+	const gap =
+		run && !midWord.has(cut) ? [{ text: ' ', x: 0, width: measure(' ', run), run }] : [];
+	const ending = shortened([...last.pieces, ...gap, ...cut.pieces], width, measure);
+
+	return [...lines.slice(0, limit - 1), ending];
 }
 
 /**
