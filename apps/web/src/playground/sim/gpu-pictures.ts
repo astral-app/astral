@@ -1,4 +1,4 @@
-const MOVING = /\.gif(\?|$)|[?&]animated=true/;
+const MOVING = /\.gif(\?|$)|[?&]animated=true|\/stickers\/\d+\.png/;
 const SHORTEST_FRAME_MS = 20;
 const DEFAULT_FRAME_MS = 100;
 const MICROSECONDS = 1000;
@@ -6,12 +6,12 @@ const MICROSECONDS = 1000;
 /** Shows one picture of an animated image at a time, and says when the next is due. */
 export type MovingPicture = { tick: (now: number) => number };
 
-type Show = (image: VideoFrame) => void;
+type Show = (image: ImageBitmap) => void;
 
 /**
  * Whether a picture's address says it can move.
  * @param source The picture's URL.
- * @returns True for GIFs and for what Discord's CDN is asked to animate.
+ * @returns True for GIFs, Discord's APNG stickers and for what Discord's CDN is asked to animate.
  */
 export function canMove(source: string): boolean {
 	return 'ImageDecoder' in globalThis && MOVING.test(source);
@@ -59,8 +59,11 @@ export async function openMovingPicture(
 		const { image } = await decoder!.decode({ frameIndex: next });
 		const length = image.duration ? image.duration / MICROSECONDS : DEFAULT_FRAME_MS;
 
-		show(image);
+		const bitmap = await createImageBitmap(image);
+
 		image.close();
+		show(bitmap);
+		bitmap.close();
 		next = (next + 1) % count;
 		due = now + Math.max(SHORTEST_FRAME_MS, length);
 	}

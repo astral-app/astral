@@ -76,6 +76,7 @@ fn a_message_keeps_its_text_reply_pictures_and_files() {
             { "url": "https://cdn/a.png", "filename": "a.png", "content_type": "image/png", "width": 4, "height": 3 },
             { "url": "https://cdn/b.zip", "filename": "b.zip", "content_type": "application/zip" },
         ],
+        "sticker_items": [{ "id": "4", "name": "wave", "format_type": 2 }],
     }));
     let shown = message(&sent).expect("shown");
     let roles = mentioned_roles(&guild(), [&sent].into_iter());
@@ -85,6 +86,10 @@ fn a_message_keeps_its_text_reply_pictures_and_files() {
     assert_eq!(
         (shown.images.len(), shown.files),
         (1, vec!["b.zip".to_owned()])
+    );
+    assert_eq!(
+        (shown.stickers[0].id.as_str(), shown.stickers[0].format_type),
+        ("4", 2)
     );
     assert_eq!(roles.keys().collect::<Vec<_>>(), ["2"]);
 }

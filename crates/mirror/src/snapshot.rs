@@ -99,6 +99,13 @@ pub struct Reply {
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
+pub struct Sticker {
+    pub id: String,
+    pub format_type: u8,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
 pub struct Message {
     pub id: String,
     pub author: String,
@@ -109,6 +116,7 @@ pub struct Message {
     pub images: Vec<Picture>,
     pub files: Vec<String>,
     pub embeds: Vec<Embed>,
+    pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
 }
 
@@ -151,6 +159,7 @@ impl Message {
             && self.images.is_empty()
             && self.files.is_empty()
             && self.embeds.is_empty()
+            && self.stickers.is_empty()
     }
 }
 

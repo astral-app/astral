@@ -186,6 +186,13 @@ pub struct Reaction {
     pub emoji: Emoji,
 }
 
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Sticker {
+    pub id: String,
+    pub format_type: u8,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Message {
@@ -198,6 +205,7 @@ pub struct Message {
     pub mentions: Vec<User>,
     pub attachments: Vec<Attachment>,
     pub embeds: Vec<Embed>,
+    pub sticker_items: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
     pub referenced_message: Option<Box<Message>>,
 }
@@ -321,6 +329,8 @@ pub struct MirroredMessage {
     pub images: Vec<MirroredImage>,
     pub files: Vec<String>,
     pub embeds: Vec<MirroredEmbed>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stickers: Vec<Sticker>,
     pub reactions: Vec<MirroredReaction>,
 }
 
@@ -627,7 +637,7 @@ pub fn mentioned_roles<'a>(
 
 fn is_only_media(message: &Message) -> bool {
     let link = message.content.trim();
-    let attached = !message.attachments.is_empty();
+    let attached = !message.attachments.is_empty() || !message.sticker_items.is_empty();
     let shown = message.embeds.iter().any(|embed| {
         matches!(embed.kind.as_str(), "gifv" | "image") && embed.url.as_deref() == Some(link)
     });
@@ -684,6 +694,7 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
             .map(|attachment| attachment.filename.clone())
             .collect(),
         embeds: message.embeds.iter().take(MAX_EMBEDS).map(embed).collect(),
+        stickers: message.sticker_items.clone(),
         reactions: message
             .reactions
             .iter()

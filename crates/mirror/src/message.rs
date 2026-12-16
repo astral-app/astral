@@ -2,7 +2,9 @@ use crate::clock::sent_at;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
-use crate::snapshot::{Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag};
+use crate::snapshot::{
+    Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
+};
 use crate::text::{Writing, label};
 
 const GROUP_MS: i64 = 420_000;
@@ -21,6 +23,12 @@ const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+const STICKER: f64 = 160.0;
+const STICKER_HOST: &str = "https://media.discordapp.net/stickers/";
+const LOTTIE_HOST: &str = "https://cdn.discordapp.com/stickers/";
+const APNG: u8 = 2;
+const LOTTIE: u8 = 3;
+const GIF: u8 = 4;
 const CDN_HOST: &str = "https://cdn.discordapp.com/attachments/";
 const PROXY_HOST: &str = "https://images-ext-";
 const MEDIA_HOST: &str = "https://media.discordapp.net/attachments/";
@@ -278,6 +286,38 @@ fn file(name: &str) -> Node {
         .set("background", ink::TILE)
         .with(picture("res://ic_mana_attachment", 24.0, 24.0, 0.0).set("tint", ink::SUBTLE))
         .with(label(name, 16.0, 500, 20.0, ink::LINK).set("shrink", true))
+}
+
+fn sticker(sticker: &Sticker) -> Node {
+    let id = &sticker.id;
+    let drawing = match sticker.format_type {
+        LOTTIE => node("lottie")
+            .set("uri", format!("{LOTTIE_HOST}{id}.json"))
+            .set("loop", true),
+        APNG => node("image").set("uri", format!("{STICKER_HOST}{id}.png?size=320")),
+        GIF => node("image").set("uri", format!("{STICKER_HOST}{id}.gif?size=320")),
+        _ => node("image").set(
+            "uri",
+            format!("{STICKER_HOST}{id}.webp?size=320&quality=lossless"),
+        ),
+    };
+
+    node("view")
+        .set("width", STICKER)
+        .set("height", STICKER)
+        .set("pressFeedback", "none")
+        .set("align", "stretch")
+        .set("role", "imagebutton")
+        .set("accessibilityLabel", "Sticker")
+        .set("accessibilityId", format!("sticker:{id}"))
+        .set("rowActionsTarget", true)
+        .on(&["press", "longPress"])
+        .with(
+            drawing
+                .set("width", STICKER)
+                .set("height", STICKER)
+                .set("scale", "fit"),
+        )
 }
 
 fn column(children: Vec<Node>) -> Node {
@@ -783,6 +823,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
         .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
         .chain(message.files.iter().map(|name| file(name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
+        .chain(message.stickers.iter().map(sticker))
         .collect();
     let reactions = (!message.reactions.is_empty()).then(|| {
         node("flow")

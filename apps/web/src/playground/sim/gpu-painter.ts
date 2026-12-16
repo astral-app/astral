@@ -297,8 +297,8 @@ async function createGpu(): Promise<Gpu | undefined> {
 }
 
 async function animate(gpu: Gpu, source: string, texture: GPUTexture) {
-	function show(image: VideoFrame) {
-		if (image.displayWidth === texture.width && image.displayHeight === texture.height) {
+	function show(image: ImageBitmap) {
+		if (image.width === texture.width && image.height === texture.height) {
 			gpu.device.queue.copyExternalImageToTexture(
 				{ source: image },
 				{ texture, premultipliedAlpha: true },

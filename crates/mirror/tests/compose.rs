@@ -423,3 +423,34 @@ fn the_search_field_names_the_channel_it_looks_in() {
     assert!(drawn.contains("\"in: chat\""));
     assert!(drawn.contains("in: chat, remove"));
 }
+
+#[test]
+fn a_message_holding_only_stickers_shows_them() {
+    let mut held = snapshot();
+    let sent = held.messages.get_mut("3").expect("chat");
+    *sent = serde_json::from_value(json!([{
+        "id": id_at(NOW_MS - 1000), "author": "7", "content": "",
+        "stickers": [
+            { "id": "1", "format_type": 1 },
+            { "id": "2", "format_type": 2 },
+            { "id": "3", "format_type": 3 },
+            { "id": "4", "format_type": 4 },
+        ],
+    }]))
+    .expect("stickers");
+    let tree = drawn(CHAT_CUT, &held, &view());
+    let uris: Vec<String> = (1..=4)
+        .map(|id| {
+            let shown = find(&tree, "accessibilityId", &format!("sticker:{id}"));
+            shown[0]["children"][0]["props"]["uri"]
+                .as_str()
+                .expect("an address")
+                .to_owned()
+        })
+        .collect();
+
+    assert!(uris[0].ends_with("/1.webp?size=320&quality=lossless"));
+    assert!(uris[1].ends_with("/2.png?size=320"));
+    assert!(uris[2].ends_with("/3.json"));
+    assert!(uris[3].ends_with("/4.gif?size=320"));
+}
