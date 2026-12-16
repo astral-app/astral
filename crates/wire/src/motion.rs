@@ -22,7 +22,8 @@ const MOTIONS: [Motion; 4] = [
 ];
 const TIMING_RANGE: core::ops::RangeInclusive<f32> = 16.0..=5000.0;
 const EASING_LIMIT: u32 = 32;
-const SPRING_MARKER: u32 = 2;
+const SPRING_MARKERS: [u32; 2] = [1, 2];
+const SPRING_TRAILER: f32 = 2.0;
 const SPRING_WORDS: usize = 6;
 const SETTLED_STIFFNESS: f32 = 10000.0;
 
@@ -104,14 +105,25 @@ fn is_timing(words: &[u32]) -> bool {
 }
 
 fn is_spring(words: &[u32]) -> bool {
-    let [marker, mass, stiffness, damping, velocity, rest, ..] = words else {
+    let [
+        marker,
+        mass,
+        stiffness,
+        damping,
+        velocity,
+        rest,
+        trailer,
+        ..,
+    ] = words
+    else {
         return false;
     };
 
-    *marker == SPRING_MARKER
+    SPRING_MARKERS.contains(marker)
+        && float(*trailer) == SPRING_TRAILER
         && (0.0..=100.0).contains(&float(*mass))
         && float(*mass) > 0.0
-        && float(*stiffness) > 0.0
+        && float(*stiffness) >= 1.0
         && float(*stiffness).is_finite()
         && float(*damping) >= 0.0
         && float(*damping).is_finite()

@@ -154,6 +154,30 @@ fn settle_makes_springs_critically_damped() {
 }
 
 #[test]
+fn settle_makes_kind_one_springs_critically_damped() {
+    let mut words = vec![0x1a, 1];
+    words.extend(bits(&[0.5, 280.0, 20.0, 0.0, 0.01, 2.0]));
+    assert!(settle(&mut words));
+
+    let settled: Vec<f32> = words[2..8]
+        .iter()
+        .map(|word| f32::from_bits(*word))
+        .collect();
+    let damping = 2.0 * (10000.0f32 * 0.5).sqrt();
+    assert_eq!(settled, vec![0.5, 10000.0, damping, 0.0, 0.01, 2.0]);
+}
+
+#[test]
+fn settle_skips_spring_lookalikes_without_the_trailer() {
+    let mut words = vec![0x1a, 1];
+    words.extend(bits(&[0.5, 280.0, 13.0, 0.0, 0.01, 3.0]));
+    let original = words.clone();
+
+    assert!(!settle(&mut words));
+    assert_eq!(words, original);
+}
+
+#[test]
 fn settle_leaves_programs_without_curves_alone() {
     let mut words = vec![0x15, 4, 5, u32::MAX, 0, 0x1e, 2, 7];
     assert!(!settle(&mut words));
