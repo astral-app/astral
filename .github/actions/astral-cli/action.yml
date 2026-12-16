@@ -46,9 +46,8 @@ runs:
           while read -r run state; do
             [ -n "$run" ] || continue
             url=$(fetch "$api/actions/runs/$run/artifacts?name=astral-cli" | jq -r '.artifacts[0].archive_download_url // empty') || url=""
-            if [ -n "$url" ]; then
+            if [ -n "$url" ] && fetch --retry 5 --retry-delay 3 --retry-all-errors --output "$RUNNER_TEMP/astral-cli.zip" "$url"; then
               mkdir -p "$folder"
-              fetch --output "$RUNNER_TEMP/astral-cli.zip" "$url"
               unzip -o -q "$RUNNER_TEMP/astral-cli.zip" -d "$folder"
               chmod +x "$folder/astral"
               echo "$folder" >> "$GITHUB_PATH"
