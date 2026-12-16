@@ -150,3 +150,16 @@
 .phoenix-input::placeholder {
 	color: var(--placeholder);
 }
+
+.phoenix-gpu-screen {
+	position: relative;
+	touch-action: none;
+}
+
+.phoenix-gpu-target {
+	position: absolute;
+	margin: 0;
+	padding: 0 8px;
+	background: transparent;
+	color: inherit;
+}

@@ -101,7 +101,7 @@ fn runs(props: &Map<String, Value>, opacity: f32) -> Vec<Run> {
 }
 
 fn label(tree: &Tree, opacity: f32) -> Option<Label> {
-    if tree.kind != "text" && tree.kind != "input" {
+    if tree.kind != "text" {
         return None;
     }
 
@@ -217,10 +217,19 @@ pub struct Scroller {
     pub max: [f32; 2],
 }
 
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Target {
+    pub path: String,
+    pub id: Option<String>,
+    pub frame: Frame,
+    pub input: bool,
+}
+
 #[derive(Debug, Serialize, PartialEq, Default)]
 pub struct Drawing {
     pub shapes: Vec<Shape>,
     pub scrollers: Vec<Scroller>,
+    pub targets: Vec<Target>,
 }
 
 pub type Scrolls = BTreeMap<String, [f32; 2]>;
@@ -286,6 +295,20 @@ impl Walk<'_> {
         offset
     }
 
+    fn target(&mut self, tree: &Tree, path: &str, frame: Frame, clip: Option<Frame>) {
+        let id = text(&tree.props, "accessibilityId").map(str::to_owned);
+        let input = tree.kind == "input";
+
+        if id.is_some() || input {
+            self.drawing.targets.push(Target {
+                path: path.to_owned(),
+                id,
+                frame: intersect(clip, frame),
+                input,
+            });
+        }
+    }
+
     fn node(
         &mut self,
         tree: &Tree,
@@ -313,6 +336,8 @@ impl Walk<'_> {
         if visible(&placed) {
             self.drawing.shapes.push(placed);
         }
+
+        self.target(tree, path, frame, clip);
 
         let (inner, content) = if scrolls(tree) {
             let offset = self.scroll(tree, path, frame, clip);

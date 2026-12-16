@@ -5,12 +5,14 @@ import {
 	phoenixDraw,
 	type DrawScroller,
 	type DrawScrolls,
+	type DrawTarget,
 	type PhoenixFrames,
 	type PhoenixNode,
 } from '~/playground/engine/preview';
 
 import { scrolledBy, scrollerAt } from './canvas-scroll';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
+import { GpuTargets } from './gpu-targets';
 
 type GpuScreenProps = {
 	tree: PhoenixNode;
@@ -18,7 +20,9 @@ type GpuScreenProps = {
 	fallback: JSX.Element;
 };
 
-type Drag = { pointer: number; x: number; y: number };
+type Drag = { pointer: number; x: number; y: number; moved: number };
+
+const DRAG_SLOP = 4;
 
 /**
  * Draws a laid-out node tree with WebGPU from core's draw list, falling back to the DOM when the GPU is unavailable.
@@ -31,8 +35,11 @@ export function GpuScreen(props: GpuScreenProps) {
 	const [painter, setPainter] = createSignal<GpuPainter>();
 	const [failed, setFailed] = createSignal(false);
 	const [scrolls, setScrolls] = createSignal<DrawScrolls>({});
+	const [targets, setTargets] = createSignal<DrawTarget[]>([]);
+	const [drawnTree, setDrawnTree] = createSignal<PhoenixNode>();
 	let scrollers: DrawScroller[] = [];
 	let drag: Drag | undefined;
+	let dragged = false;
 	let latest = 0;
 
 	createEffect(canvas, (element) => {
@@ -63,6 +70,8 @@ export function GpuScreen(props: GpuScreenProps) {
 					}
 
 					scrollers = drawing.scrollers;
+					setDrawnTree(tree);
+					setTargets(drawing.targets);
 					gpu.paint(drawing.shapes, screen[2], screen[3]);
 				})
 				.catch(() => setFailed(true));
@@ -102,8 +111,11 @@ export function GpuScreen(props: GpuScreenProps) {
 	}
 
 	function onPointerDown(event: PointerEvent) {
-		drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
-		canvas()?.setPointerCapture(event.pointerId);
+		if (event.target instanceof HTMLInputElement) {
+			return;
+		}
+
+		drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: 0 };
 	}
 
 	function onPointerMove(event: PointerEvent) {
@@ -111,36 +123,55 @@ export function GpuScreen(props: GpuScreenProps) {
 			return;
 		}
 
-		scrollAt(drag.x, drag.y, drag.x - event.clientX, drag.y - event.clientY);
-		drag = { ...drag, x: event.clientX, y: event.clientY };
+		const moveX = drag.x - event.clientX;
+		const moveY = drag.y - event.clientY;
+		const moved = drag.moved + Math.abs(moveX) + Math.abs(moveY);
+
+		if (moved > DRAG_SLOP) {
+			scrollAt(drag.x, drag.y, moveX, moveY);
+			drag = { ...drag, x: event.clientX, y: event.clientY, moved };
+		} else {
+			drag = { ...drag, moved };
+		}
 	}
 
 	function onPointerUp(event: PointerEvent) {
 		if (drag?.pointer === event.pointerId) {
+			dragged = drag.moved > DRAG_SLOP;
 			drag = undefined;
+		}
+	}
+
+	function swallowDragClick(event: MouseEvent) {
+		if (dragged) {
+			dragged = false;
+			event.stopPropagation();
 		}
 	}
 
 	const size = () => {
 		const screen = props.frames[''];
 
-		return screen
-			? `width:${screen[2]}px;height:${screen[3]}px;display:block;touch-action:none`
-			: 'display:block';
+		return screen ? `width:${screen[2]}px;height:${screen[3]}px` : '';
 	};
 
 	return (
 		<Show when={!failed()} fallback={props.fallback}>
-			<canvas
-				class='phoenix-gpu'
-				ref={setCanvas}
+			<div
+				class='phoenix-gpu-screen'
 				style={size()}
 				onWheel={onWheel}
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerUp}
 				onPointerCancel={onPointerUp}
-			/>
+				onClick={swallowDragClick}
+			>
+				<canvas class='phoenix-gpu' ref={setCanvas} style={`${size()};display:block`} />
+				<Show when={drawnTree()}>
+					{(tree) => <GpuTargets tree={tree()} targets={targets()} />}
+				</Show>
+			</div>
 		</Show>
 	);
 }

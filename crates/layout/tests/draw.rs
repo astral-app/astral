@@ -131,3 +131,23 @@ fn saved_scroll_offsets_move_content_within_range() {
     assert_eq!(scrolled.scrollers[0].offset, [0.0, 60.0]);
     assert_eq!(scrolled.shapes[1].frame[1], 20.0);
 }
+
+#[test]
+fn pressables_and_inputs_become_targets() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "accessibilityId": "astral.sheet.1", "background": "#ff0000ff" } },
+            { "kind": "input", "props": { "height": 30, "value": "typed" } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw_scrolled(&request.tree, &layout(&request), &Scrolls::new());
+
+    assert_eq!(drawing.targets.len(), 2);
+    assert_eq!(drawing.targets[0].id.as_deref(), Some("astral.sheet.1"));
+    assert_eq!(drawing.targets[0].frame, [0.0, 0.0, 100.0, 30.0]);
+    assert!(drawing.targets[1].input);
+    assert!(drawing.shapes.iter().all(|shape| shape.label.is_none()));
+}

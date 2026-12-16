@@ -326,7 +326,9 @@ export type DrawScroller = {
 	max: [x: number, y: number];
 };
 
-export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[] };
+export type DrawTarget = { path: string; id: string | null; frame: PhoenixFrame; input: boolean };
+
+export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[]; targets: DrawTarget[] };
 
 export type DrawRun = {
 	text: string;
