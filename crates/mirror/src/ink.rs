@@ -1,0 +1,32 @@
+pub const PRIMARY: u32 = 0xfffb_fbfb;
+pub const NORMAL: u32 = 0xffef_eff1;
+pub const SUBTLE: u32 = 0xffab_acb2;
+pub const MUTED: u32 = 0xff96_979e;
+pub const CHANNEL_ICON: u32 = 0xff81_828a;
+pub const LINK: u32 = 0xff4d_96ee;
+pub const LINE: u32 = 0x1f97_979f;
+pub const DIVIDER: u32 = 0x3396_979e;
+pub const SELECTED: u32 = 0x3397_979f;
+pub const TILE: u32 = 0x1aff_ffff;
+pub const CODE: u32 = 0xff1e_1f24;
+pub const MENTION: u32 = 0xffc9_cdfb;
+pub const MENTION_FILL: u32 = 0x4d58_65f2;
+pub const BLURPLE: u32 = 0xff58_65f2;
+pub const ONLINE: u32 = 0xff3b_a55c;
+pub const HIDDEN: u32 = 0xff3f_4048;
+
+const OPAQUE: u32 = 0xff00_0000;
+const FAINT: u32 = 0x1a00_0000;
+const RGB: u32 = 0x00ff_ffff;
+
+pub fn of(hex: Option<&str>) -> Option<u32> {
+    let digits = hex?.strip_prefix('#')?;
+
+    u32::from_str_radix(digits, 16)
+        .ok()
+        .map(|rgb| OPAQUE | (rgb & RGB))
+}
+
+pub fn faint(color: u32) -> u32 {
+    FAINT | (color & RGB)
+}

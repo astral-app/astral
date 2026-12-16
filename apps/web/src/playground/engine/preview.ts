@@ -45,7 +45,27 @@ export type CapturedScreen = { batches: number; flow: Transition[] };
 
 export type ScreenRender = { batches: number; tree: PhoenixNode | null };
 
-export type ScreenOptions = { through: number; theme: string; emoji: string };
+export type MirrorView = {
+	revision: number;
+	channel: string;
+	sent: { id: string; channel: string; content: string }[];
+	drafting: boolean;
+	now_ms: number;
+	offset_minutes: number;
+};
+
+export type MirrorSummary = {
+	revision: number;
+	opening: string | null;
+	channels: { id: string; writable: boolean }[];
+};
+
+export type ScreenOptions = {
+	through: number;
+	theme: string;
+	emoji: string;
+	mirror?: MirrorView;
+};
 
 export type CapturedComponent = {
 	name: string;
@@ -496,7 +516,7 @@ export function forgetScreen(name: string, url: string) {
 	}
 
 	screens.delete(name);
-	seeded.delete(name);
+	seeded.clear();
 	screenUrls.set(name, url);
 
 	for (const slot of pool) {
@@ -528,20 +548,25 @@ export function capturedScreen(name: string): Promise<CapturedScreen> {
 /**
  * Seeds core's Discord stores from a captured screen, so plugins read real users and messages.
  * @param name The capture's name.
+ * @param mirrored The batch the screen is drawn through and the server it shows, when it shows one.
  * @returns What was seeded.
  */
-export function seedDiscord(name: string): Promise<DiscordSeed> {
-	const done = seeded.get(name);
+export function seedDiscord(
+	name: string,
+	mirrored?: { through: number; mirror: MirrorView },
+): Promise<DiscordSeed> {
+	const seed = JSON.stringify({ name, ...mirrored });
+	const done = seeded.get(seed);
 
 	if (done) {
 		return done;
 	}
 
-	const seeding = tool<DiscordSeed>('discord_seed', JSON.stringify({ name }));
+	const seeding = tool<DiscordSeed>('discord_seed', seed);
 
-	seeding.catch(() => seeded.delete(name));
+	seeding.catch(() => seeded.delete(seed));
 	seeded.clear();
-	seeded.set(name, seeding);
+	seeded.set(seed, seeding);
 
 	return seeding;
 }
@@ -554,9 +579,21 @@ export function seedDiscord(name: string): Promise<DiscordSeed> {
  */
 export function screenRender(
 	name: string,
-	{ through, theme, emoji }: ScreenOptions,
+	{ through, theme, emoji, mirror }: ScreenOptions,
 ): Promise<ScreenRender> {
-	return tool<ScreenRender>('screen_render', JSON.stringify({ name, through, theme, emoji }));
+	return tool<ScreenRender>(
+		'screen_render',
+		JSON.stringify({ name, through, theme, emoji, mirror }),
+	);
+}
+
+/**
+ * Gives the engine a snapshot of the server its screens show instead of their captured one.
+ * @param snapshot The snapshot as the astral service serves it.
+ * @returns The channels with messages and the one to open first.
+ */
+export function loadMirror(snapshot: string): Promise<MirrorSummary> {
+	return tool<MirrorSummary>('mirror_load', snapshot);
 }
 
 /**

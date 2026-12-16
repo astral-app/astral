@@ -377,6 +377,9 @@ fn wire_replay(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+const PREVIEW_USER: &str = "Nova";
+
+#[cfg(feature = "preview")]
 #[derive(serde::Deserialize)]
 struct ScreenRequest {
     name: String,
@@ -385,6 +388,7 @@ struct ScreenRequest {
     theme: String,
     #[serde(default)]
     emoji: String,
+    mirror: Option<astral_mirror::View>,
 }
 
 #[cfg(feature = "preview")]
@@ -524,6 +528,7 @@ fn screen_render(input: &str) -> Result<Value, String> {
         batches: Vec::new(),
         applied: 0,
         replay: None,
+        mirrored: None,
     });
 
     if entry.generation != generation {
@@ -531,6 +536,7 @@ fn screen_render(input: &str) -> Result<Value, String> {
         entry.batches.clear();
         entry.applied = 0;
         entry.replay = None;
+        entry.mirrored = None;
     }
 
     let through = request.through.min(screen.batches.len());
@@ -565,6 +571,29 @@ fn screen_render(input: &str) -> Result<Value, String> {
         .filter(|batch| !batch.is_null())
         .count();
     let mut rendered = replay.clone();
+
+    if let Some(view) = request.mirror {
+        astral_core::wire::ids::wire_set_current_channel(view.channel.parse().unwrap_or_default());
+        let known = entry
+            .mirrored
+            .take()
+            .filter(|known| known.through == through && known.view == view);
+        let mirrored = known.unwrap_or_else(|| MirroredBatch {
+            batch: rendered
+                .tree()
+                .and_then(|tree| mirror_batch(&tree, &screen.properties, &view))
+                .and_then(|bytes| astral_core::wire::replay::prepare(&bytes)),
+            through,
+            view,
+        });
+
+        if let Some(batch) = &mirrored.batch {
+            rendered.apply_batch(batch);
+        }
+
+        entry.mirrored = Some(mirrored);
+    }
+
     drop(cache);
     astral_core::wire::properties::resolve_names(&screen.properties);
 
@@ -600,6 +629,66 @@ struct PreparedScreen {
     batches: Vec<Value>,
     applied: usize,
     replay: Option<astral_core::wire::replay::Replay>,
+    mirrored: Option<MirroredBatch>,
+}
+
+#[cfg(feature = "preview")]
+struct MirroredBatch {
+    through: usize,
+    view: astral_mirror::View,
+    batch: Option<Value>,
+}
+
+#[cfg(feature = "preview")]
+static MIRROR: std::sync::Mutex<Option<std::sync::Arc<astral_mirror::Snapshot>>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(feature = "preview")]
+static MIRROR_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(feature = "preview")]
+fn mirror_snapshot() -> Option<std::sync::Arc<astral_mirror::Snapshot>> {
+    MIRROR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+#[cfg(feature = "preview")]
+fn mirror_load(input: &str) -> Result<Value, String> {
+    let mut snapshot: astral_mirror::Snapshot = read(input)?;
+    snapshot
+        .people
+        .entry(astral_mirror::ME.to_owned())
+        .or_insert_with(|| astral_mirror::Person {
+            name: PREVIEW_USER.to_owned(),
+            ..astral_mirror::Person::default()
+        });
+    let channels: Vec<Value> = snapshot
+        .channels
+        .iter()
+        .filter(|channel| snapshot.messages.contains_key(&channel.id))
+        .map(|channel| json!({ "id": channel.id, "writable": channel.writable }))
+        .collect();
+    let summary = json!({
+        "revision": MIRROR_REVISION.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1,
+        "opening": astral_mirror::opening_channel(&snapshot),
+        "channels": channels,
+    });
+    *MIRROR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::sync::Arc::new(snapshot));
+    Ok(summary)
+}
+
+#[cfg(feature = "preview")]
+fn mirror_batch(
+    tree: &Value,
+    names: &[Option<String>],
+    view: &astral_mirror::View,
+) -> Option<Vec<u8>> {
+    let snapshot = mirror_snapshot()?;
+    astral_mirror::compose(tree, names, &snapshot, view)
 }
 
 #[cfg(feature = "preview")]
@@ -903,7 +992,10 @@ mod discord_seed {
         let mut seen = Seen::default();
         astral_core::wire::replay::visit_states(names, batches, |tree| visit(tree, &mut seen));
         let channel = &astral_core::wire::ids::current_channel().to_string();
-        let me_name = seen.me.clone().unwrap_or_else(|| "Nova".to_owned());
+        let me_name = seen
+            .me
+            .clone()
+            .unwrap_or_else(|| super::PREVIEW_USER.to_owned());
         let mut users: BTreeMap<String, String> = BTreeMap::new();
         let mut next = FIRST_USER_ID;
 
@@ -1012,13 +1104,25 @@ mod discord_seed {
 #[derive(Deserialize)]
 struct SeedRequest {
     name: String,
+    through: Option<usize>,
+    mirror: Option<astral_mirror::View>,
 }
 
 #[cfg(feature = "preview")]
 fn discord_seed(input: &str) -> Result<Value, String> {
     let request: SeedRequest = read(input)?;
     let screen = loaded_screen(&request.name)?;
-    discord_seed::seed(screen.properties.clone(), &screen.batches)
+    let names = &screen.properties;
+    let through = request.through.unwrap_or(screen.batches.len());
+    let mut batches = screen.batches[..through.min(screen.batches.len())].to_vec();
+
+    if let Some(view) = request.mirror {
+        let rendered = astral_core::wire::replay::render_batches(names.clone(), &batches);
+        batches.extend(mirror_batch(&rendered["tree"], names, &view));
+        astral_core::wire::ids::wire_set_current_channel(view.channel.parse().unwrap_or_default());
+    }
+
+    discord_seed::seed(names.clone(), &batches)
 }
 
 #[cfg(feature = "preview")]
@@ -1331,6 +1435,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "wire_replay" => wire_replay(input),
         #[cfg(feature = "preview")]
         "screen_render" => screen_render(input),
+        #[cfg(feature = "preview")]
+        "mirror_load" => mirror_load(input),
         #[cfg(feature = "preview")]
         "screen_components" => screen_components(input),
         #[cfg(feature = "preview")]

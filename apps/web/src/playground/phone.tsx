@@ -1,7 +1,7 @@
 import './phone.css';
 import './phone-overlays.css';
 
-import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { ASTRAL_ROW_ID, withAstralSection } from '~/playground/sim/settings-section';
 import { PhoenixSheet, PhoenixToast } from '~/playground/sim/phoenix-overlays';
@@ -12,6 +12,13 @@ import { BACK, routeBehind } from '~/playground/sim/navigation';
 import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
 import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
+import {
+	draft,
+	followServer,
+	mirrorView,
+	pickChannel,
+	sendHere,
+} from '~/playground/sim/server-mirror';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
@@ -63,6 +70,8 @@ function StatusBar() {
 export function Phone(props: PhoneProps) {
 	const report = () => props.session.report;
 
+	onCleanup(followServer());
+
 	function realScreen(): RealCut | undefined {
 		const route = props.session.route;
 
@@ -91,9 +100,9 @@ export function Phone(props: PhoneProps) {
 		}
 	}
 
-	function openAstralRow(id: string): boolean {
+	function openRow(id: string): boolean {
 		if (id !== ASTRAL_ROW_ID) {
-			return false;
+			return pickChannel(id);
 		}
 
 		props.session.navigate('settings/astral');
@@ -218,7 +227,10 @@ export function Phone(props: PhoneProps) {
 									navigate={openScreen}
 									revision={props.session.coreRevision}
 									extend={EXTENSIONS[real().name]}
-									open={openAstralRow}
+									open={openRow}
+									mirror={mirrorView(real().name)}
+									send={sendHere}
+									draft={draft}
 								/>
 							</PhoenixInspector>
 							<Show when={props.session.coreFailure}>

@@ -1,0 +1,180 @@
+use crate::ink;
+use crate::node::{Node, Prop, node};
+use crate::snapshot::{Channel, Server, Snapshot};
+
+const SERVER_ID: &str = "1575508337838006282";
+
+fn icon(name: &str, size: f64, tint: u32) -> Node {
+    node("image")
+        .set("uri", format!("res://{name}"))
+        .set("width", size)
+        .set("height", size)
+        .set("tint", tint)
+}
+
+fn exact(text: &str, size: f64, weight: i32, line: f64, color: u32) -> Node {
+    node("text")
+        .set("text", text)
+        .set("color", color)
+        .set("fontSize", size)
+        .set("fontWeight", weight)
+        .set("lineHeight", line)
+        .set("lineHeightExact", true)
+        .set("maxLines", 1)
+}
+
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut shown = String::with_capacity(digits.len() + digits.len() / 3);
+
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            shown.push(',');
+        }
+
+        shown.push(digit);
+    }
+
+    shown
+}
+
+pub fn members(server: &Server) -> String {
+    format!("{} Members", grouped(server.members))
+}
+
+pub fn channel_icon(channel: &Channel) -> &'static str {
+    match channel.kind.as_str() {
+        "announcement" => "ic_mana_announcements",
+        "voice" => "ic_mana_voice_normal",
+        "stage" => "ic_mana_stage",
+        "forum" => "ic_mana_forum",
+        _ if channel.name == "rules" => "ic_mana_book_check",
+        _ => "ic_mana_text",
+    }
+}
+
+fn channel_row(channel: &Channel, selected: bool) -> Node {
+    let (tint, color) = if selected {
+        (ink::PRIMARY, ink::PRIMARY)
+    } else {
+        (ink::CHANNEL_ICON, ink::MUTED)
+    };
+    let row = node("view")
+        .set(
+            "accessibilityId",
+            format!("navigation.channel:{}", channel.id),
+        )
+        .set("accessibilityKeepsChildren", true)
+        .set(
+            "accessibilityLabel",
+            format!("{} ({} channel)", channel.name, channel.kind),
+        )
+        .set("accessibilitySelected", selected)
+        .set("align", "center")
+        .set("direction", "row")
+        .set("margin", [8.0, 0.0, 8.0, 0.0])
+        .set("minHeight", 38.0)
+        .set("padding", [8.0, 8.0, 8.0, 8.0])
+        .set("pressFeedback", "none")
+        .set("radius", 8.0)
+        .set("role", "button")
+        .set("width", "fill")
+        .with(icon(channel_icon(channel), 18.0, tint).set("margin", [0.0, 0.0, 8.0, 0.0]))
+        .with(exact(&channel.name, 16.0, 500, 22.0, color).set("flex", 1.0));
+    let row = if selected {
+        row.set("background", ink::SELECTED)
+    } else {
+        row
+    };
+
+    node("stack")
+        .set("padding", [0.0, 0.3333, 0.0, 0.3333])
+        .set("width", "fill")
+        .with(row)
+}
+
+fn category_row(category: &Channel) -> Node {
+    node("view")
+        .set("align", "stretch")
+        .set("padding", [0.0, 12.0, 0.0, 4.0])
+        .set("pressable", false)
+        .set("width", "fill")
+        .with(
+            node("view")
+                .set("accessibilityExpanded", true)
+                .set(
+                    "accessibilityId",
+                    format!("navigation.category:{}", category.id),
+                )
+                .set("align", "center")
+                .set("direction", "row")
+                .set("longPressDuration", 500)
+                .set("padding", [16.0, 4.0, 16.0, 4.0])
+                .set("pressDelay", 150)
+                .set("pressFeedback", "none")
+                .set("role", "header")
+                .set("width", "fill")
+                .on(&["press", "longPress"])
+                .with(exact(&category.name, 14.0, 600, 22.0, ink::SUBTLE).set("shrink", true))
+                .with(
+                    icon("ic_mana_chevron_small_down", 12.0, ink::SUBTLE)
+                        .set("margin", [4.0, 0.0, 0.0, 0.0]),
+                ),
+        )
+}
+
+pub fn channel_rows(snapshot: &Snapshot, selected: &str) -> Vec<Node> {
+    snapshot
+        .channels
+        .iter()
+        .map(|channel| {
+            if channel.kind == "category" {
+                category_row(channel)
+            } else {
+                channel_row(channel, channel.id == selected)
+            }
+        })
+        .collect()
+}
+
+pub fn rail_item(server: &Server, selected: bool) -> Node {
+    let pill = node("stack")
+        .set("absolute", true)
+        .set("background", ink::PRIMARY)
+        .set("gravity", "top|start")
+        .set("height", 40.0)
+        .set("width", 8.0)
+        .set("radius", 4.0)
+        .set("margin", [0.0, 6.0, 0.0, 0.0])
+        .set("translateX", -4.0)
+        .set("translateY", 4.0);
+    let mark = server.icon.as_ref().map_or_else(
+        || {
+            node("view")
+                .set("background", ink::TILE)
+                .set("margin", [12.0, 6.0, 0.0, 0.0])
+        },
+        |uri| {
+            node("image")
+                .set("uri", uri.as_str())
+                .set("margin", [12.0, 6.0, 0.0, 0.0])
+        },
+    );
+    let mark = mark
+        .set("width", 48.0)
+        .set("height", 48.0)
+        .set("radius", 12.0);
+
+    node("stack")
+        .set("accessibilityId", format!("navigation.server:{SERVER_ID}"))
+        .set("accessibilityKeepsChildren", true)
+        .set("accessibilityLabel", format!(" {}", server.name))
+        .set("accessibilityHint", "Actions available")
+        .set("accessibilitySelected", selected)
+        .set("height", 60.0)
+        .set("width", 72.0)
+        .set("role", "button")
+        .set("on", Prop::List(vec!["accessibilityAction".into()]))
+        .maybe(selected.then_some(pill))
+        .with(mark)
+}

@@ -54,7 +54,7 @@ Each answers with the updated listing. A plugin's page in astral opens Ratings &
 
 Every 15 minutes a second cron run reads the astral Discord server as `@everyone` sees it and stores one snapshot, which the addon studio's phone shows:
 
-- the server's name, icon and counts, and the channels `@everyone` may view, in Discord's order;
+- the server's name, icon and counts, and the channels `@everyone` may view, in Discord's order, and whether it may write in them;
 - the 40 newest messages of each text channel whose history `@everyone` may read, except age-restricted ones;
 - the names, avatars and name colours of the people who wrote or are mentioned in them.
 

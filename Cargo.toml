@@ -16,6 +16,7 @@ members = [
 	"crates/lsp",
 	"crates/lua",
 	"crates/markdown",
+	"crates/mirror",
 	"crates/native-cache",
 	"crates/tools",
 	"crates/tools-build",

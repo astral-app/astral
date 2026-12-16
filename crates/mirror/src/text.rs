@@ -1,0 +1,441 @@
+use crate::clock::Clock;
+use crate::ink;
+use crate::node::{Node, Prop, node};
+use crate::snapshot::Snapshot;
+use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
+
+const BODY_SIZE: f64 = 16.0;
+const EMOJI_SIZE: f64 = 20.0;
+const JUMBO_SIZE: f64 = 38.4;
+const JUMBO_EMOJI_SIZE: f64 = 48.0;
+const MAX_JUMBO: usize = 27;
+const VARIATION: char = '\u{fe0f}';
+const JOINER: char = '\u{200d}';
+const KEYCAP: char = '\u{20e3}';
+const EDITED: &str = " (edited)";
+const CDN: &str = "https://cdn.discordapp.com";
+
+type Span = Vec<(&'static str, Prop)>;
+
+pub struct Writing<'a> {
+    pub snapshot: &'a Snapshot,
+    pub clock: Clock,
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    size: f64,
+    weight: i32,
+    color: u32,
+}
+
+const BODY: Look = Look {
+    size: BODY_SIZE,
+    weight: 400,
+    color: ink::PRIMARY,
+};
+
+fn is_pictograph(character: char) -> bool {
+    matches!(u32::from(character),
+        0x231a..=0x231b | 0x23e9..=0x23f3 | 0x23f8..=0x23fa | 0x25fd..=0x25fe | 0x2614..=0x2615
+        | 0x2648..=0x2653 | 0x267f | 0x2693 | 0x26a1 | 0x26aa..=0x26ab | 0x26bd..=0x26be
+        | 0x26c4..=0x26c5 | 0x26ce | 0x26d4 | 0x26ea | 0x26f2..=0x26f3 | 0x26f5 | 0x26fa | 0x26fd
+        | 0x2705 | 0x270a..=0x270b | 0x2728 | 0x274c | 0x274e | 0x2753..=0x2755 | 0x2757
+        | 0x2795..=0x2797 | 0x27b0 | 0x27bf | 0x2b1b..=0x2b1c | 0x2b50 | 0x2b55
+        | 0x1f004 | 0x1f0cf | 0x1f18e | 0x1f191..=0x1f19a | 0x1f1e6..=0x1f1ff | 0x1f201
+        | 0x1f21a | 0x1f22f | 0x1f232..=0x1f236 | 0x1f238..=0x1f23a | 0x1f250..=0x1f251
+        | 0x1f300..=0x1f64f | 0x1f680..=0x1f6ff | 0x1f7e0..=0x1f7eb | 0x1f90c..=0x1f9ff
+        | 0x1fa70..=0x1faff)
+}
+
+fn is_flag_letter(character: char) -> bool {
+    matches!(u32::from(character), 0x1f1e6..=0x1f1ff)
+}
+
+fn is_skin_tone(character: char) -> bool {
+    matches!(u32::from(character), 0x1f3fb..=0x1f3ff)
+}
+
+fn is_tag(character: char) -> bool {
+    matches!(u32::from(character), 0xe0020..=0xe007f)
+}
+
+fn emoji_length(characters: &[char]) -> usize {
+    let starts = |at: usize| {
+        characters.get(at).is_some_and(|first| {
+            is_pictograph(*first) || characters.get(at + 1) == Some(&VARIATION)
+        })
+    };
+
+    if !starts(0) {
+        return 0;
+    }
+
+    if is_flag_letter(characters[0]) {
+        return if characters.get(1).is_some_and(|next| is_flag_letter(*next)) {
+            2
+        } else {
+            0
+        };
+    }
+
+    let mut end = 1;
+
+    loop {
+        while characters.get(end).is_some_and(|next| {
+            *next == VARIATION || *next == KEYCAP || is_skin_tone(*next) || is_tag(*next)
+        }) {
+            end += 1;
+        }
+
+        if characters.get(end) == Some(&JOINER) && characters.len() > end + 1 {
+            end += 2;
+        } else {
+            return end;
+        }
+    }
+}
+
+pub enum Piece {
+    Plain(String),
+    Emoji(String),
+}
+
+pub fn pieces(text: &str) -> Vec<Piece> {
+    let characters: Vec<char> = text.chars().collect();
+    let mut found = Vec::new();
+    let mut plain = String::new();
+    let mut at = 0;
+
+    while at < characters.len() {
+        let length = emoji_length(&characters[at..]);
+
+        if length == 0 {
+            plain.push(characters[at]);
+            at += 1;
+            continue;
+        }
+
+        if !plain.is_empty() {
+            found.push(Piece::Plain(std::mem::take(&mut plain)));
+        }
+
+        found.push(Piece::Emoji(characters[at..at + length].iter().collect()));
+        at += length;
+    }
+
+    if !plain.is_empty() {
+        found.push(Piece::Plain(plain));
+    }
+
+    found
+}
+
+pub fn emoji_uri(emoji: &str) -> String {
+    let points: Vec<String> = emoji
+        .chars()
+        .map(|character| format!("{:x}", u32::from(character)))
+        .collect();
+
+    format!("emoji://{}", points.join("-"))
+}
+
+pub fn emoji_span(shown: &str, uri: String, size: f64, color: u32, index: usize) -> Prop {
+    let image = vec![
+        ("uri", uri.into()),
+        ("size", size.into()),
+        ("emoji", true.into()),
+        ("width", (size + 1.0).into()),
+        ("textEmoji", true.into()),
+    ];
+
+    Prop::Map(vec![
+        ("text", shown.into()),
+        ("color", color.into()),
+        ("image", Prop::Map(image)),
+        ("link", index.to_string().into()),
+        ("accessibilityLabel", format!("{shown} (Emoji)").into()),
+        ("linkStaticText", true.into()),
+        ("linkPressLook", "dim".into()),
+    ])
+}
+
+fn custom_emoji_uri(emoji: &Emoji) -> String {
+    let query = if emoji.animated {
+        "?size=48&animated=true"
+    } else {
+        "?size=48"
+    };
+
+    format!("{CDN}/emojis/{}.webp{query}", emoji.id)
+}
+
+impl Writing<'_> {
+    fn mention(&self, mention: &Mention, shown: &str) -> (String, u32, u32) {
+        let plain = |name: String| (name, ink::MENTION, ink::MENTION_FILL);
+
+        match mention.kind {
+            MentionKind::User => plain(format!("@{}", self.snapshot.person(&mention.id).name)),
+            MentionKind::Channel => plain(self.snapshot.channel(&mention.id).map_or_else(
+                || "#No Access".to_owned(),
+                |found| format!("#{}", found.name),
+            )),
+            MentionKind::Role => {
+                let role = self.snapshot.roles.get(&mention.id);
+                let name = role.map_or("unknown-role", |role| role.name.as_str());
+
+                match ink::of(role.and_then(|role| role.color.as_deref())) {
+                    Some(color) => (format!("@{name}"), color, ink::faint(color)),
+                    None => plain(format!("@{name}")),
+                }
+            }
+            MentionKind::Everyone | MentionKind::Here => plain(shown.to_owned()),
+        }
+    }
+
+    fn styled(run: &Run, text: String, color: u32) -> Span {
+        let mut span: Span = vec![("text", text.into()), ("color", color.into())];
+        let style = run.style;
+
+        for (name, active) in [
+            ("bold", style.bold),
+            ("italic", style.italic),
+            ("underline", style.underline),
+            ("strike", style.strike),
+        ] {
+            if active {
+                span.push((name, true.into()));
+            }
+        }
+
+        if style.code {
+            span.push(("fontFamily", "monospace".into()));
+            span.push(("bg", ink::CODE.into()));
+        }
+
+        if style.spoiler {
+            span.push(("bg", ink::HIDDEN.into()));
+        }
+
+        span
+    }
+
+    fn spans(&self, run: &Run, look: Look, emoji_size: f64, spans: &mut Vec<Prop>) {
+        let color = if run.style.spoiler {
+            ink::HIDDEN
+        } else {
+            look.color
+        };
+
+        if let Some(mention) = &run.mention {
+            let (name, color, fill) = self.mention(mention, &run.text);
+            let mut span = Self::styled(run, name, color);
+            span.push(("bg", fill.into()));
+            span.push(("link", spans.len().to_string().into()));
+            spans.push(Prop::Map(span));
+        } else if let Some(emoji) = &run.emoji {
+            let uri = custom_emoji_uri(emoji);
+            spans.push(emoji_span(&run.text, uri, emoji_size, color, spans.len()));
+        } else if let Some(timestamp) = &run.timestamp {
+            let shown = self.clock.spoken(timestamp.unix.saturating_mul(1000));
+            let mut span = Self::styled(run, shown, color);
+            span.push(("bg", ink::TILE.into()));
+            spans.push(Prop::Map(span));
+        } else if run.url.is_some() {
+            let mut span = Self::styled(run, run.text.clone(), ink::LINK);
+            span.push(("weight", 400.into()));
+            span.push(("link", spans.len().to_string().into()));
+            span.push(("linkStaticText", true.into()));
+            span.push(("linkPressLook", "dim".into()));
+            spans.push(Prop::Map(span));
+        } else if run.style.code {
+            spans.push(Prop::Map(Self::styled(run, run.text.clone(), color)));
+        } else {
+            for piece in pieces(&run.text) {
+                spans.push(match piece {
+                    Piece::Plain(text) => Prop::Map(Self::styled(run, text, color)),
+                    Piece::Emoji(emoji) => {
+                        emoji_span(&emoji, emoji_uri(&emoji), emoji_size, color, spans.len())
+                    }
+                });
+            }
+        }
+    }
+
+    fn line(&self, runs: &[Run], look: Look, prefix: Option<String>, edited: bool) -> Node {
+        let jumbo = look.size.to_bits() == BODY_SIZE.to_bits() && !edited && is_jumbo(runs);
+        let size = if jumbo { JUMBO_SIZE } else { look.size };
+        let emoji_size = if jumbo { JUMBO_EMOJI_SIZE } else { EMOJI_SIZE };
+        let mut spans: Vec<Prop> = prefix
+            .into_iter()
+            .map(|prefix| Prop::Map(vec![("text", prefix.into()), ("color", look.color.into())]))
+            .collect();
+
+        for run in runs {
+            self.spans(run, look, emoji_size, &mut spans);
+        }
+
+        if edited {
+            spans.push(Prop::Map(vec![
+                ("text", EDITED.into()),
+                ("color", ink::MUTED.into()),
+            ]));
+        }
+
+        body(size, look.weight, look.color).set("spans", Prop::List(spans))
+    }
+
+    fn block(&self, block: &Block, base: Look, edited: bool) -> Node {
+        let look = match (block.kind, block.level) {
+            (BlockKind::Heading, 1) => Look {
+                size: 24.0,
+                weight: 700,
+                ..base
+            },
+            (BlockKind::Heading, 2) => Look {
+                size: 20.0,
+                weight: 700,
+                ..base
+            },
+            (BlockKind::Heading, _) => Look {
+                weight: 700,
+                ..base
+            },
+            (BlockKind::Subtext, _) => Look {
+                size: 13.0,
+                color: ink::MUTED,
+                ..base
+            },
+            (BlockKind::CodeBlock, _) => Look { size: 14.0, ..base },
+            _ => base,
+        };
+        let indent = "  ".repeat(usize::try_from(block.level).unwrap_or_default().min(8));
+        let prefix = match block.kind {
+            BlockKind::Bullet => Some(format!("{indent}• ")),
+            BlockKind::Ordered => Some(format!("{indent}{}. ", block.number.unwrap_or(1))),
+            _ => None,
+        };
+        let line = self.line(&block.runs, look, prefix, edited);
+
+        match block.kind {
+            BlockKind::Quote => node("view")
+                .set("direction", "row")
+                .set("width", "fill")
+                .set("gap", 8.0)
+                .set("align", "stretch")
+                .with(
+                    node("view")
+                        .set("width", 4.0)
+                        .set("radius", 4.0)
+                        .set("background", ink::HIDDEN),
+                )
+                .with(node("view").set("flex", 1.0).with(line)),
+            BlockKind::CodeBlock => node("view")
+                .set("width", "fill")
+                .set("background", ink::CODE)
+                .set("radius", 8.0)
+                .set("borderWidth", 1.0)
+                .set("borderColor", ink::LINE)
+                .set("padding", [9.0, 9.0, 9.0, 9.0])
+                .with(line.set("fontFamily", "monospace")),
+            _ => line,
+        }
+    }
+
+    fn blocks(&self, source: &str, look: Look, edited: bool) -> Vec<Node> {
+        let blocks = parse(source);
+        let last = blocks.len().saturating_sub(1);
+
+        blocks
+            .iter()
+            .enumerate()
+            .map(|(index, block)| self.block(block, look, edited && index == last))
+            .collect()
+    }
+
+    pub fn message(&self, source: &str, edited: bool) -> Vec<Node> {
+        self.blocks(source, BODY, edited)
+    }
+
+    pub fn embed(&self, source: &str, weight: i32) -> Vec<Node> {
+        let look = Look {
+            size: 14.0,
+            weight,
+            color: ink::NORMAL,
+        };
+
+        self.blocks(source, look, false)
+    }
+
+    pub fn plain(&self, source: &str) -> String {
+        let mut shown = String::new();
+
+        for block in parse(source) {
+            if !shown.is_empty() {
+                shown.push(' ');
+            }
+
+            for run in &block.runs {
+                match &run.mention {
+                    Some(mention) => shown.push_str(&self.mention(mention, &run.text).0),
+                    None => shown.push_str(&run.text),
+                }
+            }
+        }
+
+        shown.replace('\n', " ")
+    }
+}
+
+fn is_jumbo(runs: &[Run]) -> bool {
+    let mut count = 0;
+
+    for run in runs {
+        if run.emoji.is_some() {
+            count += 1;
+            continue;
+        }
+
+        if run.mention.is_some() || run.timestamp.is_some() {
+            return false;
+        }
+
+        for piece in pieces(&run.text) {
+            match piece {
+                Piece::Emoji(_) => count += 1,
+                Piece::Plain(text) if text.trim().is_empty() => {}
+                Piece::Plain(_) => return false,
+            }
+        }
+    }
+
+    (1..=MAX_JUMBO).contains(&count)
+}
+
+fn body(size: f64, weight: i32, color: u32) -> Node {
+    node("text")
+        .set("color", color)
+        .set("fontSize", size)
+        .set("fontWeight", weight)
+        .set("platformText", true)
+        .set("notoFallback", true)
+        .set("uiFontMetrics", true)
+        .set("textBreakStrategy", "simple")
+        .set("selectable", false)
+        .set("accessibilityTextElement", "hidden")
+        .set("width", "fill")
+        .on(&["linkPress", "linkLongPress", "linkLongPressEnd"])
+}
+
+pub fn label(text: impl Into<String>, size: f64, weight: i32, line: f64, color: u32) -> Node {
+    node("text")
+        .set("text", text.into())
+        .set("color", color)
+        .set("fontSize", size)
+        .set("fontWeight", weight)
+        .set("lineHeight", line)
+        .set("platformText", true)
+        .set("notoFallback", true)
+        .set("uiFontMetrics", true)
+        .set("maxLines", 1)
+}

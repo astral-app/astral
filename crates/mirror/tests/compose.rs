@@ -1,0 +1,172 @@
+use astral_mirror::{Snapshot, View, compose, opening_channel};
+use astral_wire::capture::{CapturedScreen, decode};
+use astral_wire::replay::{Replay, prepare, render_batches};
+use serde_json::{Value, json};
+
+const HOUR_MS: i64 = 3_600_000;
+const NOW_MS: i64 = 1_797_448_800_000;
+const CHAT_CUT: usize = 10;
+const HOME_CUT: usize = 14;
+
+fn captured() -> CapturedScreen {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/web/public/screens/flow.bin"
+    );
+    decode(&std::fs::read(path).expect("the captured flow")).expect("a capture")
+}
+
+fn id_at(at: i64) -> String {
+    ((at - 1_420_070_400_000) << 22).to_string()
+}
+
+fn snapshot() -> Snapshot {
+    serde_json::from_value(json!({
+        "server": { "name": "astral", "icon": "https://cdn/icon.webp", "members": 1314, "online": 100 },
+        "channels": [
+            { "id": "1", "name": "rules", "kind": "text" },
+            { "id": "2", "name": "Talk", "kind": "category" },
+            { "id": "3", "name": "chat", "kind": "text", "parent": "2", "writable": true },
+        ],
+        "people": {
+            "7": { "name": "Ada", "color": "#00ff00", "avatar": "https://cdn/ada.webp" },
+            "8": { "name": "Helper", "bot": true },
+            "me": { "name": "Nova" },
+        },
+        "roles": { "9": { "name": "Dev", "color": "#ff0000" } },
+        "messages": { "1": [], "3": [
+            { "id": id_at(NOW_MS - 30 * HOUR_MS), "author": "7", "content": "hello <@8> <@&9> <#3> <#4>" },
+            { "id": id_at(NOW_MS - 2 * HOUR_MS), "author": "7", "content": "**bold** 👩‍💻 ok" },
+            { "id": id_at(NOW_MS - 2 * HOUR_MS + 1000), "author": "7", "content": "same minute" },
+            { "id": id_at(NOW_MS - HOUR_MS), "author": "8", "content": "",
+              "embeds": [{ "title": "Release", "description": "notes" }],
+              "reactions": [{ "emoji": "🔥", "count": 3 }] },
+            { "id": id_at(NOW_MS), "author": "8", "content": "" },
+        ] },
+    }))
+    .expect("a snapshot")
+}
+
+fn view() -> View {
+    serde_json::from_value(json!({
+        "channel": "3",
+        "now_ms": NOW_MS,
+        "offset_minutes": 0,
+        "sent": [
+            { "id": id_at(NOW_MS), "channel": "3", "content": "from the phone" },
+            { "id": id_at(NOW_MS), "channel": "1", "content": "elsewhere" },
+        ],
+    }))
+    .expect("a view")
+}
+
+fn shown(cut: usize) -> Value {
+    let screen = captured();
+    let names = screen.properties;
+    let before = render_batches(names.clone(), &screen.batches[..cut]);
+    let batch = compose(&before["tree"], &names, &snapshot(), &view()).expect("a batch");
+    let mut replay = Replay::with_names(names);
+
+    for bytes in screen.batches[..cut].iter().chain([&batch]) {
+        replay.apply_batch(&prepare(bytes).expect("a readable batch"));
+    }
+
+    replay.tree().expect("a tree")
+}
+
+fn nodes<'a>(tree: &'a Value, found: &mut Vec<&'a Value>) {
+    found.push(tree);
+
+    for child in tree["children"].as_array().into_iter().flatten() {
+        nodes(child, found);
+    }
+}
+
+fn find<'a>(tree: &'a Value, key: &str, value: &str) -> Vec<&'a Value> {
+    let mut found = Vec::new();
+    nodes(tree, &mut found);
+    found.retain(|node| node["props"][key] == value);
+    found
+}
+
+fn text(tree: &Value) -> String {
+    let mut found = Vec::new();
+    nodes(tree, &mut found);
+
+    found
+        .iter()
+        .flat_map(|node| {
+            let spans = node["props"]["spans"].as_array().into_iter().flatten();
+            let own = node["props"]["text"].as_str();
+
+            own.into_iter()
+                .chain(spans.filter_map(|span| span["text"].as_str()))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+#[test]
+fn the_chat_shows_the_channels_messages_and_the_ones_sent_on_the_phone() {
+    let tree = shown(CHAT_CUT);
+    let rows: Vec<String> = find(&tree, "accessibilityId", "message-row")
+        .into_iter()
+        .map(text)
+        .collect();
+
+    assert_eq!(
+        rows,
+        [
+            "Ada|Yesterday at 13:20|hello |@Helper| |@Dev| |#chat| |#No Access",
+            "Ada|17:20|bold| |👩\u{200d}💻| ok",
+            "same minute",
+            "Helper|APP|18:20|Release|notes|🔥|3",
+            "Nova|19:20|from the phone",
+        ]
+    );
+    assert_eq!(
+        text(find(&tree, "accessibilityId", "dm.header")[0]),
+        "chat|100 Online"
+    );
+    assert_eq!(
+        find(&tree, "accessibilityId", "composer")[0]["props"]["placeholder"],
+        "Message #chat"
+    );
+}
+
+#[test]
+fn days_are_divided_and_authors_wear_their_color() {
+    let tree = shown(CHAT_CUT);
+
+    assert_eq!(
+        find(&tree, "accessibilityLabel", "December 15, 2026").len(),
+        1
+    );
+    assert_eq!(
+        find(&tree, "accessibilityLabel", "December 16, 2026").len(),
+        1
+    );
+    assert_eq!(find(&tree, "text", "Ada")[0]["props"]["color"], "#00ff00ff");
+}
+
+#[test]
+fn the_home_screen_lists_the_servers_channels() {
+    let tree = shown(HOME_CUT);
+    let list = text(find(&tree, "accessibilityId", "channel-list")[0]);
+    let servers = find(
+        &tree,
+        "accessibilityId",
+        "navigation.server:1575508337838006282",
+    );
+
+    assert!(list.ends_with("rules|Talk|chat"), "{list}");
+    assert!(list.starts_with("astral|1,314 Members"), "{list}");
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0]["props"]["accessibilitySelected"], true);
+}
+
+#[test]
+fn opens_on_chat() {
+    assert_eq!(opening_channel(&snapshot()), Some("3"));
+}

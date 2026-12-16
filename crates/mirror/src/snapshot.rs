@@ -1,0 +1,140 @@
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Server {
+    pub name: String,
+    pub icon: Option<String>,
+    pub members: u64,
+    pub online: u64,
+    pub community: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Channel {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub parent: Option<String>,
+    pub writable: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Person {
+    pub name: String,
+    pub avatar: Option<String>,
+    pub color: Option<String>,
+    pub bot: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Role {
+    pub name: String,
+    pub color: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Picture {
+    pub url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Embed {
+    pub provider: Option<String>,
+    pub author: Option<String>,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub image: Option<Picture>,
+    pub thumbnail: Option<Picture>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Reaction {
+    pub emoji: String,
+    pub image: Option<String>,
+    pub count: u64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Reply {
+    pub author: String,
+    pub content: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Message {
+    pub id: String,
+    pub author: String,
+    pub edited: bool,
+    pub joined: bool,
+    pub content: String,
+    pub reply: Option<Reply>,
+    pub images: Vec<Picture>,
+    pub files: Vec<String>,
+    pub embeds: Vec<Embed>,
+    pub reactions: Vec<Reaction>,
+}
+
+impl Message {
+    pub fn is_empty(&self) -> bool {
+        !self.joined
+            && self.content.is_empty()
+            && self.images.is_empty()
+            && self.files.is_empty()
+            && self.embeds.is_empty()
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Snapshot {
+    pub server: Server,
+    pub channels: Vec<Channel>,
+    pub people: BTreeMap<String, Person>,
+    pub roles: BTreeMap<String, Role>,
+    pub messages: BTreeMap<String, Vec<Message>>,
+}
+
+impl Snapshot {
+    pub fn channel(&self, id: &str) -> Option<&Channel> {
+        self.channels.iter().find(|channel| channel.id == id)
+    }
+
+    pub fn person(&self, id: &str) -> Person {
+        self.people.get(id).cloned().unwrap_or_else(|| Person {
+            name: "Unknown User".to_owned(),
+            ..Person::default()
+        })
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct View {
+    pub revision: u64,
+    pub drafting: bool,
+    pub channel: String,
+    pub now_ms: i64,
+    pub offset_minutes: i64,
+    pub sent: Vec<Sent>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Sent {
+    pub id: String,
+    pub channel: String,
+    pub content: String,
+}

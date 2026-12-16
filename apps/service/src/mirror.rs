@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const VIEW_CHANNEL: u64 = 1 << 10;
+const SEND_MESSAGES: u64 = 1 << 11;
 const READ_MESSAGE_HISTORY: u64 = 1 << 16;
 const ADMINISTRATOR: u64 = 1 << 3;
 const ROLE_OVERWRITE: u8 = 0;
@@ -144,7 +145,6 @@ pub struct Message {
     pub kind: u8,
     pub content: String,
     pub author: User,
-    pub timestamp: String,
     pub edited_timestamp: Option<String>,
     pub mentions: Vec<User>,
     pub attachments: Vec<Attachment>,
@@ -182,6 +182,7 @@ pub struct MirroredChannel {
     pub name: String,
     pub kind: &'static str,
     pub parent: Option<String>,
+    pub writable: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -219,7 +220,6 @@ pub struct MirroredReply {
 pub struct MirroredMessage {
     pub id: String,
     pub author: String,
-    pub sent: String,
     pub edited: bool,
     pub joined: bool,
     pub content: String,
@@ -286,16 +286,20 @@ fn kind_name(kind: u8) -> Option<&'static str> {
     }
 }
 
-fn mirrored(channel: &Channel) -> Option<MirroredChannel> {
+fn mirrored(guild: &Guild, channel: &Channel) -> Option<MirroredChannel> {
     Some(MirroredChannel {
         id: channel.id.clone(),
         name: channel.name.clone().unwrap_or_default(),
         kind: kind_name(channel.kind)?,
         parent: channel.parent_id.clone(),
+        writable: everyone_permissions(guild, channel) & SEND_MESSAGES != 0,
     })
 }
 
-fn in_order<'a>(channels: impl Iterator<Item = &'a Channel>) -> Vec<MirroredChannel> {
+fn in_order<'a>(
+    guild: &Guild,
+    channels: impl Iterator<Item = &'a Channel>,
+) -> Vec<MirroredChannel> {
     let mut sorted: Vec<&Channel> = channels.collect();
     sorted.sort_by_key(|channel| {
         (
@@ -305,7 +309,10 @@ fn in_order<'a>(channels: impl Iterator<Item = &'a Channel>) -> Vec<MirroredChan
             channel.id.clone(),
         )
     });
-    sorted.into_iter().filter_map(mirrored).collect()
+    sorted
+        .into_iter()
+        .filter_map(|channel| mirrored(guild, channel))
+        .collect()
 }
 
 pub fn channel_list(guild: &Guild, channels: &[Channel]) -> Vec<MirroredChannel> {
@@ -315,6 +322,7 @@ pub fn channel_list(guild: &Guild, channels: &[Channel]) -> Vec<MirroredChannel>
         .collect();
     let under = |parent: Option<&str>| {
         in_order(
+            guild,
             seen.iter()
                 .copied()
                 .filter(|channel| channel.parent_id.as_deref() == parent),
@@ -322,7 +330,10 @@ pub fn channel_list(guild: &Guild, channels: &[Channel]) -> Vec<MirroredChannel>
     };
     let mut listed = under(None);
 
-    for category in in_order(channels.iter().filter(|channel| channel.kind == CATEGORY)) {
+    for category in in_order(
+        guild,
+        channels.iter().filter(|channel| channel.kind == CATEGORY),
+    ) {
         let held = under(Some(&category.id));
 
         if !held.is_empty() {
@@ -472,7 +483,6 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
     Some(MirroredMessage {
         id: message.id.clone(),
         author: message.author.id.clone(),
-        sent: message.timestamp.clone(),
         edited: message.edited_timestamp.is_some(),
         joined,
         content: message.content.clone(),

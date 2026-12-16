@@ -7,6 +7,7 @@ import {
 	capturedScreen,
 	screenRender,
 	seedDiscord,
+	type MirrorView,
 	type PhoenixNode,
 } from '~/playground/engine/preview';
 
@@ -23,6 +24,9 @@ export type RealScreenProps = {
 	revision?: number;
 	extend?: (tree: PhoenixNode) => PhoenixNode;
 	open?: (id: string) => boolean;
+	mirror?: MirrorView;
+	send?: (content: string) => boolean;
+	draft?: (drafting: boolean) => void;
 };
 
 type Axis = 'x' | 'y';
@@ -40,7 +44,14 @@ type Press = {
 	velocity: number;
 	dragging: boolean;
 };
-type Request = { name: string; through: number; theme: string; emoji: string; revision: number };
+type Request = {
+	name: string;
+	through: number;
+	theme: string;
+	emoji: string;
+	revision: number;
+	mirror?: MirrorView;
+};
 
 const DEVICE_WIDTH = 393;
 const DEVICE_HEIGHT = 852;
@@ -52,6 +63,8 @@ const MIN_FLING = 0.02;
 const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
+const COMPOSER = 'composer';
+const SEND_BUTTON = 'composer.send';
 
 function layers(node: PhoenixNode): PhoenixNode[] {
 	const filled =
@@ -68,7 +81,8 @@ function sameRequest(left: Request, right: Request): boolean {
 		left.name === right.name &&
 		left.through === right.through &&
 		left.theme === right.theme &&
-		left.emoji === right.emoji
+		left.emoji === right.emoji &&
+		JSON.stringify(left.mirror) === JSON.stringify(right.mirror)
 	);
 }
 
@@ -201,6 +215,35 @@ export function RealScreen(props: RealScreenProps) {
 		props.navigate?.(route);
 	}
 
+	function isComposer(element: EventTarget | null): element is HTMLInputElement {
+		return (
+			element instanceof HTMLInputElement &&
+			nodeOf(element)?.props.accessibilityId === COMPOSER
+		);
+	}
+
+	function sendDraft() {
+		const composer = [...(device?.querySelectorAll('input') ?? [])].find(isComposer);
+
+		if (composer && props.send?.(composer.value)) {
+			composer.value = '';
+			composer.focus();
+		}
+	}
+
+	function keyDown(event: KeyboardEvent) {
+		if (event.key === 'Enter' && !event.isComposing && isComposer(event.target)) {
+			event.preventDefault();
+			sendDraft();
+		}
+	}
+
+	function typed(event: InputEvent) {
+		if (isComposer(event.target)) {
+			props.draft?.(event.target.value.trim() !== '');
+		}
+	}
+
 	function follow(kind: PressKind, point: Point) {
 		const target = targetAt(point, kind);
 		const node = target && nodeOf(target);
@@ -221,6 +264,11 @@ export function RealScreen(props: RealScreenProps) {
 		}
 
 		if (kind === 'tap' && typeof id === 'string' && props.open?.(id)) {
+			return;
+		}
+
+		if (kind === 'tap' && id === SEND_BUTTON) {
+			sendDraft();
 			return;
 		}
 
@@ -362,7 +410,10 @@ export function RealScreen(props: RealScreenProps) {
 		await capturedScreen(request.name);
 
 		if (request.revision > 0) {
-			await seedDiscord(request.name);
+			await seedDiscord(
+				request.name,
+				request.mirror && { through: request.through, mirror: request.mirror },
+			);
 		}
 
 		return screenRender(request.name, request);
@@ -375,6 +426,7 @@ export function RealScreen(props: RealScreenProps) {
 			theme: props.theme ?? '',
 			emoji: props.emoji ?? '',
 			revision: props.revision ?? 0,
+			mirror: props.mirror,
 		};
 	}
 
@@ -412,6 +464,8 @@ export function RealScreen(props: RealScreenProps) {
 							onPointerMove={pointerMove}
 							onPointerUp={pointerUp}
 							onPointerCancel={pointerCancel}
+							onKeyDown={keyDown}
+							onInput={typed}
 							onContextMenu={(event) => event.preventDefault()}
 							role='presentation'
 						>
