@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1.7
 # Builds the website's static bundle and server, with the studio, playground and site wasm compiled
-# from this commit. The production deploy runs it with the repository as context:
-#   docker build -f apps/web/Dockerfile --target dist --output type=local,dest=<dir> .
-# <dir> receives what `vite build` writes to apps/web/dist.
+# from this commit. The production deploy runs it with a fresh clone as context:
+#   docker build -f apps/web/Dockerfile --target runtime --output type=local,dest=<dir> .
+# <dir> receives everything the server needs and no source: what `vite build` writes to dist, the
+# migrate and serve scripts bundled into scripts/, the drizzle migrations and the production
+# node_modules. Run it from <dir> with an .env beside it: bun scripts/migrate.js && bun scripts/serve.js
 
 FROM oven/bun:1.4.4-debian@sha256:93d5032fe06d163427822dc1598f420363759bb18155c9cc90eb1be05a64a19e AS bun
 
@@ -44,7 +46,10 @@ RUN --mount=type=cache,id=astral-web-target,target=/repo/target \
     && cd apps/web \
     && bun install --frozen-lockfile \
     && bun run build \
-    && cp -a dist /out
+    && mkdir /out \
+    && cp -a dist drizzle package.json bun.lock /out/ \
+    && bun build scripts/migrate.ts scripts/serve.ts --target bun --outdir /out/scripts \
+    && cd /out && bun install --production --frozen-lockfile
 
-FROM scratch AS dist
+FROM scratch AS runtime
 COPY --from=build /out/ /

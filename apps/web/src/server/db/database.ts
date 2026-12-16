@@ -1,11 +1,8 @@
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { join } from 'node:path';
 import postgres from 'postgres';
 
 import { relations } from '~/server/db/schema';
-
-export const MIGRATIONS_FOLDER = join(import.meta.dirname, '..', '..', '..', 'drizzle');
 
 function open(client: postgres.Sql) {
 	return drizzle({ client, relations });
@@ -23,14 +20,15 @@ export function createDatabase(url: string): Database {
 }
 
 /**
- * @description Applies every pending migration from `apps/web/drizzle` over a connection of its own.
+ * @description Applies every pending migration over a connection of its own.
  * @param url The direct (not pgbouncer) connection string, `DATABASE_DIRECT_URL`.
+ * @param migrationsFolder The folder drizzle-kit generates, `apps/web/drizzle`.
  */
-export async function migrateDatabase(url: string): Promise<void> {
+export async function migrateDatabase(url: string, migrationsFolder: string): Promise<void> {
 	const client = postgres(url, { max: 1, onnotice: () => {} });
 
 	try {
-		await migrate(drizzle({ client }), { migrationsFolder: MIGRATIONS_FOLDER });
+		await migrate(drizzle({ client }), { migrationsFolder });
 	} finally {
 		await client.end();
 	}
