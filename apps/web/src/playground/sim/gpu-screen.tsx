@@ -14,6 +14,7 @@ import type { Offset } from './gpu-layers';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
+import { createWheelGlide } from './wheel-glide';
 
 type GpuScreenProps = {
 	scene: string | undefined;
@@ -51,14 +52,12 @@ function withoutFields(drawing: Drawing, edited: ReadonlySet<string>): Drawing {
 	return { ...drawing, shapes };
 }
 
-function canMove(element: Element, deltaX: number, deltaY: number): boolean {
-	const { scrollLeft, scrollTop } = element;
-
+function canMove(element: Element, [left, top]: Offset, deltaX: number, deltaY: number): boolean {
 	return (
-		(deltaX < 0 && scrollLeft > 0) ||
-		(deltaX > 0 && scrollLeft < element.scrollWidth - element.clientWidth - 0.5) ||
-		(deltaY < 0 && scrollTop > 0) ||
-		(deltaY > 0 && scrollTop < element.scrollHeight - element.clientHeight - 0.5)
+		(deltaX < 0 && left > 0) ||
+		(deltaX > 0 && left < element.scrollWidth - element.clientWidth - 0.5) ||
+		(deltaY < 0 && top > 0) ||
+		(deltaY > 0 && top < element.scrollHeight - element.clientHeight - 0.5)
 	);
 }
 
@@ -78,11 +77,13 @@ export function GpuScreen(props: GpuScreenProps) {
 	const [offsets, setOffsets] = createSignal<Offset[]>([]);
 	const elements = new Map<string, HTMLElement>();
 	const moved = new Map<string, Offset>();
+	const wheel = createWheelGlide();
 	let disposed = false;
 	let latest = 0;
 
 	onCleanup(() => {
 		disposed = true;
+		wheel.stop();
 		painter()?.destroy();
 	});
 
@@ -222,13 +223,12 @@ export function GpuScreen(props: GpuScreenProps) {
 				(hit) =>
 					root.contains(hit) &&
 					hit.classList.contains('phoenix-gpu-scroller') &&
-					canMove(hit, moveX, moveY),
+					canMove(hit, wheel.headingOf(hit), moveX, moveY),
 			);
 
 		if (element) {
 			event.preventDefault();
-			element.scrollLeft += moveX;
-			element.scrollTop += moveY;
+			wheel.push(element, moveX, moveY);
 		}
 	}
 

@@ -26,7 +26,12 @@ const LAYER_FLOATS = 16;
 const LAYER_STRIDE = 256;
 const LAYER_BYTES = LAYER_FLOATS * BYTES_PER_FLOAT;
 
-const painters = new WeakMap<HTMLCanvasElement, () => void>();
+type Painted = {
+	paint: () => void;
+	copy: (photo: HTMLCanvasElement, left: number, top: number) => boolean;
+};
+
+const painters = new WeakMap<HTMLCanvasElement, Painted>();
 
 export type GpuPainter = {
 	load: (drawing: Drawing, width: number, height: number, offsets: Offset[]) => void;
@@ -446,7 +451,25 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
  * @param canvas A canvas a painter draws on.
  */
 export function paintNow(canvas: HTMLCanvasElement) {
-	painters.get(canvas)?.();
+	painters.get(canvas)?.paint();
+}
+
+/**
+ * Paints a canvas and copies a part of it to another one without the picture leaving the GPU.
+ * Reading a WebGPU canvas back into a 2D one makes Firefox wait for the GPU.
+ * @param canvas A canvas a painter draws on.
+ * @param photo The canvas to copy to, already as large as the part.
+ * @param left The part's left edge in pixels.
+ * @param top The part's top edge in pixels.
+ * @returns Whether it was copied; false when no painter draws the canvas or the photo is a 2D canvas.
+ */
+export function copyPainted(
+	canvas: HTMLCanvasElement,
+	photo: HTMLCanvasElement,
+	left: number,
+	top: number,
+): boolean {
+	return painters.get(canvas)?.copy(photo, left, top) ?? false;
 }
 
 /** Bubbles from a canvas when one of its pictures has arrived and can be painted. */
@@ -475,7 +498,12 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	let stale = false;
 	let nextFrame: ReturnType<typeof setTimeout> | undefined;
 
-	context.configure({ device, format: gpu.format, alphaMode: 'premultiplied' });
+	context.configure({
+		device,
+		format: gpu.format,
+		alphaMode: 'premultiplied',
+		usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+	});
 
 	function instances(data: number[]): GPUBuffer {
 		const floats = new Float32Array(Math.max(data.length, SHAPE_FLOATS));
@@ -605,6 +633,40 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		}
 	}
 
+	function copy(photo: HTMLCanvasElement, left: number, top: number): boolean {
+		const target = scene && photo.getContext('webgpu');
+
+		if (!target) {
+			return false;
+		}
+
+		target.configure({
+			device,
+			format: gpu!.format,
+			alphaMode: 'premultiplied',
+			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST,
+		});
+		paint();
+
+		const from: [number, number] = [Math.max(0, left), Math.max(0, top)];
+		const to: [number, number] = [from[0] - left, from[1] - top];
+		const width = Math.min(canvas.width - from[0], photo.width - to[0]);
+		const height = Math.min(canvas.height - from[1], photo.height - to[1]);
+
+		if (width > 0 && height > 0) {
+			const encoder = device.createCommandEncoder();
+
+			encoder.copyTextureToTexture(
+				{ texture: context!.getCurrentTexture(), origin: from },
+				{ texture: target.getCurrentTexture(), origin: to },
+				[width, height],
+			);
+			device.queue.submit([encoder.finish()]);
+		}
+
+		return true;
+	}
+
 	function schedule() {
 		if (resting) {
 			stale = true;
@@ -722,7 +784,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		release();
 	}
 
-	painters.set(canvas, paint);
+	painters.set(canvas, { paint, copy });
 
 	return { load, scroll, rest, destroy };
 }

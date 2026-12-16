@@ -1,4 +1,4 @@
-import { paintNow } from './gpu-painter';
+import { copyPainted, paintNow } from './gpu-painter';
 
 /** A part of a screen, in its points. */
 export type Box = { left: number; top: number; width: number; height: number };
@@ -51,6 +51,20 @@ export function place(element: HTMLElement, { left, top, width, height }: Box) {
 	});
 }
 
+function showsVideo(page: HTMLElement, row: Box): boolean {
+	return [...page.querySelectorAll('video')].some((video) => {
+		const { left, top, width, height } = boxIn(page, video);
+
+		return (
+			getComputedStyle(video).visibility !== 'hidden' &&
+			left < row.left + row.width &&
+			left + width > row.left &&
+			top < row.top + row.height &&
+			top + height > row.top
+		);
+	});
+}
+
 /**
  * Copies a part of a drawn screen, so it can move without being drawn again.
  * @param page The screen.
@@ -64,10 +78,23 @@ export function photograph(
 	photo = document.createElement('canvas'),
 ): HTMLCanvasElement {
 	const scale = window.devicePixelRatio || 1;
-	const context = photo.getContext('2d');
+	const canvases = page.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu');
+	const [only] = canvases;
 
 	photo.width = Math.round(row.width * scale);
 	photo.height = Math.round(row.height * scale);
+
+	if (only && canvases.length === 1 && !showsVideo(page, row)) {
+		const { left, top } = boxIn(page, only);
+		const x = Math.round((row.left - left) * scale);
+		const y = Math.round((row.top - top) * scale);
+
+		if (copyPainted(only, photo, x, y)) {
+			return photo;
+		}
+	}
+
+	const context = photo.getContext('2d');
 
 	if (!context) {
 		return photo;
@@ -76,7 +103,7 @@ export function photograph(
 	context.scale(scale, scale);
 	context.translate(-row.left, -row.top);
 
-	for (const drawn of page.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu')) {
+	for (const drawn of canvases) {
 		for (const video of drawn.parentElement?.querySelectorAll('video') ?? []) {
 			const box = boxIn(page, video);
 
