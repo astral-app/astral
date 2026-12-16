@@ -314,6 +314,7 @@ fn start_plugins() {
     use_discord_strings();
     crate::phoenix::dynamic_cutout::AstralInitializeDynamicCutout();
     crate::phoenix::key_commands::AstralInstallKeyCommands();
+    crate::interface::reduced_motion::AstralInstallReducedMotion();
     app::start();
     crate::phoenix::message_menu::AstralInstallMessageMenu();
     crate::interface::audio_rate::AstralInstallAudioRate();

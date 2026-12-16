@@ -2,7 +2,11 @@ use core::ffi::c_int;
 
 use astral_core::wire::format::find_words;
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
-use astral_core::wire::motion::{Motion, set_disabled, settle, wire_motion};
+use std::sync::Mutex;
+
+use astral_core::wire::motion::{
+    Motion, enabled, on_transitions_change, set_disabled, settle, wire_motion,
+};
 use astral_core::wire::out::Out;
 use astral_core::wire::properties::{property_named, resolve_names};
 
@@ -205,4 +209,18 @@ fn turns_off_only_the_disabled_motion() {
     expected[6] = 0.0f32.to_bits();
     assert_eq!(settled, vec![(1, expected)]);
     set_disabled(&[]);
+
+    assert!(on_transitions_change(record_transitions));
+    set_disabled(&[Motion::Transitions]);
+    assert!(!enabled(Motion::Transitions));
+    assert_eq!(stage(&batch(fade, layout)), None);
+    set_disabled(&[Motion::Transitions, Motion::Fade]);
+    set_disabled(&[]);
+    assert_eq!(*TRANSITIONS.lock().expect("lock"), vec![true, false]);
+}
+
+static TRANSITIONS: Mutex<Vec<bool>> = Mutex::new(Vec::new());
+
+fn record_transitions(off: bool) {
+    TRANSITIONS.lock().expect("lock").push(off);
 }

@@ -1344,8 +1344,8 @@ function astral.ui.decorate(target, decorator, on_press) end
 ---@param target astral.Target
 ---@param relabeler fun(node: astral.Node): string?
 function astral.ui.relabel(target, relabeler) end
----Turns one kind of Discord's view animation on or off while the plugin runs: `fade` (views fading in and out), `layout` (views sliding to new positions, such as a message arriving) or `springs` (timed and spring animations on views; turned off they finish at once).
----@param kind "fade"|"layout"|"springs"
+---Turns one kind of Discord's view animation on or off while the plugin runs: `fade` (views fading in and out), `layout` (views sliding to new positions, such as a message arriving), `springs` (timed and spring animations on views; turned off they finish at once) or `transitions` (iOS: Discord's native screen slides, such as the channel drawer, which Discord skips as it does under the system's Reduce Motion).
+---@param kind "fade"|"layout"|"springs"|"transitions"
 ---@param enabled boolean
 function astral.ui.motion(kind, enabled) end
 function astral.ui.composer_button(key, options, on_press) end

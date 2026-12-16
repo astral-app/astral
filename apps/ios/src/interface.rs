@@ -10,4 +10,5 @@ pub mod pick_offer;
 pub mod picked_media;
 pub mod picture_in_picture;
 pub mod plugin_sheet;
+pub mod reduced_motion;
 pub mod saved_media_album;

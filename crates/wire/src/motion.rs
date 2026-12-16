@@ -1,4 +1,5 @@
 use core::ffi::c_int;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::format::{Span, find_tag, find_words, spans_of};
@@ -10,8 +11,15 @@ use super::tag::Tag;
 static FADE_OFF: AtomicBool = AtomicBool::new(false);
 static LAYOUT_OFF: AtomicBool = AtomicBool::new(false);
 static SPRINGS_OFF: AtomicBool = AtomicBool::new(false);
+static TRANSITIONS_OFF: AtomicBool = AtomicBool::new(false);
+static TRANSITIONS_LISTENER: OnceLock<fn(bool)> = OnceLock::new();
 
-const MOTIONS: [Motion; 3] = [Motion::Fade, Motion::Layout, Motion::Springs];
+const MOTIONS: [Motion; 4] = [
+    Motion::Fade,
+    Motion::Layout,
+    Motion::Springs,
+    Motion::Transitions,
+];
 const TIMING_RANGE: core::ops::RangeInclusive<f32> = 16.0..=5000.0;
 const EASING_LIMIT: u32 = 32;
 const SPRING_MARKER: u32 = 2;
@@ -23,6 +31,7 @@ pub enum Motion {
     Fade,
     Layout,
     Springs,
+    Transitions,
 }
 
 impl Motion {
@@ -31,6 +40,7 @@ impl Motion {
             "fade" => Some(Motion::Fade),
             "layout" => Some(Motion::Layout),
             "springs" => Some(Motion::Springs),
+            "transitions" => Some(Motion::Transitions),
             _ => None,
         }
     }
@@ -40,24 +50,40 @@ impl Motion {
             Motion::Fade => &FADE_OFF,
             Motion::Layout => &LAYOUT_OFF,
             Motion::Springs => &SPRINGS_OFF,
+            Motion::Transitions => &TRANSITIONS_OFF,
         }
     }
 
-    fn property(self) -> &'static str {
+    fn property(self) -> Option<&'static str> {
         match self {
-            Motion::Fade => "fade",
-            Motion::Layout => "animateLayout",
-            Motion::Springs => "viewMotion",
+            Motion::Fade => Some("fade"),
+            Motion::Layout => Some("animateLayout"),
+            Motion::Springs => Some("viewMotion"),
+            Motion::Transitions => None,
         }
     }
 }
 
 pub fn set_disabled(disabled: &[Motion]) {
+    let transitions_were_off = !enabled(Motion::Transitions);
+
     for motion in MOTIONS {
         motion
             .switch()
             .store(disabled.contains(&motion), Ordering::Release);
     }
+
+    let transitions_off = !enabled(Motion::Transitions);
+
+    if transitions_off != transitions_were_off
+        && let Some(listener) = TRANSITIONS_LISTENER.get()
+    {
+        listener(transitions_off);
+    }
+}
+
+pub fn on_transitions_change(listener: fn(bool)) -> bool {
+    TRANSITIONS_LISTENER.set(listener).is_ok()
 }
 
 pub fn enabled(motion: Motion) -> bool {
@@ -127,7 +153,7 @@ fn settled_motion(bytes: &[u8], span: &Span) -> Option<(u16, Vec<u32>)> {
         return None;
     }
 
-    let property = properties::property_named(Motion::Springs.property())?;
+    let property = properties::property_named(Motion::Springs.property()?)?;
     let mut words = find_words(bytes, span, property)?;
 
     settle(&mut words).then_some((property, words))
@@ -137,7 +163,8 @@ fn disabled_properties() -> Vec<u16> {
     [Motion::Fade, Motion::Layout]
         .into_iter()
         .filter(|motion| !enabled(*motion))
-        .filter_map(|motion| properties::property_named(motion.property()))
+        .filter_map(|motion| motion.property())
+        .filter_map(properties::property_named)
         .collect()
 }
 
