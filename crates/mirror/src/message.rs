@@ -17,6 +17,7 @@ const QUOTED_SIZE: f64 = 14.0;
 const QUOTED_LINE: f64 = 18.676;
 const CHIP_SCALE: f64 = 0.763;
 const NO_BREAK: &str = "\u{2060}";
+const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
@@ -316,12 +317,122 @@ fn embed_media(embed: &Embed) -> Option<Node> {
         })
 }
 
+fn play_button() -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("absolute", true)
+        .set("width", "fill")
+        .set("height", "fill")
+        .set("align", "center")
+        .set("justify", "center")
+        .with(
+            node("view")
+                .set("direction", "row")
+                .set("width", 64.0)
+                .set("height", 64.0)
+                .set("align", "center")
+                .set("justify", "center")
+                .set("background", ink::PLAY)
+                .set("radius", 9999.0)
+                .set("opacity", 0.64)
+                .set("pressFeedback", "none")
+                .set("role", "button")
+                .set("accessibilityLabel", "Play")
+                .with(
+                    node("image")
+                        .set("uri", "res://ic_mana_play")
+                        .set("width", 28.0)
+                        .set("height", 28.0)
+                        .set("tint", ink::WHITE),
+                ),
+        )
+}
+
+fn video_card(embed: &Embed) -> Node {
+    let line = |text: &String, size: f64, weight: i32, height: f64, color: u32| {
+        label(text.clone(), size, weight, height, color).set("width", "fill")
+    };
+    let words = node("view")
+        .set("direction", "column")
+        .set("gap", 8.0)
+        .set("width", "fill")
+        .set("align", "start")
+        .maybe(
+            embed
+                .provider
+                .as_ref()
+                .map(|text| line(text, 10.0, 500, 13.34, ink::PROVIDER)),
+        )
+        .maybe(
+            embed
+                .author
+                .as_ref()
+                .map(|text| line(text, 12.0, 600, 16.333, ink::PRIMARY)),
+        )
+        .maybe(
+            embed
+                .title
+                .as_ref()
+                .map(|text| line(text, 16.0, 500, 22.0, ink::LINK).set("maxLines", TITLE_LINES)),
+        );
+    let shown = embed
+        .thumbnail
+        .as_ref()
+        .or(embed.image.as_ref())
+        .map(|image| {
+            node("stack")
+                .with(media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
+                .with(play_button())
+        });
+    let edge = node("view").set("width", 4.0).set("height", "fill").set(
+        "background",
+        ink::of(embed.color.as_deref()).unwrap_or(ink::HIDDEN),
+    );
+    let inside = node("view")
+        .set("direction", "column")
+        .set("padding", [12.0, 16.0, 16.0, 16.0])
+        .set("gap", 8.0)
+        .set("flex", 1.0)
+        .set("align", "start")
+        .with(words)
+        .maybe(shown);
+    let outline = node("stack")
+        .set("absolute", true)
+        .set("width", "fill")
+        .set("height", "fill")
+        .set("radius", 16.0)
+        .set("borderCurve", "continuous")
+        .set("borderColor", ink::LINE)
+        .set("borderWidth", 1.0);
+
+    node("stack")
+        .set("width", MEDIA_WIDTH)
+        .set("background", ink::CARD)
+        .set("radius", 16.0)
+        .set("borderCurve", "continuous")
+        .set("clip", true)
+        .with(
+            node("view")
+                .set("direction", "row")
+                .set("width", "fill")
+                .set("height", "fill")
+                .set("align", "stretch")
+                .set("splitContent", true)
+                .with(edge)
+                .with(inside),
+        )
+        .with(outline)
+}
+
 fn embed(embed: &Embed, writing: &Writing) -> Node {
     if let Some(shown) = embed.is_media().then(|| embed_media(embed)).flatten() {
         return shown;
     }
 
-    let spacious = embed.kind == "video";
+    if embed.kind == "video" {
+        return video_card(embed);
+    }
+
     let plain = |text: &String, size: f64, weight: i32, color: u32| {
         column(vec![
             label(text.clone(), size, weight, size + 4.0, color).set("maxLines", 2),
@@ -359,7 +470,6 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
     let thumbnail = embed
         .thumbnail
         .as_ref()
-        .filter(|_| !spacious)
         .map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
     let top = node("view")
         .set("align", "stretch")
@@ -388,7 +498,6 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
             embed
                 .image
                 .as_ref()
-                .or(embed.thumbnail.as_ref().filter(|_| spacious))
                 .map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)),
         );
 
