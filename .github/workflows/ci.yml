@@ -97,7 +97,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.part }}-
@@ -198,7 +198,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-lint-
@@ -273,7 +273,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-build-
@@ -397,7 +397,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -442,7 +442,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-arm64-v8a-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-arm64-v8a-
@@ -534,7 +534,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -585,7 +585,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-

@@ -46,7 +46,7 @@ jobs:
           version: "1.31.0"
           backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
           remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: astral/${{ github.job }}
+          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-vscode-
