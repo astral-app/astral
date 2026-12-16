@@ -28,7 +28,7 @@ fn shapes_sit_at_absolute_frames_and_skip_bare_views() {
 
     assert_eq!(shapes.len(), 2);
     assert_eq!(shapes[0].frame, [10.0, 10.0, 50.0, 20.0]);
-    assert_eq!(shapes[0].radius, 8.0);
+    assert_eq!(shapes[0].radii, [8.0; 4]);
     assert!((shapes[0].fill[3] - 0.5).abs() < 1e-6);
     assert_eq!(shapes[1].frame[..2], [70.0, 10.0]);
     assert_eq!(
@@ -51,10 +51,11 @@ fn pictures_and_gradients_reach_the_draw_list() {
     let shapes = draw(&request.tree, &layout(&request)).shapes;
     let gradient = shapes[0].gradient.as_ref().expect("gradient");
 
-    assert_eq!(
-        (gradient.angle, gradient.from, gradient.to),
-        (90.0, [1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0])
-    );
+    let stops: Vec<f32> = gradient.stops.iter().map(|stop| stop.at).collect();
+
+    assert_eq!((gradient.angle, stops), (90.0, vec![0.0, 0.5, 1.0]));
+    assert_eq!(gradient.stops[0].color, [1.0, 0.0, 0.0, 1.0]);
+    assert_eq!(gradient.stops[2].color, [0.0, 0.0, 1.0, 1.0]);
     assert_eq!(shapes[1].image.as_deref(), Some("res://icon"));
     assert_eq!(shapes[1].tint, Some([1.0; 4]));
 }
@@ -155,7 +156,8 @@ fn pressables_and_inputs_become_targets() {
     assert_eq!(drawing.targets[0].id.as_deref(), Some("astral.sheet.1"));
     assert_eq!(drawing.targets[0].frame, [0.0, 0.0, 100.0, 30.0]);
     assert!(drawing.targets[1].input);
-    assert!(drawing.shapes.iter().all(|shape| shape.label.is_none()));
+    assert_eq!(drawing.targets[1].path, "1");
+    assert_eq!(drawing.shapes[1].field.as_deref(), Some("1"));
 }
 
 #[test]
@@ -216,4 +218,145 @@ fn end_padding_lets_the_last_row_scroll_clear() {
         draw(&request.tree, &layout(&request)).scrollers[0].max,
         [0.0, 85.0]
     );
+}
+
+fn drawn(tree: serde_json::Value) -> astral_layout::draw::Drawing {
+    let request: Request =
+        serde_json::from_value(json!({ "width": 100.0, "height": 200.0, "tree": tree }))
+            .expect("request");
+
+    draw(&request.tree, &layout(&request))
+}
+
+#[test]
+fn transforms_move_scale_and_turn_what_a_node_holds() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "view", "props": { "absolute": true, "width": 40, "height": 40, "translateY": 50, "scaleFactor": 0.5 }, "children": [
+            { "kind": "view", "props": { "width": 20, "height": 20, "radius": 4, "rotation": -90, "background": "#ff0000ff" } },
+        ] },
+    ] }));
+    let shape = &drawing.shapes[0];
+
+    assert_eq!(shape.frame, [10.0, 60.0, 10.0, 10.0]);
+    assert_eq!((shape.rotation, shape.radii[0]), (-90.0, 2.0));
+}
+
+#[test]
+fn clips_reach_what_they_hold_and_keep_the_corners_they_share() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "stack", "props": { "absolute": true, "width": 50, "height": 50, "clip": true, "radiusTopLeft": 12 }, "children": [
+            { "kind": "view", "props": { "absolute": true, "width": 90, "height": 90, "background": "#ff0000ff", "accessibilityId": "wide" } },
+        ] },
+    ] }));
+    let clip = drawing.shapes[0].clip.expect("clip");
+
+    assert_eq!(clip.frame, [0.0, 0.0, 50.0, 50.0]);
+    assert_eq!(clip.radii, [12.0, 0.0, 0.0, 0.0]);
+    assert_eq!(drawing.targets[0].frame, [0.0, 0.0, 50.0, 50.0]);
+}
+
+#[test]
+fn packed_gradient_colors_are_read_as_argb() {
+    let drawing = drawn(
+        json!({ "kind": "view", "props": { "backgroundGradient": [1_308_622_847, "#00000000"] } }),
+    );
+    let gradient = drawing.shapes[0].gradient.as_ref().expect("gradient");
+
+    assert_eq!(gradient.angle, 180.0);
+    assert_eq!(gradient.stops[0].color, [1.0, 1.0, 1.0, 77.0 / 255.0]);
+}
+
+#[test]
+fn a_higher_z_index_is_drawn_later() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "view", "props": { "zIndex": 1, "height": 10, "background": "#ff0000ff" } },
+        { "kind": "view", "props": { "height": 10, "background": "#00ff00ff" } },
+    ] }));
+
+    assert_eq!(drawing.shapes[1].fill, [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn untouchable_layers_offer_no_targets() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "view", "props": { "width": 10, "height": 10, "on": ["press"] } },
+        { "kind": "stack", "props": { "pointerEvents": "none", "accessibilityId": "cover" }, "children": [
+            { "kind": "view", "props": { "width": 10, "height": 10, "accessibilityId": "held" } },
+        ] },
+        { "kind": "stack", "props": { "pointerEvents": "box-none", "accessibilityId": "frame" }, "children": [
+            { "kind": "view", "props": { "width": 10, "height": 10, "accessibilityId": "button" } },
+        ] },
+    ] }));
+    let ids: Vec<Option<&str>> = drawing
+        .targets
+        .iter()
+        .map(|target| target.id.as_deref())
+        .collect();
+
+    assert_eq!(ids, [None, Some("button")]);
+}
+
+#[test]
+fn a_sheet_among_siblings_floats_over_them_behind_its_scrim() {
+    let drawing = drawn(
+        json!({ "kind": "view", "props": { "width": "fill", "height": "fill" }, "children": [
+        { "kind": "sheet", "props": { "fit": true, "background": "#ff0000ff", "scrimColor": "#00000080", "handleColor": "#ffffffff" }, "children": [
+            { "kind": "scroll", "props": {}, "children": [{ "kind": "view", "props": { "height": 500 } }] },
+        ] },
+        { "kind": "view", "props": { "flex": 1, "background": "#00ff00ff" } },
+    ] }),
+    );
+    let frames: Vec<_> = drawing.shapes.iter().map(|shape| shape.frame).collect();
+
+    assert_eq!(frames[0], [0.0, 0.0, 100.0, 200.0]);
+    assert_eq!(frames[1], [0.0, 0.0, 100.0, 200.0]);
+    assert_eq!(frames[2], [0.0, 80.0, 100.0, 120.0]);
+    assert_eq!(frames[3], [32.0, 88.0, 36.0, 4.0]);
+    assert_eq!(drawing.scrollers[0].max, [0.0, 380.0]);
+    assert!(drawing.targets[0].scrim);
+}
+
+#[test]
+fn a_dimmer_a_worklet_fades_in_stays_clear() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "view", "props": { "height": 10, "worklet": {}, "background": "#ff0000ff" } },
+        { "kind": "stack", "props": { "absolute": true, "width": "fill", "height": "fill", "pointerEvents": "none", "worklet": {}, "background": "#000000ff" } },
+    ] }));
+
+    assert_eq!(drawing.shapes.len(), 1);
+    assert_eq!(drawing.shapes[0].fill, [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn a_field_draws_its_placeholder_or_value_inside_its_padding() {
+    let field = |value: &str| {
+        let drawing = drawn(
+            json!({ "kind": "input", "props": { "padding": [36, 8, 12, 8], "placeholder": "Search", "placeholderColor": "#00ff00ff", "color": "#ff0000ff", "value": value } }),
+        );
+        let shape = drawing.shapes.into_iter().next().expect("shape");
+        let label = shape.label.expect("label");
+
+        (shape.field, shape.frame[0], label.text, label.color)
+    };
+
+    assert_eq!(
+        field(""),
+        (
+            Some(String::new()),
+            36.0,
+            "Search".to_owned(),
+            [0.0, 1.0, 0.0, 1.0]
+        )
+    );
+    assert_eq!(field("hi").2, "hi");
+    assert_eq!(field("hi").3, [1.0, 0.0, 0.0, 1.0]);
+}
+
+#[test]
+fn the_fade_over_a_strips_start_shows_only_once_it_scrolls() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "stack", "props": { "absolute": true, "gravity": "start", "width": 50, "height": 30, "worklet": {}, "backgroundGradient": ["#202024ff", 2_105_380] } },
+    ] }));
+
+    assert!(drawing.shapes.is_empty());
 }

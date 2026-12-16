@@ -17,6 +17,8 @@ pub const EDGE_BOTTOM: i32 = 3;
 pub const EDGE_ALL: i32 = 8;
 pub const FLEX_COLUMN: i32 = 0;
 pub const FLEX_ROW: i32 = 2;
+pub const GUTTER_COLUMN: i32 = 0;
+pub const GUTTER_ROW: i32 = 1;
 pub const GUTTER_ALL: i32 = 2;
 pub const JUSTIFY_START: i32 = 1;
 pub const JUSTIFY_CENTER: i32 = 2;
@@ -75,6 +77,8 @@ unsafe extern "C" {
     pub fn YGNodeStyleSetWidth(node: Node, width: f32);
     pub fn YGNodeStyleSetHeight(node: Node, height: f32);
     pub fn YGNodeStyleSetHeightAuto(node: Node);
+    pub fn YGNodeStyleSetMaxWidth(node: Node, width: f32);
+    pub fn YGNodeStyleSetMaxHeight(node: Node, height: f32);
     pub fn YGNodeStyleSetMaxHeightPercent(node: Node, height: f32);
     pub fn YGNodeStyleSetMinWidth(node: Node, width: f32);
     pub fn YGNodeStyleSetMinHeight(node: Node, height: f32);
@@ -130,6 +134,8 @@ mod tests {
             (super::EDGE_ALL, "YGEdgeAll"),
             (super::FLEX_COLUMN, "YGFlexDirectionColumn"),
             (super::FLEX_ROW, "YGFlexDirectionRow"),
+            (super::GUTTER_COLUMN, "YGGutterColumn"),
+            (super::GUTTER_ROW, "YGGutterRow"),
             (super::GUTTER_ALL, "YGGutterAll"),
             (super::JUSTIFY_START, "YGJustifyFlexStart"),
             (super::JUSTIFY_CENTER, "YGJustifyCenter"),

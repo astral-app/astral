@@ -5,9 +5,14 @@ const MONOSPACE_FONT = "'Source Code Pro', ui-monospace, monospace";
 const BOLD_WEIGHT = 700;
 const LINE_SPACING = 1.25;
 
+/** How much larger than the text an inline emoji is drawn. */
+export const EMOJI_SCALE = 1.25;
+
 export type PlacedPiece = { text: string; x: number; width: number; run: DrawRun };
 
 export type PlacedLine = { pieces: PlacedPiece[]; width: number };
+
+const IMAGE_TOKEN = '\uFFFC';
 
 type Measure = (text: string, run: DrawRun) => number;
 
@@ -52,7 +57,7 @@ function pushPiece(line: PlacedLine, text: string, width: number, run: DrawRun) 
 function trimEnd(line: PlacedLine, measure: Measure) {
 	const last = line.pieces.at(-1);
 
-	if (!last) {
+	if (!last || last.run.image) {
 		return;
 	}
 
@@ -74,7 +79,7 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 	const lines: PlacedLine[] = [{ pieces: [], width: 0 }];
 
 	for (const run of label.runs) {
-		for (const token of tokens(run.text)) {
+		for (const token of run.image ? [IMAGE_TOKEN] : tokens(run.text)) {
 			let line = lines.at(-1)!;
 
 			if (token === '\n') {
@@ -89,7 +94,7 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 				continue;
 			}
 
-			const tokenWidth = measure(token, run);
+			const tokenWidth = run.image ? label.size * EMOJI_SCALE : measure(token, run);
 
 			if (!space && line.width > 0 && line.width + tokenWidth > width + 0.5) {
 				trimEnd(line, measure);

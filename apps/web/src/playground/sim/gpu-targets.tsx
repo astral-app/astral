@@ -13,12 +13,16 @@ import { rememberNode } from './phoenix-inspector';
 import { pictureSource, visibleChildren } from './phoenix-style';
 import { RiveView } from './rive-view';
 
+/** Where a drawn text field reports that it shows its own text, or leaves it to the canvas again. */
+export type EditField = (path: string, editing: boolean) => void;
+
 type GpuTargetsProps = {
 	tree: PhoenixNode;
 	drawing: Drawing;
 	scroller: number | null;
 	mounted: (path: string, element: HTMLElement) => void;
 	scrolled: () => void;
+	edit: EditField;
 };
 
 type Item =
@@ -56,7 +60,12 @@ function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	const font = typeof size === 'number' ? `;font-size:${size}px` : '';
 	const color = textProp(node, 'color');
 
-	return `${placed(target.frame)}${font}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
+	const padding = node?.props.padding;
+	const inset = Array.isArray(padding)
+		? `;padding:${[1, 2, 3, 0].map((edge) => `${Number(padding[edge] ?? 0)}px`).join(' ')}`
+		: '';
+
+	return `${placed(target.frame)}${font}${inset}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
 }
 
 function spacerStyle({ viewport, max }: DrawScroller): string {
@@ -109,7 +118,7 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 	);
 }
 
-function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget }) {
+function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditField }) {
 	const node = createMemo(() => nodeAt(props.tree, props.target.path));
 	const id = () => props.target.id ?? undefined;
 	let element: Element | undefined;
@@ -122,6 +131,11 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget }) {
 		if (drawn) {
 			rememberNode(mounted, drawn);
 		}
+	}
+
+	function edit(field: HTMLInputElement, editing: boolean) {
+		field.toggleAttribute('data-editing', editing);
+		props.edit(props.target.path, editing);
 	}
 
 	createEffect(node, (drawn) => {
@@ -138,6 +152,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget }) {
 					class='phoenix-gpu-target'
 					style={placed(props.target.frame)}
 					data-phoenix-id={id()}
+					data-scrim={props.target.scrim ? '' : undefined}
 					ref={remember}
 				/>
 			}
@@ -150,6 +165,13 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget }) {
 					ref={remember}
 					value={textProp(node(), 'value') ?? ''}
 					placeholder={textProp(node(), 'placeholder')}
+					onFocus={(event) => edit(event.currentTarget, true)}
+					onBlur={({ currentTarget }) =>
+						edit(
+							currentTarget,
+							currentTarget.value !== (textProp(node(), 'value') ?? ''),
+						)
+					}
 				/>
 			</Match>
 			<Match when={props.target.media && node()}>
@@ -195,7 +217,9 @@ export function GpuTargets(props: GpuTargetsProps) {
 				return (
 					<>
 						<Show when={target()}>
-							{(shown) => <GpuTarget tree={props.tree} target={shown()} />}
+							{(shown) => (
+								<GpuTarget tree={props.tree} target={shown()} edit={props.edit} />
+							)}
 						</Show>
 						<Show when={held()}>
 							{(shown) => (

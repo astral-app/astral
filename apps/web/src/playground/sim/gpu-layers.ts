@@ -1,10 +1,12 @@
-import type { DrawScroller, PhoenixFrame } from '~/playground/engine/preview';
+import type { DrawClip, DrawScroller, PhoenixFrame } from '~/playground/engine/preview';
 
 export type Offset = [x: number, y: number];
 
-export type Layer = { shift: Offset; clip: PhoenixFrame | null };
+export type Mask = Pick<DrawClip, 'frame' | 'radii'>;
 
-const ROOT: Layer = { shift: [0, 0], clip: null };
+export type Layer = { shift: Offset; clip: PhoenixFrame | null; mask: Mask | null };
+
+const ROOT: Layer = { shift: [0, 0], clip: null, mask: null };
 
 /**
  * The part two frames share.
@@ -50,10 +52,15 @@ export function placeLayers(scrollers: DrawScroller[], offsets: Offset[], scale:
 		const parent = layers[layerOf(scroller.parent)] ?? ROOT;
 		const viewport = shifted(scroller.viewport, parent.shift);
 		const [left, top] = offsets[index] ?? scroller.offset;
+		const mask = scroller.clip && {
+			frame: shifted(scroller.clip.frame, parent.shift),
+			radii: scroller.clip.radii,
+		};
 
 		layers.push({
 			shift: [snap(viewport[0] - left), snap(viewport[1] - top)],
-			clip: intersect(parent.clip, viewport),
+			clip: intersect(parent.clip, mask ? intersect(mask.frame, viewport) : viewport),
+			mask: mask ?? parent.mask,
 		});
 	});
 

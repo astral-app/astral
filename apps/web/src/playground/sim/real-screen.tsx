@@ -7,11 +7,11 @@ import {
 	capturedScreen,
 	screenRender,
 	seedDiscord,
-	type CapturedScreen,
 	type PhoenixNode,
-	type Transition,
 } from '~/playground/engine/preview';
 
+import { BACK, destinationOf, takesPress, type Motion, type PressKind } from './navigation';
+import { nodeOf } from './phoenix-inspector';
 import { PhoenixScreen } from './phoenix-view';
 
 export type RealScreenProps = {
@@ -19,13 +19,12 @@ export type RealScreenProps = {
 	through: number;
 	theme?: string;
 	emoji?: string;
-	navigate?: (cut: number) => void;
+	navigate?: (route: string) => void;
 	revision?: number;
 	extend?: (tree: PhoenixNode) => PhoenixNode;
 	open?: (id: string) => boolean;
 };
 
-type Motion = 'push' | 'pop' | 'sheet';
 type Axis = 'x' | 'y';
 type Point = { x: number; y: number };
 type Press = {
@@ -33,7 +32,6 @@ type Press = {
 	y: number;
 	timer: ReturnType<typeof setTimeout>;
 	highlight: ReturnType<typeof setTimeout>;
-	target: EventTarget | null;
 	scroller: HTMLElement | null;
 	axis: Axis | null;
 	lastX: number;
@@ -46,7 +44,6 @@ type Request = { name: string; through: number; theme: string; emoji: string; re
 
 const DEVICE_WIDTH = 393;
 const DEVICE_HEIGHT = 852;
-const MIN_TARGET = 30;
 const LONG_PRESS_MS = 450;
 const MAX_TAP_TRAVEL = 8;
 const PRESS_DELAY_MS = 70;
@@ -77,8 +74,8 @@ function sameRequest(left: Request, right: Request): boolean {
 
 /**
  * One of Discord's real screens, replayed from a capture through core with the running plugins applied.
- * Taps and long presses follow the capture's recorded transitions; drags scroll and fling.
- * @param props The capture, the batch to show, the theme and emoji style, and where a tap navigates.
+ * Taps and long presses open what Discord's own control would; drags scroll and fling.
+ * @param props The capture, the batch to show, the theme and emoji style, and what opens another screen.
  * @returns The screen.
  */
 export function RealScreen(props: RealScreenProps) {
@@ -86,7 +83,6 @@ export function RealScreen(props: RealScreenProps) {
 	const [width, setWidth] = createSignal(DEVICE_WIDTH);
 	const [failure, setFailure] = createSignal<string | null>(null);
 	const scale = () => width() / DEVICE_WIDTH;
-	let screen: CapturedScreen | null = null;
 	let device: HTMLDivElement | undefined;
 	let press: Press | null = null;
 	let pressed: Element | null = null;
@@ -174,79 +170,78 @@ export function RealScreen(props: RealScreenProps) {
 		fling = requestAnimationFrame(step);
 	}
 
-	function devicePoint(event: PointerEvent): Point {
-		const bounds = device?.getBoundingClientRect();
-
-		return {
-			x: (event.clientX - (bounds?.left ?? 0)) / scale(),
-			y: (event.clientY - (bounds?.top ?? 0)) / scale(),
-		};
-	}
-
-	function targetAt(x: number, y: number): Element | null {
-		if (!device) {
-			return null;
-		}
-
+	function hitsAt({ x, y }: Point): Element[] {
 		const root = device;
-		const bounds = root.getBoundingClientRect();
-		const hits = document.elementsFromPoint(
-			bounds.left + x * scale(),
-			bounds.top + y * scale(),
-		);
-		const large = (element: Element) => {
-			const rect = element.getBoundingClientRect();
 
-			return rect.width / scale() >= MIN_TARGET && rect.height / scale() >= MIN_TARGET;
-		};
-
-		return hits.find((hit) => hit !== root && root.contains(hit) && large(hit)) ?? null;
+		return root
+			? document.elementsFromPoint(x, y).filter((hit) => hit !== root && root.contains(hit))
+			: [];
 	}
 
-	function opened(target: Node): boolean {
-		const element = target instanceof Element ? target : target.parentElement;
-		const found = element?.closest('[data-phoenix-id]');
-		const id = found instanceof HTMLElement ? found.dataset.phoenixId : undefined;
-
-		return Boolean(id && props.open?.(id));
+	function isScrim(element: Element): boolean {
+		return element instanceof HTMLElement && element.dataset.scrim !== undefined;
 	}
 
-	function follow(kind: Transition['kind'], target: EventTarget | null) {
-		if (!(target instanceof Node) || (kind === 'tap' && opened(target))) {
+	function targetAt(point: Point, kind: PressKind): Element | undefined {
+		return hitsAt(point).find((hit) => {
+			const node = nodeOf(hit);
+
+			return isScrim(hit) || Boolean(node && takesPress(node, kind));
+		});
+	}
+
+	function pressable(point: Point): Element | null {
+		const target = targetAt(point, 'tap') ?? targetAt(point, 'long');
+
+		return target && !isScrim(target) && !(target instanceof HTMLInputElement) ? target : null;
+	}
+
+	function leave(route: string, through: Motion | null) {
+		motion = through;
+		props.navigate?.(route);
+	}
+
+	function follow(kind: PressKind, point: Point) {
+		const target = targetAt(point, kind);
+		const node = target && nodeOf(target);
+		const id = node?.props.accessibilityId;
+
+		if (!target) {
 			return;
 		}
 
-		if (!props.navigate) {
+		if (isScrim(target)) {
+			leave(BACK, 'sheet');
 			return;
 		}
 
-		const transition = (screen?.flow ?? []).find(
-			(candidate) =>
-				candidate.from === props.through &&
-				candidate.kind === kind &&
-				targetAt(candidate.x, candidate.y)?.contains(target),
-		);
-
-		if (!transition) {
+		if (target instanceof HTMLInputElement) {
+			target.focus();
 			return;
 		}
 
-		motion = kind === 'long' ? 'sheet' : transition.to < transition.from ? 'pop' : 'push';
-		props.navigate(transition.to);
+		if (kind === 'tap' && typeof id === 'string' && props.open?.(id)) {
+			return;
+		}
+
+		const destination = node && destinationOf(node, kind);
+
+		if (destination) {
+			leave(destination.route, destination.motion);
+		}
 	}
 
 	function pointerDown(event: PointerEvent) {
 		cancelAnimationFrame(fling);
 
-		const target = event.target;
-		const point = devicePoint(event);
+		const point = { x: event.clientX, y: event.clientY };
 		const timer = setTimeout(() => {
 			release();
 			press = null;
-			follow('long', target);
+			follow('long', point);
 		}, LONG_PRESS_MS);
 		const highlightTimer = setTimeout(
-			() => highlight(targetAt(point.x, point.y)),
+			() => press && highlight(pressable(point)),
 			PRESS_DELAY_MS,
 		);
 
@@ -255,7 +250,6 @@ export function RealScreen(props: RealScreenProps) {
 			y: event.clientY,
 			timer,
 			highlight: highlightTimer,
-			target,
 			scroller: null,
 			axis: null,
 			lastX: event.clientX,
@@ -322,7 +316,7 @@ export function RealScreen(props: RealScreenProps) {
 		press = null;
 
 		if (!ended.dragging) {
-			follow('tap', ended.target);
+			follow('tap', { x: ended.x, y: ended.y });
 
 			return;
 		}
@@ -365,9 +359,7 @@ export function RealScreen(props: RealScreenProps) {
 	}
 
 	async function render(request: Request) {
-		const loaded = await capturedScreen(request.name);
-
-		screen = loaded;
+		await capturedScreen(request.name);
 
 		if (request.revision > 0) {
 			await seedDiscord(request.name);

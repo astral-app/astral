@@ -3,7 +3,14 @@ import { describe, expect, test } from 'bun:test';
 import type { DrawLabel, DrawRun } from '~/playground/engine/preview';
 import { lineStart, wrapRuns } from '~/playground/sim/label-runs';
 
-const plain: DrawRun = { text: '', color: null, bold: false, monospace: false, background: null };
+const plain: DrawRun = {
+	text: '',
+	color: null,
+	bold: false,
+	monospace: false,
+	background: null,
+	image: null,
+};
 const measure = (text: string) => text.length * 10;
 
 function labelOf(runs: Partial<DrawRun>[], align = 'left'): DrawLabel {

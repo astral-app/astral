@@ -8,17 +8,25 @@ import { PhoenixSheet, PhoenixToast } from '~/playground/sim/phoenix-overlays';
 import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
 import { MembersScreen, ProfileScreen } from '~/playground/sim/people';
+import { BACK, routeBehind } from '~/playground/sim/navigation';
 import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
 import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { RealScreen } from '~/playground/sim/real-screen';
+import { withOpenVoicePanel } from '~/playground/sim/voice-panel';
+import type { PhoenixNode } from '~/playground/engine/preview';
 import type { Session } from '~/playground/session';
 import { Alert } from '~/playground/sim/overlays';
 import type { Studio } from '~/playground/studio';
 import { list } from '~/playground/sim/report';
 import { type BackEdge, type Point, backEdge, backProgress } from '~/playground/back-gesture';
+
+const EXTENSIONS: Record<string, (tree: PhoenixNode) => PhoenixNode> = {
+	settings: withAstralSection,
+	voice: withOpenVoicePanel,
+};
 
 export type PhoneProps = { session: Session; studio: Studio };
 
@@ -54,7 +62,6 @@ function StatusBar() {
  */
 export function Phone(props: PhoneProps) {
 	const report = () => props.session.report;
-	const [flowCut, setFlowCut] = createSignal<number | null>(null);
 
 	function realScreen(): RealCut | undefined {
 		const route = props.session.route;
@@ -63,13 +70,25 @@ export function Phone(props: PhoneProps) {
 			return openedCut() ? { name: OPENED_CAPTURE, cut: openedCut() } : undefined;
 		}
 
-		const real = REAL_CUTS[route];
+		return REAL_CUTS[route];
+	}
 
-		if (real && (route === 'home' || route === 'chat')) {
-			return { name: real.name, cut: flowCut() ?? real.cut };
+	function leaveScreen() {
+		const behind = routeBehind(props.session.route, props.session);
+
+		if (behind) {
+			props.session.navigate(behind);
+		} else {
+			props.session.back();
 		}
+	}
 
-		return real;
+	function openScreen(route: string) {
+		if (route === BACK) {
+			leaveScreen();
+		} else {
+			props.session.navigate(route);
+		}
 	}
 
 	function openAstralRow(id: string): boolean {
@@ -81,13 +100,6 @@ export function Phone(props: PhoneProps) {
 
 		return true;
 	}
-
-	createEffect(
-		() => props.session.route,
-		() => {
-			setFlowCut(null);
-		},
-	);
 
 	createEffect(
 		() => [props.session.source, Boolean(realScreen())] as const,
@@ -131,6 +143,8 @@ export function Phone(props: PhoneProps) {
 
 			if (button) {
 				button.click();
+			} else if (realScreen()) {
+				leaveScreen();
 			} else {
 				props.session.back();
 			}
@@ -201,11 +215,9 @@ export function Phone(props: PhoneProps) {
 									through={real().cut}
 									theme={props.studio.themeSource}
 									emoji={props.studio.emojiImages}
-									navigate={setFlowCut}
+									navigate={openScreen}
 									revision={props.session.coreRevision}
-									extend={
-										real().name === 'settings' ? withAstralSection : undefined
-									}
+									extend={EXTENSIONS[real().name]}
 									open={openAstralRow}
 								/>
 							</PhoenixInspector>

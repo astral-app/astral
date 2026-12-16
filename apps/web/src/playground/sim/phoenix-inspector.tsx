@@ -21,6 +21,15 @@ export function rememberNode(element: Element, node: PhoenixNode) {
 	drawn.set(element, node);
 }
 
+/**
+ * Finds the Phoenix node an element draws.
+ * @param element The element.
+ * @returns The node, or undefined when the element draws none.
+ */
+export function nodeOf(element: Element): PhoenixNode | undefined {
+	return drawn.get(element);
+}
+
 function accessibilityId(node: PhoenixNode): string | undefined {
 	return typeof node.props.accessibilityId === 'string' ? node.props.accessibilityId : undefined;
 }

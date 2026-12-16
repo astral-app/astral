@@ -37,7 +37,7 @@ fn stack_children_overlay_with_gravity() {
     let laid = frames(json!({
         "width": 200.0,
         "tree": { "kind": "stack", "children": [
-            { "kind": "view", "props": { "height": 100 } },
+            { "kind": "view", "props": { "width": "fill", "height": 100 } },
             { "kind": "view", "props": { "width": 20, "height": 20, "gravity": "center" } },
             { "kind": "view", "props": { "width": 10, "height": 10, "gravity": "bottom|end" } },
         ] },
@@ -105,20 +105,20 @@ fn filling_children_of_a_stack_fill_it() {
 }
 
 #[test]
-fn unsized_stack_children_stretch_like_grid_items() {
+fn unsized_stack_children_wrap_what_they_hold() {
     let laid = frames(json!({
         "width": 100.0,
         "height": 300.0,
         "tree": { "kind": "stack", "children": [
-            { "kind": "stack", "children": [{ "kind": "view", "props": { "height": 40 } }] },
+            { "kind": "stack", "children": [{ "kind": "view", "props": { "width": 30, "height": 40 } }] },
             { "kind": "view", "props": { "padding": 5 } },
             { "kind": "view", "props": { "height": 20, "gravity": "bottom" } },
         ] },
     }));
 
-    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 300.0]);
-    assert_eq!(laid["0.0"], [0.0, 0.0, 100.0, 40.0]);
-    assert_eq!(laid["1"], [0.0, 0.0, 100.0, 300.0]);
+    assert_eq!(laid["0"], [0.0, 0.0, 30.0, 40.0]);
+    assert_eq!(laid["0.0"], [0.0, 0.0, 30.0, 40.0]);
+    assert_eq!(laid["1"], [0.0, 0.0, 10.0, 10.0]);
     assert_eq!(laid["2"], [0.0, 280.0, 0.0, 20.0]);
 }
 
@@ -227,4 +227,33 @@ fn a_filling_root_keeps_its_margins() {
     }));
 
     assert_eq!(laid[""], [12.0, 8.0, 369.0, 40.0]);
+}
+
+#[test]
+fn a_sheet_that_scrolls_its_margin_starts_below_the_handle() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 200.0,
+        "tree": { "kind": "view", "props": { "height": "fill" }, "children": [
+            { "kind": "sheet", "props": { "fit": true, "handleColor": "#ffffffff", "sheetMarginInScroll": true }, "children": [
+                { "kind": "scroll", "children": [{ "kind": "view", "props": { "height": 500 } }] },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 80.0, 100.0, 120.0]);
+    assert_eq!(laid["0.0.0"], [0.0, 30.0, 100.0, 500.0]);
+}
+
+#[test]
+fn a_panel_covers_the_screen() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 200.0,
+        "tree": { "kind": "stack", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "kind": "sheet", "props": { "panel": true } },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 200.0]);
 }

@@ -10,7 +10,10 @@ export type PlacedLabel = {
 	group: GPUBindGroup;
 	uv: PhoenixFrame;
 	size: [width: number, height: number];
+	images: LabelImage[];
 };
+
+export type LabelImage = { uri: string; frame: PhoenixFrame };
 
 type Page = {
 	canvas: OffscreenCanvas;
@@ -41,7 +44,8 @@ function drawLabel(
 	label: DrawLabel,
 	width: number,
 	height: number,
-) {
+): LabelImage[] {
+	const images: LabelImage[] = [];
 	const lineHeight = lineHeightOf(label);
 	const measure = (text: string, run: DrawRun) => {
 		context.font = runFont(label, run);
@@ -60,6 +64,19 @@ function drawLabel(
 		const glyphTop = top + Math.max(0, (lineHeight - label.size) / 2);
 
 		for (const piece of line.pieces) {
+			if (piece.run.image) {
+				const side = piece.width;
+				const frame: PhoenixFrame = [
+					left + piece.x,
+					top + (lineHeight - side) / 2,
+					side,
+					side,
+				];
+
+				images.push({ uri: piece.run.image, frame });
+				continue;
+			}
+
 			if (piece.run.background) {
 				context.fillStyle = cssColor(piece.run.background);
 				context.fillRect(left + piece.x, top, piece.width, lineHeight);
@@ -70,6 +87,8 @@ function drawLabel(
 			context.fillText(piece.text, left + piece.x, glyphTop);
 		}
 	});
+
+	return images;
 }
 
 /**
@@ -163,7 +182,7 @@ export function createLabelAtlas(
 		const { context, canvas, x, y } = page;
 		context.save();
 		context.setTransform(scale, 0, 0, scale, x, y);
-		drawLabel(context, label, width, height);
+		const images = drawLabel(context, label, width, height);
 		context.restore();
 
 		page.x += slotWidth;
@@ -182,6 +201,7 @@ export function createLabelAtlas(
 				pixelHeight / canvas.height,
 			],
 			size: [pixelWidth / scale, pixelHeight / scale],
+			images,
 		};
 		placed.set(key, entry);
 

@@ -430,6 +430,14 @@ export class Session {
 	}
 
 	/**
+	 * The screen shown before the last navigation.
+	 * @returns Its route, or undefined when this is the first screen.
+	 */
+	get previousRoute(): string | undefined {
+		return this.#previousRoutes.at(-1);
+	}
+
+	/**
 	 * Returns to the screen shown before the last navigation, as Android's back gesture does.
 	 * @returns Whether there was a screen to return to.
 	 */

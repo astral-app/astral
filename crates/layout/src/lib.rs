@@ -1,6 +1,7 @@
 pub mod draw;
 mod gravity;
 mod presentation;
+pub mod space;
 mod yoga;
 
 use std::collections::{BTreeMap, HashMap};
@@ -277,6 +278,14 @@ fn container(node: Node, tree: &Tree) {
         if let Some(gap) = number(props, "gap") {
             yoga::YGNodeStyleSetGap(node, yoga::GUTTER_ALL, gap);
         }
+
+        if let Some(gap) = number(props, "gapX") {
+            yoga::YGNodeStyleSetGap(node, yoga::GUTTER_COLUMN, gap);
+        }
+
+        if let Some(gap) = number(props, "gapY") {
+            yoga::YGNodeStyleSetGap(node, yoga::GUTTER_ROW, gap);
+        }
     }
 }
 
@@ -312,6 +321,14 @@ fn sizing(node: Node, tree: &Tree) {
 
         if let Some(height) = number(props, "minHeight") {
             yoga::YGNodeStyleSetMinHeight(node, height);
+        }
+
+        if let Some(width) = number(props, "maxWidth") {
+            yoga::YGNodeStyleSetMaxWidth(node, width);
+        }
+
+        if let Some(height) = number(props, "maxHeight") {
+            yoga::YGNodeStyleSetMaxHeight(node, height);
         }
     }
 
@@ -369,14 +386,6 @@ fn cross_alignment(node: Node, tree: &Tree, parent: Parent) {
     unsafe { yoga::YGNodeStyleSetAlignSelf(node, value) };
 }
 
-fn stretches_in_overlay(tree: &Tree) -> bool {
-    let props = &tree.props;
-    !is_absolute(tree)
-        && !props.contains_key("gravity")
-        && !props.contains_key("height")
-        && number(props, "flex").is_none()
-}
-
 fn overlay_wrapper(config: yoga::Config, tree: &Tree, first: bool) -> Node {
     let wrapper = unsafe { yoga::YGNodeNewWithConfig(config) };
     let gravity = text(&tree.props, "gravity").map(Gravity::parse);
@@ -397,7 +406,7 @@ fn overlay_wrapper(config: yoga::Config, tree: &Tree, first: bool) -> Node {
             yoga::YGNodeStyleSetJustifyContent(wrapper, gravity.vertical_justify());
             yoga::YGNodeStyleSetAlignItems(wrapper, gravity.horizontal());
         } else {
-            yoga::YGNodeStyleSetAlignItems(wrapper, yoga::ALIGN_STRETCH);
+            yoga::YGNodeStyleSetAlignItems(wrapper, yoga::ALIGN_START);
         }
     }
 
@@ -481,15 +490,24 @@ impl Builder<'_> {
                 format!("{path}.{index}")
             };
 
-            if is_overlay(tree) {
-                let wrapper = overlay_wrapper(self.config, child, in_flow == Some(index));
+            if is_overlay(tree) || presentation::sheet_top(child).is_some() {
+                let in_flow = is_overlay(tree) && in_flow == Some(index);
+                let wrapper = overlay_wrapper(self.config, child, in_flow);
                 let built = self.build(child, child_path, Parent::Column, Some(wrapper));
 
                 if let Some(top) = presentation::sheet_top(child) {
                     presentation::present_in(wrapper, built, child, top);
-                } else if stretches_in_overlay(child) {
-                    unsafe { yoga::YGNodeStyleSetFlexGrow(built, 1.0) };
+
+                    if !is_overlay(tree) {
+                        presentation::rest_at_detent(wrapper, built, child, &children_of(built));
+                    }
+                } else if tree.kind == "navigator" {
+                    unsafe {
+                        yoga::YGNodeStyleSetAlignSelf(built, yoga::ALIGN_STRETCH);
+                        yoga::YGNodeStyleSetFlexGrow(built, 1.0);
+                    }
                 }
+
                 unsafe {
                     yoga::YGNodeInsertChild(wrapper, built, 0);
                     yoga::YGNodeInsertChild(node, wrapper, index);
@@ -505,10 +523,6 @@ impl Builder<'_> {
                     if row { Parent::Row } else { Parent::Column },
                     Some(node),
                 );
-
-                if let Some(top) = presentation::sheet_top(child) {
-                    presentation::present_in_flow(built, top);
-                }
 
                 unsafe { yoga::YGNodeInsertChild(node, built, index) };
             }

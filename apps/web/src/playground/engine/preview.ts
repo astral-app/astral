@@ -322,6 +322,7 @@ export type DrawScroller = {
 	parent: number | null;
 	order: number;
 	viewport: PhoenixFrame;
+	clip: DrawClip | null;
 	offset: [x: number, y: number];
 	max: [x: number, y: number];
 };
@@ -334,6 +335,7 @@ export type DrawTarget = {
 	frame: PhoenixFrame;
 	input: boolean;
 	media: boolean;
+	scrim: boolean;
 };
 
 export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[]; targets: DrawTarget[] };
@@ -344,7 +346,23 @@ export type DrawRun = {
 	bold: boolean;
 	monospace: boolean;
 	background: number[] | null;
+	image: string | null;
 };
+
+export type DrawCorners = [
+	topLeft: number,
+	topRight: number,
+	bottomRight: number,
+	bottomLeft: number,
+];
+
+export type DrawClip = {
+	frame: PhoenixFrame;
+	radii: DrawCorners;
+	hole: { frame: PhoenixFrame; radius: number } | null;
+};
+
+export type DrawGradient = { angle: number; stops: { at: number; color: number[] }[] };
 
 export type DrawLabel = {
 	text: string;
@@ -358,16 +376,22 @@ export type DrawLabel = {
 
 export type DrawShape = {
 	frame: PhoenixFrame;
+	rotation: number;
 	fill: number[];
-	radius: number;
+	radii: DrawCorners;
 	border: number;
+	border_sides: [left: boolean, top: boolean, right: boolean, bottom: boolean];
 	border_color: number[];
+	blur: number;
 	label: DrawLabel | null;
 	image: string | null;
+	fit: 'cover' | 'contain' | 'stretch';
 	opacity: number;
 	tint: number[] | null;
-	gradient: { angle: number; from: number[]; to: number[] } | null;
+	gradient: DrawGradient | null;
+	clip: DrawClip | null;
 	scroller: number | null;
+	field: string | null;
 };
 
 /**

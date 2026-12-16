@@ -5,11 +5,13 @@ import type {
 	PhoenixNode,
 } from '~/playground/engine/preview';
 
+import { EMOJI_SCALE } from './label-runs';
 import { isHidden, isText, spans, styleOf, visibleChildren } from './phoenix-style';
 
 const MEASURE_STYLE =
-	'position:absolute;visibility:hidden;white-space:pre;width:auto;height:auto;min-width:0;max-width:none;padding:0;margin:0;border:0;display:inline-block;-webkit-line-clamp:none;left:0;top:0';
+	'position:absolute;visibility:hidden;white-space:pre;width:auto;height:auto;min-height:0;max-height:none;min-width:0;max-width:none;padding:0;margin:0;border:0;display:inline-block;-webkit-line-clamp:none;left:0;top:0';
 const LINE_SAMPLE = 'Ag';
+const DEFAULT_FONT_SIZE = 16;
 const IMAGE_STAND_IN = ' ';
 
 /**
@@ -47,12 +49,15 @@ function measureOne(probe: HTMLSpanElement, node: PhoenixNode, scale: number): M
 	probe.setAttribute('style', `${styleOf(node)};${MEASURE_STYLE}`);
 	probe.textContent = LINE_SAMPLE;
 	const line = probe.getBoundingClientRect().height / scale;
+	const size = typeof node.props.fontSize === 'number' ? node.props.fontSize : DEFAULT_FONT_SIZE;
 	const widths = textOfNode(node)
 		.split('\n')
 		.map((text) => {
 			probe.textContent = text;
 
-			return probe.getBoundingClientRect().width / scale;
+			const images = text.split(IMAGE_STAND_IN).length - 1;
+
+			return probe.getBoundingClientRect().width / scale + images * size * (EMOJI_SCALE - 1);
 		});
 
 	return { widths, line };

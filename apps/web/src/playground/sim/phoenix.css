@@ -164,6 +164,10 @@
 	color: inherit;
 }
 
+input.phoenix-gpu-target:not([data-editing]) {
+	opacity: 0;
+}
+
 .phoenix-gpu-media {
 	overflow: hidden;
 	padding: 0;

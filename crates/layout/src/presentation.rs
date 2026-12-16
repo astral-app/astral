@@ -5,10 +5,23 @@ use crate::yoga::{self, Node};
 
 const SHEET_TOP: f32 = 116.0;
 const PAGE_SHEET_TOP: f32 = 62.0;
+const DETENT_PERCENT: f32 = 60.0;
+
+pub const HANDLE: [f32; 2] = [36.0, 4.0];
+pub const HANDLE_TOP: f32 = 8.0;
+const HANDLE_CLEARANCE: f32 = 30.0;
+
+fn is_set(tree: &Tree, name: &str) -> bool {
+    tree.props.get(name) == Some(&Value::Bool(true))
+}
 
 pub fn sheet_top(tree: &Tree) -> Option<f32> {
     if tree.kind == "sheet" {
-        return Some(SHEET_TOP);
+        return Some(if is_set(tree, "panel") {
+            0.0
+        } else {
+            SHEET_TOP
+        });
     }
 
     (tree.props.get("presentation").and_then(Value::as_str) == Some("pageSheet"))
@@ -16,16 +29,16 @@ pub fn sheet_top(tree: &Tree) -> Option<f32> {
 }
 
 fn fits(tree: &Tree) -> bool {
-    tree.kind == "sheet" && tree.props.get("fit") == Some(&Value::Bool(true))
+    tree.kind == "sheet" && is_set(tree, "fit")
 }
 
 pub fn present_in(wrapper: Node, node: Node, tree: &Tree, top: f32) {
     unsafe {
         yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, top);
+        yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
 
         if fits(tree) {
             yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
-            yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
             yoga::YGNodeStyleSetFlexGrow(node, 0.0);
             yoga::YGNodeStyleSetHeightAuto(node);
             yoga::YGNodeStyleSetMaxHeightPercent(node, 100.0);
@@ -37,17 +50,27 @@ pub fn present_in(wrapper: Node, node: Node, tree: &Tree, top: f32) {
     }
 }
 
-pub fn present_in_flow(node: Node, top: f32) {
+pub fn rest_at_detent(wrapper: Node, node: Node, tree: &Tree, content: &[Node]) {
+    if !fits(tree) {
+        return;
+    }
+
     unsafe {
-        yoga::YGNodeStyleSetMargin(node, yoga::EDGE_TOP, top);
-        yoga::YGNodeStyleSetFlexGrow(node, 1.0);
-        yoga::YGNodeStyleSetFlexShrink(node, 1.0);
-        yoga::YGNodeStyleSetHeightAuto(node);
+        yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
+        yoga::YGNodeStyleSetMaxHeightPercent(node, DETENT_PERCENT);
+    }
+
+    for held in content {
+        unsafe { yoga::YGNodeStyleSetFlexShrink(*held, 1.0) };
+
+        if is_set(tree, "sheetMarginInScroll") && tree.props.contains_key("handleColor") {
+            unsafe { yoga::YGNodeStyleSetPadding(*held, yoga::EDGE_TOP, HANDLE_CLEARANCE) };
+        }
     }
 }
 
 pub fn is_paging(tree: &Tree) -> bool {
-    tree.props.get("paging") == Some(&Value::Bool(true))
+    is_set(tree, "paging")
 }
 
 pub fn size_pages(paging: Node, pages: &[Node]) {

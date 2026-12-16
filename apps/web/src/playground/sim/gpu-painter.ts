@@ -1,134 +1,29 @@
-import type { DrawShape, Drawing, PhoenixFrame } from '~/playground/engine/preview';
+import type {
+	DrawClip,
+	DrawCorners,
+	DrawShape,
+	Drawing,
+	PhoenixFrame,
+} from '~/playground/engine/preview';
 
 import { createLabelAtlas, type LabelAtlas } from './gpu-labels';
 import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-layers';
+import { IMAGE_SHADER, SHAPE_SHADER } from './gpu-shaders';
 import { pictureSource } from './phoenix-style';
 
-const SHAPE_FLOATS = 24;
-const IMAGE_FLOATS = 16;
+const SHAPE_FLOATS = 60;
+const IMAGE_FLOATS = 36;
+const MAX_STOPS = 4;
+const FIT = { cover: 0, contain: 1, stretch: 2, label: 3 };
+const NOTHING: PhoenixFrame = [0, 0, -1, -1];
+const SQUARE: DrawCorners = [0, 0, 0, 0];
+const CLEAR = [0, 0, 0, 0];
+const WHOLE: PhoenixFrame = [0, 0, 1, 1];
 const BYTES_PER_FLOAT = 4;
 const ICON_SIZE = 96;
-const LAYER_FLOATS = 8;
+const LAYER_FLOATS = 16;
 const LAYER_STRIDE = 256;
 const LAYER_BYTES = LAYER_FLOATS * BYTES_PER_FLOAT;
-
-const QUAD = `const CORNERS = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1));
-
-struct Layer { size: vec2f, shift: vec2f, scale: f32 };
-
-fn clip_of(point: vec2f, size: vec2f) -> vec4f {
-	return vec4f(point / size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
-}
-
-fn rounded(local: vec2f, half: vec2f, radius: f32) -> f32 {
-	let r = min(radius, min(half.x, half.y));
-	let q = abs(local) - half + vec2f(r);
-	return length(max(q, vec2f(0))) + min(max(q.x, q.y), 0) - r;
-}
-`;
-
-const SHAPE_SHADER = `${QUAD}
-@group(0) @binding(0) var<uniform> layer: Layer;
-
-struct Shape {
-	@location(0) rect: vec4f,
-	@location(1) fill: vec4f,
-	@location(2) border_color: vec4f,
-	@location(3) shape: vec4f,
-	@location(4) start: vec4f,
-	@location(5) end: vec4f,
-};
-
-struct Varying {
-	@builtin(position) position: vec4f,
-	@location(0) local: vec2f,
-	@location(1) half: vec2f,
-	@location(2) fill: vec4f,
-	@location(3) border_color: vec4f,
-	@location(4) shape: vec4f,
-	@location(5) start: vec4f,
-	@location(6) end: vec4f,
-};
-
-@vertex fn vertex_main(@builtin(vertex_index) index: u32, shape: Shape) -> Varying {
-	let corner = CORNERS[index];
-	var out: Varying;
-	out.position = clip_of(shape.rect.xy + layer.shift + corner * shape.rect.zw, layer.size);
-	out.half = shape.rect.zw * 0.5;
-	out.local = (corner - vec2f(0.5)) * shape.rect.zw;
-	out.fill = shape.fill;
-	out.border_color = shape.border_color;
-	out.shape = shape.shape;
-	out.start = shape.start;
-	out.end = shape.end;
-	return out;
-}
-
-fn gradient(in: Varying) -> vec4f {
-	let angle = radians(in.shape.z + 90.0);
-	let direction = vec2f(sin(angle), -cos(angle));
-	let reach = abs(in.half.x * 2.0 * direction.x) + abs(in.half.y * 2.0 * direction.y);
-	let t = clamp(dot(in.local, direction) / max(reach, 0.0001) + 0.5, 0.0, 1.0);
-	return mix(in.start, in.end, t);
-}
-
-@fragment fn fragment_main(in: Varying) -> @location(0) vec4f {
-	let distance = rounded(in.local, in.half, in.shape.x);
-	let inside = clamp(0.5 - distance * layer.scale, 0.0, 1.0);
-	let border = in.shape.y;
-	let in_border = select(0.0, clamp(0.5 + (distance + border) * layer.scale, 0.0, 1.0), border > 0.0);
-	let base = select(in.fill, gradient(in), in.shape.w > 0.5);
-	let color = mix(base, in.border_color, in_border * in.border_color.a);
-	let alpha = color.a * inside;
-	if (alpha <= 0.0) { discard; }
-	return vec4f(color.rgb * alpha, alpha);
-}
-`;
-
-const IMAGE_SHADER = `${QUAD}
-@group(0) @binding(0) var<uniform> layer: Layer;
-@group(1) @binding(0) var picture: texture_2d<f32>;
-@group(1) @binding(1) var picture_sampler: sampler;
-
-struct Picture {
-	@location(0) rect: vec4f,
-	@location(1) tint: vec4f,
-	@location(2) shape: vec4f,
-	@location(3) uv: vec4f,
-};
-
-struct Varying {
-	@builtin(position) position: vec4f,
-	@location(0) local: vec2f,
-	@location(1) half: vec2f,
-	@location(2) uv: vec2f,
-	@location(3) tint: vec4f,
-	@location(4) shape: vec4f,
-};
-
-@vertex fn vertex_main(@builtin(vertex_index) index: u32, picture: Picture) -> Varying {
-	let corner = CORNERS[index];
-	var out: Varying;
-	let snapped = round(picture.rect.xy * layer.scale) / layer.scale;
-	let start = select(picture.rect.xy, snapped, picture.shape.w > 0.5) + layer.shift;
-	out.position = clip_of(start + corner * picture.rect.zw, layer.size);
-	out.half = picture.rect.zw * 0.5;
-	out.local = (corner - vec2f(0.5)) * picture.rect.zw;
-	out.uv = picture.uv.xy + corner * picture.uv.zw;
-	out.tint = picture.tint;
-	out.shape = picture.shape;
-	return out;
-}
-
-@fragment fn fragment_main(in: Varying) -> @location(0) vec4f {
-	let inside = clamp(0.5 - rounded(in.local, in.half, in.shape.x) * layer.scale, 0.0, 1.0);
-	let texel = textureSample(picture, picture_sampler, in.uv);
-	let tinted = vec4f(in.tint.rgb * texel.a * in.tint.a, texel.a * in.tint.a);
-	let color = select(texel * in.shape.z, tinted, in.shape.y > 0.5) * inside;
-	if (color.a <= 0.0) { discard; }
-	return color;
-}
-`;
 
 export type GpuPainter = {
 	load: (drawing: Drawing, width: number, height: number) => void;
@@ -159,6 +54,7 @@ type Scene = {
 	images: GPUBuffer;
 	layers: GPUBuffer;
 	groups: GPUBindGroup[];
+	content: GPUBindGroup;
 };
 
 type Gpu = {
@@ -167,6 +63,7 @@ type Gpu = {
 	shapePipeline: GPURenderPipeline;
 	imagePipeline: GPURenderPipeline;
 	layerLayout: GPUBindGroupLayout;
+	contentLayout: GPUBindGroupLayout;
 	labels: LabelAtlas;
 	pictures: Map<string, GPUBindGroup>;
 	groupOf: (texture: GPUTexture) => GPUBindGroup;
@@ -181,51 +78,70 @@ const bitmaps = new Map<string, Promise<Bitmap>>();
 const reloads = new Set<() => void>();
 let shared: Promise<Gpu | undefined> | undefined;
 
-function instanceLayout(floats: number, locations: number): GPUVertexBufferLayout {
-	return {
-		arrayStride: floats * BYTES_PER_FLOAT,
-		stepMode: 'instance',
-		attributes: Array.from({ length: locations }, (_, location) => ({
-			shaderLocation: location,
-			offset: location * 4 * BYTES_PER_FLOAT,
-			format: 'float32x4' as const,
-		})),
-	};
+function cutData(clip: DrawClip | null): number[] {
+	return [
+		...(clip?.frame ?? NOTHING),
+		...(clip?.radii ?? SQUARE),
+		...(clip?.hole?.frame ?? NOTHING),
+	];
 }
 
 function boxData(shape: DrawShape): number[] {
-	const gradient = shape.gradient;
+	const stops = shape.gradient?.stops ?? [];
+	const slots = Array.from({ length: MAX_STOPS }, (_, index) => stops[index]);
 
 	return [
 		...shape.frame,
 		...shape.fill,
 		...shape.border_color,
-		shape.radius,
+		...shape.radii,
+		...shape.border_sides.map(Number),
 		shape.border,
-		gradient?.angle ?? 0,
-		gradient ? 1 : 0,
-		...(gradient?.from ?? [0, 0, 0, 0]),
-		...(gradient?.to ?? [0, 0, 0, 0]),
+		shape.gradient?.angle ?? 0,
+		stops.length,
+		shape.rotation,
+		...cutData(shape.clip),
+		shape.clip?.hole?.radius ?? 0,
+		shape.blur,
+		0,
+		0,
+		...slots.flatMap((stop) => stop?.color ?? CLEAR),
+		...slots.map((stop) => stop?.at ?? 1),
 	];
 }
 
-function imageData(shape: DrawShape): number[] {
+type Placing = {
+	frame: PhoenixFrame;
+	uv: PhoenixFrame;
+	mode: number;
+	tint: number[] | null;
+	radii: DrawCorners;
+};
+
+function pictureData(shape: DrawShape, { frame, uv, mode, tint, radii }: Placing): number[] {
 	return [
-		...shape.frame,
-		...(shape.tint ?? [0, 0, 0, 0]),
-		shape.radius,
-		shape.tint ? 1 : 0,
-		shape.opacity,
+		...frame,
+		...(tint ?? CLEAR),
+		...radii,
+		...uv,
+		tint ? 1 : 0,
+		mode === FIT.label ? 1 : shape.opacity,
+		mode,
+		shape.rotation,
+		...cutData(shape.clip),
+		shape.clip?.hole?.radius ?? 0,
 		0,
 		0,
 		0,
-		1,
-		1,
 	];
 }
 
-function labelData(frame: PhoenixFrame, uv: PhoenixFrame): number[] {
-	return [...frame, 0, 0, 0, 0, 0, 0, 1, 1, ...uv];
+function reachOf({ frame, rotation, blur }: DrawShape): PhoenixFrame {
+	const [x, y, width, height] = frame;
+	const turned = rotation % 180 === 0 ? 0 : Math.abs(width - height) / 2;
+	const extra = blur + turned;
+
+	return [x - extra, y - extra, width + extra * 2, height + extra * 2];
 }
 
 function hasBox(shape: DrawShape): boolean {
@@ -289,6 +205,13 @@ async function createGpu(): Promise<Gpu | undefined> {
 			},
 		],
 	});
+	const contentLayout = device.createBindGroupLayout({
+		entries: [0, 1].map((binding) => ({
+			binding,
+			visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+			buffer: { type: 'read-only-storage' as const },
+		})),
+	});
 	const pictureLayout = device.createBindGroupLayout({
 		entries: [
 			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
@@ -296,16 +219,12 @@ async function createGpu(): Promise<Gpu | undefined> {
 		],
 	});
 
-	function pipeline(
-		code: string,
-		layouts: GPUBindGroupLayout[],
-		buffers: GPUVertexBufferLayout[],
-	): GPURenderPipeline {
+	function pipeline(code: string, layouts: GPUBindGroupLayout[]): GPURenderPipeline {
 		const module = device!.createShaderModule({ code });
 
 		return device!.createRenderPipeline({
 			layout: device!.createPipelineLayout({ bindGroupLayouts: layouts }),
-			vertex: { module, entryPoint: 'vertex_main', buffers },
+			vertex: { module, entryPoint: 'vertex_main' },
 			fragment: { module, entryPoint: 'fragment_main', targets: [{ format, blend: BLEND }] },
 		});
 	}
@@ -329,13 +248,10 @@ async function createGpu(): Promise<Gpu | undefined> {
 	return {
 		device,
 		format,
-		shapePipeline: pipeline(SHAPE_SHADER, [layerLayout], [instanceLayout(SHAPE_FLOATS, 6)]),
-		imagePipeline: pipeline(
-			IMAGE_SHADER,
-			[layerLayout, pictureLayout],
-			[instanceLayout(IMAGE_FLOATS, 4)],
-		),
+		shapePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout]),
+		imagePipeline: pipeline(IMAGE_SHADER, [layerLayout, contentLayout, pictureLayout]),
 		layerLayout,
+		contentLayout,
 		labels,
 		pictures: new Map(),
 		groupOf,
@@ -397,29 +313,56 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 		steps.push({ ...step, first, count: 1 });
 	}
 
-	for (const shape of shapes) {
-		const layer = layerOf(shape.scroller);
-		const bounds = shape.frame;
-
-		if (hasBox(shape)) {
-			add({ layer, bounds, picture: null, group: null, box: true }, boxData(shape));
-		}
-
-		const picture = shape.image ? sourceOf(shape.image) : '';
+	function addPicture(shape: DrawShape, uri: string, placing: Placing) {
+		const picture = sourceOf(uri);
 
 		if (picture) {
-			add({ layer, bounds, picture, group: null, box: false }, imageData(shape));
+			const layer = layerOf(shape.scroller);
+
+			add(
+				{ layer, bounds: reachOf(shape), picture, group: null, box: false },
+				pictureData(shape, placing),
+			);
+		}
+	}
+
+	for (const shape of shapes) {
+		const layer = layerOf(shape.scroller);
+
+		if (hasBox(shape)) {
+			add(
+				{ layer, bounds: reachOf(shape), picture: null, group: null, box: true },
+				boxData(shape),
+			);
+		}
+
+		if (shape.image) {
+			const { frame, tint, radii, fit } = shape;
+
+			addPicture(shape, shape.image, { frame, uv: WHOLE, mode: FIT[fit], tint, radii });
 		}
 
 		const label = shape.label && gpu.labels.place(shape.label, shape.frame, scale);
 
-		if (label) {
-			const frame: PhoenixFrame = [shape.frame[0], shape.frame[1], ...label.size];
+		if (!label) {
+			continue;
+		}
 
-			add(
-				{ layer, bounds: frame, picture: null, group: label.group, box: false },
-				labelData(frame, label.uv),
-			);
+		const [x, y] = shape.frame;
+		const plain = { mode: FIT.label, tint: null, radii: SQUARE };
+
+		add(
+			{ layer, bounds: reachOf(shape), picture: null, group: label.group, box: false },
+			pictureData(shape, { ...plain, frame: [x, y, ...label.size], uv: label.uv }),
+		);
+
+		for (const { uri, frame } of label.images) {
+			addPicture(shape, uri, {
+				...plain,
+				frame: shifted(frame, [x, y]),
+				uv: WHOLE,
+				mode: FIT.contain,
+			});
 		}
 	}
 
@@ -449,12 +392,12 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	context.configure({ device, format: gpu.format, alphaMode: 'premultiplied' });
 
 	function instances(data: number[]): GPUBuffer {
-		const floats = new Float32Array(Math.max(data.length, IMAGE_FLOATS));
+		const floats = new Float32Array(Math.max(data.length, SHAPE_FLOATS));
 		floats.set(data);
 
 		const buffer = device.createBuffer({
 			size: floats.byteLength,
-			usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
 		});
 		device.queue.writeBuffer(buffer, 0, floats);
 
@@ -480,9 +423,16 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		const screen: PhoenixFrame = [0, 0, width, height];
 		const uniforms = new Float32Array((layers.length * LAYER_STRIDE) / BYTES_PER_FLOAT);
 
-		layers.forEach(({ shift }, index) =>
+		layers.forEach(({ shift, mask }, index) =>
 			uniforms.set(
-				[width, height, shift[0], shift[1], scale],
+				[
+					width,
+					height,
+					...shift,
+					...(mask?.frame ?? NOTHING),
+					...(mask?.radii ?? SQUARE),
+					scale,
+				],
 				(index * LAYER_STRIDE) / BYTES_PER_FLOAT,
 			),
 		);
@@ -514,6 +464,8 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		let layer = -1;
 		let box: boolean | undefined;
 
+		pass.setBindGroup(1, scene.content);
+
 		for (const step of steps) {
 			const group = step.picture ? gpu!.pictures.get(step.picture) : step.group;
 			const placed = layers[step.layer];
@@ -532,7 +484,6 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			if (box !== step.box) {
 				box = step.box;
 				pass.setPipeline(box ? gpu!.shapePipeline : gpu!.imagePipeline);
-				pass.setVertexBuffer(0, box ? scene.shapes : scene.images);
 			}
 
 			if (layer !== step.layer) {
@@ -542,7 +493,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			}
 
 			if (group) {
-				pass.setBindGroup(1, group);
+				pass.setBindGroup(2, group);
 			}
 
 			pass.draw(6, step.count, 0, step.first);
@@ -575,6 +526,9 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 		});
 
+		const shapes = instances(boxes);
+		const pictures = instances(images);
+
 		gpu!.labels.upload();
 		release();
 		scene = {
@@ -584,9 +538,16 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			scale,
 			offsets: drawing.scrollers.map((scroller) => scroller.offset),
 			steps,
-			shapes: instances(boxes),
-			images: instances(images),
+			shapes,
+			images: pictures,
 			layers,
+			content: device.createBindGroup({
+				layout: gpu!.contentLayout,
+				entries: [shapes, pictures].map((buffer, binding) => ({
+					binding,
+					resource: { buffer },
+				})),
+			}),
 			groups: Array.from({ length: count }, (_, index) =>
 				device.createBindGroup({
 					layout: gpu!.layerLayout,

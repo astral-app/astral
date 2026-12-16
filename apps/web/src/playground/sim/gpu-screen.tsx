@@ -30,6 +30,12 @@ function close(left: Offset, right: Offset): boolean {
 	);
 }
 
+function withoutFields(drawing: Drawing, edited: ReadonlySet<string>): Drawing {
+	const shapes = drawing.shapes.filter(({ field }) => field === null || !edited.has(field));
+
+	return { ...drawing, shapes };
+}
+
 function canMove(element: Element, deltaX: number, deltaY: number): boolean {
 	const { scrollLeft, scrollTop } = element;
 
@@ -53,6 +59,7 @@ export function GpuScreen(props: GpuScreenProps) {
 	const [painter, setPainter] = createSignal<GpuPainter>();
 	const [failed, setFailed] = createSignal(false);
 	const [drawn, setDrawn] = createSignal<Drawn>();
+	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set<string>());
 	const elements = new Map<string, HTMLElement>();
 	const moved = new Map<string, Offset>();
 	let disposed = false;
@@ -106,8 +113,8 @@ export function GpuScreen(props: GpuScreenProps) {
 	);
 
 	createEffect(
-		() => [painter(), drawn()] as const,
-		([gpu, shown]) => {
+		() => [painter(), drawn(), editing()] as const,
+		([gpu, shown, edited]) => {
 			if (!gpu || !shown) {
 				return;
 			}
@@ -115,10 +122,24 @@ export function GpuScreen(props: GpuScreenProps) {
 			const { scrollers } = shown.drawing;
 
 			scrollers.forEach(settle);
-			gpu.load(shown.drawing, shown.width, shown.height);
+			gpu.load(withoutFields(shown.drawing, edited), shown.width, shown.height);
 			gpu.scroll(scrollers.map(offsetOf));
 		},
 	);
+
+	function edit(path: string, active: boolean) {
+		setEditing((current) => {
+			const next = new Set(current);
+
+			if (active) {
+				next.add(path);
+			} else {
+				next.delete(path);
+			}
+
+			return next;
+		});
+	}
 
 	function settle(scroller: DrawScroller) {
 		const element = elements.get(scroller.path);
@@ -198,6 +219,7 @@ export function GpuScreen(props: GpuScreenProps) {
 							scroller={null}
 							mounted={(path, element) => elements.set(path, element)}
 							scrolled={scrolled}
+							edit={edit}
 						/>
 					)}
 				</Show>

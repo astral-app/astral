@@ -3,11 +3,16 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use super::presentation;
+use super::space::{Clip, Space};
 use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
 const MAX_RADIUS: f32 = 9999.0;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
 const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+const MAX_STOPS: usize = 4;
+const TO_BOTTOM: f32 = 180.0;
+const TO_RIGHT: f32 = 90.0;
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Run {
@@ -16,6 +21,7 @@ pub struct Run {
     pub bold: bool,
     pub monospace: bool,
     pub background: Option<[f32; 4]>,
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -32,23 +38,43 @@ pub struct Label {
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Gradient {
     pub angle: f32,
-    pub from: [f32; 4],
-    pub to: [f32; 4],
+    pub stops: Vec<Stop>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+pub struct Stop {
+    pub at: f32,
+    pub color: [f32; 4],
 }
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Shape {
     pub frame: Frame,
+    pub rotation: f32,
     pub fill: [f32; 4],
-    pub radius: f32,
+    pub radii: [f32; 4],
     pub border: f32,
+    pub border_sides: [bool; 4],
     pub border_color: [f32; 4],
+    pub blur: f32,
     pub label: Option<Label>,
     pub image: Option<String>,
+    pub fit: Fit,
     pub opacity: f32,
     pub tint: Option<[f32; 4]>,
     pub gradient: Option<Gradient>,
+    pub clip: Option<Clip>,
     pub scroller: Option<usize>,
+    pub field: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    #[default]
+    Cover,
+    Contain,
+    Stretch,
 }
 
 pub fn parse_color(value: &str) -> Option<[f32; 4]> {
@@ -63,8 +89,20 @@ pub fn parse_color(value: &str) -> Option<[f32; 4]> {
     Some([channel(0)?, channel(2)?, channel(4)?, alpha].map(|byte| f32::from(byte) / 255.0))
 }
 
+fn argb(packed: u64) -> [f32; 4] {
+    [16, 8, 0, 24].map(|shift| f32::from((packed >> shift) as u8) / 255.0)
+}
+
+fn color_of(value: &Value) -> Option<[f32; 4]> {
+    match value {
+        Value::String(text) => parse_color(text),
+        Value::Number(packed) => packed.as_u64().map(argb),
+        _ => None,
+    }
+}
+
 fn color(props: &Map<String, Value>, name: &str) -> Option<[f32; 4]> {
-    text(props, name).and_then(parse_color)
+    props.get(name).and_then(color_of)
 }
 
 fn faded(color: [f32; 4], opacity: f32) -> [f32; 4] {
@@ -81,7 +119,16 @@ fn run(span: &Value, opacity: f32) -> Option<Run> {
         bold: span.get("bold") == Some(&Value::Bool(true)),
         monospace: span.get("monospace") == Some(&Value::Bool(true)),
         background: faded_color("background"),
+        image: span.get("image").and_then(span_image),
     })
+}
+
+fn span_image(image: &Value) -> Option<String> {
+    image
+        .as_str()
+        .or_else(|| image.get("uri")?.as_str())
+        .filter(|uri| uri.starts_with("https://"))
+        .map(str::to_owned)
 }
 
 fn runs(props: &Map<String, Value>, opacity: f32) -> Vec<Run> {
@@ -98,10 +145,11 @@ fn runs(props: &Map<String, Value>, opacity: f32) -> Vec<Run> {
         bold: false,
         monospace: text(props, "fontFamily") == Some("monospace"),
         background: None,
+        image: None,
     }]
 }
 
-fn label(tree: &Tree, opacity: f32) -> Option<Label> {
+fn label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
     if tree.kind != "text" {
         return None;
     }
@@ -110,40 +158,118 @@ fn label(tree: &Tree, opacity: f32) -> Option<Label> {
     let runs = runs(props, opacity);
     let joined: String = runs.iter().map(|run| run.text.as_str()).collect();
 
-    (!joined.is_empty()).then(|| Label {
+    let drawn = !joined.is_empty() || runs.iter().any(|run| run.image.is_some());
+
+    drawn.then(|| Label {
         text: joined,
         runs,
         color: faded(color(props, "color").unwrap_or(DEFAULT_TEXT_COLOR), opacity),
-        size: number(props, "fontSize").unwrap_or(DEFAULT_FONT_SIZE),
+        size: number(props, "fontSize").unwrap_or(DEFAULT_FONT_SIZE) * scale,
         weight: number(props, "fontWeight").unwrap_or(400.0),
-        line_height: number(props, "lineHeight"),
+        line_height: number(props, "lineHeight").map(|height| height * scale),
         align: text(props, "textAlign").unwrap_or("left").to_owned(),
     })
 }
 
+fn field_label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
+    let props = &tree.props;
+    let filled = text(props, "value").filter(|value| !value.is_empty());
+    let shown = filled.or_else(|| text(props, "placeholder"))?;
+    let ink = if filled.is_some() {
+        color(props, "color")
+    } else {
+        color(props, "placeholderColor")
+    };
+    let mut styled = props.clone();
+
+    styled.insert("text".to_owned(), shown.into());
+
+    let held = Tree {
+        kind: "text".to_owned(),
+        props: styled,
+        children: Vec::new(),
+    };
+
+    label(&held, opacity, scale).map(|label| Label {
+        color: faded(ink.unwrap_or(DEFAULT_TEXT_COLOR), opacity),
+        ..label
+    })
+}
+
+fn inset(frame: Frame, quad: [f32; 4], scale: f32) -> Frame {
+    let [left, top, right, bottom] = quad.map(|edge| edge * scale);
+
+    [
+        frame[0] + left,
+        frame[1] + top,
+        (frame[2] - left - right).max(0.0),
+        (frame[3] - top - bottom).max(0.0),
+    ]
+}
+
+fn floats_on_worklet(props: &Map<String, Value>) -> bool {
+    props.contains_key("worklet") && props.get("absolute") == Some(&Value::Bool(true))
+}
+
+fn is_animated_dimmer(props: &Map<String, Value>) -> bool {
+    floats_on_worklet(props) && text(props, "pointerEvents") == Some("none")
+}
+
+fn is_leading_fade(props: &Map<String, Value>) -> bool {
+    floats_on_worklet(props)
+        && text(props, "gravity") == Some("start")
+        && props.contains_key("backgroundGradient")
+}
+
 fn fill(props: &Map<String, Value>) -> Option<[f32; 4]> {
-    if props.contains_key("worklet") {
+    if is_animated_dimmer(props) {
         return None;
     }
 
     color(props, "background").or_else(|| color(props, "bg"))
 }
 
-fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
-    let gradient = props.get("backgroundGradient")?.as_object()?;
-    let colors: Vec<[f32; 4]> = gradient
-        .get("colors")?
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_str)
-        .filter_map(parse_color)
-        .collect();
-    let (from, to) = (*colors.first()?, *colors.last()?);
+fn sampled(mut stops: Vec<Stop>) -> Vec<Stop> {
+    while stops.len() > MAX_STOPS {
+        stops.remove(stops.len() - 2);
+    }
 
-    (colors.len() >= 2).then(|| Gradient {
-        angle: number(gradient, "angle").unwrap_or(0.0),
-        from: faded(from, opacity),
-        to: faded(to, opacity),
+    stops
+}
+
+fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
+    if is_leading_fade(props) {
+        return None;
+    }
+
+    let value = props.get("backgroundGradient")?;
+    let colors = value.get("colors").unwrap_or(value).as_array()?;
+    let positions = value.get("positions").and_then(Value::as_array);
+    let last = colors.len().checked_sub(1).filter(|last| *last > 0)? as f32;
+    let stops: Vec<Stop> = colors
+        .iter()
+        .enumerate()
+        .filter_map(|(index, value)| {
+            let at = positions
+                .and_then(|positions| positions.get(index)?.as_f64())
+                .map_or(index as f32 / last, |at| at as f32);
+
+            color_of(value).map(|color| Stop {
+                at,
+                color: faded(color, opacity),
+            })
+        })
+        .collect();
+    let across = text(props, "backgroundGradientAxis") == Some("horizontal");
+    let angle = match value.get("angle").and_then(Value::as_f64) {
+        Some(angle) => angle as f32,
+        None if across => TO_RIGHT,
+        None => TO_BOTTOM,
+    };
+
+    (stops.len() >= 2).then(|| Gradient {
+        angle,
+        stops: sampled(stops),
     })
 }
 
@@ -161,25 +287,101 @@ fn image(tree: &Tree) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn shape(tree: &Tree, frame: Frame, opacity: f32, scroller: Option<usize>) -> Shape {
+fn fit(props: &Map<String, Value>) -> Fit {
+    match text(props, "scale") {
+        Some("fit") => Fit::Contain,
+        Some("stretch") => Fit::Stretch,
+        _ => Fit::Cover,
+    }
+}
+
+fn radii(props: &Map<String, Value>, scale: f32) -> [f32; 4] {
+    let shared = number(props, "radius").unwrap_or(0.0);
+
+    [
+        "radiusTopLeft",
+        "radiusTopRight",
+        "radiusBottomRight",
+        "radiusBottomLeft",
+    ]
+    .map(|corner| {
+        number(props, corner)
+            .unwrap_or(shared)
+            .clamp(0.0, MAX_RADIUS)
+            * scale
+    })
+}
+
+fn border_sides(props: &Map<String, Value>) -> [bool; 4] {
+    edges(props.get("borderSides")).map_or([true; 4], |sides| sides.map(|side| side > 0.0))
+}
+
+fn shape(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> Shape {
     let props = &tree.props;
-    let border = number(props, "borderWidth").unwrap_or(0.0).max(0.0);
+    let scale = space.scale;
 
     Shape {
-        frame,
+        frame: space.frame(),
+        rotation: space.rotation,
         fill: faded(fill(props).unwrap_or_default(), opacity),
-        radius: number(props, "radius")
-            .unwrap_or(0.0)
-            .clamp(0.0, MAX_RADIUS),
-        border,
+        radii: radii(props, scale),
+        border: number(props, "borderWidth").unwrap_or(0.0).max(0.0) * scale,
+        border_sides: border_sides(props),
         border_color: faded(color(props, "borderColor").unwrap_or_default(), opacity),
-        label: label(tree, opacity),
+        blur: 0.0,
+        label: label(tree, opacity, scale),
         image: image(tree),
+        fit: fit(props),
         opacity,
         tint: color(props, "tint").map(|tint| faded(tint, opacity)),
         gradient: gradient(props, opacity),
+        clip: None,
         scroller,
+        field: None,
     }
+}
+
+fn block(frame: Frame, fill: [f32; 4], radius: f32, scroller: Option<usize>) -> Shape {
+    Shape {
+        frame,
+        rotation: 0.0,
+        fill,
+        radii: [radius; 4],
+        border: 0.0,
+        border_sides: [true; 4],
+        border_color: [0.0; 4],
+        blur: 0.0,
+        label: None,
+        image: None,
+        fit: Fit::Cover,
+        opacity: 1.0,
+        tint: None,
+        gradient: None,
+        clip: None,
+        scroller,
+        field: None,
+    }
+}
+
+fn shadow(tree: &Tree, cast_by: &Shape, scale: f32) -> Option<Shape> {
+    let shadow = tree.props.get("shadow")?.as_object()?;
+    let amount = |name: &str| number(shadow, name).unwrap_or(0.0);
+    let strength = amount("opacity") * cast_by.opacity;
+    let [x, y, width, height] = cast_by.frame;
+    let frame = [
+        x + amount("offsetX") * scale,
+        y + amount("offsetY") * scale,
+        width,
+        height,
+    ];
+    let color = color(shadow, "color").unwrap_or([0.0, 0.0, 0.0, 1.0]);
+
+    (strength > 0.0).then(|| Shape {
+        radii: cast_by.radii,
+        rotation: cast_by.rotation,
+        blur: (amount("radius") * scale).max(0.5),
+        ..block(frame, faded(color, strength), 0.0, cast_by.scroller)
+    })
 }
 
 fn visible(shape: &Shape) -> bool {
@@ -189,6 +391,35 @@ fn visible(shape: &Shape) -> bool {
             || shape.label.is_some()
             || shape.image.is_some()
             || shape.gradient.is_some())
+}
+
+fn own_clip(tree: &Tree, space: &Space) -> Option<Clip> {
+    let outline = tree.props.get("clipOutline");
+
+    if let Some(outline) = outline {
+        return Some(Clip::outline(outline, space));
+    }
+
+    (tree.props.get("clip") == Some(&Value::Bool(true))).then(|| Clip {
+        frame: space.frame(),
+        radii: radii(&tree.props, space.scale),
+        hole: None,
+    })
+}
+
+fn listens(tree: &Tree) -> bool {
+    let pressed = |events: &Vec<Value>| {
+        events
+            .iter()
+            .any(|event| event == "press" || event == "longPress")
+    };
+
+    tree.props.get("rowActions") == Some(&Value::Bool(true))
+        || tree
+            .props
+            .get("on")
+            .and_then(Value::as_array)
+            .is_some_and(pressed)
 }
 
 fn child_path(parent: &str, index: usize) -> String {
@@ -209,6 +440,7 @@ pub struct Scroller {
     pub parent: Option<usize>,
     pub order: usize,
     pub viewport: Frame,
+    pub clip: Option<Clip>,
     pub offset: [f32; 2],
     pub max: [f32; 2],
 }
@@ -222,6 +454,7 @@ pub struct Target {
     pub frame: Frame,
     pub input: bool,
     pub media: bool,
+    pub scrim: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Default)]
@@ -270,25 +503,53 @@ fn resting_offset(tree: &Tree, max: [f32; 2]) -> [f32; 2] {
     }
 }
 
+#[derive(Clone)]
+struct Held {
+    opacity: f32,
+    scroller: Option<usize>,
+    clip: Option<Clip>,
+    touch: bool,
+}
+
+struct Raised<'a> {
+    tree: &'a Tree,
+    path: String,
+    space: Space,
+    opacity: f32,
+}
+
 struct Walk<'a> {
     frames: &'a BTreeMap<String, Frame>,
     drawing: Drawing,
+    raised: Vec<Raised<'a>>,
 }
 
-impl Walk<'_> {
+fn stacking(children: &[Tree]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..children.len()).collect();
+    let level = |index: &usize| number(&children[*index].props, "zIndex").unwrap_or(0.0);
+
+    order.sort_by(|left, right| level(left).total_cmp(&level(right)));
+    order
+}
+
+impl<'a> Walk<'a> {
     fn order(&self) -> usize {
         self.drawing.scrollers.len() + self.drawing.targets.len()
     }
 
-    fn scroll(&mut self, tree: &Tree, path: &str, frame: Frame, parent: Option<usize>) -> usize {
-        let max = scroll_range(tree, path, [frame[2], frame[3]], self.frames);
+    fn scroll(&mut self, tree: &Tree, path: &str, space: &Space, held: &Held) -> usize {
+        let frame = space.frame();
+        let [_, _, width, height] = self.frames[path];
+        let max = scroll_range(tree, path, [width, height], self.frames)
+            .map(|distance| distance * space.scale);
         let order = self.order();
 
         self.drawing.scrollers.push(Scroller {
             path: path.to_owned(),
-            parent,
+            parent: held.scroller,
             order,
             viewport: frame,
+            clip: held.clip,
             offset: resting_offset(tree, max),
             max,
         });
@@ -296,63 +557,186 @@ impl Walk<'_> {
         self.drawing.scrollers.len() - 1
     }
 
-    fn target(&mut self, tree: &Tree, path: &str, frame: Frame, scroller: Option<usize>) {
+    fn target(&mut self, tree: &Tree, path: &str, space: &Space, held: &Held) {
+        let frame = match held.clip {
+            Some(clip) => clip.seen(space.frame()),
+            None => space.frame(),
+        };
         let id = text(&tree.props, "accessibilityId").map(str::to_owned);
         let input = tree.kind == "input";
         let media = is_media(tree);
         let order = self.order();
+        let wanted = id.is_some() || input || media || listens(tree);
 
-        if id.is_some() || input || media {
+        if wanted && held.touch && frame[2] > 0.0 && frame[3] > 0.0 {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
-                scroller,
+                scroller: held.scroller,
                 order,
-                frame,
+                frame: if input || media { space.frame() } else { frame },
                 input,
                 media,
+                scrim: false,
             });
         }
     }
 
-    fn node(
-        &mut self,
-        tree: &Tree,
-        path: &str,
-        origin: (f32, f32),
-        opacity: f32,
-        scroller: Option<usize>,
-    ) {
-        if is_hidden(tree) {
-            return;
+    fn field(&mut self, tree: &Tree, path: &str, space: &Space, held: &Held) {
+        let padding = edges(tree.props.get("padding")).unwrap_or_default();
+        let frame = inset(space.frame(), padding, space.scale);
+
+        if let Some(label) = field_label(tree, held.opacity, space.scale) {
+            self.drawing.shapes.push(Shape {
+                label: Some(label),
+                clip: held.clip,
+                field: Some(path.to_owned()),
+                ..block(frame, [0.0; 4], 0.0, held.scroller)
+            });
+        }
+    }
+
+    fn paint(&mut self, tree: &Tree, space: &Space, held: &Held, clip: Option<Clip>) {
+        let placed = shape(tree, space, held.opacity, held.scroller);
+
+        if let Some(shadow) = shadow(tree, &placed, space.scale).filter(|_| visible(&placed)) {
+            self.drawing.shapes.push(Shape {
+                clip: held.clip,
+                ..shadow
+            });
         }
 
-        let Some(&[x, y, width, height]) = self.frames.get(path) else {
+        if visible(&placed) {
+            self.drawing.shapes.push(Shape { clip, ..placed });
+        }
+    }
+
+    fn children(&mut self, tree: &'a Tree, path: &str, space: &Space, held: &Held) {
+        let children = visible_children(tree);
+
+        for index in stacking(children) {
+            self.node(&children[index], &child_path(path, index), space, held);
+        }
+    }
+
+    fn node(&mut self, tree: &'a Tree, path: &str, parent: &Space, held: &Held) {
+        let Some(&frame) = self.frames.get(path).filter(|_| !is_hidden(tree)) else {
             return;
         };
 
-        let at = (origin.0 + x, origin.1 + y);
-        let frame = [at.0, at.1, width, height];
-        let opacity = opacity
+        let space = parent.enter(frame, &tree.props);
+        let opacity = held.opacity
             * number(&tree.props, "opacity")
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
-        let placed = shape(tree, frame, opacity, scroller);
 
-        if visible(&placed) {
-            self.drawing.shapes.push(placed);
+        if presentation::sheet_top(tree).is_some() && !path.is_empty() {
+            self.raised.push(Raised {
+                tree,
+                path: path.to_owned(),
+                space,
+                opacity,
+            });
+            return;
         }
 
-        self.target(tree, path, frame, scroller);
+        self.inside(
+            tree,
+            path,
+            &space,
+            &Held {
+                opacity,
+                ..held.clone()
+            },
+        );
+    }
 
-        let (inner, content) = if scrolls(tree) {
-            (Some(self.scroll(tree, path, frame, scroller)), (0.0, 0.0))
-        } else {
-            (scroller, at)
+    fn inside(&mut self, tree: &'a Tree, path: &str, space: &Space, held: &Held) {
+        let events = text(&tree.props, "pointerEvents").unwrap_or("auto");
+        let own = own_clip(tree, space);
+        let clip = Clip::merged(held.clip, own);
+        let outlined = tree.props.contains_key("clipOutline");
+        let outside = Held {
+            touch: held.touch && !matches!(events, "none" | "box-none"),
+            ..held.clone()
         };
 
-        for (index, child) in visible_children(tree).iter().enumerate() {
-            self.node(child, &child_path(path, index), content, opacity, inner);
+        self.paint(tree, space, held, if outlined { clip } else { held.clip });
+        self.target(tree, path, space, &outside);
+
+        if tree.kind == "input" {
+            self.field(tree, path, space, held);
+        }
+
+        let mut within = Held {
+            clip,
+            touch: held.touch && !matches!(events, "none" | "box-only"),
+            ..held.clone()
+        };
+
+        if scrolls(tree) {
+            within.scroller = Some(self.scroll(tree, path, space, &within));
+            within.clip = None;
+            self.children(tree, path, &space.content(), &within);
+        } else {
+            self.children(tree, path, space, &within);
+        }
+    }
+
+    fn raise(&mut self, sheet: Raised<'a>, screen: Frame) {
+        let Raised {
+            tree,
+            path,
+            space,
+            opacity,
+        } = sheet;
+        let frame = space.frame();
+
+        if let Some(scrim) = color(&tree.props, "scrimColor") {
+            self.drawing
+                .shapes
+                .push(block(screen, faded(scrim, opacity), 0.0, None));
+        }
+
+        let order = self.order();
+        self.drawing.targets.push(Target {
+            path: path.clone(),
+            id: None,
+            scroller: None,
+            order,
+            frame: screen,
+            input: false,
+            media: false,
+            scrim: true,
+        });
+        self.inside(
+            tree,
+            &path,
+            &space,
+            &Held {
+                opacity,
+                scroller: None,
+                clip: Some(Clip {
+                    frame,
+                    radii: radii(&tree.props, space.scale),
+                    hole: None,
+                }),
+                touch: true,
+            },
+        );
+
+        if let Some(handle) = color(&tree.props, "handleColor") {
+            let [width, height] = presentation::HANDLE;
+            let place = [
+                frame[0] + (frame[2] - width) / 2.0,
+                frame[1] + presentation::HANDLE_TOP,
+                width,
+                height,
+            ];
+
+            self.drawing
+                .shapes
+                .push(block(place, faded(handle, opacity), height / 2.0, None));
         }
     }
 }
@@ -361,8 +745,21 @@ pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
     let mut walk = Walk {
         frames,
         drawing: Drawing::default(),
+        raised: Vec::new(),
     };
-    walk.node(tree, "", (0.0, 0.0), 1.0, None);
+    let screen = frames.get("").copied().unwrap_or_default();
+    let held = Held {
+        opacity: 1.0,
+        scroller: None,
+        clip: None,
+        touch: true,
+    };
+    walk.node(tree, "", &Space::default(), &held);
+
+    while !walk.raised.is_empty() {
+        let sheet = walk.raised.remove(0);
+        walk.raise(sheet, screen);
+    }
 
     walk.drawing
 }
