@@ -168,6 +168,7 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
         autoreleasepool(|_| {
             let captured = capture(batch);
             let unsupported_before = rewrite::astral_wire_unsupported_version();
+            let op_before = rewrite::astral_wire_unsupported_op();
             let mut rewritten = empty_buffer();
 
             let handled = if unsafe {
@@ -191,6 +192,15 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
 
             if unsupported != 0 && unsupported_before == 0 {
                 set_route(&format!("unsupported-wire-v{unsupported}"));
+            }
+
+            let op = rewrite::astral_wire_unsupported_op();
+
+            if op != op_before {
+                set_route(&format!("unsupported-wire-op{op}"));
+                log(&format!(
+                    "phoenix: view batch skipped; op {op} is unknown until astral updates"
+                ));
             }
 
             handled

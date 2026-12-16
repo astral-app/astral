@@ -8,7 +8,7 @@ use super::code_blocks::wire_code_blocks;
 use super::composer::wire_track_composer;
 use super::decorate::{wire_decorate, wire_observe, wire_observe_removals};
 use super::emoji::{wire_emoji_batch, wire_reaction_emoji};
-use super::format::{MAX_SPANS, Span, wire_scan};
+use super::format::{MAX_SPANS, Span, unknown_op, wire_scan};
 use super::image_rewrite::wire_rewrite_images;
 use super::images::wire_track_images;
 use super::insert::wire_insert_nodes;
@@ -57,6 +57,7 @@ const STAGES: [Stage; 15] = [
 ];
 
 static UNSUPPORTED_VERSION: AtomicI32 = AtomicI32::new(0);
+static UNSUPPORTED_OP: AtomicI32 = AtomicI32::new(0);
 static REWRITE_FAILURES: AtomicU32 = AtomicU32::new(0);
 static REWRITE_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
 static THEME_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
@@ -69,6 +70,11 @@ pub extern "C" fn astral_wire_rewrite_failures() -> c_uint {
 #[unsafe(no_mangle)]
 pub extern "C" fn astral_wire_unsupported_version() -> c_int {
     UNSUPPORTED_VERSION.load(Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astral_wire_unsupported_op() -> c_int {
+    UNSUPPORTED_OP.load(Ordering::Relaxed)
 }
 
 fn with_spans<T>(spans: &Mutex<Vec<Span>>, work: impl FnOnce(&mut [Span]) -> T) -> T {
@@ -133,6 +139,10 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     }
 
     let Some(mut count) = scans(original.as_ptr(), original.len(), spans) else {
+        if let Some(op) = unknown_op(original) {
+            UNSUPPORTED_OP.store(i32::from(op), Ordering::Relaxed);
+        }
+
         return false;
     };
 

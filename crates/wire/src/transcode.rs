@@ -166,7 +166,7 @@ impl Transcoder<'_, '_> {
                 self.copy(4)?;
                 self.properties()
             }
-            Op::SetChildren => {
+            Op::SetChildren | Op::ChildSubset => {
                 self.copy(4)?;
                 self.ids()
             }

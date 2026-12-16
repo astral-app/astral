@@ -360,7 +360,7 @@ impl Summary<'_> {
                 let _ = write!(self.line, ",{view},");
                 self.properties();
             }
-            Some(Op::SetChildren) => {
+            Some(Op::SetChildren | Op::ChildSubset) => {
                 let parent = self.reader.i32();
                 let _ = write!(self.line, ",{parent},");
                 self.ids();

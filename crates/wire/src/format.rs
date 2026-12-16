@@ -89,7 +89,7 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
             span.id = cursor.read32() as i32;
             cursor.skip_properties();
         }
-        Some(Op::SetChildren) => {
+        Some(Op::SetChildren | Op::ChildSubset) => {
             span.id = cursor.read32() as i32;
             span.child_count = cursor.read32();
             span.children = cursor.offset();
@@ -160,6 +160,24 @@ pub fn scan(bytes: &[u8], out: &mut [Span]) -> Option<usize> {
     }
 
     if cursor.failed() { None } else { Some(used) }
+}
+
+pub fn unknown_op(bytes: &[u8]) -> Option<u8> {
+    let mut cursor = Cursor::new(bytes, 0);
+
+    if cursor.read8() != BATCH_VERSION {
+        return None;
+    }
+
+    while !cursor.at_end() {
+        let mut span = Span::default();
+
+        if !scan_span(&mut cursor, &mut span) {
+            return Some(span.op);
+        }
+    }
+
+    None
 }
 
 #[unsafe(export_name = "wireScan")]

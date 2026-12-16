@@ -120,6 +120,7 @@ mod trace;
 mod translations;
 mod value_cache;
 mod version_order;
+mod wire_child_subset;
 mod wire_edit_children;
 mod wire_mentions;
 mod wire_message_flow;
