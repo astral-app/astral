@@ -239,6 +239,19 @@ fn framed(width: f64, height: f64, radius: f64) -> Node {
         .on(&["press"])
 }
 
+fn alt_badge() -> Node {
+    node("stack")
+        .set("padding", [6.0, 4.0, 6.0, 4.0])
+        .set("absolute", true)
+        .set("gravity", "bottom|start")
+        .set("margin", [8.0, 0.0, 0.0, 8.0])
+        .set("background", ink::SHADE)
+        .set("radius", 8.0)
+        .set("role", "button")
+        .set("accessibilityLabel", "Image Description (Alt Text)")
+        .with(label("ALT", 12.0, 500, 16.0, ink::WHITE))
+}
+
 fn media(image: &Picture, width: f64, height: f64, radius: f64) -> Node {
     let (shown_width, shown_height) = fitted(image, width, height);
 
@@ -250,6 +263,7 @@ fn media(image: &Picture, width: f64, height: f64, radius: f64) -> Node {
             shown_height,
             radius,
         ))
+        .maybe(image.described.then(alt_badge))
 }
 
 fn file(name: &str) -> Node {

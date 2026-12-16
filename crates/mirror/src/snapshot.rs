@@ -9,6 +9,7 @@ pub struct Server {
     pub members: u64,
     pub online: u64,
     pub community: bool,
+    pub boost_tier: Option<u8>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -46,6 +47,7 @@ pub struct Picture {
     pub url: String,
     pub width: u32,
     pub height: u32,
+    pub described: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -106,6 +108,10 @@ impl Embed {
 
 impl Message {
     pub fn is_only_media(&self) -> bool {
+        if self.content.is_empty() {
+            return !self.images.is_empty() || !self.files.is_empty() || !self.embeds.is_empty();
+        }
+
         let link = self.content.trim().trim_matches(['<', '>']);
 
         self.embeds

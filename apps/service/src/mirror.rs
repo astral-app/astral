@@ -43,6 +43,8 @@ pub struct Guild {
     pub roles: Vec<Role>,
     pub approximate_member_count: u64,
     pub approximate_presence_count: u64,
+    pub premium_tier: u8,
+    pub premium_subscription_count: u64,
 }
 
 #[derive(Deserialize, Default)]
@@ -130,6 +132,7 @@ pub struct Attachment {
     pub content_type: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub description: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -227,6 +230,7 @@ pub struct MirroredServer {
     pub members: u64,
     pub online: u64,
     pub community: bool,
+    pub boost_tier: Option<u8>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -249,6 +253,8 @@ pub struct MirroredImage {
     pub url: String,
     pub width: u32,
     pub height: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub described: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -423,6 +429,7 @@ pub fn server(guild: &Guild) -> MirroredServer {
         members: guild.approximate_member_count,
         online: guild.approximate_presence_count,
         community: guild.features.iter().any(|feature| feature == "COMMUNITY"),
+        boost_tier: (guild.premium_subscription_count > 0).then_some(guild.premium_tier),
     }
 }
 
@@ -508,6 +515,7 @@ fn picture(url: &str, width: Option<u32>, height: Option<u32>) -> Option<Mirrore
         url: url.to_owned(),
         width: width.filter(|width| *width > 0)?,
         height: height.filter(|height| *height > 0)?,
+        described: false,
     })
 }
 
@@ -616,7 +624,12 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
             .attachments
             .iter()
             .filter(is_picture)
-            .filter_map(|image| picture(&image.url, image.width, image.height))
+            .filter_map(|image| {
+                picture(&image.url, image.width, image.height).map(|shown| MirroredImage {
+                    described: image.description.is_some(),
+                    ..shown
+                })
+            })
             .collect(),
         files: message
             .attachments

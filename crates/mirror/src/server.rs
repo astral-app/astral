@@ -123,17 +123,58 @@ fn category_row(category: &Channel) -> Node {
         )
 }
 
+fn boost_rows(tier: u8) -> [Node; 2] {
+    let name = format!("ic_mana_boost_tier{}", tier.clamp(1, 3));
+    let row = node("view")
+        .set("direction", "row")
+        .set("padding", [8.0, 8.0, 8.0, 8.0])
+        .set("margin", [8.0, 0.0, 8.0, 0.0])
+        .set("minHeight", 38.0)
+        .set("align", "center")
+        .set("radius", 12.0)
+        .set("role", "button")
+        .set("accessibilityLabel", "Server Boosts")
+        .set("accessibilityId", "guild.action:server_boosts")
+        .set("accessibilityKeepsChildren", true)
+        .with(icon(&name, 18.0, ink::CHANNEL_ICON).set("margin", [0.0, 0.0, 8.0, 0.0]))
+        .with(exact("Server Boosts", 16.0, 500, 22.0, ink::MUTED).set("flex", 1.0));
+    let line = node("view")
+        .set("margin", [16.0, 8.0, 16.0, 8.0])
+        .set("height", 1.0)
+        .set("background", ink::LINE)
+        .set("align", "stretch");
+
+    [
+        node("view")
+            .set("direction", "column")
+            .set("padding", [0.0, 0.3333, 0.0, 0.3333])
+            .set("width", "fill")
+            .set("align", "stretch")
+            .with(row),
+        node("view")
+            .set("direction", "column")
+            .set("width", "fill")
+            .set("align", "stretch")
+            .set("pressable", false)
+            .with(line),
+    ]
+}
+
 pub fn channel_rows(snapshot: &Snapshot, selected: &str) -> Vec<Node> {
+    let channels = snapshot.channels.iter().map(|channel| {
+        if channel.kind == "category" {
+            category_row(channel)
+        } else {
+            channel_row(channel, channel.id == selected)
+        }
+    });
+
     snapshot
-        .channels
-        .iter()
-        .map(|channel| {
-            if channel.kind == "category" {
-                category_row(channel)
-            } else {
-                channel_row(channel, channel.id == selected)
-            }
-        })
+        .server
+        .boost_tier
+        .into_iter()
+        .flat_map(boost_rows)
+        .chain(channels)
         .collect()
 }
 

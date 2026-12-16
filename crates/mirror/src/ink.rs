@@ -21,6 +21,7 @@ pub const CARD_SHEEN: u32 = 0x0dd6_edff;
 pub const BUTTON_LINE: u32 = 0x14ff_ffff;
 pub const WHITE: u32 = 0xffff_ffff;
 pub const CHIP: u32 = 0x1ad6_edff;
+pub const SHADE: u32 = 0x9900_0000;
 pub const EMPTY: u32 = 0xb300_0000;
 pub const REPLY_LINE: u32 = 0xff47_4851;
 pub const HIDDEN: u32 = 0xff3f_4048;
