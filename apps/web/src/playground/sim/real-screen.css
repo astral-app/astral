@@ -51,6 +51,15 @@
 	animation-duration: 0.2s;
 }
 
+[data-real-motion='none']::view-transition-old(real-screen),
+[data-real-motion='none']::view-transition-new(real-screen) {
+	animation: none;
+}
+
+[data-real-motion='none']::view-transition-old(real-screen) {
+	display: none;
+}
+
 @keyframes real-enter-right {
 	from {
 		translate: 100% 0;

@@ -129,5 +129,5 @@ fn a_profile_wears_what_the_member_shows() {
     };
     let shown = profile(&guild(), &plain, None);
 
-    assert!(shown.tag.is_none() && shown.decoration.is_none() && shown.nameplate.is_none());
+    assert!(shown.person.tag.is_none() && shown.person.decoration.is_none() && shown.nameplate.is_none());
 }

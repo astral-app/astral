@@ -6,8 +6,8 @@ use crate::snapshot::{Person, Snapshot};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
-const EMOJI_SIZE: f64 = 20.0;
-const JUMBO_SIZE: f64 = 38.4;
+const EMOJI_SCALE: f64 = 1.25;
+const HEADING_LINE: f64 = 1.334;
 const JUMBO_EMOJI_SIZE: f64 = 48.0;
 const MAX_JUMBO: usize = 27;
 const VARIATION: char = '\u{fe0f}';
@@ -35,6 +35,12 @@ const BODY: Look = Look {
     size: BODY_SIZE,
     weight: 400,
     color: ink::PRIMARY,
+};
+
+const QUOTED: Look = Look {
+    size: 14.0,
+    weight: 400,
+    color: ink::SUBTLE,
 };
 
 fn is_pictograph(character: char) -> bool {
@@ -164,9 +170,9 @@ pub fn emoji_span(shown: &str, uri: String, size: f64, color: u32, index: usize)
 
 fn custom_emoji_uri(emoji: &Emoji) -> String {
     let query = if emoji.animated {
-        "?size=48&animated=true"
+        "?size=160&animated=true"
     } else {
-        "?size=48"
+        "?size=160"
     };
 
     format!("{CDN}/emojis/{}.webp{query}", emoji.id)
@@ -273,8 +279,11 @@ impl Writing<'_> {
 
     fn line(&self, runs: &[Run], look: Look, prefix: Option<String>, edited: bool) -> Node {
         let jumbo = look.size.to_bits() == BODY_SIZE.to_bits() && !edited && is_jumbo(runs);
-        let size = if jumbo { JUMBO_SIZE } else { look.size };
-        let emoji_size = if jumbo { JUMBO_EMOJI_SIZE } else { EMOJI_SIZE };
+        let emoji_size = if jumbo {
+            JUMBO_EMOJI_SIZE
+        } else {
+            look.size * EMOJI_SCALE
+        };
         let mut spans: Vec<Prop> = prefix
             .into_iter()
             .map(|prefix| Prop::Map(vec![("text", prefix.into()), ("color", look.color.into())]))
@@ -291,14 +300,14 @@ impl Writing<'_> {
             ]));
         }
 
-        body(size, look.weight, look.color).set("spans", Prop::List(spans))
+        body(look.size, look.weight, look.color).set("spans", Prop::List(spans))
     }
 
     fn block(&self, block: &Block, base: Look, edited: bool) -> Node {
         let look = match (block.kind, block.level) {
             (BlockKind::Heading, 1) => Look {
                 size: 24.0,
-                weight: 700,
+                weight: 800,
                 ..base
             },
             (BlockKind::Heading, 2) => Look {
@@ -311,8 +320,8 @@ impl Writing<'_> {
                 ..base
             },
             (BlockKind::Subtext, _) => Look {
-                size: 13.0,
-                color: ink::MUTED,
+                size: 14.0,
+                color: ink::SUBTLE,
                 ..base
             },
             (BlockKind::CodeBlock, _) => Look { size: 14.0, ..base },
@@ -327,6 +336,13 @@ impl Writing<'_> {
         let line = self.line(&block.runs, look, prefix, edited);
 
         match block.kind {
+            BlockKind::Heading => node("view")
+                .set("direction", "column")
+                .set("padding", [0.0, 8.0, 0.0, 8.0])
+                .set("width", "fill")
+                .set("align", "stretch")
+                .with(line.set("lineHeight", look.size * HEADING_LINE)),
+            BlockKind::Subtext => line.set("lineHeight", 18.0),
             BlockKind::Quote => node("view")
                 .set("direction", "row")
                 .set("width", "fill")
@@ -374,6 +390,26 @@ impl Writing<'_> {
         };
 
         self.blocks(source, look, false)
+    }
+
+    pub fn quote(&self, source: &str) -> Vec<Prop> {
+        let mut spans = Vec::new();
+
+        for block in parse(source) {
+            if !spans.is_empty() {
+                spans.push(Prop::Map(vec![("text", " ".into())]));
+            }
+
+            for run in &block.runs {
+                let run = Run {
+                    text: run.text.replace('\n', " "),
+                    ..run.clone()
+                };
+                self.spans(&run, QUOTED, QUOTED.size * EMOJI_SCALE, &mut spans);
+            }
+        }
+
+        spans
     }
 
     pub fn plain(&self, source: &str) -> String {

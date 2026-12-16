@@ -13,6 +13,9 @@ pub const MENTION: u32 = 0xffc9_cdfb;
 pub const MENTION_FILL: u32 = 0x4d58_65f2;
 pub const BLURPLE: u32 = 0xff58_65f2;
 pub const ONLINE: u32 = 0xff3b_a55c;
+pub const CHIP: u32 = 0x1ad6_edff;
+pub const EMPTY: u32 = 0xb300_0000;
+pub const REPLY_LINE: u32 = 0xff47_4851;
 pub const HIDDEN: u32 = 0xff3f_4048;
 
 const OPAQUE: u32 = 0xff00_0000;

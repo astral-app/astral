@@ -9,6 +9,9 @@ use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
 const MAX_RADIUS: f32 = 9999.0;
 const LINE_SPACING: f32 = 1.25;
+const EMOJI: &str = "emoji://";
+const EMOJI_GLYPH: f32 = 1.17;
+const BOLD: f32 = 700.0;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
 const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const MAX_STOPS: usize = 4;
@@ -19,10 +22,29 @@ const TO_RIGHT: f32 = 90.0;
 pub struct Run {
     pub text: String,
     pub color: Option<[f32; 4]>,
-    pub bold: bool,
+    pub weight: Option<f32>,
+    pub scale: f32,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
     pub monospace: bool,
     pub background: Option<[f32; 4]>,
-    pub image: Option<String>,
+    pub chip: Option<Chip>,
+    pub advance: Option<f32>,
+    pub image: Option<RunImage>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone)]
+pub struct Chip {
+    pub height: f32,
+    pub radius: f32,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone)]
+pub struct RunImage {
+    pub uri: String,
+    pub size: Option<f32>,
+    pub tint: Option<[f32; 4]>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone)]
@@ -34,6 +56,7 @@ pub struct Label {
     pub weight: f32,
     pub line_height: Option<f32>,
     pub max_lines: Option<u32>,
+    pub indent: f32,
     pub align: String,
 }
 
@@ -112,44 +135,99 @@ fn faded(color: [f32; 4], opacity: f32) -> [f32; 4] {
     [color[0], color[1], color[2], color[3] * opacity]
 }
 
-fn run(span: &Value, opacity: f32) -> Option<Run> {
+fn is_set(props: &Map<String, Value>, name: &str) -> bool {
+    props.get(name) == Some(&Value::Bool(true))
+}
+
+fn run_weight(span: &Map<String, Value>) -> Option<f32> {
+    number(span, "weight").or_else(|| is_set(span, "bold").then_some(BOLD))
+}
+
+fn emoji_size(span: &Map<String, Value>) -> Option<f32> {
+    let image = span.get("image")?.as_object()?;
+
+    number(image, "size").filter(|_| text(image, "uri").is_some_and(|uri| uri.starts_with(EMOJI)))
+}
+
+fn run(span: &Value, size: f32, opacity: f32, scale: f32) -> Option<Run> {
     let span = span.as_object()?;
     let faded_color = |key: &str| color(span, key).map(|value| faded(value, opacity));
+    let points = |key: &str| number(span, key).map(|value| value * scale);
 
     Some(Run {
         text: text(span, "text").unwrap_or_default().to_owned(),
         color: faded_color("color"),
-        bold: span.get("bold") == Some(&Value::Bool(true)),
-        monospace: span.get("monospace") == Some(&Value::Bool(true)),
-        background: faded_color("background"),
-        image: span.get("image").and_then(span_image),
+        weight: run_weight(span),
+        scale: emoji_size(span)
+            .map(|side| side / (size * EMOJI_GLYPH))
+            .or_else(|| number(span, "scale"))
+            .unwrap_or(1.0),
+        italic: is_set(span, "italic"),
+        underline: is_set(span, "underline"),
+        strike: is_set(span, "strike"),
+        monospace: is_set(span, "monospace") || text(span, "fontFamily") == Some("monospace"),
+        background: faded_color("background").or_else(|| faded_color("bg")),
+        chip: points("bgHeight").map(|height| Chip {
+            height,
+            radius: points("bgRadius").unwrap_or_default(),
+        }),
+        advance: points("advance"),
+        image: span
+            .get("image")
+            .and_then(|image| span_image(image, opacity, scale)),
     })
 }
 
-fn span_image(image: &Value) -> Option<String> {
-    image
+fn span_image(image: &Value, opacity: f32, scale: f32) -> Option<RunImage> {
+    let props = image.as_object();
+    let uri = image
         .as_str()
-        .or_else(|| image.get("uri")?.as_str())
-        .filter(|uri| uri.starts_with("https://"))
-        .map(str::to_owned)
+        .or_else(|| props.and_then(|props| text(props, "uri")))
+        .filter(|uri| !uri.starts_with(EMOJI))?;
+
+    Some(RunImage {
+        uri: uri.to_owned(),
+        size: props
+            .and_then(|props| number(props, "size"))
+            .map(|size| size * scale),
+        tint: props
+            .and_then(|props| color(props, "tint"))
+            .map(|tint| faded(tint, opacity)),
+    })
 }
 
-fn runs(props: &Map<String, Value>, opacity: f32) -> Vec<Run> {
+fn plain(text: &str, monospace: bool) -> Run {
+    Run {
+        text: text.to_owned(),
+        color: None,
+        weight: None,
+        scale: 1.0,
+        italic: false,
+        underline: false,
+        strike: false,
+        monospace,
+        background: None,
+        chip: None,
+        advance: None,
+        image: None,
+    }
+}
+
+fn runs(props: &Map<String, Value>, opacity: f32, scale: f32) -> Vec<Run> {
     if let Some(Value::Array(spans)) = props.get("spans") {
-        return spans.iter().filter_map(|span| run(span, opacity)).collect();
+        let size = number(props, "fontSize").unwrap_or(DEFAULT_FONT_SIZE);
+
+        return spans
+            .iter()
+            .filter_map(|span| run(span, size, opacity, scale))
+            .collect();
     }
 
-    vec![Run {
-        text: text(props, "text")
-            .or_else(|| text(props, "value"))
-            .unwrap_or_default()
-            .to_owned(),
-        color: None,
-        bold: false,
-        monospace: text(props, "fontFamily") == Some("monospace"),
-        background: None,
-        image: None,
-    }]
+    let shown = text(props, "text")
+        .or_else(|| text(props, "value"))
+        .unwrap_or_default();
+
+    vec![plain(shown, text(props, "fontFamily") == Some("monospace"))]
 }
 
 fn label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
@@ -158,7 +236,7 @@ fn label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
     }
 
     let props = &tree.props;
-    let runs = runs(props, opacity);
+    let runs = runs(props, opacity, scale);
     let joined: String = runs.iter().map(|run| run.text.as_str()).collect();
 
     let drawn = !joined.is_empty() || runs.iter().any(|run| run.image.is_some());
@@ -173,6 +251,7 @@ fn label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
         max_lines: number(props, "maxLines")
             .filter(|lines| *lines >= 1.0)
             .map(|lines| lines as u32),
+        indent: number(props, "firstLineIndent").unwrap_or(0.0) * scale,
         align: text(props, "textAlign").unwrap_or("left").to_owned(),
     })
 }
@@ -201,6 +280,33 @@ fn field_label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
         color: faded(ink.unwrap_or(DEFAULT_TEXT_COLOR), opacity),
         ..label
     })
+}
+
+fn collect_labels(tree: &Tree, path: String, found: &mut BTreeMap<String, Label>) {
+    if is_hidden(tree) {
+        return;
+    }
+
+    let shown = if tree.kind == "input" {
+        field_label(tree, 1.0, 1.0)
+    } else {
+        label(tree, 1.0, 1.0)
+    };
+
+    for (index, child) in visible_children(tree).iter().enumerate() {
+        collect_labels(child, child_path(&path, index), found);
+    }
+
+    if let Some(label) = shown {
+        found.insert(path, label);
+    }
+}
+
+pub fn labels(tree: &Tree) -> BTreeMap<String, Label> {
+    let mut found = BTreeMap::new();
+
+    collect_labels(tree, String::new(), &mut found);
+    found
 }
 
 fn inset(frame: Frame, quad: [f32; 4], scale: f32) -> Frame {

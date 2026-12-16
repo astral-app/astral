@@ -8,6 +8,7 @@ import type {
 
 import { createLabelAtlas, type LabelAtlas } from './gpu-labels';
 import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-layers';
+import { canMove, openMovingPicture, type MovingPicture } from './gpu-pictures';
 import { IMAGE_SHADER, SHAPE_SHADER } from './gpu-shaders';
 import { pictureSource } from './phoenix-style';
 
@@ -26,7 +27,7 @@ const LAYER_STRIDE = 256;
 const LAYER_BYTES = LAYER_FLOATS * BYTES_PER_FLOAT;
 
 export type GpuPainter = {
-	load: (drawing: Drawing, width: number, height: number) => void;
+	load: (drawing: Drawing, width: number, height: number, offsets: Offset[]) => void;
 	scroll: (offsets: Offset[]) => void;
 	destroy: () => void;
 };
@@ -68,6 +69,7 @@ type Gpu = {
 	contentLayout: GPUBindGroupLayout;
 	labels: LabelAtlas;
 	pictures: Map<string, GPUBindGroup>;
+	moving: Map<string, MovingPicture>;
 	groupOf: (texture: GPUTexture) => GPUBindGroup;
 };
 
@@ -83,6 +85,7 @@ const CUT_OUT: GPUBlendState = {
 
 const bitmaps = new Map<string, Promise<Bitmap>>();
 const reloads = new Set<() => void>();
+const repaints = new Set<() => void>();
 let shared: Promise<Gpu | undefined> | undefined;
 
 function cutData(clip: DrawClip | null): number[] {
@@ -266,8 +269,29 @@ async function createGpu(): Promise<Gpu | undefined> {
 		contentLayout,
 		labels,
 		pictures: new Map(),
+		moving: new Map(),
 		groupOf,
 	};
+}
+
+async function animate(gpu: Gpu, source: string, texture: GPUTexture) {
+	function show(image: VideoFrame) {
+		if (image.displayWidth === texture.width && image.displayHeight === texture.height) {
+			gpu.device.queue.copyExternalImageToTexture(
+				{ source: image },
+				{ texture, premultipliedAlpha: true },
+				[texture.width, texture.height],
+			);
+			repaints.forEach((repaint) => repaint());
+		}
+	}
+
+	const moving = await openMovingPicture(source, show).catch(() => undefined);
+
+	if (moving) {
+		gpu.moving.set(source, moving);
+		repaints.forEach((repaint) => repaint());
+	}
 }
 
 async function loadPicture(gpu: Gpu, source: string) {
@@ -292,6 +316,10 @@ async function loadPicture(gpu: Gpu, source: string) {
 		size,
 	);
 	gpu.pictures.set(source, gpu.groupOf(texture));
+
+	if (canMove(source)) {
+		void animate(gpu, source, texture);
+	}
 }
 
 function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
@@ -382,9 +410,10 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 			pictureData(shape, { ...plain, frame: [x, y, ...label.size], uv: label.uv }),
 		);
 
-		for (const { uri, frame } of label.images) {
+		for (const { uri, tint, frame } of label.images) {
 			addPicture(shape, uri, {
 				...plain,
+				tint,
 				frame: shifted(frame, [x, y]),
 				uv: WHOLE,
 				mode: FIT.contain,
@@ -414,6 +443,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	const { device } = gpu;
 	let scene: Scene | undefined;
 	let scheduled = 0;
+	let nextFrame: ReturnType<typeof setTimeout> | undefined;
 
 	context.configure({ device, format: gpu.format, alphaMode: 'premultiplied' });
 
@@ -487,6 +517,8 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 				Math.min(canvas.height, Math.ceil((y + clipHeight) * scale)) - top,
 			] as const;
 		});
+		const now = performance.now();
+		let due = Infinity;
 		let layer = -1;
 		let pipeline: GPURenderPipeline | undefined;
 
@@ -505,6 +537,12 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 
 			if (seen[2] <= 0 || seen[3] <= 0 || scissor[2] <= 0 || scissor[3] <= 0) {
 				continue;
+			}
+
+			const moving = step.picture ? gpu!.moving.get(step.picture) : undefined;
+
+			if (moving) {
+				due = Math.min(due, moving.tick(now));
 			}
 
 			const wanted = step.hole ? gpu!.holePipeline : gpu!.shapePipeline;
@@ -530,13 +568,18 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 
 		pass.end();
 		device.queue.submit([encoder.finish()]);
+		clearTimeout(nextFrame);
+
+		if (due > now && due < Infinity) {
+			nextFrame = setTimeout(schedule, due - now);
+		}
 	}
 
 	function schedule() {
 		scheduled ||= requestAnimationFrame(paint);
 	}
 
-	function load(drawing: Drawing, width: number, height: number) {
+	function load(drawing: Drawing, width: number, height: number, offsets: Offset[]) {
 		const scale = window.devicePixelRatio || 1;
 		const pixelWidth = Math.max(1, Math.ceil(width * scale));
 		const pixelHeight = Math.max(1, Math.ceil(height * scale));
@@ -565,7 +608,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			width,
 			height,
 			scale,
-			offsets: drawing.scrollers.map((scroller) => scroller.offset),
+			offsets,
 			steps,
 			shapes,
 			images: pictures,
@@ -600,7 +643,8 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			}
 		}
 
-		schedule();
+		cancelAnimationFrame(scheduled);
+		paint();
 	}
 
 	function scroll(offsets: Offset[]) {
@@ -614,15 +658,17 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		if (scene) {
 			const { drawing, width, height, offsets } = scene;
 
-			load(drawing, width, height);
-			scroll(offsets);
+			load(drawing, width, height, offsets);
 		}
 	}
 
 	reloads.add(reload);
+	repaints.add(schedule);
 
 	function destroy() {
 		reloads.delete(reload);
+		repaints.delete(schedule);
+		clearTimeout(nextFrame);
 		cancelAnimationFrame(scheduled);
 		release();
 	}

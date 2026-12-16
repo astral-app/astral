@@ -45,6 +45,7 @@ type Press = {
 	dragging: boolean;
 };
 type Shown = { scene: string; tree: PhoenixNode };
+type Waiting = { scene: string; layers: number; done: () => void };
 type Request = {
 	name: string;
 	through: number;
@@ -64,6 +65,7 @@ const MIN_FLING = 0.02;
 const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
+const PAINT_DEADLINE_MS = 1000;
 const COMPOSER = 'composer';
 const SEND_BUTTON = 'send';
 
@@ -107,6 +109,8 @@ export function RealScreen(props: RealScreenProps) {
 	let pressed: Element | null = null;
 	let fling = 0;
 	let motion: Motion | null = null;
+	let waiting: Waiting | null = null;
+	let latestTransition: ViewTransition | undefined;
 
 	function scrollable(start: Element | null, axis: Axis): HTMLElement | null {
 		let element = start;
@@ -388,31 +392,61 @@ export function RealScreen(props: RealScreenProps) {
 		press = null;
 	}
 
+	function painted(scene: string | undefined) {
+		if (waiting && waiting.scene === scene) {
+			waiting.layers -= 1;
+
+			if (waiting.layers <= 0) {
+				waiting.done();
+			}
+		}
+	}
+
+	function swap(next: Shown | null): Promise<void> {
+		return new Promise((done) => {
+			const timer = setTimeout(done, PAINT_DEADLINE_MS);
+
+			waiting = next && {
+				scene: next.scene,
+				layers: layers(next.tree).length,
+				done: () => {
+					clearTimeout(timer);
+					waiting = null;
+					done();
+				},
+			};
+			setShown(next);
+			flush();
+
+			if (!next) {
+				done();
+			}
+		});
+	}
+
 	function show(next: Shown | null) {
 		const kind = motion;
+		const moves = kind && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 		motion = null;
 
-		function swap() {
+		if (!device || shown()?.scene === next?.scene || !('startViewTransition' in document)) {
 			setShown(next);
 			flush();
-		}
-
-		if (
-			!kind ||
-			!device ||
-			!('startViewTransition' in document) ||
-			matchMedia('(prefers-reduced-motion: reduce)').matches
-		) {
-			swap();
 
 			return;
 		}
 
-		document.documentElement.dataset.realMotion = kind;
-		void document
-			.startViewTransition(swap)
-			.finished.finally(() => delete document.documentElement.dataset.realMotion);
+		const transition = document.startViewTransition(() => swap(next));
+		const name = moves ? kind : 'none';
+
+		document.documentElement.dataset.realMotion = name;
+		void transition.finished.finally(() => {
+			if (latestTransition === transition) {
+				delete document.documentElement.dataset.realMotion;
+			}
+		});
+		latestTransition = transition;
 	}
 
 	async function render(request: Request) {
@@ -484,7 +518,13 @@ export function RealScreen(props: RealScreenProps) {
 							role='presentation'
 						>
 							<For each={layers(screen().tree)} keyed={false}>
-								{(layer) => <PhoenixScreen node={layer()} scene={screen().scene} />}
+								{(layer) => (
+									<PhoenixScreen
+										node={layer()}
+										scene={screen().scene}
+										painted={painted}
+									/>
+								)}
 							</For>
 						</div>
 					)}

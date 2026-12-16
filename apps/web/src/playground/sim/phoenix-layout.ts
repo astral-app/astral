@@ -1,18 +1,16 @@
-import type {
-	MeasuredText,
-	PhoenixFrame,
-	PhoenixFrames,
-	PhoenixNode,
+import {
+	phoenixLabels,
+	type DrawLabel,
+	type MeasuredText,
+	type PhoenixFrame,
+	type PhoenixFrames,
+	type PhoenixNode,
 } from '~/playground/engine/preview';
 
-import { EMOJI_SCALE } from './label-runs';
-import { isHidden, isText, spans, styleOf, visibleChildren } from './phoenix-style';
+import { measuredText, runFont } from './label-runs';
+import { visibleChildren } from './phoenix-style';
 
-const MEASURE_STYLE =
-	'position:absolute;visibility:hidden;white-space:pre;width:auto;height:auto;min-height:0;max-height:none;min-width:0;max-width:none;padding:0;margin:0;border:0;display:inline-block;-webkit-line-clamp:none;left:0;top:0';
-const LINE_SAMPLE = 'Ag';
-const DEFAULT_FONT_SIZE = 16;
-const IMAGE_STAND_IN = ' ';
+const GUESSED_WIDTH = 0.5;
 
 /**
  * The path of a child, as Yoga's frames name it.
@@ -39,67 +37,33 @@ export function frameStyle(frame: PhoenixFrame | undefined): string {
 	return `;position:absolute;box-sizing:border-box;left:${x}px;top:${y}px;width:${width}px !important;height:${height}px !important;max-height:none;right:auto;bottom:auto;margin:0;translate:none;flex:none;grid-area:auto`;
 }
 
-function textOfNode(node: PhoenixNode): string {
-	return spans(node)
-		.map((span) => (span.image ? IMAGE_STAND_IN : (span.text ?? '')))
-		.join('');
-}
+let ruler: OffscreenCanvasRenderingContext2D | null | undefined;
 
-function measureOne(probe: HTMLSpanElement, node: PhoenixNode, scale: number): MeasuredText {
-	probe.setAttribute('style', `${styleOf(node)};${MEASURE_STYLE}`);
-	probe.textContent = LINE_SAMPLE;
-	const line = probe.getBoundingClientRect().height / scale;
-	const size = typeof node.props.fontSize === 'number' ? node.props.fontSize : DEFAULT_FONT_SIZE;
-	const widths = textOfNode(node)
-		.split('\n')
-		.map((text) => {
-			probe.textContent = text;
+function measureLabel(label: DrawLabel): MeasuredText {
+	ruler ??= new OffscreenCanvas(1, 1).getContext('2d');
 
-			const images = text.split(IMAGE_STAND_IN).length - 1;
+	return measuredText(label, (text, run) => {
+		if (!ruler) {
+			return text.length * label.size * run.scale * GUESSED_WIDTH;
+		}
 
-			return probe.getBoundingClientRect().width / scale + images * size * (EMOJI_SCALE - 1);
-		});
+		ruler.font = runFont(label, run);
 
-	return { widths, line };
-}
-
-function collect(node: PhoenixNode, path: string, found: [string, PhoenixNode][]) {
-	if (isHidden(node)) {
-		return;
-	}
-
-	if (isText(node)) {
-		found.push([path, node]);
-
-		return;
-	}
-
-	for (const [index, child] of visibleChildren(node).entries()) {
-		collect(child, childPath(path, index), found);
-	}
+		return ruler.measureText(text).width;
+	});
 }
 
 /**
- * Measures every text node of a tree with the page's fonts, for Yoga to wrap.
- * @param host An element inside the phone, so the probe inherits its fonts.
+ * Measures every text node of a tree with the fonts it is drawn in, for Yoga to wrap.
  * @param tree The node tree.
- * @returns Each text node's line widths and line height, by path.
+ * @returns Each text node's measured pieces, by path.
  */
-export function measureTexts(host: HTMLElement, tree: PhoenixNode): Record<string, MeasuredText> {
-	const found: [string, PhoenixNode][] = [];
+export async function measureTexts(tree: PhoenixNode): Promise<Record<string, MeasuredText>> {
+	const labels = await phoenixLabels(tree);
 
-	collect(tree, '', found);
-	const probe = document.createElement('span');
-	const scale = host.offsetWidth > 0 ? host.getBoundingClientRect().width / host.offsetWidth : 1;
-
-	host.append(probe);
-	const texts = Object.fromEntries(
-		found.map(([path, node]) => [path, measureOne(probe, node, scale || 1)]),
+	return Object.fromEntries(
+		Object.entries(labels).map(([path, label]) => [path, measureLabel(label)]),
 	);
-
-	probe.remove();
-
-	return texts;
 }
 
 function paddingEnd(node: PhoenixNode): [right: number, bottom: number] {

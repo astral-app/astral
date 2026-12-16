@@ -194,7 +194,7 @@ fn a_signed_in_profile_takes_the_captured_ones_place() {
 
     assert_eq!(
         text(sent.last().expect("a row")),
-        "Grace|19:20|from the phone"
+        "Grace|SKY|19:20|from the phone"
     );
 
     let home = shown_as(HOME_CUT, &view);

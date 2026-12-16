@@ -17,6 +17,7 @@ import { RiveView } from './rive-view';
 export type EditField = (path: string, editing: boolean) => void;
 
 type GpuTargetsProps = {
+	scene: string | undefined;
 	tree: PhoenixNode;
 	drawing: Drawing;
 	scroller: number | null;
@@ -59,13 +60,13 @@ function spacerStyle({ viewport, max }: DrawScroller): string {
 	return `position:relative;width:${viewport[2] + max[0]}px;height:${viewport[3] + max[1]}px`;
 }
 
-function itemsIn(drawing: Drawing, holder: number | null): Item[] {
+function itemsIn(scene: string | undefined, drawing: Drawing, holder: number | null): Item[] {
 	const targets = drawing.targets
 		.filter((target) => target.scroller === holder)
-		.map((target) => ({ key: `target:${target.path}`, order: target.order, target }));
+		.map((target) => ({ key: `${scene}:target:${target.path}`, order: target.order, target }));
 	const scrollers = drawing.scrollers
 		.map((scroller, index) => ({
-			key: `scroller:${scroller.path}`,
+			key: `${scene}:scroller:${scroller.path}`,
 			order: scroller.order,
 			scroller,
 			index,
@@ -177,7 +178,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
  * @returns The targets, placed over the canvas.
  */
 export function GpuTargets(props: GpuTargetsProps) {
-	const items = createMemo(() => itemsIn(props.drawing, props.scroller));
+	const items = createMemo(() => itemsIn(props.scene, props.drawing, props.scroller));
 
 	return (
 		<For each={items()} keyed={(item) => item.key}>

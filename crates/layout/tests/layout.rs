@@ -26,7 +26,7 @@ fn text_wraps_to_the_available_width() {
     let laid = frames(json!({
         "width": 100.0,
         "tree": { "kind": "view", "children": [{ "kind": "text", "props": { "maxLines": 2 } }] },
-        "texts": { "0": { "widths": [250.0, 40.0], "line": 20.0 } },
+        "texts": { "0": { "line": 20.0, "pieces": [["word", 60.0, 0.0], ["space", 5.0, 0.0], ["word", 60.0, 0.0], ["break", 0.0, 0.0], ["word", 40.0, 0.0]] } },
     }));
 
     assert_eq!(laid["0"], [0.0, 0.0, 100.0, 40.0]);
@@ -256,4 +256,15 @@ fn a_panel_covers_the_screen() {
     }));
 
     assert_eq!(laid["0"], [0.0, 0.0, 100.0, 200.0]);
+}
+
+#[test]
+fn a_line_grows_with_its_picture_and_the_first_one_is_indented() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "tree": { "kind": "view", "children": [{ "kind": "text" }] },
+        "texts": { "0": { "line": 20.0, "indent": 50.0, "pieces": [["word", 60.0, 0.0], ["space", 5.0, 0.0], ["word", 48.0, 48.0]] } },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 100.0, 88.0]);
 }

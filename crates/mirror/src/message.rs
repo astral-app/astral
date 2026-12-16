@@ -2,17 +2,27 @@ use crate::clock::sent_at;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
-use crate::snapshot::{Channel, Embed, Message, Person, Picture, Reaction, Reply};
-use crate::text::{Piece, Writing, emoji_span, emoji_uri, label, pieces};
+use crate::snapshot::{Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag};
+use crate::text::{Writing, emoji_span, emoji_uri, label};
 
 const GROUP_MS: i64 = 420_000;
 const MEDIA_WIDTH: f64 = 309.0;
-const MEDIA_HEIGHT: f64 = 300.0;
+const GIF_HEIGHT: f64 = 350.0;
+const IMAGE_HEIGHT: f64 = 400.0;
+const GIF_RADIUS: f64 = 8.0;
+const IMAGE_RADIUS: f64 = 12.0;
+const AVATAR: f64 = 40.0;
+const QUOTED_AVATAR: f64 = 18.0;
+const QUOTED_SIZE: f64 = 14.0;
+const QUOTED_LINE: f64 = 18.676;
+const CHIP_SCALE: f64 = 0.763;
+const NO_BREAK: &str = "\u{2060}";
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 const REACTION_EMOJI: f64 = 16.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
 const CDN_HOST: &str = "https://cdn.discordapp.com/attachments/";
+const PROXY_HOST: &str = "https://images-ext-";
 const MEDIA_HOST: &str = "https://media.discordapp.net/attachments/";
 const WELCOMES: [(&str, &str); 13] = [
     ("", " joined the party."),
@@ -47,13 +57,18 @@ fn avatar_uri(person: &Person) -> &str {
 }
 
 fn avatar(id: &str, person: &Person) -> Node {
-    let face = picture(avatar_uri(person), 40.0, 40.0, 9999.0)
+    let face = picture(avatar_uri(person), AVATAR, AVATAR, 9999.0)
         .set("placeholder", "res://rn_default_avatar_0")
         .set("absolute", true)
         .set("gravity", "top|start")
         .set("margin", [4.0, 4.0, 0.0, 0.0])
         .set("fullResolution", "auto")
         .set("wholeSource", true);
+    let decoration = person.decoration.as_deref().map(|worn| {
+        picture(worn, 48.0, 48.0, 0.0)
+            .set("absolute", true)
+            .set("scale", "fit")
+    });
 
     node("view")
         .set("gravity", "start|top")
@@ -70,7 +85,8 @@ fn avatar(id: &str, person: &Person) -> Node {
                 .set("margin", [-4.0, -4.0, -4.0, -4.0])
                 .set("width", 48.0)
                 .set("height", 48.0)
-                .with(face),
+                .with(face)
+                .maybe(decoration),
         )
 }
 
@@ -85,16 +101,54 @@ fn app_tag() -> Node {
         .with(label("APP", 10.0, 600, 13.0, ink::PRIMARY))
 }
 
+fn server_tag(tag: &ServerTag) -> Node {
+    let badge = tag
+        .badge
+        .as_deref()
+        .map(|badge| picture(badge, 12.0, 12.0, 0.0));
+    let chip = node("view")
+        .set("direction", "row")
+        .set("padding", [4.0, 0.0, 4.0, 0.0])
+        .set("height", 18.0)
+        .set("gap", 2.0)
+        .set("align", "center")
+        .set("background", ink::CHIP)
+        .set("radius", 4.0)
+        .maybe(badge)
+        .with(label(tag.name.clone(), 12.0, 600, 16.0, ink::NORMAL));
+
+    node("view").set("align", "stretch").with(
+        node("view")
+            .set("direction", "row")
+            .set("radius", 4.0)
+            .set("pressFeedback", "none")
+            .set("align", "stretch")
+            .set("role", "button")
+            .set("accessibilityLabel", tag.name.clone())
+            .with(chip),
+    )
+}
+
+fn name_weight(person: &Person) -> i32 {
+    if person.styled { 400 } else { 600 }
+}
+
 fn header(id: &str, person: &Person, writing: &Writing) -> Node {
     let sent = sent_at(id);
-    let author = label(person.name.clone(), 16.0, 500, 21.344, name_color(person))
-        .set("shrink", true)
-        .set("pressFeedback", "none")
-        .set("accessibilityId", format!("message.author:{id}"))
-        .set("accessibilityHidden", true)
-        .set("exactHitArea", true)
-        .set("longPressDuration", 300)
-        .on(&["press", "longPress"]);
+    let author = label(
+        person.name.clone(),
+        16.0,
+        name_weight(person),
+        21.344,
+        name_color(person),
+    )
+    .set("shrink", true)
+    .set("pressFeedback", "none")
+    .set("accessibilityId", format!("message.author:{id}"))
+    .set("accessibilityHidden", true)
+    .set("exactHitArea", true)
+    .set("longPressDuration", 300)
+    .on(&["press", "longPress"]);
     let time = label(writing.clock.short(sent), 12.0, 500, 16.008, ink::MUTED)
         .set("gravity", "center")
         .set("margin", [0.0, 3.0, 0.0, 0.0])
@@ -106,13 +160,26 @@ fn header(id: &str, person: &Person, writing: &Writing) -> Node {
         .set("exactHitArea", true)
         .on(&["press"]);
 
-    node("view")
+    let named = node("view")
         .set("direction", "row")
         .set("flexBasis", "auto")
-        .set("gap", 4.0)
         .set("flex", 1.0)
         .set("align", "center")
-        .set("voiceOverLeads", true)
+        .set("voiceOverLeads", true);
+    let tags: Vec<Node> = person
+        .tag
+        .as_ref()
+        .map(server_tag)
+        .into_iter()
+        .chain(person.bot.then(app_tag))
+        .collect();
+
+    if tags.is_empty() {
+        return named.set("gap", 8.0).with(author).with(time);
+    }
+
+    named
+        .set("gap", 4.0)
         .with(
             node("view")
                 .set("direction", "row")
@@ -120,7 +187,7 @@ fn header(id: &str, person: &Person, writing: &Writing) -> Node {
                 .set("shrink", true)
                 .set("align", "center")
                 .with(author)
-                .maybe(person.bot.then(app_tag)),
+                .all(tags),
         )
         .with(time)
 }
@@ -137,35 +204,49 @@ fn sized(url: &str, width: f64, height: f64) -> String {
         Some(path) => {
             let joint = if path.contains('?') { "&" } else { "?" };
             let path = path.trim_end_matches('&');
+            let moves = if path.contains(".gif") {
+                "&animated=true"
+            } else {
+                ""
+            };
             format!(
-                "{MEDIA_HOST}{path}{joint}format=webp&width={}&height={}",
+                "{MEDIA_HOST}{path}{joint}format=webp&width={}&height={}{moves}",
                 width * 2.0,
                 height * 2.0
             )
+        }
+        None if url.starts_with(PROXY_HOST) && !url.contains('?') => {
+            format!("{url}?format=webp&animated=true")
         }
         None => url.to_owned(),
     }
 }
 
-fn media(image: &Picture, width: f64, height: f64) -> Node {
-    let (shown_width, shown_height) = fitted(image, width, height);
-
+fn framed(width: f64, height: f64, radius: f64) -> Node {
     node("stack")
+        .set("width", width)
+        .set("height", height)
+        .set("background", ink::EMPTY)
+        .set("radius", radius)
+        .set("borderCurve", "continuous")
+        .set("clip", true)
         .set("pressFeedback", "none")
         .set("role", "imagebutton")
-        .set("accessibilityLabel", "Image")
         .set("rowActionsTarget", true)
         .on(&["press"])
-        .with(
-            picture(
-                &sized(&image.url, shown_width, shown_height),
-                shown_width,
-                shown_height,
-                8.0,
-            )
-            .set("background", ink::CODE)
-            .set("borderCurve", "continuous"),
-        )
+}
+
+fn media(image: &Picture, width: f64, height: f64, radius: f64) -> Node {
+    let (shown_width, shown_height) = fitted(image, width, height);
+
+    framed(shown_width, shown_height, radius)
+        .set("accessibilityLabel", "Image")
+        .with(picture(
+            &sized(&image.url, shown_width, shown_height),
+            shown_width,
+            shown_height,
+            radius,
+        ))
 }
 
 fn file(name: &str) -> Node {
@@ -189,15 +270,19 @@ fn column(children: Vec<Node>) -> Node {
 }
 
 fn clip(video: &Picture) -> Node {
-    let (width, height) = fitted(video, MEDIA_WIDTH, MEDIA_HEIGHT);
+    let (width, height) = fitted(video, MEDIA_WIDTH, GIF_HEIGHT);
 
-    node("player")
-        .set("uri", video.url.as_str())
-        .set("width", width)
-        .set("height", height)
-        .set("radius", 8.0)
-        .set("loop", true)
-        .set("muted", true)
+    framed(width, height, GIF_RADIUS)
+        .set("accessibilityLabel", "GIF")
+        .with(
+            node("player")
+                .set("uri", video.url.as_str())
+                .set("width", width)
+                .set("height", height)
+                .set("radius", GIF_RADIUS)
+                .set("loop", true)
+                .set("muted", true),
+        )
 }
 
 fn embed_media(embed: &Embed) -> Option<Node> {
@@ -210,7 +295,7 @@ fn embed_media(embed: &Embed) -> Option<Node> {
             embed
                 .thumbnail
                 .as_ref()
-                .map(|image| media(image, MEDIA_WIDTH, MEDIA_HEIGHT))
+                .map(|image| media(image, MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS))
         })
 }
 
@@ -258,7 +343,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         .thumbnail
         .as_ref()
         .filter(|_| !spacious)
-        .map(|image| media(image, THUMBNAIL, THUMBNAIL));
+        .map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
     let top = node("view")
         .set("align", "stretch")
         .set("direction", "row")
@@ -287,7 +372,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
                 .image
                 .as_ref()
                 .or(embed.thumbnail.as_ref().filter(|_| spacious))
-                .map(|image| media(image, EMBED_MEDIA_WIDTH, MEDIA_HEIGHT)),
+                .map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)),
         );
 
     node("stack")
@@ -348,62 +433,157 @@ fn reaction(reaction: &Reaction) -> Node {
         ))
 }
 
+type Span = Vec<(&'static str, Prop)>;
+
+fn gap(width: f64) -> Span {
+    vec![("text", NO_BREAK.into()), ("advance", width.into())]
+}
+
+fn quoted_tag(tag: &ServerTag) -> Vec<Span> {
+    let badge = tag.badge.as_deref().map(|badge| {
+        vec![
+            ("text", NO_BREAK.into()),
+            (
+                "image",
+                Prop::Map(vec![("uri", badge.into()), ("size", 9.493.into())]),
+            ),
+        ]
+    });
+    let name = vec![("text", tag.name.clone().into())];
+
+    [
+        Some(gap(3.56)),
+        badge,
+        Some(gap(1.78)),
+        Some(name),
+        Some(gap(3.56)),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|mut span| {
+        span.extend([
+            ("weight", 600.into()),
+            ("color", ink::NORMAL.into()),
+            ("bg", ink::CHIP.into()),
+            ("bgRadius", 3.56.into()),
+            ("bgHeight", 14.24.into()),
+            ("scale", CHIP_SCALE.into()),
+        ]);
+        span
+    })
+    .collect()
+}
+
+fn quoted_text(reply: &Reply, writing: &Writing) -> Vec<Prop> {
+    let quoted = writing.plain(&reply.content);
+
+    if reply.media || quoted.is_empty() {
+        let icon = vec![
+            ("uri", "res://ic_mana_image".into()),
+            ("size", 18.0.into()),
+            ("tint", ink::SUBTLE.into()),
+        ];
+
+        return vec![
+            Prop::Map(vec![
+                ("text", "Tap to see attachment".into()),
+                ("italic", true.into()),
+            ]),
+            Prop::Map(vec![("text", " ".into())]),
+            Prop::Map(vec![("text", "".into()), ("image", Prop::Map(icon))]),
+        ];
+    }
+
+    writing.quote(&reply.content)
+}
+
+fn reply_line() -> Node {
+    let floating = || node("stack").set("absolute", true);
+    let bend = floating()
+        .set("margin", [19.0, 8.0, -4.0, -4.0])
+        .set("width", "fill")
+        .set("height", "fill")
+        .set("radiusTopLeft", 4.0)
+        .set("borderColor", ink::REPLY_LINE)
+        .set("borderWidth", 2.0);
+    let foot = floating()
+        .set("gravity", "bottom|start")
+        .set("margin", [19.0, 0.0, 0.0, -1.0])
+        .set("width", 2.0)
+        .set("height", 1.0)
+        .set("background", ink::REPLY_LINE);
+    let tip = floating()
+        .set("gravity", "top|start")
+        .set("margin", [48.0, 8.0, 0.0, 0.0])
+        .set("width", 1.0)
+        .set("height", 2.0)
+        .set("background", ink::REPLY_LINE);
+
+    node("stack")
+        .set("margin", [0.0, 0.0, 4.0, 0.0])
+        .set("width", 48.0)
+        .set("height", "fill")
+        .set("minHeight", 19.0)
+        .with(
+            floating()
+                .set("width", "fill")
+                .set("height", "fill")
+                .set("clip", true)
+                .with(bend),
+        )
+        .with(foot)
+        .with(tip)
+}
+
 fn reply(reply: &Reply, writing: &Writing) -> Node {
     let person = writing.person(&reply.author);
-    let quoted = writing.plain(&reply.content);
-    let quoted = if quoted.is_empty() {
-        "Tap to see attachment".to_owned()
-    } else {
-        quoted
-    };
-    let spans = pieces(&quoted)
-        .into_iter()
-        .enumerate()
-        .map(|(index, piece)| match piece {
-            Piece::Plain(text) => {
-                Prop::Map(vec![("text", text.into()), ("color", ink::SUBTLE.into())])
-            }
-            Piece::Emoji(emoji) => emoji_span(&emoji, emoji_uri(&emoji), 14.0, ink::SUBTLE, index),
-        })
+    let name = vec![
+        ("text", person.name.clone().into()),
+        ("weight", name_weight(&person).into()),
+        ("color", name_color(&person).into()),
+    ];
+    let space = || vec![("text", " ".into())];
+    let tag = person.tag.as_ref().map(|tag| {
+        let mut spans = vec![gap(2.0), space()];
+        spans.extend(quoted_tag(tag));
+        spans
+    });
+    let spans = std::iter::once(name)
+        .chain(tag.into_iter().flatten())
+        .chain([space()])
+        .map(Prop::Map)
+        .chain(quoted_text(reply, writing))
         .collect();
+    let words = node("text")
+        .set("spans", Prop::List(spans))
+        .set("color", ink::SUBTLE)
+        .set("fontSize", QUOTED_SIZE)
+        .set("fontWeight", 400)
+        .set("lineHeight", QUOTED_LINE)
+        .set("firstLineIndent", 22.0)
+        .set("maxLines", 2)
+        .set("width", "fill")
+        .set("minHeight", 19.0);
+    let face = picture(avatar_uri(&person), QUOTED_AVATAR, QUOTED_AVATAR, 9999.0)
+        .set("absolute", true)
+        .set("gravity", "top|start");
 
     node("view")
-        .set("direction", "row")
-        .set("align", "center")
+        .set("direction", "column")
+        .set("padding", [14.0, 0.0, 16.0, 0.0])
         .set("width", "fill")
-        .set("height", 20.0)
-        .set("padding", [35.0, 0.0, 16.0, 0.0])
-        .set("margin", [0.0, 0.0, 0.0, 4.0])
-        .set("gap", 4.0)
+        .set("align", "start")
         .with(
             node("view")
-                .set("width", 29.0)
-                .set("height", 12.0)
-                .set("margin", [0.0, 10.0, 0.0, 0.0])
-                .set("borderColor", ink::HIDDEN)
-                .set("borderWidth", 2.0)
-                .set(
-                    "borderSides",
-                    Prop::List(vec![2.0.into(), 2.0.into(), 0.0.into(), 0.0.into()]),
-                )
-                .set("radiusTopLeft", 6.0),
-        )
-        .with(picture(avatar_uri(&person), 16.0, 16.0, 8.0))
-        .with(label(
-            person.name.clone(),
-            14.0,
-            500,
-            18.0,
-            name_color(&person),
-        ))
-        .with(
-            node("text")
-                .set("spans", Prop::List(spans))
-                .set("color", ink::SUBTLE)
-                .set("fontSize", 14.0)
-                .set("lineHeight", 18.0)
-                .set("maxLines", 1)
-                .set("flex", 1.0),
+                .set("direction", "row")
+                .set("padding", [0.0, 0.0, 0.0, 4.0])
+                .set("width", "fill")
+                .set("align", "stretch")
+                .set("pressFeedback", "none")
+                .set("accessibilityTapLabel", "Scroll to message")
+                .on(&["press"])
+                .with(reply_line())
+                .with(node("stack").set("flex", 1.0).with(words).with(face)),
         )
 }
 
@@ -440,7 +620,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     let shown: Vec<Node> = message
         .images
         .iter()
-        .map(|image| media(image, MEDIA_WIDTH, MEDIA_HEIGHT))
+        .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
         .chain(message.files.iter().map(|name| file(name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .collect();
@@ -465,11 +645,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
 }
 
 fn content(message: &Message, writing: &Writing) -> Node {
-    let words = if message.is_only_media() {
-        Vec::new()
-    } else {
-        writing.message(&message.content, message.edited)
-    };
+    let words = writing.message(&message.content, message.edited);
 
     node("view")
         .set("width", "fill")
@@ -511,28 +687,42 @@ fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
         .set("flex", 1.0)
         .set("align", "start")
         .maybe(leads.then(|| header(&message.id, &person, writing)))
-        .with(content(message, writing))
+        .maybe((!message.is_only_media()).then(|| content(message, writing)))
         .maybe(extras(message, writing));
     let gutter = if leads {
         avatar(&message.id, &person)
     } else {
-        node("view")
-            .set("width", 40.0)
-            .set("height", 1.0)
-            .set("margin", [0.0, 0.0, 12.0, 0.0])
+        node("view").set("width", 52.0).set("align", "stretch")
     };
 
-    row.maybe(message.reply.as_ref().map(|quoted| reply(quoted, writing)))
-        .with(
-            node("view")
-                .set("direction", "row")
-                .set("padding", [16.0, 0.0, 16.0, 2.0])
-                .set("width", "fill")
+    let body = node("view")
+        .set("direction", "row")
+        .set("width", "fill")
+        .set("align", "stretch");
+
+    let Some(quoted) = &message.reply else {
+        return row.with(
+            body.set("padding", [16.0, 0.0, 16.0, 2.0])
                 .set("background", 0)
-                .set("align", "stretch")
                 .with(gutter)
                 .with(words),
-        )
+        );
+    };
+
+    row.with(
+        node("view")
+            .set("direction", "column")
+            .set("padding", [2.0, 0.0, 0.0, 2.0])
+            .set("width", "fill")
+            .set("align", "start")
+            .set("background", 0)
+            .with(reply(quoted, writing))
+            .with(
+                body.set("padding", [14.0, 0.0, 16.0, 0.0])
+                    .with(gutter)
+                    .with(words),
+            ),
+    )
 }
 
 fn day_divider(date: String) -> Node {

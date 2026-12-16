@@ -19,6 +19,7 @@ const REPLY: u8 = 19;
 const SHOWN_MESSAGES: [u8; 4] = [0, REPLY, 20, 23];
 
 const CDN: &str = "https://cdn.discordapp.com";
+const DEFAULT_NAME_FONT: u32 = 11;
 const MAX_EMBEDS: usize = 4;
 const MAX_REACTIONS: usize = 8;
 
@@ -79,12 +80,20 @@ pub struct User {
     pub avatar_decoration_data: Option<Asset>,
     pub collectibles: Option<Collectibles>,
     pub primary_guild: Option<PrimaryGuild>,
+    pub display_name_styles: Option<NameStyle>,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct NameStyle {
+    pub font_id: Option<u32>,
 }
 
 #[derive(Deserialize, Default, Clone)]
 #[serde(default)]
 pub struct Asset {
     pub asset: String,
+    pub sku_id: Option<String>,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -110,6 +119,7 @@ pub struct Member {
     pub roles: Vec<String>,
     pub user: Option<User>,
     pub avatar_decoration_data: Option<Asset>,
+    pub display_name_styles: Option<NameStyle>,
 }
 
 #[derive(Deserialize, Default)]
@@ -189,9 +199,14 @@ pub struct Person {
     pub avatar: Option<String>,
     pub color: Option<String>,
     pub bot: bool,
+    pub tag: Option<ServerTag>,
+    #[serde(default)]
+    pub decoration: Option<String>,
+    #[serde(default)]
+    pub styled: bool,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ServerTag {
     pub name: String,
     pub badge: Option<String>,
@@ -202,9 +217,7 @@ pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
     pub username: String,
-    pub decoration: Option<String>,
     pub nameplate: Option<String>,
-    pub tag: Option<ServerTag>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -263,6 +276,7 @@ pub struct MirroredReaction {
 pub struct MirroredReply {
     pub author: String,
     pub content: String,
+    pub media: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -442,7 +456,24 @@ pub fn person(guild: &Guild, user: &User, member: Option<&Member>) -> Person {
         avatar: here.or(own),
         color,
         bot: user.bot,
+        tag: user.primary_guild.as_ref().and_then(server_tag),
+        decoration: member
+            .and_then(|member| member.avatar_decoration_data.as_ref())
+            .or(user.avatar_decoration_data.as_ref())
+            .map(decoration),
+        styled: member
+            .and_then(|member| member.display_name_styles.as_ref())
+            .or(user.display_name_styles.as_ref())
+            .and_then(|style| style.font_id)
+            .is_some_and(|font| font != DEFAULT_NAME_FONT),
     }
+}
+
+fn decoration(worn: &Asset) -> String {
+    format!(
+        "{CDN}/avatar-decoration-presets/{}.png?size=160&passthrough=false",
+        worn.asset
+    )
 }
 
 fn server_tag(worn: &PrimaryGuild) -> Option<ServerTag> {
@@ -459,9 +490,6 @@ fn server_tag(worn: &PrimaryGuild) -> Option<ServerTag> {
 }
 
 pub fn profile(guild: &Guild, user: &User, member: Option<&Member>) -> Profile {
-    let decoration = member
-        .and_then(|member| member.avatar_decoration_data.as_ref())
-        .or(user.avatar_decoration_data.as_ref());
     let nameplate = user
         .collectibles
         .as_ref()
@@ -470,11 +498,8 @@ pub fn profile(guild: &Guild, user: &User, member: Option<&Member>) -> Profile {
     Profile {
         person: person(guild, user, member),
         username: user.username.clone(),
-        decoration: decoration
-            .map(|worn| format!("{CDN}/avatar-decoration-presets/{}.png?size=160&passthrough=false", worn.asset)),
         nameplate: nameplate
             .map(|worn| format!("{CDN}/assets/collectibles/{}static.png", worn.asset)),
-        tag: user.primary_guild.as_ref().and_then(server_tag),
     }
 }
 
@@ -551,6 +576,16 @@ pub fn mentioned_roles<'a>(
         .collect()
 }
 
+fn is_only_media(message: &Message) -> bool {
+    let link = message.content.trim();
+    let attached = !message.attachments.is_empty();
+    let shown = message.embeds.iter().any(|embed| {
+        matches!(embed.kind.as_str(), "gifv" | "image") && embed.url.as_deref() == Some(link)
+    });
+
+    (link.is_empty() && attached) || shown
+}
+
 pub fn message(message: &Message) -> Option<MirroredMessage> {
     let joined = message.kind == JOINED;
 
@@ -575,6 +610,7 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
         reply: reply.flatten().map(|replied| MirroredReply {
             author: replied.author.id.clone(),
             content: replied.content.clone(),
+            media: is_only_media(replied),
         }),
         images: message
             .attachments

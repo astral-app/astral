@@ -1,5 +1,5 @@
-use astral_layout::draw::{draw, parse_color};
-use astral_layout::{Request, layout};
+use astral_layout::draw::{draw, labels, parse_color};
+use astral_layout::{Request, Tree, layout};
 use serde_json::json;
 
 #[test]
@@ -21,7 +21,7 @@ fn shapes_sit_at_absolute_frames_and_skip_bare_views() {
             ] },
             { "kind": "view", "props": { "hidden": true, "background": "#ff0000ff" } },
         ] },
-        "texts": { "1.0": { "widths": [12.0], "line": 18.0 } },
+        "texts": { "1.0": { "pieces": [["word", 12.0, 0.0]], "line": 18.0 } },
     }))
     .expect("request");
     let shapes = draw(&request.tree, &layout(&request)).shapes;
@@ -101,7 +101,7 @@ fn styled_spans_become_runs() {
         ("center", Some(20.0))
     );
     assert_eq!(label.runs.len(), 3);
-    assert!(label.runs[1].bold);
+    assert_eq!(label.runs[1].weight, Some(700.0));
     assert_eq!(label.runs[1].color, Some([1.0, 0.0, 0.0, 1.0]));
     assert!(label.runs[2].monospace);
     assert!(label.runs[2].background.is_some());
@@ -394,4 +394,31 @@ fn a_player_cuts_a_rounded_window_at_its_depth() {
 
     assert!(drawing.shapes[0].hole && drawing.shapes[0].radii == [8.0; 4]);
     assert!(!drawing.shapes[1].hole);
+}
+
+#[test]
+fn a_tag_chip_keeps_its_shape_picture_and_gaps() {
+    let tree: Tree = serde_json::from_value(json!({ "kind": "view", "children": [
+        { "kind": "text", "props": { "fontSize": 14, "firstLineIndent": 22, "spans": [
+            { "text": "", "bg": "#ffffff1a", "bgHeight": 14, "bgRadius": 3, "advance": 3.5 },
+            { "text": "", "bg": "#ffffff1a", "image": { "uri": "https://a/b.png", "size": 9.5 } },
+            { "text": "Tag", "scale": 0.75, "weight": 600, "italic": true },
+        ] } },
+    ] }))
+    .expect("tree");
+    let found = labels(&tree);
+    let label = &found["0"];
+
+    assert_eq!(label.indent, 22.0);
+    assert_eq!(label.runs[0].advance, Some(3.5));
+    assert_eq!(
+        label.runs[0].chip.as_ref().map(|chip| chip.radius),
+        Some(3.0)
+    );
+    assert!(label.runs[0].background.is_some());
+    assert_eq!(
+        label.runs[1].image.as_ref().and_then(|image| image.size),
+        Some(9.5)
+    );
+    assert!(label.runs[2].italic && label.runs[2].scale == 0.75);
 }

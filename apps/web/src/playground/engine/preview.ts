@@ -18,7 +18,9 @@ export type PhoenixFrame = [x: number, y: number, width: number, height: number]
 
 export type PhoenixFrames = Record<string, PhoenixFrame>;
 
-export type MeasuredText = { widths: number[]; line: number };
+export type MeasuredPiece = [kind: 'word' | 'space' | 'break', width: number, height: number];
+
+export type MeasuredText = { pieces: MeasuredPiece[]; line: number; indent: number };
 
 export type WireReplay = { batches: number; tree: PhoenixNode | null };
 
@@ -323,11 +325,20 @@ export function phoenixSheet(spec: JsonValue): Promise<PhoenixSheet> {
 }
 
 /**
+ * Reads the styled text of every text node, for the page to measure with its fonts.
+ * @param tree The node tree.
+ * @returns Each label, by child-index path.
+ */
+export function phoenixLabels(tree: PhoenixNode): Promise<Record<string, DrawLabel>> {
+	return tool<Record<string, DrawLabel>>('phoenix_labels', JSON.stringify(tree));
+}
+
+/**
  * Lays a node tree out with Yoga, the flexbox engine Phoenix uses, inside the preview engine.
  * @param tree The node tree.
  * @param width The width it gets.
  * @param height The height it gets, or undefined to fit its content.
- * @param texts Each text node's line widths and line height, by child-index path.
+ * @param texts Each text node's measured pieces and line height, by child-index path.
  * @returns Each node's frame relative to its parent, by child-index path.
  */
 export function phoenixLayout(
@@ -362,13 +373,21 @@ export type DrawTarget = {
 
 export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[]; targets: DrawTarget[] };
 
+export type DrawRunImage = { uri: string; size: number | null; tint: number[] | null };
+
 export type DrawRun = {
 	text: string;
 	color: number[] | null;
-	bold: boolean;
+	weight: number | null;
+	scale: number;
+	italic: boolean;
+	underline: boolean;
+	strike: boolean;
 	monospace: boolean;
 	background: number[] | null;
-	image: string | null;
+	chip: { height: number; radius: number } | null;
+	advance: number | null;
+	image: DrawRunImage | null;
 };
 
 export type DrawCorners = [
@@ -394,6 +413,7 @@ export type DrawLabel = {
 	weight: number;
 	line_height: number | null;
 	max_lines: number | null;
+	indent: number;
 	align: string;
 };
 

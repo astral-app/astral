@@ -1,0 +1,84 @@
+const MOVING = /\.gif(\?|$)|[?&]animated=true/;
+const SHORTEST_FRAME_MS = 20;
+const DEFAULT_FRAME_MS = 100;
+const MICROSECONDS = 1000;
+
+/** Shows one picture of an animated image at a time, and says when the next is due. */
+export type MovingPicture = { tick: (now: number) => number };
+
+type Show = (image: VideoFrame) => void;
+
+/**
+ * Whether a picture's address says it can move.
+ * @param source The picture's URL.
+ * @returns True for GIFs and for what Discord's CDN is asked to animate.
+ */
+export function canMove(source: string): boolean {
+	return 'ImageDecoder' in globalThis && MOVING.test(source);
+}
+
+async function decoderOf(source: string): Promise<ImageDecoder | undefined> {
+	const response = await fetch(source);
+	const type = response.headers.get('content-type')?.split(';')[0] ?? '';
+
+	if (!response.ok || !(await ImageDecoder.isTypeSupported(type))) {
+		return undefined;
+	}
+
+	const decoder = new ImageDecoder({ data: await response.arrayBuffer(), type });
+	await decoder.tracks.ready;
+	await decoder.completed;
+
+	return decoder;
+}
+
+/**
+ * Opens an animated image to be shown frame by frame, decoding only while it is drawn.
+ * @param source The picture's URL.
+ * @param show Takes each frame as it is due.
+ * @returns The moving picture, or nothing for a still one.
+ */
+export async function openMovingPicture(
+	source: string,
+	show: Show,
+): Promise<MovingPicture | undefined> {
+	const decoder = await decoderOf(source);
+	const count = decoder?.tracks.selectedTrack?.frameCount ?? 0;
+
+	if (!decoder || count < 2) {
+		decoder?.close();
+
+		return undefined;
+	}
+
+	let next = 0;
+	let due = 0;
+	let busy = false;
+
+	async function advance(now: number) {
+		const { image } = await decoder!.decode({ frameIndex: next });
+		const length = image.duration ? image.duration / MICROSECONDS : DEFAULT_FRAME_MS;
+
+		show(image);
+		image.close();
+		next = (next + 1) % count;
+		due = now + Math.max(SHORTEST_FRAME_MS, length);
+	}
+
+	function tick(now: number): number {
+		if (!busy && now >= due) {
+			busy = true;
+			advance(now)
+				.catch(() => {
+					due = Infinity;
+				})
+				.finally(() => {
+					busy = false;
+				});
+		}
+
+		return due;
+	}
+
+	return { tick };
+}

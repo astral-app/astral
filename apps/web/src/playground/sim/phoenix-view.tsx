@@ -1,6 +1,6 @@
 import './phoenix.css';
 
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, flush } from 'solid-js';
 
 import {
 	type PhoenixFrame,
@@ -34,7 +34,12 @@ export type PhoenixViewProps = {
 	frames?: () => PhoenixFrames | undefined;
 };
 
-export type PhoenixScreenProps = { node: PhoenixNode; fit?: boolean; scene?: string };
+export type PhoenixScreenProps = {
+	node: PhoenixNode;
+	fit?: boolean;
+	scene?: string;
+	painted?: (scene: string | undefined) => void;
+};
 
 type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
 
@@ -252,9 +257,9 @@ export function PhoenixView(props: PhoenixViewProps) {
 
 /**
  * Draws a whole node tree laid out by Yoga in the preview engine, as Phoenix lays it out.
- * Until the frames arrive, and if the engine fails, the browser's flexbox lays it out.
- * A new tree of the same scene takes the drawn one's place once it is laid out, keeping scroll positions and typed text.
- * @param props The root node and the name of the scene it shows.
+ * What was drawn before stays until the new tree is laid out. If the engine fails, the browser's flexbox lays it out.
+ * A new tree of the same scene keeps scroll positions and typed text.
+ * @param props The root node, the name of the scene it shows and what to tell once it is painted.
  * @returns The drawn tree.
  */
 export function PhoenixScreen(props: PhoenixScreenProps) {
@@ -262,6 +267,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	const [size, setSize] = createSignal<[number, number]>([0, 0]);
 	const [laidOut, setLaidOut] = createSignal<LaidOut>();
 	const tree = createMemo(() => withKindDefaults(props.node));
+	const [failed, setFailed] = createSignal(false);
 	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
 	let latest = 0;
 
@@ -274,6 +280,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 			setSize([element.clientWidth, element.parentElement?.clientHeight ?? 0]),
 		);
 
+		setSize([element.clientWidth, element.parentElement?.clientHeight ?? 0]);
 		observer.observe(element);
 
 		if (element.parentElement) {
@@ -292,30 +299,50 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 
 			const request = ++latest;
 
-			phoenixLayout(
-				tree,
-				width,
-				height > 0 && !props.fit ? height : undefined,
-				measureTexts(element, tree),
-			)
-				.then((laid) => request === latest && setLaidOut({ scene, tree, frames: laid }))
-				.catch(() => request === latest && setLaidOut(undefined));
+			measureTexts(tree)
+				.then((texts) =>
+					phoenixLayout(
+						tree,
+						width,
+						height > 0 && !props.fit ? height : undefined,
+						texts,
+					),
+				)
+				.then((laid) => {
+					if (request === latest) {
+						setLaidOut({ scene, tree, frames: laid });
+						flush();
+					}
+				})
+				.catch(() => request === latest && setFailed(true));
 		},
 	);
 
+	createEffect(
+		() => [failed() || (!gpuDrawing() && Boolean(frames())), props.scene] as const,
+		([shown, scene]) => {
+			if (shown) {
+				props.painted?.(scene);
+			}
+		},
+	);
+
+	const drawnByPage = () => <PhoenixView node={tree()} path='' frames={frames} />;
+
 	return (
 		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
-			<Show
-				when={gpuDrawing() && laidOut()?.scene === props.scene ? laidOut() : undefined}
-				fallback={<PhoenixView node={tree()} path='' frames={frames} />}
-			>
-				{(laid) => (
-					<GpuScreen
-						tree={laid().tree}
-						frames={laid().frames}
-						fallback={<PhoenixView node={tree()} path='' frames={frames} />}
-					/>
-				)}
+			<Show when={gpuDrawing() && !failed()} fallback={drawnByPage()}>
+				<Show when={laidOut()}>
+					{(laid) => (
+						<GpuScreen
+							scene={laid().scene}
+							tree={laid().tree}
+							frames={laid().frames}
+							fallback={drawnByPage()}
+							painted={props.painted}
+						/>
+					)}
+				</Show>
 			</Show>
 		</div>
 	);

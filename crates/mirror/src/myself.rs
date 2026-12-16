@@ -117,7 +117,7 @@ impl<'a> Search<'a> {
                 self.change(node, vec![("uri", avatar.into())]);
             }
         } else if uri.contains(DECORATION) {
-            self.change(node, worn(self.me.decoration.as_deref()));
+            self.change(node, worn(self.me.person.decoration.as_deref()));
         }
     }
 
@@ -140,7 +140,7 @@ impl<'a> Search<'a> {
             return;
         };
 
-        let Some(tag) = &self.me.tag else {
+        let Some(tag) = &self.me.person.tag else {
             self.change(
                 node,
                 vec![

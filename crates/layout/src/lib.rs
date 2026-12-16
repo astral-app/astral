@@ -23,9 +23,22 @@ enum Parent {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Text {
-    pub widths: Vec<f32>,
+    pub pieces: Vec<Piece>,
     pub line: f32,
+    #[serde(default)]
+    pub indent: f32,
 }
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PieceKind {
+    Word,
+    Space,
+    Break,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Piece(pub PieceKind, pub f32, pub f32);
 
 #[derive(Debug, Deserialize)]
 pub struct Tree {
@@ -45,6 +58,8 @@ pub struct Request {
     pub texts: HashMap<String, Text>,
     pub scale: Option<f32>,
 }
+
+const FIT_SLACK: f32 = 0.5;
 
 struct Measured {
     text: Text,
@@ -144,21 +159,57 @@ fn align(value: Option<&str>) -> Option<i32> {
     }
 }
 
-fn lines_for(widths: &[f32], available: f32) -> usize {
-    if widths.is_empty() {
-        return 1;
-    }
+struct Wrapped {
+    width: f32,
+    heights: Vec<f32>,
+}
 
-    widths
-        .iter()
-        .map(|width| {
-            if available <= 0.0 || *width <= available {
-                1
-            } else {
-                (width / available).ceil() as usize
+impl Text {
+    fn wrapped(&self, available: f32) -> Wrapped {
+        let available = available + FIT_SLACK;
+        let mut heights = vec![self.line];
+        let mut widest: f32 = 0.0;
+        let mut start = self.indent;
+        let mut used = 0.0;
+
+        for &Piece(kind, width, height) in &self.pieces {
+            let overflows = start + used > 0.0 && start + used + width > available;
+
+            match kind {
+                PieceKind::Space if used == 0.0 => continue,
+                PieceKind::Space => {
+                    used += width;
+                    continue;
+                }
+                PieceKind::Word if !overflows => {}
+                PieceKind::Word | PieceKind::Break => {
+                    heights.push(self.line);
+                    (start, used) = (0.0, 0.0);
+                }
             }
-        })
-        .sum()
+
+            let mut rest = width;
+
+            while kind == PieceKind::Word && start + rest > available && available > 1.0 {
+                rest -= available - start;
+                widest = available;
+                heights.push(self.line);
+                start = 0.0;
+            }
+
+            used += rest;
+            widest = widest.max(start + used);
+
+            if let Some(line) = heights.last_mut() {
+                *line = line.max(height);
+            }
+        }
+
+        Wrapped {
+            width: widest.ceil(),
+            heights,
+        }
+    }
 }
 
 extern "C" fn measure(
@@ -169,25 +220,20 @@ extern "C" fn measure(
     height_mode: i32,
 ) -> yoga::Size {
     let measured = unsafe { &*(yoga::YGNodeGetContext(node) as *const Measured) };
-    let natural = measured
+    let wrapped = measured
         .text
-        .widths
-        .iter()
-        .copied()
-        .fold(0.0_f32, f32::max)
-        .ceil();
+        .wrapped(if width_mode == yoga::MEASURE_UNDEFINED {
+            f32::INFINITY
+        } else {
+            width
+        });
     let width = match width_mode {
-        yoga::MEASURE_UNDEFINED => natural,
+        yoga::MEASURE_UNDEFINED => wrapped.width,
         yoga::MEASURE_EXACTLY => width,
-        _ => natural.min(width),
+        _ => wrapped.width.min(width),
     };
-    let mut lines = lines_for(&measured.text.widths, width);
-
-    if let Some(max) = measured.max_lines {
-        lines = lines.min(max);
-    }
-
-    let natural_height = lines as f32 * measured.text.line;
+    let shown = measured.max_lines.unwrap_or(usize::MAX);
+    let natural_height = wrapped.heights.iter().take(shown).sum();
     let height = match height_mode {
         yoga::MEASURE_UNDEFINED => natural_height,
         yoga::MEASURE_EXACTLY => height,
@@ -459,8 +505,9 @@ impl Builder<'_> {
             .or_else(|| number(&tree.props, "fontSize").map(|size| size * 1.25))
             .unwrap_or(18.75);
         let text = self.texts.get(path).cloned().unwrap_or(Text {
-            widths: Vec::new(),
+            pieces: Vec::new(),
             line,
+            indent: 0.0,
         });
         let max_lines = number(&tree.props, "maxLines")
             .filter(|lines| *lines > 0.0)

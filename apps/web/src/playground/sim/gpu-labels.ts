@@ -1,10 +1,14 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/playground/engine/preview';
 
-import { LABEL_FONT, lineHeightOf, lineStart, runFont, wrapRuns } from './label-runs';
+import { lineHeightOf, lineStart, runFont, wrapRuns, type PlacedPiece } from './label-runs';
 
 const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
 const PADDING = 1;
+const PLAIN_RADIUS = 3;
+const STROKE_PART = 16;
+const UNDERLINE_DROP = 0.12;
+const STRIKE_RISE = 0.28;
 
 export type PlacedLabel = {
 	group: GPUBindGroup;
@@ -13,7 +17,7 @@ export type PlacedLabel = {
 	images: LabelImage[];
 };
 
-export type LabelImage = { uri: string; frame: PhoenixFrame };
+export type LabelImage = { uri: string; tint: number[] | null; frame: PhoenixFrame };
 
 type Page = {
 	canvas: OffscreenCanvas;
@@ -39,6 +43,54 @@ function cssColor(color: number[]): string {
 	return `rgba(${Math.round(red * 255)}, ${Math.round(green * 255)}, ${Math.round(blue * 255)}, ${alpha})`;
 }
 
+function drawChips(
+	context: OffscreenCanvasRenderingContext2D,
+	pieces: PlacedPiece[],
+	left: number,
+	middle: number,
+	lineHeight: number,
+) {
+	let first = 0;
+
+	while (first < pieces.length) {
+		const { run, x } = pieces[first]!;
+		let last = first;
+
+		while (run.chip && pieces[last + 1]?.run.chip) {
+			last += 1;
+		}
+
+		const end = pieces[last]!;
+
+		if (run.background) {
+			const height = run.chip?.height ?? lineHeight;
+
+			context.fillStyle = cssColor(run.background);
+			context.beginPath();
+			context.roundRect(
+				left + x,
+				middle - height / 2,
+				end.x + end.width - x,
+				height,
+				run.chip?.radius ?? PLAIN_RADIUS,
+			);
+			context.fill();
+		}
+
+		first = last + 1;
+	}
+}
+
+function drawStroke(
+	context: OffscreenCanvasRenderingContext2D,
+	piece: PlacedPiece,
+	left: number,
+	y: number,
+	size: number,
+) {
+	context.fillRect(left + piece.x, y, piece.width, Math.max(1, size / STROKE_PART));
+}
+
 function drawLabel(
 	context: OffscreenCanvasRenderingContext2D,
 	label: DrawLabel,
@@ -46,51 +98,59 @@ function drawLabel(
 	height: number,
 ): LabelImage[] {
 	const images: LabelImage[] = [];
-	const lineHeight = lineHeightOf(label);
 	const measure = (text: string, run: DrawRun) => {
 		context.font = runFont(label, run);
 
 		return context.measureText(text).width;
 	};
+	let top = 0;
 
 	context.beginPath();
 	context.rect(0, 0, width, height);
 	context.clip();
 	context.textBaseline = 'alphabetic';
-	context.font = `${label.weight} ${label.size}px ${LABEL_FONT}`;
 
-	const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
-		context.measureText('');
-	const baseline = (lineHeight - ascent - descent) / 2 + ascent;
-
-	wrapRuns(label, width, measure).forEach((line, index) => {
-		const top = index * lineHeight;
+	for (const line of wrapRuns(label, width, measure)) {
 		const left = lineStart(label, line, width);
+		const middle = top + line.height / 2;
+
+		drawChips(context, line.pieces, left, middle, lineHeightOf(label));
 
 		for (const piece of line.pieces) {
-			if (piece.run.image) {
-				const side = piece.width;
-				const frame: PhoenixFrame = [
-					left + piece.x,
-					top + (lineHeight - side) / 2,
-					side,
-					side,
-				];
+			const { image, color, scale, underline, strike } = piece.run;
 
-				images.push({ uri: piece.run.image, frame });
+			if (image) {
+				const side = piece.width;
+
+				images.push({
+					uri: image.uri,
+					tint: image.tint,
+					frame: [left + piece.x, middle - side / 2, side, side],
+				});
 				continue;
 			}
 
-			if (piece.run.background) {
-				context.fillStyle = cssColor(piece.run.background);
-				context.fillRect(left + piece.x, top, piece.width, lineHeight);
+			context.font = runFont(label, piece.run);
+			context.fillStyle = cssColor(color ?? label.color);
+
+			const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
+				context.measureText('');
+			const baseline = middle + (ascent - descent) / 2;
+			const size = label.size * scale;
+
+			context.fillText(piece.text, left + piece.x, baseline);
+
+			if (underline) {
+				drawStroke(context, piece, left, baseline + size * UNDERLINE_DROP, size);
 			}
 
-			context.font = runFont(label, piece.run);
-			context.fillStyle = cssColor(piece.run.color ?? label.color);
-			context.fillText(piece.text, left + piece.x, top + baseline);
+			if (strike) {
+				drawStroke(context, piece, left, baseline - size * STRIKE_RISE, size);
+			}
 		}
-	});
+
+		top += line.height;
+	}
 
 	return images;
 }

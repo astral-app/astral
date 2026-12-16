@@ -28,6 +28,9 @@ pub struct Person {
     pub avatar: Option<String>,
     pub color: Option<String>,
     pub bot: bool,
+    pub tag: Option<ServerTag>,
+    pub decoration: Option<String>,
+    pub styled: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -73,6 +76,7 @@ pub struct Reaction {
 pub struct Reply {
     pub author: String,
     pub content: String,
+    pub media: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -155,9 +159,7 @@ pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
     pub username: String,
-    pub decoration: Option<String>,
     pub nameplate: Option<String>,
-    pub tag: Option<ServerTag>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

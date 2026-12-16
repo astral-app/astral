@@ -15,12 +15,20 @@ import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
 
 type GpuScreenProps = {
+	scene: string | undefined;
 	tree: PhoenixNode;
 	frames: PhoenixFrames;
 	fallback: JSX.Element;
+	painted?: (scene: string | undefined) => void;
 };
 
-type Drawn = { tree: PhoenixNode; drawing: Drawing; width: number; height: number };
+type Drawn = {
+	scene: string | undefined;
+	tree: PhoenixNode;
+	drawing: Drawing;
+	width: number;
+	height: number;
+};
 
 const SCROLL_EPSILON = 1;
 
@@ -91,8 +99,8 @@ export function GpuScreen(props: GpuScreenProps) {
 	});
 
 	createEffect(
-		() => [props.tree, props.frames] as const,
-		([tree, frames]) => {
+		() => [props.scene, props.tree, props.frames] as const,
+		([scene, tree, frames]) => {
 			const screen = frames[''];
 
 			if (!screen) {
@@ -107,7 +115,12 @@ export function GpuScreen(props: GpuScreenProps) {
 						return;
 					}
 
-					setDrawn({ tree, drawing, width: screen[2], height: screen[3] });
+					if (drawn()?.scene !== scene) {
+						moved.clear();
+						setEditing(new Set<string>());
+					}
+
+					setDrawn({ scene, tree, drawing, width: screen[2], height: screen[3] });
 					flush();
 				})
 				.catch(() => setFailed(true));
@@ -124,8 +137,12 @@ export function GpuScreen(props: GpuScreenProps) {
 			const { scrollers } = shown.drawing;
 
 			scrollers.forEach(settle);
-			gpu.load(withoutFields(shown.drawing, edited), shown.width, shown.height);
-			move(gpu, scrollers.map(offsetOf));
+
+			const resting = scrollers.map(offsetOf);
+
+			gpu.load(withoutFields(shown.drawing, edited), shown.width, shown.height, resting);
+			setOffsets(resting);
+			props.painted?.(shown.scene);
 		},
 	);
 
@@ -173,12 +190,8 @@ export function GpuScreen(props: GpuScreenProps) {
 				moved.set(scroller.path, offset);
 			}
 		});
-		move(painter(), current);
-	}
-
-	function move(gpu: GpuPainter | undefined, next: Offset[]) {
-		gpu?.scroll(next);
-		setOffsets(next);
+		painter()?.scroll(current);
+		setOffsets(current);
 	}
 
 	function onWheel(event: WheelEvent & { currentTarget: HTMLElement }) {
@@ -230,6 +243,7 @@ export function GpuScreen(props: GpuScreenProps) {
 				<Show when={drawn()}>
 					{(shown) => (
 						<GpuTargets
+							scene={shown().scene}
 							tree={shown().tree}
 							drawing={shown().drawing}
 							scroller={null}

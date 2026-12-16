@@ -13,7 +13,7 @@ use worker::{Env, Method, Request, Response, Result, RouteContext, Router, kv::K
 pub const CRON: &str = "7-59/15 * * * *";
 
 const MIRROR_KEY: &str = "mirror:server";
-const PEOPLE_KEY: &str = "mirror:people";
+const PEOPLE_KEY: &str = "mirror:people:worn";
 const PROFILE_KEY: &str = "mirror:profile";
 const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
