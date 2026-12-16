@@ -124,6 +124,7 @@ export function RealScreen(props: RealScreenProps) {
 	let waiting: Waiting | null = null;
 	let nextKey = 1;
 	let latestMove = 0;
+	let arrival: Promise<void> = Promise.resolve();
 	let preparing: ReturnType<typeof setTimeout> | undefined;
 	const elements = new Map<number, HTMLElement>();
 
@@ -618,9 +619,9 @@ export function RealScreen(props: RealScreenProps) {
 			if (!kind || still) {
 				replace(current.key, next);
 			} else if (back) {
-				void close(next, current, current.entered ?? kind);
+				arrival = close(next, current, current.entered ?? kind);
 			} else {
-				void open(next, kind);
+				arrival = open(next, kind);
 			}
 		}
 	}
@@ -640,8 +641,27 @@ export function RealScreen(props: RealScreenProps) {
 		return props.extend?.(name, tree) ?? tree;
 	}
 
+	function draw(request: Request): Promise<void> {
+		return screenRender(request.name, request).then(({ tree }) => {
+			if (sameRequest(request, current())) {
+				show(tree && { scene: sceneOf(request), tree: extended(request, tree) });
+			}
+		});
+	}
+
 	async function render(request: Request) {
 		await capturedScreen(request.name);
+
+		const changes = frontPage() && frontPage()?.scene !== sceneOf(request);
+
+		if (changes) {
+			await draw(request);
+			await arrival;
+		}
+
+		if (!sameRequest(request, current()) || (changes && request.revision === 0)) {
+			return;
+		}
 
 		if (request.revision > 0) {
 			await seedDiscord(
@@ -650,7 +670,7 @@ export function RealScreen(props: RealScreenProps) {
 			);
 		}
 
-		return screenRender(request.name, request);
+		await draw(request);
 	}
 
 	function current(): Request {
@@ -711,18 +731,7 @@ export function RealScreen(props: RealScreenProps) {
 
 	createEffect(current, (request) => {
 		setFailure(null);
-		render(request)
-			.then((result) => {
-				if (sameRequest(request, current())) {
-					show(
-						result.tree && {
-							scene: sceneOf(request),
-							tree: extended(request, result.tree),
-						},
-					);
-				}
-			})
-			.catch((error: Error) => setFailure(error.message));
+		render(request).catch((error: Error) => setFailure(error.message));
 	});
 
 	function measure(element: HTMLDivElement) {
