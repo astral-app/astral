@@ -256,6 +256,22 @@ async function createGpu(): Promise<Gpu | undefined> {
 		});
 	}
 
+	device.pushErrorScope('validation');
+
+	const pipelines = {
+		shapePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout]),
+		holePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout], CUT_OUT),
+		imagePipeline: pipeline(IMAGE_SHADER, [layerLayout, contentLayout, pictureLayout]),
+	};
+	const rejected = await device.popErrorScope();
+
+	if (rejected) {
+		console.error('Failed to prepare WebGPU for the phone:', rejected.message);
+		device.destroy();
+
+		return undefined;
+	}
+
 	const labels = createLabelAtlas(device, groupOf);
 	document.fonts.addEventListener('loadingdone', () => {
 		labels.clear();
@@ -265,9 +281,7 @@ async function createGpu(): Promise<Gpu | undefined> {
 	return {
 		device,
 		format,
-		shapePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout]),
-		holePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout], CUT_OUT),
-		imagePipeline: pipeline(IMAGE_SHADER, [layerLayout, contentLayout, pictureLayout]),
+		...pipelines,
 		layerLayout,
 		contentLayout,
 		labels,

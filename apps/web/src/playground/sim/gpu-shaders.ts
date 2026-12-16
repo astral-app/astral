@@ -74,7 +74,8 @@ struct Varying {
 	return out;
 }
 
-fn gradient(shape: ptr<storage, Shape>, local: vec2f, half: vec2f) -> vec4f {
+fn gradient(index: u32, local: vec2f, half: vec2f) -> vec4f {
+	let shape = &shapes[index];
 	let angle = radians((*shape).look.y);
 	let direction = vec2f(sin(angle), -cos(angle));
 	let reach = abs(half.x * 2.0 * direction.x) + abs(half.y * 2.0 * direction.y);
@@ -109,7 +110,7 @@ fn on_drawn_side(local: vec2f, half: vec2f, sides: vec4f) -> bool {
 	let in_border = select(0.0, clamp(0.5 + (distance + border) * layer.scale, 0.0, 1.0), ring);
 	var base = (*shape).fill;
 	if ((*shape).look.z > 0.5) {
-		let over = gradient(shape, in.local, half);
+		let over = gradient(in.index, in.local, half);
 		let alpha = over.a + base.a * (1.0 - over.a);
 		base = vec4f((over.rgb * over.a + base.rgb * base.a * (1.0 - over.a)) / max(alpha, 0.0001), alpha);
 	}
