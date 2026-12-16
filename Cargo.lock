@@ -530,7 +530,6 @@ dependencies = [
  "astral-wire",
  "serde",
  "serde_json",
- "workspace-hack",
 ]
 
 [[package]]

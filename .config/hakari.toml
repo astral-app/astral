@@ -24,6 +24,7 @@ workspace-members = [
 	"astral-lsp",
 	"astral-lua",
 	"astral-markdown",
+	"astral-mirror",
 	"astral-native-cache",
 	"astral-studio",
 	"astral-tree-sitter-pluto",
