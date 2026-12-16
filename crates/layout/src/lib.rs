@@ -525,6 +525,10 @@ impl Builder<'_> {
                 );
 
                 unsafe { yoga::YGNodeInsertChild(node, built, index) };
+
+                if index == 0 && tree.kind == "list" && tree.props.contains_key("endAt") {
+                    unsafe { yoga::YGNodeStyleSetMarginAuto(built, yoga::EDGE_TOP) };
+                }
             }
         }
     }

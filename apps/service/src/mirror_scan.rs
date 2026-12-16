@@ -170,6 +170,11 @@ async fn sync_server(env: &Env) -> Result<()> {
             .collect(),
         roles: mentioned_roles(&guild, history.values().flatten()),
         messages,
+        complete: history
+            .iter()
+            .filter(|(_, held)| held.len() < MESSAGES_PER_CHANNEL as usize)
+            .map(|(channel, _)| channel.clone())
+            .collect(),
     };
 
     store

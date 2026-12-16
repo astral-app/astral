@@ -2,7 +2,7 @@ use crate::clock::sent_at;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
-use crate::snapshot::{Embed, Message, Person, Picture, Reaction, Reply};
+use crate::snapshot::{Channel, Embed, Message, Person, Picture, Reaction, Reply};
 use crate::text::{Piece, Writing, emoji_span, emoji_uri, label, pieces};
 
 const GROUP_MS: i64 = 420_000;
@@ -557,6 +557,48 @@ fn day_divider(date: String) -> Node {
         .with(line())
         .with(label(date, 12.0, 600, 16.008, ink::MUTED))
         .with(line())
+}
+
+pub fn intro(channel: &Channel) -> Node {
+    let badge = node("view")
+        .set("width", 64.0)
+        .set("height", 64.0)
+        .set("radius", 9999.0)
+        .set("background", ink::TILE)
+        .set("align", "center")
+        .set("justify", "center")
+        .with(
+            node("image")
+                .set("uri", "res://ic_mana_text")
+                .set("tint", ink::PRIMARY)
+                .set("width", 26.0)
+                .set("height", 26.0),
+        );
+
+    node("view")
+        .set("direction", "column")
+        .set("align", "start")
+        .set("width", "fill")
+        .set("gap", 8.0)
+        .set("padding", [12.0, 16.0, 12.0, 8.0])
+        .with(badge)
+        .with(
+            label(
+                format!("Welcome to #{}!", channel.name),
+                24.0,
+                700,
+                32.0,
+                ink::PRIMARY,
+            )
+            .set("margin", [0.0, 10.0, 0.0, 0.0]),
+        )
+        .with(label(
+            format!("This is the start of the #{} channel.", channel.name),
+            16.0,
+            500,
+            20.0,
+            ink::PRIMARY,
+        ))
 }
 
 pub fn rows(messages: &[Message], writing: &Writing) -> Vec<Node> {

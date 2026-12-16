@@ -10,7 +10,7 @@ import type {
 
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
-import { pictureSource, visibleChildren } from './phoenix-style';
+import { nodeAt, pictureSource } from './phoenix-style';
 import { RiveView } from './rive-view';
 
 /** Where a drawn text field reports that it shows its own text, or leaves it to the canvas again. */
@@ -30,20 +30,6 @@ type Item =
 	| { key: string; order: number; scroller: DrawScroller; index: number };
 
 const MEDIA_STYLE = 'position:absolute;inset:0;width:100%;height:100%';
-
-function nodeAt(tree: PhoenixNode, path: string): PhoenixNode | undefined {
-	if (!path) {
-		return tree;
-	}
-
-	let node: PhoenixNode | undefined = tree;
-
-	for (const step of path.split('.')) {
-		node = node && visibleChildren(node)[Number(step)];
-	}
-
-	return node;
-}
 
 function textProp(node: PhoenixNode | undefined, key: string): string | undefined {
 	const value = node?.props[key];
@@ -101,19 +87,6 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 			</Match>
 			<Match when={props.node.kind === 'rive'}>
 				<RiveView props={props.node.props} style={props.style} />
-			</Match>
-			<Match when={pictureSource(props.node)}>
-				{(source) => (
-					<video
-						class='phoenix-player'
-						src={source()}
-						style={`${props.style};object-fit:cover`}
-						autoplay
-						loop={props.node.props.loop !== false}
-						playsinline
-						muted={props.node.props.muted !== false}
-					/>
-				)}
 			</Match>
 		</Switch>
 	);
@@ -197,7 +170,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 }
 
 /**
- * Hit boxes, text fields and animated views (Lottie, Rive, video) laid over a WebGPU-drawn screen with the same
+ * Hit boxes, text fields and animated views (Lottie, Rive) laid over a WebGPU-drawn screen with the same
  * `data-phoenix-id` the DOM view uses, so overlays find presses and typing the same way in both modes.
  * Each scroller is a really scrollable element holding its own targets, so the browser moves them.
  * @param props The drawn tree, core's drawing, which scroller to fill and where to report scrolling.

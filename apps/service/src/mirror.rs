@@ -287,6 +287,7 @@ pub struct Mirror {
     pub people: BTreeMap<String, Person>,
     pub roles: BTreeMap<String, MirroredRole>,
     pub messages: BTreeMap<String, Vec<MirroredMessage>>,
+    pub complete: Vec<String>,
 }
 
 fn bits(text: &str) -> u64 {

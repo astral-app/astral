@@ -415,6 +415,7 @@ export type DrawShape = {
 	clip: DrawClip | null;
 	scroller: number | null;
 	field: string | null;
+	hole: boolean;
 };
 
 /**

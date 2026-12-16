@@ -12,6 +12,7 @@ import {
 import type { Offset } from './gpu-layers';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
+import { GpuVideos } from './gpu-videos';
 
 type GpuScreenProps = {
 	tree: PhoenixNode;
@@ -60,6 +61,7 @@ export function GpuScreen(props: GpuScreenProps) {
 	const [failed, setFailed] = createSignal(false);
 	const [drawn, setDrawn] = createSignal<Drawn>();
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set<string>());
+	const [offsets, setOffsets] = createSignal<Offset[]>([]);
 	const elements = new Map<string, HTMLElement>();
 	const moved = new Map<string, Offset>();
 	let disposed = false;
@@ -123,7 +125,7 @@ export function GpuScreen(props: GpuScreenProps) {
 
 			scrollers.forEach(settle);
 			gpu.load(withoutFields(shown.drawing, edited), shown.width, shown.height);
-			gpu.scroll(scrollers.map(offsetOf));
+			move(gpu, scrollers.map(offsetOf));
 		},
 	);
 
@@ -160,10 +162,10 @@ export function GpuScreen(props: GpuScreenProps) {
 
 	function scrolled() {
 		const scrollers = drawn()?.drawing.scrollers ?? [];
-		const offsets = scrollers.map(offsetOf);
+		const current = scrollers.map(offsetOf);
 
 		scrollers.forEach((scroller, index) => {
-			const offset = offsets[index]!;
+			const offset = current[index]!;
 
 			if (close(offset, scroller.offset)) {
 				moved.delete(scroller.path);
@@ -171,7 +173,12 @@ export function GpuScreen(props: GpuScreenProps) {
 				moved.set(scroller.path, offset);
 			}
 		});
-		painter()?.scroll(offsets);
+		move(painter(), current);
+	}
+
+	function move(gpu: GpuPainter | undefined, next: Offset[]) {
+		gpu?.scroll(next);
+		setOffsets(next);
 	}
 
 	function onWheel(event: WheelEvent & { currentTarget: HTMLElement }) {
@@ -210,6 +217,15 @@ export function GpuScreen(props: GpuScreenProps) {
 	return (
 		<Show when={!failed()} fallback={props.fallback}>
 			<div class='phoenix-gpu-screen' style={size()} onWheel={onWheel}>
+				<Show when={drawn()}>
+					{(shown) => (
+						<GpuVideos
+							tree={shown().tree}
+							drawing={shown().drawing}
+							offsets={offsets()}
+						/>
+					)}
+				</Show>
 				<canvas class='phoenix-gpu' ref={setCanvas} style={`${size()};display:block`} />
 				<Show when={drawn()}>
 					{(shown) => (

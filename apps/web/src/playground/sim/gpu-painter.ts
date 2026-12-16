@@ -41,6 +41,7 @@ type Step = {
 	picture: string | null;
 	group: GPUBindGroup | null;
 	box: boolean;
+	hole: boolean;
 };
 
 type Scene = {
@@ -61,6 +62,7 @@ type Gpu = {
 	device: GPUDevice;
 	format: GPUTextureFormat;
 	shapePipeline: GPURenderPipeline;
+	holePipeline: GPURenderPipeline;
 	imagePipeline: GPURenderPipeline;
 	layerLayout: GPUBindGroupLayout;
 	contentLayout: GPUBindGroupLayout;
@@ -72,6 +74,11 @@ type Gpu = {
 const BLEND: GPUBlendState = {
 	color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
 	alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+};
+
+const CUT_OUT: GPUBlendState = {
+	color: { srcFactor: 'zero', dstFactor: 'one-minus-src-alpha' },
+	alpha: { srcFactor: 'zero', dstFactor: 'one-minus-src-alpha' },
 };
 
 const bitmaps = new Map<string, Promise<Bitmap>>();
@@ -219,13 +226,17 @@ async function createGpu(): Promise<Gpu | undefined> {
 		],
 	});
 
-	function pipeline(code: string, layouts: GPUBindGroupLayout[]): GPURenderPipeline {
+	function pipeline(
+		code: string,
+		layouts: GPUBindGroupLayout[],
+		blend: GPUBlendState = BLEND,
+	): GPURenderPipeline {
 		const module = device!.createShaderModule({ code });
 
 		return device!.createRenderPipeline({
 			layout: device!.createPipelineLayout({ bindGroupLayouts: layouts }),
 			vertex: { module, entryPoint: 'vertex_main' },
-			fragment: { module, entryPoint: 'fragment_main', targets: [{ format, blend: BLEND }] },
+			fragment: { module, entryPoint: 'fragment_main', targets: [{ format, blend }] },
 		});
 	}
 
@@ -249,6 +260,7 @@ async function createGpu(): Promise<Gpu | undefined> {
 		device,
 		format,
 		shapePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout]),
+		holePipeline: pipeline(SHAPE_SHADER, [layerLayout, contentLayout], CUT_OUT),
 		imagePipeline: pipeline(IMAGE_SHADER, [layerLayout, contentLayout, pictureLayout]),
 		layerLayout,
 		contentLayout,
@@ -294,7 +306,7 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 
 		list.push(...data);
 
-		if (last?.box && step.box && last.layer === step.layer) {
+		if (last?.box && step.box && last.hole === step.hole && last.layer === step.layer) {
 			const [x, y, width, height] = last.bounds;
 			const left = Math.min(x, step.bounds[0]);
 			const top = Math.min(y, step.bounds[1]);
@@ -320,7 +332,7 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 			const layer = layerOf(shape.scroller);
 
 			add(
-				{ layer, bounds: reachOf(shape), picture, group: null, box: false },
+				{ layer, bounds: reachOf(shape), picture, group: null, box: false, hole: false },
 				pictureData(shape, placing),
 			);
 		}
@@ -331,7 +343,14 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 
 		if (hasBox(shape)) {
 			add(
-				{ layer, bounds: reachOf(shape), picture: null, group: null, box: true },
+				{
+					layer,
+					bounds: reachOf(shape),
+					picture: null,
+					group: null,
+					box: true,
+					hole: shape.hole,
+				},
 				boxData(shape),
 			);
 		}
@@ -352,7 +371,14 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 		const plain = { mode: FIT.label, tint: null, radii: SQUARE };
 
 		add(
-			{ layer, bounds: reachOf(shape), picture: null, group: label.group, box: false },
+			{
+				layer,
+				bounds: reachOf(shape),
+				picture: null,
+				group: label.group,
+				box: false,
+				hole: false,
+			},
 			pictureData(shape, { ...plain, frame: [x, y, ...label.size], uv: label.uv }),
 		);
 
@@ -462,7 +488,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 			] as const;
 		});
 		let layer = -1;
-		let box: boolean | undefined;
+		let pipeline: GPURenderPipeline | undefined;
 
 		pass.setBindGroup(1, scene.content);
 
@@ -481,9 +507,12 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 				continue;
 			}
 
-			if (box !== step.box) {
-				box = step.box;
-				pass.setPipeline(box ? gpu!.shapePipeline : gpu!.imagePipeline);
+			const wanted = step.hole ? gpu!.holePipeline : gpu!.shapePipeline;
+			const next = step.box ? wanted : gpu!.imagePipeline;
+
+			if (pipeline !== next) {
+				pipeline = next;
+				pass.setPipeline(next);
 			}
 
 			if (layer !== step.layer) {

@@ -1,6 +1,6 @@
 use crate::clock::Clock;
 use crate::ink;
-use crate::message::rows;
+use crate::message::{intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
@@ -145,7 +145,15 @@ impl Composer<'_> {
                 offset_minutes: self.view.offset_minutes,
             },
         };
-        let rows = rows(&self.messages(), &writing);
+        let start = self
+            .snapshot
+            .channel(&self.view.channel)
+            .filter(|channel| self.snapshot.complete.contains(&channel.id))
+            .map(intro);
+        let rows: Vec<Node> = start
+            .into_iter()
+            .chain(rows(&self.messages(), &writing))
+            .collect();
 
         self.fill(list, Vec::new(), &rows);
         self.chat_header();
@@ -214,8 +222,26 @@ impl Composer<'_> {
             ],
         );
 
-        if self.view.drafting {
+        if !channel.writable {
+            self.only_the_field();
+        } else if self.view.drafting {
             self.send_button();
+        }
+    }
+
+    fn only_the_field(&mut self) {
+        let bars = all(self.tree, &|node| {
+            named(node, "composer").is_some() && named(node, VOICE_BUTTON).is_some()
+        });
+        let Some(bar) = bars.last() else {
+            return;
+        };
+        let field = children(bar)
+            .find(|child| named(child, "composer").is_some())
+            .and_then(id_of);
+
+        if let Some((bar, field)) = id_of(bar).zip(field) {
+            self.writer.children(bar, &[field]);
         }
     }
 

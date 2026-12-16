@@ -72,6 +72,7 @@ unsafe extern "C" {
     pub fn YGNodeStyleSetFlexBasisAuto(node: Node);
     pub fn YGNodeStyleSetPosition(node: Node, edge: i32, position: f32);
     pub fn YGNodeStyleSetMargin(node: Node, edge: i32, margin: f32);
+    pub fn YGNodeStyleSetMarginAuto(node: Node, edge: i32);
     pub fn YGNodeStyleSetPadding(node: Node, edge: i32, padding: f32);
     pub fn YGNodeStyleSetGap(node: Node, gutter: i32, gap: f32);
     pub fn YGNodeStyleSetWidth(node: Node, width: f32);

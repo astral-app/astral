@@ -68,6 +68,7 @@ pub struct Shape {
     pub clip: Option<Clip>,
     pub scroller: Option<usize>,
     pub field: Option<String>,
+    pub hole: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone, Copy, Default)]
@@ -196,6 +197,7 @@ fn field_label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
     };
 
     label(&held, opacity, scale).map(|label| Label {
+        max_lines: filled.is_none().then_some(1),
         color: faded(ink.unwrap_or(DEFAULT_TEXT_COLOR), opacity),
         ..label
     })
@@ -288,6 +290,15 @@ fn is_media(tree: &Tree) -> bool {
     matches!(tree.kind.as_str(), "lottie" | "rive" | "player")
 }
 
+fn window(tree: &Tree, space: &Space, scroller: Option<usize>) -> Option<Shape> {
+    (tree.kind == "player").then(|| Shape {
+        radii: radii(&tree.props, space.scale),
+        rotation: space.rotation,
+        hole: true,
+        ..block(space.frame(), [1.0; 4], 0.0, scroller)
+    })
+}
+
 fn image(tree: &Tree) -> Option<String> {
     if tree.kind != "image" {
         return None;
@@ -349,6 +360,7 @@ fn shape(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> S
         clip: None,
         scroller,
         field: None,
+        hole: false,
     }
 }
 
@@ -371,6 +383,7 @@ fn block(frame: Frame, fill: [f32; 4], radius: f32, scroller: Option<usize>) -> 
         clip: None,
         scroller,
         field: None,
+        hole: false,
     }
 }
 
@@ -617,6 +630,10 @@ impl<'a> Walk<'a> {
                 clip: held.clip,
                 ..shadow
             });
+        }
+
+        if let Some(window) = window(tree, space, held.scroller) {
+            self.drawing.shapes.push(Shape { clip, ..window });
         }
 
         if !visible(&placed) {

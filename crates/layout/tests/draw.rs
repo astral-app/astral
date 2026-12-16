@@ -384,3 +384,14 @@ fn the_fade_over_a_strips_start_shows_only_once_it_scrolls() {
 
     assert!(drawing.shapes.is_empty());
 }
+
+#[test]
+fn a_player_cuts_a_rounded_window_at_its_depth() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "player", "props": { "width": 80, "height": 40, "radius": 8, "uri": "a.mp4" } },
+        { "kind": "view", "props": { "absolute": true, "width": 20, "height": 20, "background": "#ff0000ff" } },
+    ] }));
+
+    assert!(drawing.shapes[0].hole && drawing.shapes[0].radii == [8.0; 4]);
+    assert!(!drawing.shapes[1].hole);
+}

@@ -126,6 +126,7 @@ pub struct Snapshot {
     pub people: BTreeMap<String, Person>,
     pub roles: BTreeMap<String, Role>,
     pub messages: BTreeMap<String, Vec<Message>>,
+    pub complete: Vec<String>,
 }
 
 impl Snapshot {

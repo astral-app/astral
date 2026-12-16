@@ -487,3 +487,23 @@ export function styleOf(node: PhoenixNode): string {
 
 	return rules.join(';');
 }
+
+/**
+ * Finds a node by the path Yoga's frames name it by.
+ * @param tree The root node.
+ * @param path The path, empty for the root.
+ * @returns The node, if the tree has it.
+ */
+export function nodeAt(tree: PhoenixNode, path: string): PhoenixNode | undefined {
+	if (!path) {
+		return tree;
+	}
+
+	let node: PhoenixNode | undefined = tree;
+
+	for (const step of path.split('.')) {
+		node = node && visibleChildren(node)[Number(step)];
+	}
+
+	return node;
+}
