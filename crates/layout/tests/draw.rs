@@ -199,3 +199,21 @@ fn pictures_fade_with_everything_holding_them() {
     assert_eq!(shapes[0].image.as_deref(), Some("res://faded"));
     assert!((shapes[0].opacity - 0.25).abs() < 1e-6);
 }
+
+#[test]
+fn end_padding_lets_the_last_row_scroll_clear() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "list", "props": { "stickToEnd": true, "height": "fill", "padding": [0, 0, 0, 25] }, "children": [
+            { "kind": "view", "props": { "height": 80 } },
+            { "kind": "view", "props": { "height": 80 } },
+        ] },
+    }))
+    .expect("request");
+
+    assert_eq!(
+        draw(&request.tree, &layout(&request)).scrollers[0].max,
+        [0.0, 85.0]
+    );
+}

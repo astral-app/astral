@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::{Frame, Tree, is_hidden, number, text, visible_children};
+use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
 const MAX_RADIUS: f32 = 9999.0;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
@@ -249,7 +249,11 @@ fn scroll_range(
     frames: &BTreeMap<String, Frame>,
 ) -> [f32; 2] {
     let end = content_end(tree, path, frames);
-    let range = [(end[0] - size[0]).max(0.0), (end[1] - size[1]).max(0.0)];
+    let [_, _, right, bottom] = edges(tree.props.get("padding")).unwrap_or_default();
+    let range = [
+        (end[0] + right - size[0]).max(0.0),
+        (end[1] + bottom - size[1]).max(0.0),
+    ];
 
     if tree.kind == "hscroll" {
         [range[0], 0.0]
