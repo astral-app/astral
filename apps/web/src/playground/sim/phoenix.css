@@ -168,3 +168,14 @@
 	overflow: hidden;
 	padding: 0;
 }
+
+.phoenix-gpu-scroller {
+	position: absolute;
+	overflow: auto;
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+}
+
+.phoenix-gpu-scroller::-webkit-scrollbar {
+	display: none;
+}

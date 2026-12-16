@@ -188,25 +188,19 @@ export function RealScreen(props: RealScreenProps) {
 			return null;
 		}
 
-		const bounds = device.getBoundingClientRect();
+		const root = device;
+		const bounds = root.getBoundingClientRect();
 		const hits = document.elementsFromPoint(
 			bounds.left + x * scale(),
 			bounds.top + y * scale(),
 		);
-		let element: Element | null =
-			hits.find((hit) => device?.contains(hit) && hit !== device) ?? null;
-
-		while (element && element !== device) {
+		const large = (element: Element) => {
 			const rect = element.getBoundingClientRect();
 
-			if (rect.width / scale() >= MIN_TARGET && rect.height / scale() >= MIN_TARGET) {
-				return element;
-			}
+			return rect.width / scale() >= MIN_TARGET && rect.height / scale() >= MIN_TARGET;
+		};
 
-			element = element.parentElement;
-		}
-
-		return null;
+		return hits.find((hit) => hit !== root && root.contains(hit) && large(hit)) ?? null;
 	}
 
 	function opened(target: Node): boolean {

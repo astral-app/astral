@@ -1,4 +1,4 @@
-import type { DrawScroller, DrawScrolls } from '~/playground/engine/preview';
+import type { DrawScroller } from '~/playground/engine/preview';
 
 function contains(
 	[x, y, width, height]: DrawScroller['viewport'],
@@ -39,28 +39,4 @@ export function scrollerAt(
 	return scrollers.findLast(
 		(scroller) => contains(scroller.viewport, x, y) && moves(scroller, deltaX, deltaY),
 	);
-}
-
-/**
- * Moves one scroller by a delta, kept inside its range.
- * @param scrolls The current offsets.
- * @param scroller The scroller to move.
- * @param deltaX The horizontal move.
- * @param deltaY The vertical move.
- * @returns The offsets with that scroller moved.
- */
-export function scrolledBy(
-	scrolls: DrawScrolls,
-	scroller: DrawScroller,
-	deltaX: number,
-	deltaY: number,
-): DrawScrolls {
-	const [offsetX, offsetY] = scroller.offset;
-	const [maxX, maxY] = scroller.max;
-	const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
-
-	return {
-		...scrolls,
-		[scroller.path]: [clamp(offsetX + deltaX, maxX), clamp(offsetY + deltaY, maxY)],
-	};
 }

@@ -3,6 +3,7 @@ import { For, Match, Switch } from 'solid-js';
 import type { DrawTarget, PhoenixNode } from '~/playground/engine/preview';
 
 import { LottieView } from './lottie-view';
+import { rememberNode } from './phoenix-inspector';
 import { pictureSource, visibleChildren } from './phoenix-style';
 import { RiveView } from './rive-view';
 
@@ -88,6 +89,13 @@ export function GpuTargets(props: GpuTargetsProps) {
 			{(target) => {
 				const node = () => nodeAt(props.tree, target.path);
 				const id = target.id ?? undefined;
+				const remember = (element: Element) => {
+					const drawn = node();
+
+					if (drawn) {
+						rememberNode(element, drawn);
+					}
+				};
 
 				return (
 					<Switch
@@ -97,6 +105,7 @@ export function GpuTargets(props: GpuTargetsProps) {
 								class='phoenix-gpu-target'
 								style={placed(target.frame)}
 								data-phoenix-id={id}
+								ref={remember}
 							/>
 						}
 					>
@@ -105,6 +114,7 @@ export function GpuTargets(props: GpuTargetsProps) {
 								class='phoenix-input phoenix-gpu-target'
 								style={inputStyle(target, node())}
 								data-phoenix-id={id}
+								ref={remember}
 								value={textProp(node(), 'value') ?? ''}
 								placeholder={textProp(node(), 'placeholder')}
 							/>
@@ -115,6 +125,7 @@ export function GpuTargets(props: GpuTargetsProps) {
 									class='phoenix-gpu-target phoenix-gpu-media'
 									style={placed(target.frame)}
 									data-phoenix-id={id}
+									ref={remember}
 								>
 									<GpuMedia node={media()} style={mediaStyle(target)} />
 								</div>

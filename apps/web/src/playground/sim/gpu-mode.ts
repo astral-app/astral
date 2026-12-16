@@ -4,9 +4,9 @@ const GPU_KEY = 'astral.playground.gpu';
 
 function readGpuMode(): boolean {
 	try {
-		return localStorage.getItem(GPU_KEY) === 'on';
+		return localStorage.getItem(GPU_KEY) !== 'off';
 	} catch {
-		return false;
+		return true;
 	}
 }
 
