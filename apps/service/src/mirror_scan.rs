@@ -8,17 +8,19 @@ use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use worker::{Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
+use std::time::Duration;
+use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
 
 pub const CRON: &str = "7-59/15 * * * *";
 
 const MIRROR_KEY: &str = "mirror:server";
-const PEOPLE_KEY: &str = "mirror:people:worn";
+const PEOPLE_KEY: &str = "mirror:people:members";
 const PROFILE_KEY: &str = "mirror:profile";
 const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
 const CHANNELS_PER_RUN: usize = 20;
 const PEOPLE_PER_RUN: usize = 18;
+const LOOKUP_PAUSE: Duration = Duration::from_millis(400);
 const PERSON_AGE_MS: i64 = 86_400_000;
 const CACHE_SECONDS: u32 = 120;
 
@@ -79,24 +81,35 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
             continue;
         }
 
-        let asked = lookups < PEOPLE_PER_RUN;
-        let member = if asked {
-            lookups += 1;
-            discord::<Member>(token, &format!("/guilds/{GUILD}/members/{id}"))
-                .await
-                .ok()
-        } else if current.is_some() {
+        if lookups >= PEOPLE_PER_RUN {
+            known
+                .entry(id.clone())
+                .or_insert_with(|| KnownPerson { read_at: 0, person: person(guild, user, None) });
             continue;
-        } else {
-            None
-        };
-        let read_at = if asked { now } else { 0 };
+        }
+
+        if lookups > 0 {
+            Delay::from(LOOKUP_PAUSE).await;
+        }
+
+        lookups += 1;
+
+        let member =
+            discord::<Member>(token, &format!("/guilds/{GUILD}/members/{id}")).await;
+
+        if let Err(error) = &member {
+            console_error(&format!("Failed to read the mirrored member {id}: {error}"));
+        }
+
+        if member.is_err() && current.is_some() {
+            continue;
+        }
 
         known.insert(
             id.clone(),
             KnownPerson {
-                read_at,
-                person: person(guild, user, member.as_ref()),
+                read_at: if member.is_ok() { now } else { 0 },
+                person: person(guild, user, member.as_ref().ok()),
             },
         );
     }
