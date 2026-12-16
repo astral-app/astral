@@ -94,6 +94,7 @@ impl Batch {
         self.short(0);
         self.create(114, "image", 1);
         self.string(SOURCE, "res://ic_mana_x_small");
+        self.create(118, "stack", 0);
         self.create(117, "text", 1);
         self.string(TEXT, "Settings");
         self.create(30, "view", 0);
@@ -115,7 +116,7 @@ impl Batch {
         self.children(112, &[113]);
         self.children(113, &[114]);
         self.children(115, &[116]);
-        self.children(116, &[117]);
+        self.children(116, &[118, 117]);
         self.children(5, &[6, 100]);
         self.children(50, &[51]);
         self.byte(SET_ROOT);

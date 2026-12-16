@@ -2062,6 +2062,7 @@ fn settings_pages_test() {
         "[3,5,[6,100,2046820608]]",
         "[2,5,[[252,3,2]]]",
         "[9,6,\"astral.back\"]",
+        "\"text\",[[499,6,{\"n\":6,\"h\":\"09f0c8d6\"}],[9,6,\"settings-astral-title\"]]",
         "[9,6,\"astral.row.plugin.dev.astral.tint\"]",
         "[9,6,\"astral.switch.plugin.dev.astral.tint\"]",
         "[9,6,\"astral.switch.style-test\"]",

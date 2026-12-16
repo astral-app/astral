@@ -1012,17 +1012,11 @@ fn capture_templates(state: &mut State, batch: &Batch, row: i32) {
 
     let value = batch.child_at(get(&ids, Role::HeaderBar), 1);
     set(&mut ids, Role::TitleWrap, value);
-    let value = first(&ids, Role::TitleWrap);
-    set(&mut ids, Role::TitleInner, value);
-    let value = first(&ids, Role::TitleInner);
-    set(&mut ids, Role::Title, value);
-    let has_inner = get(&ids, Role::Title) != 0;
-
-    if !has_inner {
-        let value = get(&ids, Role::TitleInner);
-        set(&mut ids, Role::Title, value);
-        set(&mut ids, Role::TitleInner, 0);
-    }
+    let title = batch.first_text(get(&ids, Role::TitleWrap));
+    set(&mut ids, Role::Title, title);
+    let holder = batch.parent(title);
+    let has_inner = holder != get(&ids, Role::TitleWrap);
+    set(&mut ids, Role::TitleInner, holder);
 
     let value = first(&ids, Role::Group);
     set(&mut ids, Role::GroupHeader, value);
