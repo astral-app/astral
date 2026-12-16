@@ -61,10 +61,18 @@ fn view() -> View {
 }
 
 fn shown(cut: usize) -> Value {
+    shown_as(cut, &view())
+}
+
+fn shown_as(cut: usize, view: &View) -> Value {
+    drawn(cut, &snapshot(), view)
+}
+
+fn drawn(cut: usize, held: &Snapshot, view: &View) -> Value {
     let screen = captured();
     let names = screen.properties;
     let before = render_batches(names.clone(), &screen.batches[..cut]);
-    let batch = compose(&before["tree"], &names, &snapshot(), &view()).expect("a batch");
+    let batch = compose(&before["tree"], &names, held, view).expect("a batch");
     let mut replay = Replay::with_names(names);
 
     for bytes in screen.batches[..cut].iter().chain([&batch]) {
@@ -169,4 +177,60 @@ fn the_home_screen_lists_the_servers_channels() {
 #[test]
 fn opens_on_chat() {
     assert_eq!(opening_channel(&snapshot()), Some("3"));
+}
+
+#[test]
+fn a_signed_in_profile_takes_the_captured_ones_place() {
+    let me = json!({
+        "name": "Grace", "username": "grace", "color": "#0000ff",
+        "avatar": "https://cdn/grace.png", "tag": { "name": "SKY" },
+    });
+    let view = View {
+        me: serde_json::from_value(me).expect("a profile"),
+        ..view()
+    };
+    let chat = shown_as(CHAT_CUT, &view);
+    let sent = find(&chat, "accessibilityId", "message-row");
+
+    assert_eq!(
+        text(sent.last().expect("a row")),
+        "Grace|19:20|from the phone"
+    );
+
+    let home = shown_as(HOME_CUT, &view);
+    let bar = find(&home, "accessibilityId", "you_bar_profile_button")[0];
+
+    assert_eq!(text(bar), "Grace|SKY|Idle");
+    assert_eq!(bar["props"]["accessibilityLabel"], "Grace, astral, Idle");
+    assert!(find(&home, "text", "Nova").is_empty());
+    assert!(!find(&home, "uri", "https://cdn/grace.png").is_empty());
+}
+
+#[test]
+fn a_gif_link_shows_only_the_gif() {
+    let link = "https://tenor.com/view/wave-1";
+    let mut held = snapshot();
+    let message = serde_json::from_value(json!({
+        "id": id_at(NOW_MS - HOUR_MS), "author": "7", "content": link,
+        "embeds": [{
+            "kind": "gifv", "url": link, "provider": "Tenor",
+            "thumbnail": { "url": "https://cdn/wave.png", "width": 400, "height": 200 },
+            "video": { "url": "https://cdn/wave.mp4", "width": 400, "height": 200 },
+        }],
+    }))
+    .expect("a message");
+    held.messages.insert("3".to_owned(), vec![message]);
+
+    let tree = drawn(
+        CHAT_CUT,
+        &held,
+        &View {
+            sent: Vec::new(),
+            ..view()
+        },
+    );
+    let rows = find(&tree, "accessibilityId", "message-row");
+
+    assert_eq!(text(rows[0]), "Ada|18:20");
+    assert_eq!(find(rows[0], "uri", "https://cdn/wave.mp4").len(), 1);
 }

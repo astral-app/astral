@@ -11,7 +11,7 @@ const MEDIA_HEIGHT: f64 = 300.0;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 const REACTION_EMOJI: f64 = 16.0;
-const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
 const CDN_HOST: &str = "https://cdn.discordapp.com/attachments/";
 const MEDIA_HOST: &str = "https://media.discordapp.net/attachments/";
 const WELCOMES: [(&str, &str); 13] = [
@@ -204,7 +204,7 @@ fn embed_media(embed: &Embed) -> Option<Node> {
     embed
         .video
         .as_ref()
-        .filter(|_| embed.kind == "gifv")
+        .filter(|_| embed.kind != "image")
         .map(clip)
         .or_else(|| {
             embed
@@ -349,7 +349,7 @@ fn reaction(reaction: &Reaction) -> Node {
 }
 
 fn reply(reply: &Reply, writing: &Writing) -> Node {
-    let person = writing.snapshot.person(&reply.author);
+    let person = writing.person(&reply.author);
     let quoted = writing.plain(&reply.content);
     let quoted = if quoted.is_empty() {
         "Tap to see attachment".to_owned()
@@ -482,7 +482,7 @@ fn content(message: &Message, writing: &Writing) -> Node {
 }
 
 fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
-    let person = writing.snapshot.person(&message.author);
+    let person = writing.person(&message.author);
     let sent = writing.clock.spoken(sent_at(&message.id));
     let row = node("view")
         .set("direction", "column")

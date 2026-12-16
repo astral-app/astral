@@ -1,6 +1,6 @@
 use astral_service::mirror::{
     Channel, Guild, Member, Message, User, channel_list, everyone_reads, mentioned_roles, message,
-    person,
+    person, profile,
 };
 use serde_json::{Value, json};
 
@@ -99,4 +99,35 @@ fn leaves_out_system_messages_except_joins() {
 
     assert!(of_kind(6).is_none());
     assert!(of_kind(7).is_some_and(|shown| shown.joined));
+}
+
+#[test]
+fn a_profile_wears_what_the_member_shows() {
+    let user: User = read(json!({
+        "id": "7",
+        "username": "ada",
+        "global_name": "Ada",
+        "avatar_decoration_data": { "asset": "a_worn" },
+        "collectibles": { "nameplate": { "asset": "nameplates/sky/" } },
+        "primary_guild": { "identity_guild_id": "5", "identity_enabled": true, "tag": "SKY", "badge": "b1" },
+    }));
+    let shown = serde_json::to_value(profile(&guild(), &user, None)).expect("a profile");
+
+    assert_eq!(shown["name"], "Ada");
+    assert_eq!(shown["username"], "ada");
+    assert!(shown["decoration"].as_str().is_some_and(|url| url.contains("/a_worn.png")));
+    assert_eq!(
+        shown["nameplate"],
+        "https://cdn.discordapp.com/assets/collectibles/nameplates/sky/static.png"
+    );
+    assert_eq!(shown["tag"]["name"], "SKY");
+
+    let plain = User {
+        id: "8".to_owned(),
+        username: "bo".to_owned(),
+        ..User::default()
+    };
+    let shown = profile(&guild(), &plain, None);
+
+    assert!(shown.tag.is_none() && shown.decoration.is_none() && shown.nameplate.is_none());
 }

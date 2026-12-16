@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from '~/server/sync';
+import type { CloudProfile } from '~/playground/workspace/cloud';
 import type { Problem } from './tools';
 
 import type { PreviewFile, PreviewMessage, PreviewRequest } from './preview-worker';
@@ -46,6 +47,7 @@ export type CapturedScreen = { batches: number; flow: Transition[] };
 export type ScreenRender = { batches: number; tree: PhoenixNode | null };
 
 export type MirrorView = {
+	me: CloudProfile | null;
 	revision: number;
 	channel: string;
 	sent: { id: string; channel: string; content: string }[];

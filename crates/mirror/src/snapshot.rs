@@ -21,7 +21,7 @@ pub struct Channel {
     pub writable: bool,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Person {
     pub name: String,
@@ -92,7 +92,11 @@ pub struct Message {
 
 impl Embed {
     pub fn is_media(&self) -> bool {
-        matches!(self.kind.as_str(), "gifv" | "image") && self.thumbnail.is_some()
+        match self.kind.as_str() {
+            "gifv" | "image" => self.thumbnail.is_some(),
+            "video" => self.title.is_none() && self.video.is_some(),
+            _ => false,
+        }
     }
 }
 
@@ -139,7 +143,26 @@ impl Snapshot {
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
+pub struct ServerTag {
+    pub name: String,
+    pub badge: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Profile {
+    #[serde(flatten)]
+    pub person: Person,
+    pub username: String,
+    pub decoration: Option<String>,
+    pub nameplate: Option<String>,
+    pub tag: Option<ServerTag>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct View {
+    pub me: Option<Profile>,
     pub revision: u64,
     pub drafting: bool,
     pub channel: String,

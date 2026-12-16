@@ -58,14 +58,15 @@ function placed([x, y, width, height]: PhoenixFrame): string {
 function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	const size = node?.props.fontSize;
 	const font = typeof size === 'number' ? `;font-size:${size}px` : '';
+	const weight = node?.props.fontWeight;
+	const thickness = typeof weight === 'number' ? `;font-weight:${weight}` : '';
 	const color = textProp(node, 'color');
-
 	const padding = node?.props.padding;
 	const inset = Array.isArray(padding)
 		? `;padding:${[1, 2, 3, 0].map((edge) => `${Number(padding[edge] ?? 0)}px`).join(' ')}`
 		: '';
 
-	return `${placed(target.frame)}${font}${inset}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
+	return `${placed(target.frame)}${font}${thickness}${inset}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
 }
 
 function spacerStyle({ viewport, max }: DrawScroller): string {

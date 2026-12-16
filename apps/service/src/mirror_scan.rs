@@ -1,8 +1,9 @@
 use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
 use crate::mirror::{
     Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads,
-    mentioned_roles, message, person, server,
+    mentioned_roles, message, person, profile, server,
 };
+use crate::account::{caller, signed_out};
 use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ pub const CRON: &str = "7-59/15 * * * *";
 
 const MIRROR_KEY: &str = "mirror:server";
 const PEOPLE_KEY: &str = "mirror:people";
+const PROFILE_KEY: &str = "mirror:profile";
+const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
 const CHANNELS_PER_RUN: usize = 20;
 const PEOPLE_PER_RUN: usize = 18;
@@ -203,6 +206,68 @@ async fn show(request: Request, context: RouteContext<()>) -> Result<Response> {
     api::cors(&request, response)
 }
 
+async fn read_profile(env: &Env, id: &str) -> Result<String> {
+    let store = env.kv("LINKS")?;
+    let key = format!("{PROFILE_KEY}:{id}");
+
+    if let Some(known) = store.get(&key).text().await? {
+        return Ok(known);
+    }
+
+    let token = env.secret("DISCORD_BOT_TOKEN")?.to_string();
+    let guild: Guild = discord(&token, &format!("/guilds/{GUILD}")).await?;
+    let mut member = discord::<Member>(&token, &format!("/guilds/{GUILD}/members/{id}"))
+        .await
+        .ok();
+    let user = match member.as_mut().and_then(|member| member.user.take()) {
+        Some(user) => user,
+        None => discord::<User>(&token, &format!("/users/{id}")).await?,
+    };
+    let shown = serde_json::to_string(&profile(&guild, &user, member.as_ref()))?;
+
+    store
+        .put(&key, shown.as_str())?
+        .expiration_ttl(PROFILE_SECONDS)
+        .execute()
+        .await?;
+
+    Ok(shown)
+}
+
+async fn show_profile(request: Request, context: RouteContext<()>) -> Result<Response> {
+    if request.method() == Method::Options {
+        return api::preflight(&request);
+    }
+
+    let Some(account) = caller(&context.env, &request).await? else {
+        return api::cors(&request, signed_out()?);
+    };
+
+    match read_profile(&context.env, &account.id).await {
+        Ok(profile) => {
+            let mut response = Response::ok(profile)?;
+            let headers = response.headers_mut();
+
+            headers.set("content-type", "application/json; charset=utf-8")?;
+            headers.set("cache-control", "private, no-store")?;
+
+            api::cors(&request, response)
+        }
+        Err(error) => {
+            console_error(&format!(
+                "Failed to read the profile of {}: {error}",
+                account.id
+            ));
+            api::cors(
+                &request,
+                api::error("unavailable", "Discord did not answer.", 502)?,
+            )
+        }
+    }
+}
+
 pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
-    router.get_async("/v1/studio/server", show)
+    router
+        .get_async("/v1/studio/server", show)
+        .on_async("/v1/studio/profile", show_profile)
 }

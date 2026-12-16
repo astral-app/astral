@@ -1,6 +1,7 @@
 import type { DrawLabel, DrawRun } from '~/playground/engine/preview';
 
-const LABEL_FONT = "'gg sans', 'Noto Sans', sans-serif";
+/** The fonts Discord's labels are drawn with. */
+export const LABEL_FONT = "'gg sans', 'Noto Sans', sans-serif";
 const MONOSPACE_FONT = "'Source Code Pro', ui-monospace, monospace";
 const BOLD_WEIGHT = 700;
 const LINE_SPACING = 1.25;

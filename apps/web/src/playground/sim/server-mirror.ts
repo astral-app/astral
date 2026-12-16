@@ -2,6 +2,8 @@ import { createSignal } from 'solid-js';
 
 import { loadMirror, type MirrorSummary, type MirrorView } from '~/playground/engine/preview';
 
+import type { CloudProfile } from '~/playground/workspace/cloud';
+
 import { OPENED_CAPTURE } from './opened-capture';
 
 type SentMessage = MirrorView['sent'][number];
@@ -15,6 +17,7 @@ const REFRESH_MS = 5 * MINUTE_MS;
 const SNOWFLAKE_SHIFT = 22n;
 
 const [mirror, setMirror] = createSignal<Mirror | null>(null);
+const [me, setMe] = createSignal<CloudProfile | null>(null);
 let refresh: ReturnType<typeof setInterval> | undefined;
 
 /**
@@ -25,6 +28,14 @@ let refresh: ReturnType<typeof setInterval> | undefined;
  */
 export function messageId(at: number, sequence: number): string {
 	return ((BigInt(at - DISCORD_EPOCH_MS) << SNOWFLAKE_SHIFT) + BigInt(sequence)).toString();
+}
+
+/**
+ * Puts a Discord profile on the phone in place of the captured one.
+ * @param profile The signed-in profile, or null to go back to the captured one.
+ */
+export function showAs(profile: CloudProfile | null) {
+	setMe(profile);
 }
 
 async function syncServer() {
@@ -85,6 +96,7 @@ export function mirrorView(capture: string): MirrorView | undefined {
 	}
 
 	return {
+		me: me(),
 		revision: current.summary.revision,
 		channel: current.channel,
 		sent: current.sent,

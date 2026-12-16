@@ -17,6 +17,17 @@ export type CloudStatus =
 type ApiError = { code?: string; message?: string };
 type Me = { user: CloudAccount };
 
+/** How the signed-in account looks in Discord. */
+export type CloudProfile = {
+	name: string;
+	username: string;
+	avatar: string | null;
+	color: string | null;
+	decoration: string | null;
+	nameplate: string | null;
+	tag: { name: string; badge: string | null } | null;
+};
+
 /** The account session saved in this browser. */
 function readSession(): string | null {
 	try {
@@ -70,6 +81,7 @@ function messageOf(failure: unknown): string {
 /** Syncs the collections with the signed-in astral account through `apps/service`. */
 export class Cloud {
 	private readonly accountSignal = createSignal<CloudAccount | null>(null);
+	private readonly profileSignal = createSignal<CloudProfile | null>(null);
 	private readonly statusSignal = createSignal<CloudStatus>({ kind: 'idle' });
 	private token: string | null = null;
 	private pending?: ReturnType<typeof setTimeout>;
@@ -84,6 +96,16 @@ export class Cloud {
 
 	set account(value: CloudAccount | null) {
 		this.accountSignal[1](value);
+		flush();
+	}
+
+	/** @returns The signed-in account's Discord profile. */
+	get profile(): CloudProfile | null {
+		return this.profileSignal[0]();
+	}
+
+	set profile(value: CloudProfile | null) {
+		this.profileSignal[1](value);
 		flush();
 	}
 
@@ -148,12 +170,33 @@ export class Cloud {
 			const me = await this.request<Me>('GET', '/v1/account/me');
 
 			this.account = { id: me.user.id, name: me.user.name, image: me.user.image };
+			void this.loadProfile(this.account);
 			await this.sync();
 		} catch (failure) {
 			this.status = { kind: 'failed', message: messageOf(failure) };
 		}
 
 		addEventListener('focus', () => void this.sync());
+	}
+
+	/** Reads how the account looks in Discord, and falls back to its name and picture. */
+	private async loadProfile(account: CloudAccount) {
+		const plain: CloudProfile = {
+			name: account.name,
+			username: '',
+			avatar: account.image,
+			color: null,
+			decoration: null,
+			nameplate: null,
+			tag: null,
+		};
+		const profile = await this.request<CloudProfile>('GET', '/v1/studio/profile').catch(
+			() => plain,
+		);
+
+		if (this.signedIn) {
+			this.profile = profile;
+		}
 	}
 
 	/**
@@ -170,6 +213,7 @@ export class Cloud {
 	private forget() {
 		this.token = null;
 		this.account = null;
+		this.profile = null;
 		this.status = { kind: 'idle' };
 		writeSession(null);
 	}

@@ -1,6 +1,6 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/playground/engine/preview';
 
-import { lineHeightOf, lineStart, runFont, wrapRuns } from './label-runs';
+import { LABEL_FONT, lineHeightOf, lineStart, runFont, wrapRuns } from './label-runs';
 
 const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
@@ -56,12 +56,16 @@ function drawLabel(
 	context.beginPath();
 	context.rect(0, 0, width, height);
 	context.clip();
-	context.textBaseline = 'top';
+	context.textBaseline = 'alphabetic';
+	context.font = `${label.weight} ${label.size}px ${LABEL_FONT}`;
+
+	const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
+		context.measureText('');
+	const baseline = (lineHeight - ascent - descent) / 2 + ascent;
 
 	wrapRuns(label, width, measure).forEach((line, index) => {
 		const top = index * lineHeight;
 		const left = lineStart(label, line, width);
-		const glyphTop = top + Math.max(0, (lineHeight - label.size) / 2);
 
 		for (const piece of line.pieces) {
 			if (piece.run.image) {
@@ -84,7 +88,7 @@ function drawLabel(
 
 			context.font = runFont(label, piece.run);
 			context.fillStyle = cssColor(piece.run.color ?? label.color);
-			context.fillText(piece.text, left + piece.x, glyphTop);
+			context.fillText(piece.text, left + piece.x, top + baseline);
 		}
 	});
 

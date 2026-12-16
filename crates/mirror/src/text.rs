@@ -1,7 +1,8 @@
 use crate::clock::Clock;
+use crate::compose::ME;
 use crate::ink;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Person, Snapshot};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
@@ -19,6 +20,7 @@ type Span = Vec<(&'static str, Prop)>;
 
 pub struct Writing<'a> {
     pub snapshot: &'a Snapshot,
+    pub me: Option<&'a Person>,
     pub clock: Clock,
 }
 
@@ -171,11 +173,18 @@ fn custom_emoji_uri(emoji: &Emoji) -> String {
 }
 
 impl Writing<'_> {
+    pub fn person(&self, id: &str) -> Person {
+        self.me
+            .filter(|_| id == ME)
+            .cloned()
+            .unwrap_or_else(|| self.snapshot.person(id))
+    }
+
     fn mention(&self, mention: &Mention, shown: &str) -> (String, u32, u32) {
         let plain = |name: String| (name, ink::MENTION, ink::MENTION_FILL);
 
         match mention.kind {
-            MentionKind::User => plain(format!("@{}", self.snapshot.person(&mention.id).name)),
+            MentionKind::User => plain(format!("@{}", self.person(&mention.id).name)),
             MentionKind::Channel => plain(self.snapshot.channel(&mention.id).map_or_else(
                 || "#No Access".to_owned(),
                 |found| format!("#{}", found.name),

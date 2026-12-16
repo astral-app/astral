@@ -353,6 +353,20 @@ fn a_field_draws_its_placeholder_or_value_inside_its_padding() {
 }
 
 #[test]
+fn a_label_keeps_its_padding_from_its_box() {
+    let drawing = drawn(json!({ "kind": "text", "props": {
+        "text": "Search", "padding": [4, 2, 4, 2], "background": "#ff0000ff", "width": 60, "height": 22,
+    } }));
+    let [behind, words] = &drawing.shapes[..] else {
+        panic!("a box and its words");
+    };
+
+    assert!(behind.label.is_none() && behind.frame[0] == 0.0);
+    assert!(words.label.is_some());
+    assert_eq!(words.frame, [4.0, 2.0, 52.0, 18.0]);
+}
+
+#[test]
 fn a_field_centres_its_line() {
     let drawing = drawn(
         json!({ "kind": "input", "props": { "height": 32, "padding": [0, 1, 0, 1], "placeholder": "Search", "fontSize": 16 } }),

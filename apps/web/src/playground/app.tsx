@@ -41,6 +41,7 @@ import { PublishDialog } from './publish/publish-dialog';
 import { SyncDialog } from './publish/sync-dialog';
 import { gpuAvailable, gpuSwitch, setGpuDrawing } from './sim/gpu-mode';
 import { ManifestProblems } from './manifest-problems';
+import { showAs } from './sim/server-mirror';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
@@ -119,6 +120,7 @@ export function PlaygroundApp() {
 		() => workspace.collections.changes,
 		() => workspace.cloud.schedule(),
 	);
+	createEffect(() => workspace.cloud.profile, showAs);
 
 	// Every edit saves: code and Flow positions alike, a moment after the last change.
 	createEffect(

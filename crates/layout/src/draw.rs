@@ -15,7 +15,7 @@ const MAX_STOPS: usize = 4;
 const TO_BOTTOM: f32 = 180.0;
 const TO_RIGHT: f32 = 90.0;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, PartialEq, Clone)]
 pub struct Run {
     pub text: String,
     pub color: Option<[f32; 4]>,
@@ -25,7 +25,7 @@ pub struct Run {
     pub image: Option<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, PartialEq, Clone)]
 pub struct Label {
     pub text: String,
     pub runs: Vec<Run>,
@@ -619,9 +619,35 @@ impl<'a> Walk<'a> {
             });
         }
 
-        if visible(&placed) {
-            self.drawing.shapes.push(Shape { clip, ..placed });
+        if !visible(&placed) {
+            return;
         }
+
+        let padding = edges(tree.props.get("padding"))
+            .filter(|quad| placed.label.is_some() && quad.iter().any(|edge| *edge != 0.0));
+        let Some(padding) = padding else {
+            self.drawing.shapes.push(Shape { clip, ..placed });
+            return;
+        };
+        let words = Shape {
+            frame: inset(placed.frame, padding, space.scale),
+            rotation: placed.rotation,
+            label: placed.label.clone(),
+            opacity: placed.opacity,
+            clip,
+            ..block(placed.frame, [0.0; 4], 0.0, placed.scroller)
+        };
+        let behind = Shape {
+            label: None,
+            clip,
+            ..placed
+        };
+
+        if visible(&behind) {
+            self.drawing.shapes.push(behind);
+        }
+
+        self.drawing.shapes.push(words);
     }
 
     fn children(&mut self, tree: &'a Tree, path: &str, space: &Space, held: &Held) {

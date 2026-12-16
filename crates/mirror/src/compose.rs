@@ -1,6 +1,7 @@
 use crate::clock::Clock;
 use crate::ink;
 use crate::message::rows;
+use crate::myself;
 use crate::node::{Node, Prop, Writer};
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
 use crate::snapshot::{Message, Snapshot, View};
@@ -117,6 +118,16 @@ impl Composer<'_> {
         messages
     }
 
+    fn myself(&mut self) {
+        let Some(me) = &self.view.me else {
+            return;
+        };
+
+        for (node, props) in myself::changes(self.tree, me) {
+            self.update(Some(node), &props);
+        }
+    }
+
     fn chat(&mut self) {
         let tree = self.tree;
         let Some(body) = named(tree, "chat-body") else {
@@ -128,6 +139,7 @@ impl Composer<'_> {
         };
         let writing = Writing {
             snapshot: self.snapshot,
+            me: self.view.me.as_ref().map(|me| &me.person),
             clock: Clock {
                 now_ms: self.view.now_ms,
                 offset_minutes: self.view.offset_minutes,
@@ -353,6 +365,7 @@ pub fn compose(
         touched: false,
     };
 
+    composer.myself();
     composer.chat();
     composer.server_header();
     composer.channel_list();

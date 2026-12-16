@@ -76,6 +76,30 @@ pub struct User {
     pub global_name: Option<String>,
     pub avatar: Option<String>,
     pub bot: bool,
+    pub avatar_decoration_data: Option<Asset>,
+    pub collectibles: Option<Collectibles>,
+    pub primary_guild: Option<PrimaryGuild>,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct Asset {
+    pub asset: String,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct Collectibles {
+    pub nameplate: Option<Asset>,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct PrimaryGuild {
+    pub identity_guild_id: Option<String>,
+    pub identity_enabled: Option<bool>,
+    pub tag: Option<String>,
+    pub badge: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -84,6 +108,8 @@ pub struct Member {
     pub nick: Option<String>,
     pub avatar: Option<String>,
     pub roles: Vec<String>,
+    pub user: Option<User>,
+    pub avatar_decoration_data: Option<Asset>,
 }
 
 #[derive(Deserialize, Default)]
@@ -163,6 +189,22 @@ pub struct Person {
     pub avatar: Option<String>,
     pub color: Option<String>,
     pub bot: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct ServerTag {
+    pub name: String,
+    pub badge: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Profile {
+    #[serde(flatten)]
+    pub person: Person,
+    pub username: String,
+    pub decoration: Option<String>,
+    pub nameplate: Option<String>,
+    pub tag: Option<ServerTag>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -399,6 +441,39 @@ pub fn person(guild: &Guild, user: &User, member: Option<&Member>) -> Person {
         avatar: here.or(own),
         color,
         bot: user.bot,
+    }
+}
+
+fn server_tag(worn: &PrimaryGuild) -> Option<ServerTag> {
+    let name = worn.tag.clone().filter(|tag| !tag.is_empty())?;
+    let guild = worn.identity_guild_id.as_ref()?;
+
+    (worn.identity_enabled == Some(true)).then(|| ServerTag {
+        name,
+        badge: worn
+            .badge
+            .as_ref()
+            .map(|hash| format!("{CDN}/guild-tag-badges/{guild}/{hash}.png?size=32")),
+    })
+}
+
+pub fn profile(guild: &Guild, user: &User, member: Option<&Member>) -> Profile {
+    let decoration = member
+        .and_then(|member| member.avatar_decoration_data.as_ref())
+        .or(user.avatar_decoration_data.as_ref());
+    let nameplate = user
+        .collectibles
+        .as_ref()
+        .and_then(|worn| worn.nameplate.as_ref());
+
+    Profile {
+        person: person(guild, user, member),
+        username: user.username.clone(),
+        decoration: decoration
+            .map(|worn| format!("{CDN}/avatar-decoration-presets/{}.png?size=160&passthrough=false", worn.asset)),
+        nameplate: nameplate
+            .map(|worn| format!("{CDN}/assets/collectibles/{}static.png", worn.asset)),
+        tag: user.primary_guild.as_ref().and_then(server_tag),
     }
 }
 
