@@ -77,3 +77,30 @@ fn scrollers_clip_and_stick_to_their_end() {
     assert_eq!(shapes[1].frame[1], 20.0);
     assert_eq!(shapes[1].clip, Some([0.0, 0.0, 100.0, 100.0]));
 }
+
+#[test]
+fn styled_spans_become_runs() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 200.0,
+        "height": 100.0,
+        "tree": { "kind": "text", "props": { "textAlign": "center", "lineHeight": 20, "spans": [
+            { "text": "plain " },
+            { "text": "bold", "bold": true, "color": "#ff0000ff" },
+            { "text": " code", "monospace": true, "background": "#00000080" },
+        ] } },
+    }))
+    .expect("request");
+    let shapes = draw(&request.tree, &layout(&request));
+    let label = shapes[0].label.as_ref().expect("label");
+
+    assert_eq!(label.text, "plain bold code");
+    assert_eq!(
+        (label.align.as_str(), label.line_height),
+        ("center", Some(20.0))
+    );
+    assert_eq!(label.runs.len(), 3);
+    assert!(label.runs[1].bold);
+    assert_eq!(label.runs[1].color, Some([1.0, 0.0, 0.0, 1.0]));
+    assert!(label.runs[2].monospace);
+    assert!(label.runs[2].background.is_some());
+}

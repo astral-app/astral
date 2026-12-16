@@ -10,11 +10,23 @@ const DEFAULT_FONT_SIZE: f32 = 16.0;
 const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 #[derive(Debug, Serialize, PartialEq)]
+pub struct Run {
+    pub text: String,
+    pub color: Option<[f32; 4]>,
+    pub bold: bool,
+    pub monospace: bool,
+    pub background: Option<[f32; 4]>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
 pub struct Label {
     pub text: String,
+    pub runs: Vec<Run>,
     pub color: [f32; 4],
     pub size: f32,
     pub weight: f32,
+    pub line_height: Option<f32>,
+    pub align: String,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -58,18 +70,34 @@ fn faded(color: [f32; 4], opacity: f32) -> [f32; 4] {
     [color[0], color[1], color[2], color[3] * opacity]
 }
 
-fn label_text(props: &Map<String, Value>) -> String {
+fn run(span: &Value, opacity: f32) -> Option<Run> {
+    let span = span.as_object()?;
+    let faded_color = |key: &str| color(span, key).map(|value| faded(value, opacity));
+
+    Some(Run {
+        text: text(span, "text").unwrap_or_default().to_owned(),
+        color: faded_color("color"),
+        bold: span.get("bold") == Some(&Value::Bool(true)),
+        monospace: span.get("monospace") == Some(&Value::Bool(true)),
+        background: faded_color("background"),
+    })
+}
+
+fn runs(props: &Map<String, Value>, opacity: f32) -> Vec<Run> {
     if let Some(Value::Array(spans)) = props.get("spans") {
-        return spans
-            .iter()
-            .filter_map(|span| span.get("text").and_then(Value::as_str))
-            .collect();
+        return spans.iter().filter_map(|span| run(span, opacity)).collect();
     }
 
-    text(props, "text")
-        .or_else(|| text(props, "value"))
-        .unwrap_or_default()
-        .to_owned()
+    vec![Run {
+        text: text(props, "text")
+            .or_else(|| text(props, "value"))
+            .unwrap_or_default()
+            .to_owned(),
+        color: None,
+        bold: false,
+        monospace: text(props, "fontFamily") == Some("monospace"),
+        background: None,
+    }]
 }
 
 fn label(tree: &Tree, opacity: f32) -> Option<Label> {
@@ -78,13 +106,17 @@ fn label(tree: &Tree, opacity: f32) -> Option<Label> {
     }
 
     let props = &tree.props;
-    let text = label_text(props);
+    let runs = runs(props, opacity);
+    let joined: String = runs.iter().map(|run| run.text.as_str()).collect();
 
-    (!text.is_empty()).then(|| Label {
-        text,
+    (!joined.is_empty()).then(|| Label {
+        text: joined,
+        runs,
         color: faded(color(props, "color").unwrap_or(DEFAULT_TEXT_COLOR), opacity),
         size: number(props, "fontSize").unwrap_or(DEFAULT_FONT_SIZE),
         weight: number(props, "fontWeight").unwrap_or(400.0),
+        line_height: number(props, "lineHeight"),
+        align: text(props, "textAlign").unwrap_or("left").to_owned(),
     })
 }
 

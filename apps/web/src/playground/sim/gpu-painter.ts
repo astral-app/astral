@@ -1,4 +1,6 @@
-import type { DrawShape } from '~/playground/engine/preview';
+import type { DrawRun, DrawShape } from '~/playground/engine/preview';
+
+import { lineHeightOf, lineStart, runFont, wrapRuns } from './label-runs';
 
 import { pictureSource } from './phoenix-style';
 
@@ -6,7 +8,6 @@ const SHAPE_FLOATS = 24;
 const IMAGE_FLOATS = 12;
 const BYTES_PER_FLOAT = 4;
 const ICON_SIZE = 96;
-const LABEL_FONT = "'gg sans', 'Noto Sans', sans-serif";
 
 const QUAD = `const CORNERS = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1));
 
@@ -267,8 +268,13 @@ function drawLabels(
 		}
 
 		const [x, y, labelWidth, labelHeight] = shape.frame;
-		const lines = label.text.split('\n');
-		const line = labelHeight / Math.max(lines.length, 1);
+		const lineHeight = lineHeightOf(label);
+		const measure = (text: string, run: DrawRun) => {
+			context.font = runFont(label, run);
+
+			return context.measureText(text).width;
+		};
+		const lines = wrapRuns(label, labelWidth, measure);
 
 		context.save();
 		context.beginPath();
@@ -281,10 +287,21 @@ function drawLabels(
 			context.clip();
 		}
 
-		context.font = `${label.weight} ${label.size}px ${LABEL_FONT}`;
-		context.fillStyle = cssColor(label.color);
-		lines.forEach((text, index) => {
-			context.fillText(text, x, y + index * line + Math.max(0, (line - label.size) / 2));
+		lines.forEach((line, index) => {
+			const top = y + index * lineHeight;
+			const left = x + lineStart(label, line, labelWidth);
+			const glyphTop = top + Math.max(0, (lineHeight - label.size) / 2);
+
+			for (const piece of line.pieces) {
+				if (piece.run.background) {
+					context.fillStyle = cssColor(piece.run.background);
+					context.fillRect(left + piece.x, top, piece.width, lineHeight);
+				}
+
+				context.font = runFont(label, piece.run);
+				context.fillStyle = cssColor(piece.run.color ?? label.color);
+				context.fillText(piece.text, left + piece.x, glyphTop);
+			}
 		});
 		context.restore();
 	}

@@ -317,7 +317,23 @@ export function phoenixLayout(
 	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
 }
 
-export type DrawLabel = { text: string; color: number[]; size: number; weight: number };
+export type DrawRun = {
+	text: string;
+	color: number[] | null;
+	bold: boolean;
+	monospace: boolean;
+	background: number[] | null;
+};
+
+export type DrawLabel = {
+	text: string;
+	runs: DrawRun[];
+	color: number[];
+	size: number;
+	weight: number;
+	line_height: number | null;
+	align: string;
+};
 
 export type DrawShape = {
 	frame: PhoenixFrame;
