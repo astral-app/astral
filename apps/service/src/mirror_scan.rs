@@ -1,12 +1,12 @@
 use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
 use crate::mirror::{
-    Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads, message,
-    person, server,
+    Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads,
+    mentioned_roles, message, person, server,
 };
 use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use worker::{Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
 
 pub const CRON: &str = "7-59/15 * * * *";
@@ -21,7 +21,6 @@ const CACHE_SECONDS: u32 = 120;
 
 #[derive(Serialize, Deserialize, Clone)]
 struct KnownPerson {
-    key: String,
     read_at: i64,
     person: Person,
 }
@@ -38,30 +37,29 @@ async fn discord<T: serde::de::DeserializeOwned>(token: &str, path: &str) -> Res
     .await
 }
 
-fn writers(history: &BTreeMap<String, Vec<Message>>) -> BTreeMap<String, User> {
-    let replied = |message: &Message| {
-        message
-            .referenced_message
-            .as_ref()
-            .map(|replied| replied.author.clone())
+fn people_in(history: &BTreeMap<String, Vec<Message>>) -> BTreeMap<String, User> {
+    let named = |message: &Message| {
+        let mut users = message.mentions.clone();
+        users.push(message.author.clone());
+        users
     };
 
     history
         .values()
         .flatten()
-        .flat_map(|message| [Some(message.author.clone()), replied(message)])
-        .flatten()
+        .flat_map(|message| {
+            let mut users = named(message);
+            users.extend(
+                message
+                    .referenced_message
+                    .as_deref()
+                    .into_iter()
+                    .flat_map(named),
+            );
+            users
+        })
         .map(|user| (user.id.clone(), user))
         .collect()
-}
-
-fn free_key(known: &KnownPeople) -> String {
-    let taken: BTreeSet<&str> = known.values().map(|person| person.key.as_str()).collect();
-
-    (0..)
-        .map(|index: usize| format!("p{index}"))
-        .find(|key| !taken.contains(key.as_str()))
-        .unwrap_or_default()
 }
 
 async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known: &mut KnownPeople) {
@@ -78,7 +76,6 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
             continue;
         }
 
-        let key = current.map_or_else(|| free_key(known), |person| person.key.clone());
         let asked = lookups < PEOPLE_PER_RUN;
         let member = if asked {
             lookups += 1;
@@ -95,7 +92,6 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
         known.insert(
             id.clone(),
             KnownPerson {
-                key,
                 read_at,
                 person: person(guild, user, member.as_ref()),
             },
@@ -146,21 +142,12 @@ async fn sync_server(env: &Env) -> Result<()> {
     let history = history(&token, &guild, &channels).await;
     let mut known = known_people(&store).await?;
 
-    meet(&token, &guild, &writers(&history), &mut known).await;
+    meet(&token, &guild, &people_in(&history), &mut known).await;
 
-    let key_of = |id: &str| {
-        known
-            .get(id)
-            .map(|person| person.key.clone())
-            .unwrap_or_default()
-    };
     let messages = history
         .iter()
         .map(|(channel, held)| {
-            let shown = held
-                .iter()
-                .filter_map(|each| message(each, &guild, &channels, key_of))
-                .collect();
+            let shown = held.iter().filter_map(message).collect();
 
             (channel.clone(), shown)
         })
@@ -170,9 +157,10 @@ async fn sync_server(env: &Env) -> Result<()> {
         server: server(&guild),
         channels: channel_list(&guild, &channels),
         people: known
-            .values()
-            .map(|person| (person.key.clone(), person.person.clone()))
+            .iter()
+            .map(|(id, known)| (id.clone(), known.person.clone()))
             .collect(),
+        roles: mentioned_roles(&guild, history.values().flatten()),
         messages,
     };
 

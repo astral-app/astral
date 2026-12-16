@@ -56,7 +56,7 @@ Every 15 minutes a second cron run reads the astral Discord server as `@everyone
 
 - the server's name, icon and counts, and the channels `@everyone` may view, in Discord's order;
 - the 40 newest messages of each text channel whose history `@everyone` may read, except age-restricted ones;
-- the writers' names, avatars and name colours, without their Discord ids.
+- the names, avatars and name colours of the people who wrote or are mentioned in them.
 
 `GET /v1/studio/server` returns the snapshot. Each run replaces it, so deleted messages disappear with the next one. Nothing is ever sent to Discord. Message text needs the Message Content intent on the astral application.
 

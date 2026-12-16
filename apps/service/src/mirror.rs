@@ -170,6 +170,12 @@ pub struct MirroredServer {
     pub community: bool,
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct MirroredRole {
+    pub name: String,
+    pub color: Option<String>,
+}
+
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct MirroredChannel {
     pub id: String,
@@ -230,6 +236,7 @@ pub struct Mirror {
     pub server: MirroredServer,
     pub channels: Vec<MirroredChannel>,
     pub people: BTreeMap<String, Person>,
+    pub roles: BTreeMap<String, MirroredRole>,
     pub messages: BTreeMap<String, Vec<MirroredMessage>>,
 }
 
@@ -377,65 +384,6 @@ pub fn person(guild: &Guild, user: &User, member: Option<&Member>) -> Person {
     }
 }
 
-fn name_of(users: &[User], id: &str) -> Option<String> {
-    users.iter().find(|user| user.id == id).map(|user| {
-        user.global_name
-            .clone()
-            .unwrap_or_else(|| user.username.clone())
-    })
-}
-
-fn mention(inside: &str, message: &Message, guild: &Guild, channels: &[Channel]) -> Option<String> {
-    if let Some(id) = inside.strip_prefix("@&") {
-        return guild
-            .roles
-            .iter()
-            .find(|role| role.id == id)
-            .map(|role| format!("@{}", role.name));
-    }
-
-    if let Some(id) = inside.strip_prefix('@') {
-        let id = id.trim_start_matches('!');
-        let name = name_of(&message.mentions, id).unwrap_or_else(|| "unknown-user".to_owned());
-
-        return Some(format!("@{name}"));
-    }
-
-    let id = inside.strip_prefix('#')?;
-    let name = channels
-        .iter()
-        .find(|channel| channel.id == id && everyone_sees(guild, channel))
-        .and_then(|channel| channel.name.clone())
-        .unwrap_or_else(|| "No Access".to_owned());
-
-    Some(format!("#{name}"))
-}
-
-pub fn readable(text: &str, message: &Message, guild: &Guild, channels: &[Channel]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-
-    while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
-        rest = &rest[start..];
-
-        let resolved = rest
-            .find('>')
-            .and_then(|end| Some((end, mention(&rest[1..end], message, guild, channels)?)));
-
-        if let Some((end, name)) = resolved {
-            out.push_str(&format!("<{name}>"));
-            rest = &rest[end + 1..];
-        } else {
-            out.push('<');
-            rest = &rest[1..];
-        }
-    }
-
-    out.push_str(rest);
-    out
-}
-
 fn picture(url: &str, width: Option<u32>, height: Option<u32>) -> Option<MirroredImage> {
     Some(MirroredImage {
         url: url.to_owned(),
@@ -482,12 +430,31 @@ fn reaction(reaction: &Reaction) -> Option<MirroredReaction> {
     })
 }
 
-pub fn message(
-    message: &Message,
+pub fn mentioned_roles<'a>(
     guild: &Guild,
-    channels: &[Channel],
-    person_key: impl Fn(&str) -> String,
-) -> Option<MirroredMessage> {
+    messages: impl Iterator<Item = &'a Message> + Clone,
+) -> BTreeMap<String, MirroredRole> {
+    guild
+        .roles
+        .iter()
+        .filter(|role| {
+            let mention = format!("<@&{}>", role.id);
+            messages
+                .clone()
+                .any(|message| message.content.contains(&mention))
+        })
+        .map(|role| {
+            let shown = MirroredRole {
+                name: role.name.clone(),
+                color: (role.color != 0).then(|| hex(role.color)),
+            };
+
+            (role.id.clone(), shown)
+        })
+        .collect()
+}
+
+pub fn message(message: &Message) -> Option<MirroredMessage> {
     let joined = message.kind == JOINED;
 
     if !joined && !SHOWN_MESSAGES.contains(&message.kind) {
@@ -504,14 +471,14 @@ pub fn message(
 
     Some(MirroredMessage {
         id: message.id.clone(),
-        author: person_key(&message.author.id),
+        author: message.author.id.clone(),
         sent: message.timestamp.clone(),
         edited: message.edited_timestamp.is_some(),
         joined,
-        content: readable(&message.content, message, guild, channels),
+        content: message.content.clone(),
         reply: reply.flatten().map(|replied| MirroredReply {
-            author: person_key(&replied.author.id),
-            content: readable(&replied.content, replied, guild, channels),
+            author: replied.author.id.clone(),
+            content: replied.content.clone(),
         }),
         images: message
             .attachments

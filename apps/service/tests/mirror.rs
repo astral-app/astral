@@ -1,5 +1,6 @@
 use astral_service::mirror::{
-    Channel, Guild, Member, Message, User, channel_list, everyone_reads, message, person,
+    Channel, Guild, Member, Message, User, channel_list, everyone_reads, mentioned_roles, message,
+    person,
 };
 use serde_json::{Value, json};
 
@@ -67,28 +68,25 @@ fn a_person_wears_their_highest_colored_role_and_server_name() {
 }
 
 #[test]
-fn mentions_become_names_and_hide_channels_everyone_cannot_see() {
+fn a_message_keeps_its_text_reply_pictures_and_files() {
     let sent: Message = read(json!({
-        "id": "9", "type": 19, "author": { "id": "5" },
-        "content": "hi <@7> <@&2> see <#13> not <#11> 1 < 2 <:wave:8>",
-        "mentions": [{ "id": "7", "username": "bob" }],
+        "id": "9", "type": 19, "author": { "id": "5" }, "content": "hi <@7> <@&2>",
         "referenced_message": { "id": "8", "author": { "id": "7" }, "content": "earlier" },
         "attachments": [
             { "url": "https://cdn/a.png", "filename": "a.png", "content_type": "image/png", "width": 4, "height": 3 },
             { "url": "https://cdn/b.zip", "filename": "b.zip", "content_type": "application/zip" },
         ],
     }));
-    let shown = message(&sent, &guild(), &channels(), |id| format!("p{id}")).expect("shown");
+    let shown = message(&sent).expect("shown");
+    let roles = mentioned_roles(&guild(), [&sent].into_iter());
 
-    assert_eq!(
-        shown.content,
-        "hi <@bob> <@Dev> see <#chat> not <#No Access> 1 < 2 <:wave:8>"
-    );
-    assert_eq!(shown.reply.map(|reply| reply.author).as_deref(), Some("p7"));
+    assert_eq!(shown.content, "hi <@7> <@&2>");
+    assert_eq!(shown.reply.map(|reply| reply.author).as_deref(), Some("7"));
     assert_eq!(
         (shown.images.len(), shown.files),
         (1, vec!["b.zip".to_owned()])
     );
+    assert_eq!(roles.keys().collect::<Vec<_>>(), ["2"]);
 }
 
 #[test]
@@ -96,7 +94,7 @@ fn leaves_out_system_messages_except_joins() {
     let of_kind = |kind: u8| {
         let sent: Message = read(json!({ "id": "9", "type": kind }));
 
-        message(&sent, &guild(), &channels(), str::to_owned)
+        message(&sent)
     };
 
     assert!(of_kind(6).is_none());
