@@ -1083,6 +1083,13 @@ struct LottieFrame {
 }
 
 #[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct DrawRequest {
+    tree: astral_layout::Tree,
+    frames: std::collections::BTreeMap<String, astral_layout::Frame>,
+}
+
+#[cfg(feature = "preview")]
 fn lottie_load(input: &str) -> Result<Value, String> {
     use base64::Engine;
 
@@ -1286,6 +1293,10 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phoenix_layout" => read::<astral_layout::Request>(input)
             .and_then(|request| json_value(&astral_layout::layout(&request))),
+        #[cfg(feature = "preview")]
+        "phoenix_draw" => read::<DrawRequest>(input).and_then(|request| {
+            json_value(&astral_layout::draw::draw(&request.tree, &request.frames))
+        }),
         #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
         #[cfg(feature = "preview")]

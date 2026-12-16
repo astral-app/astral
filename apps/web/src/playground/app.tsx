@@ -39,6 +39,7 @@ import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
 import { SyncDialog } from './publish/sync-dialog';
+import { gpuAvailable, gpuSwitch, setGpuDrawing } from './sim/gpu-mode';
 import { ManifestProblems } from './manifest-problems';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
@@ -301,6 +302,13 @@ export function PlaygroundApp() {
 						setSyncOpen(true);
 					},
 				},
+			gpuAvailable() && {
+				id: 'gpu',
+				label: gpuSwitch() ? 'Draw the phone with HTML' : 'Draw the phone with WebGPU',
+				group: 'Project',
+				icon: PhoneIcon,
+				run: () => setGpuDrawing(!gpuSwitch()),
+			},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',

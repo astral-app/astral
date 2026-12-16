@@ -25,6 +25,8 @@ import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
+import { GpuScreen } from './gpu-screen';
+import { gpuDrawing } from './gpu-mode';
 
 export type PhoenixViewProps = {
 	node: PhoenixNode;
@@ -302,7 +304,18 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 
 	return (
 		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
-			<PhoenixView node={tree()} path='' frames={frames} />
+			<Show
+				when={gpuDrawing() && laidOut()?.tree === tree() ? laidOut() : undefined}
+				fallback={<PhoenixView node={tree()} path='' frames={frames} />}
+			>
+				{(laid) => (
+					<GpuScreen
+						tree={laid().tree}
+						frames={laid().frames}
+						fallback={<PhoenixView node={tree()} path='' frames={frames} />}
+					/>
+				)}
+			</Show>
 		</div>
 	);
 }

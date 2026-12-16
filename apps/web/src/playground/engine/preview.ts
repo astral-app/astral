@@ -317,6 +317,27 @@ export function phoenixLayout(
 	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
 }
 
+export type DrawLabel = { text: string; color: number[]; size: number; weight: number };
+
+export type DrawShape = {
+	frame: PhoenixFrame;
+	fill: number[];
+	radius: number;
+	border: number;
+	border_color: number[];
+	label: DrawLabel | null;
+};
+
+/**
+ * Turns a laid-out node tree into the boxes and labels a GPU paints, at absolute positions.
+ * @param tree The node tree.
+ * @param frames Its frames from phoenixLayout.
+ * @returns The shapes in paint order.
+ */
+export function phoenixDraw(tree: PhoenixNode, frames: PhoenixFrames): Promise<DrawShape[]> {
+	return tool<DrawShape[]>('phoenix_draw', JSON.stringify({ tree, frames }));
+}
+
 function base64(bytes: Uint8Array): string {
 	let binary = '';
 
