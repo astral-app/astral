@@ -37,3 +37,43 @@ fn shapes_sit_at_absolute_frames_and_skip_bare_views() {
     );
     assert_eq!(shapes[1].label.as_ref().map(|label| label.size), Some(14.0));
 }
+
+#[test]
+fn pictures_and_gradients_reach_the_draw_list() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": { "backgroundGradient": { "angle": 90, "colors": ["#ff0000ff", "#00ff00ff", "#0000ffff"] } }, "children": [
+            { "kind": "image", "props": { "width": 20, "height": 20, "uri": "res://icon", "tint": "#ffffffff" } },
+        ] },
+    }))
+    .expect("request");
+    let shapes = draw(&request.tree, &layout(&request));
+    let gradient = shapes[0].gradient.as_ref().expect("gradient");
+
+    assert_eq!(
+        (gradient.angle, gradient.from, gradient.to),
+        (90.0, [1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0])
+    );
+    assert_eq!(shapes[1].image.as_deref(), Some("res://icon"));
+    assert_eq!(shapes[1].tint, Some([1.0; 4]));
+}
+
+#[test]
+fn scrollers_clip_and_stick_to_their_end() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "list", "props": { "stickToEnd": true, "height": "fill" }, "children": [
+            { "kind": "view", "props": { "height": 80, "background": "#ff0000ff" } },
+            { "kind": "view", "props": { "height": 80, "background": "#00ff00ff" } },
+        ] },
+    }))
+    .expect("request");
+    let shapes = draw(&request.tree, &layout(&request));
+
+    assert_eq!(shapes.len(), 2);
+    assert_eq!(shapes[0].frame[1], -60.0);
+    assert_eq!(shapes[1].frame[1], 20.0);
+    assert_eq!(shapes[1].clip, Some([0.0, 0.0, 100.0, 100.0]));
+}

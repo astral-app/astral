@@ -326,6 +326,10 @@ export type DrawShape = {
 	border: number;
 	border_color: number[];
 	label: DrawLabel | null;
+	image: string | null;
+	tint: number[] | null;
+	gradient: { angle: number; from: number[]; to: number[] } | null;
+	clip: PhoenixFrame | null;
 };
 
 /**

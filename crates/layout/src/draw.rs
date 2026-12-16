@@ -18,6 +18,13 @@ pub struct Label {
 }
 
 #[derive(Debug, Serialize, PartialEq)]
+pub struct Gradient {
+    pub angle: f32,
+    pub from: [f32; 4],
+    pub to: [f32; 4],
+}
+
+#[derive(Debug, Serialize, PartialEq)]
 pub struct Shape {
     pub frame: Frame,
     pub fill: [f32; 4],
@@ -25,6 +32,10 @@ pub struct Shape {
     pub border: f32,
     pub border_color: [f32; 4],
     pub label: Option<Label>,
+    pub image: Option<String>,
+    pub tint: Option<[f32; 4]>,
+    pub gradient: Option<Gradient>,
+    pub clip: Option<Frame>,
 }
 
 pub fn parse_color(value: &str) -> Option<[f32; 4]> {
@@ -85,7 +96,35 @@ fn fill(props: &Map<String, Value>) -> Option<[f32; 4]> {
     color(props, "background").or_else(|| color(props, "bg"))
 }
 
-fn shape(tree: &Tree, frame: Frame, opacity: f32) -> Shape {
+fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
+    let gradient = props.get("backgroundGradient")?.as_object()?;
+    let colors: Vec<[f32; 4]> = gradient
+        .get("colors")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(parse_color)
+        .collect();
+    let (from, to) = (*colors.first()?, *colors.last()?);
+
+    (colors.len() >= 2).then(|| Gradient {
+        angle: number(gradient, "angle").unwrap_or(0.0),
+        from: faded(from, opacity),
+        to: faded(to, opacity),
+    })
+}
+
+fn image(tree: &Tree) -> Option<String> {
+    if tree.kind != "image" && tree.kind != "player" {
+        return None;
+    }
+
+    text(&tree.props, "uri")
+        .or_else(|| text(&tree.props, "src"))
+        .map(str::to_owned)
+}
+
+fn shape(tree: &Tree, frame: Frame, opacity: f32, clip: Option<Frame>) -> Shape {
     let props = &tree.props;
     let border = number(props, "borderWidth").unwrap_or(0.0).max(0.0);
 
@@ -98,6 +137,10 @@ fn shape(tree: &Tree, frame: Frame, opacity: f32) -> Shape {
         border,
         border_color: faded(color(props, "borderColor").unwrap_or_default(), opacity),
         label: label(tree, opacity),
+        image: image(tree),
+        tint: color(props, "tint").map(|tint| faded(tint, opacity)),
+        gradient: gradient(props, opacity),
+        clip,
     }
 }
 
@@ -105,6 +148,8 @@ fn visible(shape: &Shape) -> bool {
     shape.fill[3] > 0.0
         || (shape.border > 0.0 && shape.border_color[3] > 0.0)
         || shape.label.is_some()
+        || shape.image.is_some()
+        || shape.gradient.is_some()
 }
 
 fn child_path(parent: &str, index: usize) -> String {
@@ -115,41 +160,105 @@ fn child_path(parent: &str, index: usize) -> String {
     }
 }
 
-fn walk(
-    tree: &Tree,
-    path: &str,
-    origin: (f32, f32),
-    opacity: f32,
-    frames: &BTreeMap<String, Frame>,
-    shapes: &mut Vec<Shape>,
-) {
-    if is_hidden(tree) {
-        return;
-    }
+fn scrolls(tree: &Tree) -> bool {
+    matches!(tree.kind.as_str(), "list" | "scroll" | "hscroll")
+}
 
-    let Some(&[x, y, width, height]) = frames.get(path) else {
-        return;
+fn intersect(clip: Option<Frame>, frame: Frame) -> Frame {
+    let Some([x, y, width, height]) = clip else {
+        return frame;
     };
 
-    let at = (origin.0 + x, origin.1 + y);
-    let opacity = opacity
-        * number(&tree.props, "opacity")
-            .unwrap_or(1.0)
-            .clamp(0.0, 1.0);
-    let placed = shape(tree, [at.0, at.1, width, height], opacity);
+    let left = x.max(frame[0]);
+    let top = y.max(frame[1]);
+    let right = (x + width).min(frame[0] + frame[2]);
+    let bottom = (y + height).min(frame[1] + frame[3]);
 
-    if visible(&placed) {
-        shapes.push(placed);
+    [left, top, (right - left).max(0.0), (bottom - top).max(0.0)]
+}
+
+fn scroll_offset(
+    tree: &Tree,
+    path: &str,
+    size: (f32, f32),
+    frames: &BTreeMap<String, Frame>,
+) -> (f32, f32) {
+    if tree.props.get("stickToEnd") != Some(&Value::Bool(true)) {
+        return (0.0, 0.0);
     }
 
-    for (index, child) in visible_children(tree).iter().enumerate() {
-        walk(child, &child_path(path, index), at, opacity, frames, shapes);
+    let end = (0..visible_children(tree).len())
+        .filter_map(|index| frames.get(&child_path(path, index)))
+        .fold((0.0f32, 0.0f32), |end, frame| {
+            (
+                end.0.max(frame[0] + frame[2]),
+                end.1.max(frame[1] + frame[3]),
+            )
+        });
+
+    if tree.kind == "hscroll" {
+        ((end.0 - size.0).max(0.0), 0.0)
+    } else {
+        (0.0, (end.1 - size.1).max(0.0))
+    }
+}
+
+struct Walk<'a> {
+    frames: &'a BTreeMap<String, Frame>,
+    shapes: Vec<Shape>,
+}
+
+impl Walk<'_> {
+    fn node(
+        &mut self,
+        tree: &Tree,
+        path: &str,
+        origin: (f32, f32),
+        opacity: f32,
+        clip: Option<Frame>,
+    ) {
+        if is_hidden(tree) {
+            return;
+        }
+
+        let Some(&[x, y, width, height]) = self.frames.get(path) else {
+            return;
+        };
+
+        let at = (origin.0 + x, origin.1 + y);
+        let frame = [at.0, at.1, width, height];
+        let opacity = opacity
+            * number(&tree.props, "opacity")
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0);
+        let placed = shape(tree, frame, opacity, clip);
+
+        if visible(&placed) {
+            self.shapes.push(placed);
+        }
+
+        let (inner, content) = if scrolls(tree) {
+            let offset = scroll_offset(tree, path, (width, height), self.frames);
+            (
+                Some(intersect(clip, frame)),
+                (at.0 - offset.0, at.1 - offset.1),
+            )
+        } else {
+            (clip, at)
+        };
+
+        for (index, child) in visible_children(tree).iter().enumerate() {
+            self.node(child, &child_path(path, index), content, opacity, inner);
+        }
     }
 }
 
 pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Vec<Shape> {
-    let mut shapes = Vec::new();
-    walk(tree, "", (0.0, 0.0), 1.0, frames, &mut shapes);
+    let mut walk = Walk {
+        frames,
+        shapes: Vec::new(),
+    };
+    walk.node(tree, "", (0.0, 0.0), 1.0, None);
 
-    shapes
+    walk.shapes
 }
