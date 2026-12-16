@@ -600,6 +600,14 @@ pub struct Target {
     pub input: bool,
     pub media: bool,
     pub scrim: bool,
+    pub sheet: Option<Sheet>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Sheet {
+    pub frame: Frame,
+    pub radii: [f32; 4],
+    pub dim: Option<[f32; 4]>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Default)]
@@ -723,6 +731,7 @@ impl<'a> Walk<'a> {
                 input,
                 media,
                 scrim: false,
+                sheet: None,
             });
         }
     }
@@ -870,6 +879,11 @@ impl<'a> Walk<'a> {
         let frame = space.frame();
 
         let page_sheet = presentation::is_page_sheet(tree);
+        let corners = if page_sheet {
+            presentation::PAGE_SHEET_RADII
+        } else {
+            radii(&tree.props, space.scale)
+        };
         let scrim = color(&tree.props, "scrimColor")
             .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
 
@@ -889,6 +903,11 @@ impl<'a> Walk<'a> {
             input: false,
             media: false,
             scrim: true,
+            sheet: Some(Sheet {
+                frame,
+                radii: corners,
+                dim: scrim.map(|scrim| faded(scrim, opacity)),
+            }),
         });
         self.inside(
             tree,
@@ -899,11 +918,7 @@ impl<'a> Walk<'a> {
                 scroller: None,
                 clip: Some(Clip {
                     frame,
-                    radii: if page_sheet {
-                        presentation::PAGE_SHEET_RADII
-                    } else {
-                        radii(&tree.props, space.scale)
-                    },
+                    radii: corners,
                     hole: None,
                 }),
                 touch: true,
@@ -942,7 +957,19 @@ pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
     walk.node(tree, "", &Space::default(), &held);
 
     while !walk.raised.is_empty() {
-        let sheet = walk.raised.remove(0);
+        let mut sheet = walk.raised.remove(0);
+        let is_covered = presentation::is_page_sheet(sheet.tree)
+            && walk
+                .raised
+                .iter()
+                .any(|above| presentation::is_page_sheet(above.tree));
+
+        if is_covered {
+            sheet.space = sheet
+                .space
+                .inset_from_top(presentation::COVERED_SHEET_INSET);
+        }
+
         walk.raise(sheet, screen);
     }
 

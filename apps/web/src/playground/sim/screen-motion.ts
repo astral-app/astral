@@ -7,12 +7,10 @@ const MIN_SLIDE_MS = 120;
 
 const AWAY: Record<Motion, Keyframe> = {
 	push: { transform: 'translateX(100%)' },
-	cover: { transform: 'translateY(100%)' },
 	sheet: { opacity: 0 },
 };
 const HERE: Record<Motion, Keyframe> = {
 	push: { transform: 'translateX(0)' },
-	cover: { transform: 'translateY(0)' },
 	sheet: { opacity: 1 },
 };
 

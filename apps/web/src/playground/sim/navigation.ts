@@ -1,6 +1,6 @@
 import type { PhoenixNode } from '~/playground/engine/preview';
 
-export type Motion = 'push' | 'sheet' | 'cover';
+export type Motion = 'push' | 'sheet';
 export type PressKind = 'tap' | 'long';
 export type Destination = { route: string; motion: Motion | null };
 export type Navigator = { previousRoute: string | undefined; back: () => boolean };
@@ -11,7 +11,17 @@ type Link = { id: RegExp; kind: PressKind; route: string; motion: Motion | null 
 export const BACK = 'back';
 
 const HOMES = new Set(['home', 'servers', 'dms']);
-const SWIPED_BACK = new Set(['chat', 'search', 'settings', 'you', 'notifications']);
+const UNCOVERED = new Set([
+	'chat',
+	'search',
+	'notifications',
+	'settings',
+	'you',
+	'members',
+	'menu',
+	'profile',
+	'emoji',
+]);
 const PRESS_EVENTS = new Set(['press', 'longPress']);
 
 const LINKS: Link[] = [
@@ -20,11 +30,11 @@ const LINKS: Link[] = [
 	{ id: /^navigation\.messages$/, kind: 'tap', route: 'dms', motion: null },
 	{ id: /^navigation\.server:/, kind: 'tap', route: 'home', motion: null },
 	{ id: /^navigation\.channel:|^dm\.row:/, kind: 'tap', route: 'chat', motion: 'push' },
-	{ id: /^you_bar_profile_button$/, kind: 'tap', route: 'you', motion: 'push' },
+	{ id: /^you_bar_profile_button$/, kind: 'tap', route: 'you', motion: 'sheet' },
 	{ id: /^you_bar_notifications_button$/, kind: 'tap', route: 'notifications', motion: 'push' },
-	{ id: /^you_tab_settings_button$/, kind: 'tap', route: 'settings', motion: 'push' },
+	{ id: /^you_tab_settings_button$/, kind: 'tap', route: 'settings', motion: 'sheet' },
 	{ id: /^(guild|dm)-search$|^search\.entry$/, kind: 'tap', route: 'search', motion: 'push' },
-	{ id: /^dm\.header$/, kind: 'tap', route: 'members', motion: 'cover' },
+	{ id: /^dm\.header$/, kind: 'tap', route: 'members', motion: 'sheet' },
 	{ id: /^message\.(avatar|author):/, kind: 'tap', route: 'profile', motion: 'sheet' },
 	{ id: /^composer\.expressions$/, kind: 'tap', route: 'emoji', motion: 'sheet' },
 	{ id: /^message-row$/, kind: 'long', route: 'menu', motion: 'sheet' },
@@ -99,13 +109,13 @@ export function routeBehind(route: string, navigator: Navigator): string | undef
 }
 
 /**
- * Finds the screen a finger dragging right uncovers. Lists and sheets have none, as in Discord.
+ * Finds the screen a finger uncovers, dragging a screen right or a sheet down. Lists have none, as in Discord.
  * @param route The screen on show.
  * @param navigator The routes shown before it.
  * @returns The route under it, or undefined when it cannot be dragged away.
  */
 export function routeUnder(route: string, navigator: Navigator): string | undefined {
-	return SWIPED_BACK.has(route)
+	return UNCOVERED.has(route)
 		? (routeBehind(route, navigator) ?? navigator.previousRoute)
 		: undefined;
 }

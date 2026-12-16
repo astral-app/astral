@@ -3,7 +3,11 @@ import './phone-overlays.css';
 
 import { For, Match, Show, Switch, createEffect, createSignal, onCleanup } from 'solid-js';
 
-import { ASTRAL_ROW_ID, withAstralSection } from '~/playground/sim/settings-section';
+import {
+	ASTRAL_ROW_ID,
+	PLUGINS_ROW_ID,
+	withAstralSection,
+} from '~/playground/sim/settings-section';
 import { PhoenixSheet, PhoenixToast } from '~/playground/sim/phoenix-overlays';
 import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
@@ -17,6 +21,8 @@ import {
 	followServer,
 	canWrite,
 	mirrorView,
+	actOnMessage,
+	holdMessage,
 	pickChannel,
 	replyTo,
 	sendHere,
@@ -94,7 +100,9 @@ export function Phone(props: PhoneProps) {
 			return true;
 		}
 
-		if (id !== ASTRAL_ROW_ID) {
+		actOnMessage(id);
+
+		if (id !== ASTRAL_ROW_ID && id !== PLUGINS_ROW_ID) {
 			return pickChannel(id);
 		}
 
@@ -228,6 +236,7 @@ export function Phone(props: PhoneProps) {
 									send={sendHere}
 									replies={canWrite()}
 									reply={replyTo}
+									hold={holdMessage}
 									draft={draft}
 								/>
 							</PhoenixInspector>

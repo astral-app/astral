@@ -58,6 +58,17 @@ impl Space {
         inner
     }
 
+    pub fn inset_from_top(&self, inset: f32) -> Self {
+        let [x, y, width, _] = self.frame();
+        let shrink = (width - inset * 2.0) / width.max(1.0);
+
+        Self {
+            scale: self.scale * shrink,
+            offset: [x + inset, y],
+            ..*self
+        }
+    }
+
     pub fn content(&self) -> Self {
         Self {
             rotation: 0.0,

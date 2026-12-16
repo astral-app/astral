@@ -1,0 +1,17 @@
+.sheet-slide {
+	grid-area: 1 / 1;
+	position: relative;
+	z-index: 1;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.sheet-slide-dim {
+	position: absolute;
+	inset: 0;
+}
+
+.sheet-slide-photo {
+	position: absolute;
+	will-change: transform;
+}

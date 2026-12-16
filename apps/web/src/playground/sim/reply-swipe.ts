@@ -1,10 +1,8 @@
 import './reply-swipe.css';
 
-import { paintNow } from './gpu-painter';
+import { boxIn, div, photograph, place } from './photograph';
 
 export type ReplySwipe = { move: (distance: number) => void; end: () => boolean };
-
-type Box = { left: number; top: number; width: number; height: number };
 
 const REACH = 64;
 const FREE_TRAVEL = 72;
@@ -13,66 +11,6 @@ const FLARE = 32;
 const COMPOSER_PADDING = 12;
 const RETURN_MS = 220;
 const RETURN_CURVE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
-
-function boxIn(page: HTMLElement, element: Element): Box {
-	const outer = page.getBoundingClientRect();
-	const inner = element.getBoundingClientRect();
-	const points = page.offsetWidth / outer.width;
-
-	return {
-		left: (inner.left - outer.left) * points,
-		top: (inner.top - outer.top) * points,
-		width: inner.width * points,
-		height: inner.height * points,
-	};
-}
-
-function div(name: string, children: Element[] = []): HTMLDivElement {
-	const element = document.createElement('div');
-
-	element.className = name;
-	element.append(...children);
-
-	return element;
-}
-
-function place(element: HTMLElement, { left, top, width, height }: Box) {
-	Object.assign(element.style, {
-		left: `${left}px`,
-		top: `${top}px`,
-		width: `${width}px`,
-		height: `${height}px`,
-	});
-}
-
-function photograph(page: HTMLElement, row: Box): HTMLCanvasElement {
-	const scale = window.devicePixelRatio || 1;
-	const photo = document.createElement('canvas');
-	const context = photo.getContext('2d');
-
-	photo.width = Math.round(row.width * scale);
-	photo.height = Math.round(row.height * scale);
-
-	if (!context) {
-		return photo;
-	}
-
-	context.scale(scale, scale);
-	context.translate(-row.left, -row.top);
-
-	for (const drawn of page.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu')) {
-		for (const video of drawn.parentElement?.querySelectorAll('video') ?? []) {
-			const box = boxIn(page, video);
-
-			context.drawImage(video, box.left, box.top, box.width, box.height);
-		}
-
-		paintNow(drawn);
-		context.drawImage(drawn, 0, 0, drawn.offsetWidth, drawn.offsetHeight);
-	}
-
-	return photo;
-}
 
 /**
  * Starts sliding a message to the left, which uncovers Discord's reply arrow.

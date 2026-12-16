@@ -13,6 +13,11 @@ use serde_json::Value;
 
 const EARNED_BADGE: &str = "https://cdn.discordapp.com/badge-icons/astral-badge-";
 const BADGE_ICONS: &str = "https://api.astral.llc/v1/badges/";
+const OWN_ACTIONS: [&str; 3] = [
+    "message.actions.edit",
+    "message.actions.pin",
+    "message.actions.delete",
+];
 const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
@@ -157,6 +162,46 @@ impl Composer<'_> {
                 && let Some(icon) = &icon
             {
                 self.update(Some(image), &[("uri", icon.clone().into())]);
+            }
+        }
+    }
+
+    fn message_menu(&mut self) {
+        let tree = self.tree;
+        let Some(pressed) = &self.view.pressed else {
+            return;
+        };
+
+        if self.view.sent.iter().any(|sent| sent.id == *pressed) {
+            return;
+        }
+
+        for hidden in OWN_ACTIONS {
+            let holds =
+                |node: &Value| children(node).any(|child| prop(child, "accessibilityId") == hidden);
+            let Some(card) = all(tree, &holds).first().copied() else {
+                continue;
+            };
+            let rows: Vec<&Value> = children(card).collect();
+            let at = rows
+                .iter()
+                .position(|row| prop(row, "accessibilityId") == hidden)
+                .unwrap_or_default();
+            let first = if at + 1 == rows.len() {
+                at.saturating_sub(1)
+            } else {
+                at
+            };
+            let kept: Vec<i32> = rows
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| *index != first && *index != first + 1)
+                .filter_map(|(_, row)| id_of(row))
+                .collect();
+
+            if let Some(id) = id_of(card) {
+                self.writer.children(id, &kept);
+                self.touched = true;
             }
         }
     }
@@ -530,6 +575,7 @@ pub fn compose(
 
     composer.myself();
     composer.badges();
+    composer.message_menu();
     composer.chat();
     composer.member_sheet();
     composer.server_header();

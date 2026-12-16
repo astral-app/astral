@@ -150,6 +150,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 					style={placed(props.target.frame)}
 					data-phoenix-id={id()}
 					data-scrim={props.target.scrim ? '' : undefined}
+					data-sheet={props.target.sheet ? JSON.stringify(props.target.sheet) : undefined}
 					ref={remember}
 				/>
 			}

@@ -58,11 +58,11 @@ describe('routeBehind', () => {
 });
 
 describe('routeUnder', () => {
-	test('uncovers the list under a chat, and nothing under a list or a sheet', () => {
+	test('uncovers the list under a chat and the screen under a sheet, and nothing under a list', () => {
 		expect(routeUnder('chat', navigator())).toBe('home');
 		expect(routeUnder('chat', navigator('dms'))).toBe('dms');
 		expect(routeUnder('settings', navigator('you'))).toBe('you');
 		expect(routeUnder('home', navigator('chat'))).toBeUndefined();
-		expect(routeUnder('members', navigator('chat'))).toBeUndefined();
+		expect(routeUnder('members', navigator('chat'))).toBe('chat');
 	});
 });

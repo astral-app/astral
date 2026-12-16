@@ -16,6 +16,7 @@ import { nodeOf } from './phoenix-inspector';
 import { PhoenixScreen } from './phoenix-view';
 import { comeBack, drag, enter, leave as slideAway, placeAway, settle } from './screen-motion';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
+import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import type { RealCut } from './screen-cuts';
 
 export type RealScreenProps = {
@@ -33,6 +34,7 @@ export type RealScreenProps = {
 	under?: RealCut;
 	replies?: boolean;
 	reply?: (message: string) => void;
+	hold?: (message: string) => void;
 };
 
 type Axis = 'x' | 'y';
@@ -50,6 +52,7 @@ type Press = {
 	velocity: number;
 	dragging: boolean;
 	page: HTMLElement | null;
+	sheet: SheetSlide | null;
 	travel: number;
 	answering: { swipe: ReplySwipe; message: string } | null;
 };
@@ -79,6 +82,7 @@ const PAINT_DEADLINE_MS = 1000;
 const PREPARE_DELAY_MS = 120;
 const SWIPE_VELOCITY = 0.35;
 const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
+const SHEET_SHARE = 1 / 3;
 const COMPOSER = 'composer';
 const MESSAGE_ROW = 'message-row';
 const SEND_BUTTON = 'send';
@@ -127,6 +131,8 @@ export function RealScreen(props: RealScreenProps) {
 	let motion: Motion | null = null;
 	let goingBack = false;
 	let waiting: Waiting | null = null;
+	let lifted: SheetSlide | null = null;
+	let uncovering: number | null = null;
 	let nextKey = 1;
 	let latestMove = 0;
 	let arrival: Promise<void> = Promise.resolve();
@@ -134,6 +140,7 @@ export function RealScreen(props: RealScreenProps) {
 	const elements = new Map<number, HTMLElement>();
 
 	const frontPage = () => pages().find((page) => page.key === front());
+	const nextPage = () => pages().find((page) => page.key === uncovering) ?? frontPage();
 	const frontElement = () => elements.get(front());
 	const underPage = () => pages()[pages().findIndex((page) => page.key === front()) - 1];
 
@@ -314,6 +321,12 @@ export function RealScreen(props: RealScreenProps) {
 			return;
 		}
 
+		const message = node && id === MESSAGE_ROW && node.props.key;
+
+		if (kind === 'long' && typeof message === 'string') {
+			props.hold?.(message);
+		}
+
 		const destination = node && destinationOf(node, kind);
 
 		if (destination) {
@@ -348,6 +361,7 @@ export function RealScreen(props: RealScreenProps) {
 			velocity: 0,
 			dragging: false,
 			page: null,
+			sheet: null,
 			travel: 0,
 			answering: null,
 		};
@@ -397,13 +411,71 @@ export function RealScreen(props: RealScreenProps) {
 			current.answering = answerAt(current);
 		}
 
-		if (current.axis === 'x' && !current.scroller && dx > 0 && !moving() && props.under) {
-			current.page = frontElement() ?? null;
+		const page = frontElement();
+
+		if (!page || moving() || !props.under) {
+			return true;
+		}
+
+		if (current.axis === 'x' && !current.scroller && dx > 0 && !sheetOn(page)) {
+			current.page = page;
 			setMoving(true);
 			flush();
 		}
 
+		if (current.axis === 'y' && dy > 0 && !current.scroller?.scrollTop && underPage()) {
+			current.sheet = lift(page);
+		}
+
 		return true;
+	}
+
+	function lift(page: HTMLElement): SheetSlide | null {
+		lifted?.remove();
+		lifted = liftSheet(page);
+
+		if (lifted) {
+			setMoving(true);
+			flush();
+		}
+
+		return lifted;
+	}
+
+	function putDown() {
+		lifted?.remove();
+		lifted = null;
+	}
+
+	function uncover(under: Page) {
+		setPages([under]);
+		setFront(under.key);
+		setMoving(false);
+		flush();
+		putDown();
+		leave(BACK, null);
+	}
+
+	function endSheetDrag(sheet: SheetSlide, travel: number, velocity: number) {
+		const under = underPage();
+		const leaves =
+			under &&
+			(velocity > SWIPE_VELOCITY || (travel > sheet.height * SHEET_SHARE && velocity >= 0));
+		const move = ++latestMove;
+		const arrived = leaves ? sheet.leave(travel) : sheet.comeBack(travel);
+
+		void arrived.then(() => {
+			if (move !== latestMove) {
+				return;
+			}
+
+			if (leaves) {
+				uncover(under);
+			} else {
+				setMoving(false);
+				putDown();
+			}
+		});
 	}
 
 	function endSwipe(page: HTMLElement, travel: number, velocity: number) {
@@ -428,11 +500,7 @@ export function RealScreen(props: RealScreenProps) {
 				return;
 			}
 
-			setPages([under]);
-			setFront(under.key);
-			setMoving(false);
-			flush();
-			leave(BACK, null);
+			uncover(under);
 		});
 	}
 
@@ -451,6 +519,9 @@ export function RealScreen(props: RealScreenProps) {
 
 		if (press.answering) {
 			press.answering.swipe.move(press.x / scale() - event.clientX / scale());
+		} else if (press.sheet) {
+			press.travel = Math.max(0, press.travel + delta);
+			press.sheet.move(press.travel);
 		} else if (press.page) {
 			press.travel = Math.max(0, press.travel + delta);
 			drag(press.page, press.travel);
@@ -488,15 +559,21 @@ export function RealScreen(props: RealScreenProps) {
 			return;
 		}
 
-		if (ended.page) {
-			const still = event.timeStamp - ended.lastTime >= FLING_WINDOW_MS;
+		const still = event.timeStamp - ended.lastTime >= FLING_WINDOW_MS;
 
+		if (ended.sheet) {
+			endSheetDrag(ended.sheet, ended.travel, still ? 0 : ended.velocity);
+
+			return;
+		}
+
+		if (ended.page) {
 			endSwipe(ended.page, ended.travel, still ? 0 : ended.velocity);
 
 			return;
 		}
 
-		if (ended.scroller && ended.axis && event.timeStamp - ended.lastTime < FLING_WINDOW_MS) {
+		if (ended.scroller && ended.axis && !still) {
 			glide(ended.scroller, ended.axis, ended.velocity);
 		}
 	}
@@ -505,6 +582,10 @@ export function RealScreen(props: RealScreenProps) {
 		release();
 
 		press?.answering?.swipe.end();
+
+		if (press?.sheet) {
+			endSheetDrag(press.sheet, press.travel, -1);
+		}
 
 		if (press?.page) {
 			endSwipe(press.page, press.travel, -1);
@@ -539,16 +620,24 @@ export function RealScreen(props: RealScreenProps) {
 		});
 	}
 
+	function land(key: number) {
+		uncovering = null;
+		setPages((current) => current.filter((page) => page.key === key));
+		setFront(key);
+		setMoving(false);
+		flush();
+	}
+
 	function finishMove() {
 		latestMove += 1;
 		waiting = null;
 		elements.forEach(settle);
 
 		if (moving()) {
-			setPages((current) => current.filter((page) => page.key === front()));
-			setMoving(false);
-			flush();
+			land(uncovering ?? front());
 		}
+
+		putDown();
 	}
 
 	function replace(key: number, next: Shown) {
@@ -587,11 +676,14 @@ export function RealScreen(props: RealScreenProps) {
 		}
 
 		if (move === latestMove && element) {
-			await enter(element, entered);
+			const sheet = entered === 'sheet' ? lift(element) : null;
+
+			await (sheet ? sheet.enter() : enter(element, entered));
 		}
 
 		if (move === latestMove && element) {
 			settle(element);
+			putDown();
 			setPages((current) =>
 				current.filter(
 					(candidate) =>
@@ -610,6 +702,7 @@ export function RealScreen(props: RealScreenProps) {
 		const page = ready?.scene === next.scene ? { ...ready, ...next } : newPage(next, null);
 		const move = ++latestMove;
 
+		uncovering = page.key;
 		setMoving(true);
 
 		if (page.key === ready?.key) {
@@ -624,19 +717,19 @@ export function RealScreen(props: RealScreenProps) {
 		}
 
 		if (move === latestMove && element) {
-			await slideAway(element, kind);
+			const sheet = kind === 'sheet' ? lift(element) : null;
+
+			await (sheet ? sheet.leave(0) : slideAway(element, kind));
 		}
 
 		if (move === latestMove) {
-			setPages([page]);
-			setFront(page.key);
-			setMoving(false);
-			flush();
+			land(page.key);
+			putDown();
 		}
 	}
 
 	function show(next: Shown | null) {
-		const current = frontPage();
+		const current = nextPage();
 		const kind = motion;
 		const back = goingBack;
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

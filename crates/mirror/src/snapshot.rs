@@ -197,6 +197,7 @@ pub struct View {
     pub revision: u64,
     pub drafting: bool,
     pub replying: Option<String>,
+    pub pressed: Option<String>,
     pub channel: String,
     pub now_ms: i64,
     pub offset_minutes: i64,

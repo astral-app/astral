@@ -466,3 +466,23 @@ fn an_emoji_run_keeps_its_size_and_slot() {
 
     assert_eq!(boxes, [(48.0, 52.0, false), (20.0, 20.0, true)]);
 }
+
+#[test]
+fn a_sheet_over_a_sheet_leaves_the_one_behind_smaller_and_peeking_out() {
+    let sheet = |color: &str| json!({ "kind": "view", "props": { "presentation": "pageSheet", "width": "fill", "height": "fill", "background": color } });
+    let drawing = drawn(
+        json!({ "kind": "navigator", "props": { "width": "fill", "height": "fill", "index": 2 }, "children": [
+            { "kind": "view", "props": { "background": "#ffffffff" } },
+            sheet("#ff0000ff"),
+            sheet("#242429ff"),
+        ] }),
+    );
+    let sheets: Vec<[f32; 2]> = drawing
+        .shapes
+        .iter()
+        .filter(|shape| shape.clip.is_some())
+        .map(|shape| [shape.frame[0].round(), shape.frame[1].round()])
+        .collect();
+
+    assert_eq!(sheets, [[16.0, 62.0], [0.0, 72.0]]);
+}

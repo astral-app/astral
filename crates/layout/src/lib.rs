@@ -139,7 +139,11 @@ fn visible_children(tree: &Tree) -> &[Tree] {
     let last = tree.children.len() - 1;
     let index =
         number(&tree.props, "index").map_or(last, |index| (index.max(0.0) as usize).min(last));
-    &tree.children[index..=index]
+    let covers_sheet = index > 0
+        && presentation::is_page_sheet(&tree.children[index])
+        && presentation::is_page_sheet(&tree.children[index - 1]);
+    let first = if covers_sheet { index - 1 } else { index };
+    &tree.children[first..=index]
 }
 
 fn justify(value: Option<&str>) -> Option<i32> {
@@ -568,12 +572,19 @@ impl Builder<'_> {
         for (index, child) in children.iter().enumerate() {
             let child_path = child_path(path, index);
 
+            let covered = index > 0 && presentation::is_page_sheet(&children[index - 1]);
+
             if is_overlay(tree) || presentation::sheet_top(child).is_some() {
                 let in_flow = is_overlay(tree) && in_flow == Some(index);
                 let wrapper = overlay_wrapper(self.config, child, in_flow);
                 let built = self.build(child, child_path, Parent::Column, Some(wrapper));
 
                 if let Some(top) = presentation::sheet_top(child) {
+                    let top = if covered {
+                        top + presentation::COVERING_SHEET_DROP
+                    } else {
+                        top
+                    };
                     presentation::present_in(wrapper, built, child, top);
 
                     if !is_overlay(tree) {

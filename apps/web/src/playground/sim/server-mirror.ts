@@ -13,9 +13,11 @@ type Mirror = {
 	sent: SentMessage[];
 	drafting: boolean;
 	replying: string | null;
+	pressed: string | null;
 };
 
 const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
+const SERVER_LINK = 'https://discord.com/channels/1575508337838006282';
 const CHANNEL_ROW = /^navigation\.channel:(\d+)$/;
 const DISCORD_EPOCH_MS = 1_420_070_400_000;
 const MINUTE_MS = 60_000;
@@ -65,6 +67,7 @@ async function syncServer() {
 		sent: current?.sent ?? [],
 		drafting: current?.drafting ?? false,
 		replying: current?.replying ?? null,
+		pressed: current?.pressed ?? null,
 	}));
 }
 
@@ -109,6 +112,7 @@ export function mirrorView(capture: string): MirrorView | undefined {
 		sent: current.sent,
 		drafting: current.drafting,
 		replying: current.replying,
+		pressed: current.pressed,
 		now_ms: Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS,
 		offset_minutes: -new Date().getTimezoneOffset(),
 	};
@@ -176,6 +180,64 @@ export function replyTo(message: string | null) {
 
 	if (current) {
 		setMirror({ ...current, replying: message });
+	}
+}
+
+/**
+ * Notes the message whose menu opens.
+ * @param message The message's id.
+ */
+export function holdMessage(message: string) {
+	const current = mirror();
+
+	if (current) {
+		setMirror({ ...current, pressed: message });
+	}
+}
+
+function textOf({ summary, sent }: Mirror, id: string): string {
+	return sent.find((message) => message.id === id)?.content ?? summary.texts[id] ?? '';
+}
+
+function copy(text: string) {
+	navigator.clipboard
+		.writeText(text)
+		.catch((error: Error) => console.warn('Failed to copy from the phone:', error.message));
+}
+
+/**
+ * Does what a pressed row of the message menu says, as far as this phone can: reply, copy, and delete its own.
+ * @param id The row's id.
+ */
+export function actOnMessage(id: string) {
+	const current = mirror();
+	const pressed = current?.pressed;
+
+	if (!current || !pressed) {
+		return;
+	}
+
+	switch (id) {
+		case 'message.actions.reply':
+			if (canWrite()) {
+				replyTo(pressed);
+			}
+
+			break;
+		case 'message.actions.copy_text':
+			copy(textOf(current, pressed));
+			break;
+		case 'message.actions.copy_link':
+			copy(`${SERVER_LINK}/${current.channel}/${pressed}`);
+			break;
+		case 'message.actions.copy_id':
+			copy(pressed);
+			break;
+		case 'message.actions.delete':
+			setMirror({
+				...current,
+				sent: current.sent.filter((message) => message.id !== pressed),
+			});
 	}
 }
 

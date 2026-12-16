@@ -6,6 +6,8 @@ use crate::yoga::{self, Node};
 const SHEET_TOP: f32 = 116.0;
 const PAGE_SHEET_TOP: f32 = 62.0;
 const PAGE_SHEET_CORNER: f32 = 38.0;
+pub const COVERING_SHEET_DROP: f32 = 10.0;
+pub const COVERED_SHEET_INSET: f32 = 16.0;
 const DETENT_PERCENT: f32 = 60.0;
 
 pub const PAGE_SHEET_RADII: [f32; 4] = [PAGE_SHEET_CORNER, PAGE_SHEET_CORNER, 0.0, 0.0];

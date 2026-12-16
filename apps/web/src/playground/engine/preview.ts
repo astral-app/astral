@@ -55,6 +55,7 @@ export type MirrorView = {
 	sent: { id: string; channel: string; content: string; reply: string | null }[];
 	drafting: boolean;
 	replying: string | null;
+	pressed: string | null;
 	now_ms: number;
 	offset_minutes: number;
 };
@@ -63,6 +64,7 @@ export type MirrorSummary = {
 	revision: number;
 	opening: string | null;
 	channels: { id: string; writable: boolean }[];
+	texts: Record<string, string>;
 };
 
 export type ScreenOptions = {
@@ -370,7 +372,10 @@ export type DrawTarget = {
 	input: boolean;
 	media: boolean;
 	scrim: boolean;
+	sheet: DrawSheet | null;
 };
+
+export type DrawSheet = { frame: PhoenixFrame; radii: number[]; dim: number[] | null };
 
 export type Drawing = { shapes: DrawShape[]; scrollers: DrawScroller[]; targets: DrawTarget[] };
 

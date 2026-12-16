@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 const HOUR_MS: i64 = 3_600_000;
 const NOW_MS: i64 = 1_797_448_800_000;
 const CHAT_CUT: usize = 10;
+const MENU_CUT: usize = 12;
 const HOME_CUT: usize = 14;
 const YOU_CUT: usize = 32;
 const MEMBERS_CUT: usize = 43;
@@ -334,4 +335,21 @@ fn the_sample_profile_wears_real_badges() {
     assert!(drawn.contains("https://api.astral.llc/v1/badges/contributor.png?v=2"));
     assert!(drawn.contains("https://cdn/icon.webp"));
     assert!(!drawn.contains("astral-badge-"));
+}
+
+#[test]
+fn only_my_own_messages_can_be_edited_and_deleted() {
+    let menu_of = |pressed: String| {
+        let view = View {
+            pressed: Some(pressed),
+            ..view()
+        };
+        shown_as(MENU_CUT, &view).to_string()
+    };
+    let mine = menu_of(view().sent[0].id.clone());
+    let theirs = menu_of("1".to_owned());
+
+    assert!(mine.contains("message.actions.edit") && mine.contains("message.actions.delete"));
+    assert!(!theirs.contains("message.actions.edit") && !theirs.contains("message.actions.delete"));
+    assert!(theirs.contains("message.actions.reply") && !theirs.contains("message.actions.pin"));
 }

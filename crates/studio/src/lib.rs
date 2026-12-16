@@ -681,7 +681,14 @@ fn mirror_load(input: &str) -> Result<Value, String> {
         .filter(|channel| snapshot.messages.contains_key(&channel.id))
         .map(|channel| json!({ "id": channel.id, "writable": channel.writable }))
         .collect();
+    let texts: std::collections::BTreeMap<&str, &str> = snapshot
+        .messages
+        .values()
+        .flatten()
+        .map(|message| (message.id.as_str(), message.content.as_str()))
+        .collect();
     let summary = json!({
+        "texts": texts,
         "revision": MIRROR_REVISION.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1,
         "opening": astral_mirror::opening_channel(&snapshot),
         "channels": channels,

@@ -435,6 +435,9 @@ export function paintNow(canvas: HTMLCanvasElement) {
 	painters.get(canvas)?.();
 }
 
+/** Bubbles from a canvas when one of its pictures has arrived and can be painted. */
+export const PICTURE_LOADED = 'phoenix-picture-loaded';
+
 /**
  * Sets up WebGPU on a canvas to paint Phoenix drawings: boxes, gradients, pictures and labels.
  * A drawing is loaded once; scrolling only moves what is already on the GPU.
@@ -668,7 +671,10 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 
 		for (const source of new Set(steps.map((step) => step.picture))) {
 			if (source && !gpu!.pictures.has(source)) {
-				void loadPicture(gpu!, source).then(schedule);
+				void loadPicture(gpu!, source).then(() => {
+					schedule();
+					canvas.dispatchEvent(new Event(PICTURE_LOADED, { bubbles: true }));
+				});
 			}
 		}
 
