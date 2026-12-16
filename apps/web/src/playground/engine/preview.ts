@@ -385,7 +385,7 @@ export type DrawRun = {
 	strike: boolean;
 	monospace: boolean;
 	background: number[] | null;
-	chip: { height: number; radius: number } | null;
+	chip: { height: number | null; radius: number } | null;
 	advance: number | null;
 	image: DrawRunImage | null;
 };

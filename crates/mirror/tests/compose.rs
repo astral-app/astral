@@ -126,7 +126,7 @@ fn the_chat_shows_the_channels_messages_and_the_ones_sent_on_the_phone() {
     assert_eq!(
         rows,
         [
-            "Ada|Yesterday at 13:20|hello |@Helper| |@Dev| |#chat| |#No Access",
+            "Ada|Yesterday at 13:20|hello |\u{2009}@Helper\u{2009}| |\u{2009}@Dev\u{2009}| |\u{2009}#chat\u{2009}| |\u{2009}#No Access\u{2009}",
             "Ada|17:20|bold| |👩\u{200d}💻| ok",
             "same minute",
             "Helper|APP|18:20|Release|notes|🔥|3",

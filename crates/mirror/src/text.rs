@@ -13,7 +13,12 @@ const MAX_JUMBO: usize = 27;
 const VARIATION: char = '\u{fe0f}';
 const JOINER: char = '\u{200d}';
 const KEYCAP: char = '\u{20e3}';
-const EDITED: &str = " (edited)";
+const EDITED: &str = "(edited)";
+const EDITED_SCALE: f64 = 0.625;
+const CODE_SCALE: f64 = 0.85;
+const CHIP_RADIUS: f64 = 4.0;
+const BULLET: &str = "•";
+const LIST_GUTTER: f64 = 16.0;
 const CDN: &str = "https://cdn.discordapp.com";
 
 type Span = Vec<(&'static str, Prop)>;
@@ -178,6 +183,25 @@ fn custom_emoji_uri(emoji: &Emoji) -> String {
     format!("{CDN}/emojis/{}.webp{query}", emoji.id)
 }
 
+fn listed(marker: String, level: u32, look: Look, line: Node) -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("width", "fill")
+        .set("align", "start")
+        .with(node("view").set("width", f64::from(level) * LIST_GUTTER))
+        .with(
+            body(look.size, look.weight, ink::NORMAL)
+                .set("text", marker)
+                .set("minWidth", LIST_GUTTER),
+        )
+        .with(
+            node("view")
+                .set("flex", 1.0)
+                .set("align", "stretch")
+                .with(line),
+        )
+}
+
 impl Writing<'_> {
     pub fn person(&self, id: &str) -> Person {
         self.me
@@ -224,8 +248,10 @@ impl Writing<'_> {
         }
 
         if style.code {
-            span.push(("fontFamily", "monospace".into()));
-            span.push(("bg", ink::CODE.into()));
+            span.push(("code", true.into()));
+            span.push(("bg", ink::INLINE_CODE.into()));
+            span.push(("bgRadius", CHIP_RADIUS.into()));
+            span.push(("scale", CODE_SCALE.into()));
         }
 
         if style.spoiler {
@@ -244,8 +270,10 @@ impl Writing<'_> {
 
         if let Some(mention) = &run.mention {
             let (name, color, fill) = self.mention(mention, &run.text);
-            let mut span = Self::styled(run, name, color);
+            let mut span = Self::styled(run, format!("\u{2009}{name}\u{2009}"), color);
+            span.push(("weight", 600.into()));
             span.push(("bg", fill.into()));
+            span.push(("bgRadius", CHIP_RADIUS.into()));
             span.push(("link", spans.len().to_string().into()));
             spans.push(Prop::Map(span));
         } else if let Some(emoji) = &run.emoji {
@@ -264,7 +292,8 @@ impl Writing<'_> {
             span.push(("linkPressLook", "dim".into()));
             spans.push(Prop::Map(span));
         } else if run.style.code {
-            spans.push(Prop::Map(Self::styled(run, run.text.clone(), color)));
+            let padded = format!("\u{205f}{}\u{205f}", run.text);
+            spans.push(Prop::Map(Self::styled(run, padded, color)));
         } else {
             for piece in pieces(&run.text) {
                 spans.push(match piece {
@@ -277,26 +306,26 @@ impl Writing<'_> {
         }
     }
 
-    fn line(&self, runs: &[Run], look: Look, prefix: Option<String>, edited: bool) -> Node {
+    fn line(&self, runs: &[Run], look: Look, edited: bool) -> Node {
         let jumbo = look.size.to_bits() == BODY_SIZE.to_bits() && !edited && is_jumbo(runs);
         let emoji_size = if jumbo {
             JUMBO_EMOJI_SIZE
         } else {
             look.size * EMOJI_SCALE
         };
-        let mut spans: Vec<Prop> = prefix
-            .into_iter()
-            .map(|prefix| Prop::Map(vec![("text", prefix.into()), ("color", look.color.into())]))
-            .collect();
+        let mut spans = Vec::new();
 
         for run in runs {
             self.spans(run, look, emoji_size, &mut spans);
         }
 
         if edited {
+            spans.push(Prop::Map(vec![("text", " ".into())]));
             spans.push(Prop::Map(vec![
                 ("text", EDITED.into()),
+                ("weight", 500.into()),
                 ("color", ink::MUTED.into()),
+                ("scale", EDITED_SCALE.into()),
             ]));
         }
 
@@ -327,13 +356,7 @@ impl Writing<'_> {
             (BlockKind::CodeBlock, _) => Look { size: 14.0, ..base },
             _ => base,
         };
-        let indent = "  ".repeat(usize::try_from(block.level).unwrap_or_default().min(8));
-        let prefix = match block.kind {
-            BlockKind::Bullet => Some(format!("{indent}• ")),
-            BlockKind::Ordered => Some(format!("{indent}{}. ", block.number.unwrap_or(1))),
-            _ => None,
-        };
-        let line = self.line(&block.runs, look, prefix, edited);
+        let line = self.line(&block.runs, look, edited);
 
         match block.kind {
             BlockKind::Heading => node("view")
@@ -342,6 +365,13 @@ impl Writing<'_> {
                 .set("width", "fill")
                 .set("align", "stretch")
                 .with(line.set("lineHeight", look.size * HEADING_LINE)),
+            BlockKind::Bullet => listed(BULLET.to_owned(), block.level, look, line),
+            BlockKind::Ordered => listed(
+                format!("{}.", block.number.unwrap_or(1)),
+                block.level,
+                look,
+                line,
+            ),
             BlockKind::Subtext => line.set("lineHeight", 18.0),
             BlockKind::Quote => node("view")
                 .set("direction", "row")

@@ -1,5 +1,6 @@
 mod clock;
 mod compose;
+mod guard;
 mod ink;
 mod message;
 mod myself;

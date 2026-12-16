@@ -36,7 +36,7 @@ pub struct Run {
 
 #[derive(Debug, Serialize, PartialEq, Clone)]
 pub struct Chip {
-    pub height: f32,
+    pub height: Option<f32>,
     pub radius: f32,
 }
 
@@ -165,11 +165,13 @@ fn run(span: &Value, size: f32, opacity: f32, scale: f32) -> Option<Run> {
         italic: is_set(span, "italic"),
         underline: is_set(span, "underline"),
         strike: is_set(span, "strike"),
-        monospace: is_set(span, "monospace") || text(span, "fontFamily") == Some("monospace"),
+        monospace: is_set(span, "monospace")
+            || is_set(span, "code")
+            || text(span, "fontFamily") == Some("monospace"),
         background: faded_color("background").or_else(|| faded_color("bg")),
-        chip: points("bgHeight").map(|height| Chip {
-            height,
-            radius: points("bgRadius").unwrap_or_default(),
+        chip: points("bgRadius").map(|radius| Chip {
+            height: points("bgHeight"),
+            radius,
         }),
         advance: points("advance"),
         image: span

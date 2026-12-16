@@ -6,6 +6,7 @@ const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
 const PADDING = 1;
 const PLAIN_RADIUS = 3;
+const TEXT_HEIGHT = 1.26;
 const STROKE_PART = 16;
 const UNDERLINE_DROP = 0.12;
 const STRIKE_RISE = 0.28;
@@ -43,12 +44,16 @@ function cssColor(color: number[]): string {
 	return `rgba(${Math.round(red * 255)}, ${Math.round(green * 255)}, ${Math.round(blue * 255)}, ${alpha})`;
 }
 
+function joins(run: DrawRun, next: DrawRun | undefined): boolean {
+	return Boolean(run.chip && next?.chip && run.background?.join() === next.background?.join());
+}
+
 function drawChips(
 	context: OffscreenCanvasRenderingContext2D,
+	label: DrawLabel,
 	pieces: PlacedPiece[],
 	left: number,
 	middle: number,
-	lineHeight: number,
 ) {
 	let first = 0;
 
@@ -56,14 +61,15 @@ function drawChips(
 		const { run, x } = pieces[first]!;
 		let last = first;
 
-		while (run.chip && pieces[last + 1]?.run.chip) {
+		while (joins(run, pieces[last + 1]?.run)) {
 			last += 1;
 		}
 
 		const end = pieces[last]!;
 
 		if (run.background) {
-			const height = run.chip?.height ?? lineHeight;
+			const fitted = label.size * run.scale * TEXT_HEIGHT;
+			const height = run.chip ? (run.chip.height ?? fitted) : lineHeightOf(label);
 
 			context.fillStyle = cssColor(run.background);
 			context.beginPath();
@@ -114,7 +120,7 @@ function drawLabel(
 		const left = lineStart(label, line, width);
 		const middle = top + line.height / 2;
 
-		drawChips(context, line.pieces, left, middle, lineHeightOf(label));
+		drawChips(context, label, line.pieces, left, middle);
 
 		for (const piece of line.pieces) {
 			const { image, color, scale, underline, strike } = piece.run;

@@ -3,7 +3,7 @@ use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
 use crate::snapshot::{Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag};
-use crate::text::{Writing, emoji_span, emoji_uri, label};
+use crate::text::{Writing, label};
 
 const GROUP_MS: i64 = 420_000;
 const MEDIA_WIDTH: f64 = 309.0;
@@ -19,7 +19,6 @@ const CHIP_SCALE: f64 = 0.763;
 const NO_BREAK: &str = "\u{2060}";
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
-const REACTION_EMOJI: f64 = 16.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
 const CDN_HOST: &str = "https://cdn.discordapp.com/attachments/";
 const PROXY_HOST: &str = "https://images-ext-";
@@ -93,12 +92,16 @@ fn avatar(id: &str, person: &Person) -> Node {
 fn app_tag() -> Node {
     node("view")
         .set("direction", "row")
-        .set("align", "center")
+        .set("padding", [6.0, 0.0, 6.0, 0.0])
         .set("height", 16.0)
-        .set("radius", 4.0)
-        .set("padding", [4.0, 0.0, 4.0, 0.0])
+        .set("align", "center")
         .set("background", ink::BLURPLE)
-        .with(label("APP", 10.0, 600, 13.0, ink::PRIMARY))
+        .set("radius", 3.0)
+        .set("clip", true)
+        .set("role", "image")
+        .set("accessibilityLabel", "App")
+        .set("accessible", true)
+        .with(label("APP", 12.0, 600, 16.0, ink::WHITE))
 }
 
 fn server_tag(tag: &ServerTag) -> Node {
@@ -397,39 +400,44 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
 }
 
 fn reaction(reaction: &Reaction) -> Node {
-    let image = reaction
-        .image
-        .clone()
-        .unwrap_or_else(|| emoji_uri(&reaction.emoji));
-    let glyph = emoji_span(&reaction.emoji, image, REACTION_EMOJI, ink::PRIMARY, 0);
+    let (glyph, height, gap) = match &reaction.image {
+        Some(image) => (
+            picture(image, 20.0, 20.0, 0.0).set("scale", "fit"),
+            28.0,
+            8.0,
+        ),
+        None => (
+            label(reaction.emoji.clone(), 18.0, 600, 24.012, ink::MUTED),
+            32.333,
+            4.0,
+        ),
+    };
 
     node("view")
         .set("direction", "row")
+        .set("padding", [6.0, 4.0, 6.0, 4.0])
+        .set("minHeight", height)
+        .set("gap", gap)
         .set("align", "center")
-        .set("gap", 6.0)
-        .set("height", 32.0)
-        .set("padding", [8.0, 0.0, 8.0, 0.0])
+        .set("background", ink::REACTION)
         .set("radius", 8.0)
-        .set("background", ink::TILE)
-        .set("role", "button")
+        .set("pressFeedback", "none")
+        .set("role", "imagebutton")
         .set(
             "accessibilityLabel",
-            format!("{}, {} reactions", reaction.emoji, reaction.count),
+            format!(
+                "{}, {} reactions, press to react",
+                reaction.emoji, reaction.count
+            ),
         )
         .on(&["press", "longPress"])
-        .with(
-            node("text")
-                .set("spans", Prop::List(vec![glyph]))
-                .set("fontSize", REACTION_EMOJI)
-                .set("lineHeight", 20.0)
-                .set("color", ink::PRIMARY),
-        )
+        .with(glyph)
         .with(label(
             reaction.count.to_string(),
             14.0,
             600,
             18.0,
-            ink::SUBTLE,
+            ink::MUTED,
         ))
 }
 
@@ -437,6 +445,23 @@ type Span = Vec<(&'static str, Prop)>;
 
 fn gap(width: f64) -> Span {
     vec![("text", NO_BREAK.into()), ("advance", width.into())]
+}
+
+fn quoted_chip(spans: Vec<Span>, color: u32, fill: u32, radius: f64) -> Vec<Span> {
+    spans
+        .into_iter()
+        .map(|mut span| {
+            span.extend([
+                ("weight", 600.into()),
+                ("color", color.into()),
+                ("bg", fill.into()),
+                ("bgRadius", radius.into()),
+                ("bgHeight", 14.24.into()),
+                ("scale", CHIP_SCALE.into()),
+            ]);
+            span
+        })
+        .collect()
 }
 
 fn quoted_tag(tag: &ServerTag) -> Vec<Span> {
@@ -450,28 +475,29 @@ fn quoted_tag(tag: &ServerTag) -> Vec<Span> {
         ]
     });
     let name = vec![("text", tag.name.clone().into())];
-
-    [
+    let spans = [
         Some(gap(3.56)),
         badge,
         Some(gap(1.78)),
         Some(name),
         Some(gap(3.56)),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|mut span| {
-        span.extend([
-            ("weight", 600.into()),
-            ("color", ink::NORMAL.into()),
-            ("bg", ink::CHIP.into()),
-            ("bgRadius", 3.56.into()),
-            ("bgHeight", 14.24.into()),
-            ("scale", CHIP_SCALE.into()),
-        ]);
-        span
-    })
-    .collect()
+    ];
+
+    quoted_chip(
+        spans.into_iter().flatten().collect(),
+        ink::NORMAL,
+        ink::CHIP,
+        3.56,
+    )
+}
+
+fn quoted_app_tag() -> Vec<Span> {
+    quoted_chip(
+        vec![gap(3.56), vec![("text", "APP".into())], gap(3.56)],
+        ink::WHITE,
+        ink::BLURPLE,
+        2.67,
+    )
 }
 
 fn quoted_text(reply: &Reply, writing: &Writing) -> Vec<Prop> {
@@ -543,13 +569,15 @@ fn reply(reply: &Reply, writing: &Writing) -> Node {
         ("color", name_color(&person).into()),
     ];
     let space = || vec![("text", " ".into())];
-    let tag = person.tag.as_ref().map(|tag| {
-        let mut spans = vec![gap(2.0), space()];
-        spans.extend(quoted_tag(tag));
-        spans
-    });
+    let tags = person
+        .tag
+        .as_ref()
+        .map(quoted_tag)
+        .into_iter()
+        .chain(person.bot.then(quoted_app_tag))
+        .flat_map(|tag| [gap(2.0), space()].into_iter().chain(tag));
     let spans = std::iter::once(name)
-        .chain(tag.into_iter().flatten())
+        .chain(tags)
         .chain([space()])
         .map(Prop::Map)
         .chain(quoted_text(reply, writing))
@@ -627,6 +655,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     let reactions = (!message.reactions.is_empty()).then(|| {
         node("flow")
             .set("direction", "row")
+            .set("padding", [0.0, 2.0, 0.0, 2.0])
             .set("gap", 4.0)
             .set("width", "fill")
             .all(message.reactions.iter().map(reaction))
@@ -751,44 +780,52 @@ fn day_divider(date: String) -> Node {
 
 pub fn intro(channel: &Channel) -> Node {
     let badge = node("view")
+        .set("direction", "row")
         .set("width", 64.0)
         .set("height", 64.0)
-        .set("radius", 9999.0)
-        .set("background", ink::TILE)
         .set("align", "center")
         .set("justify", "center")
-        .with(
-            node("image")
-                .set("uri", "res://ic_mana_text")
-                .set("tint", ink::PRIMARY)
-                .set("width", 26.0)
-                .set("height", 26.0),
-        );
+        .set("background", ink::CARD_SHEEN)
+        .set("radius", 32.0)
+        .with(picture("res://ic_mana_text", 32.0, 32.0, 0.0).set("tint", ink::PRIMARY));
+    let line = |text: String, size: f64, weight: i32, height: f64, color: u32| {
+        node("text")
+            .set("text", text)
+            .set("color", color)
+            .set("fontSize", size)
+            .set("fontWeight", weight)
+            .set("lineHeight", height)
+            .set("lineHeightExact", true)
+    };
 
     node("view")
         .set("direction", "column")
-        .set("align", "start")
+        .set("padding", [12.0, 8.0, 12.0, 8.0])
         .set("width", "fill")
-        .set("gap", 8.0)
-        .set("padding", [12.0, 16.0, 12.0, 8.0])
+        .set("pressFeedback", "none")
+        .set("align", "stretch")
         .with(badge)
         .with(
-            label(
+            line(
                 format!("Welcome to #{}!", channel.name),
                 24.0,
-                700,
+                600,
                 32.0,
                 ink::PRIMARY,
             )
-            .set("margin", [0.0, 10.0, 0.0, 0.0]),
+            .set("margin", [0.0, 16.0, 0.0, 8.0])
+            .set("role", "header"),
         )
-        .with(label(
-            format!("This is the start of the #{} channel.", channel.name),
-            16.0,
-            500,
-            20.0,
-            ink::PRIMARY,
-        ))
+        .with(
+            line(
+                format!("This is the start of the #{} channel.", channel.name),
+                16.0,
+                500,
+                20.0,
+                ink::NORMAL,
+            )
+            .set("margin", [0.0, 0.0, 0.0, 16.0]),
+        )
 }
 
 pub fn rows(messages: &[Message], writing: &Writing) -> Vec<Node> {

@@ -1,10 +1,11 @@
 use crate::clock::Clock;
+use crate::guard;
 use crate::ink;
 use crate::message::{intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
-use crate::snapshot::{Message, Snapshot, View};
+use crate::snapshot::{Channel, Message, Snapshot, View};
 use crate::text::Writing;
 use serde_json::Value;
 
@@ -13,7 +14,6 @@ const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
 const SEND_BUTTON: &str = "send";
 const SEND_SIZE: f64 = 36.0;
-const READ_ONLY: &str = "You do not have permission to send messages in this channel.";
 pub const ME: &str = "me";
 
 fn children(tree: &Value) -> impl Iterator<Item = &Value> {
@@ -205,16 +205,17 @@ impl Composer<'_> {
         let Some(channel) = self.snapshot.channel(&self.view.channel) else {
             return;
         };
-        let placeholder = if channel.writable {
-            format!("Message #{}", channel.name)
-        } else {
-            READ_ONLY.to_owned()
-        };
+
+        if !channel.writable {
+            let card = self.guard(channel);
+            self.replace_composer(card);
+            return;
+        }
 
         self.update(
             named(self.tree, "composer"),
             &[
-                ("placeholder", placeholder.into()),
+                ("placeholder", format!("Message #{}", channel.name).into()),
                 (
                     "accessibilityLabel",
                     format!("Compose Message, Text Channel {}", channel.name).into(),
@@ -222,27 +223,35 @@ impl Composer<'_> {
             ],
         );
 
-        if !channel.writable {
-            self.only_the_field();
-        } else if self.view.drafting {
+        if self.view.drafting {
             self.send_button();
         }
     }
 
-    fn only_the_field(&mut self) {
-        let bars = all(self.tree, &|node| {
-            named(node, "composer").is_some() && named(node, VOICE_BUTTON).is_some()
-        });
-        let Some(bar) = bars.last() else {
+    fn guard(&self, channel: &Channel) -> Node {
+        if channel.kind == "announcement" {
+            return guard::follow();
+        }
+
+        let next = opening_channel(self.snapshot)
+            .and_then(|id| self.snapshot.channel(id))
+            .unwrap_or(channel);
+
+        guard::done_reading(&next.id, &next.name)
+    }
+
+    fn replace_composer(&mut self, card: Node) {
+        let floating = named(self.tree, "composer-floating");
+        let Some(id) = floating.and_then(id_of) else {
             return;
         };
-        let field = children(bar)
-            .find(|child| named(child, "composer").is_some())
-            .and_then(id_of);
+        let shown: Vec<i32> = guard::floating(card)
+            .iter()
+            .map(|part| self.writer.create(part))
+            .collect();
 
-        if let Some((bar, field)) = id_of(bar).zip(field) {
-            self.writer.children(bar, &[field]);
-        }
+        self.writer.children(id, &shown);
+        self.update(floating, &[("padding", [0.0, 0.0, 0.0, 0.0].into())]);
     }
 
     fn send_button(&mut self) {

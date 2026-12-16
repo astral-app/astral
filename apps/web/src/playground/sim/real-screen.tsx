@@ -430,7 +430,7 @@ export function RealScreen(props: RealScreenProps) {
 
 		motion = null;
 
-		if (!device || shown()?.scene === next?.scene || !('startViewTransition' in document)) {
+		if (!moves || !device || shown()?.scene === next?.scene || !document.startViewTransition) {
 			setShown(next);
 			flush();
 
@@ -438,9 +438,8 @@ export function RealScreen(props: RealScreenProps) {
 		}
 
 		const transition = document.startViewTransition(() => swap(next));
-		const name = moves ? kind : 'none';
 
-		document.documentElement.dataset.realMotion = name;
+		document.documentElement.dataset.realMotion = kind;
 		void transition.finished.finally(() => {
 			if (latestTransition === transition) {
 				delete document.documentElement.dataset.realMotion;
