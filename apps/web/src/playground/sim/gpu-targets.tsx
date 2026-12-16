@@ -1,13 +1,31 @@
-import { For, Match, Switch } from 'solid-js';
+import { For, Match, Show, Switch, createEffect, createMemo } from 'solid-js';
 
-import type { DrawTarget, PhoenixNode } from '~/playground/engine/preview';
+import type {
+	DrawScroller,
+	DrawTarget,
+	Drawing,
+	PhoenixFrame,
+	PhoenixNode,
+} from '~/playground/engine/preview';
 
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
 import { pictureSource, visibleChildren } from './phoenix-style';
 import { RiveView } from './rive-view';
 
-type GpuTargetsProps = { tree: PhoenixNode; targets: DrawTarget[] };
+type GpuTargetsProps = {
+	tree: PhoenixNode;
+	drawing: Drawing;
+	scroller: number | null;
+	mounted: (path: string, element: HTMLElement) => void;
+	scrolled: () => void;
+};
+
+type Item =
+	| { key: string; order: number; target: DrawTarget }
+	| { key: string; order: number; scroller: DrawScroller; index: number };
+
+const MEDIA_STYLE = 'position:absolute;inset:0;width:100%;height:100%';
 
 function nodeAt(tree: PhoenixNode, path: string): PhoenixNode | undefined {
 	if (!path) {
@@ -29,7 +47,7 @@ function textProp(node: PhoenixNode | undefined, key: string): string | undefine
 	return typeof value === 'string' ? value : undefined;
 }
 
-function placed([x, y, width, height]: DrawTarget['frame']): string {
+function placed([x, y, width, height]: PhoenixFrame): string {
 	return `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
 }
 
@@ -41,10 +59,24 @@ function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	return `${placed(target.frame)}${font}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
 }
 
-function mediaStyle(target: DrawTarget): string {
-	const [x, y, width, height] = target.bounds;
+function spacerStyle({ viewport, max }: DrawScroller): string {
+	return `position:relative;width:${viewport[2] + max[0]}px;height:${viewport[3] + max[1]}px`;
+}
 
-	return `position:absolute;left:${x - target.frame[0]}px;top:${y - target.frame[1]}px;width:${width}px;height:${height}px`;
+function itemsIn(drawing: Drawing, holder: number | null): Item[] {
+	const targets = drawing.targets
+		.filter((target) => target.scroller === holder)
+		.map((target) => ({ key: `target:${target.path}`, order: target.order, target }));
+	const scrollers = drawing.scrollers
+		.map((scroller, index) => ({
+			key: `scroller:${scroller.path}`,
+			order: scroller.order,
+			scroller,
+			index,
+		}))
+		.filter(({ scroller }) => scroller.parent === holder);
+
+	return [...targets, ...scrollers].sort((left, right) => left.order - right.order);
 }
 
 function GpuMedia(props: { node: PhoenixNode; style: string }) {
@@ -77,61 +109,109 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 	);
 }
 
+function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget }) {
+	const node = createMemo(() => nodeAt(props.tree, props.target.path));
+	const id = () => props.target.id ?? undefined;
+	let element: Element | undefined;
+
+	function remember(mounted: Element) {
+		element = mounted;
+
+		const drawn = node();
+
+		if (drawn) {
+			rememberNode(mounted, drawn);
+		}
+	}
+
+	createEffect(node, (drawn) => {
+		if (element && drawn) {
+			rememberNode(element, drawn);
+		}
+	});
+
+	return (
+		<Switch
+			fallback={
+				<div
+					role='presentation'
+					class='phoenix-gpu-target'
+					style={placed(props.target.frame)}
+					data-phoenix-id={id()}
+					ref={remember}
+				/>
+			}
+		>
+			<Match when={props.target.input}>
+				<input
+					class='phoenix-input phoenix-gpu-target'
+					style={inputStyle(props.target, node())}
+					data-phoenix-id={id()}
+					ref={remember}
+					value={textProp(node(), 'value') ?? ''}
+					placeholder={textProp(node(), 'placeholder')}
+				/>
+			</Match>
+			<Match when={props.target.media && node()}>
+				{(media) => (
+					<div
+						class='phoenix-gpu-target phoenix-gpu-media'
+						style={placed(props.target.frame)}
+						data-phoenix-id={id()}
+						ref={remember}
+					>
+						<GpuMedia node={media()} style={MEDIA_STYLE} />
+					</div>
+				)}
+			</Match>
+		</Switch>
+	);
+}
+
 /**
  * Hit boxes, text fields and animated views (Lottie, Rive, video) laid over a WebGPU-drawn screen with the same
  * `data-phoenix-id` the DOM view uses, so overlays find presses and typing the same way in both modes.
- * @param props The drawn tree and the targets core reported for it.
- * @returns The targets, absolutely placed over the canvas.
+ * Each scroller is a really scrollable element holding its own targets, so the browser moves them.
+ * @param props The drawn tree, core's drawing, which scroller to fill and where to report scrolling.
+ * @returns The targets, placed over the canvas.
  */
 export function GpuTargets(props: GpuTargetsProps) {
-	return (
-		<For each={props.targets}>
-			{(target) => {
-				const node = () => nodeAt(props.tree, target.path);
-				const id = target.id ?? undefined;
-				const remember = (element: Element) => {
-					const drawn = node();
+	const items = createMemo(() => itemsIn(props.drawing, props.scroller));
 
-					if (drawn) {
-						rememberNode(element, drawn);
-					}
+	return (
+		<For each={items()} keyed={(item) => item.key}>
+			{(item) => {
+				const target = () => {
+					const current = item();
+
+					return 'target' in current ? current.target : undefined;
+				};
+				const held = () => {
+					const current = item();
+
+					return 'scroller' in current ? current : undefined;
 				};
 
 				return (
-					<Switch
-						fallback={
-							<div
-								role='presentation'
-								class='phoenix-gpu-target'
-								style={placed(target.frame)}
-								data-phoenix-id={id}
-								ref={remember}
-							/>
-						}
-					>
-						<Match when={target.input}>
-							<input
-								class='phoenix-input phoenix-gpu-target'
-								style={inputStyle(target, node())}
-								data-phoenix-id={id}
-								ref={remember}
-								value={textProp(node(), 'value') ?? ''}
-								placeholder={textProp(node(), 'placeholder')}
-							/>
-						</Match>
-						<Match when={target.media && node()}>
-							{(media) => (
+					<>
+						<Show when={target()}>
+							{(shown) => <GpuTarget tree={props.tree} target={shown()} />}
+						</Show>
+						<Show when={held()}>
+							{(shown) => (
 								<div
-									class='phoenix-gpu-target phoenix-gpu-media'
-									style={placed(target.frame)}
-									data-phoenix-id={id}
-									ref={remember}
+									class='phoenix-gpu-scroller'
+									style={placed(shown().scroller.viewport)}
+									ref={(element) => props.mounted(shown().scroller.path, element)}
+									onScroll={() => props.scrolled()}
 								>
-									<GpuMedia node={media()} style={mediaStyle(target)} />
+									<div style={spacerStyle(shown().scroller)}>
+										<GpuTargets {...props} scroller={shown().index} />
+									</div>
 								</div>
 							)}
-						</Match>
-					</Switch>
+						</Show>
+					</>
 				);
 			}}
 		</For>

@@ -45,9 +45,10 @@ pub struct Shape {
     pub border_color: [f32; 4],
     pub label: Option<Label>,
     pub image: Option<String>,
+    pub opacity: f32,
     pub tint: Option<[f32; 4]>,
     pub gradient: Option<Gradient>,
-    pub clip: Option<Frame>,
+    pub scroller: Option<usize>,
 }
 
 pub fn parse_color(value: &str) -> Option<[f32; 4]> {
@@ -160,7 +161,7 @@ fn image(tree: &Tree) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn shape(tree: &Tree, frame: Frame, opacity: f32, clip: Option<Frame>) -> Shape {
+fn shape(tree: &Tree, frame: Frame, opacity: f32, scroller: Option<usize>) -> Shape {
     let props = &tree.props;
     let border = number(props, "borderWidth").unwrap_or(0.0).max(0.0);
 
@@ -174,18 +175,20 @@ fn shape(tree: &Tree, frame: Frame, opacity: f32, clip: Option<Frame>) -> Shape 
         border_color: faded(color(props, "borderColor").unwrap_or_default(), opacity),
         label: label(tree, opacity),
         image: image(tree),
+        opacity,
         tint: color(props, "tint").map(|tint| faded(tint, opacity)),
         gradient: gradient(props, opacity),
-        clip,
+        scroller,
     }
 }
 
 fn visible(shape: &Shape) -> bool {
-    shape.fill[3] > 0.0
-        || (shape.border > 0.0 && shape.border_color[3] > 0.0)
-        || shape.label.is_some()
-        || shape.image.is_some()
-        || shape.gradient.is_some()
+    shape.opacity > 0.0
+        && (shape.fill[3] > 0.0
+            || (shape.border > 0.0 && shape.border_color[3] > 0.0)
+            || shape.label.is_some()
+            || shape.image.is_some()
+            || shape.gradient.is_some())
 }
 
 fn child_path(parent: &str, index: usize) -> String {
@@ -200,22 +203,11 @@ fn scrolls(tree: &Tree) -> bool {
     matches!(tree.kind.as_str(), "list" | "scroll" | "hscroll")
 }
 
-fn intersect(clip: Option<Frame>, frame: Frame) -> Frame {
-    let Some([x, y, width, height]) = clip else {
-        return frame;
-    };
-
-    let left = x.max(frame[0]);
-    let top = y.max(frame[1]);
-    let right = (x + width).min(frame[0] + frame[2]);
-    let bottom = (y + height).min(frame[1] + frame[3]);
-
-    [left, top, (right - left).max(0.0), (bottom - top).max(0.0)]
-}
-
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Scroller {
     pub path: String,
+    pub parent: Option<usize>,
+    pub order: usize,
     pub viewport: Frame,
     pub offset: [f32; 2],
     pub max: [f32; 2],
@@ -225,8 +217,9 @@ pub struct Scroller {
 pub struct Target {
     pub path: String,
     pub id: Option<String>,
+    pub scroller: Option<usize>,
+    pub order: usize,
     pub frame: Frame,
-    pub bounds: Frame,
     pub input: bool,
     pub media: bool,
 }
@@ -237,8 +230,6 @@ pub struct Drawing {
     pub scrollers: Vec<Scroller>,
     pub targets: Vec<Target>,
 }
-
-pub type Scrolls = BTreeMap<String, [f32; 2]>;
 
 fn content_end(tree: &Tree, path: &str, frames: &BTreeMap<String, Frame>) -> [f32; 2] {
     (0..visible_children(tree).len())
@@ -277,41 +268,43 @@ fn resting_offset(tree: &Tree, max: [f32; 2]) -> [f32; 2] {
 
 struct Walk<'a> {
     frames: &'a BTreeMap<String, Frame>,
-    scrolls: &'a Scrolls,
     drawing: Drawing,
 }
 
 impl Walk<'_> {
-    fn scroll(&mut self, tree: &Tree, path: &str, frame: Frame, clip: Option<Frame>) -> [f32; 2] {
+    fn order(&self) -> usize {
+        self.drawing.scrollers.len() + self.drawing.targets.len()
+    }
+
+    fn scroll(&mut self, tree: &Tree, path: &str, frame: Frame, parent: Option<usize>) -> usize {
         let max = scroll_range(tree, path, [frame[2], frame[3]], self.frames);
-        let wanted = self
-            .scrolls
-            .get(path)
-            .copied()
-            .unwrap_or_else(|| resting_offset(tree, max));
-        let offset = [wanted[0].clamp(0.0, max[0]), wanted[1].clamp(0.0, max[1])];
+        let order = self.order();
 
         self.drawing.scrollers.push(Scroller {
             path: path.to_owned(),
-            viewport: intersect(clip, frame),
-            offset,
+            parent,
+            order,
+            viewport: frame,
+            offset: resting_offset(tree, max),
             max,
         });
 
-        offset
+        self.drawing.scrollers.len() - 1
     }
 
-    fn target(&mut self, tree: &Tree, path: &str, frame: Frame, clip: Option<Frame>) {
+    fn target(&mut self, tree: &Tree, path: &str, frame: Frame, scroller: Option<usize>) {
         let id = text(&tree.props, "accessibilityId").map(str::to_owned);
         let input = tree.kind == "input";
         let media = is_media(tree);
+        let order = self.order();
 
         if id.is_some() || input || media {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
-                frame: intersect(clip, frame),
-                bounds: frame,
+                scroller,
+                order,
+                frame,
                 input,
                 media,
             });
@@ -324,7 +317,7 @@ impl Walk<'_> {
         path: &str,
         origin: (f32, f32),
         opacity: f32,
-        clip: Option<Frame>,
+        scroller: Option<usize>,
     ) {
         if is_hidden(tree) {
             return;
@@ -340,22 +333,18 @@ impl Walk<'_> {
             * number(&tree.props, "opacity")
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
-        let placed = shape(tree, frame, opacity, clip);
+        let placed = shape(tree, frame, opacity, scroller);
 
         if visible(&placed) {
             self.drawing.shapes.push(placed);
         }
 
-        self.target(tree, path, frame, clip);
+        self.target(tree, path, frame, scroller);
 
         let (inner, content) = if scrolls(tree) {
-            let offset = self.scroll(tree, path, frame, clip);
-            (
-                Some(intersect(clip, frame)),
-                (at.0 - offset[0], at.1 - offset[1]),
-            )
+            (Some(self.scroll(tree, path, frame, scroller)), (0.0, 0.0))
         } else {
-            (clip, at)
+            (scroller, at)
         };
 
         for (index, child) in visible_children(tree).iter().enumerate() {
@@ -364,17 +353,12 @@ impl Walk<'_> {
     }
 }
 
-pub fn draw_scrolled(tree: &Tree, frames: &BTreeMap<String, Frame>, scrolls: &Scrolls) -> Drawing {
+pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
     let mut walk = Walk {
         frames,
-        scrolls,
         drawing: Drawing::default(),
     };
     walk.node(tree, "", (0.0, 0.0), 1.0, None);
 
     walk.drawing
-}
-
-pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Vec<Shape> {
-    draw_scrolled(tree, frames, &Scrolls::new()).shapes
 }

@@ -1113,8 +1113,6 @@ struct LottieFrame {
 struct DrawRequest {
     tree: astral_layout::Tree,
     frames: std::collections::BTreeMap<String, astral_layout::Frame>,
-    #[serde(default)]
-    scrolls: astral_layout::draw::Scrolls,
 }
 
 #[cfg(feature = "preview")]
@@ -1323,11 +1321,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .and_then(|request| json_value(&astral_layout::layout(&request))),
         #[cfg(feature = "preview")]
         "phoenix_draw" => read::<DrawRequest>(input).and_then(|request| {
-            json_value(&astral_layout::draw::draw_scrolled(
-                &request.tree,
-                &request.frames,
-                &request.scrolls,
-            ))
+            json_value(&astral_layout::draw::draw(&request.tree, &request.frames))
         }),
         #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
