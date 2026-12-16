@@ -333,3 +333,17 @@ fn one_line_of_text_keeps_the_spaces_at_its_ends() {
 
     assert_eq!(laid["0"][2], 14.0);
 }
+
+#[test]
+fn an_absolute_child_is_placed_inside_its_parents_border() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "tree": { "kind": "view", "props": { "height": 40, "padding": [3, 1, 1, 1], "borderWidth": 1 }, "children": [
+            { "kind": "view", "props": { "height": 10 } },
+            { "kind": "stack", "props": { "absolute": true, "width": "fill", "height": "fill", "margin": [-1, -1, -1, -1] } },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [3.0, 1.0, 96.0, 10.0]);
+    assert_eq!(laid["1"], [0.0, 0.0, 100.0, 40.0]);
+}

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 const HOUR_MS: i64 = 3_600_000;
 const NOW_MS: i64 = 1_797_448_800_000;
 const CHAT_CUT: usize = 10;
+const SEARCH_CUT: usize = 29;
 const PROFILE_CUT: usize = 36;
 const MENU_CUT: usize = 12;
 const HOME_CUT: usize = 14;
@@ -404,4 +405,21 @@ fn a_pressed_author_opens_their_own_profile() {
     ] {
         assert!(!sheet.contains(hidden), "{hidden} is still there");
     }
+}
+
+#[test]
+fn the_search_field_names_the_channel_it_looks_in() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/web/public/screens/tour.bin"
+    );
+    let screen = decode(&std::fs::read(path).expect("the captured tour")).expect("a capture");
+    let names = screen.properties;
+    let mut batches = screen.batches[..SEARCH_CUT].to_vec();
+    let before = render_batches(names.clone(), &batches);
+    batches.push(compose(&before["tree"], &names, &snapshot(), &view()).expect("a batch"));
+    let drawn = render_batches(names, &batches)["tree"].to_string();
+
+    assert!(drawn.contains("\"in: chat\""));
+    assert!(drawn.contains("in: chat, remove"));
 }

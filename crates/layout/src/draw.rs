@@ -453,7 +453,7 @@ fn radii(props: &Map<String, Value>, scale: f32) -> [f32; 4] {
     })
 }
 
-fn border_sides(props: &Map<String, Value>) -> [bool; 4] {
+pub(crate) fn border_sides(props: &Map<String, Value>) -> [bool; 4] {
     edges(props.get("borderSides")).map_or([true; 4], |[top, right, bottom, left]| {
         [left, top, right, bottom].map(|side| side > 0.0)
     })

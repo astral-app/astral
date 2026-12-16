@@ -428,6 +428,34 @@ impl Composer<'_> {
         );
     }
 
+    fn search_field(&mut self) {
+        let tree = self.tree;
+        let (Some(screen), Some(channel)) = (
+            named(tree, "search-screen"),
+            self.snapshot.channel(&self.view.channel),
+        ) else {
+            return;
+        };
+        let field = all(screen, &|node| {
+            children(node).any(|child| child["kind"] == "input")
+        })
+        .first()
+        .copied();
+        let chip = field
+            .and_then(|field| children(field).next())
+            .filter(|chip| prop(chip, "role") == "button");
+        let place = format!("in: {}", channel.name);
+
+        self.update(
+            chip,
+            &[("accessibilityLabel", format!("{place}, remove").into())],
+        );
+        self.update(
+            chip.and_then(|chip| children(chip).next()),
+            &[("text", place.into())],
+        );
+    }
+
     fn member_sheet(&mut self) {
         let tree = self.tree;
         let (Some(sheet), Some(channel)) = (
@@ -619,6 +647,7 @@ pub fn compose(
     composer.someone();
     composer.message_menu();
     composer.chat();
+    composer.search_field();
     composer.member_sheet();
     composer.server_header();
     composer.channel_list();

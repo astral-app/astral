@@ -367,6 +367,19 @@ fn has_shrinking_child(tree: &Tree) -> bool {
     text(&tree.props, "direction") == Some("row") && visible_children(tree).iter().any(shrinks)
 }
 
+fn border_within(props: &Map<String, Value>, padding: [f32; 4]) -> [f32; 4] {
+    let width = number(props, "borderWidth").unwrap_or(0.0);
+    let sides = draw::border_sides(props);
+
+    std::array::from_fn(|edge| {
+        if sides[edge] {
+            width.clamp(0.0, padding[edge].max(0.0))
+        } else {
+            0.0
+        }
+    })
+}
+
 fn sizing(node: Node, tree: &Tree) {
     let props = &tree.props;
     let absolute = is_absolute(tree);
@@ -416,7 +429,11 @@ fn sizing(node: Node, tree: &Tree) {
     set_size(node, props.get("height"), yoga::YGNodeStyleSetHeight);
 
     if let Some(padding) = edges(props.get("padding")) {
-        set_edges(node, padding, yoga::YGNodeStyleSetPadding);
+        let border = border_within(props, padding);
+        let inside = std::array::from_fn(|edge| padding[edge] - border[edge]);
+
+        set_edges(node, border, yoga::YGNodeStyleSetBorder);
+        set_edges(node, inside, yoga::YGNodeStyleSetPadding);
     }
 
     if !absolute && let Some(margin) = edges(props.get("margin")) {
