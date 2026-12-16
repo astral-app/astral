@@ -9,7 +9,7 @@ export const REAL_CUTS: Record<string, RealCut> = {
 	profile: { name: 'session', cut: 36 },
 	members: { name: 'session', cut: 43 },
 	menu: { name: 'flow', cut: 12 },
-	emoji: { name: 'tour', cut: 17 },
+	emoji: { name: 'emoji', cut: 24 },
 	search: { name: 'tour', cut: 29 },
 	servers: { name: 'tour', cut: 33 },
 	dms: { name: 'flow', cut: 19 },

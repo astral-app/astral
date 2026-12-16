@@ -23,6 +23,15 @@ describe('destinationOf', () => {
 		).toBe(BACK);
 	});
 
+	test('closes the emoji picker from the button that opened it', () => {
+		const control = { accessibilityId: 'composer.expressions' };
+
+		expect(destinationOf(node(control), 'tap')?.route).toBe('emoji');
+		expect(destinationOf(node({ ...control, accessibilityExpanded: true }), 'tap')?.route).toBe(
+			BACK,
+		);
+	});
+
 	test('opens a channel, and a message menu only on a long press', () => {
 		const row = node({ accessibilityId: 'message-row', rowActions: true });
 

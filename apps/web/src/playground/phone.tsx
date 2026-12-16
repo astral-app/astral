@@ -31,7 +31,7 @@ import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
 import { StatusBar } from '~/playground/sim/status-bar';
 import { RealScreen } from '~/playground/sim/real-screen';
-import { withOpenVoicePanel } from '~/playground/sim/voice-panel';
+import { withOpenEmojiPicker, withOpenVoicePanel } from '~/playground/sim/resting';
 import type { PhoenixNode } from '~/playground/engine/preview';
 import type { Session } from '~/playground/session';
 import { Alert } from '~/playground/sim/overlays';
@@ -42,6 +42,7 @@ import { type BackEdge, type Point, backEdge, backProgress } from '~/playground/
 const EXTENSIONS: Record<string, (tree: PhoenixNode) => PhoenixNode> = {
 	settings: withAstralSection,
 	voice: withOpenVoicePanel,
+	emoji: withOpenEmojiPicker,
 };
 
 const CANCEL_REPLY_ID = 'composer.context.cancel';

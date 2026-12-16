@@ -30,6 +30,9 @@ const PERSONAL_IMAGES: [(&str, &str); 5] = [
     ("banners/", ""),
 ];
 
+const CUSTOM_EMOJI: &str = "emojis/";
+const COMMON_EMOJI: std::ops::RangeInclusive<u32> = 0x1f600..=0x1f64f;
+
 const FAKE_SNOWFLAKE_BASE: u64 = 1_100_000_000_000_000_000;
 const SNOWFLAKE_DIGITS: std::ops::RangeInclusive<usize> = 15..=20;
 
@@ -44,6 +47,7 @@ fn personal_image(text: &str) -> Option<&'static str> {
 pub struct Sanitizer {
     replacements: Vec<(String, String)>,
     snowflakes: BTreeMap<String, String>,
+    emoji: BTreeMap<String, u32>,
     pieces: Option<Pieces>,
     leak: Option<String>,
     pub seen: BTreeSet<(String, String)>,
@@ -54,6 +58,7 @@ impl Sanitizer {
         Self {
             replacements,
             snowflakes: BTreeMap::new(),
+            emoji: BTreeMap::new(),
             pieces: None,
             leak: None,
             seen: BTreeSet::new(),
@@ -66,6 +71,15 @@ impl Sanitizer {
             .entry(real.to_owned())
             .or_insert_with(|| next.to_string())
             .clone()
+    }
+
+    pub fn common_emoji(&mut self, text: &str) -> Option<String> {
+        let path = text.strip_prefix(CDN)?.strip_prefix(CUSTOM_EMOJI)?;
+        let id: String = path.chars().take_while(char::is_ascii_digit).collect();
+        let count = COMMON_EMOJI.end() - COMMON_EMOJI.start() + 1;
+        let next = COMMON_EMOJI.start() + u32::try_from(self.emoji.len()).ok()? % count;
+        let code = self.emoji.entry(id).or_insert(next);
+        Some(format!("emoji://{code:x}"))
     }
 
     fn replace_snowflakes(&mut self, text: &str) -> String {
@@ -108,6 +122,10 @@ impl Sanitizer {
     pub fn text(&mut self, key: &str, text: &str) -> String {
         if let Some(replacement) = personal_image(text) {
             return replacement.to_owned();
+        }
+
+        if let Some(common) = self.common_emoji(text) {
+            return common;
         }
 
         let mut replaced = self.redacted(text);

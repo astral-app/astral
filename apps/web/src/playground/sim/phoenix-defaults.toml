@@ -1,6 +1,3 @@
-[hscroll]
-width = "fill"
-
 [input]
 color = "#efeff1ff"
 value = ""

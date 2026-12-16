@@ -3,7 +3,7 @@ import './sheet-slide.css';
 import type { DrawSheet } from '~/playground/engine/preview';
 
 import { PICTURE_LOADED } from './gpu-painter';
-import { div, photograph, place } from './photograph';
+import { boxIn, div, photograph, place } from './photograph';
 
 export type SheetSlide = {
 	height: number;
@@ -17,20 +17,34 @@ export type SheetSlide = {
 const CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const DURATION_MS = 450;
 const MIN_DURATION_MS = 160;
+const PANEL = '[data-phoenix-id="xp-sheet"]';
+const COMPOSER = '[data-phoenix-id="composer-floating"]';
 
 function cssColor([red = 0, green = 0, blue = 0, alpha = 0]: number[]): string {
 	return `rgb(${red * 255} ${green * 255} ${blue * 255} / ${alpha})`;
 }
 
+function panelOn(page: HTMLElement): DrawSheet | undefined {
+	const panel = page.querySelector(PANEL);
+
+	if (!panel) {
+		return undefined;
+	}
+
+	const { left, top, width, height } = boxIn(page, page.querySelector(COMPOSER) ?? panel);
+
+	return { frame: [left, top, width, height], radii: [], dim: null };
+}
+
 /**
- * Finds the top sheet drawn on a screen.
+ * Finds the top sheet drawn on a screen, or the panel that takes the keyboard's place and lifts the composer.
  * @param page The screen.
  * @returns The sheet, or undefined when the screen has none.
  */
 export function sheetOn(page: HTMLElement): DrawSheet | undefined {
 	const held = [...page.querySelectorAll<HTMLElement>('[data-sheet]')].at(-1)?.dataset.sheet;
 
-	return held === undefined ? undefined : JSON.parse(held);
+	return held === undefined ? panelOn(page) : JSON.parse(held);
 }
 
 /**

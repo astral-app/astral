@@ -22,6 +22,7 @@ const UNCOVERED = new Set([
 	'profile',
 	'emoji',
 ]);
+const EXPRESSIONS = 'composer.expressions';
 const PRESS_EVENTS = new Set(['press', 'longPress']);
 
 const LINKS: Link[] = [
@@ -80,6 +81,14 @@ export function takesPress(node: PhoenixNode, kind: PressKind): boolean {
  */
 export function destinationOf(node: PhoenixNode, kind: PressKind): Destination | undefined {
 	const names = [textProp(node, 'accessibilityId')];
+
+	if (
+		kind === 'tap' &&
+		names.includes(EXPRESSIONS) &&
+		node.props.accessibilityExpanded === true
+	) {
+		return { route: BACK, motion: 'sheet' };
+	}
 
 	if (listens(node)) {
 		names.push(textProp(node, 'accessibilityLabel'));

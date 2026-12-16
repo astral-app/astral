@@ -91,7 +91,7 @@ impl TextPolicy {
             .collect();
         let trimmed = letters_only.trim();
 
-        if self.keep.contains(trimmed) || !has_letters(trimmed) {
+        if self.keep.contains(trimmed) || FAKE_NAMES.contains(&trimmed) || !has_letters(trimmed) {
             return true;
         }
 

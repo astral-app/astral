@@ -16,6 +16,9 @@ export type Span = {
 
 type Add = (name: string, value: string | undefined) => void;
 
+const EMOJI = 'emoji://';
+const GLYPH_SIDE = 128;
+const GLYPH_SHARE = 0.84;
 const RESOURCE = /^res:\/\//;
 const CENTERED = /(^|\|)center/;
 
@@ -92,6 +95,16 @@ export function isPicture(node: PhoenixNode): boolean {
 	return node.kind === 'image' || node.kind === 'player';
 }
 
+function glyphSource(code: string): string {
+	const glyph = String.fromCodePoint(
+		...code.split('-').map((point) => Number.parseInt(point, 16)),
+	);
+	const side = GLYPH_SIDE;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><text x="50%" y="50%" dy="0.36em" text-anchor="middle" font-size="${side * GLYPH_SHARE}">${glyph}</text></svg>`;
+
+	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 /**
  * Finds what a picture node shows.
  * @param node The node.
@@ -111,6 +124,10 @@ export function pictureSource(node: PhoenixNode): string {
 			discordAsset(source, node.kind === 'lottie' ? 'lottie' : 'svg') ??
 			''
 		);
+	}
+
+	if (source.startsWith(EMOJI)) {
+		return glyphSource(source.slice(EMOJI.length));
 	}
 
 	return /^(https?:|data:|blob:|\/)/.test(source) ? source : '';
