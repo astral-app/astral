@@ -188,6 +188,10 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: astral release --stamp "$VERSION"
 
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+        with:
+          tool: cargo-auditable
+
       - name: Inject astral
         env:
           BUILD_SUFFIX: ${{ inputs.build_suffix }}

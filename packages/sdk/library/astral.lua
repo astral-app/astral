@@ -140,13 +140,13 @@ local Event = {
 	EmojiPick = "picker.emoji",
 	GifPick = "picker.gif",
 	LinkOpen = "link.open",
+	ComposerChange = "composer.change",
 	PictureInPictureStart = "picture_in_picture.start",
 	PictureInPictureStop = "picture_in_picture.stop",
 	AudioPlayback = "audio.playback",
 	SoundPlay = "sound.play",
 	ShareReceive = "share.receive",
 	BackgroundRefresh = "background.refresh",
-	ComposerChange = "composer.change",
 }
 
 ---@enum astral.SheetItemType

@@ -273,13 +273,10 @@ impl Summary<'_> {
 
                 if self.words {
                     let listed: Vec<String> = words
-                        .chunks_exact(4)
-                        .map(|word| {
-                            format!(
-                                "\"{:08x}\"",
-                                u32::from_le_bytes([word[0], word[1], word[2], word[3]])
-                            )
-                        })
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|word| format!("\"{:08x}\"", u32::from_le_bytes(*word)))
                         .collect();
                     let _ = write!(self.line, "{{\"words\":[{}]}}", listed.join(","));
                 } else {

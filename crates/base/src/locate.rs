@@ -1618,6 +1618,40 @@ const DEBUG_CALL_WINDOW: usize = 24;
 const STACK_POINTER: u32 = 31;
 const REGISTER_ARGUMENTS: [usize; 5] = [3, 4, 5, 6, 7];
 
+struct Instruction {
+    mask: u32,
+    bits: u32,
+}
+
+impl Instruction {
+    const ADDRESS_OF_PAGE: Self = Self::new(0x9f00_0000, 0x9000_0000);
+    const ADD_IMMEDIATE: Self = Self::new(0xff00_0000, 0x9100_0000);
+    const SUBTRACT_IMMEDIATE: Self = Self::new(0xff00_0000, 0xd100_0000);
+    const MOVE_REGISTER: Self = Self::new(0xffe0_ffe0, 0xaa00_03e0);
+    const MOVE_NUMBER: Self = Self::new(0x7f80_0000, 0x5280_0000);
+    const PAIR_AT_OFFSET: Self = Self::new(0xff80_0000, 0xa900_0000);
+    const PAIR_INDEXED: Self = Self::new(0xfe80_0000, 0xa880_0000);
+    const STORE: Self = Self::new(0xffc0_0000, 0xf900_0000);
+    const STORE_UNSCALED: Self = Self::new(0xffe0_0c00, 0xf800_0000);
+    const LOAD: Self = Self::new(0xffc0_0000, 0xf940_0000);
+    const CALL: Self = Self::new(0xfc00_0000, 0x9400_0000);
+    const STORE_WORD: Self = Self::new(0xffc0_0000, 0xb900_0000);
+    const STORE_BYTE: Self = Self::new(0xffc0_0000, 0x3900_0000);
+    const STORE_HALF: Self = Self::new(0xffc0_0000, 0x7900_0000);
+    const BRANCH_IF: Self = Self::new(0xff00_0000, 0x5400_0000);
+    const COMPARE_AND_BRANCH: Self = Self::new(0x7e00_0000, 0x3400_0000);
+    const BRANCH: Self = Self::new(0xfc00_0000, 0x1400_0000);
+    const RETURN: Self = Self::new(0xffff_fc1f, 0xd65f_0000);
+
+    const fn new(mask: u32, bits: u32) -> Self {
+        Instruction { mask, bits }
+    }
+
+    const fn matches(&self, word: u32) -> bool {
+        word & self.mask == self.bits
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Held {
     Unknown,
@@ -1695,7 +1729,7 @@ impl Tracker {
         let destination = word & 31;
         let source = (word >> 5) & 31;
 
-        if word & 0x9f00_0000 == 0x9000_0000 {
+        if Instruction::ADDRESS_OF_PAGE.matches(word) {
             let mut immediate = i64::from((((word >> 5) & 0x7ffff) << 2) | ((word >> 29) & 3));
 
             if immediate & (1 << 20) != 0 {
@@ -1704,7 +1738,9 @@ impl Tracker {
 
             let page = (pc & !0xfff).wrapping_add((immediate << 12) as u64);
             self.set(destination, Held::Address(page));
-        } else if word & 0xff00_0000 == 0x9100_0000 || word & 0xff00_0000 == 0xd100_0000 {
+        } else if Instruction::ADD_IMMEDIATE.matches(word)
+            || Instruction::SUBTRACT_IMMEDIATE.matches(word)
+        {
             let shift = if word & (1 << 22) != 0 { 12 } else { 0 };
             let amount = i64::from((word >> 10) & 0xfff) << shift;
             let amount = if word & 0x4000_0000 != 0 {
@@ -1719,15 +1755,17 @@ impl Tracker {
                 _ => Held::Unknown,
             };
             self.set(destination, value);
-        } else if word & 0xffe0_ffe0 == 0xaa00_03e0 {
+        } else if Instruction::MOVE_REGISTER.matches(word) {
             self.set(destination, self.registers[((word >> 16) & 31) as usize]);
-        } else if word & 0x7f80_0000 == 0x5280_0000 {
+        } else if Instruction::MOVE_NUMBER.matches(word) {
             let shift = ((word >> 21) & 3) * 16;
             self.set(
                 destination,
                 Held::Number(u64::from((word >> 5) & 0xffff) << shift),
             );
-        } else if word & 0xff80_0000 == 0xa900_0000 || word & 0xfe80_0000 == 0xa880_0000 {
+        } else if Instruction::PAIR_AT_OFFSET.matches(word)
+            || Instruction::PAIR_INDEXED.matches(word)
+        {
             let mut immediate = i64::from((word >> 15) & 0x7f);
 
             if immediate & 0x40 != 0 {
@@ -1735,7 +1773,7 @@ impl Tracker {
             }
 
             let offset = immediate * 8;
-            let indexed = word & 0xff80_0000 != 0xa900_0000;
+            let indexed = !Instruction::PAIR_AT_OFFSET.matches(word);
             let before = word & 0x0100_0000 != 0;
             let second = (word >> 10) & 31;
 
@@ -1751,9 +1789,9 @@ impl Tracker {
             if indexed && let Held::Stack(address) = self.base(source) {
                 self.set(source, Held::Stack(address + offset));
             }
-        } else if word & 0xffc0_0000 == 0xf900_0000 {
+        } else if Instruction::STORE.matches(word) {
             self.store(source, i64::from((word >> 10) & 0xfff) * 8, &[destination]);
-        } else if word & 0xffe0_0c00 == 0xf800_0000 {
+        } else if Instruction::STORE_UNSCALED.matches(word) {
             let mut immediate = i64::from((word >> 12) & 0x1ff);
 
             if immediate & 0x100 != 0 {
@@ -1761,20 +1799,18 @@ impl Tracker {
             }
 
             self.store(source, immediate, &[destination]);
-        } else if word & 0xffc0_0000 == 0xf940_0000 {
+        } else if Instruction::LOAD.matches(word) {
             let value = self.load(source, i64::from((word >> 10) & 0xfff) * 8);
             self.set(destination, value);
-        } else if word & 0xfc00_0000 == 0x9400_0000 {
-            for register in 0..19 {
-                self.registers[register] = Held::Unknown;
-            }
-        } else if word & 0xffc0_0000 == 0xb900_0000
-            || word & 0xffc0_0000 == 0x3900_0000
-            || word & 0xffc0_0000 == 0x7900_0000
-            || word & 0xff00_0000 == 0x5400_0000
-            || word & 0x7e00_0000 == 0x3400_0000
-            || word & 0xfc00_0000 == 0x1400_0000
-            || word & 0xfffffc1f == 0xd65f_0000
+        } else if Instruction::CALL.matches(word) {
+            self.registers[..19].fill(Held::Unknown);
+        } else if Instruction::STORE_WORD.matches(word)
+            || Instruction::STORE_BYTE.matches(word)
+            || Instruction::STORE_HALF.matches(word)
+            || Instruction::BRANCH_IF.matches(word)
+            || Instruction::COMPARE_AND_BRANCH.matches(word)
+            || Instruction::BRANCH.matches(word)
+            || Instruction::RETURN.matches(word)
         {
         } else if destination != STACK_POINTER {
             self.set(destination, Held::Unknown);
@@ -1880,11 +1916,13 @@ fn debug_fields_at<'a>(
 
     let mut tracker = Tracker::new();
 
-    for index in first..(at + DEBUG_CALL_WINDOW).min(words.len()) {
-        let word = u32::from_le_bytes(words[index]);
+    let end = (at + DEBUG_CALL_WINDOW).min(words.len());
+
+    for (index, bytes) in words.iter().enumerate().take(end).skip(first) {
+        let word = u32::from_le_bytes(*bytes);
         let pc = text + index as u64 * 4;
 
-        if index > at && word & 0xfc00_0000 == 0x9400_0000 {
+        if index > at && Instruction::CALL.matches(word) {
             if tracker.registers[1] != Held::Address(name)
                 || tracker.registers[2] != Held::Number(length)
             {

@@ -3,8 +3,8 @@ use serde_json::{Map, Value};
 const INDENT: &str = "\t";
 const RESERVED: [&str; 24] = [
     "and", "break", "do", "else", "elseif", "end", "false", "fn", "for", "function", "global",
-    "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "switch", "then",
-    "true", "until",
+    "goto", "if", "in", "local", "nil", "not", "or", "repeat", "return", "switch", "then", "true",
+    "until",
 ];
 
 fn quoted(text: &str) -> String {
@@ -64,8 +64,10 @@ fn table(entries: Vec<(Option<String>, String)>, depth: usize) -> String {
 }
 
 fn object(fields: &Map<String, Value>, depth: usize) -> String {
-    let mut sorted: Vec<(&String, &Value)> =
-        fields.iter().filter(|(_, value)| !value.is_null()).collect();
+    let mut sorted: Vec<(&String, &Value)> = fields
+        .iter()
+        .filter(|(_, value)| !value.is_null())
+        .collect();
     sorted.sort_by(|left, right| left.0.cmp(right.0));
 
     table(

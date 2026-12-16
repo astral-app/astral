@@ -128,7 +128,7 @@ fn splits(count: usize, smallest: usize, largest: usize) -> Vec<(usize, usize)> 
     (MIN_COPIES..=count / smallest)
         .flat_map(|copies| {
             (0..=count - copies * smallest)
-                .filter(move |lead| (count - lead) % copies == 0)
+                .filter(move |lead| (count - lead).is_multiple_of(copies))
                 .map(move |lead| (lead, (count - lead) / copies))
                 .filter(move |(_, size)| *size <= largest)
         })

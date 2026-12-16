@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn native_insert_prints_a_lua_table() {
     let props = json!({
-        "background": 4280558633u64,
+        "background": 4_280_558_633_u64,
         "radius": 15,
         "accessibilityId": "suggestion-surface",
         "margin": [17, 1, 17, 9],

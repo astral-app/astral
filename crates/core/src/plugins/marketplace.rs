@@ -1072,10 +1072,8 @@ fn refresh(notify: Notify) {
             .as_ref()
             .is_ok_and(|catalog| config.repoint_emoji_packs(catalog));
 
-        if moved {
-            if let Some(current) = crate::app::state::app() {
-                current.invalidate_packs();
-            }
+        if moved && let Some(current) = crate::app::state::app() {
+            current.invalidate_packs();
         }
 
         let failure = downloaded.as_ref().err().cloned().unwrap_or_default();

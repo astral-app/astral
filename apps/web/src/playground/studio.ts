@@ -195,7 +195,10 @@ export class Studio {
 		this.#gradient[1](preset);
 
 		if (this.#fetchText) {
-			this.palette = withGradient(await loadPalette(this.#fetchText, preset.theme, this.#platform), preset);
+			this.palette = withGradient(
+				await loadPalette(this.#fetchText, preset.theme, this.#platform),
+				preset,
+			);
 		}
 	}
 
