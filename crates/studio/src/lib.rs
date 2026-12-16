@@ -522,11 +522,15 @@ fn screen_render(input: &str) -> Result<Value, String> {
     let entry = cache.entry(key).or_insert_with(|| PreparedScreen {
         generation,
         batches: Vec::new(),
+        applied: 0,
+        replay: None,
     });
 
     if entry.generation != generation {
         entry.generation = generation;
         entry.batches.clear();
+        entry.applied = 0;
+        entry.replay = None;
     }
 
     let through = request.through.min(screen.batches.len());
@@ -538,25 +542,45 @@ fn screen_render(input: &str) -> Result<Value, String> {
             .push(astral_core::wire::replay::prepare(bytes).unwrap_or(Value::Null));
     }
 
-    let mut batches: Vec<Value> = entry.batches[..through]
-        .iter()
-        .filter(|batch| !batch.is_null())
-        .cloned()
-        .collect();
-    drop(cache);
-
-    if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
-        batches.extend(
-            core_updates()
-                .iter()
-                .filter_map(|update| astral_core::wire::replay::prepare(update)),
-        );
+    if entry.applied > through {
+        entry.replay = None;
     }
 
-    Ok(astral_core::wire::replay::render_prepared(
-        screen.properties.clone(),
-        &batches,
-    ))
+    let replay = entry.replay.get_or_insert_with(|| {
+        astral_core::wire::properties::resolve_names(&screen.properties);
+        entry.applied = 0;
+        astral_core::wire::replay::Replay::with_names(screen.properties.clone())
+    });
+
+    for batch in entry.batches[entry.applied..through]
+        .iter()
+        .filter(|batch| !batch.is_null())
+    {
+        replay.apply_batch(batch);
+    }
+
+    entry.applied = through;
+    let counted = entry.batches[..through]
+        .iter()
+        .filter(|batch| !batch.is_null())
+        .count();
+    let mut rendered = replay.clone();
+    drop(cache);
+    astral_core::wire::properties::resolve_names(&screen.properties);
+
+    let mut updates = 0;
+
+    if PLUGINS_STARTED.load(std::sync::atomic::Ordering::Acquire) {
+        for update in core_updates()
+            .iter()
+            .filter_map(|update| astral_core::wire::replay::prepare(update))
+        {
+            rendered.apply_batch(&update);
+            updates += 1;
+        }
+    }
+
+    Ok(serde_json::json!({ "batches": counted + updates, "tree": rendered.tree() }))
 }
 
 #[cfg(feature = "preview")]
@@ -574,6 +598,8 @@ fn screen_components(input: &str) -> Result<Value, String> {
 struct PreparedScreen {
     generation: u64,
     batches: Vec<Value>,
+    applied: usize,
+    replay: Option<astral_core::wire::replay::Replay>,
 }
 
 #[cfg(feature = "preview")]

@@ -8,14 +8,14 @@ use super::tag::{Op, Tag};
 const TEXT_BLOCK: char = '\u{2592}';
 const MAX_PLACEHOLDER: usize = 48;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct View {
     kind: String,
     props: Map<String, Value>,
     children: Vec<i64>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Replay {
     names: Vec<Option<String>>,
     views: HashMap<i64, View>,
@@ -236,7 +236,13 @@ impl Replay {
             .iter()
             .filter_map(|child| self.tree_of(*child, depth + 1, budget))
             .collect();
-        Some(json!({ "id": id, "kind": view.kind, "props": view.props, "children": children }))
+        let mut node = Map::with_capacity(4);
+        node.insert("id".into(), Value::from(id));
+        node.insert("kind".into(), Value::String(view.kind.clone()));
+        node.insert("props".into(), Value::Object(view.props.clone()));
+        node.insert("children".into(), Value::Array(children));
+
+        Some(Value::Object(node))
     }
 
     pub fn tree(&self) -> Option<Value> {
