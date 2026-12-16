@@ -58,6 +58,8 @@ Every 15 minutes a second cron run reads the astral Discord server as `@everyone
 - the 40 newest messages of each text channel whose history `@everyone` may read, except age-restricted ones;
 - the names, avatars and name colours of the people who wrote or are mentioned in them.
 
+`GET /v1/studio/profile` returns the signed-in account's own Discord name, pictures, role colour and server tag, so the phone can show them instead of the demo profile.
+
 `GET /v1/studio/server` returns the snapshot. Each run replaces it, so deleted messages disappear with the next one. Nothing is ever sent to Discord. Message text needs the Message Content intent on the astral application.
 
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
