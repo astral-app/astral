@@ -7,6 +7,7 @@ const HOUR_MS: i64 = 3_600_000;
 const NOW_MS: i64 = 1_797_448_800_000;
 const CHAT_CUT: usize = 10;
 const HOME_CUT: usize = 14;
+const YOU_CUT: usize = 32;
 const MEMBERS_CUT: usize = 43;
 
 fn captured() -> CapturedScreen {
@@ -324,4 +325,13 @@ fn a_pinged_reply_names_its_author_with_an_at_and_shows_its_picture() {
     let drawn = drawn(CHAT_CUT, &held, &view()).to_string();
 
     assert!(drawn.contains("@Ada") && drawn.contains("ic_mana_image"));
+}
+
+#[test]
+fn the_sample_profile_wears_real_badges() {
+    let drawn = shown(YOU_CUT).to_string();
+
+    assert!(drawn.contains("https://api.astral.llc/v1/badges/contributor.png?v=2"));
+    assert!(drawn.contains("https://cdn/icon.webp"));
+    assert!(!drawn.contains("astral-badge-"));
 }

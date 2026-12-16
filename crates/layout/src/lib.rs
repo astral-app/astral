@@ -60,6 +60,7 @@ pub struct Request {
 }
 
 const FIT_SLACK: f32 = 0.5;
+const UNDERLINE_HEIGHT: f32 = 2.0;
 
 struct Measured {
     text: Text,
@@ -79,6 +80,7 @@ struct Builder<'a> {
     measured: Vec<std::pin::Pin<Box<Measured>>>,
     placed: Vec<Placed>,
     paging: Vec<(Node, Vec<Node>)>,
+    underlines: Vec<(String, String)>,
 }
 
 fn number(props: &Map<String, Value>, name: &str) -> Option<f32> {
@@ -169,6 +171,14 @@ struct Wrapped {
 }
 
 impl Text {
+    fn hard_lines(&self) -> usize {
+        1 + self
+            .pieces
+            .iter()
+            .filter(|piece| piece.0 == PieceKind::Break)
+            .count()
+    }
+
     fn wrapped(&self, available: f32) -> Wrapped {
         let available = available + FIT_SLACK;
         let mut heights = vec![self.line];
@@ -180,7 +190,7 @@ impl Text {
             let overflows = start + used > 0.0 && start + used + width > available;
 
             match kind {
-                PieceKind::Space if used == 0.0 => continue,
+                PieceKind::Space if used == 0.0 && heights.len() > 1 => continue,
                 PieceKind::Space => {
                     used += width;
                     continue;
@@ -209,6 +219,10 @@ impl Text {
             }
         }
 
+        if heights.len() == 1 {
+            widest = widest.max(start + used);
+        }
+
         Wrapped {
             width: widest.ceil(),
             heights,
@@ -231,9 +245,11 @@ extern "C" fn measure(
         } else {
             width
         });
+    let soft_wrapped = wrapped.heights.len() > measured.text.hard_lines();
     let width = match width_mode {
         yoga::MEASURE_UNDEFINED => wrapped.width,
         yoga::MEASURE_EXACTLY => width,
+        _ if soft_wrapped => width,
         _ => wrapped.width.min(width),
     };
     let shown = measured.max_lines.unwrap_or(usize::MAX);
@@ -339,6 +355,14 @@ fn container(node: Node, tree: &Tree) {
     }
 }
 
+fn shrinks(tree: &Tree) -> bool {
+    tree.props.get("shrink") == Some(&Value::Bool(true))
+}
+
+fn has_shrinking_child(tree: &Tree) -> bool {
+    text(&tree.props, "direction") == Some("row") && visible_children(tree).iter().any(shrinks)
+}
+
 fn sizing(node: Node, tree: &Tree) {
     let props = &tree.props;
     let absolute = is_absolute(tree);
@@ -347,7 +371,7 @@ fn sizing(node: Node, tree: &Tree) {
     unsafe {
         yoga::YGNodeStyleSetFlexShrink(
             node,
-            if props.get("shrink") == Some(&Value::Bool(true)) {
+            if shrinks(tree) || (props.get("width").is_none() && has_shrinking_child(tree)) {
                 1.0
             } else {
                 0.0
@@ -497,6 +521,11 @@ impl Builder<'_> {
             }
         }
 
+        if let Some((underline, tab)) = underlined_tab(tree) {
+            let child = |index: usize| child_path(&path, index);
+            self.underlines.push((child(underline), child(tab)));
+        }
+
         self.placed.push(Placed {
             path,
             node,
@@ -537,11 +566,7 @@ impl Builder<'_> {
             .position(|child| !is_absolute(child) && !is_hidden(child));
 
         for (index, child) in children.iter().enumerate() {
-            let child_path = if path.is_empty() {
-                index.to_string()
-            } else {
-                format!("{path}.{index}")
-            };
+            let child_path = child_path(path, index);
 
             if is_overlay(tree) || presentation::sheet_top(child).is_some() {
                 let in_flow = is_overlay(tree) && in_flow == Some(index);
@@ -585,6 +610,30 @@ impl Builder<'_> {
             }
         }
     }
+}
+
+fn child_path(path: &str, index: usize) -> String {
+    if path.is_empty() {
+        index.to_string()
+    } else {
+        format!("{path}.{index}")
+    }
+}
+
+fn underlined_tab(tree: &Tree) -> Option<(usize, usize)> {
+    let children = visible_children(tree);
+    let tab = children.iter().position(|child| {
+        text(&child.props, "role") == Some("tab")
+            && child.props.get("accessibilitySelected") == Some(&Value::Bool(true))
+    })?;
+    let underline = children.iter().position(|child| {
+        is_absolute(child)
+            && child.children.is_empty()
+            && child.props.get("width").is_none()
+            && number(&child.props, "height") == Some(UNDERLINE_HEIGHT)
+    })?;
+
+    Some((underline, tab))
 }
 
 fn children_of(node: Node) -> Vec<Node> {
@@ -645,6 +694,7 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
         measured: Vec::new(),
         placed: Vec::new(),
         paging: Vec::new(),
+        underlines: Vec::new(),
     };
     let root = screen(config, request);
     let tree = builder.build(&request.tree, String::new(), Parent::Column, Some(root));
@@ -672,11 +722,19 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
 
         unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };
     }
-    let frames = builder
+    let mut frames: BTreeMap<String, Frame> = builder
         .placed
         .iter()
         .map(|placed| (placed.path.clone(), frame_of(placed)))
         .collect();
+
+    for (underline, tab) in &builder.underlines {
+        let [x, _, width, _] = frames[tab];
+
+        if let Some(frame) = frames.get_mut(underline) {
+            (frame[0], frame[2]) = (x, width);
+        }
+    }
 
     unsafe {
         yoga::YGNodeFreeRecursive(root);

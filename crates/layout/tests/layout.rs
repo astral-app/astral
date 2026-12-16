@@ -285,3 +285,51 @@ fn a_strip_shorter_than_its_scroller_still_fills_it() {
 
     assert_eq!(laid["0.0"], [0.0, 0.0, 100.0, 20.0]);
 }
+
+#[test]
+fn a_quote_beside_an_icon_wraps_inside_its_row() {
+    let laid = frames(json!({
+        "width": 309.0,
+        "tree": { "kind": "view", "props": { "direction": "row", "padding": [0, 0, 16, 0], "align": "stretch" }, "children": [
+            { "kind": "view", "props": { "margin": [0, 0, 8, 0], "width": 3, "height": "fill" } },
+            { "kind": "view", "props": { "direction": "row", "margin": [0, 0, -11, 0], "maxHeight": 54, "clip": true, "align": "stretch" }, "children": [
+                { "kind": "view", "props": { "shrink": true, "align": "stretch" }, "children": [
+                    { "kind": "text", "props": { "width": "fill" } },
+                ] },
+                { "kind": "view", "props": { "margin": [4, 0, 0, 0] }, "children": [
+                    { "kind": "image", "props": { "width": 18, "height": 18 } },
+                ] },
+            ] },
+        ] },
+        "texts": { "1.0.0": { "line": 18.0, "pieces": [["word", 200.0, 0.0], ["space", 4.0, 0.0], ["word", 98.0, 0.0]] } },
+    }));
+
+    assert_eq!(laid["1"], [11.0, 0.0, 293.0, 36.0]);
+    assert_eq!(laid["1.1"][0], 275.0);
+}
+
+#[test]
+fn an_underline_sits_below_the_selected_tab() {
+    let tab = |width: u32, selected: bool| json!({ "kind": "view", "props": { "role": "tab", "accessibilitySelected": selected, "width": width, "height": 30 } });
+    let laid = frames(json!({
+        "width": 200.0,
+        "tree": { "kind": "view", "props": { "direction": "row", "gap": 10 }, "children": [
+            tab(40, false),
+            tab(60, true),
+            { "kind": "stack", "props": { "absolute": true, "gravity": "bottom|start", "height": 2 } },
+        ] },
+    }));
+
+    assert_eq!(laid["2"], [50.0, 28.0, 60.0, 2.0]);
+}
+
+#[test]
+fn one_line_of_text_keeps_the_spaces_at_its_ends() {
+    let laid = frames(json!({
+        "width": 200.0,
+        "tree": { "kind": "view", "props": { "align": "start" }, "children": [{ "kind": "text" }] },
+        "texts": { "0": { "line": 20.0, "pieces": [["space", 4.0, 0.0], ["word", 6.0, 0.0], ["space", 4.0, 0.0]] } },
+    }));
+
+    assert_eq!(laid["0"][2], 14.0);
+}

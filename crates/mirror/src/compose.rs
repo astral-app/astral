@@ -11,6 +11,8 @@ use crate::snapshot::{Channel, Message, Snapshot, View};
 use crate::text::Writing;
 use serde_json::Value;
 
+const EARNED_BADGE: &str = "https://cdn.discordapp.com/badge-icons/astral-badge-";
+const BADGE_ICONS: &str = "https://api.astral.llc/v1/badges/";
 const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
@@ -133,6 +135,29 @@ impl Composer<'_> {
 
         for (node, props) in myself::changes(self.tree, me) {
             self.update(Some(node), &props);
+        }
+    }
+
+    fn badges(&mut self) {
+        let tree = self.tree;
+        let icon = self.snapshot.server.icon.clone();
+        let shows_server = self.view.me.is_none();
+
+        for image in of_kind(tree, "image") {
+            let uri = prop(image, "uri");
+            let earned = uri
+                .strip_prefix(EARNED_BADGE)
+                .and_then(|name| name.split('_').next());
+
+            if let Some(name) = earned {
+                let icon = format!("{BADGE_ICONS}{name}.png?v=2");
+                self.update(Some(image), &[("uri", icon.into())]);
+            } else if uri == myself::TAG_BADGE
+                && shows_server
+                && let Some(icon) = &icon
+            {
+                self.update(Some(image), &[("uri", icon.clone().into())]);
+            }
         }
     }
 
@@ -415,6 +440,7 @@ impl Composer<'_> {
             .and_then(id_of);
         let divider = children(list)
             .find(|row| all(row, &|_| true).len() == 2 && of_kind(row, "text").is_empty())
+            .filter(|_| self.snapshot.server.boost_tier.is_none())
             .and_then(id_of);
         let rows = channel_rows(self.snapshot, &self.view.channel);
 
@@ -503,6 +529,7 @@ pub fn compose(
     };
 
     composer.myself();
+    composer.badges();
     composer.chat();
     composer.member_sheet();
     composer.server_header();

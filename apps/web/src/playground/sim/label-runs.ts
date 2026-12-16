@@ -266,7 +266,7 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 		}
 
 		if (token.kind === 'space') {
-			if (line.width > 0) {
+			if (line.width > 0 || lines.length === 1) {
 				token.parts.forEach((part) => pushPiece(line, part));
 			}
 
@@ -282,7 +282,9 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 		token.parts.forEach(addLongPart);
 	}
 
-	trimEnd(lines.at(-1)!, measure);
+	if (lines.length > 1) {
+		trimEnd(lines.at(-1)!, measure);
+	}
 
 	const limit = label.max_lines ?? lines.length;
 	const last = lines[limit - 1];

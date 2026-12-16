@@ -126,6 +126,7 @@ async fn badge_icon(_request: Request, context: RouteContext<()>) -> Result<Resp
 
     let headers = Headers::new();
     headers.set("content-type", "image/png")?;
+    headers.set("access-control-allow-origin", "*")?;
 
     cached(
         Response::from_bytes(bytes.to_vec())?.with_headers(headers),

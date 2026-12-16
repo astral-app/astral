@@ -51,6 +51,12 @@ describe('wrapRuns', () => {
 		expect(texts('some teen-telenovela')).toEqual(['some teen-', 'telenovela']);
 	});
 
+	test('keeps the spaces at both ends of a single line', () => {
+		const [line] = wrapRuns(labelOf([{ text: ' a ' }]), 100, measure);
+
+		expect(line.pieces.map((piece) => piece.text)).toEqual([' a ']);
+	});
+
 	test('gives large emoji a line of their own height and wraps between them', () => {
 		const fire = { text: '🔥', emoji: { size: 48, width: 52 } };
 		const lines = wrapRuns(labelOf([fire, fire, fire]), 110, measure);
