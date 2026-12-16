@@ -39,7 +39,8 @@ fn a_child_subset_does_not_replace_the_child_list() {
     let bytes = list_batch(Op::ChildSubset as u8);
     let mut spans = [Span::default(); 4];
     let count = scan(&bytes, &mut spans).expect("scan");
-    let list = unsafe { wire_child_list(bytes.as_ptr(), spans.as_ptr(), count, LIST).as_ref() }.expect("list");
+    let list = unsafe { wire_child_list(bytes.as_ptr(), spans.as_ptr(), count, LIST).as_ref() }
+        .expect("list");
     assert_eq!(list.op, Op::SetChildren as u8);
     assert_eq!(list.child_count, 3);
 }
