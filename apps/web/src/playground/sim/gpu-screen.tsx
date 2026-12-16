@@ -5,6 +5,7 @@ import {
 	phoenixDraw,
 	type DrawScroller,
 	type Drawing,
+	type PhoenixFrame,
 	type PhoenixFrames,
 	type PhoenixNode,
 } from '~/playground/engine/preview';
@@ -38,6 +39,10 @@ function close(left: Offset, right: Offset): boolean {
 		Math.abs(left[0] - right[0]) <= SCROLL_EPSILON &&
 		Math.abs(left[1] - right[1]) <= SCROLL_EPSILON
 	);
+}
+
+function extentOf([x, y, width, height]: PhoenixFrame) {
+	return { width: x + width, height: y + height };
 }
 
 function withoutFields(drawing: Drawing, edited: ReadonlySet<string>): Drawing {
@@ -121,7 +126,7 @@ export function GpuScreen(props: GpuScreenProps) {
 						setEditing(new Set<string>());
 					}
 
-					setDrawn({ scene, tree, drawing, width: screen[2], height: screen[3] });
+					setDrawn({ scene, tree, drawing, ...extentOf(screen) });
 					flush();
 				})
 				.catch(() => setFailed(true));
@@ -230,7 +235,13 @@ export function GpuScreen(props: GpuScreenProps) {
 	const size = () => {
 		const screen = props.frames[''];
 
-		return screen ? `width:${screen[2]}px;height:${screen[3]}px` : '';
+		if (!screen) {
+			return '';
+		}
+
+		const { width, height } = extentOf(screen);
+
+		return `width:${width}px;height:${height}px`;
 	};
 
 	return (
