@@ -700,7 +700,8 @@ fn content(message: &Message, writing: &Writing) -> Node {
         .all(words)
 }
 
-fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
+fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Node {
+    let fill = if answered { ink::ANSWERED } else { 0 };
     let person = writing.person(&message.author);
     let sent = writing.clock.spoken(sent_at(&message.id));
     let row = node("view")
@@ -717,6 +718,7 @@ fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
             format!("{}, {sent}, {}", person.name, message.content),
         )
         .set("accessibilityId", "message-row")
+        .set("key", message.id.clone())
         .set("accessibilityText", person.name.clone())
         .set("rowActions", true)
         .set("pressDelay", 150);
@@ -746,7 +748,7 @@ fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
     let Some(quoted) = &message.reply else {
         return row.with(
             body.set("padding", [16.0, 0.0, 16.0, 2.0])
-                .set("background", 0)
+                .set("background", fill)
                 .with(gutter)
                 .with(words),
         );
@@ -758,7 +760,7 @@ fn row(message: &Message, leads: bool, writing: &Writing) -> Node {
             .set("padding", [2.0, 0.0, 0.0, 2.0])
             .set("width", "fill")
             .set("align", "start")
-            .set("background", 0)
+            .set("background", fill)
             .with(reply(quoted, writing))
             .with(
                 body.set("padding", [14.0, 0.0, 16.0, 0.0])
@@ -842,7 +844,7 @@ pub fn intro(channel: &Channel) -> Node {
         )
 }
 
-pub fn rows(messages: &[Message], writing: &Writing) -> Vec<Node> {
+pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> Vec<Node> {
     let mut rows = Vec::new();
     let mut previous: Option<&Message> = None;
 
@@ -864,6 +866,7 @@ pub fn rows(messages: &[Message], writing: &Writing) -> Vec<Node> {
         rows.push(row(
             message,
             !same_day || !follows || message.reply.is_some(),
+            replying == Some(message.id.as_str()),
             writing,
         ));
         previous = Some(message);

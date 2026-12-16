@@ -8,7 +8,7 @@ import { PhoenixSheet, PhoenixToast } from '~/playground/sim/phoenix-overlays';
 import { OPENED_CAPTURE, openedCut } from '~/playground/sim/opened-capture';
 import { IconPreviewScreen } from '~/playground/studio/icon-preview-screen';
 import { MembersScreen, ProfileScreen } from '~/playground/sim/people';
-import { BACK, routeBehind } from '~/playground/sim/navigation';
+import { BACK, routeBehind, routeUnder } from '~/playground/sim/navigation';
 import { REAL_CUTS, type RealCut } from '~/playground/sim/screen-cuts';
 import { PhoenixInspector } from '~/playground/sim/phoenix-inspector';
 import { SettingsScreen } from '~/playground/sim/settings-screen';
@@ -21,6 +21,7 @@ import {
 } from '~/playground/sim/server-mirror';
 import { MessageMenu } from '~/playground/sim/message-menu';
 import { ChatScreen } from '~/playground/sim/chat-screen';
+import { StatusBar } from '~/playground/sim/status-bar';
 import { RealScreen } from '~/playground/sim/real-screen';
 import { withOpenVoicePanel } from '~/playground/sim/voice-panel';
 import type { PhoenixNode } from '~/playground/engine/preview';
@@ -36,30 +37,6 @@ const EXTENSIONS: Record<string, (tree: PhoenixNode) => PhoenixNode> = {
 };
 
 export type PhoneProps = { session: Session; studio: Studio };
-
-function StatusBar() {
-	return (
-		<div class='status-bar'>
-			<span class='status-time'>9:41</span>
-			<span class='status-icons'>
-				<svg class='status-signal' viewBox='0 0 18 12' aria-hidden='true'>
-					<rect x='0' y='8' width='3' height='4' rx='1' />
-					<rect x='5' y='5.5' width='3' height='6.5' rx='1' />
-					<rect x='10' y='3' width='3' height='9' rx='1' />
-					<rect x='15' y='0' width='3' height='12' rx='1' />
-				</svg>
-				<svg class='status-wifi' viewBox='0 0 16 12' aria-hidden='true'>
-					<path d='M8 2.3c2.3 0 4.4.9 6 2.4l1.2-1.2A10.2 10.2 0 0 0 8 .6 10.2 10.2 0 0 0 .8 3.5L2 4.7a8.5 8.5 0 0 1 6-2.4Z' />
-					<path d='M8 5.6c1.4 0 2.6.5 3.6 1.4l1.2-1.2A6.8 6.8 0 0 0 8 3.9a6.8 6.8 0 0 0-4.8 1.9L4.4 7A5.1 5.1 0 0 1 8 5.6Z' />
-					<path d='M8 8.9c.5 0 .9.2 1.2.5L8 11.8 6.8 9.4c.3-.3.7-.5 1.2-.5Z' />
-				</svg>
-				<span class='status-battery'>
-					<span class='status-battery-level' />
-				</span>
-			</span>
-		</div>
-	);
-}
 
 /**
  * The simulated Discord phone: the screen the session's route picks, toasts, and the menu, sheet and alert the plugin opened.
@@ -80,6 +57,12 @@ export function Phone(props: PhoneProps) {
 		}
 
 		return REAL_CUTS[route];
+	}
+
+	function screenUnder(): RealCut | undefined {
+		const route = routeUnder(props.session.route, props.session);
+
+		return route === undefined ? undefined : REAL_CUTS[route];
 	}
 
 	function leaveScreen() {
@@ -165,7 +148,9 @@ export function Phone(props: PhoneProps) {
 		const start = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
 		const edge = backEdge(start.x, bounds.width, props.session.platform);
 
-		if (edge) {
+		const dragged = props.session.platform === 'ios' && realScreen();
+
+		if (edge && (!dragged || openSheet() || openAlert())) {
 			setSwipe({ edge, start, progress: 0 });
 		}
 	}
@@ -226,7 +211,8 @@ export function Phone(props: PhoneProps) {
 									emoji={props.studio.emojiImages}
 									navigate={openScreen}
 									revision={props.session.coreRevision}
-									extend={EXTENSIONS[real().name]}
+									extend={(name, tree) => EXTENSIONS[name]?.(tree) ?? tree}
+									under={screenUnder()}
 									open={openRow}
 									mirror={mirrorView(real().name)}
 									send={sendHere}

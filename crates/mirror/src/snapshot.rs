@@ -107,6 +107,14 @@ impl Embed {
 }
 
 impl Message {
+    pub fn quoted(&self) -> Reply {
+        Reply {
+            author: self.author.clone(),
+            content: self.content.clone(),
+            media: self.content.is_empty() || self.is_only_media(),
+        }
+    }
+
     pub fn is_only_media(&self) -> bool {
         if self.content.is_empty() {
             return !self.images.is_empty() || !self.files.is_empty() || !self.embeds.is_empty();
@@ -174,6 +182,7 @@ pub struct View {
     pub me: Option<Profile>,
     pub revision: u64,
     pub drafting: bool,
+    pub replying: Option<String>,
     pub channel: String,
     pub now_ms: i64,
     pub offset_minutes: i64,
@@ -186,4 +195,5 @@ pub struct Sent {
     pub id: String,
     pub channel: String,
     pub content: String,
+    pub reply: Option<String>,
 }

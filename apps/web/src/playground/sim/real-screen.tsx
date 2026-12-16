@@ -1,7 +1,7 @@
 import './discord-fonts.css';
 import './real-screen.css';
 
-import { For, Show, createEffect, createSignal, flush } from 'solid-js';
+import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js';
 
 import {
 	capturedScreen,
@@ -14,6 +14,8 @@ import {
 import { BACK, destinationOf, takesPress, type Motion, type PressKind } from './navigation';
 import { nodeOf } from './phoenix-inspector';
 import { PhoenixScreen } from './phoenix-view';
+import { comeBack, drag, enter, leave as slideAway, placeAway, settle } from './screen-motion';
+import type { RealCut } from './screen-cuts';
 
 export type RealScreenProps = {
 	name: string;
@@ -22,11 +24,12 @@ export type RealScreenProps = {
 	emoji?: string;
 	navigate?: (route: string) => void;
 	revision?: number;
-	extend?: (tree: PhoenixNode) => PhoenixNode;
+	extend?: (name: string, tree: PhoenixNode) => PhoenixNode;
 	open?: (id: string) => boolean;
 	mirror?: MirrorView;
 	send?: (content: string) => boolean;
 	draft?: (drafting: boolean) => void;
+	under?: RealCut;
 };
 
 type Axis = 'x' | 'y';
@@ -43,9 +46,12 @@ type Press = {
 	lastTime: number;
 	velocity: number;
 	dragging: boolean;
+	page: HTMLElement | null;
+	travel: number;
 };
 type Shown = { scene: string; tree: PhoenixNode };
-type Waiting = { scene: string; layers: number; done: () => void };
+type Page = Shown & { key: number; entered: Motion | null };
+type Waiting = { key: number; layers: number; done: () => void };
 type Request = {
 	name: string;
 	through: number;
@@ -66,6 +72,9 @@ const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
 const PAINT_DEADLINE_MS = 1000;
+const PREPARE_DELAY_MS = 120;
+const SWIPE_VELOCITY = 0.35;
+const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
 const COMPOSER = 'composer';
 const SEND_BUTTON = 'send';
 
@@ -100,7 +109,9 @@ function sceneOf({ name, through, mirror }: Request): string {
  * @returns The screen.
  */
 export function RealScreen(props: RealScreenProps) {
-	const [shown, setShown] = createSignal<Shown | null>(null);
+	const [pages, setPages] = createSignal<Page[]>([]);
+	const [front, setFront] = createSignal(0);
+	const [moving, setMoving] = createSignal(false);
 	const [width, setWidth] = createSignal(DEVICE_WIDTH);
 	const [failure, setFailure] = createSignal<string | null>(null);
 	const scale = () => width() / DEVICE_WIDTH;
@@ -109,8 +120,18 @@ export function RealScreen(props: RealScreenProps) {
 	let pressed: Element | null = null;
 	let fling = 0;
 	let motion: Motion | null = null;
+	let goingBack = false;
 	let waiting: Waiting | null = null;
-	let latestTransition: ViewTransition | undefined;
+	let nextKey = 1;
+	let latestMove = 0;
+	let preparing: ReturnType<typeof setTimeout> | undefined;
+	const elements = new Map<number, HTMLElement>();
+
+	const frontPage = () => pages().find((page) => page.key === front());
+	const frontElement = () => elements.get(front());
+	const underPage = () => pages()[pages().findIndex((page) => page.key === front()) - 1];
+
+	onCleanup(() => clearTimeout(preparing));
 
 	function scrollable(start: Element | null, axis: Axis): HTMLElement | null {
 		let element = start;
@@ -221,6 +242,7 @@ export function RealScreen(props: RealScreenProps) {
 
 	function leave(route: string, through: Motion | null) {
 		motion = through;
+		goingBack = route === BACK;
 		props.navigate?.(route);
 	}
 
@@ -232,10 +254,11 @@ export function RealScreen(props: RealScreenProps) {
 	}
 
 	function sendDraft() {
-		const composer = [...(device?.querySelectorAll('input') ?? [])].find(isComposer);
+		const composer = [...(frontElement()?.querySelectorAll('input') ?? [])].find(isComposer);
 
 		if (composer && props.send?.(composer.value)) {
-			for (const scroller of device?.querySelectorAll('.phoenix-gpu-scroller') ?? []) {
+			for (const scroller of frontElement()?.querySelectorAll('.phoenix-gpu-scroller') ??
+				[]) {
 				scroller.scrollTop = scroller.scrollHeight;
 			}
 
@@ -318,6 +341,8 @@ export function RealScreen(props: RealScreenProps) {
 			lastTime: event.timeStamp,
 			velocity: 0,
 			dragging: false,
+			page: null,
+			travel: 0,
 		};
 
 		if (event.isTrusted) {
@@ -338,7 +363,43 @@ export function RealScreen(props: RealScreenProps) {
 		current.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
 		current.scroller = scrollerAt(current.x, current.y, current.axis);
 
+		if (current.axis === 'x' && !current.scroller && dx > 0 && !moving() && props.under) {
+			current.page = frontElement() ?? null;
+			setMoving(true);
+			flush();
+		}
+
 		return true;
+	}
+
+	function endSwipe(page: HTMLElement, travel: number, velocity: number) {
+		const under = underPage();
+		const leaves =
+			under && (velocity > SWIPE_VELOCITY || (travel > SWIPE_DISTANCE && velocity >= 0));
+		const move = ++latestMove;
+
+		if (!leaves) {
+			void comeBack(page, travel, DEVICE_WIDTH).then(() => {
+				if (move === latestMove) {
+					settle(page);
+					setMoving(false);
+				}
+			});
+
+			return;
+		}
+
+		void slideAway(page, 'push', travel, DEVICE_WIDTH).then(() => {
+			if (move !== latestMove) {
+				return;
+			}
+
+			setPages([under]);
+			setFront(under.key);
+			setMoving(false);
+			flush();
+			leave(BACK, null);
+		});
 	}
 
 	function pointerMove(event: PointerEvent) {
@@ -354,7 +415,10 @@ export function RealScreen(props: RealScreenProps) {
 		press.velocity =
 			press.velocity * (1 - VELOCITY_SMOOTHING) + (delta / elapsed) * VELOCITY_SMOOTHING;
 
-		if (press.scroller && axis === 'y') {
+		if (press.page) {
+			press.travel = Math.max(0, press.travel + delta);
+			drag(press.page, press.travel);
+		} else if (press.scroller && axis === 'y') {
 			press.scroller.scrollTop -= delta;
 		} else if (press.scroller) {
 			press.scroller.scrollLeft -= delta;
@@ -382,6 +446,14 @@ export function RealScreen(props: RealScreenProps) {
 			return;
 		}
 
+		if (ended.page) {
+			const still = event.timeStamp - ended.lastTime >= FLING_WINDOW_MS;
+
+			endSwipe(ended.page, ended.travel, still ? 0 : ended.velocity);
+
+			return;
+		}
+
 		if (ended.scroller && ended.axis && event.timeStamp - ended.lastTime < FLING_WINDOW_MS) {
 			glide(ended.scroller, ended.axis, ended.velocity);
 		}
@@ -389,11 +461,16 @@ export function RealScreen(props: RealScreenProps) {
 
 	function pointerCancel() {
 		release();
+
+		if (press?.page) {
+			endSwipe(press.page, press.travel, -1);
+		}
+
 		press = null;
 	}
 
-	function painted(scene: string | undefined) {
-		if (waiting && waiting.scene === scene) {
+	function painted(key: number) {
+		if (waiting?.key === key) {
 			waiting.layers -= 1;
 
 			if (waiting.layers <= 0) {
@@ -402,50 +479,165 @@ export function RealScreen(props: RealScreenProps) {
 		}
 	}
 
-	function swap(next: Shown | null): Promise<void> {
+	function untilPainted(page: Page): Promise<void> {
 		return new Promise((done) => {
 			const timer = setTimeout(done, PAINT_DEADLINE_MS);
 
-			waiting = next && {
-				scene: next.scene,
-				layers: layers(next.tree).length,
+			waiting = {
+				key: page.key,
+				layers: layers(page.tree).length,
 				done: () => {
 					clearTimeout(timer);
 					waiting = null;
 					done();
 				},
 			};
-			setShown(next);
-			flush();
-
-			if (!next) {
-				done();
-			}
 		});
 	}
 
-	function show(next: Shown | null) {
-		const kind = motion;
-		const moves = kind && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+	function finishMove() {
+		latestMove += 1;
+		waiting = null;
+		elements.forEach(settle);
 
-		motion = null;
-
-		if (!moves || !device || shown()?.scene === next?.scene || !document.startViewTransition) {
-			setShown(next);
+		if (moving()) {
+			setPages((current) => current.filter((page) => page.key === front()));
+			setMoving(false);
 			flush();
+		}
+	}
 
-			return;
+	function replace(key: number, next: Shown) {
+		setPages((current) =>
+			current.map((page) => (page.key === key ? { ...page, ...next } : page)),
+		);
+		flush();
+	}
+
+	function newPage(next: Shown, entered: Motion | null): Page {
+		return { ...next, key: nextKey++, entered };
+	}
+
+	function underScene(): string | undefined {
+		const cut = props.under;
+
+		return cut && sceneOf({ ...current(), name: cut.name, through: cut.cut });
+	}
+
+	async function open(next: Shown, entered: Motion) {
+		const page = newPage(next, entered);
+		const previous = front();
+		const move = ++latestMove;
+		const drawn = untilPainted(page);
+
+		setMoving(true);
+		setPages((current) => [...current, page]);
+		setFront(page.key);
+		flush();
+
+		const element = elements.get(page.key);
+
+		if (element) {
+			placeAway(element, entered);
+			await drawn;
 		}
 
-		const transition = document.startViewTransition(() => swap(next));
+		if (move === latestMove && element) {
+			await enter(element, entered);
+		}
 
-		document.documentElement.dataset.realMotion = kind;
-		void transition.finished.finally(() => {
-			if (latestTransition === transition) {
-				delete document.documentElement.dataset.realMotion;
+		if (move === latestMove && element) {
+			settle(element);
+			setPages((current) =>
+				current.filter(
+					(candidate) =>
+						candidate.key === page.key ||
+						(candidate.key === previous && candidate.scene === underScene()),
+				),
+			);
+			setMoving(false);
+			flush();
+		}
+	}
+
+	async function close(next: Shown, leaving: Page, kind: Motion) {
+		const element = elements.get(leaving.key);
+		const ready = underPage();
+		const page = ready?.scene === next.scene ? { ...ready, ...next } : newPage(next, null);
+		const move = ++latestMove;
+
+		setMoving(true);
+
+		if (page.key === ready?.key) {
+			setPages([page, leaving]);
+			flush();
+		} else {
+			const drawn = untilPainted(page);
+
+			setPages([page, leaving]);
+			flush();
+			await drawn;
+		}
+
+		if (move === latestMove && element) {
+			await slideAway(element, kind);
+		}
+
+		if (move === latestMove) {
+			setPages([page]);
+			setFront(page.key);
+			setMoving(false);
+			flush();
+		}
+	}
+
+	function show(next: Shown | null) {
+		const current = frontPage();
+		const kind = motion;
+		const back = goingBack;
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		motion = null;
+		goingBack = false;
+
+		if (!next) {
+			finishMove();
+			setPages([]);
+			flush();
+		} else if (current?.scene === next.scene) {
+			replace(current.key, next);
+		} else if (!current) {
+			const page = newPage(next, null);
+
+			setPages([page]);
+			setFront(page.key);
+			flush();
+		} else {
+			finishMove();
+
+			if (!kind || still) {
+				replace(current.key, next);
+			} else if (back) {
+				void close(next, current, current.entered ?? kind);
+			} else {
+				void open(next, kind);
 			}
-		});
-		latestTransition = transition;
+		}
+	}
+
+	function prepare(next: Shown) {
+		const ready = underPage();
+
+		if (ready) {
+			replace(ready.key, next);
+		} else {
+			setPages((current) => [newPage(next, null), ...current]);
+			flush();
+		}
+	}
+
+	function extended({ name }: Request, tree: PhoenixNode): PhoenixNode {
+		return props.extend?.(name, tree) ?? tree;
 	}
 
 	async function render(request: Request) {
@@ -472,6 +664,51 @@ export function RealScreen(props: RealScreenProps) {
 		};
 	}
 
+	function under(): Request | null {
+		const cut = props.under;
+
+		if (!cut || moving() || !frontPage()) {
+			return null;
+		}
+
+		return { ...current(), name: cut.name, through: cut.cut };
+	}
+
+	createEffect(pages, (shown) => {
+		const kept = new Set(shown.map((page) => page.key));
+
+		for (const key of elements.keys()) {
+			if (!kept.has(key)) {
+				elements.delete(key);
+			}
+		}
+	});
+
+	createEffect(under, (request) => {
+		clearTimeout(preparing);
+
+		if (!request) {
+			return;
+		}
+
+		const key = front();
+
+		preparing = setTimeout(() => {
+			capturedScreen(request.name)
+				.then(() => screenRender(request.name, request))
+				.then((result) => {
+					const wanted = under();
+
+					if (result.tree && key === front() && wanted && sameRequest(request, wanted)) {
+						prepare({ scene: sceneOf(request), tree: extended(request, result.tree) });
+					}
+				})
+				.catch((error: Error) =>
+					console.warn(`Failed to prepare the screen ${request.name}:`, error.message),
+				);
+		}, PREPARE_DELAY_MS);
+	});
+
 	createEffect(current, (request) => {
 		setFailure(null);
 		render(request)
@@ -480,7 +717,7 @@ export function RealScreen(props: RealScreenProps) {
 					show(
 						result.tree && {
 							scene: sceneOf(request),
-							tree: props.extend?.(result.tree) ?? result.tree,
+							tree: extended(request, result.tree),
 						},
 					);
 				}
@@ -497,36 +734,50 @@ export function RealScreen(props: RealScreenProps) {
 	return (
 		<div class='real-screen' ref={measure}>
 			<Show when={!failure()} fallback={<p class='real-screen-failure'>{failure()}</p>}>
-				<Show when={shown()}>
-					{(screen) => (
-						<div
-							class='real-screen-device'
-							ref={(element) => (device = element)}
-							style={{
-								width: `${DEVICE_WIDTH}px`,
-								height: `${DEVICE_HEIGHT}px`,
-								scale: String(scale()),
-							}}
-							onPointerDown={pointerDown}
-							onPointerMove={pointerMove}
-							onPointerUp={pointerUp}
-							onPointerCancel={pointerCancel}
-							onKeyDown={keyDown}
-							onInput={typed}
-							onContextMenu={(event) => event.preventDefault()}
-							role='presentation'
-						>
-							<For each={layers(screen().tree)} keyed={false}>
-								{(layer) => (
-									<PhoenixScreen
-										node={layer()}
-										scene={screen().scene}
-										painted={painted}
-									/>
-								)}
-							</For>
-						</div>
-					)}
+				<Show when={pages().length > 0}>
+					<div
+						class='real-screen-device'
+						ref={(element) => (device = element)}
+						style={{
+							width: `${DEVICE_WIDTH}px`,
+							height: `${DEVICE_HEIGHT}px`,
+							scale: String(scale()),
+						}}
+						onPointerDown={pointerDown}
+						onPointerMove={pointerMove}
+						onPointerUp={pointerUp}
+						onPointerCancel={pointerCancel}
+						onKeyDown={keyDown}
+						onInput={typed}
+						onContextMenu={(event) => event.preventDefault()}
+						role='presentation'
+					>
+						<For each={pages()} keyed={(page) => page.key}>
+							{(page) => (
+								<div
+									class={[
+										'real-page',
+										{
+											front: page().key === front(),
+											resting: page().key !== front() && !moving(),
+										},
+									]}
+									ref={(element) => elements.set(page().key, element)}
+								>
+									<For each={layers(page().tree)} keyed={false}>
+										{(layer) => (
+											<PhoenixScreen
+												node={layer()}
+												scene={page().scene}
+												painted={() => painted(page().key)}
+												resting={page().key !== front() && !moving()}
+											/>
+										)}
+									</For>
+								</div>
+							)}
+						</For>
+					</div>
 				</Show>
 			</Show>
 		</div>

@@ -20,6 +20,7 @@ type GpuScreenProps = {
 	frames: PhoenixFrames;
 	fallback: JSX.Element;
 	painted?: (scene: string | undefined) => void;
+	resting?: boolean;
 };
 
 type Drawn = {
@@ -146,6 +147,11 @@ export function GpuScreen(props: GpuScreenProps) {
 		},
 	);
 
+	createEffect(
+		() => [painter(), props.resting === true] as const,
+		([gpu, resting]) => gpu?.rest(resting),
+	);
+
 	function edit(path: string, active: boolean) {
 		setEditing((current) => {
 			const next = new Set(current);
@@ -236,6 +242,7 @@ export function GpuScreen(props: GpuScreenProps) {
 							tree={shown().tree}
 							drawing={shown().drawing}
 							offsets={offsets()}
+							resting={props.resting === true}
 						/>
 					)}
 				</Show>

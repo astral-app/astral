@@ -26,9 +26,12 @@ const LAYER_FLOATS = 16;
 const LAYER_STRIDE = 256;
 const LAYER_BYTES = LAYER_FLOATS * BYTES_PER_FLOAT;
 
+const painters = new WeakMap<HTMLCanvasElement, () => void>();
+
 export type GpuPainter = {
 	load: (drawing: Drawing, width: number, height: number, offsets: Offset[]) => void;
 	scroll: (offsets: Offset[]) => void;
+	rest: (resting: boolean) => void;
 	destroy: () => void;
 };
 
@@ -425,6 +428,14 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 }
 
 /**
+ * Paints a canvas right away, so its picture can be copied in the same task.
+ * @param canvas A canvas a painter draws on.
+ */
+export function paintNow(canvas: HTMLCanvasElement) {
+	painters.get(canvas)?.();
+}
+
+/**
  * Sets up WebGPU on a canvas to paint Phoenix drawings: boxes, gradients, pictures and labels.
  * A drawing is loaded once; scrolling only moves what is already on the GPU.
  * @param canvas The canvas to draw on.
@@ -443,6 +454,8 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	const { device } = gpu;
 	let scene: Scene | undefined;
 	let scheduled = 0;
+	let resting = false;
+	let stale = false;
 	let nextFrame: ReturnType<typeof setTimeout> | undefined;
 
 	context.configure({ device, format: gpu.format, alphaMode: 'premultiplied' });
@@ -570,13 +583,29 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		device.queue.submit([encoder.finish()]);
 		clearTimeout(nextFrame);
 
-		if (due > now && due < Infinity) {
+		if (!resting && due > now && due < Infinity) {
 			nextFrame = setTimeout(schedule, due - now);
 		}
 	}
 
 	function schedule() {
-		scheduled ||= requestAnimationFrame(paint);
+		if (resting) {
+			stale = true;
+		} else {
+			scheduled ||= requestAnimationFrame(paint);
+		}
+	}
+
+	function rest(next: boolean) {
+		resting = next;
+
+		if (resting) {
+			clearTimeout(nextFrame);
+			stale = true;
+		} else if (stale) {
+			stale = false;
+			schedule();
+		}
 	}
 
 	function load(drawing: Drawing, width: number, height: number, offsets: Offset[]) {
@@ -673,5 +702,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		release();
 	}
 
-	return { load, scroll, destroy };
+	painters.set(canvas, paint);
+
+	return { load, scroll, rest, destroy };
 }

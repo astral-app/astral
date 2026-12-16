@@ -61,82 +61,14 @@
 	text-align: left;
 }
 
-.pg-phone .status-bar {
-	position: relative;
-	height: 54px;
-	flex-shrink: 0;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 4px 30px 0 44px;
-	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
-	color: #fff;
-}
-
-.pg-phone .status-time {
-	width: 54px;
-	text-align: center;
-	font-size: 17px;
-	font-weight: 600;
-	letter-spacing: -0.2px;
-}
-
-.pg-phone .status-icons {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-
-.pg-phone .status-icons svg {
-	fill: currentColor;
-}
-
-.pg-phone .status-signal {
-	width: 18px;
-	height: 12px;
-}
-
-.pg-phone .status-wifi {
-	width: 16px;
-	height: 12px;
-}
-
-.pg-phone .status-battery {
-	position: relative;
-	width: 25px;
-	height: 12px;
-	padding: 1.5px;
-	border: 1px solid rgba(255, 255, 255, 0.4);
-	border-radius: 4px;
-}
-
-.pg-phone .status-battery::after {
-	content: '';
-	position: absolute;
-	right: -4px;
-	top: 3.5px;
-	width: 2px;
-	height: 4px;
-	border-radius: 0 1px 1px 0;
-	background: rgba(255, 255, 255, 0.4);
-}
-
-.pg-phone .status-battery-level {
-	display: block;
-	width: 100%;
-	height: 100%;
-	border-radius: 2px;
-	background: #fff;
-}
-
 .pg-phone .island {
 	position: absolute;
 	top: 11px;
 	left: 50%;
-	width: 124px;
-	height: 36px;
-	margin-left: -62px;
-	border-radius: 18px;
+	width: 125px;
+	height: 37px;
+	margin-left: -62.5px;
+	border-radius: 18.5px;
 	background: #000;
 	z-index: 40;
 	pointer-events: none;
@@ -165,17 +97,6 @@
 .pg-phone.android {
 	border-radius: 36px;
 	font-family: 'gg sans', Roboto, 'Google Sans', system-ui, sans-serif;
-}
-.pg-phone.android .status-bar {
-	height: 40px;
-	padding: 6px 24px 0 26px;
-	font-family: Roboto, 'Google Sans', system-ui, sans-serif;
-}
-.pg-phone.android .status-time {
-	width: auto;
-	font-size: 14px;
-	font-weight: 500;
-	letter-spacing: 0;
 }
 .pg-phone.android .island {
 	top: 14px;

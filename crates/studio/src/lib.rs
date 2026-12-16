@@ -520,9 +520,17 @@ fn screen_render(input: &str) -> Result<Value, String> {
     let screen = loaded_screen(&request.name)?;
     apply_screen_theme(&request.theme);
     apply_screen_emoji(&request.emoji);
-    let key = format!("{}:{}:{}", request.name, request.theme, request.emoji);
+    let key = format!(
+        "{}:{}:{}:{}",
+        request.name, request.through, request.theme, request.emoji
+    );
     let generation = PLUGIN_GENERATION.load(std::sync::atomic::Ordering::Acquire);
     let mut cache = prepared_screens();
+
+    if cache.len() >= MAX_PREPARED_SCREENS && !cache.contains_key(&key) {
+        cache.clear();
+    }
+
     let entry = cache.entry(key).or_insert_with(|| PreparedScreen {
         generation,
         batches: Vec::new(),
@@ -622,6 +630,9 @@ fn screen_components(input: &str) -> Result<Value, String> {
         &request.name,
     ))
 }
+
+#[cfg(feature = "preview")]
+const MAX_PREPARED_SCREENS: usize = 8;
 
 #[cfg(feature = "preview")]
 struct PreparedScreen {

@@ -13,99 +13,30 @@
 	font-family: 'gg sans', -apple-system, 'SF Pro Text', system-ui, sans-serif;
 }
 
-.real-screen-device > * {
+.real-page {
 	grid-area: 1 / 1;
+	position: relative;
+	display: grid;
+	overflow: hidden;
+	min-width: 0;
+	will-change: transform;
+}
+
+.real-page > * {
+	grid-area: 1 / 1;
+}
+
+.real-page:not(.front) {
+	pointer-events: none;
+}
+
+.real-page.resting {
+	visibility: hidden;
 }
 
 .real-screen-device .real-pressed {
 	filter: brightness(1.35);
 	transition: filter 0.08s ease-out;
-}
-
-::view-transition-old(real-screen),
-::view-transition-new(real-screen) {
-	animation-duration: 0.38s;
-	animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
-	animation-fill-mode: both;
-}
-
-[data-real-motion='push']::view-transition-new(real-screen) {
-	animation-name: real-enter-right;
-}
-
-[data-real-motion='push']::view-transition-old(real-screen) {
-	animation-name: real-leave-left;
-}
-
-[data-real-motion='pop']::view-transition-new(real-screen) {
-	animation-name: real-enter-left;
-}
-
-[data-real-motion='pop']::view-transition-old(real-screen) {
-	animation-name: real-leave-right;
-}
-
-[data-real-motion='sheet']::view-transition-old(real-screen),
-[data-real-motion='sheet']::view-transition-new(real-screen) {
-	animation-duration: 0.2s;
-}
-
-[data-real-motion] {
-	view-transition-name: none;
-}
-
-[data-real-motion] .real-screen-device {
-	view-transition-name: real-screen;
-}
-
-[data-real-motion] .pg-phone:has(.real-screen-device) {
-	.status-bar {
-		view-transition-name: real-status-bar;
-	}
-
-	.island {
-		view-transition-name: real-island;
-	}
-
-	.home-indicator,
-	.gesture-bar {
-		view-transition-name: real-home-indicator;
-	}
-}
-
-::view-transition {
-	pointer-events: none;
-}
-
-::view-transition-group(real-screen) {
-	overflow: clip;
-	border-radius: 54px;
-}
-
-@keyframes real-enter-right {
-	from {
-		translate: 100% 0;
-	}
-}
-
-@keyframes real-leave-left {
-	to {
-		translate: -30% 0;
-		filter: brightness(0.7);
-	}
-}
-
-@keyframes real-enter-left {
-	from {
-		translate: -30% 0;
-		filter: brightness(0.7);
-	}
-}
-
-@keyframes real-leave-right {
-	to {
-		translate: 100% 0;
-	}
 }
 
 .real-screen-failure {

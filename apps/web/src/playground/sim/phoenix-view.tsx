@@ -39,6 +39,7 @@ export type PhoenixScreenProps = {
 	fit?: boolean;
 	scene?: string;
 	painted?: (scene: string | undefined) => void;
+	resting?: boolean;
 };
 
 type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
@@ -340,6 +341,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 							frames={laid().frames}
 							fallback={drawnByPage()}
 							painted={props.painted}
+							resting={props.resting}
 						/>
 					)}
 				</Show>

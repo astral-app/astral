@@ -9,6 +9,7 @@ type GpuVideosProps = {
 	tree: PhoenixNode;
 	drawing: Drawing;
 	offsets: Offset[];
+	resting: boolean;
 };
 type GpuVideoProps = { node: PhoenixNode; frame: PhoenixFrame; seen: boolean };
 
@@ -29,7 +30,7 @@ function GpuVideo(props: GpuVideoProps) {
 	const place = () => {
 		const [x, y, width, height] = props.frame;
 
-		return `width:${width}px;height:${height}px;transform:translate(${x}px,${y}px);visibility:${props.seen ? 'visible' : 'hidden'}`;
+		return `width:${width}px;height:${height}px;transform:translate(${x}px,${y}px);visibility:${props.seen ? 'inherit' : 'hidden'}`;
 	};
 
 	return (
@@ -82,7 +83,7 @@ export function GpuVideos(props: GpuVideosProps) {
 					<GpuVideo
 						node={nodeAt(props.tree, target().path)!}
 						frame={frameOf(target())}
-						seen={isSeen(target())}
+						seen={!props.resting && isSeen(target())}
 					/>
 				)}
 			</For>

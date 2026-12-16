@@ -1,3 +1,4 @@
+use crate::answer;
 use crate::clock::Clock;
 use crate::guard;
 use crate::ink;
@@ -102,18 +103,24 @@ impl Composer<'_> {
             .cloned()
             .unwrap_or_default();
 
-        messages.extend(
-            self.view
-                .sent
+        for sent in &self.view.sent {
+            if sent.channel != self.view.channel {
+                continue;
+            }
+
+            let reply = messages
                 .iter()
-                .filter(|sent| sent.channel == self.view.channel)
-                .map(|sent| Message {
-                    id: sent.id.clone(),
-                    author: ME.to_owned(),
-                    content: sent.content.clone(),
-                    ..Message::default()
-                }),
-        );
+                .find(|message| Some(&message.id) == sent.reply.as_ref())
+                .map(Message::quoted);
+
+            messages.push(Message {
+                id: sent.id.clone(),
+                author: ME.to_owned(),
+                content: sent.content.clone(),
+                reply,
+                ..Message::default()
+            });
+        }
 
         messages
     }
@@ -150,14 +157,43 @@ impl Composer<'_> {
             .channel(&self.view.channel)
             .filter(|channel| self.snapshot.complete.contains(&channel.id))
             .map(intro);
+        let messages = self.messages();
+        let replying = self.view.replying.as_deref();
+        let answered = messages
+            .iter()
+            .find(|message| Some(message.id.as_str()) == replying)
+            .map(|message| writing.person(&message.author).name);
         let rows: Vec<Node> = start
             .into_iter()
-            .chain(rows(&self.messages(), &writing))
+            .chain(rows(&messages, &writing, replying))
             .collect();
 
         self.fill(list, Vec::new(), &rows);
         self.chat_header();
         self.input();
+
+        if let Some(name) = answered {
+            self.reply_bar(&name);
+        }
+    }
+
+    fn reply_bar(&mut self, name: &str) {
+        let tree = self.tree;
+        let holders = all(tree, &|node| {
+            children(node).any(|child| prop(child, "accessibilityId") == "composer-controls-frame")
+        });
+        let Some((holder, id)) = holders.first().and_then(|node| Some((*node, id_of(node)?)))
+        else {
+            return;
+        };
+        let shown: Vec<i32> = answer::bar(name)
+            .iter()
+            .map(|part| self.writer.create(part))
+            .chain(children(holder).filter_map(id_of))
+            .collect();
+
+        self.writer.children(id, &shown);
+        self.touched = true;
     }
 
     fn chat_header(&mut self) {
