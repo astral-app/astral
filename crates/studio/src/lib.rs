@@ -1437,6 +1437,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phoenix_labels" => read::<astral_layout::Tree>(input)
             .and_then(|tree| serde_json::to_value(astral_layout::draw::labels(&tree)).map_err(|error| error.to_string())),
+        #[cfg(feature = "preview")]
         "phoenix_draw" => read::<DrawRequest>(input).and_then(|request| {
             json_value(&astral_layout::draw::draw(&request.tree, &request.frames))
         }),
