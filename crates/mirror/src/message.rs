@@ -514,27 +514,35 @@ fn quoted_app_tag() -> Vec<Span> {
     )
 }
 
+fn media_icon() -> [Prop; 2] {
+    let icon = vec![
+        ("uri", "res://ic_mana_image".into()),
+        ("size", 18.0.into()),
+        ("tint", ink::SUBTLE.into()),
+    ];
+
+    [
+        Prop::Map(vec![("text", " ".into())]),
+        Prop::Map(vec![("text", "".into()), ("image", Prop::Map(icon))]),
+    ]
+}
+
 fn quoted_text(reply: &Reply, writing: &Writing) -> Vec<Prop> {
-    let quoted = writing.plain(&reply.content);
+    let hidden = reply.media || writing.plain(&reply.content).is_empty();
+    let mut spans = if hidden {
+        vec![Prop::Map(vec![
+            ("text", "Tap to see attachment".into()),
+            ("italic", true.into()),
+        ])]
+    } else {
+        writing.quote(&reply.content)
+    };
 
-    if reply.media || quoted.is_empty() {
-        let icon = vec![
-            ("uri", "res://ic_mana_image".into()),
-            ("size", 18.0.into()),
-            ("tint", ink::SUBTLE.into()),
-        ];
-
-        return vec![
-            Prop::Map(vec![
-                ("text", "Tap to see attachment".into()),
-                ("italic", true.into()),
-            ]),
-            Prop::Map(vec![("text", " ".into())]),
-            Prop::Map(vec![("text", "".into()), ("image", Prop::Map(icon))]),
-        ];
+    if hidden || reply.pictured {
+        spans.extend(media_icon());
     }
 
-    writing.quote(&reply.content)
+    spans
 }
 
 fn reply_line() -> Node {
@@ -577,8 +585,9 @@ fn reply_line() -> Node {
 
 fn reply(reply: &Reply, writing: &Writing) -> Node {
     let person = writing.person(&reply.author);
+    let at = if reply.pinged { "@" } else { "" };
     let name = vec![
-        ("text", person.name.clone().into()),
+        ("text", format!("{at}{}", person.name).into()),
         ("weight", name_weight(&person).into()),
         ("color", name_color(&person).into()),
     ];

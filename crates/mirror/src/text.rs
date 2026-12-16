@@ -153,12 +153,20 @@ pub fn emoji_uri(emoji: &str) -> String {
     format!("emoji://{}", points.join("-"))
 }
 
+fn emoji_width(size: f64) -> f64 {
+    match size {
+        JUMBO_EMOJI_SIZE.. => 52.0,
+        30.0.. => 34.0,
+        _ => (size * 1.05).ceil(),
+    }
+}
+
 pub fn emoji_span(shown: &str, uri: String, size: f64, color: u32, index: usize) -> Prop {
     let image = vec![
         ("uri", uri.into()),
         ("size", size.into()),
         ("emoji", true.into()),
-        ("width", (size + 1.0).into()),
+        ("width", emoji_width(size).into()),
         ("textEmoji", true.into()),
     ];
 
@@ -320,13 +328,14 @@ impl Writing<'_> {
         }
 
         if edited {
-            spans.push(Prop::Map(vec![("text", " ".into())]));
-            spans.push(Prop::Map(vec![
-                ("text", EDITED.into()),
-                ("weight", 500.into()),
-                ("color", ink::MUTED.into()),
-                ("scale", EDITED_SCALE.into()),
-            ]));
+            spans.extend([" ", EDITED].map(|text| {
+                Prop::Map(vec![
+                    ("text", text.into()),
+                    ("weight", 500.into()),
+                    ("color", ink::MUTED.into()),
+                    ("scale", EDITED_SCALE.into()),
+                ])
+            }));
         }
 
         body(look.size, look.weight, look.color).set("spans", Prop::List(spans))

@@ -444,3 +444,25 @@ fn a_page_sheet_has_round_shoulders_over_a_dimmed_screen() {
         Some([38.0, 38.0, 0.0, 0.0])
     );
 }
+
+#[test]
+fn an_emoji_run_keeps_its_size_and_slot() {
+    let tree: Tree = serde_json::from_value(json!({ "kind": "view", "children": [
+        { "kind": "text", "props": { "fontSize": 16, "spans": [
+            { "text": "🔥", "image": { "uri": "emoji://1f525", "size": 48, "emoji": true, "width": 52 } },
+            { "text": "wave", "image": { "uri": "https://a/b.webp", "size": 20, "emoji": true } },
+        ] } },
+    ] }))
+    .expect("tree");
+    let found = labels(&tree);
+    let boxes: Vec<(f32, f32, bool)> = found["0"]
+        .runs
+        .iter()
+        .filter_map(|run| {
+            let emoji = run.emoji.as_ref()?;
+            Some((emoji.size, emoji.width, run.image.is_some()))
+        })
+        .collect();
+
+    assert_eq!(boxes, [(48.0, 52.0, false), (20.0, 20.0, true)]);
+}

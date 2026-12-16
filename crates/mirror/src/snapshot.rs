@@ -90,6 +90,8 @@ pub struct Reply {
     pub author: String,
     pub content: String,
     pub media: bool,
+    pub pictured: bool,
+    pub pinged: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -123,6 +125,8 @@ impl Message {
             author: self.author.clone(),
             content: self.content.clone(),
             media: self.content.is_empty() || self.is_only_media(),
+            pictured: !self.images.is_empty() || !self.files.is_empty() || !self.embeds.is_empty(),
+            pinged: true,
         }
     }
 

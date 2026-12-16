@@ -308,3 +308,20 @@ fn the_member_sheet_lists_the_servers_people_by_role() {
     }
     assert!(!drawn.contains("Manage channel access"));
 }
+
+#[test]
+fn a_pinged_reply_names_its_author_with_an_at_and_shows_its_picture() {
+    let mut held = snapshot();
+    let messages = held.messages.get_mut("3").expect("the chat");
+
+    messages[1].reply = Some(
+        serde_json::from_value(json!({
+            "author": "7", "content": "look", "pictured": true, "pinged": true,
+        }))
+        .expect("a reply"),
+    );
+
+    let drawn = drawn(CHAT_CUT, &held, &view()).to_string();
+
+    assert!(drawn.contains("@Ada") && drawn.contains("ic_mana_image"));
+}

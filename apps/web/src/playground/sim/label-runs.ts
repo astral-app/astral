@@ -7,12 +7,13 @@ const LINE_SPACING = 1.25;
 const EMOJI_SCALE = 1.25;
 const ELLIPSIS = '…';
 const FIT_SLACK = 0.5;
+const INSIDE_WORD = /(?<=[/?])(?=[\p{L}\p{N}])|(?<=\p{L}-)(?=\p{L})/u;
 
 export type PlacedPiece = { text: string; x: number; width: number; run: DrawRun };
 
 export type PlacedLine = { pieces: PlacedPiece[]; start: number; width: number; height: number };
 
-type Part = { text: string; width: number; run: DrawRun };
+type Part = { text: string; width: number; run: DrawRun; opens?: boolean };
 
 type Token = {
 	kind: 'word' | 'space' | 'break';
@@ -37,6 +38,15 @@ export function runFont(label: DrawLabel, run: DrawRun): string {
 }
 
 /**
+ * The canvas font a label's plain text is drawn in, which every run shares its baseline with.
+ * @param label The label.
+ * @returns A CSS font shorthand.
+ */
+export function labelFont(label: DrawLabel): string {
+	return `${label.weight} ${label.size}px ${LABEL_FONT}`;
+}
+
+/**
  * The distance between two baselines of a label.
  * @param label The label.
  * @returns Its line height in points.
@@ -54,6 +64,10 @@ function kindOf(text: string): Token['kind'] {
 }
 
 function partsOf(label: DrawLabel, run: DrawRun, measure: Measure): Part[] {
+	if (run.emoji) {
+		return [{ text: run.image ? '' : run.text, width: run.emoji.width, run, opens: true }];
+	}
+
 	if (run.image) {
 		return [{ text: '', width: run.image.size ?? label.size * EMOJI_SCALE, run }];
 	}
@@ -65,18 +79,32 @@ function partsOf(label: DrawLabel, run: DrawRun, measure: Measure): Part[] {
 	return run.text
 		.split(/(\n|[^\S\n]+)/)
 		.filter(Boolean)
-		.map((text) => ({ text, width: kindOf(text) === 'break' ? 0 : measure(text, run), run }));
+		.flatMap((text) =>
+			text.split(INSIDE_WORD).map((part, index) => ({
+				text: part,
+				width: kindOf(part) === 'break' ? 0 : measure(part, run),
+				run,
+				opens: index > 0,
+			})),
+		);
 }
 
 function tokensOf(label: DrawLabel, measure: Measure): Token[] {
 	const tokens: Token[] = [];
 
 	for (const part of label.runs.flatMap((run) => partsOf(label, run, measure))) {
-		const kind = part.text ? kindOf(part.text) : 'word';
-		const height = part.run.image ? part.width : 0;
+		const { emoji, image } = part.run;
+		const kind = part.text && !emoji ? kindOf(part.text) : 'word';
+		const height = emoji?.size ?? (image ? part.width : 0);
 		const last = tokens.at(-1);
 
-		if (kind === 'word' && last?.kind === 'word') {
+		const joined =
+			kind === 'word' &&
+			last?.kind === 'word' &&
+			!part.opens &&
+			!last.parts.at(-1)!.run.emoji;
+
+		if (joined) {
 			last.parts.push(part);
 			last.width += part.width;
 			last.height = Math.max(last.height, height);
@@ -118,7 +146,7 @@ function pushPiece(line: PlacedLine, { text, width, run }: Part) {
 function trimEnd(line: PlacedLine, measure: Measure) {
 	const last = line.pieces.at(-1);
 
-	if (!last?.text) {
+	if (!last?.text || last.run.emoji) {
 		return;
 	}
 
@@ -167,9 +195,10 @@ function shortened(
 			continue;
 		}
 
-		const part = text && fittingPart(text, room - FIT_SLACK, run, measure).trimEnd();
-		const ending = { ...run, image: null, advance: null };
-		const shown = `${part}${ELLIPSIS}`;
+		const part =
+			!run.emoji && text && fittingPart(text, room - FIT_SLACK, run, measure).trimEnd();
+		const ending = { ...run, emoji: null, image: null, advance: null };
+		const shown = `${part || ''}${ELLIPSIS}`;
 
 		pushPiece(cut, { text: shown, width: measure(shown, ending), run: ending });
 
@@ -206,7 +235,7 @@ export function wrapRuns(label: DrawLabel, width: number, measure: Measure): Pla
 		let line = lines.at(-1)!;
 		let rest = part;
 
-		while (rest.text && rest.width > room(line) + FIT_SLACK) {
+		while (rest.text && !rest.run.emoji && rest.width > room(line) + FIT_SLACK) {
 			const text = fittingPart(rest.text, room(line), rest.run, measure);
 
 			if (!text && line.width === 0) {

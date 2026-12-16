@@ -15,6 +15,7 @@ const plain: DrawRun = {
 	background: null,
 	chip: null,
 	advance: null,
+	emoji: null,
 	image: null,
 };
 const measure = (text: string) => text.length * 10;
@@ -40,6 +41,27 @@ function labelOf(
 }
 
 describe('wrapRuns', () => {
+	test('breaks a link after a slash and a word after its hyphen', () => {
+		const texts = (text: string) =>
+			wrapRuns(labelOf([{ text }]), 160, measure).map((line) =>
+				line.pieces.map((piece) => piece.text).join(''),
+			);
+
+		expect(texts('see https://a.b/0xQ')).toEqual(['see https://a.b/', '0xQ']);
+		expect(texts('some teen-telenovela')).toEqual(['some teen-', 'telenovela']);
+	});
+
+	test('gives large emoji a line of their own height and wraps between them', () => {
+		const fire = { text: '🔥', emoji: { size: 48, width: 52 } };
+		const lines = wrapRuns(labelOf([fire, fire, fire]), 110, measure);
+
+		expect(lines.map((line) => line.pieces.length)).toEqual([2, 1]);
+		expect(lines.map((line) => [line.width, line.height])).toEqual([
+			[104, 48],
+			[52, 48],
+		]);
+	});
+
 	test('breaks between words and drops the space at the break', () => {
 		const lines = wrapRuns(labelOf([{ text: 'one two three' }]), 80, measure);
 

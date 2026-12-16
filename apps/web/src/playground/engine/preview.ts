@@ -388,6 +388,7 @@ export type DrawRun = {
 	background: number[] | null;
 	chip: { height: number | null; radius: number } | null;
 	advance: number | null;
+	emoji: { size: number; width: number } | null;
 	image: DrawRunImage | null;
 };
 

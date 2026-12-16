@@ -10,7 +10,6 @@ use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 const MAX_RADIUS: f32 = 9999.0;
 const LINE_SPACING: f32 = 1.25;
 const EMOJI: &str = "emoji://";
-const EMOJI_GLYPH: f32 = 1.17;
 const BOLD: f32 = 700.0;
 const DEFAULT_FONT_SIZE: f32 = 16.0;
 const DEFAULT_TEXT_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
@@ -31,7 +30,14 @@ pub struct Run {
     pub background: Option<[f32; 4]>,
     pub chip: Option<Chip>,
     pub advance: Option<f32>,
+    pub emoji: Option<Emoji>,
     pub image: Option<RunImage>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone)]
+pub struct Emoji {
+    pub size: f32,
+    pub width: f32,
 }
 
 #[derive(Debug, Serialize, PartialEq, Clone)]
@@ -143,13 +149,19 @@ fn run_weight(span: &Map<String, Value>) -> Option<f32> {
     number(span, "weight").or_else(|| is_set(span, "bold").then_some(BOLD))
 }
 
-fn emoji_size(span: &Map<String, Value>) -> Option<f32> {
+fn emoji(span: &Map<String, Value>, scale: f32) -> Option<Emoji> {
     let image = span.get("image")?.as_object()?;
+    let shown =
+        is_set(image, "emoji") || text(image, "uri").is_some_and(|uri| uri.starts_with(EMOJI));
+    let size = number(image, "size").filter(|_| shown)?;
 
-    number(image, "size").filter(|_| text(image, "uri").is_some_and(|uri| uri.starts_with(EMOJI)))
+    Some(Emoji {
+        size: size * scale,
+        width: number(image, "width").unwrap_or(size) * scale,
+    })
 }
 
-fn run(span: &Value, size: f32, opacity: f32, scale: f32) -> Option<Run> {
+fn run(span: &Value, opacity: f32, scale: f32) -> Option<Run> {
     let span = span.as_object()?;
     let faded_color = |key: &str| color(span, key).map(|value| faded(value, opacity));
     let points = |key: &str| number(span, key).map(|value| value * scale);
@@ -158,10 +170,7 @@ fn run(span: &Value, size: f32, opacity: f32, scale: f32) -> Option<Run> {
         text: text(span, "text").unwrap_or_default().to_owned(),
         color: faded_color("color"),
         weight: run_weight(span),
-        scale: emoji_size(span)
-            .map(|side| side / (size * EMOJI_GLYPH))
-            .or_else(|| number(span, "scale"))
-            .unwrap_or(1.0),
+        scale: number(span, "scale").unwrap_or(1.0),
         italic: is_set(span, "italic"),
         underline: is_set(span, "underline"),
         strike: is_set(span, "strike"),
@@ -174,6 +183,7 @@ fn run(span: &Value, size: f32, opacity: f32, scale: f32) -> Option<Run> {
             radius,
         }),
         advance: points("advance"),
+        emoji: emoji(span, scale),
         image: span
             .get("image")
             .and_then(|image| span_image(image, opacity, scale)),
@@ -211,6 +221,7 @@ fn plain(text: &str, monospace: bool) -> Run {
         background: None,
         chip: None,
         advance: None,
+        emoji: None,
         image: None,
     }
 }
@@ -221,7 +232,7 @@ fn runs(props: &Map<String, Value>, opacity: f32, scale: f32) -> Vec<Run> {
 
         return spans
             .iter()
-            .filter_map(|span| run(span, size, opacity, scale))
+            .filter_map(|span| run(span, opacity, scale))
             .collect();
     }
 

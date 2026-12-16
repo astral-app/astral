@@ -299,6 +299,8 @@ pub struct MirroredReply {
     pub author: String,
     pub content: String,
     pub media: bool,
+    pub pictured: bool,
+    pub pinged: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -646,6 +648,11 @@ pub fn message(message: &Message) -> Option<MirroredMessage> {
             author: replied.author.id.clone(),
             content: replied.content.clone(),
             media: is_only_media(replied),
+            pictured: !replied.attachments.is_empty() || !replied.embeds.is_empty(),
+            pinged: message
+                .mentions
+                .iter()
+                .any(|user| user.id == replied.author.id),
         }),
         images: message
             .attachments

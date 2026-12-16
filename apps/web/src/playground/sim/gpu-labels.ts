@@ -1,10 +1,18 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/playground/engine/preview';
 
-import { lineHeightOf, lineStart, runFont, wrapRuns, type PlacedPiece } from './label-runs';
+import {
+	labelFont,
+	lineHeightOf,
+	lineStart,
+	runFont,
+	wrapRuns,
+	type PlacedPiece,
+} from './label-runs';
 
 const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
 const PADDING = 1;
+const EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif";
 const PLAIN_RADIUS = 3;
 const TEXT_HEIGHT = 1.26;
 const STROKE_PART = 16;
@@ -97,6 +105,36 @@ function drawStroke(
 	context.fillRect(left + piece.x, y, piece.width, Math.max(1, size / STROKE_PART));
 }
 
+function riseOf(context: OffscreenCanvasRenderingContext2D): number {
+	const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
+		context.measureText('');
+
+	return (ascent - descent) / 2;
+}
+
+function drawEmoji(
+	context: OffscreenCanvasRenderingContext2D,
+	text: string,
+	center: number,
+	middle: number,
+	size: number,
+) {
+	context.font = `${size}px ${EMOJI_FONT}`;
+
+	const drawn = context.measureText(text);
+	const fitted = (size * size) / Math.max(drawn.width, 1);
+
+	context.font = `${fitted}px ${EMOJI_FONT}`;
+
+	const {
+		width,
+		actualBoundingBoxAscent: ascent,
+		actualBoundingBoxDescent: descent,
+	} = context.measureText(text);
+
+	context.fillText(text, center - width / 2, middle + (ascent - descent) / 2);
+}
+
 function drawLabel(
 	context: OffscreenCanvasRenderingContext2D,
 	label: DrawLabel,
@@ -116,6 +154,10 @@ function drawLabel(
 	context.clip();
 	context.textBaseline = 'alphabetic';
 
+	context.font = labelFont(label);
+
+	const rise = riseOf(context);
+
 	for (const line of wrapRuns(label, width, measure)) {
 		const left = lineStart(label, line, width);
 		const middle = top + line.height / 2;
@@ -123,25 +165,39 @@ function drawLabel(
 		drawChips(context, label, line.pieces, left, middle);
 
 		for (const piece of line.pieces) {
-			const { image, color, scale, underline, strike } = piece.run;
+			const { emoji, image, color, scale, underline, strike } = piece.run;
 
 			if (image) {
-				const side = piece.width;
+				const side = emoji?.size ?? piece.width;
 
 				images.push({
 					uri: image.uri,
 					tint: image.tint,
-					frame: [left + piece.x, middle - side / 2, side, side],
+					frame: [
+						left + piece.x + (piece.width - side) / 2,
+						middle - side / 2,
+						side,
+						side,
+					],
 				});
+				continue;
+			}
+
+			if (emoji) {
+				drawEmoji(
+					context,
+					piece.text,
+					left + piece.x + piece.width / 2,
+					middle,
+					emoji.size,
+				);
 				continue;
 			}
 
 			context.font = runFont(label, piece.run);
 			context.fillStyle = cssColor(color ?? label.color);
 
-			const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
-				context.measureText('');
-			const baseline = middle + (ascent - descent) / 2;
+			const baseline = middle + (piece.run.chip ? riseOf(context) : rise);
 			const size = label.size * scale;
 
 			context.fillText(piece.text, left + piece.x, baseline);
