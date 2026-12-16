@@ -52,8 +52,9 @@ export type MirrorView = {
 	me: CloudProfile | null;
 	revision: number;
 	channel: string;
-	sent: { id: string; channel: string; content: string }[];
+	sent: { id: string; channel: string; content: string; reply: string | null }[];
 	drafting: boolean;
+	replying: string | null;
 	now_ms: number;
 	offset_minutes: number;
 };

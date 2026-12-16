@@ -1,0 +1,59 @@
+.reply-swipe {
+	position: absolute;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.reply-swipe > * {
+	position: absolute;
+}
+
+.reply-swipe-row {
+	border-radius: 0 16px 16px 0;
+	will-change: transform;
+}
+
+.reply-swipe-gap {
+	background: linear-gradient(#16151b, #16151b) right / calc(var(--gap) + 16px) 100% no-repeat;
+}
+
+.reply-swipe-gap::before,
+.reply-swipe-gap::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	width: calc(32px * var(--open));
+	height: calc(22px * var(--open));
+}
+
+.reply-swipe-gap::before {
+	bottom: 100%;
+	background: radial-gradient(farthest-side at 0 0, transparent 98%, #16151b);
+}
+
+.reply-swipe-gap::after {
+	top: 100%;
+	background: radial-gradient(farthest-side at 0 100%, transparent 98%, #16151b);
+}
+
+.reply-swipe-circle {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	margin: -20px 0 0 -20px;
+	border-radius: 50%;
+	background: #101114;
+	transition: background 0.12s ease-out;
+}
+
+.reply-swipe-circle.reached {
+	background: #2b306b;
+}
+
+.reply-swipe-arrow {
+	width: 20px;
+	height: 20px;
+	background: #fff;
+	mask: url('/discord-icons/ic_swipe_reply.png') center / contain no-repeat;
+}

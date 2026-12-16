@@ -60,10 +60,14 @@ function spacerStyle({ viewport, max }: DrawScroller): string {
 	return `position:relative;width:${viewport[2] + max[0]}px;height:${viewport[3] + max[1]}px`;
 }
 
+function nameOf({ input, id, path }: DrawTarget): string {
+	return input && id ? `field:${id}` : `target:${path}`;
+}
+
 function itemsIn(scene: string | undefined, drawing: Drawing, holder: number | null): Item[] {
 	const targets = drawing.targets
 		.filter((target) => target.scroller === holder)
-		.map((target) => ({ key: `${scene}:target:${target.path}`, order: target.order, target }));
+		.map((target) => ({ key: `${scene}:${nameOf(target)}`, order: target.order, target }));
 	const scrollers = drawing.scrollers
 		.map((scroller, index) => ({
 			key: `${scene}:scroller:${scroller.path}`,
@@ -121,6 +125,15 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 		props.edit(props.target.path, editing);
 	}
 
+	createEffect(
+		() => props.target.path,
+		(path, previous) => {
+			if (previous !== undefined && element?.hasAttribute('data-editing')) {
+				props.edit(previous, false);
+				props.edit(path, true);
+			}
+		},
+	);
 	createEffect(value, fill);
 	createEffect(node, (drawn) => {
 		if (element && drawn) {

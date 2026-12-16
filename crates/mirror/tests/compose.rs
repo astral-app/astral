@@ -234,3 +234,42 @@ fn a_gif_link_shows_only_the_gif() {
     assert_eq!(text(rows[0]), "Ada|18:20");
     assert_eq!(find(rows[0], "uri", "https://cdn/wave.mp4").len(), 1);
 }
+
+#[test]
+fn a_reply_is_announced_over_the_composer_and_quoted_once_sent() {
+    let answered = snapshot().messages["3"][0].id.clone();
+    let replying = View {
+        replying: Some(answered.clone()),
+        sent: Vec::new(),
+        ..view()
+    };
+    let chat = shown_as(CHAT_CUT, &replying);
+
+    assert_eq!(
+        find(&chat, "accessibilityId", "composer.context.cancel").len(),
+        1
+    );
+    assert!(
+        find(
+            &shown(CHAT_CUT),
+            "accessibilityId",
+            "composer.context.cancel"
+        )
+        .is_empty()
+    );
+
+    let mut view = view();
+    view.sent[0].reply = Some(answered);
+    let chat = shown_as(CHAT_CUT, &view);
+
+    assert_eq!(
+        find(&chat, "accessibilityTapLabel", "Scroll to message").len(),
+        find(
+            &shown(CHAT_CUT),
+            "accessibilityTapLabel",
+            "Scroll to message"
+        )
+        .len()
+            + 1
+    );
+}

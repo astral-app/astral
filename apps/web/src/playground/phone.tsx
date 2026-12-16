@@ -15,8 +15,10 @@ import { SettingsScreen } from '~/playground/sim/settings-screen';
 import {
 	draft,
 	followServer,
+	canWrite,
 	mirrorView,
 	pickChannel,
+	replyTo,
 	sendHere,
 } from '~/playground/sim/server-mirror';
 import { MessageMenu } from '~/playground/sim/message-menu';
@@ -35,6 +37,8 @@ const EXTENSIONS: Record<string, (tree: PhoenixNode) => PhoenixNode> = {
 	settings: withAstralSection,
 	voice: withOpenVoicePanel,
 };
+
+const CANCEL_REPLY_ID = 'composer.context.cancel';
 
 export type PhoneProps = { session: Session; studio: Studio };
 
@@ -84,6 +88,12 @@ export function Phone(props: PhoneProps) {
 	}
 
 	function openRow(id: string): boolean {
+		if (id === CANCEL_REPLY_ID) {
+			replyTo(null);
+
+			return true;
+		}
+
 		if (id !== ASTRAL_ROW_ID) {
 			return pickChannel(id);
 		}
@@ -216,6 +226,8 @@ export function Phone(props: PhoneProps) {
 									open={openRow}
 									mirror={mirrorView(real().name)}
 									send={sendHere}
+									replies={canWrite()}
+									reply={replyTo}
 									draft={draft}
 								/>
 							</PhoenixInspector>

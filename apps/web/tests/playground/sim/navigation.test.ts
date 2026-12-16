@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { PhoenixNode } from '~/playground/engine/preview';
-import { BACK, destinationOf, routeBehind, takesPress } from '~/playground/sim/navigation';
+import {
+	BACK,
+	destinationOf,
+	routeBehind,
+	routeUnder,
+	takesPress,
+} from '~/playground/sim/navigation';
 
 function node(props: PhoenixNode['props'], kind = 'view'): PhoenixNode {
 	return { kind, props, children: [] };
@@ -48,5 +54,15 @@ describe('routeBehind', () => {
 	test('restores the previous screen elsewhere', () => {
 		expect(routeBehind('members', navigator('chat'))).toBeUndefined();
 		expect(routeBehind('members', navigator())).toBe('home');
+	});
+});
+
+describe('routeUnder', () => {
+	test('uncovers the list under a chat, and nothing under a list or a sheet', () => {
+		expect(routeUnder('chat', navigator())).toBe('home');
+		expect(routeUnder('chat', navigator('dms'))).toBe('dms');
+		expect(routeUnder('settings', navigator('you'))).toBe('you');
+		expect(routeUnder('home', navigator('chat'))).toBeUndefined();
+		expect(routeUnder('members', navigator('chat'))).toBeUndefined();
 	});
 });

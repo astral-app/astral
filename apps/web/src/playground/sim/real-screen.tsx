@@ -15,6 +15,7 @@ import { BACK, destinationOf, takesPress, type Motion, type PressKind } from './
 import { nodeOf } from './phoenix-inspector';
 import { PhoenixScreen } from './phoenix-view';
 import { comeBack, drag, enter, leave as slideAway, placeAway, settle } from './screen-motion';
+import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import type { RealCut } from './screen-cuts';
 
 export type RealScreenProps = {
@@ -30,6 +31,8 @@ export type RealScreenProps = {
 	send?: (content: string) => boolean;
 	draft?: (drafting: boolean) => void;
 	under?: RealCut;
+	replies?: boolean;
+	reply?: (message: string) => void;
 };
 
 type Axis = 'x' | 'y';
@@ -48,6 +51,7 @@ type Press = {
 	dragging: boolean;
 	page: HTMLElement | null;
 	travel: number;
+	answering: { swipe: ReplySwipe; message: string } | null;
 };
 type Shown = { scene: string; tree: PhoenixNode };
 type Page = Shown & { key: number; entered: Motion | null };
@@ -76,6 +80,7 @@ const PREPARE_DELAY_MS = 120;
 const SWIPE_VELOCITY = 0.35;
 const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
 const COMPOSER = 'composer';
+const MESSAGE_ROW = 'message-row';
 const SEND_BUTTON = 'send';
 
 function layers(node: PhoenixNode): PhoenixNode[] {
@@ -255,7 +260,7 @@ export function RealScreen(props: RealScreenProps) {
 	}
 
 	function sendDraft() {
-		const composer = [...(frontElement()?.querySelectorAll('input') ?? [])].find(isComposer);
+		const composer = composerField();
 
 		if (composer && props.send?.(composer.value)) {
 			for (const scroller of frontElement()?.querySelectorAll('.phoenix-gpu-scroller') ??
@@ -344,10 +349,34 @@ export function RealScreen(props: RealScreenProps) {
 			dragging: false,
 			page: null,
 			travel: 0,
+			answering: null,
 		};
 
 		if (event.isTrusted) {
 			device?.setPointerCapture(event.pointerId);
+		}
+	}
+
+	function composerField(): HTMLInputElement | undefined {
+		return [...(frontElement()?.querySelectorAll('input') ?? [])].find(isComposer);
+	}
+
+	function answerAt(point: Point): Press['answering'] {
+		const page = frontElement();
+		const row = hitsAt(point).find((hit) => nodeOf(hit)?.props.accessibilityId === MESSAGE_ROW);
+		const message = row && nodeOf(row)?.props.key;
+
+		if (!page || !row || !props.replies || moving() || typeof message !== 'string') {
+			return null;
+		}
+
+		return { swipe: startReplySwipe(page, row, composerField() ?? null), message };
+	}
+
+	function letGo({ swipe, message }: NonNullable<Press['answering']>) {
+		if (swipe.end()) {
+			props.reply?.(message);
+			composerField()?.focus();
 		}
 	}
 
@@ -363,6 +392,10 @@ export function RealScreen(props: RealScreenProps) {
 		current.dragging = true;
 		current.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
 		current.scroller = scrollerAt(current.x, current.y, current.axis);
+
+		if (current.axis === 'x' && !current.scroller && dx < 0) {
+			current.answering = answerAt(current);
+		}
 
 		if (current.axis === 'x' && !current.scroller && dx > 0 && !moving() && props.under) {
 			current.page = frontElement() ?? null;
@@ -416,7 +449,9 @@ export function RealScreen(props: RealScreenProps) {
 		press.velocity =
 			press.velocity * (1 - VELOCITY_SMOOTHING) + (delta / elapsed) * VELOCITY_SMOOTHING;
 
-		if (press.page) {
+		if (press.answering) {
+			press.answering.swipe.move(press.x / scale() - event.clientX / scale());
+		} else if (press.page) {
 			press.travel = Math.max(0, press.travel + delta);
 			drag(press.page, press.travel);
 		} else if (press.scroller && axis === 'y') {
@@ -447,6 +482,12 @@ export function RealScreen(props: RealScreenProps) {
 			return;
 		}
 
+		if (ended.answering) {
+			letGo(ended.answering);
+
+			return;
+		}
+
 		if (ended.page) {
 			const still = event.timeStamp - ended.lastTime >= FLING_WINDOW_MS;
 
@@ -462,6 +503,8 @@ export function RealScreen(props: RealScreenProps) {
 
 	function pointerCancel() {
 		release();
+
+		press?.answering?.swipe.end();
 
 		if (press?.page) {
 			endSwipe(press.page, press.travel, -1);

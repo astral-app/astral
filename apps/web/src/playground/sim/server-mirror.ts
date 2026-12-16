@@ -7,7 +7,13 @@ import type { CloudProfile } from '~/playground/workspace/cloud';
 import { OPENED_CAPTURE } from './opened-capture';
 
 type SentMessage = MirrorView['sent'][number];
-type Mirror = { summary: MirrorSummary; channel: string; sent: SentMessage[]; drafting: boolean };
+type Mirror = {
+	summary: MirrorSummary;
+	channel: string;
+	sent: SentMessage[];
+	drafting: boolean;
+	replying: string | null;
+};
 
 const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
 const CHANNEL_ROW = /^navigation\.channel:(\d+)$/;
@@ -58,6 +64,7 @@ async function syncServer() {
 		channel: current?.channel ?? opening,
 		sent: current?.sent ?? [],
 		drafting: current?.drafting ?? false,
+		replying: current?.replying ?? null,
 	}));
 }
 
@@ -101,6 +108,7 @@ export function mirrorView(capture: string): MirrorView | undefined {
 		channel: current.channel,
 		sent: current.sent,
 		drafting: current.drafting,
+		replying: current.replying,
 		now_ms: Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS,
 		offset_minutes: -new Date().getTimezoneOffset(),
 	};
@@ -123,7 +131,12 @@ export function pickChannel(id: string): boolean {
 		return true;
 	}
 
-	setMirror({ ...current, channel, drafting: false });
+	setMirror({
+		...current,
+		channel,
+		drafting: false,
+		replying: channel === current.channel ? current.replying : null,
+	});
 
 	return false;
 }
@@ -141,6 +154,32 @@ export function draft(drafting: boolean) {
 }
 
 /**
+ * Says whether the open channel takes messages.
+ * @returns Whether everyone may write there.
+ */
+export function canWrite(): boolean {
+	const current = mirror();
+
+	return Boolean(
+		current?.summary.channels.some(
+			(channel) => channel.id === current.channel && channel.writable,
+		),
+	);
+}
+
+/**
+ * Makes the next message sent on this phone a reply.
+ * @param message The answered message's id, or null to stop replying.
+ */
+export function replyTo(message: string | null) {
+	const current = mirror();
+
+	if (current) {
+		setMirror({ ...current, replying: message });
+	}
+}
+
+/**
  * Shows a message in the open channel of this phone. It never leaves the page.
  * @param content The message.
  * @returns Whether it was sent, which needs text and a channel everyone may write in.
@@ -148,11 +187,8 @@ export function draft(drafting: boolean) {
 export function sendHere(content: string): boolean {
 	const current = mirror();
 	const text = content.trim();
-	const writable = current?.summary.channels.some(
-		(channel) => channel.id === current.channel && channel.writable,
-	);
 
-	if (!current || !text || !writable) {
+	if (!current || !text || !canWrite()) {
 		return false;
 	}
 
@@ -160,9 +196,10 @@ export function sendHere(content: string): boolean {
 		id: messageId(Date.now(), current.sent.length),
 		channel: current.channel,
 		content: text,
+		reply: current.replying,
 	};
 
-	setMirror({ ...current, sent: [...current.sent, message], drafting: false });
+	setMirror({ ...current, sent: [...current.sent, message], drafting: false, replying: null });
 
 	return true;
 }
