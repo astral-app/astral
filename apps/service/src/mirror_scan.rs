@@ -1,0 +1,215 @@
+use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
+use crate::mirror::{
+    Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads, message,
+    person, server,
+};
+use crate::support_scan::GUILD;
+use crate::{api, api::now_ms};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use worker::{Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
+
+pub const CRON: &str = "7-59/15 * * * *";
+
+const MIRROR_KEY: &str = "mirror:server";
+const PEOPLE_KEY: &str = "mirror:people";
+const MESSAGES_PER_CHANNEL: u32 = 40;
+const CHANNELS_PER_RUN: usize = 20;
+const PEOPLE_PER_RUN: usize = 18;
+const PERSON_AGE_MS: i64 = 86_400_000;
+const CACHE_SECONDS: u32 = 120;
+
+#[derive(Serialize, Deserialize, Clone)]
+struct KnownPerson {
+    key: String,
+    read_at: i64,
+    person: Person,
+}
+
+type KnownPeople = BTreeMap<String, KnownPerson>;
+
+async fn discord<T: serde::de::DeserializeOwned>(token: &str, path: &str) -> Result<T> {
+    send_json(
+        &format!("{DISCORD_API}{path}"),
+        Method::Get,
+        bearer(token, "Bot")?,
+        None,
+    )
+    .await
+}
+
+fn writers(history: &BTreeMap<String, Vec<Message>>) -> BTreeMap<String, User> {
+    let replied = |message: &Message| {
+        message
+            .referenced_message
+            .as_ref()
+            .map(|replied| replied.author.clone())
+    };
+
+    history
+        .values()
+        .flatten()
+        .flat_map(|message| [Some(message.author.clone()), replied(message)])
+        .flatten()
+        .map(|user| (user.id.clone(), user))
+        .collect()
+}
+
+fn free_key(known: &KnownPeople) -> String {
+    let taken: BTreeSet<&str> = known.values().map(|person| person.key.as_str()).collect();
+
+    (0..)
+        .map(|index: usize| format!("p{index}"))
+        .find(|key| !taken.contains(key.as_str()))
+        .unwrap_or_default()
+}
+
+async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known: &mut KnownPeople) {
+    known.retain(|id, _| users.contains_key(id));
+
+    let now = now_ms();
+    let mut lookups = 0;
+
+    for (id, user) in users {
+        let current = known.get(id);
+        let fresh = current.is_some_and(|person| now - person.read_at < PERSON_AGE_MS);
+
+        if fresh {
+            continue;
+        }
+
+        let key = current.map_or_else(|| free_key(known), |person| person.key.clone());
+        let asked = lookups < PEOPLE_PER_RUN;
+        let member = if asked {
+            lookups += 1;
+            discord::<Member>(token, &format!("/guilds/{GUILD}/members/{id}"))
+                .await
+                .ok()
+        } else if current.is_some() {
+            continue;
+        } else {
+            None
+        };
+        let read_at = if asked { now } else { 0 };
+
+        known.insert(
+            id.clone(),
+            KnownPerson {
+                key,
+                read_at,
+                person: person(guild, user, member.as_ref()),
+            },
+        );
+    }
+}
+
+async fn history(
+    token: &str,
+    guild: &Guild,
+    channels: &[Channel],
+) -> BTreeMap<String, Vec<Message>> {
+    let mut found = BTreeMap::new();
+    let readable = channels
+        .iter()
+        .filter(|channel| everyone_reads(guild, channel) && channel.last_message_id.is_some());
+
+    for channel in readable.take(CHANNELS_PER_RUN) {
+        let path = format!(
+            "/channels/{}/messages?limit={MESSAGES_PER_CHANNEL}",
+            channel.id
+        );
+
+        match discord::<Vec<Message>>(token, &path).await {
+            Ok(mut messages) => {
+                messages.reverse();
+                found.insert(channel.id.clone(), messages);
+            }
+            Err(error) => console_error(&format!(
+                "Failed to read the mirrored channel {}: {error}",
+                channel.id
+            )),
+        }
+    }
+
+    found
+}
+
+async fn known_people(store: &KvStore) -> Result<KnownPeople> {
+    Ok(store.get(PEOPLE_KEY).json().await?.unwrap_or_default())
+}
+
+async fn sync_server(env: &Env) -> Result<()> {
+    let token = env.secret("DISCORD_BOT_TOKEN")?.to_string();
+    let store = env.kv("LINKS")?;
+    let guild: Guild = discord(&token, &format!("/guilds/{GUILD}?with_counts=true")).await?;
+    let channels: Vec<Channel> = discord(&token, &format!("/guilds/{GUILD}/channels")).await?;
+    let history = history(&token, &guild, &channels).await;
+    let mut known = known_people(&store).await?;
+
+    meet(&token, &guild, &writers(&history), &mut known).await;
+
+    let key_of = |id: &str| {
+        known
+            .get(id)
+            .map(|person| person.key.clone())
+            .unwrap_or_default()
+    };
+    let messages = history
+        .iter()
+        .map(|(channel, held)| {
+            let shown = held
+                .iter()
+                .filter_map(|each| message(each, &guild, &channels, key_of))
+                .collect();
+
+            (channel.clone(), shown)
+        })
+        .collect();
+    let mirror = Mirror {
+        synced_at: now_ms(),
+        server: server(&guild),
+        channels: channel_list(&guild, &channels),
+        people: known
+            .values()
+            .map(|person| (person.key.clone(), person.person.clone()))
+            .collect(),
+        messages,
+    };
+
+    store
+        .put(MIRROR_KEY, serde_json::to_string(&mirror)?)?
+        .execute()
+        .await?;
+    store
+        .put(PEOPLE_KEY, serde_json::to_string(&known)?)?
+        .execute()
+        .await?;
+
+    Ok(())
+}
+
+pub async fn sync(env: &Env) {
+    if let Err(error) = sync_server(env).await {
+        console_error(&format!("Failed to mirror the server {GUILD}: {error}"));
+    }
+}
+
+async fn show(request: Request, context: RouteContext<()>) -> Result<Response> {
+    let Some(mirror) = context.kv("LINKS")?.get(MIRROR_KEY).text().await? else {
+        return api::cors(
+            &request,
+            api::error("not_synced", "The server has not been read yet.", 503)?,
+        );
+    };
+    let mut response = Response::ok(mirror)?;
+    let headers = response.headers_mut();
+
+    headers.set("content-type", "application/json; charset=utf-8")?;
+    headers.set("cache-control", &format!("public, max-age={CACHE_SECONDS}"))?;
+
+    api::cors(&request, response)
+}
+
+pub fn routes(router: Router<'_, ()>) -> Router<'_, ()> {
+    router.get_async("/v1/studio/server", show)
+}

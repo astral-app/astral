@@ -7,6 +7,8 @@ mod invite;
 pub mod invite_embed;
 pub mod invite_emojis;
 pub mod linked_roles;
+pub mod mirror;
+mod mirror_scan;
 mod oauth_state;
 pub mod playground;
 pub mod publish_sign_in;
@@ -22,7 +24,12 @@ use worker::{
 };
 
 #[event(scheduled)]
-async fn scheduled(_event: ScheduledEvent, env: Env, _context: ScheduleContext) {
+async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
+    if event.cron() == mirror_scan::CRON {
+        mirror_scan::sync(&env).await;
+        return;
+    }
+
     support_scan::scan(&env).await;
     installs::forget_old_sightings(&env).await;
     linked_roles::refresh(&env).await;
@@ -35,6 +42,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = publish_sign_in::routes(linked_roles::routes(Router::new()));
     let router = invite::routes(badges::routes(installs::routes(reviews::routes(router))));
     let router = account::routes(sync::routes(playground::routes(router)));
+    let router = mirror_scan::routes(router);
 
     favicon::routes(router).run(request, env).await
 }

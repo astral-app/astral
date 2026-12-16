@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use worker::{Env, Method, Result, kv::KvStore};
 
-const GUILD: &str = "1575508337838006282";
+pub(crate) const GUILD: &str = "1575508337838006282";
 const SUPPORT_FORUM: &str = "1575508341092913212";
 const THREADS_PER_RUN: usize = 6;
 const MESSAGES_PER_THREAD: u32 = 100;

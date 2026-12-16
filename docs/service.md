@@ -50,6 +50,16 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. The table comes from `migrations/0004_reviews.sql`.
 
+## Studio server mirror
+
+Every 15 minutes a second cron run reads the astral Discord server as `@everyone` sees it and stores one snapshot, which the addon studio's phone shows:
+
+- the server's name, icon and counts, and the channels `@everyone` may view, in Discord's order;
+- the 40 newest messages of each text channel whose history `@everyone` may read, except age-restricted ones;
+- the writers' names, avatars and name colours, without their Discord ids.
+
+`GET /v1/studio/server` returns the snapshot. Each run replaces it, so deleted messages disappear with the next one. Nothing is ever sent to Discord. Message text needs the Message Content intent on the astral application.
+
 Accounts, sessions, OAuth state, sync documents, workspaces and reviews live in D1.
 
 Deploy with `cargo astral worker deploy apps/service`: it builds the wasm, its wasm-bindgen glue and a module shim in-process with `cargo astral worker build`, uploads the script with the bindings from `wrangler.toml`, and sets its cron triggers and custom domains through Cloudflare's API. `--dry-run` prints the upload without sending it. The crash intake worker deploys the same way from `apps/crash-intake`.

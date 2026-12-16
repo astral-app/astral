@@ -19,7 +19,7 @@ custom_domain = true
 command = "cargo astral worker build ."
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "7-59/15 * * * *"]
 
 [[kv_namespaces]]
 binding = "LINKS"
