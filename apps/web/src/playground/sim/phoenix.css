@@ -163,3 +163,8 @@
 	background: transparent;
 	color: inherit;
 }
+
+.phoenix-gpu-media {
+	overflow: hidden;
+	padding: 0;
+}

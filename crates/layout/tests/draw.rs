@@ -151,3 +151,23 @@ fn pressables_and_inputs_become_targets() {
     assert!(drawing.targets[1].input);
     assert!(drawing.shapes.iter().all(|shape| shape.label.is_none()));
 }
+
+#[test]
+fn animated_nodes_become_media_targets() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "lottie", "props": { "width": 20, "height": 20, "uri": "res://wave" } },
+            { "kind": "player", "props": { "width": 40, "height": 30, "uri": "https://example.com/clip.mp4" } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw_scrolled(&request.tree, &layout(&request), &Scrolls::new());
+
+    assert_eq!(
+        drawing.targets.iter().filter(|target| target.media).count(),
+        2
+    );
+    assert!(drawing.shapes.iter().all(|shape| shape.image.is_none()));
+}

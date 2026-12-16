@@ -1,8 +1,10 @@
-import { For, Show } from 'solid-js';
+import { For, Match, Switch } from 'solid-js';
 
 import type { DrawTarget, PhoenixNode } from '~/playground/engine/preview';
 
-import { visibleChildren } from './phoenix-style';
+import { LottieView } from './lottie-view';
+import { pictureSource, visibleChildren } from './phoenix-style';
+import { RiveView } from './rive-view';
 
 type GpuTargetsProps = { tree: PhoenixNode; targets: DrawTarget[] };
 
@@ -38,9 +40,45 @@ function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	return `${placed(target.frame)}${font}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
 }
 
+function mediaStyle(target: DrawTarget): string {
+	const [x, y, width, height] = target.bounds;
+
+	return `position:absolute;left:${x - target.frame[0]}px;top:${y - target.frame[1]}px;width:${width}px;height:${height}px`;
+}
+
+function GpuMedia(props: { node: PhoenixNode; style: string }) {
+	return (
+		<Switch>
+			<Match when={props.node.kind === 'lottie'}>
+				<LottieView
+					src={pictureSource(props.node)}
+					loop={props.node.props.loop !== false}
+					style={props.style}
+				/>
+			</Match>
+			<Match when={props.node.kind === 'rive'}>
+				<RiveView props={props.node.props} style={props.style} />
+			</Match>
+			<Match when={pictureSource(props.node)}>
+				{(source) => (
+					<video
+						class='phoenix-player'
+						src={source()}
+						style={`${props.style};object-fit:cover`}
+						autoplay
+						loop={props.node.props.loop !== false}
+						playsinline
+						muted={props.node.props.muted !== false}
+					/>
+				)}
+			</Match>
+		</Switch>
+	);
+}
+
 /**
- * Hit boxes and text fields laid over a WebGPU-drawn screen, carrying the same `data-phoenix-id` the DOM view does,
- * so overlays find presses and typing the same way in both modes.
+ * Hit boxes, text fields and animated views (Lottie, Rive, video) laid over a WebGPU-drawn screen with the same
+ * `data-phoenix-id` the DOM view uses, so overlays find presses and typing the same way in both modes.
  * @param props The drawn tree and the targets core reported for it.
  * @returns The targets, absolutely placed over the canvas.
  */
@@ -49,27 +87,40 @@ export function GpuTargets(props: GpuTargetsProps) {
 		<For each={props.targets}>
 			{(target) => {
 				const node = () => nodeAt(props.tree, target.path);
+				const id = target.id ?? undefined;
 
 				return (
-					<Show
-						when={target.input}
+					<Switch
 						fallback={
 							<div
 								role='presentation'
 								class='phoenix-gpu-target'
 								style={placed(target.frame)}
-								data-phoenix-id={target.id ?? undefined}
+								data-phoenix-id={id}
 							/>
 						}
 					>
-						<input
-							class='phoenix-input phoenix-gpu-target'
-							style={inputStyle(target, node())}
-							data-phoenix-id={target.id ?? undefined}
-							value={textProp(node(), 'value') ?? ''}
-							placeholder={textProp(node(), 'placeholder')}
-						/>
-					</Show>
+						<Match when={target.input}>
+							<input
+								class='phoenix-input phoenix-gpu-target'
+								style={inputStyle(target, node())}
+								data-phoenix-id={id}
+								value={textProp(node(), 'value') ?? ''}
+								placeholder={textProp(node(), 'placeholder')}
+							/>
+						</Match>
+						<Match when={target.media && node()}>
+							{(media) => (
+								<div
+									class='phoenix-gpu-target phoenix-gpu-media'
+									style={placed(target.frame)}
+									data-phoenix-id={id}
+								>
+									<GpuMedia node={media()} style={mediaStyle(target)} />
+								</div>
+							)}
+						</Match>
+					</Switch>
 				);
 			}}
 		</For>

@@ -146,8 +146,12 @@ fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
     })
 }
 
+fn is_media(tree: &Tree) -> bool {
+    matches!(tree.kind.as_str(), "lottie" | "rive" | "player")
+}
+
 fn image(tree: &Tree) -> Option<String> {
-    if tree.kind != "image" && tree.kind != "player" {
+    if tree.kind != "image" {
         return None;
     }
 
@@ -222,7 +226,9 @@ pub struct Target {
     pub path: String,
     pub id: Option<String>,
     pub frame: Frame,
+    pub bounds: Frame,
     pub input: bool,
+    pub media: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Default)]
@@ -298,13 +304,16 @@ impl Walk<'_> {
     fn target(&mut self, tree: &Tree, path: &str, frame: Frame, clip: Option<Frame>) {
         let id = text(&tree.props, "accessibilityId").map(str::to_owned);
         let input = tree.kind == "input";
+        let media = is_media(tree);
 
-        if id.is_some() || input {
+        if id.is_some() || input || media {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
                 frame: intersect(clip, frame),
+                bounds: frame,
                 input,
+                media,
             });
         }
     }
