@@ -5,7 +5,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 4.67px 31.7px 0 44.2px;
+	padding: 5px 32.7px 0 44.2px;
 	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
 	color: #fff;
 }
@@ -13,7 +13,7 @@
 .pg-phone .status-time {
 	width: 54px;
 	text-align: center;
-	font-size: 17px;
+	font-size: 18px;
 	font-weight: 600;
 	line-height: 22px;
 	font-variant-numeric: tabular-nums;
@@ -22,7 +22,7 @@
 .pg-phone .status-icons {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 7.33px;
 }
 
 .pg-phone .status-icons svg {
@@ -30,28 +30,21 @@
 }
 
 .pg-phone .status-signal {
-	width: 19.2px;
-	height: 12.23px;
-}
-
-.pg-phone .status-wifi {
-	width: 17.14px;
-	height: 12.33px;
-}
-
-.pg-phone .status-battery {
-	width: 27.33px;
+	width: 19.33px;
 	height: 13px;
 }
 
-.pg-phone .status-battery-shell {
-	fill: none;
+.pg-phone .status-wifi {
+	width: 17px;
+	height: 12.33px;
 	stroke: currentColor;
-	opacity: 0.4;
+	stroke-width: 0.8;
+	stroke-linejoin: round;
 }
 
-.pg-phone .status-battery-cap {
-	opacity: 0.5;
+.pg-phone .status-battery {
+	width: 27.67px;
+	height: 13px;
 }
 
 .pg-phone.android .status-bar {

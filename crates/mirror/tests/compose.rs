@@ -1,4 +1,4 @@
-use astral_mirror::{Snapshot, View, compose, opening_channel};
+use astral_mirror::{Group, Snapshot, View, compose, opening_channel};
 use astral_wire::capture::{CapturedScreen, decode};
 use astral_wire::replay::{Replay, prepare, render_batches};
 use serde_json::{Value, json};
@@ -7,6 +7,7 @@ const HOUR_MS: i64 = 3_600_000;
 const NOW_MS: i64 = 1_797_448_800_000;
 const CHAT_CUT: usize = 10;
 const HOME_CUT: usize = 14;
+const MEMBERS_CUT: usize = 43;
 
 fn captured() -> CapturedScreen {
     let path = concat!(
@@ -272,4 +273,38 @@ fn a_reply_is_announced_over_the_composer_and_quoted_once_sent() {
         .len()
             + 1
     );
+}
+
+#[test]
+fn the_member_sheet_lists_the_servers_people_by_role() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/web/public/screens/session.bin"
+    );
+    let screen = decode(&std::fs::read(path).expect("the captured session")).expect("a capture");
+    let mut held = snapshot();
+    let ada = held.people.get_mut("7").expect("ada");
+
+    ada.group = Some(Group {
+        name: "Crew".to_owned(),
+        position: 4,
+    });
+    held.channels[2].topic = Some("about this place".to_owned());
+
+    let names = screen.properties;
+    let before = render_batches(names.clone(), &screen.batches[..MEMBERS_CUT]);
+    let batch = compose(&before["tree"], &names, &held, &view()).expect("a batch");
+    let mut batches = screen.batches[..MEMBERS_CUT].to_vec();
+    batches.push(batch);
+    let drawn = render_batches(names, &batches)["tree"].to_string();
+
+    for text in [
+        "about this place",
+        "Crew — 1",
+        "Online — 2",
+        "Invite Members",
+    ] {
+        assert!(drawn.contains(text), "{text} is missing");
+    }
+    assert!(!drawn.contains("Manage channel access"));
 }

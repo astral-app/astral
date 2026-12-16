@@ -39,11 +39,11 @@ const WELCOMES: [(&str, &str); 13] = [
     ("Yay you made it, ", "!"),
 ];
 
-fn name_color(person: &Person) -> u32 {
+pub fn name_color(person: &Person) -> u32 {
     ink::of(person.color.as_deref()).unwrap_or(ink::PRIMARY)
 }
 
-fn picture(url: &str, width: f64, height: f64, radius: f64) -> Node {
+pub fn picture(url: &str, width: f64, height: f64, radius: f64) -> Node {
     node("image")
         .set("uri", url)
         .set("width", width)
@@ -51,7 +51,7 @@ fn picture(url: &str, width: f64, height: f64, radius: f64) -> Node {
         .set("radius", radius)
 }
 
-fn avatar_uri(person: &Person) -> &str {
+pub fn avatar_uri(person: &Person) -> &str {
     person.avatar.as_deref().unwrap_or(DEFAULT_AVATAR)
 }
 
@@ -132,7 +132,7 @@ fn server_tag(tag: &ServerTag) -> Node {
     )
 }
 
-fn name_weight(person: &Person) -> i32 {
+pub fn name_weight(person: &Person) -> i32 {
     if person.styled { 400 } else { 600 }
 }
 

@@ -422,3 +422,25 @@ fn a_tag_chip_keeps_its_shape_picture_and_gaps() {
     );
     assert!(label.runs[2].italic && label.runs[2].scale == 0.75);
 }
+
+#[test]
+fn border_sides_read_top_right_bottom_left() {
+    let drawing = drawn(json!({ "kind": "view", "props": {
+        "width": 80, "height": 40, "borderWidth": 1, "borderColor": "#ffffffff", "borderSides": [1, 0, 0, 1],
+    } }));
+
+    assert_eq!(drawing.shapes[0].border_sides, [true, true, false, false]);
+}
+
+#[test]
+fn a_page_sheet_has_round_shoulders_over_a_dimmed_screen() {
+    let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
+        { "kind": "view", "props": { "presentation": "pageSheet", "background": "#242429ff" } },
+    ] }));
+
+    assert_eq!(drawing.shapes[0].fill, [0.0, 0.0, 0.0, 0.5]);
+    assert_eq!(
+        drawing.shapes[1].clip.as_ref().map(|clip| clip.radii),
+        Some([38.0, 38.0, 0.0, 0.0])
+    );
+}

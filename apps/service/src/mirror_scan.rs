@@ -1,9 +1,9 @@
+use crate::account::{caller, signed_out};
 use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
 use crate::mirror::{
     Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads,
     mentioned_roles, message, person, profile, server,
 };
-use crate::account::{caller, signed_out};
 use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router
 pub const CRON: &str = "7-59/15 * * * *";
 
 const MIRROR_KEY: &str = "mirror:server";
-const PEOPLE_KEY: &str = "mirror:people:members";
+const PEOPLE_KEY: &str = "mirror:people:nameplates";
 const PROFILE_KEY: &str = "mirror:profile";
 const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
@@ -82,9 +82,10 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
         }
 
         if lookups >= PEOPLE_PER_RUN {
-            known
-                .entry(id.clone())
-                .or_insert_with(|| KnownPerson { read_at: 0, person: person(guild, user, None) });
+            known.entry(id.clone()).or_insert_with(|| KnownPerson {
+                read_at: 0,
+                person: person(guild, user, None),
+            });
             continue;
         }
 
@@ -94,8 +95,7 @@ async fn meet(token: &str, guild: &Guild, users: &BTreeMap<String, User>, known:
 
         lookups += 1;
 
-        let member =
-            discord::<Member>(token, &format!("/guilds/{GUILD}/members/{id}")).await;
+        let member = discord::<Member>(token, &format!("/guilds/{GUILD}/members/{id}")).await;
 
         if let Err(error) = &member {
             console_error(&format!("Failed to read the mirrored member {id}: {error}"));

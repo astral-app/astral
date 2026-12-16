@@ -2,6 +2,7 @@ use crate::answer;
 use crate::clock::Clock;
 use crate::guard;
 use crate::ink;
+use crate::member_list;
 use crate::message::{intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
@@ -316,6 +317,71 @@ impl Composer<'_> {
         );
     }
 
+    fn member_sheet(&mut self) {
+        let tree = self.tree;
+        let (Some(sheet), Some(channel)) = (
+            named(tree, "channel.details"),
+            self.snapshot.channel(&self.view.channel),
+        ) else {
+            return;
+        };
+
+        if let Some(about) = named(sheet, "channel-details-information") {
+            self.about_channel(about, channel);
+        }
+
+        let underline = of_kind(sheet, "stack")
+            .into_iter()
+            .find(|stack| stack["props"]["background"] == member_list::UNDERLINE);
+
+        self.update(
+            underline,
+            &[
+                ("width", member_list::UNDERLINE_WIDTH.into()),
+                ("margin", [16.0, 0.0, 0.0, 0.0].into()),
+            ],
+        );
+
+        let Some(list) = of_kind(sheet, "list").first().copied() else {
+            return;
+        };
+        let mut people = self.snapshot.people.clone();
+
+        if let Some(me) = &self.view.me {
+            people.insert(ME.to_owned(), me.person.clone());
+        }
+
+        self.fill(list, Vec::new(), &member_list::rows(&people));
+    }
+
+    fn about_channel(&mut self, about: &Value, channel: &Channel) {
+        let texts = of_kind(about, "text");
+        let body = children(about).next();
+
+        self.update(
+            of_kind(about, "image").first().copied(),
+            &[("uri", format!("res://{}", channel_icon(channel)).into())],
+        );
+        self.update(
+            texts.first().copied(),
+            &[("text", channel.name.clone().into())],
+        );
+        self.update(
+            texts.get(1).copied(),
+            &[("text", member_list::kind(channel).into())],
+        );
+
+        let topic = channel.topic.as_deref().filter(|topic| !topic.is_empty());
+        let (Some(topic), Some(body), Some(id)) = (topic, body, body.and_then(id_of)) else {
+            return;
+        };
+        let line = self.writer.create(&member_list::topic(topic));
+        let shown: Vec<i32> = children(body).filter_map(id_of).chain([line]).collect();
+
+        self.writer.children(id, &shown);
+        self.update(Some(about), &[("height", member_list::ABOUT_HEIGHT.into())]);
+    }
+
     fn server_header(&mut self) {
         let tree = self.tree;
         let server = &self.snapshot.server;
@@ -438,6 +504,7 @@ pub fn compose(
 
     composer.myself();
     composer.chat();
+    composer.member_sheet();
     composer.server_header();
     composer.channel_list();
     composer.rail();

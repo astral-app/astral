@@ -92,6 +92,10 @@ fn text<'a>(props: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
     props.get(name).and_then(Value::as_str)
 }
 
+fn percent(props: &Map<String, Value>, name: &str) -> Option<f32> {
+    text(props, name)?.strip_suffix('%')?.parse().ok()
+}
+
 fn edges(value: Option<&Value>) -> Option<[f32; 4]> {
     match value? {
         Value::Number(number) => Some([number.as_f64()? as f32; 4]),
@@ -363,6 +367,8 @@ fn sizing(node: Node, tree: &Tree) {
 
         if let Some(width) = number(props, "minWidth") {
             yoga::YGNodeStyleSetMinWidth(node, width);
+        } else if let Some(share) = percent(props, "minWidth") {
+            yoga::YGNodeStyleSetMinWidthPercent(node, share);
         }
 
         if let Some(height) = number(props, "minHeight") {

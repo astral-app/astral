@@ -268,3 +268,20 @@ fn a_line_grows_with_its_picture_and_the_first_one_is_indented() {
 
     assert_eq!(laid["0"], [0.0, 0.0, 100.0, 88.0]);
 }
+
+#[test]
+fn a_strip_shorter_than_its_scroller_still_fills_it() {
+    let laid = frames(json!({
+        "width": 100.0,
+        "height": 40.0,
+        "tree": { "kind": "stack", "props": { "width": "fill" }, "children": [
+            { "kind": "hscroll", "props": { "width": "fill" }, "children": [
+                { "kind": "view", "props": { "direction": "row", "minWidth": "100%" }, "children": [
+                    { "kind": "view", "props": { "width": 30, "height": 20 } },
+                ] },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0.0"], [0.0, 0.0, 100.0, 20.0]);
+}

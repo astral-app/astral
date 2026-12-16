@@ -115,10 +115,14 @@ fn a_profile_wears_what_the_member_shows() {
 
     assert_eq!(shown["name"], "Ada");
     assert_eq!(shown["username"], "ada");
-    assert!(shown["decoration"].as_str().is_some_and(|url| url.contains("/a_worn.png")));
+    assert!(
+        shown["decoration"]
+            .as_str()
+            .is_some_and(|url| url.contains("/a_worn.png"))
+    );
     assert_eq!(
         shown["nameplate"],
-        "https://cdn.discordapp.com/assets/collectibles/nameplates/sky/static.png"
+        "https://media.discordapp.net/assets/collectibles/nameplates/sky/static.png"
     );
     assert_eq!(shown["tag"]["name"], "SKY");
 
@@ -129,5 +133,9 @@ fn a_profile_wears_what_the_member_shows() {
     };
     let shown = profile(&guild(), &plain, None);
 
-    assert!(shown.person.tag.is_none() && shown.person.decoration.is_none() && shown.nameplate.is_none());
+    assert!(
+        shown.person.tag.is_none()
+            && shown.person.decoration.is_none()
+            && shown.person.nameplate.is_none()
+    );
 }

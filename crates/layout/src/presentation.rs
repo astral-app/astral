@@ -5,14 +5,21 @@ use crate::yoga::{self, Node};
 
 const SHEET_TOP: f32 = 116.0;
 const PAGE_SHEET_TOP: f32 = 62.0;
+const PAGE_SHEET_CORNER: f32 = 38.0;
 const DETENT_PERCENT: f32 = 60.0;
 
+pub const PAGE_SHEET_RADII: [f32; 4] = [PAGE_SHEET_CORNER, PAGE_SHEET_CORNER, 0.0, 0.0];
+pub const PAGE_SHEET_SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 0.5];
 pub const HANDLE: [f32; 2] = [36.0, 4.0];
 pub const HANDLE_TOP: f32 = 8.0;
 const HANDLE_CLEARANCE: f32 = 30.0;
 
 fn is_set(tree: &Tree, name: &str) -> bool {
     tree.props.get(name) == Some(&Value::Bool(true))
+}
+
+pub fn is_page_sheet(tree: &Tree) -> bool {
+    tree.props.get("presentation").and_then(Value::as_str) == Some("pageSheet")
 }
 
 pub fn sheet_top(tree: &Tree) -> Option<f32> {
@@ -24,8 +31,7 @@ pub fn sheet_top(tree: &Tree) -> Option<f32> {
         });
     }
 
-    (tree.props.get("presentation").and_then(Value::as_str) == Some("pageSheet"))
-        .then_some(PAGE_SHEET_TOP)
+    is_page_sheet(tree).then_some(PAGE_SHEET_TOP)
 }
 
 fn fits(tree: &Tree) -> bool {

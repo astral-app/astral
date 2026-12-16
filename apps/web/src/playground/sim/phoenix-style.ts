@@ -224,7 +224,7 @@ function border(props: JsonObject, add: Add) {
 		return;
 	}
 
-	const [left, top, right, bottom] = edges(props.borderSides);
+	const [top, right, bottom, left] = edges(props.borderSides);
 
 	if (left) {
 		add('border-left', line);

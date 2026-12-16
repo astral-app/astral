@@ -7,6 +7,7 @@ pub const LINK: u32 = 0xff4d_96ee;
 pub const LINE: u32 = 0x1f97_979f;
 pub const DIVIDER: u32 = 0x3396_979e;
 pub const SELECTED: u32 = 0x3397_979f;
+pub const TILE_FAINT: u32 = 0x1497_979f;
 pub const TILE: u32 = 0x1aff_ffff;
 pub const CODE: u32 = 0xff1e_1f24;
 pub const MENTION: u32 = 0xffa9_bbff;

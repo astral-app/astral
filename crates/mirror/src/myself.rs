@@ -129,7 +129,7 @@ impl<'a> Search<'a> {
             return;
         };
 
-        match &self.me.nameplate {
+        match &self.me.person.nameplate {
             Some(nameplate) => self.change(plate, worn(Some(nameplate))),
             None => self.change(node, worn(None)),
         }

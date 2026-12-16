@@ -443,7 +443,9 @@ fn radii(props: &Map<String, Value>, scale: f32) -> [f32; 4] {
 }
 
 fn border_sides(props: &Map<String, Value>) -> [bool; 4] {
-    edges(props.get("borderSides")).map_or([true; 4], |sides| sides.map(|side| side > 0.0))
+    edges(props.get("borderSides")).map_or([true; 4], |[top, right, bottom, left]| {
+        [left, top, right, bottom].map(|side| side > 0.0)
+    })
 }
 
 fn shape(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> Shape {
@@ -856,7 +858,11 @@ impl<'a> Walk<'a> {
         } = sheet;
         let frame = space.frame();
 
-        if let Some(scrim) = color(&tree.props, "scrimColor") {
+        let page_sheet = presentation::is_page_sheet(tree);
+        let scrim = color(&tree.props, "scrimColor")
+            .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
+
+        if let Some(scrim) = scrim {
             self.drawing
                 .shapes
                 .push(block(screen, faded(scrim, opacity), 0.0, None));
@@ -882,7 +888,11 @@ impl<'a> Walk<'a> {
                 scroller: None,
                 clip: Some(Clip {
                     frame,
-                    radii: radii(&tree.props, space.scale),
+                    radii: if page_sheet {
+                        presentation::PAGE_SHEET_RADII
+                    } else {
+                        radii(&tree.props, space.scale)
+                    },
                     hole: None,
                 }),
                 touch: true,

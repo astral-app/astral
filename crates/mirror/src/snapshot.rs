@@ -19,6 +19,7 @@ pub struct Channel {
     pub name: String,
     pub kind: String,
     pub parent: Option<String>,
+    pub topic: Option<String>,
     pub writable: bool,
 }
 
@@ -32,6 +33,16 @@ pub struct Person {
     pub tag: Option<ServerTag>,
     pub decoration: Option<String>,
     pub styled: bool,
+    pub verified: bool,
+    pub nameplate: Option<String>,
+    pub group: Option<Group>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Group {
+    pub name: String,
+    pub position: i64,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -173,7 +184,6 @@ pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
     pub username: String,
-    pub nameplate: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

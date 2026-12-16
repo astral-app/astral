@@ -19,6 +19,8 @@ const REPLY: u8 = 19;
 const SHOWN_MESSAGES: [u8; 4] = [0, REPLY, 20, 23];
 
 const CDN: &str = "https://cdn.discordapp.com";
+const MEDIA: &str = "https://media.discordapp.net";
+const VERIFIED_BOT: u64 = 1 << 16;
 const DEFAULT_NAME_FONT: u32 = 11;
 const MAX_EMBEDS: usize = 4;
 const MAX_REACTIONS: usize = 8;
@@ -29,6 +31,7 @@ pub struct Role {
     pub id: String,
     pub name: String,
     pub color: u32,
+    pub hoist: bool,
     pub position: i64,
     pub permissions: String,
 }
@@ -63,6 +66,7 @@ pub struct Channel {
     #[serde(rename = "type")]
     pub kind: u8,
     pub name: Option<String>,
+    pub topic: Option<String>,
     pub position: i64,
     pub parent_id: Option<String>,
     pub nsfw: bool,
@@ -78,6 +82,7 @@ pub struct User {
     pub global_name: Option<String>,
     pub avatar: Option<String>,
     pub bot: bool,
+    pub public_flags: u64,
     pub avatar_decoration_data: Option<Asset>,
     pub collectibles: Option<Collectibles>,
     pub primary_guild: Option<PrimaryGuild>,
@@ -206,6 +211,18 @@ pub struct Person {
     pub decoration: Option<String>,
     #[serde(default)]
     pub styled: bool,
+    #[serde(default)]
+    pub verified: bool,
+    #[serde(default)]
+    pub nameplate: Option<String>,
+    #[serde(default)]
+    pub group: Option<Group>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Group {
+    pub name: String,
+    pub position: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -219,7 +236,6 @@ pub struct Profile {
     #[serde(flatten)]
     pub person: Person,
     pub username: String,
-    pub nameplate: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -244,6 +260,7 @@ pub struct MirroredChannel {
     pub name: String,
     pub kind: &'static str,
     pub parent: Option<String>,
+    pub topic: Option<String>,
     pub writable: bool,
 }
 
@@ -361,6 +378,7 @@ fn mirrored(guild: &Guild, channel: &Channel) -> Option<MirroredChannel> {
         name: channel.name.clone().unwrap_or_default(),
         kind: kind_name(channel.kind)?,
         parent: channel.parent_id.clone(),
+        topic: channel.topic.clone().filter(|topic| !topic.is_empty()),
         writable: everyone_permissions(guild, channel) & SEND_MESSAGES != 0,
     })
 }
@@ -472,6 +490,23 @@ pub fn person(guild: &Guild, user: &User, member: Option<&Member>) -> Person {
             .or(user.display_name_styles.as_ref())
             .and_then(|style| style.font_id)
             .is_some_and(|font| font != DEFAULT_NAME_FONT),
+        verified: user.public_flags & VERIFIED_BOT != 0,
+        nameplate: user
+            .collectibles
+            .as_ref()
+            .and_then(|worn| worn.nameplate.as_ref())
+            .map(|worn| format!("{MEDIA}/assets/collectibles/{}static.png", worn.asset)),
+        group: member.and_then(|member| {
+            guild
+                .roles
+                .iter()
+                .filter(|role| role.hoist && member.roles.contains(&role.id))
+                .max_by_key(|role| role.position)
+                .map(|role| Group {
+                    name: role.name.clone(),
+                    position: role.position,
+                })
+        }),
     }
 }
 
@@ -496,16 +531,9 @@ fn server_tag(worn: &PrimaryGuild) -> Option<ServerTag> {
 }
 
 pub fn profile(guild: &Guild, user: &User, member: Option<&Member>) -> Profile {
-    let nameplate = user
-        .collectibles
-        .as_ref()
-        .and_then(|worn| worn.nameplate.as_ref());
-
     Profile {
         person: person(guild, user, member),
         username: user.username.clone(),
-        nameplate: nameplate
-            .map(|worn| format!("{CDN}/assets/collectibles/{}static.png", worn.asset)),
     }
 }
 
