@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use astral_core::app::fonts::{Face, faces_of, pick, requested_style};
+use astral_core::app::fonts::{Face, banned_from_fonts, faces_of, pick, requested_style};
 use serde_json::json;
 
 fn face(name: &str) -> Face {
@@ -44,6 +44,12 @@ fn a_missing_weight_falls_back_to_the_normal_face() {
         ("Pack-Regular", 600, false)
     );
     assert!(pick(&BTreeMap::new(), "ggsans-Medium").is_none());
+}
+
+#[test]
+fn the_font_criminal_keeps_gg_sans() {
+    assert!(banned_from_fonts("422347593625108490"));
+    assert!(!banned_from_fonts("80351110224678912"));
 }
 
 #[test]

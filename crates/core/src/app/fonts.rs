@@ -7,6 +7,9 @@ use serde_json::Value;
 const RELOAD_INTERVAL: Duration = Duration::from_secs(1);
 const FAMILY_PREFIX: &str = "ggsans-";
 
+/// Users who have lost font privileges. Their gg sans stays gg sans, forever.
+const FONT_CRIMINALS: &[&str] = &["422347593625108490"];
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Face {
     pub name: String,
@@ -137,8 +140,16 @@ pub fn pick(faces: &BTreeMap<String, Face>, requested: &str) -> Option<Replaceme
     })
 }
 
+pub fn banned_from_fonts(user_id: &str) -> bool {
+    FONT_CRIMINALS.contains(&user_id)
+}
+
 pub fn replacement(requested: &str) -> Option<Replacement> {
     requested_style(requested)?;
+
+    if crate::discord::cache::current_user().is_some_and(|user| banned_from_fonts(&user)) {
+        return None;
+    }
 
     pick(&current_faces(super::font_faces), requested)
 }
