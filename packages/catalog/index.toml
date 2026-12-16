@@ -291,6 +291,7 @@ id = "224617799434108928"
 
 [[plugins]]
 id = "astral.image-embeds"
+replaces = "astral.svg-embeds"
 name = "Image Embeds"
 version = "0.0.8"
 min_api_version = "0.2.0"
@@ -367,6 +368,7 @@ id = "224617799434108928"
 
 [[plugins]]
 id = "astral.unit-conversion"
+replaces = "astral.unit-converter"
 name = "Unit Conversion"
 version = "0.1.2"
 min_api_version = "0.2.0"
