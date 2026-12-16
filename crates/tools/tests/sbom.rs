@@ -39,6 +39,25 @@ fn the_sbom_lists_shipped_third_party_crates_only() {
 }
 
 #[test]
+fn the_sbom_serial_number_is_a_uuid_that_follows_the_content() {
+    let serial = |version: &str| {
+        let bom = document(&metadata(), version);
+        bom["serialNumber"]
+            .as_str()
+            .expect("serial number")
+            .to_owned()
+    };
+    let pattern = regex::Regex::new(
+        "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    .expect("uuid pattern");
+
+    assert!(pattern.is_match(&serial("0.16.0")));
+    assert_eq!(serial("0.16.0"), serial("0.16.0"));
+    assert_ne!(serial("0.16.0"), serial("0.17.0"));
+}
+
+#[test]
 fn auditable_builds_go_through_cargo_auditable() {
     let arguments = astral_tools::repo::strings(&["build", "-p", "astral"]);
 

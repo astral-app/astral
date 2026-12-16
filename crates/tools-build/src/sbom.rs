@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::flags::Flags;
 use crate::repo;
@@ -8,6 +9,9 @@ use crate::repo;
 const USAGE: &str = "usage: astral sbom --version <version> --output <file.cdx.json>";
 pub const SHIPPED_CRATES: [&str; 3] = ["astral", "astral-android", "astral-tools"];
 const SPEC_VERSION: &str = "1.6";
+const UUID_BYTES: usize = 16;
+const UUID_CUSTOM_VERSION: u8 = 0x80;
+const UUID_VARIANT: u8 = 0x80;
 
 struct Package {
     name: String,
@@ -97,6 +101,24 @@ fn component(package: &Package) -> Value {
     component
 }
 
+fn serial_number(document: &Value) -> String {
+    let digest = Sha256::digest(document.to_string());
+    let mut bytes = [0; UUID_BYTES];
+    bytes.copy_from_slice(&digest[..UUID_BYTES]);
+    bytes[6] = (bytes[6] & 0x0f) | UUID_CUSTOM_VERSION;
+    bytes[8] = (bytes[8] & 0x3f) | UUID_VARIANT;
+    let hex = format!("{:032x}", u128::from_be_bytes(bytes));
+
+    format!(
+        "urn:uuid:{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
+}
+
 pub fn document(metadata: &Value, version: &str) -> Value {
     let names = packages(metadata);
     let components: Vec<Value> = reachable(metadata, &SHIPPED_CRATES)
@@ -106,7 +128,7 @@ pub fn document(metadata: &Value, version: &str) -> Value {
         .map(component)
         .collect();
 
-    json!({
+    let mut document = json!({
         "bomFormat": "CycloneDX",
         "specVersion": SPEC_VERSION,
         "version": 1,
@@ -119,7 +141,10 @@ pub fn document(metadata: &Value, version: &str) -> Value {
             },
         },
         "components": components,
-    })
+    });
+    document["serialNumber"] = json!(serial_number(&document));
+
+    document
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
