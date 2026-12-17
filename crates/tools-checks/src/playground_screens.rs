@@ -31,18 +31,28 @@ const PERSONAL_IMAGES: [(&str, &str); 5] = [
     ("banners/", ""),
 ];
 
-const POSTED: [&str; 4] = [
+const POSTED: [&str; 6] = [
+    "https://cdn.discordapp.com/stickers/",
+    "https://media.discordapp.net/stickers/",
     "https://cdn.discordapp.com/attachments/",
     "https://media.discordapp.net/attachments/",
     "https://images-ext-1.discordapp.net/",
     "https://images-ext-2.discordapp.net/",
 ];
 
+const MIN_THUMBNAIL: usize = 20;
 const CUSTOM_EMOJI: &str = "emojis/";
 const COMMON_EMOJI: std::ops::RangeInclusive<u32> = 0x1f600..=0x1f64f;
 
 const FAKE_SNOWFLAKE_BASE: u64 = 1_100_000_000_000_000_000;
 const SNOWFLAKE_DIGITS: std::ops::RangeInclusive<usize> = 15..=20;
+
+fn is_blurred_picture(key: &str, text: &str) -> bool {
+    let encoded = |character: char| character.is_ascii_alphanumeric() || "+/=".contains(character);
+
+    text.starts_with("data:image/")
+        || key == "placeholder" && text.len() >= MIN_THUMBNAIL && text.chars().all(encoded)
+}
 
 fn personal_image(text: &str) -> Option<&'static str> {
     if POSTED.iter().any(|prefix| text.starts_with(prefix)) {
@@ -132,6 +142,10 @@ impl Sanitizer {
     }
 
     pub fn text(&mut self, key: &str, text: &str) -> String {
+        if is_blurred_picture(key, text) {
+            return String::new();
+        }
+
         if let Some(replacement) = personal_image(text) {
             return replacement.to_owned();
         }

@@ -195,7 +195,9 @@ fn a_plugin_runs_on_the_simulated_phone() {
 fn every_capture_uses_the_shared_names() {
     let names = property_names();
 
-    for name in ["flow", "session", "pages", "tour", "voice", "emoji"] {
+    for name in [
+        "flow", "session", "pages", "social", "tour", "voice", "emoji",
+    ] {
         let table = captured(name).properties;
         assert_eq!(names[..table.len()], table[..], "{name}");
     }

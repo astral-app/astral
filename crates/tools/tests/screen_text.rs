@@ -30,3 +30,15 @@ fn a_joined_label_is_allowed_when_each_part_is_discords() {
     assert!(policy.allowed("Language, US"));
     assert!(!policy.allowed("Language, Somebody"));
 }
+
+#[test]
+fn a_message_made_of_discords_words_stays_private() {
+    let mut policy = TextPolicy::new(BTreeSet::new(), b"look for this setting here".to_vec())
+        .with_official(["{count} Members".to_owned(), "Members — {count}".to_owned()]);
+
+    assert!(!policy.allowed("look for this setting at 6 here"));
+    assert!(policy.allowed("9 Members"));
+    assert!(policy.allowed("Members — 2"));
+    assert!(policy.allowed("July 13, 2026"));
+    assert!(policy.allowed("5 years ago"));
+}

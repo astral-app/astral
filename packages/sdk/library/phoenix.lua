@@ -277,7 +277,7 @@
 ---@field draw? any
 ---@field drawDistance? number seen on list
 ---@field drawEdits? any
----@field drawLineHeight? any
+---@field drawLineHeight? boolean seen on input
 ---@field drawOffsetY? any
 ---@field drawer? any
 ---@field drawnMark? any
@@ -352,7 +352,7 @@
 ---@field flareHeight? any
 ---@field flareWidth? any
 ---@field flashHeaderRows? any
----@field flex? number seen on hscroll, input, list, scroll, stack, text, view
+---@field flex? number seen on flow, hscroll, input, list, scroll, stack, text, view
 ---@field flexBasis? number|string seen on input, view
 ---@field fling? any
 ---@field flips? any
@@ -414,7 +414,7 @@
 ---@field haptic? any
 ---@field haptics? any
 ---@field hardwareEnterSubmits? boolean seen on input
----@field height? number|string seen on hscroll, image, list, navigator, player, rive, scroll, stack, swipeFill, text, view
+---@field height? number|string seen on hscroll, image, input, list, navigator, player, rive, scroll, stack, swipeFill, text, view
 ---@field held? any
 ---@field hidden? boolean seen on stack
 ---@field hint? any
@@ -496,8 +496,8 @@
 ---@field letterSpacing? any
 ---@field lift? any
 ---@field lineBreakStrategyIOS? any
----@field lineHeight? number seen on text
----@field lineHeightExact? boolean seen on text
+---@field lineHeight? number seen on input, text
+---@field lineHeightExact? boolean seen on input, text
 ---@field lineSpacingExtra? any
 ---@field lineSpacingMult? any
 ---@field lines? any
@@ -533,7 +533,7 @@
 ---@field looping? boolean seen on player
 ---@field maintainVisibleContentPosition? any
 ---@field mana? any
----@field margin? table seen on image, scroll, stack, swipeFill, text, view
+---@field margin? table seen on flow, image, input, scroll, stack, swipeFill, text, view
 ---@field marginAuto? any
 ---@field markdownPreviewEnabled? boolean seen on input
 ---@field marker? any
@@ -541,7 +541,7 @@
 ---@field mass? any
 ---@field max? any
 ---@field maxDate? any
----@field maxFontSizeMultiplier? number seen on text
+---@field maxFontSizeMultiplier? number seen on input, text
 ---@field maxHeight? number|string seen on input, scroll, view
 ---@field maxLength? any
 ---@field maxLines? number seen on text
@@ -559,7 +559,7 @@
 ---@field minHeight? number seen on input, stack, text, view
 ---@field minHeightHold? any
 ---@field minTrackTint? any
----@field minWidth? number|string seen on stack, text, view
+---@field minWidth? number|string seen on input, stack, text, view
 ---@field mirror? any
 ---@field mirrored? any
 ---@field modal? any
@@ -666,7 +666,7 @@
 ---@field pinchWorkletConfig? any
 ---@field pinned? any
 ---@field pinnedEditor? any
----@field pinnedHeader? any
+---@field pinnedHeader? boolean seen on view
 ---@field pixelate? any
 ---@field placed? any
 ---@field placeholder? string seen on image, input

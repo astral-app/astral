@@ -112,6 +112,7 @@ pub struct Message {
     pub author: String,
     pub edited: bool,
     pub joined: bool,
+    pub pinned: bool,
     pub content: String,
     pub reply: Option<Reply>,
     pub images: Vec<Picture>,
@@ -211,6 +212,8 @@ pub struct View {
     pub revision: u64,
     pub drafting: bool,
     pub replying: Option<String>,
+    pub suggested: Suggested,
+    pub search: Option<Search>,
     pub pressed: Option<String>,
     pub channel: String,
     pub now_ms: i64,
@@ -225,4 +228,44 @@ pub struct Sent {
     pub channel: String,
     pub content: String,
     pub reply: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Suggested {
+    #[default]
+    Nothing,
+    Commands(Vec<CommandGroup>),
+    Emoji(String, Vec<NamedEmoji>),
+    People(Vec<String>),
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct CommandGroup {
+    pub name: String,
+    pub icon: String,
+    pub commands: Vec<Command>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Command {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct NamedEmoji {
+    pub name: String,
+    pub surrogates: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Search {
+    pub query: String,
+    pub tab: usize,
 }

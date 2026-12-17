@@ -5,7 +5,7 @@ use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
-use astral_mirror::{ME, Person, Profile, SERVER_ID, Snapshot, View, opening_channel};
+use astral_mirror::{ME, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel};
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,6 +19,7 @@ use crate::rest;
 use crate::routes::{self, Act, Motion, Pressed, Screen, Touch};
 use crate::session::{Phone, Start};
 use crate::store::Store;
+use crate::suggest::{self, Asked};
 
 const API: &str = "https://discord.com/api/v9";
 const SERVER_LINK: &str = "https://discord.com/channels";
@@ -29,6 +30,9 @@ const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const COMPOSER: &str = "composer";
+const SEARCH: &str = "search";
+const SEARCH_RESULTS: &str = "search.results";
+const SEARCH_PREVIEW: &str = "search.preview";
 const TEST_CHANNEL: &str = "test-channel";
 const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
@@ -128,6 +132,8 @@ pub struct Simulator {
     channel: String,
     draft: String,
     typed: i32,
+    commands: Value,
+    search: Search,
     slid: BTreeMap<i64, Slid>,
     controls: Controls,
     gripped: Option<(i32, String)>,
@@ -305,6 +311,8 @@ impl Simulator {
             channel,
             draft: String::new(),
             typed: 0,
+            commands: Value::Null,
+            search: Search::default(),
             slid: BTreeMap::new(),
             controls: Controls::default(),
             gripped: None,
@@ -363,7 +371,7 @@ impl Simulator {
         self.network = network;
     }
 
-    fn view(&self) -> View {
+    fn view(&self, snapshot: &Snapshot) -> View {
         let moderates = self.client.permissions(&self.client.me, &self.channel)
             & astral_world::permissions::MANAGE_MESSAGES
             != 0;
@@ -376,6 +384,8 @@ impl Simulator {
             draft: Some(self.draft.clone()),
             moderates,
             replying: self.replying.clone(),
+            suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
+            search: Some(self.search.clone()),
             pressed: self.pressed.clone(),
             channel: self.channel.clone(),
             now_ms: self.now_ms as i64,
@@ -402,8 +412,9 @@ impl Simulator {
         let Some(stop) = self.stack.last().copied() else {
             return;
         };
-        let view = self.view();
-        let snapshot = (stop.screen.capture != OPENED).then(|| self.snapshot());
+        let snapshot = self.snapshot();
+        let view = self.view(&snapshot);
+        let snapshot = (stop.screen.capture != OPENED).then_some(snapshot);
         wire_set_current_channel(self.channel.parse().unwrap_or_default());
 
         if let Some((tree, names)) = self.library.screen(
@@ -731,11 +742,20 @@ impl Simulator {
     }
 
     pub fn type_into(&mut self, node: i32, text: &str) {
-        let composer = self.phone.tree().is_some_and(|tree| {
+        let mut composer = false;
+        let mut searching = false;
+
+        if let Some(tree) = self.phone.tree() {
             let mut above = Vec::new();
-            locate(&tree, i64::from(node), &mut above)
-                .is_some_and(|found| routes::id_of(found) == COMPOSER)
-        });
+
+            if let Some(found) = locate(&tree, i64::from(node), &mut above) {
+                composer = routes::id_of(found) == COMPOSER;
+                searching = above
+                    .iter()
+                    .any(|node| routes::id_of(node) == "search-screen");
+            }
+        }
+
         self.typed += 1;
         let handled = self
             .phone
@@ -746,6 +766,10 @@ impl Simulator {
             )
             .is_some_and(|outcome| outcome.handled);
 
+        if searching && !handled {
+            self.search_for(text);
+        }
+
         if composer && !handled {
             if self.draft.is_empty() && !text.is_empty() {
                 self.discord_request(
@@ -755,8 +779,68 @@ impl Simulator {
                 );
             }
 
-            text.clone_into(&mut self.draft);
+            self.write(text);
+        }
+    }
+
+    fn write(&mut self, text: &str) {
+        if suggest::wants_commands(text) && !suggest::wants_commands(&self.draft) {
+            self.load_commands();
+        }
+
+        text.clone_into(&mut self.draft);
+        self.stale = true;
+    }
+
+    fn load_commands(&mut self) {
+        let place = self.client.guild_of(&self.channel).map_or_else(
+            || format!("/channels/{}", self.channel),
+            |guild| format!("/guilds/{guild}"),
+        );
+        let answer = self.discord_request(
+            "GET",
+            &format!("{place}/application-command-index"),
+            &Value::Null,
+        );
+
+        if let Some(answer) = answer.filter(|answer| answer.status == 200) {
+            self.commands = serde_json::from_slice(&answer.body).unwrap_or_default();
+        }
+    }
+
+    fn suggestion(&mut self, picked: &str, label: &str) {
+        let snapshot = self.client.snapshot();
+        let written = match picked.split_once(':') {
+            Some(("emoji", _)) => Some(suggest::pick_emoji(&self.draft, label)),
+            Some(("user", id)) => Some(suggest::pick_person(&self.draft, &snapshot, id)),
+            Some(("command", id)) => suggest::pick_command(&self.commands, id),
+            _ => None,
+        };
+
+        if let Some(written) = written {
+            self.draft = written;
+            self.effects
+                .push(json!({ "kind": "composer", "text": self.draft }));
             self.stale = true;
+        }
+    }
+
+    fn search_for(&mut self, query: &str) {
+        let typed = !query.trim().is_empty();
+
+        if typed == self.search.query.trim().is_empty() {
+            self.search.tab = 0;
+        }
+
+        query.clone_into(&mut self.search.query);
+        self.swap(if typed { SEARCH_RESULTS } else { SEARCH });
+    }
+
+    fn swap(&mut self, route: &str) {
+        if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route)) {
+            stop.screen = screen;
+            self.draw();
+            self.keep_frame();
         }
     }
 
@@ -786,15 +870,26 @@ impl Simulator {
                 self.back();
             }
             Act::Open(route) => {
+                if route == SEARCH {
+                    self.search = Search::default();
+                }
+
                 self.open(route);
             }
-            Act::Swap(route) => {
-                if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route)) {
-                    stop.screen = screen;
-                    self.draw();
-                    self.keep_frame();
-                }
+            Act::Swap(route) => self.swap(route),
+            Act::Tab(place) => {
+                self.search.tab = place;
+                self.stale = true;
             }
+            Act::ClearSearch => self.search_for(""),
+            Act::Found(message) => {
+                self.pressed = Some(message);
+                self.open(SEARCH_PREVIEW);
+            }
+            Act::Jump => {
+                self.visit(CHAT);
+            }
+            Act::Suggestion(picked, label) => self.suggestion(&picked, &label),
             Act::Flip(switch) => {
                 self.controls.flip(&switch);
                 self.keep_frame();
@@ -962,11 +1057,14 @@ impl Simulator {
     }
 
     fn send(&mut self) {
-        let content = self.draft.trim().to_owned();
+        let written = self.draft.trim().to_owned();
 
-        if content.is_empty() {
+        if written.is_empty() || self.run_command(&written) {
             return;
         }
+
+        let written = suggest::built_in(&written).unwrap_or(written);
+        let content = suggest::with_mentions(&written, &self.client.snapshot(), &self.client.me);
 
         let mut body = json!({
             "content": content,
@@ -994,6 +1092,29 @@ impl Simulator {
         }
 
         self.stale = true;
+    }
+
+    fn run_command(&mut self, written: &str) -> bool {
+        let guild = self.client.guild_of(&self.channel);
+        let asked = suggest::interaction(written, &self.commands, &self.channel, guild.as_deref());
+
+        match asked {
+            None => return false,
+            Some(Asked::Missing(option)) => {
+                self.effects
+                    .push(json!({ "kind": "unsimulated", "name": format!("the form for the option {option}") }));
+            }
+            Some(Asked::Run(mut body)) => {
+                body["nonce"] = json!(self.server.fresh_id());
+                self.discord_request("POST", "/interactions", &body);
+                self.draft.clear();
+                self.effects
+                    .push(json!({ "kind": "composer", "text": "", "sent": true }));
+                self.stale = true;
+            }
+        }
+
+        true
     }
 
     pub fn discord_request(

@@ -1,6 +1,13 @@
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
 const DAY_MS: i64 = 86_400_000;
 const MINUTE_MS: i64 = 60_000;
+const AGES: [(i64, &str, &str); 5] = [
+    (525_600, "y", "year"),
+    (43_200, "mo", "month"),
+    (1440, "d", "day"),
+    (60, "h", "hour"),
+    (1, "m", "minute"),
+];
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -95,6 +102,22 @@ impl Clock {
                 format!("{}/{}/{year:02}, {time}", date.month, date.day)
             }
         }
+    }
+
+    pub fn ago(self, at: i64) -> (String, String) {
+        let minutes = ((self.now_ms - at) / MINUTE_MS).max(0);
+        let (count, short, long) = AGES
+            .iter()
+            .find(|(length, ..)| minutes >= *length)
+            .map_or((0, "m", "minute"), |(length, short, long)| {
+                (minutes / length, *short, *long)
+            });
+        let plural = if count == 1 { "" } else { "s" };
+
+        (
+            format!("{count}{short}"),
+            format!("{count} {long}{plural} ago"),
+        )
     }
 
     pub fn spoken(self, at: i64) -> String {

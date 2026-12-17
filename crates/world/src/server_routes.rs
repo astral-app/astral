@@ -4,7 +4,7 @@ use crate::ids;
 use crate::permissions::{
     BAN_MEMBERS, CREATE_INVITES, MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLES,
 };
-use crate::rest::{Answer, Call, invalid, unknown};
+use crate::rest::{Answer, Call, invalid, no_commands, unknown};
 use crate::state::{World, text};
 
 const INVITE_CODE: &str = "studio";
@@ -24,6 +24,7 @@ impl World {
             ("POST", ["roles"]) => Some(self.create_role(guild, call.body)),
             ("PATCH", ["roles", role]) => Some(self.edit_role(guild, role, call.body)),
             ("DELETE", ["roles", role]) => Some(self.delete_role(guild, role)),
+            ("GET", ["application-command-index"]) => Some(Ok(no_commands())),
             ("GET", ["bans"]) => Some(self.banned(guild)),
             ("DELETE", ["bans", user]) => Some(self.unban(guild, user)),
             ("GET", ["threads", "active"]) => Some(Ok(self.active_threads(guild))),

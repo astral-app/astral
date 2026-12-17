@@ -157,6 +157,10 @@ pub fn public(message: &Value) -> Value {
     message
 }
 
+pub(crate) fn no_commands() -> Value {
+    json!({ "applications": [], "application_commands": [], "version": "1" })
+}
+
 impl World {
     pub fn request(&mut self, method: &str, path: &str, body: &Value) -> Response {
         let (route, query) = path.split_once('?').unwrap_or((path, ""));
@@ -227,7 +231,8 @@ impl World {
             }
             ["stickers", sticker] if call.method == "GET" => Some(self.sticker(sticker)),
             ["emojis", emoji, "source"] if call.method == "GET" => Some(self.emoji_source(emoji)),
-            ["invites", _]
+            ["interactions"]
+            | ["invites", _]
             | ["applications", _, "external-assets"]
             | ["oauth2", "applications", _, "assets"]
             | ["gateway"] => Self::fixed_route(call),
@@ -237,6 +242,7 @@ impl World {
 
     fn fixed_route(call: &Call<'_>) -> Option<Answer> {
         match (call.method, call.path.as_slice()) {
+            ("POST", ["interactions"]) => Some(Ok(Value::Null)),
             ("GET", ["gateway"]) => Some(Ok(json!({ "url": "wss://gateway.discord.gg" }))),
             ("GET", ["oauth2", "applications", _, "assets"]) => Some(Ok(json!([]))),
             ("GET", ["invites", _]) => Some(Err(unknown(10006, "Invite"))),
@@ -286,6 +292,7 @@ impl World {
             ("PATCH", []) => Some(self.edit_channel(channel, &found, call.body)),
             ("DELETE", []) => Some(self.delete_channel(channel, &found)),
             ("GET", ["messages"]) => Some(self.history(channel, call)),
+            ("GET", ["application-command-index"]) => Some(Ok(no_commands())),
             ("POST", ["messages"]) => Some(self.send(channel, &found, call.body)),
             ("GET", ["messages", "pins"]) => Some(self.pins(channel)),
             ("GET", ["pins"]) => Some(self.pinned(channel)),

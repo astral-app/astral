@@ -554,6 +554,7 @@ impl World {
             author: self.shown_as(text(&message["author"], "id")),
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
+            pinned: message["pinned"] == true,
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),

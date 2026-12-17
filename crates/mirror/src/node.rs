@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Prop {
+    Unset,
     Text(String),
     Number(f64),
     Int(i32),
@@ -73,6 +74,7 @@ pub fn node(kind: &'static str) -> Node {
 
 impl Node {
     pub fn set(mut self, name: &'static str, value: impl Into<Prop>) -> Self {
+        self.props.retain(|(known, _)| *known != name);
         self.props.push((name, value.into()));
         self
     }
@@ -137,6 +139,7 @@ impl<'a> Writer<'a> {
 
     fn value(&mut self, value: &Prop) {
         match value {
+            Prop::Unset => self.out.put_tag(Tag::Null),
             Prop::Text(text) => {
                 self.out.put_tag(Tag::String);
                 self.out.put_string(text.as_bytes());
