@@ -87,7 +87,7 @@ jobs:
             mbx-release-${{ github.job }}-
             mbx-release-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
 
       - uses: ./.github/actions/astral-cli
         with:
@@ -245,7 +245,7 @@ jobs:
             mbx-release-${{ github.job }}-
             mbx-release-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
 
       - uses: ./.github/actions/astral-cli
         with:

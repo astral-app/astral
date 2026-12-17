@@ -402,7 +402,7 @@ jobs:
           restore-keys: |
             mbx-${{ github.job }}-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
 
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
@@ -447,7 +447,7 @@ jobs:
           restore-keys: |
             mbx-${{ github.job }}-arm64-v8a-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
 
       - uses: ./.github/actions/download
         with:
@@ -539,7 +539,7 @@ jobs:
           restore-keys: |
             mbx-${{ github.job }}-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
 
       - uses: ./.github/actions/download
         with:
