@@ -33,7 +33,12 @@ function platformNamed(value: string): PhonePlatform {
 
 const GRADIENT_CHOICE = 'gradient:';
 
-function appThemeNamed(value: string): AppTheme {
+/**
+ * Reads the name of an app theme.
+ * @param value The name.
+ * @returns The theme, or the dark one when there is none of that name.
+ */
+export function appThemeNamed(value: string): AppTheme {
 	return APP_THEMES.find((theme) => theme === value) ?? 'dark';
 }
 

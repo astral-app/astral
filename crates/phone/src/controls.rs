@@ -110,6 +110,21 @@ fn draw_switch(node: &mut Value, on: bool) {
     );
 }
 
+pub fn pick_one(tree: &mut Value, prefix: &str, picked: &str) {
+    let name = tree["props"]["accessibilityId"]
+        .as_str()
+        .unwrap_or_default();
+
+    if name.starts_with(prefix) {
+        let is_picked = name == picked;
+        draw_option(tree, is_picked);
+    }
+
+    for child in tree["children"].as_array_mut().into_iter().flatten() {
+        pick_one(child, prefix, picked);
+    }
+}
+
 fn draw_option(node: &mut Value, picked: bool) {
     node["props"]["accessibilityChecked"] = json!(picked);
     node["props"]["accessibilitySelected"] = json!(picked);

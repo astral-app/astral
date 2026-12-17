@@ -13,6 +13,8 @@ export type PhoneNetwork = 'online' | 'slow' | 'offline';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const SLOW_MS = 1500;
+const BLOCKING_TIMEOUT_MS = 2000;
+const SILENT_FOR_MS = 60_000;
 const MAX_BYTES = 1 << 20;
 const FORBIDDEN = new Set([
 	'host',
@@ -295,15 +297,23 @@ export async function exchange(
 	}
 }
 
+const silentUntil = new Map<string, number>();
+
+function isTimeout(error: unknown): boolean {
+	return error instanceof DOMException && error.name === 'TimeoutError';
+}
+
 function sendNow(
 	url: string,
 	method: string,
 	headers: [string, string][],
 	body: BodyInit | undefined,
+	timeoutMs = DEFAULT_TIMEOUT_MS,
 ): XMLHttpRequest {
 	const request = new XMLHttpRequest();
 
 	request.open(method, url, false);
+	request.timeout = Math.min(timeoutMs, BLOCKING_TIMEOUT_MS);
 	request.responseType = 'arraybuffer';
 
 	for (const [name, value] of headers) {
@@ -325,9 +335,26 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 		return failure(options.url, OFFLINE);
 	}
 
+	const origin = originOf(options.url);
+
+	if ((silentUntil.get(origin) ?? 0) > Date.now()) {
+		return failure(options.url, TIMED_OUT);
+	}
+
+	const gaveUp = () => {
+		silentUntil.set(origin, Date.now() + SILENT_FOR_MS);
+
+		return failure(options.url, TIMED_OUT);
+	};
 	const relay = (): JsonValue => {
 		try {
-			const request = sendNow(RELAY, 'POST', relayHeaders(options), bodyOf(options));
+			const request = sendNow(
+				RELAY,
+				'POST',
+				relayHeaders(options),
+				bodyOf(options),
+				options.timeout_ms,
+			);
 
 			return relayed(
 				options,
@@ -335,8 +362,8 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 				request.getResponseHeader(RELAY_ANSWER),
 				new Uint8Array(request.response as ArrayBuffer),
 			);
-		} catch {
-			return failure(options.url, UNREACHABLE);
+		} catch (error) {
+			return isTimeout(error) ? gaveUp() : failure(options.url, UNREACHABLE);
 		}
 	};
 
@@ -352,8 +379,13 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 			options.method ?? 'GET',
 			allowedHeaders(options),
 			bodyOf(options),
+			options.timeout_ms,
 		);
-	} catch {
+	} catch (error) {
+		if (isTimeout(error)) {
+			return gaveUp();
+		}
+
 		if (session && READS.has(methodOf(options))) {
 			closed.add(originOf(options.url));
 

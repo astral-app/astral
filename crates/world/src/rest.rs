@@ -1062,6 +1062,7 @@ impl World {
             }
             ("POST", ["channels"]) => Some(self.open_private(call.body)),
             ("GET", ["relationships"]) => Some(Ok(self.own_relationships())),
+            ("POST", ["relationships"]) => Some(self.request_friend(call.body)),
             ("PUT", ["relationships", user]) => Some(self.relate(user, call.body)),
             ("DELETE", ["relationships", user]) => {
                 self.set_relationship(user, None);
@@ -1281,6 +1282,22 @@ impl World {
                 entry
             })
             .collect()
+    }
+
+    fn request_friend(&mut self, body: &Value) -> Answer {
+        let wanted = body["username"].as_str().unwrap_or_default();
+        let found = self
+            .users
+            .iter()
+            .find(|(id, user)| {
+                **id != self.me && text(user, "username").eq_ignore_ascii_case(wanted)
+            })
+            .map(|(id, _)| id.clone());
+
+        match found {
+            Some(user) => self.relate(&user, body),
+            None => Err(refuse(400, 80004, "No users with DiscordTag exist")),
+        }
     }
 
     fn relate(&mut self, user: &str, body: &Value) -> Answer {
@@ -1534,11 +1551,16 @@ impl World {
         Ok(Value::Null)
     }
 
-    fn sticker(&self, id: &str) -> Answer {
+    pub fn find_sticker(&self, id: &str) -> Option<&Value> {
         self.guilds
             .values()
             .flat_map(|guild| &guild.stickers)
+            .chain(&self.standard_stickers)
             .find(|sticker| sticker["id"] == id)
+    }
+
+    fn sticker(&self, id: &str) -> Answer {
+        self.find_sticker(id)
             .cloned()
             .ok_or_else(|| unknown(10060, "Sticker"))
     }

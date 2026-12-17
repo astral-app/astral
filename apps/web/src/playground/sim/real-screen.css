@@ -40,8 +40,12 @@
 }
 
 .real-screen-failure {
-	margin: auto;
-	padding: 16px;
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	margin: 0;
+	padding: 32px;
 	color: var(--text-muted, #949ba4);
 	font-size: 13px;
 	text-align: center;
@@ -81,4 +85,8 @@
 .real-screen-device .phoenix-gpu-target.real-pressed {
 	filter: none;
 	background: rgb(255 255 255 / 8%);
+}
+
+.phoenix-lottie:not([src]) {
+	visibility: hidden;
 }

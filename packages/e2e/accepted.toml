@@ -39,3 +39,16 @@ reason = "The recording caught the button as it starts to grow in."
 control = "send"
 property = "scaleFactor"
 reason = "The recording caught the button as it starts to grow in."
+
+[[difference]]
+control = "expression.category:favorites"
+reason = "The studio's account has no favorite emoji until one is added."
+
+[[difference]]
+control = "expression.category:recent"
+reason = "The studio's account has not used an emoji yet."
+
+[[difference]]
+control = "expression.category:people"
+property = "accessibilitySelected"
+reason = "Without favorites or recent emoji the picker opens on people."

@@ -10,10 +10,19 @@ use astral_tools_build::repo;
 
 const SCREENS: [&str; 5] = ["apps", "web", "public", "screens", ""];
 const ENGLISH: [&str; 5] = ["apps", "web", "public", "discord-strings", "en-GB.bin"];
+const EMOJI: [&str; 6] = [
+    "apps",
+    "web",
+    "src",
+    "playground",
+    "discord-data",
+    "emoji.toml",
+];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
 const CDN: &str = "https://cdn.discordapp.com/";
 
-const PUBLIC_HOSTS: [&str; 4] = [
+const PUBLIC_HOSTS: [&str; 5] = [
+    "https://media.tenor.com/",
     CDN,
     "https://media.discordapp.net/",
     "https://images-ext-1.discordapp.net/",
@@ -41,11 +50,16 @@ const POSTED: [&str; 6] = [
 ];
 
 const MIN_THUMBNAIL: usize = 20;
+const PROFILE_ACTION: &str = "View Profile, ";
 const CUSTOM_EMOJI: &str = "emojis/";
 const COMMON_EMOJI: std::ops::RangeInclusive<u32> = 0x1f600..=0x1f64f;
 
 const FAKE_SNOWFLAKE_BASE: u64 = 1_100_000_000_000_000_000;
 const SNOWFLAKE_DIGITS: std::ops::RangeInclusive<usize> = 15..=20;
+
+fn is_public(text: &str) -> bool {
+    PUBLIC_HOSTS.iter().any(|host| text.starts_with(host))
+}
 
 fn is_blurred_picture(key: &str, text: &str) -> bool {
     let encoded = |character: char| character.is_ascii_alphanumeric() || "+/=".contains(character);
@@ -154,13 +168,17 @@ impl Sanitizer {
             return common;
         }
 
+        if text.starts_with(PROFILE_ACTION) {
+            return format!("{PROFILE_ACTION}nova");
+        }
+
         let mut replaced = self.redacted(text);
 
         if let Some(pieces) = &self.pieces {
             replaced = pieces.apply(key, &replaced);
         }
 
-        if PUBLIC_HOSTS.iter().any(|host| replaced.starts_with(host)) {
+        if is_public(&replaced) {
             return replaced;
         }
 
@@ -190,6 +208,19 @@ fn official_strings() -> Result<Vec<String>, String> {
     let strings: BTreeMap<String, String> =
         postcard::from_bytes(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(strings.into_values().collect())
+}
+
+fn emoji_names() -> Result<Vec<String>, String> {
+    let path = repo::path(&EMOJI);
+    let table =
+        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    Ok(table
+        .lines()
+        .filter(|line| line.starts_with("names"))
+        .flat_map(|line| line.split('"').skip(1).step_by(2))
+        .map(str::to_owned)
+        .collect())
 }
 
 fn redactions() -> Result<Redactions, String> {
@@ -305,9 +336,9 @@ fn private_pieces(
 fn leaked<'a>(seen: &BTreeSet<(String, String)>, pieces: &'a Pieces) -> Option<&'a String> {
     pieces.originals().find(|original| {
         original.chars().count() >= 4
-            && seen
-                .iter()
-                .any(|(_, text)| !pieces.owns(text) && finds_word(text, original))
+            && seen.iter().any(|(_, text)| {
+                !pieces.owns(text) && !is_public(text) && finds_word(text, original)
+            })
     })
 }
 
@@ -413,7 +444,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         None
     } else {
         let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
-        Some(TextPolicy::new(redactions.keep, binary).with_official(official_strings()?))
+        let mut official = official_strings()?;
+        official.extend(emoji_names()?);
+        Some(TextPolicy::new(redactions.keep, binary).with_official(official))
     };
 
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;

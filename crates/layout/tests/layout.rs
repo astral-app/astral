@@ -430,3 +430,34 @@ fn a_scrolling_sheet_opens_over_the_lower_part_of_the_screen() {
     assert_eq!(laid["1"], [0.0, 320.0, 400.0, 480.0]);
     assert_eq!(laid["1.0"], [0.0, 28.0, 400.0, 452.0]);
 }
+
+#[test]
+fn a_transparent_page_keeps_the_one_below() {
+    let laid = frames(json!({
+        "width": 393.0,
+        "height": 852.0,
+        "tree": { "kind": "navigator", "props": { "width": "fill", "height": "fill", "index": 1 }, "children": [
+            { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            { "kind": "view", "props": { "presentation": "transparentModal", "width": "fill", "height": "fill" } },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 393.0, 852.0]);
+    assert_eq!(laid["1"], [0.0, 0.0, 393.0, 852.0]);
+}
+
+#[test]
+fn a_page_as_tall_as_its_scroller_centers_its_content() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "height": 500.0,
+        "tree": { "kind": "scroll", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "kind": "view", "props": { "direction": "column", "minHeight": "100%", "justify": "center" }, "children": [
+                { "kind": "view", "props": { "height": 100 } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 300.0, 500.0]);
+    assert_eq!(laid["0.0"], [0.0, 200.0, 300.0, 100.0]);
+}

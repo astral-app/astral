@@ -63,6 +63,16 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
+fn add_screen(simulator: &mut Simulator, name: &str) {
+    let path = format!(
+        "{}/../../apps/web/public/screens/{name}.bin",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    simulator
+        .add_screen(name, &std::fs::read(path).expect("a capture"))
+        .expect("a screen");
+}
+
 fn start(plugin: Option<&str>, scene: &str) -> Run {
     start_with(plugin, &[], scene)
 }
@@ -103,18 +113,7 @@ fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&s
     .expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
-    for name in [
-        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice",
-    ] {
-        let path = format!(
-            "{}/../../apps/web/public/screens/{name}.bin",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        simulator
-            .add_screen(name, &std::fs::read(path).expect("a capture"))
-            .expect("a screen");
-    }
-
+    add_screen(&mut simulator, "flow");
     simulator.boot();
     let mut run = Run {
         simulator,
@@ -131,7 +130,22 @@ impl Run {
     fn tick(&mut self) {
         let tick = self.simulator.tick(now_ms());
         self.frames.extend(tick.frames);
-        self.effects.extend(tick.effects);
+        let (loads, effects): (Vec<_>, Vec<_>) = tick
+            .effects
+            .into_iter()
+            .partition(|effect| effect["kind"] == "load");
+        self.effects.extend(effects);
+
+        for load in &loads {
+            add_screen(
+                &mut self.simulator,
+                load["name"].as_str().expect("a capture's name"),
+            );
+        }
+
+        if !loads.is_empty() {
+            self.tick();
+        }
     }
 
     fn frame(&self) -> &Frame {
@@ -1515,4 +1529,419 @@ end)
     run.wait("coloured messages", |run| coloured(run) > 0);
     push(&mut run, "print('plain')");
     run.wait("plain messages", |run| coloured(run) == 0);
+}
+
+fn label(run: &Run, id: &str) -> String {
+    let node = run.named(id);
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+
+    found
+        .into_iter()
+        .find(|shown| shown["id"] == node)
+        .and_then(|shown| shown["props"]["accessibilityLabel"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn the_emoji_picker_opens_on_people_and_searches() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    assert!(run.shows("\"People\""));
+    assert!(!run.shows("expression-shelf:favorites"));
+
+    run.tap("expression.category:food");
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["message"] == "expression-shelf:food")
+    );
+
+    let field = run.named("expression.search");
+    run.simulator.type_into(field, "octopus");
+    run.tick();
+    assert!(!run.shows("expression.emoji:unicode:1f600\""));
+    run.tap("expression.emoji:unicode:1f419");
+    assert_eq!(run.effects.last().expect("an effect")["text"], "🐙 ");
+}
+
+#[test]
+fn a_held_emoji_becomes_a_favorite() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    let grin = run.named("expression.emoji:unicode:1f600");
+    assert!(run.simulator.touch(&[grin], Touch::Hold));
+    run.tick();
+    assert!(run.shows(":grinning:"));
+    assert_eq!(label(&run, "emoji-favorite"), "Favorite Emoji");
+
+    run.tap("emoji-favorite");
+    assert_eq!(run.frame().route, "emoji");
+    assert!(run.shows("\"Favorites\""));
+}
+
+#[test]
+fn a_gif_and_a_sticker_are_sent_from_the_picker() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    run.tap("xp-tabs-control:segment:1");
+    let category = run
+        .node(|node| node["props"]["accessibilityLabel"] == "Category, duh")
+        .expect("a category");
+    assert!(run.simulator.touch(&[category], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "emoji.gifs.found");
+
+    let gif = run
+        .node(|node| {
+            node["children"][0]["children"][0]["props"]["uri"]
+                .as_str()
+                .is_some_and(|uri| uri.contains("duh-well-duh"))
+        })
+        .expect("a gif");
+    assert!(run.simulator.touch(&[gif], Touch::Tap));
+    run.tick();
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows("duh-well-duh"));
+
+    run.tap("composer.expressions");
+    run.tap("xp-tabs-control:segment:2");
+    assert!(!run.shows("Basil"));
+    let sticker = run.starting("expression.sticker:");
+    run.tap(&sticker);
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows(&sticker.replace("expression.", "")));
+}
+
+#[test]
+fn a_theme_picked_in_the_settings_is_worn() {
+    let mut run = start(None, "usual");
+    assert!(run.simulator.open("settings.appearance.theme"));
+    run.tick();
+    run.tap("settings.appearance.theme:2");
+    assert_eq!(
+        run.effects.last().expect("an effect"),
+        &json!({ "kind": "theme", "theme": "light" })
+    );
+    run.tap("settings.appearance.theme:122");
+    assert_eq!(
+        run.effects.last().expect("an effect")["theme"],
+        "blurple_twilight"
+    );
+}
+
+#[test]
+fn a_tapped_channel_is_highlighted_before_its_chat_opens() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let (node, channel) = {
+        let mut found = Vec::new();
+        visit(&run.frame().tree, &mut found);
+        found
+            .into_iter()
+            .filter_map(|node| {
+                let channel = node["props"]["accessibilityId"]
+                    .as_str()?
+                    .strip_prefix("navigation.channel:")?;
+                let id = i32::try_from(node["id"].as_i64()?).ok()?;
+
+                (node["props"]["accessibilitySelected"] != true).then(|| (id, channel.to_owned()))
+            })
+            .next()
+            .expect("another channel")
+    };
+    run.frames.clear();
+    assert!(run.simulator.touch(&[node], Touch::Tap));
+    run.tick();
+
+    let home = run.frames.first().expect("a frame");
+    assert_eq!(home.route, "home");
+    let mut found = Vec::new();
+    visit(&home.tree, &mut found);
+    let picked = found
+        .into_iter()
+        .find(|node| {
+            node["props"]["accessibilityId"] == format!("navigation.channel:{channel}").as_str()
+        })
+        .expect("the channel");
+    assert_eq!(picked["props"]["accessibilitySelected"], true);
+    assert_ne!(run.frame().route, "home");
+}
+
+fn hold_channel(run: &mut Run, name: &str) -> String {
+    let wanted = format!("{name} (text channel)");
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+    let row = found
+        .into_iter()
+        .find(|node| node["props"]["accessibilityLabel"] == wanted.as_str())
+        .expect("the channel's row");
+    let id = i32::try_from(row["id"].as_i64().expect("an id")).expect("a small id");
+    let channel = row["props"]["accessibilityId"]
+        .as_str()
+        .expect("a name")
+        .trim_start_matches("navigation.channel:")
+        .to_owned();
+    assert!(run.simulator.touch(&[id], Touch::Hold));
+    run.tick();
+
+    channel
+}
+
+fn channel_names(run: &Run) -> Vec<String> {
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+
+    found
+        .into_iter()
+        .filter_map(|node| node["props"]["accessibilityLabel"].as_str())
+        .filter_map(|label| label.strip_suffix(" (text channel)"))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn opacity_of(run: &Run, channel: &str) -> Value {
+    find_props(run, &format!("navigation.channel:{channel}"), "opacity")
+}
+
+#[test]
+fn a_held_channel_opens_its_menu_and_is_muted() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let name = channel_names(&run).pop().expect("a channel");
+    let channel = hold_channel(&mut run, &name);
+    assert_eq!(run.frame().route, "channel.menu");
+    assert!(run.shows(&format!("#{name}")));
+    assert!(run.shows("Add to Favorites"));
+    assert!(!run.shows("Edit Channel"));
+
+    run.tap("Mute Channel");
+    assert_eq!(run.frame().route, "channel.mute");
+    assert!(!run.shows("Use Category Default"));
+    run.tap("For 1 Hour");
+    run.tick();
+    assert_eq!(run.frame().route, "home");
+    assert_eq!(opacity_of(&run, &channel), 0.3);
+
+    hold_channel(&mut run, &name);
+    run.tap("Unmute Channel");
+    run.tick();
+    assert!(opacity_of(&run, &channel).is_null());
+}
+
+#[test]
+fn a_held_channel_is_copied_favorited_and_its_notifications_change() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let name = channel_names(&run).pop().expect("a channel");
+    let channel = hold_channel(&mut run, &name);
+    run.tap("Copy Channel ID");
+    assert!(
+        run.effects
+            .contains(&json!({ "kind": "clipboard", "text": channel }))
+    );
+
+    hold_channel(&mut run, &name);
+    run.tap("Add to Favorites");
+    hold_channel(&mut run, &name);
+    assert!(run.shows("Remove from Favorites"));
+
+    run.tap("Notification Settings");
+    assert_eq!(run.frame().route, "channel.notifications");
+    assert_eq!(find_props(&run, "level-3", "accessibilityChecked"), true);
+    run.tap("level-2");
+    assert_eq!(find_props(&run, "level-2", "accessibilityChecked"), true);
+    assert_eq!(find_props(&run, "level-3", "accessibilityChecked"), false);
+}
+
+#[test]
+fn a_moderator_edits_a_held_channel() {
+    let mut run = start(None, "moderator");
+    run.simulator.back();
+    run.tick();
+    let name = channel_names(&run).pop().expect("a channel");
+    hold_channel(&mut run, &name);
+    run.tap("Edit Channel");
+    assert_eq!(run.frame().route, "server.channel");
+}
+
+#[test]
+fn a_held_conversation_is_closed() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.messages");
+    let row = run.starting("dm.row:");
+    let node = run.named(&row);
+    assert!(run.simulator.touch(&[node], Touch::Hold));
+    run.tick();
+    assert_eq!(run.frame().route, "channel.menu.direct");
+    assert!(run.shows("Mute Conversation"));
+    run.tap("Close DM");
+    run.tick();
+    assert!(!run.shows(&row));
+}
+
+#[test]
+fn a_held_category_is_marked_as_read() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let row = run.starting("navigation.category:");
+    let node = run.named(&row);
+    assert!(run.simulator.touch(&[node], Touch::Hold));
+    run.tick();
+    assert_eq!(run.frame().route, "channel.menu.category");
+    assert!(run.shows("Mute Category"));
+    run.tap("Mark As Read");
+    run.tick();
+    assert_eq!(run.frame().route, "home");
+}
+
+#[test]
+fn a_held_server_opens_its_popover() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let icon = run.starting("navigation.server:");
+    let node = run.named(&icon);
+    assert!(run.simulator.touch(&[node], Touch::Hold));
+    run.tick();
+    assert_eq!(run.frame().route, "channel.menu.server");
+    run.tap("More Options");
+    run.tick();
+    assert_eq!(run.frame().route, "server");
+}
+
+#[test]
+fn a_new_status_shows_in_the_bar() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_profile_button");
+    let name = run
+        .node(|node| {
+            node["props"]["accessibilityHint"]
+                .as_str()
+                .is_some_and(|hint| hint.ends_with("Account Settings"))
+        })
+        .expect("the own name");
+    assert!(run.simulator.touch(&[name], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "account");
+    assert!(!run.shows("Developer Tools"));
+    run.tap("Do Not Disturb");
+    assert_eq!(
+        find_props(&run, "Do Not Disturb", "accessibilityChecked"),
+        true
+    );
+    assert_eq!(find_props(&run, "Idle", "accessibilityChecked"), false);
+
+    run.simulator.visit("home");
+    run.tick();
+    assert!(run.shows("res://rn_status_dnd"));
+    assert!(run.shows("\"text\":\"Do Not Disturb\""));
+}
+
+#[test]
+fn friends_are_invited_to_the_server() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("guild-invite");
+    assert_eq!(run.frame().route, "invite");
+    assert!(run.shows("Your invite link expires in 30 days."));
+    let button = run.starting("invite-send-");
+    run.tap(&button);
+    run.tick();
+    assert!(run.shows("\"Sent\""));
+    assert!(
+        run.simulator
+            .server()
+            .messages
+            .values()
+            .flat_map(|messages| messages.values())
+            .any(|message| message["content"] == "https://discord.gg/astral")
+    );
+}
+
+#[test]
+fn members_see_an_empty_event_list() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("guild-events");
+    assert_eq!(run.frame().route, "events");
+    assert!(run.shows("There are no upcoming events."));
+    assert!(!run.shows("Schedule an event for any planned activity"));
+}
+
+#[test]
+fn a_bookmarked_message_is_listed_and_opened() {
+    let mut run = start(None, "usual");
+    say(&mut run, "keep this one");
+    run.tick();
+    let message = hold(&mut run, "keep this one");
+    run.tap("message.actions.bookmark_save");
+    hold(&mut run, "keep this one");
+    assert!(run.shows("Remove Bookmark"));
+
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    run.tap("inbox.saved");
+    assert_eq!(run.frame().route, "bookmarks");
+    assert!(run.shows("keep this one"));
+    let card = run.starting("for-later-item:");
+    assert!(card.ends_with(&message));
+    run.tap(&card);
+    assert_eq!(run.frame().route, "chat");
+}
+
+#[test]
+fn a_friend_request_goes_out_by_username() {
+    let mut run = start(None, "usual");
+    let name = run
+        .simulator
+        .server()
+        .users
+        .iter()
+        .find(|(id, _)| {
+            **id != run.simulator.server().me
+                && !run.simulator.server().relationships.contains_key(*id)
+        })
+        .and_then(|(_, user)| user["username"].as_str().map(str::to_owned))
+        .expect("a stranger");
+    let known = run.simulator.server().relationships.len();
+    run.simulator.visit("friends.username");
+    run.tick();
+    let field = run
+        .node(|node| node["props"]["placeholder"] == "Enter a username")
+        .expect("a field");
+    run.simulator.type_into(field, &name);
+    run.tick();
+    run.tap("add-friend-send");
+    assert_eq!(run.simulator.server().relationships.len(), known + 1);
+}
+
+#[test]
+fn reminders_and_scheduled_messages_open_from_notifications() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    run.tap("inbox.reminders");
+    assert_eq!(run.frame().route, "reminders");
+    run.tap("Close");
+    assert_eq!(run.frame().route, "notifications");
+    run.tap("inbox.more");
+    run.tap("Scheduled Messages");
+    assert_eq!(run.frame().route, "scheduled");
+    assert!(run.shows("Send it at the perfect moment"));
 }

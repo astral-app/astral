@@ -12,7 +12,7 @@ const LETTER: &str = "message.actions.quick_reaction:unicode:1f1f4";
 const JOY: &str = "message.actions.quick_reaction:unicode:1f602";
 const HEART: &str = "message.actions.quick_reaction:unicode:2764-fe0f";
 
-type Row = (&'static str, &'static str, &'static str);
+pub type Row = (&'static str, &'static str, &'static str);
 
 const EDIT: Row = ("edit", "Edit Message", "ic_mana_pencil");
 const REPLY: Row = ("reply", "Reply", "ic_mana_arrow_angle_left_up");
@@ -29,6 +29,7 @@ const BOOKMARK: Row = (
     "Bookmark Message",
     "ic_mana_bookmark_outline",
 );
+const UNBOOKMARK: Row = ("bookmark_remove", "Remove Bookmark", "ic_mana_bookmark");
 const REMINDER: Row = ("reminder_create", "Create Reminder", "ic_mana_clock");
 const APPS: Row = ("apps", "Apps", "ic_mana_robot");
 const DIRECT: Row = ("send_dm", "Message", "ic_mana_chat");
@@ -59,7 +60,11 @@ fn divider() -> Node {
         )
 }
 
-fn row((action, name, icon): Row, color: u32, first: bool, last: bool) -> Node {
+type Identity = dyn Fn(Row) -> (String, String);
+
+fn row(shown: Row, color: u32, (first, last): (bool, bool), identity: &Identity) -> Node {
+    let (action, name, icon) = shown;
+    let (id, key) = identity(shown);
     let opens_more = matches!(action, "apps" | "reminder_create");
     let chevron = opens_more.then(|| {
         node("view")
@@ -118,25 +123,29 @@ fn row((action, name, icon): Row, color: u32, first: bool, last: bool) -> Node {
             .set("radiusBottomLeft", CORNER);
     }
 
+    if !key.is_empty() {
+        shown = shown.set("key", key);
+    }
+
     shown
         .set("pressFeedback", "none")
         .set("align", "stretch")
         .set("role", "button")
         .set("accessibilityLabel", name)
-        .set("accessibilityId", format!("{ACTION}{action}"))
+        .set("accessibilityId", id)
         .set("pressDelay", 130)
         .on(&["press"])
         .with(line)
 }
 
-fn card(rows: &[Row], color: u32) -> Vec<Node> {
+pub fn card(rows: &[Row], color: u32, identity: &Identity) -> Vec<Node> {
     let last = rows.len().saturating_sub(1);
 
     rows.iter()
         .enumerate()
         .flat_map(|(place, shown)| {
             [
-                Some(row(*shown, color, place == 0, place == last)),
+                Some(row(*shown, color, (place == 0, place == last), identity)),
                 (place != last).then(divider),
             ]
         })
@@ -144,7 +153,7 @@ fn card(rows: &[Row], color: u32) -> Vec<Node> {
         .collect()
 }
 
-fn chosen(rows: &[(Row, bool)]) -> Vec<Row> {
+pub fn chosen(rows: &[(Row, bool)]) -> Vec<Row> {
     rows.iter()
         .filter_map(|(row, shown)| shown.then_some(*row))
         .collect()
@@ -165,6 +174,11 @@ impl Composer<'_> {
         let in_thread = self.thread().is_some();
         let has_reactions = !message.reactions.is_empty();
         let is_notice = message.notice.is_some();
+        let saved = self
+            .view
+            .saved
+            .iter()
+            .any(|(_, saved)| *saved == message.id);
         let cards = [
             chosen(&[
                 (EDIT, own && !message.forwarded && !is_notice),
@@ -179,7 +193,8 @@ impl Composer<'_> {
                 (REACTIONS, has_reactions),
                 (UNPIN, message.pinned && (moderates || private)),
                 (PIN, !message.pinned && (moderates || private)),
-                (BOOKMARK, true),
+                (BOOKMARK, !saved),
+                (UNBOOKMARK, saved),
                 (REMINDER, true),
                 (APPS, true),
                 (DIRECT, !own && !private),
@@ -208,7 +223,12 @@ impl Composer<'_> {
             ink::PRIMARY,
             ink::DANGER,
         ]) {
-            self.replace(Some(holder), &card(&rows, color));
+            self.replace(
+                Some(holder),
+                &card(&rows, color, &|(action, _, _)| {
+                    (format!("{ACTION}{action}"), String::new())
+                }),
+            );
         }
 
         self.usual_reaction();

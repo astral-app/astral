@@ -758,6 +758,12 @@ impl<'a> Composer<'a> {
 
         self.writer.children(id, &shown);
         self.touched = true;
+
+        for folders in all(tree, &|node| {
+            node["props"]["listUnderlay"] == true && node["props"]["width"] == "fill"
+        }) {
+            self.fill(folders, Vec::new(), &[]);
+        }
     }
 }
 
@@ -803,6 +809,12 @@ pub fn compose(
         touched: false,
     };
 
+    composer.status();
+    composer.account_sheet();
+    composer.events_sheet();
+    composer.invite_sheet();
+    composer.bookmarks();
+    composer.friend_request();
     composer.myself();
     composer.badges();
     composer.someone();
@@ -823,6 +835,8 @@ pub fn compose(
     composer.member_sheet();
     composer.forward_sheet();
     composer.thread_form();
+    composer.picker();
+    composer.channel_menu();
     composer.server_header();
     composer.server_pages();
     composer.channel_list();

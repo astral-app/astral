@@ -1,7 +1,10 @@
+use astral_mirror::{CHANNEL_ACTION, Pickings, SHELF_TAB};
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::controls;
+use crate::picking::is_gif;
+use crate::theme_choice::choice_of;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -38,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 55] = [
+pub const SCREENS: [Screen; 73] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -71,6 +74,24 @@ pub const SCREENS: [Screen; 55] = [
     screen("profile", "session", 36, SHEET),
     screen("menu", "flow", 12, SHEET),
     screen("emoji", "emoji", 24, SHEET),
+    screen("emoji.gifs", "picks", 33, SHEET),
+    screen("emoji.gifs.found", "picks", 37, SHEET),
+    screen("emoji.stickers", "picks", 40, SHEET),
+    screen("emoji.details", "picks", 52, SHEET),
+    screen("channel.menu", "menus", 37, SHEET),
+    screen("channel.menu.category", "menus", 35, SHEET),
+    screen("channel.menu.direct", "menus", 11, SHEET),
+    screen("channel.menu.server", "menus", 18, SHEET),
+    screen("channel.menu.server.away", "menus", 14, SHEET),
+    screen("channel.notifications", "menus", 20, SHEET),
+    screen("channel.mute", "menus", 21, SHEET),
+    screen("account", "picks", 88, SHEET),
+    screen("bookmarks", "picks", 72, SHEET),
+    screen("events", "picks", 57, SHEET),
+    screen("friends.username", "picks", 100, PUSH),
+    screen("invite", "picks", 65, SHEET),
+    screen("reminders", "picks", 74, SHEET),
+    screen("scheduled", "picks", 78, SHEET),
     screen("voice", "voice", 19, PUSH),
     screen("settings.social", "pages", 21, PUSH),
     screen("settings.social.games", "pages", 24, PUSH),
@@ -99,7 +120,8 @@ pub const SCREENS: [Screen; 55] = [
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
 const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
-const KEYED: [&str; 7] = [
+const KEYED: [&str; 8] = [
+    CHANNEL_ACTION,
     "server-channel:",
     "forum-tag:",
     "group-pick:",
@@ -117,7 +139,14 @@ const THREAD_ACTIONS: [&str; 5] = [
     "Delete Post",
 ];
 
-const PAGES: [(&str, &str); 12] = [
+const PAGES: [(&str, &str); 19] = [
+    ("Bookmarks", "bookmarks"),
+    ("Reminders", "reminders"),
+    ("Scheduled Messages", "scheduled"),
+    ("inbox.saved", "bookmarks"),
+    ("inbox.reminders", "reminders"),
+    ("guild-events", "events"),
+    ("add-friends-username", "friends.username"),
     ("Notification Settings", "settings.notifications"),
     ("settings.row.social", "settings.social"),
     ("settings.row.privacy", "settings.privacy"),
@@ -196,7 +225,7 @@ pub fn find(route: &str, android: bool) -> Option<Screen> {
     Some(if android { on_android(screen) } else { screen })
 }
 
-const INVITE: &str = "https://discord.gg/astral";
+pub const INVITE: &str = "https://discord.gg/astral";
 const LINKS: [(&str, &str); 4] = [
     ("Terms of service", "https://discord.com/terms"),
     ("Privacy policy", "https://discord.com/privacy"),
@@ -240,6 +269,18 @@ pub enum Act {
     Reactors(usize),
     AddReaction(String),
     Emoji(String),
+    EmojiDetails(String),
+    EmojiFavorite,
+    Expressions(Pickings),
+    Shelf(String),
+    UnicodeShelves,
+    GifSearch(String),
+    Gif(String, f64),
+    Sticker(String),
+    Erase,
+    ChannelMenu(String),
+    ChannelAction(String),
+    Theme(String),
     Reveal(String),
     OpenThread(String),
     Destination(String),
@@ -256,6 +297,10 @@ pub enum Act {
     Myself,
     Latest,
     Type,
+    Invite(String),
+    Saved(String, String),
+    Mute,
+    RequestFriend,
     Nothing,
 }
 
@@ -356,6 +401,57 @@ fn shown_emoji(node: &Value) -> Option<String> {
     })
 }
 
+fn gif(pressed: &Pressed<'_>) -> Option<Act> {
+    let frame = pressed.node["children"].as_array()?.first()?;
+    let picture = frame["children"].as_array()?.first()?;
+    let uri = prop(picture, "uri");
+
+    is_gif(uri).then(|| {
+        Act::Gif(
+            uri.to_owned(),
+            frame["props"]["height"].as_f64().unwrap_or_default(),
+        )
+    })
+}
+
+fn expressions(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+    let label = prop(pressed.node, "accessibilityLabel");
+
+    if id == "emoji-favorite" {
+        return Some(Act::EmojiFavorite);
+    }
+
+    if !within(pressed, "xp-sheet-content") {
+        return None;
+    }
+
+    if let Some(sticker) = after(id, "expression.sticker:") {
+        return Some(Act::Sticker(sticker.to_owned()));
+    }
+
+    if let Some(shelf) =
+        after(id, "expression.category:").or_else(|| after(prop(pressed.node, "key"), SHELF_TAB))
+    {
+        return Some(Act::Shelf(shelf.to_owned()));
+    }
+
+    if let Some(category) = after(label, "Category, ").filter(|name| *name != "Favorites") {
+        return Some(Act::GifSearch(category.to_owned()));
+    }
+
+    match (id, label) {
+        ("xp-tabs-control:segment:0", _) => Some(Act::Expressions(Pickings::Emoji)),
+        ("xp-tabs-control:segment:1", _) => Some(Act::Expressions(Pickings::Gifs)),
+        ("xp-tabs-control:segment:2", _) => Some(Act::Expressions(Pickings::Stickers)),
+        ("unicode-emoji-shortcut", _) => Some(Act::UnicodeShelves),
+        (_, "Backspace") => Some(Act::Erase),
+        (_, "Clear") => Some(Act::GifSearch(String::new())),
+        _ if listens(pressed.node, "press") => gif(pressed),
+        _ => None,
+    }
+}
+
 fn message(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
     let key = prop(pressed.node, "key");
@@ -379,6 +475,10 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
 
     if id.starts_with("expression.emoji:") {
         return shown_emoji(pressed.node).map(Act::Emoji);
+    }
+
+    if let Some(act) = expressions(pressed) {
+        return Some(act);
     }
 
     if within(pressed, "destination-picker") && label == "Copy Message Link" {
@@ -497,6 +597,8 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         return match label {
             "Settings" => Some(Act::Open("thread.settings")),
             "Search" => Some(Act::Open("search")),
+            "Mute" | "Unmute" => Some(Act::Mute),
+            "Invite Members" => Some(Act::Open("invite")),
             _ => None,
         };
     }
@@ -518,6 +620,22 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
 }
 
 fn held(pressed: &Pressed<'_>) -> Option<Act> {
+    if id_of(pressed.node).starts_with("expression.emoji:") {
+        return shown_emoji(pressed.node).map(Act::EmojiDetails);
+    }
+
+    if let Some(channel) = [
+        "navigation.channel:",
+        "navigation.category:",
+        "navigation.server:",
+        "dm.row:",
+    ]
+    .iter()
+    .find_map(|prefix| after(id_of(pressed.node), prefix))
+    {
+        return Some(Act::ChannelMenu(channel.to_owned()));
+    }
+
     if let Some(Act::React(message, place)) = reaction(pressed) {
         return Some(Act::Reactions(message, place));
     }
@@ -540,7 +658,31 @@ fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Link(url));
     }
 
+    if id.starts_with("gif-suggestion-") {
+        return Some(Act::GifSearch(
+            controls::first_text(pressed.node)
+                .unwrap_or_default()
+                .to_owned(),
+        ));
+    }
+
+    if let Some(person) = after(id, "invite-send-") {
+        return Some(Act::Invite(person.to_owned()));
+    }
+
+    if let Some((channel, message)) =
+        after(id, "for-later-item:").and_then(|saved| saved.split_once(':'))
+    {
+        return Some(Act::Saved(channel.to_owned(), message.to_owned()));
+    }
+
+    if prop(pressed.node, "accessibilityHint").ends_with(", Account Settings") {
+        return Some(Act::Open("account"));
+    }
+
     match named {
+        "guild-invite" | "tab-invite" | "panel-invite" => Some(Act::Open("invite")),
+        "add-friend-send" => Some(Act::RequestFriend),
         "invite-copy" | "invite-share" => Some(Act::Copy(INVITE)),
         "Jump To Present" => Some(Act::Latest),
         "" if prop(pressed.node, "role") == "imagebutton" && within(pressed, "you-scroll") => {
@@ -553,11 +695,26 @@ fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
     }
 }
 
+fn within_notifications(pressed: &Pressed<'_>) -> bool {
+    pressed
+        .above
+        .first()
+        .is_some_and(|group| prop(group, "role") == "radiogroup")
+}
+
 fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
 
     if pressed.node["kind"] == "input" {
         return Some(Act::Type);
+    }
+
+    if let Some(action) = after(prop(pressed.node, "key"), CHANNEL_ACTION) {
+        return Some(Act::ChannelAction(action.to_owned()));
+    }
+
+    if within_notifications(pressed) && id.starts_with("level-") {
+        return Some(Act::ChannelAction(id.to_owned()));
     }
 
     if let Some(route) = listed(&PAGES, id) {
@@ -566,6 +723,10 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
 
     if let Some(route) = listed(&TABS, id) {
         return Some(Act::Swap(route));
+    }
+
+    if let Some(theme) = choice_of(pressed.node) {
+        return Some(Act::Theme(theme));
     }
 
     if controls::option(pressed.node).is_some() {
@@ -614,7 +775,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::ClearSearch);
     }
 
-    if matches!(id, "nav.back" | "search-preview-back")
+    if matches!(id, "nav.back" | "search-preview-back" | "Close")
         || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back")
     {
         return Some(Act::Back);

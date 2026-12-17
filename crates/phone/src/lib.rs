@@ -6,6 +6,7 @@ mod input;
 mod introduced;
 mod journal;
 mod library;
+mod picking;
 mod pictures;
 mod rest;
 mod routes;
@@ -16,6 +17,7 @@ mod simulator;
 mod store;
 mod suggest;
 mod theme;
+mod theme_choice;
 mod why;
 
 pub use bridge::{Ask, PhoneBridge};

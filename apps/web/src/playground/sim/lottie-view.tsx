@@ -2,7 +2,7 @@ import { createEffect, createSignal } from 'solid-js';
 
 import { lottieFrame, lottieLoad, type LoadedLottie } from '../engine/preview';
 
-export type LottieViewProps = { src: string; loop?: boolean; style?: string };
+export type LottieViewProps = { src: string; loop?: boolean; still?: boolean; style?: string };
 
 const MAX_SIDE = 1024;
 
@@ -24,7 +24,7 @@ function frameAt(animation: LoadedLottie, elapsed: number, loop: boolean): numbe
 	return animation.start + (loop ? played % length : Math.min(played, length - 1));
 }
 
-function play(image: HTMLImageElement, src: string, loop: boolean): () => void {
+function play(image: HTMLImageElement, src: string, loop: boolean, still: boolean): () => void {
 	let cancelled = false;
 
 	async function run() {
@@ -48,7 +48,10 @@ function play(image: HTMLImageElement, src: string, loop: boolean): () => void {
 
 			image.src = `data:image/png;base64,${png}`;
 
-			if (!loop && elapsed / 1000 >= (animation.end - animation.start) / animation.rate) {
+			if (
+				still ||
+				(!loop && elapsed / 1000 >= (animation.end - animation.start) / animation.rate)
+			) {
 				return;
 			}
 
@@ -65,17 +68,39 @@ function play(image: HTMLImageElement, src: string, loop: boolean): () => void {
 	};
 }
 
+function playWhenSeen(image: HTMLImageElement, start: () => () => void): () => void {
+	let stop: (() => void) | undefined;
+	const watcher = new IntersectionObserver(([entry]) => {
+		if (entry?.isIntersecting) {
+			stop ??= start();
+		} else {
+			stop?.();
+			stop = undefined;
+		}
+	});
+
+	watcher.observe(image);
+
+	return () => {
+		watcher.disconnect();
+		stop?.();
+	};
+}
+
 /**
  * Plays a Lottie animation a plugin inserted, behind the node's siblings, drawn by the engine's Rust renderer.
- * @param props The animation's URL, whether it loops, and the node's CSS.
+ * @param props The animation's URL, whether it loops or stays on its first frame, and the node's CSS.
  * @returns The animation's host.
  */
 export function LottieView(props: LottieViewProps) {
 	const [image, setImage] = createSignal<HTMLImageElement>();
 
 	createEffect(
-		() => [image(), props.src, props.loop !== false] as const,
-		([element, src, loop]) => (element && src ? play(element, src, loop) : undefined),
+		() => [image(), props.src, props.loop !== false, props.still === true] as const,
+		([element, src, loop, still]) =>
+			element && src
+				? playWhenSeen(element, () => play(element, src, loop, still))
+				: undefined,
 	);
 
 	return (

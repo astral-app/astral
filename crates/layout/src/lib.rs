@@ -139,10 +139,16 @@ fn visible_children(tree: &Tree) -> &[Tree] {
     let last = tree.children.len() - 1;
     let index =
         number(&tree.props, "index").map_or(last, |index| (index.max(0.0) as usize).min(last));
-    let covers_sheet = index > 0
+    let seen_through = (1..=index)
+        .rev()
+        .take_while(|place| presentation::is_transparent(&tree.children[*place]))
+        .count();
+    let index_below = index - seen_through;
+    let covers_sheet = seen_through == 0
+        && index > 0
         && presentation::is_page_sheet(&tree.children[index])
         && presentation::is_page_sheet(&tree.children[index - 1]);
-    let first = if covers_sheet { index - 1 } else { index };
+    let first = if covers_sheet { index - 1 } else { index_below };
     &tree.children[first..=index]
 }
 
@@ -414,6 +420,8 @@ fn sizing(node: Node, tree: &Tree) {
 
         if let Some(height) = number(props, "minHeight") {
             yoga::YGNodeStyleSetMinHeight(node, height);
+        } else if let Some(share) = percent(props, "minHeight") {
+            yoga::YGNodeStyleSetMinHeightPercent(node, share);
         }
 
         if let Some(width) = number(props, "maxWidth") {
@@ -620,7 +628,7 @@ impl Builder<'_> {
                     };
                     presentation::present_in(wrapper, built, child, top);
 
-                    if !is_overlay(tree) {
+                    if !is_overlay(tree) || presentation::scrolls_its_margin(child) {
                         presentation::rest_at_detent(wrapper, built, child, &children_of(built));
                     }
                 } else if tree.kind == "navigator" {

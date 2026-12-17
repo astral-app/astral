@@ -319,19 +319,29 @@ fn file(name: &str) -> Node {
         .with(label(name, 16.0, 500, 20.0, ink::LINK).set("shrink", true))
 }
 
-fn sticker(sticker: &Sticker) -> Node {
+fn sticker_at(sticker: &Sticker, size: u32) -> Node {
     let id = &sticker.id;
-    let drawing = match sticker.format_type {
+
+    match sticker.format_type {
         LOTTIE => node("lottie")
             .set("uri", format!("{LOTTIE_HOST}{id}.json"))
             .set("loop", true),
-        APNG => node("image").set("uri", format!("{STICKER_HOST}{id}.png?size=320")),
-        GIF => node("image").set("uri", format!("{STICKER_HOST}{id}.gif?size=320")),
+        APNG => node("image").set("uri", format!("{STICKER_HOST}{id}.png?size={size}")),
+        GIF => node("image").set("uri", format!("{STICKER_HOST}{id}.gif?size={size}")),
         _ => node("image").set(
             "uri",
-            format!("{STICKER_HOST}{id}.webp?size=320&quality=lossless"),
+            format!("{STICKER_HOST}{id}.webp?size={size}&quality=lossless"),
         ),
-    };
+    }
+}
+
+pub fn sticker_drawing(sticker: &Sticker) -> Node {
+    sticker_at(sticker, 160)
+}
+
+fn sticker(sticker: &Sticker) -> Node {
+    let id = &sticker.id;
+    let drawing = sticker_at(sticker, 320);
 
     node("view")
         .set("width", STICKER)

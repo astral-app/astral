@@ -55,6 +55,7 @@ pub struct World {
     pub users: BTreeMap<String, Value>,
     pub faces: BTreeMap<String, Person>,
     pub guilds: BTreeMap<String, Guild>,
+    pub standard_stickers: Vec<Value>,
     pub channels: BTreeMap<String, Value>,
     pub order: Vec<String>,
     pub messages: BTreeMap<String, BTreeMap<u64, Value>>,
@@ -385,6 +386,24 @@ impl World {
             "MESSAGE_ACK",
             json!({ "channel_id": channel, "message_id": message, "version": self.sequence + 1, "flags": 0, "last_viewed": null }),
         );
+    }
+
+    pub fn channel_override(&self, channel: &str) -> Option<&Value> {
+        let guild = self.guild_of(channel).unwrap_or_else(|| "@me".to_owned());
+
+        self.guild_settings.get(&guild)?["channel_overrides"]
+            .as_array()?
+            .iter()
+            .find(|entry| entry["channel_id"] == channel)
+    }
+
+    pub fn is_muted(&self, channel: &str) -> bool {
+        self.channel_override(channel).is_some_and(|own| {
+            own["muted"] == true
+                && own["mute_config"]["end_time"]
+                    .as_str()
+                    .is_none_or(|end| end > ids::timestamp(self.now_ms).as_str())
+        })
     }
 
     pub fn unread(&self, channel: &str) -> bool {

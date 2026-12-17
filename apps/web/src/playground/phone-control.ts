@@ -99,6 +99,7 @@ export class PhoneControl {
 	#playing = 0;
 	#problemChanged?: () => void;
 	#activityChanged?: (entries: ActivityEntry[]) => void;
+	#themeChosen?: (theme: string) => void;
 
 	constructor() {
 		this.phone.onEffect((effect) => this.perform(effect));
@@ -134,6 +135,14 @@ export class PhoneControl {
 	 */
 	onProblem(listener: () => void) {
 		this.#problemChanged = listener;
+	}
+
+	/**
+	 * Listens for a theme picked in the phone's own settings.
+	 * @param listener Receives the app theme's name or the gradient's id.
+	 */
+	onTheme(listener: (theme: string) => void) {
+		this.#themeChosen = listener;
 	}
 
 	/**
@@ -351,12 +360,13 @@ export class PhoneControl {
 	/**
 	 * Puts one of Discord's app themes on the phone.
 	 * @param theme The app theme.
+	 * @param choice The gradient's id when a gradient is worn, or the app theme again.
 	 */
-	recolor(theme: string) {
+	recolor(theme: string, choice: string) {
 		this.#theme = theme;
 
 		if (this.phone.on) {
-			void this.phone.happen({ kind: 'theme', theme });
+			void this.phone.happen({ kind: 'theme', theme, choice });
 		}
 	}
 
@@ -714,6 +724,9 @@ export class PhoneControl {
 				break;
 			case 'unsupported':
 				this.doubt(text('name'));
+				break;
+			case 'theme':
+				this.#themeChosen?.(text('theme'));
 				break;
 			case 'unsimulated':
 				this.note(`Not simulated: ${text('name')}`);

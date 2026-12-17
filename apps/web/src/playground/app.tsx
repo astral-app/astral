@@ -59,7 +59,7 @@ import { Outline } from './editor/outline';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
 import { Flow } from './flow/flow';
-import { Device } from './device';
+import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
 
 /**
@@ -140,9 +140,14 @@ export function PlaygroundApp() {
 		() => ({ theme: studio.themeSource, emoji: studio.emojiImages }),
 		(look) => session.control.wear(look),
 	);
+	session.control.onTheme((name) => {
+		const preset = studio.gradients.find((gradient) => gradient.id === name);
+
+		void (preset ? studio.showGradient(preset) : studio.showAppTheme(appThemeNamed(name)));
+	});
 	createEffect(
-		() => studio.appTheme,
-		(theme) => session.control.recolor(theme),
+		() => [studio.appTheme, studio.gradient?.id] as const,
+		([theme, gradient]) => session.control.recolor(theme, gradient ?? theme),
 	);
 
 	// Every edit saves: code and Flow positions alike, a moment after the last change.
