@@ -213,6 +213,7 @@ named = [
 "Change Avatar" = "opens the phone's photo library, which the studio does not have"
 "Change Server Profile Banner" = "opens the phone's photo library, which the studio does not have"
 "Note" = "does nothing on a phone either"
+"Customize Server Tag" = "is greyed out on a phone until the server unlocks tags with boosts"
 "Inactive Timeout" = "does nothing on a phone either until an inactive channel is chosen"
 "Main" = "is the tab already open, so pressing it changes nothing"
 "channel permissions tabs segment 0" = "is the tab already open, so pressing it changes nothing"

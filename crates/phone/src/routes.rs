@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 116] = [
+pub const SCREENS: [Screen; 145] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -158,6 +158,35 @@ pub const SCREENS: [Screen; 116] = [
     screen("favorites.add", "sheets", 124, SHEET),
     screen("servers.add", "sheets", 208, None),
     screen("profile.menu", "sheets", 212, STEP),
+    screen("badges.directory", "extras", 17, SHEET),
+    screen("badges.customize", "extras", 26, SHEET),
+    screen("server.integrations.webhooks", "extras", 42, PUSH),
+    screen("server.integrations.followed", "extras", 44, PUSH),
+    screen("server.automod.spam", "extras", 55, PUSH),
+    screen("server.automod.action.block", "extras", 56, SHEET),
+    screen("server.automod.action.alert", "extras", 58, SHEET),
+    screen("server.automod.exempt.roles", "extras", 60, SHEET),
+    screen("server.automod.exempt.channels", "extras", 62, SHEET),
+    screen("server.automod.preset", "extras", 65, PUSH),
+    screen("server.automod.profile", "extras", 67, PUSH),
+    screen("server.automod.action.timeout", "extras", 70, SHEET),
+    screen("server.automod.keywords", "extras", 73, PUSH),
+    screen("server.audit.user", "extras", 101, PUSH),
+    screen("server.channels.reorder.categories", "extras", 108, PUSH),
+    screen("server.channels.reorder.text", "extras", 111, PUSH),
+    screen("server.channels.reorder.voice", "extras", 114, PUSH),
+    screen("server.channel.pins", "extras", 118, PUSH),
+    screen("server.channel.permissions.add", "extras", 122, SHEET),
+    screen("server.channel.permissions.advanced", "extras", 125, None),
+    screen("server.members.actions", "extras", 134, STEP),
+    screen("server.role.color.custom", "extras", 143, STEP),
+    screen("server.notifications.add", "extras", 159, PUSH),
+    screen("server.notifications.override", "extras", 162, PUSH),
+    screen("invite.link", "extras", 169, SHEET),
+    screen("server.report", "extras", 174, SHEET),
+    screen("favorites.category", "extras", 179, STEP),
+    screen("servers.create", "extras", 262, SHEET),
+    screen("friends.qr", "extras", 285, SHEET),
 ];
 
 const SEARCH: &str = "search-screen";

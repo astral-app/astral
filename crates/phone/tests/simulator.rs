@@ -1239,11 +1239,11 @@ fn a_control_without_behaviour_says_so() {
     run.tap("tab-settings");
     run.tap("Integrations");
     run.tap("integrations-webhooks");
+    run.tap("webhook-create");
     assert!(
         run.effects
             .iter()
-            .any(|effect| effect["kind"] == "unsimulated"
-                && effect["name"] == "integrations-webhooks")
+            .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == "webhook-create")
     );
 }
 
@@ -2269,4 +2269,34 @@ fn a_linked_role_opens_the_apps_verification_page() {
                 .as_str()
                 .is_some_and(|url| url.ends_with("/linked-roles"))
     }));
+}
+
+#[test]
+fn an_automod_rule_opens_its_recorded_page() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("server.automod");
+    run.tick();
+    let spam = run
+        .node(|node| {
+            node["props"]["accessibilityId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("automod-3-"))
+        })
+        .expect("the spam rule");
+    assert!(run.simulator.touch(&[spam], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "server.automod.spam");
+}
+
+#[test]
+fn a_reorder_mode_opens_its_recorded_page() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("server.channels.reorder");
+    run.tick();
+    let text = run
+        .node(|node| node["props"]["accessibilityLabel"] == "Text Channels")
+        .expect("the text channels row");
+    assert!(run.simulator.touch(&[text], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "server.channels.reorder.text");
 }
