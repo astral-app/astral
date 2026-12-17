@@ -231,19 +231,15 @@ jobs:
         with:
           packages: clang libsqlite3-dev libssl-dev
 
-      - name: Install build dependencies
-        run: |
-          rustup component add rust-src
-
       - name: Test astral-core with tagged pointers
         env:
-          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals
+          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals -Cunsafe-allow-abi-mismatch=sanitizer
           RUSTDOCFLAGS: -Zsanitizer=hwaddress
           CFLAGS: -fsanitize=hwaddress
           CXXFLAGS: -fsanitize=hwaddress
           HWASAN_OPTIONS: abort_on_error=1
           CARGO_PROFILE_DEV_PANIC: unwind
-        run: cargo test -Zbuild-std --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
+        run: cargo test --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
 
   blaze:
     name: Check with blaze
