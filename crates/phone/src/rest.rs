@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 const CONTROLS_HEIGHT: f64 = 793.0;
 const SHOWN_CONTROLS: f64 = 114.0;
+const SCRIM: &str = "#131b20b3";
 const PICKER_HEIGHT: f64 = 253.0;
 const TALL_PICKER_HEIGHT: f64 = 737.0;
 const SCREEN_BOTTOM: f64 = 737.0;
@@ -174,6 +175,24 @@ fn keep_pushed_in_sheet(node: &mut Value) {
     children[index]["props"]["presentation"] = json!("pageSheet");
     children.drain(sheet..index);
     node["props"]["index"] = json!(sheet);
+}
+
+pub fn drop_page_sheets(tree: &mut Value) {
+    if let Some(children) = tree["children"].as_array_mut() {
+        children.retain(|child| !is_page_sheet(child));
+
+        for child in children {
+            drop_page_sheets(child);
+        }
+    }
+}
+
+pub fn shade_under_sheet(tree: &mut Value) {
+    visit(tree, &|node| {
+        if node["kind"] == "sheet" && node["props"]["scrimColor"].is_null() {
+            node["props"]["scrimColor"] = json!(SCRIM);
+        }
+    });
 }
 
 pub fn raise_picker(tree: &mut Value, is_tall: bool) {

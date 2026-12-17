@@ -51,6 +51,8 @@ const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const UNREADS_FOR_MENTIONS: u64 = 1 << 9;
 const UNREADS_FOR_ALL: u64 = 1 << 10;
+const MUTE: &str = "channel.mute";
+const NOTIFICATIONS: &str = "channel.notifications";
 const PICKER: &str = "emoji";
 const GIFS: &str = "emoji.gifs";
 const FOUND_GIFS: &str = "emoji.gifs.found";
@@ -815,10 +817,15 @@ impl Simulator {
 
         self.controls.draw(&mut tree);
 
-        if matches!(stop.screen.route, "channel.notifications" | "channel.mute")
+        if matches!(stop.screen.route, NOTIFICATIONS | MUTE)
             && let Some(channel) = &self.held_channel
         {
             controls::pick_one(&mut tree, "level-", self.notification_level(channel));
+
+            if stop.screen.route == MUTE && self.below() != Some(NOTIFICATIONS) {
+                rest::drop_page_sheets(&mut tree);
+                rest::shade_under_sheet(&mut tree);
+            }
         }
 
         if stop.screen.route.starts_with("settings.appearance") {
@@ -1002,6 +1009,10 @@ impl Simulator {
         self.stack.push(stop);
         self.draw();
         self.keep_frame();
+    }
+
+    fn below(&self) -> Option<&'static str> {
+        self.stack.iter().rev().nth(1).map(|stop| stop.screen.route)
     }
 
     pub fn back(&mut self) -> bool {
@@ -2145,6 +2156,7 @@ impl Simulator {
         self.held_channel = Some(id.to_owned());
         self.open(match self.menu_of(id).kind.as_str() {
             "category" => "channel.menu.category",
+            "server" if self.route() == Some("dms") => "channel.menu.server.away",
             "server" => "channel.menu.server",
             "direct" | "group" => "channel.menu.direct",
             _ => "channel.menu",
@@ -2175,7 +2187,7 @@ impl Simulator {
             }
             "mute" => {
                 self.leave_channel_menu();
-                self.open("channel.mute");
+                self.open(MUTE);
             }
             "unmute" => {
                 self.leave_channel_menu();
@@ -2183,7 +2195,7 @@ impl Simulator {
             }
             "notifications" => {
                 self.leave_channel_menu();
-                self.open("channel.notifications");
+                self.open(NOTIFICATIONS);
             }
             "favorite" => {
                 if !self.favorites.remove(&id) {

@@ -620,7 +620,7 @@ impl Builder<'_> {
                     };
                     presentation::present_in(wrapper, built, child, top);
 
-                    if !is_overlay(tree) {
+                    if !is_overlay(tree) || presentation::scrolls_its_margin(child) {
                         presentation::rest_at_detent(wrapper, built, child, &children_of(built));
                     }
                 } else if tree.kind == "navigator" {

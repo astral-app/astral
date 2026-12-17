@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 65] = [
+pub const SCREENS: [Screen; 66] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -81,7 +81,8 @@ pub const SCREENS: [Screen; 65] = [
     screen("channel.menu", "menus", 37, SHEET),
     screen("channel.menu.category", "menus", 35, SHEET),
     screen("channel.menu.direct", "menus", 11, SHEET),
-    screen("channel.menu.server", "menus", 14, SHEET),
+    screen("channel.menu.server", "menus", 18, SHEET),
+    screen("channel.menu.server.away", "menus", 14, SHEET),
     screen("channel.notifications", "menus", 20, SHEET),
     screen("channel.mute", "menus", 21, SHEET),
     screen("voice", "voice", 19, PUSH),

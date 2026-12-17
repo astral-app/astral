@@ -758,6 +758,12 @@ impl<'a> Composer<'a> {
 
         self.writer.children(id, &shown);
         self.touched = true;
+
+        for folders in all(tree, &|node| {
+            node["props"]["listUnderlay"] == true && node["props"]["width"] == "fill"
+        }) {
+            self.fill(folders, Vec::new(), &[]);
+        }
     }
 }
 

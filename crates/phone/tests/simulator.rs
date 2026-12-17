@@ -1722,6 +1722,7 @@ fn a_held_channel_opens_its_menu_and_is_muted() {
 
     run.tap("Mute Channel");
     assert_eq!(run.frame().route, "channel.mute");
+    assert!(!run.shows("Use Category Default"));
     run.tap("For 1 Hour");
     run.tick();
     assert_eq!(run.frame().route, "home");
