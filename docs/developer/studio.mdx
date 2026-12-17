@@ -4,7 +4,7 @@ description: 'Build plugins, themes and packs in the browser.'
 icon: 'sparkle'
 ---
 
-[astral.llc/studio](https://astral.llc/studio/) runs your addon on a simulated phone in the browser. The phone runs astral's real core, compiled to WebAssembly, against a simulated Discord, so a plugin loads, draws and gets its permissions checked by the same code as on a device. What the phone can't simulate is named in the **Log**.
+[astral.llc/studio](https://astral.llc/studio/) runs your addon on a simulated phone in the browser. The phone runs astral's real core, compiled to WebAssembly, against a simulated Discord, so a plugin loads, draws and gets its permissions checked by the same code as on a device. When your plugin uses something the phone can't simulate, such as on-device AI or a request nobody recorded, a **Not simulated** line above the phone names it, and **Try on a phone** sends the plugin to a connected one through `cargo astral dev bridge`.
 
 ## What It Simulates
 

@@ -695,6 +695,7 @@ export function PlaygroundApp() {
 								session={session}
 								studio={studio}
 								popOut={() => void popout.popOut()}
+								tryOnPhone={() => void pushToDevice()}
 							/>
 						</>
 					}

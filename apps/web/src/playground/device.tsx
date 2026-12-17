@@ -11,10 +11,11 @@ import { inspecting, setInspecting } from './sim/inspecting';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
+import { Unsupported } from './unsupported';
 import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
 
-type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
+type DeviceProps = { session: Session; studio: Studio; popOut: () => void; tryOnPhone: () => void };
 
 // Below this the phone's text stops being readable; the column scrolls instead.
 const APP_THEME_LABELS: Record<AppTheme, string> = {
@@ -250,6 +251,9 @@ export function Device(props: DeviceProps) {
 					</svg>
 				</Tooltip>
 			</div>
+			<Show when={props.studio.mode === 'plugin'}>
+				<Unsupported session={props.session} tryOnPhone={props.tryOnPhone} />
+			</Show>
 			<div class='device-stage' ref={(element) => (stage = element)}>
 				<div class='device-fit' style={{ zoom: String(scale()) }}>
 					<Phone session={props.session} studio={props.studio} />

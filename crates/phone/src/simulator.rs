@@ -2491,7 +2491,7 @@ impl Simulator {
             self.sync();
         } else {
             self.effects.push(json!({
-                "kind": "unsimulated", "name": format!("gateway operation {}", message["op"]),
+                "kind": "unsupported", "name": format!("gateway operation {}", message["op"]),
             }));
         }
     }
@@ -2534,7 +2534,7 @@ impl Simulator {
         self.effects.extend(
             unsimulated
                 .into_iter()
-                .map(|request| json!({ "kind": "unsimulated", "name": request })),
+                .map(|request| json!({ "kind": "unsupported", "name": request })),
         );
         self.journal.tell(&self.effects);
 

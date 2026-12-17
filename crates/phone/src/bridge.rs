@@ -12,6 +12,8 @@ use crate::device::Device;
 use crate::theme::{DARK, LIGHT};
 
 const ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
+const ON_DEVICE_AI: &str = "on-device AI";
+const SPEECH_RECOGNITION: &str = "speech recognition";
 const NOT_ON_A_SIMULATED_PHONE: &str = "unavailable";
 
 pub type Ask = fn(&Value) -> Value;
@@ -128,6 +130,11 @@ impl PhoneBridge {
     fn unsupported(&self, name: &str) -> Reply {
         self.effect(json!({ "kind": "unsupported", "name": name }));
         Reply::Unsupported
+    }
+
+    fn unavailable(&self, name: &str, answer: &Value) -> Reply {
+        self.effect(json!({ "kind": "unsupported", "name": name }));
+        text(answer)
     }
 
     fn keep_early(&self, waiting: Early) -> Reply {
@@ -401,12 +408,18 @@ impl PhoneBridge {
             Request::WriteSecret { name, value } => self.write_secret(name, value),
             Request::Screen => text(&self.state().device.screen()),
             Request::CaptureScreen => self.capture(),
-            Request::AiAvailability => text(&json!({
-                "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "provider": "apple",
-            })),
-            Request::SpeechAvailability { .. } => text(&json!({
-                "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
-            })),
+            Request::AiAvailability => self.unavailable(
+                ON_DEVICE_AI,
+                &json!({
+                    "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "provider": "apple",
+                }),
+            ),
+            Request::SpeechAvailability { .. } => self.unavailable(
+                SPEECH_RECOGNITION,
+                &json!({
+                    "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
+                }),
+            ),
             Request::SetIntents { .. } | Request::FileSavedMedia { .. } => Reply::Flag(true),
             Request::RefreshEmoji
             | Request::RefreshDecorations
@@ -437,8 +450,8 @@ fn unsupported_name(request: &Request) -> &'static str {
         Request::Confirm { .. } => "confirm",
         Request::PictureInPicture { .. } => "picture in picture",
         Request::VisionText { .. } => "text recognition",
-        Request::SpeechTranscribe { .. } => "speech recognition",
-        Request::AiGenerate { .. } => "on-device AI",
+        Request::SpeechTranscribe { .. } => SPEECH_RECOGNITION,
+        Request::AiGenerate { .. } => ON_DEVICE_AI,
         Request::TextEmbeddings { .. } => "text embeddings",
         _ => "this call",
     }

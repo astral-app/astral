@@ -75,6 +75,7 @@ export class PhoneControl {
 	readonly phone = new SimulatedPhone();
 	#question = cell<PhoneQuestion | null>(null);
 	#notes = cell<PhoneLine[]>([]);
+	#unsupported = cell<string[]>([]);
 	#problem = cell<string | null>(null);
 	#profile: CloudProfile | null = null;
 	#session: string | null = null;
@@ -110,6 +111,11 @@ export class PhoneControl {
 	/** What the addon logged, and what the phone was asked to do outside the screen or could not simulate. */
 	get notes() {
 		return this.#notes.get();
+	}
+
+	/** What the addon used since it started that only a real phone can answer for. */
+	get unsupported() {
+		return this.#unsupported.get();
 	}
 
 	/** Why the addon does not run, when it does not. */
@@ -437,6 +443,7 @@ export class PhoneControl {
 		}
 
 		this.#notes.set([]);
+		this.#unsupported.set([]);
 		this.#id = addon.id;
 		this.#playing += 1;
 
@@ -508,6 +515,7 @@ export class PhoneControl {
 		this.fail(null);
 		this.#question.set(null);
 		this.#notes.set([]);
+		this.#unsupported.set([]);
 
 		const server = await this.#server;
 
@@ -609,6 +617,16 @@ export class PhoneControl {
 		this.fail(!plugin || plugin.running ? null : (plugin.error ?? 'The addon did not start.'));
 	}
 
+	private doubt(name: string) {
+		const doubted = this.#unsupported.get();
+
+		this.note(`Not simulated: ${name}`);
+
+		if (!doubted.includes(name)) {
+			this.#unsupported.set([...doubted, name]);
+		}
+	}
+
 	private note(text: string, source?: number) {
 		const notes = this.#notes.get();
 
@@ -695,6 +713,8 @@ export class PhoneControl {
 				this.logged(text('line'));
 				break;
 			case 'unsupported':
+				this.doubt(text('name'));
+				break;
 			case 'unsimulated':
 				this.note(`Not simulated: ${text('name')}`);
 				break;

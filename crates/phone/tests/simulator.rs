@@ -13,7 +13,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai"]
 
 [[authors]]
 name = "adrian"
@@ -1463,4 +1463,30 @@ fn what_an_addon_changed_leads_back_to_it() {
     let steps = run.simulator.why(coloured.into()).steps;
     let color = &steps[0].changes[0];
     assert_eq!(color.by[0].way, "style_text");
+}
+
+#[test]
+fn what_an_addon_uses_that_the_phone_cannot_vouch_for_is_named() {
+    let mut run = start(
+        Some(
+            r#"
+astral.ai.available()
+astral.discord.request({ method = "GET", path = "/quests/@me" }, fn() end)
+"#,
+        ),
+        "",
+    );
+
+    for _ in 0..20 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let named: Vec<&str> = run
+        .effects
+        .iter()
+        .filter(|effect| effect["kind"] == "unsupported")
+        .filter_map(|effect| effect["name"].as_str())
+        .collect();
+    assert_eq!(named, ["on-device AI", "GET /quests/@me"]);
 }
