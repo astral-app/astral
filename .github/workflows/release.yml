@@ -9,10 +9,6 @@ on:
     secrets:
       DKRYPT_API_KEY:
         required: true
-      MBX_R2_ACCESS_KEY_ID:
-        required: false
-      MBX_R2_SECRET_ACCESS_KEY:
-        required: false
       ASTRAL_ANDROID_SIGNING_KEY:
         required: false
       ASTRAL_ANDROID_SIGNING_CERTIFICATE:
@@ -83,8 +79,6 @@ jobs:
       version: ${{ needs.label.outputs.version }}
     secrets:
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
-      MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
-      MBX_R2_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
 

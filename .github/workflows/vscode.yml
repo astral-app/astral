@@ -27,6 +27,14 @@ permissions:
   actions: read
   contents: read
 
+env:
+  SHARED_CACHE: ${{ secrets.MBX_R2_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
+  MBX_REMOTE_S3_REGION: auto
+  MBX_REMOTE_TRUST_WRITES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
+
 jobs:
   extension:
     name: Check, package and publish
@@ -44,9 +52,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          remote-url: ${{ env.SHARED_CACHE }}
+          namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-vscode-
