@@ -3,12 +3,19 @@ import type { CloudProfile } from './workspace/cloud';
 
 import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';
 import { sampleGateway, type GatewayDispatch, type GatewayPlace } from './sim/gateway';
+import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 
 export type PhoneLook = { theme: string; emoji: string };
-export type PhoneAddon = { id: string; files: PhoneFile[]; manifest: string; main: string };
+export type PhoneAddon = {
+	id: string;
+	files: PhoneFile[];
+	manifest: string;
+	main: string;
+	disk: string;
+};
 
 /** Something the phone asks the person at it, which the studio shows over the screen. */
 export type PhoneQuestion =
@@ -24,6 +31,7 @@ const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
+const MINUTE_MS = 60_000;
 const LAST_BATCH = 100_000;
 const WEB_LINK = /^https?:\/\//;
 
@@ -49,6 +57,14 @@ async function encoded(file: File): Promise<string> {
 	return btoa(binary);
 }
 
+function offsetMinutes(zone: string): number {
+	const now = new Date();
+	const local = (timeZone: string) =>
+		Date.parse(`${now.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`);
+
+	return Math.round((local(zone) - local('UTC')) / MINUTE_MS);
+}
+
 /** Runs the studio's addon on the simulated phone and answers what the phone asks of the computer. */
 export class PhoneControl {
 	readonly phone = new SimulatedPhone();
@@ -56,10 +72,12 @@ export class PhoneControl {
 	#notes = cell<PhoneLine[]>([]);
 	#problem = cell<string | null>(null);
 	#profile: CloudProfile | null = null;
+	#session: string | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
 	#locale = 'en-US';
 	#scene = '';
+	#zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	#id = '';
 	#addon?: () => PhoneAddon;
 	#capture?: Uint8Array;
@@ -173,6 +191,15 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Lets the phone send requests browsers block through the signed-in account.
+	 * @param session The account's session, or null when signed out.
+	 */
+	relayFor(session: string | null) {
+		this.#session = session;
+		this.phone.signIn(session);
+	}
+
+	/**
 	 * Dresses the phone in the studio's theme and emoji.
 	 * @param look The theme's source and the emoji pictures.
 	 */
@@ -211,6 +238,29 @@ export class PhoneControl {
 			this.#locale = locale;
 			this.restartIfOn();
 		}
+	}
+
+	/**
+	 * Moves the phone to another time zone, which restarts it.
+	 * @param zone The IANA zone name.
+	 */
+	travel(zone: string) {
+		if (zone !== this.#zone) {
+			this.#zone = zone;
+			this.restartIfOn();
+		}
+	}
+
+	/** Forgets everything the addon and astral stored on this phone, then starts it as new. */
+	async erase() {
+		const disk = this.#addon?.().disk;
+
+		if (disk) {
+			this.phone.stop();
+			await eraseDisk(disk);
+		}
+
+		await this.start();
 	}
 
 	/**
@@ -355,7 +405,7 @@ export class PhoneControl {
 			server,
 			me: this.#profile as JsonObject | null,
 			scene: this.#scene || null,
-			offset_minutes: -new Date().getTimezoneOffset(),
+			offset_minutes: offsetMinutes(this.#zone),
 			device: { locale: this.#locale },
 		};
 
@@ -364,6 +414,8 @@ export class PhoneControl {
 			setup,
 			style: this.#look,
 			opened: this.#capture,
+			disk: addon?.disk,
+			session: this.#session,
 		});
 
 		if (this.#network !== 'online') {
@@ -524,6 +576,11 @@ export class PhoneControl {
 			case 'unsupported':
 			case 'unsimulated':
 				this.note(`Not simulated: ${text('name')}`);
+				break;
+			case 'relayed':
+				this.note(
+					`${text('host')} does not answer web pages, so its requests go through api.astral.llc`,
+				);
 				break;
 			case 'offline':
 				this.note(`Offline: ${text('method')} ${text('path')} was not sent`);

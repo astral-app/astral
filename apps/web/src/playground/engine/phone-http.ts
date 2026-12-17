@@ -25,9 +25,34 @@ const FORBIDDEN = new Set([
 ]);
 const OFFLINE = 'The Internet connection appears to be offline.';
 const BLOCKED =
-	'the browser blocked this request; the server does not allow web pages to read it (CORS)';
+	'the browser blocked this request; the server does not allow web pages to read it (CORS). Sign in, and the studio sends it through astral instead';
+const TIMED_OUT = 'request failed: timeout';
+const UNREACHABLE = 'the server could not be reached';
+const CANCELLED = 'request failed: cancelled';
+const RELAY = 'https://api.astral.llc/v1/studio/relay';
+const RELAY_REQUEST = 'x-relay-request';
+const RELAY_ANSWER = 'x-relay-answer';
+const ONLY_A_SERVER_SENDS = new Set(['user-agent', 'cookie', 'origin', 'referer']);
+const READS = new Set(['GET', 'HEAD']);
+
+type RelayAnswer = { status: number; url: string; headers: Record<string, string> };
 
 let network: PhoneNetwork = 'online';
+let session: string | null = null;
+let tellRelayed: (host: string) => void = () => undefined;
+const open = new Set<string>();
+const closed = new Set<string>();
+const told = new Set<string>();
+
+/**
+ * Lets requests that browsers block go through astral's service, for a signed-in account.
+ * @param token The account's session, or null when signed out.
+ * @param listener Hears each host that is reached that way, once.
+ */
+export function relayAs(token: string | null, listener: (host: string) => void) {
+	session = token;
+	tellRelayed = listener;
+}
 
 /**
  * Sets how good the phone's connection is.
@@ -57,10 +82,95 @@ function allowedHeaders(options: HttpOptions): [string, string][] {
 	);
 }
 
-function bodyOf(options: HttpOptions): BodyInit | undefined {
-	const method = (options.method ?? 'GET').toUpperCase();
+function methodOf(options: HttpOptions): string {
+	return (options.method ?? 'GET').toUpperCase();
+}
 
-	if (method === 'GET' || method === 'HEAD') {
+function originOf(url: string): string {
+	return URL.canParse(url) ? new URL(url).origin : '';
+}
+
+function relaysFirst(options: HttpOptions): boolean {
+	const origin = originOf(options.url);
+
+	if (!session || !origin.startsWith('https:')) {
+		return false;
+	}
+
+	return (
+		closed.has(origin) ||
+		Object.keys(options.headers ?? {}).some((name) =>
+			ONLY_A_SERVER_SENDS.has(name.toLowerCase()),
+		) ||
+		(!READS.has(methodOf(options)) && !open.has(origin))
+	);
+}
+
+function relayHeaders(options: HttpOptions): [string, string][] {
+	const { url, headers } = options;
+	const asked = JSON.stringify({ url, method: methodOf(options), headers: headers ?? {} });
+
+	return [
+		['authorization', `Bearer ${session}`],
+		['content-type', 'application/octet-stream'],
+		[RELAY_REQUEST, encodeURIComponent(asked)],
+	];
+}
+
+function noteRelayed(url: string) {
+	const { host } = new URL(url);
+
+	if (!told.has(host)) {
+		told.add(host);
+		tellRelayed(host);
+	}
+}
+
+function relayed(
+	options: HttpOptions,
+	status: number,
+	answer: string | null,
+	body: Uint8Array,
+): JsonValue {
+	if (status !== 200 || !answer) {
+		const refused = JSON.parse(new TextDecoder().decode(body)) as { message?: string };
+
+		return failure(options.url, refused.message ?? `The relay answered ${status}.`);
+	}
+
+	const { url, status: code, headers } = JSON.parse(decodeURIComponent(answer)) as RelayAnswer;
+
+	noteRelayed(options.url);
+
+	return result(url, code, headers, body);
+}
+
+async function exchangeRelayed(
+	options: HttpOptions,
+	signal: AbortSignal,
+	chunk?: (data: string) => void,
+): Promise<JsonValue> {
+	const response = await fetch(RELAY, {
+		method: 'POST',
+		headers: relayHeaders(options),
+		body: bodyOf(options),
+		credentials: 'omit',
+		signal,
+	});
+	const body = new Uint8Array(await response.arrayBuffer());
+	const answer = relayed(options, response.status, response.headers.get(RELAY_ANSWER), body);
+
+	if (chunk && (answer as JsonObject).ok) {
+		chunk(base64(body));
+
+		return { ...(answer as JsonObject), body: '' };
+	}
+
+	return answer;
+}
+
+function bodyOf(options: HttpOptions): BodyInit | undefined {
+	if (READS.has(methodOf(options))) {
 		return undefined;
 	}
 
@@ -129,15 +239,43 @@ export async function exchange(
 	}
 
 	const timeout = AbortSignal.timeout(options.timeout_ms ?? DEFAULT_TIMEOUT_MS);
+	const stopped = chunk ? signal : AbortSignal.any([signal, timeout]);
+	const relay = () =>
+		exchangeRelayed(options, stopped, chunk).catch(() =>
+			failure(options.url, timeout.aborted ? TIMED_OUT : UNREACHABLE),
+		);
+
+	if (relaysFirst(options)) {
+		return relay();
+	}
+
+	let response: Response;
 
 	try {
-		const response = await fetch(options.url, {
+		response = await fetch(options.url, {
 			method: options.method ?? 'GET',
 			headers: allowedHeaders(options),
 			body: bodyOf(options),
 			credentials: 'omit',
-			signal: chunk ? signal : AbortSignal.any([signal, timeout]),
+			signal: stopped,
 		});
+	} catch {
+		if (stopped.aborted) {
+			return failure(options.url, timeout.aborted ? TIMED_OUT : CANCELLED);
+		}
+
+		if (session && READS.has(methodOf(options))) {
+			closed.add(originOf(options.url));
+
+			return relay();
+		}
+
+		return failure(options.url, BLOCKED);
+	}
+
+	open.add(originOf(options.url));
+
+	try {
 		const headers = Object.fromEntries(response.headers);
 
 		if (chunk && response.ok) {
@@ -153,8 +291,28 @@ export async function exchange(
 			new Uint8Array(await response.arrayBuffer()),
 		);
 	} catch {
-		return failure(options.url, timeout.aborted ? 'request failed: timeout' : BLOCKED);
+		return failure(options.url, timeout.aborted ? TIMED_OUT : UNREACHABLE);
 	}
+}
+
+function sendNow(
+	url: string,
+	method: string,
+	headers: [string, string][],
+	body: BodyInit | undefined,
+): XMLHttpRequest {
+	const request = new XMLHttpRequest();
+
+	request.open(method, url, false);
+	request.responseType = 'arraybuffer';
+
+	for (const [name, value] of headers) {
+		request.setRequestHeader(name, value);
+	}
+
+	request.send(body as XMLHttpRequestBodyInit | undefined);
+
+	return request;
 }
 
 /**
@@ -167,20 +325,45 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 		return failure(options.url, OFFLINE);
 	}
 
-	const request = new XMLHttpRequest();
+	const relay = (): JsonValue => {
+		try {
+			const request = sendNow(RELAY, 'POST', relayHeaders(options), bodyOf(options));
+
+			return relayed(
+				options,
+				request.status,
+				request.getResponseHeader(RELAY_ANSWER),
+				new Uint8Array(request.response as ArrayBuffer),
+			);
+		} catch {
+			return failure(options.url, UNREACHABLE);
+		}
+	};
+
+	if (relaysFirst(options)) {
+		return relay();
+	}
+
+	let request: XMLHttpRequest;
 
 	try {
-		request.open(options.method ?? 'GET', options.url, false);
-		request.responseType = 'arraybuffer';
+		request = sendNow(
+			options.url,
+			options.method ?? 'GET',
+			allowedHeaders(options),
+			bodyOf(options),
+		);
+	} catch {
+		if (session && READS.has(methodOf(options))) {
+			closed.add(originOf(options.url));
 
-		for (const [name, value] of allowedHeaders(options)) {
-			request.setRequestHeader(name, value);
+			return relay();
 		}
 
-		request.send(bodyOf(options) as XMLHttpRequestBodyInit | undefined);
-	} catch {
 		return failure(options.url, BLOCKED);
 	}
+
+	open.add(originOf(options.url));
 
 	const headers = Object.fromEntries(
 		request

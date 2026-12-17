@@ -124,6 +124,10 @@ export function PlaygroundApp() {
 		(profile) => session.control.signIn(profile),
 	);
 	createEffect(
+		() => workspace.cloud.session,
+		(token) => session.control.relayFor(token),
+	);
+	createEffect(
 		() => ({ theme: studio.themeSource, emoji: studio.emojiImages }),
 		(look) => session.control.wear(look),
 	);
@@ -361,6 +365,14 @@ export function PlaygroundApp() {
 				icon: RestartIcon,
 				keys: KEYS.run,
 				run: () => session.reset(),
+			},
+			plugin && {
+				id: 'erase',
+				label: "Erase the phone's storage",
+				group: 'Code',
+				icon: ResetIcon,
+				danger: true,
+				run: () => void session.control.erase().catch(() => undefined),
 			},
 			plugin && {
 				id: 'format',

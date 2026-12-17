@@ -50,6 +50,12 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 Each answers with the updated listing. A plugin's page in astral opens Ratings & Reviews, where a signed-in user picks stars, writes or edits a review and deletes it. The table comes from `migrations/0004_reviews.sql`.
 
+## Studio relay
+
+`POST /v1/studio/relay` sends an addon's request for the studio when the browser blocks it (CORS) or cannot send its headers. The caller must be signed in, and gets 120 requests a minute. The request's address, method and headers travel as URI-encoded JSON in `x-relay-request`, the body as it is; the answer's status, address and headers come back in `x-relay-answer`.
+
+Only public `https` names are reachable: no IP addresses, ports, local names, or astral's own hosts, and each redirect is checked again. Bodies are limited to 1 MiB each way. Cookies a server sets are dropped, and nothing is stored or logged.
+
 ## Studio server mirror
 
 Every 15 minutes a second cron run reads the astral Discord server as `@everyone` sees it and stores one snapshot, which the addon studio's phone shows:

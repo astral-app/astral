@@ -98,6 +98,7 @@ export class Session {
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
 	#authors = cell<Author[]>([]);
+	#plugin = 'draft';
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
 	#phoneLog = cell<PhoneLine[]>([]);
@@ -329,7 +330,8 @@ export class Session {
 		return format(this.source);
 	}
 
-	open(source: string, positions: Positions = {}, authors: Author[] = []) {
+	open(source: string, positions: Positions = {}, authors: Author[] = [], plugin = 'draft') {
+		this.#plugin = plugin;
 		this.source = source;
 		this.flowPositions = positions;
 		this.#authors.set(authors);
@@ -338,7 +340,7 @@ export class Session {
 	}
 
 	loadExample(name: string) {
-		this.open(examples[name] ?? this.source);
+		this.open(examples[name] ?? this.source, {}, [], `example:${name}`);
 	}
 
 	apiVersion(): string {
@@ -616,6 +618,7 @@ export class Session {
 			id: built.id,
 			manifest: built.text,
 			main: this.source,
+			disk: this.#plugin,
 			files: [
 				{ name: `${built.id}/manifest.toml`, text: built.text },
 				{ name: `${built.id}/main.lua`, text: this.source },
@@ -626,6 +629,15 @@ export class Session {
 	private syncPhone() {
 		clearTimeout(this.coreTimer);
 		this.coreTimer = setTimeout(() => void this.control.reload(), CORE_SYNC_MS);
+	}
+
+	/**
+	 * Ties the phone's storage to a plugin, once a draft is saved as one.
+	 * @param plugin The plugin's id.
+	 */
+	keepAs(plugin: string) {
+		this.#plugin = plugin;
+		void this.control.phone.save(plugin);
 	}
 
 	exportPlugin(name: string) {
