@@ -291,7 +291,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 A scenario starts from a freshly opened Discord. On a device, run `astral dev screen keep` once and reopen Discord, so `wait` also sees what astral draws. `astral studio phone [<plugin folder>...]` starts the simulated phone by itself; `DEVICE=studio` points every `astral dev` command at it.
 
-`astral e2e record <file>` writes a scenario from the named controls you press on the emulator (on iOS only channel and sticker presses are seen yet) over `--seconds` (60 by default), with a `pause` step where you waited a second or more. `packages/e2e` holds the shared scenarios. `astral dev press <id>` presses one control by hand, `astral dev find <id>` says where one is, and the MCP server offers `press`, `tree` and `e2e`.
+The studio's History tab lists everything that happened on the simulated phone, shows the screen as it was at any of it, and saves it as a scenario: export the addon next to the file, then run it on a phone or in CI. `astral e2e record <file>` writes a scenario from the named controls you press on the emulator (on iOS only channel and sticker presses are seen yet) over `--seconds` (60 by default), with a `pause` step where you waited a second or more. `packages/e2e` holds the shared scenarios. `astral dev press <id>` presses one control by hand, `astral dev find <id>` says where one is, and the MCP server offers `press`, `tree` and `e2e`.
 
 ## Parity with the phone
 

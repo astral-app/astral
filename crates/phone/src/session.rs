@@ -314,7 +314,12 @@ fn pressable(node: &Value) -> bool {
         .is_some_and(|events| events.iter().any(|event| event == PRESS))
 }
 
-fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Option<i32> {
+pub(crate) fn identified(
+    tree: &Value,
+    identifier: &str,
+    prefix: bool,
+    after: usize,
+) -> Option<i32> {
     let mut nodes = Vec::new();
     in_screen_order(tree, false, &mut nodes);
     let matches = |node: &Value| {

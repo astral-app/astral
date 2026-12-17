@@ -61,6 +61,23 @@
 	font-size: 12px;
 }
 
+.past-notice {
+	position: absolute;
+	top: 15px;
+	left: 50%;
+	z-index: 45;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(88, 101, 242, 0.95);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	translate: -50% 0;
+}
+
 .real-screen-device .phoenix-gpu-target.real-pressed {
 	filter: none;
 	background: rgb(255 255 255 / 8%);

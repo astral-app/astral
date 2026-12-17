@@ -671,6 +671,7 @@ export function PlaygroundApp() {
 					<Console
 						session={session}
 						plugin={workspace.collections.open?.plugin ?? 'draft'}
+						title={workspace.title}
 						debug={debug}
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}

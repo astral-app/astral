@@ -1,0 +1,471 @@
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+
+use astral_core::lua::host::activity;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::simulator::Frame;
+
+const IDENTIFIER: &str = "accessibilityId";
+const MOMENTS: usize = 300;
+const ON_ITS_OWN_MS: f64 = 2000.0;
+const SHOT_EVERY_MS: f64 = 250.0;
+const SETTLING_MS: f64 = 400.0;
+const NAMED_CHANGES: usize = 24;
+const TOLD: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Cause {
+    Start,
+    Tap {
+        label: String,
+        control: Option<Control>,
+    },
+    Hold {
+        label: String,
+        control: Option<Control>,
+    },
+    Type {
+        label: String,
+        text: String,
+    },
+    Slide {
+        label: String,
+        value: f64,
+    },
+    Open {
+        route: String,
+    },
+    Back {
+        control: Option<Control>,
+    },
+    Reply,
+    Submit,
+    Dismiss,
+    Gateway {
+        event: String,
+    },
+    Person {
+        name: String,
+        deed: String,
+    },
+    Addon {
+        route: String,
+    },
+    Condition {
+        name: String,
+    },
+    Phone,
+}
+
+impl Cause {
+    fn repeats(&self, other: &Cause) -> bool {
+        match (self, other) {
+            (Cause::Type { label, .. }, Cause::Type { label: again, .. }) => label == again,
+            (Cause::Slide { label, .. }, Cause::Slide { label: again, .. }) => label == again,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Control {
+    pub identifier: String,
+    pub after: usize,
+}
+
+#[derive(Clone, Debug)]
+struct Body {
+    content: Arc<Value>,
+    children: Arc<[i64]>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Shot {
+    bodies: HashMap<i64, Body>,
+    root: i64,
+    page: u64,
+    depth: usize,
+    route: &'static str,
+}
+
+#[derive(Debug)]
+pub struct Moment {
+    pub id: u64,
+    pub at_ms: Option<f64>,
+    pub cause: Cause,
+    pub told: Vec<Value>,
+    activity: u64,
+    shot: Option<Arc<Shot>>,
+}
+
+#[derive(Default)]
+pub struct Journal {
+    moments: VecDeque<Moment>,
+    next: u64,
+    on: bool,
+    owed: bool,
+    shot_ms: f64,
+}
+
+fn is_fixed_name(identifier: &str) -> bool {
+    let fixed = |byte: u8| byte.is_ascii_lowercase() || b"._-".contains(&byte);
+
+    identifier.bytes().all(fixed) && identifier.contains(['.', '_', '-'])
+}
+
+fn children(node: &Value) -> impl Iterator<Item = &Value> {
+    node["children"].as_array().into_iter().flatten()
+}
+
+fn body(node: &Value, before: Option<&Body>) -> Body {
+    let ids: Vec<i64> = children(node)
+        .filter_map(|child| child["id"].as_i64())
+        .collect();
+    let same_content = before.filter(|body| {
+        body.content["kind"] == node["kind"] && body.content["props"] == node["props"]
+    });
+
+    Body {
+        content: same_content.map_or_else(
+            || Arc::new(json!({ "kind": node["kind"], "props": node["props"] })),
+            |body| Arc::clone(&body.content),
+        ),
+        children: before
+            .filter(|body| *body.children == *ids)
+            .map_or_else(|| ids.into(), |body| Arc::clone(&body.children)),
+    }
+}
+
+impl Shot {
+    fn take(frame: &Frame, before: Option<&Shot>) -> Shot {
+        let mut shot = Shot {
+            root: frame.tree["id"].as_i64().unwrap_or_default(),
+            page: frame.page,
+            depth: frame.depth,
+            route: frame.route,
+            ..Shot::default()
+        };
+        let mut waiting = vec![&frame.tree];
+
+        while let Some(node) = waiting.pop() {
+            waiting.extend(children(node));
+
+            if let Some(id) = node["id"].as_i64() {
+                let known = before.and_then(|shot| shot.bodies.get(&id));
+                shot.bodies.insert(id, body(node, known));
+            }
+        }
+
+        shot
+    }
+
+    fn node(&self, id: i64) -> Value {
+        let Some(body) = self.bodies.get(&id) else {
+            return Value::Null;
+        };
+
+        json!({
+            "id": id,
+            "kind": body.content["kind"],
+            "props": body.content["props"],
+            "children": body.children.iter().map(|child| self.node(*child)).collect::<Vec<_>>(),
+        })
+    }
+
+    fn identifiers(&self) -> impl Iterator<Item = &str> {
+        self.bodies
+            .values()
+            .filter_map(|body| body.content["props"][IDENTIFIER].as_str())
+            .filter(|identifier| !identifier.is_empty())
+    }
+
+    fn label(&self, id: i64) -> String {
+        let Some(body) = self.bodies.get(&id) else {
+            return String::new();
+        };
+        let props = &body.content["props"];
+        let own = [IDENTIFIER, "accessibilityLabel", "text"]
+            .into_iter()
+            .filter_map(|name| props[name].as_str())
+            .find(|name| !name.is_empty());
+
+        own.map_or_else(
+            || body.content["kind"].as_str().unwrap_or_default().to_owned(),
+            str::to_owned,
+        )
+    }
+}
+
+fn changed_props(before: &Value, after: &Value) -> Map<String, Value> {
+    let empty = Map::new();
+    let (before, after) = (
+        before["props"].as_object().unwrap_or(&empty),
+        after["props"].as_object().unwrap_or(&empty),
+    );
+
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|name| before.get(*name) != after.get(*name))
+        .map(|name| {
+            (
+                name.clone(),
+                json!([before.get(name.as_str()), after.get(name.as_str())]),
+            )
+        })
+        .collect()
+}
+
+fn differences(before: &Shot, after: &Shot) -> usize {
+    let shown = after
+        .bodies
+        .iter()
+        .filter(|(id, body)| {
+            before
+                .bodies
+                .get(id)
+                .is_none_or(|known| !Arc::ptr_eq(&known.content, &body.content))
+        })
+        .count();
+    let gone = before
+        .bodies
+        .keys()
+        .filter(|id| !after.bodies.contains_key(id))
+        .count();
+
+    shown + gone
+}
+
+fn changes(before: &Shot, after: &Shot) -> Vec<Value> {
+    let mut changes = Vec::new();
+
+    for (id, body) in &after.bodies {
+        match before.bodies.get(id) {
+            None => changes.push((
+                0,
+                *id,
+                json!({ "kind": "added", "node": id, "label": after.label(*id) }),
+            )),
+            Some(known) if !Arc::ptr_eq(&known.content, &body.content) => changes.push((
+                1,
+                *id,
+                json!({
+                    "kind": "changed", "node": id, "label": after.label(*id),
+                    "props": changed_props(&known.content, &body.content),
+                }),
+            )),
+            Some(_) => {}
+        }
+    }
+
+    changes.extend(
+        before
+            .bodies
+            .keys()
+            .filter(|id| !after.bodies.contains_key(id))
+            .map(|id| {
+                (
+                    2,
+                    *id,
+                    json!({ "kind": "removed", "node": id, "label": before.label(*id) }),
+                )
+            }),
+    );
+    changes.sort_by_key(|(order, id, _)| (*order, *id));
+    changes.into_iter().map(|(_, _, change)| change).collect()
+}
+
+impl Journal {
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    pub fn record(&mut self, on: bool) {
+        self.on = on;
+        self.owed = on;
+    }
+
+    pub fn note(&mut self, cause: Cause) {
+        if !self.on {
+            return;
+        }
+
+        if let Some(last) = self.moments.back_mut()
+            && last.cause.repeats(&cause)
+        {
+            last.cause = cause;
+            last.at_ms = None;
+            return;
+        }
+
+        self.next += 1;
+        self.moments.push_back(Moment {
+            id: self.next,
+            at_ms: None,
+            cause,
+            told: Vec::new(),
+            activity: activity::latest(),
+            shot: None,
+        });
+
+        if self.moments.len() > MOMENTS {
+            self.moments.pop_front();
+        }
+    }
+
+    pub fn stamp(&mut self, now_ms: f64) {
+        for moment in self.moments.iter_mut().rev() {
+            if moment.at_ms.is_some() {
+                return;
+            }
+
+            moment.at_ms = Some(now_ms);
+        }
+    }
+
+    pub fn drawn(&mut self) {
+        self.owed |= self.on;
+    }
+
+    pub fn owes_shot(&self) -> bool {
+        self.owed
+    }
+
+    pub fn shot_due_in(&self, now_ms: f64) -> Option<f64> {
+        self.owed
+            .then(|| (self.shot_ms + SHOT_EVERY_MS - now_ms).max(0.0))
+    }
+
+    fn latest_shot(&self) -> Option<&Arc<Shot>> {
+        self.moments
+            .iter()
+            .rev()
+            .find_map(|moment| moment.shot.as_ref())
+    }
+
+    fn opens_own_moment(&self, now_ms: f64) -> bool {
+        let Some(last) = self.moments.back() else {
+            return true;
+        };
+        let since = now_ms - last.at_ms.unwrap_or(now_ms);
+        let window = if last.cause == Cause::Phone {
+            ON_ITS_OWN_MS
+        } else {
+            SETTLING_MS
+        };
+
+        last.shot.is_some() && since > window
+    }
+
+    pub fn shoot(&mut self, now_ms: f64, frame: &Frame) {
+        self.owed = false;
+        self.shot_ms = now_ms;
+
+        let shot = Arc::new(Shot::take(frame, self.latest_shot().map(Arc::as_ref)));
+
+        if self.opens_own_moment(now_ms) {
+            self.note(Cause::Phone);
+            self.stamp(now_ms);
+        }
+
+        if let Some(last) = self.moments.back_mut() {
+            last.shot = Some(shot);
+        }
+    }
+
+    pub fn tell(&mut self, effects: &[Value]) {
+        if let Some(last) = self.moments.back_mut() {
+            let room = TOLD.saturating_sub(last.told.len());
+            last.told.extend(effects.iter().take(room).cloned());
+        }
+    }
+
+    pub fn moments(&self) -> impl Iterator<Item = &Moment> {
+        self.moments.iter()
+    }
+
+    fn shot_at(&self, id: u64) -> Option<&Arc<Shot>> {
+        self.moments
+            .iter()
+            .rev()
+            .filter(|moment| moment.id <= id)
+            .find_map(|moment| moment.shot.as_ref())
+    }
+
+    pub fn list(&self, after: u64) -> Value {
+        let mut before = self.shot_at(after).cloned();
+        let mut listed = Vec::new();
+
+        for moment in self.moments.iter().filter(|moment| moment.id > after) {
+            let changed = match (&before, &moment.shot) {
+                (Some(before), Some(shot)) if before.page == shot.page => differences(before, shot),
+                (_, Some(shot)) => shot.bodies.len(),
+                (_, None) => 0,
+            };
+            listed.push(json!({
+                "id": moment.id,
+                "at": moment.at_ms,
+                "cause": moment.cause,
+                "told": moment.told,
+                "activity": moment.activity,
+                "route": moment.shot.as_ref().or(before.as_ref()).map(|shot| shot.route),
+                "changed": changed,
+            }));
+            before = moment.shot.clone().or(before);
+        }
+
+        Value::Array(listed)
+    }
+
+    pub fn look(&self, id: u64) -> Option<Value> {
+        let shot = self.shot_at(id)?;
+        let before = self.shot_at(id.saturating_sub(1));
+        let changed = match before {
+            Some(before) if before.page == shot.page => changes(before, shot),
+            _ => Vec::new(),
+        };
+        let count = changed.len();
+
+        Some(json!({
+            "frame": {
+                "tree": shot.node(shot.root),
+                "page": shot.page,
+                "depth": shot.depth,
+                "route": shot.route,
+                "motion": null,
+                "taps": [],
+                "holds": [],
+            },
+            "changes": changed.into_iter().take(NAMED_CHANGES).collect::<Vec<_>>(),
+            "count": count,
+        }))
+    }
+
+    pub fn new_identifier(&self, id: u64) -> Option<String> {
+        let after = self.shot_at(id)?;
+        let before = self.shot_at(id.saturating_sub(1))?;
+
+        if Arc::ptr_eq(before, after) {
+            return None;
+        }
+
+        let known: HashSet<&str> = before.identifiers().collect();
+
+        after
+            .identifiers()
+            .filter(|identifier| !known.contains(identifier))
+            .filter(|identifier| is_fixed_name(identifier))
+            .max_by_key(|identifier| (identifier.len(), *identifier))
+            .map(str::to_owned)
+    }
+
+    pub fn first_route(&self) -> Option<&'static str> {
+        self.moments
+            .iter()
+            .find_map(|moment| moment.shot.as_ref())
+            .map(|shot| shot.route)
+    }
+}
