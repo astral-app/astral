@@ -42,6 +42,7 @@ export type ConsoleTab =
 	| 'log'
 	| 'phone'
 	| 'timeline'
+	| 'discord'
 	| 'wire'
 	| 'components'
 	| 'problems'

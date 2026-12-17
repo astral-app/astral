@@ -5,8 +5,8 @@ use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
-use astral_mirror::{ME, Person, Profile, Snapshot, View, opening_channel};
-use astral_world::{Response, Scene, World};
+use astral_mirror::{ME, Person, Profile, SERVER_ID, Snapshot, View, opening_channel};
+use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -40,6 +40,7 @@ const ONLINE_MS: f64 = 60.0;
 const SLOW_MS: f64 = 1500.0;
 const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const PRESENCE_UPDATE: u64 = 3;
+const RECENT_MESSAGES: usize = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -1101,57 +1102,18 @@ impl Simulator {
     }
 
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
-        let text = |name: &str| command[name].as_str().unwrap_or_default().to_owned();
-        let user = text("user");
-        let channel = Some(text("channel"))
-            .filter(|channel| !channel.is_empty())
-            .unwrap_or_else(|| self.channel.clone());
-
-        if !self.server.users.contains_key(&user) {
-            return Err(format!("{user} is not on the simulated Discord"));
-        }
-
-        let emoji = json!({ "id": null, "name": text("emoji") });
-        let done = match text("kind").as_str() {
-            "message" => {
-                let mut message = self.server.compose(&channel, &user, &text("content"));
-
-                if let Some(answered) = self.server.message(&channel, &text("reply")).cloned() {
-                    message["type"] = json!(19);
-                    message["message_reference"] =
-                        json!({ "channel_id": channel, "message_id": answered["id"] });
-                    message["referenced_message"] = answered;
-                }
-
-                self.server.post(message)
-            }
-            "typing" => {
-                self.server.start_typing(&channel, &user);
-                Value::Null
-            }
-            "react" | "unreact" => {
-                let on = command["kind"] == "react";
-                json!(
-                    self.server
-                        .react(&channel, &text("message"), &emoji, &user, on)
-                )
-            }
-            "edit" => self
-                .server
-                .edit_message(
-                    &channel,
-                    &text("message"),
-                    &json!({ "content": text("content") }),
-                )
-                .unwrap_or_default(),
-            "delete" => json!(self.server.remove_message(&channel, &text("message"))),
-            "presence" => {
-                self.server
-                    .set_presence(&user, &text("status"), &command["activities"]);
-                Value::Null
-            }
-            other => return Err(format!("{other} is not something people do here")),
-        };
+        let act: Doing =
+            serde_json::from_value(command.clone()).map_err(|error| error.to_string())?;
+        let channel = command["channel"]
+            .as_str()
+            .unwrap_or(&self.channel)
+            .to_owned();
+        let guild = self
+            .server
+            .guild_of(&channel)
+            .unwrap_or_else(|| SERVER_ID.to_owned());
+        let user = command["user"].as_str().unwrap_or_default();
+        let done = self.server.act(user, &guild, &channel, act)?;
         self.sync();
 
         Ok(done)
@@ -1310,6 +1272,12 @@ impl Simulator {
             })).collect::<Vec<_>>(),
             "people": shown.people.iter().map(|(id, person)| json!({
                 "id": if id == ME { &self.client.me } else { id }, "name": person.name, "bot": person.bot,
+                "status": self.client.presences.get(if id == ME { &self.client.me } else { id }).map_or(Value::Null, |presence| presence["status"].clone()),
+                "tie": self.client.relationship(if id == ME { &self.client.me } else { id }),
+            })).collect::<Vec<_>>(),
+            "messages": self.client.messages.get(&self.channel).into_iter().flat_map(|messages| messages.values().rev()).take(RECENT_MESSAGES).map(|message| json!({
+                "id": message["id"], "author": message["author"]["id"], "content": message["content"],
+                "name": message["author"]["global_name"].as_str().or_else(|| message["author"]["username"].as_str()),
             })).collect::<Vec<_>>(),
         })
     }

@@ -171,6 +171,11 @@ impl World {
 
                 vec![self.message_row(&channel, id)]
             }
+            "TYPING_START" => {
+                self.note_typing(&channel, text(data, "user_id"));
+
+                Vec::new()
+            }
             "MESSAGE_ACK" => {
                 let message = data["message_id"].clone();
                 let state = self.read_state(&channel);
@@ -200,6 +205,36 @@ impl World {
                 }
 
                 vec![self.member_row(guild, user)]
+            }
+            "GUILD_UPDATE" => {
+                let id = text(data, "id").to_owned();
+
+                if let Some(found) = self.guilds.get_mut(&id) {
+                    found.properties = data.clone();
+                }
+
+                vec![self.guild_row(&id)]
+            }
+            "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => {
+                let guild = text(data, "guild_id").to_owned();
+                let role = &data["role"];
+
+                if let Some(found) = self.guilds.get_mut(&guild) {
+                    found
+                        .roles
+                        .insert(text(role, "id").to_owned(), role.clone());
+                }
+
+                vec![self.guild_row(&guild)]
+            }
+            "GUILD_ROLE_DELETE" => {
+                let guild = text(data, "guild_id").to_owned();
+
+                if let Some(found) = self.guilds.get_mut(&guild) {
+                    found.roles.remove(text(data, "role_id"));
+                }
+
+                vec![self.guild_row(&guild)]
             }
             "GUILD_DELETE" => {
                 let id = text(data, "id").to_owned();
@@ -267,6 +302,7 @@ impl World {
         }
 
         self.insert(message);
+        self.stop_typing(channel, &author_id);
 
         if author_id == self.me {
             self.read_state(channel)["last_message_id"] = json!(id);

@@ -1,4 +1,4 @@
-import type { JsonObject } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/server/sync';
 import type { CloudProfile } from './workspace/cloud';
 
 import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';
@@ -7,6 +7,7 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import type { WorldFacts } from './world-panel';
 
 export type PhoneLook = { theme: string; emoji: string };
 export type PhoneAddon = {
@@ -76,7 +77,7 @@ export class PhoneControl {
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
 	#locale = 'en-US';
-	#scene = '';
+	#scene = cell('');
 	#zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	#id = '';
 	#addon?: () => PhoneAddon;
@@ -156,6 +157,23 @@ export class PhoneControl {
 				}
 			}, after);
 		}
+	}
+
+	/**
+	 * Reads who and what is on the simulated Discord.
+	 * @returns Its people, channels and the open channel's newest messages.
+	 */
+	world(): Promise<WorldFacts> {
+		return this.phone.tool<WorldFacts>('phone_facts', null);
+	}
+
+	/**
+	 * Does something as another person on the simulated Discord.
+	 * @param command Who does what.
+	 * @returns What came of it.
+	 */
+	act(command: JsonObject): Promise<JsonValue> {
+		return this.phone.tool('phone_act', command);
 	}
 
 	/**
@@ -268,14 +286,14 @@ export class PhoneControl {
 	 * @param scene The scene's name, or an empty string for the usual one.
 	 */
 	setScene(scene: string) {
-		if (scene !== this.#scene) {
-			this.#scene = scene;
+		if (scene !== this.#scene.get()) {
+			this.#scene.set(scene);
 			this.restartIfOn();
 		}
 	}
 
 	get scene() {
-		return this.#scene;
+		return this.#scene.get();
 	}
 
 	/**
@@ -404,7 +422,7 @@ export class PhoneControl {
 		const setup: JsonObject = {
 			server,
 			me: this.#profile as JsonObject | null,
-			scene: this.#scene || null,
+			scene: this.#scene.get() || null,
 			offset_minutes: offsetMinutes(this.#zone),
 			device: { locale: this.#locale },
 		};
