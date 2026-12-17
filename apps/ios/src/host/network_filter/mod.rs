@@ -127,7 +127,6 @@ static GATEWAY: Mutex<Gateway> = Mutex::new(Gateway {
     task: None,
     readable: false,
     transcoder: None,
-    invalidate_after_hello: false,
     injected: VecDeque::new(),
 });
 
@@ -135,7 +134,6 @@ struct Gateway {
     task: Option<Weak<AnyObject>>,
     readable: bool,
     transcoder: Option<GatewayTranscoder>,
-    invalidate_after_hello: bool,
     injected: VecDeque<String>,
 }
 

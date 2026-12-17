@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::sync::atomic::Ordering;
 
 use astral_core::app;
 use astral_core::network::gateway_url;
@@ -13,8 +12,8 @@ use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
 
 use super::{
-    DELIVERING, DELIVERY, INVALID_SESSION, INVALIDATE_AFTER_HELLO, MAX_STREAMS, Session, Snapshot,
-    forget_stream, queued, session, snapshot, streams, with_stream,
+    DELIVERING, DELIVERY, INVALID_SESSION, MAX_STREAMS, Session, Snapshot, forget_stream, queued,
+    session, snapshot, streams, with_stream,
 };
 
 pub(super) fn opened(
@@ -113,7 +112,7 @@ pub(super) fn after_message(env: &mut JNIEnv, from: &JObject, method: &GlobalRef
 
         current.on_message = Some(method.clone());
 
-        if !current.uncompressed || !INVALIDATE_AFTER_HELLO.swap(false, Ordering::AcqRel) {
+        if !current.uncompressed || !app::take_invalid_gateway_session() {
             return Ok(());
         }
 

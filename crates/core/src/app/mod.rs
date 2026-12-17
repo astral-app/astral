@@ -533,6 +533,7 @@ const FIRST_FRAME_MARK: &str = "first frame";
 
 pub fn mark_visible() {
     crate::support::trace::mark(FIRST_FRAME_MARK);
+    gateway_watchdog::set_hidden(false);
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
 
     if STARTED.load(Ordering::Acquire) {
@@ -547,6 +548,7 @@ pub fn mark_visible() {
 }
 
 pub fn mark_hidden() {
+    gateway_watchdog::set_hidden(true);
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
     guard_file(crate::diagnostics::exit_record::astral_exit_record_mark_ended);
 }
@@ -1169,6 +1171,14 @@ pub fn needs_gateway_events() -> bool {
 pub fn process_outgoing_gateway(message: &str) -> Option<String> {
     gateway_watchdog::outbound(message);
     crate::lua::host::outgoing::process_outgoing_gateway(message.as_bytes())
+}
+
+pub fn request_new_gateway_session() {
+    gateway_watchdog::request_new_session();
+}
+
+pub fn take_invalid_gateway_session() -> bool {
+    gateway_watchdog::take_invalid_session()
 }
 
 pub fn process_gateway_message(message: &str) -> Option<String> {

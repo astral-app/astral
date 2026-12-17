@@ -1,6 +1,5 @@
 use std::cell::Cell;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
 
 use astral_core::network::gateway_zstd::GatewayTranscoder;
 use jni::JNIEnv;
@@ -44,7 +43,6 @@ struct Snapshot {
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
-static INVALIDATE_AFTER_HELLO: AtomicBool = AtomicBool::new(false);
 static HOOKED_LISTENERS: Seen<String> = Seen::new();
 static HOOKED_SENDERS: Seen<String> = Seen::new();
 static STREAMS: Mutex<Vec<(GlobalRef, GatewayTranscoder)>> = Mutex::new(Vec::new());

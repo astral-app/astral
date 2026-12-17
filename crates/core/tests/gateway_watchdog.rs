@@ -90,3 +90,60 @@ fn a_handshake_paused_by_suspension_gets_a_fresh_grace_period() {
     assert_eq!(watchdog.check(405_000), None);
     assert_eq!(watchdog.check(440_000), Some(Stall::NoReady));
 }
+
+#[test]
+fn a_handshake_sent_before_hello_goes_live_on_the_answer() {
+    for (handshake, answer) in [(IDENTIFY, READY), (RESUME, RESUMED)] {
+        let mut watchdog = Watchdog::new();
+        watchdog.outbound(handshake, 1_000);
+        watchdog.inbound(HELLO, 1_200);
+        assert_eq!(watchdog.check(15_000), None);
+
+        watchdog.inbound(answer, 1_500);
+        assert_eq!(watchdog.stage, Stage::Live);
+        assert_eq!(watchdog.check(40_000), None);
+    }
+}
+
+#[test]
+fn an_answer_to_an_unseen_handshake_goes_live() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+    watchdog.inbound(READY, 2_000);
+
+    assert_eq!(watchdog.stage, Stage::Live);
+    assert_eq!(watchdog.check(40_000), None);
+}
+
+#[test]
+fn a_new_session_is_forced_only_when_discord_resumes() {
+    let mut watchdog = Watchdog::new();
+    watchdog.outbound(RESUME, 0);
+    assert!(!watchdog.take_invalid_session());
+
+    watchdog.request_new_session();
+    assert!(!watchdog.take_invalid_session());
+    watchdog.outbound(IDENTIFY, 1_000);
+    assert!(!watchdog.take_invalid_session());
+
+    watchdog.request_new_session();
+    watchdog.outbound(RESUME, 2_000);
+    assert!(watchdog.take_invalid_session());
+    assert!(!watchdog.take_invalid_session());
+}
+
+#[test]
+fn a_poll_that_slept_with_the_app_does_not_count_the_gap_as_silence() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+    watchdog.outbound(IDENTIFY, 2_000);
+    watchdog.inbound(READY, 3_000);
+    assert_eq!(watchdog.poll(5_000), None);
+
+    assert_eq!(watchdog.poll(600_000), None);
+
+    let stalled = (1..40)
+        .map(|step| 600_000 + step * 5_000)
+        .find(|now| watchdog.poll(*now).is_some());
+    assert_eq!(stalled, Some(705_000));
+}

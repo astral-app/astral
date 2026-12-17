@@ -13,6 +13,7 @@ const RESTART_COOLDOWN_MS: u64 = 60_000;
 const GATEWAY_READY_MARK: &str = "gateway ready";
 
 static WATCHDOG: Mutex<Watchdog> = Mutex::new(Watchdog::new());
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 static TICKING: AtomicBool = AtomicBool::new(false);
 static LAST_RESTART: AtomicU64 = AtomicU64::new(0);
 
@@ -37,8 +38,12 @@ fn reason(stall: Stall) -> &'static str {
 }
 
 fn restart_if_stalled() {
+    if HIDDEN.load(Ordering::Acquire) {
+        return;
+    }
+
     let now = now();
-    let Some(stall) = with_watchdog(|watchdog| watchdog.check(now)) else {
+    let Some(stall) = with_watchdog(|watchdog| watchdog.poll(now)) else {
         return;
     };
 
@@ -70,7 +75,7 @@ pub fn inbound(message: &str) {
     let went_live = with_watchdog(|watchdog| {
         let before = watchdog.stage;
         watchdog.inbound(message.as_bytes(), now());
-        before == Stage::Identifying && watchdog.stage == Stage::Live
+        matches!(before, Stage::Hello | Stage::Identifying) && watchdog.stage == Stage::Live
     });
 
     if went_live {
@@ -82,6 +87,18 @@ pub fn inbound(message: &str) {
 
 pub fn outbound(message: &str) {
     with_watchdog(|watchdog| watchdog.outbound(message.as_bytes(), now()));
+}
+
+pub fn request_new_session() {
+    with_watchdog(Watchdog::request_new_session);
+}
+
+pub fn take_invalid_session() -> bool {
+    with_watchdog(Watchdog::take_invalid_session)
+}
+
+pub fn set_hidden(hidden: bool) {
+    HIDDEN.store(hidden, Ordering::Release);
 }
 
 pub fn foreground() {

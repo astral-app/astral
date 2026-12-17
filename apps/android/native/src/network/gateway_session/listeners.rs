@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::sync::atomic::Ordering;
 
 use astral_core::app;
 use jni::JNIEnv;
@@ -15,8 +14,8 @@ use super::control::{close, dispatch_local};
 use super::delivery::{after_message, drain_queued, with_delivery};
 
 use super::{
-    DELIVERING, HOOKED_LISTENERS, INVALID_SESSION, INVALIDATE_AFTER_HELLO, forget_stream,
-    has_stream, session, snapshot, with_stream,
+    DELIVERING, HOOKED_LISTENERS, INVALID_SESSION, forget_stream, has_stream, session, snapshot,
+    with_stream,
 };
 
 fn incoming_frame<'local>(
@@ -137,7 +136,7 @@ fn after_binary(env: &mut JNIEnv, from: &JObject, method: &GlobalRef) -> Result<
 
         current.on_binary = Some(method.clone());
 
-        if !current.uncompressed || !INVALIDATE_AFTER_HELLO.swap(false, Ordering::AcqRel) {
+        if !current.uncompressed || !app::take_invalid_gateway_session() {
             return Ok(());
         }
     }
