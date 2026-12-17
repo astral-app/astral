@@ -15,6 +15,7 @@ mod patching {
     use crate::memory;
 
     const TRAMPOLINE_SIZE: usize = 256;
+    #[cfg(target_arch = "aarch64")]
     const MAX_HOOKS_AHEAD: usize = 4;
 
     struct Installed {
