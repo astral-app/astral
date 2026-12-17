@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "360.0"
-build = "127631"
-phoenixUUID = "5b80603c-f6fa-3e6d-8f02-538427f154f5"
+build = "127826"
+phoenixUUID = "542d7889-e50c-3651-8c43-85f7c2f67952"
 accessGate = 1
 expiring = []
-serdeTables = 2640
+serdeTables = 2633
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -39,7 +39,7 @@ structs = [
     "CONJURE_APP_CHANNEL_UPDATE_RELOAD,Reload",
     "CONJURE_APP_DESCRIPTION,Description",
     "CONJURE_BUILDER_DRAFT_BADGE,Draft",
-    "CONJURE_BUILDER_TITLE,Conjuring",
+    "CONJURE_BUILDER_TITLE,Conjure",
     "CONJURE_CLARIFICATION_BACK,Back",
     "CONJURE_CLARIFICATION_NEXT,Next",
     "CONJURE_CLARIFICATION_OWN_IMAGE_UPLOAD,Upload",
@@ -47,10 +47,6 @@ structs = [
     "CONJURE_CLARIFICATION_SKIP,Skip",
     "CONJURE_COMPOSER_MENTION_FILES_TITLE,Files",
     "CONJURE_COMPOSER_MENTION_TITLE,Collaborators",
-    "CONJURE_CONNECT_TOOL,MCP",
-    "CONJURE_CONNECT_TOOL_REGENERATE,Refresh",
-    "CONJURE_CONNECT_TOOL_REGENERATE_CONFIRM,Refresh",
-    "CONJURE_CONNECT_TOOL_TITLE,MCP",
     "CONJURE_CONTROL_BAR_STOP,Stop",
     "CONJURE_DEBUG_AGENT_LIMITS_HEADING,Limits",
     "CONJURE_DEBUG_AGENT_RUNES,Mana",
@@ -170,7 +166,6 @@ structs = [
     "CONJURE_VOICE_CHANNEL_PIN_PIN,Pin",
     "CONJURE_YOU_BAR_PIN_CONFIRM,Pin",
     "CONJURE_YOU_BAR_UNPIN_CONFIRM,Unpin",
-    "COPY,Copy",
     "COULD_NOT_CONNECT,FEEDBACK_OPTION_CONNECTION_SELF_COULD_NOT_CONNECT",
     "COULD_NOT_LOAD,FEEDBACK_OPTION_STREAM_SELF_COULD_NOT_LOAD",
     "COULD_NOT_LOAD,FEEDBACK_OPTION_STREAM_SOMEONE_COULD_NOT_LOAD",
@@ -229,10 +224,6 @@ structs = [
     "OAUTH2_TOKEN_REVOKE,MESSAGE_CREATE,MESSAGE_UPDATE,MESSAGE_DELETE,GUILD_CREATE,GUILD_UPDATE,CHANNEL_CREATE,THREAD_CREATE,RELATIONSHIP_ADD,RELATIONSHIP_UPDATE,RELATIONSHIP_REMOVE,PRESENCE_UPDATE,PRESENCES_REPLACE,ENTITLEMENT_CREATE,ENTITLEMENT_DELETE,VOICE_STATE_UPDATE,VOICE_STATE_UPDATE_BATCH,CALL_CREATE,CALL_UPDATE,CALL_DELETE,CHANNEL_DELETE,PASSIVE_UPDATE_V2,READY,READY_SUPPLEMENTAL",
     "OKAY,Okay",
     "OTHER,ADS,NOT_FUN",
-    "OverlayActiveNowStore,FriendsWidgetMessagesStore",
-    "OverlayActiveNowStore,FriendsWidgetMessagesStore,FriendsWidgetFriendsStore",
-    "OverlayActiveNowStore,OverlayFriendsWidgetFavoritesStore,FriendsWidgetMessagesStore",
-    "OverlayFriendsWidgetFavoritesStore,FriendsWidgetMessagesStore,FriendsWidgetFriendsStore",
     "PAYMENT_UPDATE,ORDER_UPDATE,USER_SUBSCRIPTIONS_UPDATE,USER_PAYMENT_SOURCES_UPDATE,BILLING_POPUP_BRIDGE_CALLBACK,USER_PAYMENT_BROWSER_CHECKOUT_DONE,USER_PAYMENT_CLIENT_ADD,GIFT_CODE_CREATE",
     "PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_0,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_0_TAX_EXCLUSIVE,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_0_NO_PRICE,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_0_PENDING_CANCELATION",
     "PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_1,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_1_TAX_EXCLUSIVE,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_1_NO_PRICE,PREMIUM_SUBSCRIPTION_DESCRIPTION_TIER_1_PENDING_CANCELATION",
@@ -317,6 +308,7 @@ structs = [
     "authorization,token,ticket,password,client_secret,captcha_key,captcha_cdata",
     "auto,playback,transient",
     "auto,sck,broadcast_extension",
+    "automatic,always_locked,always_unlocked",
     "automatic,fullBuilds,off",
     "autoplay,true",
     "av_error_reported,media_session_joined,screenshare_finished,voice_connection_success,voice_disconnect",
@@ -379,7 +371,6 @@ structs = [
     "data_saver,standard,best",
     "dd,dt",
     "decode,encode,process",
-    "deeplink,P",
     "default,brand,danger,premium,success",
     "default,nitro",
     "default,staging,local",
@@ -558,8 +549,7 @@ structs = [
     "ready,uploading",
     "realtime,manual",
     "reply,thinking,segment_settled,compaction,retry,saving,assistant_delta,thinking_lifecycle,todos,node,build_error,healthcheck_failed,healthcheck_deferred,deploying,preview_ready,project_named,reaction,plan_proposed,clarification,turn_result,error,ideas,intake,restore_proposal,attachment,awaiting_user,usage,app_profile_updated,preview_app_published,cover_capture",
-    "reporter,wer",
-    "request_id,over_mcp,fields,note,copy_values",
+    "request_id,fields,note,copy_values",
     "revision,bucket,override,population,hash_result,aa_mode,trigger_debugging_enabled,holdout_name,holdout_revision,holdout_bucket",
     "roleStyle,officialMessageStyle,officialMessageStyleExplicitlySet,displayNameStylesEnabled,minToastDurationMs,alwaysShowLinkDecorations,switchIconsEnabled,syncProfileThemeWithUserTheme,prefersReducedMotion,youBarNameplateAnimation,youBarAvatarDecoAnimation,saturation,desaturateUserColors,contrast,font_scale_index,classic_chat_text,voice_push_to_talk,voice_threshold_db,voice_auto_threshold,voice_vad_krisp,voice_noise_suppression,voice_echo_cancellation,voice_automatic_gain_control,voice_output_volume,voice_stream_attenuation,mobile_voice_overlay,in_app_message_sounds,screen_downtime_reminder",
     "rollout_applied,rollout_applied_single_account",
@@ -797,6 +787,7 @@ controls = [
     "settings.chat.inline_attachment_media",
     "settings.chat.inline_embed_media",
     "settings.chat.inline_emoji_suggestions",
+    "settings.chat.layout",
     "settings.chat.render_embeds",
     "settings.chat.render_reactions",
     "settings.chat.save_camera_uploads",
@@ -872,12 +863,12 @@ controls = [
 supported = true
 
 [probe]
-opsArrived = 4878700
-hostCall = 846844
-hostVtable = 89954704
+opsArrived = 4899284
+hostCall = 847512
+hostVtable = 90056544
 propertyCount = 1040
 resolved = 112
-reducerTable = 88635736
+reducerTable = 89146624
 
 [probe.properties]
 absolute = 0
