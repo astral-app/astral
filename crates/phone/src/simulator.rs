@@ -2359,6 +2359,7 @@ impl Simulator {
 
     fn manage(&mut self, deed: Deed) {
         match deed {
+            Deed::Open(route) if self.route() == Some(SERVER) => self.swap(route),
             Deed::Open(route) => {
                 self.open(route);
             }

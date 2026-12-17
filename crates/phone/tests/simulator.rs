@@ -1171,6 +1171,10 @@ fn a_moderator_renames_the_server_and_a_channel() {
     run.simulator.back();
     run.tick();
     assert!(run.shows("orbit"));
+    run.tap("Close");
+    assert_eq!(run.frame().route, "home");
+    run.tap("guild.menu");
+    run.tap("tab-settings");
 
     run.tap("Channels");
     pressed_by(&mut run, "key", "server-channel:1580000000000001005");
