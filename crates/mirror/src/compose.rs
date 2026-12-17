@@ -3,6 +3,7 @@ use crate::clock::Clock;
 use crate::dms::{group_beginning, is_group};
 use crate::guard;
 use crate::ink;
+use crate::links::Link;
 use crate::member_list;
 use crate::message::{beginning, intro, rows};
 use crate::myself;
@@ -83,6 +84,7 @@ impl<'a> Composer<'a> {
             },
             starter: self.thread().map(|thread| thread.owner.as_str()),
             private: self.direct().is_some(),
+            revealed: &self.view.revealed,
         }
     }
 
@@ -770,6 +772,18 @@ pub fn opening_channel(snapshot: &Snapshot) -> Option<&str> {
                 .find(|channel| readable(&channel.id))
         })
         .map(|channel| channel.id.as_str())
+}
+
+pub fn link(snapshot: &Snapshot, view: &View, message: &Message, shown: &str) -> Option<Link> {
+    Composer {
+        writer: Writer::new(&[], FIRST_NODE),
+        tree: &Value::Null,
+        snapshot,
+        view,
+        touched: false,
+    }
+    .writing()
+    .link(message, shown)
 }
 
 pub fn compose(

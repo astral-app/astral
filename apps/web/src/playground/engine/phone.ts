@@ -23,6 +23,7 @@ export type PhoneFrame = Omit<RawFrame, 'tree'> & { tree: ScreenNode };
 export type Happened =
 	| { kind: 'tap'; nodes: number[] }
 	| { kind: 'hold'; nodes: number[] }
+	| { kind: 'link'; node: number; link: string; text: string }
 	| { kind: 'type'; node: number; text: string }
 	| { kind: 'submit'; node: number }
 	| { kind: 'slide'; node: number; value: number }

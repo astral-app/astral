@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
+
 use crate::clock::Clock;
 use crate::compose::ME;
 use crate::ink;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{Person, Snapshot};
+use crate::snapshot::{Message, Person, Snapshot};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
@@ -29,6 +31,7 @@ pub struct Writing<'a> {
     pub clock: Clock,
     pub starter: Option<&'a str>,
     pub private: bool,
+    pub revealed: &'a BTreeSet<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -36,18 +39,21 @@ struct Look {
     size: f64,
     weight: i32,
     color: u32,
+    revealed: bool,
 }
 
 const BODY: Look = Look {
     size: BODY_SIZE,
     weight: 400,
     color: ink::PRIMARY,
+    revealed: false,
 };
 
 const QUOTED: Look = Look {
     size: 14.0,
     weight: 400,
     color: ink::SUBTLE,
+    revealed: false,
 };
 
 fn is_pictograph(character: char) -> bool {
@@ -252,7 +258,7 @@ impl Writing<'_> {
         }
     }
 
-    fn styled(run: &Run, text: String, color: u32) -> Span {
+    fn styled(run: &Run, look: Look, text: String, color: u32) -> Span {
         let mut span: Span = vec![("text", text.into()), ("color", color.into())];
         let style = run.style;
 
@@ -275,14 +281,19 @@ impl Writing<'_> {
         }
 
         if style.spoiler {
-            span.push(("bg", ink::HIDDEN.into()));
+            let fill = if look.revealed {
+                ink::TILE
+            } else {
+                ink::HIDDEN
+            };
+            span.push(("bg", fill.into()));
         }
 
         span
     }
 
     fn spans(&self, run: &Run, look: Look, emoji_size: f64, spans: &mut Vec<Prop>) {
-        let color = if run.style.spoiler {
+        let color = if run.style.spoiler && !look.revealed {
             ink::HIDDEN
         } else {
             look.color
@@ -290,7 +301,7 @@ impl Writing<'_> {
 
         if let Some(mention) = &run.mention {
             let (name, color, fill) = self.mention(mention, &run.text);
-            let mut span = Self::styled(run, format!("\u{2009}{name}\u{2009}"), color);
+            let mut span = Self::styled(run, look, format!("\u{2009}{name}\u{2009}"), color);
             span.push(("weight", 600.into()));
             span.push(("bg", fill.into()));
             span.push(("bgRadius", CHIP_RADIUS.into()));
@@ -301,11 +312,11 @@ impl Writing<'_> {
             spans.push(emoji_span(&run.text, uri, emoji_size, color, spans.len()));
         } else if let Some(timestamp) = &run.timestamp {
             let shown = self.clock.spoken(timestamp.unix.saturating_mul(1000));
-            let mut span = Self::styled(run, shown, color);
+            let mut span = Self::styled(run, look, shown, color);
             span.push(("bg", ink::TILE.into()));
             spans.push(Prop::Map(span));
         } else if run.url.is_some() {
-            let mut span = Self::styled(run, run.text.clone(), ink::LINK);
+            let mut span = Self::styled(run, look, run.text.clone(), ink::LINK);
             span.push(("weight", 400.into()));
             span.push(("link", spans.len().to_string().into()));
             span.push(("linkStaticText", true.into()));
@@ -313,11 +324,19 @@ impl Writing<'_> {
             spans.push(Prop::Map(span));
         } else if run.style.code {
             let padded = format!("\u{205f}{}\u{205f}", run.text);
-            spans.push(Prop::Map(Self::styled(run, padded, color)));
+            spans.push(Prop::Map(Self::styled(run, look, padded, color)));
         } else {
             for piece in pieces(&run.text) {
                 spans.push(match piece {
-                    Piece::Plain(text) => Prop::Map(Self::styled(run, text, color)),
+                    Piece::Plain(text) => {
+                        let mut span = Self::styled(run, look, text, color);
+
+                        if run.style.spoiler && !look.revealed {
+                            span.push(("link", spans.len().to_string().into()));
+                        }
+
+                        Prop::Map(span)
+                    }
                     Piece::Emoji(emoji) => {
                         emoji_span(&emoji, emoji_uri(&emoji), emoji_size, color, spans.len())
                     }
@@ -429,8 +448,13 @@ impl Writing<'_> {
             .collect()
     }
 
-    pub fn message(&self, source: &str, edited: bool) -> Vec<Node> {
-        self.blocks(source, BODY, edited)
+    pub fn message(&self, message: &Message) -> Vec<Node> {
+        let look = Look {
+            revealed: self.revealed.contains(&message.id),
+            ..BODY
+        };
+
+        self.blocks(&message.content, look, message.edited)
     }
 
     pub fn embed(&self, source: &str, weight: i32) -> Vec<Node> {
@@ -438,6 +462,7 @@ impl Writing<'_> {
             size: 14.0,
             weight,
             color: ink::NORMAL,
+            revealed: false,
         };
 
         self.blocks(source, look, false)
@@ -521,6 +546,21 @@ fn body(size: f64, weight: i32, color: u32) -> Node {
         .set("accessibilityTextElement", "hidden")
         .set("width", "fill")
         .on(&["linkPress", "linkLongPress", "linkLongPressEnd"])
+}
+
+pub fn link_label(text: &str, size: f64, weight: i32, line: f64) -> Node {
+    let span = vec![
+        ("text", text.into()),
+        ("color", ink::LINK.into()),
+        ("link", "0".into()),
+        ("linkStaticText", true.into()),
+        ("linkPressLook", "dim".into()),
+    ];
+
+    label("", size, weight, line, ink::LINK)
+        .set("text", Prop::Unset)
+        .set("spans", Prop::List(vec![Prop::Map(span)]))
+        .on(&["linkPress", "linkLongPress"])
 }
 
 pub fn label(text: impl Into<String>, size: f64, weight: i32, line: f64, color: u32) -> Node {

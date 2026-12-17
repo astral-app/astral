@@ -1228,3 +1228,80 @@ fn a_control_without_behaviour_says_so() {
             .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == member.as_str())
     );
 }
+
+fn text_node(run: &Run, shown: &str) -> i32 {
+    run.node(|node| {
+        node["props"]["spans"]
+            .as_array()
+            .is_some_and(|spans| spans.iter().any(|span| span["text"] == shown))
+    })
+    .unwrap_or_else(|| panic!("{shown} is not linked"))
+}
+
+#[test]
+fn links_in_a_message_lead_where_they_say() {
+    let mut run = start(None, "usual");
+    say(
+        &mut run,
+        "see https://astral.llc/docs, [the list](https://astral.llc/addons) and ||hidden words||",
+    );
+
+    for (shown, url) in [
+        ("https://astral.llc/docs", "https://astral.llc/docs"),
+        ("the list", "https://astral.llc/addons"),
+    ] {
+        let node = text_node(&run, shown);
+        run.effects.clear();
+        run.simulator.tap_link(node, "1", shown);
+        run.tick();
+        assert!(
+            run.effects
+                .iter()
+                .any(|effect| effect["kind"] == "open" && effect["url"] == url),
+            "{shown}: {:?}",
+            run.effects
+        );
+    }
+
+    let hidden = text_node(&run, "hidden words");
+    let covered = |run: &Run| {
+        let mut nodes = Vec::new();
+        visit(&run.frame().tree, &mut nodes);
+        nodes
+            .iter()
+            .filter_map(|node| node["props"]["spans"].as_array())
+            .flatten()
+            .find(|span| span["text"] == "hidden words")
+            .map(|span| span["link"].is_string())
+    };
+    assert_eq!(covered(&run), Some(true));
+    run.simulator.tap_link(hidden, "5", "hidden words");
+    run.tick();
+    assert_eq!(covered(&run), Some(false));
+}
+
+#[test]
+fn pressing_a_mention_opens_the_person() {
+    let mut run = start(None, "usual");
+    say(&mut run, &format!("hello <@{SOL}>"));
+    let mut nodes = Vec::new();
+    visit(&run.frame().tree, &mut nodes);
+    let (node, shown) = nodes
+        .iter()
+        .rev()
+        .find_map(|node| {
+            let span = node["props"]["spans"]
+                .as_array()?
+                .iter()
+                .find(|span| span["text"].as_str().is_some_and(|text| text.contains('@')))?;
+            Some((
+                i32::try_from(node["id"].as_i64()?).ok()?,
+                span["text"].as_str()?.to_owned(),
+            ))
+        })
+        .expect("a mention");
+    run.simulator.tap_link(node, "1", &shown);
+    run.tick();
+
+    assert_eq!(run.frame().route, "profile");
+}

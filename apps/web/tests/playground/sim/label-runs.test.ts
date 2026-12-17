@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { DrawLabel, DrawRun } from '~/playground/engine/preview';
-import { lineStart, measuredText, wrapRuns } from '~/playground/sim/label-runs';
+import { lineStart, measuredText, runAt, wrapRuns } from '~/playground/sim/label-runs';
 
 const plain: DrawRun = {
 	text: '',
@@ -151,5 +151,24 @@ describe('wrapRuns', () => {
 		);
 
 		expect(lines.map((line) => line.pieces.length)).toEqual([1, 3]);
+	});
+});
+
+describe('runAt', () => {
+	const label = labelOf([{ text: 'see ' }, { text: 'this link' }, { text: ' now' }]);
+	const lines = wrapRuns(label, 100, measure);
+	const [first, second] = lines;
+	const at = (x: number, y: number) => runAt(lines, label, 100, { x, y })?.text;
+
+	test('finds the run on each line a link wraps to', () => {
+		expect(lines).toHaveLength(2);
+		expect(at(5, 2)).toBe('see ');
+		expect(at(45, 2)).toBe('this link');
+		expect(at(5, (first?.height ?? 0) + 2)).toBe('this link');
+	});
+
+	test('finds nothing beside or under the words', () => {
+		expect(at(99, 2)).toBeUndefined();
+		expect(at(5, (first?.height ?? 0) + (second?.height ?? 0) + 5)).toBeUndefined();
 	});
 });

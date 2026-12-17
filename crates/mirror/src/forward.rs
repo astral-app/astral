@@ -290,7 +290,7 @@ impl Composer<'_> {
             vec![label("Tap to see message", 16.0, 400, 20.0, ink::SUBTLE)]
         } else {
             self.writing()
-                .message(&message.content, false)
+                .message(&message)
                 .into_iter()
                 .take(1)
                 .map(|block| block.set("maxLines", 2))

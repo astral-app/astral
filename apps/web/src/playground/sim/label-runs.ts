@@ -318,3 +318,35 @@ export function lineStart(label: DrawLabel, line: PlacedLine, width: number): nu
 
 	return label.align === 'right' || label.align === 'end' ? free : 0;
 }
+
+/** A place inside a label, from its corner. */
+export type TextPoint = { x: number; y: number };
+
+/**
+ * The run of a label under a point.
+ * @param lines The label's lines.
+ * @param label The label.
+ * @param width The width the label is wrapped to.
+ * @param point The point, from the label's corner.
+ * @returns The run, or nothing between and beside the words.
+ */
+export function runAt(
+	lines: PlacedLine[],
+	label: DrawLabel,
+	width: number,
+	point: TextPoint,
+): DrawRun | undefined {
+	let top = 0;
+
+	for (const line of lines) {
+		const x = point.x - lineStart(label, line, width);
+
+		if (point.y >= top && point.y < top + line.height) {
+			return line.pieces.find((piece) => x >= piece.x && x < piece.x + piece.width)?.run;
+		}
+
+		top += line.height;
+	}
+
+	return undefined;
+}

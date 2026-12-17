@@ -601,7 +601,7 @@ fn listens(tree: &Tree) -> bool {
     let pressed = |events: &Vec<Value>| {
         events
             .iter()
-            .any(|event| event == "press" || event == "longPress")
+            .any(|event| event == "press" || event == "longPress" || event == "linkPress")
     };
 
     tree.props.get("rowActions") == Some(&Value::Bool(true))

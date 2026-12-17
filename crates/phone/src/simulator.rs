@@ -6,8 +6,8 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    COOLDOWNS, Form, Forwarding, Gathering, ME, Managing, Order, Person, Profile, SERVER_ID,
-    Search, Snapshot, View, opening_channel, suggested_thread_name,
+    COOLDOWNS, Form, Forwarding, Gathering, Link, ME, Managing, Message, Order, Person, Profile,
+    SERVER_ID, Search, Snapshot, View, opening_channel, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 
+const ASTRAL_NODES: std::ops::Range<i64> = 1_000_000_000..1_500_000_000;
 const CHANNEL_LINKS: [&str; 4] = [
     "https://discord.com/channels/",
     "https://ptb.discord.com/channels/",
@@ -182,6 +183,7 @@ pub struct Simulator {
     managing: Subject,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
+    revealed: BTreeSet<String>,
     signed_in: bool,
     offset_minutes: i64,
     network: Network,
@@ -305,6 +307,100 @@ fn note_presses<'a>(
     above.pop();
 }
 
+fn label_of(node: &Value) -> &str {
+    [
+        routes::id_of(node),
+        node["props"]["accessibilityLabel"]
+            .as_str()
+            .unwrap_or_default(),
+        first_text(node).unwrap_or_default(),
+    ]
+    .into_iter()
+    .find(|name| !name.is_empty())
+    .unwrap_or_default()
+}
+
+fn name_of(pressed: &Pressed<'_>) -> String {
+    let own = label_of(pressed.node);
+
+    if !own.is_empty() {
+        return own.to_owned();
+    }
+
+    let holder = pressed
+        .above
+        .iter()
+        .map(|node| routes::id_of(node))
+        .find(|id| !id.is_empty())
+        .unwrap_or_default();
+
+    format!("unnamed in {holder}")
+}
+
+fn is_from_discord(node: &Value) -> bool {
+    node["id"]
+        .as_i64()
+        .is_some_and(|id| !ASTRAL_NODES.contains(&id))
+}
+
+fn covers_field(pressed: &Pressed<'_>) -> bool {
+    let hidden = pressed.node["props"]["accessibilityHidden"] == true;
+    let empty = pressed.node["children"]
+        .as_array()
+        .is_none_or(Vec::is_empty);
+
+    hidden
+        && empty
+        && pressed
+            .above
+            .first()
+            .is_some_and(|around| find(around, &|node| node["kind"] == "input").is_some())
+}
+
+fn note_answers<'a>(
+    route: &str,
+    node: &'a Value,
+    above: &mut Vec<(&'a Value, bool)>,
+    values: &Value,
+    found: &mut Vec<(String, bool)>,
+) -> bool {
+    if node["props"]["pointerEvents"] == "none" {
+        return false;
+    }
+
+    let around: Vec<&Value> = above.iter().rev().map(|(node, _)| *node).collect();
+    let pressed = Pressed {
+        node,
+        above: &around,
+    };
+    let acts = routes::may_act(node)
+        && (routes::act(&pressed, Touch::Tap).is_some_and(|act| act != Act::Nothing)
+            || deed(route, &pressed, values).is_some());
+    let answers = acts
+        || covers_field(&pressed)
+        || above.last().is_some_and(|(_, answers)| *answers)
+        || matches!(node["kind"].as_str(), Some("input" | "slider"));
+    above.push((node, answers));
+    let mut inside = false;
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        inside |= note_answers(route, child, above, values, found);
+    }
+
+    above.pop();
+    let holds_one = inside && !routes::listens(node, "press");
+
+    if is_from_discord(node)
+        && routes::may_act(node)
+        && routes::looks_pressable(node, "press")
+        && !holds_one
+    {
+        found.push((name_of(&pressed), answers));
+    }
+
+    answers || inside
+}
+
 fn node_id(node: &Value) -> Option<i32> {
     i32::try_from(node["id"].as_i64()?).ok()
 }
@@ -400,6 +496,7 @@ impl Simulator {
             managing: Subject::default(),
             pressed: None,
             collapsed: BTreeSet::new(),
+            revealed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
             offset_minutes: setup.offset_minutes,
             network: Network::Online,
@@ -475,6 +572,7 @@ impl Simulator {
             tags: self.tags.clone(),
             managing: self.shown_settings(),
             collapsed: self.collapsed.iter().cloned().collect(),
+            revealed: self.revealed.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
@@ -773,14 +871,15 @@ impl Simulator {
             };
             above.reverse();
 
-            if dead.is_none() && routes::looks_pressable(node, event) {
-                dead = Some(node);
-            }
-
             let pressed = Pressed {
                 node,
                 above: &above,
             };
+
+            if dead.is_none() && routes::looks_pressable(node, event) {
+                dead = Some(name_of(&pressed));
+            }
+
             let deed = (touch == Touch::Tap)
                 .then(|| {
                     deed(
@@ -815,11 +914,92 @@ impl Simulator {
             }
         }
 
-        if let Some(node) = dead {
-            self.not_simulated(node);
+        let is_dead = dead.is_some();
+        self.effects
+            .extend(dead.map(|name| json!({ "kind": "unsimulated", "name": name })));
+
+        is_dead
+    }
+
+    pub fn tap_link(&mut self, id: i32, link: &str, shown: &str) -> bool {
+        if self
+            .phone
+            .event(id, "linkPress", &Payload::Text(link.to_owned()))
+            .is_some_and(|outcome| outcome.handled)
+        {
+            return true;
         }
 
-        dead.is_some()
+        let Some(tree) = self.phone.tree() else {
+            return false;
+        };
+        let mut above = Vec::new();
+        let Some(node) = locate(&tree, i64::from(id), &mut above) else {
+            return false;
+        };
+        above.reverse();
+        let message = routes::message_row(&Pressed {
+            node,
+            above: &above,
+        })
+        .and_then(|row| row["props"]["key"].as_str())
+        .and_then(|key| self.message_anywhere(key));
+        let found = message.and_then(|message| {
+            let snapshot = self.client.snapshot();
+            astral_mirror::link(&snapshot, &self.view(&snapshot), &message, shown)
+                .map(|link| (message.id, link))
+        });
+
+        match found {
+            Some((message, link)) => self.follow_text(message, link, node),
+            None => self.unsimulated(shown.trim()),
+        }
+
+        true
+    }
+
+    fn message_anywhere(&self, id: &str) -> Option<Message> {
+        self.client
+            .message(&self.channel, id)
+            .or_else(|| {
+                self.client
+                    .messages
+                    .keys()
+                    .find_map(|channel| self.client.message(channel, id))
+            })
+            .map(|message| self.client.shown_message(message))
+    }
+
+    fn follow_text(&mut self, message: String, link: Link, node: &Value) {
+        match link {
+            Link::Url(url) => self.follow_link(json!({ "kind": "open", "url": url })),
+            Link::Person(person) => self.open_profile(person),
+            Link::Channel(channel) => self.open_channel(&channel, node),
+            Link::Spoiler => {
+                self.revealed.insert(message);
+                self.draw();
+            }
+            Link::Everyone => {}
+            Link::Role(role) => self.unsimulated(&format!("members of the role {role}")),
+            Link::Emoji(emoji) => self.unsimulated(&format!("details of {emoji}")),
+        }
+    }
+
+    fn reveal_latest(&mut self) {
+        let latest = self
+            .client
+            .messages
+            .get(&self.channel)
+            .and_then(|messages| messages.values().next_back())
+            .and_then(|message| message["id"].as_str())
+            .map(str::to_owned);
+        self.effects
+            .extend(latest.map(|message| json!({ "kind": "reveal", "message": message })));
+    }
+
+    fn unsimulated(&mut self, name: &str) {
+        self.effects
+            .push(json!({ "kind": "unsimulated", "name": name }));
     }
 
     fn touch_row(&mut self, pressed: &Pressed<'_>) {
@@ -1342,24 +1522,40 @@ impl Simulator {
                 self.replying = None;
                 self.stale = true;
             }
-            Act::Type => {}
+            Act::Type => {
+                if node["kind"] != "input" {
+                    self.effects
+                        .push(json!({ "kind": "composer", "text": self.draft, "focus": true }));
+                }
+            }
+            Act::Link(url) => self.effects.push(json!({ "kind": "open", "url": url })),
+            Act::Copy(text) => self
+                .effects
+                .push(json!({ "kind": "clipboard", "text": text })),
+            Act::Myself => self.open_profile(self.client.me.clone()),
+            Act::Latest => self.reveal_latest(),
             Act::Nothing => self.not_simulated(node),
         }
     }
 
+    pub fn controls(&self) -> Vec<(String, bool)> {
+        let mut found = Vec::new();
+
+        if let Some(tree) = self.phone.tree() {
+            note_answers(
+                self.route().unwrap_or_default(),
+                &tree,
+                &mut Vec::new(),
+                &self.settings_shown(),
+                &mut found,
+            );
+        }
+
+        found
+    }
+
     fn not_simulated(&mut self, node: &Value) {
-        let label = [
-            routes::id_of(node),
-            node["props"]["accessibilityLabel"]
-                .as_str()
-                .unwrap_or_default(),
-            first_text(node).unwrap_or_default(),
-        ]
-        .into_iter()
-        .find(|name| !name.is_empty())
-        .unwrap_or_default();
-        self.effects
-            .push(json!({ "kind": "unsimulated", "name": label }));
+        self.unsimulated(label_of(node));
     }
 
     fn is_direct(&self) -> bool {
