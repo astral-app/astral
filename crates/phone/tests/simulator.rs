@@ -987,10 +987,8 @@ fn a_message_is_forwarded_to_a_person_with_a_note() {
     hold(&mut run, "the new build looks");
     run.tap("message.actions.forward");
     assert_eq!(run.frame().route, "forward");
-    assert!(
-        run.node(|node| node["props"]["accessibilityId"] == "share-send")
-            .is_none()
-    );
+    let send = run.named("share-send");
+    assert!(!run.frame().taps.contains(&send));
     let person = run.starting("share.destination.user:");
     run.tap(&person);
     let note = run.named("share-message");
@@ -1215,4 +1213,18 @@ fn a_moderator_changes_what_a_role_may_do() {
     assert!(run.shows("Helpers"));
     pressed_by(&mut run, "accessibilityLabel", "Helpers, 0 Members");
     assert_eq!(run.frame().route, "server.role");
+}
+
+#[test]
+fn a_control_without_behaviour_says_so() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Members");
+    let member = run.starting("member-");
+    run.tap(&member);
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == member.as_str())
+    );
 }

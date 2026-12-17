@@ -5,6 +5,8 @@ use crate::node::{Node, node};
 use crate::snapshot::{Channel, Message, Thread};
 use crate::text::{Writing, label};
 
+type Belongs<'a> = &'a dyn Fn(&Thread) -> bool;
+
 fn chevron() -> Node {
     node("view")
         .set("direction", "row")
@@ -171,7 +173,7 @@ pub fn page(writing: &Writing, channel: &Channel) -> Option<Node> {
         return None;
     }
 
-    let groups: [(&str, &dyn Fn(&Thread) -> bool); 3] = [
+    let groups: [(&str, Belongs<'_>); 3] = [
         ("JOINED THREADS", &|thread| {
             thread.followed && !thread.archived
         }),

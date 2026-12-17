@@ -357,11 +357,10 @@ impl Composer<'_> {
     fn group_people(&mut self) {
         let scrolls = all(self.tree, &|node| {
             node["kind"] == "scroll"
-                && all(node, &|row| {
+                && !all(node, &|row| {
                     prop(row, "accessibilityId").starts_with(GROUP_ROW)
                 })
-                .first()
-                .is_some()
+                .is_empty()
         });
         let Some(column) = scrolls.last().and_then(|scroll| children(scroll).next()) else {
             return;

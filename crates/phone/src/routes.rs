@@ -95,6 +95,7 @@ pub const SCREENS: [Screen; 55] = [
 
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
+const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
 const KEYED: [&str; 7] = [
     "server-channel:",
     "forum-tag:",
@@ -213,9 +214,18 @@ pub fn listens(node: &Value, event: &str) -> bool {
         .is_some_and(|events| events.iter().any(|own| own == event))
 }
 
+pub fn looks_pressable(node: &Value, event: &str) -> bool {
+    listens(node, event) || (event == "press" && CONTROLS.contains(&prop(node, "role")))
+}
+
 pub fn may_act(node: &Value) -> bool {
+    if prop(node, "pointerEvents") == "none" {
+        return false;
+    }
+
     node["kind"] == "input"
         || node["props"]["on"].is_array()
+        || CONTROLS.contains(&prop(node, "role"))
         || node["props"]["rowActions"] == true
         || is_named(node)
         || KEYED

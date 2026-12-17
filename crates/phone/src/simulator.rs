@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::controls::Controls;
+use crate::controls::{Controls, first_text};
 use crate::library::Library;
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -286,6 +286,7 @@ fn note_presses<'a>(
         if routes::listens(node, "press")
             || routes::act(&pressed, Touch::Tap).is_some()
             || deed(route, &pressed, &Value::Null).is_some()
+            || routes::looks_pressable(node, "press")
         {
             taps.push(id);
         }
@@ -763,12 +764,19 @@ impl Simulator {
             Touch::Hold => "longPress",
         };
 
+        let mut dead = None;
+
         for id in nodes {
             let mut above = Vec::new();
             let Some(node) = locate(&tree, i64::from(*id), &mut above) else {
                 continue;
             };
             above.reverse();
+
+            if dead.is_none() && routes::looks_pressable(node, event) {
+                dead = Some(node);
+            }
+
             let pressed = Pressed {
                 node,
                 above: &above,
@@ -807,7 +815,11 @@ impl Simulator {
             }
         }
 
-        false
+        if let Some(node) = dead {
+            self.not_simulated(node);
+        }
+
+        dead.is_some()
     }
 
     fn touch_row(&mut self, pressed: &Pressed<'_>) {
@@ -1341,6 +1353,7 @@ impl Simulator {
             node["props"]["accessibilityLabel"]
                 .as_str()
                 .unwrap_or_default(),
+            first_text(node).unwrap_or_default(),
         ]
         .into_iter()
         .find(|name| !name.is_empty())

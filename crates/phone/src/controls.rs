@@ -19,7 +19,7 @@ pub struct Controls {
 
 const PERMISSION: &str = "perm";
 
-fn first_text(node: &Value) -> Option<&str> {
+pub fn first_text(node: &Value) -> Option<&str> {
     if node["kind"] == "text" {
         return node["props"]["text"].as_str();
     }
