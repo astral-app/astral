@@ -70,6 +70,7 @@ impl Phone {
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
         app::dev_server::answer_in_place();
+        astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {
             platform: Platform::Ios,
             version: start.version,

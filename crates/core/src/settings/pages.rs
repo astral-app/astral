@@ -1,5 +1,6 @@
 use crate::plugins::capability::Capability;
 use core::ffi::{c_char, c_int};
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
@@ -2693,11 +2694,20 @@ fn astral_update_available(latest: &str) -> bool {
     !installed.is_empty() && version_is_newer(latest, &installed)
 }
 
+static APP_UPDATES_ANNOUNCED: AtomicBool = AtomicBool::new(true);
+
+pub fn announce_app_updates(announced: bool) {
+    APP_UPDATES_ANNOUNCED.store(announced, Ordering::Relaxed);
+}
+
 #[optimize(size)]
 fn notice_astral_update() {
     let latest = latest_astral_version();
 
-    if !astral_update_available(&latest) || !has_settings() {
+    if !APP_UPDATES_ANNOUNCED.load(Ordering::Relaxed)
+        || !astral_update_available(&latest)
+        || !has_settings()
+    {
         return;
     }
 
