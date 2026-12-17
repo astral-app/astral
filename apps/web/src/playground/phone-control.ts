@@ -1,0 +1,392 @@
+import type { JsonObject } from '~/server/sync';
+import type { CloudProfile } from './workspace/cloud';
+
+import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
+import { cell } from './cell';
+
+export type PhoneLook = { theme: string; emoji: string };
+export type PhoneAddon = { id: string; files: PhoneFile[]; manifest: string; main: string };
+
+/** Something the phone asks the person at it, which the studio shows over the screen. */
+export type PhoneQuestion =
+	| { kind: 'alert'; title: string; message: string }
+	| { kind: 'text'; request: number; title: string; value: string; maximum: number }
+	| { kind: 'date'; request: number; spec: JsonObject }
+	| { kind: 'file'; request: number; extensions: string[] };
+
+type PushReply = { id?: string; running?: boolean; error?: string | null };
+
+const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
+const SNAPSHOT_WAIT_MS = 3000;
+const MAX_NOTES = 200;
+const LAST_BATCH = 100_000;
+const WEB_LINK = /^https?:\/\//;
+
+async function fetchServer(): Promise<JsonObject | null> {
+	try {
+		const response = await fetch(SNAPSHOT_URL, {
+			signal: AbortSignal.timeout(SNAPSHOT_WAIT_MS),
+		});
+
+		return response.ok ? ((await response.json()) as JsonObject) : null;
+	} catch {
+		return null;
+	}
+}
+
+async function encoded(file: File): Promise<string> {
+	let binary = '';
+
+	for (const byte of new Uint8Array(await file.arrayBuffer())) {
+		binary += String.fromCharCode(byte);
+	}
+
+	return btoa(binary);
+}
+
+/** Runs the studio's addon on the simulated phone and answers what the phone asks of the computer. */
+export class PhoneControl {
+	readonly phone = new SimulatedPhone();
+	#question = cell<PhoneQuestion | null>(null);
+	#notes = cell<string[]>([]);
+	#problem = cell<string | null>(null);
+	#profile: CloudProfile | null = null;
+	#look: PhoneLook = { theme: '', emoji: '' };
+	#network = 'online';
+	#locale = 'en-US';
+	#scene = '';
+	#addon?: () => PhoneAddon;
+	#capture?: Uint8Array;
+	#server?: Promise<JsonObject | null>;
+	#starting?: Promise<void>;
+	#again = false;
+	#audio?: HTMLAudioElement;
+
+	constructor() {
+		this.phone.onEffect((effect) => this.perform(effect));
+	}
+
+	get question() {
+		return this.#question.get();
+	}
+
+	/** What the phone was asked to do that is not simulated, and what addons logged. */
+	get notes() {
+		return this.#notes.get();
+	}
+
+	/** Why the addon does not run, when it does not. */
+	get problem() {
+		return this.#problem.get();
+	}
+
+	/**
+	 * Says which addon the phone runs.
+	 * @param addon Builds the addon's files as they are now.
+	 */
+	runs(addon: () => PhoneAddon) {
+		this.#addon = addon;
+	}
+
+	/**
+	 * Puts a signed-in Discord profile on the phone.
+	 * @param profile The profile, or null for the sample one.
+	 */
+	signIn(profile: CloudProfile | null) {
+		if (JSON.stringify(profile) === JSON.stringify(this.#profile)) {
+			return;
+		}
+
+		this.#profile = profile;
+		this.restartIfOn();
+	}
+
+	/**
+	 * Dresses the phone in the studio's theme and emoji.
+	 * @param look The theme's source and the emoji pictures.
+	 */
+	wear(look: PhoneLook) {
+		if (look.theme === this.#look.theme && look.emoji === this.#look.emoji) {
+			return;
+		}
+
+		this.#look = look;
+
+		if (this.phone.on) {
+			this.phone
+				.tool('phone_style', look)
+				.catch((error: Error) => this.note(`The theme did not apply: ${error.message}`));
+		}
+	}
+
+	/**
+	 * Sets how good the phone's connection is.
+	 * @param network `online`, `slow` or `offline`.
+	 */
+	connect(network: string) {
+		this.#network = network;
+
+		if (this.phone.on) {
+			void this.phone.happen({ kind: 'network', mode: network });
+		}
+	}
+
+	/**
+	 * Sets the phone's language, which restarts it as iOS restarts apps.
+	 * @param locale The locale.
+	 */
+	speak(locale: string) {
+		if (locale !== this.#locale) {
+			this.#locale = locale;
+			this.restartIfOn();
+		}
+	}
+
+	/**
+	 * Sets what the simulated Discord looks like when the phone starts.
+	 * @param scene The scene's name, or an empty string for the usual one.
+	 */
+	setScene(scene: string) {
+		if (scene !== this.#scene) {
+			this.#scene = scene;
+			this.restartIfOn();
+		}
+	}
+
+	get scene() {
+		return this.#scene;
+	}
+
+	/**
+	 * Shows a captured screen from a file.
+	 * @param bytes The capture.
+	 */
+	async openCapture(bytes: Uint8Array) {
+		this.#capture = bytes;
+		await this.start();
+		await this.phone.happen({ kind: 'capture', cut: LAST_BATCH });
+	}
+
+	/** Turns the phone on, or off and on again. */
+	start(): Promise<void> {
+		if (this.#starting) {
+			this.#again = true;
+
+			return this.#starting;
+		}
+
+		this.#starting = this.boot().finally(() => {
+			this.#starting = undefined;
+
+			if (this.#again) {
+				this.#again = false;
+				void this.start();
+			}
+		});
+
+		return this.#starting;
+	}
+
+	/** Loads the addon as it is now into the running phone, as pushing it to a device does. */
+	async reload() {
+		const addon = this.#addon?.();
+
+		if (!addon) {
+			return;
+		}
+
+		if (!this.phone.on) {
+			await this.start();
+
+			return;
+		}
+
+		try {
+			const { status, body } = await this.phone.dev('PUT', '/plugin', {
+				manifest: addon.manifest,
+				main: addon.main,
+			});
+			const reply = body as PushReply;
+
+			this.#problem.set(
+				status === 200 && reply.running ? null : (reply.error ?? 'The addon did not start.'),
+			);
+		} catch (error) {
+			this.#problem.set((error as Error).message);
+		}
+	}
+
+	/**
+	 * Answers what the phone asked.
+	 * @param answer The answer's fields, or null when it was dismissed.
+	 */
+	answer(answer: JsonObject | null) {
+		const asked = this.question;
+
+		this.#question.set(null);
+
+		if (!asked || asked.kind === 'alert') {
+			return;
+		}
+
+		const kinds = { text: 'editText', date: 'pickDate', file: 'pickFile' } as const;
+		const empty: JsonObject = asked.kind === 'file' ? { error: 'cancelled' } : {};
+
+		void this.phone
+			.tool('phone_complete', {
+				kind: kinds[asked.kind],
+				request: asked.request,
+				...(answer ?? empty),
+			})
+			.catch(() => undefined);
+	}
+
+	/**
+	 * Answers a file question with a picked file.
+	 * @param file The file.
+	 */
+	async answerFile(file: File) {
+		this.answer({ name: file.name, data: await encoded(file) });
+	}
+
+	private restartIfOn() {
+		if (this.phone.on || this.#starting) {
+			void this.start().catch(() => undefined);
+		}
+	}
+
+	private async boot() {
+		const addon = this.#addon?.();
+
+		this.#server ??= fetchServer();
+		this.#problem.set(null);
+		this.#question.set(null);
+		this.#notes.set([]);
+
+		const server = await this.#server;
+
+		if (!server) {
+			this.#server = undefined;
+		}
+
+		const setup: JsonObject = {
+			server,
+			me: this.#profile as JsonObject | null,
+			scene: this.#scene || null,
+			offset_minutes: -new Date().getTimezoneOffset(),
+			device: { locale: this.#locale },
+		};
+
+		await this.phone.start({
+			files: (addon?.files ?? []).map((file) => ({ ...file, name: `plugins/${file.name}` })),
+			setup,
+			style: this.#look,
+			opened: this.#capture,
+		});
+
+		if (this.#network !== 'online') {
+			await this.phone.happen({ kind: 'network', mode: this.#network });
+		}
+
+		if (addon) {
+			await this.check(addon.id);
+		}
+	}
+
+	private async check(id: string) {
+		const { body } = await this.phone.dev('GET', '/status');
+		const plugins = ((body as JsonObject).plugins ?? []) as {
+			id: string;
+			running: boolean;
+			error?: string;
+		}[];
+		const plugin = plugins.find((candidate) => candidate.id === id);
+
+		this.#problem.set(
+			!plugin || plugin.running ? null : (plugin.error ?? 'The addon did not start.'),
+		);
+	}
+
+	private note(text: string) {
+		this.#notes.set([...this.#notes.get(), text].slice(-MAX_NOTES));
+	}
+
+	private play(path: string, volume: number) {
+		this.#audio?.pause();
+
+		const audio = new Audio(path);
+
+		audio.volume = Math.min(1, Math.max(0, volume));
+		this.#audio = audio;
+		void audio.play().catch(() => this.note('The browser did not play a sound.'));
+	}
+
+	private perform(effect: PhoneEffect) {
+		const text = (name: string) => String(effect[name] ?? '');
+		const request = Number(effect.request);
+
+		switch (effect.kind) {
+			case 'alert':
+				this.#question.set({
+					kind: 'alert',
+					title: text('title'),
+					message: text('message'),
+				});
+				break;
+			case 'editText':
+				this.#question.set({
+					kind: 'text',
+					request,
+					title: text('title'),
+					value: text('value'),
+					maximum: Number(effect.maximum) || Number.MAX_SAFE_INTEGER,
+				});
+				break;
+			case 'pickDate':
+				this.#question.set({ kind: 'date', request, spec: effect.spec as JsonObject });
+				break;
+			case 'pickFile':
+				this.#question.set({
+					kind: 'file',
+					request,
+					extensions: effect.extensions as string[],
+				});
+				break;
+			case 'clipboard':
+			case 'share':
+				navigator.clipboard
+					.writeText(text('text'))
+					.catch(() => this.note('The browser did not allow copying.'));
+				break;
+			case 'open':
+				if (WEB_LINK.test(text('url'))) {
+					window.open(text('url'), '_blank', 'noopener');
+				}
+
+				this.note(`Opened ${text('url')}`);
+				break;
+			case 'sound':
+				this.play(text('path'), Number(effect.volume));
+				break;
+			case 'stopAudio':
+				this.#audio?.pause();
+				break;
+			case 'speak':
+				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));
+				break;
+			case 'log':
+				this.note(text('line'));
+				break;
+			case 'unsupported':
+			case 'unsimulated':
+				this.note(`Not simulated: ${text('name')}`);
+				break;
+			case 'offline':
+				this.note(`Offline: ${text('method')} ${text('path')} was not sent`);
+				break;
+			case 'notification':
+				this.note(`Notification: ${text('title')}`);
+		}
+	}
+}
+

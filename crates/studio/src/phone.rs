@@ -1,7 +1,10 @@
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
+use astral_core::support::base64::decode_base64;
 use astral_guest::Payload;
 use astral_phone::{Network, Setup, Simulator, Touch};
 use serde::Deserialize;
@@ -12,8 +15,11 @@ unsafe extern "C" {
     fn ask(question: *const c_char) -> *mut c_char;
 }
 
+const VERSION: &str = include_str!("../../../version.txt");
+
 static PHONE: Mutex<Option<Simulator>> = Mutex::new(None);
 static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -79,7 +85,11 @@ fn connect_network() {
 }
 
 pub fn start(input: &str) -> Result<Value, String> {
-    let setup: Setup = parsed(input)?;
+    let mut setup: Setup = parsed(input)?;
+
+    if setup.start.version.is_empty() {
+        VERSION.trim().clone_into(&mut setup.start.version);
+    }
 
     if locked(&PHONE).is_some() {
         return Err("The phone is already on; open a new engine to restart it".to_owned());
@@ -125,7 +135,7 @@ fn happen(simulator: &mut Simulator, happened: Happened) -> bool {
             simulator.reply_to(&message);
             true
         }
-        Happened::Open { route } => simulator.open(&route),
+        Happened::Open { route } => simulator.visit(&route),
         Happened::Capture { cut } => {
             simulator.open_captured(cut);
             true
@@ -151,13 +161,35 @@ pub fn tick(input: &str) -> Result<Value, String> {
     serde_json::to_value(tick).map_err(|error| error.to_string())
 }
 
+fn stream_chunk(request: u64, data: &str) {
+    let Some(bytes) = decode_base64(data) else {
+        return;
+    };
+    let events = locked(&STREAMS)
+        .get_or_insert_with(HashMap::new)
+        .entry(request)
+        .or_default()
+        .feed(&bytes)
+        .unwrap_or_default();
+
+    for event in events {
+        http::streamed(request, &event.to_json());
+    }
+}
+
 pub fn complete(input: &str) -> Result<Value, String> {
     let answer: Value = parsed(input)?;
     let request = answer["request"].as_u64().unwrap_or_default();
 
     match answer["kind"].as_str() {
-        Some("http") => http::completed(request, &answer["response"]),
-        Some("streamed") => http::streamed(request, &answer["event"]),
+        Some("http") => {
+            if let Some(streams) = locked(&STREAMS).as_mut() {
+                streams.remove(&request);
+            }
+
+            http::completed(request, &answer["response"]);
+        }
+        Some("chunk") => stream_chunk(request, answer["data"].as_str().unwrap_or_default()),
         _ => with_phone(|simulator| simulator.complete(&answer))?,
     }
 

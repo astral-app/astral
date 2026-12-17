@@ -9,7 +9,6 @@ import type { Studio } from './studio';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 import { DISCORD_LOCALES } from './discord-strings/locales';
-import { openCapture } from './sim/opened-capture';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
@@ -104,8 +103,7 @@ export function Device(props: DeviceProps) {
 		}
 
 		try {
-			await openCapture(file);
-			props.session.navigate('capture');
+			await props.session.control.openCapture(new Uint8Array(await file.arrayBuffer()));
 		} catch (error) {
 			props.session.deviceNotice = `Could not open ${file.name}: ${error instanceof Error ? error.message : String(error)}`;
 		}
@@ -223,7 +221,7 @@ export function Device(props: DeviceProps) {
 						value={props.session.network}
 						onChange={(event) => {
 							props.session.network = networkNamed(event.currentTarget.value);
-							props.session.reset();
+							props.session.run();
 						}}
 					>
 						<option value='online'>Online</option>

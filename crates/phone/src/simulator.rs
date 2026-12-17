@@ -27,6 +27,7 @@ const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const COMPOSER: &str = "composer";
 const PAGES_PER_STOP: u64 = 64;
+const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
 const ONLINE_MS: f64 = 60.0;
 const SLOW_MS: f64 = 1500.0;
@@ -67,6 +68,8 @@ pub struct Frame {
     pub depth: usize,
     pub route: &'static str,
     pub motion: Option<Motion>,
+    pub taps: Vec<i32>,
+    pub holds: Vec<i32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -168,6 +171,50 @@ fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Valu
         .into_iter()
         .flatten()
         .find_map(|child| find(child, wanted))
+}
+
+fn own_sheets(tree: &Value) -> usize {
+    let own = tree["kind"] == "sheet"
+        && routes::id_of(tree).starts_with(astral_core::app::overlays::IDENTIFIER_PREFIX);
+
+    usize::from(own)
+        + tree["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(own_sheets)
+            .sum::<usize>()
+}
+
+fn note_presses<'a>(
+    node: &'a Value,
+    above: &mut Vec<&'a Value>,
+    taps: &mut Vec<i32>,
+    holds: &mut Vec<i32>,
+) {
+    if let Some(id) = node_id(node).filter(|_| routes::may_act(node)) {
+        let around: Vec<&Value> = above.iter().rev().copied().collect();
+        let pressed = Pressed {
+            node,
+            above: &around,
+        };
+
+        if routes::listens(node, "press") || routes::act(&pressed, Touch::Tap).is_some() {
+            taps.push(id);
+        }
+
+        if routes::listens(node, "longPress") || routes::act(&pressed, Touch::Hold).is_some() {
+            holds.push(id);
+        }
+    }
+
+    above.push(node);
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        note_presses(child, above, taps, holds);
+    }
+
+    above.pop();
 }
 
 fn node_id(node: &Value) -> Option<i32> {
@@ -335,7 +382,11 @@ impl Simulator {
         rest::settle(stop.screen.capture, &mut tree);
         self.pages =
             usize::try_from(astral_core::wire::pages::astral_page_depth()).unwrap_or_default();
-        let page = stop.id * PAGES_PER_STOP + self.pages as u64;
+        let sheets = own_sheets(&tree);
+        let page = (stop.id * PAGES_PER_STOP + self.pages as u64) * SHEETS_PER_PAGE + sheets as u64;
+        let mut taps = Vec::new();
+        let mut holds = Vec::new();
+        note_presses(&tree, &mut Vec::new(), &mut taps, &mut holds);
 
         if self.frames.last().is_some_and(|frame| frame.page == page) {
             self.frames.pop();
@@ -344,13 +395,17 @@ impl Simulator {
         self.frames.push(Frame {
             tree,
             page,
-            depth: self.stack.len() - 1 + self.pages,
+            depth: self.stack.len() - 1 + self.pages + sheets,
             route: stop.screen.route,
-            motion: if self.pages > 0 {
+            motion: if sheets > 0 {
+                Some(Motion::Sheet)
+            } else if self.pages > 0 {
                 Some(Motion::Push)
             } else {
                 stop.screen.motion
             },
+            taps,
+            holds,
         });
     }
 
@@ -359,6 +414,37 @@ impl Simulator {
             return false;
         };
         self.open_screen(screen);
+
+        true
+    }
+
+    pub fn visit(&mut self, route: &str) -> bool {
+        let Some(screen) = routes::find(route) else {
+            return false;
+        };
+
+        while app::page_open() && app::back() {}
+        let base = self
+            .stack
+            .iter()
+            .take_while(|stop| matches!(stop.screen.route, ROOT | CHAT))
+            .count();
+        self.stack.truncate(base);
+
+        if self
+            .stack
+            .last()
+            .is_some_and(|stop| stop.screen.route == route)
+        {
+            self.draw();
+            self.keep_frame();
+        } else if route == ROOT && base > 0 {
+            self.stack.truncate(1);
+            self.draw();
+            self.keep_frame();
+        } else {
+            self.open_screen(screen);
+        }
 
         true
     }

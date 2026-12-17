@@ -94,6 +94,13 @@ pub fn listens(node: &Value, event: &str) -> bool {
         .is_some_and(|events| events.iter().any(|own| own == event))
 }
 
+pub fn may_act(node: &Value) -> bool {
+    node["kind"] == "input"
+        || node["props"]["on"].is_array()
+        || node["props"]["rowActions"] == true
+        || is_named(node)
+}
+
 fn is_named(node: &Value) -> bool {
     !id_of(node).is_empty() || !prop(node, "accessibilityLabel").is_empty()
 }

@@ -20,6 +20,7 @@ const EVENT_HEADER: usize = 8;
 #[derive(Clone, Debug, Deserialize)]
 pub struct Start {
     pub root: String,
+    #[serde(default)]
     pub version: String,
     #[serde(default)]
     pub commit: String,

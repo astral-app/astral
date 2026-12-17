@@ -2,15 +2,8 @@ import type { Happened } from './sim/timeline';
 import type { Positions } from './flow/scene';
 import type { Author } from '~/addons/types';
 
-import {
-	loadPlugins,
-	onHostEvent,
-	onPluginUpdate,
-	uiAudit,
-	type AuditedUi,
-	type HostEvent,
-	type PluginFile,
-} from './engine/preview';
+import { uiAudit, type AuditedUi, type PluginFile } from './engine/preview';
+import { PhoneControl } from './phone-control';
 import {
 	apiEntries,
 	bytecodeCost,
@@ -37,7 +30,6 @@ import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
 import { openLogStream } from './log-stream';
 
-const MAX_PREVIOUS_ROUTES = 32;
 const LIVE_DELAY_MS = 350;
 const MAX_REPEATS = 20;
 const VISIBLE_TOASTS = 3;
@@ -46,13 +38,13 @@ const TOAST_MS = 5000;
 const TOAST_EXIT_MS = 200;
 const MOCK_API = /^\s*api = "([^"]+)",$/m;
 const CORE_SYNC_MS = 400;
-const CORE_ERROR_LEVEL = 3;
+const ICONS = 'icons';
+const FIRST_ROUTE = 'chat';
 const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
 const PHONE_LOG_POLL_MS = 1500;
 const TAP_POLL_MS = 500;
 
 type DevicePresses = { presses?: { sequence: number; identifier: string }[]; error?: string };
-const CORE_STOPPED = "The plugin stopped in astral's core.";
 
 export type ConsoleTab =
 	| 'log'
@@ -130,20 +122,6 @@ export function fetchText(path: string): Promise<string> {
 		.catch(() => '');
 }
 
-function failureText(event: HostEvent): string | undefined {
-	if ('platform' in event && event.platform === 'recordFailure') {
-		const reason = event.arguments[2];
-
-		return typeof reason === 'string' ? reason : CORE_STOPPED;
-	}
-
-	if ('log' in event && event.log >= CORE_ERROR_LEVEL && event.category === 'plugin') {
-		return event.message;
-	}
-
-	return undefined;
-}
-
 /** One plugin run: its source, the simulated phone's state and the report Pluto returned. */
 export class Session {
 	#source = cell('');
@@ -153,8 +131,7 @@ export class Session {
 	#accessibility: Problem[] = [];
 	#audits = 0;
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
-	#route = cell('chat');
-	#previousRoutes: string[] = [];
+	#icons = cell(false);
 	#locale = cell('en-US');
 	#network = cell<NetworkMode>('online');
 	#platform = cell<PhonePlatform>('ios');
@@ -175,8 +152,7 @@ export class Session {
 	#tapRecording = cell(false);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
-	#coreRevision = cell(0);
-	#coreFailure = cell<string | null>(null);
+	readonly control = new PhoneControl();
 
 	settings: Settings = {};
 	private baseSettings: Settings = {};
@@ -206,8 +182,7 @@ export class Session {
 	constructor() {
 		const profileTab = () => this.profileTab;
 
-		onHostEvent((event) => this.coreEvent(event));
-		onPluginUpdate(() => (this.coreRevision += 1));
+		this.control.runs(() => this.addon());
 
 		this.context = {
 			push: (interaction) => this.push(interaction),
@@ -250,9 +225,6 @@ export class Session {
 	set problems(value: Problem[]) {
 		this.#problems.set(value);
 	}
-	get route() {
-		return this.#route.get();
-	}
 	get platform() {
 		return this.#platform.get();
 	}
@@ -264,6 +236,7 @@ export class Session {
 	}
 	set network(value: NetworkMode) {
 		this.#network.set(value);
+		this.control.connect(value);
 	}
 	get denied() {
 		return this.#denied.get();
@@ -276,10 +249,8 @@ export class Session {
 	}
 	set locale(value: string) {
 		this.#locale.set(value);
+		this.control.speak(value);
 		this.run();
-	}
-	set route(value: string) {
-		this.#route.set(value);
 	}
 	get menu() {
 		return this.#menu.get();
@@ -388,19 +359,6 @@ export class Session {
 	get tapRecording() {
 		return this.#tapRecording.get();
 	}
-	get coreRevision() {
-		return this.#coreRevision.get();
-	}
-	set coreRevision(value: number) {
-		this.#coreRevision.set(value);
-	}
-	get coreFailure() {
-		return this.#coreFailure.get();
-	}
-	set coreFailure(value: string | null) {
-		this.#coreFailure.set(value);
-	}
-
 	async load() {
 		const [mock, sdk, permissions] = await Promise.all([
 			fetchText('mock.lua'),
@@ -417,41 +375,24 @@ export class Session {
 		this.literals = enumLiterals(sdk);
 		this.ready = true;
 		void this.execute('run');
+		this.restartPhone();
 	}
 
+	/** The screen the phone shows, or the icon preview. */
+	get route(): string {
+		return this.#icons.get() ? ICONS : (this.control.phone.frame?.route ?? FIRST_ROUTE);
+	}
+
+	/**
+	 * Opens one of the phone's screens, or the icon preview.
+	 * @param route The screen.
+	 */
 	navigate(route: string) {
-		if (route !== this.route) {
-			this.#previousRoutes = [...this.#previousRoutes, this.route].slice(
-				-MAX_PREVIOUS_ROUTES,
-			);
+		this.#icons.set(route === ICONS);
+
+		if (route !== ICONS && this.control.phone.on && route !== this.route) {
+			void this.control.phone.happen({ kind: 'open', route });
 		}
-
-		this.route = route;
-	}
-
-	/**
-	 * The screen shown before the last navigation.
-	 * @returns Its route, or undefined when this is the first screen.
-	 */
-	get previousRoute(): string | undefined {
-		return this.#previousRoutes.at(-1);
-	}
-
-	/**
-	 * Returns to the screen shown before the last navigation, as Android's back gesture does.
-	 * @returns Whether there was a screen to return to.
-	 */
-	back(): boolean {
-		const previous = this.#previousRoutes.at(-1);
-
-		if (previous === undefined) {
-			return false;
-		}
-
-		this.#previousRoutes = this.#previousRoutes.slice(0, -1);
-		this.route = previous;
-
-		return true;
 	}
 
 	harness(): string {
@@ -767,6 +708,7 @@ export class Session {
 		this.source = source;
 		clearTimeout(this.pendingLint);
 		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
+		this.syncPhone();
 		clearTimeout(this.pendingRun);
 		this.pendingRun = setTimeout(() => {
 			this.resetGeneration();
@@ -777,6 +719,7 @@ export class Session {
 	replaceSource(source: string) {
 		this.source = source;
 		this.resetGeneration();
+		this.syncPhone();
 		void this.execute('edit');
 	}
 
@@ -795,6 +738,7 @@ export class Session {
 		this.#authors.set(authors);
 		this.settings = {};
 		this.run();
+		this.restartPhone();
 	}
 
 	loadExample(name: string) {
@@ -812,6 +756,13 @@ export class Session {
 	reset() {
 		this.settings = {};
 		this.run();
+		this.restartPhone();
+	}
+
+	private restartPhone() {
+		if (this.ready) {
+			void this.control.start().catch(() => undefined);
+		}
 	}
 
 	async share(title: string): Promise<string> {
@@ -1073,37 +1024,32 @@ export class Session {
 		];
 	}
 
-	/**
-	 * Reloads the plugin into astral's core a moment after the last edit.
-	 * @param delay How long to wait, in milliseconds.
-	 */
-	syncCore(delay = CORE_SYNC_MS) {
+	/** The plugin as the phone loads it, without the permissions the studio denies. */
+	private addon() {
+		const permissions = this.permissionsOf(this.source).filter(
+			(permission) => !this.denied.includes(permission),
+		);
+		const built = manifest({
+			name: 'Addon studio',
+			api: this.apiVersion(),
+			permissions,
+			authors: this.authors,
+		});
+
+		return {
+			id: built.id,
+			manifest: built.text,
+			main: this.source,
+			files: [
+				{ name: `${built.id}/manifest.toml`, text: built.text },
+				{ name: `${built.id}/main.lua`, text: this.source },
+			],
+		};
+	}
+
+	private syncPhone() {
 		clearTimeout(this.coreTimer);
-		this.coreTimer = setTimeout(() => void this.loadIntoCore(), delay);
-	}
-
-	private async loadIntoCore() {
-		this.coreFailure = null;
-
-		try {
-			const loaded = await loadPlugins(this.pluginFiles());
-
-			if (loaded.some((plugin) => plugin.failed) && !this.coreFailure) {
-				this.coreFailure = CORE_STOPPED;
-			}
-		} catch (failure) {
-			this.coreFailure = `astral's core could not load the plugin: ${(failure as Error).message}`;
-		}
-
-		this.coreRevision += 1;
-	}
-
-	private coreEvent(event: HostEvent) {
-		const failure = failureText(event);
-
-		if (failure !== undefined) {
-			this.coreFailure = failure;
-		}
+		this.coreTimer = setTimeout(() => void this.control.reload(), CORE_SYNC_MS);
 	}
 
 	exportPlugin(name: string) {
