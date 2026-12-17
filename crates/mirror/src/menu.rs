@@ -29,6 +29,7 @@ const BOOKMARK: Row = (
     "Bookmark Message",
     "ic_mana_bookmark_outline",
 );
+const UNBOOKMARK: Row = ("bookmark_remove", "Remove Bookmark", "ic_mana_bookmark");
 const REMINDER: Row = ("reminder_create", "Create Reminder", "ic_mana_clock");
 const APPS: Row = ("apps", "Apps", "ic_mana_robot");
 const DIRECT: Row = ("send_dm", "Message", "ic_mana_chat");
@@ -173,6 +174,11 @@ impl Composer<'_> {
         let in_thread = self.thread().is_some();
         let has_reactions = !message.reactions.is_empty();
         let is_notice = message.notice.is_some();
+        let saved = self
+            .view
+            .saved
+            .iter()
+            .any(|(_, saved)| *saved == message.id);
         let cards = [
             chosen(&[
                 (EDIT, own && !message.forwarded && !is_notice),
@@ -187,7 +193,8 @@ impl Composer<'_> {
                 (REACTIONS, has_reactions),
                 (UNPIN, message.pinned && (moderates || private)),
                 (PIN, !message.pinned && (moderates || private)),
-                (BOOKMARK, true),
+                (BOOKMARK, !saved),
+                (UNBOOKMARK, saved),
                 (REMINDER, true),
                 (APPS, true),
                 (DIRECT, !own && !private),

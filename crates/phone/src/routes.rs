@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 66] = [
+pub const SCREENS: [Screen; 73] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -85,6 +85,13 @@ pub const SCREENS: [Screen; 66] = [
     screen("channel.menu.server.away", "menus", 14, SHEET),
     screen("channel.notifications", "menus", 20, SHEET),
     screen("channel.mute", "menus", 21, SHEET),
+    screen("account", "picks", 88, SHEET),
+    screen("bookmarks", "picks", 72, SHEET),
+    screen("events", "picks", 57, SHEET),
+    screen("friends.username", "picks", 100, PUSH),
+    screen("invite", "picks", 65, SHEET),
+    screen("reminders", "picks", 74, SHEET),
+    screen("scheduled", "picks", 78, SHEET),
     screen("voice", "voice", 19, PUSH),
     screen("settings.social", "pages", 21, PUSH),
     screen("settings.social.games", "pages", 24, PUSH),
@@ -132,7 +139,14 @@ const THREAD_ACTIONS: [&str; 5] = [
     "Delete Post",
 ];
 
-const PAGES: [(&str, &str); 12] = [
+const PAGES: [(&str, &str); 19] = [
+    ("Bookmarks", "bookmarks"),
+    ("Reminders", "reminders"),
+    ("Scheduled Messages", "scheduled"),
+    ("inbox.saved", "bookmarks"),
+    ("inbox.reminders", "reminders"),
+    ("guild-events", "events"),
+    ("add-friends-username", "friends.username"),
     ("Notification Settings", "settings.notifications"),
     ("settings.row.social", "settings.social"),
     ("settings.row.privacy", "settings.privacy"),
@@ -211,7 +225,7 @@ pub fn find(route: &str, android: bool) -> Option<Screen> {
     Some(if android { on_android(screen) } else { screen })
 }
 
-const INVITE: &str = "https://discord.gg/astral";
+pub const INVITE: &str = "https://discord.gg/astral";
 const LINKS: [(&str, &str); 4] = [
     ("Terms of service", "https://discord.com/terms"),
     ("Privacy policy", "https://discord.com/privacy"),
@@ -283,6 +297,9 @@ pub enum Act {
     Myself,
     Latest,
     Type,
+    Invite(String),
+    Saved(String, String),
+    RequestFriend,
     Nothing,
 }
 
@@ -638,7 +655,23 @@ fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Link(url));
     }
 
+    if let Some(person) = after(id, "invite-send-") {
+        return Some(Act::Invite(person.to_owned()));
+    }
+
+    if let Some((channel, message)) =
+        after(id, "for-later-item:").and_then(|saved| saved.split_once(':'))
+    {
+        return Some(Act::Saved(channel.to_owned(), message.to_owned()));
+    }
+
+    if prop(pressed.node, "accessibilityHint").ends_with(", Account Settings") {
+        return Some(Act::Open("account"));
+    }
+
     match named {
+        "guild-invite" => Some(Act::Open("invite")),
+        "add-friend-send" => Some(Act::RequestFriend),
         "invite-copy" | "invite-share" => Some(Act::Copy(INVITE)),
         "Jump To Present" => Some(Act::Latest),
         "" if prop(pressed.node, "role") == "imagebutton" && within(pressed, "you-scroll") => {

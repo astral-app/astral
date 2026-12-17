@@ -51,6 +51,8 @@ const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const UNREADS_FOR_MENTIONS: u64 = 1 << 9;
 const UNREADS_FOR_ALL: u64 = 1 << 10;
+const OWN_STATUS: &str = "Online";
+const FRIEND_NOTE_LIMIT: i64 = 120;
 const MUTE: &str = "channel.mute";
 const NOTIFICATIONS: &str = "channel.notifications";
 const PICKER: &str = "emoji";
@@ -208,6 +210,10 @@ pub struct Simulator {
     forwarding: Forwarding,
     gathering: Gathering,
     tags: Vec<String>,
+    invited: Vec<String>,
+    invite_query: String,
+    saved: Vec<(String, String)>,
+    request: Form,
     managing: Subject,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
@@ -554,6 +560,10 @@ impl Simulator {
             details_tab: 0,
             forwarding: Forwarding::default(),
             gathering: Gathering::default(),
+            invited: Vec::new(),
+            invite_query: String::new(),
+            saved: Vec::new(),
+            request: Form::default(),
             tags: Vec::new(),
             managing: Subject::default(),
             pressed: None,
@@ -710,6 +720,10 @@ impl Simulator {
                         .is_some_and(|route| route.starts_with("channel."))
                 })
                 .map(|channel| self.menu_of(channel)),
+            invited: self.invited.clone(),
+            invite_query: self.invite_query.clone(),
+            saved: self.saved.clone(),
+            request: self.request.clone(),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
                 Some("Date Posted") => Order::Posted,
@@ -1312,11 +1326,13 @@ impl Simulator {
         let mut searching = false;
         let mut friends = false;
         let mut field = String::new();
+        let mut limit = None;
 
         if let Some(tree) = self.phone.tree() {
             let mut above = Vec::new();
 
             if let Some(found) = locate(&tree, i64::from(node), &mut above) {
+                limit = found["props"]["maxLength"].as_i64();
                 routes::id_of(found).clone_into(&mut field);
                 composer = field == COMPOSER;
                 friends = above
@@ -1349,6 +1365,21 @@ impl Simulator {
             self.write_setting(&label.unwrap_or_default(), text);
         } else if !handled {
             self.fill_in(&field, text);
+        }
+
+        if !handled && self.route() == Some("invite") {
+            text.clone_into(&mut self.invite_query);
+            self.stale = true;
+        }
+
+        if !handled && self.route() == Some("friends.username") {
+            let written = if limit == Some(FRIEND_NOTE_LIMIT) {
+                &mut self.request.message
+            } else {
+                &mut self.request.title
+            };
+            text.clone_into(written);
+            self.stale = true;
         }
 
         if searching && !handled {
@@ -1627,6 +1658,14 @@ impl Simulator {
                 self.picking.hold(named_emoji(&emoji));
                 self.open("emoji.details");
             }
+            Act::Invite(person) => self.invite(&person),
+            Act::Saved(channel, message) => {
+                self.visit("home");
+                self.channel = channel;
+                self.pressed = Some(message);
+                self.open_place();
+            }
+            Act::RequestFriend => self.request_friend(),
             Act::EmojiFavorite => {
                 self.back();
                 self.picking.flip_favorite();
@@ -1685,6 +1724,11 @@ impl Simulator {
             }
             Act::Choose(group, name) => {
                 self.controls.choose(&group, &name);
+
+                if group == OWN_STATUS {
+                    self.set_status(&name);
+                }
+
                 self.stale = true;
                 self.keep_frame();
             }
@@ -2016,6 +2060,8 @@ impl Simulator {
             "delete" => {
                 self.discord_request("DELETE", &path, &Value::Null);
             }
+            "bookmark_save" => self.saved.push((self.channel.clone(), message)),
+            "bookmark_remove" => self.saved.retain(|(_, saved)| *saved != message),
             "pin" => {
                 self.discord_request("PUT", &pin, &Value::Null);
             }
@@ -2219,6 +2265,10 @@ impl Simulator {
                     .unwrap_or_else(|| "@me".to_owned());
                 self.copy(&format!("{SERVER_LINK}/{guild}/{id}"));
                 self.leave_channel_menu();
+            }
+            "invite" => {
+                self.leave_channel_menu();
+                self.open("invite");
             }
             "edit" => {
                 self.leave_channel_menu();
@@ -2586,6 +2636,48 @@ impl Simulator {
         }
 
         self.back();
+    }
+
+    fn set_status(&mut self, name: &str) {
+        let status = match name {
+            "Online" => "online",
+            "Do Not Disturb" => "dnd",
+            "Invisible" => "invisible",
+            _ => "idle",
+        };
+        let me = self.server.me.clone();
+        self.server.set_presence(&me, status, &json!([]));
+        self.sync();
+        self.stale = true;
+    }
+
+    fn invite(&mut self, person: &str) {
+        if let Some(channel) = self.destination(&format!("user:{person}")) {
+            let nonce = self.server.fresh_id();
+            self.discord_request(
+                "POST",
+                &format!("/channels/{channel}/messages"),
+                &json!({ "content": routes::INVITE, "nonce": nonce, "tts": false, "flags": 0 }),
+            );
+            self.invited.push(person.to_owned());
+        }
+
+        self.stale = true;
+    }
+
+    fn request_friend(&mut self) {
+        let Form { title, message } = self.request.clone();
+        let answer = self.discord_request(
+            "POST",
+            "/users/@me/relationships",
+            &json!({ "username": title.trim(), "discriminator": null, "friend_request_message": message }),
+        );
+
+        if answer.is_some_and(|answer| answer.status < 300) {
+            self.request = Form::default();
+        }
+
+        self.stale = true;
     }
 
     fn destination(&mut self, picked: &str) -> Option<String> {

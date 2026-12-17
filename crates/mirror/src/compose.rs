@@ -809,6 +809,12 @@ pub fn compose(
         touched: false,
     };
 
+    composer.status();
+    composer.account_sheet();
+    composer.events_sheet();
+    composer.invite_sheet();
+    composer.bookmarks();
+    composer.friend_request();
     composer.myself();
     composer.badges();
     composer.someone();

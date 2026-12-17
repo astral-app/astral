@@ -1818,3 +1818,114 @@ fn a_held_server_opens_its_popover() {
     run.tick();
     assert_eq!(run.frame().route, "server");
 }
+
+#[test]
+fn a_new_status_shows_in_the_bar() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_profile_button");
+    let name = run
+        .node(|node| {
+            node["props"]["accessibilityHint"]
+                .as_str()
+                .is_some_and(|hint| hint.ends_with("Account Settings"))
+        })
+        .expect("the own name");
+    assert!(run.simulator.touch(&[name], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "account");
+    assert!(!run.shows("Developer Tools"));
+    run.tap("Do Not Disturb");
+    assert_eq!(
+        find_props(&run, "Do Not Disturb", "accessibilityChecked"),
+        true
+    );
+    assert_eq!(find_props(&run, "Idle", "accessibilityChecked"), false);
+
+    run.simulator.visit("home");
+    run.tick();
+    assert!(run.shows("res://rn_status_dnd"));
+    assert!(run.shows("\"text\":\"Do Not Disturb\""));
+}
+
+#[test]
+fn friends_are_invited_to_the_server() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("guild-invite");
+    assert_eq!(run.frame().route, "invite");
+    assert!(run.shows("Your invite link expires in 7 days."));
+    let button = run.starting("invite-send-");
+    run.tap(&button);
+    run.tick();
+    assert!(run.shows("\"Sent\""));
+    assert!(
+        run.simulator
+            .server()
+            .messages
+            .values()
+            .flat_map(|messages| messages.values())
+            .any(|message| message["content"] == "https://discord.gg/astral")
+    );
+}
+
+#[test]
+fn members_see_an_empty_event_list() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("guild-events");
+    assert_eq!(run.frame().route, "events");
+    assert!(run.shows("There are no upcoming events."));
+    assert!(!run.shows("Schedule an event for any planned activity"));
+}
+
+#[test]
+fn a_bookmarked_message_is_listed_and_opened() {
+    let mut run = start(None, "usual");
+    say(&mut run, "keep this one");
+    run.tick();
+    let message = hold(&mut run, "keep this one");
+    run.tap("message.actions.bookmark_save");
+    hold(&mut run, "keep this one");
+    assert!(run.shows("Remove Bookmark"));
+
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    run.tap("inbox.saved");
+    assert_eq!(run.frame().route, "bookmarks");
+    assert!(run.shows("keep this one"));
+    let card = run.starting("for-later-item:");
+    assert!(card.ends_with(&message));
+    run.tap(&card);
+    assert_eq!(run.frame().route, "chat");
+}
+
+#[test]
+fn a_friend_request_goes_out_by_username() {
+    let mut run = start(None, "usual");
+    let name = run
+        .simulator
+        .server()
+        .users
+        .iter()
+        .find(|(id, _)| {
+            **id != run.simulator.server().me
+                && !run.simulator.server().relationships.contains_key(*id)
+        })
+        .and_then(|(_, user)| user["username"].as_str().map(str::to_owned))
+        .expect("a stranger");
+    let known = run.simulator.server().relationships.len();
+    run.simulator.visit("friends.username");
+    run.tick();
+    let field = run
+        .node(|node| node["props"]["placeholder"] == "Enter a username")
+        .expect("a field");
+    run.simulator.type_into(field, &name);
+    run.tick();
+    run.tap("add-friend-send");
+    assert_eq!(run.simulator.server().relationships.len(), known + 1);
+}
