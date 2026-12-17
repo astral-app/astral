@@ -112,7 +112,11 @@ fn passes(snapshot: &Snapshot, message: &Message, filter: &str) -> bool {
     }
 
     match filter.strip_prefix(HAS).unwrap_or_default() {
-        "image" => !message.images.is_empty(),
+        "image" => {
+            !message.images.is_empty()
+                || message.embeds.iter().any(|embed| embed.thumbnail.is_some())
+        }
+        "video" => message.embeds.iter().any(|embed| embed.video.is_some()),
         "link" => link(message).is_some(),
         "file" => !message.files.is_empty(),
         "embed" => !message.embeds.is_empty(),
