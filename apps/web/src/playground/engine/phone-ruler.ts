@@ -11,13 +11,19 @@ const GUESSED_WIDTH = 0.55;
 const ruler = new OffscreenCanvas(1, 1).getContext('2d');
 
 for (const [weight, file] of FACES) {
-	const face = new FontFace(FONT, `url(${new URL(`${FOLDER}/${file}.woff2`, self.location.origin).href})`, {
-		weight: String(weight),
-	});
+	const face = new FontFace(
+		FONT,
+		`url(${new URL(`${FOLDER}/${file}.woff2`, self.location.origin).href})`,
+		{
+			weight: String(weight),
+		},
+	);
 
 	face.load()
 		.then((loaded) => (self as unknown as { fonts: FontFaceSet }).fonts.add(loaded))
-		.catch((error: Error) => console.warn(`Failed to load ${file} for measuring:`, error.message));
+		.catch((error: Error) =>
+			console.warn(`Failed to load ${file} for measuring:`, error.message),
+		);
 }
 
 /**

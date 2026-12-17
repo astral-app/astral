@@ -566,7 +566,6 @@ dependencies = [
  "astral-addon-rules",
  "astral-core",
  "astral-graphics",
- "astral-guest",
  "astral-layout",
  "astral-lint",
  "astral-lsp",
@@ -700,7 +699,6 @@ version = "0.1.0"
 dependencies = [
  "astral-base",
  "astral-mirror",
- "serde",
  "serde_json",
 ]
 

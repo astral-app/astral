@@ -199,8 +199,10 @@ export class SimulatedPhone {
 		this.watch ??= setTimeout(() => this.hung(), RESTART_AFTER_MS);
 
 		return new Promise((resolve, reject) => {
+			const message: PhoneRequest = { ...request, id };
+
 			this.pending.set(id, { resolve, reject });
-			worker.postMessage({ ...request, id } as PhoneRequest);
+			worker.postMessage(message);
 		});
 	}
 

@@ -15,7 +15,14 @@ path = "src/bin/astral-lsp.rs"
 test = false
 
 [features]
-preview = ["dep:astral-core", "dep:astral-graphics", "dep:astral-layout", "dep:astral-mirror", "dep:astral-guest", "dep:astral-phone", "dep:base64"]
+preview = [
+	"dep:astral-core",
+	"dep:astral-graphics",
+	"dep:astral-layout",
+	"dep:astral-mirror",
+	"dep:astral-phone",
+	"dep:base64",
+]
 bench = ["dep:astral-core"]
 
 [dependencies]
@@ -45,10 +52,6 @@ optional = true
 
 [dependencies.astral-mirror]
 path = "../mirror"
-optional = true
-
-[dependencies.astral-guest]
-path = "../guest"
 optional = true
 
 [dependencies.astral-phone]

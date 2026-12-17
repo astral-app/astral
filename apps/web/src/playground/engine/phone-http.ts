@@ -14,9 +14,18 @@ export type PhoneNetwork = 'online' | 'slow' | 'offline';
 const DEFAULT_TIMEOUT_MS = 15_000;
 const SLOW_MS = 1500;
 const MAX_BYTES = 1 << 20;
-const FORBIDDEN = new Set(['host', 'user-agent', 'content-length', 'connection', 'cookie', 'origin', 'referer']);
+const FORBIDDEN = new Set([
+	'host',
+	'user-agent',
+	'content-length',
+	'connection',
+	'cookie',
+	'origin',
+	'referer',
+]);
 const OFFLINE = 'The Internet connection appears to be offline.';
-const BLOCKED = 'the browser blocked this request; the server does not allow web pages to read it (CORS)';
+const BLOCKED =
+	'the browser blocked this request; the server does not allow web pages to read it (CORS)';
 
 let network: PhoneNetwork = 'online';
 
@@ -62,7 +71,12 @@ function failure(url: string, error: string): JsonValue {
 	return { status: 0, ok: false, url, headers: {}, body: '', error };
 }
 
-function result(url: string, status: number, headers: Record<string, string>, body: Uint8Array): JsonValue {
+function result(
+	url: string,
+	status: number,
+	headers: Record<string, string>,
+	body: Uint8Array,
+): JsonValue {
 	const tooLarge = body.length > MAX_BYTES;
 	const ok = status >= 200 && status < 300 && !tooLarge;
 	const answer = { status, ok, url, headers, protocol: 'h2' };
@@ -70,7 +84,11 @@ function result(url: string, status: number, headers: Record<string, string>, bo
 	const shown = body.subarray(0, MAX_BYTES);
 
 	try {
-		return { ...answer, ...problem, body: new TextDecoder('utf-8', { fatal: true }).decode(shown) };
+		return {
+			...answer,
+			...problem,
+			body: new TextDecoder('utf-8', { fatal: true }).decode(shown),
+		};
 	} catch {
 		return { ...answer, ...problem, body: '', body_base64: base64(shown) };
 	}
@@ -128,7 +146,12 @@ export async function exchange(
 			return { status: response.status, ok: true, url: options.url, headers, body: '' };
 		}
 
-		return result(options.url, response.status, headers, new Uint8Array(await response.arrayBuffer()));
+		return result(
+			options.url,
+			response.status,
+			headers,
+			new Uint8Array(await response.arrayBuffer()),
+		);
 	} catch {
 		return failure(options.url, timeout.aborted ? 'request failed: timeout' : BLOCKED);
 	}
@@ -167,5 +190,10 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 			.map((line) => line.split(/:\s*/, 2) as [string, string]),
 	);
 
-	return result(options.url, request.status, headers, new Uint8Array(request.response as ArrayBuffer));
+	return result(
+		options.url,
+		request.status,
+		headers,
+		new Uint8Array(request.response as ArrayBuffer),
+	);
 }

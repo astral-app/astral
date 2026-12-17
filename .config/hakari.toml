@@ -29,5 +29,8 @@ workspace-members = [
 	"astral-studio",
 	"astral-tree-sitter-pluto",
 	"astral-wire",
+	"astral-guest",
+	"astral-phone",
+	"astral-world",
 	"open-in-astral",
 ]

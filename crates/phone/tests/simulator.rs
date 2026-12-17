@@ -264,7 +264,7 @@ fn addons_change_hear_and_send_messages() {
     let source = r#"
 print("loaded", 2)
 astral.messages.transform(function(content)
-    return (content:gsub("teh", "the"))
+    return (content:gsub("colour", "color"))
 end)
 astral.events.on("gateway", function(event)
     local data = event.data or event.d
@@ -283,9 +283,9 @@ end, { "MESSAGE_CREATE" })
                 .is_some_and(|line| line.ends_with(": loaded 2"))
         })
     });
-    run.write("teh cat");
+    run.write("colour cat");
     run.tap("send");
-    run.wait("the changed message", |run| run.shows("the cat"));
+    run.wait("the changed message", |run| run.shows("color cat"));
     run.simulator
         .act_as(&json!({ "kind": "message", "user": SOL, "content": "ping" }))
         .expect("a message");

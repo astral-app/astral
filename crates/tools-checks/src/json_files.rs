@@ -1,6 +1,6 @@
 use astral_tools_build::repo;
 
-const ALLOWED: [&str; 12] = [
+const ALLOWED: [&str; 14] = [
     "package.json",
     "tsconfig.json",
     ".mcp.json",
@@ -12,6 +12,8 @@ const ALLOWED: [&str; 12] = [
     "apps/ios/extensions/OpenInAstral/web/",
     "crates/core/tests/data/sigstore/",
     "crates/tools/tests/fixtures/",
+    "crates/world/src/lounge.json",
+    "packages/e2e/references/",
     "crates/tools-checks/oxc-config/",
 ];
 

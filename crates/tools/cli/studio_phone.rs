@@ -27,18 +27,6 @@ pub fn now_ms() -> f64 {
         * 1000.0
 }
 
-fn status_line(status: u64) -> &'static str {
-    match status {
-        200 => OK,
-        401 => "401 Unauthorized",
-        403 => "403 Forbidden",
-        404 => "404 Not Found",
-        413 => "413 Content Too Large",
-        500..=599 => "500 Internal Server Error",
-        _ => "400 Bad Request",
-    }
-}
-
 fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
     let name = folder
         .file_name()
@@ -108,7 +96,7 @@ fn query_of(path: &str) -> (&str, Map<String, Value>) {
     (route, pairs)
 }
 
-fn answer(simulator: &mut Simulator, request: &Request) -> (&'static str, Value) {
+fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
     let (route, query) = query_of(&request.path);
     let body = String::from_utf8_lossy(&request.body);
     let outcome = match (request.method.as_str(), route) {
@@ -122,15 +110,15 @@ fn answer(simulator: &mut Simulator, request: &Request) -> (&'static str, Value)
                 "method": request.method, "route": route, "query": query, "body": body,
             }));
             return (
-                status_line(reply["status"].as_u64().unwrap_or_default()),
+                format!("{} Answered", reply["status"]),
                 reply["body"].clone(),
             );
         }
     };
 
     match outcome {
-        Ok(body) => (OK, body),
-        Err(error) => ("400 Bad Request", json!({ "error": error })),
+        Ok(body) => (OK.to_owned(), body),
+        Err(error) => ("400 Bad Request".to_owned(), json!({ "error": error })),
     }
 }
 
@@ -141,7 +129,7 @@ fn serve_one(simulator: &mut Simulator, stream: &TcpStream) -> Result<(), String
     let request = dev_bridge::read_request(stream)?;
     let (status, body) = answer(simulator, &request);
     simulator.tick(now_ms());
-    dev_bridge::respond(stream, status, &request.origin, &body.to_string());
+    dev_bridge::respond(stream, &status, &request.origin, &body.to_string());
 
     Ok(())
 }
