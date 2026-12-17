@@ -10,6 +10,7 @@ members = [
 	"crates/diagnostics",
 	"crates/discord",
 	"crates/graphics",
+	"crates/guest",
 	"crates/hook",
 	"crates/layout",
 	"crates/tree-sitter-pluto",
