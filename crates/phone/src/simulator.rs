@@ -6,8 +6,8 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    Form, Forwarding, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
-    suggested_thread_name,
+    Form, Forwarding, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View,
+    opening_channel, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
@@ -179,9 +179,7 @@ pub struct Simulator {
 fn accept_support_gate(root: &str, me: &str) {
     let storage = Storage::open(&format!("{root}/plugin-storage.sqlite"), STORAGE_BYTES);
 
-    if storage.get(GATE, GATE_ACCEPTED).is_none() {
-        storage.set(GATE, GATE_ACCEPTED, &json!(me));
-    }
+    storage.set(GATE, GATE_ACCEPTED, &json!(me));
 }
 
 fn person_named(name: &str) -> Person {
@@ -650,7 +648,6 @@ impl Simulator {
         }
 
         let left = self.stack.pop();
-
         let in_place = matches!(self.route(), Some(CHAT | FORUM));
 
         if left.is_some_and(|stop| matches!(stop.screen.route, POST | CHAT))
@@ -1374,7 +1371,8 @@ impl Simulator {
             "edit" => {
                 self.replying = None;
                 self.editing = Some(message);
-                let shown = suggest::without_mentions(&content, &self.client.snapshot(), &self.client.me);
+                let shown =
+                    suggest::without_mentions(&content, &self.client.snapshot(), &self.client.me);
                 self.compose(shown);
             }
             "copy_text" => self.copy(&content),

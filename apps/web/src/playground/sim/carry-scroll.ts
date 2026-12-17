@@ -46,3 +46,18 @@ export function scrollToEnd(page: HTMLElement) {
 		scroller.scrollTop = scroller.scrollHeight;
 	}
 }
+
+const HIGHLIGHT = 'rgba(88, 101, 242, 0.16)';
+const HIGHLIGHT_MS = 2000;
+
+/**
+ * Scrolls a message to the middle of its list and tints it for a moment, as Discord does when jumping to it.
+ * @param row The message's row.
+ */
+export function revealRow(row: HTMLElement) {
+	row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+	row.animate([{ backgroundColor: HIGHLIGHT }, { backgroundColor: HIGHLIGHT, offset: 0.6 }, {}], {
+		duration: HIGHLIGHT_MS,
+		easing: 'ease-out',
+	});
+}

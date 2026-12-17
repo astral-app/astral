@@ -291,10 +291,9 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
         }
     }
 
-    let in_tab_bar = pressed
-        .above
-        .first()
-        .is_some_and(|bar| prop(bar, "role") == "tablist" && prop(bar, "accessibilityLabel") == "Tab bar");
+    let in_tab_bar = pressed.above.first().is_some_and(|bar| {
+        prop(bar, "role") == "tablist" && prop(bar, "accessibilityLabel") == "Tab bar"
+    });
 
     if in_tab_bar {
         return place_among(pressed, |sibling| prop(sibling, "role") == "tab").map(Act::Reactors);

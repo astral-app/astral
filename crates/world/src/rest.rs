@@ -870,10 +870,6 @@ impl World {
                 json!({ "channel_id": channel, "message_id": original["id"], "guild_id": guild });
             starter["referenced_message"] = original;
             self.post(starter);
-
-            if let Some(opened) = self.channels.get_mut(thread) {
-                opened["message_count"] = json!(0);
-            }
         }
 
         let mut notice = self.compose(channel, &me, name);

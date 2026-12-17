@@ -47,7 +47,11 @@ fn a_message_made_of_discords_words_stays_private() {
 fn a_message_being_edited_is_replaced_in_the_composer() {
     let pieces = Pieces::new(names(&["meet me at six"]), names(&[]));
 
-    for key in ["forceValue.text", "largeContent.title", "truncationLabel.text"] {
+    for key in [
+        "forceValue.text",
+        "largeContent.title",
+        "truncationLabel.text",
+    ] {
         assert!(!finds_word(
             &pieces.apply(key, "meet me at six"),
             "meet me at six"

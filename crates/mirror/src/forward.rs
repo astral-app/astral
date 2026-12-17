@@ -45,22 +45,16 @@ fn person(id: &str, person: &Person, status: &str) -> Destination {
     let face = node("stack")
         .set("width", 32.0)
         .set("height", 32.0)
-        .with(
-            picture(avatar_uri(person), 32.0, 32.0, 9999.0).set(
-                "clipOutline",
-                Prop::Map(vec![
-                    ("circle", true.into()),
-                    (
-                        "holes",
-                        Prop::List(vec![Prop::List(vec![
-                            27.0.into(),
-                            27.0.into(),
-                            8.0.into(),
-                        ])]),
-                    ),
-                ]),
-            ),
-        )
+        .with(picture(avatar_uri(person), 32.0, 32.0, 9999.0).set(
+            "clipOutline",
+            Prop::Map(vec![
+                ("circle", true.into()),
+                (
+                    "holes",
+                    Prop::List(vec![Prop::List(vec![27.0.into(), 27.0.into(), 8.0.into()])]),
+                ),
+            ]),
+        ))
         .with(badge);
 
     Destination {

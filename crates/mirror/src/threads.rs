@@ -70,15 +70,9 @@ fn heading(name: &str, count: usize) -> Node {
         .set("pressable", false)
         .set("align", "stretch")
         .with(
-            label(
-                format!("{name} - {count}"),
-                12.0,
-                600,
-                16.0,
-                ink::NORMAL,
-            )
-            .set("width", "fill")
-            .set("role", "header"),
+            label(format!("{name} - {count}"), 12.0, 600, 16.0, ink::NORMAL)
+                .set("width", "fill")
+                .set("role", "header"),
         )
 }
 
@@ -135,8 +129,7 @@ fn line(thread: &Thread, writing: &Writing) -> Node {
             .set("align", "stretch"),
     )
     .with(
-        label(format!("{short} ago"), 14.0, 500, 18.0, ink::MUTED)
-            .set("accessibilityLabel", long),
+        label(format!("{short} ago"), 14.0, 500, 18.0, ink::MUTED).set("accessibilityLabel", long),
     )
 }
 

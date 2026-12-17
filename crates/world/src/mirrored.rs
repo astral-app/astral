@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction, Reply, Role,
-    SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
+    Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
+    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
 };
 use serde_json::{Value, json};
 

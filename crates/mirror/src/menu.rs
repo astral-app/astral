@@ -1,4 +1,4 @@
-use crate::compose::{Composer, ME, all, children, of_kind, prop};
+use crate::compose::{Composer, ME, all, children, named, of_kind, prop};
 use crate::ink;
 use crate::node::{Node, node};
 use crate::snapshot::Message;
@@ -8,6 +8,8 @@ use serde_json::Value;
 const ACTION: &str = "message.actions.";
 const QUICK: &str = "message.actions.quick_reaction:";
 const CORNER: f64 = 12.0;
+const LETTER: &str = "message.actions.quick_reaction:unicode:1f1f4";
+const JOY: &str = "message.actions.quick_reaction:unicode:1f602";
 const HEART: &str = "message.actions.quick_reaction:unicode:2764-fe0f";
 
 type Row = (&'static str, &'static str, &'static str);
@@ -151,9 +153,11 @@ fn chosen(rows: &[(Row, bool)]) -> Vec<Row> {
 impl Composer<'_> {
     pub fn message_menu(&mut self) {
         let tree = self.tree;
-        let Some(message) = self.pressed_message() else {
+        if self.view.pressed.is_none() {
             return;
-        };
+        }
+
+        let message = self.pressed_message().unwrap_or_default();
         let own = message.author == ME;
         let moderates = self.view.moderates;
         let private = self.direct().is_some();
@@ -199,15 +203,16 @@ impl Composer<'_> {
             })
         };
 
-        for ((holder, rows), color) in all(tree, &holds_actions)
-            .into_iter()
-            .zip(cards)
-            .zip([ink::PRIMARY, ink::PRIMARY, ink::DANGER])
-        {
+        for ((holder, rows), color) in all(tree, &holds_actions).into_iter().zip(cards).zip([
+            ink::PRIMARY,
+            ink::PRIMARY,
+            ink::DANGER,
+        ]) {
             self.replace(Some(holder), &card(&rows, color));
         }
 
         self.usual_reaction();
+        self.no_letter();
     }
 
     fn usual_reaction(&mut self) {
@@ -231,6 +236,23 @@ impl Composer<'_> {
         }
     }
 
+    fn no_letter(&mut self) {
+        let Some(button) = named(self.tree, LETTER) else {
+            return;
+        };
+        self.update(
+            Some(button),
+            &[
+                ("accessibilityId", JOY.into()),
+                ("accessibilityLabel", "Add Reaction: joy".into()),
+            ],
+        );
+        self.update(
+            of_kind(button, "text").first().copied(),
+            &[("text", "😂".into())],
+        );
+    }
+
     pub fn pressed_message(&self) -> Option<Message> {
         let pressed = self.view.pressed.as_ref()?;
 
@@ -244,8 +266,7 @@ impl Composer<'_> {
         let lists = all(tree, &|node| {
             node["kind"] == "list" && prop(node, "accessibilityLabel") == "Reactions"
         });
-        let (Some(list), Some(message)) = (lists.last().copied(), self.pressed_message())
-        else {
+        let (Some(list), Some(message)) = (lists.last().copied(), self.pressed_message()) else {
             return;
         };
         let Some(sheet) = all(tree, &|node| {
@@ -255,7 +276,10 @@ impl Composer<'_> {
         .copied() else {
             return;
         };
-        let picked = self.view.reaction.min(message.reactions.len().saturating_sub(1));
+        let picked = self
+            .view
+            .reaction
+            .min(message.reactions.len().saturating_sub(1));
         let Some(shown) = message.reactions.get(picked) else {
             return;
         };
@@ -270,9 +294,9 @@ impl Composer<'_> {
             .copied();
         self.replace(bar, &chips);
         self.update(
-            of_kind(sheet, "text").into_iter().find(|text| {
-                text["props"]["flex"] == 1.0 && text["props"]["fontSize"] == 14.0
-            }),
+            of_kind(sheet, "text")
+                .into_iter()
+                .find(|text| text["props"]["flex"] == 1.0 && text["props"]["fontSize"] == 14.0),
             &[("text", crate::reactions::name(shown).into())],
         );
 

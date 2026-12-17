@@ -7,7 +7,7 @@ import type { DrawSheet } from '~/playground/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/playground/engine/phone';
 
 import { nodeOf } from './phoenix-inspector';
-import { carryScroll, scrollToEnd } from './carry-scroll';
+import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
 import { PhoenixScreen } from './phoenix-view';
 import {
 	comeBack,
@@ -255,7 +255,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function composerField(): HTMLInputElement | undefined {
-		return [...(frontElement()?.querySelectorAll('input') ?? [])].find(
+		return [...(frontElement()?.querySelectorAll('input') ?? [])].findLast(
 			(input) => nodeOf(input)?.props.accessibilityId === COMPOSER,
 		);
 	}
@@ -840,6 +840,20 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			if (effect.kind === 'composer' && effect.sent === true && page) {
 				scrollToEnd(page);
 				composerField()?.focus();
+			}
+
+			if (effect.kind === 'composer' && effect.focus === true) {
+				requestAnimationFrame(() => composerField()?.focus());
+			}
+
+			if (effect.kind === 'reveal' && page) {
+				const row = [...page.querySelectorAll<HTMLElement>('*')].find(
+					(element) => nodeOf(element)?.props.key === effect.message,
+				);
+
+				if (row) {
+					revealRow(row);
+				}
 			}
 		}),
 	);

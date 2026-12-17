@@ -4,9 +4,9 @@ use crate::guard;
 use crate::ink;
 use crate::member_list;
 use crate::message::{beginning, intro, rows};
-use crate::notices::thread_intro;
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
+use crate::notices::thread_intro;
 use crate::profile;
 use crate::search;
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
@@ -501,7 +501,12 @@ impl<'a> Composer<'a> {
                     if self.direct().is_some() {
                         format!("Message @{}", channel.name).into()
                     } else if self.thread().is_some() {
-                        format!("Send a message in \"{}\"", channel.name).into()
+                        let lead = if self.forum().is_some() {
+                            "Send a message in"
+                        } else {
+                            "Message"
+                        };
+                        format!("{lead} \"{}\"", channel.name).into()
                     } else {
                         format!("Message #{}", channel.name).into()
                     },

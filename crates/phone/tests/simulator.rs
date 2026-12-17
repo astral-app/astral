@@ -1021,6 +1021,7 @@ fn a_thread_grows_from_a_message() {
     run.tap("send");
     assert_eq!(run.frame().route, "chat");
     assert!(run.shows("Started by "));
+    assert!(run.shows("\"placeholder\":\"Message \\\""));
     assert!(run.shows("what is new in it?"));
     assert!(run.shows("the new build looks"));
     assert!(run.simulator.back());

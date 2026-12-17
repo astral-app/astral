@@ -248,16 +248,10 @@ pub fn thread_intro(thread: &Thread, writing: &Writing) -> Node {
                 ),
         )
         .with(
-            label(
-                thread.channel.name.clone(),
-                24.0,
-                600,
-                32.0,
-                ink::PRIMARY,
-            )
-            .set("maxLines", Prop::Unset)
-            .set("margin", [0.0, 16.0, 0.0, 8.0])
-            .set("role", "header"),
+            label(thread.channel.name.clone(), 24.0, 600, 32.0, ink::PRIMARY)
+                .set("maxLines", Prop::Unset)
+                .set("margin", [0.0, 16.0, 0.0, 8.0])
+                .set("role", "header"),
         )
         .with(
             node("text")
