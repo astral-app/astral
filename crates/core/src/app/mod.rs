@@ -1464,6 +1464,25 @@ pub fn sheet_input_changed(identifier: &str, text: &str) {
     }
 }
 
+/// Whether Discord's screen is up, so sheets can open over it.
+pub fn sheets_ready() -> bool {
+    overlays::ready()
+}
+
+/// Opens a plugin's sheet in Discord's own sheet view, when core can draw every item in it.
+pub fn open_plugin_sheet(sheet: u64, spec: &serde_json::Value) -> bool {
+    if !phoenix_sheets::supports(spec) {
+        return false;
+    }
+
+    let events: phoenix_sheets::EventHandler =
+        std::sync::Arc::new(move |action: &str, value: &str, closed: bool| {
+            crate::lua::host::sheet_event(sheet, action, value, closed);
+        });
+
+    phoenix_sheets::open(sheet, spec, events)
+}
+
 pub fn confirm(request: u64, spec: &str) -> bool {
     let parsed: serde_json::Value = serde_json::from_str(spec).unwrap_or_default();
     let answered: std::sync::Arc<dyn Fn(u64, bool) + Send + Sync> =

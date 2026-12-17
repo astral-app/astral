@@ -1302,6 +1302,7 @@ impl Simulator {
         json!({
             "me": self.client.me,
             "channel": self.channel,
+            "server": self.client.channels.get(&self.channel).map(|channel| channel["guild_id"].clone()),
             "route": self.stack.last().map(|stop| stop.screen.route),
             "writable": shown.channel(&self.channel).is_some_and(|channel| channel.writable),
             "channels": shown.channels.iter().map(|channel| json!({

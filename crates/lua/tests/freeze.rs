@@ -51,9 +51,14 @@ fn wall_time_counts_without_a_thread_clock() {
 fn a_busy_callback_still_counts() {
     let before = thread_cpu_time().expect("thread clock");
     let started = std::time::Instant::now();
+    let working = || {
+        thread_cpu_time()
+            .expect("thread clock")
+            .saturating_sub(before)
+    };
     let mut spin = 0_u64;
 
-    while started.elapsed() < Duration::from_millis(200) {
+    while working() < Duration::from_millis(200) {
         spin = std::hint::black_box(spin.wrapping_add(1));
     }
 

@@ -221,7 +221,6 @@ export function Device(props: DeviceProps) {
 						value={props.session.network}
 						onChange={(event) => {
 							props.session.network = networkNamed(event.currentTarget.value);
-							props.session.run();
 						}}
 					>
 						<option value='online'>Online</option>

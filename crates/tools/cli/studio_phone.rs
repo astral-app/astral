@@ -68,6 +68,7 @@ pub fn start_phone(state: &Path, scene: &str, plugins: &[String]) -> Result<Simu
         "scene": (!scene.is_empty()).then_some(scene),
     }))
     .map_err(|error| error.to_string())?;
+    astral_core::lua::host::activity::record(true);
     let mut simulator = Simulator::start(setup, |_| Value::Null)?;
     let mut captures: Vec<&str> = SCREENS.iter().map(|screen| screen.capture).collect();
     captures.sort_unstable();

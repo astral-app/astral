@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod ai;
 pub mod api;
 pub mod arrange;
@@ -450,6 +451,7 @@ pub struct Command {
 pub struct Timer {
     pub reference: c_int,
     pub interval: i64,
+    pub delay: i64,
 }
 
 pub struct Decorator {
@@ -920,10 +922,18 @@ fn trace_leave() {
     crate::plugins::trace::astral_trace_leave();
 }
 
+const SETUP_STAGES: [&str; 3] = ["prelude", "settings schema", "type checks"];
+
 pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage: &str) -> bool {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
     let Some(sandbox) = sandbox else { return false };
     trace_enter_stage(&identifier, stage);
+    let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
+
+    if observed {
+        activity::enter(&identifier, stage);
+    }
+
     let started = std::time::Instant::now();
     let cpu_before = freeze::thread_cpu_time();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
@@ -931,6 +941,12 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     let finished = std::time::Instant::now();
     crate::diagnostics::frame_blame::record_run(&identifier, stage, started, finished);
     trace_leave();
+
+    if observed {
+        let message = error.as_deref().map(String::from_utf8_lossy);
+        activity::leave(unsafe { (*sandbox.as_ptr()).spent() }, message.as_deref());
+    }
+
     guard_against_freezes(
         plugin,
         stage,
@@ -2731,7 +2747,11 @@ pub fn reload_all(identifiers: &[String]) {
     rescan();
 
     for (identifier, kept) in identifiers.iter().zip(kept) {
-        switch(identifier, true);
+        let started_by_scan = find(identifier).is_some_and(|plugin| unsafe { (*plugin).running() });
+
+        if !started_by_scan {
+            switch(identifier, true);
+        }
 
         if let (Some(plugin), Some(kept)) = (find(identifier), kept) {
             restore_state(plugin, &kept);

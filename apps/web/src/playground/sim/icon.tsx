@@ -3,7 +3,7 @@ import '~/playground/phone.css';
 import { Show } from 'solid-js';
 
 import { iconSource, stockIcon } from './icons';
-import { css, type Color } from './report';
+import { css, type Color } from './css-color';
 
 export type IconProps = { name?: string; size?: number; color?: Color };
 

@@ -19,7 +19,6 @@ preview = [
 	"dep:astral-core",
 	"dep:astral-graphics",
 	"dep:astral-layout",
-	"dep:astral-mirror",
 	"dep:astral-phone",
 	"dep:base64",
 ]
@@ -48,10 +47,6 @@ optional = true
 
 [dependencies.astral-layout]
 path = "../layout"
-optional = true
-
-[dependencies.astral-mirror]
-path = "../mirror"
 optional = true
 
 [dependencies.astral-phone]

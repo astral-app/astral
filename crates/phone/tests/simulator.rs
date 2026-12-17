@@ -12,7 +12,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts", "ui.dialogs"]
 
 [[authors]]
 name = "adrian"
@@ -366,4 +366,162 @@ astral.settings.section("General"):number("delay", "Delay", { min = 0, max = 10,
         run.frame().tree.to_string().contains("\"text\":\"8\"")
     });
     assert_ne!(shown, node);
+}
+
+fn ask(run: &mut Run, method: &str, route: &str, body: &Value) -> Value {
+    let reply = run
+        .simulator
+        .dev(&json!({ "method": method, "route": route, "body": body.to_string() }));
+    assert_eq!(reply["status"], 200, "{route}: {}", reply["body"]);
+
+    reply["body"].clone()
+}
+
+const BUSY: &str = r#"
+astral.storage.set("count", 1)
+
+local fn add(left, right)
+	local total = left + right
+	return total
+end
+
+astral.time.every(60000, fn()
+	print("sum " .. add(2, 3))
+end)
+
+astral.events.on("gateway", fn(event)
+	return false
+end, { astral.DispatchType.TypingStart })
+
+astral.ui.toast("Hello", "there")
+"#;
+
+#[test]
+fn an_addons_runs_calls_and_lines_are_recorded() {
+    let mut run = start(None, "");
+    ask(&mut run, "POST", "/activity", &json!({ "record": true }));
+    ask(
+        &mut run,
+        "POST",
+        "/debug",
+        &json!({ "command": "record", "chunk": "studio.probe" }),
+    );
+    let pushed = ask(
+        &mut run,
+        "PUT",
+        "/plugin",
+        &json!({ "manifest": MANIFEST, "main": BUSY }),
+    );
+    assert_eq!(pushed["running"], true, "{pushed}");
+    run.simulator.gateway(json!({
+        "op": 0, "s": 5, "t": "TYPING_START",
+        "d": { "user_id": SOL, "channel_id": "1300000000000000201" },
+    }));
+    run.tick();
+    let before = ask(&mut run, "POST", "/activity", &json!({}));
+    let timer = before["timers"][0].clone();
+    assert_eq!(timer["interval"], 60_000);
+    assert_eq!(before["events"][0]["types"], json!(["TYPING_START"]));
+
+    let after = ask(
+        &mut run,
+        "POST",
+        "/activity",
+        &json!({ "fire": timer["id"] }),
+    );
+    let entries = after["entries"].as_array().expect("entries");
+    let find = |kind: &str, key: &str, value: &str| {
+        entries
+            .iter()
+            .find(|entry| entry["kind"] == kind && entry[key] == value)
+            .unwrap_or_else(|| panic!("no {kind} {value} in {entries:#?}"))
+    };
+    let started = find("run", "stage", "start");
+    assert_eq!(started["times"], 1, "a push starts an addon once");
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry["stage"] == "start")
+            .count(),
+        1
+    );
+    let toast = find("call", "path", "ui.toast");
+    assert_eq!(toast["run"], started["id"]);
+    assert_eq!(toast["arguments"], json!(["Hello", "there"]));
+    assert_eq!(
+        find("call", "path", "time.every")["arguments"][1],
+        "<function>"
+    );
+    let dispatch = find("gateway", "type", "TYPING_START");
+    assert_eq!(dispatch["outcome"], "dropped");
+    assert_eq!(dispatch["run"], find("run", "stage", "gateway")["id"]);
+    assert_eq!(
+        find("log", "text", "sum 5")["run"],
+        find("run", "stage", "timer")["id"]
+    );
+
+    let same = ask(
+        &mut run,
+        "POST",
+        "/activity",
+        &json!({ "seen": after["revision"] }),
+    );
+    assert!(same["entries"].is_null());
+
+    let recorded = ask(
+        &mut run,
+        "POST",
+        "/debug",
+        &json!({ "command": "stopRecording" }),
+    );
+    let steps = recorded["steps"].as_array().expect("steps");
+    let inside = steps
+        .iter()
+        .find(|step| step["line"] == 6)
+        .expect("the line inside add");
+    assert_eq!(inside["stack"][0]["name"], "add");
+    assert_eq!(
+        inside["locals"],
+        json!([
+            { "name": "left", "value": "2" },
+            { "name": "right", "value": "3" },
+            { "name": "total", "value": "5" },
+        ])
+    );
+    let run_index = usize::try_from(inside["run"].as_u64().expect("a run")).expect("an index");
+    assert_eq!(recorded["runs"][run_index], "timer");
+    let storage = usize::try_from(inside["storage"].as_u64().expect("a state")).expect("an index");
+    assert_eq!(
+        recorded["storage"][storage - 1],
+        json!([{ "key": "count", "value": "1" }])
+    );
+    ask(&mut run, "POST", "/activity", &json!({ "record": false }));
+}
+
+const EARLY_SHEET: &str = r#"
+astral.ui.sheet({ title = "Early", items = {
+	{ type = astral.SheetItemType.Text, text = "Opened while starting" },
+} }, fn(event) end)
+"#;
+
+#[test]
+fn a_sheet_opened_while_starting_shows_once_discord_is_up() {
+    let mut run = start(Some(EARLY_SHEET), "");
+
+    for _ in 0..20 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert!(
+        run.effects
+            .iter()
+            .all(|effect| effect["kind"] != "unsupported"),
+        "{:?}",
+        run.effects
+    );
+    assert!(
+        run.node(|node| node["props"]["text"] == "Opened while starting")
+            .is_some()
+    );
 }

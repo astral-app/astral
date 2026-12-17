@@ -14,6 +14,8 @@ const IDLE_RESUME: Duration = Duration::from_secs(300);
 const REPLY_WAIT: Duration = Duration::from_secs(5);
 const MAX_CHILDREN: usize = 200;
 const MAX_TEXT: usize = 200;
+const MAX_STEPS: usize = 20_000;
+const MAX_PREVIEWED: usize = 8;
 const MAX_FRAMES: c_int = 64;
 const TFUNCTION: c_int = 6;
 const NAMED_CHUNK: u8 = b'=';
@@ -133,6 +135,16 @@ static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| {
     })
 });
 
+struct Recorder {
+    chunk: String,
+    steps: Vec<Value>,
+    runs: Vec<(u64, String)>,
+    storage: Vec<Value>,
+    changes: Option<u64>,
+}
+
+static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
+
 static WAKE: Condvar = Condvar::new();
 
 fn shared() -> MutexGuard<'static, Shared> {
@@ -223,6 +235,11 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
     };
 
     let line = record.currentline;
+
+    if record_line(lua, &chunk, line) {
+        return;
+    }
+
     let mut guard = shared();
 
     let universe = universe_of(lua);
@@ -244,6 +261,152 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
     guard.resume = false;
     WAKE.notify_all();
     wait_while_paused(lua, guard);
+}
+
+fn recorder() -> MutexGuard<'static, Option<Recorder>> {
+    RECORDER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn table_preview(lua: &mut Lua, index: c_int) -> String {
+    let table = lua.absolute(index);
+    let mut parts = Vec::new();
+    lua.push_nil();
+
+    while lua.next(table) {
+        if parts.len() == MAX_PREVIEWED {
+            parts.push("…".to_owned());
+            lua.pop(2);
+            break;
+        }
+
+        let value = describe(lua, -1).0;
+        parts.push(match lua.kind(-2) {
+            lua::TNUMBER => value,
+            lua::TSTRING => format!("{} = {value}", lua.text(-2).unwrap_or_default()),
+            _ => format!("[{}] = {value}", describe(lua, -2).0),
+        });
+        lua.pop(1);
+    }
+
+    shortened(&format!("{{ {} }}", parts.join(", ")))
+}
+
+fn recorded_locals(lua: &mut Lua) -> Vec<Value> {
+    let mut found = Vec::new();
+
+    let Some(record) = lua.frame(0) else {
+        return found;
+    };
+
+    for slot in 1..=MAX_CHILDREN as c_int {
+        let Some(name) = lua.get_local(&record, slot) else {
+            break;
+        };
+
+        if !name.as_bytes().starts_with(&[TEMPORARY]) {
+            let value = if lua.is_table(-1) {
+                table_preview(lua, -1)
+            } else {
+                describe(lua, -1).0
+            };
+            found.push(json!({ "name": name, "value": value }));
+        }
+
+        lua.pop(1);
+    }
+
+    found
+}
+
+impl Recorder {
+    fn note_run(&mut self) -> usize {
+        let run = crate::host::activity::current().unwrap_or_default();
+
+        if self.runs.last() != Some(&run) {
+            self.runs.push(run);
+        }
+
+        self.runs.len() - 1
+    }
+
+    fn note_storage(&mut self) -> usize {
+        let changes = crate::plugins::storage::changes();
+
+        if self.changes != Some(changes) {
+            self.changes = Some(changes);
+            let state: Vec<Value> = crate::host::api::stored(&self.chunk)
+                .into_iter()
+                .map(|(key, value)| json!({ "key": key, "value": shortened(&value.to_string()) }))
+                .collect();
+            self.storage.push(Value::Array(state));
+        }
+
+        self.storage.len()
+    }
+}
+
+fn record_line(lua: &mut Lua, chunk: &str, line: c_int) -> bool {
+    let mut guard = recorder();
+    let Some(recorder) = guard.as_mut() else {
+        return false;
+    };
+
+    if recorder.chunk != chunk || recorder.steps.len() == MAX_STEPS {
+        return true;
+    }
+
+    let top = lua.top();
+    let step = json!({
+        "line": line,
+        "run": recorder.note_run(),
+        "storage": recorder.note_storage(),
+        "stack": stack(lua),
+        "locals": recorded_locals(lua),
+    });
+    lua.set_top(top);
+    recorder.steps.push(step);
+
+    true
+}
+
+fn start_recording(request: &Value) -> Value {
+    let Some(chunk) = request["chunk"].as_str().filter(|chunk| !chunk.is_empty()) else {
+        return json!({ "error": "chunk is required" });
+    };
+
+    *recorder() = Some(Recorder {
+        chunk: chunk.to_owned(),
+        steps: Vec::new(),
+        runs: Vec::new(),
+        storage: Vec::new(),
+        changes: None,
+    });
+    ACTIVE.store(true, Ordering::Relaxed);
+
+    json!({})
+}
+
+fn recording() -> Value {
+    match recorder().as_ref() {
+        Some(recorder) => json!({
+            "recording": true,
+            "full": recorder.steps.len() == MAX_STEPS,
+            "steps": recorder.steps,
+            "storage": recorder.storage,
+            "runs": recorder.runs.iter().map(|(_, stage)| stage).collect::<Vec<_>>(),
+        }),
+        None => json!({ "recording": false }),
+    }
+}
+
+fn stop_recording() -> Value {
+    let recorded = recording();
+    *recorder() = None;
+    ACTIVE.store(false, Ordering::Relaxed);
+
+    recorded
 }
 
 fn wait_while_paused(lua: &mut Lua, mut guard: MutexGuard<'static, Shared>) {
@@ -747,6 +910,9 @@ pub fn handle(request: &Value) -> Value {
             json!({})
         }
         "detach" => detach(),
+        "record" => start_recording(request),
+        "recording" => recording(),
+        "stopRecording" => stop_recording(),
         "breakpoints" => set_breakpoints(request),
         "state" => state(),
         "pause" => {

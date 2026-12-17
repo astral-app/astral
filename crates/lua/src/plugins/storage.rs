@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
@@ -34,6 +35,13 @@ pub fn decode(stored: &[u8]) -> Option<Value> {
     }
 
     serde_json::from_slice(stored).ok()
+}
+
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// How often any plugin's storage was written to since launch.
+pub fn changes() -> u64 {
+    CHANGES.load(Ordering::Relaxed)
 }
 
 pub struct Storage {
@@ -109,6 +117,7 @@ impl Storage {
             };
         }
 
+        CHANGES.fetch_add(1, Ordering::Relaxed);
         let text = value.to_string();
         let stored = encode(&text);
         let bound = if stored.len() == text.len() {
@@ -133,6 +142,7 @@ impl Storage {
     }
 
     pub fn remove(&self, plugin: &str, key: &str) -> bool {
+        CHANGES.fetch_add(1, Ordering::Relaxed);
         self.with(false, |database| {
             database
                 .prepare(
@@ -177,6 +187,7 @@ impl Storage {
     }
 
     pub fn remove_all(&self, plugin: &str) -> bool {
+        CHANGES.fetch_add(1, Ordering::Relaxed);
         self.with(false, |database| {
             database
                 .prepare("DELETE FROM storage WHERE plugin = ?", &[plugin.as_bytes()])

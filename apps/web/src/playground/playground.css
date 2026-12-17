@@ -464,11 +464,12 @@
 	letter-spacing: 0.04em;
 }
 
-.timeline-gateway,
-.timeline-toast,
-.timeline-sheet,
-.timeline-alert {
+.timeline-gateway {
 	color: var(--accent);
+}
+
+.timeline-error {
+	color: var(--danger);
 }
 
 .wire-controls {
@@ -610,24 +611,6 @@
 
 .wire-phone .phoenix-navigator > :not(:last-child) {
 	display: none;
-}
-
-.device-preview {
-	margin: 10px 0;
-}
-
-.device-frame {
-	width: 390px;
-	max-width: 100%;
-	padding: 12px;
-	border-radius: 16px;
-	background: #2b2d31;
-	color: #f2f3f5;
-	font:
-		15px/1.25 -apple-system,
-		'SF Pro Text',
-		system-ui,
-		sans-serif;
 }
 
 .problem-row {

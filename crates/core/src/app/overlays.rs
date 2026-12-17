@@ -160,6 +160,10 @@ fn detach(out: &mut Out, shown: &Presented) {
     out.remove(&shown.nodes);
 }
 
+pub fn ready() -> bool {
+    overlay_host().is_some()
+}
+
 pub fn present_sheet(
     id: u64,
     content: Node,

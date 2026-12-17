@@ -41,6 +41,8 @@ const USAGE: &str = "usage: astral dev <command>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
   screen [--json]        what the device shows after astral's changes, with every property; needs screen keep
   screen <keep|forget>   start or stop keeping the shown screen, from the next launch of Discord
+  activity [start|stop|clear]  what unsigned plugins ran, called and logged while recording
+  activity fire <timer>  run a waiting timer now
   open <astral://link>   open an astral link in the app, such as astral://settings/plugins
   press <id[*]> [--after n]  press the Discord control with that accessibility id, as astral.ui.press does
   find <id[*]> [--after n]   where that control is on the screen, in the units a tap takes
@@ -562,6 +564,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 dev.json("POST", "/presses", &json!({"after": after}))?
             )
         }
+        ("activity", rest) => activity(&dev, rest)?,
         ("open", [link]) => println!("{}", dev.json("POST", "/open", &json!({"link": link}))?),
         ("press" | "find", [identifier, rest @ ..]) => {
             let after = rest
@@ -676,6 +679,68 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", dev.json("POST", "/backup", &json!({"backup": text}))?);
         }
         _ => return Err(USAGE.into()),
+    }
+
+    Ok(())
+}
+
+fn activity_line(entry: &Value) -> String {
+    let text = |name: &str| entry[name].as_str().unwrap_or_default().to_owned();
+    let happened = match entry["kind"].as_str().unwrap_or_default() {
+        "run" => format!(
+            "{} ×{} {:.2} ms {}",
+            text("stage"),
+            entry["times"],
+            entry["ms"].as_f64().unwrap_or_default(),
+            text("error")
+        ),
+        "call" => format!("  {}{}", text("path"), entry["arguments"]),
+        "gateway" => format!("  {} {}", text("type"), text("outcome")),
+        _ => format!("  {}", text("text")),
+    };
+
+    format!(
+        "{:>9.0} ms  {:<28} {}",
+        entry["at"].as_f64().unwrap_or_default(),
+        text("plugin"),
+        happened.trim_end()
+    )
+}
+
+fn activity(dev: &Dev, arguments: &[String]) -> Result<(), String> {
+    let request = match arguments {
+        [] => json!({}),
+        [action] if action == "start" => json!({ "record": true, "clear": true }),
+        [action] if action == "stop" => json!({ "record": false }),
+        [action] if action == "clear" => json!({ "clear": true }),
+        [action, timer] if action == "fire" => {
+            let timer = timer
+                .parse::<u64>()
+                .map_err(|_| format!("not a timer's number: {timer}"))?;
+            json!({ "fire": timer })
+        }
+        _ => return Err(USAGE.into()),
+    };
+    let reply: Value = serde_json::from_str(&dev.json("POST", "/activity", &request)?)
+        .map_err(|error| error.to_string())?;
+
+    for entry in reply["entries"].as_array().into_iter().flatten() {
+        println!("{}", activity_line(entry));
+    }
+
+    for timer in reply["timers"].as_array().into_iter().flatten() {
+        println!(
+            "timer {}  {}  every {} ms",
+            timer["id"],
+            timer["plugin"].as_str().unwrap_or_default(),
+            timer["interval"]
+        );
+    }
+
+    if reply["recording"] != true {
+        println!("not recording; start with astral dev activity start");
+    } else if reply["entries"].as_array().is_none_or(Vec::is_empty) {
+        println!("recording; no unsigned plugin has done anything yet");
     }
 
     Ok(())

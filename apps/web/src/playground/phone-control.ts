@@ -1,6 +1,8 @@
 import type { JsonObject } from '~/server/sync';
 import type { CloudProfile } from './workspace/cloud';
 
+import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';
+import { sampleGateway, type GatewayDispatch, type GatewayPlace } from './sim/gateway';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
@@ -20,6 +22,8 @@ type PushReply = { id?: string; running?: boolean; error?: string | null };
 const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
 const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
+const ACTIVITY_POLL_MS = 400;
+const MAIN_FILE = 'main.lua:';
 const LAST_BATCH = 100_000;
 const WEB_LINK = /^https?:\/\//;
 
@@ -63,6 +67,11 @@ export class PhoneControl {
 	#starting?: Promise<void>;
 	#again = false;
 	#audio?: HTMLAudioElement;
+	#activity = cell<Activity>(NO_ACTIVITY);
+	#watching?: ReturnType<typeof setTimeout>;
+	#playing = 0;
+	#problemChanged?: () => void;
+	#activityChanged?: (entries: ActivityEntry[]) => void;
 
 	constructor() {
 		this.phone.onEffect((effect) => this.perform(effect));
@@ -80,6 +89,66 @@ export class PhoneControl {
 	/** Why the addon does not run, when it does not. */
 	get problem() {
 		return this.#problem.get();
+	}
+
+	/** What core recorded the addon doing. */
+	get activity() {
+		return this.#activity.get();
+	}
+
+	/**
+	 * Listens for the addon failing or recovering.
+	 * @param listener Called on each change.
+	 */
+	onProblem(listener: () => void) {
+		this.#problemChanged = listener;
+	}
+
+	/**
+	 * Listens to what the addon does.
+	 * @param listener Receives everything recorded so far, on each change.
+	 */
+	onActivity(listener: (entries: ActivityEntry[]) => void) {
+		this.#activityChanged = listener;
+	}
+
+	/**
+	 * Fires a waiting timer at once.
+	 * @param timer The timer's id.
+	 */
+	async fire(timer: number) {
+		await this.readActivity({ fire: timer });
+	}
+
+	/**
+	 * Delivers gateway events to the phone, spaced as they were recorded.
+	 * @param recorded The events, or undefined for a sample in the open channel.
+	 */
+	async playGateway(recorded?: GatewayDispatch[]) {
+		const playing = ++this.#playing;
+		const dispatches =
+			recorded ?? sampleGateway(await this.phone.tool<GatewayPlace>('phone_facts', null));
+
+		for (const [index, { after, type, data }] of dispatches.entries()) {
+			setTimeout(() => {
+				if (playing === this.#playing && this.phone.on) {
+					void this.phone
+						.tool('phone_gateway', { op: 0, s: index + 1, t: type, d: data })
+						.catch((error: Error) => this.note(`${type} failed: ${error.message}`));
+				}
+			}, after);
+		}
+	}
+
+	/**
+	 * Asks the addon's line debugger.
+	 * @param command The command.
+	 * @returns Its answer.
+	 */
+	async debug<T>(command: string): Promise<T> {
+		const { body } = await this.phone.dev('POST', '/debug', { command, chunk: this.#id });
+
+		return body as T;
 	}
 
 	/**
@@ -204,21 +273,25 @@ export class PhoneControl {
 		}
 
 		this.#notes.set([]);
+		this.#id = addon.id;
+		this.#playing += 1;
 
 		try {
+			await this.readActivity({ clear: true });
+
 			const { status, body } = await this.phone.dev('PUT', '/plugin', {
 				manifest: addon.manifest,
 				main: addon.main,
 			});
 			const reply = body as PushReply;
 
-			this.#problem.set(
+			this.fail(
 				status === 200 && reply.running
 					? null
 					: (reply.error ?? 'The addon did not start.'),
 			);
 		} catch (error) {
-			this.#problem.set((error as Error).message);
+			this.fail((error as Error).message);
 		}
 	}
 
@@ -265,8 +338,10 @@ export class PhoneControl {
 		const addon = this.#addon?.();
 
 		this.#id = addon?.id ?? '';
+		this.#playing += 1;
+		this.#activity.set(NO_ACTIVITY);
 		this.#server ??= fetchServer();
-		this.#problem.set(null);
+		this.fail(null);
 		this.#question.set(null);
 		this.#notes.set([]);
 
@@ -298,6 +373,55 @@ export class PhoneControl {
 		if (addon) {
 			await this.check(addon.id);
 		}
+
+		clearTimeout(this.#watching);
+		this.watchActivity();
+	}
+
+	private inMainFile(text: string): string {
+		return text.replaceAll(`${this.#id}:`, MAIN_FILE);
+	}
+
+	private fail(failure: string | null) {
+		const problem = failure === null ? null : this.inMainFile(failure);
+
+		if (problem !== this.#problem.get()) {
+			this.#problem.set(problem);
+			this.#problemChanged?.();
+		}
+	}
+
+	private watchActivity() {
+		this.#watching = setTimeout(() => {
+			const read = document.hidden ? Promise.resolve() : this.readActivity();
+
+			void read
+				.catch(() => undefined)
+				.finally(() => {
+					if (this.phone.on) {
+						this.watchActivity();
+					}
+				});
+		}, ACTIVITY_POLL_MS);
+	}
+
+	private async readActivity(request: JsonObject = {}) {
+		const known = this.#activity.get();
+		const { body } = await this.phone.dev('POST', '/activity', {
+			...request,
+			seen: known.revision,
+		});
+		const next = { ...known, ...(body as Partial<Activity>) };
+
+		if (JSON.stringify(next) === JSON.stringify(known)) {
+			return;
+		}
+
+		this.#activity.set(next);
+
+		if (next.entries !== known.entries) {
+			this.#activityChanged?.(next.entries);
+		}
 	}
 
 	private async check(id: string) {
@@ -309,9 +433,7 @@ export class PhoneControl {
 		}[];
 		const plugin = plugins.find((candidate) => candidate.id === id);
 
-		this.#problem.set(
-			!plugin || plugin.running ? null : (plugin.error ?? 'The addon did not start.'),
-		);
+		this.fail(!plugin || plugin.running ? null : (plugin.error ?? 'The addon did not start.'));
 	}
 
 	private note(text: string, source?: number) {
@@ -327,7 +449,7 @@ export class PhoneControl {
 
 		if (belongsTo(line, id)) {
 			this.note(
-				line.startsWith(`${id}: `) ? line.slice(id.length + 2) : line,
+				line.startsWith(`${id}: `) ? line.slice(id.length + 2) : this.inMainFile(line),
 				sourceLine(line, id),
 			);
 		}

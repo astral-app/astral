@@ -1,32 +1,3 @@
-/* The phone's overlays: toasts, the backdrop, sheets, the message menu and alerts. */
-
-.pg-phone .phoenix-toast {
-	pointer-events: auto;
-	width: 100%;
-	animation: phone-drop 220ms var(--ease-out);
-	cursor: pointer;
-}
-
-/* Leaves the way it came, a little faster; session.ts removes it after TOAST_EXIT_MS. */
-.pg-phone .phoenix-toast.leaving {
-	pointer-events: none;
-	animation: phone-lift 200ms var(--ease-out) forwards;
-}
-
-@keyframes phone-drop {
-	from {
-		transform: translateY(-24px);
-		opacity: 0;
-	}
-}
-
-@keyframes phone-lift {
-	to {
-		transform: translateY(-24px);
-		opacity: 0;
-	}
-}
-
 .pg-phone .overlay-layer {
 	position: absolute;
 	inset: 0;
@@ -65,10 +36,6 @@
 	animation: phone-rise 0.22s ease-out;
 }
 
-.pg-phone .phoenix-sheet {
-	padding: 8px 0 34px;
-}
-
 .pg-phone .sheet.expanded {
 	max-height: 92%;
 	min-height: 92%;
@@ -80,71 +47,8 @@
 	}
 }
 
-.pg-phone .grabber {
-	width: 36px;
-	height: 5px;
-	margin: 0 auto 12px;
-	border-radius: 3px;
-	background: #4e5058;
-}
-
 .pg-phone .menu {
 	padding-top: 8px;
-}
-
-.pg-phone .menu-reactions {
-	display: flex;
-	justify-content: space-between;
-	margin-bottom: 12px;
-}
-
-.pg-phone .menu-reaction {
-	width: 48px;
-	height: 48px;
-	border-radius: 50%;
-	display: grid;
-	place-items: center;
-	font-size: 24px;
-	background: var(--card);
-}
-
-.pg-phone .menu-card {
-	border-radius: 14px;
-	background: var(--card);
-	overflow: hidden;
-	margin-bottom: 12px;
-}
-
-.pg-phone .menu-row {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	height: 50px;
-	padding: 0 16px;
-	border-bottom: 1px solid var(--divider);
-	font-weight: 500;
-	cursor: pointer;
-}
-
-.pg-phone .menu-row:last-child {
-	border-bottom: 0;
-}
-
-.pg-phone .menu-row.native {
-	cursor: default;
-	color: #dbdee1;
-}
-
-.pg-phone .menu-row.danger {
-	color: var(--red);
-}
-
-.pg-phone .menu-native-icon {
-	width: 18px;
-	height: 18px;
-	border-radius: 5px;
-	border: 2px solid currentColor;
-	opacity: 0.6;
 }
 
 .pg-phone .alert {

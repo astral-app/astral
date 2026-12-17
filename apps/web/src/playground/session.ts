@@ -1,12 +1,13 @@
-import type { Happened } from './sim/timeline';
 import type { Positions } from './flow/scene';
 import type { Author } from '~/addons/types';
 
-import { uiAudit, type AuditedUi, type PluginFile } from './engine/preview';
+import { openedUi, type ActivityEntry } from './activity';
+import { uiAudit } from './engine/preview';
 import { PhoneControl } from './phone-control';
 import {
 	apiEntries,
-	bytecodeCost,
+	apiVersion,
+	compile,
 	enumLiterals,
 	format,
 	lint,
@@ -17,12 +18,9 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { list, type Context, type Interaction, type Report, type ToastEntry } from './sim/report';
-import { deniedPaths, download, manifest, permissionsFor, permissionsMap, zip } from './export';
-import { stripDocs } from './editor/sdk';
-import { SAMPLE_GATEWAY, type GatewayDispatch } from './sim/gateway';
+import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
+import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
-import { Runner } from './engine/runner';
 import { examples } from './examples';
 import { sharedLink } from './share';
 import { assetUrl } from './assets';
@@ -31,12 +29,6 @@ import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device
 import { openLogStream } from './log-stream';
 
 const LIVE_DELAY_MS = 350;
-const MAX_REPEATS = 20;
-const VISIBLE_TOASTS = 3;
-const TOAST_MS = 5000;
-// How long a closing toast stays to play its exit; matches `phone-lift` in phone-overlays.css.
-const TOAST_EXIT_MS = 200;
-const MOCK_API = /^\s*api = "([^"]+)",$/m;
 const CORE_SYNC_MS = 400;
 const ICONS = 'icons';
 const FIRST_ROUTE = 'chat';
@@ -50,7 +42,6 @@ export type ConsoleTab =
 	| 'log'
 	| 'phone'
 	| 'timeline'
-	| 'device'
 	| 'wire'
 	| 'components'
 	| 'problems'
@@ -58,25 +49,9 @@ export type ConsoleTab =
 	| 'timers'
 	| 'calls'
 	| 'tests'
-	| 'debug'
-	| 'report';
-export type RunReason = 'run' | 'edit' | 'interaction';
+	| 'debug';
 export type NetworkMode = 'online' | 'slow' | 'offline';
 export type PhonePlatform = 'ios' | 'android';
-
-export type ShownToast = {
-	key: string;
-	entry: ToastEntry;
-	generation: number;
-	timeout?: ReturnType<typeof setTimeout>;
-	/** Set while the toast plays its exit, before it leaves the list. */
-	leaving?: boolean;
-};
-
-type Freshness = { closed?: boolean; step: number };
-/** A plugin setting's value as the simulated settings screen sets it. */
-type SettingValue = string | number | boolean | null;
-type Settings = Record<string, SettingValue>;
 
 /**
  * Text as a Lua long string literal, with enough `=` that the text cannot close it.
@@ -93,26 +68,8 @@ export function longString(text: string): string {
 	return `[${equals}[\n${text}]${equals}]`;
 }
 
-function mainWarnings(lines: string[]): string[] {
-	const blocks: string[][] = [];
-
-	for (const line of lines) {
-		if (line.startsWith('Pluto warning:')) {
-			blocks.push([line]);
-		} else if (blocks.length > 0) {
-			blocks[blocks.length - 1].push(line);
-		}
-	}
-
-	return blocks.filter((block) => block[0].includes('main.lua')).map((block) => block.join('\n'));
-}
-
-function signatures(entries: ToastEntry[]): string {
-	return JSON.stringify(entries.map((entry) => [entry.title, entry.content, entry.tone]));
-}
-
 /**
- * Fetches one of the playground's files as text, such as `mock.lua` or `themes/ember.toml`.
+ * Fetches one of the playground's files as text, such as `astral.lua` or `themes/ember.toml`.
  * @param path The file's name, as the Svelte playground fetched it.
  * @returns The text, or an empty string when it could not be fetched.
  */
@@ -122,10 +79,9 @@ export function fetchText(path: string): Promise<string> {
 		.catch(() => '');
 }
 
-/** One plugin run: its source, the simulated phone's state and the report Pluto returned. */
+/** The plugin being written: its source, what the linter finds in it, and the phone that runs it. */
 export class Session {
 	#source = cell('');
-	#report = cell<Report | null>(null);
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
 	#accessibility: Problem[] = [];
@@ -136,40 +92,21 @@ export class Session {
 	#network = cell<NetworkMode>('online');
 	#platform = cell<PhonePlatform>('ios');
 	#denied = cell<string[]>([]);
-	#menu = cell<string | null>(null);
-	#sheet = cell<number | null>(null);
-	#alert = cell<number | null>(null);
-	#toasts = cell<ShownToast[]>([]);
-	#profileTab = cell('Activity');
 	#consoleTab = cell<ConsoleTab>('log');
 	#ready = cell(false);
 	#entries = cell(new Map<string, ApiEntry>());
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
 	#authors = cell<Author[]>([]);
-	#happened = cell<Happened[]>([]);
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
 
-	settings: Settings = {};
-	private baseSettings: Settings = {};
-	private interactions: Interaction[] = [];
-	private generation = 0;
-	private generationStarted = performance.now();
 	private literals: EnumLiteral[] = [];
-	private runner = new Runner();
 	private coreTimer?: ReturnType<typeof setTimeout>;
-	private shownToasts = new Set<string>();
-	private startSignatures = '';
-	private timers = new Map<string, ReturnType<typeof setTimeout>>();
-	private mock = '';
-	private mockApi = '';
-	private sdk = '';
 	private permissions = new Map<string, string>();
-	private pendingRun?: ReturnType<typeof setTimeout>;
 	private pendingLint?: ReturnType<typeof setTimeout>;
 	private phoneLogTimer?: ReturnType<typeof setTimeout>;
 	private phoneLogGeneration = 0;
@@ -177,24 +114,10 @@ export class Session {
 	private tapTimer?: ReturnType<typeof setTimeout>;
 	private recordedTaps: RecordedTap[] = [];
 
-	readonly context: Context;
-
 	constructor() {
-		const profileTab = () => this.profileTab;
-
 		this.control.runs(() => this.addon());
-
-		this.context = {
-			push: (interaction) => this.push(interaction),
-			navigate: (route) => this.navigate(route),
-			openMenu: (id) => (this.menu = id),
-			closeMenu: () => (this.menu = null),
-			selectProfileTab: (name) => (this.profileTab = name),
-			get profileTab() {
-				return profileTab();
-			},
-		};
-
+		this.control.onProblem(() => this.relint());
+		this.control.onActivity((entries) => void this.auditUi(entries));
 		this.source = examples[Object.keys(examples)[0]];
 	}
 
@@ -203,12 +126,6 @@ export class Session {
 	}
 	set source(value: string) {
 		this.#source.set(value);
-	}
-	get report() {
-		return this.#report.get();
-	}
-	set report(value: Report | null) {
-		this.#report.set(value);
 	}
 	get warnings() {
 		return this.#warnings.get();
@@ -250,37 +167,6 @@ export class Session {
 	set locale(value: string) {
 		this.#locale.set(value);
 		this.control.speak(value);
-		this.run();
-	}
-	get menu() {
-		return this.#menu.get();
-	}
-	set menu(value: string | null) {
-		this.#menu.set(value);
-	}
-	get sheet() {
-		return this.#sheet.get();
-	}
-	set sheet(value: number | null) {
-		this.#sheet.set(value);
-	}
-	get alert() {
-		return this.#alert.get();
-	}
-	set alert(value: number | null) {
-		this.#alert.set(value);
-	}
-	get toasts() {
-		return this.#toasts.get();
-	}
-	set toasts(value: ShownToast[]) {
-		this.#toasts.set(value);
-	}
-	get profileTab() {
-		return this.#profileTab.get();
-	}
-	set profileTab(value: string) {
-		this.#profileTab.set(value);
 	}
 	get gatewayFixture() {
 		return this.#gatewayFixture.get();
@@ -344,12 +230,6 @@ export class Session {
 	get authors(): Author[] {
 		return this.#authors.get();
 	}
-	get happened() {
-		return this.#happened.get();
-	}
-	set happened(value: Happened[]) {
-		this.#happened.set(value);
-	}
 	get deviceNotice() {
 		return this.#deviceNotice.get();
 	}
@@ -360,21 +240,17 @@ export class Session {
 		return this.#tapRecording.get();
 	}
 	async load() {
-		const [mock, sdk, permissions] = await Promise.all([
-			fetchText('mock.lua'),
+		const [sdk, permissions] = await Promise.all([
 			fetchText('astral.lua'),
 			fetchText('permissions.toml'),
 		]);
 
-		this.mock = mock;
-		this.mockApi = MOCK_API.exec(mock)?.[1] ?? '';
 		this.sdkText = sdk;
-		this.sdk = stripDocs(sdk);
 		this.permissions = permissionsMap(permissions);
 		this.entries = apiEntries(sdk);
 		this.literals = enumLiterals(sdk);
 		this.ready = true;
-		void this.execute('run');
+		this.relint();
 		this.restartPhone();
 	}
 
@@ -395,312 +271,37 @@ export class Session {
 		}
 	}
 
-	harness(): string {
-		const state = JSON.stringify({
-			clock: Date.now(),
-			locale: this.locale,
-			network: this.network,
-			platform: this.platform,
-			denied: deniedPaths(this.permissions, this.denied),
-			settings: this.baseSettings,
-			interactions: this.interactions,
-		});
-
-		return `PLAYGROUND_SDK, PLAYGROUND_STATE = ${longString(this.sdk)}, ${longString(state)}\n${this.mock}`;
-	}
-
-	resetGeneration() {
-		this.generation += 1;
-		this.baseSettings = { ...this.settings };
-		this.interactions = [];
-		this.happened = [];
-		this.generationStarted = performance.now();
-
-		for (const timeout of this.timers.values()) clearTimeout(timeout);
-
-		this.timers.clear();
-		this.menu = null;
-		this.sheet = null;
-		this.alert = null;
-
-		// closeToast replaces the list, so walk the one that was showing.
-		const showing = this.toasts;
-
-		for (const shown of showing) this.closeToast(shown, false);
-	}
-
-	push(interaction: Interaction) {
-		if (interaction.kind === 'setting' && typeof interaction.key === 'string') {
-			this.settings[interaction.key] = interaction.value as SettingValue;
-		}
-
-		this.interactions.push(interaction);
-		this.happened = [
-			...this.happened,
-			{ interaction, at: performance.now() - this.generationStarted },
-		];
-		void this.execute('interaction');
-	}
-
-	/** Plays the loaded gateway recording, or a short sample, into the plugin as Discord would deliver it. */
+	/** Plays the loaded gateway recording, or a short sample, into the phone as Discord would deliver it. */
 	playGateway() {
-		const generation = this.generation;
+		const recorded = this.#gatewayFixture.get()?.dispatches;
 
-		const dispatches = this.#gatewayFixture.get()?.dispatches ?? SAMPLE_GATEWAY;
-
-		for (const [index, { after, type, data }] of dispatches.entries()) {
-			const key = `gateway:${index}`;
-			const timeout = setTimeout(() => {
-				this.timers.delete(key);
-
-				if (generation === this.generation) {
-					this.push({ kind: 'gateway', type, seq: index + 1, data });
-				}
-			}, after);
-
-			this.timers.set(key, timeout);
-		}
-	}
-
-	private scheduleTimers(report: Report) {
-		const generation = this.generation;
-
-		for (const timer of list(report.timers)) {
-			const done =
-				timer.cancelled ||
-				(!timer.repeating && timer.fired > 0) ||
-				timer.fired >= MAX_REPEATS;
-			const key = `${timer.index}:${timer.fired}`;
-
-			if (done || this.timers.has(key)) {
-				continue;
-			}
-
-			const timeout = setTimeout(
-				() => {
-					if (generation === this.generation) {
-						this.push({ kind: 'timer', index: timer.index });
-					}
-				},
-				Math.max(16, timer.ms),
-			);
-
-			this.timers.set(key, timeout);
-		}
-	}
-
-	private pickOverlays(report: Report, reason: RunReason) {
-		const step = this.interactions.length;
-
-		function fresh(entry: Freshness) {
-			return !entry.closed && entry.step === step && (step > 0 || reason !== 'edit');
-		}
-
-		const sheets = list(report.sheets);
-		const newestSheet = sheets.filter(fresh).at(-1);
-
-		if (newestSheet) {
-			this.sheet = newestSheet.id;
-		}
-
-		if (
-			this.sheet !== null &&
-			sheets.find((entry) => entry.id === this.sheet)?.closed !== false
-		) {
-			this.sheet = null;
-		}
-
-		const alerts = list(report.alerts);
-		const newestAlert = alerts.filter(fresh).at(-1);
-
-		if (newestAlert) {
-			this.alert = newestAlert.id;
-		}
-
-		if (
-			this.alert !== null &&
-			alerts.find((entry) => entry.id === this.alert)?.closed !== false
-		) {
-			this.alert = null;
-		}
-
-		const toasts = list(report.toasts);
-		const opening = toasts.filter((entry) => entry.step === 0);
-		const startChanged = signatures(opening) !== this.startSignatures;
-
-		this.startSignatures = signatures(opening);
-
-		for (const entry of toasts) {
-			const key = `${this.generation}:${entry.id}`;
-
-			if (this.shownToasts.has(key) || entry.closed) {
-				continue;
-			}
-
-			this.shownToasts.add(key);
-
-			if (entry.step === 0 && reason === 'edit' && !startChanged) {
-				continue;
-			}
-
-			this.showToast(entry, key);
-		}
-
-		for (const shown of this.toasts) {
-			const current = toasts.find((entry) => entry.id === shown.entry.id);
-
-			if (current && shown.generation === this.generation) {
-				this.refreshToast(shown, current);
-			}
-		}
-	}
-
-	closeToast(shown: ShownToast, notify: boolean) {
-		clearTimeout(shown.timeout);
-
-		if (!this.toasts.some((candidate) => candidate.key === shown.key && !candidate.leaving)) {
-			return;
-		}
-
-		this.toasts = this.toasts.map((candidate) =>
-			candidate.key === shown.key ? { ...candidate, leaving: true } : candidate,
-		);
-		setTimeout(() => {
-			this.toasts = this.toasts.filter((candidate) => candidate.key !== shown.key);
-		}, TOAST_EXIT_MS);
-
-		if (notify && shown.generation === this.generation && shown.entry.on_close) {
-			this.push({ kind: 'toast_closed', toast: shown.entry.id });
-		}
-	}
-
-	pressToast(shown: ShownToast, button: number) {
-		this.push({ kind: 'toast_button', toast: shown.entry.id, button });
-	}
-
-	private armToast(shown: ShownToast) {
-		clearTimeout(shown.timeout);
-
-		const duration = shown.entry.duration ?? TOAST_MS;
-
-		if (duration > 0 && typeof shown.entry.progress !== 'number') {
-			shown.timeout = setTimeout(() => this.closeToast(shown, true), duration);
-		}
-	}
-
-	private showToast(entry: ToastEntry, key: string) {
-		const shown: ShownToast = { key, entry, generation: this.generation };
-
-		this.toasts = [shown, ...this.toasts];
-		this.armToast(shown);
-
-		const staying = this.toasts.filter((candidate) => !candidate.leaving);
-
-		for (const extra of staying.slice(VISIBLE_TOASTS)) {
-			this.closeToast(extra, false);
-		}
-	}
-
-	private refreshToast(shown: ShownToast, entry: ToastEntry) {
-		if (entry.closed) {
-			this.closeToast(shown, false);
-
-			return;
-		}
-
-		if (JSON.stringify(entry) === JSON.stringify(shown.entry)) {
-			return;
-		}
-
-		shown.entry = entry;
-		this.toasts = [...this.toasts];
-		this.armToast(shown);
+		void this.control.playGateway(recorded);
 	}
 
 	relint() {
+		const { cost, warnings, error } = compile(this.source);
+
+		this.warnings = warnings;
+		this.#bytecode.set(cost);
 		this.problems = [
 			...lint(this.source, {
 				entries: this.entries,
 				literals: this.literals,
-				warnings: this.warnings,
-				error: this.report?.error,
+				warnings,
+				error: error ?? this.control.problem,
 			}),
 			...this.#accessibility,
 		];
-		this.#bytecode.set(bytecodeCost(this.source));
 	}
 
-	private async auditUi(report: Report) {
+	private async auditUi(entries: ActivityEntry[]) {
 		const audit = ++this.#audits;
-		const ui: AuditedUi[] = [
-			...list(report.sheets).flatMap((sheet) =>
-				sheet.spec ? [{ kind: 'sheet' as const, spec: sheet.spec }] : [],
-			),
-			...list(report.toasts).map((toast) => ({ kind: 'toast' as const, spec: toast })),
-		];
+		const ui = openedUi(entries);
 		const found = ui.length > 0 ? await uiAudit(this.source, ui).catch(() => []) : [];
 
-		if (audit !== this.#audits) {
-			return;
-		}
-
-		this.#accessibility = found;
-		this.relint();
-	}
-
-	async execute(reason: RunReason) {
-		if (!this.ready) {
-			return;
-		}
-
-		const result = await this.runner.run(this.harness(), this.source);
-
-		if (!result) {
-			return;
-		}
-
-		let report: Report;
-
-		try {
-			if (result.failure !== undefined) {
-				throw new Error(result.failure);
-			}
-
-			report = JSON.parse(result.output ?? '') as Report;
-		} catch (failure) {
-			report = {
-				...this.report,
-				error: `The addon studio failed: ${(failure as Error).message}`,
-			};
-		}
-
-		this.warnings = mainWarnings(result.warnings);
-		this.report = report;
-		this.relint();
-		void this.auditUi(report);
-
-		if (!report.world) {
-			return;
-		}
-
-		this.pickOverlays(report, reason);
-		this.scheduleTimers(report);
-		this.playSounds(report, reason);
-	}
-
-	private playSounds(report: Report, reason: RunReason) {
-		const step = this.interactions.length;
-
-		if (reason === 'edit' || step === 0) {
-			return;
-		}
-
-		for (const entry of list(report.sounds)) {
-			if (entry.step === step && entry.sound && !entry.silenced) {
-				void new Audio(`/discord-assets/sounds/${entry.sound}.mp3`)
-					.play()
-					.catch(() => undefined);
-			}
+		if (audit === this.#audits) {
+			this.#accessibility = found;
+			this.relint();
 		}
 	}
 
@@ -709,23 +310,19 @@ export class Session {
 		clearTimeout(this.pendingLint);
 		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
 		this.syncPhone();
-		clearTimeout(this.pendingRun);
-		this.pendingRun = setTimeout(() => {
-			this.resetGeneration();
-			void this.execute('edit');
-		}, LIVE_DELAY_MS);
 	}
 
 	replaceSource(source: string) {
 		this.source = source;
-		this.resetGeneration();
+		this.relint();
 		this.syncPhone();
-		void this.execute('edit');
 	}
 
+	/** Loads the plugin as it is now into the phone. */
 	run() {
-		this.resetGeneration();
-		void this.execute('run');
+		this.relint();
+		clearTimeout(this.coreTimer);
+		void this.control.reload();
 	}
 
 	formatted(): string {
@@ -736,8 +333,7 @@ export class Session {
 		this.source = source;
 		this.flowPositions = positions;
 		this.#authors.set(authors);
-		this.settings = {};
-		this.run();
+		this.relint();
 		this.restartPhone();
 	}
 
@@ -746,7 +342,7 @@ export class Session {
 	}
 
 	apiVersion(): string {
-		return this.report?.api ?? this.mockApi;
+		return apiVersion();
 	}
 
 	permissionsOf(source: string): string[] {
@@ -754,8 +350,7 @@ export class Session {
 	}
 
 	reset() {
-		this.settings = {};
-		this.run();
+		this.relint();
 		this.restartPhone();
 	}
 
@@ -984,31 +579,12 @@ export class Session {
 	}
 
 	/**
-	 * The plugin as the files core loads.
-	 * @param name The plugin's name.
-	 * @returns Its manifest and main file.
-	 */
-	pluginFiles(name = 'Addon studio'): PluginFile[] {
-		const built = manifest({
-			name,
-			api: this.apiVersion(),
-			permissions: this.permissionsOf(this.source),
-			authors: this.authors,
-		});
-
-		return [
-			{ name: `${built.id}/manifest.toml`, text: built.text },
-			{ name: `${built.id}/main.lua`, text: this.source },
-		];
-	}
-
-	/**
 	 * The plugin as a folder for a repository, under the ID it will be published as.
 	 * @param name The plugin's name.
 	 * @param id The plugin ID.
 	 * @returns The manifest and main file, by their names in the folder.
 	 */
-	publishFiles(name: string, id: string, description?: string): PluginFile[] {
+	publishFiles(name: string, id: string, description?: string): { name: string; text: string }[] {
 		const built = manifest({
 			name,
 			id,
