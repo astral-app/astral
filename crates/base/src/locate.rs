@@ -967,10 +967,10 @@ pub const HOST_CALLBACKS_BOX: InstructionPattern = InstructionPattern {
         (0x9f00_001f, 0x9000_0001),
         (0xffc0_03ff, 0x9100_0021),
         (0xffff_ffff, 0x9100_23e8),
-        (0xff00_0000, 0x9700_0000),
-        (0xffff_ffff, 0x5280_0300),
         (0xfc00_0000, 0x9400_0000),
-        (0xffff_ffff, 0xb400_01e0),
+        (0xffff_ffff, 0x5280_0500),
+        (0xfc00_0000, 0x9400_0000),
+        (0xff00_001f, 0xb400_0000),
     ],
 };
 
@@ -986,9 +986,12 @@ pub const OPS_ARRIVED_PROLOGUE: InstructionPattern = InstructionPattern {
         (0xffff_ffff, 0x9101_43fd),
         (0xffc0_03ff, 0xd100_03ff),
         (0xffff_ffff, 0x9100_03f3),
-        (0xffff_ffff, 0xaa01_03f5),
-        (0xffff_ffff, 0xaa00_03fa),
+        (0xffff_ffe0, 0xaa01_03e0),
+        (0xffff_ffe0, 0xaa00_03e0),
         (0xffff_ffff, 0xd280_0000),
+        (0xfc00_0000, 0x9400_0000),
+        (0xffff_ffff, 0xf85f_8008),
+        (0xffff_ffff, 0xa901_8268),
     ],
 };
 
