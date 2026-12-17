@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use astral_mirror::{
     Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
-    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
+    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread,
 };
 use serde_json::{Value, json};
 
@@ -13,6 +13,8 @@ use crate::state::{
     text,
 };
 
+const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
+const TAG_PICTURE_SIZE: &str = ".webp?size=48";
 const STAGE: u64 = 13;
 const DEFAULT_AVATARS: u64 = 6;
 const PINNED: u64 = 1 << 1;
@@ -528,7 +530,7 @@ impl World {
             "member_count": 1,
             "rate_limit_per_user": 0,
             "flags": if thread.pinned { PINNED } else { 0 },
-            "applied_tags": [],
+            "applied_tags": thread.applied,
             "thread_metadata": {
                 "archived": thread.archived, "auto_archive_duration": 4320, "locked": thread.locked,
                 "archive_timestamp": opened, "create_timestamp": opened,
@@ -843,6 +845,12 @@ impl World {
             locked,
             archived: state["archived"] == true,
             followed: thread["member"].is_object(),
+            applied: thread["applied_tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|tag| tag.as_str().map(str::to_owned))
+                .collect(),
         }
     }
 
@@ -861,8 +869,46 @@ impl World {
             parent: channel["parent_id"].as_str().map(str::to_owned),
             topic: channel["topic"].as_str().map(str::to_owned),
             writable: kind != CATEGORY && self.permissions(&self.me, id) & SEND_MESSAGES != 0,
+            tags: channel["available_tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(tag_of)
+                .collect(),
         }
     }
+}
+
+fn tag_of(tag: &Value) -> Tag {
+    let image = tag["emoji_id"]
+        .as_str()
+        .map(|id| format!("{TAG_PICTURES}{id}{TAG_PICTURE_SIZE}"));
+
+    Tag {
+        id: text(tag, "id").to_owned(),
+        name: text(tag, "name").to_owned(),
+        emoji: tag["emoji_name"]
+            .as_str()
+            .filter(|_| image.is_none())
+            .map(str::to_owned),
+        image,
+    }
+}
+
+fn tag_json(tag: &Tag) -> Value {
+    let emoji = tag
+        .image
+        .as_deref()
+        .and_then(|image| image.strip_prefix(TAG_PICTURES))
+        .and_then(|image| image.strip_suffix(TAG_PICTURE_SIZE));
+
+    json!({
+        "id": tag.id,
+        "name": tag.name,
+        "moderated": false,
+        "emoji_id": emoji,
+        "emoji_name": tag.emoji,
+    })
 }
 
 fn worn_role(roles: &mut BTreeMap<String, Value>, person: &Person) -> Option<String> {
@@ -954,6 +1000,7 @@ fn channel_json(channel: &Channel, position: usize) -> Value {
         "position": position,
         "parent_id": channel.parent,
         "topic": channel.topic,
+        "available_tags": channel.tags.iter().map(tag_json).collect::<Vec<_>>(),
         "nsfw": false,
         "last_message_id": null,
         "rate_limit_per_user": 0,

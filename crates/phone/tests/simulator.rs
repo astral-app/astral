@@ -1082,3 +1082,26 @@ fn a_group_is_gathered_from_friends() {
     assert_eq!(run.frame().route, "dm");
     assert!(run.shows("3 Members"));
 }
+
+#[test]
+fn a_forum_is_filtered_by_its_tags() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.channel:1580000000000001005");
+    run.tap("Tags");
+    assert_eq!(run.frame().route, "forum.tags");
+    assert!(run.shows("None Selected"));
+    pressed_by(&mut run, "accessibilityLabel", "Themes");
+    assert!(run.shows("1 Selected"));
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("Theme colours reset") && !run.shows("How do I hide the gift"));
+
+    run.tap("Tags");
+    pressed_by(&mut run, "accessibilityLabel", "Clear");
+    pressed_by(&mut run, "accessibilityLabel", "Solved");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("There are no posts with this tag yet!"));
+}

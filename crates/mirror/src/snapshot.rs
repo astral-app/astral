@@ -12,6 +12,15 @@ pub struct Server {
     pub boost_tier: Option<u8>,
 }
 
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Tag {
+    pub id: String,
+    pub name: String,
+    pub emoji: Option<String>,
+    pub image: Option<String>,
+}
+
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Channel {
@@ -21,6 +30,7 @@ pub struct Channel {
     pub parent: Option<String>,
     pub topic: Option<String>,
     pub writable: bool,
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -290,6 +300,7 @@ pub struct View {
     pub details_tab: usize,
     pub forwarding: Forwarding,
     pub gathering: Gathering,
+    pub tags: Vec<String>,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,
@@ -332,6 +343,7 @@ pub struct Thread {
     pub locked: bool,
     pub archived: bool,
     pub followed: bool,
+    pub applied: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

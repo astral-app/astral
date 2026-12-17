@@ -45,7 +45,12 @@
 			"kind": "forum",
 			"parent": "1580000000000001000",
 			"topic": "Say what you tried, which version you are on and what happened instead.",
-			"writable": true
+			"writable": true,
+			"tags": [
+				{ "id": "1580000000000002001", "name": "Plugins", "emoji": "🧩" },
+				{ "id": "1580000000000002002", "name": "Themes", "emoji": "🎨" },
+				{ "id": "1580000000000002003", "name": "Solved", "emoji": "✅" }
+			]
 		},
 		{
 			"id": "1580000000000001004",
@@ -248,6 +253,7 @@
 	"threads": [
 		{
 			"id": "1582100000000000001",
+			"applied": ["1580000000000002001"],
 			"name": "How do I hide the gift button?",
 			"kind": "post",
 			"parent": "1580000000000001005",
@@ -258,6 +264,7 @@
 		},
 		{
 			"id": "1582180000000000002",
+			"applied": ["1580000000000002002"],
 			"name": "Theme colours reset after a restart",
 			"kind": "post",
 			"parent": "1580000000000001005",

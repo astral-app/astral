@@ -33,5 +33,5 @@ pub use server::SERVER_ID;
 pub use snapshot::{
     Channel, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend, Gathering,
     Group, Message, NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply, Role,
-    Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Thread, View,
+    Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Tag, Thread, View,
 };

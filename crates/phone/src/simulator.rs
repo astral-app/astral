@@ -168,6 +168,7 @@ pub struct Simulator {
     details_tab: usize,
     forwarding: Forwarding,
     gathering: Gathering,
+    tags: Vec<String>,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     signed_in: bool,
@@ -358,6 +359,7 @@ impl Simulator {
             details_tab: 0,
             forwarding: Forwarding::default(),
             gathering: Gathering::default(),
+            tags: Vec::new(),
             pressed: None,
             collapsed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
@@ -432,6 +434,7 @@ impl Simulator {
             details_tab: self.details_tab,
             forwarding: self.forwarding.clone(),
             gathering: self.gathering.clone(),
+            tags: self.tags.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
@@ -1193,6 +1196,19 @@ impl Simulator {
                 self.gathering.query.clear();
                 self.stale = true;
             }
+            Act::Tag(tag) => {
+                if let Some(place) = self.tags.iter().position(|known| *known == tag) {
+                    self.tags.remove(place);
+                } else {
+                    self.tags.push(tag);
+                }
+
+                self.stale = true;
+            }
+            Act::ClearTags => {
+                self.tags.clear();
+                self.stale = true;
+            }
             Act::CreateGroup => {
                 let picked = std::mem::take(&mut self.gathering.picked);
 
@@ -1304,6 +1320,7 @@ impl Simulator {
         if self.channel != id {
             self.channel = id.to_owned();
             self.forget_writing();
+            self.tags.clear();
         }
 
         self.open(self.place());

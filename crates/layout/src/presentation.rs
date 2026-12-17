@@ -17,6 +17,7 @@ pub const HANDLE: [f32; 2] = [36.0, 4.0];
 pub const HANDLE_TOP: f32 = 8.0;
 const HANDLE_CLEARANCE: f32 = 30.0;
 const HALF_SHEET_HEAD: f32 = 28.0;
+pub const SCRIM_OPACITY: f32 = 0.8;
 pub const DEFAULT_SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 fn is_set(tree: &Tree, name: &str) -> bool {
@@ -61,7 +62,7 @@ fn fits(tree: &Tree) -> bool {
     tree.kind == "sheet" && is_set(tree, "fit")
 }
 
-fn opens_halfway(tree: &Tree) -> bool {
+pub fn opens_halfway(tree: &Tree) -> bool {
     tree.kind == "sheet"
         && is_set(tree, "scrollable")
         && !["fit", "expanded", "pageSheet", "panel"]

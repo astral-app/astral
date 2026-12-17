@@ -934,6 +934,7 @@ impl World {
         }
 
         let thread = json!({
+            "applied_tags": body["applied_tags"].as_array().cloned().unwrap_or_default(),
             "id": id,
             "type": PUBLIC_THREAD,
             "guild_id": found["guild_id"],

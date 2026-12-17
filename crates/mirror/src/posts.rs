@@ -1,4 +1,4 @@
-use crate::compose::{Composer, all, named, of_kind, prop};
+use crate::compose::{Composer, all, children, id_of, named, of_kind, prop};
 use crate::forum;
 use crate::ink;
 use crate::message::{avatar_uri, name_color, rows};
@@ -7,6 +7,8 @@ use crate::snapshot::{Channel, Message, Thread};
 use serde_json::Value;
 
 const SORT: &str = "Sort & View";
+const TAGS: &str = "Tags";
+const TAG_ROW: &str = "forum-tag";
 const FORM: &str = "forum-composer-author-avatar";
 const DETAILS: &str = "channel.details";
 const SETTINGS_NAME: &str = "channel.settings.name";
@@ -92,10 +94,14 @@ impl<'a> Composer<'a> {
                 of_kind(page, "image").into_iter().find(is_icon),
                 &[("uri", "res://ic_mana_forum".into())],
             );
-            let rows = forum::list(&self.writing(), forum, self.view.order);
+            self.forum_posts(page, forum);
 
-            if let Some(list) = of_kind(page, "list").first() {
-                self.fill(list, Vec::new(), &rows);
+            if forum.tags.is_empty() {
+                let button = named(page, TAGS);
+                self.update(
+                    button,
+                    &[("opacity", 0.0.into()), ("pointerEvents", "none".into())],
+                );
             }
 
             if !forum.writable {
@@ -107,8 +113,51 @@ impl<'a> Composer<'a> {
             }
         }
 
+        self.tag_sheet(forum);
         self.guidelines(forum);
         self.post_form(forum);
+    }
+
+    fn forum_posts(&mut self, page: &Value, forum: &Channel) {
+        let picked = &self.view.tags;
+        let rows = forum::list(&self.writing(), forum, self.view.order, picked);
+        let Some(list) = of_kind(page, "list").first().copied() else {
+            return;
+        };
+
+        if !rows.is_empty() {
+            self.fill(list, Vec::new(), &rows);
+            return;
+        }
+
+        let holds = |node: &Value| children(node).any(|child| child["id"] == list["id"]);
+
+        if let Some(column) = all(page, &holds).first().copied() {
+            let kept = children(column)
+                .filter(|child| child["id"] != list["id"])
+                .filter_map(id_of)
+                .collect();
+            let shown = forum::empty(forum, !picked.is_empty());
+            self.fill(column, kept, &[shown]);
+        }
+    }
+
+    fn tag_sheet(&mut self, forum: &Channel) {
+        let rows = all(self.tree, &|node| prop(node, "accessibilityId") == TAG_ROW);
+        let Some(row) = rows.last() else {
+            return;
+        };
+        let holds = |node: &Value| children(node).any(|child| child["id"] == row["id"]);
+        let card = all(self.tree, &holds).first().copied();
+        let picked = &self.view.tags;
+        self.replace(card, &forum::tag_rows(&forum.tags, picked));
+        let words = if picked.is_empty() {
+            "None Selected".to_owned()
+        } else {
+            format!("{} Selected", picked.len())
+        };
+        let selected = all(self.tree, &|node| prop(node, "text").ends_with(" Selected"));
+        self.update(selected.last().copied(), &[("text", words.into())]);
     }
 
     fn guidelines(&mut self, forum: &Channel) {

@@ -35,7 +35,7 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 44] = [
+pub const SCREENS: [Screen; 45] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -51,6 +51,7 @@ pub const SCREENS: [Screen; 44] = [
     screen("search.preview", "social", 44, PUSH),
     screen("forum", "social", 161, PUSH),
     screen("forum.sort", "social", 166, SHEET),
+    screen("forum.tags", "more", 64, SHEET),
     screen("forum.guidelines", "social", 163, SHEET),
     screen("forum.new", "social", 164, SHEET),
     screen("post", "social", 172, PUSH),
@@ -84,7 +85,8 @@ pub const SCREENS: [Screen; 44] = [
 
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
-const KEYED: [&str; 5] = [
+const KEYED: [&str; 6] = [
+    "forum-tag:",
     "group-pick:",
     "forum-post:",
     "thread-card:",
@@ -172,6 +174,8 @@ pub enum Act {
     Forward,
     Gather(String),
     CreateGroup,
+    Tag(String),
+    ClearTags,
     ReplyMention,
     Send,
     StopReplying,
@@ -388,6 +392,14 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Channel(post.to_owned()));
     }
 
+    if let Some(tag) = after(prop(pressed.node, "key"), "forum-tag:") {
+        return Some(Act::Tag(tag.to_owned()));
+    }
+
+    if id == "Tags" {
+        return Some(Act::Open("forum.tags"));
+    }
+
     if id == "Sort & View" {
         return Some(Act::Open("forum.sort"));
     }
@@ -413,6 +425,7 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         "Post Guidelines" => Some(Act::Open("forum.guidelines")),
         "Create" => Some(Act::CreateGroup),
         "Got It" | "Close" | "Back" if id.is_empty() => Some(Act::Back),
+        "Clear" if id.is_empty() => Some(Act::ClearTags),
         "Post" => Some(Act::Publish),
         "Save" => Some(Act::Thread(label.to_owned())),
         _ => None,

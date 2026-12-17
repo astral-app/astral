@@ -62,6 +62,15 @@ pub struct Overwrite {
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
+pub struct Tag {
+    pub id: String,
+    pub name: String,
+    pub emoji_id: Option<String>,
+    pub emoji_name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
 pub struct Channel {
     pub id: String,
     #[serde(rename = "type")]
@@ -73,6 +82,7 @@ pub struct Channel {
     pub nsfw: bool,
     pub permission_overwrites: Vec<Overwrite>,
     pub last_message_id: Option<String>,
+    pub available_tags: Vec<Tag>,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -86,6 +96,7 @@ pub struct Thread {
     pub flags: u64,
     pub last_message_id: Option<String>,
     pub thread_metadata: ThreadState,
+    pub applied_tags: Vec<String>,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -297,6 +308,14 @@ pub struct MirroredRole {
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct MirroredTag {
+    pub id: String,
+    pub name: String,
+    pub emoji: Option<String>,
+    pub image: Option<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct MirroredChannel {
     pub id: String,
     pub name: String,
@@ -304,6 +323,8 @@ pub struct MirroredChannel {
     pub parent: Option<String>,
     pub topic: Option<String>,
     pub writable: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<MirroredTag>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -371,6 +392,8 @@ pub struct MirroredThread {
     pub pinned: bool,
     pub locked: bool,
     pub archived: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub applied: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -469,6 +492,7 @@ pub fn mirrored_post(thread: &Thread) -> MirroredThread {
         pinned: thread.flags & PINNED_POST != 0,
         locked: thread.thread_metadata.locked,
         archived: thread.thread_metadata.archived,
+        applied: thread.applied_tags.clone(),
     }
 }
 
@@ -484,6 +508,18 @@ fn kind_name(kind: u8) -> Option<&'static str> {
     }
 }
 
+fn mirrored_tag(tag: &Tag) -> MirroredTag {
+    MirroredTag {
+        id: tag.id.clone(),
+        name: tag.name.clone(),
+        emoji: tag.emoji_name.clone().filter(|_| tag.emoji_id.is_none()),
+        image: tag
+            .emoji_id
+            .as_ref()
+            .map(|id| format!("{CDN}/emojis/{id}.webp?size=48")),
+    }
+}
+
 fn mirrored(guild: &Guild, channel: &Channel) -> Option<MirroredChannel> {
     Some(MirroredChannel {
         id: channel.id.clone(),
@@ -492,6 +528,7 @@ fn mirrored(guild: &Guild, channel: &Channel) -> Option<MirroredChannel> {
         parent: channel.parent_id.clone(),
         topic: channel.topic.clone().filter(|topic| !topic.is_empty()),
         writable: everyone_permissions(guild, channel) & SEND_MESSAGES != 0,
+        tags: channel.available_tags.iter().map(mirrored_tag).collect(),
     })
 }
 

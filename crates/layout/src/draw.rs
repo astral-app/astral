@@ -959,6 +959,7 @@ impl<'a> Walk<'a> {
             radii(&tree.props, space.scale)
         };
         let dimmed = number(&tree.props, "scrimOpacity")
+            .or_else(|| presentation::opens_halfway(tree).then_some(presentation::SCRIM_OPACITY))
             .map(|opacity| faded(presentation::DEFAULT_SCRIM, opacity));
         let scrim = color(&tree.props, "scrimColor")
             .or(dimmed)
