@@ -1,0 +1,334 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use astral_core::app::state::Platform;
+use astral_core::app::{self, CompletedRequest, Launch, guest_event};
+use astral_core::wire::replay::{self, Replay};
+use astral_guest::{EventNames, Guest, Names, Payload, Tree};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::bridge::{Ask, PhoneBridge, QueuedPress};
+use crate::device::Device;
+
+const IDENTIFIER: &str = "accessibilityId";
+const PRESS: &str = "press";
+const MAXIMUM_PASSES: usize = 8;
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Start {
+    pub root: String,
+    pub version: String,
+    #[serde(default)]
+    pub commit: String,
+    #[serde(default)]
+    pub device: Device,
+    #[serde(default)]
+    pub discord_directory: String,
+    #[serde(default)]
+    pub resource_directory: String,
+    #[serde(default)]
+    pub secrets: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pressed {
+    pub handled: bool,
+    pub close_menu: bool,
+    pub source: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pumped {
+    pub changed: bool,
+    pub effects: Vec<Value>,
+    pub inbound: Vec<String>,
+    pub next_ms: Option<f64>,
+}
+
+pub struct Phone {
+    names: Names,
+    guest: Guest,
+    shown: Replay,
+    bridge: Arc<PhoneBridge>,
+    changed: bool,
+    unhandled: Vec<Value>,
+}
+
+impl Phone {
+    pub fn start(start: Start, table: &[Option<String>], ask: Ask) -> Phone {
+        let mut names = Names::default();
+        names.adopt(table);
+        let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
+        bridge.set_secrets(start.secrets);
+        app::set_bridge(bridge.clone());
+        app::initialize(Launch {
+            platform: Platform::Ios,
+            version: start.version,
+            commit: start.commit,
+            property_names: table
+                .iter()
+                .map(|name| name.clone().unwrap_or_default())
+                .collect(),
+            state_directory: start.root,
+            discord_directory: start.discord_directory,
+            resource_directory: start.resource_directory,
+            languages: vec![start.device.locale.clone()],
+            discord_version: start.device.discord_version.clone(),
+            environment: start.device.environment(),
+        });
+        app::mark_visible();
+        app::emit_event("app.foreground");
+
+        Phone {
+            guest: Guest::new(names.id(IDENTIFIER)),
+            shown: Replay::with_names(names.table().to_vec()),
+            names,
+            bridge,
+            changed: false,
+            unhandled: Vec::new(),
+        }
+    }
+
+    pub fn bridge(&self) -> &PhoneBridge {
+        &self.bridge
+    }
+
+    pub fn show(&mut self, screen: &Tree, table: &[Option<String>]) -> bool {
+        let known = self.names.table().len();
+        let translation = self.names.adopt(table);
+
+        if self.names.table().len() != known {
+            self.shown.learn_names(self.names.table().to_vec());
+            astral_core::wire::properties::resolve_names(self.names.table());
+        }
+
+        let batch = if translation.changes_nothing() {
+            self.guest.show(screen)
+        } else {
+            self.guest.show(&translation.translate(screen))
+        };
+        let Some(batch) = batch else {
+            return false;
+        };
+        let rewritten = app::rewrite(&batch);
+        self.apply(rewritten.as_deref().unwrap_or(&batch));
+        self.settle();
+
+        true
+    }
+
+    fn apply(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+
+        if let Some(batch) = replay::read(bytes) {
+            self.shown.apply_batch(&batch);
+            self.changed = true;
+        }
+    }
+
+    pub fn settle(&mut self) {
+        for _ in 0..MAXIMUM_PASSES {
+            let delivered = self.bridge.take_delivered();
+            let pending = app::pending_updates();
+            let presses = self.bridge.take_presses();
+
+            if delivered.is_empty() && pending.is_empty() && presses.is_empty() {
+                return;
+            }
+
+            for bytes in delivered.iter().chain([&pending]) {
+                self.apply(bytes);
+            }
+
+            for press in presses {
+                self.press_identified(&press);
+            }
+        }
+    }
+
+    fn press_identified(&mut self, press: &QueuedPress) {
+        let found = self
+            .shown
+            .tree()
+            .and_then(|tree| identified(&tree, &press.identifier, press.prefix, press.after));
+        let Some(node) = found else {
+            app::developer_log(&format!(
+                "astral.ui.press: no control matched {}",
+                press.identifier
+            ));
+            return;
+        };
+        let pressed = self.event(node, PRESS, &Payload::Empty);
+
+        if pressed.is_some_and(|pressed| !pressed.handled) {
+            self.unhandled
+                .push(json!({ "kind": "press", "node": node }));
+        }
+    }
+
+    pub fn event(&mut self, node: i32, event: &str, payload: &Payload) -> Option<Pressed> {
+        let frame = EventNames(self.names.table()).encode(event, node, payload)?;
+        let outcome = guest_event::handle(&frame);
+        self.settle();
+
+        Some(Pressed {
+            handled: outcome != guest_event::PASS,
+            close_menu: outcome == guest_event::HANDLED_CLOSE_MENU,
+            source: self.guest.source_of(node),
+        })
+    }
+
+    pub fn pump(&mut self, now_ms: f64) -> Pumped {
+        #[cfg(target_os = "wasi")]
+        {
+            astral_core::support::executor::run_due();
+            astral_core::lua::host::timers::fire_due();
+        }
+
+        self.settle();
+        let moving = app::tweens_active();
+
+        if moving {
+            let frame = app::tween_frame(now_ms);
+            self.apply(&frame);
+        }
+
+        let mut effects = self.bridge.take_effects();
+        effects.append(&mut self.unhandled);
+
+        Pumped {
+            changed: std::mem::take(&mut self.changed),
+            effects,
+            inbound: self.bridge.take_inbound(),
+            next_ms: if moving { Some(0.0) } else { next_due_ms() },
+        }
+    }
+
+    pub fn tree(&self) -> Option<Value> {
+        self.shown.tree()
+    }
+
+    pub fn source_of(&self, node: i32) -> Option<i32> {
+        self.guest.source_of(node)
+    }
+
+    pub fn complete(&mut self, answer: &Value) {
+        complete(answer);
+        self.settle();
+    }
+}
+
+#[cfg(target_os = "wasi")]
+fn next_due_ms() -> Option<f64> {
+    let jobs = astral_core::support::executor::next_due();
+    let timers = astral_core::lua::host::timers::next_due();
+
+    jobs.into_iter().chain(timers).min().map(|due| {
+        due.saturating_duration_since(std::time::Instant::now())
+            .as_secs_f64()
+            * 1000.0
+    })
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn next_due_ms() -> Option<f64> {
+    None
+}
+
+fn in_screen_order<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
+    found.push(node);
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        in_screen_order(child, found);
+    }
+}
+
+fn pressable(node: &Value) -> bool {
+    node["props"]["on"]
+        .as_array()
+        .is_some_and(|events| events.iter().any(|event| event == PRESS))
+}
+
+fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Option<i32> {
+    let mut nodes = Vec::new();
+    in_screen_order(tree, &mut nodes);
+    let matches = |node: &Value| {
+        node["props"][IDENTIFIER].as_str().is_some_and(|own| {
+            if prefix {
+                own.starts_with(identifier)
+            } else {
+                own == identifier
+            }
+        })
+    };
+    let start = nodes.iter().rposition(|node| matches(node))?;
+    let chosen = if after == 0 {
+        nodes[start..]
+            .iter()
+            .find(|node| pressable(node))
+            .unwrap_or(&nodes[start])
+    } else {
+        nodes[start + 1..]
+            .iter()
+            .filter(|node| pressable(node))
+            .nth(after - 1)?
+    };
+
+    i32::try_from(chosen["id"].as_i64()?).ok()
+}
+
+fn owned(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+fn complete(answer: &Value) {
+    let request = answer["request"].as_u64().unwrap_or_default();
+
+    match answer["kind"].as_str().unwrap_or_default() {
+        "discord" => app::complete_request(CompletedRequest {
+            request,
+            status: answer["status"].as_i64().unwrap_or_default(),
+            ok: answer["ok"].as_bool().unwrap_or_default(),
+            url: owned(&answer["url"]).unwrap_or_default(),
+            headers: answer["headers"].to_string(),
+            body: owned(&answer["body"]).unwrap_or_default(),
+            body_base64: owned(&answer["body_base64"]),
+            error: owned(&answer["error"]),
+        }),
+        "webAuth" => app::complete_web_auth(
+            request,
+            owned(&answer["url"]),
+            owned(&answer["cookies"]),
+            owned(&answer["error"]),
+        ),
+        "pickFile" => {
+            let data = answer["data"]
+                .as_str()
+                .and_then(astral_core::support::base64::decode_base64);
+            match (data, answer["error"].as_str()) {
+                (Some(data), None) => app::complete_file_pick_from(
+                    request,
+                    answer["name"].as_str().unwrap_or_default(),
+                    data.as_slice(),
+                ),
+                (_, error) => app::complete_file_pick(request, None, None, error),
+            }
+        }
+        "pickDate" => app::complete_date(request, answer["picked"].as_i64()),
+        "editMedia" => {
+            app::complete_media_edit(request, answer["saved"].as_bool().unwrap_or_default());
+        }
+        "editText" => app::complete_text_edit(request, owned(&answer["value"])),
+        "notificationReply" => app::notification_reply(
+            owned(&answer["plugin"]).unwrap_or_default(),
+            owned(&answer["channel"]).unwrap_or_default(),
+            owned(&answer["message"]).unwrap_or_default(),
+            owned(&answer["text"]).unwrap_or_default(),
+        ),
+        "event" => app::emit_event(answer["name"].as_str().unwrap_or_default()),
+        _ => {}
+    }
+}

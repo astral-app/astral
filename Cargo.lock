@@ -548,6 +548,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-phone"
+version = "0.1.0"
+dependencies = [
+ "astral-core",
+ "astral-guest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-studio"
 version = "0.10.0"
 dependencies = [

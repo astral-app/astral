@@ -45,8 +45,5 @@ pub fn refresh(finish: impl FnOnce() + Send + 'static) {
         return;
     }
 
-    crate::support::executor::spawn(move || {
-        std::thread::sleep(DEADLINE);
-        finish();
-    });
+    crate::support::executor::after(DEADLINE, move || finish());
 }

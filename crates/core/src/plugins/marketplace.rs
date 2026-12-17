@@ -711,6 +711,15 @@ impl Config {
         let next = AtomicUsize::new(0);
         let failure: Mutex<Option<String>> = Mutex::new(None);
         super::install_progress::expect(stage.identifier, files.len());
+
+        if cfg!(target_os = "wasi") {
+            return files.iter().try_for_each(|(relative, digest)| {
+                self.stage_file(stage, relative, digest)?;
+                super::install_progress::advance(stage.identifier);
+                Ok(())
+            });
+        }
+
         std::thread::scope(|scope| {
             for _ in 0..DOWNLOAD_WORKERS.min(files.len()) {
                 scope.spawn(|| {

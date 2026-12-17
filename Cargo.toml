@@ -19,6 +19,7 @@ members = [
 	"crates/markdown",
 	"crates/mirror",
 	"crates/native-cache",
+	"crates/phone",
 	"crates/tools",
 	"crates/tools-build",
 	"crates/tools-checks",

@@ -61,6 +61,10 @@ impl Replay {
         }
     }
 
+    pub fn learn_names(&mut self, names: Vec<Option<String>>) {
+        self.names = names;
+    }
+
     fn property_name(&self, id: u64) -> Option<String> {
         let id = u16::try_from(id).ok()?;
 
@@ -283,10 +287,16 @@ pub fn render_batches(names: Vec<Option<String>>, batches: &[Vec<u8>]) -> Value 
     json!({ "batches": batches.len(), "tree": tree })
 }
 
-pub fn prepare(original: &[u8]) -> Option<Value> {
-    let bytes = super::rewrite::rewritten(original).unwrap_or_else(|| original.to_vec());
-    let (_, line) = super::summary::summarise_with_text(&bytes);
+pub fn read(bytes: &[u8]) -> Option<Value> {
+    let (_, line) = super::summary::summarise_with_text(bytes);
     serde_json::from_str::<Value>(&line).ok()
+}
+
+pub fn prepare(original: &[u8]) -> Option<Value> {
+    match super::rewrite::rewritten(original) {
+        Some(bytes) => read(&bytes),
+        None => read(original),
+    }
 }
 
 pub fn visit_states(

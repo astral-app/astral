@@ -41,6 +41,11 @@ fn take_due(guard: &mut Queue, now: Instant) -> Vec<u64> {
 }
 
 #[cfg(target_os = "wasi")]
+pub fn next_due() -> Option<Instant> {
+    queue().due.keys().next().map(|(due, _)| *due)
+}
+
+#[cfg(target_os = "wasi")]
 pub fn fire_due() {
     let due = take_due(&mut queue(), Instant::now());
 

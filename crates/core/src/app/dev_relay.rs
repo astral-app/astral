@@ -247,7 +247,7 @@ pub fn pair(pairing: Pairing) {
     *PAIRED
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pairing.clone());
-    std::thread::spawn(move || relay(&pairing, generation));
+    let _ = std::thread::Builder::new().spawn(move || relay(&pairing, generation));
 }
 
 pub fn paired() -> Option<Pairing> {

@@ -72,13 +72,17 @@ fn open_settings(routes: Vec<String>) {
     crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl {
         url: DISCORD_SETTINGS,
     });
-    crate::support::executor::spawn(move || {
-        for _ in 0..SETTINGS_ATTEMPTS {
-            std::thread::sleep(SETTINGS_RETRY);
+    open_when_ready(routes, SETTINGS_ATTEMPTS);
+}
 
-            if crate::settings::navigator::open_routes(&routes) {
-                return;
-            }
+fn open_when_ready(routes: Vec<String>, attempts: u32) {
+    if attempts == 0 {
+        return;
+    }
+
+    crate::support::executor::after(SETTINGS_RETRY, move || {
+        if !crate::settings::navigator::open_routes(&routes) {
+            open_when_ready(routes, attempts - 1);
         }
     });
 }
