@@ -177,7 +177,7 @@ pub struct Simulator {
     library: Library,
     stack: Vec<Stop>,
     stops: u64,
-    wanted: Option<Screen>,
+    wanted: Option<Wanted>,
     channel: String,
     draft: String,
     typed: i32,
@@ -476,6 +476,20 @@ fn channel_link(url: &str) -> Option<(String, Option<String>)> {
     Some((parts.next()?, parts.next()))
 }
 
+#[derive(Clone, Copy)]
+enum Wanted {
+    Opened(Screen),
+    Swapped(Screen),
+}
+
+impl Wanted {
+    const fn capture(&self) -> &'static str {
+        match self {
+            Wanted::Opened(screen) | Wanted::Swapped(screen) => screen.capture,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Subject {
     channel: String,
@@ -605,9 +619,16 @@ impl Simulator {
     pub fn add_screen(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
         let batches = self.library.add(name, bytes)?;
 
-        if let Some(screen) = self.wanted.filter(|screen| screen.capture == name) {
-            self.wanted = None;
-            self.open_screen(screen);
+        match self.wanted.filter(|wanted| wanted.capture() == name) {
+            Some(Wanted::Opened(screen)) => {
+                self.wanted = None;
+                self.open_screen(screen);
+            }
+            Some(Wanted::Swapped(screen)) => {
+                self.wanted = None;
+                self.swap(screen.route);
+            }
+            None => {}
         }
 
         Ok(batches)
@@ -955,11 +976,15 @@ impl Simulator {
         });
     }
 
+    fn load(&mut self, wanted: Wanted) {
+        self.wanted = Some(wanted);
+        self.effects
+            .push(json!({ "kind": "load", "name": wanted.capture() }));
+    }
+
     fn open_screen(&mut self, screen: Screen) {
         if !self.library.has(screen.capture) {
-            self.wanted = Some(screen);
-            self.effects
-                .push(json!({ "kind": "load", "name": screen.capture }));
+            self.load(Wanted::Opened(screen));
             return;
         }
 
@@ -1499,7 +1524,13 @@ impl Simulator {
     }
 
     fn swap(&mut self, route: &str) {
-        if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route, self.android)) {
+        let Some(screen) = routes::find(route, self.android) else {
+            return;
+        };
+
+        if !self.library.has(screen.capture) {
+            self.load(Wanted::Swapped(screen));
+        } else if let Some(stop) = self.stack.last_mut() {
             stop.screen = screen;
             self.draw();
             self.keep_frame();

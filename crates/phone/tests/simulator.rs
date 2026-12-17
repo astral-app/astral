@@ -63,6 +63,16 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
+fn add_screen(simulator: &mut Simulator, name: &str) {
+    let path = format!(
+        "{}/../../apps/web/public/screens/{name}.bin",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    simulator
+        .add_screen(name, &std::fs::read(path).expect("a capture"))
+        .expect("a screen");
+}
+
 fn start(plugin: Option<&str>, scene: &str) -> Run {
     start_with(plugin, &[], scene)
 }
@@ -103,18 +113,7 @@ fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&s
     .expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
-    for name in [
-        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice", "picks", "menus",
-    ] {
-        let path = format!(
-            "{}/../../apps/web/public/screens/{name}.bin",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        simulator
-            .add_screen(name, &std::fs::read(path).expect("a capture"))
-            .expect("a screen");
-    }
-
+    add_screen(&mut simulator, "flow");
     simulator.boot();
     let mut run = Run {
         simulator,
@@ -131,7 +130,22 @@ impl Run {
     fn tick(&mut self) {
         let tick = self.simulator.tick(now_ms());
         self.frames.extend(tick.frames);
-        self.effects.extend(tick.effects);
+        let (loads, effects): (Vec<_>, Vec<_>) = tick
+            .effects
+            .into_iter()
+            .partition(|effect| effect["kind"] == "load");
+        self.effects.extend(effects);
+
+        for load in &loads {
+            add_screen(
+                &mut self.simulator,
+                load["name"].as_str().expect("a capture's name"),
+            );
+        }
+
+        if !loads.is_empty() {
+            self.tick();
+        }
     }
 
     fn frame(&self) -> &Frame {
