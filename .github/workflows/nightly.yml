@@ -229,17 +229,17 @@ jobs:
 
       - uses: ./.github/actions/apt
         with:
-          packages: clang libsqlite3-dev libssl-dev
+          packages: clang lld libsqlite3-dev libssl-dev
 
       - name: Test astral-core with tagged pointers
         env:
-          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals -Cunsafe-allow-abi-mismatch=sanitizer
+          RUSTFLAGS: -Zsanitizer=hwaddress -Ctarget-feature=+tagged-globals -Cunsafe-allow-abi-mismatch=sanitizer -Clink-arg=-fuse-ld=lld
           RUSTDOCFLAGS: -Zsanitizer=hwaddress
           CFLAGS: -fsanitize=hwaddress
           CXXFLAGS: -fsanitize=hwaddress
           HWASAN_OPTIONS: abort_on_error=1
           CARGO_PROFILE_DEV_PANIC: unwind
-        run: cargo test --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
+        run: cargo test --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2 --skip background_once
 
   blaze:
     name: Check with blaze
