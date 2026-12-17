@@ -1009,6 +1009,10 @@ impl Simulator {
             return;
         }
 
+        if self.held_channel.is_none() && screen.route.starts_with("channel.") {
+            self.held_channel = self.channel_for(screen.route);
+        }
+
         while app::page_open() && app::back() {}
         self.stops += 1;
         let stop = Stop {
@@ -1023,6 +1027,20 @@ impl Simulator {
         self.stack.push(stop);
         self.draw();
         self.keep_frame();
+    }
+
+    fn channel_for(&self, route: &str) -> Option<String> {
+        match route {
+            "channel.menu.category" => self.parent(),
+            "channel.menu.direct" => self
+                .client
+                .snapshot()
+                .directs
+                .first()
+                .map(|direct| direct.channel.id.clone()),
+            "channel.menu.server" | "channel.menu.server.away" => Some(SERVER_ID.to_owned()),
+            _ => Some(self.channel.clone()),
+        }
     }
 
     fn below(&self) -> Option<&'static str> {
@@ -1665,6 +1683,16 @@ impl Simulator {
                 self.pressed = Some(message);
                 self.open_place();
             }
+            Act::Mute => {
+                let channel = self.channel.clone();
+                self.held_channel = Some(channel.clone());
+
+                if self.client.is_muted(&channel) {
+                    self.mute(&channel, None);
+                } else {
+                    self.open(MUTE);
+                }
+            }
             Act::RequestFriend => self.request_friend(),
             Act::EmojiFavorite => {
                 self.back();
@@ -1850,7 +1878,8 @@ impl Simulator {
     pub fn controls(&self) -> Vec<(String, bool)> {
         let mut found = Vec::new();
 
-        if let Some(tree) = self.phone.tree() {
+        if let Some(mut tree) = self.phone.tree() {
+            rest::uncover(&mut tree);
             note_answers(
                 self.route().unwrap_or_default(),
                 &tree,

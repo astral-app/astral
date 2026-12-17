@@ -177,6 +177,46 @@ fn keep_pushed_in_sheet(node: &mut Value) {
     node["props"]["index"] = json!(sheet);
 }
 
+fn is_cover(node: &Value) -> bool {
+    node["kind"] == "sheet"
+        || matches!(
+            node["props"]["presentation"].as_str(),
+            Some("pageSheet" | "modal")
+        )
+}
+
+pub fn uncover(node: &mut Value) -> bool {
+    if node["kind"] == "navigator" {
+        let wanted = node["props"]["index"]
+            .as_u64()
+            .and_then(|index| usize::try_from(index).ok());
+
+        if let Some(children) = node["children"].as_array_mut() {
+            let last = children.len().saturating_sub(1);
+            children.truncate(wanted.unwrap_or(last).min(last) + 1);
+            children.drain(..children.len().saturating_sub(1));
+        }
+    }
+
+    let mut covers = is_cover(node);
+
+    if let Some(children) = node["children"].as_array_mut() {
+        let covering = children
+            .iter_mut()
+            .map(uncover)
+            .collect::<Vec<bool>>()
+            .iter()
+            .rposition(|covers| *covers);
+
+        if let Some(covering) = covering {
+            children.drain(..covering);
+            covers = true;
+        }
+    }
+
+    covers
+}
+
 pub fn drop_page_sheets(tree: &mut Value) {
     if let Some(children) = tree["children"].as_array_mut() {
         children.retain(|child| !is_page_sheet(child));

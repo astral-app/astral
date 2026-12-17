@@ -250,7 +250,7 @@
 ---@field decide? any
 ---@field delay? any
 ---@field dim? any
----@field direction? string seen on flow, hscroll, view
+---@field direction? string seen on flow, hscroll, scroll, view
 ---@field disableFullscreenUi? any
 ---@field disableTextTracks? any
 ---@field disallowInterruption? any
@@ -353,7 +353,7 @@
 ---@field flareWidth? any
 ---@field flashHeaderRows? any
 ---@field flex? number seen on flow, hscroll, input, list, scroll, stack, text, view
----@field flexBasis? number|string seen on input, view
+---@field flexBasis? number|string seen on input, stack, view
 ---@field fling? any
 ---@field flips? any
 ---@field focus? any
@@ -466,7 +466,7 @@
 ---@field keepsDrag? any
 ---@field key? any
 ---@field keyPress? any
----@field keyboard? any
+---@field keyboard? string seen on input
 ---@field keyboardAvoid? any
 ---@field keyboardAvoidKeepInset? any
 ---@field keyboardAvoidMin? any
@@ -543,7 +543,7 @@
 ---@field maxDate? any
 ---@field maxFontSizeMultiplier? number seen on input, text
 ---@field maxHeight? number|string seen on input, scroll, view
----@field maxLength? any
+---@field maxLength? number seen on input
 ---@field maxLines? number seen on text
 ---@field maxStart? any
 ---@field maxTrackTint? any
@@ -621,7 +621,7 @@
 ---@field overshootFriction? any
 ---@field own? any
 ---@field ownCurve? any
----@field padding? table seen on flow, input, list, stack, text, view
+---@field padding? table seen on flow, input, list, scroll, stack, text, view
 ---@field paddingBox? boolean seen on image, scroll, stack, swipeFill, view
 ---@field page? table seen on hscroll
 ---@field pageDrag? any
@@ -815,7 +815,7 @@
 ---@field screenEnd? any
 ---@field screenStart? any
 ---@field scrim? any
----@field scrimColor? any
+---@field scrimColor? string seen on sheet
 ---@field scrimOpacity? number seen on sheet
 ---@field scrimTap? any
 ---@field scrollDirection? any
@@ -858,9 +858,9 @@
 ---@field sheetFooterRidesKeyboard? any
 ---@field sheetKeyboardCovers? any
 ---@field sheetLayer? string seen on stack
----@field sheetMarginInScroll? any
+---@field sheetMarginInScroll? boolean seen on sheet
 ---@field sheetMaxHeight? any
----@field sheetNoBottomInset? any
+---@field sheetNoBottomInset? boolean seen on sheet
 ---@field sheetOpenAtLayout? any
 ---@field sheetPreventDismiss? any
 ---@field shift? any
@@ -931,14 +931,14 @@
 ---@field tension? any
 ---@field text? string seen on text
 ---@field textAlign? string seen on text
----@field textAlignVertical? any
+---@field textAlignVertical? string seen on input
 ---@field textBreakStrategy? string seen on text
 ---@field textEmoji? any
 ---@field textGradient? table seen on text
 ---@field textGradientShape? table seen on text
 ---@field textGradientWidth? any
 ---@field textInputState? any
----@field textRounding? any
+---@field textRounding? boolean seen on view
 ---@field textShadow? any
 ---@field textSteps? any
 ---@field textStroke? any

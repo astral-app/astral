@@ -299,6 +299,7 @@ pub enum Act {
     Type,
     Invite(String),
     Saved(String, String),
+    Mute,
     RequestFriend,
     Nothing,
 }
@@ -596,6 +597,8 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         return match label {
             "Settings" => Some(Act::Open("thread.settings")),
             "Search" => Some(Act::Open("search")),
+            "Mute" | "Unmute" => Some(Act::Mute),
+            "Invite Members" => Some(Act::Open("invite")),
             _ => None,
         };
     }
@@ -655,6 +658,14 @@ fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Link(url));
     }
 
+    if id.starts_with("gif-suggestion-") {
+        return Some(Act::GifSearch(
+            controls::first_text(pressed.node)
+                .unwrap_or_default()
+                .to_owned(),
+        ));
+    }
+
     if let Some(person) = after(id, "invite-send-") {
         return Some(Act::Invite(person.to_owned()));
     }
@@ -670,7 +681,7 @@ fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
     }
 
     match named {
-        "guild-invite" => Some(Act::Open("invite")),
+        "guild-invite" | "tab-invite" | "panel-invite" => Some(Act::Open("invite")),
         "add-friend-send" => Some(Act::RequestFriend),
         "invite-copy" | "invite-share" => Some(Act::Copy(INVITE)),
         "Jump To Present" => Some(Act::Latest),
