@@ -8,6 +8,7 @@ mod routes;
 mod session;
 mod simulator;
 mod store;
+mod suggest;
 
 pub use bridge::{Ask, PhoneBridge};
 pub use device::Device;

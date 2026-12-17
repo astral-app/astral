@@ -7,10 +7,13 @@ use crate::message::{intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
 use crate::profile;
+use crate::search;
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
-use crate::snapshot::{Channel, Message, Snapshot, View};
+use crate::snapshot::{Channel, Message, Person, Snapshot, View};
+use crate::suggest;
 use crate::text::Writing;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 const EARNED_BADGE: &str = "https://cdn.discordapp.com/badge-icons/astral-badge-";
 const BADGE_ICONS: &str = "https://api.astral.llc/v1/badges/";
@@ -71,7 +74,18 @@ struct Composer<'a> {
     touched: bool,
 }
 
-impl Composer<'_> {
+impl<'a> Composer<'a> {
+    fn writing(&self) -> Writing<'a> {
+        Writing {
+            snapshot: self.snapshot,
+            me: self.view.me.as_ref().map(|me| &me.person),
+            clock: Clock {
+                now_ms: self.view.now_ms,
+                offset_minutes: self.view.offset_minutes,
+            },
+        }
+    }
+
     fn update(&mut self, node: Option<&Value>, props: &[(&str, Prop)]) {
         if let Some(id) = node.and_then(id_of) {
             self.writer.update(id, props);
@@ -302,14 +316,7 @@ impl Composer<'_> {
         let Some(list) = lists.first() else {
             return;
         };
-        let writing = Writing {
-            snapshot: self.snapshot,
-            me: self.view.me.as_ref().map(|me| &me.person),
-            clock: Clock {
-                now_ms: self.view.now_ms,
-                offset_minutes: self.view.offset_minutes,
-            },
-        };
+        let writing = self.writing();
         let start = self
             .snapshot
             .channel(&self.view.channel)
@@ -329,10 +336,132 @@ impl Composer<'_> {
         self.fill(list, Vec::new(), &rows);
         self.chat_header();
         self.input();
+        self.suggestions();
 
         if let Some(name) = answered {
             self.reply_bar(&name);
         }
+    }
+
+    fn suggestions(&mut self) {
+        let Some(slot) = named(self.tree, "suggestions") else {
+            return;
+        };
+        let (Some(id), Some(panel)) = (
+            id_of(slot),
+            suggest::panel(&self.view.suggested, self.snapshot),
+        ) else {
+            return;
+        };
+        let panel = self.writer.create(&panel);
+
+        self.writer.children(id, &[panel]);
+        self.update(Some(slot), &[("height", Prop::Unset)]);
+    }
+
+    fn search_pages(&mut self) {
+        let tree = self.tree;
+        let (Some(screen), Some(search), Some(channel)) = (
+            named(tree, "search-screen"),
+            &self.view.search,
+            self.snapshot.channel(&self.view.channel),
+        ) else {
+            return;
+        };
+        let typed = !search.query.trim().is_empty();
+        let shown = search::tabs(self.snapshot, &channel.id, &search.query);
+        let picked = search.tab.min(shown.len().saturating_sub(1));
+        let is_tab = |node: &Value| prop(node, "role") == "tab";
+        let row = all(screen, &|node| children(node).any(is_tab))
+            .last()
+            .copied();
+        let buttons = search::tab_row(&shown, picked, typed);
+        self.replace(row, &buttons);
+
+        let faded = all(screen, &|node| node["props"]["opacity"] == 0.0)
+            .into_iter()
+            .find(|node| !all(node, &is_tab).is_empty());
+        self.update(faded, &[("opacity", 1.0.into())]);
+
+        let people = self.everyone();
+        let pages = search::pages(&self.writing(), channel, search, &people);
+        let pager = named(screen, "search-pages");
+        self.replace(pager.and_then(|pager| children(pager).next()), &pages);
+        self.update(
+            pager,
+            &[(
+                "page",
+                Prop::Map(vec![
+                    ("seq", i32::try_from(picked).unwrap_or_default().into()),
+                    ("index", i32::try_from(picked).unwrap_or_default().into()),
+                    ("animated", true.into()),
+                ]),
+            )],
+        );
+        let field = of_kind(screen, "input").first().copied();
+        self.update(field, &[("value", search.query.clone().into())]);
+    }
+
+    fn preview(&mut self) {
+        let tree = self.tree;
+        let Some(jump) = named(tree, "search.preview.jump").and_then(id_of) else {
+            return;
+        };
+        let holds_jump = |node: &Value| all(node, &|part| id_of(part) == Some(jump)).len() == 1;
+        let pages = all(tree, &|node| {
+            node["props"]["uikitPush"] == true && holds_jump(node)
+        });
+        let (Some(page), Some(channel)) = (
+            pages.last().copied(),
+            self.snapshot.channel(&self.view.channel),
+        ) else {
+            return;
+        };
+        let rows = rows(
+            &self.messages(),
+            &self.writing(),
+            self.view.pressed.as_deref(),
+        );
+
+        if let Some(list) = of_kind(page, "list").first() {
+            self.fill(list, Vec::new(), &rows);
+        }
+
+        self.update(
+            of_kind(page, "image")
+                .into_iter()
+                .find(|image| prop(image, "uri").starts_with("res://ic_mana_text")),
+            &[("uri", format!("res://{}", channel_icon(channel)).into())],
+        );
+        self.update(
+            of_kind(page, "text")
+                .into_iter()
+                .find(|text| prop(text, "role") == "header"),
+            &[
+                ("text", channel.name.clone().into()),
+                ("accessibilityLabel", channel.name.clone().into()),
+            ],
+        );
+    }
+
+    fn replace(&mut self, parent: Option<&Value>, shown: &[Node]) {
+        let Some(id) = parent.and_then(id_of) else {
+            return;
+        };
+        let shown: Vec<i32> = shown.iter().map(|node| self.writer.create(node)).collect();
+
+        self.writer.children(id, &shown);
+        self.touched = true;
+    }
+
+    fn everyone(&self) -> BTreeMap<String, Person> {
+        let mut people = self.snapshot.people.clone();
+
+        if let Some(me) = &self.view.me {
+            people.insert(ME.to_owned(), me.person.clone());
+        }
+
+        people
     }
 
     fn reply_bar(&mut self, name: &str) {
@@ -537,11 +666,7 @@ impl Composer<'_> {
         let Some(list) = of_kind(sheet, "list").first().copied() else {
             return;
         };
-        let mut people = self.snapshot.people.clone();
-
-        if let Some(me) = &self.view.me {
-            people.insert(ME.to_owned(), me.person.clone());
-        }
+        let people = self.everyone();
 
         self.fill(list, Vec::new(), &member_list::rows(&people));
     }
@@ -702,6 +827,8 @@ pub fn compose(
     composer.message_menu();
     composer.chat();
     composer.search_field();
+    composer.search_pages();
+    composer.preview();
     composer.member_sheet();
     composer.server_header();
     composer.channel_list();

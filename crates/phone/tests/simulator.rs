@@ -13,7 +13,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts", "ui.dialogs"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts", "ui.dialogs", "commands"]
 
 [[authors]]
 name = "adrian"
@@ -99,7 +99,9 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     .expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
-    for name in ["flow", "session", "pages", "emoji", "tour", "voice"] {
+    for name in [
+        "flow", "session", "pages", "social", "emoji", "tour", "voice",
+    ] {
         let path = format!(
             "{}/../../apps/web/public/screens/{name}.bin",
             env!("CARGO_MANIFEST_DIR")
@@ -645,4 +647,82 @@ fn find_props(run: &Run, id: &str, name: &str) -> Value {
         .rfind(|node| node["props"]["accessibilityId"] == id)
         .map(|node| node["props"][name].clone())
         .unwrap_or_default()
+}
+
+#[test]
+fn the_composer_suggests_emoji_and_people() {
+    let mut run = start(None, "usual");
+    run.write("so happy :smil");
+    assert!(run.shows("Emoji matching "));
+    run.tap("composer.suggestion.emoji:1f604");
+    assert!(run.shows("\"value\":\"so happy 😄 \""));
+    assert!(!run.shows("Emoji matching "));
+    run.write("ask @mar");
+    let row = run.starting("composer.suggestion.user:");
+    run.tap(&row);
+    assert!(run.shows("\"value\":\"ask @marlow \""));
+    run.tap("send");
+    let server = run.simulator.server();
+    let last = server.messages["1580000000000001002"]
+        .values()
+        .next_back()
+        .expect("the message");
+    let person = row.trim_start_matches("composer.suggestion.user:");
+    assert_eq!(last["content"], format!("ask <@{person}>"));
+}
+
+#[test]
+fn addon_commands_are_listed_run_and_answered() {
+    let mut run = start(
+        Some(
+            "astral.commands.register({name = 'echo', description = 'Says it back', options = {{name = 'text', description = 'What', type = 'string', required = true}}, execute = function(args) return 'you said ' .. args.text end})",
+        ),
+        "usual",
+    );
+    run.write("/");
+    run.wait("the command", |run| run.shows("/ echo"));
+    assert!(run.shows("Says it back") && run.shows("/ shrug"));
+    run.write("/ec");
+    assert!(!run.shows("/ shrug"));
+    let row = run.starting("composer.suggestion.command:");
+    run.tap(&row);
+    assert!(run.shows("\"value\":\"/echo \""));
+    run.tap("send");
+    assert!(run.effects.iter().any(|effect| {
+        effect["name"]
+            .as_str()
+            .is_some_and(|name| name.contains("text"))
+    }));
+    run.write("/echo hi there");
+    run.tap("send");
+    run.wait("the answer", |run| run.shows("you said hi there"));
+    run.write("/shrug well");
+    run.tap("send");
+    assert!(run.shows("well ¯"));
+}
+
+#[test]
+fn search_finds_messages_and_jumps_to_them() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("guild-search");
+    assert_eq!(run.frame().route, "search");
+    assert!(run.shows("\"accessibilityLabel\":\"Pins\""));
+    let depth = run.frame().depth;
+    let field = run
+        .node(|node| node["kind"] == "input")
+        .expect("the search field");
+    run.simulator.type_into(field, "build");
+    run.tick();
+    assert_eq!(
+        (run.frame().route, run.frame().depth),
+        ("search.results", depth)
+    );
+    assert!(run.shows("Messages, ("));
+    let result = run.starting("search.result:");
+    run.tap(&result);
+    assert_eq!(run.frame().route, "search.preview");
+    run.tap("search.preview.jump");
+    assert_eq!(run.frame().route, "chat");
 }

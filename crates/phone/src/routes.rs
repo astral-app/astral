@@ -35,12 +35,14 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 25] = [
+pub const SCREENS: [Screen; 27] = [
     screen("home", "flow", 14, None),
     screen("dms", "flow", 19, None),
     screen("servers", "tour", 33, None),
     screen("chat", "flow", 10, PUSH),
-    screen("search", "tour", 29, PUSH),
+    screen("search", "social", 11, SHEET),
+    screen("search.results", "social", 39, SHEET),
+    screen("search.preview", "social", 44, PUSH),
     screen("notifications", "flow", 25, PUSH),
     screen("settings", "pages", 17, SHEET),
     screen("you", "flow", 32, SHEET),
@@ -62,6 +64,8 @@ pub const SCREENS: [Screen; 25] = [
     screen("settings.notifications", "pages", 50, PUSH),
     screen("settings.advanced", "pages", 52, PUSH),
 ];
+
+const SEARCH: &str = "search-screen";
 
 const PAGES: [(&str, &str); 11] = [
     ("settings.row.social", "settings.social"),
@@ -110,6 +114,11 @@ pub enum Act {
     Profile(String),
     Menu(String),
     Message(String),
+    Tab(usize),
+    Found(String),
+    Jump,
+    ClearSearch,
+    Suggestion(String, String),
     React(String, usize),
     Send,
     StopReplying,
@@ -149,6 +158,18 @@ fn is_named(node: &Value) -> bool {
 
 fn after<'a>(id: &'a str, prefix: &str) -> Option<&'a str> {
     id.strip_prefix(prefix).filter(|rest| !rest.is_empty())
+}
+
+fn within(pressed: &Pressed<'_>, id: &str) -> bool {
+    pressed.above.iter().any(|node| id_of(node) == id)
+}
+
+fn place_among(pressed: &Pressed<'_>, counts: impl Fn(&Value) -> bool) -> Option<usize> {
+    pressed.above.first()?["children"]
+        .as_array()?
+        .iter()
+        .filter(|sibling| counts(sibling))
+        .position(|sibling| sibling["id"] == pressed.node["id"])
 }
 
 fn message_row<'a>(pressed: &Pressed<'a>) -> Option<&'a Value> {
@@ -204,7 +225,28 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Flip(switch.clone()));
     }
 
-    if id == "nav.back" || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back") {
+    if prop(pressed.node, "role") == "tab" && within(pressed, SEARCH) {
+        return place_among(pressed, |sibling| prop(sibling, "role") == "tab").map(Act::Tab);
+    }
+
+    if let Some(result) = after(id, "search.result:") {
+        return Some(Act::Found(result.to_owned()));
+    }
+
+    if let Some(picked) = after(id, "composer.suggestion.") {
+        return Some(Act::Suggestion(
+            picked.to_owned(),
+            prop(pressed.node, "accessibilityLabel").to_owned(),
+        ));
+    }
+
+    if prop(pressed.node, "accessibilityLabel") == "Clear" && within(pressed, SEARCH) {
+        return Some(Act::ClearSearch);
+    }
+
+    if matches!(id, "nav.back" | "search-preview-back")
+        || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back")
+    {
         return Some(Act::Back);
     }
 
@@ -215,6 +257,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         "you_tab_settings_button" => "settings",
         "guild-search" | "dm-search" | "search.entry" => "search",
         "dm.header" => "members",
+        "search.preview.jump" => return Some(Act::Jump),
         "send" => return Some(Act::Send),
         "composer.context.cancel" => return Some(Act::StopReplying),
         "composer.expressions" => {

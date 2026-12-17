@@ -2,16 +2,20 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use memchr::memmem;
 
-pub const PIECE_KEYS: [&str; 5] = [
+pub const PIECE_KEYS: [&str; 6] = [
     "text",
+    "paragraphs.text",
     "spans.text",
     "spans.linkName",
     "accessibilityText",
     "accessibilityLabel",
 ];
 
-pub const DISPLAY_KEYS: [&str; 13] = [
+pub const DISPLAY_KEYS: [&str; 16] = [
     "text",
+    "value",
+    "paragraphs.text",
+    "paragraphs.label",
     "spans.text",
     "spans.linkName",
     "accessibilityText",
@@ -30,7 +34,88 @@ const MIN_BINARY_MATCH: usize = 6;
 const MIN_KEPT_PREFIX: usize = 12;
 const MAX_UNIT_LETTERS: usize = 3;
 const LABEL_JOINT: &str = ", ";
-const MIN_WORD: usize = 4;
+const NUMBER: char = '#';
+const COUNTED: [&str; 79] = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+    "january",
+    "february",
+    "march",
+    "april",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "today",
+    "yesterday",
+    "at",
+    "am",
+    "pm",
+    "ago",
+    "second",
+    "seconds",
+    "minute",
+    "minutes",
+    "hour",
+    "hours",
+    "day",
+    "days",
+    "week",
+    "weeks",
+    "month",
+    "months",
+    "year",
+    "years",
+    "y",
+    "mo",
+    "d",
+    "h",
+    "m",
+    "member",
+    "members",
+    "since",
+    "joined",
+    "discord",
+    "online",
+    "offline",
+    "comment",
+    "comments",
+    "message",
+    "messages",
+    "reply",
+    "replies",
+    "orb",
+    "orbs",
+    "balance",
+    "badge",
+    "badges",
+    "more",
+    "boost",
+    "boosts",
+    "bytes",
+    "kb",
+    "mb",
+];
 const MIN_SUBSTRING_PIECE: usize = 3;
 const MAX_NAME_LENGTH: usize = 24;
 
@@ -47,6 +132,7 @@ const FILLER: [&str; 12] = [
 pub struct TextPolicy {
     keep: BTreeSet<String>,
     official: BTreeSet<String>,
+    shapes: BTreeSet<String>,
     interface: Vec<u8>,
     known: HashMap<String, bool>,
 }
@@ -59,11 +145,41 @@ fn is_url(text: &str) -> bool {
     text.starts_with("https://") || text.starts_with("http://")
 }
 
+fn shape(text: &str) -> String {
+    let mut shape = String::with_capacity(text.len());
+    let mut depth = 0usize;
+
+    for character in text.trim().chars() {
+        let hidden = depth > 0 || character == '{' || character.is_ascii_digit();
+
+        match character {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+
+        if !hidden {
+            shape.push(character);
+        } else if !shape.ends_with(NUMBER) {
+            shape.push(NUMBER);
+        }
+    }
+
+    shape
+}
+
+fn counts_only(text: &str) -> bool {
+    text.split(|character: char| !character.is_alphabetic())
+        .filter(|word| !word.is_empty())
+        .all(|word| COUNTED.contains(&word.to_lowercase().as_str()))
+}
+
 impl TextPolicy {
     pub fn new(keep: BTreeSet<String>, interface: Vec<u8>) -> Self {
         Self {
             keep,
             official: BTreeSet::new(),
+            shapes: BTreeSet::new(),
             interface,
             known: HashMap::new(),
         }
@@ -71,6 +187,7 @@ impl TextPolicy {
 
     pub fn with_official(mut self, official: impl IntoIterator<Item = String>) -> Self {
         self.official = official.into_iter().collect();
+        self.shapes = self.official.iter().map(|text| shape(text)).collect();
         self
     }
 
@@ -82,12 +199,6 @@ impl TextPolicy {
         let found = memmem::find(&self.interface, text.as_bytes()).is_some();
         self.known.insert(text.to_owned(), found);
         found
-    }
-
-    fn words_in_interface(&mut self, text: &str) -> bool {
-        text.split(|character: char| !character.is_alphabetic())
-            .filter(|word| word.chars().count() >= MIN_WORD)
-            .all(|word| self.in_interface(word))
     }
 
     pub fn allowed(&mut self, text: &str) -> bool {
@@ -139,7 +250,7 @@ impl TextPolicy {
         }
 
         if trimmed.contains(' ') && has_digits {
-            return self.words_in_interface(trimmed);
+            return counts_only(trimmed) || self.shapes.contains(&shape(trimmed));
         }
 
         trimmed.len() >= MIN_BINARY_MATCH && self.in_interface(trimmed)

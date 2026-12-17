@@ -3,7 +3,7 @@ use astral_wire::capture::{CapturedScreen, decode};
 use astral_wire::events::{event_text, event_value};
 use serde_json::Value;
 
-const SCREENS: [&str; 6] = ["flow", "session", "settings", "tour", "voice", "emoji"];
+const SCREENS: [&str; 6] = ["flow", "session", "pages", "tour", "voice", "emoji"];
 
 fn captured(name: &str) -> CapturedScreen {
     let path = format!(
