@@ -2417,7 +2417,7 @@ id = "1288283101402763326"
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.4"
+version = "0.0.5"
 min_api_version = "0.2.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"

@@ -218,6 +218,28 @@ send_next = fn()
 	send(table.remove(run.outbox, 1), 0)
 end
 
+local fn newer_id(left, right)
+	return #left > #right or (#left == #right and left > right)
+end
+
+local fn queue(channel_id, message_id)
+	if not run or not is_id(channel_id) or not is_id(message_id) then
+		return
+	end
+	local index = run.pending_index[channel_id]
+	if index then
+		local pending = run.pending[index]
+		if pending.message_id ~= message_id and newer_id(message_id, pending.message_id) then
+			pending.message_id = message_id
+			ack_locally(channel_id, message_id)
+		end
+		return
+	end
+	run.pending_index[channel_id] = #run.pending + 1
+	ack_locally(channel_id, message_id)
+	run.pending[#run.pending + 1] = { channel_id = channel_id, message_id = message_id, read_state_type = 0 }
+end
+
 local fn offer(guild_id, channel)
 	if not run or type(channel) ~= "table" or not is_id(channel.id) or run.seen[channel.id] then
 		return
@@ -225,6 +247,9 @@ local fn offer(guild_id, channel)
 	local kind = channel.type
 	if kind ~= nil and not MESSAGE_TYPES[kind] then
 		return
+	end
+	if kind == 15 or kind == 16 then
+		run.parent_types[channel.id] = kind
 	end
 	if not can_view(guild_id, channel.id) then
 		return
@@ -240,9 +265,27 @@ local fn offer(guild_id, channel)
 	if not is_id(message_id) then
 		return
 	end
+	-- Forum/media parents can keep an older last_message_id than their newest post. Ack the
+	-- parent to the post thread's id too, or Discord leaves the server badge unread.
+	local thread = kind == 10 or kind == 11 or kind == 12
+	if thread and is_id(channel.parent_id) then
+		local latest = run.thread_latest[channel.parent_id]
+		if not latest or newer_id(message_id, latest) then
+			run.thread_latest[channel.parent_id] = message_id
+		end
+	end
+	local child_latest = (kind == 15 or kind == 16) and run.thread_latest[channel.id] or nil
+	if child_latest and newer_id(child_latest, message_id) then
+		message_id = child_latest
+	end
 	run.seen[channel.id] = true
-	ack_locally(channel.id, message_id)
-	run.pending[#run.pending + 1] = { channel_id = channel.id, message_id = message_id, read_state_type = 0 }
+	queue(channel.id, message_id)
+	if thread then
+		local parent_id = channel.parent_id
+		if run.parent_types[parent_id] == 15 or run.parent_types[parent_id] == 16 then
+			queue(parent_id, message_id)
+		end
+	end
 end
 
 local fn source_done()
@@ -353,6 +396,9 @@ local mark_all = safely(fn()
 		version = math.floor(now / 1000),
 		seen = {},
 		pending = {},
+		pending_index = {},
+		parent_types = {},
+		thread_latest = {},
 		head = 1,
 		outbox = {},
 		sending = false,
@@ -389,29 +435,42 @@ astral.settings.on_change("showButton", astral.ui.refresh)
 -- divider line, as in Vencord.
 --
 -- Discord's server list is a `list` whose rows are its children: the Messages row
--- ("navigation.messages", the same for everyone), the divider row, then one row per server.
--- It matches a tap to a server by the server's place among those rows, so a row added before
--- the servers makes every tap open the server above, and the Messages row has a fixed size,
--- so nothing fits inside it. The button goes inside the divider row instead, above its line:
--- the list keeps exactly the same rows in the same order. From the Messages row: "^" up to
--- the list, ">" to its first row, "+" to the next one, the divider.
+-- ("navigation.messages", the same for everyone), Favorites, rows for unread direct messages, the
+-- divider row, then one row per server. It matches a tap to a server by the server's place
+-- among those rows, so a row added before the servers makes every tap open the server above,
+-- and the Messages row has a fixed size, so nothing fits inside it. The button goes inside
+-- the divider row instead, above its line: the list keeps exactly the same rows in the same
+-- order. Favorites and direct messages move the divider, so register the handful of paths it can take.
 local MESSAGES_ROW = "navigation.messages"
+local MAX_ROWS_BETWEEN = 6
 local BUTTON_SIZE = 48
 local BUTTON_RADIUS = 16
 local BUTTON_BACKGROUND = 0xFF2B2D31
 local BUTTON_ICON = "res://ic_mana_double_checkmark"
 local BUTTON_ICON_SIZE = 24
 
--- Only into the divider: a row without an id. A server row (it has one) never gets the button.
+-- Only into the divider: the first row that is a plain view without an id. Favorites, unread
+-- direct messages and folders have no id either, but they are stacks.
 local fn is_divider(target)
 	if type(target) ~= "table" or target.node == nil then
 		return false
 	end
 	local node = astral.ui.node(target.node)
-	return node ~= nil and (node.identifier == nil or node.identifier == "")
+	local parent = type(node?.parent) == "number" and astral.ui.node(node.parent) or nil
+	if type(parent?.children) ~= "table" then
+		return false
+	end
+	for _, id in ipairs(parent.children) do
+		local row = astral.ui.node(id)
+		local unnamed = row ~= nil and (row.identifier == nil or row.identifier == "")
+		if unnamed and row.type == astral.PatchNodeType.View then
+			return id == node.id
+		end
+	end
+	return false
 end
 
-astral.ui.insert({ id = MESSAGES_ROW, path = "^>+" }, fn(target)
+local fn build_button(target)
 	if astral.settings.get("showButton", true) ~= true or not is_divider(target) then
 		return nil
 	end
@@ -441,11 +500,17 @@ astral.ui.insert({ id = MESSAGES_ROW, path = "^>+" }, fn(target)
 			},
 		},
 	}
-end, fn(_node, action)
+end
+
+local fn button_pressed(_node, action)
 	if action == "mark_all" then
 		ask_and_mark()
 	end
-end)
+end
+
+for depth = 1, MAX_ROWS_BETWEEN + 1 do
+	astral.ui.insert({ id = MESSAGES_ROW, path = "^>" .. string.rep("+", depth) }, build_button, button_pressed)
+end
 
 astral.commands.register({
 	name = "markallread",
