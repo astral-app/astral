@@ -126,7 +126,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "parity",
-        "parity [--all] [--update] [scenario.toml]... | parity [--device vphone|avd] record [scenario.toml]...",
+        "parity [--all] [--update] [scenario.toml]... | parity controls <PhoenixFatClient> | parity [--device vphone|avd] record [scenario.toml]...",
         parity::run,
     ),
     (

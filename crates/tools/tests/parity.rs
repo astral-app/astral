@@ -1,5 +1,6 @@
 use astral_tools::parity::{
-    Accepted, Shown, compare_astral, compare_discord, masked, shown, unstarted_plugins,
+    Accepted, Controls, Shown, compare_astral, compare_discord, controls_score, masked, shown,
+    unstarted_plugins,
 };
 use serde_json::{Value, json};
 
@@ -118,4 +119,15 @@ fn plugins_that_do_not_run_are_listed() {
     ]});
 
     assert_eq!(unstarted_plugins(&status), ["b does not start: broken"]);
+}
+
+#[test]
+fn a_named_control_counts_once_a_screen_draws_it_or_is_left_out_for_a_reason() {
+    let controls: Controls = toml::from_str(
+        "named = [\"dm.call\", \"dm.row:\", \"voice.pip\"]\n[left_out]\n\"voice.pip\" = \"no calls\"\n",
+    )
+    .expect("controls");
+    let score = controls_score(&controls, &[b"..dm.row:12..".to_vec()]);
+    assert_eq!((score.same, score.total, score.accepted), (1, 2, 1));
+    assert_eq!(score.differences, ["dm.call is on no screen"]);
 }

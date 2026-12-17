@@ -39,3 +39,7 @@ The mode tabs switch to builders for themes, icon packs and font packs, and the 
 <Note>
 	A studio plugin is one `main.lua`. To use `require`, or what the phone can't simulate, push it to a device.
 </Note>
+
+## Which screens are covered
+
+`packages/e2e/controls.toml` lists every control Discord names in its engine, read from a build with `astral parity controls <PhoenixFatClient>`. `astral parity` scores how many of them the studio's screens draw, and a control the studio will not draw needs a reason under `[left_out]`. The Discord compatibility scan reports names that a new build adds or removes.
