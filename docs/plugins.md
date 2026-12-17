@@ -295,7 +295,9 @@ A scenario starts from a freshly opened Discord. On a device, run `astral dev sc
 
 ## Parity with the phone
 
-`astral parity record` plays every scenario in `packages/e2e` on a phone with other plugins turned off, and stores what each step showed in `packages/e2e/references`: every property of astral's own nodes, and the layout of Discord's named controls with ids masked and no text. `astral parity` plays the same scenarios on the simulated phone, starts every plugin there, lists each difference (`--all` for the whole list) and prints a score per area. It fails when a score in `packages/e2e/scores.toml` drops, and CI runs it. `astral parity --update` stores the new scores. A difference that is meant to stay goes into `packages/e2e/accepted.toml` with its reason.
+`astral parity record` plays every scenario in `packages/e2e` on a phone with other plugins turned off, and stores what each step showed in `packages/e2e/references`: every property of astral's own nodes, and the layout of Discord's named controls with ids masked and no text. `astral parity` plays the same scenarios on the simulated phone, starts every plugin there, lists each difference (`--all` for the whole list) and prints a score per area. It fails when a score in `packages/e2e/scores.toml` drops, and CI runs it. `astral parity --update` stores the new scores. A difference that is meant to stay goes into `packages/e2e/accepted.toml` with its reason. `--device vphone` and `--device avd` pick the phone to record; Android's recordings live in `packages/e2e/references/android`.
+
+`astral discord-build --ipa <Discord.ipa>` compares a Discord build with what the studio follows: new and missing controls, reworded texts, changed colours, and the screens that show one of them and need a new recording. Every night the newest stable build goes through it, and `--update` moves the studio's data along in a pull request that carries the report. Every scan of a stable or beta build attaches the same report to its run.
 
 ## addon studio
 
