@@ -296,6 +296,7 @@ impl Composer<'_> {
 
         if let Some(list) = self.grid().cloned() {
             self.fill(&list, Vec::new(), &rows);
+            self.drop_pinned_letters(&list);
         }
 
         let tabs: Vec<Node> = picker

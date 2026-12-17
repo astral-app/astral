@@ -62,7 +62,9 @@ pub fn float_in(wrapper: Node, node: Node, tree: &Tree) {
 }
 
 fn fits(tree: &Tree) -> bool {
-    tree.kind == "sheet" && is_set(tree, "fit")
+    tree.kind == "sheet"
+        && (is_set(tree, "fit")
+            || is_set(tree, "sheetMarginInScroll") && !is_set(tree, "scrollable"))
 }
 
 pub fn opens_halfway(tree: &Tree) -> bool {
@@ -105,9 +107,11 @@ pub fn rest_at_detent(wrapper: Node, node: Node, tree: &Tree, content: &[Node]) 
         return;
     }
 
-    unsafe {
-        yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
-        yoga::YGNodeStyleSetMaxHeightPercent(node, DETENT_PERCENT);
+    if !is_set(tree, "expanded") {
+        unsafe {
+            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
+            yoga::YGNodeStyleSetMaxHeightPercent(node, DETENT_PERCENT);
+        }
     }
 
     for held in content {

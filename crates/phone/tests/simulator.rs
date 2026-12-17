@@ -1608,6 +1608,7 @@ fn a_gif_and_a_sticker_are_sent_from_the_picker() {
 
     run.tap("composer.expressions");
     run.tap("xp-tabs-control:segment:2");
+    assert!(!run.shows("Basil"));
     let sticker = run.starting("expression.sticker:");
     run.tap(&sticker);
     run.tick();

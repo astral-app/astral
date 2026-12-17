@@ -64,13 +64,13 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
 }
 
 fn channel_row(channel: &Channel, selected: bool) -> Node {
-    let is_unread = channel.unread && !selected && !channel.muted;
+    let is_unread = channel.unread && !channel.muted;
     let (tint, color) = if selected || is_unread {
         (ink::PRIMARY, ink::PRIMARY)
     } else {
         (ink::CHANNEL_ICON, ink::MUTED)
     };
-    let weight = if is_unread { 600 } else { 500 };
+    let weight = if is_unread && !selected { 600 } else { 500 };
     let dot = is_unread.then(|| {
         node("stack")
             .set("absolute", true)

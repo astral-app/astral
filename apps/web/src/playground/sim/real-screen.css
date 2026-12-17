@@ -86,3 +86,7 @@
 	filter: none;
 	background: rgb(255 255 255 / 8%);
 }
+
+.phoenix-lottie:not([src]) {
+	visibility: hidden;
+}
