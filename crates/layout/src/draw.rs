@@ -765,7 +765,7 @@ impl<'a> Walk<'a> {
         self.drawing.scrollers.len() - 1
     }
 
-    fn target(&mut self, tree: &Tree, path: &str, space: &Space, held: &Held) {
+    fn target(&mut self, tree: &Tree, path: &str, space: &Space, held: &Held, painted: bool) {
         let frame = match held.clip {
             Some(clip) => clip.seen(space.frame()),
             None => space.frame(),
@@ -774,9 +774,11 @@ impl<'a> Walk<'a> {
         let input = tree.kind == "input";
         let media = is_media(tree);
         let order = self.order();
-        let wanted = id.is_some() || input || media || listens(tree);
+        let reachable = held.touch && (id.is_some() || input || media || listens(tree));
+        let seen = held.opacity > 0.0 && (painted || input || media);
+        let wanted = if self.inspected { seen } else { reachable };
 
-        if (self.inspected || wanted && held.touch) && frame[2] > 0.0 && frame[3] > 0.0 {
+        if wanted && frame[2] > 0.0 && frame[3] > 0.0 {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
@@ -915,8 +917,10 @@ impl<'a> Walk<'a> {
             ..held.clone()
         };
 
+        let before = self.drawing.shapes.len();
         self.paint(tree, space, held, if outlined { clip } else { held.clip });
-        self.target(tree, path, space, &outside);
+        let painted = self.drawing.shapes.len() > before;
+        self.target(tree, path, space, &outside, painted);
 
         if tree.kind == "input" {
             self.field(tree, path, space, held);

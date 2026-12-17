@@ -29,7 +29,7 @@ use crate::server_settings::{
 use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
-use crate::why::Step;
+use crate::why::Why;
 
 const ASTRAL_NODES: std::ops::Range<i64> = 1_000_000_000..1_500_000_000;
 const CHANNEL_LINKS: [&str; 4] = [
@@ -540,7 +540,7 @@ impl Simulator {
         self.journal.record(on);
     }
 
-    pub fn why(&self, node: i64) -> Vec<Step> {
+    pub fn why(&self, node: i64) -> Why {
         self.phone.why(node)
     }
 

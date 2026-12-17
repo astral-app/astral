@@ -1440,7 +1440,9 @@ fn what_an_addon_changed_leads_back_to_it() {
     let shown = run
         .node(|node| node["props"]["text"].to_string().contains("from the addon"))
         .unwrap_or_else(|| panic!("{logs}"));
-    let added = run.simulator.why(shown.into());
+    let answer = run.simulator.why(shown.into());
+    assert_eq!(answer.target.as_deref(), Some("message-row"));
+    let added = answer.steps;
     assert!(added[0].added);
     assert_eq!(added[0].by[0].addon, "studio.probe");
     assert_eq!(added[0].by[0].way, "astral.ui.insert");
@@ -1458,7 +1460,7 @@ fn what_an_addon_changed_leads_back_to_it() {
     let coloured = run
         .node(|node| node["props"].to_string().contains("123456"))
         .expect("a coloured message");
-    let steps = run.simulator.why(coloured.into());
+    let steps = run.simulator.why(coloured.into()).steps;
     let color = &steps[0].changes[0];
     assert_eq!(color.by[0].way, "style_text");
 }

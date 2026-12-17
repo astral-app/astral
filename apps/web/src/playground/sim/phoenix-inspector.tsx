@@ -5,7 +5,7 @@ import { For, Show, createEffect, createSignal } from 'solid-js';
 import type { ScreenNode } from '~/playground/engine/phone';
 import type { PhoenixNode } from '~/playground/engine/preview';
 
-import type { WhyStep } from '~/playground/why';
+import type { Why, WhyStep } from '~/playground/why';
 
 import { hookHints } from './hook-hints';
 import { inspecting } from './inspecting';
@@ -47,15 +47,6 @@ function accessibilityId(node: PhoenixNode): string | undefined {
 	return typeof node.props.accessibilityId === 'string' ? node.props.accessibilityId : undefined;
 }
 
-function nodeAt(element: Element | null): Element | undefined {
-	for (let current = element; current; current = current.parentElement)
-		if (drawn.has(current)) {
-			return current;
-		}
-
-	return undefined;
-}
-
 function nearestTarget(element: Element): string | undefined {
 	for (let current: Element | null = element; current; current = current.parentElement) {
 		const node = drawn.get(current);
@@ -73,6 +64,10 @@ function propsText(node: PhoenixNode): string {
 	const text = JSON.stringify(node.props, null, 1);
 
 	return text.length > MAX_PROPS_TEXT ? `${text.slice(0, MAX_PROPS_TEXT)}…` : text;
+}
+
+function seenAt(x: number, y: number): Element | undefined {
+	return document.elementsFromPoint(x, y).find((hit) => drawn.has(hit));
 }
 
 function describe(element: Element, x: number, y: number): Inspected | null {
@@ -108,7 +103,7 @@ function outline(frame: DOMRect) {
  */
 export function PhoenixInspector(props: {
 	children: JSX.Element;
-	why: (node: number) => Promise<WhyStep[]>;
+	why: (node: number) => Promise<Why>;
 }) {
 	const [inspected, setInspected] = createSignal<Inspected | null>(null);
 	const pinned = () => inspected()?.steps !== null && inspected() !== null;
@@ -118,7 +113,8 @@ export function PhoenixInspector(props: {
 			return;
 		}
 
-		const element = event.altKey || inspecting() ? nodeAt(event.target as Element) : undefined;
+		const element =
+			event.altKey || inspecting() ? seenAt(event.clientX, event.clientY) : undefined;
 
 		setInspected(element ? describe(element, event.clientX, event.clientY) : null);
 	}
@@ -137,7 +133,7 @@ export function PhoenixInspector(props: {
 
 		swallow(event);
 
-		const element = nodeAt(event.target as Element);
+		const element = seenAt(event.clientX, event.clientY);
 		const found = element && describe(element, event.clientX, event.clientY);
 		const id = (found?.node as ScreenNode | undefined)?.id;
 
@@ -146,7 +142,11 @@ export function PhoenixInspector(props: {
 			return;
 		}
 
-		void props.why(id).then((steps) => setInspected({ ...found, steps }));
+		void props
+			.why(id)
+			.then(({ target, steps }) =>
+				setInspected({ ...found, target: target ?? undefined, steps }),
+			);
 	}
 
 	function leave() {
@@ -155,7 +155,9 @@ export function PhoenixInspector(props: {
 		}
 	}
 
-	createEffect(inspecting, () => setInspected(null));
+	createEffect(inspecting, () => {
+		setInspected(null);
+	});
 
 	function listen(root: HTMLDivElement) {
 		for (const kind of ['pointerdown', 'pointerup', 'touchstart'])

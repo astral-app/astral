@@ -10,3 +10,5 @@ export type WhyStep = {
 	by: WhySource[];
 	changes: WhyChange[];
 };
+/** Why a node looks as it does, and the accessibility id an insert or patch would target there. */
+export type Why = { target: string | null; steps: WhyStep[] };

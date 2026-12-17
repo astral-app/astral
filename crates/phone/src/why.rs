@@ -25,6 +25,12 @@ pub struct Change {
     pub by: Vec<By>,
 }
 
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Why {
+    pub target: Option<String>,
+    pub steps: Vec<Step>,
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Step {
     pub node: i64,
@@ -51,6 +57,10 @@ fn path_to<'a>(node: &'a Value, wanted: i64, path: &mut Vec<&'a Value>) -> bool 
     path.pop();
 
     false
+}
+
+fn identifier(node: &Value) -> Option<String> {
+    node["props"][IDENTIFIER].as_str().map(str::to_owned)
 }
 
 fn named(claims: Vec<Claim>) -> Vec<By> {
@@ -160,7 +170,7 @@ fn changes(
     changed
 }
 
-pub fn why(tree: &Value, guest: &Guest, names: &Names, wanted: i64) -> Vec<Step> {
+pub fn why(tree: &Value, guest: &Guest, names: &Names, wanted: i64) -> Why {
     let mut path = Vec::new();
     path_to(tree, wanted, &mut path);
 
@@ -186,7 +196,7 @@ pub fn why(tree: &Value, guest: &Guest, names: &Names, wanted: i64) -> Vec<Step>
             steps.push(Step {
                 node: id,
                 kind: node["kind"].clone(),
-                identifier: node["props"][IDENTIFIER].as_str().map(str::to_owned),
+                identifier: identifier(node),
                 added,
                 by: if added { who_added(node) } else { Vec::new() },
                 changes,
@@ -196,5 +206,8 @@ pub fn why(tree: &Value, guest: &Guest, names: &Names, wanted: i64) -> Vec<Step>
 
     steps.reverse();
 
-    steps
+    Why {
+        target: path.iter().rev().find_map(|node| identifier(node)),
+        steps,
+    }
 }

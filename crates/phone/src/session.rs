@@ -16,7 +16,7 @@ use crate::device::Device;
 use crate::dress::{Captured, Dress};
 use crate::introduced;
 use crate::theme::LIGHT;
-use crate::why::{Step, why};
+use crate::why::{Why, why};
 
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
@@ -262,7 +262,7 @@ impl Phone {
         self.shown.tree()
     }
 
-    pub fn why(&self, node: i64) -> Vec<Step> {
+    pub fn why(&self, node: i64) -> Why {
         self.tree()
             .map(|tree| why(&tree, &self.guest, &self.names, node))
             .unwrap_or_default()

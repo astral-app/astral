@@ -11,7 +11,7 @@ import { displaySize } from './phone-size';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
-import type { WhyStep } from './why';
+import type { Why } from './why';
 
 export type PhoneLook = { theme: string; emoji: string };
 export type PhoneAddon = {
@@ -188,8 +188,8 @@ export class PhoneControl {
 	 * @param node The node on the screen.
 	 * @returns What changed, from the node outwards.
 	 */
-	why(node: number): Promise<WhyStep[]> {
-		return this.phone.tool<WhyStep[]>('phone_why', node);
+	why(node: number): Promise<Why> {
+		return this.phone.tool<Why>('phone_why', node);
 	}
 
 	/**
