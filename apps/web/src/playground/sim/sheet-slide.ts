@@ -3,6 +3,7 @@ import './sheet-slide.css';
 import type { DrawSheet } from '~/playground/engine/preview';
 
 import { PICTURE_LOADED } from './gpu-painter';
+import { PAGE_IN, PAGE_OUT, PANEL as PANEL_SPRING, SHEET, springTiming } from './motion-curves';
 import { boxIn, div, photograph, place } from './photograph';
 
 export type SheetSlide = {
@@ -10,14 +11,13 @@ export type SheetSlide = {
 	length: number;
 	move: (distance: number) => void;
 	enter: () => Promise<void>;
-	leave: (from: number) => Promise<void>;
-	comeBack: (from: number) => Promise<void>;
+	leave: (from: number, velocity?: number) => Promise<void>;
+	comeBack: (from: number, velocity?: number) => Promise<void>;
 	remove: () => void;
 };
 
-const CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const DURATION_MS = 450;
-const MIN_DURATION_MS = 160;
+const SKIRT_HEIGHT = 40;
+const MIN_WAY = 1;
 const PANEL = '[data-phoenix-id="xp-sheet"]';
 const COMPOSER = '[data-phoenix-id="composer-floating"]';
 
@@ -66,43 +66,61 @@ export function liftSheet(page: HTMLElement, axis: 'x' | 'y' = 'y'): SheetSlide 
 	const height = page.offsetHeight - top;
 	const box = { left, top, width, height };
 	const photo = photograph(page, box);
+	const skirt = document.createElement('canvas');
+	const carried = div('sheet-slide-carried', [photo, skirt]);
 	const dim = div('sheet-slide-dim');
-	const sheetWindow = div('sheet-slide-window', [photo]);
-	const stage = div('sheet-slide', axis === 'x' ? [sheetWindow] : [dim, photo]);
+	const sheetWindow = div('sheet-slide-window', [carried]);
+	const stage = div('sheet-slide', axis === 'x' ? [sheetWindow] : [dim, carried]);
+	const spring = page.querySelector('[data-sheet]') ? SHEET : PANEL_SPRING;
 	const length = axis === 'x' ? width : height;
 	const shift = axis === 'x' ? 'translateX' : 'translateY';
 	let retake = 0;
+
+	function hem() {
+		skirt.width = 1;
+		skirt.height = 1;
+		skirt
+			.getContext('2d')
+			?.drawImage(photo, Math.min(4, photo.width - 1), photo.height - 1, 1, 1, 0, 0, 1, 1);
+	}
 
 	function pictureLoaded() {
 		retake ||= requestAnimationFrame(() => {
 			retake = 0;
 			photograph(page, box, photo);
+			hem();
 		});
 	}
 
 	photo.className = 'sheet-slide-photo';
+	skirt.className = 'sheet-slide-skirt';
+	skirt.style.height = `${SKIRT_HEIGHT}px`;
+	hem();
 	photo.style.borderRadius = sheet.radii.map((radius) => `${radius}px`).join(' ');
 	sheetWindow.style.borderRadius = photo.style.borderRadius;
 	dim.style.background = sheet.dim ? cssColor(sheet.dim) : '';
 	place(sheetWindow, box);
-	place(photo, axis === 'x' ? { ...box, left: 0, top: 0 } : box);
+	place(carried, axis === 'x' ? { ...box, left: 0, top: 0 } : box);
 	page.style.opacity = '0';
 	page.parentElement.append(stage);
 	page.addEventListener(PICTURE_LOADED, pictureLoaded);
 
 	function move(distance: number) {
-		photo.style.transform = `${shift}(${distance}px)`;
+		carried.style.transform = `${shift}(${distance}px)`;
 		dim.style.opacity = `${1 - distance / length}`;
 	}
 
-	function slide(from: number, to: number): Promise<void> {
-		const share = Math.abs(to - from) / length;
-		const duration = Math.max(MIN_DURATION_MS, DURATION_MS * share);
-		const options = { duration, easing: CURVE, fill: 'forwards' } as const;
+	function slide(from: number, to: number, velocity = 0): Promise<void> {
+		const leaving = to > from;
+		const way = Math.max(MIN_WAY, Math.abs(to - from));
+		const along = ((leaving ? velocity : -velocity) * 1000) / way;
+		const page = leaving ? PAGE_OUT : PAGE_IN;
+		const timing = axis === 'x' ? page : springTiming(spring, along, leaving);
+		const options = { ...timing, fill: 'forwards' } as const;
 
 		dim.animate([{ opacity: 1 - from / length }, { opacity: 1 - to / length }], options);
 
-		return photo
+		return carried
 			.animate(
 				[{ transform: `${shift}(${from}px)` }, { transform: `${shift}(${to}px)` }],
 				options,
@@ -125,8 +143,8 @@ export function liftSheet(page: HTMLElement, axis: 'x' | 'y' = 'y'): SheetSlide 
 		length,
 		move,
 		enter: () => slide(length, 0),
-		leave: (from) => slide(from, length),
-		comeBack: (from) => slide(from, 0),
+		leave: (from, velocity) => slide(from, length, velocity),
+		comeBack: (from, velocity) => slide(from, 0, velocity),
 		remove,
 	};
 }

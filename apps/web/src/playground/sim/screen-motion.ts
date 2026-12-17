@@ -1,10 +1,9 @@
+import { PAGE_IN, PAGE_OUT, type Timing } from './motion-curves';
+
 /** How a screen enters: sliding in from the right, or as a sheet from below. */
 export type Motion = 'push' | 'sheet';
 
-const CURVE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
-const DURATION_MS = 380;
-const FADE_MS = 200;
-const MIN_SLIDE_MS = 120;
+const FADE: Timing = { ...PAGE_IN, duration: 200 };
 
 const AWAY: Record<Motion, Keyframe> = {
 	push: { transform: 'translateX(100%)' },
@@ -15,8 +14,8 @@ const HERE: Record<Motion, Keyframe> = {
 	sheet: { opacity: 1 },
 };
 
-function play(element: HTMLElement, frames: Keyframe[], duration: number): Promise<void> {
-	const animation = element.animate(frames, { duration, easing: CURVE, fill: 'both' });
+function play(element: HTMLElement, frames: Keyframe[], timing: Timing): Promise<void> {
+	const animation = element.animate(frames, { ...timing, fill: 'both' });
 
 	return animation.finished.then(
 		() => undefined,
@@ -62,7 +61,7 @@ export function settle(element: HTMLElement) {
  * @returns A promise that resolves when it has arrived or was stopped.
  */
 export function enter(element: HTMLElement, motion: Motion): Promise<void> {
-	return play(element, [AWAY[motion], HERE[motion]], motion === 'sheet' ? FADE_MS : DURATION_MS);
+	return play(element, [AWAY[motion], HERE[motion]], motion === 'sheet' ? FADE : PAGE_IN);
 }
 
 /**
@@ -70,32 +69,20 @@ export function enter(element: HTMLElement, motion: Motion): Promise<void> {
  * @param element The screen.
  * @param motion How it entered.
  * @param from How far it has been dragged, in points.
- * @param width The screen's width in points.
  * @returns A promise that resolves when it has left or was stopped.
  */
-export function leave(
-	element: HTMLElement,
-	motion: Motion,
-	from = 0,
-	width = element.offsetWidth,
-): Promise<void> {
+export function leave(element: HTMLElement, motion: Motion, from = 0): Promise<void> {
 	const start = from ? { transform: `translateX(${from}px)` } : HERE[motion];
-	const duration = motion === 'sheet' ? FADE_MS : DURATION_MS * (1 - from / width);
 
-	return play(element, [start, AWAY[motion]], Math.max(MIN_SLIDE_MS, duration));
+	return play(element, [start, AWAY[motion]], motion === 'sheet' ? FADE : PAGE_OUT);
 }
 
 /**
  * Moves a dragged screen back to its place.
  * @param element The screen.
  * @param from How far it has been dragged, in points.
- * @param width The screen's width in points.
  * @returns A promise that resolves when it is back or was stopped.
  */
-export function comeBack(element: HTMLElement, from: number, width: number): Promise<void> {
-	return play(
-		element,
-		[{ transform: `translateX(${from}px)` }, HERE.push],
-		Math.max(MIN_SLIDE_MS, (DURATION_MS * from) / width),
-	);
+export function comeBack(element: HTMLElement, from: number): Promise<void> {
+	return play(element, [{ transform: `translateX(${from}px)` }, HERE.push], PAGE_IN);
 }
