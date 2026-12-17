@@ -126,6 +126,31 @@ impl Guest {
         Some(batch)
     }
 
+    pub fn repaint(&self) -> Vec<u8> {
+        let mut out = Out::batch();
+        let mut waiting: Vec<i32> = self.shown.root().into_iter().collect();
+
+        while let Some(id) = waiting.pop() {
+            let Some(view) = self.shown.view(id) else {
+                continue;
+            };
+            out.update(id, count(view.props.len()));
+
+            for (property, value) in &view.props {
+                out.put16(*property);
+                out.put(value);
+            }
+
+            waiting.extend(&view.children);
+        }
+
+        out.put_op(Op::Commit);
+        let batch = out.to_vec();
+        out.discard();
+
+        batch
+    }
+
     fn keys(&self, tree: &Tree, children: &[i32]) -> Vec<Key> {
         let mut seen: HashMap<(Vec<u8>, Option<Vec<u8>>), usize> = HashMap::new();
 

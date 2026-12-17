@@ -121,6 +121,13 @@ impl Phone {
         true
     }
 
+    pub fn repaint(&mut self) {
+        let batch = self.guest.repaint();
+        let rewritten = app::rewrite(&batch);
+        self.apply(rewritten.as_deref().unwrap_or(&batch));
+        self.settle();
+    }
+
     fn apply(&mut self, bytes: &[u8]) {
         if bytes.is_empty() {
             return;

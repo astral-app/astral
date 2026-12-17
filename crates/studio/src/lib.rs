@@ -417,7 +417,7 @@ fn load_screen(name: &str, bytes: &[u8]) -> Result<Value, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(name.to_owned(), std::sync::Arc::new(screen));
     prepared_screens().retain(|key, _| !key.starts_with(&format!("{name}:")));
-    phone::forget_screen(name);
+    phone::add_screen(name, bytes)?;
     Ok(summary)
 }
 
@@ -1472,11 +1472,17 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_start" => phone::start(input),
         #[cfg(feature = "preview")]
-        "phone_show" => phone::show(input),
+        "phone_boot" => phone::boot(),
+        #[cfg(feature = "preview")]
+        "phone_style" => phone::style(input),
+        #[cfg(feature = "preview")]
+        "phone_act" => phone::act(input),
+        #[cfg(feature = "preview")]
+        "phone_facts" => phone::facts(),
         #[cfg(feature = "preview")]
         "phone_event" => phone::event(input),
         #[cfg(feature = "preview")]
-        "phone_pump" => phone::pump(input),
+        "phone_tick" => phone::tick(input),
         #[cfg(feature = "preview")]
         "phone_complete" => phone::complete(input),
         #[cfg(feature = "preview")]
