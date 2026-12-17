@@ -87,14 +87,18 @@
 	pointer-events: none;
 }
 
-/* Android, after a Pixel 9: a punch-hole camera, a 24px status bar with the time on the left, and the gesture bar's 24px inset. */
+/* Android, after a Pixel 9: a punch-hole camera, a status bar as tall as it, and the gesture bar's 24px inset. */
 .pg-handset:has(.pg-phone.android) {
+	width: 437.43px;
+	height: 940.29px;
 	border-radius: 48px;
 }
 .pg-handset:has(.pg-phone.android)::before {
 	border-radius: 44px;
 }
 .pg-phone.android {
+	width: 411.43px;
+	height: 914.29px;
 	border-radius: 36px;
 	font-family: 'gg sans', Roboto, 'Google Sans', system-ui, sans-serif;
 }
@@ -119,6 +123,10 @@
 	background: rgba(255, 255, 255, 0.75);
 	z-index: 30;
 	pointer-events: none;
+}
+
+.pg-phone.light :is(.home-indicator, .gesture-bar) {
+	background: rgba(0, 0, 0, 0.75);
 }
 
 .pg-phone .display {

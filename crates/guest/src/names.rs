@@ -22,7 +22,7 @@ impl Names {
         self.ids.get(name).copied()
     }
 
-    fn learn(&mut self, name: &str) -> Option<u16> {
+    pub fn learn(&mut self, name: &str) -> Option<u16> {
         if let Some(id) = self.id(name) {
             return Some(id);
         }

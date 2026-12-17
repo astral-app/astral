@@ -20,13 +20,15 @@ import {
 	settle,
 	type Motion,
 } from './screen-motion';
+import type { PhonePlatform } from '../session';
+import { displaySize } from '../phone-size';
 import { setFadedNode } from './pressed-node';
 import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
 
-export type PhoneScreenProps = { phone: SimulatedPhone };
+export type PhoneScreenProps = { phone: SimulatedPhone; platform: PhonePlatform };
 
 type Point = { x: number; y: number };
 type Press = {
@@ -52,8 +54,6 @@ type PressKind = 'tap' | 'hold';
 type Page = { key: number; frame: PhoneFrame; entered: Motion | null };
 type Waiting = { key: number; layers: number; done: () => void };
 
-const DEVICE_WIDTH = 393;
-const DEVICE_HEIGHT = 852;
 const LONG_PRESS_MS = 500;
 const MAX_TAP_TRAVEL = 8;
 const DECELERATION = 0.998;
@@ -63,7 +63,7 @@ const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
 const PAINT_DEADLINE_MS = 1000;
 const SWIPE_VELOCITY = 0.35;
-const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
+const SWIPE_SHARE = 1 / 2;
 const SHEET_SHARE = 1 / 3;
 const SLIDER_THUMB = 38;
 const ICON_BUTTON = 48;
@@ -125,7 +125,7 @@ function sheetAround(element: HTMLElement, page: HTMLElement, point: Point): boo
 }
 
 /**
- * The simulated phone's screen. It draws the frames the phone sends, moves between its pages as iOS does,
+ * The simulated phone's screen. It draws the frames the phone sends, moves between its pages as Discord does,
  * and tells the phone what was touched and typed; what that does is decided on the phone.
  * @param props The phone.
  * @returns The screen.
@@ -134,8 +134,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	const [pages, setPages] = createSignal<Page[]>([]);
 	const [front, setFront] = createSignal(0);
 	const [moving, setMoving] = createSignal(false);
-	const [width, setWidth] = createSignal(DEVICE_WIDTH);
-	const scale = () => width() / DEVICE_WIDTH;
+	const size = () => displaySize(props.platform);
+	const [width, setWidth] = createSignal<number>();
+	const scale = () => (width() ?? size().width) / size().width;
 	let device: HTMLDivElement | undefined;
 	let press: Press | null = null;
 	let pressed: Element | null = null;
@@ -606,7 +607,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	function endSwipe(page: HTMLElement, travel: number, velocity: number) {
 		const under = underPage();
 		const leaves =
-			under && (velocity > SWIPE_VELOCITY || (travel > SWIPE_DISTANCE && velocity >= 0));
+			under &&
+			(velocity > SWIPE_VELOCITY || (travel > size().width * SWIPE_SHARE && velocity >= 0));
 		const move = ++latestMove;
 
 		if (!leaves) {
@@ -980,7 +982,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	});
 
 	function measure(element: HTMLDivElement) {
-		const observer = new ResizeObserver(() => setWidth(element.clientWidth || DEVICE_WIDTH));
+		const observer = new ResizeObserver(() => setWidth(element.clientWidth || undefined));
 
 		observer.observe(element);
 	}
@@ -996,8 +998,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 						class='real-screen-device'
 						ref={(element) => (device = element)}
 						style={{
-							width: `${DEVICE_WIDTH}px`,
-							height: `${DEVICE_HEIGHT}px`,
+							width: `${size().width}px`,
+							height: `${size().height}px`,
 							scale: String(scale()),
 						}}
 						onPointerDown={pointerDown}

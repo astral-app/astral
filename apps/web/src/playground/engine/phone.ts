@@ -32,7 +32,8 @@ export type Happened =
 	| { kind: 'reply'; message: string }
 	| { kind: 'open'; route: string }
 	| { kind: 'capture'; cut: number }
-	| { kind: 'network'; mode: string };
+	| { kind: 'network'; mode: string }
+	| { kind: 'theme'; theme: string };
 
 export type PhoneStart = Omit<PhoneBoot, 'engine' | 'screens'>;
 

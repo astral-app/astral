@@ -68,6 +68,7 @@ export function Phone(props: PhoneProps) {
 					'pg-phone',
 					{
 						android: isAndroid(),
+						light: props.studio.appTheme === 'light',
 						themed: Object.keys(props.studio.phoneStyle).length > 0,
 						'font-packed': Boolean(props.studio.fontRules),
 					},
@@ -84,19 +85,22 @@ export function Phone(props: PhoneProps) {
 				</Show>
 				<Switch>
 					<Match when={props.session.route === 'icons'}>
-						<StatusBar />
+						<StatusBar platform={props.session.platform} />
 						<div class='display'>
 							<IconPreviewScreen pack={props.studio.iconPack} />
 						</div>
 					</Match>
 					<Match when={props.session.route !== 'icons'}>
 						<PhoenixInspector>
-							<PhoneScreen phone={props.session.control.phone} />
+							<PhoneScreen
+								phone={props.session.control.phone}
+								platform={props.session.platform}
+							/>
 						</PhoenixInspector>
 						<Show when={props.session.control.problem}>
 							<p class='core-failure'>{props.session.control.problem}</p>
 						</Show>
-						<StatusBar />
+						<StatusBar platform={props.session.platform} />
 					</Match>
 				</Switch>
 				<div class='island' />

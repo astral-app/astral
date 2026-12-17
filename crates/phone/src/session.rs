@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 use crate::bridge::{Ask, PhoneBridge, QueuedPress};
 use crate::device::Device;
+use crate::dress::{Captured, Dress};
+use crate::theme::LIGHT;
 
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
@@ -54,6 +56,7 @@ pub struct Pumped {
 
 pub struct Phone {
     names: Names,
+    dress: Dress,
     guest: Guest,
     shown: Replay,
     bridge: Arc<PhoneBridge>,
@@ -66,13 +69,18 @@ impl Phone {
     pub fn start(start: Start, table: &[Option<String>], ask: Ask) -> Phone {
         let mut names = Names::default();
         names.adopt(table);
+        let dress = Dress::new(start.device.android, start.device.discord_theme());
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
         app::dev_server::answer_in_place();
         astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {
-            platform: Platform::Ios,
+            platform: if start.device.android {
+                Platform::Android
+            } else {
+                Platform::Ios
+            },
             version: start.version,
             commit: start.commit,
             property_names: table
@@ -93,6 +101,7 @@ impl Phone {
             guest: Guest::new(names.id(IDENTIFIER)),
             shown: Replay::with_names(names.table().to_vec()),
             names,
+            dress,
             bridge,
             changed: false,
             unhandled: Vec::new(),
@@ -100,25 +109,27 @@ impl Phone {
         }
     }
 
+    pub fn set_theme(&mut self, theme: &str) {
+        self.bridge.wear(theme);
+        self.dress.wear(theme);
+        app::theme_schedule::system_appearance_changed(theme != LIGHT);
+    }
+
     pub fn bridge(&self) -> &PhoneBridge {
         &self.bridge
     }
 
-    pub fn show(&mut self, screen: &Tree, table: &[Option<String>]) -> bool {
+    pub fn show(&mut self, screen: &Tree, table: &[Option<String>], captured: Captured) -> bool {
         let known = self.names.table().len();
-        let translation = self.names.adopt(table);
+        let mut screen = self.names.adopt(table).translate(screen);
+        self.dress.apply(&mut screen, &mut self.names, captured);
 
         if self.names.table().len() != known {
             self.shown.learn_names(self.names.table().to_vec());
             astral_core::wire::properties::resolve_names(self.names.table());
         }
 
-        let batch = if translation.changes_nothing() {
-            self.guest.show(screen)
-        } else {
-            self.guest.show(&translation.translate(screen))
-        };
-        let Some(batch) = batch else {
+        let Some(batch) = self.guest.show(&screen) else {
             return false;
         };
         let rewritten = app::rewrite(&batch);

@@ -1,8 +1,10 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-const MODEL: &str = "iPhone16,1";
-const SYSTEM: &str = "iOS 27.0";
+use crate::theme::AS_RECORDED;
+
+const IPHONE: (&str, &str) = ("iPhone16,1", "iOS 27.0");
+const ANDROID: (&str, &str) = ("Pixel 8", "Android 15");
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default)]
@@ -12,6 +14,8 @@ pub struct Device {
     pub top: f64,
     pub bottom: f64,
     pub appearance: String,
+    pub theme: Option<String>,
+    pub android: bool,
     pub font_scale: f64,
     pub locale: String,
     pub discord_version: String,
@@ -26,6 +30,8 @@ impl Default for Device {
             top: 59.0,
             bottom: 34.0,
             appearance: "dark".to_owned(),
+            theme: None,
+            android: false,
             font_scale: 1.0,
             locale: "en-US".to_owned(),
             discord_version: String::new(),
@@ -35,6 +41,10 @@ impl Default for Device {
 }
 
 impl Device {
+    pub fn discord_theme(&self) -> &str {
+        self.theme.as_deref().unwrap_or(AS_RECORDED)
+    }
+
     pub fn screen(&self) -> Value {
         json!({
             "width": self.width,
@@ -50,11 +60,13 @@ impl Device {
     }
 
     pub fn environment(&self) -> Value {
+        let (model, system) = if self.android { ANDROID } else { IPHONE };
+
         json!({
             "install_mode": "studio",
-            "device": MODEL,
+            "device": model,
             "architecture": "arm64",
-            "system": SYSTEM,
+            "system": system,
             "locale": self.locale,
         })
     }

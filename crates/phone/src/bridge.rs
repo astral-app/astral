@@ -9,6 +9,7 @@ use astral_core::support::executor;
 use serde_json::{Value, json};
 
 use crate::device::Device;
+use crate::theme::{DARK, LIGHT};
 
 const ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
 const NOT_ON_A_SIMULATED_PHONE: &str = "unavailable";
@@ -67,6 +68,13 @@ impl PhoneBridge {
     fn performed(&self, effect: Value) -> Reply {
         self.effect(effect);
         Reply::Flag(true)
+    }
+
+    pub fn wear(&self, theme: &str) {
+        let appearance = if theme == LIGHT { LIGHT } else { DARK };
+        let mut state = self.state();
+        appearance.clone_into(&mut state.device.appearance);
+        state.device.theme = Some(theme.to_owned());
     }
 
     pub fn set_device(&self, device: Device) {

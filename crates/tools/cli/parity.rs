@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::e2e::{self, Device};
 use crate::flags::Flags;
 use crate::repo;
-use crate::studio_phone::{now_ms, start_phone};
+use crate::studio_phone::{Look, now_ms, start_phone};
 
 const SCENARIOS: &str = "packages/e2e";
 const REFERENCES: &str = "packages/e2e/references";
@@ -560,7 +560,7 @@ fn start_every_plugin() -> Result<Score, String> {
         .collect();
     folders.sort();
     let state = repo::scratch()?;
-    let mut phone = start_phone(&state.0, "", &folders)?;
+    let mut phone = start_phone(&state.0, &Look::default(), &folders)?;
     let deadline = Instant::now() + SETTLE_LIMIT;
     let status = loop {
         phone.tick(now_ms());
@@ -631,7 +631,7 @@ fn without_ids(name: &str) -> String {
 
 fn answered_controls(left_out: &BTreeMap<String, String>) -> Result<Score, String> {
     let state = repo::scratch()?;
-    let mut phone = start_phone(&state.0, "", &[])?;
+    let mut phone = start_phone(&state.0, &Look::default(), &[])?;
     let mut controls: BTreeMap<String, bool> = BTreeMap::new();
 
     for screen in astral_phone::SCREENS {

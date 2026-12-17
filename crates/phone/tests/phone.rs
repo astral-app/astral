@@ -176,7 +176,10 @@ fn a_plugin_runs_on_the_simulated_phone() {
     let root = state_directory();
     let chat = captured("flow");
     let mut run = start(&root);
-    assert!(run.phone.show(&screen(&chat, CHAT), &chat.properties));
+    assert!(
+        run.phone
+            .show(&screen(&chat, CHAT), &chat.properties, astral_phone::IPHONE)
+    );
     run.press("probe button");
     run.copied("pressed go");
     run.wait_for("the toast", |run| {

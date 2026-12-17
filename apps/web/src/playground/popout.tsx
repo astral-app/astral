@@ -3,16 +3,16 @@ import './popout.css';
 import { For, createSignal, onSettled } from 'solid-js';
 import { render } from '@solidjs/web';
 
-import type { Session } from './session';
+import type { PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
-import { ICON_SCREENS, PHONE_HEIGHT, PHONE_WIDTH, SCREENS } from './device';
+import { frameSize, type PhoneSize } from './phone-size';
+import { ICON_SCREENS, SCREENS } from './device';
 import { Phone } from './phone';
 
 type PopoutProps = { window: Window; session: Session; studio: Studio; popIn: () => void };
 type StageProps = PopoutProps;
-type WindowSize = { width: number; height: number };
-type PictureInPicture = { requestWindow: (options: WindowSize) => Promise<Window> };
+type PictureInPicture = { requestWindow: (options: PhoneSize) => Promise<Window> };
 type PipGlobal = { documentPictureInPicture?: PictureInPicture };
 
 // Room around the phone in the popped-out window, and the screen tabs above it.
@@ -20,11 +20,11 @@ const PAD = 16;
 const BAR = 40;
 
 /** The phone's own window, sized to its aspect ratio at a height that fits the screen. */
-function windowSize(): WindowSize {
-	const height = Math.min(Math.round(screen.availHeight * 0.85), PHONE_HEIGHT + BAR + PAD * 2);
-	const scale = (height - BAR - PAD * 2) / PHONE_HEIGHT;
+function windowSize(phone: PhoneSize): PhoneSize {
+	const height = Math.min(Math.round(screen.availHeight * 0.85), phone.height + BAR + PAD * 2);
+	const scale = (height - BAR - PAD * 2) / phone.height;
 
-	return { width: Math.round(PHONE_WIDTH * scale + PAD * 2), height };
+	return { width: Math.round(phone.width * scale + PAD * 2), height };
 }
 
 /** Copies the page's stylesheets into another window, so the phone looks the same there. */
@@ -36,10 +36,11 @@ function copyStyles(target: Document) {
 
 /**
  * Opens a window for the phone: Document Picture-in-Picture where the browser has it, so it stays on top, else a popup.
+ * @param platform The simulated phone, whose size the window takes.
  * @returns The window, or null when the browser blocked it.
  */
-async function openWindow(): Promise<Window | null> {
-	const size = windowSize();
+async function openWindow(platform: PhonePlatform): Promise<Window | null> {
+	const size = windowSize(frameSize(platform));
 	const pip = (globalThis as PipGlobal).documentPictureInPicture;
 	const opened = pip
 		? await pip.requestWindow(size).catch(() => null)
@@ -57,9 +58,10 @@ async function openWindow(): Promise<Window | null> {
 
 /**
  * Whether the phone is in its own window, for this visit only.
+ * @param platform The simulated phone, whose size the window takes.
  * @returns The window getter, and functions to pop the phone out and back in.
  */
-export function createPopout() {
+export function createPopout(platform: () => PhonePlatform) {
 	const [current, setCurrent] = createSignal<Window | null>(null);
 
 	async function popOut() {
@@ -69,7 +71,7 @@ export function createPopout() {
 			return;
 		}
 
-		const opened = await openWindow();
+		const opened = await openWindow(platform());
 
 		if (!opened) {
 			return;
@@ -100,7 +102,9 @@ function Stage(props: StageProps) {
 		const width = props.window.innerWidth - PAD * 2;
 		const height = props.window.innerHeight - BAR - PAD * 2;
 
-		setScale(Math.max(0.3, Math.min(width / PHONE_WIDTH, height / PHONE_HEIGHT)));
+		const phone = frameSize(props.session.platform);
+
+		setScale(Math.max(0.3, Math.min(width / phone.width, height / phone.height)));
 	}
 
 	onSettled(() => {

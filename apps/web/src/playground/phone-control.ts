@@ -7,6 +7,8 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { displaySize } from './phone-size';
+import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 
 export type PhoneLook = { theme: string; emoji: string };
@@ -77,6 +79,8 @@ export class PhoneControl {
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
 	#locale = 'en-US';
+	#platform: PhonePlatform = 'ios';
+	#theme = 'dark';
 	#scene = cell('');
 	#zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	#id = '';
@@ -259,6 +263,26 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Chooses the phone's make, which applies the next time it starts.
+	 * @param platform The platform it runs.
+	 */
+	become(platform: PhonePlatform) {
+		this.#platform = platform;
+	}
+
+	/**
+	 * Puts one of Discord's app themes on the phone.
+	 * @param theme The app theme.
+	 */
+	recolor(theme: string) {
+		this.#theme = theme;
+
+		if (this.phone.on) {
+			void this.phone.happen({ kind: 'theme', theme });
+		}
+	}
+
+	/**
 	 * Moves the phone to another time zone, which restarts it.
 	 * @param zone The IANA zone name.
 	 */
@@ -424,7 +448,13 @@ export class PhoneControl {
 			me: this.#profile as JsonObject | null,
 			scene: this.#scene.get() || null,
 			offset_minutes: offsetMinutes(this.#zone),
-			device: { locale: this.#locale },
+			device: {
+				locale: this.#locale,
+				android: this.#platform === 'android',
+				theme: this.#theme,
+				appearance: this.#theme === 'light' ? 'light' : 'dark',
+				...displaySize(this.#platform),
+			},
 		};
 
 		await this.phone.start({
