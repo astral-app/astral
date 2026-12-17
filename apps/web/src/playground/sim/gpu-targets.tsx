@@ -44,6 +44,12 @@ function placed([x, y, width, height]: PhoenixFrame): string {
 	return `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
 }
 
+function slopStyle(node: PhoenixNode | undefined): string {
+	const slop = node?.props.hitSlop;
+
+	return typeof slop === 'number' ? `;--slop:${slop}px` : '';
+}
+
 function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	const size = node?.props.fontSize;
 	const font = typeof size === 'number' ? `;font-size:${size}px` : '';
@@ -145,7 +151,8 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 				<div
 					role='presentation'
 					class='phoenix-gpu-target'
-					style={placed(props.target.frame)}
+					style={`${placed(props.target.frame)}${slopStyle(node())}`}
+					data-slop={slopStyle(node()) ? '' : undefined}
 					data-phoenix-id={id()}
 					data-scrim={props.target.scrim ? '' : undefined}
 					data-sheet={props.target.sheet ? JSON.stringify(props.target.sheet) : undefined}

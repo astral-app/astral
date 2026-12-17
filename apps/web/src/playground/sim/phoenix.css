@@ -191,6 +191,12 @@ textarea.phoenix-input {
 	color: inherit;
 }
 
+.phoenix-gpu-target[data-slop]::after {
+	content: '';
+	position: absolute;
+	inset: calc(var(--slop) * -1);
+}
+
 .phoenix-input.phoenix-gpu-target:not([data-editing]) {
 	opacity: 0;
 }

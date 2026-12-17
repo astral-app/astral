@@ -219,8 +219,7 @@ pub fn judge(report: &Report, budget: f64) -> Result<(), String> {
     }
 }
 
-pub fn run(arguments: &[String]) -> Result<(), String> {
-    let asked = read_arguments(arguments)?;
+fn measure(asked: &Asked) -> Result<(), String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
     listener
         .set_nonblocking(true)
@@ -229,7 +228,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .local_addr()
         .map_err(|error| error.to_string())?
         .port();
-    let browser = open(&asked, port)?;
+    let browser = open(asked, port)?;
     let report = wait(&listener)?;
     drop(browser);
     println!("{} ({})", report.browser, report.drawing);
@@ -248,4 +247,13 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     judge(&report, asked.budget)
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    let asked = read_arguments(arguments)?;
+
+    measure(&asked).or_else(|problem| {
+        println!("{problem}; measuring once more");
+        measure(&asked)
+    })
 }

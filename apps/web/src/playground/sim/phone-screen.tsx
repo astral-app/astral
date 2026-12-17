@@ -8,6 +8,7 @@ import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/playground/engine
 
 import { nodeOf } from './phoenix-inspector';
 import { isField, type Field } from './field';
+import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
 import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
 import { PhoenixScreen } from './phoenix-view';
 import {
@@ -25,7 +26,6 @@ import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 
 export type PhoneScreenProps = { phone: SimulatedPhone };
 
-type Axis = 'x' | 'y';
 type Point = { x: number; y: number };
 type Press = {
 	x: number;
@@ -52,11 +52,10 @@ type Waiting = { key: number; layers: number; done: () => void };
 
 const DEVICE_WIDTH = 393;
 const DEVICE_HEIGHT = 852;
-const LONG_PRESS_MS = 450;
+const LONG_PRESS_MS = 500;
 const MAX_TAP_TRAVEL = 8;
-const PRESS_DELAY_MS = 70;
-const DECELERATION = 0.995;
-const MIN_FLING = 0.02;
+const DECELERATION = 0.998;
+const MIN_FLING = 0.013;
 const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
@@ -126,6 +125,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	let press: Press | null = null;
 	let pressed: Element | null = null;
 	let fling = 0;
+	let bouncing: { scroller: HTMLElement; axis: Axis } | null = null;
 	let left: number | null = null;
 	let waiting: Waiting | null = null;
 	let lifted: SheetSlide | null = null;
@@ -193,6 +193,23 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		highlight(null);
 	}
 
+	function bounce(scroller: HTMLElement, axis: Axis, velocity?: number) {
+		bouncing = { scroller, axis };
+		bounceBack(scroller, axis, velocity, (frame) => {
+			fling = frame;
+		});
+	}
+
+	function isPulled(scroller: HTMLElement): boolean {
+		return pullOf(scroller).some((pull) => pull !== 0);
+	}
+
+	function msOf(element: Element | null | undefined, prop: string, fallback: number): number {
+		const value = element && nodeOf(element)?.props[prop];
+
+		return typeof value === 'number' ? value : fallback;
+	}
+
 	function glide(scroller: HTMLElement, axis: Axis, velocity: number) {
 		let speed = Math.max(-MAX_FLING, Math.min(MAX_FLING, velocity));
 		let previous = performance.now();
@@ -207,10 +224,21 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				return;
 			}
 
+			const size = axis === 'y' ? scroller.clientHeight : scroller.clientWidth;
+			const room = (axis === 'y' ? scroller.scrollHeight : scroller.scrollWidth) - size;
+			const at = axis === 'y' ? scroller.scrollTop : scroller.scrollLeft;
+			const wanted = at - speed * elapsed;
+
 			if (axis === 'y') {
-				scroller.scrollTop -= speed * elapsed;
+				scroller.scrollTop = wanted;
 			} else {
-				scroller.scrollLeft -= speed * elapsed;
+				scroller.scrollLeft = wanted;
+			}
+
+			if (wanted < 0 || wanted > room) {
+				bounce(scroller, axis, -speed);
+
+				return;
 			}
 
 			fling = requestAnimationFrame(step);
@@ -322,14 +350,19 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		cancelAnimationFrame(fling);
 
 		const point = { x: event.clientX, y: event.clientY };
-		const timer = setTimeout(() => {
-			release();
-			press = null;
-			follow('hold', point);
-		}, LONG_PRESS_MS);
+		const held = reachableAt(point).find((hit) => takes(hit, 'hold'));
+		const target = pressable(point);
+		const timer = setTimeout(
+			() => {
+				release();
+				press = null;
+				follow('hold', point);
+			},
+			msOf(held, 'longPressDuration', LONG_PRESS_MS),
+		);
 		const highlightTimer = setTimeout(
-			() => press && highlight(pressable(point)),
-			PRESS_DELAY_MS,
+			() => press && highlight(target),
+			msOf(target, 'pressDelay', 0),
 		);
 
 		press = {
@@ -496,7 +529,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				(travel > sheet.length * (sheet.axis === 'x' ? 1 / 2 : SHEET_SHARE) &&
 					velocity >= 0));
 		const move = ++latestMove;
-		const arrived = leaves ? sheet.leave(travel) : sheet.comeBack(travel);
+		const arrived = leaves ? sheet.leave(travel, velocity) : sheet.comeBack(travel, velocity);
 
 		void arrived.then(() => {
 			if (move !== latestMove) {
@@ -527,7 +560,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const move = ++latestMove;
 
 		if (!leaves) {
-			void comeBack(page, travel, DEVICE_WIDTH).then(() => {
+			void comeBack(page, travel).then(() => {
 				if (move === latestMove) {
 					settle(page);
 					setMoving(false);
@@ -537,7 +570,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return;
 		}
 
-		void slideAway(page, 'push', travel, DEVICE_WIDTH).then(() => {
+		void slideAway(page, 'push', travel).then(() => {
 			if (move !== latestMove) {
 				return;
 			}
@@ -569,10 +602,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		} else if (press.page) {
 			press.travel = Math.max(0, press.travel + delta);
 			drag(press.page, press.travel);
-		} else if (press.scroller && axis === 'y') {
-			press.scroller.scrollTop -= delta;
 		} else if (press.scroller) {
-			press.scroller.scrollLeft -= delta;
+			scrollOrPull(press.scroller, axis, -delta);
 		}
 
 		press.lastX = event.clientX;
@@ -590,6 +621,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const ended = press;
 
 		press = null;
+
+		if (!ended.dragging && bouncing && isPulled(bouncing.scroller)) {
+			bounce(bouncing.scroller, bouncing.axis);
+
+			return;
+		}
 
 		if (!ended.dragging) {
 			follow('tap', { x: ended.x, y: ended.y });
@@ -617,7 +654,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return;
 		}
 
-		if (ended.scroller && ended.axis && !still) {
+		if (ended.scroller && ended.axis && isPulled(ended.scroller)) {
+			bounce(ended.scroller, ended.axis);
+		} else if (ended.scroller && ended.axis && !still) {
 			glide(ended.scroller, ended.axis, ended.velocity);
 		}
 	}

@@ -16,7 +16,20 @@
 	overflow: hidden;
 }
 
-.sheet-slide-photo {
+.sheet-slide-carried {
 	position: absolute;
 	will-change: transform;
+}
+
+.sheet-slide-photo {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.sheet-slide-skirt {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	width: 100%;
 }

@@ -1,16 +1,26 @@
 import './reply-swipe.css';
 
+import { REPLY_BACK } from './motion-curves';
 import { boxIn, div, photograph, place } from './photograph';
 
 export type ReplySwipe = { move: (distance: number) => void; end: () => boolean };
 
-const REACH = 64;
-const FREE_TRAVEL = 72;
-const RESISTANCE = 0.2;
+const SLOP = 10;
+const REACH = 80;
+const RESISTANCE = 52;
 const FLARE = 32;
 const COMPOSER_PADDING = 12;
-const RETURN_MS = 220;
-const RETURN_CURVE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
+
+/**
+ * How far a message follows a finger: freely up to where it replies, then less and less.
+ * @param distance How far the finger moved, in points.
+ * @returns How far the message moves.
+ */
+export function replyTravel(distance: number): number {
+	const pulled = Math.max(0, distance - SLOP);
+
+	return pulled <= REACH ? pulled : REACH + RESISTANCE * Math.tanh((pulled - REACH) / RESISTANCE);
+}
 
 /**
  * Starts sliding a message to the left, which uncovers Discord's reply arrow.
@@ -46,9 +56,7 @@ export function startReplySwipe(
 	page.append(stage);
 
 	function move(distance: number) {
-		const beyond = Math.max(0, distance - FREE_TRAVEL);
-
-		travel = Math.max(0, Math.min(distance, FREE_TRAVEL) + beyond * RESISTANCE);
+		travel = replyTravel(distance);
 
 		const progress = Math.min(1, travel / REACH);
 
@@ -64,10 +72,10 @@ export function startReplySwipe(
 
 	function end(): boolean {
 		const reached = travel >= REACH;
-		const options = { duration: RETURN_MS, easing: RETURN_CURVE, fill: 'forwards' } as const;
+		const options = { ...REPLY_BACK, fill: 'forwards' } as const;
 
 		circle.animate([{}, { opacity: 0 }], options);
-		gap.animate([{}, { opacity: 0 }], { ...options, delay: RETURN_MS / 2 });
+		gap.animate([{}, { opacity: 0 }], { ...options, delay: REPLY_BACK.duration / 2 });
 		void photo
 			.animate([{}, { transform: 'translateX(0)' }], options)
 			.finished.finally(() => stage.remove());

@@ -11,6 +11,7 @@ import {
 } from '~/playground/engine/preview';
 
 import type { Offset } from './gpu-layers';
+import { pullOf } from './list-bounce';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
@@ -211,7 +212,13 @@ export function GpuScreen(props: GpuScreenProps) {
 	function offsetOf(scroller: DrawScroller): Offset {
 		const element = elements.get(scroller.path);
 
-		return element ? [element.scrollLeft, element.scrollTop] : scroller.offset;
+		if (!element) {
+			return scroller.offset;
+		}
+
+		const [x, y] = pullOf(element);
+
+		return [element.scrollLeft + x, element.scrollTop + y];
 	}
 
 	function scrolled() {
