@@ -13,6 +13,7 @@ const RESTART_COOLDOWN_MS: u64 = 60_000;
 const GATEWAY_READY_MARK: &str = "gateway ready";
 
 static WATCHDOG: Mutex<Watchdog> = Mutex::new(Watchdog::new());
+static HIDDEN: AtomicBool = AtomicBool::new(false);
 static TICKING: AtomicBool = AtomicBool::new(false);
 static LAST_RESTART: AtomicU64 = AtomicU64::new(0);
 
@@ -37,6 +38,10 @@ fn reason(stall: Stall) -> &'static str {
 }
 
 fn restart_if_stalled() {
+    if HIDDEN.load(Ordering::Acquire) {
+        return;
+    }
+
     let now = now();
     let Some(stall) = with_watchdog(|watchdog| watchdog.poll(now)) else {
         return;
@@ -90,6 +95,10 @@ pub fn request_new_session() {
 
 pub fn take_invalid_session() -> bool {
     with_watchdog(Watchdog::take_invalid_session)
+}
+
+pub fn set_hidden(hidden: bool) {
+    HIDDEN.store(hidden, Ordering::Release);
 }
 
 pub fn foreground() {
