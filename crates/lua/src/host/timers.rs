@@ -108,7 +108,7 @@ pub fn schedule(identifier: u64, delay: i64) {
     WAKE.notify_one();
 }
 
-fn fire(identifier: u64) {
+pub(crate) fn fire(identifier: u64) {
     let _held = host::lock();
 
     for plugin in host::plugins() {

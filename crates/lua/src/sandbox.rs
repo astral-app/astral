@@ -166,6 +166,11 @@ fn pop_error(lua: &mut Lua) -> Vec<u8> {
 }
 
 impl Sandbox {
+    /// About how many instructions the last call ran, counted in slices.
+    pub fn spent(&self) -> i64 {
+        i64::from(self.budget_slices - self.remaining) * i64::from(self.slice_instructions)
+    }
+
     /// # Safety
     ///
     /// The sandbox's state must not be in use elsewhere for the duration of the call.

@@ -10,7 +10,7 @@ use crate::host::{self as host, Plugin};
 use crate::plugins::api_signatures;
 
 const CHECKER: &str = r#"
-local signatures, warn = ...
+local signatures, warn, note = ...
 local warned = {}
 
 local function kind_of(value)
@@ -66,15 +66,14 @@ local function wrap(path, params)
         return
     end
     holder[key] = function(...)
+        note(path, ...)
         check(path, params, ...)
         return original(...)
     end
 end
 
 for _, signature in ipairs(signatures) do
-    if #signature.params > 0 then
-        wrap(signature.path, signature.params)
-    end
+    wrap(signature.path, signature.params)
 end
 "#;
 
@@ -111,6 +110,12 @@ unsafe extern "C" fn astral_lua_type_warning(state: *mut LuaState) -> c_int {
     unsafe { guarded(state, warn) }
 }
 
+unsafe extern "C" fn astral_lua_note_call(state: *mut LuaState) -> c_int {
+    super::activity::called(&mut unsafe { Lua::from_raw(state) });
+
+    0
+}
+
 pub(crate) fn install(plugin: *mut Plugin) -> bool {
     let Some(mut lua) = (unsafe { (*plugin).lua() }) else {
         return false;
@@ -126,5 +131,7 @@ pub(crate) fn install(plugin: *mut Plugin) -> bool {
     lua.push_json(signatures(), 0);
     lua.push_host_function(plugin, astral_lua_type_warning);
 
-    host::call(plugin, 2, 0, "type checks")
+    lua.push_host_function(plugin, astral_lua_note_call);
+
+    host::call(plugin, 3, 0, "type checks")
 }

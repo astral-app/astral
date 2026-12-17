@@ -478,6 +478,8 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
                 break;
             }
 
+            note_dispatch(plugin, &lua, &kind);
+
             if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
                 lua.pop(1);
                 envelope["t"] = json!("ASTRAL_FILTERED");
@@ -496,6 +498,28 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
     }
 
     verdict
+}
+
+fn note_dispatch(plugin: *mut Plugin, lua: &Lua, kind: &str) {
+    let plugin = unsafe { &*plugin };
+
+    if plugin.signed || !host::activity::recording() {
+        return;
+    }
+
+    let outcome = if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+        "dropped"
+    } else if lua.is_table(-1) {
+        "replaced"
+    } else {
+        "kept"
+    };
+
+    host::activity::note(
+        plugin.identifier(),
+        "gateway",
+        json!({ "type": kind, "outcome": outcome }),
+    );
 }
 
 fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {

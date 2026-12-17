@@ -96,6 +96,10 @@ pub fn log(lua: &mut Lua) -> Outcome {
     crate::support::log::log(crate::support::log::INFO, "plugin", &line);
     host::developer_log(&line);
 
+    if !me(lua).signed {
+        host::activity::logged(me(lua).identifier(), &parts.join(" "));
+    }
+
     Ok(0)
 }
 
@@ -184,6 +188,7 @@ fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
         crate::host::Timer {
             reference,
             interval,
+            delay,
         },
     );
     crate::host::timers::schedule(identifier, if repeating { interval } else { delay });

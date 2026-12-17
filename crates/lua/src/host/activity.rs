@@ -1,0 +1,306 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::Plugin;
+use crate::handle::Lua;
+
+const MAX_ENTRIES: usize = 1000;
+const MAX_ARGUMENT_TEXT: usize = 16 << 10;
+
+struct Entry {
+    id: u64,
+    run: u64,
+    plugin: String,
+    at: Duration,
+    kind: &'static str,
+    facts: Value,
+}
+
+struct Open {
+    run: u64,
+    stage: String,
+    started: Instant,
+}
+
+struct Activity {
+    began: Instant,
+    last_id: u64,
+    revision: u64,
+    entries: VecDeque<Entry>,
+    open: Vec<Open>,
+}
+
+static RECORDING: AtomicBool = AtomicBool::new(false);
+static ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
+
+fn locked() -> MutexGuard<'static, Option<Activity>> {
+    ACTIVITY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn recording() -> bool {
+    RECORDING.load(Ordering::Relaxed)
+}
+
+pub fn record(on: bool) {
+    let mut activity = locked();
+
+    if on && activity.is_none() {
+        *activity = Some(Activity {
+            began: Instant::now(),
+            last_id: 0,
+            revision: 0,
+            entries: VecDeque::new(),
+            open: Vec::new(),
+        });
+    } else if !on {
+        *activity = None;
+    }
+
+    RECORDING.store(on, Ordering::Relaxed);
+}
+
+pub fn clear() {
+    if let Some(activity) = locked().as_mut() {
+        activity.began = Instant::now();
+        activity.revision += 1;
+        activity.entries.clear();
+    }
+}
+
+impl Activity {
+    fn run(&self) -> u64 {
+        self.open.last().map_or(0, |open| open.run)
+    }
+
+    fn add(&mut self, plugin: &str, kind: &'static str, facts: Value) -> u64 {
+        self.last_id += 1;
+        self.revision += 1;
+
+        if self.entries.len() == MAX_ENTRIES {
+            self.entries.pop_front();
+        }
+
+        self.entries.push_back(Entry {
+            id: self.last_id,
+            run: self.run(),
+            plugin: plugin.to_owned(),
+            at: self.began.elapsed(),
+            kind,
+            facts,
+        });
+
+        self.last_id
+    }
+
+    fn repeats(&self, plugin: &str, stage: &str) -> Option<u64> {
+        let last = self.entries.back()?;
+
+        (last.kind == "run"
+            && last.plugin == plugin
+            && last.run == self.run()
+            && last.facts["stage"] == stage
+            && last.facts["error"].is_null())
+        .then_some(last.id)
+    }
+}
+
+pub(crate) fn enter(plugin: &str, stage: &str) {
+    if !recording() {
+        return;
+    }
+
+    if let Some(activity) = locked().as_mut() {
+        let run = activity.repeats(plugin, stage).unwrap_or_else(|| {
+            activity.add(
+                plugin,
+                "run",
+                json!({ "stage": stage, "times": 0, "ms": 0.0, "instructions": 0 }),
+            )
+        });
+        activity.open.push(Open {
+            run,
+            stage: stage.to_owned(),
+            started: Instant::now(),
+        });
+    }
+}
+
+pub(crate) fn leave(instructions: i64, error: Option<&str>) {
+    if !recording() {
+        return;
+    }
+
+    let mut guard = locked();
+    let Some(activity) = guard.as_mut() else {
+        return;
+    };
+    let Some(open) = activity.open.pop() else {
+        return;
+    };
+
+    activity.revision += 1;
+    let Some(entry) = activity
+        .entries
+        .iter_mut()
+        .rev()
+        .find(|entry| entry.id == open.run)
+    else {
+        return;
+    };
+    let facts = &mut entry.facts;
+    facts["times"] = json!(facts["times"].as_u64().unwrap_or_default() + 1);
+    facts["instructions"] =
+        json!(facts["instructions"].as_i64().unwrap_or_default() + instructions);
+    facts["ms"] = json!(
+        facts["ms"].as_f64().unwrap_or_default() + open.started.elapsed().as_secs_f64() * 1000.0
+    );
+
+    if let Some(error) = error {
+        facts["error"] = json!(error);
+    }
+}
+
+pub(crate) fn note(plugin: &str, kind: &'static str, facts: Value) {
+    if !recording() {
+        return;
+    }
+
+    if let Some(activity) = locked().as_mut() {
+        activity.add(plugin, kind, facts);
+    }
+}
+
+pub(crate) fn logged(plugin: &str, line: &str) {
+    note(plugin, "log", json!({ "text": line }));
+}
+
+/// The run under way, with the name of the part of the plugin it entered.
+pub fn current() -> Option<(u64, String)> {
+    locked()
+        .as_ref()?
+        .open
+        .last()
+        .map(|open| (open.run, open.stage.clone()))
+}
+
+fn argument(lua: &mut Lua, index: core::ffi::c_int) -> Value {
+    let value = lua.to_loose_json(index);
+
+    if value.to_string().len() > MAX_ARGUMENT_TEXT {
+        json!("<large value>")
+    } else {
+        value
+    }
+}
+
+pub(crate) fn called(lua: &mut Lua) {
+    if !recording() {
+        return;
+    }
+
+    let Some(plugin) = lua.plugin().map(|plugin| plugin.identifier().to_owned()) else {
+        return;
+    };
+    let path = lua.text(1).unwrap_or_default();
+    let arguments: Vec<Value> = (2..=lua.top()).map(|index| argument(lua, index)).collect();
+
+    note(
+        &plugin,
+        "call",
+        json!({ "path": path, "arguments": arguments }),
+    );
+}
+
+fn timers(plugin: &Plugin) -> Vec<Value> {
+    plugin
+        .timers
+        .iter()
+        .map(|(id, timer)| {
+            json!({ "id": id, "plugin": plugin.identifier(), "interval": timer.interval, "delay": timer.delay })
+        })
+        .collect()
+}
+
+fn subscriptions(plugin: &Plugin) -> Vec<Value> {
+    let mut counted: BTreeMap<(&str, Vec<&String>), usize> = BTreeMap::new();
+
+    for callback in plugin.event_callbacks.values() {
+        *counted
+            .entry((callback.event.value(), callback.types.iter().collect()))
+            .or_default() += 1;
+    }
+
+    counted
+        .into_iter()
+        .map(|((event, types), handlers)| {
+            json!({ "plugin": plugin.identifier(), "event": event, "types": types, "handlers": handlers })
+        })
+        .collect()
+}
+
+fn unsigned_plugins() -> (Vec<Value>, Vec<Value>) {
+    let _held = super::lock();
+
+    super::plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| !plugin.signed && plugin.running())
+        .fold((Vec::new(), Vec::new()), |(mut due, mut heard), plugin| {
+            due.extend(timers(plugin));
+            heard.extend(subscriptions(plugin));
+            (due, heard)
+        })
+}
+
+fn report(seen: Option<u64>) -> Value {
+    let (timers, events) = unsigned_plugins();
+    let guard = locked();
+    let Some(activity) = guard.as_ref() else {
+        return json!({ "recording": false, "timers": timers, "events": events });
+    };
+
+    let mut answer = json!({
+        "recording": true,
+        "revision": activity.revision,
+        "timers": timers,
+        "events": events,
+    });
+
+    if seen != Some(activity.revision) {
+        answer["entries"] = activity
+            .entries
+            .iter()
+            .map(|entry| {
+                let mut facts = entry.facts.clone();
+                facts["id"] = json!(entry.id);
+                facts["run"] = json!(entry.run);
+                facts["plugin"] = json!(entry.plugin);
+                facts["kind"] = json!(entry.kind);
+                facts["at"] = json!(entry.at.as_secs_f64() * 1000.0);
+                facts
+            })
+            .collect();
+    }
+
+    answer
+}
+
+pub fn handle(request: &Value) -> Value {
+    if let Some(on) = request["record"].as_bool() {
+        record(on);
+    }
+
+    if request["clear"] == true {
+        clear();
+    }
+
+    if let Some(timer) = request["fire"].as_u64() {
+        super::timers::fire(timer);
+    }
+
+    report(request["seen"].as_u64())
+}

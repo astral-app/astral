@@ -66,10 +66,15 @@ fn array_length(lua: &mut Lua, index: c_int, border: lua::Integer) -> Option<lua
 ///
 /// `state` must be a live Lua state the caller owns for the duration of the call.
 pub unsafe fn to_json(state: *mut LuaState, index: c_int, depth: i32) -> Option<Value> {
-    read(&mut unsafe { Lua::from_raw(state) }, index, depth)
+    read(&mut unsafe { Lua::from_raw(state) }, index, depth, false)
 }
 
-fn read(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
+/// Reads any value, naming what JSON cannot hold, such as `<function>`.
+pub(crate) fn to_loose_json(lua: &mut Lua, index: c_int) -> Value {
+    read(lua, index, 0, true).unwrap_or_else(|| Value::String("<table>".to_owned()))
+}
+
+fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
     let index = lua.absolute(index);
 
     match lua.kind(index) {
@@ -93,7 +98,7 @@ fn read(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
 
                 for position in 1..=length {
                     lua.raw_get_index(index, position);
-                    let item = read(lua, -1, depth + 1);
+                    let item = read(lua, -1, depth + 1, loose);
                     lua.pop(1);
                     items.push(item?);
                 }
@@ -105,10 +110,12 @@ fn read(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
             lua.push_nil();
 
             while lua.next(index) {
-                let key = (lua.kind(-2) == lua::TSTRING)
-                    .then(|| lua.text(-2))
-                    .flatten();
-                let item = key.as_ref().and_then(|_| read(lua, -1, depth + 1));
+                let key = match lua.kind(-2) {
+                    lua::TSTRING => lua.text(-2),
+                    _ if loose => Some(lua.display(-2)),
+                    _ => None,
+                };
+                let item = key.as_ref().and_then(|_| read(lua, -1, depth + 1, loose));
 
                 let (Some(key), Some(item)) = (key, item) else {
                     lua.pop(2);
@@ -121,6 +128,8 @@ fn read(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
 
             Some(Value::Object(object))
         }
+        lua::TFUNCTION if loose => Some(Value::String("<function>".to_owned())),
+        _ if loose => Some(Value::String("<userdata>".to_owned())),
         _ => None,
     }
 }

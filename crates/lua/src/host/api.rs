@@ -74,6 +74,19 @@ pub fn set_storage_path(path: &str) {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = path.to_owned();
 }
 
+pub fn stored(identifier: &str) -> Vec<(String, Value)> {
+    let storage = storage();
+
+    storage
+        .keys(identifier)
+        .into_iter()
+        .filter_map(|key| {
+            let value = storage.get(identifier, &key)?;
+            Some((key, value))
+        })
+        .collect()
+}
+
 pub fn remove_storage(identifier: &str) {
     storage().remove_all(identifier);
 
