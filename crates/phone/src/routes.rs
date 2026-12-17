@@ -764,7 +764,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::ClearSearch);
     }
 
-    if matches!(id, "nav.back" | "search-preview-back")
+    if matches!(id, "nav.back" | "search-preview-back" | "Close")
         || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back")
     {
         return Some(Act::Back);

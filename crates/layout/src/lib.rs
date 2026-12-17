@@ -420,6 +420,8 @@ fn sizing(node: Node, tree: &Tree) {
 
         if let Some(height) = number(props, "minHeight") {
             yoga::YGNodeStyleSetMinHeight(node, height);
+        } else if let Some(share) = percent(props, "minHeight") {
+            yoga::YGNodeStyleSetMinHeightPercent(node, share);
         }
 
         if let Some(width) = number(props, "maxWidth") {

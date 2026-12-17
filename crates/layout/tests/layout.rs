@@ -445,3 +445,19 @@ fn a_transparent_page_keeps_the_one_below() {
     assert_eq!(laid["0"], [0.0, 0.0, 393.0, 852.0]);
     assert_eq!(laid["1"], [0.0, 0.0, 393.0, 852.0]);
 }
+
+#[test]
+fn a_page_as_tall_as_its_scroller_centers_its_content() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "height": 500.0,
+        "tree": { "kind": "scroll", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "kind": "view", "props": { "direction": "column", "minHeight": "100%", "justify": "center" }, "children": [
+                { "kind": "view", "props": { "height": 100 } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["0"], [0.0, 0.0, 300.0, 500.0]);
+    assert_eq!(laid["0.0"], [0.0, 200.0, 300.0, 100.0]);
+}

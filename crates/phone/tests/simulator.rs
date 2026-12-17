@@ -1929,3 +1929,19 @@ fn a_friend_request_goes_out_by_username() {
     run.tap("add-friend-send");
     assert_eq!(run.simulator.server().relationships.len(), known + 1);
 }
+
+#[test]
+fn reminders_and_scheduled_messages_open_from_notifications() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    run.tap("inbox.reminders");
+    assert_eq!(run.frame().route, "reminders");
+    run.tap("Close");
+    assert_eq!(run.frame().route, "notifications");
+    run.tap("inbox.more");
+    run.tap("Scheduled Messages");
+    assert_eq!(run.frame().route, "scheduled");
+    assert!(run.shows("Send it at the perfect moment"));
+}
