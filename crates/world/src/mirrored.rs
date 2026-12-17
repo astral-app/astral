@@ -360,6 +360,10 @@ pub fn person_of(
         .flatten()
         .filter_map(|role| roles.get(role.as_str()?))
         .collect();
+    person.roles = held
+        .iter()
+        .map(|role| text(role, "id").to_owned())
+        .collect();
     held.sort_by_key(|role| std::cmp::Reverse(role["position"].as_i64()));
     person.color = held
         .iter()

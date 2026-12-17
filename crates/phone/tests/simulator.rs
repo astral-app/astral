@@ -1945,3 +1945,106 @@ fn reminders_and_scheduled_messages_open_from_notifications() {
     assert_eq!(run.frame().route, "scheduled");
     assert!(run.shows("Send it at the perfect moment"));
 }
+
+#[test]
+fn a_custom_status_shows_under_the_name() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("status");
+    run.tick();
+    let field = labelled(&run, "Custom Status");
+    run.simulator.type_into(field, "Testing addons");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Save");
+    run.simulator.visit("home");
+    run.tick();
+    assert!(run.shows("Testing addons"));
+    run.simulator.visit("status");
+    run.tick();
+    run.tap("custom-status-delete-row");
+    run.simulator.visit("home");
+    run.tick();
+    assert!(!run.shows("Testing addons"));
+}
+
+#[test]
+fn a_new_display_name_shows_in_the_profile_bar() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("profile.edit");
+    run.tick();
+    let field = labelled(&run, "Display Name");
+    run.simulator.type_into(field, "Vega");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Save");
+    run.simulator.visit("home");
+    run.tick();
+    assert!(run.shows("Vega"));
+}
+
+#[test]
+fn the_channel_browser_lists_the_servers_channels() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("server.browse");
+    run.tick();
+    assert!(run.shows("Follow Category"));
+    assert!(run.shows("chat"));
+    let field = run.named("Search");
+    run.simulator.type_into(field, "no such channel");
+    run.tick();
+    assert!(!run.shows("Follow Category"));
+}
+
+#[test]
+fn every_server_settings_row_opens_its_page() {
+    for (row, route) in [
+        ("Integrations", "server.integrations"),
+        ("Server Tag", "server.tag"),
+        ("Server Template", "server.template"),
+        ("Emoji", "server.emoji"),
+        ("Stickers", "server.stickers"),
+        ("Invites", "server.invites"),
+        ("AutoMod", "server.automod"),
+        ("Audit Log", "server.audit"),
+        ("Bans", "server.bans"),
+        ("Security", "server.security"),
+        ("Community Settings", "server.community"),
+    ] {
+        let mut run = server_settings("moderator");
+        run.tap("tab-settings");
+        run.tap(row);
+        assert_eq!(run.frame().route, route);
+        run.tap("Back");
+        assert_eq!(run.frame().route, "server.settings");
+    }
+}
+
+#[test]
+fn a_role_takes_a_picked_color_and_lists_its_members() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Roles");
+    run.tap("Create Role");
+    run.tap("role-color");
+    assert_eq!(run.frame().route, "server.role.color");
+    pressed_by(&mut run, "accessibilityLabel", "Teal");
+    let save = run.starting("role-color-sheet-");
+    run.tap(&save);
+    assert_eq!(run.frame().route, "server.role");
+    assert!(run.shows("#1abc9c"));
+    run.tap("role-tab-members");
+    assert_eq!(run.frame().route, "server.role.members");
+    assert!(!run.shows("\"accessibilityId\":\"member-"));
+}
+
+#[test]
+fn a_search_filter_narrows_the_results() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("search");
+    run.tick();
+    run.tap("search.filters");
+    assert_eq!(run.frame().route, "search.filters");
+    run.tap("menu-row-2");
+    assert_eq!(run.frame().route, "search.has");
+    pressed_by(&mut run, "accessibilityLabel", "image");
+    assert_eq!(run.frame().route, "search.results");
+    assert!(run.shows("has:image"));
+}

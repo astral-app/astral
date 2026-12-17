@@ -57,6 +57,7 @@ pub struct Person {
     pub accent: Option<String>,
     pub group: Option<Group>,
     pub shade: u8,
+    pub roles: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

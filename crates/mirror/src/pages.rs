@@ -3,7 +3,7 @@ use serde_json::Value;
 use crate::compose::{Composer, all, children, id_of, named, of_kind, prop};
 use crate::ink;
 use crate::message::picture;
-use crate::node::{Node, node};
+use crate::node::{Node, Prop, node};
 use crate::server::{self, channel_icon};
 use crate::snapshot::Channel;
 use crate::text::label;
@@ -32,7 +32,7 @@ fn checkbox(on: bool) -> Node {
         .set("height", 24.0)
         .set("align", "center")
         .set("justify", "center")
-        .set("background", if on { ink::BRAND } else { CHECK_FILL })
+        .set("background", if on { ink::BLURPLE } else { CHECK_FILL })
         .set("radius", 4.0)
         .set("borderColor", if on { ink::LINE } else { CHECK_EDGE })
         .set("borderWidth", 1.2)
@@ -264,18 +264,20 @@ impl Composer<'_> {
     fn status_editor(&mut self) {
         let tree = self.tree;
         let is_field = |node: &Value| prop(node, "accessibilityLabel") == STATUS_FIELD;
-        let field = of_kind(tree, "input").into_iter().rfind(|node| is_field(node));
-        let draft = self
-            .view
-            .status_draft
-            .clone()
-            .unwrap_or_else(|| self.view.status_text.clone());
+        let field = of_kind(tree, "input")
+            .into_iter()
+            .rfind(|node| is_field(node));
+
+        if field.is_none() {
+            return;
+        }
+
+        let kept = self.view.status_text.clone();
+        let draft = self.view.status_draft.clone().unwrap_or(kept.clone());
+        self.wake_save(draft != kept);
         self.update(
             field,
-            &[
-                ("value", draft.into()),
-                ("placeholder", STATUS_HINT.into()),
-            ],
+            &[("value", draft.into()), ("placeholder", STATUS_HINT.into())],
         );
     }
 
@@ -289,7 +291,10 @@ impl Composer<'_> {
         let tree = self.tree;
         let names = ["Online", "Idle", "Do Not Disturb", "Invisible"];
         let is_bar = |node: &Value| prop(node, "accessibilityId") == "you_bar_profile_button";
-        let Some(bar) = all(tree, &|node| children(node).any(is_bar)).last().copied() else {
+        let Some(bar) = all(tree, &|node| children(node).any(is_bar))
+            .last()
+            .copied()
+        else {
             return;
         };
         let line = of_kind(bar, "text")
@@ -311,6 +316,26 @@ impl Composer<'_> {
         }
     }
 
+    fn wake_save(&mut self, awake: bool) {
+        if !awake {
+            return;
+        }
+
+        let is_save = |node: &Value| {
+            prop(node, "accessibilityLabel") == "Save"
+                && node["props"]["accessibilityDisabled"] == true
+        };
+        let save = all(self.tree, &is_save).last().copied();
+        self.update(
+            save,
+            &[
+                ("opacity", 1.0.into()),
+                ("pointerEvents", Prop::Unset),
+                ("accessibilityDisabled", false.into()),
+            ],
+        );
+    }
+
     fn profile_editor(&mut self) {
         let tree = self.tree;
         let shown = self
@@ -324,6 +349,11 @@ impl Composer<'_> {
         let field = of_kind(tree, "input")
             .into_iter()
             .rfind(|node| prop(node, "accessibilityLabel") == NAME_FIELD);
+
+        if field.is_some() {
+            self.wake_save(self.view.name_draft.is_some());
+        }
+
         self.update(field, &[("value", name.into())]);
     }
 

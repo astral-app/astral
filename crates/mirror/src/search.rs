@@ -9,7 +9,8 @@ use crate::text::{Writing, label};
 use crate::threads;
 use std::collections::BTreeMap;
 
-pub const HAS: &str = "has:";
+const HAS: &str = "has:";
+const FROM: &str = "from:";
 const PICKED: u32 = 0xff79_8df9;
 const TILE_SIDE: f64 = 117.0;
 const CARD_WIDTH: f64 = 176.5;
@@ -87,24 +88,30 @@ fn link(message: &Message) -> Option<&str> {
         .find(|word| word.starts_with("https://") || word.starts_with("http://"))
 }
 
-fn kinds_and_words(query: &str) -> (Vec<String>, String) {
+fn filters_and_words(query: &str) -> (Vec<String>, String) {
     let query = query.to_lowercase();
-    let (kinds, words): (Vec<&str>, Vec<&str>) = query
+    let (filters, words): (Vec<&str>, Vec<&str>) = query
         .split_whitespace()
-        .partition(|word| word.starts_with(HAS));
+        .partition(|word| word.starts_with(HAS) || word.starts_with(FROM));
 
     (
-        kinds
-            .iter()
-            .filter_map(|kind| kind.strip_prefix(HAS))
-            .map(str::to_owned)
-            .collect(),
+        filters.iter().map(|filter| (*filter).to_owned()).collect(),
         words.join(" "),
     )
 }
 
-fn has(message: &Message, kind: &str) -> bool {
-    match kind {
+fn wrote(snapshot: &Snapshot, message: &Message, name: &str) -> bool {
+    let person = snapshot.person(&message.author);
+
+    person.username.to_lowercase().starts_with(name) || person.name.to_lowercase().starts_with(name)
+}
+
+fn passes(snapshot: &Snapshot, message: &Message, filter: &str) -> bool {
+    if let Some(name) = filter.strip_prefix(FROM) {
+        return wrote(snapshot, message, name);
+    }
+
+    match filter.strip_prefix(HAS).unwrap_or_default() {
         "image" => !message.images.is_empty(),
         "link" => link(message).is_some(),
         "file" => !message.files.is_empty(),
@@ -116,7 +123,7 @@ fn has(message: &Message, kind: &str) -> bool {
 }
 
 fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Message> {
-    let (kinds, query) = kinds_and_words(query);
+    let (filters, query) = filters_and_words(query);
 
     snapshot
         .messages
@@ -125,7 +132,11 @@ fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Mess
         .flatten()
         .rev()
         .filter(|message| !message.joined && message.notice.is_none())
-        .filter(|message| kinds.iter().all(|kind| has(message, kind)))
+        .filter(|message| {
+            filters
+                .iter()
+                .all(|filter| passes(snapshot, message, filter))
+        })
         .filter(|message| query.is_empty() || message.content.to_lowercase().contains(&query))
         .collect()
 }

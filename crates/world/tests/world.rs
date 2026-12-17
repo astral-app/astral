@@ -55,6 +55,7 @@ fn a_mirrored_server_survives_the_round_trip() {
 
     for person in shown.people.values_mut() {
         person.shade = 0;
+        person.roles.clear();
     }
 
     for reply in shown
