@@ -9,6 +9,8 @@ use crate::server::channel_icon;
 use crate::snapshot::{Channel, Choice, ChoiceOption};
 use crate::text::label;
 
+const RECORDED_EMOJI: &str = "emoji://1f602";
+const OWN_EMOJI: &str = "emoji://1f600";
 pub const MAIN_PROFILE: &str = "Main Profile";
 pub const SERVER_PROFILE: &str = "server";
 pub const UNCATEGORIZED: &str = "Uncategorized";
@@ -375,6 +377,16 @@ impl Composer<'_> {
         }
     }
 
+    fn own_emoji(&mut self) {
+        if named(self.tree, "custom-status-clear-at-row").is_none() {
+            return;
+        }
+
+        for picture in all(self.tree, &|node| prop(node, "uri") == RECORDED_EMOJI) {
+            self.update(Some(picture), &[("uri", OWN_EMOJI.into())]);
+        }
+    }
+
     pub fn choices(&mut self) {
         if let Some(choice) = self.view.choice.clone() {
             self.choose(&choice);
@@ -384,6 +396,7 @@ impl Composer<'_> {
             self.answer(&control, &shown);
         }
 
+        self.own_emoji();
         self.categories();
         self.clear_after();
         self.profile_choice();

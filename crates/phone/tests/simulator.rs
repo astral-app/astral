@@ -2147,6 +2147,14 @@ fn a_status_says_when_it_clears() {
     run.tick();
     run.tap("custom-status-clear-at-row");
     assert!(run.shows("24 hours (tomorrow at "));
+    assert_eq!(
+        run.frame()
+            .tree
+            .to_string()
+            .matches("\"Set your status\"")
+            .count(),
+        1
+    );
     run.tap("clear-after-2");
     run.tap("custom-status-duration-ok");
     let shown = label(&run, "custom-status-clear-at-row");

@@ -15,13 +15,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
+use crate::choices::{self, COMMUNITY, Outcome, Question};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
-use crate::laid_over::{lay_sheet_over, recorded_id};
+use crate::laid_over::{is_laid_over, lay_sheet_over, recorded_id};
 use crate::library::Library;
-use crate::pages::{self, Errand, Field, MenuRow, errand};
+use crate::pages::{self, CLEAR, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -216,7 +216,7 @@ pub struct Simulator {
     server_muted: bool,
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
-    under_choice: Option<Value>,
+    under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
     event_place: Option<String>,
@@ -583,7 +583,7 @@ impl Simulator {
             server_muted: false,
             voice_mode: None,
             asking: None,
-            under_choice: None,
+            under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
             event_place: None,
@@ -910,8 +910,8 @@ impl Simulator {
             show_slid(&mut tree, &self.slid);
         }
 
-        if matches!(stop.screen.route, CHOICE | SHORT_CHOICE)
-            && let Some(under) = &self.under_choice
+        if is_laid_over(stop.screen.route)
+            && let Some(under) = &self.under_sheet
             && let Some(laid) = lay_sheet_over(under, &tree)
         {
             tree = laid;
@@ -1076,6 +1076,14 @@ impl Simulator {
             self.held_channel = self.channel_for(screen.route);
         }
 
+        self.under_sheet = if is_laid_over(screen.route) {
+            self.built_frame()
+                .filter(|frame| screen.route != CLEAR || frame.route == STATUS)
+                .map(|frame| frame.tree)
+        } else {
+            None
+        };
+
         while app::page_open() && app::back() {}
         self.stops += 1;
         let stop = Stop {
@@ -1172,7 +1180,7 @@ impl Simulator {
         };
 
         let mut dead = None;
-        let is_over = matches!(self.route(), Some(CHOICE | SHORT_CHOICE));
+        let is_over = self.route().is_some_and(is_laid_over);
 
         for id in nodes {
             let id = if is_over { recorded_id(*id) } else { *id };
@@ -1748,7 +1756,6 @@ impl Simulator {
                 );
             }
             Errand::Ask(question) => {
-                self.under_choice = self.built_frame().map(|frame| frame.tree);
                 self.asking = Some(question);
                 self.open(question.page());
             }
