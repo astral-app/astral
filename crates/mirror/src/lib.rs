@@ -13,4 +13,8 @@ mod snapshot;
 mod text;
 
 pub use compose::{ME, compose, opening_channel};
-pub use snapshot::{Channel, Group, Person, Profile, Sent, ServerTag, Snapshot, View};
+pub use server::SERVER_ID;
+pub use snapshot::{
+    Channel, Embed, Group, Message, Person, Picture, Profile, Reaction, Reply, Role, Sent, Server,
+    ServerTag, Snapshot, Sticker, View,
+};

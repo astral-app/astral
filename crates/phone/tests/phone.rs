@@ -200,3 +200,42 @@ fn every_capture_uses_the_shared_names() {
         assert_eq!(names[..table.len()], table[..], "{name}");
     }
 }
+
+#[test]
+fn probe_settings() {
+    let root = state_directory();
+    let settings = captured("settings");
+    let mut run = start(&root);
+    run.phone.show(&screen(&settings, 20), &settings.properties);
+    run.pump();
+    let dump = |run: &Run, label: &str| {
+        let tree = run.phone.tree().unwrap_or_default();
+        let mut found = Vec::new();
+        nodes(&tree, &mut found);
+        println!("== {label}: {} nodes", found.len());
+        for node in &found {
+            if node["kind"] == "navigator" {
+                let mut props = node["props"].clone();
+                props.as_object_mut().map(|fields| fields.remove("on"));
+                println!("navigator {} children {} {}", node["id"], node["children"].as_array().map_or(0, Vec::len), props.to_string().chars().take(400).collect::<String>());
+            }
+            if node["props"]["accessibilityId"].as_str().is_some_and(|id| id.contains("astral")) {
+                println!("  {} {} {}", node["id"], node["props"]["accessibilityId"], node["props"]["accessibilityLabel"]);
+            }
+        }
+    };
+    dump(&run, "settings");
+    let find = |run: &Run, id: &str| {
+        let tree = run.phone.tree().unwrap_or_default();
+        let mut found = Vec::new();
+        nodes(&tree, &mut found);
+        found.iter().find(|node| node["props"]["accessibilityId"] == id).and_then(|node| node["id"].as_i64()).map(|id| id as i32)
+    };
+    for id in ["settings.row.astral.plugins", "settings.row.astral"] {
+        let Some(node) = find(&run, id) else { println!("no {id}"); continue };
+        println!("press {id}: {:?}", run.phone.event(node, "press", &Payload::Empty));
+        for _ in 0..40 { run.pump(); std::thread::sleep(Duration::from_millis(10)); }
+        dump(&run, id);
+    }
+    println!("{:?}", run.effects);
+}

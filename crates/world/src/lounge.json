@@ -1,0 +1,179 @@
+{
+	"server": {
+		"name": "Studio Lounge",
+		"members": 128,
+		"online": 23,
+		"community": true,
+		"boost_tier": 0
+	},
+	"channels": [
+		{
+			"id": "1580000000000001000",
+			"name": "hangout",
+			"kind": "category",
+			"parent": null,
+			"topic": null,
+			"writable": false
+		},
+		{
+			"id": "1580000000000001001",
+			"name": "announcements",
+			"kind": "announcement",
+			"parent": "1580000000000001000",
+			"topic": null,
+			"writable": false
+		},
+		{
+			"id": "1580000000000001002",
+			"name": "chat",
+			"kind": "text",
+			"parent": "1580000000000001000",
+			"topic": "Talk about anything.",
+			"writable": true
+		},
+		{
+			"id": "1580000000000001003",
+			"name": "showcase",
+			"kind": "text",
+			"parent": "1580000000000001000",
+			"topic": null,
+			"writable": true
+		},
+		{
+			"id": "1580000000000001004",
+			"name": "Lounge",
+			"kind": "voice",
+			"parent": "1580000000000001000",
+			"topic": null,
+			"writable": false
+		}
+	],
+	"people": {
+		"1300000000000000101": {
+			"name": "Juniper",
+			"username": "juniper",
+			"color": "#58cd78",
+			"group": {
+				"name": "Staff",
+				"position": 19
+			}
+		},
+		"1300000000000000102": {
+			"name": "Marlow",
+			"username": "marlow",
+			"color": "#a9c9ff",
+			"group": {
+				"name": "Helper",
+				"position": 12
+			}
+		},
+		"1300000000000000103": {
+			"name": "Sol",
+			"username": "sol.dev"
+		},
+		"1300000000000000104": {
+			"name": "Beacon",
+			"username": "Beacon",
+			"bot": true,
+			"verified": true
+		},
+		"me": {
+			"name": "Nova",
+			"username": "nova"
+		}
+	},
+	"roles": {
+		"1580000000000002000": {
+			"name": "Testers",
+			"color": "#f1c40f"
+		}
+	},
+	"messages": {
+		"1580000000000001002": [
+			{
+				"id": "1582215620198400000",
+				"author": "1300000000000000101",
+				"content": "Morning everyone 👋"
+			},
+			{
+				"id": "1582216375173120001",
+				"author": "1300000000000000102",
+				"content": "morning! the new build looks **great**",
+				"reactions": [
+					{
+						"emoji": "🎉",
+						"count": 3
+					}
+				]
+			},
+			{
+				"id": "1582217885122560002",
+				"author": "1300000000000000103",
+				"content": "Has anyone tried the `press` hook yet?"
+			},
+			{
+				"id": "1582218388439040003",
+				"author": "1300000000000000102",
+				"content": "yes, works on both platforms",
+				"reply": {
+					"author": "1300000000000000103",
+					"content": "Has anyone tried the `press` hook yet?",
+					"pinged": true
+				}
+			},
+			{
+				"id": "1582223169945600004",
+				"author": "1300000000000000104",
+				"content": "",
+				"embeds": [
+					{
+						"kind": "rich",
+						"title": "Build 412 passed",
+						"description": "All **94** checks are green.",
+						"color": "#23a55a"
+					}
+				]
+			},
+			{
+				"id": "1582226944819200005",
+				"author": "1300000000000000103",
+				"content": "<@1300000000000000101> can you pin that?"
+			},
+			{
+				"id": "1582227448135680006",
+				"author": "1300000000000000101",
+				"content": "done",
+				"edited": true
+			},
+			{
+				"id": "1582227699793920007",
+				"author": "1300000000000000101",
+				"content": "- first\n- second\n> quoted"
+			},
+			{
+				"id": "1582230971351040008",
+				"author": "me",
+				"content": "thanks!"
+			}
+		],
+		"1580000000000001001": [
+			{
+				"id": "1582200520704000000",
+				"author": "1300000000000000101",
+				"content": "Welcome to the lounge."
+			}
+		],
+		"1580000000000001003": [
+			{
+				"id": "1582228203110400000",
+				"author": "1300000000000000103",
+				"content": "my first addon"
+			}
+		]
+	},
+	"complete": [
+		"1580000000000001002",
+		"1580000000000001001",
+		"1580000000000001003"
+	]
+}

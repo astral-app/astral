@@ -2,7 +2,7 @@ use crate::ink;
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Server, Snapshot};
 
-const SERVER_ID: &str = "1575508337838006282";
+pub const SERVER_ID: &str = "1575508337838006282";
 
 fn icon(name: &str, size: f64, tint: u32) -> Node {
     node("image")
