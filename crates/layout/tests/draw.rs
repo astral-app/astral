@@ -1,4 +1,4 @@
-use astral_layout::draw::{draw, labels, parse_color};
+use astral_layout::draw::{Drawing, draw, draw_inspected, labels, parse_color};
 use astral_layout::{Request, Tree, layout};
 use serde_json::json;
 
@@ -518,4 +518,28 @@ fn a_pager_rests_on_the_page_it_shows() {
     let drawing = draw(&request.tree, &layout(&request));
 
     assert_eq!(drawing.scrollers[0].offset, [200.0, 0.0]);
+}
+
+#[test]
+fn inspecting_points_at_what_is_seen() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100,
+        "height": 100,
+        "texts": {},
+        "tree": { "id": 1, "kind": "stack", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "id": 2, "kind": "view", "props": { "width": 10, "height": 10, "pointerEvents": "none", "background": "#ff0000ff" }, "children": [] },
+            { "id": 3, "kind": "view", "props": { "width": 10, "height": 10, "opacity": 0, "background": "#ff0000ff" }, "children": [] },
+        ] },
+    }))
+    .expect("a request");
+    let frames = layout(&request);
+    let paths = |drawing: Drawing| -> Vec<String> {
+        drawing
+            .targets
+            .into_iter()
+            .map(|target| target.path)
+            .collect()
+    };
+    assert!(paths(draw(&request.tree, &frames)).is_empty());
+    assert_eq!(paths(draw_inspected(&request.tree, &frames)), ["0"]);
 }

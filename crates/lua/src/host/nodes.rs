@@ -44,6 +44,7 @@ use crate::wire::insert::{
 };
 
 use crate::wire::message_menu::AstralMenuEntry;
+use crate::wire::provenance;
 
 const INSERT_COLOR: u32 = 1 << 0;
 const INSERT_BACKGROUND: u32 = 1 << 1;
@@ -287,6 +288,7 @@ pub unsafe extern "C" fn astral_lua_patch_node(
     let identifier = unsafe { c_text(target.identifier) };
     let kind = unsafe { c_text(target.kind) };
     let mut owners = crate::host::conflicts::PatchOwners::default();
+    provenance::forget(target.node);
 
     for plugin in running_plugins() {
         let patches: Vec<(usize, c_int)> = unsafe { &*plugin }
@@ -318,6 +320,11 @@ pub unsafe extern "C" fn astral_lua_patch_node(
                     unsafe { (*plugin).identifier() },
                     &identifier,
                 );
+                provenance::claim_patch(
+                    target.node,
+                    unsafe { (*plugin).identifier() },
+                    &identifier,
+                );
                 continue;
             }
 
@@ -342,6 +349,11 @@ pub unsafe extern "C" fn astral_lua_patch_node(
                 owners.note(
                     &before,
                     patch,
+                    unsafe { (*plugin).identifier() },
+                    &identifier,
+                );
+                provenance::claim_patch(
+                    target.node,
                     unsafe { (*plugin).identifier() },
                     &identifier,
                 );
@@ -711,6 +723,7 @@ fn read_insert_node(
 
     let node = &mut nodes[*count];
     *node = AstralInsertNode::empty();
+    node.owner = provenance::owner_number(context.plugin.identifier());
 
     node.kind = match field_text(lua, "type")
         .as_deref()
@@ -1526,6 +1539,7 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
+                tag.owner = provenance::owner_number(plugin.identifier());
                 tag.shape = TAG_ICON;
                 write_text(&mut tag.icon, &icon);
 
@@ -1550,6 +1564,7 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
+                tag.owner = provenance::owner_number(plugin.identifier());
                 write_text(&mut tag.text, &text);
                 tag.background = field_integer(lua, "color").unwrap_or(0xFF58_65F2);
                 tag.foreground = field_integer(lua, "text_color").unwrap_or(0xFFFF_FFFF);

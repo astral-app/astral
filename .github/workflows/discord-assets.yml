@@ -78,6 +78,7 @@ jobs:
           astral discord-assets --ipa discord.ipa --apk apks/base.apk | tee extract.log
           rm -rf discord.ipa apks
           if [ -n "$(git status --porcelain -- apps/web packages/e2e docs/themes)" ]; then
+            astral parity --update
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 

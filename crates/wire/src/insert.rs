@@ -206,6 +206,7 @@ pub struct AstralInsertNode {
     pub native_kind: [c_char; 32],
     pub native_props: [c_char; 1024],
     pub label: [c_char; 128],
+    pub owner: u32,
 }
 
 impl AstralInsertNode {
@@ -236,6 +237,7 @@ impl AstralInsertNode {
             native_kind: [0; 32],
             native_props: [0; 1024],
             label: [0; 128],
+            owner: 0,
         }
     }
 }
@@ -1230,6 +1232,7 @@ fn build_nodes(
 
     for (id, node) in ids.iter().zip(nodes) {
         put_node(out, *id, node);
+        super::provenance::claim_made(*id, node.owner, "astral.ui.insert");
 
         if node.fields & INSERT_MOTION != 0 {
             motions.push((*id, node.motion));

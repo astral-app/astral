@@ -552,6 +552,8 @@ struct LottieFrame {
 struct DrawRequest {
     tree: astral_layout::Tree,
     frames: std::collections::BTreeMap<String, astral_layout::Frame>,
+    #[serde(default)]
+    inspected: bool,
 }
 
 #[cfg(feature = "preview")]
@@ -782,7 +784,13 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
             .and_then(|tree| serde_json::to_value(astral_layout::draw::labels(&tree)).map_err(|error| error.to_string())),
         #[cfg(feature = "preview")]
         "phoenix_draw" => read::<DrawRequest>(input).and_then(|request| {
-            json_value(&astral_layout::draw::draw(&request.tree, &request.frames))
+            let draw = if request.inspected {
+                astral_layout::draw::draw_inspected
+            } else {
+                astral_layout::draw::draw
+            };
+
+            json_value(&draw(&request.tree, &request.frames))
         }),
         #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
@@ -806,6 +814,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phone_facts" => phone::facts(),
         #[cfg(feature = "preview")]
         "phone_journal" => phone::journal(input),
+        #[cfg(feature = "preview")]
+        "phone_why" => phone::why(input),
         #[cfg(feature = "preview")]
         "phone_event" => phone::event(input),
         #[cfg(feature = "preview")]

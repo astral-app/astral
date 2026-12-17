@@ -58,6 +58,7 @@ use crate::handle::Lua;
 use crate::plugins::package::{self as plugin_package, Limits, Package};
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 use crate::support::settings_store::{AstralSettingsHandle, Store};
+use crate::wire::provenance;
 
 const INSERT_PATH_SEPARATOR: char = '\u{1f}';
 const PATCH_PATH_SEPARATOR: char = '\u{1e}';
@@ -923,6 +924,33 @@ fn trace_leave() {
     crate::plugins::trace::astral_trace_leave();
 }
 
+const ANSWER_DEPTH: usize = 4;
+const LOWEST_COLOR: i64 = 0x0100_0000;
+
+fn note_answer(lua: &mut Lua, owner: &str, stage: &str, depth: usize) {
+    if lua.is_integer(-1) {
+        let number = lua.to_integer(-1);
+
+        if let Some(color) = u32::try_from(number)
+            .ok()
+            .filter(|_| number >= LOWEST_COLOR)
+        {
+            provenance::answered(owner, stage, provenance::Answer::Color(color));
+        }
+    } else if lua.is_string(-1) {
+        if let Some(text) = lua.text(-1) {
+            provenance::answered(owner, stage, provenance::Answer::Text(text));
+        }
+    } else if lua.is_table(-1) && depth > 0 {
+        lua.push_nil();
+
+        while lua.next(-2) {
+            note_answer(lua, owner, stage, depth - 1);
+            lua.pop(1);
+        }
+    }
+}
+
 const SETUP_STAGES: [&str; 3] = ["prelude", "settings schema", "type checks"];
 
 pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage: &str) -> bool {
@@ -955,7 +983,14 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     );
 
     match error {
-        None => true,
+        None => {
+            if results == 1 && provenance::is_on() {
+                let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+                note_answer(&mut lua, &identifier, stage, ANSWER_DEPTH);
+            }
+
+            true
+        }
         Some(error) => {
             report(plugin, stage, &String::from_utf8_lossy(&error));
             false

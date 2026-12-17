@@ -109,7 +109,8 @@
 .phoenix-inspector {
 	position: fixed;
 	z-index: 50;
-	max-width: 300px;
+	width: max-content;
+	max-width: 320px;
 	padding: 8px 10px;
 	border-radius: 8px;
 	background: oklch(0.18 0.02 270 / 0.96);
@@ -117,6 +118,84 @@
 	font: 11px/1.45 var(--font-mono, monospace);
 	pointer-events: none;
 	box-shadow: 0 6px 24px oklch(0 0 0 / 0.4);
+}
+
+.phoenix-inspector.pinned {
+	max-height: 440px;
+	overflow-y: auto;
+	pointer-events: auto;
+}
+
+.phoenix-inspected.inspecting {
+	cursor: crosshair;
+}
+
+.phoenix-outline {
+	position: fixed;
+	z-index: 49;
+	border-radius: 4px;
+	background: oklch(0.7 0.15 290 / 0.18);
+	box-shadow: 0 0 0 1.5px oklch(0.75 0.15 290);
+	pointer-events: none;
+}
+
+.why {
+	margin: 8px 0;
+	font: 12px/1.45 var(--font-sans, sans-serif);
+}
+
+.why h4,
+.why p {
+	margin: 0;
+}
+
+.why ul {
+	margin: 4px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.why li {
+	margin-top: 6px;
+}
+
+.why code {
+	font: 11px/1.45 var(--font-mono, monospace);
+	overflow-wrap: anywhere;
+}
+
+.why-step {
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid oklch(1 0 0 / 0.12);
+}
+
+.why-node {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 6px;
+	font-weight: 600;
+}
+
+.why-values {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 6px;
+}
+
+.why-by {
+	display: block;
+	opacity: 0.75;
+}
+
+.why-color {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	margin-right: 4px;
+	border-radius: 3px;
+	vertical-align: -1px;
+	box-shadow: 0 0 0 1px oklch(1 0 0 / 0.25);
 }
 
 .phoenix-inspector pre {

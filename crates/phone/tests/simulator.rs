@@ -13,7 +13,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate"]
 
 [[authors]]
 name = "adrian"
@@ -1422,4 +1422,45 @@ fn addons_hear_the_phones_conditions() {
     for event in ["app.memory_warning", "network.offline", "network.online"] {
         assert!(logs.contains(&format!("heard {event}")), "{logs}");
     }
+}
+
+#[test]
+fn what_an_addon_changed_leads_back_to_it() {
+    let source = r#"
+        astral.ui.patch("message-row", function() return { opacity = 0.5 } end)
+        astral.ui.style_text(function(context)
+            if context.kind == "message" then return { color = 0xFF123456 } end
+        end)
+        astral.ui.insert("message-row", function() return { type = "text", text = "from the addon" } end)
+    "#;
+    let mut run = start(Some(source), "usual");
+    settle(&mut run);
+
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    let shown = run
+        .node(|node| node["props"]["text"].to_string().contains("from the addon"))
+        .unwrap_or_else(|| panic!("{logs}"));
+    let answer = run.simulator.why(shown.into());
+    assert_eq!(answer.target.as_deref(), Some("message-row"));
+    let added = answer.steps;
+    assert!(added[0].added);
+    assert_eq!(added[0].by[0].addon, "studio.probe");
+    assert_eq!(added[0].by[0].way, "astral.ui.insert");
+    let row = added
+        .iter()
+        .flat_map(|step| &step.changes)
+        .find(|change| change.property == "opacity")
+        .expect("the row's opacity");
+    assert_eq!(
+        (&row.from, &row.to),
+        (&Value::Null, &serde_json::json!(0.5))
+    );
+    assert_eq!(row.by[0].addon, "studio.probe");
+
+    let coloured = run
+        .node(|node| node["props"].to_string().contains("123456"))
+        .expect("a coloured message");
+    let steps = run.simulator.why(coloured.into()).steps;
+    let color = &steps[0].changes[0];
+    assert_eq!(color.by[0].way, "style_text");
 }

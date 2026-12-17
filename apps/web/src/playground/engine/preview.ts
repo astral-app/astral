@@ -336,10 +336,15 @@ export type DrawShape = {
  * What a scroller holds is placed in its own content space, so scrolling needs no new drawing.
  * @param tree The node tree.
  * @param frames Its frames from phoenixLayout.
+ * @param inspected Whether every node can be pointed at, not only what can be touched.
  * @returns The shapes in paint order and each scroller's viewport, resting offset and range.
  */
-export function phoenixDraw(tree: PhoenixNode, frames: PhoenixFrames): Promise<Drawing> {
-	return tool<Drawing>('phoenix_draw', JSON.stringify({ tree, frames }));
+export function phoenixDraw(
+	tree: PhoenixNode,
+	frames: PhoenixFrames,
+	inspected = false,
+): Promise<Drawing> {
+	return tool<Drawing>('phoenix_draw', JSON.stringify({ tree, frames, inspected }));
 }
 
 function base64(bytes: Uint8Array): string {

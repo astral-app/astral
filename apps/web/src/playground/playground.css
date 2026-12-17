@@ -344,6 +344,11 @@
 	height: 15px;
 }
 
+.device-inspect.active {
+	color: var(--accent);
+}
+
+.device-inspect svg,
 .device-popout svg {
 	width: 15px;
 	height: 15px;

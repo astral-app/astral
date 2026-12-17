@@ -15,6 +15,7 @@ import { pullOf } from './list-bounce';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
+import { inspecting } from './inspecting';
 import { createPageGlide } from './page-glide';
 import { createWheelGlide } from './wheel-glide';
 import { fadedNode, withFaded } from './pressed-node';
@@ -111,8 +112,8 @@ export function GpuScreen(props: GpuScreenProps) {
 	});
 
 	createEffect(
-		() => [props.scene, props.tree, props.frames, fadedNode()] as const,
-		([scene, tree, frames, faded]) => {
+		() => [props.scene, props.tree, props.frames, fadedNode(), inspecting()] as const,
+		([scene, tree, frames, faded, inspected]) => {
 			const screen = frames[''];
 
 			if (!screen) {
@@ -121,7 +122,7 @@ export function GpuScreen(props: GpuScreenProps) {
 
 			const request = ++latest;
 
-			phoenixDraw(faded === null ? tree : withFaded(tree, faded), frames)
+			phoenixDraw(faded === null ? tree : withFaded(tree, faded), frames, inspected)
 				.then((drawing) => {
 					if (request !== latest || disposed) {
 						return;

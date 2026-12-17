@@ -218,3 +218,9 @@ pub fn journal(input: &str) -> Result<Value, String> {
         }
     })
 }
+
+pub fn why(input: &str) -> Result<Value, String> {
+    let node: i64 = parsed(input)?;
+
+    with_phone(|simulator| json!(simulator.why(node)))
+}

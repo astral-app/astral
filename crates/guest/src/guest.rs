@@ -126,6 +126,25 @@ impl Guest {
         Some(batch)
     }
 
+    pub fn drawn(&self, id: i32) -> Option<Vec<u8>> {
+        let view = self.shown.view(id)?;
+        let mut out = Out::batch();
+        out.create(id, &view.kind, count(view.props.len()));
+
+        for (property, value) in &view.props {
+            out.put16(*property);
+            out.put(value);
+        }
+
+        out.put_op(Op::SetRoot);
+        out.put(&id.to_le_bytes());
+        out.put_op(Op::Commit);
+        let batch = out.to_vec();
+        out.discard();
+
+        Some(batch)
+    }
+
     pub fn repaint(&self) -> Vec<u8> {
         let mut out = Out::batch();
         let mut waiting: Vec<i32> = self.shown.root().into_iter().collect();

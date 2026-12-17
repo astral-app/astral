@@ -7,6 +7,7 @@ import type { PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
 import { Conditions } from './conditions';
+import { inspecting, setInspecting } from './sim/inspecting';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
@@ -225,6 +226,18 @@ export function Device(props: DeviceProps) {
 						<RestartIcon />
 					</Tooltip>
 				</Show>
+				<Tooltip
+					class={['pg-icon-button device-inspect', { active: inspecting() }]}
+					label='Why is this here? Click anything on the phone'
+					side='bottom'
+					aria-label='Inspect the phone'
+					aria-pressed={inspecting() ? 'true' : 'false'}
+					onClick={() => setInspecting(!inspecting())}
+				>
+					<svg viewBox='0 0 16 16' aria-hidden='true'>
+						<path d='M7 13H3.5A1.5 1.5 0 0 1 2 11.5v-8A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5V7M8 8l2 6 1.2-2.8L14 10z' />
+					</svg>
+				</Tooltip>
 				<Tooltip
 					class='pg-icon-button device-popout'
 					label={hint('Pop out phone', KEYS.popout)}
