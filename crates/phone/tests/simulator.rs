@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_phone::{Frame, Network, Setup, Simulator, Touch};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(5);
+const ME: &str = "1300000000000000100";
 const SOL: &str = "1300000000000000103";
 const MANIFEST: &str = r#"schema = 1
 id = "studio.probe"
@@ -48,7 +49,25 @@ fn visit<'a>(tree: &'a Value, found: &mut Vec<&'a Value>) {
     }
 }
 
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+
+    for entry in std::fs::read_dir(from).expect("a plugin").flatten() {
+        let target = to.join(entry.file_name());
+
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).expect("a file");
+        }
+    }
+}
+
 fn start(plugin: Option<&str>, scene: &str) -> Run {
+    start_with(plugin, &[], scene)
+}
+
+fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     let root = std::env::temp_dir().join(format!("astral-simulator-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("a folder");
@@ -63,6 +82,15 @@ fn start(plugin: Option<&str>, scene: &str) -> Run {
         std::fs::create_dir_all(&folder).expect("a plugin folder");
         std::fs::write(folder.join("manifest.toml"), MANIFEST).expect("a manifest");
         std::fs::write(folder.join("main.lua"), source).expect("a plugin");
+    }
+
+    for name in released {
+        copy_folder(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../packages/addons/plugins")
+                .join(name),
+            &root.join("plugins").join(name),
+        );
     }
 
     let setup: Setup = serde_json::from_value(json!({
@@ -160,6 +188,14 @@ impl Run {
         self.tick();
     }
 
+    fn types(&self) -> bool {
+        self.simulator
+            .server()
+            .typing
+            .values()
+            .any(|people| people.contains_key(ME))
+    }
+
     fn row(&self, content: &str) -> (i32, String) {
         let mut found = Vec::new();
         visit(&self.frame().tree, &mut found);
@@ -199,8 +235,10 @@ fn the_phone_opens_on_the_chat_above_the_channel_list() {
 fn a_message_is_written_sent_answered_and_deleted() {
     let mut run = start(None, "usual");
     run.write("hello from the studio");
+    assert!(run.types());
     assert!(run.shows("\"value\":\"hello from the studio\""));
     run.tap("send");
+    assert!(!run.types());
     assert!(run.shows("\"value\":\"\""));
     let (row, message) = run.row("hello from the studio");
     run.simulator
@@ -524,4 +562,34 @@ fn a_sheet_opened_while_starting_shows_once_discord_is_up() {
         run.node(|node| node["props"]["text"] == "Opened while starting")
             .is_some()
     );
+}
+
+#[test]
+fn released_plugins_hear_the_simulated_discord() {
+    let mut run = start_with(
+        None,
+        &["message-logger", "silent-typing", "relationship-notifier"],
+        "usual",
+    );
+    run.write("thinking");
+    assert!(!run.types());
+
+    let sent = run
+        .simulator
+        .act_as(&json!({ "kind": "message", "user": SOL, "content": "a secret" }))
+        .expect("a message");
+    run.tick();
+    run.simulator
+        .act_as(&json!({ "kind": "delete", "user": SOL, "message": sent["id"] }))
+        .expect("a deletion");
+    run.tick();
+    assert!(run.shows("a secret"));
+
+    for tie in ["friend", "none"] {
+        run.simulator
+            .act_as(&json!({ "kind": "tie", "user": SOL, "tie": tie }))
+            .expect("a change");
+    }
+
+    run.wait("the notice", |run| run.shows("removed you"));
 }

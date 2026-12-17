@@ -171,6 +171,11 @@ impl World {
 
                 vec![self.message_row(&channel, id)]
             }
+            "TYPING_START" => {
+                self.note_typing(&channel, text(data, "user_id"));
+
+                Vec::new()
+            }
             "MESSAGE_ACK" => {
                 let message = data["message_id"].clone();
                 let state = self.read_state(&channel);
@@ -297,6 +302,7 @@ impl World {
         }
 
         self.insert(message);
+        self.stop_typing(channel, &author_id);
 
         if author_id == self.me {
             self.read_state(channel)["last_message_id"] = json!(id);

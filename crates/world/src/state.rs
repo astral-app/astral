@@ -29,6 +29,8 @@ pub struct Guild {
     pub online: u64,
 }
 
+const TYPING_MS: i64 = 10_000;
+
 impl Guild {
     pub(crate) fn forget_role(&mut self, role: &str) -> Option<Vec<String>> {
         self.roles.remove(role)?;
@@ -64,6 +66,7 @@ pub struct World {
     pub presences: BTreeMap<String, Value>,
     pub notes: BTreeMap<String, String>,
     pub bans: BTreeMap<String, BTreeSet<String>>,
+    pub typing: BTreeMap<String, BTreeMap<String, i64>>,
     pub settings: BTreeMap<u64, String>,
     pub now_ms: i64,
     pub unsimulated: Vec<String>,
@@ -327,6 +330,7 @@ impl World {
         let channel = text(&message, "channel_id").to_owned();
         let mine = message["author"]["id"] == self.me.as_str();
         let id = message["id"].clone();
+        self.stop_typing(&channel, text(&message["author"], "id"));
         let pinged = message["mention_everyone"] == true
             || message["mentions"]
                 .as_array()
@@ -502,7 +506,31 @@ impl World {
         Some(message)
     }
 
+    pub fn note_typing(&mut self, channel: &str, user: &str) {
+        self.typing
+            .entry(channel.to_owned())
+            .or_default()
+            .insert(user.to_owned(), self.now_ms + TYPING_MS);
+    }
+
+    pub fn stop_typing(&mut self, channel: &str, user: &str) {
+        if let Some(typing) = self.typing.get_mut(channel) {
+            typing.remove(user);
+        }
+    }
+
+    pub fn typing_in(&self, channel: &str) -> Vec<&str> {
+        self.typing
+            .get(channel)
+            .into_iter()
+            .flatten()
+            .filter(|(user, until)| **until > self.now_ms && **user != self.me)
+            .map(|(user, _)| user.as_str())
+            .collect()
+    }
+
     pub fn start_typing(&mut self, channel: &str, user: &str) {
+        self.note_typing(channel, user);
         let mut event = json!({
             "channel_id": channel, "user_id": user, "timestamp": self.now_ms / 1000,
         });
