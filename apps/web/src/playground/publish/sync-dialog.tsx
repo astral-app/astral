@@ -150,19 +150,19 @@ export function SyncDialog(props: SyncDialogProps) {
 						value={repository()}
 						placeholder='owner/name'
 						spellcheck={false}
-						onInput={(event) => setRepository(event.currentTarget.value.trim())}
+						onValueChange={(value) => setRepository(value.trim())}
 					/>
 					<TextField
 						label='Branch'
 						value={branch()}
 						spellcheck={false}
-						onInput={(event) => setBranch(event.currentTarget.value.trim())}
+						onValueChange={(value) => setBranch(value.trim())}
 					/>
 					<TextField
 						label='Folder'
 						value={folder()}
 						spellcheck={false}
-						onInput={(event) => setFolder(event.currentTarget.value.trim())}
+						onValueChange={(value) => setFolder(value.trim())}
 					/>
 					<Show when={summary()}>{(text) => <p class='ws-note'>{text()}</p>}</Show>
 					<div class='ws-dialog-actions'>

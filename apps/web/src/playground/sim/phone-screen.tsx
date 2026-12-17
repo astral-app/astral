@@ -969,6 +969,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	queueMicrotask(() => {
 		if (phone.frame) {
 			show(phone.frame);
+			requestAnimationFrame(() => phone.drawn());
 		}
 	});
 

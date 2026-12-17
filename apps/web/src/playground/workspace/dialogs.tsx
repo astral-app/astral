@@ -59,7 +59,7 @@ function NameForm(props: NameFormProps) {
 				value={name()}
 				spellcheck={false}
 				autocomplete='off'
-				onInput={(event) => setName(event.currentTarget.value)}
+				onValueChange={(value) => setName(value)}
 				onFocus={(event) => event.currentTarget.select()}
 			/>
 			<div class='ws-dialog-actions'>

@@ -151,20 +151,20 @@ export function PublishDialog(props: PublishDialogProps) {
 						label='Repository'
 						value={repository()}
 						spellcheck={false}
-						onInput={(event) => setRepository(event.currentTarget.value.trim())}
+						onValueChange={(value) => setRepository(value.trim())}
 					/>
 					<TextField
 						label='Folder'
 						value={folder()}
 						spellcheck={false}
-						onInput={(event) => setFolder(event.currentTarget.value.trim())}
+						onValueChange={(value) => setFolder(value.trim())}
 					/>
 					<TextField
 						label='Description'
 						value={description()}
 						invalid={problemsAbout('description') !== ''}
 						error={problemsAbout('description')}
-						onInput={(event) => setDescription(event.currentTarget.value)}
+						onValueChange={(value) => setDescription(value)}
 					/>
 					<div class='ws-listing-preview' inert>
 						<AddonCard addon={listing()} />
@@ -175,7 +175,7 @@ export function PublishDialog(props: PublishDialogProps) {
 						invalid={problemsAbout('id ') !== ''}
 						error={problemsAbout('id ')}
 						spellcheck={false}
-						onInput={(event) => setId(event.currentTarget.value.trim())}
+						onValueChange={(value) => setId(value.trim())}
 					/>
 					<For each={otherProblems()}>
 						{(problem) => <p class='ws-note'>{problem}</p>}
