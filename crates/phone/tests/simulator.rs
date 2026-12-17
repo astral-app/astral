@@ -2101,6 +2101,7 @@ fn the_community_language_is_saved_at_once() {
     run.tap("tab-settings");
     run.tap("Community Settings");
     run.tap("Primary Language");
+    assert_eq!(label(&run, "Primary Language"), "Primary Language, English");
     run.tap("de");
     assert_eq!(run.frame().route, "server.community");
     assert_eq!(label(&run, "Primary Language"), "Primary Language, Deutsch");

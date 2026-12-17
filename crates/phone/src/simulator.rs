@@ -15,10 +15,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::choices::{self, COMMUNITY, Outcome, Question};
+use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
+use crate::laid_over::{lay_sheet_over, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, Errand, Field, MenuRow, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -215,6 +216,7 @@ pub struct Simulator {
     server_muted: bool,
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
+    under_choice: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
     event_place: Option<String>,
@@ -581,6 +583,7 @@ impl Simulator {
             server_muted: false,
             voice_mode: None,
             asking: None,
+            under_choice: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
             event_place: None,
@@ -907,6 +910,13 @@ impl Simulator {
             show_slid(&mut tree, &self.slid);
         }
 
+        if matches!(stop.screen.route, CHOICE | SHORT_CHOICE)
+            && let Some(under) = &self.under_choice
+            && let Some(laid) = lay_sheet_over(under, &tree)
+        {
+            tree = laid;
+        }
+
         self.pages =
             usize::try_from(astral_core::wire::pages::astral_page_depth()).unwrap_or_default();
         let sheets = own_sheets(&tree);
@@ -1162,10 +1172,12 @@ impl Simulator {
         };
 
         let mut dead = None;
+        let is_over = matches!(self.route(), Some(CHOICE | SHORT_CHOICE));
 
         for id in nodes {
+            let id = if is_over { recorded_id(*id) } else { *id };
             let mut above = Vec::new();
-            let Some(node) = locate(&tree, i64::from(*id), &mut above) else {
+            let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
             };
             above.reverse();
@@ -1202,7 +1214,7 @@ impl Simulator {
                 self.touch_row(&pressed);
             }
 
-            if self.deliver_press(*id, event) {
+            if self.deliver_press(id, event) {
                 return true;
             }
 
@@ -1736,6 +1748,7 @@ impl Simulator {
                 );
             }
             Errand::Ask(question) => {
+                self.under_choice = self.built_frame().map(|frame| frame.tree);
                 self.asking = Some(question);
                 self.open(question.page());
             }
