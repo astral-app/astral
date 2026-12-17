@@ -78,7 +78,6 @@ function messageOf(failure: unknown): string {
 	return failure instanceof Error ? failure.message : String(failure);
 }
 
-/** Syncs the projects with the signed-in astral account through `apps/service`. */
 export class Cloud {
 	private readonly accountSignal = createSignal<CloudAccount | null>(null);
 	private readonly profileSignal = createSignal<CloudProfile | null>(null);
@@ -232,7 +231,6 @@ export class Cloud {
 		this.forget();
 	}
 
-	/** Deletes the projects saved to the account. The ones in this browser stay. */
 	async deleteOnline() {
 		await this.request('DELETE', '/v1/playground/workspace');
 		this.status = { kind: 'idle' };
@@ -248,7 +246,6 @@ export class Cloud {
 		this.pending = setTimeout(() => void this.sync(), SYNC_DELAY_MS);
 	}
 
-	/** Sends the projects, takes the merged result back, and goes again if they changed meanwhile. */
 	async sync() {
 		if (!this.signedIn || this.status.kind === 'syncing') {
 			return;

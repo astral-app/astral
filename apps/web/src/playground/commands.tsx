@@ -37,9 +37,7 @@ export type Action = {
 	icon: Icon;
 	keys?: Hotkey;
 	danger?: boolean;
-	/** Why it can't be used now; the row stays, greyed out, so every menu lists the same actions. */
 	unavailable?: string;
-	/** Opens a submenu of these instead of running. */
 	choices?: Action[];
 	run: () => void;
 };
@@ -93,7 +91,6 @@ export function createHint() {
 	};
 }
 
-/** The picture and words of an action, the same in every menu. */
 function ActionLabel(props: ActionItemProps) {
 	return (
 		<>
@@ -104,7 +101,6 @@ function ActionLabel(props: ActionItemProps) {
 	);
 }
 
-/** One action in a menu, or a submenu when it has choices. */
 function ActionItem(props: ActionItemProps) {
 	return (
 		<Show

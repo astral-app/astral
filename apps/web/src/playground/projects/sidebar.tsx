@@ -32,13 +32,11 @@ type RowProps = {
 	actions: () => Action[];
 	active?: boolean;
 	folder?: boolean;
-	/** The addon this row drags, as `project:addon`. */
 	dragged?: string;
 	drop: (dragged: string) => void;
 	children: JSX.Element;
 };
 
-/** A row of the tree: its `⋯` menu also opens on a right-click, and addons can be dropped on it. */
 function Row(props: RowProps) {
 	const [over, setOver] = createSignal(false);
 
@@ -88,7 +86,6 @@ function Row(props: RowProps) {
 	);
 }
 
-/** An addon under its project: its kind's icon and its name. */
 function AddonRow(props: AddonRowProps) {
 	const workspace = () => props.host.workspace;
 	const target = () => ({ project: props.project.id, addon: props.addon.id });
@@ -129,7 +126,6 @@ function moveTo(host: ProjectHost, dragged: string, project: string, before?: st
 	host.workspace.projects.moveAddon({ project: from, addon }, project, before);
 }
 
-/** A project as a folder, and its addons under it while it's expanded. */
 function Folder(props: FolderProps) {
 	const projects = () => props.host.workspace.projects;
 	const id = () => props.project.id;

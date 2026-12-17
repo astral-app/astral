@@ -5,13 +5,10 @@ export type KindEntry = {
 	kind: AddonKind;
 	label: string;
 	icon: Icon;
-	/** One line on what it makes. */
 	text: string;
-	/** The name a new one starts with. */
 	name: string;
 };
 
-/** The kinds of addon a project holds, in the order every menu lists them. */
 export const KINDS: KindEntry[] = [
 	{
 		kind: 'plugin',

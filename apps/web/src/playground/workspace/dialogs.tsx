@@ -7,7 +7,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '@ui-sdk/solid/dialog';
-import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
+import { Match, Switch, createMemo, createSignal } from 'solid-js';
 
 import { Button, TextField } from '~/ui';
 

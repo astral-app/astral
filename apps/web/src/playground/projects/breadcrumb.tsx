@@ -13,7 +13,6 @@ import { kindEntry } from './kinds';
 type BreadcrumbProps = {
 	workspace: Workspace;
 	studio: Studio;
-	/** Opens the popover from outside, like ⌘P. */
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 };

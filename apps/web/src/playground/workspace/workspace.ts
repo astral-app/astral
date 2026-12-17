@@ -31,12 +31,9 @@ const OLD_THEME_KEY = 'astral.playground.theme';
 const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
-/** What a new addon is and starts from, as the New addon dialog answers. */
 export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string };
-/** What the New addon dialog opens with. */
 export type NewAddonRequest = { kind?: AddonKind; project?: string };
 
-/** Whether the sidebar was left open; without a choice it opens where there's room for it. */
 function readSidebar(): boolean {
 	try {
 		const stored = localStorage.getItem(SIDEBAR_KEY);
@@ -47,7 +44,6 @@ function readSidebar(): boolean {
 	}
 }
 
-/** Takes the one theme the studio kept before projects held themes. */
 function takeOldTheme(): string | undefined {
 	try {
 		const text = localStorage.getItem(OLD_THEME_KEY);
@@ -76,7 +72,6 @@ function isVisual(kind: AddonKind): kind is VisualKind {
 	return kind !== 'plugin';
 }
 
-/** The projects around the editor: which addon is open, saving every edit to it, and every file action. */
 export class Workspace {
 	readonly projects = new Projects();
 	readonly dialogs = new Dialogs();
@@ -159,7 +154,6 @@ export class Workspace {
 		return this.content().authors ?? [];
 	}
 
-	/** Opens a shared link or the last open addon, saves on leaving, and starts sync. */
 	async start() {
 		addEventListener('pagehide', () => this.saveNow());
 		addEventListener('blur', () => this.saveNow());
@@ -195,7 +189,6 @@ export class Workspace {
 		}
 	}
 
-	/** Takes the kind `?mode=theme` asks for, as the addons pages' Create buttons do, so a reload doesn't ask again. */
 	private takeRequestedKind(): AddonKind | undefined {
 		const url = new URL(location.href);
 		const mode = url.searchParams.get('mode');
@@ -210,7 +203,6 @@ export class Workspace {
 		return (['plugin', ...VISUAL_KINDS] as AddonKind[]).find((kind) => kind === mode);
 	}
 
-	/** Saves the theme from before projects held themes into one, and keeps it on the phone as it was. */
 	private adoptOldTheme() {
 		const source = takeOldTheme();
 
@@ -233,7 +225,6 @@ export class Workspace {
 		return name || this.studio.addon(kind).name;
 	}
 
-	/** Puts an unsaved addon in the editor. */
 	private async showDraft(content: ImportedAddon) {
 		const turn = (this.opening += 1);
 
@@ -244,7 +235,6 @@ export class Workspace {
 		await this.dress(turn);
 	}
 
-	/** Puts a saved addon in the editor, reading a pack's files first. */
 	private async show(open: OpenAddon) {
 		const turn = (this.opening += 1);
 		const addon = this.projects.find(open);
@@ -282,7 +272,6 @@ export class Workspace {
 		flush();
 	}
 
-	/** Puts the kept theme and packs on the phone around the open addon, and takes every other one off. */
 	private async dress(turn: number) {
 		for (const kind of VISUAL_KINDS) {
 			if (kind === this.studio.mode) {
@@ -318,7 +307,6 @@ export class Workspace {
 			: (this.studio.signature(kind).match(/blob:[^"]+/g) ?? []).join();
 	}
 
-	/** Everything in the editor, as it's saved. */
 	private content(): ImportedAddon {
 		const kind = this.studio.mode;
 
@@ -339,7 +327,6 @@ export class Workspace {
 				};
 	}
 
-	/** Any addon's whole content: the editor's for the open one, else what was saved. */
 	private async contentOf(open: OpenAddon | null): Promise<ImportedAddon | undefined> {
 		if (!open || this.projects.open?.addon === open.addon) {
 			return this.content();
@@ -381,7 +368,6 @@ export class Workspace {
 		}
 	}
 
-	/** Shows or hides the projects and remembers the choice. */
 	toggleSidebar() {
 		this.sidebar = !this.sidebar;
 
@@ -398,7 +384,6 @@ export class Workspace {
 		this.pendingSave = setTimeout(() => this.saveNow(), AUTOSAVE_MS);
 	}
 
-	/** Saves any edits now: into the open addon, or a draft into the first project. */
 	saveNow() {
 		clearTimeout(this.pendingSave);
 
@@ -454,7 +439,6 @@ export class Workspace {
 		this.markSaved();
 	}
 
-	/** Adds an addon with its files to a project, under a free name. */
 	private store(project: string, content: ImportedAddon): SavedAddon | undefined {
 		const name = this.projects.freeName(project, content.name);
 		const addon = this.projects.addAddon(project, {
@@ -517,7 +501,6 @@ export class Workspace {
 		await this.add(this.projects.home().id, { kind: 'plugin', files: [], ...remix });
 	}
 
-	/** Adds an addon to a project and opens it. */
 	private async add(project: string, content: ImportedAddon) {
 		const addon = this.store(project, content);
 
@@ -549,7 +532,6 @@ export class Workspace {
 		await this.add(project, { kind, name, ...blank, source: theme || blank.source });
 	}
 
-	/** Asks for a name and adds an empty project. */
 	async newProject() {
 		const answer = await this.dialogs.askName({
 			title: 'New project',
@@ -616,7 +598,6 @@ export class Workspace {
 		}
 	}
 
-	/** Removes something, leaving the editor's addon as a draft when it was part of it. */
 	private leave(remove: () => void) {
 		const title = this.title;
 
@@ -629,7 +610,6 @@ export class Workspace {
 		}
 	}
 
-	/** Drops what this browser keeps beside an addon. */
 	private forget(addon: string) {
 		this.history.forget(addon);
 		erasePackFiles(addon);

@@ -11,12 +11,9 @@ const FIRST_PROJECT = 'My addons';
 export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
 export type SavedAddon = {
 	id: string;
-	/** What it is; addons saved before projects held every kind carry none and are plugins. */
 	kind?: AddonKind;
 	name: string;
-	/** A plugin's code, a theme's TOML or a pack's manifest. */
 	source: string;
-	/** How many images or fonts the pack has, kept beside it in the browser that made it. */
 	files?: number;
 	positions?: Positions;
 	authors?: Author[];
@@ -61,7 +58,6 @@ export function kindOf(addon: Pick<SavedAddon, 'kind'>): AddonKind {
 	return addon.kind ?? 'plugin';
 }
 
-/** A fresh id for a project or addon. */
 function newId(): string {
 	return crypto.randomUUID();
 }
@@ -74,7 +70,6 @@ function parseStored(text: string | undefined): Stored | undefined {
 	}
 }
 
-/** `name`, or `name 2`, `name 3`… when it's taken. */
 function uniqueName(name: string, taken: string[]): string {
 	if (!taken.includes(name)) {
 		return name;
@@ -106,17 +101,14 @@ function emptyProject(name: string): Project {
 	return { id: newId(), name, addons: [], expanded: true, updated: Date.now() };
 }
 
-/** The project with `id` in a state or draft. */
 function projectIn(state: State, id: string): Project | undefined {
 	return state.projects.find((project) => project.id === id);
 }
 
-/** The addon `open` points at in a state or draft. */
 function addonIn(state: State, open: OpenAddon): SavedAddon | undefined {
 	return projectIn(state, open.project)?.addons.find((addon) => addon.id === open.addon);
 }
 
-/** The first state: what this browser saved, or one empty project. */
 function initialState(stored?: Stored): State {
 	const projects = stored?.collections.map(fromStored) ?? [emptyProject(FIRST_PROJECT)];
 	const state: State = {
@@ -134,7 +126,6 @@ function initialState(stored?: Stored): State {
 	return state;
 }
 
-/** The user's projects, each holding any mix of addons, kept in this browser and tombstoned on delete for cloud sync. */
 export class Projects {
 	private state: State;
 	private setState: (write: (draft: State) => void) => void;
@@ -147,7 +138,6 @@ export class Projects {
 		this.setState = setState;
 	}
 
-	/** Replaces the first empty state with what this browser saved. */
 	async load() {
 		const stored = parseStored(await readStoredText(STORAGE_KEY));
 
@@ -183,7 +173,6 @@ export class Projects {
 		return this.count[0]();
 	}
 
-	/** Writes the state now, so reads right after see it. */
 	private update(write: (draft: State) => void) {
 		this.setState((draft) => {
 			write(draft);
@@ -191,14 +180,12 @@ export class Projects {
 		flush();
 	}
 
-	/** Saves to this browser and marks a change for the cloud. */
 	private persist() {
 		this.count[1]((value) => value + 1);
 		flush();
 		this.store();
 	}
 
-	/** Saves to this browser only. */
 	private store() {
 		const state = snapshot(this.state);
 		const stored: Stored = {
@@ -338,7 +325,6 @@ export class Projects {
 		});
 	}
 
-	/** Writes one project and stamps it. */
 	private changeProject(id: string, change: (project: Project) => void) {
 		if (!this.project(id)) {
 			return;
@@ -355,7 +341,6 @@ export class Projects {
 		this.persist();
 	}
 
-	/** Writes one addon and stamps it. */
 	private changeAddon(open: OpenAddon, change: (addon: SavedAddon) => void) {
 		if (!this.find(open)) {
 			return;

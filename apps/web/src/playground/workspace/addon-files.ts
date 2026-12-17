@@ -4,7 +4,6 @@ import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/playgroun
 
 export type AddonFile = { name: string; bytes: Uint8Array<ArrayBuffer> };
 
-/** An addon's whole content: its source, and a pack's images or fonts by their path in its folder. */
 export type AddonContent = {
 	kind: AddonKind;
 	name: string;
@@ -27,7 +26,6 @@ const FALLBACK_IDS: Record<AddonKind, string> = {
 	'emoji-pack': 'my-emoji',
 };
 
-/** Where each kind lives in astral's catalog. */
 export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	plugin: 'packages/addons/plugins',
 	theme: 'packages/addons/themes',

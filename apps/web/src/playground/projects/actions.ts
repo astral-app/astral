@@ -21,7 +21,6 @@ import {
 
 import { KINDS } from './kinds';
 
-/** What the project menus act on: the workspace, the studio, and the dialogs the app holds. */
 export type ProjectHost = {
 	workspace: Workspace;
 	studio: Studio;

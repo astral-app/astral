@@ -27,12 +27,10 @@ export type PackedAddon = {
 };
 export type ImportedAddon = AddonContent & { positions?: Positions };
 export type Imported = {
-	/** The project's name when the archive is a whole project, else the addons join the open one. */
 	project?: string;
 	addons: ImportedAddon[];
 };
 
-/** Slugs each name into a folder, numbering repeats so no two addons share one. */
 function uniqueFolders(names: string[]): string[] {
 	const seen = new Map<string, number>();
 
@@ -141,7 +139,6 @@ export async function unzip(buffer: ArrayBuffer): Promise<AddonFile[]> {
 	return files;
 }
 
-/** True for a parsed `collection.json` this studio wrote. */
 function isIndex(value: unknown): value is ProjectIndex {
 	if (typeof value !== 'object' || value === null) {
 		return false;

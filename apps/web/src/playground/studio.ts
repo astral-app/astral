@@ -54,7 +54,6 @@ export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoj
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
 
-/** An addon as it's saved: a theme's TOML or a pack's manifest, and a pack's files. */
 export type AddonSource = { source: string; files: AddonFile[] };
 
 type FetchText = (path: string) => Promise<string>;
@@ -94,7 +93,6 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	'emoji-pack': 'emoji',
 };
 
-/** The kinds that change how Discord looks, each built in its own editor. */
 export const VISUAL_KINDS: VisualKind[] = ['theme', 'icon-pack', 'font-pack', 'emoji-pack'];
 
 function withoutBytes(key: string, value: unknown) {
@@ -296,7 +294,6 @@ export class Studio {
 		return slug(this.theme.name, 'my-theme');
 	}
 
-	/** The emoji pack's images as JSON, codepoints to URL, empty while it replaces nothing. */
 	get emojiImages(): string {
 		const images = emojiImages(this.emojiPack);
 
@@ -359,7 +356,6 @@ export class Studio {
 		}
 	}
 
-	/** The addon of a kind the studio holds, a store `edit` writes to. */
 	addon(kind: VisualKind): Editable {
 		if (kind === 'theme') {
 			return this.theme;
@@ -421,7 +417,6 @@ export class Studio {
 		}
 	}
 
-	/** The fresh addon of a kind, as it's saved. */
 	blank(kind: VisualKind): AddonSource {
 		if (kind === 'theme') {
 			return { source: themeToml(emptyTheme()), files: [] };

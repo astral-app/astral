@@ -20,12 +20,11 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { download, manifest, slug, zip } from './export';
+import { download, manifest, slug } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { examples } from './examples';
-import { sharedLink } from './share';
 import { assetUrl } from './assets';
 import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
