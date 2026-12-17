@@ -1217,6 +1217,7 @@ impl World {
         let known = self
             .private_channels()
             .into_iter()
+            .filter(|_| people.len() == 1)
             .find(|channel| {
                 channel["recipient_ids"].as_array().is_some_and(|own| {
                     own.len() == people.len()

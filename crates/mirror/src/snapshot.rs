@@ -289,6 +289,7 @@ pub struct View {
     pub reaction_names: Vec<String>,
     pub details_tab: usize,
     pub forwarding: Forwarding,
+    pub gathering: Gathering,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,
@@ -303,6 +304,13 @@ pub struct View {
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Gathering {
+    pub query: String,
+    pub picked: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

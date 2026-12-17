@@ -15,6 +15,7 @@ const MEMBERS: &str = "channel-details-pages";
 const FACEPILE: &str = "you-friends-facepile";
 const PILED: usize = 5;
 const FACE: f64 = 32.0;
+const PAIRED: f64 = 22.0;
 
 fn circle(x: f64, y: f64, radius: f64) -> Prop {
     Prop::List(vec![Prop::List(vec![x.into(), y.into(), radius.into()])])
@@ -50,7 +51,37 @@ fn status_name(status: &str) -> &'static str {
     }
 }
 
-fn face(person: &Person, status: &str) -> Node {
+fn group_face(writing: &Writing, direct: &Direct) -> Node {
+    let faces = direct.people.iter().take(2).enumerate().map(|(place, id)| {
+        let face = picture(avatar_uri(&writing.contact(id)), PAIRED, PAIRED, 9999.0)
+            .set("placeholder", "res://rn_default_avatar_0")
+            .set("absolute", true);
+
+        if place == 0 {
+            face.set("gravity", "top|start").set(
+                "clipOutline",
+                Prop::Map(vec![
+                    ("circle", true.into()),
+                    ("holes", circle(21.0, 21.0, 13.0)),
+                ]),
+            )
+        } else {
+            face.set("gravity", "bottom|end")
+        }
+    });
+
+    node("stack")
+        .set("margin", [0.0, 0.0, 12.0, 0.0])
+        .set("width", FACE)
+        .set("height", FACE)
+        .all(faces)
+}
+
+fn members(direct: &Direct) -> String {
+    format!("{} Members", direct.people.len() + 1)
+}
+
+pub fn face(person: &Person, status: &str) -> Node {
     let outline = |holes: Prop, round: bool| {
         Prop::Map(if round {
             vec![("circle", true.into()), ("holes", holes)]
@@ -95,7 +126,7 @@ fn face(person: &Person, status: &str) -> Node {
         )
 }
 
-fn tag(person: &Person) -> Option<Node> {
+pub fn tag(person: &Person) -> Option<Node> {
     let tag = person.tag.as_ref()?;
 
     Some(
@@ -149,9 +180,22 @@ fn last(writing: &Writing, direct: &Direct) -> Last {
 
 fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
     let peer = direct.people.first()?;
-    let person = writing.contact(peer);
+    let in_group = direct.people.len() > 1;
+    let person = if in_group {
+        Person {
+            name: direct.channel.name.clone(),
+            ..Person::default()
+        }
+    } else {
+        writing.contact(peer)
+    };
     let status = writing.snapshot.status(peer);
-    let last = last(writing, direct);
+    let mut last = last(writing, direct);
+
+    if in_group && last.words.is_empty() {
+        last.words = members(direct);
+    }
+
     let worn = person.nameplate.is_some();
     let color = if direct.unread || worn {
         ink::PRIMARY
@@ -216,14 +260,29 @@ fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
         .set("role", "button")
         .set(
             "accessibilityLabel",
-            format!("{} (direct message)", person.name),
+            format!(
+                "{} ({} message)",
+                person.name,
+                if in_group { "group" } else { "direct" }
+            ),
         )
-        .set("accessibilityHint", status_name(status))
+        .set(
+            "accessibilityHint",
+            if in_group {
+                members(direct)
+            } else {
+                status_name(status).to_owned()
+            },
+        )
         .set("accessibilityId", format!("dm.row:{}", direct.channel.id))
         .set("accessibilityKeepsChildren", true)
         .set("longPressDuration", 500)
         .on(&["press", "pressDown", "pressIn", "pressOut", "longPress"])
-        .with(face(&person, status))
+        .with(if in_group {
+            group_face(writing, direct)
+        } else {
+            face(&person, status)
+        })
         .with(
             node("view")
                 .set("direction", "column")
@@ -581,13 +640,28 @@ impl<'a> Composer<'a> {
         let (Some(header), Some(peer)) = (named(tree, "dm.header"), direct.people.first()) else {
             return;
         };
-        let person = self.writing().contact(peer);
+        let writing = self.writing();
+        let in_group = direct.people.len() > 1;
+        let person = if in_group {
+            Person {
+                name: direct.channel.name.clone(),
+                username: members(direct),
+                ..Person::default()
+            }
+        } else {
+            writing.contact(peer)
+        };
         let status = self.snapshot.status(peer);
+        let about = if in_group {
+            person.username.clone()
+        } else {
+            status_name(status).to_owned()
+        };
         self.update(
             Some(header),
             &[(
                 "accessibilityLabel",
-                format!("{}, {}", person.name, status_name(status)).into(),
+                format!("{}, {about}", person.name).into(),
             )],
         );
         let heading = node("view")
@@ -621,7 +695,12 @@ impl<'a> Composer<'a> {
                     .set("shrink", true),
             );
         let shown = [
-            face(&person, status).set("margin", [0.0, 0.0, 0.0, 0.0]),
+            if in_group {
+                group_face(&writing, direct)
+            } else {
+                face(&person, status)
+            }
+            .set("margin", [0.0, 0.0, 0.0, 0.0]),
             names,
         ];
         self.fill(header, Vec::new(), &shown);
@@ -682,7 +761,15 @@ impl<'a> Composer<'a> {
         let Some(peer) = direct.people.first() else {
             return;
         };
-        let person = self.writing().contact(peer);
+        let person = if direct.people.len() > 1 {
+            Person {
+                name: direct.channel.name.clone(),
+                username: members(direct),
+                ..Person::default()
+            }
+        } else {
+            self.writing().contact(peer)
+        };
         let status = self.snapshot.status(peer);
 
         if let Some(card) = named(tree, PEER) {

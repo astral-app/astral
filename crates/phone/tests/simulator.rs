@@ -1057,3 +1057,28 @@ fn a_thread_grows_from_a_message() {
     run.tap(&row);
     assert!(run.shows("what is new in it?"));
 }
+
+#[test]
+fn a_group_is_gathered_from_friends() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.messages");
+    run.tap("dm-new-message");
+    assert_eq!(run.frame().route, "messages.new");
+    assert!(run.shows("Search your friends") && run.shows("\"text\":\"Suggested\""));
+    run.tap("new-group");
+    assert_eq!(run.frame().route, "messages.group");
+    assert!(run.shows("1 / 25 member limit"));
+
+    for friend in ["Juniper", "Sol"] {
+        pressed_by(&mut run, "accessibilityLabel", friend);
+    }
+
+    assert!(run.shows("3 / 25 member limit"));
+    let create = labelled(&run, "Create");
+    assert!(run.simulator.touch(&[create], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "dm");
+    assert!(run.shows("3 Members"));
+}

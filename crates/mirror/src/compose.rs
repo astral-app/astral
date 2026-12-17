@@ -787,6 +787,8 @@ pub fn compose(
     composer.chat();
     composer.forum_page();
     composer.messages_list();
+    composer.new_message();
+    composer.new_group();
     composer.friend_faces();
     composer.inbox();
     composer.direct_details();

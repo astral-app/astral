@@ -6,7 +6,7 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    Form, Forwarding, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View,
+    Form, Forwarding, Gathering, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View,
     opening_channel, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
@@ -44,6 +44,9 @@ const SEARCH_PREVIEW: &str = "search.preview";
 const FORWARD: &str = "forward";
 const REACTIONS: &str = "reactions";
 const NEW_THREAD: &str = "thread.new";
+const NEW_MESSAGE: &str = "messages.new";
+const NEW_GROUP: &str = "messages.group";
+const MAX_GROUP_PICKS: usize = 24;
 const FORWARDED: u64 = 1;
 const PUBLIC_THREAD: u64 = 11;
 const TEST_CHANNEL: &str = "test-channel";
@@ -164,6 +167,7 @@ pub struct Simulator {
     reaction_names: Vec<String>,
     details_tab: usize,
     forwarding: Forwarding,
+    gathering: Gathering,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     signed_in: bool,
@@ -353,6 +357,7 @@ impl Simulator {
             reaction_names: Vec::new(),
             details_tab: 0,
             forwarding: Forwarding::default(),
+            gathering: Gathering::default(),
             pressed: None,
             collapsed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
@@ -426,6 +431,7 @@ impl Simulator {
             reaction_names: self.reaction_names.clone(),
             details_tab: self.details_tab,
             forwarding: self.forwarding.clone(),
+            gathering: self.gathering.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
@@ -853,6 +859,11 @@ impl Simulator {
             self.stale = true;
         }
 
+        if !handled && matches!(self.route(), Some(NEW_MESSAGE | NEW_GROUP)) {
+            text.clone_into(&mut self.gathering.query);
+            self.stale = true;
+        }
+
         if composer && !handled && self.route() == Some(NEW_THREAD) {
             text.clone_into(&mut self.form.message);
             self.stale = true;
@@ -1051,6 +1062,10 @@ impl Simulator {
                     self.search = Search::default();
                 }
 
+                if matches!(route, NEW_MESSAGE | NEW_GROUP) {
+                    self.gathering = Gathering::default();
+                }
+
                 self.renaming = None;
                 self.details_tab = 0;
                 self.reacting = false;
@@ -1163,10 +1178,29 @@ impl Simulator {
                 let person = self.person.clone().or_else(|| self.pressed_author());
 
                 if let Some(person) = person {
-                    self.open_direct(&person, node);
+                    self.open_private(&[person], node);
                 }
             }
-            Act::Direct(person) => self.open_direct(&person, node),
+            Act::Gather(person) => {
+                let picked = &mut self.gathering.picked;
+
+                if let Some(place) = picked.iter().position(|known| *known == person) {
+                    picked.remove(place);
+                } else if picked.len() < MAX_GROUP_PICKS {
+                    picked.push(person);
+                }
+
+                self.gathering.query.clear();
+                self.stale = true;
+            }
+            Act::CreateGroup => {
+                let picked = std::mem::take(&mut self.gathering.picked);
+
+                if !picked.is_empty() {
+                    self.open_private(&picked, node);
+                }
+            }
+            Act::Direct(person) => self.open_private(&[person], node),
             Act::Profile(message) => {
                 self.person = None;
                 self.pressed = Some(message);
@@ -1236,11 +1270,11 @@ impl Simulator {
         self.open("profile");
     }
 
-    fn open_direct(&mut self, person: &str, node: &Value) {
+    fn open_private(&mut self, people: &[String], node: &Value) {
         let answer = self.discord_request(
             "POST",
             "/users/@me/channels",
-            &json!({ "recipients": [person] }),
+            &json!({ "recipients": people }),
         );
         let opened = answer
             .filter(|answer| answer.status < 300)
@@ -1419,7 +1453,7 @@ impl Simulator {
             "mark_unread" => self.mark_unread(&message),
             "send_dm" => {
                 if let Some(author) = self.pressed_author() {
-                    self.open_direct(&author, node);
+                    self.open_private(&[author], node);
                 }
             }
             "mention" => {

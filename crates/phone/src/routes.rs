@@ -35,11 +35,13 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 42] = [
+pub const SCREENS: [Screen; 44] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
     screen("dm.details", "social", 204, SHEET),
+    screen("messages.new", "more", 7, SHEET),
+    screen("messages.group", "more", 8, PUSH),
     screen("friends", "social", 214, SHEET),
     screen("friends.add", "social", 195, SHEET),
     screen("servers", "tour", 33, None),
@@ -82,7 +84,13 @@ pub const SCREENS: [Screen; 42] = [
 
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
-const KEYED: [&str; 4] = ["forum-post:", "thread-card:", "pin-notice:", "reply-to:"];
+const KEYED: [&str; 5] = [
+    "group-pick:",
+    "forum-post:",
+    "thread-card:",
+    "pin-notice:",
+    "reply-to:",
+];
 
 const THREAD_ACTIONS: [&str; 5] = [
     "Open Post",
@@ -162,6 +170,8 @@ pub enum Act {
     OpenThread(String),
     Destination(String),
     Forward,
+    Gather(String),
+    CreateGroup,
     ReplyMention,
     Send,
     StopReplying,
@@ -319,6 +329,16 @@ fn friends(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Channel(channel.to_owned()));
     }
 
+    if let Some(person) = after(id, "user-") {
+        return Some(Act::Direct(person.to_owned()));
+    }
+
+    if let Some(person) =
+        after(id, "ng-user-").or_else(|| after(prop(pressed.node, "key"), "group-pick:"))
+    {
+        return Some(Act::Gather(person.to_owned()));
+    }
+
     if let Some(person) = after(id, "channel.details.member:") {
         return Some(Act::Person(person.to_owned()));
     }
@@ -351,6 +371,9 @@ fn friends(pressed: &Pressed<'_>) -> Option<Act> {
         "inbox.more" => Some(Act::Open("notifications.more")),
         "Back" => Some(Act::Back),
         "dm.details.peer" => Some(Act::Peer),
+        "dm-new-message" => Some(Act::Open("messages.new")),
+        "new-group" => Some(Act::Open("messages.group")),
+        "add-a-friend" => Some(Act::Open("friends.add")),
         "dm-add-friends" => Some(Act::Open("friends.add")),
         "Friends" if within(pressed, "you-tab-pages") => Some(Act::Open("friends")),
         _ => None,
@@ -388,7 +411,8 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
     match label {
         "New Post" if within(pressed, "panels-chat") => Some(Act::Open("forum.new")),
         "Post Guidelines" => Some(Act::Open("forum.guidelines")),
-        "Got It" | "Close" if id.is_empty() => Some(Act::Back),
+        "Create" => Some(Act::CreateGroup),
+        "Got It" | "Close" | "Back" if id.is_empty() => Some(Act::Back),
         "Post" => Some(Act::Publish),
         "Save" => Some(Act::Thread(label.to_owned())),
         _ => None,

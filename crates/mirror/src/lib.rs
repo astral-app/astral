@@ -12,6 +12,7 @@ mod member_list;
 mod menu;
 mod message;
 mod myself;
+mod new_message;
 mod new_thread;
 mod node;
 mod notices;
@@ -30,7 +31,7 @@ pub use new_thread::suggested as suggested_thread_name;
 pub use search::{Tab, tabs};
 pub use server::SERVER_ID;
 pub use snapshot::{
-    Channel, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend, Group, Message,
-    NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply, Role, Search, Sent,
-    Server, ServerTag, Snapshot, Sticker, Suggested, Thread, View,
+    Channel, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend, Gathering,
+    Group, Message, NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply, Role,
+    Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Thread, View,
 };

@@ -109,7 +109,7 @@ fn channel(channel: &Channel, snapshot: &Snapshot) -> Destination {
     }
 }
 
-fn tick(picked: bool) -> Node {
+pub fn tick(picked: bool) -> Node {
     node("view")
         .set("margin", [18.0, 0.0, 0.0, 0.0])
         .set("align", "stretch")
