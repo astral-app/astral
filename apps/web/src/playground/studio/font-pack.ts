@@ -1,7 +1,8 @@
-import { stringifyToml } from '~/playground/engine/tools';
+import { parseToml, stringifyToml } from '~/playground/engine/tools';
 import { slug, type ZipFile } from '~/playground/export';
+import type { AddonFile } from '~/playground/workspace/addon-files';
 
-import type { PackedFile } from './icon-pack';
+import { packedFile, type PackedFile } from './icon-pack';
 
 /** The weights a font pack can replace. */
 export const FONT_FACES = [
@@ -20,6 +21,10 @@ export type FontPack = {
 	version: string;
 	description: string;
 	faces: Record<FaceName, Face>;
+};
+
+type FontPackToml = Partial<Pick<FontPack, 'name' | 'version' | 'description'>> & {
+	faces?: Partial<Record<FaceName, string>>;
 };
 
 /** PostScript names of fonts iOS ships, offered as suggestions. */
@@ -71,6 +76,33 @@ export function emptyFontPack(): FontPack {
 		description: 'Made in the astral addon studio.',
 		faces,
 	};
+}
+
+/**
+ * Reads a font pack back from its manifest and fonts.
+ * @param source The manifest.
+ * @param files The fonts, by their path in the pack.
+ * @returns The pack.
+ */
+export function fontPackFrom(source: string, files: AddonFile[]): FontPack {
+	const table = parseToml<FontPackToml>(source);
+	const pack = emptyFontPack();
+
+	pack.name = table.name ?? pack.name;
+	pack.version = table.version ?? pack.version;
+	pack.description = table.description ?? pack.description;
+
+	for (const { face } of FONT_FACES) {
+		const value = table.faces?.[face] ?? '';
+		const name = value.split('/').at(-1) ?? '';
+		const file = files.find((entry) => entry.name === `fonts/${name}`);
+
+		pack.faces[face] = file
+			? { name: '', file: { ...packedFile(name, file.bytes), name } }
+			: { name: value, file: null };
+	}
+
+	return pack;
 }
 
 function faceValue(face: Face): string {

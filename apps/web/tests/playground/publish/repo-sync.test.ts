@@ -52,6 +52,7 @@ function options(remote: string | undefined, step: SyncStep) {
 				base: 'base',
 			},
 			source: 'print("mine")',
+			main: 'main.lua',
 			manifest: 'id = "astral.greeter"\n',
 			request: github.request,
 			plan: () => step,

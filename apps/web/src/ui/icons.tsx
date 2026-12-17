@@ -58,6 +58,19 @@ export const PaletteIcon = icon(() => (
 		<circle cx='15' cy='7.5' r='1' />
 	</>
 ));
+export const FontIcon = icon(() => (
+	<>
+		<path d='M4 7V4h16v3' />
+		<path d='M9 20h6' />
+		<path d='M12 4v16' />
+	</>
+));
+export const PlusIcon = icon(() => (
+	<>
+		<path d='M12 5v14' />
+		<path d='M5 12h14' />
+	</>
+));
 export const SmileIcon = icon(() => (
 	<>
 		<circle cx='12' cy='12' r='9' />

@@ -1,0 +1,36 @@
+.sw-crumb {
+	gap: 6px;
+}
+
+.sw-crumb[data-open] {
+	background: var(--wash);
+}
+
+.sw-kind {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--fg-3);
+}
+
+.sw-folder {
+	overflow: hidden;
+	max-width: 18ch;
+	color: var(--fg-3);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sw-slash {
+	color: var(--fg-3);
+	opacity: 0.6;
+}
+
+.sw-pop[data-slot='popover-content'] {
+	width: 340px;
+	padding: 0;
+	overflow: hidden;
+	border-radius: var(--r-sm);
+	background: var(--pop-bg);
+	box-shadow: var(--sh-pop);
+}

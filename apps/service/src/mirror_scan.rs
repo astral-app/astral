@@ -10,7 +10,9 @@ use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
-use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, console_log, kv::KvStore};
+use worker::{
+    Delay, Env, Method, Request, Response, Result, RouteContext, Router, console_log, kv::KvStore,
+};
 
 pub const CRON: &str = "7-59/15 * * * *";
 

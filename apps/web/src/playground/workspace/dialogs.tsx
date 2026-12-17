@@ -42,15 +42,12 @@ function only<Request extends DialogRequest>(
  */
 function NameForm(props: NameFormProps) {
 	const [name, setName] = createSignal(() => props.request.value);
-	const [collection, setCollection] = createSignal(
-		() => props.request.collection ?? props.request.collections?.[0]?.id ?? '',
-	);
 
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 
 		if (name().trim()) {
-			props.request.resolve({ name: name().trim(), collection: collection() });
+			props.request.resolve(name().trim());
 		}
 	}
 
@@ -65,20 +62,6 @@ function NameForm(props: NameFormProps) {
 				onInput={(event) => setName(event.currentTarget.value)}
 				onFocus={(event) => event.currentTarget.select()}
 			/>
-			<Show when={(props.request.collections?.length ?? 0) > 1}>
-				<label class='ws-field'>
-					<span>Collection</span>
-					<select
-						class='ws-select'
-						value={collection()}
-						onChange={(event) => setCollection(event.currentTarget.value)}
-					>
-						<For each={props.request.collections}>
-							{(option) => <option value={option.id}>{option.name}</option>}
-						</For>
-					</select>
-				</label>
-			</Show>
 			<div class='ws-dialog-actions'>
 				<Button variant='secondary' size='sm' onClick={() => props.dialogs.dismiss()}>
 					Cancel
@@ -115,7 +98,7 @@ export function Dialogs(props: DialogsProps) {
 			}}
 		>
 			<DialogBackdrop />
-			<DialogContent class='ws-dialog' initialFocus='.ws-dialog-name input'>
+			<DialogContent class='ws-dialog' initialFocus='.ws-dialog-name'>
 				<DialogTitle class='ws-dialog-title'>{titleOf(shown())}</DialogTitle>
 				<Switch>
 					<Match when={named()}>

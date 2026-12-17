@@ -1,0 +1,36 @@
+.na-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+	min-height: 0;
+}
+
+.na-kinds {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.na-icon {
+	width: 18px;
+	height: 18px;
+	margin-bottom: 4px;
+	color: var(--fg-2);
+}
+
+.na-starts {
+	max-height: 212px;
+	overflow: auto;
+}
+
+.na-starts .pg-start[aria-checked='true'] {
+	background: oklch(from var(--accent) l c h / 0.22);
+}
+
+.na-foot {
+	gap: var(--s-2);
+}
+
+@media (width < 620px) {
+	.na-kinds {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}

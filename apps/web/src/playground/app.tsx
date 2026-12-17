@@ -6,36 +6,29 @@ import { createHotkeys } from '@tanstack/solid-hotkeys';
 
 import {
 	BookIcon,
-	ClockIcon,
 	CodeIcon,
-	DownloadIcon,
 	ExternalIcon,
 	FolderIcon,
 	GridIcon,
-	LinkIcon,
 	ImageIcon,
 	PhoneIcon,
 	PopInIcon,
 	ResetIcon,
 	RestartIcon,
+	SearchIcon,
 	SidebarIcon,
-	SlidersIcon,
 	TocIcon,
 	TerminalIcon,
 	WandIcon,
 } from '~/ui/icons';
 import { Segmented } from '~/ui';
 
-import { QuickOpen, QuickTitle } from './variants/quick/quick-open';
 import { CodeEditor, type EditorApi } from './editor/code-editor';
 import { EmojiPackBuilder } from './studio/emoji-pack-builder';
-import { createVariant, showPicker } from './variants/variant';
 import { AssetsDialog } from './discord-assets/assets-dialog';
 import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './studio/font-pack-builder';
 import { IconPackBuilder } from './studio/icon-pack-builder';
-import { Breadcrumb } from './variants/switcher/breadcrumb';
-import { TreeSidebar } from './variants/tree/tree-sidebar';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
 import { SyncDialog } from './publish/sync-dialog';
@@ -45,10 +38,12 @@ import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './studio/theme-builder';
 import { PhonePopout, createPopout } from './popout';
 import { PairDialog } from './publish/pair-dialog';
-import { VariantPicker } from './variants/picker';
 import { Workspace } from './workspace/workspace';
-import { ProjectDialog } from './project-dialog';
-import { MODES, Studio, VIEWS } from './studio';
+import { addonActions, projectActions, startActions, type ProjectHost } from './projects/actions';
+import { DetailsDialog } from './projects/details-dialog';
+import { NewAddonDialog } from './projects/new-addon-dialog';
+import { ProjectSidebar } from './projects/sidebar';
+import { Studio, VIEWS } from './studio';
 import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
@@ -62,6 +57,10 @@ import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
 
+function dialogOpen(): boolean {
+	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
+}
+
 /**
  * The playground: an editor for plugins, themes, icon packs and font packs beside a simulated Discord phone.
  * @returns The playground.
@@ -71,8 +70,8 @@ export function PlaygroundApp() {
 	const debug = new Debugger();
 	const studio = new Studio();
 	const layout = new Layout();
-	const workspace = new Workspace(session);
-	const [projectOpen, setProjectOpen] = createSignal(false);
+	const workspace = new Workspace(session, studio);
+	const [detailsOpen, setDetailsOpen] = createSignal(false);
 	const [assetsOpen, setAssetsOpen] = createSignal(false);
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
@@ -80,7 +79,6 @@ export function PlaygroundApp() {
 	const [syncOpen, setSyncOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
-	const { variant, pick } = createVariant();
 	const popout = createPopout(() => session.platform);
 	let editor: EditorApi | undefined;
 	let top: HTMLElement | undefined;
@@ -88,9 +86,20 @@ export function PlaygroundApp() {
 
 	const isPlugin = () => studio.mode === 'plugin';
 
-	const hasTree = () => variant() === 'tree' && isPlugin() && workspace.sidebar;
-	// Variants 2 and 3 switch plugins from the bar's popover or the ⌘P palette instead of a sidebar.
-	const hasFinder = () => variant() !== 'tree' && isPlugin();
+	const host: ProjectHost = {
+		workspace,
+		studio,
+		showDetails: () => setDetailsOpen(true),
+		showHistory: () => setHistoryOpen(true),
+		showPublish: () => {
+			format();
+			setPublishOpen(true);
+		},
+		showSync: () => {
+			format();
+			setSyncOpen(true);
+		},
+	};
 
 	function togglePhone() {
 		if (popout.window()) {
@@ -101,15 +110,6 @@ export function PlaygroundApp() {
 	}
 
 	onSettled(() => {
-		// `?mode=theme` (or `icon-pack`, `font-pack`) opens that builder, as the addons pages' Create buttons do.
-		const mode = MODES.find(
-			(entry) => entry.mode === new URLSearchParams(location.search).get('mode'),
-		)?.mode;
-
-		if (mode) {
-			studio.mode = mode;
-		}
-
 		const receiver = new URLSearchParams(location.search).get('frames');
 
 		// `?frames=<port>` scrolls and switches channels by itself and reports how long frames took.
@@ -120,12 +120,12 @@ export function PlaygroundApp() {
 		}
 
 		void session.load();
-		workspace.start();
+		void workspace.start();
 		void studio.load(fetchText);
 	});
 
 	createEffect(
-		() => workspace.collections.changes,
+		() => workspace.projects.changes,
 		() => workspace.cloud.schedule(),
 	);
 	createEffect(
@@ -150,19 +150,9 @@ export function PlaygroundApp() {
 		([theme, gradient]) => session.control.recolor(theme, gradient ?? theme),
 	);
 
-	// Every edit saves: code and Flow positions alike, a moment after the last change.
 	createEffect(
-		() => [session.source, session.flowPositions],
+		() => workspace.signature,
 		() => workspace.autosave(),
-	);
-
-	createEffect(
-		() => JSON.stringify(studio.theme),
-		() => {
-			const timeout = setTimeout(() => studio.persist(), 400);
-
-			return () => clearTimeout(timeout);
-		},
 	);
 
 	createEffect(
@@ -201,8 +191,10 @@ export function PlaygroundApp() {
 	}
 
 	function format() {
-		editor?.replace(session.formatted());
-		session.run();
+		if (isPlugin()) {
+			editor?.replace(session.formatted());
+			session.run();
+		}
 	}
 
 	// ⌘S out of habit: tidy the code and save now rather than after the debounce.
@@ -212,19 +204,8 @@ export function PlaygroundApp() {
 	}
 
 	function exportAddon() {
-		if (!isPlugin()) {
-			studio.exportAddon();
-
-			return;
-		}
-
 		format();
-		session.exportPlugin(workspace.title);
-	}
-
-	async function share() {
-		format();
-		await session.share(workspace.title);
+		void workspace.exportAddon(workspace.projects.open);
 	}
 
 	async function pushToDevice() {
@@ -259,9 +240,9 @@ export function PlaygroundApp() {
 		workspace.toggleSidebar();
 	}
 
-	function openProject() {
+	function openDetails() {
 		setCommandsOpen(false);
-		setProjectOpen(true);
+		setDetailsOpen(true);
 	}
 
 	function toggleConsole() {
@@ -281,75 +262,34 @@ export function PlaygroundApp() {
 	const actions = createMemo<Action[]>(() => {
 		const plugin = isPlugin();
 		const list: (Action | false)[] = [
-			{
+			...addonActions(host, workspace.projects.open),
+			Boolean(workspace.projects.open) && {
 				id: 'project',
-				label: 'Project…',
+				label: 'Project',
 				group: 'Project',
-				icon: SlidersIcon,
-				keys: KEYS.project,
-				run: openProject,
+				icon: FolderIcon,
+				choices: projectActions(workspace, workspace.projects.open?.project ?? ''),
+				run: () => undefined,
 			},
-			{
-				id: 'export',
-				label: 'Export',
-				group: 'Project',
-				icon: DownloadIcon,
-				run: exportAddon,
-			},
-			plugin && {
-				id: 'share',
-				label: 'Copy share link',
-				group: 'Project',
-				icon: LinkIcon,
-				run: () => void share(),
-			},
-			plugin &&
-				Boolean(workspace.collections.open) && {
-					id: 'history',
-					label: 'Version history…',
-					group: 'Project',
-					icon: ClockIcon,
-					run: () => setHistoryOpen(true),
-				},
-			plugin && {
-				id: 'publish',
-				label: 'Publish to GitHub…',
-				group: 'Project',
-				icon: ExternalIcon,
-				run: () => {
-					format();
-					setPublishOpen(true);
-				},
-			},
-			plugin &&
-				Boolean(workspace.collections.open) && {
-					id: 'github-sync',
-					label: 'Sync with GitHub…',
-					group: 'Project',
-					icon: ExternalIcon,
-					run: () => {
-						format();
-						setSyncOpen(true);
-					},
-				},
+			...startActions(workspace).map((action) => ({ ...action, group: 'Project' })),
 			gpuAvailable() && {
 				id: 'gpu',
 				label: gpuSwitch() ? 'Draw the phone with HTML' : 'Draw the phone with WebGPU',
-				group: 'Project',
+				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => setGpuDrawing(!gpuSwitch()),
 			},
 			plugin && {
 				id: 'push',
 				label: 'Push to device',
-				group: 'Project',
+				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void pushToDevice(),
 			},
 			{
 				id: 'capture',
 				label: 'Capture phone screen',
-				group: 'Project',
+				group: 'Phone',
 				icon: ImageIcon,
 				run: () => void captureDeviceScreen(),
 			},
@@ -358,14 +298,14 @@ export function PlaygroundApp() {
 				label: session.tapRecording
 					? 'Stop recording and insert the taps as Lua'
 					: 'Record taps on the phone',
-				group: 'Project',
+				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void toggleTapRecording(),
 			},
 			plugin && {
 				id: 'pair',
 				label: 'Pair a phone…',
-				group: 'Project',
+				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => setPairOpen(true),
 			},
@@ -422,20 +362,19 @@ export function PlaygroundApp() {
 				keys: KEYS.console,
 				run: toggleConsole,
 			},
-			plugin &&
-				variant() === 'tree' && {
-					id: 'sidebar',
-					label: workspace.sidebar ? 'Hide sidebar' : 'Show sidebar',
-					group: 'View',
-					icon: SidebarIcon,
-					keys: KEYS.sidebar,
-					run: toggleSidebar,
-				},
-			hasFinder() && {
+			{
+				id: 'sidebar',
+				label: workspace.sidebar ? 'Hide projects' : 'Show projects',
+				group: 'View',
+				icon: SidebarIcon,
+				keys: KEYS.sidebar,
+				run: toggleSidebar,
+			},
+			{
 				id: 'files',
-				label: 'Open plugin…',
+				label: 'Find an addon…',
 				group: 'Project',
-				icon: FolderIcon,
+				icon: SearchIcon,
 				keys: KEYS.quickOpen,
 				run: () => setFilesOpen(true),
 			},
@@ -455,14 +394,6 @@ export function PlaygroundApp() {
 				icon: BookIcon,
 				run: () => void open('/docs', '_blank', 'noopener'),
 			},
-			!plugin && {
-				id: 'reset',
-				label: 'Reset project',
-				group: 'Help',
-				icon: ResetIcon,
-				danger: true,
-				run: () => studio.reset(),
-			},
 		];
 
 		return list.filter((entry): entry is Action => Boolean(entry));
@@ -470,22 +401,17 @@ export function PlaygroundApp() {
 
 	createHotkeys(() => [
 		{ hotkey: KEYS.run, callback: () => session.reset(), options: { enabled: isPlugin() } },
-		{ hotkey: KEYS.save, callback: save, options: { enabled: isPlugin() } },
+		{ hotkey: KEYS.save, callback: save },
 		{ hotkey: KEYS.format, callback: format, options: { enabled: isPlugin() } },
 		{ hotkey: KEYS.console, callback: toggleConsole },
-		{
-			hotkey: KEYS.sidebar,
-			callback: toggleSidebar,
-			options: { enabled: isPlugin() && variant() === 'tree' },
-		},
-		{
-			hotkey: KEYS.quickOpen,
-			callback: () => setFilesOpen(!filesOpen()),
-			options: { enabled: hasFinder() },
-		},
+		{ hotkey: KEYS.sidebar, callback: toggleSidebar },
+		{ hotkey: KEYS.quickOpen, callback: () => setFilesOpen(!filesOpen() && !dialogOpen()) },
 		{ hotkey: KEYS.popout, callback: togglePhone },
-		{ hotkey: KEYS.project, callback: openProject },
-		{ hotkey: KEYS.commands, callback: () => setCommandsOpen(!commandsOpen()) },
+		{ hotkey: KEYS.project, callback: openDetails },
+		{
+			hotkey: KEYS.commands,
+			callback: () => setCommandsOpen(!commandsOpen() && !dialogOpen()),
+		},
 	]);
 
 	const editorDrag = dragHandle({
@@ -513,8 +439,7 @@ export function PlaygroundApp() {
 			data-mode={studio.mode}
 			data-view={studio.currentView}
 			data-panel={layout.panelHidden ? 'hidden' : 'shown'}
-			data-layout={variant()}
-			data-sidebar={hasTree() ? 'shown' : 'hidden'}
+			data-sidebar={workspace.sidebar ? 'shown' : 'hidden'}
 			data-phone={popout.window() ? 'popped' : undefined}
 			data-resizing={layout.resizing ? '' : undefined}
 		>
@@ -522,31 +447,9 @@ export function PlaygroundApp() {
 				studio={studio}
 				workspace={workspace}
 				actions={actions()}
-				openProject={openProject}
 				exportAddon={exportAddon}
-				account={!hasTree()}
-				title={
-					variant() === 'switcher'
-						? () => (
-								<Breadcrumb
-									workspace={workspace}
-									studio={studio}
-									openProject={openProject}
-									open={filesOpen()}
-									onOpenChange={setFilesOpen}
-								/>
-							)
-						: variant() === 'quick'
-							? () => (
-									<QuickTitle
-										workspace={workspace}
-										studio={studio}
-										openFiles={() => setFilesOpen(true)}
-										openProject={openProject}
-									/>
-								)
-							: undefined
-				}
+				finding={filesOpen()}
+				onFindingChange={setFilesOpen}
 			/>
 			<div
 				class='pg-main'
@@ -564,8 +467,8 @@ export function PlaygroundApp() {
 							: undefined,
 				}}
 			>
-				<Show when={hasTree()}>
-					<TreeSidebar workspace={workspace} />
+				<Show when={workspace.sidebar}>
+					<ProjectSidebar host={host} />
 				</Show>
 				<div class='pg-column' ref={(element) => (editorColumn = element)}>
 					<section class='pg-panel editor' aria-label='Editor'>
@@ -675,7 +578,7 @@ export function PlaygroundApp() {
 					/>
 					<Console
 						session={session}
-						plugin={workspace.collections.open?.plugin ?? 'draft'}
+						plugin={workspace.projects.open?.addon ?? 'draft'}
 						title={workspace.title}
 						debug={debug}
 						hidden={layout.panelHidden}
@@ -715,48 +618,35 @@ export function PlaygroundApp() {
 					)}
 				</Show>
 			</div>
-			<ProjectDialog
-				open={projectOpen()}
-				onOpenChange={setProjectOpen}
+			<DetailsDialog
+				open={detailsOpen()}
+				onOpenChange={setDetailsOpen}
 				studio={studio}
 				workspace={workspace}
-				pickExample={(name) => workspace.openExample(name)}
-				pickTheme={(id) => void studio.startFromTheme(id, fetchText)}
 			/>
+			<NewAddonDialog workspace={workspace} />
 			<AssetsDialog
 				open={assetsOpen()}
 				onOpenChange={setAssetsOpen}
 				insert={(text) => editor?.insert(text)}
 			/>
 			<CommandMenu open={commandsOpen()} actions={actions()} onOpenChange={setCommandsOpen} />
-			<Show when={variant() === 'quick'}>
-				<QuickOpen open={filesOpen()} onOpenChange={setFilesOpen} workspace={workspace} />
-			</Show>
 			<HistoryDialog
 				open={historyOpen()}
 				onOpenChange={setHistoryOpen}
-				versions={workspace.history.versions(workspace.collections.open?.plugin ?? '')}
-				current={session.source}
+				versions={workspace.history.versions(workspace.projects.open?.addon ?? '')}
+				current={workspace.source}
 				restore={(source) => workspace.restoreVersion(source)}
 			/>
 			<PublishDialog
 				open={publishOpen()}
 				onOpenChange={setPublishOpen}
-				session={session}
-				name={workspace.title}
-				plugin={workspace.collections.open?.plugin ?? 'draft'}
-			/>
-			<SyncDialog
-				open={syncOpen()}
-				onOpenChange={setSyncOpen}
-				session={session}
+				studio={studio}
 				workspace={workspace}
 			/>
+			<SyncDialog open={syncOpen()} onOpenChange={setSyncOpen} workspace={workspace} />
 			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} />
 			<Dialogs dialogs={workspace.dialogs} />
-			<Show when={showPicker}>
-				<VariantPicker variant={variant()} pick={pick} />
-			</Show>
 		</div>
 	);
 }

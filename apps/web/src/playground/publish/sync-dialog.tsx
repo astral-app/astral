@@ -7,9 +7,10 @@ import {
 } from '@ui-sdk/solid/dialog';
 import { Show, createEffect, createSignal } from 'solid-js';
 
+import type { AddonKind } from '~/addons/types';
 import { slug } from '~/playground/export';
-import type { Session } from '~/playground/session';
-import type { GithubLink } from '~/playground/workspace/collections';
+import { CATALOG_FOLDERS } from '~/playground/workspace/addon-files';
+import { kindOf, type GithubLink } from '~/playground/workspace/projects';
 import type { Workspace } from '~/playground/workspace/workspace';
 import { Button, TextField } from '~/ui';
 
@@ -22,25 +23,30 @@ const UNAUTHORIZED = 401;
 type SyncDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	session: Session;
 	workspace: Workspace;
 };
 
 const SUMMARIES = {
 	same: 'Already in sync.',
-	pull: 'Pulled the repository’s main.lua into the editor.',
-	push: 'Pushed main.lua and manifest.toml to the repository.',
+	pull: 'Pulled the repository’s version into the editor.',
+	push: 'Pushed yours to the repository.',
 	conflict:
-		'Both the editor and the repository changed main.lua since the last sync. Keep yours or take theirs.',
+		'Both the editor and the repository changed it since the last sync. Keep yours or take theirs.',
 };
 
+function defaultFolder(kind: AddonKind, name: string): string {
+	const folder = CATALOG_FOLDERS[kind].split('/').at(-1) ?? '';
+
+	return kind === 'theme' ? folder : `${folder}/${slug(name)}`;
+}
+
 /**
- * Links the open plugin to a folder in a GitHub repository and syncs `main.lua` both ways.
- * @param props Whether it's open, the session and the workspace.
+ * Links the open addon to a folder in a GitHub repository and syncs its source both ways.
+ * @param props Whether it's open, and the workspace.
  * @returns The dialog.
  */
 export function SyncDialog(props: SyncDialogProps) {
-	const current = () => props.workspace.collections.current;
+	const current = () => props.workspace.projects.current;
 	const [repository, setRepository] = createSignal('');
 	const [branch, setBranch] = createSignal('main');
 	const [folder, setFolder] = createSignal('');
@@ -50,14 +56,14 @@ export function SyncDialog(props: SyncDialogProps) {
 
 	createEffect(
 		() => (props.open ? current() : undefined),
-		(plugin) => {
-			if (!plugin) {
+		(addon) => {
+			if (!addon) {
 				return;
 			}
 
-			setRepository(plugin.github?.repository ?? '');
-			setBranch(plugin.github?.branch ?? 'main');
-			setFolder(plugin.github?.folder ?? `plugins/${slug(plugin.name)}`);
+			setRepository(addon.github?.repository ?? '');
+			setBranch(addon.github?.branch ?? 'main');
+			setFolder(addon.github?.folder ?? defaultFolder(kindOf(addon), addon.name));
 			setSummary('');
 			setConflict(false);
 		},
@@ -79,10 +85,9 @@ export function SyncDialog(props: SyncDialogProps) {
 	}
 
 	async function sync(token: string, choice: SyncChoice) {
-		const open = props.workspace.collections.open;
-		const plugin = current();
+		const open = props.workspace.projects.open;
 
-		if (!open || !plugin) {
+		if (!open) {
 			return;
 		}
 
@@ -90,15 +95,16 @@ export function SyncDialog(props: SyncDialogProps) {
 		setSummary('');
 
 		try {
-			const manifest =
-				props.session
-					.publishFiles(plugin.name, `astral.${slug(plugin.name)}`)
-					.find((file) => file.name === 'manifest.toml')?.text ?? '';
+			const built = props.workspace.built();
+			const plugin = built.main === 'main.lua';
+			const textOf = (name: string) =>
+				built.files.find((file) => file.name === name)?.text ?? '';
 			const result = await syncWithGithub({
 				token,
 				link: link(),
-				source: props.session.source,
-				manifest,
+				source: textOf(built.main),
+				main: built.main,
+				manifest: plugin ? textOf('manifest.toml') : undefined,
 				choice,
 			});
 
@@ -106,7 +112,7 @@ export function SyncDialog(props: SyncDialogProps) {
 				props.workspace.restoreVersion(result.source);
 			}
 
-			props.workspace.collections.linkGithub(open, { ...link(), base: result.base });
+			props.workspace.projects.linkGithub(open, { ...link(), base: result.base });
 			setConflict(result.step === 'conflict');
 			setSummary(SUMMARIES[result.step]);
 		} catch (failure) {
@@ -121,10 +127,10 @@ export function SyncDialog(props: SyncDialogProps) {
 	}
 
 	function unlink() {
-		const open = props.workspace.collections.open;
+		const open = props.workspace.projects.open;
 
 		if (open) {
-			props.workspace.collections.linkGithub(open, undefined);
+			props.workspace.projects.linkGithub(open, undefined);
 			setSummary('Unlinked.');
 		}
 	}
@@ -135,7 +141,7 @@ export function SyncDialog(props: SyncDialogProps) {
 			<DialogContent class='ws-dialog'>
 				<DialogTitle class='ws-dialog-title'>Sync with GitHub</DialogTitle>
 				<DialogDescription class='ws-dialog-message'>
-					Keeps main.lua in a repository folder and this plugin the same. Each sync pulls
+					Keeps {props.workspace.title} and a repository folder the same. Each sync pulls
 					or pushes whichever side changed since the last one.
 				</DialogDescription>
 				<div class='ws-dialog-form'>

@@ -1,11 +1,18 @@
+import type { AddonKind } from '~/addons/types';
+
 import type { Positions } from './flow/scene';
 
-export type Shared = { title: string; source: string; positions?: Positions };
+export type Shared = {
+	title: string;
+	source: string;
+	kind?: AddonKind;
+	positions?: Positions;
+};
 
 const PREFIX = '#p=';
 
 /**
- * Whether a URL hash holds a shared plugin.
+ * Whether a URL hash holds a shared addon.
  * @param hash The hash to read, the page's own by default.
  * @returns True for a `#p=` link.
  */
@@ -45,8 +52,8 @@ function isShared(value: unknown): value is Shared {
 }
 
 /**
- * Packs a plugin into a link that opens it in the playground.
- * @param shared The plugin's title, source and flow positions.
+ * Packs a plugin or theme into a link that opens it in the playground.
+ * @param shared The addon's title, kind, source and flow positions.
  * @param path The page the link opens, this one by default.
  * @returns The link.
  */
@@ -60,9 +67,9 @@ export async function sharedLink(shared: Shared, path = location.pathname): Prom
 }
 
 /**
- * Reads the plugin a shared link carries.
+ * Reads the addon a shared link carries.
  * @param hash The hash to read, the page's own by default.
- * @returns The plugin, or undefined when the hash holds none.
+ * @returns The addon, or undefined when the hash holds none.
  */
 export async function readShared(hash = location.hash): Promise<Shared | undefined> {
 	if (!isSharedLink(hash)) {

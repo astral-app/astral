@@ -1,5 +1,5 @@
 import type { SyncStep, syncPlan } from '~/playground/engine/tools';
-import type { GithubLink } from '~/playground/workspace/collections';
+import type { GithubLink } from '~/playground/workspace/projects';
 
 import { client, GithubError } from './pull-request';
 
@@ -17,7 +17,8 @@ export type SyncOptions = {
 	token: string;
 	link: GithubLink;
 	source: string;
-	manifest: string;
+	main: string;
+	manifest?: string;
 	choice?: SyncChoice;
 	request?: typeof fetch;
 	plan?: typeof syncPlan;
@@ -25,7 +26,6 @@ export type SyncOptions = {
 
 export type SyncResult = { step: SyncStep; source: string; base?: string };
 
-const MAIN_FILE = 'main.lua';
 const MANIFEST_FILE = 'manifest.toml';
 const NOT_FOUND = 404;
 
@@ -107,14 +107,14 @@ function chosenStep(planned: SyncStep, choice: SyncChoice): SyncStep {
 }
 
 /**
- * Syncs a plugin's `main.lua` with a folder in a GitHub repository, pulling or pushing whichever side moved since the last sync.
- * @param options The token, the linked folder, the local source and manifest, and how to settle a conflict.
+ * Syncs a plugin's code or a theme's TOML with a folder in a GitHub repository, pulling or pushing whichever side moved since the last sync.
+ * @param options The token, the linked folder, the local source under its file name, a plugin's manifest, and how to settle a conflict.
  * @returns What happened, the source to keep, and the blob id both sides now share.
  */
 export async function syncWithGithub(options: SyncOptions): Promise<SyncResult> {
 	const github = client(options.token, options.request);
 	const { link, source } = options;
-	const remote = await remoteFile(github, link, MAIN_FILE);
+	const remote = await remoteFile(github, link, options.main);
 	const plan = options.plan ?? (await import('~/playground/engine/tools')).syncPlan;
 	const planned = plan({ base: link.base, local: source, remote: remote?.sha });
 	const step = chosenStep(planned, options.choice ?? 'auto');
@@ -131,7 +131,12 @@ export async function syncWithGithub(options: SyncOptions): Promise<SyncResult> 
 		return { step, source, base: remote?.sha };
 	}
 
-	const base = await writeFile(github, link, MAIN_FILE, source, remote);
+	const base = await writeFile(github, link, options.main, source, remote);
+
+	if (options.manifest === undefined) {
+		return { step: 'push', source, base };
+	}
+
 	const manifest = await remoteFile(github, link, MANIFEST_FILE);
 
 	if (manifest?.text !== options.manifest) {

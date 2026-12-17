@@ -119,3 +119,20 @@ fn only_the_site_and_local_previews_may_call_it() {
     assert!(origin_allowed("http://localhost:4317"));
     assert!(!origin_allowed("https://evil.example"));
 }
+
+#[test]
+fn an_addon_moved_to_another_collection_leaves_the_one_it_was_in() {
+    let moved = state(vec![
+        collection("from", 5.0, vec![]),
+        collection("to", 5.0, vec![plugin("a", "moved", 5.0)]),
+    ]);
+    let stored = state(vec![
+        collection("from", 1.0, vec![plugin("a", "before", 1.0)]),
+        collection("to", 1.0, vec![]),
+    ]);
+
+    for merged in [merge(&moved, &stored, NOW), merge(&stored, &moved, NOW)] {
+        assert!(merged.collections[0].plugins.is_empty());
+        assert_eq!(merged.collections[1].plugins, [plugin("a", "moved", 5.0)]);
+    }
+}

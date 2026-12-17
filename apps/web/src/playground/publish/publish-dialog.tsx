@@ -8,47 +8,57 @@ import {
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import { manifestProblems } from '~/playground/engine/tools';
 
+import type { Studio } from '~/playground/studio';
+import { addonId, CATALOG_FOLDERS } from '~/playground/workspace/addon-files';
+import type { Workspace } from '~/playground/workspace/workspace';
+import { kindEntry } from '~/playground/projects/kinds';
 import { TEST_FILE, testStore } from '~/playground/testing/test-store';
 import { AddonCard } from '~/addons/card';
 import type { Addon } from '~/addons/types';
 import { DEFAULT_DESCRIPTION, STUDIO_AUTHOR, download, slug, zip } from '~/playground/export';
 import '~/addons/addons.css';
-import type { Session } from '~/playground/session';
 import { Button, TextField } from '~/ui';
 
 import { GithubError, openPullRequest, uploadPage, type PublishFile } from './pull-request';
 import { forgetGithubToken, githubToken, signInToGithub } from './github-sign-in';
 
 const CATALOG = 'astral-app/astral';
-const CATALOG_FOLDER = 'packages/addons/plugins';
 
 type PublishDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	session: Session;
-	name: string;
-	plugin: string;
+	studio: Studio;
+	workspace: Workspace;
 };
 
 type Outcome = { pull?: string; refused?: string };
 
 /**
- * Publishes the open plugin: signs in to GitHub, then opens a pull request to astral's catalog or another repository.
- * @param props Whether it's open, the session, and the plugin's name and workspace id.
+ * Publishes the open addon: signs in to GitHub, then opens a pull request to astral's catalog or another repository.
+ * @param props Whether it's open, the studio and the workspace.
  * @returns The dialog.
  */
 export function PublishDialog(props: PublishDialogProps) {
 	const [repository, setRepository] = createSignal(CATALOG);
-	const [folder, setFolder] = createSignal(() => `${CATALOG_FOLDER}/${slug(props.name)}`);
-	const [id, setId] = createSignal(() => `astral.${slug(props.name)}`);
-	const [description, setDescription] = createSignal(DEFAULT_DESCRIPTION);
+	const kind = () => props.studio.mode;
+	const name = () => props.workspace.title;
+	const [folder, setFolder] = createSignal(() =>
+		kind() === 'theme' ? CATALOG_FOLDERS.theme : `${CATALOG_FOLDERS[kind()]}/${slug(name())}`,
+	);
+	const [id, setId] = createSignal(() => addonId(kind(), name()));
+	const [description, setDescription] = createSignal(() => {
+		const mode = kind();
+
+		return mode === 'plugin' ? DEFAULT_DESCRIPTION : props.studio.addon(mode).description;
+	});
+	const built = () => props.workspace.built({ id: id(), description: description() });
 	const listing = (): Addon => ({
 		id: id(),
-		kind: 'plugin',
-		name: props.name,
+		kind: kind(),
+		name: name(),
 		description: description(),
 		version: '0.0.1',
-		authors: [...props.session.authors, STUDIO_AUTHOR],
+		authors: [...props.workspace.authors, STUDIO_AUTHOR],
 		platforms: ['ios', 'android'],
 		size: 0,
 		source: '',
@@ -57,12 +67,16 @@ export function PublishDialog(props: PublishDialogProps) {
 		settings: [],
 	});
 	const problems = createMemo(() => {
-		const text =
-			props.session
-				.publishFiles(props.name, id(), description())
-				.find((file) => file.name === 'manifest.toml')?.text ?? '';
+		if (!props.open) {
+			return [];
+		}
 
-		return manifestProblems('plugin', folder().split('/').at(-1) ?? '', text);
+		const { files: own, id: folderName, main } = built();
+		const manifestFile = main === 'main.lua' ? 'manifest.toml' : main;
+		const text = own.find((file) => file.name === manifestFile)?.text ?? '';
+		const place = kind() === 'theme' ? folderName : (folder().split('/').at(-1) ?? '');
+
+		return manifestProblems(kind(), place, text);
 	});
 	const problemsAbout = (field: string) =>
 		problems()
@@ -73,13 +87,14 @@ export function PublishDialog(props: PublishDialogProps) {
 	const [outcome, setOutcome] = createSignal<Outcome>({});
 
 	function files(): PublishFile[] {
-		const own = props.session.publishFiles(props.name, id(), description()).map((file) => ({
-			path: `${folder()}/${file.name}`,
-			text: file.text ?? '',
+		const own = built().files.map(({ name: file, ...content }) => ({
+			...content,
+			path: `${folder()}/${file}`,
 		}));
+		const addon = props.workspace.projects.open?.addon ?? 'draft';
 
-		return testStore.has(props.plugin)
-			? [...own, { path: `${folder()}/${TEST_FILE}`, text: testStore.source(props.plugin) }]
+		return kind() === 'plugin' && testStore.has(addon)
+			? [...own, { path: `${folder()}/${TEST_FILE}`, text: testStore.source(addon) }]
 			: own;
 	}
 
@@ -91,10 +106,10 @@ export function PublishDialog(props: PublishDialogProps) {
 			const pull = await openPullRequest({
 				token,
 				repository: repository(),
-				branch: `add-${slug(props.name)}-${Date.now().toString(36)}`,
+				branch: `add-${slug(name())}-${Date.now().toString(36)}`,
 				files: files(),
-				title: `feat(plugins): add ${props.name}`,
-				body: `Adds ${props.name} (\`${id()}\`), published from the astral studio.`,
+				title: `feat(${CATALOG_FOLDERS[kind()].split('/').at(-1)}): add ${name()}`,
+				body: `Adds ${name()} (\`${id()}\`), published from the astral studio.`,
 			});
 
 			setOutcome({ pull });
@@ -112,9 +127,9 @@ export function PublishDialog(props: PublishDialogProps) {
 	function uploadInstead() {
 		download(
 			zip(
-				files().map((file) => ({
-					name: file.path.slice(folder().length + 1),
-					text: file.text,
+				files().map(({ path, ...content }) => ({
+					...content,
+					name: path.slice(folder().length + 1),
 				})),
 			),
 			`${id()}.zip`,
@@ -126,10 +141,10 @@ export function PublishDialog(props: PublishDialogProps) {
 		<Dialog open={props.open} onOpenChange={props.onOpenChange}>
 			<DialogBackdrop />
 			<DialogContent class='ws-dialog'>
-				<DialogTitle class='ws-dialog-title'>Publish {props.name}</DialogTitle>
+				<DialogTitle class='ws-dialog-title'>Publish {name()}</DialogTitle>
 				<DialogDescription class='ws-dialog-message'>
-					Opens a pull request with manifest.toml, main.lua and your test. Reviewers merge
-					it into the catalog, where astral installs it from.
+					Opens a pull request with the addon's files. Reviewers merge it into the
+					catalog, where astral installs it from.
 				</DialogDescription>
 				<div class='ws-dialog-form'>
 					<TextField
@@ -155,7 +170,7 @@ export function PublishDialog(props: PublishDialogProps) {
 						<AddonCard addon={listing()} />
 					</div>
 					<TextField
-						label='Plugin ID'
+						label={`${kindEntry(kind()).label} ID`}
 						value={id()}
 						invalid={problemsAbout('id ') !== ''}
 						error={problemsAbout('id ')}
