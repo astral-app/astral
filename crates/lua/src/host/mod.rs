@@ -519,6 +519,10 @@ pub struct Plugin {
 }
 
 impl Plugin {
+    pub fn rewrites_message_text(&self) -> bool {
+        !self.text_transforms.is_empty() || !self.text_stylers.is_empty()
+    }
+
     pub fn identifier(&self) -> &str {
         &self.package.identifier
     }
@@ -1149,7 +1153,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
             .map(|command| command.reference),
     );
     plugin_ref.web_scripts.clear();
-    if !plugin_ref.text_transforms.is_empty() {
+    if plugin_ref.rewrites_message_text() {
         crate::wire::message_text::astral_wire_invalidate_transforms();
     }
 

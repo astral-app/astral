@@ -29,6 +29,12 @@ static DECORATOR: Callback = Callback::new();
 static COLORIZER: Callback = Callback::new();
 static PENDING: Mutex<Option<HashMap<i32, Pending>>> = Mutex::new(None);
 
+#[derive(Default)]
+pub struct Unresolved {
+    pub chip: bool,
+    pub color: bool,
+}
+
 struct Pending {
     message: u64,
     creation: Vec<u8>,
@@ -306,7 +312,7 @@ fn decorate_chips(
     bytes: &[u8],
     items: &[Item],
     message: u64,
-    unresolved: &mut bool,
+    unresolved: &mut Unresolved,
 ) -> (Vec<AstralMentionDecoration>, bool) {
     let decorator = DECORATOR.get::<MentionDecorator>();
     let mut decorations = vec![AstralMentionDecoration::default(); items.len()];
@@ -337,14 +343,14 @@ fn decorate_chips(
         {
             any = true;
         } else {
-            *unresolved = true;
+            unresolved.chip = true;
         }
     }
 
     (decorations, any)
 }
 
-fn text_color(message: u64, unresolved: &mut bool) -> u32 {
+fn text_color(message: u64, unresolved: &mut Unresolved) -> u32 {
     let Some(colorizer) = COLORIZER.get::<TextColorizer>() else {
         return 0;
     };
@@ -352,7 +358,7 @@ fn text_color(message: u64, unresolved: &mut bool) -> u32 {
     let mut color = 0;
 
     if unsafe { colorizer(message, current_channel(), &mut color) } < 0 {
-        *unresolved = true;
+        unresolved.color = true;
     }
 
     color
@@ -399,7 +405,7 @@ fn decorate_text(
     span: &Span,
     message: u64,
     out: &mut Out,
-    unresolved: &mut bool,
+    unresolved: &mut Unresolved,
 ) -> bool {
     let Some(spans) = decorated_spans(bytes, span, message, unresolved) else {
         return false;
@@ -416,15 +422,40 @@ pub fn decorated_spans(
     bytes: &[u8],
     span: &Span,
     message: u64,
-    unresolved: &mut bool,
+    unresolved: &mut Unresolved,
 ) -> Option<Vec<u8>> {
+    decorated(&spans_property(bytes, span)?, message, unresolved)
+}
+
+pub fn spans_property(bytes: &[u8], span: &Span) -> Option<Vec<u8>> {
+    let wanted = properties::current().spans;
+    let (mut cursor, count) = property_cursor(bytes, span);
+
+    for _ in 0..count {
+        if cursor.failed() {
+            break;
+        }
+
+        let property = cursor.read16();
+        let start = cursor.offset();
+        let tag = cursor.read8();
+        cursor.skip_value(tag, 0);
+
+        if property == wanted && !cursor.failed() {
+            return Some(bytes[start..cursor.offset()].to_vec());
+        }
+    }
+
+    None
+}
+
+pub fn decorated(drawn: &[u8], message: u64, unresolved: &mut Unresolved) -> Option<Vec<u8>> {
     if !active() {
         return None;
     }
 
     let mut out = Out::default();
-    let written =
-        write_decorated_spans(bytes, span, message, &mut out, unresolved) && out.failed == 0;
+    let written = write_decorated_spans(drawn, message, &mut out, unresolved) && out.failed == 0;
     let spans =
         written.then(|| unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec());
     out.discard();
@@ -434,75 +465,58 @@ pub fn decorated_spans(
 
 fn write_decorated_spans(
     bytes: &[u8],
-    span: &Span,
     message: u64,
     out: &mut Out,
-    unresolved: &mut bool,
+    unresolved: &mut Unresolved,
 ) -> bool {
     let properties = properties::current();
-    let (mut cursor, count) = property_cursor(bytes, span);
+    let mut cursor = Cursor::new(bytes, 0);
 
-    for _ in 0..count {
-        if cursor.failed() {
-            break;
-        }
-
-        let property = cursor.read16();
-        let tag = cursor.read8();
-
-        if property != properties.spans || tag != Tag::Array {
-            cursor.skip_value(tag, 0);
-            continue;
-        }
-
-        let Some(items) = read_items(&mut cursor, &properties) else {
-            return false;
-        };
-
-        if items.is_empty() {
-            return false;
-        }
-
-        let (decorations, any) = decorate_chips(bytes, &items, message, unresolved);
-        let color = text_color(message, unresolved);
-
-        if !any && color == 0 {
-            return false;
-        }
-
-        let changes = changes_for(&items, &decorations, color);
-        let added = decorations
-            .iter()
-            .filter(|decoration| !decoration.image().is_empty())
-            .count() as u32;
-        out.put_tag(Tag::Array);
-        out.put32(items.len() as u32 + added);
-
-        for (index, item) in items.iter().enumerate() {
-            let decoration = &decorations[index];
-            let image = !decoration.image().is_empty();
-
-            let chip = Change {
-                drop_at: false,
-                color: changes[index].color,
-                background: changes[index].background,
-            };
-
-            if image && decoration.after == 0 {
-                put_avatar_span(out, bytes, item, decoration, chip, &properties);
-            }
-
-            put_span(out, bytes, item, changes[index], &properties);
-
-            if image && decoration.after != 0 {
-                put_avatar_span(out, bytes, item, decoration, chip, &properties);
-            }
-        }
-
-        return true;
+    if cursor.read8() != Tag::Array {
+        return false;
     }
 
-    false
+    let Some(items) = read_items(&mut cursor, &properties).filter(|items| !items.is_empty()) else {
+        return false;
+    };
+
+    let (decorations, any) = decorate_chips(bytes, &items, message, unresolved);
+    let color = text_color(message, unresolved);
+
+    if !any && color == 0 {
+        return false;
+    }
+
+    let changes = changes_for(&items, &decorations, color);
+    let added = decorations
+        .iter()
+        .filter(|decoration| !decoration.image().is_empty())
+        .count() as u32;
+    out.put_tag(Tag::Array);
+    out.put32(items.len() as u32 + added);
+
+    for (index, item) in items.iter().enumerate() {
+        let decoration = &decorations[index];
+        let image = !decoration.image().is_empty();
+
+        let chip = Change {
+            drop_at: false,
+            color: changes[index].color,
+            background: changes[index].background,
+        };
+
+        if image && decoration.after == 0 {
+            put_avatar_span(out, bytes, item, decoration, chip, &properties);
+        }
+
+        put_span(out, bytes, item, changes[index], &properties);
+
+        if image && decoration.after != 0 {
+            put_avatar_span(out, bytes, item, decoration, chip, &properties);
+        }
+    }
+
+    true
 }
 
 fn content_message(bytes: *const u8, spans: &[Span], id: i32) -> Option<u64> {
@@ -563,7 +577,7 @@ pub unsafe extern "C" fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffe
                 child_count: 0,
             };
 
-            let mut unresolved = false;
+            let mut unresolved = Unresolved::default();
 
             if let Some(spans) =
                 decorated_spans(&entry.creation, &span, entry.message, &mut unresolved)
@@ -634,7 +648,7 @@ pub unsafe extern "C" fn wire_decorate_mentions(
         };
 
         let mut update = Out::default();
-        let mut unresolved = false;
+        let mut unresolved = Unresolved::default();
 
         if decorate_text(data, span, message, &mut update, &mut unresolved) && update.failed == 0 {
             if *changed == 0 {
@@ -643,7 +657,7 @@ pub unsafe extern "C" fn wire_decorate_mentions(
 
             *changed = 1;
             out.put(unsafe { core::slice::from_raw_parts(update.bytes, update.length) });
-        } else if unresolved {
+        } else if unresolved.chip || unresolved.color {
             remember(data, span, message);
         }
 

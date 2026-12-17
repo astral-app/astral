@@ -414,7 +414,7 @@ pub unsafe extern "C" fn astral_lua_message_text_color(
     color: *mut u32,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(0);
+        return busy(-1);
     };
 
     let styling: Vec<*mut Plugin> = running_plugins()

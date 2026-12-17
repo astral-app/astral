@@ -2551,7 +2551,12 @@ pub fn app_background(lua: &mut Lua) -> Outcome {
 }
 
 pub fn style_text(lua: &mut Lua) -> Outcome {
-    register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)
+    let registered =
+        register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?;
+    crate::wire::message_text::astral_wire_invalidate_transforms();
+    host::refresh_decorations();
+
+    Ok(registered)
 }
 
 pub fn style_sheets(lua: &mut Lua) -> Outcome {

@@ -3,7 +3,8 @@ use super::tag::{Op, Tag};
 use core::ffi::{CStr, c_char, c_int};
 use std::sync::Mutex;
 
-use super::format::{Span, batch_of, child, property_cursor, spans_of, type_is};
+use super::format::{Span, batch_of, child, spans_of, type_is};
+use super::mentions::{Unresolved, decorated, spans_property};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 use super::tween::wire_tween_fade;
@@ -31,6 +32,8 @@ const FNV_PRIME: u64 = 1_099_511_628_211;
 #[derive(Default)]
 struct TrackedText {
     node: i32,
+    drawn: Vec<u8>,
+    decorated_at: u64,
     original: Vec<u8>,
     applied: u64,
     overridden: bool,
@@ -112,28 +115,6 @@ fn text_for(texts: &mut HashMap<u64, TrackedText>, message: u64) -> &mut Tracked
 
 fn content_message(bytes: *const u8, spans: &[Span], id: i32) -> u64 {
     super::content_views::message_of(bytes, spans, id).unwrap_or(0)
-}
-
-fn spans_property(bytes: &[u8], span: &Span) -> Option<Vec<u8>> {
-    let wanted = properties::current().spans;
-    let (mut cursor, count) = property_cursor(bytes, span);
-
-    for _ in 0..count {
-        if cursor.failed() {
-            break;
-        }
-
-        let property = cursor.read16();
-        let start = cursor.offset();
-        let tag = cursor.read8();
-        cursor.skip_value(tag, 0);
-
-        if property == wanted && !cursor.failed() {
-            return Some(bytes[start..cursor.offset()].to_vec());
-        }
-    }
-
-    None
 }
 
 fn put_time_span(out: &mut Out, time: &[u8]) {
@@ -360,6 +341,29 @@ fn apply(out: &mut Out, text: &mut TrackedText, message: u64, force: bool) -> bo
     true
 }
 
+fn redecorate(text: &mut TrackedText, message: u64) -> bool {
+    let generation = transform_generation();
+
+    if text.drawn.is_empty() || text.decorated_at == generation {
+        return false;
+    }
+
+    let mut unresolved = Unresolved::default();
+    let original =
+        decorated(&text.drawn, message, &mut unresolved).unwrap_or_else(|| text.drawn.clone());
+
+    if unresolved.color {
+        return false;
+    }
+
+    text.decorated_at = generation;
+
+    let changed = text.original != original;
+    text.original = original;
+
+    changed
+}
+
 pub fn adopt_spans(node: i32, message: u64, spans: &[u8], out: &mut Out) -> bool {
     with_texts(|texts| {
         let Some(text) = texts.get_mut(&message).filter(|text| text.node == node) else {
@@ -438,16 +442,15 @@ fn tracked_message(texts: &HashMap<u64, TrackedText>, node: i32) -> Option<u64> 
 }
 
 fn rehome(texts: &mut HashMap<u64, TrackedText>, from: u64, to: u64, node: i32) {
-    let original = texts
-        .remove(&from)
-        .map(|text| text.original)
-        .unwrap_or_default();
+    let moved = texts.remove(&from).unwrap_or_default();
     release_nodes(texts, &[node], to);
     let text = text_for(texts, to);
 
     *text = TrackedText {
         node,
-        original,
+        drawn: moved.drawn,
+        decorated_at: moved.decorated_at,
+        original: moved.original,
         ..TrackedText::default()
     };
 }
@@ -551,16 +554,16 @@ pub unsafe extern "C" fn wire_message_texts(
                 continue;
             };
 
-            let mut unresolved = false;
+            let mut unresolved = Unresolved::default();
 
-            let Some(original) =
-                super::mentions::decorated_spans(data, span, message, &mut unresolved)
-                    .or_else(|| spans_property(data, span))
-            else {
+            let Some(drawn) = spans_property(data, span) else {
                 continue;
             };
 
-            text.original = original;
+            text.original =
+                decorated(&drawn, message, &mut unresolved).unwrap_or_else(|| drawn.clone());
+            text.drawn = drawn;
+            text.decorated_at = transform_generation();
             any |= apply(&mut update, text, message, true);
         }
     });
@@ -594,7 +597,14 @@ pub unsafe extern "C" fn astral_wire_refresh_message_texts(buffer: *mut AstralWi
 
         for (message, text) in texts.iter_mut() {
             if text.node != 0 {
-                any |= apply(&mut out, text, *message, false);
+                let redecorated = redecorate(text, *message);
+                let applied = apply(&mut out, text, *message, redecorated);
+
+                if redecorated && !applied {
+                    put_spans(&mut out, text.node, &text.original);
+                }
+
+                any |= redecorated || applied;
             }
         }
 

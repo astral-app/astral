@@ -1646,7 +1646,7 @@ fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
 
 fn ui_refresh(lua: &mut Lua) -> Outcome {
     if unsafe { crate::host::plugin_of(lua.as_ptr()).as_ref() }
-        .is_some_and(|plugin| !plugin.text_transforms.is_empty())
+        .is_some_and(crate::host::Plugin::rewrites_message_text)
     {
         crate::wire::message_text::astral_wire_invalidate_transforms();
     }
