@@ -54,7 +54,7 @@ pub const SCREENS: [Screen; 39] = [
     screen("post", "social", 172, PUSH),
     screen("thread.details", "social", 176, SHEET),
     screen("thread.settings", "social", 177, PUSH),
-    screen("notifications", "social", 187, PUSH),
+    screen("notifications", "flow", 25, PUSH),
     screen("notifications.more", "social", 188, SHEET),
     screen("settings", "pages", 17, SHEET),
     screen("you", "flow", 32, SHEET),

@@ -866,10 +866,9 @@ fn notifications_follow_mentions_replies_and_friends() {
     run.write("who wants to test?");
     run.tap("send");
     let mine = run.row("who wants to test?").1;
-    let act = |run: &mut Run, act: Value| {
-        run.simulator
-            .act_as(&json!({ "user": "1300000000020000103", "act": act }))
-            .expect("an act");
+    let act = |run: &mut Run, mut act: Value| {
+        act["user"] = json!("1300000000020000103");
+        run.simulator.act_as(&act).expect("an act");
         run.tick();
     };
     act(
@@ -888,16 +887,16 @@ fn notifications_follow_mentions_replies_and_friends() {
     run.tick();
     run.tap("you_bar_notifications_button");
     assert_eq!(run.frame().route, "notifications");
-    assert!(run.shows("Sol replied to you in astral - chat: me!"));
-    assert!(run.shows("Sol mentioned you in astral - chat: @Nova ping"));
-    assert!(run.shows("@everyone hello"));
+    assert!(run.shows("Sol replied to you in Studio Lounge - chat: me!"));
+    assert!(run.shows("Sol mentioned you in Studio Lounge - chat: @Nova ping"));
+    assert!(run.shows("chat: @everyone hello"));
     assert!(run.shows("Juniper accepted your friend request."));
 
     run.tap("inbox.more");
     run.tap("inbox.filter.indirect");
     run.simulator.back();
     run.tick();
-    assert!(!run.shows("@everyone hello"));
+    assert!(!run.shows("chat: @everyone hello"));
     let item = run.starting("inbox.item:");
     run.tap(&item);
     assert_eq!(run.frame().route, "chat");

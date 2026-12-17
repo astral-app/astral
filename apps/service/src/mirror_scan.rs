@@ -10,7 +10,7 @@ use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
-use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
+use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, console_log, kv::KvStore};
 
 pub const CRON: &str = "7-59/15 * * * *";
 
@@ -185,6 +185,12 @@ async fn posts(
             Err(error) => console_error(&format!("Failed to read the posts at {path}: {error}")),
         }
     }
+
+    console_log!(
+        "Read {} forums and {} posts for the mirror",
+        forums.len(),
+        threads.len()
+    );
 
     let mut shown = Vec::new();
 
