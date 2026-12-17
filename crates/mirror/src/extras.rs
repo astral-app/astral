@@ -307,7 +307,7 @@ impl Composer<'_> {
             .and_then(|line| children(line).next());
         self.update(
             expiry,
-            &[("text", "Your invite link expires in 7 days. ".into())],
+            &[("text", "Your invite link expires in 30 days. ".into())],
         );
     }
 

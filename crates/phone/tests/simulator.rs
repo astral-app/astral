@@ -1856,7 +1856,7 @@ fn friends_are_invited_to_the_server() {
     run.tick();
     run.tap("guild-invite");
     assert_eq!(run.frame().route, "invite");
-    assert!(run.shows("Your invite link expires in 7 days."));
+    assert!(run.shows("Your invite link expires in 30 days."));
     let button = run.starting("invite-send-");
     run.tap(&button);
     run.tick();
