@@ -29,7 +29,22 @@ pub enum Errand {
     Color(u32),
     SaveColor,
     ResetColor,
+    Visit(&'static str),
+    Person(String),
+    VoiceMode(String),
+    MuteServer,
+    ResetSorting,
+    Back,
 }
+
+const LINKS: [(&str, &str, &str); 6] = [
+    ("dms", "Favorites", "favorites"),
+    ("home", "Favorites", "favorites"),
+    ("you", "Edit Profile", PROFILE),
+    ("you", "Edit custom status", STATUS),
+    ("profile", "Edit Main Profile", PROFILE),
+    ("account", "Edit custom status", STATUS),
+];
 
 fn label<'a>(pressed: &Pressed<'a>) -> &'a str {
     pressed.node["props"]["accessibilityLabel"]
@@ -76,6 +91,7 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
         (STATUS, "Save") => Some(Errand::SaveStatus),
         (STATUS, "Clear") => Some(Errand::ClearStatusText),
         (STATUS, _) if id == "custom-status-delete-row" => Some(Errand::DeleteStatus),
+        (PROFILE, "Preview profile") => Some(Errand::Person(astral_mirror::ME.to_owned())),
         (PROFILE, "Save") => Some(Errand::SaveProfile),
         (FILTERS, _) if id == FROM_ROW => Some(Errand::FilterBy("from:")),
         (FILTERS, _) if id == HAS_ROW => Some(Errand::OpenHas),
@@ -84,7 +100,20 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
             .find(|known| **known == kind)
             .map(|kind| Errand::FilterBy(kind)),
         (ROLE_COLOR, _) => color(pressed),
-        _ => None,
+        ("account", "Clear custom status") => Some(Errand::DeleteStatus),
+        ("server.members" | "server.role.members", _) => id
+            .strip_prefix("member-")
+            .map(|person| Errand::Person(person.to_owned())),
+        ("settings.voice.mode", mode @ ("Voice Activity" | "Push to Talk")) => {
+            Some(Errand::VoiceMode(mode.to_owned()))
+        }
+        ("server.notifications", _) if id == "notify-mute" => Some(Errand::MuteServer),
+        ("forum.sort", "Reset") => Some(Errand::ResetSorting),
+        ("forum.guidelines", "Got It") | ("voice", "Minimize") => Some(Errand::Back),
+        (place, name) => LINKS
+            .iter()
+            .find(|(route, label, _)| *route == place && *label == name)
+            .map(|(_, _, page)| Errand::Visit(page)),
     }
 }
 

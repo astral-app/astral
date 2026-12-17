@@ -1237,13 +1237,13 @@ fn a_moderator_changes_what_a_role_may_do() {
 fn a_control_without_behaviour_says_so() {
     let mut run = server_settings("moderator");
     run.tap("tab-settings");
-    run.tap("Members");
-    let member = run.starting("member-");
-    run.tap(&member);
+    run.tap("Integrations");
+    run.tap("integrations-webhooks");
     assert!(
         run.effects
             .iter()
-            .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == member.as_str())
+            .any(|effect| effect["kind"] == "unsimulated"
+                && effect["name"] == "integrations-webhooks")
     );
 }
 
@@ -2047,4 +2047,37 @@ fn a_search_filter_narrows_the_results() {
     pressed_by(&mut run, "accessibilityLabel", "image");
     assert_eq!(run.frame().route, "search.results");
     assert!(run.shows("has:image"));
+}
+
+#[test]
+fn buttons_lead_to_the_pages_they_name() {
+    for (from, label, to) in [
+        ("home", "Favorites", "favorites"),
+        ("you", "Edit Profile", "profile.edit"),
+        ("you", "Edit custom status", "status"),
+    ] {
+        let mut run = start(None, "usual");
+        run.simulator.visit(from);
+        run.tick();
+        pressed_by(&mut run, "accessibilityLabel", label);
+        assert_eq!(run.frame().route, to);
+    }
+}
+
+#[test]
+fn muting_the_server_renames_the_row() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("server.notifications");
+    run.tick();
+    assert!(label(&run, "notify-mute").starts_with("Mute "));
+    run.tap("notify-mute");
+    assert!(label(&run, "notify-mute").starts_with("Unmute "));
+}
+
+#[test]
+fn favorites_hold_the_favorited_channels() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("favorites");
+    run.tick();
+    assert!(channel_names(&run).is_empty());
 }

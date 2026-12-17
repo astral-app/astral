@@ -757,10 +757,10 @@ fn without_ids(name: &str) -> String {
         .join(" ")
 }
 
-fn answered_controls(left_out: &BTreeMap<String, String>) -> Result<Score, String> {
+fn answered_controls(asked: &Controls) -> Result<Score, String> {
     let state = repo::scratch()?;
     let mut phone = start_phone(&state.0, &Look::default(), &[])?;
-    let mut controls: BTreeMap<String, bool> = BTreeMap::new();
+    let mut controls: BTreeMap<String, (bool, &str)> = BTreeMap::new();
 
     for screen in astral_phone::SCREENS {
         phone.visit(screen.route);
@@ -770,15 +770,14 @@ fn answered_controls(left_out: &BTreeMap<String, String>) -> Result<Score, Strin
             let name = without_ids(&name);
 
             if !name.starts_with("astral ") && !name.starts_with("settings row astral") {
-                *controls.entry(name).or_default() |= answers;
+                controls.entry(name).or_insert((false, screen.route)).0 |= answers;
             }
         }
     }
 
     let mut score = Score::default();
-
-    for (name, answers) in controls {
-        if !answers && left_out.contains_key(&name) {
+    for (name, (answers, route)) in controls {
+        if !answers && asked.unanswered.contains_key(&name) {
             score.accepted += 1;
             continue;
         }
@@ -790,7 +789,7 @@ fn answered_controls(left_out: &BTreeMap<String, String>) -> Result<Score, Strin
         } else {
             score
                 .differences
-                .push(format!("{name} does nothing when pressed"));
+                .push(format!("{name} does nothing when pressed on {route}"));
         }
     }
 
@@ -850,7 +849,7 @@ fn areas(
         (
             "controls".into(),
             "answered".into(),
-            answered_controls(&controls.unanswered)?,
+            answered_controls(&controls)?,
         ),
     ];
 

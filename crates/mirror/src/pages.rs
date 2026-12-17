@@ -357,6 +357,47 @@ impl Composer<'_> {
         self.update(field, &[("value", name.into())]);
     }
 
+    fn server_mute(&mut self) {
+        let Some(row) = named(self.tree, "notify-mute") else {
+            return;
+        };
+        let verb = if self.view.server_muted {
+            "Unmute"
+        } else {
+            "Mute"
+        };
+        let name = self.snapshot.server.name.clone();
+        self.update(
+            Some(row),
+            &[("accessibilityLabel", format!("{verb} {name}").into())],
+        );
+        self.update(
+            of_kind(row, "text").first().copied(),
+            &[(
+                "spans",
+                Prop::List(vec![
+                    Prop::Map(vec![("text", format!("{verb} ").into())]),
+                    Prop::Map(vec![("text", name.into()), ("weight", 600.into())]),
+                ]),
+            )],
+        );
+    }
+
+    fn voice_mode(&mut self) {
+        let Some(mode) = self.view.voice_mode.clone() else {
+            return;
+        };
+        let Some(row) = named(self.tree, "Input Mode") else {
+            return;
+        };
+        let shown = of_kind(row, "text").last().copied();
+        self.update(shown, &[("text", mode.clone().into())]);
+        self.update(
+            Some(row),
+            &[("accessibilityLabel", format!("Input Mode, {mode}").into())],
+        );
+    }
+
     pub fn recorded_pages(&mut self) {
         self.browse_channels();
         self.favorites();
@@ -365,5 +406,7 @@ impl Composer<'_> {
         self.status_bar();
         self.own_name();
         self.profile_editor();
+        self.server_mute();
+        self.voice_mode();
     }
 }

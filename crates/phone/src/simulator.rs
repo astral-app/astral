@@ -210,6 +210,8 @@ pub struct Simulator {
     own_name: Option<String>,
     name_draft: Option<String>,
     role_color: Option<u32>,
+    server_muted: bool,
+    voice_mode: Option<String>,
     picking: Picking,
     reacting: bool,
     reaction: usize,
@@ -570,6 +572,8 @@ impl Simulator {
             own_name: None,
             name_draft: None,
             role_color: None,
+            server_muted: false,
+            voice_mode: None,
             picking: Picking::default(),
             reacting: false,
             reaction: 0,
@@ -747,6 +751,8 @@ impl Simulator {
             status_draft: self.status_draft.clone(),
             own_name: self.own_name.clone(),
             name_draft: self.name_draft.clone(),
+            server_muted: self.server_muted,
+            voice_mode: self.voice_mode.clone(),
             saved: self.saved.clone(),
             request: self.request.clone(),
             search: Some(self.search.clone()),
@@ -1549,7 +1555,10 @@ impl Simulator {
         self.sync();
         self.status_text = text;
         self.status_draft = None;
-        self.back();
+
+        if self.route() == Some(pages::STATUS) {
+            self.back();
+        }
     }
 
     fn run(&mut self, errand: Errand) {
@@ -1610,6 +1619,26 @@ impl Simulator {
                 self.search_for(query.trim());
             }
             Errand::Color(color) => self.role_color = Some(color),
+            Errand::Visit(page) => {
+                self.open(page);
+            }
+            Errand::Person(person) => self.open_profile(person),
+            Errand::Back => {
+                self.back();
+            }
+            Errand::VoiceMode(mode) => {
+                self.voice_mode = Some(mode);
+                self.back();
+            }
+            Errand::MuteServer => {
+                self.server_muted = !self.server_muted;
+                self.discord_request(
+                    "PATCH",
+                    &format!("/users/@me/guilds/{SERVER_ID}/settings"),
+                    &json!({ "muted": self.server_muted }),
+                );
+            }
+            Errand::ResetSorting => self.controls.choose(SORTING, SORTING),
             Errand::SaveColor => {
                 self.back();
 

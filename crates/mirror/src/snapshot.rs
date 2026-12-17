@@ -343,6 +343,8 @@ pub struct View {
     pub status_draft: Option<String>,
     pub own_name: Option<String>,
     pub name_draft: Option<String>,
+    pub server_muted: bool,
+    pub voice_mode: Option<String>,
     pub saved: Vec<(String, String)>,
     pub request: Form,
     pub hides_role_mentions: bool,
