@@ -76,6 +76,8 @@ pub struct Controls {
     pub named: Vec<String>,
     #[serde(default)]
     pub left_out: BTreeMap<String, String>,
+    #[serde(default)]
+    pub unanswered: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -616,6 +618,57 @@ pub fn controls_score(controls: &Controls, drawn: &[Vec<u8>]) -> Score {
     score
 }
 
+fn without_ids(name: &str) -> String {
+    name.split([':', '-', '.', ' '])
+        .map(|part| {
+            let is_id = part.len() >= LONG_NUMBER && part.bytes().all(|byte| byte.is_ascii_digit());
+
+            if is_id { "#" } else { part }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn answered_controls(left_out: &BTreeMap<String, String>) -> Result<Score, String> {
+    let state = repo::scratch()?;
+    let mut phone = start_phone(&state.0, "", &[])?;
+    let mut controls: BTreeMap<String, bool> = BTreeMap::new();
+
+    for screen in astral_phone::SCREENS {
+        phone.visit(screen.route);
+        phone.tick(now_ms());
+
+        for (name, answers) in phone.controls() {
+            let name = without_ids(&name);
+
+            if !name.starts_with("astral ") && !name.starts_with("settings row astral") {
+                *controls.entry(name).or_default() |= answers;
+            }
+        }
+    }
+
+    let mut score = Score::default();
+
+    for (name, answers) in controls {
+        if !answers && left_out.contains_key(&name) {
+            score.accepted += 1;
+            continue;
+        }
+
+        score.total += 1;
+
+        if answers {
+            score.same += 1;
+        } else {
+            score
+                .differences
+                .push(format!("{name} does nothing when pressed"));
+        }
+    }
+
+    Ok(score)
+}
+
 fn captured() -> Result<Vec<Vec<u8>>, String> {
     let mut batches = Vec::new();
 
@@ -650,12 +703,18 @@ fn rounded(percent: f64) -> f64 {
 }
 
 fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
+    let controls: Controls = read_toml(CONTROLS)?;
     let mut areas = vec![
         ("plugins".into(), "started".into(), start_every_plugin()?),
         (
             "controls".into(),
             "drawn".into(),
-            controls_score(&read_toml(CONTROLS)?, &captured()?),
+            controls_score(&controls, &captured()?),
+        ),
+        (
+            "controls".into(),
+            "answered".into(),
+            answered_controls(&controls.unanswered)?,
         ),
     ];
 

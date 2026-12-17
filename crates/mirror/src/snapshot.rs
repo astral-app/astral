@@ -320,6 +320,7 @@ pub struct View {
     pub tags: Vec<String>,
     pub managing: Managing,
     pub collapsed: BTreeSet<String>,
+    pub revealed: BTreeSet<String>,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,

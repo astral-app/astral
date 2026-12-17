@@ -23,17 +23,44 @@ static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Happened {
-    Tap { nodes: Vec<i32> },
-    Hold { nodes: Vec<i32> },
-    Type { node: i32, text: String },
-    Submit { node: i32 },
-    Slide { node: i32, value: f64 },
-    Dismiss { node: i32 },
+    Tap {
+        nodes: Vec<i32>,
+    },
+    Link {
+        node: i32,
+        link: String,
+        text: String,
+    },
+    Hold {
+        nodes: Vec<i32>,
+    },
+    Type {
+        node: i32,
+        text: String,
+    },
+    Submit {
+        node: i32,
+    },
+    Slide {
+        node: i32,
+        value: f64,
+    },
+    Dismiss {
+        node: i32,
+    },
     Back,
-    Reply { message: String },
-    Open { route: String },
-    Capture { cut: usize },
-    Network { mode: Network },
+    Reply {
+        message: String,
+    },
+    Open {
+        route: String,
+    },
+    Capture {
+        cut: usize,
+    },
+    Network {
+        mode: Network,
+    },
 }
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
@@ -117,6 +144,7 @@ fn happen(simulator: &mut Simulator, happened: Happened) -> bool {
     match happened {
         Happened::Tap { nodes } => simulator.touch(&nodes, Touch::Tap),
         Happened::Hold { nodes } => simulator.touch(&nodes, Touch::Hold),
+        Happened::Link { node, link, text } => simulator.tap_link(node, &link, &text),
         Happened::Type { node, text } => {
             simulator.type_into(node, &text);
             true

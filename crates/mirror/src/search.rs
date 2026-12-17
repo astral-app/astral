@@ -290,7 +290,7 @@ impl Page<'_> {
         }
 
         self.writing
-            .message(&message.content, message.edited)
+            .message(message)
             .into_iter()
             .map(|block| block.set("maxLines", lines))
             .collect()

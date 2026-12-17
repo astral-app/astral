@@ -144,6 +144,14 @@ pub fn find(route: &str) -> Option<Screen> {
     SCREENS.iter().copied().find(|screen| screen.route == route)
 }
 
+const INVITE: &str = "https://discord.gg/astral";
+const LINKS: [(&str, &str); 4] = [
+    ("Terms of service", "https://discord.com/terms"),
+    ("Privacy policy", "https://discord.com/privacy"),
+    ("Acknowledgements", "https://discord.com/acknowledgements"),
+    ("Support", "https://support.discord.com"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
     Tap,
@@ -191,6 +199,10 @@ pub enum Act {
     ReplyMention,
     Send,
     StopReplying,
+    Link(&'static str),
+    Copy(&'static str),
+    Myself,
+    Latest,
     Type,
     Nothing,
 }
@@ -253,7 +265,7 @@ fn place_among(pressed: &Pressed<'_>, counts: impl Fn(&Value) -> bool) -> Option
         .position(|sibling| sibling["id"] == pressed.node["id"])
 }
 
-fn message_row<'a>(pressed: &Pressed<'a>) -> Option<&'a Value> {
+pub fn message_row<'a>(pressed: &Pressed<'a>) -> Option<&'a Value> {
     std::iter::once(pressed.node)
         .chain(pressed.above.iter().copied())
         .find(|node| id_of(node) == "message-row")
@@ -464,6 +476,31 @@ fn held(pressed: &Pressed<'_>) -> Option<Act> {
         .map(|row| Act::Menu(prop(row, "key").to_owned()))
 }
 
+fn elsewhere(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+    let named = if id.is_empty() {
+        prop(pressed.node, "accessibilityLabel")
+    } else {
+        id
+    };
+
+    if let Some(url) = listed(&LINKS, named) {
+        return Some(Act::Link(url));
+    }
+
+    match named {
+        "invite-copy" | "invite-share" => Some(Act::Copy(INVITE)),
+        "Jump To Present" => Some(Act::Latest),
+        "" if prop(pressed.node, "role") == "imagebutton" && within(pressed, "you-scroll") => {
+            Some(Act::Myself)
+        }
+        "" if listens(pressed.node, "press") && within(pressed, "chat-input-container") => {
+            Some(Act::Type)
+        }
+        _ => None,
+    }
+}
+
 fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
 
@@ -492,6 +529,7 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
     }
 
     if let Some(act) = message(pressed)
+        .or_else(|| elsewhere(pressed))
         .or_else(|| friends(pressed))
         .or_else(|| forum(pressed))
     {

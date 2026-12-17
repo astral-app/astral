@@ -20,9 +20,11 @@ import {
 	settle,
 	type Motion,
 } from './screen-motion';
+import { setFadedNode } from './pressed-node';
 import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
+import { hasLinks, linkAt } from './text-links';
 
 export type PhoneScreenProps = { phone: SimulatedPhone };
 
@@ -64,6 +66,7 @@ const SWIPE_VELOCITY = 0.35;
 const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
 const SHEET_SHARE = 1 / 3;
 const SLIDER_THUMB = 38;
+const ICON_BUTTON = 48;
 const COMPOSER = 'composer';
 const MESSAGE_ROW = 'message-row';
 const FLOATING = { width: 'fill', height: 'fill', pointerEvents: 'box-none' };
@@ -87,6 +90,18 @@ function layers(node: ScreenNode): ScreenNode[] {
 		);
 
 	return node.kind === 'view' && filled ? node.children.flatMap(layers) : [node];
+}
+
+function pressLook(element: Element): 'faded' | 'lit' | null {
+	const props = nodeOf(element)?.props;
+
+	if (props?.pressFeedback === 'none' && !props.worklet) {
+		return null;
+	}
+
+	const isIcon = props?.worklet && element instanceof HTMLElement;
+
+	return isIcon && element.offsetWidth <= ICON_BUTTON ? 'faded' : 'lit';
 }
 
 function idOf(element: Element): number | undefined {
@@ -180,7 +195,14 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	function highlight(element: Element | null) {
 		pressed?.classList.remove('real-pressed');
 		pressed = element;
-		pressed?.classList.add('real-pressed');
+
+		const look = pressed && pressLook(pressed);
+
+		setFadedNode(look === 'faded' && pressed ? (idOf(pressed) ?? null) : null);
+
+		if (look === 'lit') {
+			pressed?.classList.add('real-pressed');
+		}
 	}
 
 	function release() {
@@ -311,6 +333,28 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}
 	}
 
+	function linkedTexts(point: Point): Element[] {
+		const hits = reachableAt(point);
+		const below = hits.findIndex((hit) => takes(hit, 'tap'));
+
+		return (below < 0 ? hits : hits.slice(0, below)).filter(hasLinks);
+	}
+
+	async function followLink(point: Point): Promise<boolean> {
+		for (const hit of linkedTexts(point)) {
+			const found = await linkAt(hit, point);
+			const node = idOf(hit);
+
+			if (found && node !== undefined) {
+				void phone.happen({ kind: 'link', node, ...found });
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	function follow(kind: PressKind, point: Point) {
 		const reachable = reachableAt(point);
 		const target = reachable.find((hit) => takes(hit, kind));
@@ -318,6 +362,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		if (isField(target)) {
 			target.focus();
+		} else if (target && nodeOf(target)?.props.accessibilityHidden === true) {
+			reachable.find(isField)?.focus();
 		}
 
 		if (target) {
@@ -354,6 +400,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const target = pressable(point);
 		const timer = setTimeout(
 			() => {
+				if (!held) {
+					return;
+				}
+
 				release();
 				press = null;
 				follow('hold', point);
@@ -629,7 +679,13 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}
 
 		if (!ended.dragging) {
-			follow('tap', { x: ended.x, y: ended.y });
+			const point = { x: ended.x, y: ended.y };
+
+			if (linkedTexts(point).length > 0) {
+				void followLink(point).then((followed) => followed || follow('tap', point));
+			} else {
+				follow('tap', point);
+			}
 
 			return;
 		}

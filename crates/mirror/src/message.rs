@@ -6,7 +6,7 @@ use crate::notices;
 use crate::snapshot::{
     Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
 };
-use crate::text::{Writing, label};
+use crate::text::{Writing, label, link_label};
 
 const GROUP_MS: i64 = 420_000;
 const MEDIA_WIDTH: f64 = 309.0;
@@ -440,12 +440,11 @@ fn video_card(embed: &Embed) -> Node {
                 .as_ref()
                 .map(|text| line(text, 12.0, 600, 16.333, ink::PRIMARY)),
         )
-        .maybe(
-            embed
-                .title
-                .as_ref()
-                .map(|text| line(text, 16.0, 500, 22.0, ink::LINK).set("maxLines", TITLE_LINES)),
-        );
+        .maybe(embed.title.as_ref().map(|text| {
+            link_label(text, 16.0, 500, 22.0)
+                .set("width", "fill")
+                .set("maxLines", TITLE_LINES)
+        }));
     let shown = embed
         .thumbnail
         .as_ref()
@@ -528,7 +527,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         )
         .maybe(embed.title.as_ref().map(|text| match embed.url {
             Some(_) => column(vec![
-                label(text.clone(), 16.0, 500, 22.0, ink::LINK).set("maxLines", TITLE_LINES),
+                link_label(text, 16.0, 500, 22.0).set("maxLines", TITLE_LINES),
             ]),
             None => column(writing.embed(text, 700)),
         }))
@@ -911,7 +910,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
 }
 
 fn content(message: &Message, writing: &Writing) -> Node {
-    let words = writing.message(&message.content, message.edited);
+    let words = writing.message(message);
 
     node("view")
         .set("width", "fill")

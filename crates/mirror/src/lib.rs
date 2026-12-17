@@ -8,6 +8,7 @@ mod forward;
 mod guard;
 mod inbox;
 mod ink;
+mod links;
 mod member_list;
 mod menu;
 mod message;
@@ -27,7 +28,8 @@ mod suggest;
 mod text;
 mod threads;
 
-pub use compose::{ME, compose, opening_channel};
+pub use compose::{ME, compose, link, opening_channel};
+pub use links::Link;
 pub use new_thread::suggested as suggested_thread_name;
 pub use search::{Tab, tabs};
 pub use server::SERVER_ID;
