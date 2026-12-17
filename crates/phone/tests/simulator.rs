@@ -100,7 +100,7 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
     for name in [
-        "flow", "session", "pages", "social", "emoji", "tour", "voice",
+        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice",
     ] {
         let path = format!(
             "{}/../../apps/web/public/screens/{name}.bin",
@@ -900,4 +900,152 @@ fn notifications_follow_mentions_replies_and_friends() {
     let item = run.starting("inbox.item:");
     run.tap(&item);
     assert_eq!(run.frame().route, "chat");
+}
+
+fn hold(run: &mut Run, content: &str) -> String {
+    let (row, message) = run.row(content);
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+
+    message
+}
+
+fn say(run: &mut Run, content: &str) {
+    run.write(content);
+    run.tap("send");
+}
+
+fn labelled(run: &Run, label: &str) -> i32 {
+    run.node(|node| node["props"]["accessibilityLabel"] == label)
+        .unwrap_or_else(|| panic!("nothing is called {label}"))
+}
+
+#[test]
+fn my_messages_are_edited_in_the_composer() {
+    let mut run = start(None, "usual");
+    say(&mut run, "helo there");
+    hold(&mut run, "helo there");
+    run.tap("message.actions.edit");
+    assert!(run.shows("Editing Message"));
+    assert!(run.shows("\"value\":\"helo there\""));
+    run.write("hello there");
+    run.tap("send");
+    assert!(!run.shows("Editing Message"));
+    assert!(run.shows("hello there") && !run.shows("helo there"));
+    assert!(run.shows("(edited)"));
+}
+
+#[test]
+fn reactions_come_from_the_menu_and_say_who_reacted() {
+    let mut run = start(None, "usual");
+    say(&mut run, "look at this");
+    hold(&mut run, "look at this");
+    run.tap("message.actions.quick_reaction:unicode:1f389");
+    let pill = labelled(&run, "🎉, 1 reactions, press to unreact");
+    assert!(run.simulator.touch(&[pill], Touch::Hold));
+    run.tick();
+    assert_eq!(run.frame().route, "reactions");
+    assert!(run.shows("\"text\":\"Nova\""));
+    run.simulator.back();
+    run.tick();
+    hold(&mut run, "look at this");
+    run.tap("message.actions.reactions");
+    assert_eq!(run.frame().route, "reactions");
+}
+
+#[test]
+fn a_pinned_message_is_listed_and_unpinned() {
+    let mut run = start(None, "moderator");
+    say(&mut run, "read this first");
+    hold(&mut run, "read this first");
+    run.tap("message.actions.pin");
+    assert!(run.shows(" to this channel. See all "));
+    run.tap("dm.header");
+    let pins = labelled(&run, "Pins");
+    assert!(run.simulator.touch(&[pins], Touch::Tap));
+    run.tick();
+    assert!(run.shows("\"index\":2"));
+    assert!(run.shows("read this first"));
+    run.simulator.back();
+    run.tick();
+    hold(&mut run, "read this first");
+    run.tap("message.actions.unpin");
+    hold(&mut run, "read this first");
+    assert!(run.shows("message.actions.pin\""));
+}
+
+#[test]
+fn a_message_is_forwarded_to_a_person_with_a_note() {
+    let mut run = start(None, "usual");
+    hold(&mut run, "the new build looks");
+    run.tap("message.actions.forward");
+    assert_eq!(run.frame().route, "forward");
+    assert!(
+        run.node(|node| node["props"]["accessibilityId"] == "share-send")
+            .is_none()
+    );
+    let person = run.starting("share.destination.user:");
+    run.tap(&person);
+    let note = run.named("share-message");
+    run.simulator.type_into(note, "what do you think?");
+    run.tick();
+    run.tap("share-send");
+    assert_eq!(run.frame().route, "chat");
+    let server = run.simulator.server();
+    let sent: Vec<&Value> = server
+        .messages
+        .values()
+        .flat_map(|messages| messages.values())
+        .filter(|message| message["author"]["id"] == ME)
+        .collect();
+    assert!(
+        sent.iter()
+            .any(|message| message["message_snapshots"].is_array())
+    );
+    assert!(
+        sent.iter()
+            .any(|message| message["content"] == "what do you think?")
+    );
+}
+
+#[test]
+fn a_thread_grows_from_a_message() {
+    let mut run = start(None, "usual");
+    hold(&mut run, "the new build looks");
+    run.tap("message.actions.create_thread");
+    assert_eq!(run.frame().route, "thread.new");
+    let name = run.named("thread.name");
+    run.simulator.type_into(name, "Build talk");
+    run.tick();
+    run.write("what is new in it?");
+    run.tap("send");
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows("Started by "));
+    assert!(run.shows("what is new in it?"));
+    assert!(run.shows("the new build looks"));
+    assert!(run.simulator.back());
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows(" started a thread: "));
+    assert!(run.shows("1 Message\""));
+    let card = run
+        .node(|node| {
+            node["props"]["key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("thread-card:"))
+        })
+        .expect("the thread's card");
+    assert!(run.simulator.touch(&[card], Touch::Tap));
+    run.tick();
+    assert!(run.shows("Started by "));
+    run.simulator.back();
+    run.tick();
+    run.tap("dm.header");
+    let threads = run.named("threads.tab");
+    assert!(run.simulator.touch(&[threads], Touch::Tap));
+    run.tick();
+    assert!(run.shows("JOINED THREADS - 1"));
+    let row = run.starting("threads.row:");
+    run.tap(&row);
+    assert!(run.shows("what is new in it?"));
 }

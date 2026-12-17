@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    Channel, Direct, Embed, Friend, Group, ME, Message, Person, Picture, Reaction, Reply, Role,
+    Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction, Reply, Role,
     SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
 };
 use serde_json::{Value, json};
@@ -18,6 +18,9 @@ const DEFAULT_AVATARS: u64 = 6;
 const PINNED: u64 = 1 << 1;
 const JOINED: u64 = 7;
 const REPLY: u64 = 19;
+const PIN_NOTICE: u64 = 6;
+pub(crate) const THREAD_NOTICE: u64 = 18;
+pub(crate) const THREAD_STARTER: u64 = 21;
 const OWNER: &str = "1575508337838006283";
 const FIRST_ROLE: u64 = 1_575_508_337_900_000_000;
 const JOINED_AT: &str = "2026-11-01T12:00:00.000000+00:00";
@@ -244,11 +247,11 @@ fn message_json(
         .chain(message.files.iter().enumerate().map(|(index, file)| {
             json!({
                 "id": ids::snowflake(at, 100 + index as u64),
-                "filename": file,
+                "filename": file.name,
                 "content_type": "application/octet-stream",
-                "size": 0,
-                "url": format!("https://cdn.discordapp.com/attachments/{channel}/{}/{file}", message.id),
-                "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{}/{file}", message.id),
+                "size": file.bytes,
+                "url": format!("https://cdn.discordapp.com/attachments/{channel}/{}/{}", message.id, file.name),
+                "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{}/{}", message.id, file.name),
             })
         }))
         .collect();
@@ -593,7 +596,7 @@ impl World {
             .collect()
     }
 
-    fn shown_as(&self, id: &str) -> String {
+    pub fn shown_as(&self, id: &str) -> String {
         if id == self.me {
             ME.to_owned()
         } else {
@@ -601,7 +604,46 @@ impl World {
         }
     }
 
+    fn notice(message: &Value) -> Option<Notice> {
+        let reference = &message["message_reference"];
+
+        match message["type"].as_u64()? {
+            PIN_NOTICE => Some(Notice::Pin(text(reference, "message_id").to_owned())),
+            THREAD_NOTICE => Some(Notice::Thread(
+                text(reference, "channel_id").to_owned(),
+                text(message, "content").to_owned(),
+            )),
+            _ => None,
+        }
+    }
+
     pub fn shown_message(&self, message: &Value) -> Message {
+        if message["type"] == THREAD_STARTER && message["referenced_message"].is_object() {
+            return Message {
+                id: text(message, "id").to_owned(),
+                ..self.shown_message(&message["referenced_message"])
+            };
+        }
+
+        let original = &message["message_snapshots"][0]["message"];
+
+        if original.is_object() {
+            return Message {
+                id: text(message, "id").to_owned(),
+                author: self.shown_as(text(&message["author"], "id")),
+                forwarded: true,
+                pinned: message["pinned"] == true,
+                reply: None,
+                reactions: message["reactions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(reaction_of)
+                    .collect(),
+                ..self.shown_message(original)
+            };
+        }
+
         let (images, files): (Vec<&Value>, Vec<&Value>) = message["attachments"]
             .as_array()
             .into_iter()
@@ -620,6 +662,7 @@ impl World {
                 .unwrap_or_else(|| self.shown_message(original).quoted());
 
             Reply {
+                of: text(original, "id").to_owned(),
                 author: self.shown_as(text(&original["author"], "id")),
                 pinged: message["mentions"].as_array().is_some_and(|people| {
                     people
@@ -636,12 +679,17 @@ impl World {
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
             pinned: message["pinned"] == true,
+            forwarded: false,
+            notice: Self::notice(message),
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),
             files: files
                 .into_iter()
-                .map(|file| text(file, "filename").to_owned())
+                .map(|file| File {
+                    name: text(file, "filename").to_owned(),
+                    bytes: file["size"].as_u64().unwrap_or_default(),
+                })
                 .collect(),
             embeds: message["embeds"]
                 .as_array()

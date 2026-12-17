@@ -1,6 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::ids;
+use crate::mirrored::{THREAD_NOTICE, THREAD_STARTER};
 use crate::people::Act;
 use crate::permissions::{
     ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, CHANGE_NICKNAME, CREATE_PUBLIC_THREADS, KICK_MEMBERS,
@@ -20,6 +21,7 @@ const MESSAGE_WINDOW_MS: i64 = 5000;
 const MESSAGES_PER_WINDOW: usize = 5;
 const REQUESTS_PER_SECOND: usize = 50;
 const SECOND_MS: i64 = 1000;
+const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -404,7 +406,8 @@ impl World {
             || ["sticker_ids", "embeds", "components"]
                 .iter()
                 .any(|name| body[*name].as_array().is_some_and(|list| !list.is_empty()))
-            || body["poll"].is_object();
+            || body["poll"].is_object()
+            || body["message_reference"]["type"] == FORWARD;
 
         if content.is_empty() && !has_extras {
             return Err(refuse(400, 50006, "Cannot send an empty message"));
@@ -449,7 +452,7 @@ impl World {
                     "Unknown message",
                 ));
             };
-            let forwarded = body["message_reference"]["type"] == 1;
+            let forwarded = body["message_reference"]["type"] == FORWARD;
             message["message_reference"] = json!({
                 "type": u8::from(forwarded), "channel_id": source, "message_id": answered, "guild_id": self.guild_of(source),
             });
@@ -853,6 +856,32 @@ impl World {
         }))
     }
 
+    fn announce_thread(&mut self, channel: &str, thread: &str, name: &str, from: Option<&str>) {
+        let me = self.me.clone();
+        let guild = self.guild_of(channel);
+
+        if let Some(original) = from
+            .and_then(|message| self.message(channel, message))
+            .map(public)
+        {
+            let mut starter = self.compose(thread, &me, "");
+            starter["type"] = json!(THREAD_STARTER);
+            starter["message_reference"] =
+                json!({ "channel_id": channel, "message_id": original["id"], "guild_id": guild });
+            starter["referenced_message"] = original;
+            self.post(starter);
+
+            if let Some(opened) = self.channels.get_mut(thread) {
+                opened["message_count"] = json!(0);
+            }
+        }
+
+        let mut notice = self.compose(channel, &me, name);
+        notice["type"] = json!(THREAD_NOTICE);
+        notice["message_reference"] = json!({ "channel_id": thread, "guild_id": guild });
+        self.post(notice);
+    }
+
     fn open_thread(
         &mut self,
         channel: &str,
@@ -932,6 +961,10 @@ impl World {
         let mut event = thread.clone();
         event["newly_created"] = json!(true);
         self.emit("THREAD_CREATE", event);
+
+        if !in_forum {
+            self.announce_thread(channel, &id, &name, from);
+        }
 
         if in_forum {
             let message = self.send(&id, &thread, opening)?;

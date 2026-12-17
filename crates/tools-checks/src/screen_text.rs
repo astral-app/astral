@@ -2,16 +2,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use memchr::memmem;
 
-pub const PIECE_KEYS: [&str; 6] = [
+pub const PIECE_KEYS: [&str; 8] = [
     "text",
     "paragraphs.text",
     "spans.text",
     "spans.linkName",
     "accessibilityText",
     "accessibilityLabel",
+    "forceValue.text",
+    "largeContent.title",
 ];
 
-pub const DISPLAY_KEYS: [&str; 16] = [
+pub const DISPLAY_KEYS: [&str; 19] = [
     "text",
     "value",
     "paragraphs.text",
@@ -28,6 +30,9 @@ pub const DISPLAY_KEYS: [&str; 16] = [
     "accessibilityTapLabel",
     "selectionFormats.items.label",
     "placeholder",
+    "forceValue.text",
+    "largeContent.title",
+    "truncationLabel.text",
 ];
 
 const MIN_BINARY_MATCH: usize = 6;

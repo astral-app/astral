@@ -150,8 +150,8 @@ impl Transcoder<'_, '_> {
     }
 
     fn ids(&mut self) -> Option<()> {
-        let count = self.copy_count()?;
-        self.copy(count as usize * 4)
+        let count = self.copy_u32()? as usize;
+        self.copy(count.checked_mul(4)?)
     }
 
     fn op(&mut self, op: u8) -> Option<()> {
@@ -221,4 +221,22 @@ pub fn map_strings<'a>(
     }
 
     Some(transcoder.out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MANY_IDS: u32 = 6000;
+
+    #[test]
+    fn a_batch_may_share_thousands_of_values() {
+        let mut batch = vec![1, Op::SharedValues as u8];
+        batch.extend_from_slice(&MANY_IDS.to_le_bytes());
+        batch.extend((0..MANY_IDS).flat_map(u32::to_le_bytes));
+        let mut keep = |_: &str, _: &[u8]| None;
+
+        assert_eq!(map_strings(&batch, &[], &mut keep), Some(batch.clone()));
+        assert!(crate::replay::read(&batch).is_some());
+    }
 }

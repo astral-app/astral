@@ -92,6 +92,7 @@ pub struct Reaction {
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Reply {
+    pub of: String,
     pub author: String,
     pub content: String,
     pub media: bool,
@@ -106,6 +107,36 @@ pub struct Sticker {
     pub format_type: u8,
 }
 
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(from = "FileSource")]
+pub struct File {
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FileSource {
+    Name(String),
+    Known { name: String, bytes: u64 },
+}
+
+impl From<FileSource> for File {
+    fn from(source: FileSource) -> Self {
+        match source {
+            FileSource::Name(name) => Self { name, bytes: 0 },
+            FileSource::Known { name, bytes } => Self { name, bytes },
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Notice {
+    Pin(String),
+    Thread(String, String),
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Message {
@@ -114,10 +145,12 @@ pub struct Message {
     pub edited: bool,
     pub joined: bool,
     pub pinned: bool,
+    pub forwarded: bool,
+    pub notice: Option<Notice>,
     pub content: String,
     pub reply: Option<Reply>,
     pub images: Vec<Picture>,
-    pub files: Vec<String>,
+    pub files: Vec<File>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
@@ -136,6 +169,7 @@ impl Embed {
 impl Message {
     pub fn quoted(&self) -> Reply {
         Reply {
+            of: self.id.clone(),
             author: self.author.clone(),
             content: self.content.clone(),
             media: self.content.is_empty() || self.is_only_media(),
@@ -158,6 +192,7 @@ impl Message {
 
     pub fn is_empty(&self) -> bool {
         !self.joined
+            && self.notice.is_none()
             && self.content.is_empty()
             && self.images.is_empty()
             && self.files.is_empty()
@@ -247,6 +282,12 @@ pub struct View {
     pub revision: u64,
     pub drafting: bool,
     pub replying: Option<String>,
+    pub quiet_reply: bool,
+    pub editing: bool,
+    pub reaction: usize,
+    pub reactors: Vec<String>,
+    pub details_tab: usize,
+    pub forwarding: Forwarding,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,
@@ -261,6 +302,14 @@ pub struct View {
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Forwarding {
+    pub query: String,
+    pub picked: Vec<String>,
+    pub note: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

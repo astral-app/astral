@@ -6,7 +6,8 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    Form, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
+    Form, Forwarding, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
+    suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,11 @@ const COMPOSER: &str = "composer";
 const SEARCH: &str = "search";
 const SEARCH_RESULTS: &str = "search.results";
 const SEARCH_PREVIEW: &str = "search.preview";
+const FORWARD: &str = "forward";
+const REACTIONS: &str = "reactions";
+const NEW_THREAD: &str = "thread.new";
+const FORWARDED: u64 = 1;
+const PUBLIC_THREAD: u64 = 11;
 const TEST_CHANNEL: &str = "test-channel";
 const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
@@ -150,6 +156,13 @@ pub struct Simulator {
     gripped: Option<(i32, String)>,
     pictures: Pictures,
     replying: Option<String>,
+    quiet_reply: bool,
+    editing: Option<String>,
+    reacting: bool,
+    reaction: usize,
+    reactors: Vec<String>,
+    details_tab: usize,
+    forwarding: Forwarding,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     signed_in: bool,
@@ -333,6 +346,13 @@ impl Simulator {
             gripped: None,
             pictures: Pictures::default(),
             replying: None,
+            quiet_reply: false,
+            editing: None,
+            reacting: false,
+            reaction: 0,
+            reactors: Vec::new(),
+            details_tab: 0,
+            forwarding: Forwarding::default(),
             pressed: None,
             collapsed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
@@ -399,6 +419,12 @@ impl Simulator {
             draft: Some(self.draft.clone()),
             moderates,
             replying: self.replying.clone(),
+            quiet_reply: self.quiet_reply,
+            editing: self.editing.is_some(),
+            reaction: self.reaction,
+            reactors: self.reactors.clone(),
+            details_tab: self.details_tab,
+            forwarding: self.forwarding.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
@@ -625,12 +651,14 @@ impl Simulator {
 
         let left = self.stack.pop();
 
-        if left.is_some_and(|stop| stop.screen.route == POST)
+        let in_place = matches!(self.route(), Some(CHAT | FORUM));
+
+        if left.is_some_and(|stop| matches!(stop.screen.route, POST | CHAT))
+            && in_place
             && let Some(parent) = self.parent()
         {
             self.channel = parent;
-            self.draft.clear();
-            self.replying = None;
+            self.forget_writing();
         }
 
         self.draw();
@@ -639,12 +667,18 @@ impl Simulator {
         true
     }
 
+    fn route(&self) -> Option<&'static str> {
+        self.stack.last().map(|stop| stop.screen.route)
+    }
+
+    fn forget_writing(&mut self) {
+        self.draft.clear();
+        self.replying = None;
+        self.editing = None;
+    }
+
     fn close_menu(&mut self) {
-        if self
-            .stack
-            .last()
-            .is_some_and(|stop| stop.screen.route == "menu")
-        {
+        if self.route() == Some("menu") {
             self.back();
         }
     }
@@ -819,7 +853,10 @@ impl Simulator {
             self.stale = true;
         }
 
-        if composer && !handled {
+        if composer && !handled && self.route() == Some(NEW_THREAD) {
+            text.clone_into(&mut self.form.message);
+            self.stale = true;
+        } else if composer && !handled {
             if self.draft.is_empty() && !text.is_empty() {
                 self.discord_request(
                     "POST",
@@ -837,6 +874,9 @@ impl Simulator {
             "post-title" => text.clone_into(&mut self.form.title),
             "post-message" => text.clone_into(&mut self.form.message),
             "channel.settings.name" => self.renaming = Some(text.to_owned()),
+            "thread.name" => text.clone_into(&mut self.form.title),
+            "share.search" => text.clone_into(&mut self.forwarding.query),
+            "share-message" => text.clone_into(&mut self.forwarding.note),
             _ => return,
         }
 
@@ -1012,6 +1052,8 @@ impl Simulator {
                 }
 
                 self.renaming = None;
+                self.details_tab = 0;
+                self.reacting = false;
                 let is_thread = self
                     .client
                     .channels
@@ -1026,7 +1068,40 @@ impl Simulator {
             }
             Act::Swap(route) => self.swap(route),
             Act::Tab(place) => {
-                self.search.tab = place;
+                if self.route().is_some_and(|route| route.starts_with(SEARCH)) {
+                    self.search.tab = place;
+                } else {
+                    self.details_tab = place;
+                }
+
+                self.stale = true;
+            }
+            Act::Reactions(message, place) => {
+                self.pressed = Some(message);
+                self.show_reactors(place);
+                self.open(REACTIONS);
+            }
+            Act::Reactors(place) => self.show_reactors(place),
+            Act::Emoji(emoji) => self.pick_emoji(&emoji),
+            Act::Reveal(message) => {
+                self.effects
+                    .push(json!({ "kind": "reveal", "message": message }));
+            }
+            Act::OpenThread(thread) => self.open_thread(&thread, node),
+            Act::Destination(destination) => {
+                let picked = &mut self.forwarding.picked;
+
+                if let Some(place) = picked.iter().position(|known| *known == destination) {
+                    picked.remove(place);
+                } else {
+                    picked.push(destination);
+                }
+
+                self.stale = true;
+            }
+            Act::Forward => self.forward(),
+            Act::ReplyMention => {
+                self.quiet_reply = !self.quiet_reply;
                 self.stale = true;
             }
             Act::ClearSearch => self.search_for(""),
@@ -1099,8 +1174,13 @@ impl Simulator {
             }
             Act::Message(action) => self.act_on_message(&action, node),
             Act::React(message, place) => self.toggle_reaction(&message, place),
+            Act::Send if self.route() == Some(NEW_THREAD) => self.create_thread(),
             Act::Send => self.send(),
             Act::StopReplying => {
+                if self.editing.take().is_some() {
+                    self.compose(String::new());
+                }
+
                 self.replying = None;
                 self.stale = true;
             }
@@ -1185,8 +1265,7 @@ impl Simulator {
 
         if self.channel != id {
             self.channel = id.to_owned();
-            self.draft.clear();
-            self.replying = None;
+            self.forget_writing();
         }
 
         self.open(self.place());
@@ -1260,18 +1339,44 @@ impl Simulator {
     }
 
     fn act_on_message(&mut self, action: &str, node: &Value) {
+        if let Some(codes) = action.strip_prefix("quick_reaction:unicode:") {
+            self.react(codes);
+            self.close_menu();
+            return;
+        }
+
+        if action == "create_thread" {
+            self.start_thread();
+            return;
+        }
+
         let Some(message) = self.pressed.clone() else {
             return;
         };
         let path = format!("/channels/{}/messages/{message}", self.channel);
+        let pin = format!("/channels/{}/pins/{message}", self.channel);
         let content = self
             .client
             .message(&self.channel, &message)
             .map(|found| found["content"].as_str().unwrap_or_default().to_owned())
             .unwrap_or_default();
+        self.close_menu();
 
         match action {
-            "reply" => self.replying = Some(message),
+            "reply" => {
+                if self.editing.take().is_some() {
+                    self.compose(String::new());
+                }
+
+                self.quiet_reply = false;
+                self.replying = Some(message);
+            }
+            "edit" => {
+                self.replying = None;
+                self.editing = Some(message);
+                let shown = suggest::without_mentions(&content, &self.client.snapshot(), &self.client.me);
+                self.compose(shown);
+            }
             "copy_text" => self.copy(&content),
             "copy_id" => self.copy(&message),
             "copy_link" => {
@@ -1285,16 +1390,267 @@ impl Simulator {
                 self.discord_request("DELETE", &path, &Value::Null);
             }
             "pin" => {
-                self.discord_request(
-                    "PUT",
-                    &format!("/channels/{}/pins/{message}", self.channel),
-                    &Value::Null,
-                );
+                self.discord_request("PUT", &pin, &Value::Null);
+            }
+            "unpin" => {
+                self.discord_request("DELETE", &pin, &Value::Null);
+            }
+            "remove_all_reactions" => {
+                self.discord_request("DELETE", &format!("{path}/reactions"), &Value::Null);
+            }
+            "reactions" => {
+                self.show_reactors(0);
+                self.open(REACTIONS);
+            }
+            "add_reaction" => {
+                self.open("emoji");
+                self.reacting = true;
+            }
+            "forward" => {
+                self.forwarding = Forwarding::default();
+                self.open(FORWARD);
+            }
+            "view_thread" => self.open_thread(&message, node),
+            "mark_unread" => self.mark_unread(&message),
+            "send_dm" => {
+                if let Some(author) = self.pressed_author() {
+                    self.open_direct(&author, node);
+                }
+            }
+            "mention" => {
+                if let Some(author) = self.pressed_author() {
+                    let shown = self.client.shown_as(&author);
+                    let draft = suggest::pick_person(
+                        &format!("{}@", self.draft),
+                        &self.client.snapshot(),
+                        &shown,
+                    );
+                    self.compose(draft);
+                }
             }
             _ => self.not_simulated(node),
         }
 
+        self.stale = true;
+    }
+
+    fn compose(&mut self, text: String) {
+        self.effects
+            .push(json!({ "kind": "composer", "text": text, "focus": !text.is_empty() }));
+        self.draft = text;
+        self.stale = true;
+    }
+
+    fn mark_unread(&mut self, message: &str) {
+        let before = self
+            .client
+            .messages
+            .get(&self.channel)
+            .into_iter()
+            .flat_map(|messages| messages.values())
+            .filter_map(|known| known["id"].as_str())
+            .take_while(|known| *known != message)
+            .last()
+            .unwrap_or("0")
+            .to_owned();
+        self.discord_request(
+            "POST",
+            &format!("/channels/{}/messages/{before}/ack", self.channel),
+            &json!({ "manual": true, "mention_count": 0 }),
+        );
+    }
+
+    fn react(&mut self, codes: &str) {
+        let Some(emoji) = routes::emoji_text(codes) else {
+            return;
+        };
+        self.react_with(&emoji);
+    }
+
+    fn react_with(&mut self, emoji: &str) {
+        let Some(message) = self.pressed.clone() else {
+            return;
+        };
+        self.discord_request(
+            "PUT",
+            &format!(
+                "/channels/{}/messages/{message}/reactions/{}/@me",
+                self.channel,
+                escaped(emoji)
+            ),
+            &Value::Null,
+        );
+    }
+
+    fn pick_emoji(&mut self, emoji: &str) {
+        if std::mem::take(&mut self.reacting) {
+            self.back();
+            self.react_with(emoji);
+            return;
+        }
+
+        let spaced = if self.draft.is_empty() || self.draft.ends_with(' ') {
+            ""
+        } else {
+            " "
+        };
+        self.draft = format!("{}{spaced}{emoji} ", self.draft);
+        self.effects
+            .push(json!({ "kind": "composer", "text": self.draft }));
+        self.stale = true;
+    }
+
+    fn start_thread(&mut self) {
+        if self.route() != Some("menu") {
+            self.pressed = None;
+        }
+
         self.close_menu();
+
+        if self.route() != Some(CHAT) {
+            self.back();
+        }
+
+        self.form = Form::default();
+        self.open(NEW_THREAD);
+    }
+
+    fn create_thread(&mut self) {
+        let channel = self.channel.clone();
+        let source = self.pressed.clone();
+        let said = source
+            .as_deref()
+            .and_then(|message| self.client.message(&channel, message))
+            .map(|message| self.client.shown_message(message).content)
+            .unwrap_or_default();
+        let typed = self.form.title.trim().to_owned();
+        let name = if typed.is_empty() {
+            suggested_thread_name(&said)
+        } else {
+            typed
+        };
+        let first = self.form.message.trim().to_owned();
+
+        if source.is_none() && first.is_empty() {
+            return;
+        }
+
+        let path = source.map_or_else(
+            || format!("/channels/{channel}/threads"),
+            |message| format!("/channels/{channel}/messages/{message}/threads"),
+        );
+        let opened = self
+            .discord_request(
+                "POST",
+                &path,
+                &json!({ "name": name, "type": PUBLIC_THREAD, "auto_archive_duration": 4320 }),
+            )
+            .filter(|answer| answer.status < 300)
+            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok());
+        let Some(thread) = opened.as_ref().and_then(|thread| thread["id"].as_str()) else {
+            return;
+        };
+
+        if !first.is_empty() {
+            let nonce = self.server.fresh_id();
+            self.discord_request(
+                "POST",
+                &format!("/channels/{thread}/messages"),
+                &json!({ "content": first, "nonce": nonce, "tts": false, "flags": 0 }),
+            );
+        }
+
+        self.form = Form::default();
+        self.open_thread(thread, &Value::Null);
+    }
+
+    fn open_thread(&mut self, thread: &str, node: &Value) {
+        if !self.client.channels.contains_key(thread) {
+            self.not_simulated(node);
+            return;
+        }
+
+        let base = self
+            .stack
+            .iter()
+            .take_while(|stop| matches!(stop.screen.route, ROOT | CHAT))
+            .count();
+        self.stack.truncate(base);
+
+        if self.channel != thread {
+            thread.clone_into(&mut self.channel);
+            self.forget_writing();
+        }
+
+        self.open(self.place());
+        self.acknowledge();
+    }
+
+    fn forward(&mut self) {
+        let Some(message) = self.pressed.clone() else {
+            return;
+        };
+        let source = self.channel.clone();
+        let Forwarding { picked, note, .. } = std::mem::take(&mut self.forwarding);
+
+        for destination in picked {
+            let Some(channel) = self.destination(&destination) else {
+                continue;
+            };
+            let path = format!("/channels/{channel}/messages");
+            let nonce = self.server.fresh_id();
+            self.discord_request(
+                "POST",
+                &path,
+                &json!({
+                    "content": "",
+                    "nonce": nonce,
+                    "tts": false,
+                    "flags": 0,
+                    "message_reference": { "type": FORWARDED, "channel_id": source, "message_id": message },
+                }),
+            );
+
+            if !note.trim().is_empty() {
+                let nonce = self.server.fresh_id();
+                self.discord_request(
+                    "POST",
+                    &path,
+                    &json!({ "content": note.trim(), "nonce": nonce, "tts": false, "flags": 0 }),
+                );
+            }
+        }
+
+        self.back();
+    }
+
+    fn destination(&mut self, picked: &str) -> Option<String> {
+        match picked.split_once(':')? {
+            ("user", person) => self
+                .discord_request(
+                    "POST",
+                    "/users/@me/channels",
+                    &json!({ "recipients": [person] }),
+                )
+                .filter(|answer| answer.status < 300)
+                .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
+                .and_then(|channel| channel["id"].as_str().map(str::to_owned)),
+            (_, channel) => Some(channel.to_owned()),
+        }
+    }
+
+    fn save_edit(&mut self, message: &str, written: &str) {
+        let content = suggest::with_mentions(written, &self.client.snapshot(), &self.client.me);
+        let saved = self.discord_request(
+            "PATCH",
+            &format!("/channels/{}/messages/{message}", self.channel),
+            &json!({ "content": content }),
+        );
+
+        if saved.is_some_and(|response| response.status < 300) {
+            self.editing = None;
+            self.compose(String::new());
+        }
     }
 
     fn copy(&mut self, text: &str) {
@@ -1303,24 +1659,53 @@ impl Simulator {
             .push(json!({ "kind": "clipboard", "text": text }));
     }
 
-    fn toggle_reaction(&mut self, message: &str, place: usize) {
-        let Some(reaction) = self
-            .client
-            .message(&self.channel, message)
-            .map(|found| found["reactions"][place].clone())
-            .filter(Value::is_object)
-        else {
-            return;
-        };
-        let name = reaction["emoji"]["name"].as_str().unwrap_or_default();
+    fn reaction_at(&self, message: &str, place: usize) -> Option<(String, bool)> {
+        let reaction = &self.client.message(&self.channel, message)?["reactions"][place];
+        let name = reaction["emoji"]["name"].as_str()?;
         let emoji = reaction["emoji"]["id"]
             .as_str()
             .map_or_else(|| escaped(name), |id| format!("{name}:{id}"));
-        let method = if reaction["me"] == true {
-            "DELETE"
-        } else {
-            "PUT"
+
+        Some((emoji, reaction["me"] == true))
+    }
+
+    fn show_reactors(&mut self, place: usize) {
+        self.reaction = place;
+        self.reactors.clear();
+        self.stale = true;
+
+        let Some(message) = self.pressed.clone() else {
+            return;
         };
+        let Some((emoji, _)) = self.reaction_at(&message, place) else {
+            return;
+        };
+        let people = self
+            .discord_request(
+                "GET",
+                &format!(
+                    "/channels/{}/messages/{message}/reactions/{emoji}?limit=100&type=0",
+                    self.channel
+                ),
+                &Value::Null,
+            )
+            .filter(|answer| answer.status < 300)
+            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
+            .unwrap_or_default();
+        self.reactors = people
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|person| person["id"].as_str())
+            .map(|id| self.client.shown_as(id))
+            .collect();
+    }
+
+    fn toggle_reaction(&mut self, message: &str, place: usize) {
+        let Some((emoji, mine)) = self.reaction_at(message, place) else {
+            return;
+        };
+        let method = if mine { "DELETE" } else { "PUT" };
         self.discord_request(
             method,
             &format!(
@@ -1333,6 +1718,11 @@ impl Simulator {
 
     fn send(&mut self) {
         let written = self.draft.trim().to_owned();
+
+        if let Some(message) = self.editing.clone() {
+            self.save_edit(&message, &written);
+            return;
+        }
 
         if written.is_empty() || self.run_command(&written) {
             return;
@@ -1351,6 +1741,11 @@ impl Simulator {
         if let Some(message) = &self.replying {
             body["message_reference"] =
                 json!({ "channel_id": self.channel, "message_id": message });
+
+            if self.quiet_reply {
+                body["allowed_mentions"] =
+                    json!({ "parse": ["users", "roles", "everyone"], "replied_user": false });
+            }
         }
 
         let sent = self.discord_request(

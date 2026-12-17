@@ -252,6 +252,17 @@ pub fn with_mentions(content: &str, snapshot: &Snapshot, me: &str) -> String {
         .collect()
 }
 
+pub fn without_mentions(content: &str, snapshot: &Snapshot, me: &str) -> String {
+    snapshot
+        .people
+        .iter()
+        .fold(content.to_owned(), |shown, (id, person)| {
+            let id = if id == ME { me } else { id };
+
+            shown.replace(&format!("<@{id}>"), &format!("@{}", person.username))
+        })
+}
+
 pub fn built_in(content: &str) -> Option<String> {
     let (name, rest) = content
         .strip_prefix('/')?
