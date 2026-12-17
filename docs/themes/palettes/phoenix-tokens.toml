@@ -1,5 +1,5 @@
 name = "Phoenix semantic colours"
-source = "Discord 359.0 PhoenixFatClient (iOS) and 358.111 libapp.so (Android)"
+source = "Discord 358.0 for iOS"
 themes = ["ash", "dark", "light", "onyx"]
 
 [colors.ACTIVITY_TIMEBAR_PROGRESS_BACKGROUND]
