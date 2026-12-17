@@ -594,3 +594,27 @@ fn a_popover_opens_beside_its_button_over_everything() {
     assert_eq!(row.frame, [168.0, 50.0, 220.0, 300.0]);
     assert!(drawing.shapes.iter().any(|shape| shape.frame == row.frame));
 }
+
+#[test]
+fn a_popover_in_a_scrolling_area_opens_beside_its_button() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 400.0,
+        "height": 800.0,
+        "tree": { "kind": "view", "props": { "height": "fill" }, "children": [
+            { "kind": "view", "props": { "height": 100 } },
+            { "kind": "scroll", "props": { "height": 600, "width": "fill" }, "children": [
+                { "kind": "view", "props": { "width": 40, "height": 40, "role": "button" }, "children": [
+                    { "kind": "popover", "props": { "minWidth": 220, "offset": 10 }, "children": [
+                        { "kind": "view", "props": { "height": 90, "accessibilityId": "row" } },
+                    ] },
+                ] },
+            ] },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+    let row = drawing.targets.last().expect("the popover's row");
+
+    assert_eq!(row.id.as_deref(), Some("row"));
+    assert_eq!(row.frame, [12.0, 150.0, 220.0, 90.0]);
+}

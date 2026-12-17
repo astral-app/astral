@@ -9,6 +9,8 @@ use crate::server::channel_icon;
 use crate::snapshot::{Channel, Choice, ChoiceOption};
 use crate::text::label;
 
+const REPORT_APP: &str = "Report App";
+const REPORT_PERSON: &str = "Report User Profile";
 const RECORDED_EMOJI: &str = "emoji://1f602";
 const OWN_EMOJI: &str = "emoji://1f600";
 pub const MAIN_PROFILE: &str = "Main Profile";
@@ -377,6 +379,29 @@ impl Composer<'_> {
         }
     }
 
+    fn report_row(&mut self) {
+        let is_app = self
+            .view
+            .person
+            .as_ref()
+            .is_none_or(|id| self.snapshot.person(id).bot);
+
+        if is_app {
+            return;
+        }
+
+        for part in all(self.tree, &|node| {
+            prop(node, "accessibilityLabel") == REPORT_APP || prop(node, "text") == REPORT_APP
+        }) {
+            let name = if part["kind"] == "text" {
+                "text"
+            } else {
+                "accessibilityLabel"
+            };
+            self.update(Some(part), &[(name, REPORT_PERSON.into())]);
+        }
+    }
+
     fn own_emoji(&mut self) {
         if named(self.tree, "custom-status-clear-at-row").is_none() {
             return;
@@ -397,6 +422,7 @@ impl Composer<'_> {
         }
 
         self.own_emoji();
+        self.report_row();
         self.categories();
         self.clear_after();
         self.profile_choice();

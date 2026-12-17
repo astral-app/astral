@@ -2193,6 +2193,8 @@ fn a_person_is_blocked_from_the_profile_menu() {
     run.tap(&author);
     run.tap("Open User Action menu");
     assert_eq!(run.frame().route, "profile.menu");
+    assert!(run.shows("Report User Profile"));
+    assert!(!run.shows("Add App"));
     pressed_by(&mut run, "accessibilityLabel", "Block");
     assert_eq!(run.frame().route, "profile");
     assert!(

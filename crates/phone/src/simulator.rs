@@ -19,7 +19,7 @@ use crate::choices::{self, COMMUNITY, Outcome, Question};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
-use crate::laid_over::{is_laid_over, lay_sheet_over, recorded_id};
+use crate::laid_over::{is_laid_over, lay_over, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, CLEAR, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -788,7 +788,11 @@ impl Simulator {
             form: Some(self.form.clone()),
             renaming: self.renaming.clone(),
             friend_query: self.friend_query.clone(),
-            person: self.person.clone(),
+            person: self.person.clone().or_else(|| {
+                (self.route() == Some(pages::MENU))
+                    .then(|| self.pressed_author())
+                    .flatten()
+            }),
             hides_role_mentions: self.controls.is_off("inbox.filter.roles"),
             hides_indirect_mentions: self.controls.is_off("inbox.filter.indirect"),
             pressed: self.pressed.clone(),
@@ -912,7 +916,7 @@ impl Simulator {
 
         if is_laid_over(stop.screen.route)
             && let Some(under) = &self.under_sheet
-            && let Some(laid) = lay_sheet_over(under, &tree)
+            && let Some(laid) = lay_over(under, &tree)
         {
             tree = laid;
         }
