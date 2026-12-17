@@ -877,6 +877,21 @@ impl<'a> Walk<'a> {
             return;
         };
 
+        if presentation::is_popover(tree) {
+            let anchor = parent.frame();
+            let screen = self.frames.get("").copied().unwrap_or_default();
+            let [x, y] = presentation::beside(tree, anchor, [frame[2], frame[3]], screen);
+            let place = [x, y, frame[2], frame[3]];
+
+            self.raised.push(Raised {
+                tree,
+                path: path.to_owned(),
+                space: Space::default().enter(place, &Map::new()),
+                opacity: held.opacity,
+            });
+            return;
+        }
+
         let space = parent.enter(frame, &tree.props);
         let opacity = held.opacity
             * number(&tree.props, "opacity")
@@ -976,6 +991,7 @@ impl<'a> Walk<'a> {
             .or_else(|| presentation::opens_halfway(tree).then_some(presentation::SCRIM_OPACITY))
             .map(|opacity| faded(presentation::DEFAULT_SCRIM, opacity));
         let scrim = color(&tree.props, "scrimColor")
+            .or_else(|| color(&tree.props, "scrim"))
             .or(dimmed)
             .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
 
