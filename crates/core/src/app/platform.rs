@@ -585,15 +585,8 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::OpenSheet => {
             let sheet = arguments.identifier(0);
 
-            if super::phoenix_sheets::supports(arguments.at(1)) {
-                let events: super::phoenix_sheets::EventHandler =
-                    std::sync::Arc::new(move |action: &str, value: &str, closed: bool| {
-                        crate::lua::host::sheet_event(sheet, action, value, closed);
-                    });
-
-                if super::phoenix_sheets::open(sheet, arguments.at(1), events) {
-                    return flag(&host::Reply::Flag(true));
-                }
+            if super::open_plugin_sheet(sheet, arguments.at(1)) {
+                return flag(&host::Reply::Flag(true));
             }
 
             let spec = host::json_text(arguments.at(1));

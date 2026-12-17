@@ -210,6 +210,7 @@ impl Phone {
             astral_core::lua::host::timers::fire_due();
         }
 
+        self.bridge.open_early();
         self.settle();
         let moving = app::tweens_active();
 

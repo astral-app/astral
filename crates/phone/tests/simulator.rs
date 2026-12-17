@@ -12,7 +12,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts", "ui.dialogs"]
 
 [[authors]]
 name = "adrian"
@@ -488,4 +488,32 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
         json!([{ "key": "count", "value": "1" }])
     );
     ask(&mut run, "POST", "/activity", &json!({ "record": false }));
+}
+
+const EARLY_SHEET: &str = r#"
+astral.ui.sheet({ title = "Early", items = {
+	{ type = astral.SheetItemType.Text, text = "Opened while starting" },
+} }, fn(event) end)
+"#;
+
+#[test]
+fn a_sheet_opened_while_starting_shows_once_discord_is_up() {
+    let mut run = start(Some(EARLY_SHEET), "");
+
+    for _ in 0..20 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert!(
+        run.effects
+            .iter()
+            .all(|effect| effect["kind"] != "unsupported"),
+        "{:?}",
+        run.effects
+    );
+    assert!(
+        run.node(|node| node["props"]["text"] == "Opened while starting")
+            .is_some()
+    );
 }

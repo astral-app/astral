@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_core::app;
 use astral_core::app::host::{Bridge, Reply, Request};
+use astral_core::lua::host as lua_host;
 use astral_core::support::base64::encode_base64;
+use astral_core::support::executor;
 use serde_json::{Value, json};
 
 use crate::device::Device;
@@ -19,6 +22,11 @@ pub struct QueuedPress {
     pub after: usize,
 }
 
+enum Early {
+    Sheet(u64, Value),
+    Confirm(u64, String),
+}
+
 #[derive(Default)]
 struct State {
     device: Device,
@@ -29,6 +37,7 @@ struct State {
     effects: Vec<Value>,
     presses: Vec<QueuedPress>,
     inbound: Vec<String>,
+    early: Vec<Early>,
 }
 
 pub struct PhoneBridge {
@@ -86,6 +95,67 @@ impl PhoneBridge {
 
     pub fn take_inbound(&self) -> Vec<String> {
         std::mem::take(&mut self.state().inbound)
+    }
+
+    /// Opens the sheets and questions addons asked for before Discord's screen was up.
+    pub fn open_early(&self) {
+        if self.state().early.is_empty() || !app::sheets_ready() {
+            return;
+        }
+
+        let early = std::mem::take(&mut self.state().early);
+
+        for waiting in early {
+            let (name, opened) = match waiting {
+                Early::Sheet(sheet, spec) => ("sheet", app::open_plugin_sheet(sheet, &spec)),
+                Early::Confirm(request, spec) => ("confirm", app::confirm(request, &spec)),
+            };
+
+            if !opened {
+                self.effect(json!({ "kind": "unsupported", "name": name }));
+            }
+        }
+    }
+
+    fn unsupported(&self, name: &str) -> Reply {
+        self.effect(json!({ "kind": "unsupported", "name": name }));
+        Reply::Unsupported
+    }
+
+    fn keep_early(&self, waiting: Early) -> Reply {
+        self.state().early.push(waiting);
+        Reply::Flag(true)
+    }
+
+    fn open_sheet(&self, sheet: u64, spec: &str) -> Reply {
+        if app::sheets_ready() {
+            return self.unsupported("sheet");
+        }
+
+        self.keep_early(Early::Sheet(
+            sheet,
+            serde_json::from_str(spec).unwrap_or_default(),
+        ))
+    }
+
+    fn update_sheet(&self, sheet: u64, spec: &str) -> Reply {
+        for waiting in &mut self.state().early {
+            if let Early::Sheet(id, kept) = waiting
+                && *id == sheet
+            {
+                *kept = serde_json::from_str(spec).unwrap_or_default();
+            }
+        }
+
+        Reply::Done
+    }
+
+    fn close_sheet(&self, sheet: u64) -> Reply {
+        self.state()
+            .early
+            .retain(|waiting| !matches!(waiting, Early::Sheet(id, _) if *id == sheet));
+        executor::spawn(move || lua_host::sheet_event(sheet, "", "", true));
+        Reply::Done
     }
 
     fn write_clipboard(&self, value: &str) -> Reply {
@@ -335,18 +405,20 @@ impl PhoneBridge {
             | Request::RefreshSettings
             | Request::RestartGatewaySession
             | Request::FetchPickedMedia { .. } => Reply::Done,
+            Request::OpenSheet { sheet, spec } => self.open_sheet(sheet, spec),
+            Request::UpdateSheet { sheet, spec } => self.update_sheet(sheet, spec),
+            Request::CloseSheet { sheet } => self.close_sheet(sheet),
+            Request::Confirm { request, spec } if !app::sheets_ready() => {
+                self.keep_early(Early::Confirm(request, spec.to_owned()))
+            }
             Request::Confirm { .. }
-            | Request::OpenSheet { .. }
-            | Request::UpdateSheet { .. }
-            | Request::CloseSheet { .. }
             | Request::PictureInPicture { .. }
             | Request::VisionText { .. }
             | Request::SpeechTranscribe { .. }
             | Request::AiGenerate { .. }
             | Request::TextEmbeddings { .. }
             | Request::BrowseBridges { .. } => {
-                self.effect(json!({ "kind": "unsupported", "name": unsupported_name(request) }));
-                Reply::Unsupported
+                self.unsupported(unsupported_name(request))
             }
         }
     }
@@ -355,9 +427,6 @@ impl PhoneBridge {
 fn unsupported_name(request: &Request) -> &'static str {
     match request {
         Request::Confirm { .. } => "confirm",
-        Request::OpenSheet { .. } | Request::UpdateSheet { .. } | Request::CloseSheet { .. } => {
-            "sheet"
-        }
         Request::PictureInPicture { .. } => "picture in picture",
         Request::VisionText { .. } => "text recognition",
         Request::SpeechTranscribe { .. } => "speech recognition",
