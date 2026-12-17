@@ -14,6 +14,7 @@ pub mod pictures;
 pub mod publish_sign_in;
 pub mod relay;
 pub mod reviews;
+pub mod role_connection;
 pub mod roles;
 pub mod sponsorship;
 pub mod studio;

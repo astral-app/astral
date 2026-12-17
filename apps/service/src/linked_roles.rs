@@ -16,6 +16,7 @@ const STATE_TTL_SECONDS: u64 = 600;
 const TOKEN_REFRESH_MARGIN_MS: f64 = 3_600_000.0;
 const REFRESH_BATCH: u64 = 8;
 const MAX_PULL_REQUEST_PAGES: usize = 4;
+const PUSH_ATTEMPTS: usize = 2;
 const BOOLEAN_EQUAL: u8 = 7;
 const INTEGER_AT_LEAST: u8 = 2;
 
@@ -358,6 +359,13 @@ async fn standing(
     })
 }
 
+fn role_connection_request(tokens: &DiscordTokens, client_id: &str) -> Result<(String, Headers)> {
+    Ok((
+        format!("{DISCORD_API}/users/@me/applications/{client_id}/role-connection"),
+        bearer(&tokens.access_token, "Bearer")?,
+    ))
+}
+
 async fn push_role_connection(
     env: &Env,
     tokens: &DiscordTokens,
@@ -365,25 +373,31 @@ async fn push_role_connection(
     found: Standing,
 ) -> Result<()> {
     let client_id = env.secret("DISCORD_CLIENT_ID")?.to_string();
+    let metadata = crate::role_connection::metadata(found);
     let body = json!({
         "platform_name": "GitHub",
         "platform_username": login,
-        "metadata": {
-            "addon_developer": u8::from(found.contribution.addon_developer()),
-            "contributor": u8::from(found.contribution.contributor()),
-            "sponsor": u8::from(found.sponsor),
-            "answers": found.answers,
-        },
+        "metadata": metadata,
     });
-    let _: Value = send_json(
-        &format!("{DISCORD_API}/users/@me/applications/{client_id}/role-connection"),
-        Method::Put,
-        bearer(&tokens.access_token, "Bearer")?,
-        Some(body.to_string()),
-    )
-    .await?;
 
-    Ok(())
+    for _ in 0..PUSH_ATTEMPTS {
+        let (url, headers) = role_connection_request(tokens, &client_id)?;
+        let _: Value = send_json(&url, Method::Put, headers, Some(body.to_string())).await?;
+        let (url, headers) = role_connection_request(tokens, &client_id)?;
+        let stored: Value = send_json(&url, Method::Get, headers, None).await?;
+
+        if crate::role_connection::matches(&stored, &metadata) {
+            worker::console_log!("Discord holds {metadata} for {login}");
+            return Ok(());
+        }
+
+        console_error(&format!(
+            "Discord holds {} for {login} instead of {metadata}",
+            stored["metadata"]
+        ));
+    }
+
+    Err(format!("Discord did not keep the linked roles of {login}").into())
 }
 
 pub(crate) async fn take_state<T: DeserializeOwned>(
@@ -574,10 +588,6 @@ async fn link_github(
     let sponsored = sponsored_before(store, &pending.discord_id, &login).await;
     let found = standing(&github_token, &login, helped, sponsored).await?;
 
-    if let Err(error) = register_metadata(env).await {
-        console_error(&format!("Failed to register linked role metadata: {error}"));
-    }
-
     push_role_connection(env, &pending.discord, &login, found).await?;
     crate::badges::remember(store, &pending.discord_id, found).await?;
 
@@ -628,13 +638,21 @@ async fn register_metadata(env: &Env) -> Result<()> {
             "type": INTEGER_AT_LEAST,
         },
     ]);
+    let url = format!("{DISCORD_API}/applications/{client_id}/role-connections/metadata");
+    let registered: Value = send_json(&url, Method::Get, bearer(&bot_token, "Bot")?, None).await?;
+
+    if crate::role_connection::registered(&registered, &body) {
+        return Ok(());
+    }
+
     let _: Value = send_json(
-        &format!("{DISCORD_API}/applications/{client_id}/role-connections/metadata"),
+        &url,
         Method::Put,
         bearer(&bot_token, "Bot")?,
         Some(body.to_string()),
     )
     .await?;
+    worker::console_log!("Registered changed linked role metadata");
 
     Ok(())
 }
