@@ -1,15 +1,15 @@
 import { ClientOnly, createFileRoute } from '@tanstack/solid-router';
 import { Loading, Show, lazy } from 'solid-js';
 
-import { DesktopNotice, createNarrowWindow } from '~/playground/desktop-notice';
+import { DesktopNotice, createNarrowWindow } from '~/studio/desktop-notice';
 import { linkPreview } from '~/site/link-preview';
 
 const STUDIO_DESCRIPTION =
 	'Build astral plugins, themes, icon packs and font packs against a simulated Discord, in your browser.';
 
 // addon studio runs Pluto in wasm and reads the URL hash, so it loads in the browser only.
-const PlaygroundApp = lazy(() =>
-	import('~/playground/app').then((module) => ({ default: module.PlaygroundApp })),
+const StudioApp = lazy(() =>
+	import('~/studio/app').then((module) => ({ default: module.StudioApp })),
 );
 
 export const Route = createFileRoute('/studio')({
@@ -32,7 +32,7 @@ function StudioPage() {
 		<ClientOnly fallback={fallback}>
 			<Show when={!narrow()} fallback={<DesktopNotice />}>
 				<Loading fallback={fallback}>
-					<PlaygroundApp />
+					<StudioApp />
 				</Loading>
 			</Show>
 		</ClientOnly>

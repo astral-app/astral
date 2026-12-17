@@ -4,7 +4,7 @@ extend-exclude = [
 	"supply-chain/",
 	"docs/compat/",
 	"apps/web/public/",
-	"apps/web/src/playground/discord-data/",
+	"apps/web/src/studio/discord-data/",
 	"packages/addons/emoji-packs/",
 	"packages/sdk/res-images.txt",
 	"**/i18n/*.toml",

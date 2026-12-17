@@ -15,7 +15,7 @@ reason = "chrono comes in through adb_client, a developer-only device tool"
 
 [[advisories.ignore]]
 id = "RUSTSEC-2026-0206"
-reason = "rustybuzz has no maintained successor that resvg and the playground renderer accept yet"
+reason = "rustybuzz has no maintained successor that resvg and the studio renderer accept yet"
 
 [[advisories.ignore]]
 id = "RUSTSEC-2026-0192"

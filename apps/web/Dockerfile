@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Builds the website's static bundle and server, with the studio, playground and site wasm compiled
+# Builds the website's static bundle and server, with the studio and site wasm compiled
 # from this commit. The production deploy runs it with a fresh clone as context:
 #   docker build -f apps/web/Dockerfile --target runtime --output type=local,dest=<dir> .
 # <dir> receives everything the server needs and no source: what `vite build` writes to dist, the

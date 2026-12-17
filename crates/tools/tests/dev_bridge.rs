@@ -2,7 +2,7 @@ use astral_tools::bonjour::txt_record;
 use astral_tools::dev_bridge::{allowed_origin, pairing_code};
 
 #[test]
-fn only_the_playground_and_local_pages_may_push() {
+fn only_the_studio_and_local_pages_may_push() {
     assert!(allowed_origin("https://astral.llc"));
     assert!(allowed_origin("http://localhost:5173"));
     assert!(allowed_origin("http://127.0.0.1:4173"));

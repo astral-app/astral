@@ -1,0 +1,178 @@
+import { parseToml, stringifyToml } from '~/studio/engine/tools';
+import { slug, type ZipFile } from '~/studio/export';
+import type { AddonFile } from '~/studio/workspace/addon-files';
+
+import { packedFile, type PackedFile } from './icon-pack';
+
+/** The weights a font pack can replace. */
+export const FONT_FACES = [
+	{ face: 'normal', label: 'Regular', weight: 400 },
+	{ face: 'medium', label: 'Medium', weight: 500 },
+	{ face: 'semibold', label: 'Semibold', weight: 600 },
+	{ face: 'bold', label: 'Bold', weight: 700 },
+	{ face: 'extrabold', label: 'Extra bold', weight: 800 },
+] as const;
+
+export type FaceName = (typeof FONT_FACES)[number]['face'];
+export type FontFile = PackedFile & { name: string };
+export type Face = { name: string; file: FontFile | null };
+export type FontPack = {
+	name: string;
+	version: string;
+	description: string;
+	faces: Record<FaceName, Face>;
+};
+
+type FontPackToml = Partial<Pick<FontPack, 'name' | 'version' | 'description'>> & {
+	faces?: Partial<Record<FaceName, string>>;
+};
+
+/** PostScript names of fonts iOS ships, offered as suggestions. */
+export const SYSTEM_FONTS = [
+	'AvenirNext-Regular',
+	'AvenirNext-Medium',
+	'AvenirNext-DemiBold',
+	'AvenirNext-Bold',
+	'AvenirNext-Heavy',
+	'HelveticaNeue',
+	'HelveticaNeue-Medium',
+	'HelveticaNeue-Bold',
+	'Futura-Medium',
+	'Futura-Bold',
+	'Georgia',
+	'Georgia-Bold',
+	'Menlo-Regular',
+	'Menlo-Bold',
+	'Optima-Regular',
+	'Optima-Bold',
+	'GillSans',
+	'GillSans-SemiBold',
+	'GillSans-Bold',
+	'Rockwell-Regular',
+	'Rockwell-Bold',
+	'Didot',
+	'Didot-Bold',
+	'ChalkboardSE-Regular',
+	'ChalkboardSE-Bold',
+	'AmericanTypewriter',
+	'AmericanTypewriter-Bold',
+];
+
+/** The font family the phone previews the pack's faces under. */
+export const PREVIEW_FAMILY = 'astral-font-pack';
+
+/**
+ * A font pack that replaces no weight.
+ * @returns A fresh default pack.
+ */
+export function emptyFontPack(): FontPack {
+	const faces = Object.fromEntries(
+		FONT_FACES.map(({ face }) => [face, { name: '', file: null }]),
+	) as Record<FaceName, Face>;
+
+	return {
+		name: 'My Font',
+		version: '0.0.1',
+		description: 'Made in the astral addon studio.',
+		faces,
+	};
+}
+
+/**
+ * Reads a font pack back from its manifest and fonts.
+ * @param source The manifest.
+ * @param files The fonts, by their path in the pack.
+ * @returns The pack.
+ */
+export function fontPackFrom(source: string, files: AddonFile[]): FontPack {
+	const table = parseToml<FontPackToml>(source);
+	const pack = emptyFontPack();
+
+	pack.name = table.name ?? pack.name;
+	pack.version = table.version ?? pack.version;
+	pack.description = table.description ?? pack.description;
+
+	for (const { face } of FONT_FACES) {
+		const value = table.faces?.[face] ?? '';
+		const name = value.split('/').at(-1) ?? '';
+		const file = files.find((entry) => entry.name === `fonts/${name}`);
+
+		pack.faces[face] = file
+			? { name: '', file: { ...packedFile(name, file.bytes), name } }
+			: { name: value, file: null };
+	}
+
+	return pack;
+}
+
+function faceValue(face: Face): string {
+	return face.file ? face.file.name : face.name;
+}
+
+function fontPackManifest(pack: FontPack): string {
+	const faces = Object.fromEntries(
+		FONT_FACES.map(({ face }) => [face, faceValue(pack.faces[face])]).filter(
+			([, value]) => value,
+		),
+	);
+
+	return stringifyToml({
+		id: slug(pack.name, 'my-font'),
+		name: pack.name,
+		description: pack.description,
+		version: pack.version,
+		faces,
+		authors: [{ name: 'you', id: '0' }],
+	});
+}
+
+/**
+ * The files of the font pack's zip: its manifest and each uploaded font once.
+ * @param pack The font pack.
+ * @returns The zip entries.
+ */
+export function fontPackFiles(pack: FontPack): ZipFile[] {
+	const id = slug(pack.name, 'my-font');
+	const files = FONT_FACES.map(({ face }) => pack.faces[face].file).filter(
+		(file): file is FontFile => Boolean(file),
+	);
+	const unique = [...new Map(files.map((file) => [file.name, file])).values()];
+
+	return [
+		{ name: `${id}/manifest.toml`, text: fontPackManifest(pack) },
+		...unique.map((file) => ({ name: `${id}/fonts/${file.name}`, bytes: file.bytes })),
+	];
+}
+
+function faceSource(face: Face): string | undefined {
+	if (face.file) {
+		return `url(${JSON.stringify(face.file.url)})`;
+	}
+
+	if (face.name) {
+		return `local(${JSON.stringify(face.name)})`;
+	}
+
+	return undefined;
+}
+
+/**
+ * The @font-face rules that preview the pack on the phone.
+ * @param pack The font pack.
+ * @returns CSS text, empty when no weight is set.
+ */
+export function fontFaceRules(pack: FontPack): string {
+	const rules: string[] = [];
+
+	for (const { face, weight } of FONT_FACES) {
+		const source = faceSource(pack.faces[face]);
+
+		if (source) {
+			rules.push(
+				`@font-face { font-family: "${PREVIEW_FAMILY}"; font-weight: ${weight}; src: ${source}; }`,
+			);
+		}
+	}
+
+	return rules.join('\n');
+}

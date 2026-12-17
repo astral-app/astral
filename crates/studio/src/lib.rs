@@ -149,10 +149,7 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn playground_test(
-    harness: *const c_char,
-    source: *const c_char,
-) -> *const c_char {
+unsafe extern "C" fn studio_test(harness: *const c_char, source: *const c_char) -> *const c_char {
     let reply = unsafe {
         let state = luaL_newstate();
 
@@ -169,7 +166,7 @@ unsafe extern "C" fn playground_test(
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn playground_alloc(size: usize) -> *mut u8 {
+extern "C" fn studio_alloc(size: usize) -> *mut u8 {
     let mut buffer = Vec::<u8>::with_capacity(size);
     let pointer = buffer.as_mut_ptr();
     std::mem::forget(buffer);
@@ -177,7 +174,7 @@ extern "C" fn playground_alloc(size: usize) -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn playground_free(pointer: *mut u8, size: usize) {
+unsafe extern "C" fn studio_free(pointer: *mut u8, size: usize) {
     unsafe { drop(Vec::from_raw_parts(pointer, 0, size)) };
 }
 
@@ -352,7 +349,7 @@ fn load_screen(name: &str, bytes: &[u8]) -> Result<Value, String> {
 
 #[cfg(feature = "preview")]
 #[unsafe(no_mangle)]
-unsafe extern "C" fn playground_load_screen(
+unsafe extern "C" fn studio_load_screen(
     name: *const c_char,
     bytes: *const u8,
     length: usize,
@@ -851,7 +848,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) -> *const c_char {
+unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *const c_char {
     let (name, input) = unsafe {
         (
             CStr::from_ptr(name).to_string_lossy(),

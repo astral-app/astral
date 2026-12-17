@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-const DATA: &str = "../../apps/web/src/playground/discord-data";
+const DATA: &str = "../../apps/web/src/studio/discord-data";
 
 fn quoted(line: &str) -> impl Iterator<Item = &str> {
     line.split('"').skip(1).step_by(2)
