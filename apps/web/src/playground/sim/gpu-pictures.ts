@@ -1,4 +1,8 @@
-const MOVING = /\.gif(\?|$)|[?&]animated=true|\/stickers\/\d+\.png/;
+const MOVING = /\.gif(\?|$)|[?&]animated=true|\/stickers\/\d+\.png|\/animated$/;
+const UNREADABLE =
+	/^https:\/\/cdn\.discordapp\.com\/(media\/v1\/collectibles-shop|assets\/content)\//;
+const CDN = 'https://cdn.discordapp.com/';
+const PASSED_ON = 'https://api.astral.llc/v1/studio/picture/';
 const SHORTEST_FRAME_MS = 20;
 const DEFAULT_FRAME_MS = 100;
 const MICROSECONDS = 1000;
@@ -17,8 +21,17 @@ export function canMove(source: string): boolean {
 	return 'ImageDecoder' in globalThis && MOVING.test(source);
 }
 
+/**
+ * Where a picture can be read from: Discord keeps other sites from reading its shop's, so astral passes those on.
+ * @param source The picture's URL.
+ * @returns The URL to load.
+ */
+export function readableFrom(source: string): string {
+	return UNREADABLE.test(source) ? source.replace(CDN, PASSED_ON) : source;
+}
+
 async function decoderOf(source: string): Promise<ImageDecoder | undefined> {
-	const response = await fetch(source);
+	const response = await fetch(readableFrom(source));
 	const type = response.headers.get('content-type')?.split(';')[0] ?? '';
 
 	if (!response.ok || !(await ImageDecoder.isTypeSupported(type))) {

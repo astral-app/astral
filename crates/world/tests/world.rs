@@ -2,11 +2,11 @@ use astral_mirror::{SERVER_ID, Snapshot};
 use astral_world::{Scene, World, ids};
 use serde_json::{Value, json};
 
-const ME: &str = "1300000000000000100";
+const ME: &str = "1300000000020000100";
 const CHAT: &str = "1580000000000001002";
 const ANNOUNCEMENTS: &str = "1580000000000001001";
-const JUNIPER: &str = "1300000000000000101";
-const SOL: &str = "1300000000000000103";
+const JUNIPER: &str = "1300000000015000101";
+const SOL: &str = "1300000000020000103";
 const NOW: i64 = 1_797_310_000_000;
 
 fn lounge() -> World {
@@ -37,6 +37,8 @@ fn send(world: &mut World, body: &Value) -> astral_world::Response {
 
 #[test]
 fn times_and_ids_agree() {
+    assert_eq!(ids::moment(&ids::timestamp(NOW + 123)), NOW + 123);
+    assert_eq!(ids::moment(&ids::timestamp(0)), 0);
     assert_eq!(ids::timestamp(0), "1970-01-01T00:00:00.000000+00:00");
     assert_eq!(
         ids::timestamp(1_797_310_000_123),
@@ -49,7 +51,12 @@ fn times_and_ids_agree() {
 fn a_mirrored_server_survives_the_round_trip() {
     let source: Snapshot =
         serde_json::from_str(include_str!("../src/lounge.json")).expect("the sample server");
-    let shown = lounge().snapshot();
+    let mut shown = lounge().snapshot();
+
+    for person in shown.people.values_mut() {
+        person.shade = 0;
+    }
+
     assert_eq!(shown.server.name, source.server.name);
     assert_eq!(shown.people, source.people);
 
@@ -71,7 +78,7 @@ fn a_sent_message_is_stored_announced_and_shown() {
     let answered = newest(&world, 1);
     let reply = send(
         &mut world,
-        &json!({ "content": "hi <@1300000000000000103>", "nonce": "9", "message_reference": { "message_id": answered } }),
+        &json!({ "content": "hi <@1300000000020000103>", "nonce": "9", "message_reference": { "message_id": answered } }),
     );
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body["type"], 19);

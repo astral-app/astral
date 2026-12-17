@@ -72,6 +72,7 @@ fn empty(world: &mut World) {
     world.order.clear();
     world.messages.clear();
     world.relationships.clear();
+    world.presences.clear();
     world.read_states.clear();
     let me = world.me.clone();
     world.users.retain(|id, _| *id == me);

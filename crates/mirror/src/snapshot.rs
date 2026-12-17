@@ -12,7 +12,7 @@ pub struct Server {
     pub boost_tier: Option<u8>,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Channel {
     pub id: String,
@@ -39,6 +39,7 @@ pub struct Person {
     pub banner: Option<String>,
     pub accent: Option<String>,
     pub group: Option<Group>,
+    pub shade: u8,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -174,18 +175,52 @@ pub struct Snapshot {
     pub roles: BTreeMap<String, Role>,
     pub messages: BTreeMap<String, Vec<Message>>,
     pub complete: Vec<String>,
+    pub threads: Vec<Thread>,
+    pub me: String,
+    pub directs: Vec<Direct>,
+    pub contacts: BTreeMap<String, Person>,
+    pub friends: Vec<Friend>,
+    pub statuses: BTreeMap<String, String>,
 }
 
 impl Snapshot {
     pub fn channel(&self, id: &str) -> Option<&Channel> {
-        self.channels.iter().find(|channel| channel.id == id)
+        self.channels
+            .iter()
+            .chain(self.threads.iter().map(|thread| &thread.channel))
+            .chain(self.directs.iter().map(|direct| &direct.channel))
+            .find(|channel| channel.id == id)
+    }
+
+    pub fn contact(&self, id: &str) -> Person {
+        self.contacts.get(id).cloned().unwrap_or_else(|| Person {
+            color: None,
+            group: None,
+            ..self.person(id)
+        })
+    }
+
+    pub fn direct(&self, id: &str) -> Option<&Direct> {
+        self.directs.iter().find(|direct| direct.channel.id == id)
+    }
+
+    pub fn status(&self, id: &str) -> &str {
+        self.statuses.get(id).map_or("offline", String::as_str)
+    }
+
+    pub fn thread(&self, id: &str) -> Option<&Thread> {
+        self.threads.iter().find(|thread| thread.channel.id == id)
     }
 
     pub fn person(&self, id: &str) -> Person {
-        self.people.get(id).cloned().unwrap_or_else(|| Person {
-            name: "Unknown User".to_owned(),
-            ..Person::default()
-        })
+        self.people
+            .get(id)
+            .or_else(|| self.contacts.get(id))
+            .cloned()
+            .unwrap_or_else(|| Person {
+                name: "Unknown User".to_owned(),
+                ..Person::default()
+            })
     }
 }
 
@@ -214,11 +249,62 @@ pub struct View {
     pub replying: Option<String>,
     pub suggested: Suggested,
     pub search: Option<Search>,
+    pub order: Order,
+    pub form: Option<Form>,
+    pub renaming: Option<String>,
+    pub friend_query: Option<String>,
+    pub person: Option<String>,
+    pub hides_role_mentions: bool,
+    pub hides_indirect_mentions: bool,
     pub pressed: Option<String>,
     pub channel: String,
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Thread {
+    #[serde(flatten)]
+    pub channel: Channel,
+    pub owner: String,
+    pub count: u64,
+    pub pinned: bool,
+    pub locked: bool,
+    pub archived: bool,
+    pub followed: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Friend {
+    pub id: String,
+    pub since_ms: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Direct {
+    #[serde(flatten)]
+    pub channel: Channel,
+    pub people: Vec<String>,
+    pub unread: bool,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    #[default]
+    Active,
+    Posted,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Form {
+    pub title: String,
+    pub message: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

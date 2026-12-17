@@ -27,6 +27,8 @@ pub struct Writing<'a> {
     pub snapshot: &'a Snapshot,
     pub me: Option<&'a Person>,
     pub clock: Clock,
+    pub starter: Option<&'a str>,
+    pub private: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -212,13 +214,23 @@ fn listed(marker: String, level: u32, look: Look, line: Node) -> Node {
 
 impl Writing<'_> {
     pub fn person(&self, id: &str) -> Person {
+        self.me.filter(|_| id == ME).cloned().unwrap_or_else(|| {
+            if self.private {
+                self.snapshot.contact(id)
+            } else {
+                self.snapshot.person(id)
+            }
+        })
+    }
+
+    pub fn contact(&self, id: &str) -> Person {
         self.me
             .filter(|_| id == ME)
             .cloned()
-            .unwrap_or_else(|| self.snapshot.person(id))
+            .unwrap_or_else(|| self.snapshot.contact(id))
     }
 
-    fn mention(&self, mention: &Mention, shown: &str) -> (String, u32, u32) {
+    pub fn mention(&self, mention: &Mention, shown: &str) -> (String, u32, u32) {
         let plain = |name: String| (name, ink::MENTION, ink::MENTION_FILL);
 
         match mention.kind {

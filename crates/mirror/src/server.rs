@@ -48,6 +48,8 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
         "voice" => "ic_mana_voice_normal",
         "stage" => "ic_mana_stage",
         "forum" => "ic_mana_forum",
+        "post" => "ic_mana_chat",
+        "thread" => "ic_mana_thread",
         _ if channel.name == "rules" => "ic_mana_book_check",
         _ => "ic_mana_text",
     }

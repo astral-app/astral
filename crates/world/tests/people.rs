@@ -2,9 +2,9 @@ use astral_mirror::SERVER_ID;
 use astral_world::{Act, Scene, Tie, World};
 use serde_json::{Value, json};
 
-const ME: &str = "1300000000000000100";
+const ME: &str = "1300000000020000100";
 const CHAT: &str = "1580000000000001002";
-const SOL: &str = "1300000000000000103";
+const SOL: &str = "1300000000020000103";
 const NOW: i64 = 1_797_310_000_000;
 
 fn lounge() -> World {

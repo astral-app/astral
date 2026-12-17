@@ -8,7 +8,7 @@ import type {
 
 import { createLabelAtlas, type LabelAtlas } from './gpu-labels';
 import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-layers';
-import { canMove, openMovingPicture, type MovingPicture } from './gpu-pictures';
+import { canMove, openMovingPicture, readableFrom, type MovingPicture } from './gpu-pictures';
 import { IMAGE_SHADER, SHAPE_SHADER } from './gpu-shaders';
 import { pictureSource } from './phoenix-style';
 
@@ -177,7 +177,7 @@ function sourceOf(uri: string): string {
 async function decode(source: string): Promise<Bitmap> {
 	const image = new Image();
 	image.crossOrigin = 'anonymous';
-	image.src = source;
+	image.src = readableFrom(source);
 	await image.decode();
 
 	const width = image.naturalWidth || ICON_SIZE;

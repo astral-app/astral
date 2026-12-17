@@ -1,5 +1,5 @@
 use crate::ink;
-use crate::message::DEFAULT_AVATAR;
+use crate::message::{DEFAULT_AVATAR, avatar_uri};
 use crate::node::Prop;
 use crate::snapshot::Profile;
 use serde_json::Value;
@@ -113,9 +113,8 @@ impl<'a> Search<'a, '_> {
         let quoted = place.in_message && node["props"]["width"].as_f64() != Some(MESSAGE_AVATAR);
 
         if uri == DEFAULT_AVATAR && !quoted {
-            if let Some(avatar) = self.me.person.avatar.clone() {
-                self.change(node, vec![("uri", avatar.into())]);
-            }
+            let avatar = avatar_uri(&self.me.person).to_owned();
+            self.change(node, vec![("uri", avatar.into())]);
         } else if uri.contains(DECORATION) {
             self.change(node, worn(self.me.person.decoration.as_deref()));
         }

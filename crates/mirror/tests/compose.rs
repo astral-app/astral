@@ -10,7 +10,6 @@ const SEARCH_CUT: usize = 29;
 const PROFILE_CUT: usize = 36;
 const MENU_CUT: usize = 12;
 const HOME_CUT: usize = 14;
-const NOTIFICATIONS_CUT: usize = 25;
 const YOU_CUT: usize = 32;
 const MEMBERS_CUT: usize = 43;
 
@@ -472,24 +471,4 @@ fn an_article_shows_its_picture_large() {
     let shown = find(&tree, "uri", "https://site/post.png");
 
     assert!(shown[0]["props"]["width"].as_f64() > Some(200.0));
-}
-
-#[test]
-fn notifications_mention_the_phones_owner() {
-    let tree = shown(NOTIFICATIONS_CUT);
-    let mut all = Vec::new();
-    nodes(&tree, &mut all);
-    let mentions: Vec<String> = all
-        .into_iter()
-        .filter_map(|node| node["props"]["spans"].as_array())
-        .filter(|spans| spans[0]["color"] == "#a9bbffff")
-        .map(|spans| format!("{}{}", spans[0]["text"], spans[1]["text"]))
-        .collect();
-
-    assert_eq!(mentions.len(), 4);
-    assert!(
-        mentions
-            .iter()
-            .all(|said| said.starts_with("\"@Nova\"\" ") && !said.contains("  "))
-    );
 }

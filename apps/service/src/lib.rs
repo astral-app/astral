@@ -10,6 +10,7 @@ pub mod linked_roles;
 pub mod mirror;
 mod mirror_scan;
 mod oauth_state;
+pub mod pictures;
 pub mod playground;
 pub mod publish_sign_in;
 pub mod relay;
@@ -43,7 +44,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = publish_sign_in::routes(linked_roles::routes(Router::new()));
     let router = invite::routes(badges::routes(installs::routes(reviews::routes(router))));
     let router = account::routes(sync::routes(playground::routes(router)));
-    let router = relay::routes(mirror_scan::routes(router));
+    let router = pictures::routes(relay::routes(mirror_scan::routes(router)));
 
     favicon::routes(router).run(request, env).await
 }

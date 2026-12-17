@@ -40,6 +40,14 @@
 			"writable": true
 		},
 		{
+			"id": "1580000000000001005",
+			"name": "help",
+			"kind": "forum",
+			"parent": "1580000000000001000",
+			"topic": "Say what you tried, which version you are on and what happened instead.",
+			"writable": true
+		},
+		{
 			"id": "1580000000000001004",
 			"name": "Lounge",
 			"kind": "voice",
@@ -49,7 +57,7 @@
 		}
 	],
 	"people": {
-		"1300000000000000101": {
+		"1300000000015000101": {
 			"name": "Juniper",
 			"username": "juniper",
 			"color": "#58cd78",
@@ -58,7 +66,7 @@
 				"position": 19
 			}
 		},
-		"1300000000000000102": {
+		"1300000000010000102": {
 			"name": "Marlow",
 			"username": "marlow",
 			"color": "#a9c9ff",
@@ -67,11 +75,11 @@
 				"position": 12
 			}
 		},
-		"1300000000000000103": {
+		"1300000000020000103": {
 			"name": "Sol",
 			"username": "sol.dev"
 		},
-		"1300000000000000104": {
+		"1300000000030000104": {
 			"name": "Beacon",
 			"username": "Beacon",
 			"bot": true,
@@ -92,12 +100,12 @@
 		"1580000000000001002": [
 			{
 				"id": "1582215620198400000",
-				"author": "1300000000000000101",
+				"author": "1300000000015000101",
 				"content": "Morning everyone 👋"
 			},
 			{
 				"id": "1582216375173120001",
-				"author": "1300000000000000102",
+				"author": "1300000000010000102",
 				"content": "morning! the new build looks **great**",
 				"reactions": [
 					{
@@ -108,22 +116,22 @@
 			},
 			{
 				"id": "1582217885122560002",
-				"author": "1300000000000000103",
+				"author": "1300000000020000103",
 				"content": "Has anyone tried the `press` hook yet?"
 			},
 			{
 				"id": "1582218388439040003",
-				"author": "1300000000000000102",
+				"author": "1300000000010000102",
 				"content": "yes, works on both platforms",
 				"reply": {
-					"author": "1300000000000000103",
+					"author": "1300000000020000103",
 					"content": "Has anyone tried the `press` hook yet?",
 					"pinged": true
 				}
 			},
 			{
 				"id": "1582223169945600004",
-				"author": "1300000000000000104",
+				"author": "1300000000030000104",
 				"content": "",
 				"embeds": [
 					{
@@ -136,18 +144,18 @@
 			},
 			{
 				"id": "1582226944819200005",
-				"author": "1300000000000000103",
-				"content": "<@1300000000000000101> can you pin that?"
+				"author": "1300000000020000103",
+				"content": "<@1300000000015000101> can you pin that?"
 			},
 			{
 				"id": "1582227448135680006",
-				"author": "1300000000000000101",
+				"author": "1300000000015000101",
 				"content": "done",
 				"edited": true
 			},
 			{
 				"id": "1582227699793920007",
-				"author": "1300000000000000101",
+				"author": "1300000000015000101",
 				"content": "- first\n- second\n> quoted"
 			},
 			{
@@ -159,15 +167,76 @@
 		"1580000000000001001": [
 			{
 				"id": "1582200520704000000",
-				"author": "1300000000000000101",
+				"author": "1300000000015000101",
 				"content": "Welcome to the lounge."
 			}
 		],
 		"1580000000000001003": [
 			{
 				"id": "1582228203110400000",
-				"author": "1300000000000000103",
+				"author": "1300000000020000103",
 				"content": "my first addon"
+			}
+		],
+		"1582100000000000001": [
+			{
+				"id": "1582100000000000001",
+				"author": "1300000000020000103",
+				"content": "I never use the gift button in the composer. Is there an addon that hides it, or do I write one myself?"
+			},
+			{
+				"id": "1582101200000000001",
+				"author": "1300000000010000102",
+				"content": "You can do it in a few lines, `astral.ui.hide` takes the button's name."
+			},
+			{
+				"id": "1582102400000000001",
+				"author": "1300000000020000103",
+				"content": "That worked, thank you!",
+				"reply": {
+					"author": "1300000000010000102",
+					"content": "You can do it in a few lines, `astral.ui.hide` takes the button's name.",
+					"pinged": true
+				}
+			}
+		],
+		"1582180000000000002": [
+			{
+				"id": "1582180000000000002",
+				"author": "1300000000015000101",
+				"content": "My theme is back to the defaults every time I restart Discord. **Version:** 0.19\n**Phone:** iPhone 15"
+			},
+			{
+				"id": "1582181200000000001",
+				"author": "1300000000010000102",
+				"content": "Does it also happen with the other addons turned off?"
+			},
+			{
+				"id": "1582182400000000001",
+				"author": "1300000000015000101",
+				"content": "No, only with two themes on at once."
+			},
+			{
+				"id": "1582183600000000001",
+				"author": "1300000000010000102",
+				"content": "Found it, the fix is in the next version."
+			}
+		],
+		"1578000000000000003": [
+			{
+				"id": "1578000000000000003",
+				"author": "1300000000010000102",
+				"content": "Post the addons you use every day and say why."
+			},
+			{
+				"id": "1578001200000000001",
+				"author": "1300000000015000101",
+				"content": "Reader mode for me."
+			},
+			{
+				"id": "1578002400000000001",
+				"author": "1300000000020000103",
+				"content": "Message logger, easily."
 			}
 		]
 	},
@@ -175,5 +244,37 @@
 		"1580000000000001002",
 		"1580000000000001001",
 		"1580000000000001003"
+	],
+	"threads": [
+		{
+			"id": "1582100000000000001",
+			"name": "How do I hide the gift button?",
+			"kind": "post",
+			"parent": "1580000000000001005",
+			"writable": true,
+			"owner": "1300000000020000103",
+			"count": 2,
+			"followed": false
+		},
+		{
+			"id": "1582180000000000002",
+			"name": "Theme colours reset after a restart",
+			"kind": "post",
+			"parent": "1580000000000001005",
+			"writable": true,
+			"owner": "1300000000015000101",
+			"count": 3,
+			"followed": true
+		},
+		{
+			"id": "1578000000000000003",
+			"name": "Share your favourite addons",
+			"kind": "post",
+			"parent": "1580000000000001005",
+			"writable": true,
+			"owner": "1300000000010000102",
+			"count": 2,
+			"archived": true
+		}
 	]
 }

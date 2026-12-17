@@ -43,6 +43,20 @@ pub fn option(node: &Value) -> Option<(&str, &str)> {
     Some((group, name))
 }
 
+pub fn radio<'a>(group: &'a Value, node: &'a Value) -> Option<(&'a str, &'a str)> {
+    if group["props"]["role"] != "radiogroup" || node["props"]["accessibilityChecked"].is_null() {
+        return None;
+    }
+
+    let first = group["children"]
+        .as_array()?
+        .iter()
+        .map(name_of)
+        .find(|name| !name.is_empty())?;
+
+    Some((first, name_of(node))).filter(|(_, name)| !name.is_empty())
+}
+
 fn set_props(node: Option<&mut Value>, props: Value) {
     if let (Some(node), Value::Object(props)) = (node, props) {
         for (name, value) in props {
@@ -128,6 +142,42 @@ impl Controls {
         true
     }
 
+    pub fn choose(&mut self, group: &str, name: &str) {
+        self.picked.insert(group.to_owned(), name.to_owned());
+    }
+
+    pub fn chosen(&self, group: &str) -> Option<&str> {
+        self.picked.get(group).map(String::as_str)
+    }
+
+    fn draw_radios(&self, group: &mut Value) {
+        let picked: Vec<Option<bool>> = group["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|child| {
+                let (first, name) = radio(group, child)?;
+
+                Some(self.picked.get(first)? == name)
+            })
+            .collect();
+
+        for (child, picked) in group["children"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .zip(picked)
+        {
+            if let Some(picked) = picked {
+                draw_option(child, picked);
+            }
+        }
+    }
+
+    pub fn is_off(&self, name: &str) -> bool {
+        self.flipped.get(name) == Some(&false)
+    }
+
     pub fn draw(&self, tree: &mut Value) {
         if !self.flipped.is_empty() || !self.picked.is_empty() {
             self.draw_node(tree);
@@ -144,6 +194,10 @@ impl Controls {
             option(node).and_then(|(group, name)| Some(self.picked.get(group)? == name))
         {
             draw_option(node, picked);
+        }
+
+        if node["props"]["role"] == "radiogroup" {
+            self.draw_radios(node);
         }
 
         for child in node["children"].as_array_mut().into_iter().flatten() {

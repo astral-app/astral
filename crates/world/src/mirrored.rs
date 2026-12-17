@@ -1,16 +1,21 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    Channel, Embed, Group, ME, Message, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server,
-    ServerTag, Snapshot, Sticker,
+    Channel, Direct, Embed, Friend, Group, ME, Message, Person, Picture, Reaction, Reply, Role,
+    SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
 };
 use serde_json::{Value, json};
 
 use crate::ids;
-use crate::permissions::{MEMBER, SEND_MESSAGES};
-use crate::state::{ANNOUNCEMENT, CATEGORY, FORUM, Guild, TEXT, VOICE, World, is_thread, text};
+use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES};
+use crate::state::{
+    ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
+    text,
+};
 
 const STAGE: u64 = 13;
+const DEFAULT_AVATARS: u64 = 6;
+const PINNED: u64 = 1 << 1;
 const JOINED: u64 = 7;
 const REPLY: u64 = 19;
 const OWNER: &str = "1575508337838006283";
@@ -152,7 +157,7 @@ fn reaction_of(value: &Value) -> Reaction {
     }
 }
 
-fn user_json(id: &str, person: &Person) -> Value {
+pub(crate) fn user_json(id: &str, person: &Person) -> Value {
     let mut user = World::user(id, &person.name);
 
     if !person.username.is_empty() {
@@ -323,6 +328,7 @@ pub fn person_of(
     name.clone_into(&mut person.name);
     text(user, "username").clone_into(&mut person.username);
     person.bot = user["bot"] == true;
+    person.shade = u8::try_from((ids::number(id) >> 22) % DEFAULT_AVATARS).unwrap_or_default();
 
     if let Some(hash) = user["avatar"]
         .as_str()
@@ -412,7 +418,14 @@ impl World {
             }
         }
 
+        for thread in &snapshot.threads {
+            if let Some(stored) = world.channels.get_mut(&thread.channel.id) {
+                stored["message_count"] = json!(thread.count);
+            }
+        }
+
         world.complete = snapshot.complete.iter().cloned().collect();
+        world.befriend();
         world.read_everything();
 
         world
@@ -489,6 +502,36 @@ impl World {
             self.channels
                 .insert(channel.id.clone(), channel_json(channel, position));
         }
+
+        for thread in &snapshot.threads {
+            let stored = self.thread_json(thread);
+            self.channels.insert(thread.channel.id.clone(), stored);
+        }
+    }
+
+    fn thread_json(&self, thread: &Thread) -> Value {
+        let id = &thread.channel.id;
+        let opened = ids::timestamp(ids::created_at(id));
+
+        json!({
+            "id": id,
+            "type": PUBLIC_THREAD,
+            "guild_id": SERVER_ID,
+            "parent_id": thread.channel.parent,
+            "owner_id": self.resolved(&thread.owner),
+            "name": thread.channel.name,
+            "last_message_id": null,
+            "message_count": thread.count,
+            "member_count": 1,
+            "rate_limit_per_user": 0,
+            "flags": if thread.pinned { PINNED } else { 0 },
+            "applied_tags": [],
+            "thread_metadata": {
+                "archived": thread.archived, "auto_archive_duration": 4320, "locked": thread.locked,
+                "archive_timestamp": opened, "create_timestamp": opened,
+            },
+            "member": thread.followed.then(|| json!({ "flags": 1, "join_timestamp": opened, "muted": false })),
+        })
     }
 
     pub fn person(&self, id: &str) -> Person {
@@ -510,6 +553,44 @@ impl World {
             },
             |user| person_of(self.faces.get(id), user, member, roles),
         )
+    }
+
+    fn contact(&self, id: &str) -> Person {
+        self.users.get(id).map_or_else(Person::default, |user| {
+            person_of(self.faces.get(id), user, &Value::Null, &BTreeMap::new())
+        })
+    }
+
+    fn directs(&self) -> Vec<Direct> {
+        self.private_channels()
+            .into_iter()
+            .map(|channel| {
+                let people: Vec<String> = channel["recipient_ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| id.as_str().map(str::to_owned))
+                    .collect();
+                let named = text(channel, "name");
+                let mut shown = self.shown_channel(channel);
+                "dm".clone_into(&mut shown.kind);
+                shown.name = if named.is_empty() {
+                    people
+                        .iter()
+                        .map(|id| self.contact(id).name)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                } else {
+                    named.to_owned()
+                };
+
+                Direct {
+                    unread: self.unread(&shown.id),
+                    channel: shown,
+                    people,
+                }
+            })
+            .collect()
     }
 
     fn shown_as(&self, id: &str) -> String {
@@ -604,8 +685,35 @@ impl World {
             })
             .map(|channel| self.shown_channel(channel))
             .collect();
+        let threads: Vec<Thread> = self
+            .channels
+            .values()
+            .filter(|channel| is_thread(channel) && channel["guild_id"] == SERVER_ID)
+            .filter(|thread| self.permissions(&self.me, text(thread, "id")) != 0)
+            .map(|thread| self.shown_thread(thread))
+            .collect();
+        let directs = self.directs();
+        let friends: Vec<Friend> = self
+            .relationships
+            .iter()
+            .filter(|(_, tie)| tie["type"] == FRIEND)
+            .map(|(id, tie)| Friend {
+                id: id.clone(),
+                since_ms: ids::moment(text(tie, "since")),
+            })
+            .collect();
+        let contacts = friends
+            .iter()
+            .map(|friend| &friend.id)
+            .chain(directs.iter().flat_map(|direct| &direct.people))
+            .chain([&self.me])
+            .map(|id| (self.shown_as(id), self.contact(id)))
+            .chain([(self.me.clone(), self.contact(&self.me))])
+            .collect();
         let messages = channels
             .iter()
+            .chain(threads.iter().map(|thread| &thread.channel))
+            .chain(directs.iter().map(|direct| &direct.channel))
             .filter_map(|channel| {
                 let messages = self.messages.get(&channel.id)?;
 
@@ -655,6 +763,38 @@ impl World {
                 .collect(),
             messages,
             complete: self.complete.iter().cloned().collect(),
+            threads,
+            me: self.me.clone(),
+            directs,
+            contacts,
+            friends,
+            statuses: self
+                .presences
+                .iter()
+                .map(|(id, presence)| (self.shown_as(id), text(presence, "status").to_owned()))
+                .collect(),
+        }
+    }
+
+    fn shown_thread(&self, thread: &Value) -> Thread {
+        let state = &thread["thread_metadata"];
+        let locked = state["locked"] == true;
+        let parent = self.channels.get(text(thread, "parent_id"));
+        let allowed = self.permissions(&self.me, text(thread, "id"));
+        let mut channel = self.shown_channel(thread);
+        let in_forum = parent.is_some_and(|parent| parent["type"] == FORUM);
+        channel.kind = if in_forum { "post" } else { "thread" }.to_owned();
+        channel.writable =
+            allowed & SEND_IN_THREADS != 0 && (!locked || allowed & MANAGE_THREADS != 0);
+
+        Thread {
+            channel,
+            owner: self.shown_as(text(thread, "owner_id")),
+            count: thread["message_count"].as_u64().unwrap_or_default(),
+            pinned: thread["flags"].as_u64().unwrap_or_default() & PINNED != 0,
+            locked,
+            archived: state["archived"] == true,
+            followed: thread["member"].is_object(),
         }
     }
 
