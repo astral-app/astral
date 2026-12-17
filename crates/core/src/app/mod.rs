@@ -992,9 +992,15 @@ pub fn notification_reply(plugin: String, channel: String, message: String, text
 }
 
 pub fn emit_event(name: &str) {
+    let event = Event::parse(name);
+
+    if let Some(event @ (Event::AppForeground | Event::AppBackground)) = event {
+        crate::plugins::trace::set_away(event == Event::AppBackground);
+    }
+
     lua_host::emit_event(name);
 
-    if Event::parse(name) == Some(Event::AppForeground) {
+    if event == Some(Event::AppForeground) {
         pages::refresh_catalog_if_due(false);
         changelog::open_if_new();
         star_prompt::show_when_free();

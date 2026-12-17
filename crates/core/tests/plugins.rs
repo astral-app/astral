@@ -15,7 +15,7 @@ use astral_core::plugins::themes::{
 
 use astral_core::plugins::trace::{
     AstralPreviousSession, astral_trace_close, astral_trace_enter, astral_trace_leave,
-    astral_trace_open, astral_trace_set_running,
+    astral_trace_open, astral_trace_set_running, set_away,
 };
 
 use astral_core::settings::store::AstralSettingsHandle;
@@ -599,13 +599,14 @@ fn names(string: AstralRustString) -> Vec<String> {
         .collect()
 }
 
-fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)> {
+fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>, bool)> {
     let mut session = AstralPreviousSession {
         started: 0,
         active: AstralRustString::new(Vec::new()),
         last: AstralRustString::new(Vec::new()),
         stage: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
+        away: 0,
     };
 
     let found =
@@ -615,6 +616,7 @@ fn open_trace(root: &str, now: i64) -> Option<(i64, String, String, Vec<String>)
         text(session.active),
         text(session.last),
         names(session.running),
+        session.away != 0,
     );
 
     found.then_some(opened)
@@ -637,16 +639,24 @@ fn plugin_trace_names_the_plugin_that_was_running() {
             100,
             "astral.one".to_owned(),
             "astral.two".to_owned(),
-            vec!["astral.one".to_owned(), "astral.two".to_owned()]
+            vec!["astral.one".to_owned(), "astral.two".to_owned()],
+            false
         )
     );
     unsafe { astral_trace_enter(b"astral.one".as_ptr().cast(), "astral.one".len()) };
     astral_trace_leave();
+    set_away(true);
     astral_trace_close();
     let clean = open_trace(&root, 300).expect("clean");
     assert_eq!(
         clean,
-        (200, String::new(), "astral.one".to_owned(), Vec::new())
+        (
+            200,
+            String::new(),
+            "astral.one".to_owned(),
+            Vec::new(),
+            true
+        )
     );
     astral_trace_close();
 }
