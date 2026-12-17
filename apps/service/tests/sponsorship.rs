@@ -1,4 +1,6 @@
-use astral_service::sponsorship::{funding_accounts, query, sponsored_accounts, sponsors_any};
+use astral_service::sponsorship::{
+    funding_accounts, is_sponsor, query, read_answer, sponsored_accounts, sponsors_any,
+};
 use serde_json::json;
 
 #[test]
@@ -55,4 +57,21 @@ fn the_query_includes_ended_sponsorships() {
     let body = query(&["a".to_owned()]);
     let text = body["query"].as_str().unwrap_or_default();
     assert!(text.contains("sponsorshipForViewerAsSponsor(activeOnly:false){__typename}"));
+}
+
+#[test]
+fn a_failed_answer_is_not_a_no() {
+    let nobody = json!({"account0": {"viewerIsSponsoring": false}});
+    assert_eq!(read_answer(&json!({ "data": nobody })), Some(false));
+    assert_eq!(read_answer(&json!({ "data": nobody, "errors": [] })), None);
+    assert_eq!(read_answer(&json!({ "data": null })), None);
+    assert_eq!(read_answer(&json!({ "message": "try again" })), None);
+}
+
+#[test]
+fn whoever_sponsored_once_stays_a_sponsor() {
+    assert!(is_sponsor(None, true));
+    assert!(is_sponsor(Some(false), true));
+    assert!(is_sponsor(Some(true), false));
+    assert!(!is_sponsor(None, false));
 }

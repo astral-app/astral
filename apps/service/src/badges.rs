@@ -73,6 +73,16 @@ fn earned_key(discord_id: &str) -> String {
     format!("earned:{discord_id}")
 }
 
+pub async fn earned(store: &KvStore, discord_id: &str) -> Earned {
+    store
+        .get(&earned_key(discord_id))
+        .json::<Earned>()
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
 pub async fn remember(store: &KvStore, discord_id: &str, standing: Standing) -> Result<()> {
     let key = earned_key(discord_id);
     let earned = Earned::from(standing);

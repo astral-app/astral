@@ -283,7 +283,7 @@ async fn contribution(github_token: &str, login: &str) -> Result<Contribution> {
     Ok(found)
 }
 
-async fn sponsoring(github_token: &str) -> Result<bool> {
+async fn sponsoring(github_token: &str) -> Result<Option<bool>> {
     let body = crate::sponsorship::query(&crate::sponsorship::sponsored_accounts());
     let answer: Value = send_json(
         &format!("{GITHUB_API}/graphql"),
@@ -293,7 +293,7 @@ async fn sponsoring(github_token: &str) -> Result<bool> {
     )
     .await?;
 
-    Ok(crate::sponsorship::sponsors_any(&answer))
+    Ok(crate::sponsorship::read_answer(&answer))
 }
 
 #[derive(Deserialize)]
@@ -317,7 +317,24 @@ async fn solved_issues(github_token: &str, login: &str) -> Result<u64> {
     Ok(found.total_count)
 }
 
-async fn standing(github_token: &str, login: &str, helped_threads: usize) -> Result<Standing> {
+async fn sponsored_before(store: &KvStore, discord_id: &str, login: &str) -> bool {
+    let link = store
+        .get(&format!("link:{discord_id}"))
+        .json::<Link>()
+        .await
+        .ok()
+        .flatten();
+
+    link.is_some_and(|link| link.github_login == login)
+        && crate::badges::earned(store, discord_id).await.sponsor
+}
+
+async fn standing(
+    github_token: &str,
+    login: &str,
+    helped_threads: usize,
+    sponsored_before: bool,
+) -> Result<Standing> {
     let contribution = contribution(github_token, login).await?;
     let issues = solved_issues(github_token, login)
         .await
@@ -327,16 +344,16 @@ async fn standing(github_token: &str, login: &str, helped_threads: usize) -> Res
             ));
             0
         });
-    let sponsor = sponsoring(github_token).await.unwrap_or_else(|error| {
+    let sponsoring = sponsoring(github_token).await.unwrap_or_else(|error| {
         console_error(&format!(
             "Failed to read the sponsorship of {login}: {error}"
         ));
-        false
+        None
     });
 
     Ok(Standing {
         contribution,
-        sponsor,
+        sponsor: crate::sponsorship::is_sponsor(sponsoring, sponsored_before),
         answers: crate::support::answers(helped_threads, issues),
     })
 }
@@ -500,7 +517,7 @@ fn granted(found: Standing) -> String {
     };
 
     let sponsor = if found.sponsor {
-        " You also qualify for the Sponsor role. Thank you!"
+        " You also qualify for the Sponsor role. Thank you! If Discord does not add it by itself, open Linked Roles in the server and finish it there."
     } else {
         ""
     };
@@ -554,7 +571,8 @@ async fn link_github(
     .await?;
     let login = user.login.ok_or("GitHub did not say who you are")?;
     let helped = crate::support_scan::helped_threads(store, &pending.discord_id).await;
-    let found = standing(&github_token, &login, helped).await?;
+    let sponsored = sponsored_before(store, &pending.discord_id, &login).await;
+    let found = standing(&github_token, &login, helped, sponsored).await?;
 
     if let Err(error) = register_metadata(env).await {
         console_error(&format!("Failed to register linked role metadata: {error}"));
@@ -628,7 +646,8 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
 
     let discord = fresh_discord_tokens(env, link.discord.clone()).await?;
     let helped = crate::support_scan::helped_threads(store, &link.discord_id).await;
-    let found = standing(&link.github_token, &link.github_login, helped).await?;
+    let sponsored = crate::badges::earned(store, &link.discord_id).await.sponsor;
+    let found = standing(&link.github_token, &link.github_login, helped, sponsored).await?;
     push_role_connection(env, &discord, &link.github_login, found).await?;
     crate::badges::remember(store, &link.discord_id, found).await?;
 
