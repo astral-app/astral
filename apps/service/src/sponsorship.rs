@@ -65,3 +65,17 @@ pub fn sponsors_any(answer: &Value) -> bool {
             })
         })
 }
+
+pub fn read_answer(answer: &Value) -> Option<bool> {
+    if sponsors_any(answer) {
+        return Some(true);
+    }
+
+    let complete = answer.get("errors").is_none() && answer["data"].is_object();
+
+    complete.then_some(false)
+}
+
+pub fn is_sponsor(answer: Option<bool>, sponsored_before: bool) -> bool {
+    sponsored_before || answer == Some(true)
+}

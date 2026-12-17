@@ -8,7 +8,7 @@ Linked roles get their GitHub data from it. A member links Discord and GitHub on
 
 - `addon_developer`: every merged change is under `packages/addons/` or `packages/catalog/`.
 - `contributor`: at least one merged change is outside those folders.
-- `sponsor`: they sponsor or once sponsored the `astral-app` organization or a maintainer in `.github/FUNDING.yml` on GitHub Sponsors (the organization's Open Collective listing), publicly or privately, monthly or once.
+- `sponsor`: they sponsor or once sponsored the `astral-app` organization or a maintainer in `.github/FUNDING.yml` on GitHub Sponsors (the organization's Open Collective listing), publicly or privately, monthly or once. It stays once it was seen, so an answer GitHub fails to give never takes the role away.
 - `answers`: how many support questions they helped solve, for the Support role. It adds two counts:
   - threads in the `#support` forum opened by someone else where the opener reacted ✅ to one of their replies, or where the thread carries the `Solved` tag and they replied;
   - issues in `astral-app/astral` closed as completed that they commented on and did not open.
