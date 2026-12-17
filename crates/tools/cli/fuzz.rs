@@ -19,7 +19,7 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let corpus = if flags.get("corpus").is_empty() {
         work.0.join("corpus")
     } else {
-        PathBuf::from(flags.get("corpus"))
+        std::path::absolute(flags.get("corpus")).map_err(|error| error.to_string())?
     };
     std::fs::create_dir_all(&corpus).map_err(|error| error.to_string())?;
 
