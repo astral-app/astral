@@ -248,8 +248,10 @@ fn member(id: &str, person: &Person, first: bool, last: bool) -> Node {
         )
 }
 
+type Group<'a> = (&'a str, Vec<(&'a String, &'a Person)>);
+
 pub fn rows(people: &BTreeMap<String, Person>) -> Vec<Node> {
-    let mut groups: BTreeMap<Reverse<i64>, (&str, Vec<(&String, &Person)>)> = BTreeMap::new();
+    let mut groups: BTreeMap<Reverse<i64>, Group> = BTreeMap::new();
 
     for (id, person) in people {
         let (position, name) = person
