@@ -1,15 +1,22 @@
 use serde_json::Value;
 
-use crate::compose::{Composer, all, children, named, of_kind, prop};
+use crate::compose::{Composer, all, children, id_of, named, of_kind, prop};
 use crate::dms::{group_face, is_group};
 use crate::ink;
 use crate::menu::{Row, card, chosen};
 use crate::message::avatar_uri;
-use crate::node::{Node, node};
+use crate::node::{Node, Prop, node};
 use crate::snapshot::{ChannelMenu, Person};
 use crate::text::label;
 
 pub const CHANNEL_ACTION: &str = "channel-action:";
+const APP: &str = "launch-pad-app-corners";
+const POPOVER: u32 = 0xff2c_2d32;
+const POPOVER_SHADE: u32 = 0xcc00_0000;
+const POPOVER_WIDTH: f64 = 220.0;
+const POPOVER_LEFT: f32 = 72.0;
+const POPOVER_TOP: f32 = 198.0;
+const POPOVER_CORNER: f64 = 16.0;
 const FACE: f64 = 50.0;
 const ICON: f64 = 48.0;
 const RED: u32 = 0xfff8_7e7a;
@@ -48,6 +55,12 @@ const COPY_ID: Row = ("copy_id", "Copy Channel ID", "ic_mana_id");
 const PROFILE: Row = ("profile", "Profile", "ic_mana_user_circle");
 const CLOSE: Row = ("close", "Close DM", "ic_mana_user_minus");
 const PIN_DIRECT: Row = ("pin", "Pin", "ic_mana_pin");
+
+const SERVER_ROWS: [Row; 3] = [
+    ("read", "Mark As Read", "ic_mana_envelope"),
+    ("server_notifications", "Notifications", "ic_mana_bell"),
+    ("more", "More Options", "ic_mana_settings"),
+];
 
 fn groups(menu: &ChannelMenu, is_direct: bool) -> Vec<Vec<Row>> {
     let favorite = [(UNFAVORITE, menu.favorite), (FAVORITE, !menu.favorite)];
@@ -115,6 +128,101 @@ fn group(rows: &[Row]) -> Node {
         .all(card(rows, color, &identity))
 }
 
+fn popover_row((action, name, icon): Row, (is_last, corner): (bool, f64)) -> Node {
+    let row = node("view")
+        .set("direction", "row")
+        .set("width", "fill")
+        .set(
+            "padding",
+            [12.0, 12.0, 12.0, if is_last { 12.0 } else { 13.0 }],
+        )
+        .set("minHeight", 42.0)
+        .set("gap", 8.0)
+        .set("align", "center")
+        .set("role", "button")
+        .set("pressFeedback", "none")
+        .set("accessibilityLabel", name)
+        .set("accessibilityId", name)
+        .set("key", format!("{CHANNEL_ACTION}{action}"))
+        .on(&["press"])
+        .with(
+            node("image")
+                .set("uri", format!("res://{icon}"))
+                .set("width", 18.0)
+                .set("height", 18.0)
+                .set("tint", ink::PRIMARY)
+                .set("scale", "fit"),
+        )
+        .with(label(name, 16.0, 500, 20.0, ink::PRIMARY).set("shrink", true));
+
+    if is_last {
+        row.set("radiusBottomRight", corner)
+            .set("radiusBottomLeft", corner)
+    } else {
+        row.set("borderColor", ink::LINE)
+            .set("borderWidth", 1.0)
+            .set("borderSides", [0.0, 0.0, 1.0, 0.0])
+    }
+}
+
+fn popover(title: &str) -> Node {
+    let rows = SERVER_ROWS
+        .iter()
+        .enumerate()
+        .map(|(place, row)| popover_row(*row, (place + 1 == SERVER_ROWS.len(), POPOVER_CORNER)));
+    let card = node("view")
+        .set("absolute", true)
+        .set("gravity", "top|start")
+        .set("margin", [POPOVER_LEFT, POPOVER_TOP, 0.0, 0.0])
+        .set("width", POPOVER_WIDTH)
+        .set("direction", "column")
+        .set("align", "stretch")
+        .set("background", POPOVER)
+        .set("radius", POPOVER_CORNER)
+        .set("clip", true)
+        .set("borderColor", ink::LINE)
+        .set("borderWidth", 1.0)
+        .set(
+            "shadow",
+            Prop::Map(vec![
+                ("color", 0xff00_0000_u32.into()),
+                ("opacity", 0.239_216.into()),
+                ("radius", 24.0.into()),
+                ("offsetX", 0.0.into()),
+                ("offsetY", 12.0.into()),
+            ]),
+        )
+        .with(
+            label(title, 16.0, 600, 20.0, ink::PRIMARY)
+                .set("padding", [12.0, 12.0, 12.0, 12.0])
+                .set("role", "header")
+                .set("accessibilityId", "menu-title"),
+        )
+        .with(
+            node("view")
+                .set("width", "fill")
+                .set("height", 4.0)
+                .set("background", ink::LINE),
+        )
+        .all(rows);
+
+    node("stack")
+        .set("absolute", true)
+        .set("width", "fill")
+        .set("height", "fill")
+        .with(
+            node("view")
+                .set("width", "fill")
+                .set("height", "fill")
+                .set("background", POPOVER_SHADE)
+                .set("role", "button")
+                .set("accessibilityLabel", "Dismiss")
+                .set("key", format!("{CHANNEL_ACTION}dismiss"))
+                .on(&["press"]),
+        )
+        .with(card)
+}
+
 fn server_icon(uri: Option<&String>) -> Node {
     node("image")
         .set("uri", uri.cloned().unwrap_or_default())
@@ -147,6 +255,11 @@ impl Composer<'_> {
             return;
         };
 
+        if menu.kind == "server" {
+            self.server_popover(menu);
+            return;
+        }
+
         if let Some(sheet) = self.top_sheet().cloned() {
             if is_mute_sheet(&sheet) {
                 self.mute_durations(&sheet, menu);
@@ -156,6 +269,14 @@ impl Composer<'_> {
         }
 
         self.channel_notifications(menu);
+    }
+
+    fn server_popover(&mut self, menu: &ChannelMenu) {
+        let Some(app) = named(self.tree, APP).and_then(|app| children(app).next()) else {
+            return;
+        };
+        let kept = children(app).filter_map(id_of).collect();
+        self.fill(app, kept, &[popover(&menu.name)]);
     }
 
     fn channel_actions(&mut self, sheet: &Value, menu: &ChannelMenu) {

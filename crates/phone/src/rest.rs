@@ -2,10 +2,10 @@ use serde_json::{Value, json};
 
 const CONTROLS_HEIGHT: f64 = 793.0;
 const SHOWN_CONTROLS: f64 = 114.0;
-const PICKER_HEIGHT: f64 = 262.0;
-const TALL_PICKER_HEIGHT: f64 = 678.0;
+const PICKER_HEIGHT: f64 = 253.0;
+const TALL_PICKER_HEIGHT: f64 = 737.0;
 const SCREEN_BOTTOM: f64 = 737.0;
-const HOME_INDICATOR_GAP: f64 = 23.0;
+const HOME_INDICATOR_GAP: f64 = 24.0;
 const TABS_INSET: f64 = 4.0;
 const SEGMENT: &str = "xp-tabs-control:segment:";
 const PICKED_TAB: &str = "#fbfbfbff";

@@ -212,8 +212,8 @@ fn official_strings() -> Result<Vec<String>, String> {
 
 fn emoji_names() -> Result<Vec<String>, String> {
     let path = repo::path(&EMOJI);
-    let table = std::fs::read_to_string(&path)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let table =
+        std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
 
     Ok(table
         .lines()
@@ -336,9 +336,9 @@ fn private_pieces(
 fn leaked<'a>(seen: &BTreeSet<(String, String)>, pieces: &'a Pieces) -> Option<&'a String> {
     pieces.originals().find(|original| {
         original.chars().count() >= 4
-            && seen
-                .iter()
-                .any(|(_, text)| !pieces.owns(text) && !is_public(text) && finds_word(text, original))
+            && seen.iter().any(|(_, text)| {
+                !pieces.owns(text) && !is_public(text) && finds_word(text, original)
+            })
     })
 }
 

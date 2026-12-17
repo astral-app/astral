@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 64] = [
+pub const SCREENS: [Screen; 65] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -81,6 +81,7 @@ pub const SCREENS: [Screen; 64] = [
     screen("channel.menu", "menus", 37, SHEET),
     screen("channel.menu.category", "menus", 35, SHEET),
     screen("channel.menu.direct", "menus", 11, SHEET),
+    screen("channel.menu.server", "menus", 14, SHEET),
     screen("channel.notifications", "menus", 20, SHEET),
     screen("channel.mute", "menus", 21, SHEET),
     screen("voice", "voice", 19, PUSH),
@@ -602,9 +603,14 @@ fn held(pressed: &Pressed<'_>) -> Option<Act> {
         return shown_emoji(pressed.node).map(Act::EmojiDetails);
     }
 
-    if let Some(channel) = ["navigation.channel:", "navigation.category:", "dm.row:"]
-        .iter()
-        .find_map(|prefix| after(id_of(pressed.node), prefix))
+    if let Some(channel) = [
+        "navigation.channel:",
+        "navigation.category:",
+        "navigation.server:",
+        "dm.row:",
+    ]
+    .iter()
+    .find_map(|prefix| after(id_of(pressed.node), prefix))
     {
         return Some(Act::ChannelMenu(channel.to_owned()));
     }

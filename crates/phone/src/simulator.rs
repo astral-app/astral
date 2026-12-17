@@ -2069,6 +2069,18 @@ impl Simulator {
     }
 
     fn menu_of(&self, id: &str) -> ChannelMenu {
+        if let Some(guild) = self.client.guilds.get(id) {
+            return ChannelMenu {
+                id: id.to_owned(),
+                name: guild.properties["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                kind: "server".to_owned(),
+                ..ChannelMenu::default()
+            };
+        }
+
         let channel = self.client.channels.get(id).cloned().unwrap_or_default();
         let peers = channel["recipients"].as_array().map_or(0, Vec::len);
         let allowed = self.client.permissions(&self.client.me, id);
@@ -2102,6 +2114,7 @@ impl Simulator {
         self.held_channel = Some(id.to_owned());
         self.open(match self.menu_of(id).kind.as_str() {
             "category" => "channel.menu.category",
+            "server" => "channel.menu.server",
             "direct" | "group" => "channel.menu.direct",
             _ => "channel.menu",
         });
@@ -2124,6 +2137,11 @@ impl Simulator {
         }
 
         match action {
+            "dismiss" => self.leave_channel_menu(),
+            "more" => {
+                self.leave_channel_menu();
+                self.open("server");
+            }
             "mute" => {
                 self.leave_channel_menu();
                 self.open("channel.mute");
@@ -2262,7 +2280,9 @@ impl Simulator {
             .client
             .channels
             .iter()
-            .filter(|(known, channel)| *known == id || channel["parent_id"] == id)
+            .filter(|(known, channel)| {
+                *known == id || channel["parent_id"] == id || channel["guild_id"] == id
+            })
             .filter_map(|(known, channel)| {
                 Some(json!({
                     "channel_id": known,

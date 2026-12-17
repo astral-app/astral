@@ -6,6 +6,7 @@ const STICKERS: &str = include_str!(concat!(env!("OUT_DIR"), "/stickers.txt"));
 const FAVORITES: &str = "favorites";
 const RECENT: &str = "recent";
 pub const ROWS_AT_ONCE: usize = 90;
+const FIRST_ROWS: usize = 24;
 const PEOPLE: &str = "people";
 const MAX_RECENT: usize = 27;
 const GIF_WIDTH: f64 = 498.0;
@@ -176,12 +177,12 @@ impl Picking {
         self.shelf = None;
         self.query.clear();
         self.held = None;
-        self.rows = ROWS_AT_ONCE;
+        self.rows = FIRST_ROWS;
     }
 
     pub fn search(&mut self, query: &str) {
         query.trim().clone_into(&mut self.query);
-        self.rows = ROWS_AT_ONCE;
+        self.rows = FIRST_ROWS;
     }
 
     pub fn choose(&mut self, shelf: &str) {
