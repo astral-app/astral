@@ -13,6 +13,7 @@ import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
 import { KEYS } from './keys';
 import { LogLines } from './log-lines';
+import { WorldPanel } from './world-panel';
 import { SdkText, sdkLinkIn } from './sdk-text';
 
 type Tab = { tab: ConsoleTab; label: string };
@@ -21,6 +22,7 @@ const TABS: Tab[] = [
 	{ tab: 'log', label: 'Log' },
 	{ tab: 'phone', label: 'Phone log' },
 	{ tab: 'timeline', label: 'Timeline' },
+	{ tab: 'discord', label: 'Discord' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
 	{ tab: 'problems', label: 'Problems' },
@@ -168,6 +170,9 @@ export function Console(props: ConsoleProps) {
 							empty="Push to a device to follow this plugin's log there."
 							reveal={props.reveal}
 						/>
+					</Match>
+					<Match when={props.session.consoleTab === 'discord'}>
+						<WorldPanel control={props.session.control} />
 					</Match>
 					<Match when={props.session.consoleTab === 'debug'}>
 						<DebuggerPanel session={props.session} debug={props.debug} />

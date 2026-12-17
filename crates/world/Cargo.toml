@@ -25,3 +25,7 @@ min_ident_chars = "deny"
 needless_pass_by_value = "deny"
 redundant_else = "deny"
 wildcard_imports = "deny"
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]

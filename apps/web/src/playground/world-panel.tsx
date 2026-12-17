@@ -1,0 +1,288 @@
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+
+import type { PhoneControl } from './phone-control';
+
+import { Button } from '~/ui';
+
+export type WorldPerson = {
+	id: string;
+	name: string;
+	bot: boolean;
+	status: string | null;
+	tie: number;
+};
+
+export type WorldMessage = { id: string; author: string; name: string; content: string };
+
+/** Who and what the simulated Discord holds, as its panel needs it. */
+export type WorldFacts = {
+	me: string;
+	channel: string;
+	channels: { id: string; name: string }[];
+	people: WorldPerson[];
+	messages: WorldMessage[];
+};
+
+const STATES = [
+	{ value: '', label: 'The astral server' },
+	{ value: 'empty', label: 'New account, no servers' },
+	{ value: 'huge', label: 'Huge server' },
+	{ value: 'moderator', label: 'You are a moderator' },
+	{ value: 'muted', label: 'Muted server' },
+	{ value: 'blocked', label: 'Someone is blocked' },
+	{ value: 'locked', label: 'No permission to write' },
+];
+const STATUSES = ['online', 'idle', 'dnd', 'offline'];
+const TIES = ['none', 'friend', 'blocked', 'requested'];
+const TIE_LABELS = ['Not a friend', 'Friend', 'Blocked', 'Sent you a request'];
+const REFRESH_MS = 1000;
+const TIMEOUT_MINUTES = 10;
+const REACTION = '👍';
+
+/**
+ * Acts as the other people on the simulated Discord and sets the state it starts in.
+ * @param props The phone.
+ * @returns The panel.
+ */
+export function WorldPanel(props: { control: PhoneControl }) {
+	const [facts, setFacts] = createSignal<WorldFacts | null>(null);
+	const [chosen, setChosen] = createSignal('');
+	const [text, setText] = createSignal('');
+	const [target, setTarget] = createSignal<{ message: string; editing: boolean } | null>(null);
+	const [problem, setProblem] = createSignal<string | null>(null);
+	const others = createMemo(() =>
+		(facts()?.people ?? [])
+			.filter((person) => person.id !== facts()?.me)
+			.toSorted((left, right) => left.name.localeCompare(right.name)),
+	);
+	const person = createMemo(
+		() => others().find((candidate) => candidate.id === chosen()) ?? others()[0],
+	);
+	const place = createMemo(
+		() => facts()?.channels.find((channel) => channel.id === facts()?.channel)?.name,
+	);
+
+	async function refresh() {
+		setFacts(await props.control.world().catch(() => null));
+	}
+
+	async function act(kind: string, fields: Record<string, string | number> = {}, user = '') {
+		try {
+			const done = await props.control.act({
+				user: user || (person()?.id ?? ''),
+				kind,
+				...fields,
+			});
+
+			setProblem(null);
+			await refresh();
+
+			return done;
+		} catch (error) {
+			setProblem((error as Error).message);
+
+			return null;
+		}
+	}
+
+	async function send() {
+		const content = text().trim();
+		const aimed = target();
+
+		if (!content) {
+			return;
+		}
+
+		setText('');
+		setTarget(null);
+
+		await (aimed?.editing
+			? act('edit', { message: aimed.message, content })
+			: act('message', { content, reply: aimed?.message ?? '' }));
+	}
+
+	async function join() {
+		const id = await act('join', { name: text().trim() });
+
+		setText('');
+
+		if (typeof id === 'string') {
+			setChosen(id);
+		}
+	}
+
+	onSettled(() => {
+		void refresh();
+
+		const timer = setInterval(() => void refresh(), REFRESH_MS);
+
+		return () => clearInterval(timer);
+	});
+
+	return (
+		<div class='world-panel'>
+			<div class='console-row'>
+				<label class='world-field'>
+					<span class='console-muted'>Starts as</span>
+					<select
+						class='pg-input'
+						value={props.control.scene}
+						onChange={(event) => props.control.setScene(event.currentTarget.value)}
+					>
+						<For each={STATES}>
+							{(state) => <option value={state.value}>{state.label}</option>}
+						</For>
+					</select>
+				</label>
+			</div>
+			<Show
+				when={person()}
+				fallback={<div class='console-empty'>There is nobody else on this Discord.</div>}
+			>
+				{(acting) => (
+					<>
+						<div class='console-row'>
+							<label class='world-field'>
+								<span class='console-muted'>Act as</span>
+								<select
+									class='pg-input'
+									value={acting().id}
+									onChange={(event) => setChosen(event.currentTarget.value)}
+								>
+									<For each={others()} keyed={(entry) => entry.id}>
+										{(entry) => (
+											<option value={entry().id}>{entry().name}</option>
+										)}
+									</For>
+								</select>
+							</label>
+							<select
+								class='pg-input'
+								aria-label='Status'
+								value={acting().status ?? 'offline'}
+								onChange={(event) =>
+									void act('presence', { status: event.currentTarget.value })
+								}
+							>
+								<For each={STATUSES}>
+									{(status) => <option value={status}>{status}</option>}
+								</For>
+							</select>
+							<select
+								class='pg-input'
+								aria-label='Friendship'
+								value={TIES[acting().tie] ?? 'none'}
+								onChange={(event) =>
+									void act('tie', { tie: event.currentTarget.value })
+								}
+							>
+								<For each={TIES}>
+									{(tie, index) => (
+										<option value={tie}>{TIE_LABELS[index()]}</option>
+									)}
+								</For>
+							</select>
+							<Button
+								variant='secondary'
+								size='sm'
+								onClick={() => void act('timeout', { minutes: TIMEOUT_MINUTES })}
+							>
+								Time out
+							</Button>
+							<Button variant='secondary' size='sm' onClick={() => void act('leave')}>
+								Leave
+							</Button>
+							<Button variant='secondary' size='sm' onClick={() => void act('ban')}>
+								Ban
+							</Button>
+						</div>
+						<form
+							class='console-row'
+							onSubmit={(event) => {
+								event.preventDefault();
+								void send();
+							}}
+						>
+							<input
+								class='pg-input world-text'
+								aria-label='Message'
+								placeholder={`Message #${place() ?? ''} as ${acting().name}`}
+								value={text()}
+								onInput={(event) => setText(event.currentTarget.value)}
+							/>
+							<Show when={target()}>
+								{(aimed) => (
+									<button
+										type='button'
+										class='world-target'
+										title='Cancel'
+										onClick={() => setTarget(null)}
+									>
+										{aimed().editing ? 'Editing' : 'Replying'} ×
+									</button>
+								)}
+							</Show>
+							<Button variant='primary' size='sm' type='submit'>
+								{target()?.editing ? 'Save' : 'Send'}
+							</Button>
+							<Button
+								variant='secondary'
+								size='sm'
+								onClick={() => void act('typing')}
+							>
+								Type
+							</Button>
+							<Button variant='secondary' size='sm' onClick={() => void join()}>
+								Someone joins
+							</Button>
+						</form>
+					</>
+				)}
+			</Show>
+			<Show when={problem()}>{(error) => <pre class='console-pre'>{error()}</pre>}</Show>
+			<For each={facts()?.messages ?? []} keyed={(message) => message.id}>
+				{(message) => (
+					<div class='console-row'>
+						<strong>{message().name}</strong>
+						<span class='world-content'>{message().content || 'No text'}</span>
+						<Button
+							variant='secondary'
+							size='sm'
+							onClick={() =>
+								void act('react', { message: message().id, emoji: REACTION })
+							}
+						>
+							{REACTION}
+						</Button>
+						<Button
+							variant='secondary'
+							size='sm'
+							onClick={() => setTarget({ message: message().id, editing: false })}
+						>
+							Reply
+						</Button>
+						<Button
+							variant='secondary'
+							size='sm'
+							onClick={() => {
+								setText(message().content);
+								setTarget({ message: message().id, editing: true });
+							}}
+						>
+							Edit
+						</Button>
+						<Button
+							variant='secondary'
+							size='sm'
+							onClick={() =>
+								void act('delete', { message: message().id }, message().author)
+							}
+						>
+							Delete
+						</Button>
+					</div>
+				)}
+			</For>
+		</div>
+	);
+}

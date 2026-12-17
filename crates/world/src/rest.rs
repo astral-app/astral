@@ -1,6 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::ids;
+use crate::people::Act;
 use crate::permissions::{
     ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, CHANGE_NICKNAME, CREATE_PUBLIC_THREADS, KICK_MEMBERS,
     MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES, MANAGE_ROLES, MANAGE_THREADS,
@@ -16,6 +17,8 @@ const MAXIMUM_PAGE: usize = 100;
 const DEFAULT_PAGE: usize = 50;
 const MESSAGE_WINDOW_MS: i64 = 5000;
 const MESSAGES_PER_WINDOW: usize = 5;
+const REQUESTS_PER_SECOND: usize = 50;
+const SECOND_MS: i64 = 1000;
 const MAXIMUM_PINS: usize = 250;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,18 +28,18 @@ pub struct Response {
     pub body: Value,
 }
 
-type Refusal = Box<Response>;
-type Answer = Result<Value, Refusal>;
+pub(crate) type Refusal = Box<Response>;
+pub(crate) type Answer = Result<Value, Refusal>;
 
-struct Call<'a> {
-    method: &'a str,
+pub(crate) struct Call<'a> {
+    pub method: &'a str,
     path: Vec<&'a str>,
     query: Vec<(String, String)>,
-    body: &'a Value,
+    pub body: &'a Value,
 }
 
 impl Call<'_> {
-    fn query(&self, name: &str) -> Option<&str> {
+    pub fn query(&self, name: &str) -> Option<&str> {
         self.query
             .iter()
             .find(|(key, _)| key == name)
@@ -66,7 +69,7 @@ fn refuse(status: u16, code: u64, message: &str) -> Refusal {
     Box::new(respond(status, json!({ "message": message, "code": code })))
 }
 
-fn unknown(code: u64, what: &str) -> Refusal {
+pub(crate) fn unknown(code: u64, what: &str) -> Refusal {
     refuse(404, code, &format!("Unknown {what}"))
 }
 
@@ -78,7 +81,7 @@ fn missing_permissions() -> Refusal {
     refuse(403, 50013, "Missing Permissions")
 }
 
-fn invalid(field: &str, code: &str, message: &str) -> Refusal {
+pub(crate) fn invalid(field: &str, code: &str, message: &str) -> Refusal {
     let mut errors = Map::new();
     errors.insert(
         field.to_owned(),
@@ -173,6 +176,17 @@ impl World {
             body,
         };
 
+        if let Some(wait) = self.too_many_requests() {
+            return *limited(
+                wait,
+                json!({
+                    "message": "You are being rate limited.",
+                    "retry_after": wait as f64 / 1000.0,
+                    "global": true,
+                }),
+            );
+        }
+
         match self.route(&call) {
             Some(Ok(Value::Null)) => respond(204, Value::Null),
             Some(Ok(answer)) => respond(200, answer),
@@ -189,6 +203,19 @@ impl World {
         }
     }
 
+    fn too_many_requests(&mut self) -> Option<i64> {
+        let now = self.now_ms;
+        self.asked_at.retain(|at| now - at < SECOND_MS);
+
+        if self.asked_at.len() >= REQUESTS_PER_SECOND {
+            return Some(self.asked_at[0] + SECOND_MS - now);
+        }
+
+        self.asked_at.push(now);
+
+        None
+    }
+
     fn route(&mut self, call: &Call<'_>) -> Option<Answer> {
         match call.path.as_slice() {
             ["channels", channel, rest @ ..] => self.channel_route(call, channel, rest),
@@ -200,9 +227,10 @@ impl World {
             }
             ["stickers", sticker] if call.method == "GET" => Some(self.sticker(sticker)),
             ["emojis", emoji, "source"] if call.method == "GET" => Some(self.emoji_source(emoji)),
-            ["invites", _] | ["applications", _, "external-assets"] | ["gateway"] => {
-                Self::fixed_route(call)
-            }
+            ["invites", _]
+            | ["applications", _, "external-assets"]
+            | ["oauth2", "applications", _, "assets"]
+            | ["gateway"] => Self::fixed_route(call),
             _ => None,
         }
     }
@@ -210,6 +238,7 @@ impl World {
     fn fixed_route(call: &Call<'_>) -> Option<Answer> {
         match (call.method, call.path.as_slice()) {
             ("GET", ["gateway"]) => Some(Ok(json!({ "url": "wss://gateway.discord.gg" }))),
+            ("GET", ["oauth2", "applications", _, "assets"]) => Some(Ok(json!([]))),
             ("GET", ["invites", _]) => Some(Err(unknown(10006, "Invite"))),
             ("POST", ["applications", _, "external-assets"]) => Some(Ok(Value::Array(
                 call.body["urls"]
@@ -238,7 +267,7 @@ impl World {
         Ok(found.clone())
     }
 
-    fn require(&self, channel: &str, needed: u64) -> Result<(), Refusal> {
+    pub(crate) fn require(&self, channel: &str, needed: u64) -> Result<(), Refusal> {
         if self.permissions(&self.me, channel) & needed == needed {
             Ok(())
         } else {
@@ -263,7 +292,7 @@ impl World {
             ("PUT" | "DELETE", ["pins", id] | ["messages", "pins", id]) => {
                 Some(self.pin(channel, id, call.method == "PUT"))
             }
-            ("GET", ["messages", id]) => Some(
+            ("GET", ["messages", id]) if *id != "search" => Some(
                 self.message(channel, id)
                     .map(public)
                     .ok_or_else(|| unknown(10008, "Message")),
@@ -291,6 +320,11 @@ impl World {
                 self.start_typing(channel, &me);
                 Some(Ok(Value::Null))
             }
+            ("POST", ["invites"]) => Some(self.invite(channel)),
+            ("GET", ["messages", "search"]) => {
+                Some(Ok(self.search(call, &|_, known| known == channel)))
+            }
+            ("GET", ["threads", "archived", ..]) => Some(Ok(self.archived_threads(channel))),
             ("POST", ["attachments"]) => Some(self.upload_slots(channel, call.body)),
             ("PUT" | "DELETE", ["thread-members", "@me"]) => Some(Ok(Value::Null)),
             _ => None,
@@ -960,8 +994,16 @@ impl World {
     }
 
     fn leave(&mut self, guild: &str) -> Answer {
+        if self.forget_guild(guild) {
+            Ok(Value::Null)
+        } else {
+            Err(unknown(10004, "Guild"))
+        }
+    }
+
+    pub(crate) fn forget_guild(&mut self, guild: &str) -> bool {
         if self.guilds.remove(guild).is_none() {
-            return Err(unknown(10004, "Guild"));
+            return false;
         }
 
         let gone: Vec<String> = self
@@ -979,7 +1021,7 @@ impl World {
 
         self.emit("GUILD_DELETE", json!({ "id": guild }));
 
-        Ok(Value::Null)
+        true
     }
 
     fn edit_guild_settings(&mut self, guild: &str, changes: &Value) -> Value {
@@ -1259,12 +1301,12 @@ impl World {
             ("GET", ["members", "@me"]) => Some(Ok(self.member(guild, &self.me))),
             ("GET", ["members", user]) => Some(self.known_member(guild, user)),
             ("PATCH", ["members", user]) => Some(self.edit_member(guild, user, call.body)),
-            ("DELETE", ["members", user]) => Some(self.remove_member(guild, user, KICK_MEMBERS)),
-            ("PUT", ["bans", user]) => Some(self.remove_member(guild, user, BAN_MEMBERS)),
+            ("DELETE", ["members", user]) => Some(self.remove_member(guild, user)),
+            ("PUT", ["bans", user]) => Some(self.ban(guild, user)),
             ("PUT" | "DELETE", ["members", user, "roles", role]) => {
                 Some(self.give_role(guild, user, role, call.method == "PUT"))
             }
-            _ => None,
+            _ => self.server_route(call, guild, rest),
         }
     }
 
@@ -1275,7 +1317,7 @@ impl World {
         }
     }
 
-    fn allowed_in(&self, guild: &str, needed: u64) -> Result<(), Refusal> {
+    pub(crate) fn allowed_in(&self, guild: &str, needed: u64) -> Result<(), Refusal> {
         if self.guild_permissions(&self.me, guild) & needed == needed {
             Ok(())
         } else {
@@ -1318,7 +1360,7 @@ impl World {
         Ok(self.member_changed(guild, &user))
     }
 
-    fn member_changed(&mut self, guild: &str, user: &str) -> Value {
+    pub(crate) fn member_changed(&mut self, guild: &str, user: &str) -> Value {
         let mut member = self.member(guild, user);
         let answer = member.clone();
         member["guild_id"] = json!(guild);
@@ -1353,20 +1395,18 @@ impl World {
         Ok(Value::Null)
     }
 
-    fn remove_member(&mut self, guild: &str, user: &str, needed: u64) -> Answer {
-        self.allowed_in(guild, needed)?;
+    fn remove_member(&mut self, guild: &str, user: &str) -> Answer {
+        self.allowed_in(guild, KICK_MEMBERS)?;
         self.known_member(guild, user)?;
+        self.part(guild, user);
 
-        if let Some(guild) = self.guilds.get_mut(guild) {
-            guild.members.remove(user);
-            guild.member_count = guild.member_count.saturating_sub(1);
-        }
+        Ok(Value::Null)
+    }
 
-        let user = self.users.get(user).cloned().unwrap_or(Value::Null);
-        self.emit(
-            "GUILD_MEMBER_REMOVE",
-            json!({ "guild_id": guild, "user": user }),
-        );
+    fn ban(&mut self, guild: &str, user: &str) -> Answer {
+        self.allowed_in(guild, BAN_MEMBERS)?;
+        self.act(user, guild, "", Act::Ban)
+            .map_err(|_| unknown(10013, "User"))?;
 
         Ok(Value::Null)
     }

@@ -29,6 +29,24 @@ pub struct Guild {
     pub online: u64,
 }
 
+impl Guild {
+    pub(crate) fn forget_role(&mut self, role: &str) -> Option<Vec<String>> {
+        self.roles.remove(role)?;
+        let mut holders = Vec::new();
+
+        for (user, member) in &mut self.members {
+            if let Some(roles) = member["roles"].as_array_mut()
+                && roles.iter().any(|known| known == role)
+            {
+                roles.retain(|known| known != role);
+                holders.push(user.clone());
+            }
+        }
+
+        Some(holders)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct World {
     pub me: String,
@@ -45,10 +63,12 @@ pub struct World {
     pub guild_settings: BTreeMap<String, Value>,
     pub presences: BTreeMap<String, Value>,
     pub notes: BTreeMap<String, String>,
+    pub bans: BTreeMap<String, BTreeSet<String>>,
     pub settings: BTreeMap<u64, String>,
     pub now_ms: i64,
     pub unsimulated: Vec<String>,
     pub(crate) sent_at: BTreeMap<String, Vec<i64>>,
+    pub(crate) asked_at: Vec<i64>,
     events: Vec<Value>,
     sequence: u64,
     created: u64,

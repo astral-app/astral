@@ -1,9 +1,11 @@
 use serde_json::Value;
 
+pub const CREATE_INVITES: u64 = 1;
 pub const KICK_MEMBERS: u64 = 1 << 1;
 pub const BAN_MEMBERS: u64 = 1 << 2;
 pub const ADMINISTRATOR: u64 = 1 << 3;
 pub const MANAGE_CHANNELS: u64 = 1 << 4;
+pub const MANAGE_GUILD: u64 = 1 << 5;
 pub const ADD_REACTIONS: u64 = 1 << 6;
 pub const VIEW_CHANNEL: u64 = 1 << 10;
 pub const SEND_MESSAGES: u64 = 1 << 11;
@@ -20,7 +22,8 @@ pub const MODERATE_MEMBERS: u64 = 1 << 40;
 pub const PIN_MESSAGES: u64 = 1 << 51;
 pub const EVERYTHING: u64 = (1 << 53) - 1;
 
-pub const MEMBER: u64 = VIEW_CHANNEL
+pub const MEMBER: u64 = CREATE_INVITES
+    | VIEW_CHANNEL
     | SEND_MESSAGES
     | ATTACH_FILES
     | READ_HISTORY
