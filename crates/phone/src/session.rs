@@ -3,6 +3,8 @@ use std::sync::Arc;
 
 use astral_core::app::state::Platform;
 use astral_core::app::{self, CompletedRequest, Launch, guest_event};
+use astral_core::lua::host::older;
+use astral_core::plugins::package::ApiVersion;
 use astral_core::wire::events::event_text;
 use astral_core::wire::replay::{self, Replay};
 use astral_guest::{EventNames, Guest, Names, Payload, Tree};
@@ -12,6 +14,7 @@ use serde_json::{Value, json};
 use crate::bridge::{Ask, PhoneBridge, QueuedPress};
 use crate::device::Device;
 use crate::dress::{Captured, Dress};
+use crate::introduced;
 use crate::theme::LIGHT;
 
 const IDENTIFIER: &str = "accessibilityId";
@@ -28,6 +31,8 @@ pub struct Start {
     pub version: String,
     #[serde(default)]
     pub commit: String,
+    #[serde(default)]
+    pub api: Option<String>,
     #[serde(default)]
     pub device: Device,
     #[serde(default)]
@@ -73,6 +78,11 @@ impl Phone {
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
+
+        if let Some(version) = start.api.as_deref().and_then(ApiVersion::parse) {
+            older::pretend(version, introduced::after(version));
+        }
+
         app::dev_server::answer_in_place();
         astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {

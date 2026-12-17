@@ -272,6 +272,23 @@ export function apiVersion(): string {
 }
 
 /**
+ * The versions of the addon API that added something, newest first.
+ * @returns The versions.
+ */
+export function apiVersions(): string[] {
+	return engine.tool<string[]>('api_versions', '');
+}
+
+/**
+ * The oldest addon API a plugin works with.
+ * @param source The plugin.
+ * @returns The version.
+ */
+export function neededApi(source: string): string {
+	return engine.tool<string>('api_needed', source);
+}
+
+/**
  * The CLI's manifest rules (`cargo astral lint`) applied to a manifest in the studio.
  * @param kind The addon kind: plugin, theme or a pack.
  * @param folder The folder it is published in.

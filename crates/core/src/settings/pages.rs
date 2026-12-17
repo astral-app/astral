@@ -2586,7 +2586,11 @@ fn platform_name() -> &'static str {
 
 #[optimize(size)]
 fn compatible(package: Value) -> Option<Value> {
-    crate::plugins::compatible::version_for(package, crate::lua::API_VERSION, platform_name())
+    crate::plugins::compatible::version_for(
+        package,
+        crate::lua::host::older::api_version(),
+        platform_name(),
+    )
 }
 
 #[optimize(size)]

@@ -79,6 +79,7 @@ export class PhoneControl {
 	#session: string | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
+	#api: string | null = null;
 	#locale = 'en-US';
 	#platform: PhonePlatform = 'ios';
 	#theme = 'dark';
@@ -295,6 +296,24 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Gives the phone an older astral, which applies the next time it starts.
+	 * @param version The addon API it has, or null for the newest.
+	 */
+	age(version: string | null) {
+		this.#api = version;
+	}
+
+	/**
+	 * Opens one of astral's links on the phone.
+	 * @param url The link.
+	 */
+	async openLink(url: string) {
+		await this.phone
+			.dev('POST', '/open', { link: url })
+			.catch((error: Error) => this.note(error.message));
+	}
+
+	/**
 	 * Sets the phone's language, which restarts it as iOS restarts apps.
 	 * @param locale The locale.
 	 */
@@ -490,6 +509,7 @@ export class PhoneControl {
 			server,
 			me: this.#profile as JsonObject | null,
 			scene: this.#scene.get() || null,
+			api: this.#api,
 			offset_minutes: offsetMinutes(this.#zone),
 			device: {
 				locale: this.#locale,

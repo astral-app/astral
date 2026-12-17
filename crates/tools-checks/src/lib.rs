@@ -6,6 +6,7 @@ pub mod changes;
 pub mod check;
 pub mod dap;
 pub mod framing;
+pub mod introduced;
 pub mod json_files;
 pub mod lint;
 pub mod lsp;

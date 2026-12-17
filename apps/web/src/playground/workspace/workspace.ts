@@ -1,6 +1,7 @@
 import { createSignal, flush } from 'solid-js';
 
 import { eraseDisk } from '~/playground/engine/phone-disk';
+import { neededApi } from '~/playground/engine/tools';
 import { download, slug } from '~/playground/export';
 import type { Session } from '~/playground/session';
 import { examples } from '~/playground/examples';
@@ -480,7 +481,7 @@ export class Workspace {
 			return;
 		}
 
-		const archive = collectionArchive(collection, this.session.apiVersion(), (source) =>
+		const archive = collectionArchive(collection, neededApi, (source) =>
 			this.session.permissionsOf(source),
 		);
 

@@ -278,7 +278,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "log", log);
     lua.push_str(&identifier);
     lua.set_field(-2, "id");
-    lua.push_str(&crate::API_VERSION.to_string());
+    lua.push_str(&crate::host::older::api_version().to_string());
     lua.set_field(-2, "api");
     group(lua, plugin, "haptics", &[("pattern", haptics_pattern)]);
     group(lua, plugin, "worker", &[("run", worker_run)]);

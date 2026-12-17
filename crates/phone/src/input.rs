@@ -55,6 +55,9 @@ pub enum Input {
     Theme {
         theme: String,
     },
+    System {
+        event: String,
+    },
 }
 
 fn lasting(identifier: &str) -> bool {
@@ -164,6 +167,9 @@ impl Simulator {
             Input::Network { mode } => Cause::Condition {
                 name: format!("network {}", mode.name()),
             },
+            Input::System { event } => Cause::Condition {
+                name: event.clone(),
+            },
             Input::Theme { theme } => Cause::Condition {
                 name: format!("theme {theme}"),
             },
@@ -190,6 +196,7 @@ impl Simulator {
             Input::Capture { cut } => self.open_captured(cut),
             Input::Theme { theme } => self.set_theme(&theme),
             Input::Network { mode } => self.set_network(mode),
+            Input::System { event } => self.announce(&event),
         }
 
         true
